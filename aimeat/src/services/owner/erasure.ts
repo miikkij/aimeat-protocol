@@ -23,6 +23,7 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-08 — Step app_rows: the rows the person appended to any app's row space (app space phase 2).
  *   2026-12-08 — Step app_identities removes the own space of each app whose id is still there
  *     (services/app-space/remove.ts) before the ids go; the apps step removed the published apps' spaces.
  *   2026-12-08 — Step app_identities: the stable ids of the person's apps (storage AppIdentity),
@@ -599,6 +600,13 @@ export async function eraseOwner(storage: Storage, nodeId: string, name: string,
       }
       const n = await storage.deleteAppIdentitiesByOwner(ghii);
       return n ? `app_identities:${n}` : null;
+    }, deletionLog, storage);
+
+    // The rows this person appended to any app's row space, in their own name or through their agents
+    // and the apps they used (storage/types/app-rows.ts): the author is always the person's GHII.
+    await step('app_rows', async () => {
+      const n = await storage.deleteAppRowsByAuthor(ghii);
+      return n ? `app_rows:${n}` : null;
     }, deletionLog, storage);
 
     // The held addresses of those apps: held for nobody, so the next holder of the released name does

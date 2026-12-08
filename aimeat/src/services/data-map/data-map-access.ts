@@ -12,6 +12,8 @@
  * @structure readProgramMap · stateProgramMap · putProgramMap · handsOnKey · splitAppRef
  * @usage import { readProgramMap } from './data-map-access.js';
  * @version-history
+ *   2026-12-08 — readMap keeps `space.rows`, the row spaces the app's users append to, with their
+ *     defaults, and refuses a malformed one with the reason (app-space-rows.ts).
  *   2026-12-08 — readMap keeps the app-level `space` field (who reads each part of the app's own space)
  *     and refuses a malformed one with the reason (app-space-parts.ts).
  *   2026-12-02 — A map write emits the change domain `apps`: the stamp in the app's row and what the
@@ -79,6 +81,7 @@ import { appDomainModes, type AppDomainMode } from '../compliance/regulated-ai.j
 import { legalReadiness } from '../app-build/legal-readiness.js';
 import { emitChange } from '../event-bus.js';
 import { appSpacePartProblems } from './app-space-parts.js';
+import { appRowSpaceProblems, normalizeRowSpaces } from './app-space-rows.js';
 
 export interface DataMapRefusal {
   refusal: { status: number; code: string; message: string };
@@ -344,8 +347,10 @@ function readMap(body: Partial<DataMap>, at: string): DataMap | string {
   const str = (v: unknown): string => (typeof v === 'string' ? v : '');
   // Who reads each part of the app's own space: refused with the reason when malformed, because a
   // part read with a wrong audience is content shown to the wrong people.
-  const spaceProblems = appSpacePartProblems(body.space);
+  const spaceProblems = [...appSpacePartProblems(body.space), ...appRowSpaceProblems((body.space as { rows?: unknown } | undefined)?.rows)];
   if (spaceProblems.length) return `The data map's space field: ${spaceProblems.join(' ')}`;
+  const spaceRows = normalizeRowSpaces((body.space as { rows?: unknown } | undefined)?.rows);
+  const spaceParts = Array.isArray(body.space?.parts) ? body.space.parts : [];
   const invites = readInvites(body.invites);
   const registers = readRegisters(body.registers);
   const aiAct = readAiAct(body.aiAct);
@@ -360,7 +365,12 @@ function readMap(body: Partial<DataMap>, at: string): DataMap | string {
     ...(invites ? { invites } : {}),
     ...(registers ? { registers } : {}),
     ...(aiAct ? { aiAct } : {}),
-    ...(body.space ? { space: { parts: body.space.parts.map(p => ({ kind: p.kind, prefix: p.prefix, audience: p.audience, ...(typeof p.holds === 'string' ? { holds: p.holds.slice(0, 200) } : {}) })) } } : {}),
+    ...(body.space ? {
+      space: {
+        parts: spaceParts.map(p => ({ kind: p.kind, prefix: p.prefix, audience: p.audience, ...(typeof p.holds === 'string' ? { holds: p.holds.slice(0, 200) } : {}) })),
+        ...(spaceRows.length ? { rows: spaceRows } : {}),
+      },
+    } : {}),
     held: Array.isArray(body.held) ? body.held : [],
     elsewhere: Array.isArray(body.elsewhere) ? body.elsewhere : [],
     // Somebody wrote this, so it is declared however it arrived. Nothing else may claim to be a map.

@@ -13,6 +13,8 @@
  *   appSpacePartProblems
  * @usage const audience = audienceOfPart(map?.space, { kind: 'files', path: 'art/ship.png' });
  * @version-history
+ *   v1.1.0 — 2026-12-08 — `parts` may be absent when the space declares only row spaces
+ *     (app-space-rows.ts, phase 2).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 
@@ -55,6 +57,8 @@ export function audienceOfPart(
 export function appSpacePartProblems(space: unknown): string[] {
   if (space === undefined || space === null) return [];
   const parts = (space as { parts?: unknown }).parts;
+  // A space that declares only row spaces (app-space-rows.ts) names no parts.
+  if (parts === undefined) return [];
   if (!Array.isArray(parts)) return ['space.parts must be a list of { kind, prefix, audience }.'];
   if (parts.length > APP_SPACE_MAX_PARTS) return [`space.parts holds ${parts.length} parts; at most ${APP_SPACE_MAX_PARTS} are read.`];
   const problems: string[] = [];

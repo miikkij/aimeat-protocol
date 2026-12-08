@@ -60,6 +60,8 @@
  *     open MCP sessions on the node's other processes too (secaudit2026nov08b round 15b).
  *   2026-11-09 — extensionDomain: an installed extension's own live domain, `ext:<installer>/<name>`,
  *     which its ctx.changed() sends to named owners (services/extension-live/changed.ts).
+ *   2026-12-08 — appSpaceDomain and emitAppSpaceChange: a row space of an app's own space changed,
+ *     told only to the streams that read it (ChangeEvent.appSpace, services/app-space/live.ts).
  */
 import { EventEmitter } from 'node:events';
 
@@ -139,6 +141,12 @@ export interface ChangeEvent {
    * others, and every cache of the domain is dropped as before.
    */
   ownerOnly?: boolean;
+  /**
+   * The row space of an app's own space this change is in (services/app-space/live.ts). When set,
+   * the SSE transport forwards the event only to the streams that read that row space: its audience
+   * on the live side, its builders on the draft side. Set by emitAppSpaceChange.
+   */
+  appSpace?: { appId: string; side: 'live' | 'draft'; audience: string };
 }
 
 export function emitChange(domain: string, ownerGaii?: string): void {
@@ -182,6 +190,22 @@ export function workspaceOfKey(key: string): { organismId: string; ws: string } 
 export function emitWorkspaceChange(organismId: string, ws: string): void {
   if (!organismId || !ws) return;
   fire('change', { domain: workspaceDomain(organismId, ws), timestamp: Date.now(), organismId } satisfies ChangeEvent);
+}
+
+/** Every app space row domain starts with this; the rest is `<appId>/<space>`, or `<appId>~draft/<space>`. */
+export const APP_SPACE_DOMAIN_PREFIX = 'appspace:';
+
+/** The live domain of one row space of an app's own space: what an app page subscribes to with AIMEAT.live. */
+export function appSpaceDomain(appId: string, space: string, side: 'live' | 'draft' = 'live'): string {
+  return `${APP_SPACE_DOMAIN_PREFIX}${appId}${side === 'draft' ? '~draft' : ''}/${space}`;
+}
+
+/**
+ * Rows of one row space were appended or removed. The domain names the row space, so an open app page
+ * re-reads only the board that changed; the SSE transport tells only the streams that read it.
+ */
+export function emitAppSpaceChange(appId: string, space: string, side: 'live' | 'draft', audience: string): void {
+  fire('change', { domain: appSpaceDomain(appId, space, side), timestamp: Date.now(), appSpace: { appId, side, audience } } satisfies ChangeEvent);
 }
 
 /** The visibilities under which only the owner and the owner's own agents and apps read a record. */

@@ -46324,7 +46324,7 @@ paths:
       parameters:
         - { name: appId, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: '`{ app_id, app, usage: { keys, files, bytes, memory_bytes, file_bytes }, limits: { app_bytes, app_keys, owner_bytes, file_bytes, value_bytes }, owner_usage: { bytes } }`' }
+        '200': { description: '`{ app_id, app, usage: { keys, files, rows, bytes, memory_bytes, file_bytes, row_bytes }, limits: { app_bytes, app_keys, owner_bytes, file_bytes, value_bytes, rows_per_space, rows_per_minute, row_bytes }, row_spaces: [{ side, space, rows, bytes, last_write_at }], owner_usage: { bytes } }`' }
         '401': { description: AUTH_REQUIRED }
         '403': { description: FORBIDDEN }
         '404': { description: APP_NOT_FOUND }
@@ -46359,6 +46359,105 @@ paths:
         '401': { description: AUTH_REQUIRED }
         '403': { description: 'FORBIDDEN, DRAFT_ONLY or SCOPE_DENIED' }
         '404': { description: APP_NOT_FOUND }
+  /v1/apps/{appId}/space/rows/{space}:
+    get:
+      operationId: listAppSpaceRows
+      summary: Read one page of a row space of an app's own space
+      description: >-
+        A row space holds what the app's users append in their own name (a leaderboard, a guest book);
+        the app's data map declares it in `space.rows`, with who reads it (`audience`: public,
+        signed-in, members or builders). A public row space reads without a credential. Newest first by
+        default; `order` "rank-desc" reads best first by the space's `rankBy`. Each row carries
+        `row_id`, `body`, the times, `mine` (whether the caller wrote it) and `rank` when the space
+        ranks; `author` only for the app's builders and the operator, whose read goes in the app's audit
+        log. `where` is a JSON object of the fields the space indexes.
+      tags: [Apps]
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+        - { name: space, in: path, required: true, schema: { type: string } }
+        - { name: side, in: query, schema: { type: string, enum: [live, draft] } }
+        - { name: order, in: query, schema: { type: string, enum: [desc, asc, rank-desc, rank-asc] } }
+        - { name: mine, in: query, schema: { type: boolean } }
+        - { name: where, in: query, schema: { type: string }, description: 'A JSON object, e.g. {"level":"3"}' }
+        - { name: since, in: query, schema: { type: string } }
+        - { name: until, in: query, schema: { type: string } }
+        - { name: changed_since, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        '200': { description: '`{ side, space, rows: [{ row_id, body, occurred_at, created_at, updated_at, mine, rank?, author? }], cursor }`' }
+        '400': { description: 'INVALID_INPUT, FIELD_NOT_INDEXED or NOT_RANKED' }
+        '401': { description: AUTH_REQUIRED }
+        '403': { description: 'FORBIDDEN or SCOPE_DENIED' }
+        '404': { description: 'APP_NOT_FOUND or ROW_SPACE_NOT_FOUND' }
+    post:
+      operationId: appendAppSpaceRows
+      summary: Append rows to a row space of an app's own space
+      description: >-
+        Body `{ rows: [{ body, row_id?, occurred_at? }], side? }`, at most 100 rows. A row is written in
+        the name of the person signed in: in person, through the app's own token, or through their agent
+        with `memory:write`. The space's `append` says who: users (anyone signed in to this node),
+        members (the app's roster) or builders. A space with `onePerUser` keeps one row per person and
+        an append replaces it; with `keep` higher or lower the better `rankBy` value stays, and `kept`
+        counts the rows that did not beat it. The space's `schema` binds every body; one bad row writes
+        nothing. The bytes count in the app space quota, past which the app's owner pays.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+        - { name: space, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rows]
+              properties:
+                rows:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    required: [body]
+                    properties:
+                      body: { type: object, additionalProperties: true }
+                      row_id: { type: string, maxLength: 200 }
+                      occurred_at: { type: string }
+                side: { type: string, enum: [live, draft] }
+      responses:
+        '201': { description: '`{ side, space, written, kept, row_ids, dropped, overage_morsels }`' }
+        '400': { description: 'INVALID_INPUT, NO_ROWS, BATCH_TOO_LARGE or INVALID_ROW' }
+        '401': { description: AUTH_REQUIRED }
+        '403': { description: 'FORBIDDEN, SCOPE_DENIED or ROW_NOT_YOURS' }
+        '404': { description: 'APP_NOT_FOUND or ROW_SPACE_NOT_FOUND' }
+        '409': { description: ROW_EXISTS }
+        '413': { description: 'ROW_TOO_LARGE, SPACE_FULL or QUOTA_EXCEEDED' }
+        '422': { description: 'SCHEMA_VALIDATION_FAILED or SECRET_IN_VALUE' }
+        '429': { description: RATE_LIMITED }
+  /v1/apps/{appId}/space/rows/{space}/{rowId}:
+    delete:
+      operationId: deleteAppSpaceRow
+      summary: Remove one row of a row space of an app's own space
+      description: >-
+        The person who wrote the row removes it when the space allows it (`own` edit or delete, the
+        default). The app's builders remove any row; the operator too, written in the app's audit log as
+        `space.operator_remove`.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+        - { name: space, in: path, required: true, schema: { type: string } }
+        - { name: rowId, in: path, required: true, schema: { type: string } }
+        - { name: side, in: query, schema: { type: string, enum: [live, draft] } }
+      responses:
+        '200': { description: '`{ side, space, row_id, removed }`' }
+        '401': { description: AUTH_REQUIRED }
+        '403': { description: 'FORBIDDEN, SCOPE_DENIED or ROW_NOT_YOURS' }
+        '404': { description: 'APP_NOT_FOUND, ROW_SPACE_NOT_FOUND or NOT_FOUND' }
   /v1/apps/{owner}/{filename}/domains:
     get:
       operationId: listAppDomains

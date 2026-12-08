@@ -10,6 +10,7 @@
  * @structure appSpaceTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   v1.1.0 — 2026-12-08 — aimeat_app_space_rows_append, _rows_read and _rows_delete: the row spaces.
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 import { z } from 'zod';
@@ -22,6 +23,10 @@ const KEY = { type: 'string' as const, required: true, description: 'The key, e.
 const PATH = { type: 'string' as const, required: true, description: 'The file\'s path, e.g. "art/ship.png": folders and a file name of letters, digits, ".", "_" and "-", joined by "/".' };
 
 const WHAT = 'An app space holds what every user of one app shares, kept apart from anyone\'s personal memory: keys (one JSON value each, up to the value limit) and files (pictures, sounds, fonts, game data). It belongs to the app\'s owner and its collaborators work in it by their level. Who reads each part is what the app\'s data map declares for it (`space.parts`: public, signed-in, members or builders, the default). A person\'s own data in the app (a save, settings) belongs in that person\'s memory, and a team\'s data in its organism: never in the app space.';
+
+const ROW_SPACE = { type: 'string' as const, required: true, description: 'The row space\'s name, as the app\'s data map declares it in space.rows, e.g. "scores".' };
+
+const ROWS = 'A row space of an app space holds what the app\'s users append in their own name: a leaderboard\'s scores, a guest book\'s entries. The app\'s data map declares each one in `space.rows`: who reads it (audience), who appends (users, members or builders), what an author may do to their own row (own), one row per person (onePerUser), the fields it filters by (indexOn) and ranks by (rankBy), its schema and its limits. Erasing a person\'s account removes every row they wrote.';
 
 export const appSpaceTools = [
     {
@@ -128,5 +133,64 @@ export const appSpaceTools = [
         scope: 'memory:read',
         surfaces: ['agent', 'appdev'],
         input: { app_id: APP_ID },
+    },
+    {
+        name: 'aimeat_app_space_rows_append',
+        description: `${ROWS} Appends rows in the caller's own name (the person's, also when their agent or the app writes): \`rows\`, at most 100, each { body, row_id?, occurred_at? }. A space with onePerUser keeps one row per person and an append replaces it; with keep "higher" or "lower" the better rank stays and \`kept\` counts the rows that did not beat it. Refused: ROW_SPACE_NOT_FOUND (the map declares no such space), FORBIDDEN (the space takes rows from members or builders only), SCHEMA_VALIDATION_FAILED (a body does not meet the space's schema; nothing is written), ROW_NOT_YOURS (the row id is another person's), ROW_EXISTS (the space does not edit rows), RATE_LIMITED (per person per minute), SPACE_FULL, ROW_TOO_LARGE, SECRET_IN_VALUE, QUOTA_EXCEEDED. Same as POST /v1/apps/{appId}/space/rows/{space}.`,
+        caller: 'agent',
+        visibility: agentEverywhere,
+        annotations: { title: 'Append App Space Rows', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+        scope: 'memory:write',
+        surfaces: ['agent', 'appdev'],
+        input: {
+            app_id: APP_ID,
+            space: ROW_SPACE,
+            rows: {
+                type: 'array', required: true, description: 'The rows: [{ "body": { ... }, "row_id"?: "...", "occurred_at"?: "ISO time" }], at most 100.',
+                zod: z.array(z.object({
+                    body: z.record(z.string(), z.unknown()),
+                    row_id: z.string().max(200).optional(),
+                    occurred_at: z.string().max(40).optional(),
+                }).strict()).min(1).max(100),
+            },
+            side: SIDE,
+        },
+    },
+    {
+        name: 'aimeat_app_space_rows_read',
+        description: `${ROWS} Reads one page of a row space, newest first, or best first with order "rank-desc" when the space ranks (a leaderboard). Each row has row_id, body, the times, \`mine\` (whether the caller wrote it) and \`rank\` when the space ranks; the author's identity only for the app's builders and the operator. \`where\` filters by the fields the space indexes; \`mine\` true reads only the caller's own rows. Pages: \`limit\` (default 100, at most 500) and \`cursor\`. Same as GET /v1/apps/{appId}/space/rows/{space}.`,
+        caller: 'agent',
+        visibility: agentEverywhere,
+        annotations: { title: 'Read App Space Rows', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+        scope: 'memory:read',
+        surfaces: ['agent', 'appdev'],
+        input: {
+            app_id: APP_ID,
+            space: ROW_SPACE,
+            where: { type: 'object', description: 'Field and value pairs of the fields the space indexes (its indexOn), e.g. { "level": "3" }.', zod: z.record(z.string(), z.union([z.string().max(500), z.number(), z.boolean()])) },
+            mine: { type: 'boolean', description: 'Only the caller\'s own rows.' },
+            order: { type: 'string', enum: ['desc', 'asc', 'rank-desc', 'rank-asc'], description: '"desc" (newest first, default), "asc", or "rank-desc" / "rank-asc" by the space\'s rankBy number.' },
+            since: { type: 'string', description: 'Only rows that occurred at or after this ISO time.' },
+            until: { type: 'string', description: 'Only rows that occurred at or before this ISO time.' },
+            changed_since: { type: 'string', description: 'Only rows changed after this ISO time.' },
+            side: SIDE,
+            limit: { type: 'number', description: 'At most this many in one answer (default 100, at most 500).', zod: z.number().int().min(1).max(500) },
+            cursor: { type: 'string', description: 'The `cursor` of the previous page.' },
+        },
+    },
+    {
+        name: 'aimeat_app_space_rows_delete',
+        description: `${ROWS} Removes one row. The person who wrote it removes it when the space allows (own "edit" or "delete", the default); the app's builders remove any row, which is how an app moderates; the operator too, written in the app's audit log. Same as DELETE /v1/apps/{appId}/space/rows/{space}/{rowId}.`,
+        caller: 'agent',
+        visibility: agentEverywhere,
+        annotations: { title: 'Delete App Space Row', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+        scope: 'memory:write',
+        surfaces: ['agent', 'appdev'],
+        input: {
+            app_id: APP_ID,
+            space: ROW_SPACE,
+            row_id: { type: 'string', required: true, description: 'The row\'s row_id, as the read answers it.' },
+            side: SIDE,
+        },
     },
 ] as const satisfies readonly AimeatToolDefinition[];

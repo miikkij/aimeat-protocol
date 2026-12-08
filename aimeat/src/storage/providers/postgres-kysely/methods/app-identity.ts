@@ -10,6 +10,7 @@
  * @structure appIdentityMethods · toIdentity
  * @usage Object.assign(PostgresKyselyStorage.prototype, appIdentityMethods) in ../index.ts
  * @version-history
+ *   v1.2.0 — 2026-12-08 — sumAppSpaceUsageOfOwner counts the app rows' bytes too ("AppRow").
  *   v1.1.0 — 2026-12-08 — sumAppSpaceUsageOfOwner (one aggregate over the owner's app spaces) and
  *     listAppIdsOfOwner (paged, for the account erasure).
  *   v1.0.0 — 2026-12-08 — Initial
@@ -64,7 +65,7 @@ export const appIdentityMethods = {
   async sumAppSpaceUsageOfOwner(this: Db, ownerGhii: string): Promise<{ bytes: number; keys: number }> {
     // The space owners of the owner's apps, both sides (utils/app-id.ts appSpaceOwner), compared by
     // equality: no LIKE, which would read the `_` of `app_` as any character.
-    const r = await sql<{ mb: string; mk: string; fb: string }>`
+    const r = await sql<{ mb: string; mk: string; fb: string; rb: string }>`
       WITH spaces AS (
         SELECT 'app:' || "appId" AS o FROM "AppIdentity" WHERE "ownerGhii" = ${ownerGhii}
         UNION ALL
@@ -73,10 +74,11 @@ export const appIdentityMethods = {
       SELECT
         (SELECT coalesce(sum(t."bytes"), 0) FROM "MemoryTotals" t WHERE t."ownerGaii" IN (SELECT o FROM spaces)) AS mb,
         (SELECT coalesce(sum(t."keys"), 0) FROM "MemoryTotals" t WHERE t."ownerGaii" IN (SELECT o FROM spaces)) AS mk,
-        (SELECT coalesce(sum(f."size"), 0) FROM "StorageFile" f WHERE f."ownerGaii" IN (SELECT o FROM spaces)) AS fb
+        (SELECT coalesce(sum(f."size"), 0) FROM "StorageFile" f WHERE f."ownerGaii" IN (SELECT o FROM spaces)) AS fb,
+        (SELECT coalesce(sum(r."bytes"), 0) FROM "AppRow" r WHERE r."appId" IN (SELECT "appId" FROM "AppIdentity" WHERE "ownerGhii" = ${ownerGhii})) AS rb
     `.execute(this.db);
     const row = r.rows[0];
-    return { bytes: Number(row?.mb ?? 0) + Number(row?.fb ?? 0), keys: Number(row?.mk ?? 0) };
+    return { bytes: Number(row?.mb ?? 0) + Number(row?.fb ?? 0) + Number(row?.rb ?? 0), keys: Number(row?.mk ?? 0) };
   },
 
   async listAppIdsOfOwner(this: Db, ownerGhii: string, opts: { limit: number; after?: string }): Promise<string[]> {

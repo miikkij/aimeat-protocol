@@ -8,10 +8,11 @@
  * @structure appSpaceCliTools[]
  * @usage import { appSpaceCliTools } from './tool-call-defs-app-space.js';
  * @version-history
+ *   v1.1.0 — 2026-12-08 — The row tools, over /v1/apps/{appId}/space/rows/{space}.
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { requiredString, optionalString, optionalNumber, requiredValue, query } from './tool-call-helpers.js';
+import { requiredString, optionalString, optionalNumber, optionalBoolean, optionalRecord, requiredArray, requiredValue, query } from './tool-call-helpers.js';
 
 const enc = encodeURIComponent;
 const base = (appId: string) => `/v1/apps/${enc(appId)}/space`;
@@ -93,5 +94,37 @@ export const appSpaceCliTools: ConnectCliToolDefinition[] = [
     // → GET /v1/apps/:appId/space/usage
     name: 'aimeat_app_space_usage',
     handler: ({ client }, input) => client.get(`${base(requiredString(input, 'app_id'))}/usage`),
+  },
+  {
+    // → POST /v1/apps/:appId/space/rows/:space
+    name: 'aimeat_app_space_rows_append',
+    handler: ({ client }, input) => {
+      const side = optionalString(input, 'side');
+      return client.post(`${base(requiredString(input, 'app_id'))}/rows/${enc(requiredString(input, 'space'))}`, {
+        rows: requiredArray(input, 'rows'), ...(side ? { side } : {}),
+      });
+    },
+  },
+  {
+    // → GET /v1/apps/:appId/space/rows/:space
+    name: 'aimeat_app_space_rows_read',
+    handler: ({ client }, input) => {
+      const where = optionalRecord(input, 'where');
+      const q = query({
+        side: optionalString(input, 'side'), order: optionalString(input, 'order'), mine: optionalBoolean(input, 'mine'),
+        since: optionalString(input, 'since'), until: optionalString(input, 'until'), changed_since: optionalString(input, 'changed_since'),
+        limit: optionalNumber(input, 'limit'), cursor: optionalString(input, 'cursor'),
+        where: where ? JSON.stringify(where) : undefined,
+      });
+      return client.get(`${base(requiredString(input, 'app_id'))}/rows/${enc(requiredString(input, 'space'))}${q}`);
+    },
+  },
+  {
+    // → DELETE /v1/apps/:appId/space/rows/:space/:rowId
+    name: 'aimeat_app_space_rows_delete',
+    handler: ({ client }, input) => {
+      const q = query({ side: optionalString(input, 'side') });
+      return client.delete(`${base(requiredString(input, 'app_id'))}/rows/${enc(requiredString(input, 'space'))}/${enc(requiredString(input, 'row_id'))}${q}`);
+    },
   },
 ];

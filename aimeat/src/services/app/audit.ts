@@ -38,6 +38,7 @@
  * @usage
  *   await recordAppAudit(storage, { ownerGhii, filename, by: actorGhii, action: 'legal.set', detail: { kind: 'terms' } });
  * @version-history
+ *   2026-12-08 — `space.operator_remove`: the operator removed a row of an app's row space (app space phase 2).
  *   2026-12-08 — `space.operator_read` and `space.promote`: the app's own space (services/app-space/audit.ts).
  *   2026-12-01 — `domain.added`, `domain.set`, `domain.decided`, `domain.suspended`, `domain.resumed`,
  *     `domain.removed`: an address of the app's own (services/app-domains/).
@@ -146,8 +147,8 @@ export type AppAuditAction =
   // An earlier version published again (services/app/rollback-ops.ts): from, to, new_version, reason.
   | 'version.rollback'
   // The app's own space (services/app-space/audit.ts): the operator read a part of it, which the owner
-  // sees; the draft side was promoted to live, with what was copied.
-  | 'space.operator_read' | 'space.promote';
+  // sees; the draft side was promoted to live, with what was copied; the operator removed a user's row.
+  | 'space.operator_read' | 'space.promote' | 'space.operator_remove';
 
 export interface AppAuditEntry {
   at: string;

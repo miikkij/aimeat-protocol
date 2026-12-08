@@ -12,6 +12,8 @@
  *   session joins that room with no token; a visitor never makes a room.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-phaser-board-and-visitors.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-08 — saves({ board }): the board in a row space of the app's own space, read by a
+ *     guest best first, and the public subset appended there instead of the public memory key.
  *   v1.0.0 — 2026-12-08 — Initial (wish-pelien-sis-lt-kaikille-assets-luettelo-pelidata-tulostaulu-y).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -66,6 +68,58 @@ describe('the leaderboard reads every player', () => {
   it('a guest gets an empty board and no request', async () => {
     expect(await (await board()).leaderboard()).toEqual([]);
     expect(asked).toEqual([]);
+  });
+});
+
+describe('saves({ board }) keeps the board in a row space of the app\'s own space', () => {
+  let appended: unknown[] = [];
+  let memoryWrites: string[] = [];
+
+  beforeEach(() => {
+    appended = [];
+    memoryWrites = [];
+    const w = (globalThis as any).window;
+    w.AIMEAT.data = {
+      get: async () => null,
+      set: async (key: string) => { memoryWrites.push(key); return { version: 1 }; },
+      discover: async () => { asked.push('discover'); return []; },
+    };
+    w.AIMEAT.appSpace = {
+      id: () => 'app_01a00000-0000-7000-8000-000000000000',
+      rows: (space: string) => ({
+        top: async (n: number) => {
+          asked.push(`top ${space} ${n}`);
+          return [
+            { row_id: 'u-1', body: { name: 'Alice', best: 1400, level: 3 }, rank: 1400, mine: false, updated_at: 't1' },
+            { row_id: 'u-2', body: { name: 'Bob', best: 900 }, rank: 900, mine: true, updated_at: 't2' },
+          ];
+        },
+        append: async (row: unknown) => { appended.push({ space, row }); return { written: 1 }; },
+      }),
+    };
+  });
+
+  async function store() {
+    const { saves } = await import('../../src/static/sdk-libs/phaser/save.js');
+    return saves({ app: 'ridge', version: 1, board: 'scores' } as never) as any;
+  }
+
+  it('a guest reads the row space best first, with the player\'s own row marked, and no memory discovery', async () => {
+    const rows = await (await store()).leaderboard({ limit: 5 });
+    expect(asked).toEqual(['top scores 5']);
+    expect(rows.map((r: any) => [r.name, r.best, r.mine, r.owner])).toEqual([['Alice', 1400, false, ''], ['Bob', 900, true, '']]);
+  });
+
+  it('a signed-in player\'s public subset is appended to the row space, never written as the public memory key', async () => {
+    session = { jwt: 'bob-token' };
+    const s = await store();
+    await s.load();
+    s.score(500);
+    await s.save();
+    expect(appended).toHaveLength(1);
+    expect(appended[0]).toMatchObject({ space: 'scores', row: { best: 500 } });
+    expect(memoryWrites).toContain('ridge.save');
+    expect(memoryWrites).not.toContain('ridge.score');
   });
 });
 

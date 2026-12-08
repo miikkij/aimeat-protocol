@@ -13,6 +13,7 @@
  *   - Storage interface: the full CRUD surface aggregated from the per-domain repositories
  *
  * @version-history
+ *   2026-12-08 — AppRowRepository: the rows an app's users append in its own space (types/app-rows.ts).
  *   2026-12-08 — WorkflowRunRepository: workflow runs and their run log, in their own tables
  *     (types/workflow-runs.ts).
  *   2026-12-05 — MemoryHolderRepository: giving memory rows to another holder, for workspace content
@@ -94,6 +95,7 @@ export * from './types/ai-provenance.js';
 export * from './types/app-parties.js';
 export * from './types/app-domains.js';
 export * from './types/app-identity.js';
+export * from './types/app-rows.js';
 export * from './types/package-distribution.js';
 export * from './types/ai-decisions.js';
 export * from './types/content-labels.js';
@@ -193,6 +195,7 @@ import type { HelpRepository } from './repositories/help.repository.js';
 import type { AppPartyRepository } from './repositories/app-party.repository.js';
 import type { AppDomainRepository } from './repositories/app-domain.repository.js';
 import type { AppIdentityRepository } from './repositories/app-identity.repository.js';
+import type { AppRowRepository } from './repositories/app-row.repository.js';
 import type { PackageDistributionRepository } from './repositories/package-distribution.repository.js';
 import type { QuoteRepository } from './repositories/quote.repository.js';
 import type { WorkflowRunRepository } from './repositories/workflow-run.repository.js';
@@ -248,6 +251,7 @@ export interface Storage extends
   AppPartyRepository,
   AppDomainRepository,
   AppIdentityRepository,
+  AppRowRepository,
   PackageDistributionRepository,
   QuoteRepository,
   WorkflowRunRepository,

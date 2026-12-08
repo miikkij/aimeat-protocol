@@ -22,6 +22,8 @@
  *   - retentionOf                 -- the declared window, normalised
  * @usage const space = resolveRowSpace(manifest, 'mailmessage');
  * @version-history
+ *   2026-12-08 — columnsForBody and columnsForWhere take any space with `indexOn` (and `name`): the rows
+ *     of an app space use them too (services/app-space/rows.ts, app space spec §18).
  *   2026-11-07 — WorkspaceRowError carries optional `details`, which the REST route returns as the
  *     error's details: a schema refusal lists the violations of each row (row-schema.ts).
  *   v1.2.0 — 2026-10-08 — `extensions`: the installed extensions the organism opened the space to,
@@ -167,7 +169,7 @@ export function retentionOf(raw: unknown): { maxRows: number | null; maxDays: nu
 }
 
 /** Write side: pick the declared fields out of a row body and place them in their columns. */
-export function columnsForBody(space: RowSpace, body: Record<string, unknown>): RowColumns {
+export function columnsForBody(space: Pick<RowSpace, 'indexOn'>, body: Record<string, unknown>): RowColumns {
   const out: RowColumns = { k1: '', k2: '', k3: '' };
   space.indexOn.forEach((field, i) => {
     if (i < COLUMN_NAMES.length) out[COLUMN_NAMES[i]] = asColumnValue(body[field]);
@@ -182,7 +184,7 @@ export function columnsForBody(space: RowSpace, body: Record<string, unknown>): 
  * decorative" failure: the caller gets a plausible page back and believes it was filtered.
  */
 export function columnsForWhere(
-  space: RowSpace,
+  space: Pick<RowSpace, 'name' | 'indexOn'>,
   where: Record<string, unknown> | undefined,
 ): Partial<RowColumns> {
   if (!where) return {};

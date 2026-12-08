@@ -5,6 +5,7 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-08 — The app space's row spaces: space.rows, AIMEAT.appSpace.rows and the three row tools.
  *   2026-12-08 — The app's own space: the seven aimeat_app_space_* tools, aimeat-app-space.js and the data map's `space` field.
  *   2026-12-05 — A package on sale is bought on its page in Get apps (the Packages page redesign).
  *   2026-12-05 — The package line names the copy choice (dependency_instances) and a set's second install (new_install_name).
@@ -147,7 +148,13 @@ all with the app's \`app_id\` (\`stable_id\` of \`aimeat_app_get\`). The app rea
 map names the part in its \`space\` field (\`public\`, \`signed-in\`, \`members\`); the default is the
 builders only. Write to side "draft" to change what the preview shows, then
 \`aimeat_app_space_promote\`. A person's own save stays in their memory (\`AIMEAT.data\`), and a team's
-records in its organism.
+records in its organism. What the app's users add in their own name (a leaderboard, a guest book,
+ratings) goes in a row space the data map declares in \`space.rows\`: its \`audience\`, who may
+\`append\` (users, members or builders), \`onePerUser\` with \`rankBy\` and \`keep\` for a board that keeps
+each player's best, \`indexOn\`, \`schema\` and limits. The app appends and reads with
+\`AIMEAT.appSpace.rows(name)\` (\`append\`, \`top\`, \`list\`, \`remove\`, \`onChange\`); you read, append and
+moderate with \`aimeat_app_space_rows_read\`, \`_rows_append\` and \`_rows_delete\`. A Phaser game passes
+\`board\` to \`saves()\`.
 
 **Cultivar (working parts of app code, harvested from apps that settled in use).** Before you
 write a job another app already does, \`aimeat_cultivar_search { situation }\` with the job in

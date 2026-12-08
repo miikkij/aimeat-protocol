@@ -24,6 +24,7 @@
  * @structure decideAppSpace(deps, ask) · AppSpaceAct · AppSpaceSide · AppSpaceDecision · builderRung
  * @usage const d = await decideAppSpace({ storage, config }, { caller, appClaim: req.auth?.app, appId, act: 'read', part });
  * @version-history
+ *   v1.1.0 — 2026-12-08 — writesSide and readerAudiences exported for the row spaces (rows-access.ts).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -82,7 +83,8 @@ export async function builderRung(
   return dev ? dev.level : null;
 }
 
-const writesSide = (rung: 'owner' | number | null, side: AppSpaceSide): boolean =>
+/** Whether a builder of this rung writes this side. */
+export const writesSide = (rung: 'owner' | number | null, side: AppSpaceSide): boolean =>
   rung === 'owner' || (typeof rung === 'number' && mayAct(rung, side === 'draft' ? 'draft' : 'publish'));
 
 /** Decide one act. A refusal names the status, the code and the reason in words a person reads. */
@@ -153,7 +155,7 @@ export async function decideAppSpace(
 }
 
 /** The audiences one caller reads on one side, before the agent's memory:read word. */
-async function readerAudiences(a: {
+export async function readerAudiences(a: {
   storage: Storage; caller: CallerContext; app: AppIdentityRow; side: AppSpaceSide;
   rung: 'owner' | number | null; outsider: boolean;
 }): Promise<readonly AppSpaceAudience[]> {

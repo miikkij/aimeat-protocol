@@ -31,6 +31,8 @@
  *   const P = AIMEAT.phaser;
  *   const h = await P.game({ parent: '#stage', scale: 'fit', fullscreen: 'button', scenes: [play] });
  * @version-history
+ *   v1.6.0 — 2026-12-08 — saves({ board }) keeps the leaderboard in a row space of the app's own space
+ *     (AIMEAT.appSpace.rows): one row per player, the higher best kept by the node, read by a guest too.
  *   v1.5.0 — 2026-12-08 — saves().leaderboard() reads every player's public score (discover()
  *     instead of the caller-only search). net({ visitors: true }) lets players who are not signed
  *     in join a room a signed-in player opened to visitors. A library pack's `data` entries arrive
@@ -92,7 +94,7 @@ const phaser = {
    * The library version. It MUST match the newest entry in /lib/aimeat-phaser.css's version
    * history; e2e-libs.ts fails when the two drift.
    */
-  version: '1.5.0',
+  version: '1.6.0',
 
   // ── Boot and the look, and how far the page's bar reaches over the play field ──
   ensurePhaser, theme, game, safeTop,

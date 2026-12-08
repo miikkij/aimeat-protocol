@@ -6,9 +6,11 @@
  *   read the operator makes for moderation or a complaint (`space.operator_read`), which the owner
  *   sees, and every promote of the draft side to live (`space.promote`). Written before the answer;
  *   an entry the log cannot take is logged at error level by recordAppAudit, as every audit entry is.
- * @structure recordSpaceOperatorRead · noteOperatorSpaceRead · recordSpacePromote
+ * @structure recordSpaceOperatorRead · noteOperatorSpaceRead · recordSpaceOperatorRemove · recordSpacePromote
  * @usage await recordSpaceOperatorRead(storage, app, caller.principal, { kind: 'keys', path: 'levels.one' });
  * @version-history
+ *   v1.1.0 — 2026-12-08 — A read of a row space is logged with kind `rows`; recordSpaceOperatorRemove
+ *     logs the operator's removal of a row (`space.operator_remove`).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -17,7 +19,7 @@ import { recordAppAudit } from '../app/audit.js';
 import { parseAppSpaceOwner } from '../../utils/app-id.js';
 
 export async function recordSpaceOperatorRead(
-  storage: Storage, app: AppIdentityRow, by: string, part?: { kind: 'keys' | 'files'; path: string },
+  storage: Storage, app: AppIdentityRow, by: string, part?: { kind: 'keys' | 'files' | 'rows'; path: string },
 ): Promise<void> {
   await recordAppAudit(storage, {
     ownerGhii: app.ownerGhii, filename: app.filename, by, action: 'space.operator_read',
@@ -34,6 +36,16 @@ export async function noteOperatorSpaceRead(storage: Storage, ownerGaii: string,
   if (!space) return;
   const app = await storage.getAppIdentity(space.appId);
   if (app) await recordSpaceOperatorRead(storage, app, by, { kind: 'keys', path: key.replace(/^appspace\./, '') });
+}
+
+/** The operator removed a row of a row space for moderation: the space and the row id, never its content. */
+export async function recordSpaceOperatorRemove(
+  storage: Storage, app: AppIdentityRow, by: string, detail: { side: string; space: string; row_id: string },
+): Promise<void> {
+  await recordAppAudit(storage, {
+    ownerGhii: app.ownerGhii, filename: app.filename, by, action: 'space.operator_remove',
+    detail: { app_id: app.appId, ...detail },
+  });
 }
 
 export async function recordSpacePromote(

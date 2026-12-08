@@ -1,0 +1,254 @@
+/**
+ * @file src/services/app-space/rows.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The rows of an app's own space: what the app's users append in their own name, read
+ *   and remove (app space spec §5 and §7, Development doc-mxeh7z642pg1). REST
+ *   (routes/apps/app-space-rows.ts), the MCP tools and the CLI (through REST) call these three
+ *   functions; who may do what is decided once, in rows-access.ts.
+ *
+ *   THE DECLARATION BINDS EVERY WRITER. The row space's declaration in the app's data map
+ *   (data-map/app-space-rows.ts) is read on every call: its schema is checked by the code that checks
+ *   a workspace row (workspace-rows/row-schema.ts checkRowBodies), its index fields go to the same
+ *   three columns (workspace-rows/row-space.ts columnsForBody), and its limits hold for everyone but
+ *   the per-minute one, which builders do not meet.
+ *
+ *   ONE ROW PER PERSON. A space that declares `onePerUser` names each person's row from the person,
+ *   with a keyed hash (the node's pseudonym key, classification/pseudonymise.ts), so the unique index
+ *   keeps one row per person under any race, and the row id tells a reader nothing about whose it is.
+ *   `keep` higher or lower compares the new row's rank with the stored one and keeps the better.
+ *
+ *   A ROW IS NEVER ANOTHER PERSON'S TO REWRITE. An append that names another author's row id is refused,
+ *   for builders too: builders remove a row, they do not put words in a user's name.
+ *
+ *   A READER SEES WHETHER A ROW IS THEIR OWN, NOT WHOSE THE OTHERS ARE. `mine` is on every row; the
+ *   author's identity only for the builders and the operator.
+ *
+ *   A SECRET IS REFUSED, as in a key of the space (memory.ts): every reader of the space would read it.
+ * @structure appendSpaceRows · listSpaceRows · deleteSpaceRow · rowView
+ * @usage const out = await appendSpaceRows({ storage, config }, { caller, appClaim, appId, space: 'scores', rows: [{ body }] });
+ * @version-history
+ *   v1.0.0 — 2026-12-08 — Initial (app space phase 2).
+ */
+import { createHmac, randomUUID } from 'node:crypto';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import type { AppRowRecord } from '../../storage/types/app-rows.js';
+import { decideAppRows, type AppRowsAsk } from './rows-access.js';
+import type { AppRowSpaceDecl } from '../data-map/app-space-rows.js';
+import { columnsForBody, columnsForWhere, WorkspaceRowError } from '../workspace-rows/row-space.js';
+import { checkRowBodies } from '../workspace-rows/row-schema.js';
+import { checkAppSpaceQuota } from './quota.js';
+import { chargeOverage } from '../quota.js';
+import { secretFindings } from '../app/generated-code-lint.js';
+import { pseudonymKey } from '../classification/pseudonymise.js';
+import { emitAppSpaceChange } from '../event-bus.js';
+import { recordSpaceOperatorRead, recordSpaceOperatorRemove } from './audit.js';
+
+type Deps = { storage: Storage; config: AimeatConfig };
+type Refusal = { ok: false; status: number; code: string; message: string; details?: Record<string, unknown> };
+type Ask = Omit<AppRowsAsk, 'act'>;
+
+/** The most rows one call appends. */
+export const MAX_ROWS_PER_CALL = 100;
+const ROW_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/;
+
+const refusal = (status: number, code: string, message: string, details?: Record<string, unknown>): Refusal =>
+  ({ ok: false, status, code, message, ...(details ? { details } : {}) });
+
+/** One row as a reader sees it. */
+export interface AppRowView {
+  row_id: string;
+  body: Record<string, unknown>;
+  occurred_at: string;
+  created_at: string;
+  updated_at: string;
+  /** Whether the reader wrote it. */
+  mine: boolean;
+  /** The space's rankBy number, when it ranks. */
+  rank?: number | null;
+  /** The person in whose name it was written: for the builders and the operator only. */
+  author?: string;
+}
+
+export function rowView(r: AppRowRecord, decl: AppRowSpaceDecl, person: string | null, seesAuthors: boolean): AppRowView {
+  return {
+    row_id: r.rowId, body: r.body, occurred_at: r.occurredAt, created_at: r.createdAt, updated_at: r.updatedAt,
+    mine: !!person && r.author === person,
+    ...(decl.rankBy ? { rank: r.rank } : {}),
+    ...(seesAuthors ? { author: r.author } : {}),
+  };
+}
+
+/** The row id of a person's one row in a `onePerUser` space: keyed, so it cannot be turned back into the person. */
+async function personalRowId(deps: Deps, appId: string, space: string, person: string): Promise<string> {
+  const key = await pseudonymKey(deps.storage, deps.config.nodeId);
+  return `u-${createHmac('sha256', key).update(`app-row\u0000${appId}\u0000${space}\u0000${person}`).digest('hex').slice(0, 32)}`;
+}
+
+function rankOf(decl: AppRowSpaceDecl, body: Record<string, unknown>): number | null {
+  if (!decl.rankBy) return null;
+  const v = body[decl.rankBy];
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
+/** Whether a new rank beats a stored one under the space's `keep`. A missing new rank never beats. */
+function beats(keep: AppRowSpaceDecl['keep'], next: number | null, stored: number | null): boolean {
+  if (keep === 'latest') return true;
+  if (next === null) return false;
+  if (stored === null) return true;
+  return keep === 'higher' ? next > stored : next < stored;
+}
+
+export async function appendSpaceRows(
+  deps: Deps, ask: Ask & { rows: Array<{ rowId?: unknown; occurredAt?: unknown; body?: unknown }> },
+): Promise<{
+  ok: true; side: string; space: string; written: number; kept: number; row_ids: string[]; dropped: number; overage_morsels: number;
+} | Refusal> {
+  const { storage, config } = deps;
+  if (!Array.isArray(ask.rows) || ask.rows.length === 0) return refusal(400, 'NO_ROWS', 'Pass at least one row to append, as rows: [{ body: { ... } }].');
+  if (ask.rows.length > MAX_ROWS_PER_CALL) return refusal(400, 'BATCH_TOO_LARGE', `${ask.rows.length} rows in one call; the cap is ${MAX_ROWS_PER_CALL}.`);
+  const d = await decideAppRows(deps, { ...ask, act: 'append' });
+  if (!d.ok) return d;
+  const { app, side, decl } = d;
+  const person = d.person as string;
+
+  // Per person per minute, counted in the table so every process of the node counts the same rows.
+  const perMinute = Math.min(decl.perMinute ?? config.appSpaceRowsPerMinute, config.appSpaceRowsPerMinute);
+  if (!d.builder) {
+    const recent = await storage.countAppRows({ appId: app.appId, side, space: decl.name, author: person, since: new Date(Date.now() - 60_000).toISOString() });
+    if (recent + ask.rows.length > perMinute) {
+      return refusal(429, 'RATE_LIMITED', `"${decl.name}" takes ${perMinute} rows a minute from one person, and you have written ${recent} in the last minute. Try again in a minute.`);
+    }
+  }
+
+  const now = new Date().toISOString();
+  const maxRowBytes = config.wsRowsMaxRowKb * 1024;
+  const records: AppRowRecord[] = [];
+  for (const [i, raw] of ask.rows.entries()) {
+    const body = raw?.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return refusal(400, 'INVALID_ROW', `rows[${i}] needs a \`body\` object.`);
+    const json = JSON.stringify(body);
+    const bytes = Buffer.byteLength(json, 'utf8');
+    if (bytes > maxRowBytes) {
+      return refusal(413, 'ROW_TOO_LARGE', `rows[${i}] is ${bytes} bytes and one row may hold ${maxRowBytes}. Put large content in a file of the app space and let the row name it.`);
+    }
+    if (secretFindings(json).length) {
+      return refusal(422, 'SECRET_IN_VALUE', `rows[${i}] holds what looks like an API key, a token or a private key. Everyone who reads "${decl.name}" would read it.`);
+    }
+    let rowId: string;
+    if (decl.onePerUser) rowId = await personalRowId(deps, app.appId, decl.name, person);
+    else if (raw.rowId === undefined || raw.rowId === null || raw.rowId === '') rowId = randomUUID();
+    else if (typeof raw.rowId === 'string' && ROW_ID.test(raw.rowId)) rowId = raw.rowId;
+    else return refusal(400, 'INVALID_ROW', `rows[${i}].rowId must be a letter or digit, then letters, digits, ".", "_", ":" or "-", at most 200 characters.`);
+    let occurredAt = now;
+    if (raw.occurredAt !== undefined && raw.occurredAt !== null) {
+      const t = typeof raw.occurredAt === 'string' ? Date.parse(raw.occurredAt) : NaN;
+      if (Number.isNaN(t)) return refusal(400, 'INVALID_ROW', `rows[${i}].occurredAt must be an ISO 8601 time.`);
+      occurredAt = new Date(t).toISOString();
+    }
+    const b = body as Record<string, unknown>;
+    records.push({
+      id: randomUUID(), appId: app.appId, side, space: decl.name, rowId, author: person, writtenBy: ask.caller.principal,
+      ...columnsForBody(decl, b), rank: rankOf(decl, b), occurredAt, createdAt: now, updatedAt: now, body: b, bytes,
+    });
+  }
+
+  if (decl.schema) {
+    try {
+      checkRowBodies(decl.schema, decl.name, records.map(r => r.body), 'The schema is the row space\'s `schema` in the app\'s data map (aimeat_datamap_get).');
+    } catch (err) {
+      if (err instanceof WorkspaceRowError) return refusal(err.statusCode, err.code, err.message, err.details);
+      throw err;
+    }
+  }
+
+  // A repeated row id inside one call: the last one wins, as it does across calls.
+  const batch = [...new Map(records.map(r => [r.rowId, r])).values()];
+  const stored = new Map((await storage.getAppRowsByIds(app.appId, side, decl.name, batch.map(r => r.rowId))).map(r => [r.rowId, r]));
+  const toWrite: AppRowRecord[] = [];
+  let kept = 0;
+  for (const r of batch) {
+    const old = stored.get(r.rowId);
+    if (!old) { toWrite.push(r); continue; }
+    if (old.author !== person) return refusal(403, 'ROW_NOT_YOURS', `The row "${r.rowId}" of "${decl.name}" was written by another person. A row is changed only by the person who wrote it; append it under another row id.`);
+    if (!decl.onePerUser && decl.own !== 'edit') {
+      return refusal(409, 'ROW_EXISTS', `"${decl.name}" keeps a row as it was written (own: "${decl.own}"); the row "${r.rowId}" exists. Append under another row id${decl.own === 'delete' ? ', or remove the row first' : ''}.`);
+    }
+    if (decl.onePerUser && !beats(decl.keep, r.rank, old.rank)) { kept++; continue; }
+    toWrite.push(r);
+  }
+
+  const adding = toWrite.filter(r => !stored.has(r.rowId)).length;
+  const maxRows = Math.min(decl.maxRows ?? config.appSpaceMaxRows, config.appSpaceMaxRows);
+  if (adding > 0 && decl.whenFull === 'refuse') {
+    const held = await storage.countAppRows({ appId: app.appId, side, space: decl.name });
+    if (held + adding > maxRows) {
+      return refusal(413, 'SPACE_FULL', `"${decl.name}" holds ${held} rows and may hold ${maxRows}. The app's builders remove rows, or declare whenFull "drop-oldest" so the oldest rows make room.`);
+    }
+  }
+
+  let overageMorsels = 0;
+  if (toWrite.length) {
+    const addBytes = toWrite.reduce((n, r) => n + r.bytes, 0);
+    const replacingBytes = toWrite.reduce((n, r) => n + (stored.get(r.rowId)?.bytes ?? 0), 0);
+    const quota = await checkAppSpaceQuota(config, storage, { app, addBytes, replacingBytes });
+    if (!quota.allowed) return refusal(413, quota.code ?? 'QUOTA_EXCEEDED', quota.reason ?? 'The app space quota is exceeded.');
+    overageMorsels = quota.overageMorsels;
+    await storage.appendAppRows(toWrite);
+    if (overageMorsels > 0) await chargeOverage(storage, app.ownerGhii, overageMorsels, 'storage_overage');
+  }
+  const dropped = toWrite.length && decl.whenFull === 'drop-oldest' ? await storage.trimAppRows(app.appId, side, decl.name, maxRows) : 0;
+  if (toWrite.length || dropped) emitAppSpaceChange(app.appId, decl.name, side, decl.audience);
+  return {
+    ok: true, side, space: decl.name, written: toWrite.length, kept, row_ids: batch.map(r => r.rowId), dropped, overage_morsels: overageMorsels,
+  };
+}
+
+export async function listSpaceRows(deps: Deps, ask: Ask & {
+  where?: Record<string, unknown>; mine?: boolean; since?: string; until?: string; changedSince?: string;
+  order?: 'asc' | 'desc' | 'rank-desc' | 'rank-asc'; limit?: number; cursor?: string;
+}): Promise<{ ok: true; side: string; space: string; rows: AppRowView[]; cursor: string | null } | Refusal> {
+  const d = await decideAppRows(deps, { ...ask, act: 'read' });
+  if (!d.ok) return d;
+  const { app, side, decl } = d;
+  if ((ask.order === 'rank-desc' || ask.order === 'rank-asc') && !decl.rankBy) {
+    return refusal(400, 'NOT_RANKED', `"${decl.name}" ranks nothing, so it is read newest first ("desc") or oldest first ("asc"). A row space ranks by the field its rankBy names.`);
+  }
+  if (ask.mine && !d.person) return refusal(401, 'AUTH_REQUIRED', 'Your own rows are read signed in.');
+  for (const field of Object.keys(ask.where ?? {})) {
+    if (!decl.indexOn.includes(field)) {
+      return refusal(400, 'FIELD_NOT_INDEXED', decl.indexOn.length
+        ? `"${decl.name}" is filtered by ${decl.indexOn.join(', ')} only. Everything else is in each row's body.`
+        : `"${decl.name}" indexes no fields, so it is not filtered. A row space names up to three fields in its indexOn.`);
+    }
+  }
+  if (d.operator) await recordSpaceOperatorRead(deps.storage, app, ask.caller.principal, { kind: 'rows', path: decl.name });
+  const page = await deps.storage.listAppRows({
+    appId: app.appId, side, space: decl.name, ...columnsForWhere(decl, ask.where),
+    ...(ask.mine && d.person ? { author: d.person } : {}),
+    since: ask.since, until: ask.until, changedSince: ask.changedSince, order: ask.order, limit: ask.limit, cursor: ask.cursor,
+  });
+  const seesAuthors = d.builder || !!d.operator;
+  return { ok: true, side, space: decl.name, rows: page.rows.map(r => rowView(r, decl, d.person, seesAuthors)), cursor: page.cursor };
+}
+
+export async function deleteSpaceRow(
+  deps: Deps, ask: Ask & { rowId: string },
+): Promise<{ ok: true; side: string; space: string; row_id: string; removed: true } | Refusal> {
+  const d = await decideAppRows(deps, { ...ask, act: 'delete' });
+  if (!d.ok) return d;
+  const { app, side, decl } = d;
+  const [row] = typeof ask.rowId === 'string' && ROW_ID.test(ask.rowId)
+    ? await deps.storage.getAppRowsByIds(app.appId, side, decl.name, [ask.rowId]) : [];
+  if (!row) return refusal(404, 'NOT_FOUND', `"${decl.name}" holds no row "${String(ask.rowId).slice(0, 80)}" on its ${side} side.`);
+  const own = !!d.person && row.author === d.person;
+  if (own && decl.own === 'none' && !d.builder && !d.operator) {
+    return refusal(403, 'FORBIDDEN', `"${decl.name}" keeps its rows as they were written (own: "none"). The app's builders remove a row; erasing your account removes every row you wrote.`);
+  }
+  if (!own && !d.builder && !d.operator) return refusal(403, 'ROW_NOT_YOURS', 'A row is removed by the person who wrote it, the app\'s builders or the operator.');
+  if (!own && !d.builder && d.operator) await recordSpaceOperatorRemove(deps.storage, app, ask.caller.principal, { side, space: decl.name, row_id: row.rowId });
+  await deps.storage.deleteAppRow(app.appId, side, decl.name, row.rowId);
+  emitAppSpaceChange(app.appId, decl.name, side, decl.audience);
+  return { ok: true, side, space: decl.name, row_id: row.rowId, removed: true };
+}

@@ -8,6 +8,7 @@
  * @structure spaceUsageView(deps, ask)
  * @usage const view = await spaceUsageView({ storage, config }, { caller, appId });
  * @version-history
+ *   v1.1.0 — 2026-12-08 — The rows: their count and bytes, each row space that holds rows, and the row limits.
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -22,22 +23,33 @@ export async function spaceUsageView(
   deps: { storage: Storage; config: AimeatConfig }, ask: Omit<AppSpaceAsk, 'act' | 'part'>,
 ): Promise<{
   ok: true; app_id: string; app: string;
-  usage: { keys: number; files: number; bytes: number; memory_bytes: number; file_bytes: number };
-  limits: { app_bytes: number; app_keys: number; owner_bytes: number; file_bytes: number; value_bytes: number };
+  usage: { keys: number; files: number; rows: number; bytes: number; memory_bytes: number; file_bytes: number; row_bytes: number };
+  limits: {
+    app_bytes: number; app_keys: number; owner_bytes: number; file_bytes: number; value_bytes: number;
+    rows_per_space: number; rows_per_minute: number; row_bytes: number;
+  };
+  /** Each row space that holds rows, per side. */
+  row_spaces: Array<{ side: string; space: string; rows: number; bytes: number; last_write_at: string | null }>;
   owner_usage: { bytes: number };
 } | { ok: false; status: number; code: string; message: string }> {
   const d = await decideAppSpace(deps, { ...ask, act: 'usage' });
   if (!d.ok) return d;
   if (d.operatorRead) await recordSpaceOperatorRead(deps.storage, d.app, ask.caller.principal);
   const { config } = deps;
-  const [u, owner] = await Promise.all([appSpaceUsage(deps.storage, d.app.appId), deps.storage.sumAppSpaceUsageOfOwner(d.app.ownerGhii)]);
+  const [u, owner, stats] = await Promise.all([
+    appSpaceUsage(deps.storage, d.app.appId), deps.storage.sumAppSpaceUsageOfOwner(d.app.ownerGhii), deps.storage.appRowStats(d.app.appId),
+  ]);
   return {
     ok: true, app_id: d.app.appId, app: `${d.app.ownerName}/${d.app.filename}`,
-    usage: { keys: u.keys, files: u.files, bytes: u.bytes, memory_bytes: u.memoryBytes, file_bytes: u.fileBytes },
+    usage: {
+      keys: u.keys, files: u.files, rows: u.rows, bytes: u.bytes, memory_bytes: u.memoryBytes, file_bytes: u.fileBytes, row_bytes: u.rowBytes,
+    },
     limits: {
       app_bytes: config.appSpaceQuotaMb * MB, app_keys: config.appSpaceMaxKeys, owner_bytes: config.appSpaceOwnerQuotaMb * MB,
       file_bytes: config.storageMaxFileSizeMb * MB, value_bytes: config.memoryMaxValueSizeKb * 1024,
+      rows_per_space: config.appSpaceMaxRows, rows_per_minute: config.appSpaceRowsPerMinute, row_bytes: config.wsRowsMaxRowKb * 1024,
     },
+    row_spaces: stats.map(s => ({ side: s.side, space: s.space, rows: s.rows, bytes: s.bytes, last_write_at: s.lastWriteAt })),
     owner_usage: { bytes: owner.bytes },
   };
 }

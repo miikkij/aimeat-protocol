@@ -15855,6 +15855,15 @@
   var GUEST_PREFIX = "ak.phaser.";
   var DEBOUNCE_MS = 300;
   var SCORES_KEPT = 20;
+  function boardRows(spec) {
+    const root = typeof window !== "undefined" ? (
+      /** @type {any} */
+      window.AIMEAT
+    ) : null;
+    const space = root && root.appSpace;
+    if (!spec.board || !space || typeof space.rows !== "function" || typeof space.id !== "function" || !space.id()) return null;
+    return space.rows(spec.board);
+  }
   function dataLib() {
     const root = typeof window !== "undefined" ? (
       /** @type {any} */
@@ -16063,7 +16072,9 @@
       const fingerprint = JSON.stringify(compared);
       if (fingerprint === lastPublic) return;
       try {
-        await d.set(publicKey, subset, { visibility: "public" });
+        const rows = boardRows(spec);
+        if (rows) await rows.append(subset);
+        else await d.set(publicKey, subset, { visibility: "public" });
         lastPublic = fingerprint;
       } catch (err) {
         console.warn("[aimeat-phaser] the public score could not be written:", err);
@@ -16234,9 +16245,29 @@
       };
     }
     async function leaderboard(opts) {
+      const limit = Math.max(1, Math.floor(num4(opts && opts.limit) || 10));
+      const board = boardRows(spec);
+      if (board) {
+        try {
+          const top2 = await board.top(limit);
+          return top2.map(function(r) {
+            const v = r.body || {};
+            return {
+              owner: "",
+              name: typeof v.name === "string" ? v.name : "",
+              best: r.rank != null ? num4(r.rank) : num4(v.best),
+              level: v.level != null ? v.level : null,
+              updated: v.updated || r.updated_at || "",
+              mine: !!r.mine
+            };
+          });
+        } catch (err) {
+          console.warn("[aimeat-phaser] the leaderboard could not be read:", err);
+          return [];
+        }
+      }
       const d = dataLib();
       if (!d || typeof d.discover !== "function" || !currentSession()) return [];
-      const limit = Math.max(1, Math.floor(num4(opts && opts.limit) || 10));
       let res;
       try {
         res = await d.discover(publicKey, { limit: 200 });
@@ -17262,7 +17293,7 @@
      * The library version. It MUST match the newest entry in /lib/aimeat-phaser.css's version
      * history; e2e-libs.ts fails when the two drift.
      */
-    version: "1.5.0",
+    version: "1.6.0",
     // ── Boot and the look, and how far the page's bar reaches over the play field ──
     ensurePhaser,
     theme,

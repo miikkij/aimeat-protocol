@@ -7,6 +7,7 @@
  *   process/port waiting, server start and stop.
  * @usage Imported by test/run-e2e-ci.ts. Not a suite; it runs nothing on its own.
  * @version-history
+ *   2026-12-08 -- e2e-app-space-rows joins ANONYMOUS_OFF_SUITES (a signed-out append to a row space).
  *   2026-12-08 -- e2e-app-space joins ANONYMOUS_OFF_SUITES (a signed-out read of an app space).
  *   2026-11-30 -- AIMEAT_CONNECT_GOOGLE_SERVICES passes through beside the Google client.
  *   2026-12-04 -- e2e-realtime-visitor-rooms joins ANONYMOUS_OFF_SUITES (a connection with no credential
@@ -285,6 +286,8 @@ export const ANONYMOUS_OFF_SUITES: readonly string[] = [
     // A signed-out read of an app space reads public parts only, and a write is refused 401: with the
     // setting on, the anonymous identity would stand in and no refusal could be proved (2026-12-08).
     'e2e-app-space',
+    // A signed-out append to a row space is refused 401, and a signed-out read reads a public one only.
+    'e2e-app-space-rows',
 ];
 
 /**

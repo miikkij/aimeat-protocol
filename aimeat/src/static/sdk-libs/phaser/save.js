@@ -15,10 +15,12 @@
  *   stars and per-level bests take the higher of the two. The guest copy is then cleared, so the
  *   merge happens exactly once.
  *
- *   THE LEADERBOARD IS A SECOND, PUBLIC RECORD. The save itself stays private. A small subset of it
+ *   THE LEADERBOARD IS A SECOND, PUBLIC RECORD, or a row of the app's own board. The save itself stays private. A small subset of it
  *   (name, best, level, updated by default) is written to the public key '<app>.score', which is
  *   what `leaderboard()` reads back across players. What goes in that subset is the app's choice
- *   through `spec.public`, so a game never publishes more of a save than it meant to.
+ *   through `spec.public`, so a game never publishes more of a save than it meant to. With
+ *   `spec.board` the subset is a row of that row space of the app's own space instead: the app owns
+ *   the board, every player reads it without a sign-in, and the node keeps each player's best.
  * @structure helpers (the AIMEAT handles, guest storage, state shaping, version gating, merging) ·
  *   saves(spec) building load/get/set/save/levels/score/settings/isGuest/onChange/leaderboard/destroy
  * @usage
@@ -28,6 +30,9 @@
  *   if (store.levels.best('2-1', 4200)) store.score(4200);
  *   const top = await store.leaderboard({ limit: 10 });
  * @version-history
+ *   v1.3.0 - 2026-12-08 - `spec.board` names a row space of the app's own space (AIMEAT.appSpace.rows):
+ *     the public subset is appended there, one row per player with the higher best kept by the node,
+ *     and leaderboard() reads it best first, also for a guest. Without it, the public key as before.
  *   v1.2.0 - 2026-12-08 - leaderboard() reads every player's public score with AIMEAT.data.discover()
  *     instead of the memory search, which reads only the caller's own records, so the board had
  *     shown each player their own score alone. A guest gets an empty board without a request.
@@ -63,7 +68,9 @@ const SCORES_KEPT = 20;
 
 /**
  * One row of the public board.
- * @typedef {{ owner: string, name: string, best: number, level: any, updated: string }} BoardRow
+ * One row of the public board. `mine` is true on the signed-in player's own row; `owner` is the
+ * player's account on the memory board and empty on a row space, which tells a reader only `mine`.
+ * @typedef {{ owner: string, name: string, best: number, level: any, updated: string, mine?: boolean }} BoardRow
  */
 
 /**
@@ -75,8 +82,19 @@ const SCORES_KEPT = 20;
  * @property {Record<string, any>} [defaults]     Extra fields a fresh save starts with.
  * @property {(old: any, fromVersion: number) => any} [migrate]  Older shape to this one.
  * @property {(state: SaveState) => Record<string, any>} [public]  The public subset.
+ * @property {string} [board]                    A row space of the app's own space for the board
+ *   (AIMEAT.appSpace.rows), declared in the data map as { name, audience: 'public', append: 'users',
+ *   onePerUser: true, rankBy: 'best', keep: 'higher' }. Without it, the public key '<app>.score'.
  * @property {'auto'} [storage]                  Reserved. Only 'auto' is understood today.
  */
+
+/** The board's row space (AIMEAT.appSpace.rows), when the spec names one and the page can reach it. */
+function boardRows(spec) {
+  const root = typeof window !== 'undefined' ? /** @type {any} */ (window).AIMEAT : null;
+  const space = root && root.appSpace;
+  if (!spec.board || !space || typeof space.rows !== 'function' || typeof space.id !== 'function' || !space.id()) return null;
+  return space.rows(spec.board);
+}
 
 /** The memory library, when the page loaded one. */
 function dataLib() {
@@ -333,7 +351,11 @@ export function saves(spec) {
     const fingerprint = JSON.stringify(compared);
     if (fingerprint === lastPublic) return;
     try {
-      await d.set(publicKey, subset, { visibility: 'public' });
+      // A row space keeps one row per player and the higher best (its declaration says so), so a
+      // lower score sent here changes nothing on the board.
+      const rows = boardRows(spec);
+      if (rows) await rows.append(subset);
+      else await d.set(publicKey, subset, { visibility: 'public' });
       lastPublic = fingerprint;
     } catch (err) {
       console.warn('[aimeat-phaser] the public score could not be written:', err);
@@ -567,9 +589,26 @@ export function saves(spec) {
    * @returns {Promise<BoardRow[]>}
    */
   async function leaderboard(opts) {
+    const limit = Math.max(1, Math.floor(num(opts && opts.limit) || 10));
+    const board = boardRows(spec);
+    if (board) {
+      // A public row space reads without a sign-in, best first, from one indexed read.
+      try {
+        const top = await board.top(limit);
+        return top.map(function (r) {
+          const v = r.body || {};
+          return {
+            owner: '', name: typeof v.name === 'string' ? v.name : '', best: r.rank != null ? num(r.rank) : num(v.best),
+            level: v.level != null ? v.level : null, updated: v.updated || r.updated_at || '', mine: !!r.mine,
+          };
+        });
+      } catch (err) {
+        console.warn('[aimeat-phaser] the leaderboard could not be read:', err);
+        return [];
+      }
+    }
     const d = dataLib();
     if (!d || typeof d.discover !== 'function' || !currentSession()) return [];
-    const limit = Math.max(1, Math.floor(num(opts && opts.limit) || 10));
     let res;
     try {
       res = await d.discover(publicKey, { limit: 200 });

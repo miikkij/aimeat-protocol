@@ -18,6 +18,8 @@
  * @structure appSpaceRouter(config, storage)
  * @usage app.use(appSpaceRouter(config, storage)); // before the apps routers
  * @version-history
+ *   v1.1.0 — 2026-12-08 — The row spaces: GET, POST and DELETE under /v1/apps/{appId}/space/rows/{space}
+ *     (services/app-space/rows.ts). A refusal carries the service's details (a schema refusal's rows).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 import { Router, raw, type Request, type Response, type RequestHandler } from 'express';
@@ -33,11 +35,12 @@ import { listSpaceKeys, readSpaceKey, writeSpaceKey, deleteSpaceKey } from '../.
 import { listSpaceFiles, readSpaceFile, uploadSpaceFile, spaceUploadUrl, deleteSpaceFile } from '../../services/app-space/files.js';
 import { spaceUsageView } from '../../services/app-space/usage.js';
 import { promoteSpace } from '../../services/app-space/promote.js';
+import { appendSpaceRows, listSpaceRows, deleteSpaceRow } from '../../services/app-space/rows.js';
 import { sniffedContentType } from '../../utils/app-content-type.js';
 import { extractKey } from '../storage-files-request.js';
 import { isAppId } from '../../utils/app-id.js';
 
-type Refusal = { ok: false; status: number; code: string; message: string };
+type Refusal = { ok: false; status: number; code: string; message: string; details?: Record<string, unknown> };
 
 const Side = z.enum(['live', 'draft']).optional();
 const KeyWriteSchema = z.object({
@@ -54,6 +57,14 @@ const TextFileSchema = z.object({
 const UploadUrlSchema = z.object({
   path: z.string().max(300),
   mime_type: z.string().max(INPUT_LIMITS.id).optional(),
+  side: Side,
+}).strict();
+const RowsAppendSchema = z.object({
+  rows: z.array(z.object({
+    row_id: z.string().max(200).optional(),
+    occurred_at: z.string().max(40).optional(),
+    body: z.record(z.string(), z.unknown()),
+  }).strict()).min(1).max(100),
   side: Side,
 }).strict();
 const PromoteSchema = z.object({
@@ -86,7 +97,7 @@ export function appSpaceRouter(config: AimeatConfig, storage: Storage): Router {
       ...(side === 'draft' || side === 'live' ? { side: side as 'draft' | 'live' } : {}),
     };
   };
-  const refuse = (res: Response, r: Refusal) => res.status(r.status).json(error(config.nodeId, r.code, r.message));
+  const refuse = (res: Response, r: Refusal) => res.status(r.status).json(error(config.nodeId, r.code, r.message, r.status, r.details));
   const num = (v: unknown) => (typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : undefined);
   const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
   const pathOf = (req: Request) => extractKey({ key: req.params.path as string | string[] });
@@ -191,6 +202,46 @@ export function appSpaceRouter(config: AimeatConfig, storage: Storage): Router {
   router.post('/v1/apps/:appId/space/promote', validateBody(PromoteSchema, config.nodeId), async (req, res) => {
     const body = (req as Request & { validated: z.infer<typeof PromoteSchema> }).validated ?? {};
     const out = await promoteSpace(deps, { ...askOf(req), prefix: body.prefix, folder: body.folder, ...(body.only ? { only: body.only } : {}) });
+    if (!out.ok) return refuse(res, out);
+    res.json(success(config.nodeId, without(out)));
+  });
+
+  // ── Row spaces: what the app's users append in their own name (services/app-space/rows.ts) ──
+
+  router.get('/v1/apps/:appId/space/rows/:space', async (req, res) => {
+    let where: Record<string, unknown> | undefined;
+    if (typeof req.query.where === 'string' && req.query.where) {
+      try {
+        const parsed = JSON.parse(req.query.where) as unknown;
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object');
+        where = parsed as Record<string, unknown>;
+      } catch (err) {
+        return refuse(res, { ok: false, status: 400, code: 'INVALID_INPUT', message: `where must be a JSON object of field and value, such as {"level":"3"} (${String(err)}).` });
+      }
+    }
+    const order = str(req.query.order);
+    const out = await listSpaceRows(deps, {
+      ...askOf(req), space: req.params.space as string, where,
+      mine: req.query.mine === 'true', since: str(req.query.since), until: str(req.query.until), changedSince: str(req.query.changed_since),
+      ...(order === 'asc' || order === 'desc' || order === 'rank-desc' || order === 'rank-asc' ? { order } : {}),
+      limit: num(req.query.limit), cursor: str(req.query.cursor),
+    });
+    if (!out.ok) return refuse(res, out);
+    res.json(success(config.nodeId, without(out)));
+  });
+
+  router.post('/v1/apps/:appId/space/rows/:space', validateBody(RowsAppendSchema, config.nodeId), async (req, res) => {
+    const body = (req as Request & { validated: z.infer<typeof RowsAppendSchema> }).validated;
+    const out = await appendSpaceRows(deps, {
+      ...askOf(req), space: req.params.space as string,
+      rows: body.rows.map(r => ({ rowId: r.row_id, occurredAt: r.occurred_at, body: r.body })),
+    });
+    if (!out.ok) return refuse(res, out);
+    res.status(201).json(success(config.nodeId, without(out)));
+  });
+
+  router.delete('/v1/apps/:appId/space/rows/:space/:rowId', async (req, res) => {
+    const out = await deleteSpaceRow(deps, { ...askOf(req), space: req.params.space as string, rowId: req.params.rowId as string });
     if (!out.ok) return refuse(res, out);
     res.json(success(config.nodeId, without(out)));
   });

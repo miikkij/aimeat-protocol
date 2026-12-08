@@ -9,6 +9,7 @@
  * @structure registerAppSpaceTools(mcp, storage, config, caller)
  * @usage import { registerAppSpaceTools } from './app-space.js';
  * @version-history
+ *   v1.1.0 — 2026-12-08 — The row tools: aimeat_app_space_rows_append, _rows_read and _rows_delete (services/app-space/rows.ts).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 import { McpServer } from '@modelcontextprotocol/server';
@@ -23,6 +24,7 @@ import { listSpaceKeys, readSpaceKey, writeSpaceKey, deleteSpaceKey } from '../s
 import { listSpaceFiles, readSpaceFile, uploadSpaceFile, spaceUploadUrl, deleteSpaceFile } from '../services/app-space/files.js';
 import { spaceUsageView } from '../services/app-space/usage.js';
 import { promoteSpace } from '../services/app-space/promote.js';
+import { appendSpaceRows, listSpaceRows, deleteSpaceRow } from '../services/app-space/rows.js';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
 /** A text file this size or smaller is answered with its text. */
@@ -110,5 +112,28 @@ export function registerAppSpaceTools(
 
   mcp.registerTool('aimeat_app_space_usage', reg('aimeat_app_space_usage'), async (input) => {
     return answer(await spaceUsageView(deps, askOf(input)), without);
+  });
+
+  mcp.registerTool('aimeat_app_space_rows_append', reg('aimeat_app_space_rows_append'), async (input) => {
+    const rows = Array.isArray(input.rows) ? input.rows as Array<{ body?: unknown; row_id?: unknown; occurred_at?: unknown }> : [];
+    return answer(await appendSpaceRows(deps, {
+      ...askOf(input), space: String(input.space ?? ''),
+      rows: rows.map(r => ({ body: r.body, rowId: r.row_id, occurredAt: r.occurred_at })),
+    }), without);
+  });
+
+  mcp.registerTool('aimeat_app_space_rows_read', reg('aimeat_app_space_rows_read'), async (input) => {
+    const s = (v: unknown) => (typeof v === 'string' ? v : undefined);
+    const order = input.order === 'asc' || input.order === 'desc' || input.order === 'rank-desc' || input.order === 'rank-asc' ? input.order : undefined;
+    return answer(await listSpaceRows(deps, {
+      ...askOf(input), space: String(input.space ?? ''),
+      where: input.where && typeof input.where === 'object' ? input.where as Record<string, unknown> : undefined,
+      mine: input.mine === true, since: s(input.since), until: s(input.until), changedSince: s(input.changed_since),
+      ...(order ? { order } : {}), limit: typeof input.limit === 'number' ? input.limit : undefined, cursor: s(input.cursor),
+    }), without);
+  });
+
+  mcp.registerTool('aimeat_app_space_rows_delete', reg('aimeat_app_space_rows_delete'), async (input) => {
+    return answer(await deleteSpaceRow(deps, { ...askOf(input), space: String(input.space ?? ''), rowId: String(input.row_id ?? '') }), without);
   });
 }

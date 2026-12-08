@@ -8,6 +8,7 @@
  * @structure appIdentityMethods · toIdentity
  * @usage Object.assign(SqliteStorage.prototype, appIdentityMethods) in ../index.ts
  * @version-history
+ *   v1.2.0 — 2026-12-08 — sumAppSpaceUsageOfOwner counts the app rows' bytes too (app_rows).
  *   v1.1.0 — 2026-12-08 — sumAppSpaceUsageOfOwner (one aggregate over the owner's app spaces) and
  *     listAppIdsOfOwner (paged, for the account erasure).
  *   v1.0.0 — 2026-12-08 — Initial
@@ -64,9 +65,10 @@ export const appIdentityMethods = {
       SELECT
         (SELECT COALESCE(SUM(bytes), 0) FROM memory_totals WHERE ownerGaii IN (SELECT o FROM spaces)) AS mb,
         (SELECT COALESCE(SUM(keys), 0) FROM memory_totals WHERE ownerGaii IN (SELECT o FROM spaces)) AS mk,
-        (SELECT COALESCE(SUM(size), 0) FROM storage_files WHERE ownerGaii IN (SELECT o FROM spaces)) AS fb
-    `).get(ownerGhii, ownerGhii) as { mb: number; mk: number; fb: number } | undefined;
-    return { bytes: (row?.mb ?? 0) + (row?.fb ?? 0), keys: row?.mk ?? 0 };
+        (SELECT COALESCE(SUM(size), 0) FROM storage_files WHERE ownerGaii IN (SELECT o FROM spaces)) AS fb,
+        (SELECT COALESCE(SUM(bytes), 0) FROM app_rows WHERE appId IN (SELECT appId FROM app_identity WHERE ownerGhii = ?)) AS rb
+    `).get(ownerGhii, ownerGhii, ownerGhii) as { mb: number; mk: number; fb: number; rb: number } | undefined;
+    return { bytes: (row?.mb ?? 0) + (row?.fb ?? 0) + (row?.rb ?? 0), keys: row?.mk ?? 0 };
   },
 
   async listAppIdsOfOwner(this: Db, ownerGhii: string, opts: { limit: number; after?: string }): Promise<string[]> {

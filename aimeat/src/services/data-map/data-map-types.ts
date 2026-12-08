@@ -24,6 +24,8 @@
  * @structure DataMap · DataMapRow · ElsewhereRow · InvitesStatement · DataMapStamp · publicDataMap()
  * @usage import type { DataMap } from './data-map-types.js';
  * @version-history
+ *   v2.11.0 — 2026-12-08 — `space.rows`: the row spaces the app's users append to (app-space-rows.ts).
+ *     Additive, so the spec stays /2.
  *   v2.10.0 — 2026-12-08 — The location `app-space` and the app-level `space` field: who reads each part
  *     of the app's own space (app-space-parts.ts). Additive, so the spec stays /2.
  *   v2.9.0 — 2026-11-22 — Each closed axis is a list the code can read (DATA_KINDS, DATA_USES and the
@@ -61,6 +63,7 @@
  */
 import type { MemoryRecord } from '../../storage/types/commerce.js';
 import type { AppSpaceParts } from './app-space-parts.js';
+import type { AppRowSpaceDecl } from './app-space-rows.js';
 
 /** The current document version. A map carries its own spec so a newer node can read an older map. */
 export const DATA_MAP_SPEC = 'aimeat.datamap/2' as const;
@@ -335,7 +338,10 @@ export interface DataMap {
    * A part no entry names is for the app's builders. Public like the rest of the map: it is the promise
    * the app makes about what it shows to whom.
    */
-  space?: AppSpaceParts;
+  space?: AppSpaceParts & {
+    /** The row spaces the app's users append to (data-map/app-space-rows.ts), defaults filled in. */
+    rows?: AppRowSpaceDecl[];
+  };
 
   /* ── The rows ── */
 

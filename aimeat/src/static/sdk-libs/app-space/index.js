@@ -5,15 +5,18 @@
  * @description AIMEAT.appSpace: an app's own space, for the content every user of the app shares
  *   (pictures, sounds, game data, configuration). It belongs to the app's owner and is kept apart
  *   from anyone's personal memory: AIMEAT.data is the signed-in PERSON's memory, this is the APP's.
+ *   Its row spaces take what the app's users append in their own name: a leaderboard, a guest book.
  *   Served as /v1/libs/aimeat-app-space.js; reads work without a sign-in for the parts the app's data
  *   map declares public, and everything else needs aimeat-auth.js loaded first.
  *
  *   The app's id comes from the page itself (the `#aimeat-app-ref` block the node injects), so the
  *   app never names it. On the app's preview (its draft origin) the node gives the session a draft
  *   token, and every call here works on the draft side by itself; the live app never sees the draft.
- *   Only the owner and the app's collaborators write. A team's data never belongs here: it goes in
+ *   Only the owner and the app's collaborators write keys and files; a row space says who appends to
+ *   it. A team's data never belongs here: it goes in
  *   the team's organism.
- * @structure id · get · set · remove · list · fileUrl · upload · files · removeFile · usage
+ * @structure id · get · set · remove · list · fileUrl · upload · files · removeFile · usage ·
+ *   rows(space) → append · list · top · remove · onChange
  * @usage
  *   <script src="https://aimeat.io/v1/libs/aimeat-auth.js"></script>
  *   <script src="https://aimeat.io/v1/libs/aimeat-app-space.js"></script>
@@ -21,7 +24,12 @@
  *   img.src = AIMEAT.appSpace.fileUrl('art/ship.png');                // a public part, for anyone
  *   await AIMEAT.appSpace.set('levels.one', { size: 3 });             // the owner or a collaborator
  *   await AIMEAT.appSpace.upload('art/ship.png', fileFromInput);      // the same
+ *   const board = AIMEAT.appSpace.rows('scores');                     // a row space of the data map
+ *   await board.append({ name: 'Ada', best: 4200 });                   // any signed-in player
+ *   const top = await board.top(10);                                   // best first, also signed out
+ *   const stop = board.onChange(() => redraw());                       // with aimeat-live.js loaded
  * @version-history
+ *   v1.1.0 — 2026-12-08 — rows(space): append, list, top, remove and onChange for a row space (app space phase 2).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 import { NODE_URL } from '../_core/config.js';
@@ -149,6 +157,83 @@ const appSpace = {
     const res = await call('/usage');
     if (!res || !res.ok) fail(res, 'Failed to read the app space use');
     return res.data;
+  },
+
+  /**
+   * One row space, as the app's data map declares it in `space.rows`: what the app's users append in
+   * their own name, such as a leaderboard. Reading works without a sign-in when the space is public;
+   * appending needs one.
+   */
+  rows(space) {
+    if (typeof space !== 'string' || !space) throw new Error('rows(space) needs the name of the row space, as the data map declares it');
+    const at = (rest) => '/rows/' + encodeURIComponent(space) + (rest || '');
+    return {
+      /**
+       * Append one row (a body object) or several ([body, ...] or [{ body, rowId, occurredAt }, ...]).
+       * Answers `{ written, kept, row_ids, dropped }`: in a space that keeps one row per person,
+       * `kept` counts the rows that did not beat the person's stored one.
+       */
+      async append(rowOrRows) {
+        const list = Array.isArray(rowOrRows) ? rowOrRows : [rowOrRows];
+        const rows = list.map(function (r) {
+          if (r && typeof r === 'object' && r.body && typeof r.body === 'object') {
+            const out = { body: r.body };
+            if (r.rowId) out.row_id = r.rowId;
+            if (r.occurredAt) out.occurred_at = r.occurredAt;
+            return out;
+          }
+          return { body: r };
+        });
+        const s = session();
+        if (!s) throw Object.assign(new Error('Appending a row needs a sign-in.'), { code: 'AUTH_REQUIRED' });
+        const res = await s.fetch(path(at()), { method: 'POST', body: JSON.stringify({ rows: rows }) });
+        if (!res || !res.ok) fail(res, 'Failed to append the row');
+        return res.data;
+      },
+
+      /**
+       * One page: `{ rows: [{ row_id, body, mine, rank?, occurred_at, ... }], cursor }`. Options:
+       * order ('desc' newest first, 'asc', 'rank-desc' best first, 'rank-asc'), mine (only your own),
+       * where ({ field: value } of the fields the space indexes), since, until, limit, cursor.
+       */
+      async list(opts) {
+        const o = opts || {};
+        const parts = [];
+        ['order', 'since', 'until', 'limit', 'cursor'].forEach(function (k) {
+          if (o[k] !== undefined && o[k] !== null && o[k] !== '') parts.push(k + '=' + encodeURIComponent(o[k]));
+        });
+        if (o.mine) parts.push('mine=true');
+        if (o.where && typeof o.where === 'object') parts.push('where=' + encodeURIComponent(JSON.stringify(o.where)));
+        const res = await call(at(parts.length ? '?' + parts.join('&') : ''));
+        if (!res || !res.ok) fail(res, 'Failed to read the rows');
+        return { rows: res.data.rows, cursor: res.data.cursor };
+      },
+
+      /** The best `n` rows of a space that ranks (a leaderboard): list({ order: 'rank-desc', limit: n }). */
+      async top(n) {
+        return (await this.list({ order: 'rank-desc', limit: n || 10 })).rows;
+      },
+
+      /** Remove one row: your own, or any row when you build the app. */
+      async remove(rowId) {
+        const res = await call(at('/' + encodeURIComponent(rowId)), { method: 'DELETE' });
+        if (!res || !res.ok) fail(res, 'Failed to remove the row');
+        return true;
+      },
+
+      /**
+       * Hear when rows of this space were appended or removed, through the node's live stream
+       * (AIMEAT.live, /v1/libs/aimeat-live.js, loaded with a sign-in). Answers a function that stops.
+       * Without the live library it answers a function that does nothing, and never asks again on a timer.
+       */
+      onChange(fn) {
+        const live = window.AIMEAT && window.AIMEAT.live;
+        const id = appSpace.id();
+        if (!live || typeof live.subscribe !== 'function' || !id || typeof fn !== 'function') return function () { /* nothing was subscribed */ };
+        const domains = ['appspace:' + id + '/' + space, 'appspace:' + id + '~draft/' + space];
+        return live.subscribe(domains, function () { fn(); });
+      },
+    };
   },
 };
 

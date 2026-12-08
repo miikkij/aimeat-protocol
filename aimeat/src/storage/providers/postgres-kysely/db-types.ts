@@ -637,6 +637,26 @@ export interface AppIdentity {
   createdAt: string;
 }
 
+/** A row an app's user appended in the app's own space (migration 0156). */
+export interface AppRow {
+  id: string;
+  appId: string;
+  side: string;
+  space: string;
+  rowId: string;
+  author: string;
+  writtenBy: Generated<string>;
+  k1: Generated<string>;
+  k2: Generated<string>;
+  k3: Generated<string>;
+  rank: number | null;
+  occurredAt: string;
+  createdAt: string;
+  updatedAt: string;
+  body: Generated<unknown>;
+  bytes: Generated<number>;
+}
+
 /** One domain name attached to one app (migration 0140). `record` is the whole domain record as JSON text. */
 export interface AppDomain {
   domain: string;
@@ -2882,6 +2902,7 @@ export interface DB {
   AppPartyData: AppPartyData;
   AppDomain: AppDomain;
   AppIdentity: AppIdentity;
+  AppRow: AppRow;
   PackageDistributionGroup: PackageDistributionGroup;
   PackageDistributionMember: PackageDistributionMember;
   PackageDistributionPackage: PackageDistributionPackage;

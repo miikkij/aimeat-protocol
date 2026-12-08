@@ -3,8 +3,8 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The quota of an app's own space. Three limits, all operator settings:
- *   - `quota.app_space_mb` (AIMEAT_APP_SPACE_QUOTA_MB, 2048): one app's memory and files, the live
- *     and the draft side together;
+ *   - `quota.app_space_mb` (AIMEAT_APP_SPACE_QUOTA_MB, 2048): one app's memory, files and rows, the
+ *     live and the draft side together;
  *   - `quota.app_space_max_keys` (AIMEAT_APP_SPACE_MAX_KEYS, 10 000): one app's keys, both sides;
  *   - `quota.app_space_owner_mb` (AIMEAT_APP_SPACE_OWNER_QUOTA_MB, 10 240): every app space of one
  *     owner together.
@@ -20,6 +20,7 @@
  * @structure appSpaceUsage · checkAppSpaceQuota · AppSpaceQuotaResult
  * @usage const q = await checkAppSpaceQuota(config, storage, { app, addBytes, replacingBytes, newKeys: 1 });
  * @version-history
+ *   v1.1.0 — 2026-12-08 — The rows of the app's row spaces count in its bytes (storage/types/app-rows.ts).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -31,23 +32,30 @@ import { localAccountOf } from '../../utils/gaii.js';
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
 
-/** What one app space holds: both sides, memory and files. */
+/** What one app space holds: both sides, memory, files and rows. */
 export interface AppSpaceUsage {
   memoryBytes: number;
   fileBytes: number;
   files: number;
   keys: number;
+  rowBytes: number;
+  rows: number;
   bytes: number;
 }
 
 export async function appSpaceUsage(storage: Storage, appId: string): Promise<AppSpaceUsage> {
   const live = appSpaceOwner(appId, 'live');
   const draft = appSpaceOwner(appId, 'draft');
-  const [m1, m2, f] = await Promise.all([
+  const [m1, m2, f, r] = await Promise.all([
     storage.getMemoryTotals(live), storage.getMemoryTotals(draft), storage.sumStorageBytesForOwners([live, draft]),
+    storage.appRowStats(appId),
   ]);
   const memoryBytes = m1.bytes + m2.bytes;
-  return { memoryBytes, fileBytes: f.bytes, files: f.count, keys: m1.keys + m2.keys, bytes: memoryBytes + f.bytes };
+  const rowBytes = r.reduce((n, s) => n + s.bytes, 0);
+  return {
+    memoryBytes, fileBytes: f.bytes, files: f.count, keys: m1.keys + m2.keys,
+    rowBytes, rows: r.reduce((n, s) => n + s.rows, 0), bytes: memoryBytes + f.bytes + rowBytes,
+  };
 }
 
 export interface AppSpaceQuotaResult {

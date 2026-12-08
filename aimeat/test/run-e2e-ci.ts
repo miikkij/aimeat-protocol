@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-08 -- e2e-app-space-rows.ts joins the list (not the guard tier): the row spaces of an app space.
  *   2026-12-08 -- e2e-app-space.ts joins the list (not the guard tier): an app's own space, principal by
  *     principal, on both sides, with promote, the key limit and the delete.
  *   2026-12-08 -- e2e-app-identity.ts joins the list (not the guard tier): an app's stable id at publish,
@@ -773,6 +774,9 @@ const ALL_SUITES = [
     // The draft side of an app space: a token of the draft origin works on it, one of the app's own
     // origin on live. Its own node on 28546, with app origins on (2026-12-08).
     'test/e2e-app-space-draft.ts',
+    // The row spaces of an app space: who appends and reads, one row per person, the limits, the live
+    // stream, the row tools, and the erasure that removes a person's rows (2026-12-08).
+    'test/e2e-app-space-rows.ts',
     // An earlier version back in one call, and the change-failure count (2026-11-26).
     'test/e2e-app-rollback.ts',
     // The acceptance criteria inside the design spec, held at publish on the finest level (2026-11-26).

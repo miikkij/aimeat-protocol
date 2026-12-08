@@ -15,6 +15,9 @@
  * @structure sseRouter(config, storage) -> Router
  * @usage app.use(sseRouter(config, storage)); client: EventSource('/v1/events?ticket=...')
  * @version-history
+ *   2026-12-08 -- A row space of an app's own space (`appspace:<appId>/<space>`) is told only to the
+ *     streams whose holder reads it, live and in a catch-up; the ticket keeps who holds the stream
+ *     (services/app-space/live.ts).
  *   2026-12-07 -- A ticket for no app names the app as sent, and `owner/name` without `.html` follows the
  *     app (services/app/news.ts; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   2026-11-21 -- The stream's cleanup listens on the response's close, not the request's.
@@ -83,7 +86,7 @@ import { Router } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth } from '../auth/middleware.js';
-import { verifyJWT } from '../auth/jwt.js';
+import { verifyJWT, type VerifiedToken } from '../auth/jwt.js';
 import { isSocketKind, issueSocketTicket, SOCKET_KINDS, SOCKET_TICKET_TTL_SECONDS } from '../auth/ws-upgrade.js';
 import { createSingleUseTicketStore } from '../services/single-use-tickets.js';
 import { success, error } from '../middleware/envelope.js';
@@ -104,6 +107,7 @@ import { endOnDrain } from '../services/node/lifecycle.js';
 import { createChangeJournal } from '../services/live/change-journal.js';
 import { NODE_TOTALS_DOMAIN } from '../services/live/node-totals.js';
 import { appNotFoundMessage } from '../services/app/app-ref.js';
+import { appSpaceHearing, type StreamHolder } from '../services/app-space/live.js';
 
 interface Ticket {
   sub: string;
@@ -137,6 +141,21 @@ interface Ticket {
    * the stream ends when the node stops honouring it. Absent for a visitor's ticket.
    */
   credential?: StreamCredential;
+  /**
+   * Who holds the stream, for the row spaces of an app's own space (services/app-space/live.ts): a
+   * change there goes only to a stream whose holder reads that row space. Frozen at mint time.
+   */
+  holder?: StreamHolder;
+}
+
+/** The stream's holder as services/app-space/live.ts reads it, from the request that mints the ticket. */
+function holderOf(auth: VerifiedToken, nodeId: string): StreamHolder {
+  if (isAnonymousPrincipal(auth) || auth.federated) return { kind: 'other', principal: '' };
+  const principal = resolveIdentity(auth, nodeId);
+  if (auth.roles?.includes('app')) return { kind: 'app', principal, ...(typeof auth.app === 'string' ? { appClaim: auth.app } : {}) };
+  if (isOwnerPrincipal(auth)) return { kind: 'owner', principal };
+  if (auth.roles?.includes('agent')) return { kind: 'agent', principal, memoryRead: filterDomains(['memory'], allowedDomains(auth.scopes)).length > 0 };
+  return { kind: 'other', principal: '' };
 }
 
 /** A change frame waits for a fresh answer to "is the credential still honoured" when the last is this old. */
@@ -206,6 +225,7 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
       allow: owner ? null : allowedDomains(req.auth!.scopes),
       presenceEligible: owner && !app,
       audience: { sub: req.auth!.sub, owner: req.auth!.owner, anonymous: isAnonymousPrincipal(req.auth), federated: req.auth!.federated },
+      holder: holderOf(req.auth!, config.nodeId),
       ...(app ? { app } : {}),
     }, 30_000);
     res.json(success(config.nodeId, { ticket, expires: 30 }));
@@ -232,6 +252,7 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
       allow: new Set<string>(PUBLIC_STREAM_DOMAINS),
       presenceEligible: false,
       visitorIp: req.ip || 'unknown',
+      holder: { kind: 'visitor', principal: '' },
       ...(app ? { app } : {}),
     }, 30_000);
     res.set('Cache-Control', 'no-store');
@@ -421,7 +442,15 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
       membership.set(organismId, { member, at: Date.now() });
       return member;
     };
+    // 5. AN APP SPACE'S ROWS — a row space's domain goes only to the streams whose holder reads it
+    //    (services/app-space/live.ts): its audience decides, not the scope map, which knows no app.
+    const hearsAppSpace = appSpaceHearing(storage, t.holder ?? { kind: 'other', principal: '' });
     const handler = (evt: ChangeEvent): void => runAsNode(config.nodeId, () => {
+      if (evt.appSpace) {
+        const domain = evt.domain;
+        void hearsAppSpace(evt.appSpace).then(ok => { if (ok) runAsNode(config.nodeId, () => queue(domain)); });
+        return;
+      }
       // Owner-private events for a different owner are not this client's business.
       if (evt.ownerGaii && localAccountName(evt.ownerGaii) !== ownerKey) return;
       // Scope gate: a restricted principal (app grant, agent, eco app) is told only about the
@@ -453,6 +482,10 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
         if (missed) {
           const out = new Set<string>();
           for (const e of missed) {
+            if (e.appSpace) {
+              if (await hearsAppSpace(e.appSpace)) out.add(e.domain);
+              continue;
+            }
             if (e.ownerGaii && localAccountName(e.ownerGaii) !== ownerKey) continue;
             if (!filterDomains([e.domain], t.allow).length) continue;
             if (e.organismId && !(await isMember(e.organismId))) continue;

@@ -58,7 +58,8 @@ export interface AppIdentityRepository {
   deleteAppIdentitiesByOwner(ownerGhii: string): Promise<number>;
   /**
    * What every app space of one owner holds together, both sides: the kept memory totals (bytes and
-   * keys, the non-archived rows) and the stored files' bytes. One aggregate, never a list of the apps.
+   * keys, the non-archived rows), the stored files' bytes and the app rows' bytes (types/app-rows.ts).
+   * One aggregate, never a list of the apps.
    */
   sumAppSpaceUsageOfOwner(ownerGhii: string): Promise<{ bytes: number; keys: number }>;
   /**

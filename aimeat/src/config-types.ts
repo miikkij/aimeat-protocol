@@ -7,6 +7,7 @@
  *   Extracted from config.ts to satisfy max-file-lines; config.ts re-exports
  *   every symbol so no consumer import changes.
  * @version-history
+ *   2026-12-08 — appSpaceMaxRows, appSpaceRowsPerMinute: the rows of an app space.
  *   2026-12-08 — appSpaceQuotaMb, appSpaceMaxKeys, appSpaceOwnerQuotaMb: an app's own space.
  *   2026-12-05 — CompanyPublicConfig mixed in (config/types-company-public.ts): a company's public facts and booking.
  *   2026-11-21 — regulatedAiModes (AIMEAT_COMPLIANCE_REGULATED_AI_MODES): an outside model and a regulated domain.
@@ -414,6 +415,12 @@ export interface AimeatConfig extends AiCapabilityConfig, SecurityDoorConfig, Se
   appSpaceQuotaMb: number;
   appSpaceMaxKeys: number;
   appSpaceOwnerQuotaMb: number;
+  /**
+   * The rows of an app space (services/app-space/rows.ts): the most rows one row space holds (a space
+   * may declare fewer), and the most rows one person appends to one row space in a minute.
+   */
+  appSpaceMaxRows: number;
+  appSpaceRowsPerMinute: number;
   /** Largest audio file accepted for transcription. 25 is the provider-side multipart ceiling, so a
    *  larger value here only converts a clear local refusal into an opaque upstream one. */
   sttMaxMb: number;
