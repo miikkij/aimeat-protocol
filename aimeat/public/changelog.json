@@ -4,6 +4,22 @@
     {
       "date": "2026-12-08",
       "kind": "feature",
+      "id": "2026-12-08-give-an-app-to-another-person",
+      "highlight": false,
+      "audience": ["user", "developer", "agent"],
+      "title": { "en": "Give an app to another person", "fi": "Anna sovellus toiselle" },
+      "body": {
+        "en": "You offer an app to someone here, and it moves when they accept: its versions, its own space, its settings, its builders and its records go with it, and your own memory, keys and agents stay yours. Everyone who gave the app access is told the new owner and asked again, and buyers keep what they bought. When you delete your account, you choose for each app whether it is deleted, given to someone or left to the operator, and you see beforehand what happens to each. The records a law asks to keep are held, not destroyed.",
+        "fi": "Tarjoat sovellusta toiselle, ja se siirtyy, kun hän hyväksyy: versiot, sovelluksen oma tila, asetukset, kehittäjät ja tiedot siirtyvät mukana, ja oma muistisi, avaimesi ja agenttisi jäävät sinulle. Jokainen sovellukselle luvan antanut saa tiedon uudesta omistajasta, ja häneltä kysytään lupa uudelleen. Ostajat säilyttävät ostamansa. Kun poistat tilisi, valitset jokaiselle sovellukselle, poistetaanko se, annetaanko se jollekulle vai jätetäänkö se ylläpitäjälle, ja näet etukäteen, mitä kullekin tapahtuu. Tiedot, jotka laki vaatii säilyttämään, säilytetään eikä tuhota."
+      },
+      "summary": {
+        "en": "An app moves to a new owner with its space and records; when you delete your account, you choose what happens to each app.",
+        "fi": "Sovellus siirtyy uudelle omistajalle tilansa ja tietojensa kanssa. Kun poistat tilisi, valitset, mitä kullekin sovellukselle tapahtuu."
+      }
+    },
+    {
+      "date": "2026-12-08",
+      "kind": "feature",
       "id": "2026-12-08-your-app-s-users-add-to-its-own-space",
       "highlight": false,
       "audience": ["developer", "agent"],
