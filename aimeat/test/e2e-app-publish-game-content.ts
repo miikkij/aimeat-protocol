@@ -17,7 +17,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-08 — Initial (wish-pelien-sis-lt-kaikille-assets-luettelo-pelidata-tulostaulu-y).
  */
-import { BASE, assert, finish, json, test } from './helpers/harness.js';
+import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
 
 const b64 = (s: string) => Buffer.from(s, 'utf-8').toString('base64');
@@ -103,6 +103,16 @@ const bigJson = '<script type="application/json" id="campaign">' + JSON.stringif
         const r = await json(`/v1/memory/${encodeURIComponent(o.ghii)}/stars.private-assets?soft=1`);
         const value = r.body?.data?.value;
         assert(value == null, `a private record must not be readable anonymously: ${r.status} ${JSON.stringify(r.body?.data)}`);
+    });
+
+    await test('another owner cannot publish a draft into this owner\'s game, so the warnings are read only for its own builders', async () => {
+        const game = `owned${Date.now()}.html`;
+        await publish(game, gamePage(game, BASE_LIB, ''));
+        const bob = await registerOwner(BASE, `gamecontentb${Date.now()}`);
+        const r = await json(`/v1/apps/${encodeURIComponent(o.name)}/${encodeURIComponent(game)}/publish-draft`, {
+            method: 'POST', headers: { Authorization: `Bearer ${bob.token}` }, body: JSON.stringify({}),
+        });
+        expectRefusal(r, 403);
     });
 
     finish();

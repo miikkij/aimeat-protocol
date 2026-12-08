@@ -23,6 +23,8 @@
  * @structure GAME_SKILL_ENTRIES: the seven entries, entry skill first
  * @usage import { GAME_SKILL_ENTRIES } from './builtin-skills-games.js';
  * @version-history
+ *   v1.3.1 -- 2026-12-08 -- aimeat-phaser's publish checklist: a second player sees the score on
+ *     the board, and art and game data are files in the aimeat-assets manifest, never in the page.
  *   v1.3.0 -- 2026-11-28 -- A tenth game skill, aimeat-game-sounds (where sound and music come
  *     from and which licences the owner may publish), in the list and in the routing table. The
  *     publish checklist says a 'fit' game is drawn in the screen's own pixels and is laid out
@@ -166,8 +168,8 @@ beside each one. Copy from a demo that runs rather than from memory of an API.
 2. It works at mobile width. \`scale: 'fit'\` letterboxes; \`'resize'\` needs a \`resize\` handler in the scene. Under \`'fit'\` the picture is drawn in the screen's own pixels and not stretched, so lay out from \`this.scale.width\` and never from the canvas's pixel size (\`node:aimeat-phaser-boot\`).
 3. The tab hiding pauses it. \`game()\` does this already unless you passed \`pauseOnHide: false\`.
 4. No sound before a gesture. \`bus.unlock()\` runs from a click, a tap or a key, and never on load.
-5. A score written is read back on the board without a reload: \`store.save()\` then \`store.leaderboard()\`.
-6. No CDN link and no \`data:\` URI. Files are stored at \`/v1/pub/<owner>/…\` or in storage; art you can generate, generate.
+5. A score written is read back on the board without a reload: \`store.save()\` then \`store.leaderboard()\`, and a second signed-in player sees it on their board too.
+6. No CDN link, no \`data:\` URI and no JSON data block in the page. Art, sound and the game's own data (dialogue, levels, a campaign) are files at \`/v1/pub/<owner>/…\` listed in the aimeat-assets manifest, which every player reads signed in or not (\`node:aimeat-phaser-assets\`); art you can generate, generate. The publish warns about content inside the page.
 
 ## Gotchas and Common Mistakes
 

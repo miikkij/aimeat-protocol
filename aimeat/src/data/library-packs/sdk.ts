@@ -569,7 +569,7 @@ export const SDK_PACKS: LibraryPack[] = [
       'Load order: aimeat-auth and aimeat-data before this library when the manifest is stored in memory; without them the library works from an inline manifest only.',
     ].join('\n'),
     changelog: [
-      { version: '1.3.0', date: '2026-12-08', summary: 'load() reads the publisher\'s public manifest, so every player gets it, signed in or not; before this a player who was not the publisher got the inline manifest or an empty library. A seventh kind, data, holds the game\'s own JSON files (dialogue, levels, a campaign); toPack() hands them to Phaser as json and lib.json(name) reads one on a page without Phaser.' },
+      { version: '1.3.0', date: '2026-12-08', summary: 'load() reads the publisher\'s public manifest, so every player gets it, signed in or not; before this a player who was not the publisher got the inline manifest or an empty library. A seventh kind, data, holds the game\'s own JSON files (dialogue, levels, a campaign); toPack() puts them in the Phaser pack\'s json and lib.json(name) reads one on a page without Phaser.' },
       { version: '1.2.0', date: '2026-10-18', summary: 'upload() sends visibility "default" when you name none, and the node stores the file at its level for an app\'s upload, public unless the operator chose otherwise, and the library warns when the file did not land public. Name visibility: "public" to be sure.' },
       { version: '1.0.0', date: '2026-09-02', summary: 'Initial: manifest, library, upload, packAtlas, sound export, texts, preview (wish-aimeat-assets-and-game-programme). Shown working on the Design Book\'s Phaser page.' },
     ],
