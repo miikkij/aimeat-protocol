@@ -8,8 +8,7 @@
  *   subdomain-served app HTML and the bridge page is framable only by app origins.
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-app-silent.ts
  * @version-history
- *   2026-12-08 — The two erased-author cases choose to delete the app: an app with a user's grant is
- *     otherwise left to the operator since app space phase 3, and these cases are about a deleted app.
+ *   2026-12-08 — The erased-author cases choose delete: an app with a grant goes to custody by default.
  *   2026-11-28 — The rollback step below moved to test/e2e-app-silent-rollback.ts, so this suite stays
  *     under its line baseline (secaudit2026nov26).
  *   2026-11-28 — A rollback through another author's app grant asks once for the restored words and the
@@ -801,12 +800,9 @@ async function main() {
             const kept = await silent(ORIGIN_D, 'memory:read', B.rt);
             assert(kept.ok === true, `the same author's republish dropped the consent: ${JSON.stringify(kept)}`);
 
-            // The app has a user's grant, so with no choice the erasure would leave it to the operator
-            // (services/app/transfer/erasure-plan.ts); this case is about a deleted app's name reused.
             const del = await json(`/v1/owners/${dn}`, { method: 'DELETE', headers: { Authorization: `Bearer ${D1.token}` }, body: JSON.stringify({ apps: { 'app-d.html': 'delete' } }) });
             assert(del.status === 200, `erase the author: ${del.status} ${JSON.stringify(del.body?.error)}`);
-            const D2 = await register(dn);
-            await publish(D2.token, 'app-d.html', 'memory:read');
+            await publish((await register(dn)).token, 'app-d.html', 'memory:read');
             const s = await silent(ORIGIN_D, 'memory:read', B.rt);
             assert(s.ok === false && s.error === 'consent_required', `the new holder's app got a token on the earlier consent: ${JSON.stringify({ ok: s.ok, error: s.error })}`);
             const ref = await json('/v1/app-grants/token', { method: 'POST', body: JSON.stringify({ grant_type: 'refresh_token', refresh_token: granted.refresh_token }) });
@@ -839,7 +835,6 @@ async function main() {
             const kept = await read();
             assert(kept.status === 200, `the same author's republish ended the token: ${kept.status}`);
 
-            // As the case above: the author chooses to delete the app the grant names.
             const del = await json(`/v1/owners/${en}`, { method: 'DELETE', headers: { Authorization: `Bearer ${E1.token}` }, body: JSON.stringify({ apps: { 'app-e.html': 'delete' } }) });
             assert(del.status === 200, `erase the author: ${del.status} ${JSON.stringify(del.body?.error)}`);
             const E2 = await register(en);
