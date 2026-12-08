@@ -37,6 +37,10 @@
  *   await link.connect();
  *   // in update(): link.sendInput({ l: c.left, r: c.right, j: c.jump });
  * @version-history
+ *   v1.2.0 — 2026-12-08 — net({ visitors: true }): a signed-in player's room is opened to players who
+ *     are not signed in (realtime.js 1.6.0, open_to_visitors, where the node's operator allows
+ *     visitor rooms), and a player without a session joins that room instead of being refused. A
+ *     visitor never makes a room, and the room list is read without a header for one.
  *   v1.1.0 — 2026-09-02 — Initial: find-or-create rooms, lowest-id host election, the throttled
  *     change-gated input channel and the piggybacked latency echo.
  */
@@ -61,8 +65,9 @@ function realtimeClass() {
 }
 
 /**
- * The signed-in session's token. A room belongs to an account, so there is no guest path here:
- * without a token the socket has nothing to present and the node refuses it.
+ * The signed-in session's token, or null for a player who is not signed in. Only a signed-in
+ * player makes a room; a player without a token joins a room that a signed-in player opened to
+ * visitors (`visitors: true`), and nothing else.
  * @returns {string|null}
  */
 function sessionToken() {
@@ -95,6 +100,10 @@ function lowest(ids) {
  * @property {string} app    the app type the room is filed under, which is what keeps two
  *   different games from meeting in a room that happens to share a name.
  * @property {string} [name] what this player is called in the room. Default 'player'.
+ * @property {boolean} [visitors] let players who are not signed in play too. A signed-in player's
+ *   connect() then makes the room open to visitors (where the node's operator allows visitor rooms,
+ *   realtime.visitor_rooms), and a player without a session joins that room instead of being
+ *   refused. A visitor never makes a room. Default false.
  * @property {number} [rate] milliseconds between input packets. Default 30.
  * @property {(peer: { id: string, name: string }, joined: boolean) => void} [onPeer]
  * @property {(peerId: string, input: any) => void} [onInput]
@@ -281,18 +290,60 @@ export function net(spec) {
   }
 
   /**
+   * The app's rooms, and whether this node lets a room be opened to visitors. Read here rather than
+   * through the realtime client, whose listRooms() keeps the rooms and drops `visitor_rooms`, and
+   * sends no header for a visitor, who has no token to send.
+   * @param {string|null} token
+   * @returns {Promise<{ rooms: any[], visitorRooms: boolean }>}
+   */
+  function listRooms(token) {
+    /** @type {Record<string, string>} */
+    const headers = token ? { Authorization: 'Bearer ' + token } : {};
+    return fetch(NODE_URL + '/v1/realtime/rooms?app_type=' + encodeURIComponent(s.app), { headers: headers })
+      .then(function (r) { return r.json(); })
+      .then(function (json) {
+        if (!json || !json.ok) {
+          throw new Error((json && json.error && json.error.message) || 'The room list did not load.');
+        }
+        const d = json.data || {};
+        const rooms = Array.isArray(d.rooms) ? d.rooms : (Array.isArray(d) ? d : []);
+        return { rooms: rooms, visitorRooms: d.visitor_rooms === true };
+      });
+  }
+
+  /**
    * Find the room by name inside this app, or make it. Concurrent creators converge because
-   * everyone picks the LOWEST matching id rather than the newest.
+   * everyone picks the LOWEST matching id rather than the newest. A visitor only finds: it takes
+   * the lowest matching room that is open to visitors, and a game that wants visitors sends its
+   * signed-in players to that room too, so both kinds of player meet in one room.
+   * @param {string|null} token
    * @returns {Promise<string>}
    */
-  function findRoom() {
-    return rt.listRooms({ app_type: s.app }).then(function (rooms) {
-      const matching = (rooms || []).filter(function (r) { return r && r.name === s.room; });
-      if (matching.length) {
-        return String(lowest(matching.map(function (r) { return r.id; })));
+  function findRoom(token) {
+    return listRooms(token).then(function (list) {
+      const matching = list.rooms.filter(function (r) { return r && r.name === s.room; });
+      const open = matching.filter(function (r) { return r.open_to_visitors === true; });
+      const pick = function (rooms) { return String(lowest(rooms.map(function (r) { return r.id; }))); };
+      if (!token) {
+        if (open.length) return pick(open);
+        throw new Error('Nobody has opened the room "' + s.room + '" to players who are not signed in. '
+          + (list.visitorRooms
+            ? 'A signed-in player opens it by connecting with net({ ..., visitors: true }); until then '
+              + 'sign in to play.'
+            : 'This node does not let a room be opened to visitors (its operator turns that on with '
+              + 'realtime.visitor_rooms), so multiplayer here needs every player signed in.'));
       }
-      return rt.createRoom({ app_type: s.app, name: s.room, is_public: true })
-        .then(function (made) { return String(made.id); });
+      const wantsVisitors = s.visitors === true;
+      if (wantsVisitors && open.length) return pick(open);
+      if (matching.length) return pick(matching);
+      /** @type {any} */
+      const room = { app_type: s.app, name: s.room, is_public: true };
+      if (wantsVisitors && list.visitorRooms) room.open_to_visitors = true;
+      if (wantsVisitors && !list.visitorRooms) {
+        console.warn('[aimeat-phaser] net({ visitors: true }): this node does not allow rooms open to '
+          + 'visitors (realtime.visitor_rooms is off), so the room is made for signed-in players only.');
+      }
+      return rt.createRoom(room).then(function (made) { return String(made.id); });
     });
   }
 
@@ -311,18 +362,19 @@ export function net(spec) {
         + '  <script src="' + NODE_URL + '/lib/realtime.js"></script>'));
     }
     const token = sessionToken();
-    if (!token) {
-      return Promise.reject(new Error('A room belongs to an account, so multiplayer needs somebody '
-        + 'signed in. Include aimeat-auth.js and call AIMEAT.auth.login() before connecting.'));
+    if (!token && s.visitors !== true) {
+      return Promise.reject(new Error('This game\'s rooms are for signed-in players, and nobody is '
+        + 'signed in. Include aimeat-auth.js and call AIMEAT.auth.signIn() before connecting, or make '
+        + 'the link with net({ ..., visitors: true }) to let players who are not signed in join.'));
     }
     if (!s.room || !s.app) {
       return Promise.reject(new Error('net() needs both a room name and an app type: two games '
         + 'must not meet in a room that happens to share a name.'));
     }
 
-    rt = new Realtime(NODE_URL, token);
+    rt = new Realtime(NODE_URL, token || null);
 
-    return findRoom().then(function (found) {
+    return findRoom(token).then(function (found) {
       roomId = found;
       return new Promise(function (ok, fail) {
         let settled = false;

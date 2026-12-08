@@ -28,6 +28,9 @@
  *   if (store.levels.best('2-1', 4200)) store.score(4200);
  *   const top = await store.leaderboard({ limit: 10 });
  * @version-history
+ *   v1.2.0 - 2026-12-08 - leaderboard() reads every player's public score with AIMEAT.data.discover()
+ *     instead of the memory search, which reads only the caller's own records, so the board had
+ *     shown each player their own score alone. A guest gets an empty board without a request.
  *   v1.1.0 - 2026-09-02 - The public row's level falls back to the count of unlocked levels, which
  *     the library maintains, instead of a field nothing set.
  *   v1.0.0 - 2026-09-02 - Initial: the one-key save store, guest mode, the sign-in merge, the
@@ -554,19 +557,22 @@ export function saves(spec) {
   }
 
   /**
-   * The public board, best first. Reads every player's '<app>.score' record through the memory
-   * search. A page with no memory library gets an empty list rather than an error, because a board
-   * is decoration and a game is not.
+   * The public board, best first. Reads every player's '<app>.score' record through
+   * AIMEAT.data.discover(), which lists other people's public entries under a key prefix and reads
+   * each one; the memory search reads only the caller's own records, so a board built on it showed
+   * each player their own score alone. Discovery needs somebody signed in, so a guest, and a page
+   * with no memory library, gets an empty list rather than an error, because a board is decoration
+   * and a game is not. Up to 200 records are read and sorted here.
    * @param {{ limit?: number }} [opts]
    * @returns {Promise<BoardRow[]>}
    */
   async function leaderboard(opts) {
     const d = dataLib();
-    if (!d || typeof d.search !== 'function') return [];
+    if (!d || typeof d.discover !== 'function' || !currentSession()) return [];
     const limit = Math.max(1, Math.floor(num(opts && opts.limit) || 10));
     let res;
     try {
-      res = await d.search(publicKey, { visibility: 'public' });
+      res = await d.discover(publicKey, { limit: 200 });
     } catch (err) {
       console.warn('[aimeat-phaser] the leaderboard could not be read:', err);
       return [];
@@ -576,8 +582,8 @@ export function saves(spec) {
     const out = [];
     for (const row of rows) {
       if (!row || typeof row !== 'object') continue;
-      // The search matches on content, so a record that merely mentions the app is filtered out
-      // here by its key.
+      // Discovery matches a key PREFIX, so '<app>.scores' would come along with '<app>.score':
+      // only the exact key is a board row.
       if (row.key && row.key !== publicKey) continue;
       const v = row.value && typeof row.value === 'object' ? row.value : {};
       out.push({

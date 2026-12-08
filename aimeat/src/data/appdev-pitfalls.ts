@@ -12,6 +12,7 @@
  *   getAppdevPitfalls() / getAppdevPitfallIndex() / getAppdevPitfallFacets() — accessors.
  * @usage import { getAppdevPitfalls, getAppdevPitfallIndex } from '../data/appdev-pitfalls.js';
  * @version-history
+ *   2026-12-08 — +inline-assets-and-data, warned by services/app/inline-data.ts.
  *   2026-12-08 — +game-without-phaser-base, warned by services/app/game-frame.ts.
  *   2026-12-03 — +app-name-is-its-address, enforced by the refusal (services/app/new-app-name.ts).
  *   2026-11-26 — The 4.0.3 entries re-read against 4.3.1 (RECHECKED): fourteen held, and five were
@@ -288,6 +289,19 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
     title: 'A Phaser game on the bare engine, without the node\'s Phaser base',
     symptom: 'The page loads `/lib/phaser@4.min.js` and not `/v1/libs/aimeat-phaser.js`, and writes its own shell: scaling with a zoom of its own, bitmap-font fixes, a pause and settings panel with its own volumes, transitions, a world map, a typewriter dialogue and a save in one `localStorage` key. Every later request (sharper text, sound settings, transitions, saves in the account) becomes more code of its own, layered on the old as patch scripts, and the save stays on one device after the owner asked for account saves. It often comes from a studio rule that names an engine kit of its own, read as leave out the node\'s base too. Publishing warns (`app_hints`, pitfall `game-without-phaser-base`).',
     fix: 'Start from the game shell (`aimeat_app_template_get { id: "shell-phaser-game" }`), load `/v1/libs/aimeat-phaser.js` (it loads the engine) and read skill `node:aimeat-phaser` first. `P.game({ sharp: true })` scales sharp text and pixel art to the screen, `P.saves()` keeps one save per player and moves a guest save into the account at sign-in, `P.audio()` and `P.settingsPanel()` give the volumes, and `P.transition`, `P.dialogue`, `P.cutscene`, `P.worldmap`, `P.pauseMenu`, `P.hud` and `P.controls` do the rest. Art and data load from files with `P.preloadPack()`, never as megabytes of JSON and base64 in the page. When one module does not fit, replace that one and tell the owner which one and why: an approved exception names the module, never the whole base.',
+    appliesTo: ['app', 'publish'],
+    severity: 'warn',
+    source: 'curated',
+    updatedAt: '2026-12-08',
+    verifiedAt: '2026-12-08',
+    verifiedVersion: '4.5.0',
+  }),
+  E({
+    id: 'inline-assets-and-data',
+    enforcedBy: 'inline-data:inlineDataFindings',
+    title: 'Pictures, sounds and game data written into the page instead of stored as files',
+    symptom: 'The app is one HTML file of megabytes: pictures and fonts as base64 `data:` addresses, and dialogue, levels or a campaign in `<script type="application/json">` blocks. Every player downloads all of it on every visit, every AI edit reads it, and changing one picture or one line of dialogue means publishing the whole app again. Publishing warns past 200 kB of base64 files or 100 kB of JSON blocks (`app_hints`, pitfall `inline-assets-and-data`).',
+    fix: 'Store each file on the node: `AIMEAT.assets.upload(file, { app })` puts it at a public /v1/pub/<owner>/<key> address that every player reads without signing in. List it in the app\'s manifest with `AIMEAT.assets.library({ app })`: `lib.add(kind, key, { file: put.url })` and `lib.save()`, where the kinds are images, atlases, audio, fonts, tilemaps, videos and `data` for the game\'s own JSON. Every player\'s page reads that manifest from the publisher\'s public record with `await lib.load()`. A Phaser game then loads everything with `AIMEAT.phaser.preloadPack(this, lib)` and reads a data file in a scene with `this.cache.json.get(key)`; a page without Phaser reads one with `await lib.json(key)`. Uploading again under the same key changes the file for every player without a new publish. One small icon or one font inline is fine.',
     appliesTo: ['app', 'publish'],
     severity: 'warn',
     source: 'curated',

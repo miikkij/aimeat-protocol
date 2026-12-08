@@ -26,6 +26,7 @@
  *   gallery.refresh();
  *   gallery.destroy();
  * @version-history
+ *   v1.1.0 — 2026-12-08 — The manifest's `data` entries (JSON game data) are listed as plain rows.
  *   v1.0.0 — 2026-09-02 — Initial: the gallery, the frames strip on hover, the audio rows, the
  *     side-by-side texts table, the font specimens and the missing-file marks.
  */
@@ -279,7 +280,8 @@ function fontRow(ctx, key, entry) {
 }
 
 /**
- * A plain row for the kinds that have nothing to show but their address: atlases, tilemaps, videos.
+ * A plain row for the kinds that have nothing to show but their address: atlases, tilemaps, videos,
+ * game data.
  * @param {any} ctx
  * @param {any} row
  * @param {string} [extra]
@@ -395,10 +397,12 @@ function build(ctx) {
       }))));
   }
 
-  for (const kind of ['tilemaps', 'videos']) {
+  /** @type {Record<string, string>} */
+  const plainTitles = { tilemaps: 'Tilemaps', videos: 'Videos', data: 'Game data' };
+  for (const kind of ['tilemaps', 'videos', 'data']) {
     const rows = ctx.library.list(kind);
     if (!rows.length) continue;
-    sections.push(section(ctx, kind === 'tilemaps' ? 'Tilemaps' : 'Videos', rows.length,
+    sections.push(section(ctx, plainTitles[kind], rows.length,
       el('ul', { class: 'ak-assets__rows' }, rows.map(function (row) {
         return fileRow(ctx, row);
       }))));

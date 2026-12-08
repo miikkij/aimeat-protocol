@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-08 -- e2e-app-publish-game-content.ts joins the list (not the guard tier): the inline
+ *     content and bare-engine publish warnings, and the signed-out read of a public asset manifest.
  *   2026-12-06 -- e2e-nextgen-route-refusals.ts joins the list (not the guard tier): the refusal of each
  *     route the NextGen 2026-12 work added that no suite refused.
  *   2026-12-06 -- e2e-settings-menu-browser.ts joins the list (not the guard tier): the menu navigation rule
@@ -754,6 +756,8 @@ const ALL_SUITES = [
     'test/e2e-app-publish-gate.ts',
     // A key in the page refuses the publish; values written into HTML unescaped warn (2026-11-26).
     'test/e2e-app-publish-generated-code.ts',
+    // A game's content inside its page and the bare Phaser engine warn; a public manifest is read signed out (2026-12-08).
+    'test/e2e-app-publish-game-content.ts',
     // An earlier version back in one call, and the change-failure count (2026-11-26).
     'test/e2e-app-rollback.ts',
     // The acceptance criteria inside the design spec, held at publish on the finest level (2026-11-26).

@@ -40,6 +40,7 @@
  *   });
  *   if ('refusal' in out) return res.status(out.refusal.status).json(error(...));
  * @version-history
+ *   2026-12-08 — A warning when the page carries its pictures or game data inline (inline-data.ts).
  *   2026-12-04 — next_steps is told the version this publish made and the source it replaced, so it
  *     can say where the app's Cultivar parts stand and what the version removed (cultivar/copies.ts).
  *   2026-12-03 — A new HTML app whose name is not a valid subdomain label is refused, 400
@@ -172,6 +173,7 @@ import { buildAtelierSpecToken } from '../builder/atelier-prompt.js';
 import { trackDriftFindings } from './track-drift.js';
 import { oneLanguageFindings } from './language-default.js';
 import { gameFrameFindings } from './game-frame.js';
+import { inlineDataFindings } from './inline-data.js';
 import { genreForkFindings } from './genre-fork.js';
 import { handRolledFindings } from './hand-rolled.js';
 import { levelFindings } from './build-level.js';
@@ -817,6 +819,8 @@ export async function publishApp(
     }) : []), ...(isHtml ? oneLanguageFindings({ isUpdate, html }) : []), ...(isHtml ? genreForkFindings(html) : []), ...(isHtml ? handRolledFindings(html) : []), ...(isHtml ? levelFindings(html) : []),
       // A game on the Phaser base whose play field is not the page (services/app/game-frame.ts).
       ...(isHtml ? gameFrameFindings(html) : []),
+      // Pictures, sounds or game data carried inside the page (services/app/inline-data.ts).
+      ...(isHtml ? inlineDataFindings(html) : []),
       // Only a record minted from THIS declaration; an attached record was written elsewhere.
       ...(aiProvenanceId && !input.declaredProvenanceId ? provenanceModelFindings(input.declaredProvenance) : []),
       // A form the code submits to and the aimeat-intake meta leaves out.

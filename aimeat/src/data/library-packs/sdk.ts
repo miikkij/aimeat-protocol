@@ -10,6 +10,8 @@
  * @structure SDK_PACKS: LibraryPack[]
  * @usage Imported by ../library-packs.ts (registry assembly). Do not import directly.
  * @version-history
+ *   2026-12-08 — aimeat-assets 1.3.0: every player reads the publisher's manifest, and JSON game
+ *     data is a kind of its own.
  *   2026-12-07 — aimeat-agentface is titled "Description for AIs" in the library list, not the project's own name.
  *   2026-12-02 — aimeat-voice's aiDoc: an OpenRouter speech model OpenRouter lists with no voices is
  *     asked with none instead of NO_TTS_VOICE (services/ai/voice-audio.ts speechTakesNoVoice).
@@ -544,7 +546,7 @@ export const SDK_PACKS: LibraryPack[] = [
     kind: 'sdk',
     category: 'media',
     title: 'Asset manager (images, atlases, audio, texts, fonts, tilemaps as one manifest)',
-    description: 'The asset manager for a game or any media-heavy app: ONE manifest per app as one memory key (images, spritesheets, atlases, audio pairs, fonts, tilemaps, videos, texts per language), the files in the owner\'s storage at public addresses, and the everyday operations on top: load, list, resolve a key to its address, check every file before shipping, produce a Phaser pack, translate a text, pack loose images into an atlas in the browser, render a synth sound to a WAV, upload a file and record it, and a DOM preview of the whole library on the Atelier tokens.',
+    description: 'The asset manager for a game or any media-heavy app: ONE manifest per app as one memory key (images, spritesheets, atlases, audio pairs, fonts, tilemaps, videos, JSON game data, texts per language) that every player reads signed in or not, the files in the owner\'s storage at public addresses, and the everyday operations on top: load, list, resolve a key to its address, check every file before shipping, produce a Phaser pack, translate a text, pack loose images into an atlas in the browser, render a synth sound to a WAV, upload a file and record it, and a DOM preview of the whole library on the Atelier tokens.',
     url: '/v1/libs/aimeat-assets.js',
     include: [
       '<link rel="stylesheet" href="{{BASE_URL}}/lib/aimeat-assets.css">',
@@ -557,7 +559,9 @@ export const SDK_PACKS: LibraryPack[] = [
       'AIMEAT.assets: one MANIFEST per app, one memory key (myapp.assets), the files in storage. Never one key per file, never a data: URI.',
       'Declare: const m = AIMEAT.assets.manifest({ app: "myapp", version: 1, base: "/v1/pub/<owner-ghii>/myapp/", images: { hero: { file: "hero.png", frames: { frameWidth: 32, frameHeight: 32, count: 6 } } }, audio: { coin: { files: ["coin.mp3", "coin.ogg"], kind: "sfx" } }, texts: { en: { start: "Press start" }, fi: { start: "Paina start" } } });',
       'Use: const lib = AIMEAT.assets.library({ app: "myapp", lang: "fi" }); await lib.load(); lib.url("hero"); lib.t("start"); const check = await lib.check() (missing files by key and status, before you ship).',
-      'Phaser: AIMEAT.phaser.preloadPack(this, lib) in preload() (the base accepts a library: it calls lib.toPack()).',
+      'Every player reads the same manifest: load() reads the PUBLISHER\'s public record (the owner the node names in the served page, or library({ app, owner: "alice" })), signed in or not, then the caller\'s own record, then the inline manifest.',
+      'Game data: dialogue, levels, a campaign or item tables are JSON FILES of kind data, never a JSON block or base64 in the page: upload the file, lib.add("data", "campaign", { file: put.url }); await lib.save(). A Phaser scene reads it with this.cache.json.get("campaign"); a page without Phaser with await lib.json("campaign"). Upload again under the same key and save() to change content for every player without a new publish.',
+      'Phaser: AIMEAT.phaser.preloadPack(this, lib) in preload() (the base accepts a library: it calls lib.toPack(), data entries included as json).',
       'Upload: await AIMEAT.assets.upload(file, { app: "myapp", key: "hero", kind: "images", visibility: "public" }) through aimeat-storage (load it), then lib.add("images", "hero", { file, w, h }); await lib.save(). Public visibility is what makes /v1/pub/<owner>/<key> load for every player, signed out included.',
       'Atlas in the browser: const { png, json } = await AIMEAT.assets.packAtlas([{ key: "a", src: imgA }, { key: "b", src: imgB }]); upload both, then lib.add("atlases", "sheet", { texture, data }).',
       'Sound to a file: const wav = await AIMEAT.assets.sound.record((ctx, out) => { /* oscillator into out */ }, 0.4); upload it as audio.',
@@ -565,6 +569,7 @@ export const SDK_PACKS: LibraryPack[] = [
       'Load order: aimeat-auth and aimeat-data before this library when the manifest is stored in memory; without them the library works from an inline manifest only.',
     ].join('\n'),
     changelog: [
+      { version: '1.3.0', date: '2026-12-08', summary: 'load() reads the publisher\'s public manifest, so every player gets it, signed in or not; before this a player who was not the publisher got the inline manifest or an empty library. A seventh kind, data, holds the game\'s own JSON files (dialogue, levels, a campaign); toPack() hands them to Phaser as json and lib.json(name) reads one on a page without Phaser.' },
       { version: '1.2.0', date: '2026-10-18', summary: 'upload() sends visibility "default" when you name none, and the node stores the file at its level for an app\'s upload, public unless the operator chose otherwise, and the library warns when the file did not land public. Name visibility: "public" to be sure.' },
       { version: '1.0.0', date: '2026-09-02', summary: 'Initial: manifest, library, upload, packAtlas, sound export, texts, preview (wish-aimeat-assets-and-game-programme). Shown working on the Design Book\'s Phaser page.' },
     ],
@@ -574,7 +579,7 @@ export const SDK_PACKS: LibraryPack[] = [
     status: 'preview',
     modelTier: 'needs-doc',
     promptGroup: 'media',
-    promptLine: '- aimeat-assets.js — the asset manager (`AIMEAT.assets`): ONE manifest per app as one memory key (images, atlases, audio pairs, fonts, tilemaps, texts per language), files in storage at public addresses, `library()` to load / resolve / check / translate / produce a Phaser pack, `packAtlas()` in the browser, `sound.record()` to a WAV, `upload()` through aimeat-storage, `preview()` on the Atelier tokens.',
+    promptLine: '- aimeat-assets.js — the asset manager (`AIMEAT.assets`): ONE manifest per app as one memory key (images, atlases, audio pairs, fonts, tilemaps, JSON game data, texts per language) that every player reads, files in storage at public addresses, `library()` to load / resolve / check / translate / produce a Phaser pack, `packAtlas()` in the browser, `sound.record()` to a WAV, `upload()` through aimeat-storage, `preview()` on the Atelier tokens.',
   },
   ...SDK_UI_PACKS,
   ...LIVING_PACKS,

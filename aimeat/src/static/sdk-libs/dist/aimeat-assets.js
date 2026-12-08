@@ -39,7 +39,7 @@
 
   // src/static/sdk-libs/assets/manifest.js
   var MANIFEST_SPEC = "aimeat.assets.manifest/v1";
-  var KINDS = ["images", "atlases", "audio", "fonts", "tilemaps", "videos"];
+  var KINDS = ["images", "atlases", "audio", "fonts", "tilemaps", "videos", "data"];
   var KEY_RE = /^[a-z0-9]+(?:[-./][a-z0-9]+)*$/;
   var SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
   function refuse(message) {
@@ -209,6 +209,7 @@
       fonts: buildFonts(s.fonts),
       tilemaps: buildFiles(s.tilemaps, "tilemaps", "tiled"),
       videos: buildFiles(s.videos, "videos"),
+      data: buildFiles(s.data, "data", "json"),
       texts: buildTexts(s.texts),
       meta: { updated: "", bytes: 0, count: 0 }
     };
@@ -279,6 +280,7 @@
     }
     for (const key of Object.keys(man.tilemaps || {})) put2(key, "tilemaps", man.tilemaps[key].file);
     for (const key of Object.keys(man.videos || {})) put2(key, "videos", man.videos[key].file);
+    for (const key of Object.keys(man.data || {})) put2(key, "data", man.data[key].file);
     return out;
   }
   function addressOf(man, key) {
@@ -289,6 +291,7 @@
     if (man.fonts && man.fonts[key]) return absolute(man.fonts[key].file, man.base);
     if (man.tilemaps && man.tilemaps[key]) return absolute(man.tilemaps[key].file, man.base);
     if (man.videos && man.videos[key]) return absolute(man.videos[key].file, man.base);
+    if (man.data && man.data[key]) return absolute(man.data[key].file, man.base);
     return null;
   }
   function kindOf(man, key) {
@@ -443,6 +446,27 @@
     return Object.keys(seen).sort();
   }
 
+  // src/static/sdk-libs/_core/app-ref.js
+  function appRef() {
+    try {
+      const node = document.getElementById("aimeat-app-ref");
+      if (!node) return null;
+      const raw = node.textContent || "";
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        parsed = JSON.parse(raw.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"));
+      }
+      if (!parsed || !parsed.owner || !parsed.app_id) return null;
+      const ref = { owner: String(parsed.owner), filename: String(parsed.app_id) };
+      if (parsed.tour_invite === false) ref.tourInvite = false;
+      return ref;
+    } catch {
+      return null;
+    }
+  }
+
   // src/static/sdk-libs/assets/library.js
   var VALUE_LIMIT = 1024 * 1024;
   var VALUE_WARN = Math.round(VALUE_LIMIT * 0.75);
@@ -453,6 +477,20 @@
       window.AIMEAT
     ) : null;
     return root && root.data ? root.data : null;
+  }
+  function signedIn() {
+    const root = typeof window !== "undefined" ? (
+      /** @type {any} */
+      window.AIMEAT
+    ) : null;
+    const auth = root && root.auth;
+    if (!auth || typeof auth.getSession !== "function") return false;
+    try {
+      return !!auth.getSession();
+    } catch (err) {
+      console.warn("[aimeat-assets] auth.getSession failed, reading the manifest as a guest:", err);
+      return false;
+    }
   }
   async function probe(url) {
     try {
@@ -477,6 +515,7 @@
     const app = s.app.trim();
     const key = s.key || app + ".assets";
     const inline = s.manifest || null;
+    const owner = typeof s.owner === "string" && s.owner.trim() ? s.owner.trim() : (appRef() || { owner: "" }).owner || "";
     let current = manifest({ app, version: 1 });
     let language = s.lang ? String(s.lang).slice(0, 2) : detectLang();
     let alive = true;
@@ -500,23 +539,36 @@
       key,
       /** The app these assets belong to. */
       app,
+      /** The publisher whose public record load() reads ('' when nobody could be named). */
+      owner,
       /**
-       * Read the manifest: the stored record when the data library is on the page, the manifest the
-       * app passed inline otherwise, and an empty library when there is neither. It never throws, so
-       * a game boots for a player who is signed out and for a page with no AIMEAT libraries at all.
+       * Read the manifest: the publisher's PUBLIC record first, which every player reads signed in or
+       * not; then the caller's own record (the publisher before the first save(), on a page the node
+       * names no owner for); then the manifest the app passed inline; then an empty library. It never
+       * throws, so a game boots for a player who is signed out and for a page with no AIMEAT
+       * libraries at all.
        * @returns {Promise<any>}
        */
       async load() {
         const data = dataLib();
-        if (data && typeof data.get === "function") {
+        const take = function(stored) {
+          if (stored.spec && stored.spec !== MANIFEST_SPEC) {
+            console.warn('[aimeat-assets] "' + key + '" says it is ' + stored.spec + ", not " + MANIFEST_SPEC + ". Reading it anyway; save() will rewrite it in this shape.");
+          }
+          return adopt(stored);
+        };
+        if (owner && data && typeof data.getPublic === "function") {
+          try {
+            const shared = await data.getPublic(owner, key);
+            if (shared && typeof shared === "object") return take(shared);
+          } catch (err) {
+            console.warn('[aimeat-assets] the public "' + key + '" of ' + owner + " did not load:", err);
+          }
+        }
+        if (data && typeof data.get === "function" && signedIn()) {
           try {
             const stored = await data.get(key);
-            if (stored && typeof stored === "object") {
-              if (stored.spec && stored.spec !== MANIFEST_SPEC) {
-                console.warn('[aimeat-assets] "' + key + '" says it is ' + stored.spec + ", not " + MANIFEST_SPEC + ". Reading it anyway; save() will rewrite it in this shape.");
-              }
-              return adopt(stored);
-            }
+            if (stored && typeof stored === "object") return take(stored);
           } catch (err) {
             console.warn('[aimeat-assets] "' + key + '" did not load, carrying on with what is on the page:', err);
           }
@@ -571,7 +623,7 @@
        *   lib.add('images', 'hero', { file: put.url, w: 32, h: 40, bytes: put.bytes });
        *   await lib.save();
        *
-       * @param {string} kind   'images' | 'atlases' | 'audio' | 'fonts' | 'tilemaps' | 'videos'
+       * @param {string} kind   'images' | 'atlases' | 'audio' | 'fonts' | 'tilemaps' | 'videos' | 'data'
        * @param {string} entryKey
        * @param {any} meta      the entry, as manifest() describes it for that kind
        * @returns {any} the new manifest
@@ -588,6 +640,24 @@
        */
       url(name) {
         return addressOf(current, name);
+      },
+      /**
+       * Fetch and parse one `data` entry, for a page that does not load through Phaser. The file is
+       * read from its public address, so a player who is signed out gets it as well.
+       * @param {string} name
+       * @returns {Promise<any>}
+       */
+      async json(name) {
+        const entry = current.data && current.data[name];
+        if (!entry) {
+          refuse('json("' + name + `"): the manifest has no data entry by that name. Upload the file, then lib.add('data', '` + name + "', { file: put.url }) and save().");
+        }
+        const url = absolute(entry.file, current.base);
+        const res = await fetch(url);
+        if (!res.ok) {
+          refuse('json("' + name + '"): ' + url + " answered " + res.status + ". Check that the file is stored public; lib.check() lists every file that does not answer.");
+        }
+        return res.json();
       },
       /**
        * Is this key in the manifest at all.
@@ -608,8 +678,9 @@
       /**
        * The manifest as a Phaser resource pack, in the shape AIMEAT.phaser.pack() and preloadPack()
        * both read: images without a frame strip stay images, images WITH one become spritesheets,
-       * atlases stay atlases, audio keeps its mp3 and ogg pair, tilemaps are Tiled JSON, and a font
-       * that carries `data` becomes a bitmap font. Every address is already resolved.
+       * atlases stay atlases, audio keeps its mp3 and ogg pair, tilemaps are Tiled JSON, a font
+       * that carries `data` becomes a bitmap font, and each `data` entry is a JSON file a scene reads
+       * with this.cache.json.get(name). Every address is already resolved.
        * @returns {any}
        */
       toPack() {
@@ -646,6 +717,10 @@
         for (const name of Object.keys(man.tilemaps)) {
           tilemaps[name] = absolute(man.tilemaps[name].file, man.base);
         }
+        const json = {};
+        for (const name of Object.keys(man.data || {})) {
+          json[name] = absolute(man.data[name].file, man.base);
+        }
         const bitmapFonts = {};
         for (const name of Object.keys(man.fonts)) {
           const entry = man.fonts[name];
@@ -663,7 +738,7 @@
           atlases,
           audio,
           tilemaps,
-          json: {},
+          json,
           bitmapFonts
         };
       },
@@ -1299,12 +1374,13 @@
         }))
       ));
     }
-    for (const kind of ["tilemaps", "videos"]) {
+    const plainTitles = { tilemaps: "Tilemaps", videos: "Videos", data: "Game data" };
+    for (const kind of ["tilemaps", "videos", "data"]) {
       const rows2 = ctx.library.list(kind);
       if (!rows2.length) continue;
       sections.push(section(
         ctx,
-        kind === "tilemaps" ? "Tilemaps" : "Videos",
+        plainTitles[kind],
         rows2.length,
         el("ul", { class: "ak-assets__rows" }, rows2.map(function(row) {
           return fileRow(ctx, row);
@@ -1410,7 +1486,7 @@
      * history; e2e-libs.ts fails when the two drift, because a version string that never moves is
      * worse than none.
      */
-    version: "1.0.0",
+    version: "1.3.0",
     /** The shape name every manifest carries, so a record found in memory explains itself. */
     spec: MANIFEST_SPEC,
     /** The kinds of file a manifest holds, in the order a listing shows them. */

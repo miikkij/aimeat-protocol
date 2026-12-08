@@ -13,6 +13,9 @@
  * @structure PHASER_SAVES_SKILL · PHASER_CONTROLS_HUD_SKILL
  * @usage import { PHASER_SAVES_SKILL, PHASER_CONTROLS_HUD_SKILL } from './builtin-skills-games.saves-controls.js';
  * @version-history
+ *   v1.2.0 -- 2026-12-08 -- aimeat-phaser-saves: the board reads with discover(), never search();
+ *     aimeat-phaser-controls-hud: net({ visitors: true }) for players who are not signed in
+ *     (phaser save.js 1.2.0, net.js 1.2.0).
  *   v1.1.1 -- 2026-11-28 -- aimeat-phaser-controls-hud: the HUD hangs below the part of the page's
  *     bar that lies over the play field (hud.js v1.1.0, inset.js).
  *   v1.1.0 -- 2026-09-19 -- The content audit of 2026-09-19. Three of the controls skill's gotchas
@@ -137,9 +140,12 @@ The guest copy is then cleared, so the merge happens exactly once.
 ### The board
 
 \`leaderboard({ limit })\` reads everyone's \`<app>.score\` records through
-\`AIMEAT.data.search\` and returns rows of
-\`{ owner, name, best, level, updated }\`, highest first. A page with no memory library gets an
-empty list rather than an error, because a board is decoration and a game is not.
+\`AIMEAT.data.discover\` (up to 200 of them) and returns rows of
+\`{ owner, name, best, level, updated }\`, highest first. Discovery lists other people's public
+records, so it needs somebody signed in: a guest, and a page with no memory library, gets an
+empty list rather than an error, because a board is decoration and a game is not. Never build a
+board on \`AIMEAT.data.search\`: it reads only the caller's own records, so each player would see
+their own score alone.
 
 What goes in that public record is \`spec.public(state)\`. The default publishes
 \`{ name, best, level, updated }\` and nothing else, so a save is never published wider than it
@@ -217,8 +223,8 @@ and every caller inside the same 300 ms window gets the same promise.
    what is pending.
 7. **The public row is only rewritten when the subset actually changed.** \`updated\` is left out
    of that comparison on purpose, or every save would publish a new row.
-8. **\`leaderboard()\` filters by key.** The search matches on content, so a record that merely
-   mentions your app is dropped by its key; do not widen that yourself.
+8. **\`leaderboard()\` filters by key.** Discovery matches a key prefix, so \`<app>.scores\` would
+   come along with \`<app>.score\`; only the exact key is a board row. Do not widen that yourself.
 9. **\`spec.storage\` is reserved.** Only \`'auto'\` is understood and nothing reads it today.
 10. **Signed out is not an error state.** \`isGuest()\` tells you; use it to offer a sign-in, not
     to refuse play.
@@ -417,9 +423,16 @@ leaves. **A peer id is a label, not an authority**: the room's broadcast carries
 sender passed and nothing the server vouches for, so the host decides what is true about the
 shared world and that is the whole point of electing one.
 
+**Players who are not signed in.** \`net({ ..., visitors: true })\` lets them play. A signed-in
+player's \`connect()\` makes the room open to visitors (where the node's operator allows visitor
+rooms: \`GET /v1/realtime/rooms\` answers \`visitor_rooms\`), and a player with no session joins
+that room. A visitor never makes a room, so somebody signed in opens it first; a visitor who
+arrives earlier is told so in words. Peers that joined as visitors carry \`visitor: true\`; treat
+what they send as untrusted input, which is what the host is for anyway.
+
 \`connect()\` rejects with a sentence naming the fix when \`/lib/realtime.js\` is not on the page,
-when nobody is signed in (a room belongs to an account, so this is the one part of a game that
-is not playable as a guest), or when \`room\` or \`app\` is missing.
+when nobody is signed in and the link was not made with \`visitors: true\`, when a visitor finds no
+room open to visitors, or when \`room\` or \`app\` is missing.
 
 ## Events
 

@@ -11,6 +11,9 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-08 -- aimeat-game-apps: the asset strategy stores real art and game data as public files
+ *     in the aimeat-assets manifest instead of forbidding files, which contradicted
+ *     aimeat-phaser-assets; the leaderboard reads with discover(); net() admits visitors.
  *   2026-12-05 -- aimeat-ai-onboarding joins the list: the node's own AI onboarding guide for a person
  *     in no team (builtin-skills.ai-onboarding.ts).
  *   2026-12-05 -- aimeat-handover joins the list (builtin-skills.handover.ts; NextGen 2026-12, feature 18).
@@ -850,7 +853,7 @@ metadata:
     visibility: 'public',
     skillMd: `---
 name: aimeat-game-apps
-description: Build 2D games and creative-canvas apps on an AIMEAT node with the self-hosted library packs — phaser4 through aimeat-phaser (full game engine), pixi (fast 2D WebGL rendering) and p5 (creative coding). Covers pack selection, the correct modern API idioms per engine, single-file-app asset strategy, AIMEAT high-score/leaderboard glue, and realtime multiplayer wiring. Use when the owner wants a game, arcade, generative-art or heavy-2D-animation app.
+description: Build 2D games and creative-canvas apps on an AIMEAT node with the self-hosted library packs — phaser4 through aimeat-phaser (full game engine), pixi (fast 2D WebGL rendering) and p5 (creative coding). Covers pack selection, the correct modern API idioms per engine, the asset strategy (code in the page, art and game data as public files), AIMEAT high-score/leaderboard glue, and realtime multiplayer wiring. Use when the owner wants a game, arcade, generative-art or heavy-2D-animation app.
 license: MIT
 metadata:
   audience: agent
@@ -882,28 +885,40 @@ from an external CDN; the include line in the pack doc points at this node's /li
 - **p5** — CREATIVE CODING: generative art, sketches, playful interactions. Instance mode only.
 - Plain drawing (brush/undo/save): the \`aimeat-canvas\` cortex is lighter than any of these.
 
-## Single-file-app asset strategy
+## Asset strategy: the code in the page, the content in files
 
-Published AIMEAT apps are one HTML file — avoid external asset files entirely:
-- Phaser: \`AIMEAT.phaser.textures.tiles(this)\` and \`textures.character(this, { key: 'hero' })\`
-  draw the art on the page's own colours, and \`textures.shapes()\` takes anything else you draw.
-  A game not using \`aimeat-phaser\` generates its own from Graphics (\`g.generateTexture('name', w, h)\`).
-- Sound: the \`aimeat-audio\` SDK lib (instruments + synth) instead of audio files.
-- If real images are needed, upload once via \`AIMEAT.storage\` (public) and load by URL.
+A published AIMEAT app is one HTML file of CODE. Its content (pictures, sounds, fonts, maps and
+the game's own data such as dialogue, levels or a campaign) is never written into that file as
+base64 or as a JSON block: every player would download it on every visit, every edit would read
+it, and the publish warns about it (pitfall \`inline-assets-and-data\`). Two ways, in this order:
+- **Generate it** when the game can: \`AIMEAT.phaser.textures.tiles(this)\` and
+  \`textures.character(this, { key: 'hero' })\` draw art on the page's own colours,
+  \`textures.shapes()\` takes anything else you draw, and the \`aimeat-audio\` SDK lib (instruments +
+  synth) makes sound with no file.
+- **Store it as files** when it is real art or real data: \`AIMEAT.assets.upload(file, { app })\`
+  puts each file at a public /v1/pub address every player reads without signing in, and
+  \`AIMEAT.assets.library({ app })\` lists them in one manifest (kinds images, atlases, audio, fonts,
+  tilemaps, videos and \`data\` for JSON) that every player's \`await lib.load()\` reads from the
+  publisher's public record. A Phaser game loads it all with \`AIMEAT.phaser.preloadPack(this, lib)\`
+  and reads data in a scene with \`this.cache.json.get(key)\`; a page without Phaser reads a data
+  file with \`await lib.json(key)\`. Upload again under the same key to change content for every
+  player without a new publish. Skill \`node:aimeat-phaser-assets\` has the whole route.
 
 ## AIMEAT glue that makes it a platform app (not just a canvas)
 
 - **Saves, scores, levels, settings**: ONE private memory key per player
   (\`myapp.save\`: { version, profile, settings, levels, scores, inventory }) and ONE public
   key per player for the leaderboard (\`myapp.score\`: { name, best, level, updated }), read
-  across owners with \`AIMEAT.data.search('myapp.score')\`. \`AIMEAT.phaser.saves()\` does
+  across owners with \`AIMEAT.data.discover('myapp.score')\` (signed in; \`search()\` reads only
+  the caller's own records). \`AIMEAT.phaser.saves()\` does
   exactly this, keeps a guest copy in the browser until sign-in and merges it then, and
   version-gates the record. Never one key per score or per level: the budget is 1000 keys per
   person.
 - **Multiplayer**: in a Phaser game, \`AIMEAT.phaser.net({ room, app, onPeer, onInput })\` already
   does the wiring (find or make the room, elect the host as the lowest peer id, throttle and
-  change-gate \`sendInput\`); add \`/lib/realtime.js\` to the page and sign in first, because a
-  room belongs to an account. Anywhere else, the \`realtime\` pack itself (AimeatRealtime rooms —
+  change-gate \`sendInput\`); add \`/lib/realtime.js\` to the page. A signed-in player makes the
+  room; with \`net({ ..., visitors: true })\` that room is opened to players who are not signed in,
+  who then join it (where the node's operator allows visitor rooms). Anywhere else, the \`realtime\` pack itself (AimeatRealtime rooms —
   WS + WebRTC + Yjs): broadcast inputs/state deltas, never frames; throttle to ~30ms; register
   handlers BEFORE connect().
 - **Theme**: read the app CSS variables for colors so the game respects light/dark.

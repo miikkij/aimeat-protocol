@@ -18,18 +18,25 @@
  *   the app asks. It answers with the files that are actually missing and the status each address
  *   gave, so a broken manifest is found before a player finds it.
  * @structure the AIMEAT handles · budget guard · library(spec) building
- *   load/get/set/save/add/url/has/list/toPack/t/lang/check/onChange/destroy
+ *   load/get/set/save/add/url/json/has/list/toPack/t/lang/check/onChange/destroy
  * @usage
  *   const lib = AIMEAT.assets.library({ app: 'ridge' });
  *   await lib.load();
  *   const report = await lib.check();
  *   preloadPack(this, lib.toPack());
  * @version-history
+ *   v1.1.0 — 2026-12-08 — load() reads the PUBLISHER's public record: `owner` in the spec, else the
+ *     owner the node names in the served page (#aimeat-app-ref). Before this it read with
+ *     AIMEAT.data.get(), which throws for a player who is signed out and reads the PLAYER's own key
+ *     for one who is signed in, so every player but the publisher got the inline manifest or an
+ *     empty one, while this header promised the public read. The `data` kind (JSON game data) goes
+ *     into toPack()'s json, and json(name) fetches one such file for a page without Phaser.
  *   v1.0.0 — 2026-09-02 — Initial: the one-key store, the public save, add() after an upload,
  *     the Phaser pack hand-over, the text lookup and check().
  */
 import { manifest, rows, files, addressOf, kindOf, withEntry, absolute, refuse, MANIFEST_SPEC } from './manifest.js';
 import { detectLang, lookup } from './texts.js';
+import { appRef } from '../_core/app-ref.js';
 
 /** How much of a value the node keeps: 1024 kB. Past this, the write is refused rather than lost. */
 const VALUE_LIMIT = 1024 * 1024;
@@ -47,9 +54,29 @@ function dataLib() {
 }
 
 /**
+ * Is somebody signed in on this page. AIMEAT.data.get() throws for a page without a session, and a
+ * console line for every signed-out player is noise, so load() asks first.
+ * @returns {boolean}
+ */
+function signedIn() {
+  const root = typeof window !== 'undefined' ? /** @type {any} */ (window).AIMEAT : null;
+  const auth = root && root.auth;
+  if (!auth || typeof auth.getSession !== 'function') return false;
+  try {
+    return !!auth.getSession();
+  } catch (err) {
+    // getSession() throws only on a broken auth library: said, then read as no session.
+    console.warn('[aimeat-assets] auth.getSession failed, reading the manifest as a guest:', err);
+    return false;
+  }
+}
+
+/**
  * @typedef {object} LibrarySpec
  * @property {string} app                  the app these files belong to
  * @property {string} [key]                the memory key. Default: app + '.assets'
+ * @property {string} [owner]              who published the game ('alice' or 'alice@node-id'), whose
+ *   public record every player reads. Default: the owner the node names in the served page
  * @property {string} [lang]               the language texts are read in. Default: the platform's
  * @property {any} [manifest]              a manifest to use when there is no data library and no
  *   stored record: an app can ship its own and still get every operation here
@@ -92,6 +119,10 @@ export function library(spec) {
   const app = s.app.trim();
   const key = s.key || (app + '.assets');
   const inline = s.manifest || null;
+  /** The publisher, whose public record is the manifest every player reads. */
+  const owner = typeof s.owner === 'string' && s.owner.trim()
+    ? s.owner.trim()
+    : ((appRef() || { owner: '' }).owner || '');
 
   let current = manifest({ app: app, version: 1 });
   let language = s.lang ? String(s.lang).slice(0, 2) : detectLang();
@@ -120,24 +151,39 @@ export function library(spec) {
     /** The app these assets belong to. */
     app: app,
 
+    /** The publisher whose public record load() reads ('' when nobody could be named). */
+    owner: owner,
+
     /**
-     * Read the manifest: the stored record when the data library is on the page, the manifest the
-     * app passed inline otherwise, and an empty library when there is neither. It never throws, so
-     * a game boots for a player who is signed out and for a page with no AIMEAT libraries at all.
+     * Read the manifest: the publisher's PUBLIC record first, which every player reads signed in or
+     * not; then the caller's own record (the publisher before the first save(), on a page the node
+     * names no owner for); then the manifest the app passed inline; then an empty library. It never
+     * throws, so a game boots for a player who is signed out and for a page with no AIMEAT
+     * libraries at all.
      * @returns {Promise<any>}
      */
     async load() {
       const data = dataLib();
-      if (data && typeof data.get === 'function') {
+      /** @param {any} stored */
+      const take = function (stored) {
+        if (stored.spec && stored.spec !== MANIFEST_SPEC) {
+          console.warn('[aimeat-assets] "' + key + '" says it is ' + stored.spec + ', not '
+            + MANIFEST_SPEC + '. Reading it anyway; save() will rewrite it in this shape.');
+        }
+        return adopt(stored);
+      };
+      if (owner && data && typeof data.getPublic === 'function') {
+        try {
+          const shared = await data.getPublic(owner, key);
+          if (shared && typeof shared === 'object') return take(shared);
+        } catch (err) {
+          console.warn('[aimeat-assets] the public "' + key + '" of ' + owner + ' did not load:', err);
+        }
+      }
+      if (data && typeof data.get === 'function' && signedIn()) {
         try {
           const stored = await data.get(key);
-          if (stored && typeof stored === 'object') {
-            if (stored.spec && stored.spec !== MANIFEST_SPEC) {
-              console.warn('[aimeat-assets] "' + key + '" says it is ' + stored.spec + ', not '
-                + MANIFEST_SPEC + '. Reading it anyway; save() will rewrite it in this shape.');
-            }
-            return adopt(stored);
-          }
+          if (stored && typeof stored === 'object') return take(stored);
         } catch (err) {
           console.warn('[aimeat-assets] "' + key + '" did not load, carrying on with what is on '
             + 'the page:', err);
@@ -196,7 +242,7 @@ export function library(spec) {
      *   lib.add('images', 'hero', { file: put.url, w: 32, h: 40, bytes: put.bytes });
      *   await lib.save();
      *
-     * @param {string} kind   'images' | 'atlases' | 'audio' | 'fonts' | 'tilemaps' | 'videos'
+     * @param {string} kind   'images' | 'atlases' | 'audio' | 'fonts' | 'tilemaps' | 'videos' | 'data'
      * @param {string} entryKey
      * @param {any} meta      the entry, as manifest() describes it for that kind
      * @returns {any} the new manifest
@@ -215,6 +261,27 @@ export function library(spec) {
     url(name) { return addressOf(current, name); },
 
     /**
+     * Fetch and parse one `data` entry, for a page that does not load through Phaser. The file is
+     * read from its public address, so a player who is signed out gets it as well.
+     * @param {string} name
+     * @returns {Promise<any>}
+     */
+    async json(name) {
+      const entry = current.data && current.data[name];
+      if (!entry) {
+        refuse('json("' + name + '"): the manifest has no data entry by that name. Upload the file, '
+          + 'then lib.add(\'data\', \'' + name + '\', { file: put.url }) and save().');
+      }
+      const url = absolute(entry.file, current.base);
+      const res = await fetch(url);
+      if (!res.ok) {
+        refuse('json("' + name + '"): ' + url + ' answered ' + res.status + '. Check that the file is '
+          + 'stored public; lib.check() lists every file that does not answer.');
+      }
+      return res.json();
+    },
+
+    /**
      * Is this key in the manifest at all.
      * @param {string} name
      * @returns {boolean}
@@ -231,8 +298,9 @@ export function library(spec) {
     /**
      * The manifest as a Phaser resource pack, in the shape AIMEAT.phaser.pack() and preloadPack()
      * both read: images without a frame strip stay images, images WITH one become spritesheets,
-     * atlases stay atlases, audio keeps its mp3 and ogg pair, tilemaps are Tiled JSON, and a font
-     * that carries `data` becomes a bitmap font. Every address is already resolved.
+     * atlases stay atlases, audio keeps its mp3 and ogg pair, tilemaps are Tiled JSON, a font
+     * that carries `data` becomes a bitmap font, and each `data` entry is a JSON file a scene reads
+     * with this.cache.json.get(name). Every address is already resolved.
      * @returns {any}
      */
     toPack() {
@@ -272,6 +340,11 @@ export function library(spec) {
       for (const name of Object.keys(man.tilemaps)) {
         tilemaps[name] = absolute(man.tilemaps[name].file, man.base);
       }
+      /** @type {Record<string, string>} the game's own JSON, read in a scene with this.cache.json.get(name) */
+      const json = {};
+      for (const name of Object.keys(man.data || {})) {
+        json[name] = absolute(man.data[name].file, man.base);
+      }
       /** @type {Record<string, any>} */
       const bitmapFonts = {};
       for (const name of Object.keys(man.fonts)) {
@@ -290,7 +363,7 @@ export function library(spec) {
         atlases: atlases,
         audio: audio,
         tilemaps: tilemaps,
-        json: {},
+        json: json,
         bitmapFonts: bitmapFonts,
       };
     },

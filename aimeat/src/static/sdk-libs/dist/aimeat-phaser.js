@@ -3302,17 +3302,45 @@
         console.warn("[aimeat-phaser] the room reported an error:", msg);
       });
     }
-    function findRoom() {
-      return rt.listRooms({ app_type: s.app }).then(function(rooms) {
-        const matching = (rooms || []).filter(function(r) {
+    function listRooms(token) {
+      const headers = token ? { Authorization: "Bearer " + token } : {};
+      return fetch(NODE_URL + "/v1/realtime/rooms?app_type=" + encodeURIComponent(s.app), { headers }).then(function(r) {
+        return r.json();
+      }).then(function(json) {
+        if (!json || !json.ok) {
+          throw new Error(json && json.error && json.error.message || "The room list did not load.");
+        }
+        const d = json.data || {};
+        const rooms = Array.isArray(d.rooms) ? d.rooms : Array.isArray(d) ? d : [];
+        return { rooms, visitorRooms: d.visitor_rooms === true };
+      });
+    }
+    function findRoom(token) {
+      return listRooms(token).then(function(list) {
+        const matching = list.rooms.filter(function(r) {
           return r && r.name === s.room;
         });
-        if (matching.length) {
-          return String(lowest(matching.map(function(r) {
+        const open2 = matching.filter(function(r) {
+          return r.open_to_visitors === true;
+        });
+        const pick = function(rooms) {
+          return String(lowest(rooms.map(function(r) {
             return r.id;
           })));
+        };
+        if (!token) {
+          if (open2.length) return pick(open2);
+          throw new Error('Nobody has opened the room "' + s.room + '" to players who are not signed in. ' + (list.visitorRooms ? "A signed-in player opens it by connecting with net({ ..., visitors: true }); until then sign in to play." : "This node does not let a room be opened to visitors (its operator turns that on with realtime.visitor_rooms), so multiplayer here needs every player signed in."));
         }
-        return rt.createRoom({ app_type: s.app, name: s.room, is_public: true }).then(function(made2) {
+        const wantsVisitors = s.visitors === true;
+        if (wantsVisitors && open2.length) return pick(open2);
+        if (matching.length) return pick(matching);
+        const room = { app_type: s.app, name: s.room, is_public: true };
+        if (wantsVisitors && list.visitorRooms) room.open_to_visitors = true;
+        if (wantsVisitors && !list.visitorRooms) {
+          console.warn("[aimeat-phaser] net({ visitors: true }): this node does not allow rooms open to visitors (realtime.visitor_rooms is off), so the room is made for signed-in players only.");
+        }
+        return rt.createRoom(room).then(function(made2) {
           return String(made2.id);
         });
       });
@@ -3325,14 +3353,14 @@
         return Promise.reject(new Error('Multiplayer needs the realtime library, which this page has not loaded. Add this line before the game runs:\n  <script src="' + NODE_URL + '/lib/realtime.js"><\/script>'));
       }
       const token = sessionToken();
-      if (!token) {
-        return Promise.reject(new Error("A room belongs to an account, so multiplayer needs somebody signed in. Include aimeat-auth.js and call AIMEAT.auth.login() before connecting."));
+      if (!token && s.visitors !== true) {
+        return Promise.reject(new Error("This game's rooms are for signed-in players, and nobody is signed in. Include aimeat-auth.js and call AIMEAT.auth.signIn() before connecting, or make the link with net({ ..., visitors: true }) to let players who are not signed in join."));
       }
       if (!s.room || !s.app) {
         return Promise.reject(new Error("net() needs both a room name and an app type: two games must not meet in a room that happens to share a name."));
       }
-      rt = new Realtime(NODE_URL, token);
-      return findRoom().then(function(found) {
+      rt = new Realtime(NODE_URL, token || null);
+      return findRoom(token).then(function(found) {
         roomId = found;
         return new Promise(function(ok, fail) {
           let settled = false;
@@ -16207,11 +16235,11 @@
     }
     async function leaderboard(opts) {
       const d = dataLib();
-      if (!d || typeof d.search !== "function") return [];
+      if (!d || typeof d.discover !== "function" || !currentSession()) return [];
       const limit = Math.max(1, Math.floor(num4(opts && opts.limit) || 10));
       let res;
       try {
-        res = await d.search(publicKey, { visibility: "public" });
+        res = await d.discover(publicKey, { limit: 200 });
       } catch (err) {
         console.warn("[aimeat-phaser] the leaderboard could not be read:", err);
         return [];
@@ -17234,7 +17262,7 @@
      * The library version. It MUST match the newest entry in /lib/aimeat-phaser.css's version
      * history; e2e-libs.ts fails when the two drift.
      */
-    version: "1.4.0",
+    version: "1.5.0",
     // ── Boot and the look, and how far the page's bar reaches over the play field ──
     ensurePhaser,
     theme,

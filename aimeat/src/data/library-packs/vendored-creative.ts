@@ -9,6 +9,8 @@
  * @structure CREATIVE_PACKS: LibraryPack[]
  * @usage Imported by ./vendored.ts only. Do not import directly.
  * @version-history
+ *   v1.3.1 — 2026-12-08 — phaser and phaser4 aiDocs: a leaderboard reads with discover(), real art and
+ *     game data are files in the aimeat-assets manifest.
  *   v1.3.0 — 2026-10-25 — p5 2.3.4 and pixi.js 8.22.0, both in place.
  *   v1.2.0 — 2026-09-03 — showcaseUrl on phaser4: the Design Book's Phaser page.
  *   v1.1.0 — 2026-09-02 — phaser4 points at aimeat-phaser as the paved path (wish-phaser4-design-
@@ -265,7 +267,8 @@ export const CREATIVE_PACKS: LibraryPack[] = [
       '  g.generateTexture("block", 32, 32); g.destroy();  // then this.add.sprite(x, y, "block")',
       'High scores / saves via AIMEAT (load aimeat-auth + aimeat-data): save with',
       '  AIMEAT.data.set("myapp.highscore", { score }, { visibility: "public" }) so a leaderboard can',
-      '  read everyone\'s entries with AIMEAT.data.search("myapp.highscore"). Gate saving on login.',
+      '  read everyone\'s entries with AIMEAT.data.discover("myapp.highscore") (signed in; search() reads',
+      '  only your own). Gate saving on login.',
       'Multiplayer: pair with the realtime pack (AimeatRealtime rooms) — broadcast input/state, not frames.',
       'Pause the game loop when the tab hides (game.loop.sleep()/wake()) to be battery-friendly.',
     ].join('\n'),
@@ -310,16 +313,21 @@ export const CREATIVE_PACKS: LibraryPack[] = [
       'this.input.on("pointerdown"), this.tweens.add, this.time.addEvent, this.scene.start("next").',
       'v4 rewrote the RENDERER. Custom pipelines, shaders and third-party plugins written for v3 are',
       'the parts that do not carry over — check phaser.io for anything below the scene API.',
-      'Assets: prefer GENERATED textures over external files in single-file apps —',
+      'Assets: GENERATE textures where the game can —',
       '  const g = this.add.graphics(); g.fillStyle(0xe8564a).fillRect(0,0,32,32);',
       '  g.generateTexture("block", 32, 32); g.destroy();  // then this.add.sprite(x, y, "block")',
+      'Real art and the game\'s own data (dialogue, levels, a campaign) are FILES, never base64 or a',
+      '  JSON block in the page: AIMEAT.assets.upload() stores each at a public address, the',
+      '  aimeat-assets manifest lists them (kind data for JSON), and every player reads them signed in or not.',
       'High scores / saves via AIMEAT (load aimeat-auth + aimeat-data): save with',
       '  AIMEAT.data.set("myapp.highscore", { score }, { visibility: "public" }) so a leaderboard can',
-      '  read everyone\'s entries with AIMEAT.data.search("myapp.highscore"). Gate saving on login.',
+      '  read everyone\'s entries with AIMEAT.data.discover("myapp.highscore") (signed in; search() reads',
+      '  only your own). Gate saving on login.',
       'Multiplayer: pair with the realtime pack (AimeatRealtime rooms) — broadcast input/state, not frames.',
       'Pause the game loop when the tab hides (game.loop.sleep()/wake()) to be battery-friendly.',
     ].join('\n'),
     changelog: [
+      { version: '4.2.1', date: '2026-12-08', summary: 'Nothing in the engine changed. The aiDoc says that real art and game data are files listed in the aimeat-assets manifest, and that a leaderboard reads with discover(), because search() reads only the caller\'s own records.' },
       { version: '4.2.1', date: '2026-09-02', summary: 'The aimeat-phaser base lands on top (boot, packs, textures, audio, saves, controls, menus, levels, settings) and the Design Book gets its Phaser page, so every part is shown running; the aiDoc points at the standard way first.' },
       { version: '4.2.1', date: '2026-08-31', summary: 'Initial vendoring of phaser 4.2.1 at /lib/phaser@4.min.js, BESIDE phaser@3.min.js rather than over it: the @3 file is the compatibility contract for every game already published and is never touched again. Preview until a demo template and an AEB run exist on v4. Scene API and the everyday calls are as in v3; the renderer rewrite is what breaks custom pipelines and v3 plugins.' },
     ],

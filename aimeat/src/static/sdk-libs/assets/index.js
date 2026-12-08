@@ -31,6 +31,10 @@
  *   await lib.load();
  *   AIMEAT.phaser.preloadPack(this, lib.toPack());
  * @version-history
+ *   v1.3.0 — 2026-12-08 — library().load() reads the publisher's public record, so every player
+ *     gets the manifest signed in or not; a `data` kind for the game's JSON files, carried into
+ *     toPack().json and read with lib.json(name). The number follows the library list's changelog,
+ *     which had reached 1.2.0 with upload()'s node default while this string stayed at 1.0.0.
  *   v1.0.0 — 2026-09-02 — Initial: the manifest, the library, uploads, the atlas packer, the WAV
  *     renderer and the gallery.
  */
@@ -48,7 +52,7 @@ const assets = {
    * history; e2e-libs.ts fails when the two drift, because a version string that never moves is
    * worse than none.
    */
-  version: '1.0.0',
+  version: '1.3.0',
 
   /** The shape name every manifest carries, so a record found in memory explains itself. */
   spec: MANIFEST_SPEC,

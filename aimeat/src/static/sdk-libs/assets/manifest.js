@@ -1,7 +1,8 @@
 /**
  * @file assets/manifest.js
  * @description The record at the centre of the aimeat-assets library: ONE manifest per app, listing
- *   every picture, sound, font, map and video the app loads, plus its texts. It is one memory value
+ *   every picture, sound, font, map, video and game-data file the app loads, plus its texts. It is
+ *   one memory value
  *   because the node's budget says so (1024 kB per value, 1000 keys per person), so a key per
  *   sprite would spend a person's whole allowance on a single game.
  *
@@ -25,6 +26,10 @@
  *   const m = manifest({ app: 'ridge', version: 1, base: '/v1/pub/alice@node/ridge/',
  *     images: { hero: { file: 'hero.png', w: 32, h: 40 } } });
  * @version-history
+ *   v1.1.0 — 2026-12-08 — A seventh kind, `data`: a JSON file of the game's own data (dialogue,
+ *     levels, a campaign, item tables), one file per entry with format 'json'. A published game had
+ *     put 1.4 MB of such JSON inside its page, because the manifest had no place for it and a text
+ *     here is one sentence. A record written before this has no `data` group and reads as an empty one.
  *   v1.0.0 — 2026-09-02 — Initial: the v1 manifest shape, the data: URI refusal, key validation,
  *     address resolution and the row/file readings.
  */
@@ -34,7 +39,7 @@ import { NODE_URL } from '../_core/config.js';
 export const MANIFEST_SPEC = 'aimeat.assets.manifest/v1';
 
 /** The kinds of file a manifest carries, in the order a listing shows them. */
-export const KINDS = ['images', 'atlases', 'audio', 'fonts', 'tilemaps', 'videos'];
+export const KINDS = ['images', 'atlases', 'audio', 'fonts', 'tilemaps', 'videos', 'data'];
 
 /** What a key may be made of: lowercase letters and digits, joined by a dash, a dot or a slash. */
 const KEY_RE = /^[a-z0-9]+(?:[-./][a-z0-9]+)*$/;
@@ -110,6 +115,8 @@ const SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
  * @property {Record<string, FontEntry>} [fonts]
  * @property {Record<string, FileEntry|string>} [tilemaps]
  * @property {Record<string, FileEntry|string>} [videos]
+ * @property {Record<string, FileEntry|string>} [data]   JSON files of the game's own data:
+ *   dialogue, levels, a campaign. Upload the file and put its address here; never the JSON itself.
  * @property {Record<string, Record<string, string>>} [texts]
  * @property {{ updated?: string, bytes?: number, count?: number }} [meta]
  */
@@ -335,7 +342,8 @@ function buildFonts(src) {
 }
 
 /**
- * Tilemaps and videos: one file each, with a format on the map so a reader knows what made it.
+ * Tilemaps, videos and game data: one file each, with a format on the map so a reader knows what
+ * made it.
  * @param {Record<string, any>|undefined} src
  * @param {string} kind
  * @param {string} [defaultFormat]
@@ -410,6 +418,7 @@ export function manifest(spec) {
     fonts: buildFonts(s.fonts),
     tilemaps: buildFiles(s.tilemaps, 'tilemaps', 'tiled'),
     videos: buildFiles(s.videos, 'videos'),
+    data: buildFiles(s.data, 'data', 'json'),
     texts: buildTexts(s.texts),
     meta: { updated: '', bytes: 0, count: 0 },
   };
@@ -497,6 +506,7 @@ export function files(man) {
   }
   for (const key of Object.keys(man.tilemaps || {})) put(key, 'tilemaps', man.tilemaps[key].file);
   for (const key of Object.keys(man.videos || {})) put(key, 'videos', man.videos[key].file);
+  for (const key of Object.keys(man.data || {})) put(key, 'data', man.data[key].file);
   return out;
 }
 
@@ -514,6 +524,7 @@ export function addressOf(man, key) {
   if (man.fonts && man.fonts[key]) return absolute(man.fonts[key].file, man.base);
   if (man.tilemaps && man.tilemaps[key]) return absolute(man.tilemaps[key].file, man.base);
   if (man.videos && man.videos[key]) return absolute(man.videos[key].file, man.base);
+  if (man.data && man.data[key]) return absolute(man.data[key].file, man.base);
   return null;
 }
 

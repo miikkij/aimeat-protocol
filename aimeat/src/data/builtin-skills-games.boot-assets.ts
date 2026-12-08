@@ -13,6 +13,10 @@
  * @structure PHASER_BOOT_SKILL · PHASER_ASSETS_SKILL
  * @usage import { PHASER_BOOT_SKILL, PHASER_ASSETS_SKILL } from './builtin-skills-games.boot-assets.js';
  * @version-history
+ *   v1.4.0 -- 2026-12-08 -- aimeat-phaser-assets: game data (dialogue, levels, a campaign) is a JSON
+ *     file in the manifest's `data` kind, never a block in the page; load() reads the publisher's
+ *     public record for every player; json(key), owner, and changing content without a new publish
+ *     (aimeat-assets 1.1.0).
  *   v1.3.0 -- 2026-11-28 -- aimeat-phaser-boot: sharp drawing (the default under 'fit' and
  *     'resize', spec.sharp false turns it off), what it changes and what stays in design units,
  *     and the bar drawn over the play field with safeTop(), read from phaser/sharp.js, inset.js
@@ -280,7 +284,7 @@ export const PHASER_ASSETS_SKILL: BuiltinSkill = {
   visibility: 'public',
   skillMd: `---
 name: aimeat-phaser-assets
-description: "Art and sound for a Phaser 4 game on an AIMEAT node: declaring a resource pack, loading it with a progress bar and 404 reporting, generating tiles and a character so a game runs with no files at all, and where real files are stored (/v1/pub/<owner>/…, never a data: URI). Also the aimeat-assets manager: one manifest per app as one public memory key, upload, the browser atlas packer, the WAV export, the texts and the gallery. Triggers on: assets, load, preload, spritesheet, atlas, texture, tileset, sprite, image, progress bar, 404, asset manager, aimeat-assets, manifest, packAtlas, upload, kuvat, lataus, tekstuuri, äänitiedostot, resurssit, kuvapaketti."
+description: "Art and sound for a Phaser 4 game on an AIMEAT node: declaring a resource pack, loading it with a progress bar and 404 reporting, generating tiles and a character so a game runs with no files at all, and where real files and game data are stored (/v1/pub/<owner>/…, never a data: URI or a JSON block in the page). Also the aimeat-assets manager: one manifest per app as one public memory key that every player reads signed in or not, JSON game data as kind data, upload, the browser atlas packer, the WAV export, the texts and the gallery. Triggers on: assets, load, preload, spritesheet, atlas, texture, tileset, sprite, image, progress bar, 404, asset manager, aimeat-assets, manifest, packAtlas, upload, kuvat, lataus, tekstuuri, äänitiedostot, resurssit, kuvapaketti."
 license: MIT
 metadata:
   audience: agent
@@ -410,18 +414,25 @@ AIMEAT.phaser.textures.shapes(this, [{
 
 ## Where real files are stored
 
-Published apps are one HTML file, so an asset is a URL, not bytes in the page.
+Published apps are one HTML file of code, so an asset is a URL, not bytes in the page. The same
+holds for the game's own data: dialogue, levels, a campaign or item tables are JSON FILES, never
+a \`<script type="application/json">\` block in the page.
 
-- Upload once through \`AIMEAT.storage\` and serve from \`/v1/pub/<owner>/<path>\`.
-- Give the pack that address as its \`base\`.
+- Upload once with \`AIMEAT.assets.upload()\` (below) and serve from \`/v1/pub/<owner>/<path>\`,
+  which every player reads without signing in.
+- Give the pack that address as its \`base\`, or let the aimeat-assets manifest carry it.
 - A \`data:\` URI is REFUSED by \`pack()\` with a warning that names the entry, because a base64
-  blob is sent in the page on every single load, forever.
+  blob is sent in the page on every single load, forever. The publish warns too, past 200 kB of
+  base64 files or 100 kB of JSON blocks in the page (pitfall \`inline-assets-and-data\`).
 
 ## The aimeat-assets manager
 
 A second library, \`/v1/libs/aimeat-assets.js\` on \`AIMEAT.assets\`, for a game with real
 files. One app's whole asset list is ONE memory record (images, atlases, audio, fonts,
-tilemaps, videos and the app's texts), for the same reason a save is one record.
+tilemaps, videos, \`data\` for JSON and the app's texts), for the same reason a save is one record.
+The publisher writes it public with \`save()\`, and every player's \`load()\` reads that public
+record, signed in or not: the owner comes from the page the node serves (pass
+\`library({ app, owner: 'alice' })\` on a page the node did not serve).
 
 \`\`\`html
 <link rel="stylesheet" href="/lib/aimeat-assets.css">
@@ -433,23 +444,26 @@ what dresses it on the page's own colours.
 
 \`\`\`js
 const lib = AIMEAT.assets.library({ app: 'ridge' });
-await lib.load();                      // the stored manifest, or the inline one, or an empty library
+await lib.load();                      // the publisher's public manifest, or the inline one, or an empty library
 AIMEAT.phaser.preloadPack(this, lib.toPack());   // straight into the loader above
 this.add.image(0, 0, 'hero');
+const campaign = this.cache.json.get('campaign');  // a \`data\` entry, loaded with the rest
 hud.message(lib.t('level.start', { n: 1 }));      // the texts live in the same record
 \`\`\`
 
 ### The library store
 
-\`library({ app, key, lang, manifest })\`. \`key\` defaults to \`app + '.assets'\`.
+\`library({ app, key, owner, lang, manifest })\`. \`key\` defaults to \`app + '.assets'\`, \`owner\` to
+the publisher the node names in the served page.
 
 | Call | What it does |
 |---|---|
-| \`load()\` | the stored record, else the \`manifest\` you passed inline, else an empty library. Never throws |
+| \`load()\` | the publisher's public record (every player, signed in or not), else the caller's own record, else the \`manifest\` you passed inline, else an empty library. Never throws |
 | \`get()\` / \`set(m)\` | the manifest as it stands, frozen; \`set\` adopts a new one |
 | \`save()\` | writes the record **public**, so a signed-out player reads it |
 | \`add(kind, key, entry)\` | one entry, after an upload |
 | \`url(key)\` / \`has(key)\` / \`list(kind)\` | resolve, ask, and one row per key for a table |
+| \`json(key)\` | fetch and parse one \`data\` file, for a page without Phaser |
 | \`toPack()\` | the manifest as the resource pack \`preloadPack()\` reads |
 | \`t(key, vars)\` / \`lang(code)\` | the texts, with \`{n}\` substitution and English as the fallback |
 | \`check()\` | asks every address whether it is there → \`{ ok, missing: [{ key, url, status }] }\` |
@@ -457,15 +471,21 @@ hud.message(lib.t('level.start', { n: 1 }));      // the texts live in the same 
 
 \`toPack()\` maps the manifest onto the pack shape: an image with a \`frames\` block becomes a
 spritesheet, one without stays an image, atlases stay atlases, an audio pair keeps both
-addresses, tilemaps are Tiled JSON, and a font with \`data\` becomes a bitmap font.
+addresses, tilemaps are Tiled JSON, a font with \`data\` becomes a bitmap font, and each \`data\`
+entry goes into the pack's \`json\`, read in a scene with \`this.cache.json.get(key)\`.
 
 ### The manifest
 
-\`manifest({ app, version, base, images, atlases, audio, fonts, tilemaps, videos, texts })\`
+\`manifest({ app, version, base, images, atlases, audio, fonts, tilemaps, videos, data, texts })\`
 validates and freezes. It stamps itself \`spec: 'aimeat.assets.manifest/v1'\`, so an agent that
 finds the record knows how to read it. An image entry is
 \`{ file, w, h, frames: { frameWidth, frameHeight, count }, bytes, licence, source, tags }\`; an
-atlas is \`{ texture, data }\`.
+atlas is \`{ texture, data }\`; a \`data\` entry is \`{ file }\` (format \`json\`). A text is one sentence;
+dialogue trees, levels and campaigns are \`data\` files, not texts.
+
+The game's content changes without a new publish: upload the file again under the same key and
+\`save()\` the manifest, and the next \`load()\` of every player gets it (the upload answers with a
+versioned address, so no cache holds the old file).
 
 A KEY is an address, not a sentence: lowercase letters and digits joined by a dash, a dot or a
 slash. It is what a scene names when it draws, so it stays put while the file behind it is
@@ -476,6 +496,9 @@ replaced.
 \`\`\`js
 const put = await AIMEAT.assets.upload(blob, { app: 'ridge', kind: 'images' });   // → { key, url, bytes }
 lib.add('images', 'hero', { file: put.url, w: 32, h: 40, bytes: put.bytes });
+const story = new Blob([JSON.stringify(campaign)], { type: 'application/json' });
+const sent = await AIMEAT.assets.upload(story, { app: 'ridge', key: 'ridge/data/campaign.json' });
+lib.add('data', 'campaign', { file: sent.url, bytes: sent.bytes });
 await lib.save();
 
 const packed = await AIMEAT.assets.packAtlas([{ key: 'coin', src: coinBlob }], { maxSize: 1024 });

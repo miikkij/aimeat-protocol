@@ -10,6 +10,8 @@
  * @structure @import gallery · rows
  * @usage  <link rel="stylesheet" href="/lib/aimeat-assets.css">  (after /lib/aimeat-atelier.css when the app uses the kit)
  * @version-history
+ *   v1.3.0 — 2026-12-08 — No style change: the version moves with the library (public manifest read,
+ *     the `data` kind), which lists game data with the existing plain rows.
  *   v1.0.0 — 2026-09-02 — Initial.
  */
 @import url('./aimeat-assets/gallery.css');
