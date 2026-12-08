@@ -1,6 +1,7 @@
 {
   "note": "Memory keys the server reads that are neither reserved nor under a system identity. A ratchet: the list may shrink and never grow silently. Every entry carries prose saying why the server does not act on this value; an empty reason fails the gate, and one that starts with UNREVIEWED counts as backlog rather than as a claim anyone has made.",
   "exempt": {
+    "src/services/app/transfer/sweeps.ts:legalhold.": "Unreachable by any principal: the legal hold is kept under system@<node>, which no owner token writes; the daily sweep reads only its retainUntil to remove a record whose retention ended.",
     "src/services/app/transfer/erasure-apps.ts:compliance.": "Unreachable by any principal: the compliance documents of an app are read under system@<node> (services/compliance/docs.ts), to copy them into the legal hold before an erasure deletes them; no owner token writes under the system identity.",
     "src/services/app/transfer/offers.ts:apptransfer.": "Unreachable by any principal: the offers to move an app are held under the literal namespace app-transfer, which carries no @ and so can never be a GHII, GAII or GEAI; only services/app/transfer/ writes it.",
     "src/services/app/transfer/steps.ts:compliance.": "Unreachable by any principal: an app's compliance documents are read under system@<node> to move them to the new owner's name when the app changes hands; no owner token writes under the system identity.",
