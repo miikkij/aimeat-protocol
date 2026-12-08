@@ -18,6 +18,8 @@
  * @structure appSpaceRouter(config, storage)
  * @usage app.use(appSpaceRouter(config, storage)); // before the apps routers
  * @version-history
+ *   v1.1.1 — 2026-12-08 — Every writing route takes requireAuth() at the door (check:open-writes); the
+ *     service still decides who of the signed-in callers writes. Reads stay open for public parts.
  *   v1.1.0 — 2026-12-08 — The row spaces: GET, POST and DELETE under /v1/apps/{appId}/space/rows/{space}
  *     (services/app-space/rows.ts). A refusal carries the service's details (a schema refusal's rows).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
@@ -27,6 +29,7 @@ import { z } from 'zod';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
+import { requireAuth } from '../../auth/middleware.js';
 import { callerFromAuth, type CallerContext } from '../../services/caller-context.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { validateBody } from '../../models/schemas.js';
@@ -120,7 +123,7 @@ export function appSpaceRouter(config: AimeatConfig, storage: Storage): Router {
     res.json(success(config.nodeId, without(out)));
   });
 
-  router.put('/v1/apps/:appId/space/keys/:key', validateBody(KeyWriteSchema, config.nodeId), async (req, res) => {
+  router.put('/v1/apps/:appId/space/keys/:key', requireAuth(), validateBody(KeyWriteSchema, config.nodeId), async (req, res) => {
     const body = (req as Request & { validated: z.infer<typeof KeyWriteSchema> }).validated;
     const out = await writeSpaceKey(deps, {
       ...askOf(req), key: req.params.key as string, value: body.value,
@@ -130,7 +133,7 @@ export function appSpaceRouter(config: AimeatConfig, storage: Storage): Router {
     res.json(success(config.nodeId, without(out)));
   });
 
-  router.delete('/v1/apps/:appId/space/keys/:key', async (req, res) => {
+  router.delete('/v1/apps/:appId/space/keys/:key', requireAuth(), async (req, res) => {
     const out = await deleteSpaceKey(deps, { ...askOf(req), key: req.params.key as string });
     if (!out.ok) return refuse(res, out);
     res.json(success(config.nodeId, { ...without(out), deleted: true }));
@@ -143,7 +146,7 @@ export function appSpaceRouter(config: AimeatConfig, storage: Storage): Router {
   });
 
   // A small text file sent as JSON, for a client that sends only JSON (the CLI dispatch, an AI's tool).
-  router.post('/v1/apps/:appId/space/files', validateBody(TextFileSchema, config.nodeId), async (req, res) => {
+  router.post('/v1/apps/:appId/space/files', requireAuth(), validateBody(TextFileSchema, config.nodeId), async (req, res) => {
     const body = (req as Request & { validated: z.infer<typeof TextFileSchema> }).validated;
     const out = await uploadSpaceFile(deps, {
       ...askOf(req), path: body.path, data: Buffer.from(body.content, 'utf8'), mimeType: body.mime_type ?? 'text/plain',
@@ -152,7 +155,7 @@ export function appSpaceRouter(config: AimeatConfig, storage: Storage): Router {
     res.status(201).json(success(config.nodeId, without(out)));
   });
 
-  router.post('/v1/apps/:appId/space/upload-url', validateBody(UploadUrlSchema, config.nodeId), async (req, res) => {
+  router.post('/v1/apps/:appId/space/upload-url', requireAuth(), validateBody(UploadUrlSchema, config.nodeId), async (req, res) => {
     const body = (req as Request & { validated: z.infer<typeof UploadUrlSchema> }).validated;
     const out = await spaceUploadUrl(deps, { ...askOf(req), path: body.path, mimeType: body.mime_type });
     if (!out.ok) return refuse(res, out);
@@ -175,7 +178,7 @@ export function appSpaceRouter(config: AimeatConfig, storage: Storage): Router {
     res.end(file.data);
   });
 
-  router.put('/v1/apps/:appId/space/files/{*path}', fileBody, async (req, res) => {
+  router.put('/v1/apps/:appId/space/files/{*path}', requireAuth(), fileBody, async (req, res) => {
     const json = /application\/json/i.test(req.headers['content-type'] || '');
     const data = Buffer.isBuffer(req.body) ? req.body
       : json && req.body !== undefined ? Buffer.from(JSON.stringify(req.body), 'utf8') : Buffer.alloc(0);
@@ -187,7 +190,7 @@ export function appSpaceRouter(config: AimeatConfig, storage: Storage): Router {
     res.status(201).json(success(config.nodeId, without(out)));
   });
 
-  router.delete('/v1/apps/:appId/space/files/{*path}', fileBody, async (req, res) => {
+  router.delete('/v1/apps/:appId/space/files/{*path}', requireAuth(), fileBody, async (req, res) => {
     const out = await deleteSpaceFile(deps, { ...askOf(req), path: pathOf(req) });
     if (!out.ok) return refuse(res, out);
     res.json(success(config.nodeId, { ...without(out), deleted: true }));
@@ -199,7 +202,7 @@ export function appSpaceRouter(config: AimeatConfig, storage: Storage): Router {
     res.json(success(config.nodeId, without(out)));
   });
 
-  router.post('/v1/apps/:appId/space/promote', validateBody(PromoteSchema, config.nodeId), async (req, res) => {
+  router.post('/v1/apps/:appId/space/promote', requireAuth(), validateBody(PromoteSchema, config.nodeId), async (req, res) => {
     const body = (req as Request & { validated: z.infer<typeof PromoteSchema> }).validated ?? {};
     const out = await promoteSpace(deps, { ...askOf(req), prefix: body.prefix, folder: body.folder, ...(body.only ? { only: body.only } : {}) });
     if (!out.ok) return refuse(res, out);
@@ -230,7 +233,7 @@ export function appSpaceRouter(config: AimeatConfig, storage: Storage): Router {
     res.json(success(config.nodeId, without(out)));
   });
 
-  router.post('/v1/apps/:appId/space/rows/:space', validateBody(RowsAppendSchema, config.nodeId), async (req, res) => {
+  router.post('/v1/apps/:appId/space/rows/:space', requireAuth(), validateBody(RowsAppendSchema, config.nodeId), async (req, res) => {
     const body = (req as Request & { validated: z.infer<typeof RowsAppendSchema> }).validated;
     const out = await appendSpaceRows(deps, {
       ...askOf(req), space: req.params.space as string,
@@ -240,7 +243,7 @@ export function appSpaceRouter(config: AimeatConfig, storage: Storage): Router {
     res.status(201).json(success(config.nodeId, without(out)));
   });
 
-  router.delete('/v1/apps/:appId/space/rows/:space/:rowId', async (req, res) => {
+  router.delete('/v1/apps/:appId/space/rows/:space/:rowId', requireAuth(), async (req, res) => {
     const out = await deleteSpaceRow(deps, { ...askOf(req), space: req.params.space as string, rowId: req.params.rowId as string });
     if (!out.ok) return refuse(res, out);
     res.json(success(config.nodeId, without(out)));
