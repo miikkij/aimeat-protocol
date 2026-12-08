@@ -11,6 +11,7 @@
  * @structure teamWhereOf · wsKeyRoot · teamStepErrors · teamKeyErrors · personalStepErrors · consentKindOf · stepFingerprint · doerNeedsConsent
  * @usage import { teamStepErrors, stepFingerprint } from './team-rules.js';
  * @version-history
+ *   v1.3.0 -- 2026-12-08 -- stepFingerprint covers a step's for_each: a fan-out added or changed asks the member again (L4).
  *   v1.2.0 -- 2026-12-05 -- A group (by.group) is the doer of a question only; an agent step or an ai step that
  *     names one is refused, an escalation to the group already asked is refused, and a personal workflow names no owner.
  *   v1.1.0 -- 2026-12-05 -- teamWhereOf: the rule that reads the two workspace ids, for the routes and the MCP tools alike.
@@ -137,6 +138,9 @@ export function stepFingerprint(step: WorkflowStep): string {
     description: step.description,
     success_signal: step.success_signal ?? null,
     required_to_function: step.required_to_function ?? null,
+    // A fan-out does the step once per item in the member's name: a new or changed one asks again.
+    // Absent, the material is as before, so a consent to a step without one stays valid.
+    ...(step.for_each ? { for_each: step.for_each } : {}),
   };
   return createHash('sha256').update(stableStringify(material)).digest('hex').slice(0, 32);
 }

@@ -9,6 +9,7 @@
  * @structure sweepSteps
  * @usage const changed = await sweepSteps(this.stepDeps(), ownerGhii, run, this.resolvedMap(run), ctx);
  * @version-history
+ *   v1.1.0 -- 2026-12-08 -- A fan-out step's branches are swept by engine-fanout.ts sweepBranches (L4).
  *   v1.0.0 -- 2026-12-08 -- Moved from engine.ts, unchanged, except that a loop's limit question (human.loop,
  *     engine-loops.ts) has no timeout and the watchdog leaves it to its owner (workflow pipelines plan, L3).
  */
@@ -25,6 +26,7 @@ import { doerOwnerOf } from './team-doer.js';
 import { failDownstream } from './engine-readiness.js';
 import { setFailure, checkFailure } from './step-outcome.js';
 import { onStepFail, type StepDeps } from './engine-steps.js';
+import { sweepBranches } from './engine-fanout.js';
 
 /** One watchdog pass over a run's steps. Returns whether a step changed; the caller saves and ticks. */
 export async function sweepSteps(
@@ -49,6 +51,8 @@ export async function sweepSteps(
     }
 
     if (rs.state !== 'dispatched' || !rs.startedAt) continue;
+    // A fan-out step: each branch's late output and the timeout of the branches still open (engine-fanout.ts).
+    if (rs.branches) { if (await sweepBranches({ ...deps, ownerGhii, run: r, resolved, ctx }, step, now)) changed = true; continue; }
 
     // Re-evaluate the success signal against CURRENT memory. The task-runner crew runs on its own
     // clock and does not abort when we stop waiting — a merely-slow step may have filled its

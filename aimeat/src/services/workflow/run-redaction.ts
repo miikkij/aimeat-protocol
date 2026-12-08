@@ -19,6 +19,9 @@
  * @structure shownRun(run) · withoutObservedValues(run)
  * @usage return shownRun(rec.value as WorkflowRun);
  * @version-history
+ *   v1.3.0 — 2026-12-08 — withoutObservedValues withholds a fan-out step's items and its branches' failure
+ *     messages (workflow pipelines plan, landing L4), and serves the keys its branches read and wrote as their
+ *     templates (security review of L4, F4).
  *   v1.2.0 — 2026-12-08 — withoutObservedValues withholds a step's failure message too (WorkflowRunStep.failure;
  *     workflow pipelines plan, landing L2); the code and the time stay.
  *   v1.1.0 — 2026-10-20 — withoutObservedValues: a caller that does not read as the owner is served
@@ -28,7 +31,9 @@
  *   v1.0.0 — 2026-09-24 — Initial.
  */
 import { isSecretRecordKey, shownMemoryValue } from '../secret/records.js';
-import type { WorkflowRun } from '../../models/workflow-schemas.js';
+import type { Signal, WorkflowRun, WorkflowRunStep } from '../../models/workflow-schemas.js';
+import { branchVars } from '../../models/workflow-fanout.js';
+import { template } from './engine-util.js';
 
 /** What an llm leaf said about a credential record: its words can quote what it read. */
 const WITHHELD_REASON = 'withheld: the record holds a credential';
@@ -87,8 +92,47 @@ export function withoutObservedValues(run: WorkflowRun): WorkflowRun {
     // answer), so it goes as an observed value does; its code and time stay.
     for (const [id, step] of Object.entries(out.steps)) {
         if (step?.failure) out.steps[id] = { ...step, failure: { ...step.failure, message: WITHHELD_NOT_AS_OWNER } };
+        // A fan-out step's items were read out of a record, and a branch's failure can quote it. The keys
+        // its branches read and wrote hold the items too, so they are served as their templates.
+        const s = out.steps[id];
+        if (s?.branches?.length) {
+            const keys = branchKeysAsTemplates(run, id, s);
+            out.steps[id] = { ...s, ...keys, branches: s.branches.map(b => ({ ...b, value: WITHHELD_NOT_AS_OWNER, ...(b.failure ? { failure: { ...b.failure, message: WITHHELD_NOT_AS_OWNER } } : {}) })) };
+        }
     }
     return out;
+}
+
+/** The key templates of a signal tree (store.ts collectSignalKeys, which this module cannot import: store.ts imports it). */
+function signalKeys(s: Signal | 'none' | undefined): string[] {
+    if (!s || s === 'none') return [];
+    if ('all' in s) return s.all.flatMap(signalKeys);
+    if ('any' in s) return s.any.flatMap(signalKeys);
+    if ('when' in s) return [...signalKeys(s.when), ...signalKeys(s.then)];
+    return [s.key, s.key_glob].filter((k): k is string => !!k);
+}
+
+/**
+ * A fan-out step's reads and writes as a caller who does not read as the owner is served them: a key a
+ * branch's item completed is its template, with the run's variables in and the branch's variables as
+ * `{<as>}` (security review of L4, F4). Any other key that holds an item is withheld.
+ */
+function branchKeysAsTemplates(run: WorkflowRun, id: string, rs: WorkflowRunStep): { reads: string[]; writes: string[] } {
+    const step = run.defSnapshot?.steps?.find(s => s.id === id);
+    const fe = step?.for_each;
+    if (!fe) return { reads: rs.reads, writes: rs.writes };
+    const r = run.resolved?.find(x => x.stepId === id);
+    const a = step.action;
+    const templates = [
+        r?.deliverableKey, ...signalKeys(r?.success_signal), ...signalKeys(r?.required_to_function), ...signalKeys(r?.when),
+        ...(a?.kind === 'ai' ? [a.result_to_key, a.prompt_key, ...(a.input_keys ?? [])] : []),
+    ].filter((k): k is string => !!k);
+    const vars = run.vars ?? {};
+    const finished = new Map<string, string>();
+    for (const b of rs.branches ?? []) for (const t of templates) finished.set(template(t, { ...vars, ...branchVars(fe, b) }), template(t, vars));
+    const items = (rs.branches ?? []).map(b => b.value).filter(v => v.length > 0);
+    const serve = (keys: string[]): string[] => [...new Set((keys ?? []).map(k => finished.get(k) ?? (items.some(v => k.includes(v)) ? WITHHELD_NOT_AS_OWNER : k)))];
+    return { reads: serve(rs.reads), writes: serve(rs.writes) };
 }
 
 /** Apply one observation rewrite to every step's inputObserved and outputObserved. */

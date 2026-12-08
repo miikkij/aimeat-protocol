@@ -8,6 +8,7 @@
  * @structure ResumeDeps · resumeRuns(deps)
  * @usage await resumeRuns({ storage, nodeId, readActiveRuns, withLock, persist, onTaskTerminal });
  * @version-history
+ *   v1.3.0 -- 2026-12-08 -- A fan-out step's ended tasks are each handed to onTaskTerminal, one branch each (L4).
  *   v1.2.0 -- 2026-12-08 -- A run is read through run-store.ts readRun (the run table, or a memory key not
  *     moved yet).
  *   v1.1.0 -- 2026-11-04 -- The open model calls are cleared only when no other node process runs
@@ -59,7 +60,8 @@ export async function resumeRuns(deps: ResumeDeps): Promise<void> {
           const task = await deps.storage.getAgentTask(tid);
           if (task && isTerminalTaskStatus(task.status)) {
             await deps.onTaskTerminal(task, task.status as 'done' | 'failed' | 'declined'); // advances the run (re-checks all step tasks)
-            break;
+            // A fan-out step judges each branch by its own tasks, so every ended task is handed on.
+            if (!rs.branches) break;
           }
         }
       }

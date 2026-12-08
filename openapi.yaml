@@ -8006,6 +8006,67 @@ components:
                 (by "timeout-default") never upgrades anything: nobody read it on that path.
             on_timeout: { type: string, enum: [fail, skip, default], description: 'human-input timeout policy (default fail).' }
             default_option: { type: string, description: 'human-input: required when on_timeout=default; must be one of question.options[].id.' }
+        join:
+          allOf:
+            - $ref: '#/components/schemas/WorkflowJoin'
+          description: >-
+            How many of the step's `after` predecessors must produce (end green) before it starts; only on
+            a step with two or more of them. Absent or mode `all`: every one, as before. `any`: the first
+            that produces; `count`: `count` of them (1 to the number of predecessors). A failed
+            predecessor does not fail the step while the join can still hold; when it can no longer hold
+            (too few produced and too few still open), the step fails `input-red` with the failure code
+            JOIN_UNREACHABLE and the steps after it are skipped. `rest`: `continue` (default) lets the
+            other predecessors finish, and their outcome no longer holds this step; `cancel` ends the
+            ones still open as a run's cancel does (state `skipped`, `skipReason` `join-cancelled`, which
+            is no failure; an agent's task still running finds its step no longer waiting), and with them
+            a step that only feeds one of them. Inside a loop's block a join starts over with each round.
+        for_each:
+          $ref: '#/components/schemas/WorkflowForEach'
+    WorkflowJoin:
+      type: object
+      required: [mode]
+      additionalProperties: false
+      description: How many of a set (a step's predecessors, or a fan-out's branches) must produce, and what happens to the rest once enough did.
+      properties:
+        mode: { type: string, enum: [all, any, count] }
+        count: { type: integer, minimum: 1, description: 'Mode count: how many must produce (1 to the size of the set).' }
+        rest: { type: string, enum: [continue, cancel], description: 'Mode any or count: the ones still open go on (continue, default) or are cancelled (cancel).' }
+    WorkflowForEach:
+      type: object
+      required: [as, max]
+      additionalProperties: false
+      description: >-
+        Run an agent step or an ai step once per item of a list (a fan-out). The list is read when the
+        step's turn comes, after its `when`, its input check and its doer's consent (a workspace
+        workflow's member allows the step once, for every branch, and is asked at each dispatch as
+        before): from the record `from_key` (a key template, read as the step's checks read; a
+        workspace record in a workspace workflow) or the run variable `from_var` holding a JSON list,
+        at `path` (a dotted path, `$.` allowed) inside it. Each item is a branch with the variables
+        `{<as>}` (the item: a string as it is, a number as text, an object as its JSON, at most 1000
+        characters) and `{<as>_index}` (0-based) in every key template and prompt of the step, so its
+        keys and its success signal are its own; the success signal must name one of them. An agent
+        step gives one task per agent per branch, whose scope carries `var.<as>`, `var.<as>_index`, its
+        own `deliverable_key` and `workflow-branch`; an ai step makes one model call per branch, and the
+        run's cost cap counts each call. The step is green when the join over its branches holds (all
+        of them by default). An empty list ends the step `skipped` with `skipReason` `empty-list`,
+        which is no failure: the steps after it run. A list longer than `max` fails the step
+        LIST_TOO_LONG and dispatches nothing; LIST_NOT_FOUND, LIST_NOT_ARRAY, LIST_ITEM_TOO_LARGE and
+        BRANCH_KEY_REFUSED (an item that would make a key with `*` or `::`, or a key the node trusts)
+        fail it too, all `input-red`. When the join over the branches can no longer hold the step fails
+        JOIN_UNREACHABLE (`output-red`), or with a retry left, once its open branches ended, dispatches
+        again only the branches that failed. The watchdog times out the branches still open after the
+        step's `timeout_min`. The save refuses: max outside 1..100, not exactly one of from_key and
+        from_var, an undeclared from_var, an `as` a run variable already has, a step that is no agent or
+        ai step, a success signal that names neither branch variable, a `when` or input check that names
+        one, more than 10000 branch dispatches in one run (each max, times the step's agents, times the
+        rounds of the loops around it), and more events than a run's log holds.
+      properties:
+        from_key: { type: string, maxLength: 400 }
+        from_var: { type: string, maxLength: 80 }
+        path: { type: string, maxLength: 200 }
+        as: { type: string, pattern: '^[a-zA-Z][a-zA-Z0-9_]{0,39}$' }
+        max: { type: integer, minimum: 1, maximum: 100 }
+        join: { $ref: '#/components/schemas/WorkflowJoin' }
     WorkflowTrigger:
       type: object
       required: [kind]
@@ -8258,6 +8319,8 @@ components:
               offerId: { type: string }
               reads: { type: array, items: { type: string }, description: 'Key templates the input gate checks.' }
               writes: { type: array, items: { type: string }, description: 'Key templates the output check + deliverable touch.' }
+              join: { allOf: [{ $ref: '#/components/schemas/WorkflowJoin' }], description: 'The step starts when some of its predecessors produced (any or count); absent when it waits for all.' }
+              forEach: { allOf: [{ $ref: '#/components/schemas/WorkflowForEach' }], description: 'A fan-out step: its list, its branch variable, the most branches and the join over them.' }
         edges:
           type: array
           items:
@@ -8386,14 +8449,43 @@ components:
                   properties:
                     attempt: { type: integer }
                     reservedUsd: { type: number }
-              taskIds: { type: array, items: { type: string } }
+                    branch: { type: integer, description: 'A fan-out ai step: the branch the call is for; its answer releases this call only.' }
+              taskIds: { type: array, items: { type: string }, description: 'The agent tasks of the current attempt; for a fan-out step, every branch''s.' }
+              skipReason:
+                type: string
+                enum: [empty-list, join-cancelled]
+                description: 'Why a `skipped` step was skipped when that is no failure: a fan-out over an empty list, or a predecessor a join with rest cancel no longer waited for. Such a step counts as ended well.'
+              branches:
+                type: array
+                description: >-
+                  A fan-out step's branches (WorkflowForEach), one per item, read when the step was
+                  dispatched, kept in the run record so a restart goes on from them. A caller that does
+                  not read the owner's records as the owner gets `value` and a branch's failure message
+                  withheld.
+                items:
+                  type: object
+                  properties:
+                    index: { type: integer }
+                    value: { type: string, description: 'The item, as its variable {<as>} has it.' }
+                    state: { type: string, enum: [pending, dispatched, green, failed, timed-out, skipped] }
+                    taskIds: { type: array, items: { type: string } }
+                    startedAt: { type: string, format: date-time }
+                    endedAt: { type: string, format: date-time }
+                    skipReason: { type: string, description: 'join-cancelled (the join over the branches held with rest cancel) or step-failed (the step failed first).' }
+                    failure:
+                      type: object
+                      properties:
+                        code: { type: string }
+                        message: { type: string }
+                        at: { type: string, format: date-time }
               failure:
                 type: object
                 description: >-
                   Why the step failed, or why its last attempt failed when it runs again: a code
                   (INPUT_MISSING, OUTPUT_MISSING, TASK_FAILED, TASK_DECLINED, TIMED_OUT, AGENT_OFFLINE,
                   AI_STEP_FAILED, EXTENSION_STEP_FAILED, DATAPACKAGE_STEP_FAILED, ECOSYSTEM_STEP_FAILED,
-                  RESULT_NOT_WRITTEN, REFUSED, AGENT_MODEL_REQUIRED, or the code of a refused write such
+                  RESULT_NOT_WRITTEN, REFUSED, AGENT_MODEL_REQUIRED, JOIN_UNREACHABLE, LIST_TOO_LONG,
+                  LIST_NOT_FOUND, LIST_NOT_ARRAY, LIST_ITEM_TOO_LARGE, BRANCH_KEY_REFUSED, or the code of a refused write such
                   as SCHEMA_VALIDATION_FAILED), a message of at most 500 characters with no secret or
                   prompt text, when, and the attempt. Gone once the step produces. A caller that does
                   not read the owner's records as the owner gets the message withheld.
@@ -76592,7 +76684,10 @@ paths:
         the steps that would run, the longest chain of timeouts along the after-edges in minutes,
         the last real run, the variables the run would resolve to, and `maxRounds`: the most times one
         step may run, over the loops around it (the max values of nested loops multiplied; 1 without
-        loops). Reads memory the way a signals-only check does and persists nothing.
+        loops), and `maxBranches`: the most branches one fan-out step may dispatch (the largest
+        for_each.max; 1 without fan-out). A fan-out step has its own `maxBranches`, a step with a join
+        over its predecessors its `join`; a fan-out step's output is not read now (output-red), since
+        its keys are per branch. Reads memory the way a signals-only check does and persists nothing.
 
 
         It reads and spends what that check reads and spends, so it costs the same permissions: a

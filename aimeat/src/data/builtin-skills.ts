@@ -11,6 +11,8 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-08 -- diagnose-a-workflow, step 9: a fan-out step's branches, its failure codes and the skips that are
+ *     no failure, and a join that could not hold (workflow pipelines plan, landing L4).
  *   2026-12-08 -- aimeat-game-apps: a board the app owns is a row space of its own space
  *     (space.rows, saves({ board }), AIMEAT.appSpace.rows).
  *   2026-12-08 -- diagnose-a-workflow, step 9: a loop's limit question, a loop's state and why it ended, and the
@@ -831,6 +833,13 @@ metadata:
    \`failed\`, and a rerun of that step opens it again in the same round. Each run log event carries its
    \`round\`. A run \`stopped\` with no \`costCap\` and a \`log-full\` event last reached its log's 20 000
    events; the save refuses loops that could, so it came from rounds added at the limit question.
+   A fan-out step (\`for_each\`) keeps its branches on the step (\`branches\`: each item, its state,
+   its tasks and why it failed); it waits while enough of them can still produce, and fails
+   JOIN_UNREACHABLE when they cannot. LIST_TOO_LONG, LIST_NOT_FOUND, LIST_NOT_ARRAY,
+   LIST_ITEM_TOO_LARGE and BRANCH_KEY_REFUSED name a list it could not fan out over; a step
+   \`skipped\` with \`skipReason\` \`empty-list\` or \`join-cancelled\` is no failure. A step with a
+   \`join\` that went \`input-red\` with JOIN_UNREACHABLE had too few of its predecessors produce.
+   Each branch has its own run log events (\`detail.branch\`).
 10. **A workflow that starts on an event and did not start:** read the trigger. One run of a
    workflow is live at a time, so an event that arrives while a run is live starts nothing, unless
    the trigger says \`coalesce: true\`; then one more run starts when the live run ends, and its

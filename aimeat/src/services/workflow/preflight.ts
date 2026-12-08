@@ -15,6 +15,8 @@
  * @structure preflightWorkflow
  * @usage const p = await preflightWorkflow({ storage, config, engine }, ownerGhii, ownerName, id, vars, caller);
  * @version-history
+ *   v1.3.0 — 2026-12-08 — `maxBranches` (the largest fan-out), and per step `maxBranches` and `join`; a fan-out step's
+ *     output is not read now, since its keys are per branch (workflow pipelines plan, landing L4).
  *   v1.2.0 — 2026-12-08 — `maxRounds`: the most times one step may run, over its loops (loop-validation.ts; L3).
  *   v1.1.1 — 2026-12-05 — The definition is validated under its own scope, so a workspace workflow is judged by the team rules.
  *   v1.1.0 — 2026-10-20 — The caller is asked for the words a signals-only run costs, and the
@@ -48,6 +50,10 @@ export interface PreflightStep {
   now: 'green' | 'input-red' | 'output-red';
   /** True when skip_done is on and the step is green now, so a run would not dispatch it. */
   willSkip: boolean;
+  /** A fan-out step: the most branches it may dispatch (for_each.max). */
+  maxBranches?: number;
+  /** A step that starts when some of its predecessors produced: its join. */
+  join?: { mode: string; count?: number; rest?: string };
 }
 
 export interface Preflight {
@@ -62,6 +68,8 @@ export interface Preflight {
   lastRun: { startedAt: string; endedAt?: string; status: string; durationMs?: number } | null;
   /** The most times one step may run in a run, over the loops around it (the limits of nested loops multiplied); 1 without loops. */
   maxRounds: number;
+  /** The most branches one fan-out step may dispatch at once (the largest for_each.max); 1 without fan-out. */
+  maxBranches: number;
 }
 
 /**
@@ -124,11 +132,15 @@ export async function preflightWorkflow(
     const input = r?.required_to_function && r.required_to_function !== 'none'
       ? await evaluateSignal(r.required_to_function, ctx) : { ok: true };
     if (!input.ok) now = 'input-red';
+    // A fan-out step's output is per branch; its branches exist only once a run reads its list.
+    else if (step.for_each) now = 'output-red';
     else if (r?.success_signal) now = (await evaluateSignal(r.success_signal, ctx)).ok ? 'green' : 'output-red';
     const agents = r?.agents ?? (Array.isArray(step.agent) ? step.agent : step.agent ? [step.agent] : []);
     out.push({
       id: step.id, kind, agents, offer: step.offer ?? kind, after: step.after ?? [], timeoutMin, now,
       willSkip: !!def.skip_done && now === 'green',
+      ...(step.for_each ? { maxBranches: step.for_each.max } : {}),
+      ...(step.join && step.join.mode !== 'all' ? { join: step.join } : {}),
     });
   }
 
@@ -154,6 +166,7 @@ export async function preflightWorkflow(
         durationMs: last.endedAt ? new Date(last.endedAt).getTime() - new Date(last.startedAt).getTime() : undefined,
       } : null,
       maxRounds: maxRounds(def),
+      maxBranches: Math.max(1, ...def.steps.map(s => s.for_each?.max ?? 1)),
     },
   };
 }

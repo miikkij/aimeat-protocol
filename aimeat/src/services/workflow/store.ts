@@ -19,6 +19,9 @@
  *   - the blueprint (buildBlueprint) is blueprint.ts
  * @usage import { saveWorkflow, getWorkflow } from '../workflow/store.js';
  * @version-history
+ *   2026-12-08 — Joins and fan-out (workflow pipelines plan, L4): validateWorkflow refuses what fanout-validation.ts
+ *     names, a fan-out step's key templates may use its branch variables, its list key is held to the workspace rule,
+ *     and reservedStepKeys judges the list key as a key that is read and sent out.
  *   2026-12-08 — Loops (workflow pipelines plan, L3): validateWorkflow refuses what loop-validation.ts names and
  *     lets every key template use the round variables `{round_<id>}`; saveWorkflow keeps `loops`; a loop's while
  *     condition and feedback_key are held to the workspace rule like a step's keys. buildBlueprint moved to
@@ -116,6 +119,7 @@ import { teamStepErrors, teamKeyErrors, personalStepErrors, type TeamWhere } fro
 import { teamGroupErrors, teamOwnerError } from './team-groups.js';
 import { isKeyPattern } from './signal-eval.js';
 import { loopErrors, loopVarNames } from './loop-validation.js';
+import { fanoutErrors, withBranchVars } from './fanout-validation.js';
 import {
   WorkflowDefInputSchema, WORKFLOW_ID_RE,
   type WorkflowDef, type WorkflowDefInput, type WorkflowStep, type WorkflowRun, type WorkflowScope, type Signal,
@@ -317,6 +321,8 @@ export function reservedStepKeys(
   };
   for (const step of steps) {
     const a = step.action;
+    // A fan-out's list is read and its items go to the step's agents or model, so it is sent out.
+    check(step.id, step.for_each?.from_key, true);
     if (a?.kind === 'ai') {
       check(step.id, a.prompt_key, false);
       for (const k of a.input_keys ?? []) check(step.id, k, true);
@@ -390,12 +396,15 @@ export async function validateWorkflow(
   // Built-in run-scoping vars are always available to key templates without declaration (the engine
   // fills them at run time): `{run}` = the run id, `{date}` = the run date. A run an event starts
   // also has that event's `event_*` variables (workflow-event.ts eventVarNames).
-  const declaredVars = new Set([...input.vars.map(v => v.name), ...BUILTIN_VARS, ...eventVarNames(input.trigger), ...loopVarNames(input.loops)]);
+  const declaredRunVars = new Set([...input.vars.map(v => v.name), ...BUILTIN_VARS, ...eventVarNames(input.trigger), ...loopVarNames(input.loops)]);
   // 4a. The loops: blocks, limits, nesting and what may depend on a block (loop-validation.ts).
-  errors.push(...loopErrors(input, declaredVars, collectSignalKeys));
+  errors.push(...loopErrors(input, declaredRunVars, collectSignalKeys));
   for (const l of input.loops ?? []) name(`loop ${l.id}`, [...(l.while ? collectSignalKeys(l.while) : []), l.feedback_key]);
   const resolved: ResolvedStep[] = [];
   for (const step of input.steps) {
+    // A fan-out step's keys may also use its branches' variables, {<as>} and {<as>_index} (fanout-validation.ts).
+    const declaredVars = withBranchVars(declaredRunVars, step);
+    if (step.for_each?.from_key) name(step.id, [step.for_each.from_key]);
     for (const v of collectVarRefs(step.feedback_key ? [step.feedback_key] : [])) if (!declaredVars.has(v)) errors.push(`step "${step.id}": feedback_key references undeclared var "{${v}}"`);
     // export-out / trigger-geai / human-input steps don't dispatch an agent offer. Ecosystem steps
     // push to / invoke a GEAI; human-input steps park until the owner answers. They carry no offer to
@@ -555,6 +564,9 @@ export async function validateWorkflow(
     }
     name(step.id, keys);
   }
+
+  // 5a. Joins over predecessors and fan-outs over a list (fanout-validation.ts).
+  errors.push(...fanoutErrors(input, declaredRunVars, resolved, collectSignalKeys));
 
   // 5b. A workspace workflow stays inside its workspace, and no model judges its checks: the judge
   // spends one account's AI, and a workspace check has no account of its own.

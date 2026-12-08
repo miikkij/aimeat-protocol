@@ -69,6 +69,11 @@
  *   // after the pass: if (stopWhenNoRoomComes(run, [...waiting], now)) stopped = true;
  *   // when a call answers: aiCallAnswered(run.steps[stepId], attempt, costUsd);
  * @version-history
+ *   v1.7.0 — 2026-12-08 — A fan-out ai step makes one call per branch (workflow pipelines plan, L4): under a cap
+ *     its branches start in stages (admitBranches), each call holding one call's estimate, only as many as fit,
+ *     one alone when a single call passes the cap; each call is marked with its branch, and its answer releases
+ *     only its own mark (markCallOpen, aiCallAnswered take the branch). Security review of L4, F1: the first
+ *     version held one estimate per branch at once and its "alone" rule admitted every branch together.
  *   v1.6.0 — 2026-12-08 — A call is named by callIdOf (the attempt plus the step's callBase), and a reset step
  *     starts past every call still open (nextCallBase); staleCall tells an answer of a call made before the
  *     reset, which settles its cost and decides nothing (security review of L3, finding 3).
@@ -224,11 +229,36 @@ export function admitAiStep(run: WorkflowRun, stepId: string): 'start' | 'wait' 
   const rs = run.steps[stepId];
   const spent = spentUsd(run);
   const held = reservedUsd(run);
+  if (rs.branches?.length) return admitBranches(run, stepId, cap, spent, held);
   const expected = expectedUsd(run, stepId, cap, spent, held);
   const fits = spent + held < cap && spent + held + expected <= cap + EPSILON_USD;
   const alone = expected > cap && !aiCallOpen(run) && spent < cap;
   if (!fits && !alone) return 'wait';
   rs.openCalls = [...(rs.openCalls ?? []), { attempt: callIdOf(rs), reservedUsd: expected }];
+  return 'start';
+}
+
+/**
+ * A fan-out ai step under a cap starts its branches in stages (engine-fanout.ts): each branch's call
+ * holds what one call is expected to cost (the step's estimate, else what a branch of it already cost,
+ * else the step's share of the cap), and only the branches whose hold fits beside what is spent and
+ * held get one. When none fits, one branch starts alone when its call alone would pass the cap, no
+ * call is open and the run has spent less than the cap, as a step does. Every answer gives its hold
+ * back and the engine admits more. `start` when a branch got a hold or none waits for one; `wait` when
+ * branches wait and none fits now. Never more held than the cap, except that one call alone.
+ */
+function admitBranches(run: WorkflowRun, stepId: string, cap: number, spent: number, held: number): 'start' | 'wait' {
+  const rs = run.steps[stepId];
+  const id = callIdOf(rs);
+  const pending = (rs.branches ?? []).filter(b => b.state === 'pending' && !(rs.openCalls ?? []).some(c => c.attempt === id && c.branch === b.index));
+  if (!pending.length) return 'start';
+  const per = amount(rs.estimateUsd) || amount(rs.attemptMaxUsd) || expectedUsd(run, stepId, cap, spent, held);
+  const admitted: number[] = [];
+  let room = cap - spent - held;
+  if (spent + held < cap) for (const b of pending) { if (per > room + EPSILON_USD) break; admitted.push(b.index); room -= per; }
+  if (!admitted.length && per > cap && !aiCallOpen(run) && spent < cap) admitted.push(pending[0]!.index);
+  if (!admitted.length) return 'wait';
+  rs.openCalls = [...(rs.openCalls ?? []), ...admitted.map(branch => ({ attempt: id, reservedUsd: per, branch }))];
   return 'start';
 }
 
@@ -257,9 +287,20 @@ export function nextCallBase(rs: WorkflowRunStep): number | undefined {
  * under a cap, admitAiStep has already marked it with its hold; any other call of an ai, extension or
  * datapackage step is marked here, holding nothing.
  */
-export function markCallOpen(rs: WorkflowRunStep): void {
+export function markCallOpen(rs: WorkflowRunStep, branch?: number): void {
+  if (branch !== undefined) {
+    // A fan-out step's call of one branch: marked once per branch (admitAiStep may have marked it with its hold).
+    if ((rs.openCalls ?? []).some(c => c.attempt === callIdOf(rs) && c.branch === branch)) return;
+    rs.openCalls = [...(rs.openCalls ?? []), { attempt: callIdOf(rs), reservedUsd: 0, branch }];
+    return;
+  }
   if (currentCallOpen(rs)) return;
   rs.openCalls = [...(rs.openCalls ?? []), { attempt: callIdOf(rs), reservedUsd: 0 }];
+}
+
+/** Is the call of this branch of a fan-out step, for the step's current attempt, still open? */
+export function branchCallOpen(rs: WorkflowRunStep, branch: number): boolean {
+  return (rs.openCalls ?? []).some(c => c.attempt === callIdOf(rs) && c.branch === branch);
 }
 
 /** Is the call of the step's current attempt still open? Then only its answer or the timeout ends the step. */
@@ -274,7 +315,7 @@ export function currentCallOpen(rs: WorkflowRunStep): boolean {
  * calls of ai, extension and datapackage steps carry a mark, so the answer of an ecosystem step
  * changes nothing here. Returns whether the step changed.
  */
-export function aiCallAnswered(rs: WorkflowRunStep, attempt: number | undefined, costUsd: unknown): boolean {
+export function aiCallAnswered(rs: WorkflowRunStep, attempt: number | undefined, costUsd: unknown, branch?: number): boolean {
   let changed = false;
   const paid = amount(costUsd);
   if (paid > 0) {
@@ -283,8 +324,10 @@ export function aiCallAnswered(rs: WorkflowRunStep, attempt: number | undefined,
     changed = true;
   }
   const open = rs.openCalls ?? [];
-  if (attempt !== undefined && open.some(call => call.attempt === attempt)) {
-    const rest = open.filter(call => call.attempt !== attempt);
+  // A branch's answer releases its own call only; any other answer the calls of its attempt.
+  const mine = (call: { attempt: number; branch?: number }): boolean => call.attempt === attempt && (branch === undefined || call.branch === branch);
+  if (attempt !== undefined && open.some(mine)) {
+    const rest = open.filter(call => !mine(call));
     if (rest.length > 0) rs.openCalls = rest;
     else delete rs.openCalls;
     changed = true;

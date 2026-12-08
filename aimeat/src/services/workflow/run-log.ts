@@ -35,6 +35,9 @@
  *   appendRunLog(deps, holderGhii, run)
  * @usage await appendRunLog({ storage, config }, ownerGhii, run);   // engine.ts persist, before saveRun
  * @version-history
+ *   v1.4.0 — 2026-12-08 — A fan-out step's branches are logged one by one (run-log-branches.ts): dispatched, produced
+ *     with the fingerprint of the branch's own output, failed or skipped, each with detail.branch; the step's own
+ *     produced event counts its branches. A skipped step's event says why when it is no failure (`reason`) (L4).
  *   v1.3.0 — 2026-12-08 — A full log stops its run: the last of MAX_EVENTS_PER_RUN slots holds a `log-full`
  *     event and the run ends `stopped` with the reason (stopForFullLog), where it had gone on unlogged
  *     (security review of L3, finding 4).
@@ -64,6 +67,8 @@ import { sealEvent, sha256Hex, MAX_EVENTS_PER_RUN } from './run-log-chain.js';
 import { isKeyPattern } from './signal-eval.js';
 import { runIdHeldByAnother } from './run-store.js';
 import { loopBlocks, stepRound } from './loop-validation.js';
+import { branchMark, branchEvents } from './run-log-branches.js';
+import { branchRunView } from '../../models/workflow-fanout.js';
 
 export type RunLogKind =
   | 'run-started' | 'step-dispatched' | 'step-produced' | 'step-failed' | 'step-skipped' | 'step-not-taken'
@@ -97,6 +102,8 @@ export interface DraftEvent {
   detail?: Record<string, unknown>; fingerprint?: boolean;
   /** The round: the innermost loop's round for a step's event, the loop's own for a loop event, 0 outside loops. */
   round?: number;
+  /** A fan-out step's branch: its fingerprint reads the branch's own keys (run-log-branches.ts). */
+  branch?: number;
 }
 
 const FAILED = new Set<WorkflowRunStep['state']>(['input-red', 'output-red', 'timed-out', 'agent-offline']);
@@ -113,6 +120,7 @@ export function logMarkOf(run: WorkflowRun, seq: number, hash: string): Workflow
       ...(s.human?.answeredAt ? { answered: s.human.answeredAt } : {}),
       ...(s.human?.escalatedAt ? { escalated: s.human.escalatedAt } : {}),
       ...(s.waitingDoer?.reason ? { waiting: s.waitingDoer.reason } : {}),
+      ...(branchMark(s) ? { branches: branchMark(s) } : {}),
     }])),
     ...(run.loops ? { loops: Object.fromEntries(Object.entries(run.loops).map(([id, l]) => [id, { round: l.round, status: l.status }])) } : {}),
   };
@@ -217,7 +225,12 @@ export function deriveRunEvents(prev: WorkflowRunLogMark | undefined, run: Workf
       const agents = isAgentStep(step) ? (Array.isArray(step.agent) ? step.agent : step.agent ? [step.agent] : [])
         .map(a => buildGAII(a, doer ?? localAccountName(holderGhii), nodeId)) : [];
       out.push({ ...base('step-dispatched', step.id, 'engine', behalf), at: rs.startedAt ?? now,
-        detail: { attempt, kind: step.action?.kind ?? 'agent', ...(agents.length ? { doers: agents.slice(0, 20) } : {}), ...(rs.taskIds?.length ? { task_ids: rs.taskIds.slice(0, 20) } : {}), ...(doer ? { member: doer } : {}) } });
+        detail: { attempt, kind: step.action?.kind ?? 'agent', ...(agents.length ? { doers: agents.slice(0, 20) } : {}), ...(rs.taskIds?.length ? { task_ids: rs.taskIds.slice(0, 20) } : {}), ...(doer ? { member: doer } : {}), ...(rs.branches?.length ? { branches: rs.branches.length } : {}) } });
+    }
+    // A fan-out step's branches: each one dispatched, produced, failed or skipped, between the step's own events.
+    for (const e of branchEvents(was?.branches, was?.attempt ?? 0, rs, now)) {
+      out.push({ ...base(e.kind, step.id, e.kind === 'step-dispatched' || e.kind === 'step-skipped' ? 'engine' : stepActor(run, step, rs, nodeId, holderGhii), behalf),
+        at: e.at, detail: e.detail, branch: e.branch, ...(e.fingerprint ? { fingerprint: true } : {}) });
     }
     if (!stateChanged) continue;
     const actor = stepActor(run, step, rs, nodeId, holderGhii);
@@ -226,14 +239,16 @@ export function deriveRunEvents(prev: WorkflowRunLogMark | undefined, run: Workf
     // A last step back from a loop's limit question produced once, before the question: no second event.
     if (rs.state === 'green' && !(was?.state === 'waiting-human' && rs.human?.loop)) {
       const m = modelOf(step, rs);
+      // A fan-out step's output is its branches' (each branch's event has its fingerprint); the step's own counts them.
+      const fan = rs.branches?.length ? { branches: rs.branches.length, produced: rs.branches.filter(b => b.state === 'green').length } : null;
       out.push({ ...base('step-produced', step.id, actor, behalf), at: end, model: m.model, provider: m.provider, provenanceId: rs.provenanceId ?? null,
-        fingerprint: true, detail: { attempt, ...(m.source ? { model_source: m.source } : {}), ...cost } });
+        fingerprint: !fan, detail: { attempt, ...(m.source ? { model_source: m.source } : {}), ...cost, ...(fan ?? {}) } });
     } else if (FAILED.has(rs.state)) {
       const m = modelOf(step, rs);
       out.push({ ...base('step-failed', step.id, actor, behalf), at: end, model: m.model, provider: m.provider,
         detail: { state: rs.state, attempt, ...(rs.failure ? { failure: rs.failure } : {}), ...(m.source ? { model_source: m.source } : {}), ...cost } });
     } else if (rs.state === 'skipped') {
-      out.push({ ...base('step-skipped', step.id, 'engine', behalf), at: end, detail: rs.failure ? { failure: rs.failure } : {} });
+      out.push({ ...base('step-skipped', step.id, 'engine', behalf), at: end, detail: { ...(rs.failure ? { failure: rs.failure } : {}), ...(rs.skipReason ? { reason: rs.skipReason } : {}) } });
     } else if (rs.state === 'not-taken') {
       out.push({ ...base('step-not-taken', step.id, 'engine', behalf), at: end });
     }
@@ -336,7 +351,7 @@ export async function appendRunLog(deps: { storage: Storage; config: AimeatConfi
       }
       try {
         const step = d.fingerprint ? run.defSnapshot.steps.find(s => s.id === d.stepId) : undefined;
-        const fp = step ? await outputFingerprint(deps, holderGhii, run, step) : null;
+        const fp = step ? await outputFingerprint(deps, holderGhii, d.branch !== undefined ? branchRunView(run, step, d.branch) : run, step) : null;
         const draft: Omit<WorkflowRunEventRow, 'seq' | 'prevHash' | 'hash'> = {
           ownerGhii: holderGhii, runId: run.runId, at: d.at, kind: d.kind, stepId: d.stepId, round: d.round ?? 0, actor: d.actor, onBehalfOf: d.onBehalfOf,
           model: d.model ?? null, provider: d.provider ?? null, provenanceId: d.provenanceId ?? fp?.provenanceId ?? null,

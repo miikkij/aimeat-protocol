@@ -9,6 +9,7 @@
  * @structure BlueprintNode · BlueprintLoop · Blueprint · buildBlueprint
  * @usage import { buildBlueprint } from '../services/workflow/blueprint.js';
  * @version-history
+ *   v1.2.0 -- 2026-12-08 -- A node shows its step's `join` (any or count) and its fan-out as `forEach` (landing L4).
  *   v1.1.0 -- 2026-12-08 -- `loops`: each loop's id, kind, first and last step, max and the steps of its
  *     block (workflow pipelines plan, landing L3). Absent when the workflow has no loop.
  *   v1.0.0 -- 2026-12-08 -- Moved from store.ts, unchanged.
@@ -23,6 +24,10 @@ export interface BlueprintNode {
   offerId: string;
   reads: string[];   // key templates the input gate (required_to_function) checks
   writes: string[];  // key templates the output check (success_signal) + deliverable.location touch
+  /** The step starts when some of its predecessors produced (`any` or `count`), and what happens to the rest. */
+  join?: { mode: string; count?: number; rest?: string };
+  /** A fan-out step: where its list comes from, its branch variable, the most branches and its join over them. */
+  forEach?: { from_key?: string; from_var?: string; path?: string; as: string; max: number; join?: { mode: string; count?: number; rest?: string } };
 }
 /** A loop of the workflow and the steps of the block it repeats, in definition order. */
 export interface BlueprintLoop { id: string; kind: 'for' | 'while'; first: string; last: string; max: number; count?: number | string; block: string[] }
@@ -50,6 +55,8 @@ export function buildBlueprint(def: WorkflowDef, resolved: ResolvedStep[]): Blue
       offerId: step.offer ?? (step.action && step.action.kind !== 'agent' ? step.action.kind : ''),
       reads: [...new Set([...collectSignalKeys(r?.required_to_function), ...collectSignalKeys(r?.when)])],
       writes: [...writes],
+      ...(step.join && step.join.mode !== 'all' ? { join: step.join } : {}),
+      ...(step.for_each ? { forEach: step.for_each } : {}),
     };
   });
   const edges: Array<{ from: string; to: string }> = [];

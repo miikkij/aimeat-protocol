@@ -151,6 +151,13 @@
  *   v1.37.0 — 2026-12-08 — Security review of L3: onPushTerminal names calls by run-cost.ts callIdOf and takes an
  *     answer of a call made before the step was reset (staleCall) for its cost only; a run whose log filled up
  *     stops (run-log.ts) and tick starts nothing after that.
+ *   v1.38.0 — 2026-12-08 — Joins and fan-out (workflow pipelines plan, L4): every pass of tick settles the joins over
+ *     predecessors first (engine-join.ts: cancel the rest, or fail JOIN_UNREACHABLE); a fan-out step reads its list
+ *     after its doer's consent and dispatches a branch per item (engine-fanout.ts); onTaskTerminal and onPushTerminal
+ *     hand a branch's task or answer (the answer's new `branch`) to engine-fanout.ts. skip_done does not apply to a
+ *     fan-out step, whose output is per branch. Security review of L4, F1: after each pass, a fan-out ai step under
+ *     the cost cap starts the branches that now fit (engine-fanout.ts dispatchWaitingBranches), asking the run's
+ *     principal first; branches that cannot fit with no call open stop the run at its cap.
  *   v1.35.0 — 2026-12-08 — start() and the watchdog (at most hourly) remove the run logs kept past their time
  *     (run-retention.ts sweepExpiredLogs); the agent model rule fails an output-ok step only (security review
  *     of L2, F3 and F4).
@@ -197,6 +204,8 @@ import { runPrincipalAtStart, dispatchGate } from './dispatch-authority.js';
 import { resumeRuns } from './engine-resume.js';
 import { sweepSteps } from './engine-sweep.js';
 import { initLoops, advanceLoops, answerLoopLimit, type LoopDeps } from './engine-loops.js';
+import { settleJoins } from './engine-join.js';
+import { prepareBranches, dispatchBranches, dispatchWaitingBranches, branchAnswered, branchTaskEnded, type FanDeps } from './engine-fanout.js';
 import { RunLock } from './engine-lock.js';
 import { claimedSweep, otherProcessAlive } from '../process-lease.js';
 import { aiCallerForStart } from './ai-caller.js';
@@ -266,6 +275,15 @@ export class WorkflowEngine {
   /** What the loops need (engine-loops.ts): `flush` writes the run's log and event lines so far, before a loop changes the run. */
   private loopDeps(ownerGhii: string, run: WorkflowRun): LoopDeps {
     return { storage: this.storage, config: this.config, flush: async () => { journalRun(run.journaled, run); await appendRunLog(this.stepDeps(), ownerGhii, run); } };
+  }
+
+  /** Where a dispatched step's answer goes: onPushTerminal, with the branch of a fan-out step's answer. */
+  private readonly onAnswer = (o: string, w: string, rid: string, s: string, ok: boolean, cost?: number, call?: number, write?: ResultWrite, info?: AnswerInfo, branch?: number): Promise<void> =>
+    this.onPushTerminal(o, w, rid, s, ok, cost, call, write, info, branch);
+
+  /** What a fan-out step's branches need (engine-fanout.ts): the step services, the run, its pinned signals and its check context. */
+  private fanDeps(ownerGhii: string, run: WorkflowRun): FanDeps {
+    return { ...this.stepDeps(), ownerGhii, run, resolved: this.resolvedMap(run), ctx: buildEvalCtx(this.storage, this.config, ownerGhii, run) };
   }
 
   /** Delegates to the extracted helper; kept as a method so callers (tick/onTaskTerminal/sweep) are unchanged. */
@@ -435,6 +453,10 @@ export class WorkflowEngine {
       if (await advanceLoops(this.loopDeps(ownerGhii, run), ownerGhii, run, ctx, now)) mutated = true;
       // The run's log filled up while the loop wrote it, and the run stopped (run-log.ts): nothing more starts.
       if (run.status === 'stopped') { stopped = true; mutated = true; break; }
+      // A join over predecessors that holds cancels its rest (rest: cancel), one that cannot hold fails (engine-join.ts).
+      const joins = settleJoins(run, now);
+      if (joins.changed) mutated = true;
+      for (const id of joins.failed) await this.onStepFail(ownerGhii, run, id, 'input-red');
       const ready = computeReadySteps(run.defSnapshot, run.steps, now);
       if (ready.length === 0) break;
       let advancedTerminal = false;
@@ -466,7 +488,7 @@ export class WorkflowEngine {
         // skip-if-done (opt-in): if the deliverable is already present, mark the step green WITHOUT
         // dispatching the crew — a re-run then continues from the not-yet-done steps instead of
         // redoing completed work. (fresh cleared outputs at run start, so it never skips there.)
-        if (run.defSnapshot.skip_done) {
+        if (run.defSnapshot.skip_done && !step.for_each) {
           const outReads = new Set<string>(rs.reads);
           const output = await evalSignal(r?.success_signal, ctx, outReads);
           rs.reads = [...outReads];
@@ -494,6 +516,10 @@ export class WorkflowEngine {
           mutated = true;
           continue;
         }
+        // A fan-out step reads its list now: an empty list skips it, a bad or too long one fails it (engine-fanout.ts).
+        const fan = step.for_each ? await prepareBranches(run, step, r, ctx, now) : 'go';
+        if (fan === 'failed') { failDownstream(run, step.id); await this.onStepFail(ownerGhii, run, step.id, 'input-red'); }
+        if (fan !== 'go') { advancedTerminal = true; mutated = true; continue; }
         // An ai step spends the owner's AI. Under maxCostUsd it starts only when what it is expected to
         // cost fits beside what the run has spent and what its open model calls hold; otherwise it
         // stays pending, and after the pass the run stops if no call is open (run-cost.ts).
@@ -503,7 +529,7 @@ export class WorkflowEngine {
         // Gone, or short of a word this step costs, and the step is not dispatched: the run ends refused.
         if (await gate.refuses(step, now)) { refused = true; mutated = true; break; }
         // dispatch (fresh-mode output clearing happens ONCE at run start — see clearRunOutputs)
-        const taskIds = await dispatchStep(this.stepDeps(), ownerGhii, run, step, r, (o, w, rid, s, ok, cost, call, write, info) => this.onPushTerminal(o, w, rid, s, ok, cost, call, write, info));
+        const taskIds = step.for_each ? await dispatchBranches(this.stepDeps(), ownerGhii, run, step, r, this.onAnswer) : await dispatchStep(this.stepDeps(), ownerGhii, run, step, r, this.onAnswer);
         rs.state = 'dispatched'; rs.taskIds = taskIds; rs.startedAt = now; rs.notBefore = undefined;
         dispatchedAny = true; mutated = true;
         // Heads-up if we just dispatched to an offline agent (the sweep fails it after the grace).
@@ -511,6 +537,16 @@ export class WorkflowEngine {
       }
       // Only dispatched (non-terminal) steps remained this pass ⇒ nothing new can be unblocked now.
       if (refused || paused || !advancedTerminal) break;
+    }
+    // A fan-out ai step under the cost cap starts more branches as its calls give room back (engine-fanout.ts).
+    if (!refused && !paused && !stopped) {
+      const more = await dispatchWaitingBranches(this.stepDeps(), ownerGhii, run, resolved, this.onAnswer, async s => {
+        if (await gate.waits()) { paused = true; return false; }
+        if (await gate.refuses(s, now)) { refused = true; mutated = true; return false; }
+        return true;
+      });
+      for (const id of more.waiting) waiting.add(id);
+      if (more.dispatched) { dispatchedAny = true; mutated = true; }
     }
     // ai steps left waiting with no model call open get no room back: the run stops at its cap.
     if (!refused && stopWhenNoRoomComes(run, [...waiting], now)) { stopped = true; mutated = true; }
@@ -549,6 +585,8 @@ export class WorkflowEngine {
       // Only a task the engine dispatched for the attempt that runs now decides the step, and only an
       // agent step. Every retry replaces taskIds, so they are the tasks of the current attempt.
       if (!rs || rs.state !== 'dispatched' || !stepDef || !isAgentStep(stepDef) || !(rs.taskIds ?? []).includes(task.id)) return;
+      // A fan-out step: the task's branch is judged when its tasks have ended, then the step's join (engine-fanout.ts).
+      if (rs.branches) { if (await branchTaskEnded(this.fanDeps(ownerGhii, run), stepId, task)) await this.tick(ownerGhii, run); return; }
 
       // Wait until every task of this step is terminal (a step may fan out to several agents).
       const tasks: AgentTaskRecord[] = [];
@@ -752,7 +790,7 @@ export class WorkflowEngine {
    * has ended, an answer settles its cost and hold and writes nothing. When the engine itself fails
    * while it takes the answer in, the answer's cost and the release of its hold are still saved.
    */
-  async onPushTerminal(ownerGhii: string, workflowId: string, runId: string, stepId: string, ok: boolean, costUsd?: number, call?: number, write?: ResultWrite, info?: AnswerInfo): Promise<void> {
+  async onPushTerminal(ownerGhii: string, workflowId: string, runId: string, stepId: string, ok: boolean, costUsd?: number, call?: number, write?: ResultWrite, info?: AnswerInfo, branch?: number): Promise<void> {
     await this.withLock(runId, async () => {
       try {
         const run = await readRun(this.storage, ownerGhii, workflowId, runId);
@@ -762,7 +800,14 @@ export class WorkflowEngine {
         // What the call cost is kept whatever became of the step while it ran (a cancel, a timeout, a
         // retry, the watchdog finding its output first): the owner paid for it, and the cap and the next
         // run's estimate count it. Only now does the hold it carried go (run-cost.ts aiCallAnswered).
-        const answered = aiCallAnswered(rs, call, costUsd);
+        const answered = aiCallAnswered(rs, call, costUsd, branch);
+        // A fan-out step's branch answered: its own write, its own check, then the step's join (engine-fanout.ts).
+        if (branch !== undefined) {
+          const moved = await branchAnswered(this.fanDeps(ownerGhii, run), stepId, branch, { ok, call, write, info }, `workflow ${workflowId} run ${runId}: step "${stepId}"`);
+          if ((moved || answered) && (run.status === 'running' || run.status === 'waiting-step')) await this.tick(ownerGhii, run);
+          else if (moved || answered) await this.persist(ownerGhii, run);
+          return;
+        }
         // The step was given a retry after this answer's attempt started, and the current attempt runs.
         const earlier = call !== undefined && call !== callIdOf(rs);
         // A call made before the step was reset (a loop's earlier round, a rerun): its cost counts, nothing else.
@@ -813,7 +858,7 @@ export class WorkflowEngine {
         await settleAnswer({
           read: () => readRun(this.storage, ownerGhii, workflowId, runId),
           save: saved => this.persist(ownerGhii, saved),
-        }, `workflow ${workflowId} run ${runId}: step "${stepId}"`, stepId, costUsd, call);
+        }, `workflow ${workflowId} run ${runId}: step "${stepId}"`, stepId, costUsd, call, branch);
         throw err;
       }
     });

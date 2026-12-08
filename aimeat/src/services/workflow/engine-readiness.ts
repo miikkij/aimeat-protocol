@@ -10,6 +10,10 @@
  *   pruneNotTaken · runOutcome · skipSubtree · failDownstream
  * @usage  imported by engine.ts, which re-exports computeReadySteps and runOutcome for its tests
  * @version-history
+ *   v1.4.0 — 2026-12-08 — Joins (workflow pipelines plan, L4; join-rule.ts): a step whose join is `any` or `count`
+ *     is ready when enough predecessors produced, whatever the others did, and a failed predecessor's subtree
+ *     stops at it (engine-join.ts decides when it can no longer hold). A step skipped for a reason that is no
+ *     failure (an empty fan-out list, a predecessor a join cancelled) counts as ended well (join-rule.ts endedWell).
  *   v1.3.0 — 2026-12-05 — A step that waits for its doer (`waiting-doer`) is a ready candidate on every
  *     pass, like a pending one, so it starts when its doer may do it.
  *   v1.2.0 — 2026-12-05 — The step state `not-taken` (the step's `when` did not hold). It is terminal
@@ -21,13 +25,11 @@
  *   v1.0.0 — 2026-09-04 — Extracted when the human-gate rule pushed engine.ts past 800 lines.
  */
 import type { WorkflowDef, WorkflowRun, WorkflowRunStep, WorkflowStep } from '../../models/workflow-schemas.js';
+import { endedWell, predecessorJoin, joinTally, joinMet } from './join-rule.js';
 
 export const TERMINAL_STEP_STATES = new Set<WorkflowRunStep['state']>(
   ['green', 'input-red', 'output-red', 'timed-out', 'skipped', 'agent-offline', 'not-taken'],
 );
-
-/** A dependency a later step may build on: it produced, or its `when` kept it out of this run. */
-const settled = (st: WorkflowRunStep['state'] | undefined): boolean => st === 'green' || st === 'not-taken';
 
 /**
  * A HUMAN GATE IS ASKED WHENEVER THERE IS SOMETHING TO DECIDE ABOUT.
@@ -75,13 +77,15 @@ export function computeReadySteps(def: WorkflowDef, steps: Record<string, Workfl
     // A step that waits for its doer is asked again on every pass, like a pending one (team-doer.ts).
     if (!rs || (rs.state !== 'pending' && rs.state !== 'waiting-doer')) return false;
     if (rs.notBefore && rs.notBefore > now) return false;
+    // A join over its predecessors (`any`, `count`): ready when enough of them produced (join-rule.ts).
+    if (predecessorJoin(s)) return joinMet(joinTally(s, steps));
     const deps = s.after ?? [];
     // Every dep not taken: this step is part of a branch the run did not take (pruneNotTaken).
     if (deps.length && deps.every(dep => steps[dep]?.state === 'not-taken')) return false;
     if (isHumanGate(s) && !resume) return gateHasSomethingToDecide(s, steps);
     return deps.every(dep => {
       const st = steps[dep]?.state;
-      return resume ? !!st && TERMINAL_STEP_STATES.has(st) : settled(st);
+      return resume ? !!st && TERMINAL_STEP_STATES.has(st) : endedWell(steps[dep]);
     });
   });
 }
@@ -115,7 +119,7 @@ export function pruneNotTaken(run: WorkflowRun, now: string): boolean {
 export function runOutcome(steps: Record<string, WorkflowRunStep>): 'done' | 'partial' | 'running' {
   const all = Object.values(steps);
   if (all.some(s => !TERMINAL_STEP_STATES.has(s.state))) return 'running';
-  return all.every(s => settled(s.state)) ? 'done' : 'partial';
+  return all.every(s => endedWell(s)) ? 'done' : 'partial';
 }
 
 /**
@@ -138,6 +142,8 @@ export function skipSubtree(run: WorkflowRun, failedId: string): void {
     if (!rs || rs.state !== 'pending') continue;
     const def = byId.get(id);
     if (def && isHumanGate(def) && (def.after ?? []).some(d => run.steps[d]?.state === 'green')) continue;
+    // A join over its predecessors stays pending while it can still hold; engine-join.ts settleJoins fails it when it cannot.
+    if (def && predecessorJoin(def)) continue;
     rs.state = 'skipped';
     queue.push(...dependents(id));
   }

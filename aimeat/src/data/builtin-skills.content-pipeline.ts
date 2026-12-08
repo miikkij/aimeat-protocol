@@ -11,6 +11,8 @@
  * @structure CONTENT_PIPELINE_SKILL_ENTRY
  * @usage import { CONTENT_PIPELINE_SKILL_ENTRY } from './builtin-skills.content-pipeline.js';
  * @version-history
+ *   v1.4.0 -- 2026-12-08 -- One step per item of a list (for_each) and a step that needs only some of the steps
+ *     before it (join) (workflow pipelines plan, landing L4).
  *   v1.3.0 -- 2026-12-08 -- A review that sends the work back: a while or for loop over a block of steps, its
  *     round variable, the round's feedback and the limit question (workflow pipelines plan, landing L3).
  *   v1.2.0 -- 2026-12-08 -- A step's `failure`, the run log, log_retention_days and feedback_key (workflow
@@ -68,6 +70,20 @@ is the round in key templates, so each round keeps its own record; from round 2 
 names the round, what it wrote the round before and the \`feedback_key\` record of the round before,
 as data. A step after the loop must come after \`last\`. \`aimeat_workflow_preflight\` says
 \`maxRounds\`, the most times one step may run; with \`maxCostUsd\` every round counts toward the limit.
+
+## One step per item, and a step that needs only some of the others
+
+When the same work is done for each item of a list (a post per product, a picture per character),
+give the step \`for_each\`: \`{ "from_key": "plan.{run}", "path": "characters", "as": "char", "max": 20 }\`
+(or \`from_var\` for a run variable holding a JSON list). The step runs once per item, in parallel:
+each branch has \`{char}\` (the item) and \`{char_index}\` (0, 1, ...) in its keys, its prompt and its
+success_signal, which must name one of them so each branch writes its own record, for example
+\`post.{run}.{char_index}\`. An agent gets one task per item, with the item and the record to write.
+The step is done when every branch produced; \`for_each.join\` \`{ "mode": "count", "count": 15 }\` or
+\`{ "mode": "any" }\` is enough sooner, and \`"rest": "cancel"\` stops the others. An empty list skips
+the step and the next steps run; a list longer than \`max\` (at most 100) fails it before anything
+starts (LIST_TOO_LONG). A step after several steps can take \`join\` the same way, to start when the
+first one, or some of them, produced. \`aimeat_workflow_preflight\` says \`maxBranches\`.
 
 ## A pipeline the team shares
 

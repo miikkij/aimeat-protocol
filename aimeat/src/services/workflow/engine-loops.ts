@@ -29,6 +29,8 @@
  * @structure LoopDeps · initLoops · advanceLoops · answerLoopLimit
  * @usage const changed = await advanceLoops(deps, ownerGhii, run, ctx, now);   // engine.ts tick
  * @version-history
+ *   v1.1.0 -- 2026-12-08 -- A block step skipped for no failure (an empty fan-out list, a join's cancel) has ended
+ *     well, so the loop decides (join-rule.ts endedWell; workflow pipelines plan, landing L4).
  *   v1.0.0 -- 2026-12-08 -- Initial (workflow pipelines plan, landing L3).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -39,6 +41,7 @@ import type { SignalEvalCtx } from './signal-eval.js';
 import { evalSignal } from './engine-observe.js';
 import { freshStep } from './engine-rerun.js';
 import { loopBlocks } from './loop-validation.js';
+import { endedWell } from './join-rule.js';
 import { askees, tellAskees, roleHolders } from './team-doer.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { notify } from '../notify.js';
@@ -49,7 +52,6 @@ import { logger } from '../../utils/logger.js';
 /** What the loop half needs of the engine: its storage, config, and a save of the run log before a change. */
 export interface LoopDeps { storage: Storage; config: AimeatConfig; flush: () => Promise<void> }
 
-const ENDED_WELL = new Set<StepState>(['green', 'not-taken']);
 const FAILED = new Set<StepState>(['input-red', 'output-red', 'timed-out', 'agent-offline']);
 const OPEN = new Set<StepState>(['pending', 'dispatched', 'waiting-human', 'waiting-doer']);
 const LIVE = new Set<WorkflowRun['status']>(['running', 'waiting-step']);
@@ -222,7 +224,8 @@ export async function advanceLoops(deps: LoopDeps, ownerGhii: string, run: Workf
       await deps.flush(); st.status = 'ended'; st.endReason = reason; changed = true;
     };
     if (failed) { await end('failed'); continue; }
-    if (!block.every(id => ENDED_WELL.has(run.steps[id]?.state as StepState))) continue;
+    // Ended well: produced, not taken, or skipped for no failure (an empty fan-out list, a join's cancel; join-rule.ts).
+    if (!block.every(id => endedWell(run.steps[id]))) continue;
     const capped = pastTheCap(run, l, blocks);
     if (l.kind === 'for') {
       if (st.round >= (st.count ?? 1)) { await end('count-reached'); continue; }

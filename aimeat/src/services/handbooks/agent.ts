@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.105.0 -- 2026-12-08 -- Workflow joins (any, count, rest cancel) and fan-out over a list (for_each) (landing L4).
  *   v1.104.0 -- 2026-12-08 -- Workflow loops: for and while over a block of steps, the round variable, and the
  *     answer to a loop's limit question (workflow pipelines plan, landing L3).
  *   v1.103.0 -- 2026-12-06 -- A calendar event is added with aimeat_calendar_event_add.
@@ -616,6 +617,10 @@ while a run was live.
 while a condition holds, both up to \`max\` (at most 1000); \`{round_<id>}\` is the round in key
 templates. A while loop still true at \`max\` asks the workflow's owner, and you relay the answer with
 \`aimeat_workflow_answer\` (\`accept\`, \`more\` with the rounds in \`other\`, or \`stop\`).
+A step after two or more steps can start when the first of them (\`join: { mode: "any" }\`) or a number
+of them (\`mode: "count"\`) produced, and \`rest: "cancel"\` stops the others. \`for_each\` runs an agent or
+ai step once per item of a list (a record or a JSON list variable, at most 100 items): each branch has
+\`{<as>}\` and \`{<as>_index}\` in its keys, so it writes its own record, and an empty list skips the step.
 \`maxCostUsd\` on the definition caps what one run may spend on AI through its ai steps, in US dollars:
 the run stops before its next ai step once that much is spent, and says so on the run. A save makes you
 the workflow's saver: a run its own trigger starts answers to you, and does not start while you lack

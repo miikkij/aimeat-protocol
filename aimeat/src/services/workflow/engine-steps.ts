@@ -6,6 +6,8 @@
  *   human-input ask delivery, step-failure + finish notifications, agent-offline heads-up, and
  *   fresh-mode output clearing. Extracted from engine.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.22.0 — 2026-12-08 — OnPushTerminal carries the branch of a fan-out step's answer, and dispatchStep takes the
+ *     branch an agent task is for and names it in the task's scope (`workflow-branch`; workflow pipelines plan, L4).
  *   v1.21.0 — 2026-12-08 — Every answer names its call by run-cost.ts callIdOf, so a call of a loop's earlier
  *     round never answers for the round that runs now (security review of L3, finding 3).
  *   v1.20.0 — 2026-12-08 — An agent task of a step dispatched again carries `attempt`, `previous_failure` and the
@@ -142,13 +144,13 @@ export interface StepDeps {
  *  answer was dispatched for: an ai step's model call holds its share of the cap until it answers,
  *  and an answer of an earlier attempt does not decide the attempt that runs now (engine.ts). `write`
  *  is the write the answer makes, which the engine makes only while the step waits for an answer. */
-export type OnPushTerminal = (ownerGhii: string, workflowId: string, runId: string, stepId: string, ok: boolean, costUsd?: number, call?: number, write?: ResultWrite, info?: AnswerInfo) => void | Promise<void>;
+export type OnPushTerminal = (ownerGhii: string, workflowId: string, runId: string, stepId: string, ok: boolean, costUsd?: number, call?: number, write?: ResultWrite, info?: AnswerInfo, branch?: number) => void | Promise<void>;
 
 const TERMINAL_RUN = new Set<WorkflowRun['status']>(['done', 'partial', 'red', 'cancelled', 'stopped']);
 const FAILED_STEP = new Set<WorkflowRunStep['state']>(['input-red', 'output-red', 'timed-out', 'agent-offline']);
 
 /** Dispatch a step's agent task(s); tag with the workflow-run scope for onTaskTerminal. */
-export async function dispatchStep(deps: StepDeps, ownerGhii: string, run: WorkflowRun, step: WorkflowStep, resolved: ResolvedStep | undefined, onPushTerminal: OnPushTerminal): Promise<string[]> {
+export async function dispatchStep(deps: StepDeps, ownerGhii: string, run: WorkflowRun, step: WorkflowStep, resolved: ResolvedStep | undefined, onPushTerminal: OnPushTerminal, branch?: number): Promise<string[]> {
   // human-input steps are parked by tick() BEFORE dispatch (askHumanInput) — they never reach here.
   if (step.action?.kind === 'human-input') return [];
   // Every answer names the attempt it was dispatched for, so the engine tells a late answer of an
@@ -235,6 +237,9 @@ export async function dispatchStep(deps: StepDeps, ownerGhii: string, run: Workf
     }
     // Dispatched again (a retry, a rerun): which attempt, why the last one failed, and the feedback record.
     scope.push(...feedbackScope(run, step));
+    // One branch of a fan-out step (engine-fanout.ts): `run` is that branch's view, so the variables above
+    // carry its item and index and deliverable_key is its own; this names the branch.
+    if (branch !== undefined) scope.push({ name: 'workflow-branch', value: String(branch), type: 'number', description: `which branch of the step this task is; its item is var.${step.for_each?.as ?? 'item'}` });
     const record: AgentTaskRecord = {
       id: randomUUID(), agentGaii, ownerGaii: taskOwnerGhii,
       title: loc(step.description) || `${run.workflowId} · ${step.id}`,

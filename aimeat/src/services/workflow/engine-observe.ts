@@ -8,6 +8,8 @@
  * @structure evalSignal(signal, ctx, reads) · recordProgress(rs, observed) · evalRunSignals(…)
  * @usage  imported by engine.ts: `const out = await evalSignal(r?.success_signal, ctx, reads);`
  * @version-history
+ *   v1.3.0 — 2026-12-08 — In a check, a fan-out step's output is not read: its keys are per branch, and the
+ *     branches exist only in a run (workflow pipelines plan, L4). Its input and `when` are read as before.
  *   v1.2.0 — 2026-12-05 — evalRunSignals reads a step's `when` first: a step whose condition does
  *     not hold is `not-taken` in a check, as it would be in a run.
  *   v1.1.0 — 2026-09-26 — evalRunSignals: the loop of engine.ts runSignalsOnly, moved here unchanged
@@ -76,6 +78,8 @@ export async function evalRunSignals(storage: Storage, config: AimeatConfig, own
     // input
     const input = await evalSignal(r?.required_to_function, ctx, reads);
     if (!input.ok) { rs.state = 'input-red'; rs.inputObserved = input.observed; rs.reads = [...reads]; continue; }
+    // A fan-out step's output is per branch, and its branches exist only in a run (engine-fanout.ts).
+    if (step.for_each) { rs.state = 'output-red'; rs.outputObserved = { for_each: 'checked per branch when a run reads the list' }; rs.reads = [...reads]; continue; }
     // output
     const output = await evalSignal(r?.success_signal, ctx, reads);
     rs.outputObserved = output.observed;

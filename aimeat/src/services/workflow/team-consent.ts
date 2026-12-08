@@ -16,6 +16,8 @@
  *   allowRequestedStep · declineRequestedStep · withdrawStepConsent · dropWorkflowConsents · listMyStepConsents
  * @usage import { stepConsentOf, requestStepConsent } from './team-consent.js';
  * @version-history
+ *   v1.2.0 -- 2026-12-08 -- consentWords: a fan-out step's consent request says it runs once per item of its list,
+ *     at most `max` times per run, under the locale keys approval_workflow_step_*_each (security review of L4, F2).
  *   v1.1.0 -- 2026-12-05 -- dropWorkflowConsents: a deleted workflow, workspace or organism takes the members' consents and their waiting requests with it.
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
@@ -120,6 +122,30 @@ const words = (def: WorkflowDef, step: WorkflowStep): { title: string; step: str
 };
 
 /**
+ * What the consent request says: what the member allows, why they are asked, and the locale key with its
+ * variables. A fan-out step (for_each) says that it runs once per item of its list, at most `max` times
+ * per run, in its own keys (`approval_workflow_step_*_each`), since one consent covers every branch.
+ */
+export function consentWords(def: WorkflowDef, step: WorkflowStep, kind: 'agent' | 'ai', who: string): {
+  asks: string; why: string; i18n: { key: string; vars: Record<string, string> };
+} {
+  const { title, step: stepName } = words(def, step);
+  const agent = typeof step.agent === 'string' ? step.agent : '';
+  const fe = step.for_each;
+  const list = fe ? (fe.from_key ?? `{${fe.from_var ?? ''}}`) : '';
+  const each = fe ? `, once per item of ${list}, at most ${fe.max} times per run` : '';
+  const asks = kind === 'agent'
+    ? `let your agent ${agent} do the step "${stepName}" of the workspace workflow "${title}" in your name${each}`
+    : `let the step "${stepName}" of the workspace workflow "${title}" run on your AI account, at your cost${each}`;
+  const runs = fe ? ` The step runs${each.slice(1)}, and this one consent covers every item.` : '';
+  const why = kind === 'agent'
+    ? `${who} published this workflow and named your agent ${agent} for the step.${runs} The agent works with its own permissions and in your name, and its model use is yours. If you do not allow it, the step waits for a doer and the workflow's other steps go on.`
+    : `${who} published this workflow and named you for this step.${runs} The model call runs with your AI settings and is paid from your AI allowance or your key. If you do not allow it, the step waits for a doer and nothing is spent.`;
+  const key = `${kind === 'ai' ? 'approval_workflow_step_ai' : 'approval_workflow_step_agent'}${fe ? '_each' : ''}`;
+  return { asks, why, i18n: { key, vars: { publisher: who, workflow: title, step: stepName, agent, ...(fe ? { list, max: String(fe.max) } : {}) } } };
+}
+
+/**
  * Ask the member a step names to allow it, unless they already allowed this very step or are
  * already asked about it. Returns the state the step is left in.
  */
@@ -141,12 +167,7 @@ export async function requestStepConsent(
   const { title, step: stepName } = words(def, step);
   const who = publisher;
   const agent = typeof step.agent === 'string' ? step.agent : '';
-  const asks = kind === 'agent'
-    ? `let your agent ${agent} do the step "${stepName}" of the workspace workflow "${title}" in your name`
-    : `let the step "${stepName}" of the workspace workflow "${title}" run on your AI account, at your cost`;
-  const why = kind === 'agent'
-    ? `${who} published this workflow and named your agent ${agent} for the step. The agent works with its own permissions and in your name, and its model use is yours. If you do not allow it, the step waits for a doer and the workflow's other steps go on.`
-    : `${who} published this workflow and named you for this step. The model call runs with your AI settings and is paid from your AI allowance or your key. If you do not allow it, the step waits for a doer and nothing is spent.`;
+  const { asks, why, i18n } = consentWords(def, step, kind, who);
   const filed = await fileAsk(ctx, owner, requester, {
     kind: WORKFLOW_STEP_KIND,
     target: { organism: scope.organism, ws: scope.ws, workflow: scope.id, step: step.id, fingerprint, kind, ...(agent ? { agent } : {}) },
@@ -156,7 +177,7 @@ export async function requestStepConsent(
     approval: {
       approver: 'owner', asks, why,
       approve_scope: kind === 'ai' ? 'ai:use' : 'work:request',
-      i18n: { key: kind === 'ai' ? 'approval_workflow_step_ai' : 'approval_workflow_step_agent', vars: { publisher: who, workflow: title, step: stepName, agent } },
+      i18n,
     },
   });
   if (!filed.ok) {

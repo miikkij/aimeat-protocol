@@ -96,6 +96,9 @@
  *     block of steps, models/workflow-loop.ts), WorkflowRun.loops (each loop's round and status),
  *     WorkflowRunStep.previousWrites (what the step wrote in the round before), the human question's `loop`
  *     (a loop's limit question, put on its last step) and the run log mark's `loops`.
+ *   v1.27.0 — 2026-12-08 — Workflow pipelines plan, landing L4: WorkflowStep.join (how many predecessors must
+ *     produce) and .for_each (a branch per item of a list), models/workflow-fanout.ts; WorkflowRunStep.branches,
+ *     .skipReason and openCalls[].branch; the run log mark's per-step `branches`.
  */
 import { z } from 'zod';
 import { SignalSchema, type Signal } from './workflow-signals.js';
@@ -103,6 +106,7 @@ import { WorkflowLoopSchema, type WorkflowLoop, type WorkflowRunLoop } from './w
 import { type WorkflowAiStepAction } from './workflow-ai-step.js';
 import { StepDoerSchema, type StepDoer } from './workflow-doer.js';
 import { WorkflowStepActionSchema } from './workflow-step-action-schema.js';
+import { WorkflowJoinSchema, WorkflowForEachSchema, type WorkflowJoin, type WorkflowForEach, type WorkflowRunBranch } from './workflow-fanout.js';
 
 // ── Localized string ─────────────────────────────────────────────────────────
 // A plain string, or a { locale: text } map (e.g. { en_US: "…", fi_FI: "…" }).
@@ -116,6 +120,7 @@ export type LocalizedString = z.infer<typeof LocalizedStringSchema>;
 export { SignalSchema };
 export type { DeterministicSignal, LlmSignal, Signal } from './workflow-signals.js';
 export type { WorkflowLoop, WorkflowRunLoop } from './workflow-loop.js';
+export type { WorkflowJoin, WorkflowForEach, WorkflowRunBranch } from './workflow-fanout.js';
 
 // ── Descriptor + run-record types (Zod for WorkflowDef added in Phase 3) ───────
 // Stored in owner memory: workflows.def.<id> (descriptor), workflows.run.<id>.<runId> (run).
@@ -370,7 +375,7 @@ export interface WorkflowStepFailure { code: string; message: string; at: string
  */
 export interface WorkflowRunLogMark {
   seq: number; hash: string; status: string; reruns: number;
-  steps: Record<string, { state: string; attempt: number; tasks?: string; asked?: string; answered?: string; escalated?: string; waiting?: string }>;
+  steps: Record<string, { state: string; attempt: number; tasks?: string; asked?: string; answered?: string; escalated?: string; waiting?: string; branches?: string }>;
   /** Each loop's round and status as the log last said them. */
   loops?: Record<string, { round: number; status: string }>;
 }
@@ -400,6 +405,10 @@ export interface WorkflowStep {
   timeout_min?: number;
   /** Absent ⇒ default agent-dispatch. export-out/trigger-geai push to / invoke a GEAI over the tunnel. */
   action?: WorkflowStepAction;
+  /** How many `after` predecessors must produce before the step starts (models/workflow-fanout.ts); absent: all. */
+  join?: WorkflowJoin;
+  /** Run this agent or ai step once per item of a list (models/workflow-fanout.ts). */
+  for_each?: WorkflowForEach;
 }
 
 export type WorkflowTrigger =
@@ -633,7 +642,11 @@ export interface WorkflowRunStep {
    * then says what it cost. While the call of the current attempt is open, the watchdog does not end
    * the step by its output. A restart clears the marks of a run still in flight.
    */
-  openCalls?: Array<{ attempt: number; reservedUsd: number }>;
+  openCalls?: Array<{ attempt: number; reservedUsd: number; branch?: number }>;
+  /** A fan-out step's branches, one per item of its list, read when it was dispatched (engine-fanout.ts). */
+  branches?: WorkflowRunBranch[];
+  /** Why a `skipped` step was skipped when it is no failure: `empty-list` or `join-cancelled` (workflow-fanout.ts SETTLED_SKIPS). */
+  skipReason?: string;
   /** Why the step failed, or why its last attempt failed when it runs again (services/workflow/step-outcome.ts). */
   failure?: WorkflowStepFailure;
   /** The model that answered: from the node's own call (an ai step), or as the agent reported it (an agent step). */
@@ -768,6 +781,9 @@ const WorkflowStepSchema = z.object({
   timeout_min: z.number().int().min(1).max(10080).optional(), // minutes to wait for the signal; default 60 (engine), max 7 days
   feedback_key: z.string().min(1).max(400).optional(),
   action: WorkflowStepActionSchema.optional(),
+  /** See WorkflowStep.join and .for_each; the save validates both (fanout-validation.ts). */
+  join: WorkflowJoinSchema.optional(),
+  for_each: WorkflowForEachSchema.optional(),
 });
 
 const WorkflowTriggerSchema = z.discriminatedUnion('kind', [

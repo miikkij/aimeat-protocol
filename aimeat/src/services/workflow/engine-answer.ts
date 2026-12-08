@@ -14,6 +14,7 @@
  * @usage  engine-steps.ts and engine-ai-step.ts:
  *   reportOutcome(fire(), write => onPushTerminal(…, true, …, write), err => onPushTerminal(…, false), label);
  * @version-history
+ *   v1.4.0 — 2026-12-08 — settleAnswer takes the branch of a fan-out step's answer and releases that branch's call only (L4).
  *   v1.3.0 — 2026-12-08 — writeResultFailure: the write's failure as the step records it, its code kept
  *     (workflow pipelines plan, landing L2). writeResult answers as before.
  *   v1.2.0 — 2026-09-26 — settleAnswer: after an error inside the engine, the answer's cost and the
@@ -72,13 +73,13 @@ export async function writeResultFailure(write: ResultWrite | undefined, label: 
  */
 export async function settleAnswer(
   run: { read: () => Promise<WorkflowRun | undefined>; save: (run: WorkflowRun) => Promise<void> },
-  label: string, stepId: string, costUsd: number | undefined, call: number | undefined,
+  label: string, stepId: string, costUsd: number | undefined, call: number | undefined, branch?: number,
 ): Promise<void> {
   try {
     const saved = await run.read();
     const rs = saved?.steps[stepId];
-    if (!saved || !rs || call === undefined || !(rs.openCalls ?? []).some(open => open.attempt === call)) return;
-    aiCallAnswered(rs, call, costUsd);
+    if (!saved || !rs || call === undefined || !(rs.openCalls ?? []).some(open => open.attempt === call && (branch === undefined || open.branch === branch))) return;
+    aiCallAnswered(rs, call, costUsd, branch);
     await run.save(saved);
   } catch (err) {
     logger.error(`${label}: the answer's cost of ${usd(costUsd ?? 0)} and the release of its hold were not saved`, { error: String(err) });

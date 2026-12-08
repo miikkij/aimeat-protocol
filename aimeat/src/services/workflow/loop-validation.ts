@@ -12,6 +12,7 @@
  *   loopVarNames · loopErrors
  * @usage const errors = loopErrors(input, declaredVars, collectSignalKeys);
  * @version-history
+ *   v1.2.0 -- 2026-12-08 -- worstCaseLogEvents counts a fan-out step's branches: its max, in every attempt and round (L4).
  *   v1.1.0 -- 2026-12-08 -- worstCaseLogEvents: the save refuses loops that may write more events than a run's
  *     log holds (security review of L3, finding 4).
  *   v1.0.0 -- 2026-12-08 -- Initial (workflow pipelines plan, landing L3).
@@ -20,7 +21,7 @@ import { LOOP_MAX_ROUNDS, loopRoundVar, type WorkflowLoop } from '../../models/w
 import { MAX_EVENTS_PER_RUN } from './run-log-chain.js';
 import type { Signal, WorkflowStep } from '../../models/workflow-schemas.js';
 
-type StepLite = Pick<WorkflowStep, 'id' | 'after'> & { retry?: { max: number } };
+type StepLite = Pick<WorkflowStep, 'id' | 'after'> & { retry?: { max: number }; for_each?: { max: number } };
 type DefLite = { steps: StepLite[]; loops?: WorkflowLoop[] };
 
 /** The steps from which `to` is reachable going down the `after` edges, `to` included. */
@@ -97,6 +98,8 @@ export function stepRound(run: { defSnapshot: DefLite; loops?: Record<string, { 
 
 /** The most events one run of a step writes to the log: started, answered or produced, a failure, a question's move, and two per retry. */
 const EVENTS_PER_STEP_RUN = 4;
+/** The most events one branch of a fan-out step writes per attempt: dispatched, then produced, failed or skipped. */
+const EVENTS_PER_BRANCH_RUN = 2;
 
 /**
  * The most events a run of this definition may write to its log (run-log.ts), counting every step as run
@@ -110,6 +113,8 @@ export function worstCaseLogEvents(def: DefLite): number {
   for (const s of def.steps) {
     const runs = loopsAround(def, s.id, blocks).reduce((p, l) => p * loopRoundLimit(l), 1);
     events += runs * (EVENTS_PER_STEP_RUN + 2 * (s.retry?.max ?? 0));
+    // A fan-out step: each branch's dispatch and its end, in every attempt (engine-fanout.ts, run-log-branches.ts).
+    if (s.for_each) events += runs * (1 + (s.retry?.max ?? 0)) * s.for_each.max * EVENTS_PER_BRANCH_RUN;
   }
   for (const l of def.loops ?? []) {
     const b = blocks.get(l.id);

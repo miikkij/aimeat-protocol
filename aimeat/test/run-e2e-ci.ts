@@ -18,6 +18,8 @@
  *     principal, on both sides, with promote, the key limit and the delete.
  *   2026-12-08 -- e2e-app-identity.ts joins the list (not the guard tier): an app's stable id at publish,
  *     kept by a new version, gone with the app.
+ *   2026-12-08 -- e2e-workflow-fanout.ts joins the list (not the guard tier): workflow joins and fan-out over a list
+ *     (workflow pipelines plan, L4). Fake model on 28813.
  *   2026-12-08 -- e2e-workflow-loops.ts joins the list (not the guard tier): workflow loops (for, while, the limit
  *     question, nesting, a workspace workflow's loop, a restart mid-loop). Fake model on 28641, own node on 28642.
  *   2026-12-08 -- e2e-workflow-run-log.ts joins the list (not the guard tier): a workflow run's log, its export
@@ -2295,6 +2297,10 @@ const ALL_SUITES = [
     // a round's feedback, a workspace workflow's loop and a restart mid-loop (workflow pipelines plan, L3).
     // Its fake model endpoint on 28641 and its own node on 28642.
     'test/e2e-workflow-loops.ts',
+    // Joins over predecessors (any, count, rest cancel, JOIN_UNREACHABLE) and fan-out over a list: an agent
+    // step's branches, an empty list, LIST_TOO_LONG, an ai step's branches, a fan-out inside a loop and a
+    // workspace workflow's fan-out (workflow pipelines plan, L4). Its fake model endpoint on 28813.
+    'test/e2e-workflow-fanout.ts',
     // An organism's groups follow the groups an identity provider's directory pushes over SCIM, in three modes.
     'test/e2e-organism-directory-groups.ts',
     // The sandbox demos (pnpm sandbox --demo) run against this node twice: what each promises, and nothing added the second time.
