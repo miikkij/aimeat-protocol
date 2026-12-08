@@ -27,6 +27,9 @@
  * @structure EXTENSION_BUILDER_SKILL_ENTRY
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
+ *   2026-12-08 — Section 11: the extension calls the service with `attest: true`, the node-signed
+ *     caller claim (services/extension/caller-attestation.ts), instead of an `x-person` header the
+ *     script writes, which nothing proves.
  *   2026-12-08 — Section 11: data volume is measured against the row spaces too, which
  *     aimeat_appdev_overview's `microservices.stores_first` names with the node's limits.
  *   2026-11-21 — Section 3: a refused install names every manifest problem at once. Section 5: a run's
@@ -489,10 +492,16 @@ config:
   MSC_KEY:  { type: secret, description: "The consumer key the Central gave this app" }
 \`\`\`
 
-The script calls \`ctx.fetch('https://' + ctx.config.MSC_HOST + '/s/<service>/<path>', { headers: {
-authorization: 'Bearer ' + ctx.config.MSC_KEY, 'x-person': ctx.caller.owner } })\`. The service sees
-the app, not the person: \`x-person\` is the app's claim, so the service keeps each person's data apart
-and has a route that answers one person's data and one that deletes it.
+The script calls \`ctx.fetch('https://' + ctx.config.MSC_HOST + '/s/<service>/<path>', { attest: true,
+headers: { authorization: 'Bearer ' + ctx.config.MSC_KEY } })\`. The key proves the app called;
+\`attest: true\` proves the person. The node adds the header \`AIMEAT-Caller\`: a claim it signs with
+the key it publishes at \`/.well-known/aimeat\`, naming the person (\`sub\`), the agent that called in
+their name (\`act\`), the extension (\`ext\`), the host (\`aud\`) and this exact request (\`htm\`, \`htu\`,
+\`bdh\`), valid 60 seconds. The script never sees it and cannot write that header itself; https only.
+The Central checks the claim and hands the service the person it verified, so the service keeps each
+person's data apart by that, never by a name the script wrote, and has a route that answers one
+person's data and one that deletes it. A header such as \`x-person\` that the script writes is the
+app's own claim: nothing proves it, so a leaked key could speak for anyone.
 
 **The person's data stays theirs.** Add the service to the app's data map (\`aimeat_datamap_set\`): a
 row with \`where: "external-service"\` and \`whereExactly: "<url>/s/<service>"\` for each family of data

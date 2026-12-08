@@ -28,6 +28,8 @@
  *   const ctx = buildExtensionCtx({ config, storage, extMemoryOwner, caller, extConfig, log, files });
  *   await executeExtensionAction(script, ctx, …);
  * @version-history
+ *   2026-12-08 — ctx.fetch takes `attest: true` and sends the node-signed caller claim
+ *     (services/extension/caller-attestation.ts); a script's own AIMEAT-Caller header is refused.
  *   2026-11-09 — deps.changed becomes ctx.changed (services/extension-live/changed.ts).
  *   2026-11-04 — No plain setMemory for a storage without setMemoryIfVersion or createMemoryIfAbsent:
  *     both are required on Storage (codebase analysis 2026-11-03, item D-e).
@@ -163,6 +165,7 @@ import { shareCarriesKey } from '../group-shares-classification.js';
 import { capabilityNotDeclared, type ExtensionCapabilitySet } from './capability-declaration.js';
 import { buildExtensionCalendar } from './calendar.js';
 import { createFetchGate, withFetchGate, agentRecordByKey } from './host-bounds.js';
+import { CALLER_HEADER, assertAttestable, fetchAttest, refuseOwnCallerHeader, signCallerClaim } from './caller-attestation.js';
 
 /** How long one guest-initiated outbound call may take. Same ceiling every copy used. */
 const FETCH_TIMEOUT_MS = 30_000;
@@ -641,7 +644,18 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
             // before resolveOutboundSecrets for the reason the https check above is: a refused call
             // must not bind a secret to its host (secaudit 2026-10-31 inv-19).
             const asBase64 = fetchResponseType(opts?.responseType) === 'base64';
+            // The caller claim (caller-attestation.ts): the header name is the node's own, and the
+            // claim goes only over https. Both refused here, before any secret is bound to the host.
+            refuseOwnCallerHeader(opts?.headers);
+            const attest = fetchAttest(opts?.attest);
+            if (attest) assertAttestable(url);
             const outbound = await resolveOutboundSecrets(deps, opts?.headers, url);
+            const callerToken = attest ? await signCallerClaim(deps.config, {
+                caller: deps.caller, unattended: deps.unattended === true, extension: deps.extension,
+                app: typeof deps.extConfig?.app === 'string' && deps.extConfig.app ? deps.extConfig.app : undefined,
+                url, method: opts?.method || 'GET', body: opts?.body,
+            }) : null;
+            const sent = inject ? injectProviderHeader(inject, outbound.values) : outbound.values;
             // The script's own deadline for this one call (`timeoutMs`), inside the run's. Without
             // it one address that never answers holds the call until the run's deadline, and the
             // whole run then fails; with it the script catches FETCH_TIMEOUT and goes on.
@@ -657,12 +671,13 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
             try {
                 resp = await safeFetch(url, {
                     method: opts?.method || 'GET',
-                    headers: inject ? injectProviderHeader(inject, outbound.values) : outbound.values,
+                    headers: callerToken ? { ...sent, [CALLER_HEADER]: callerToken } : sent,
                     body: opts?.body,
                     // The headers a secret went into are dropped if a redirect leaves the origin the
                     // script aimed at. The hop is re-validated for SSRF, which says nothing about
-                    // whether the new host should be handed somebody's key.
-                    sensitiveHeaders: inject ? [...outbound.sensitive, inject.name] : outbound.sensitive,
+                    // whether the new host should be handed somebody's key. The caller claim is one
+                    // of them: it is for the origin it names and no other.
+                    sensitiveHeaders: [...outbound.sensitive, ...(inject ? [inject.name] : []), ...(callerToken ? [CALLER_HEADER] : [])],
                     signal: own ? AbortSignal.any([outer, own]) : outer,
                     ...(declaredHosts ? { allowHosts: declaredHosts } : {}),
                 });
@@ -685,7 +700,12 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
             resp.headers.forEach((v, k) => { headers[k] = v; });
             // GUARD (2026-10-09): what the node inserted does not come back. A host that echoes the
             // request would hand the script the secret or key it never held (extension-fetch-scrub.ts).
-            const forms = scrubFormsOf([...outbound.inserted, ...(inject ? [inject.value, inject.value.replace(/^Bearer\s+/i, '')] : [])]);
+            // The caller claim too, whole and by its signature part, so a script cannot keep a claim an
+            // echoing host sent back and present it again.
+            const forms = scrubFormsOf([
+                ...outbound.inserted, ...(inject ? [inject.value, inject.value.replace(/^Bearer\s+/i, '')] : []),
+                ...(callerToken ? [callerToken, callerToken.slice(callerToken.lastIndexOf('.') + 1)] : []),
+            ]);
             if (bytes) return { status: resp.status, ok: resp.ok, ...scrubResponse('', headers, forms), base64: scrubBytes(bytes, forms).toString('base64') };
             return { status: resp.status, ok: resp.ok, ...scrubResponse(text, headers, forms) };
         }),

@@ -13,6 +13,7 @@
  * @structure MemoryWriteResult · ExtensionCtx · EXT_HASH_REFERENCE_JS · ExtensionLimits
  * @usage import type { ExtensionCtx } from './runtime.js';  // unchanged
  * @version-history
+ *   2026-12-08 — `fetch` takes `attest`: the node-signed caller claim in the AIMEAT-Caller header.
  *   2026-12-01 — ctx.caller.purchases: the paid purchases a call presented, of the gated app.
  *   2026-11-09 — ctx.changed({ owners }): the extension's live domain to named owners' open pages.
  *   2026-11-01 — ctx.caller.party: a person registered to the gated app, with no account (WP9d).
@@ -196,7 +197,13 @@ export interface ExtensionCtx {
      * not valid UTF-8. The same ceiling, the same `gunzip` and the same removal of what the node
      * put into the request apply. Any responseType other than 'text' or 'base64' throws.
      */
-    fetch(url: string, opts?: { method?: string; headers?: Record<string, string>; body?: string; gunzip?: boolean; timeoutMs?: number; responseType?: 'text' | 'base64' }, host?: { signal?: AbortSignal }): Promise<{ status: number; ok: boolean; text: string; headers: Record<string, string>; base64?: string }>;
+    /**
+     * `attest: true` adds the header `AIMEAT-Caller`: a claim the node signs with its published key,
+     * naming the person the call acts for, the agent that called, this extension, the host and the
+     * exact request, valid 60 seconds (services/extension/caller-attestation.ts). The script never
+     * sees the claim, and may not write that header itself. https only, or http to localhost.
+     */
+    fetch(url: string, opts?: { method?: string; headers?: Record<string, string>; body?: string; gunzip?: boolean; timeoutMs?: number; responseType?: 'text' | 'base64'; attest?: boolean }, host?: { signal?: AbortSignal }): Promise<{ status: number; ok: boolean; text: string; headers: Record<string, string>; base64?: string }>;
     /** Stored FILES, by reference. Optional the way notify/email are: a road that cannot offer it
      *  simply does not, and the guest sees undefined.
      *
