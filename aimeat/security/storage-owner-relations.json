@@ -137,11 +137,26 @@
     },
     "WorkflowRun.ownerGhii": {
       "role": "ownership",
-      "current": "eraseOwner calls deleteWorkflowRunsByOwner (step workflow_runs): every run the person holds goes with its run log (WorkflowRunEvent rows, which have no owner column of their own); deleteWorkflow with its runs and the retention fold remove one workflow's runs (services/workflow/run-store.ts).",
+      "current": "eraseOwner calls deleteWorkflowRunsByOwner (step workflow_runs): every run the person holds goes with its run log (WorkflowRunEvent rows under the same holder, see WorkflowRunEvent.ownerGhii); deleteWorkflow with its runs and the retention fold remove one workflow's runs (services/workflow/run-store.ts).",
       "reason": "A run is the record of the person's own workflow, with the values its steps observed in their data; it cannot pass to a new registrant of the same name. Until 2026-12-08 it was a memory key under the same GHII and went with ghii_memory.",
       "evidence": [
         "src/services/owner/erasure.ts",
         "src/services/workflow/run-store.ts",
+        "src/storage/providers/postgres-kysely/methods/workflow-runs.ts",
+        "src/storage/providers/sqlite/methods/workflow-runs.ts"
+      ],
+      "test": "test/unit/workflow-run-storage.test.ts",
+      "verification": "behavior-tested",
+      "decision": "existing-contract"
+    },
+    "WorkflowRunEvent.ownerGhii": {
+      "role": "ownership",
+      "current": "eraseOwner calls deleteWorkflowRunsByOwner (step workflow_runs), which deletes the holder's run log lines with their runs on both providers; deleting a run (deleteWorkflowRun) removes that run's lines under the same holder; the retention fold keeps a folded run's lines for the workflow's log_retention_days and then removes them with the kept row (services/workflow/run-store.ts keepLogOnly, dropExpiredLogs, dropExpiredLogsEverywhere).",
+      "reason": "A run log line is the record of who did what in the person's own workflow run, with the model and provenance id of each step; it is bound to the holder of its run, so it cannot pass to a new registrant of the same name, and another holder's run of the same id never reads or numbers it (migration 0155).",
+      "evidence": [
+        "src/services/owner/erasure.ts",
+        "src/services/workflow/run-store.ts",
+        "src/services/workflow/run-log.ts",
         "src/storage/providers/postgres-kysely/methods/workflow-runs.ts",
         "src/storage/providers/sqlite/methods/workflow-runs.ts"
       ],

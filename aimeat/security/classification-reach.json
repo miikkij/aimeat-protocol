@@ -3732,6 +3732,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Run observations pass reader.show (withheldFor); definitions are the owner's own configuration. 2026-12-05: one more read of the definition, to save on the version just read."
     },
+    "src/services/workflow/run-log.ts": {
+      "reads": {
+        "getOwnerScopeMemory": 1
+      },
+      "why": "Written 2026-12-08 (workflow pipelines plan, L2), the node's own read: the record a finished step wrote to its output key in the holder's own scope, read only to take its provenance id (aiProvenanceId) into the run log line. The output's hash is taken from the value read through eval-context.ts. What reaches the log export (run-log-export.ts) is the provenance id and the hash, never the record's content."
+    },
     "src/services/workflow/run-store.ts": {
       "reads": {
         "getMemory": 3,

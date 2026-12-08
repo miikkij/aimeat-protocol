@@ -700,8 +700,9 @@ metadata:
    \`ws\` on every one of these tools.
    **Why a step failed is on the step:** \`failure\` has a code, a short message, when and the attempt
    (\`INPUT_MISSING\`, \`OUTPUT_MISSING\` with the keys the output check found missing, \`TASK_FAILED\`,
-   \`TIMED_OUT\`, \`AGENT_OFFLINE\`, \`AI_STEP_FAILED\`, \`REFUSED\`, \`AGENT_MODEL_REQUIRED\`, or the code of a
-   write the workspace refused, such as \`SCHEMA_VALIDATION_FAILED\`). Everything that happened in the
+   \`TIMED_OUT\`, \`AGENT_OFFLINE\`, \`AI_STEP_FAILED\`, \`ECOSYSTEM_STEP_FAILED\`, \`REFUSED\`,
+   \`AGENT_MODEL_REQUIRED\`, \`AGENT_MODEL_RULE_UNREADABLE\`, or the code of a write the workspace refused,
+   such as \`SCHEMA_VALIDATION_FAILED\`). Everything that happened in the
    run, in order, with who acted, the model and the output's fingerprint, is \`aimeat_workflow_run_log\`;
    its \`chain.ok\` false means an event was changed after it was written.
 2. **Dry-run the signals:** \`aimeat_workflow_run\` with \`mode: "signals-only"\` — evaluates each
