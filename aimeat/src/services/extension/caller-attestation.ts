@@ -55,6 +55,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { ExtensionCtx } from './ctx-contract.js';
 import { getNodeCryptoKeys } from '../../auth/jwt.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
+import { principalKindOf, usageActorOfRoles } from '../caller-facts.js';
 
 /** The request header the claim travels in. Header names are case-insensitive; this is the spelling sent. */
 export const CALLER_HEADER = 'AIMEAT-Caller';
@@ -69,11 +70,12 @@ export type CallerClaimKind = 'person' | 'agent' | 'ecosystem' | 'app' | 'party'
 export function callerKindOf(caller: ExtensionCtx['caller']): CallerClaimKind {
   if (caller.anonymous) return 'visitor';
   if (caller.party) return 'party';
-  if (caller.gaii.startsWith('eco:')) return 'ecosystem';
-  if (caller.roles.includes('app')) return 'app';
-  // An agent's identity is `name#owner@node`: a '#' before the '@'.
-  if (/^[^@]*#/.test(caller.gaii)) return 'agent';
-  return 'person';
+  // The node's one classifier (services/caller-facts.ts): an app grant by its roles, else the
+  // identity's shape. An unattended run carries the owner's identity with the operator role, and is
+  // the person here; the claim's `unattended` says nobody is present.
+  if (usageActorOfRoles(caller.roles) === 'app') return 'app';
+  const kind = principalKindOf(caller.gaii);
+  return kind === 'eco' ? 'ecosystem' : kind;
 }
 
 export interface CallerClaimInput {

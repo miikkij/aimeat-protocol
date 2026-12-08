@@ -816,6 +816,10 @@
         "count": 1,
         "why": "The dataspace identity token: other participants verify it with the node's published JWK (routes/dsp/index.ts), so it keeps the node key."
       },
+      "src/services/extension/caller-attestation.ts": {
+        "count": 1,
+        "why": "The caller claim an extension's outbound call carries (AIMEAT-Caller): the service it calls, outside the node, verifies it with the key /.well-known/aimeat publishes, so it is signed with the node key."
+      },
       "src/services/dataspace/presentation.ts": {
         "count": 2,
         "why": "Verifies a verifiable presentation and its credentials with the keys their outside issuers publish."
