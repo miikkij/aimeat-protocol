@@ -30,6 +30,7 @@
  *   const r = await readWorkspaceOp({ storage, config }, caller, { organismId, ws });
  *   if (!r.ok) return fail(r.message);
  * @version-history
+ *   2026-12-08 — The read's `rules` carries workflow_agent_model beside member_changes (meta.ts).
  *   2026-12-07 — publishWorkspaceOp takes `note`, the requester's note to the approver, for the
  *     approval the agent policy files (wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
  *   2026-12-06 — publishWorkspaceOp names the publish to the agent policy only when there is a draft, and
@@ -174,7 +175,10 @@ import type { RowObjectType } from '../workspace-rows/row-space.js';
 import { archivedRefusal, checkWorkspaceWriteLimits } from './write-guards.js';
 import { validateMemoryWrite } from '../schema-validator.js';
 import { entryTitle } from '../structure/overview.js';
-import { isMemoryBackedSpace, readWorkspaceSchemas, normalizeMemberChangeRule, DEFAULT_MEMBER_CHANGE_RULE, type WorkspaceMetaReader } from './meta.js';
+import {
+    isMemoryBackedSpace, readWorkspaceSchemas, normalizeMemberChangeRule, DEFAULT_MEMBER_CHANGE_RULE,
+    normalizeWorkflowAgentModelRule, DEFAULT_WORKFLOW_AGENT_MODEL_RULE, type WorkspaceMetaReader,
+} from './meta.js';
 import { loadWorkspaceContent } from './content.js';
 import type { ContentReader } from '../classification/reader.js';
 import { warningFieldSnake } from '../classification-exits.js';
@@ -430,7 +434,11 @@ export async function readWorkspaceOp(
     // How this workspace takes a member's change, and each document space's section index: the
     // copies that count, so an agent sees the tree it would be changing and knows whether its change
     // lands at once or waits for an approval.
-    const rules = { member_changes: normalizeMemberChangeRule(((await metaReader.pick(ws, 'meta.rules', items))?.value as { member_changes?: unknown } | undefined)?.member_changes) ?? DEFAULT_MEMBER_CHANGE_RULE };
+    const rulesValue = (await metaReader.pick(ws, 'meta.rules', items))?.value as { member_changes?: unknown; workflow_agent_model?: unknown } | undefined;
+    const rules = {
+        member_changes: normalizeMemberChangeRule(rulesValue?.member_changes) ?? DEFAULT_MEMBER_CHANGE_RULE,
+        workflow_agent_model: normalizeWorkflowAgentModelRule(rulesValue?.workflow_agent_model) ?? DEFAULT_WORKFLOW_AGENT_MODEL_RULE,
+    };
     const sections: Record<string, unknown[]> = {};
     for (const ot of manifest.objectTypes ?? []) {
         if (!(ot.mode === 'document' || (!ot.mode && ot.kind === 'document'))) continue;

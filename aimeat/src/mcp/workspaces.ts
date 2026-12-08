@@ -18,6 +18,7 @@
  *   - _access (request/list/decide) + _member_grant / _member_revoke / _members (creator-managed roles)
  * @usage import { registerWorkspaceTools } from './workspaces.js';
  * @version-history
+ *   2026-12-08 — aimeat_workspace_update takes workflow_agent_model, as PUT /v1/organisms/:id/workspace does.
  *   2026-12-07 — aimeat_workspace_publish takes `note`, the agent's note to the person who approves a
  *     publish that waits (wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
  *   2026-12-06 — aimeat_workspace_object_delete also removes the copies the organism holds itself
@@ -577,7 +578,7 @@ export function registerWorkspaceTools(
     mcp.registerTool('aimeat_workspace_update', { description: descriptionFor('aimeat_workspace_update'),
         inputSchema: zodShapeFor('aimeat_workspace_update'),
         annotations: annotationsFor('aimeat_workspace_update') },
-        async ({ organism_id, ws, name, readme, add_spaces, manifest, schemas, apps, member_changes, agent_policy, expected_version }): Promise<TextResult> => {
+        async ({ organism_id, ws, name, readme, add_spaces, manifest, schemas, apps, member_changes, workflow_agent_model, agent_policy, expected_version }): Promise<TextResult> => {
             const role = await roleOf(organism_id);
             if (!role) return fail('You are not a member of this organism.');
             // Archived is read-only, and structure is exactly what it protects. The web door has
@@ -603,6 +604,7 @@ export function registerWorkspaceTools(
                     schemas: parseObj(schemas) as Record<string, Record<string, unknown>> | undefined,
                     apps: Array.isArray(appsParsed) ? appsParsed as Array<Record<string, unknown>> : undefined,
                     memberChanges: member_changes,
+                    workflowAgentModel: workflow_agent_model,
                     agentPolicy: parseObj(agent_policy),
                     expectedVersion: expected_version,
                 });

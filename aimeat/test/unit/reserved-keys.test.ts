@@ -36,6 +36,9 @@
  *     providers, their keys and the routing (System 2, V3).
  *   v1.x — 2026-09-28 — `ai.policy.` is the seventeenth: the owner's model policy, by its own name, so an
  *     app's own `ai.summary` stays user data.
+ *   v1.x — 2026-12-08 — `workflows.` is service-owned: the workflow case asserts the owner in person and an
+ *     agent with memory:write-reserved are refused too (it asserted the owner's write allowed before;
+ *     security review of workflow pipelines L2).
  *   v1.x — 2026-09-25 — `workflows.` is the sixteenth: a trigger runs a saved definition on the
  *     authority of the saver it names, and the engine advances a run from its record.
  *   v1.x — 2026-09-25 — `packages.install-requests.` is the fifteenth: an install request the
@@ -61,7 +64,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     RESERVED_OWNER_KEY_PREFIXES, isReservedServerKey, appMayWriteKey,
-    SERVER_WRITTEN_KEYS, SERVER_WRITTEN_KEY_PREFIXES, isServerWrittenKey, serverWrittenKeyRefusal,
+    SERVER_WRITTEN_KEYS, SERVER_WRITTEN_KEY_PREFIXES, isServerWrittenKey, serverWrittenKeyRefusal, isServiceOwnedKey,
 } from '../../src/utils/reserved-keys.js';
 
 /** The two records the August 2026 audit found unprotected, by their real production key names. */
@@ -141,12 +144,21 @@ describe('the list holds every prefix the server reads and acts on', () => {
         expect(isReservedServerKey('packages.install-requestsx.1')).toBe(false);
     });
 
-    it('refuses a granted app and a delegated agent the workflow records, and lets the owner write them', () => {
-        for (const key of ['workflows.def.nightly', 'workflows.run.nightly.r1']) {
+    // 2026-12-08 (security review of workflow pipelines L2): the owner's write of a workflow record is
+    // refused too. Until then this case asserted `appMayWriteKey(['owner'], key)` true; a definition or run
+    // the owner wrote past the workflow routes named its own workspace scope and steps, and the engine
+    // acted on it. `workflows.` is service-owned now; the workflow service writes it straight to storage.
+    it('refuses every principal the workflow records: a granted app, a delegated agent, an agent with memory:write-reserved and the owner in person', () => {
+        for (const key of ['workflows.def.nightly', 'workflows.run.nightly.r1', 'workflows.consent.o.w.f', 'workflows.runsummary.nightly']) {
             expect(isReservedServerKey(key)).toBe(true);
+            expect(isServiceOwnedKey(key)).toBe(true);
+            expect(isServerWrittenKey(key)).toBe(true);
             expect(appMayWriteKey(['app'], key)).toBe(false);
             expect(appMayWriteKey(['agent'], key, true)).toBe(false);
-            expect(appMayWriteKey(['owner'], key)).toBe(true);
+            expect(appMayWriteKey(['agent'], key, true, true)).toBe(false);
+            expect(appMayWriteKey(['owner'], key)).toBe(false);
+            expect(serverWrittenKeyRefusal(key)).toMatchObject({ code: 'RESERVED_KEY' });
+            expect(serverWrittenKeyRefusal(key).message).toMatch(/workflow service/);
         }
         // The dot matters: a key that only starts with the word is somebody's own data.
         expect(isReservedServerKey('workflowsnotes.today')).toBe(false);

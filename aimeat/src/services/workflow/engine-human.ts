@@ -8,6 +8,9 @@
  *   Extracted from engine.ts to satisfy max-file-lines.
  * @usage import { validateHumanAnswer, applyHumanAnswer } from './engine-human.js';
  * @version-history
+ *   2026-12-08 — An answer that could not be written, and a question nobody answered in time, put their reason on
+ *     the step (WorkflowRunStep.failure, step-outcome.ts); the refusal's code is kept, e.g. SCHEMA_VALIDATION_FAILED
+ *     (workflow pipelines plan, landing L2).
  *   2026-12-05 — An escalation may name a group: askees is given the config, for the group's workspace read.
  *   2026-12-05 — Workspace workflows: an answer is written as a workspace record in the name of the member who
  *     answered (team-data.ts), the reviewed record is read from the workspace, and a question with `escalate`
@@ -54,6 +57,7 @@ import { writeStepValue, StepWriteRefused } from './step-write.js';
 import { writeTeamStepValue, resolveTeamKey } from './team-data.js';
 import { askees, tellAskees, pushRunEvent } from './team-doer.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { setFailure } from './step-outcome.js';
 
 /** Default wait for a human-input step's answer — humans sleep; 24h, not the agent-step 60 min. */
 export const HUMAN_TIMEOUT_MIN_DEFAULT = 1440;
@@ -124,6 +128,7 @@ export async function applyHumanAnswer(
       // The members read the run, so the reason the workspace gave is on it.
       pushRunEvent(run, { at: now, what: 'write-refused', step: stepId, who: owner, note: `${err.code}: ${err.message}`.slice(0, 400) });
       rs.state = 'output-red'; rs.endedAt = now;
+      setFailure(rs, { code: err.code, message: `The answer was not written: ${err.message}` }, now);
       failDownstream(run, stepId);
       return;
     }
@@ -144,6 +149,8 @@ export async function applyHumanAnswer(
       if (!(err instanceof StepWriteRefused)) throw err;
       logger.warn(`workflow ${run.workflowId} run ${run.runId}: the answer of step "${stepId}" was not written`, { code: err.code, error: err.message });
       rs.state = 'output-red'; rs.endedAt = now;
+      // On the run record too, where its reader and the run log see why (step-outcome.ts).
+      setFailure(rs, { code: err.code, message: `The answer was not written: ${err.message}` }, now);
       failDownstream(run, stepId);
       return;
     }
@@ -246,6 +253,7 @@ export async function sweepHumanStep(
     rs.state = 'skipped'; rs.endedAt = nowIso;
   } else {
     rs.state = 'timed-out'; rs.endedAt = nowIso;
+    setFailure(rs, { code: 'TIMED_OUT', message: `Nobody answered the question within ${step.timeout_min ?? HUMAN_TIMEOUT_MIN_DEFAULT} minutes.` }, nowIso);
     failDownstream(r, step.id);
     await onTimedOut();
   }

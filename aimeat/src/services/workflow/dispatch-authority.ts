@@ -34,6 +34,8 @@
  *   if (await gate.refuses(step, now)) { ...stop the tick, persist the run... }
  *   await gate.tell(deps, ownerGhii);   // after the refused run is saved
  * @version-history
+ *   v1.2.0 — 2026-12-08 — The step that was not started records why, code REFUSED (WorkflowRunStep.failure;
+ *     workflow pipelines plan, landing L2).
  *   v1.1.0 — 2026-10-27 — waits(): a run in flight dispatches no step while its account is deactivated,
  *     and resumes after reactivation (secaudit2026oct26, dispatchGate:in-flight-run-ignores-deactivation).
  *   v1.0.1 — 2026-10-21 — A run with no recorded principal (started before v1.0.0) is not asked again
@@ -47,6 +49,7 @@ import { deactivatedAccountSkip } from '../account/deactivated.js';
 import { missingStepScopes, saverFromCaller, type WorkflowCaller } from './step-authority.js';
 import { saverOfDef, saverAuthority, openInFlightRefusal, type SaverNow, type TriggerAuthorityDeps } from './trigger-authority.js';
 import type { WorkflowDef, WorkflowRun, WorkflowSaver, WorkflowStep } from '../../models/workflow-schemas.js';
+import { setFailure } from './step-outcome.js';
 
 /** The principal a run about to start answers to: whoever starts it, or for a trigger's run the saver. */
 export function runPrincipalAtStart(def: WorkflowDef, caller: WorkflowCaller | undefined, ownerGhii: string): WorkflowSaver {
@@ -88,7 +91,9 @@ function endRefused(run: WorkflowRun, principal: WorkflowSaver, now: SaverNow, m
   run.status = 'refused';
   run.endedAt = nowIso;
   run.reason = stoppedReason(stepId, now.name, missing, now.gone);
-  run.refusal = { saver: principal, saverName: now.name, missing, gone: now.gone, attempts: 1, lastAttemptAt: nowIso, stoppedBefore: stepId };
+  // The step that was not started says why, as a failed step does (step-outcome.ts).
+  if (Object.hasOwn(run.steps, stepId)) setFailure(run.steps[stepId]!, { code: 'REFUSED', message: run.reason }, nowIso);
+  run.refusal ={ saver: principal, saverName: now.name, missing, gone: now.gone, attempts: 1, lastAttemptAt: nowIso, stoppedBefore: stepId };
 }
 
 export interface DispatchGate {

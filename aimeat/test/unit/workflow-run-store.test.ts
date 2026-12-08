@@ -11,6 +11,7 @@
  *   every run in memory as before.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workflow-run-store.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-08 — The log line and its read name their holder (L2 review, F1); no assertion changed.
  *   v1.0.0 — 2026-12-08 — Initial (workflow pipelines plan, landing L1).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -153,13 +154,13 @@ describe('the list of one workflow', () => {
 describe('removal', () => {
   it('takes a run from both places and its log with it, and every run of one workflow', async () => {
     await saveRun(storage, OWNER, run('del-row'));
-    await storage.appendWorkflowRunEvent({ runId: 'del-row', seq: 1, at: 'a', kind: 'k', stepId: null, round: null, actor: null, onBehalfOf: null, model: null, provider: null, provenanceId: null, outputHash: null, prevHash: null, hash: null, detail: null });
+    await storage.appendWorkflowRunEvent({ ownerGhii: OWNER, runId: 'del-row', seq: 1, at: 'a', kind: 'k', stepId: null, round: null, actor: null, onBehalfOf: null, model: null, provider: null, provenanceId: null, outputHash: null, prevHash: null, hash: null, detail: null });
     await plant(storage, OWNER, run('del-mem'));
     await deleteRun(storage, OWNER, WF, 'del-row');
     await deleteRun(storage, OWNER, WF, 'del-mem');
     expect(await readRun(storage, OWNER, WF, 'del-row')).toBeUndefined();
     expect(await readRun(storage, OWNER, WF, 'del-mem')).toBeUndefined();
-    expect(await storage.listWorkflowRunEvents('del-row')).toEqual([]);
+    expect(await storage.listWorkflowRunEvents(OWNER, 'del-row')).toEqual([]);
 
     await saveRun(storage, OWNER, run('all-1'));
     await plant(storage, OWNER, run('all-2'));

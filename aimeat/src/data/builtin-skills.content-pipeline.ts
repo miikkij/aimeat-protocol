@@ -11,6 +11,8 @@
  * @structure CONTENT_PIPELINE_SKILL_ENTRY
  * @usage import { CONTENT_PIPELINE_SKILL_ENTRY } from './builtin-skills.content-pipeline.js';
  * @version-history
+ *   v1.2.0 -- 2026-12-08 -- A step's `failure`, the run log, log_retention_days and feedback_key (workflow
+ *     pipelines plan, landing L2).
  *   v1.1.0 -- 2026-12-05 -- Branching the publish on a question with `when`, a pipeline the team shares as a
  *     workspace workflow (doers, publish, owner, consent), versions with expected_version, run history and rerun.
  *   v1.0.0 -- 2026-10-26 -- Moved from builtin-skills.ts (pure move).
@@ -69,7 +71,10 @@ step kinds that run on one account's own installs stay in a personal workflow.
   \`aimeat_workflow_get\` answered) so a save never overwrites a change somebody made meanwhile.
 - Start with a manual run, then schedule. A workflow keeps its 50 newest runs whole and folds older
   ones into one summary line each (\`aimeat_workflow_history\`). A run that ended \`partial\` goes on
-  from its failed step with \`aimeat_workflow_rerun\` once the cause is fixed.
+  from its failed step with \`aimeat_workflow_rerun\` once the cause is fixed; the step's \`failure\`
+  says why it failed. Each run has a log (\`aimeat_workflow_run_log\`); \`log_retention_days\` on the
+  definition keeps it that many days after a folded run ended. A step's \`feedback_key\` names a
+  record of feedback its agent is given when the step runs again.
 - When steps call the owner's own model (\`action.kind: "ai"\`), set \`maxCostUsd\` on the
   definition: an ai step then starts only when what one attempt is expected to cost fits in what
   is left, so a run that goes wrong stops at a known cost, and says so on the run. A step expected

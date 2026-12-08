@@ -6,6 +6,9 @@
  *   steps via simulated task completion (the onTaskTerminal hook). Run:
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workflows
  * @version-history
+ *   2026-12-08 — The three records of an "older save" (a run, two definitions) are put straight into the server's
+ *     database (plantWorkflowRecord): no memory route writes a `workflows.` key any more, the owner in person
+ *     included (security review of workflow pipelines L2). What each case asserts about the workflow is unchanged.
  *   2026-11-15 — Audit M189: the memory.write trigger test asserts a fetch task was dispatched, with
  *     no status fallback. Audit L126: the inline signals-only verdicts are exact and match the run record.
  *   2026-11-14 — The finish notifications are read in the recipient's own words (notiftext), which
@@ -121,6 +124,7 @@ import { startFakeAiProvider, chatJson } from './helpers/fake-ai-provider.js';
 import { removedOn } from './helpers/node-release.js';
 import { AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN } from '../src/config-ai-models.js';
 import { COST_CAP_MORSELS_REMOVED_IN } from '../src/services/workflow/store.js';
+import { plantMemoryRecord } from './helpers/plant-memory.js';
 
 function parseSSE(text: string): any[] {
   const out: any[] = [];
@@ -194,6 +198,8 @@ async function waitForRunEnd(id: string, runId: string, ms = 10_000): Promise<an
     await sleep(250);
   }
 }
+
+const plantWorkflowRecord = (key: string, value: unknown) => plantMemoryRecord(`${ownerName}@${NODE_ID}`, key, value);
 
 async function writeMem(key: string, value: string) {
   const { status, body } = await json('/v1/memory', { method: 'POST', headers: auth, body: JSON.stringify({ key, value, visibility: 'private' }) });
@@ -1558,8 +1564,7 @@ async function run() {
       steps: { peek: { state: 'green', attempt: 0, reads: ['openrouter.apikey'], writes: [],
         outputObserved: { op: 'json_field', key: 'openrouter.apikey', path: 'encrypted', value: 'CIPHERTEXT-PROBE' } } },
     };
-    const plant = await json('/v1/memory', { method: 'POST', headers: auth, body: JSON.stringify({ key: 'workflows.run.sig-cred.recorded-before', value: planted, visibility: 'private' }) });
-    assert(plant.status === 200 || plant.status === 201, `record the old run: ${plant.status} ${JSON.stringify(plant.body.error)}`);
+    await plantWorkflowRecord('workflows.run.sig-cred.recorded-before', planted);
     const old = await json('/v1/workflows/sig-cred/runs/recorded-before', { headers: auth });
     assert(old.status === 200 && !JSON.stringify(old.body.data).includes('CIPHERTEXT-PROBE'),
       `GET one run must redact a credential it recorded: ${JSON.stringify(old.body.data?.steps)}`);
@@ -2089,8 +2094,7 @@ async function run() {
     const old = { ...saved.body.data, id: 'give-old', createdBy: noWord.gaii };
     delete old.authority;
     delete old.savedBy;
-    const plant = await json('/v1/memory', { method: 'POST', headers: auth, body: JSON.stringify({ key: 'workflows.def.give-old', value: old, visibility: 'private' }) });
-    assert(plant.body?.ok === true, `record the older workflow: ${plant.status} ${JSON.stringify(plant.body.error)}`);
+    await plantWorkflowRecord('workflows.def.give-old', old);
     const oldRun = await json('/v1/workflows/give-old/run', { method: 'POST', headers: noWord.headers, body: JSON.stringify({ mode: 'full', target: 'sandbox' }) });
     assert(oldRun.status === 200 && oldRun.body.data?.skipped !== true,
       `a workflow saved before keeps running without work:request: ${oldRun.status} ${JSON.stringify(oldRun.body.error ?? oldRun.body.data)}`);
@@ -2116,8 +2120,7 @@ async function run() {
     const def = (await json('/v1/workflows/give-trig', { headers: auth })).body.data;
     delete def.authority;
     delete def.savedBy;
-    const plant = await json('/v1/memory', { method: 'POST', headers: auth, body: JSON.stringify({ key: 'workflows.def.give-trig', value: def, visibility: 'private' }) });
-    assert(plant.body?.ok === true, `record it as the older save: ${plant.status} ${JSON.stringify(plant.body.error)}`);
+    await plantWorkflowRecord('workflows.def.give-trig', def);
     await writeMem('wfgive.fire.2', 'go');
     await sleep(800);
     runs = await json('/v1/workflows/give-trig/runs', { headers: auth });

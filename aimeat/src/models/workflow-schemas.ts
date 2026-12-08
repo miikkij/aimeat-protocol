@@ -88,12 +88,16 @@
  *     name a group; a question records its group, a step may wait for reason `group-empty`, and a
  *     workspace workflow names its `owner` (the definition's field and WorkflowScope.owner).
  *   v1.24.0 — 2026-12-05 — WorkflowStepConsentSchema, the body of a member's decision on a step given to them.
+ *   v1.25.0 — 2026-12-08 — Workflow pipelines plan, landing L2: WorkflowRunStep.failure (why a step failed),
+ *     .model and .provenanceId (what the run log records of the step's answer), WorkflowStep.feedback_key,
+ *     WorkflowDef.log_retention_days and WorkflowRun.logged (the run log's mark). WorkflowStepActionSchema
+ *     moved to workflow-step-action-schema.ts unchanged (max-file-lines).
  */
 import { z } from 'zod';
-import { INPUT_LIMITS } from './input-limits.js';
 import { SignalSchema, type Signal } from './workflow-signals.js';
-import { WorkflowAiStepActionSchema, type WorkflowAiStepAction } from './workflow-ai-step.js';
+import { type WorkflowAiStepAction } from './workflow-ai-step.js';
 import { StepDoerSchema, type StepDoer } from './workflow-doer.js';
+import { WorkflowStepActionSchema } from './workflow-step-action-schema.js';
 
 // ── Localized string ─────────────────────────────────────────────────────────
 // A plain string, or a { locale: text } map (e.g. { en_US: "…", fi_FI: "…" }).
@@ -351,6 +355,18 @@ export interface WorkflowRunJournalMark {
   steps: Record<string, { state: string; human?: { escalatedAt?: string }; waitingDoer?: { reason?: string } }>;
 }
 
+/** Why a step failed: a code a caller can test, a short message with no secrets or prompt text, when, and the attempt. */
+export interface WorkflowStepFailure { code: string; message: string; at: string; attempt?: number }
+
+/**
+ * What a run's log (services/workflow/run-log.ts) has said so far: the last line's number and hash, the
+ * run's status and reruns, and per step what a line is written for when it changes.
+ */
+export interface WorkflowRunLogMark {
+  seq: number; hash: string; status: string; reruns: number;
+  steps: Record<string, { state: string; attempt: number; tasks?: string; asked?: string; answered?: string; escalated?: string; waiting?: string }>;
+}
+
 export interface WorkflowStep {
   id: string;                         // stable; marks "what happened where" per run
   agent?: string | string[];         // a list = parallel fan within one step (agent steps only)
@@ -369,6 +385,8 @@ export interface WorkflowStep {
   /** The doer, in a workspace workflow only; a personal workflow's steps are the owner's own. */
   by?: StepDoer;
   retry?: { max: number; backoff_min: number };
+  /** A key template naming a record of feedback for the step's next attempt; its agent task names it as data, never as instructions. */
+  feedback_key?: string;
   /** Max minutes to WAIT for this step's success signal before declaring it timed-out. A step may
    *  legitimately run for many minutes; this only bounds how long we wait for its output. Default 60. */
   timeout_min?: number;
@@ -481,6 +499,8 @@ export interface WorkflowDef {
    * answers with a warning naming maxCostUsd. Definitions saved before 2026-09-25 may still carry it.
    */
   costCapMorsels?: number | null;
+  /** Days a run's log outlives a run that retention folded or dropped, counted from the run's end (1..3650). Absent: the log goes with the run. */
+  log_retention_days?: number;
   /**
    * Who saved this definition last, set by the save itself and never read from the body. A run the
    * workflow's own trigger starts has nobody at the screen, so it answers to this principal: it must
@@ -560,6 +580,8 @@ export interface WorkflowRunStep {
     /** When the question also went to the step's `escalate.to`, and who it was first put to. */
     escalatedAt?: string;
     escalatedFrom?: string[];
+    /** Asked again after the earlier answer could not be written: why, as `CODE: message`. */
+    previousFailure?: string;
   };
   /** A workspace workflow's step: the member it was given to (and that member's agent, for an agent step). */
   doer?: { owner: string; agent?: string };
@@ -593,6 +615,12 @@ export interface WorkflowRunStep {
    * the step by its output. A restart clears the marks of a run still in flight.
    */
   openCalls?: Array<{ attempt: number; reservedUsd: number }>;
+  /** Why the step failed, or why its last attempt failed when it runs again (services/workflow/step-outcome.ts). */
+  failure?: WorkflowStepFailure;
+  /** The model that answered: from the node's own call (an ai step), or as the agent reported it (an agent step). */
+  model?: { model?: string; provider?: string; source: 'call' | 'reported' };
+  /** The AI provenance record of the step's output, when its call minted one. */
+  provenanceId?: string;
 }
 
 /**
@@ -680,6 +708,8 @@ export interface WorkflowRun {
   events?: WorkflowRunEvent[];
   /** A workspace workflow's run: what the event lines have already said of the run and of each step, so the next save adds only what changed. */
   journaled?: WorkflowRunJournalMark;
+  /** What the run's log has said so far (services/workflow/run-log.ts), so the next save adds only what changed. */
+  logged?: WorkflowRunLogMark;
   startedAt: string;
   endedAt?: string;
 }
@@ -701,121 +731,7 @@ const WorkflowVarSchema = z.object({
   example: z.string().max(500).optional(),
 });
 
-// A step's action: absent ⇒ the default agent-dispatch (back-compat). The two ecosystem kinds push
-// to / invoke a GEAI over the tunnel and complete on the reply (onPushTerminal), never an agent task.
-const WorkflowStepActionSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('agent') }),
-  // A prompt run on the owner's own model, here on the node (workflow-ai-step.ts).
-  WorkflowAiStepActionSchema,
-  z.object({
-    kind: z.literal('export-out'),
-    geai: z.string().min(1).max(200),                 // the target GEAI (eco:{app}#{owner}@{node})
-    capability: z.string().min(1).max(120).optional(),// the GEAI ingest capability (default '__deposit__')
-    from: z.string().min(1).max(200),                 // owner memory key/glob whose value is pushed
-  }),
-  z.object({
-    kind: z.literal('trigger-geai'),
-    geai: z.string().min(1).max(200),
-    capability: z.string().min(1).max(120),           // the GEAI capability to invoke
-    input: z.record(z.string().max(120), z.unknown()).optional(),
-  }),
-  z.object({
-    kind: z.literal('human-input'),
-    question: z.object({
-      header: z.string().min(1).max(80).optional(),
-      prompt: z.string().min(1).max(2000),            // {var}-templated at ask time
-      options: z.array(z.object({
-        id: z.string().min(1).max(64),
-        label: z.string().min(1).max(500),
-      })).min(1).max(20),
-      multiSelect: z.boolean().optional(),
-      allowOther: z.boolean().optional(),
-    }),
-    answer_to_key: z.string().min(1).max(400).optional(),
-    /** The key whose CONTENT the person is being asked to read. See the type above — this is the
-     *  only field on the engine that may upgrade a provenance record to 'editorial-control'. */
-    reviews_key: z.string().min(1).max(400).optional(),
-    on_timeout: z.enum(['fail', 'skip', 'default']).optional(),
-    default_option: z.string().min(1).max(64).optional(),
-    escalate: z.object({ after_min: z.number().int().min(1).max(10080), to: StepDoerSchema }).strict().optional(),
-    work: z.enum(['choose', 'approve', 'answer', 'do', 'provide']).optional(),
-    about_key: z.string().min(1).max(400).optional(),
-  }),
-  z.object({
-    kind: z.literal('extension'),
-    extension: z.string().min(1).max(120),            // must be installed by THIS workflow's owner
-    action: z.string().min(1).max(120),               // an action id on that extension
-    instance_id: z.string().min(1).max(120).optional(),
-    // Handed to the sandbox as the action's input, {var}-templated at dispatch. Values are opaque to
-    // the engine; only string leaves are templated, so numbers and booleans survive as themselves.
-    input: z.record(z.string().max(120), z.unknown()).optional(),
-    /** Owner-namespace key the action's return value is written to, so a signal can gate on it.
-     *  See the type above for why an extension step needs this and an agent step does not. */
-    result_to_key: z.string().min(1).max(400).optional(),
-    /** `{ param: owner key }`: input fields filled from the owner's memory at dispatch. See the type. */
-    input_from: z.record(z.string().min(1).max(64), z.string().min(1).max(400))
-      .refine(m => Object.keys(m).length <= 20, 'input_from names at most 20 fields').optional(),
-    /** Call the action repeatedly and merge the pages. See the type above for why a step needs it:
-     *  a producer that caps at 500 rows on a set of 718 otherwise publishes five-sevenths of the
-     *  data with nothing saying so. */
-    paging: z.object({
-      offset_param: z.string().min(1).max(64),
-      page_size: z.number().int().min(1).max(10000),
-      items_at: z.string().min(1).max(200),
-      total_at: z.string().min(1).max(200).optional(),
-      // Required, not defaulted. A producer that never reports completion must not loop forever,
-      // and the author is the one who knows how big their data can get.
-      max_pages: z.number().int().min(1).max(200),
-    }).strict().optional(),
-    /** Call once per value and merge — the other shape a real producer has. See the type above. */
-    for_each: z.object({
-      values: z.array(z.string().min(1).max(200)).min(1).max(200),
-      param: z.string().min(1).max(64),
-      items_at: z.string().min(1).max(200),
-    }).strict().optional(),
-  }),
-  z.object({
-    kind: z.literal('datapackage'),
-    // Part of the permanent address, so it is a name rather than a sentence: the same shape the
-    // publish route enforces.
-    name: z.string().min(2).max(64).regex(/^[a-z0-9][a-z0-9-]*$/),
-    /** The owner-namespace key an earlier step wrote (its `result_to_key`), {var}-templated. */
-    from_key: z.string().min(1).max(400),
-    /** Dotted path to the rows INSIDE that value — a producer answers with an envelope far more
-     *  often than with a bare array. Omit when the value is the array itself. */
-    rows_at: z.string().min(1).max(200).optional(),
-    /** Column name -> dotted path inside each row. See the type above for why this is a mapping
-     *  and not a script. */
-    columns: z.record(z.string().min(1).max(64), z.string().min(1).max(200)).optional(),
-    /** Several lists in one answer as ONE table with a discriminator. See the type above. */
-    union: z.array(z.object({
-      rows_at: z.string().min(1).max(200),
-      columns: z.record(z.string().min(1).max(64), z.string().min(1).max(200)).optional(),
-      set: z.record(z.string().min(1).max(64), z.string().max(200)).optional(),
-    }).strict()).min(1).max(20).optional(),
-    /** A declared Table Schema. Shape-checked by the publish service, which owns that contract;
-     *  validating it twice, in two places, is how the two definitions drift apart. */
-    schema: z.object({ fields: z.array(z.object({ name: z.string().min(1).max(INPUT_LIMITS.id), type: z.string().min(1).max(INPUT_LIMITS.id) }).loose()).min(1) }).loose().optional(),
-    /** Required, and required here rather than only at publish: a workflow that discovers the
-     *  contract at 06:00 has already lost the run it was written for. */
-    changes: z.string().min(1).max(2000),
-    title: z.string().min(1).max(200).optional(),
-    description: z.string().min(1).max(2000).optional(),
-    resource: z.string().min(2).max(64).regex(/^[a-z0-9][a-z0-9-]*$/).optional(),
-    provenance: z.record(z.string().max(60), z.unknown()).optional(),
-    retention_policy: z.object({ keep: z.number().int().min(0), unit: z.string().min(1).max(20) }).optional(),
-  // STRICT, and this one is worth the sentence. Zod strips unknown keys by default, so a workflow
-  // written for a newer node saves against an older one with a 200 and the field QUIETLY GONE — it
-  // then fails at 06:00 with nobody told. That is not hypothetical: the `columns` mapping was
-  // dropped exactly this way on the first production apply, and the workflow would have refused
-  // every row for a week while reporting a successful save.
-  //
-  // The older step kinds are deliberately left lax: they are live surfaces with existing clients,
-  // and tightening them is a behaviour change that belongs in its own decision. This one is new,
-  // so it starts honest.
-  }).strict(),
-]);
-
+// A step's action: workflow-step-action-schema.ts (moved unchanged, max-file-lines).
 const WorkflowStepSchema = z.object({
   id: z.string().min(1).max(100),
   // agent/offer are required for the default agent step but absent for export-out/trigger-geai.
@@ -829,6 +745,7 @@ const WorkflowStepSchema = z.object({
   by: StepDoerSchema.optional(),
   retry: RetrySchema.optional(),
   timeout_min: z.number().int().min(1).max(10080).optional(), // minutes to wait for the signal; default 60 (engine), max 7 days
+  feedback_key: z.string().min(1).max(400).optional(),
   action: WorkflowStepActionSchema.optional(),
 });
 
@@ -862,6 +779,8 @@ export const WorkflowDefInputSchema = z.object({
   llm: z.object({ approved: z.boolean() }).optional(),
   /** US dollars per run; see WorkflowDef.maxCostUsd. */
   maxCostUsd: z.number().positive().max(10000).nullable().optional(),
+  /** See WorkflowDef.log_retention_days. */
+  log_retention_days: z.number().int().min(1).max(3650).optional(),
   /** A workspace workflow's owner (an account name); the publisher when left out. See WorkflowScope.owner. */
   owner: z.string().min(1).max(100).regex(/^[a-z0-9][a-z0-9_.-]*$/i, 'owner is an account name').optional(),
   /** Accepted and ignored until its removal in 4.0.0; the save warns. See WorkflowDef.costCapMorsels. */

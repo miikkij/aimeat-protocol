@@ -140,6 +140,13 @@
  *     workflow's named owner (team-doer.ts tellWaitingDoer).
  *   v1.33.0 — 2026-12-08 — Every read and the save of a run go through run-store.ts: a run is a row of the
  *     run table, or the memory key of a run the start step has not moved yet (workflow pipelines plan, L1).
+ *   v1.34.0 — 2026-12-08 — Every transition of a step to a failed state, and every retry, records why on the step
+ *     (WorkflowRunStep.failure, step-outcome.ts); onPushTerminal takes the answer's `info` (why its work failed,
+ *     the model that answered); onTaskTerminal keeps the model the agent reported and applies the workspace's
+ *     agent model rule (agent-step-report.ts); persist appends the run log (run-log.ts) (plan, L2).
+ *   v1.35.0 — 2026-12-08 — start() and the watchdog (at most hourly) remove the run logs kept past their time
+ *     (run-retention.ts sweepExpiredLogs); the agent model rule fails an output-ok step only (security review
+ *     of L2, F3 and F4).
  */
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
@@ -170,7 +177,10 @@ import { isAgentStep, anyAgentReachable, AGENT_OFFLINE_GRACE_MS } from './engine
 import {
   dispatchStep, askHumanInput, maybeAlertAgentOffline, onStepFail, onRunFinished, clearRunOutputs, type StepDeps,
 } from './engine-steps.js';
-import { writeResult, settleAnswer, type ResultWrite } from './engine-answer.js';
+import { writeResultFailure, settleAnswer, type ResultWrite } from './engine-answer.js';
+import { setFailure, checkFailure, noteAnswer, type AnswerInfo } from './step-outcome.js';
+import { agentStepReport, agentTaskFailure } from './agent-step-report.js';
+import { appendRunLog } from './run-log.js';
 import { validateHumanAnswer, applyHumanAnswer, sweepHumanStep } from './engine-human.js';
 import {
   spendsAi, capUsd, admitAiStep, stopWhenNoRoomComes, pinCostEstimates, aiCallAnswered, aiCallOpen,
@@ -200,7 +210,7 @@ export { HUMAN_TIMEOUT_MIN_DEFAULT } from './engine-human.js';
 // they are this module's published surface: routes import the timeout, tests the decision helpers.
 import { computeReadySteps, runOutcome, failDownstream, pruneNotTaken } from './engine-readiness.js';
 import { resetForRerun, type RerunReset, type RerunRefusal } from './engine-rerun.js';
-import { foldRuns } from './run-retention.js';
+import { foldRuns, sweepExpiredLogs } from './run-retention.js';
 import { readWorkflow } from './def-versions.js';
 
 /** What rerunStep answers when it did not continue the run: the reset's own refusal, or one of the engine's. */
@@ -253,6 +263,7 @@ export class WorkflowEngine {
   /** Start the watchdog (timeouts + due retries). Idempotent; the timer is unref'd. */
   async start(): Promise<void> {
     await this.resumeInflight();
+    await sweepExpiredLogs(this.storage, { force: true }); // the run logs kept past their time go now (run-retention.ts)
     await startOrphans(this.triggerDeps()).catch(err => logger.error('workflow waiting events not started', { error: String(err) }));
     if (!this.sweepTimer) {
       onRowsAppendedEvent(this.rowsHandler);
@@ -293,7 +304,7 @@ export class WorkflowEngine {
     } else if (opts.mode !== 'signals-only') {
       // Nobody at the screen: a trigger's run answers to whoever saved the workflow. Gone, or short of
       // a word the steps need, and it does not start; the owner is told once (trigger-authority.ts).
-      const refused = await refuseTriggerStart({ storage: this.storage, config: this.config }, ownerGhii, def);
+      const refused = await refuseTriggerStart({ storage: this.storage, config: this.config, logRun: (o, rr) => appendRunLog({ storage: this.storage, config: this.config }, o, rr) }, ownerGhii, def);
       if (refused) return { runId: refused.runId, skipped: true, refused: refused.reason };
     }
 
@@ -425,6 +436,7 @@ export class WorkflowEngine {
         rs.reads = [...reads];
         if (!input.ok) {
           rs.state = 'input-red'; rs.inputObserved = input.observed; rs.endedAt = now;
+          setFailure(rs, checkFailure('INPUT_MISSING', 'The step\'s input check did not hold, so the step did not start', input.observed), now);
           failDownstream(run, step.id);
           await this.onStepFail(ownerGhii, run, step.id, 'input-red');
           advancedTerminal = true; mutated = true;
@@ -470,7 +482,7 @@ export class WorkflowEngine {
         // Gone, or short of a word this step costs, and the step is not dispatched: the run ends refused.
         if (await gate.refuses(step, now)) { refused = true; mutated = true; break; }
         // dispatch (fresh-mode output clearing happens ONCE at run start — see clearRunOutputs)
-        const taskIds = await dispatchStep(this.stepDeps(), ownerGhii, run, step, r, (o, w, rid, s, ok, cost, call, write) => this.onPushTerminal(o, w, rid, s, ok, cost, call, write));
+        const taskIds = await dispatchStep(this.stepDeps(), ownerGhii, run, step, r, (o, w, rid, s, ok, cost, call, write, info) => this.onPushTerminal(o, w, rid, s, ok, cost, call, write, info));
         rs.state = 'dispatched'; rs.taskIds = taskIds; rs.startedAt = now; rs.notBefore = undefined;
         dispatchedAny = true; mutated = true;
         // Heads-up if we just dispatched to an offline agent (the sweep fails it after the grace).
@@ -518,10 +530,14 @@ export class WorkflowEngine {
       if (!rs || rs.state !== 'dispatched' || !stepDef || !isAgentStep(stepDef) || !(rs.taskIds ?? []).includes(task.id)) return;
 
       // Wait until every task of this step is terminal (a step may fan out to several agents).
+      const tasks: AgentTaskRecord[] = [];
       for (const tid of rs.taskIds ?? []) {
         const t = await this.storage.getAgentTask(tid);
         if (t && !isTerminalTaskStatus(t.status)) return; // still in flight
+        if (t) tasks.push(t);
       }
+      // The model the agent reported, and the workspace rule that may require it (agent-step-report.ts).
+      const required = await agentStepReport({ storage: this.storage, config: this.config }, run, rs, tasks);
 
       // Use the signals PINNED at start time (not current offers) — a mid-run offer edit/delete must
       // not silently turn this output check into a false pass.
@@ -536,17 +552,19 @@ export class WorkflowEngine {
       recordProgress(rs, output.observed);
       if (r?.deliverableKey) rs.writes = [...new Set([...rs.writes, template(r.deliverableKey, run.vars)])];
 
-      if (output.ok) {
+      if (output.ok && !required) {
         // Reality check wins: if the leaves are present, the step is green even when the crew task
         // reported `failed` — a slow/partial crew that ultimately filled the keys still produced.
         rs.state = 'green'; rs.endedAt = now;
       } else if (stepDef.retry && rs.attempt < stepDef.retry.max) {
         // Deterministic retry with backoff: back to pending, gated by notBefore; the sweep re-ticks.
         // Idempotent crew stages make the re-dispatch a gap-fill (only absent keys get written).
+        // Why this attempt failed goes with the next one (step-outcome.ts feedbackScope).
+        setFailure(rs, (output.ok && required) || agentTaskFailure(tasks, output.observed), now);
         rs.attempt += 1; rs.state = 'pending'; rs.taskIds = undefined;
         rs.notBefore = new Date(Date.now() + stepDef.retry.backoff_min * 60_000).toISOString();
       } else {
-        rs.state = 'output-red'; rs.endedAt = now;
+        rs.state = 'output-red'; rs.endedAt = now; setFailure(rs, (output.ok && required) || agentTaskFailure(tasks, output.observed), now);
         failDownstream(run, stepId);
         await this.onStepFail(ownerGhii, run, stepId, 'output-red');
       }
@@ -571,6 +589,7 @@ export class WorkflowEngine {
       if (!run) { continue; }
       await this.sweepRun(e.ownerGhii, run);
     }
+    await sweepExpiredLogs(this.storage); // at most hourly: kept run logs whose time is up (run-retention.ts)
   }
 
   private async sweepRun(ownerGhii: string, run: WorkflowRun): Promise<void> {
@@ -632,6 +651,7 @@ export class WorkflowEngine {
         if (isAgentStep(step) && producedNothing && sinceDispatch >= AGENT_OFFLINE_GRACE_MS
             && !(await anyAgentReachable(this.storage, this.config, doerOwnerOf(r, step) ?? ownerName, step))) {
           rs.state = 'agent-offline'; rs.endedAt = nowIso;
+          setFailure(rs, { code: 'AGENT_OFFLINE', message: 'The step\'s agent could not be reached and produced nothing within the offline grace.' }, nowIso);
           failDownstream(r, step.id);
           await this.onStepFail(ownerGhii, r, step.id, 'agent-offline');
           changed = true;
@@ -646,12 +666,14 @@ export class WorkflowEngine {
         if (now < stallDeadline) continue; // still within the wait window — keep waiting.
 
         // Stalled past timeout_min with no new keys → the existing retry-or-timed-out policy.
+        const stalled = checkFailure('TIMED_OUT', `The step produced nothing its output check accepts within ${step.timeout_min ?? 60} minutes`, output.observed);
         if (step.retry && rs.attempt < step.retry.max) {
           // Re-dispatch; idempotent crew stages make this a gap-fill (only absent keys get written).
+          setFailure(rs, stalled, nowIso);
           rs.attempt += 1; rs.state = 'pending'; rs.taskIds = undefined;
           rs.notBefore = new Date(now + step.retry.backoff_min * 60_000).toISOString();
         } else {
-          rs.state = 'timed-out'; rs.endedAt = nowIso;
+          rs.state = 'timed-out'; rs.endedAt = nowIso; setFailure(rs, stalled, nowIso);
           failDownstream(r, step.id);
           await this.onStepFail(ownerGhii, r, step.id, 'timed-out');
         }
@@ -788,7 +810,7 @@ export class WorkflowEngine {
    * has ended, an answer settles its cost and hold and writes nothing. When the engine itself fails
    * while it takes the answer in, the answer's cost and the release of its hold are still saved.
    */
-  async onPushTerminal(ownerGhii: string, workflowId: string, runId: string, stepId: string, ok: boolean, costUsd?: number, call?: number, write?: ResultWrite): Promise<void> {
+  async onPushTerminal(ownerGhii: string, workflowId: string, runId: string, stepId: string, ok: boolean, costUsd?: number, call?: number, write?: ResultWrite, info?: AnswerInfo): Promise<void> {
     await this.withLock(runId, async () => {
       try {
         const run = await readRun(this.storage, ownerGhii, workflowId, runId);
@@ -802,7 +824,9 @@ export class WorkflowEngine {
         // The step was given a retry after this answer's attempt started, and the current attempt runs.
         const earlier = call !== undefined && call !== rs.attempt;
         // The step waits for an answer, so the engine makes this answer's write now, under the run's lock.
-        if (ok && rs.state === 'dispatched') ok = await writeResult(write, `workflow ${workflowId} run ${runId}: step "${stepId}"`);
+        // A write that fails keeps its reason for the step (step-outcome.ts), its code included.
+        const unwritten = ok && rs.state === 'dispatched' ? await writeResultFailure(write, `workflow ${workflowId} run ${runId}: step "${stepId}"`) : null;
+        if (unwritten) ok = false;
         if (rs.state !== 'dispatched' || (earlier && !ok)) {
           // Not awaiting this answer. A live run may now have room for an ai step that waited.
           const live = run.status === 'running' || run.status === 'waiting-step';
@@ -819,6 +843,10 @@ export class WorkflowEngine {
         rs.outputObserved = output.observed;
         rs.reads = [...reads];
         recordProgress(rs, output.observed);
+        noteAnswer(rs, info);
+        // Why this attempt failed: the work's own error, the write's refusal, or the output check.
+        const why = unwritten ?? (ok ? checkFailure('OUTPUT_MISSING', 'The step\'s work ended and its output check did not hold', output.observed)
+          : info?.failure ?? { code: 'STEP_FAILED', message: 'The step\'s work did not succeed.' });
 
         const stepDef = run.defSnapshot.steps.find(s => s.id === stepId)!;
         if (ok && output.ok) {
@@ -826,10 +854,11 @@ export class WorkflowEngine {
         } else if (earlier) {
           // An earlier attempt succeeded, and its output is not there: the current attempt decides.
         } else if (stepDef.retry && rs.attempt < stepDef.retry.max) {
+          setFailure(rs, why, now);
           rs.attempt += 1; rs.state = 'pending'; rs.taskIds = undefined;
           rs.notBefore = new Date(Date.now() + stepDef.retry.backoff_min * 60_000).toISOString();
         } else {
-          rs.state = 'output-red'; rs.endedAt = now;
+          rs.state = 'output-red'; rs.endedAt = now; setFailure(rs, why, now);
           failDownstream(run, stepId);
           await this.onStepFail(ownerGhii, run, stepId, 'output-red');
         }
@@ -890,6 +919,8 @@ export class WorkflowEngine {
     await onRunFinished(this.stepDeps(), ownerGhii, run);
     // A workspace workflow's run: what changed since the last save becomes event lines (team-run.ts).
     journalRun(run.journaled, run);
+    // Every run's log: what changed since the last save becomes hash-chained events (run-log.ts); never throws.
+    await appendRunLog({ storage: this.storage, config: this.config }, ownerGhii, run);
     // Where the run is: its row in the run table, or the memory key of a run not moved yet (run-store.ts).
     await saveRun(this.storage, ownerGhii, run);
     await reconcileActiveRun(this.storage, this.config.nodeId, ownerGhii, run);

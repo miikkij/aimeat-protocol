@@ -6,6 +6,10 @@
  *   human-input ask delivery, step-failure + finish notifications, agent-offline heads-up, and
  *   fresh-mode output clearing. Extracted from engine.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.20.0 — 2026-12-08 — An agent task of a step dispatched again carries `attempt`, `previous_failure` and the
+ *     step's `feedback_key` (step-outcome.ts feedbackScope); the ecosystem, extension and datapackage steps tell the
+ *     engine why they failed (OnPushTerminal's `info`); a question asked again names why the earlier answer failed
+ *     (workflow pipelines plan, landing L2).
  *   v1.19.0 — 2026-12-05 — A question put to a group goes to the group's members who are active and read the workspace, and the run records the group.
  *   v1.18.0 — 2026-12-05 — Workspace workflows: an agent step's task goes to the agent of the member the step names and is that member's (its scope names the run's holder and the workspace), a question is put to the member or role the step names, and the offline notice goes to the agent's owner.
  *   v1.17.0 — 2026-11-15 — The workflow notices and pushes open that workflow (openItemLink) (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
@@ -108,6 +112,7 @@ import { writeStepValue } from './step-write.js';
 import { loc, template } from './engine-util.js';
 import { templateInput, runPaged, runForEach, mapColumns, atPath } from './engine-step-rows.js';
 import { reportOutcome, type ResultWrite } from './engine-answer.js';
+import { failureOf, feedbackScope, type AnswerInfo } from './step-outcome.js';
 import { usd, markCallOpen } from './run-cost.js';
 import { dispatchAiStep } from './engine-ai-step.js';
 import { dispatchInspector } from './engine-inspector.js';
@@ -135,7 +140,7 @@ export interface StepDeps {
  *  answer was dispatched for: an ai step's model call holds its share of the cap until it answers,
  *  and an answer of an earlier attempt does not decide the attempt that runs now (engine.ts). `write`
  *  is the write the answer makes, which the engine makes only while the step waits for an answer. */
-export type OnPushTerminal = (ownerGhii: string, workflowId: string, runId: string, stepId: string, ok: boolean, costUsd?: number, call?: number, write?: ResultWrite) => void | Promise<void>;
+export type OnPushTerminal = (ownerGhii: string, workflowId: string, runId: string, stepId: string, ok: boolean, costUsd?: number, call?: number, write?: ResultWrite, info?: AnswerInfo) => void | Promise<void>;
 
 const TERMINAL_RUN = new Set<WorkflowRun['status']>(['done', 'partial', 'red', 'cancelled', 'stopped']);
 const FAILED_STEP = new Set<WorkflowRunStep['state']>(['input-red', 'output-red', 'timed-out', 'agent-offline']);
@@ -147,7 +152,7 @@ export async function dispatchStep(deps: StepDeps, ownerGhii: string, run: Workf
   // Every answer names the attempt it was dispatched for, so the engine tells a late answer of an
   // earlier attempt from the answer of the attempt that runs now, after the watchdog gave a retry.
   const attempt = run.steps[step.id]?.attempt ?? 0;
-  const onAnswer: OnPushTerminal = (o, w, rid, s, ok, cost, call, write) => onPushTerminal(o, w, rid, s, ok, cost, call ?? attempt, write);
+  const onAnswer: OnPushTerminal = (o, w, rid, s, ok, cost, call, write, info) => onPushTerminal(o, w, rid, s, ok, cost, call ?? attempt, write, info);
   // The work of an ai, extension or datapackage step runs here, and its answer writes the step's
   // output. Its call is open until that answer comes: the watchdog leaves the step to it (engine.ts).
   const kind = step.action?.kind;
@@ -226,6 +231,8 @@ export async function dispatchStep(deps: StepDeps, ownerGhii: string, run: Workf
         description: 'write your result to THIS key — it is the one the success signal reads',
       });
     }
+    // Dispatched again (a retry, a rerun): which attempt, why the last one failed, and the feedback record.
+    scope.push(...feedbackScope(run, step));
     const record: AgentTaskRecord = {
       id: randomUUID(), agentGaii, ownerGaii: taskOwnerGhii,
       title: loc(step.description) || `${run.workflowId} · ${step.id}`,
@@ -270,9 +277,11 @@ export function dispatchEcosystemStep(deps: StepDeps, ownerGhii: string, run: Wo
   const { workflowId, runId } = run;
   const stepId = step.id;
   const caller = run.principal && (run.principal.kind === 'agent' || run.principal.kind === 'ecosystem') ? run.principal.id : ownerGhii;
+  // Why the step failed, when it did: the run record keeps it (step-outcome.ts).
+  let why = 'the app answered that the call did not succeed';
   const fire = async (): Promise<boolean> => {
     const mgr = nodeContext().tunnel;
-    if (!mgr) return false;
+    if (!mgr) { why = 'the connector tunnel is not running on this node'; return false; }
     if (action.kind === 'trigger-geai') {
       const reply = await mgr.invokeOnPrincipal(action.geai, { capability: action.capability, input: action.input ?? {}, caller });
       return reply.ok;
@@ -288,6 +297,7 @@ export function dispatchEcosystemStep(deps: StepDeps, ownerGhii: string, run: Wo
       if (left.length) {
         logger.warn(`workflow ${workflowId} run ${runId}: export-out step "${stepId}" sent nothing: "${fromKey}" is ${left[0]!.reason}`,
           { label: left[0]!.label, geai: action.geai });
+        why = `"${fromKey}" was not sent: it is ${left[0]!.reason}`;
         return false;
       }
     }
@@ -299,8 +309,8 @@ export function dispatchEcosystemStep(deps: StepDeps, ownerGhii: string, run: Wo
     return reply.ok;
   };
   reportOutcome(fire(),
-    ok => onPushTerminal(ownerGhii, workflowId, runId, stepId, ok),
-    () => onPushTerminal(ownerGhii, workflowId, runId, stepId, false),
+    ok => onPushTerminal(ownerGhii, workflowId, runId, stepId, ok, undefined, undefined, undefined, ok ? undefined : { failure: { code: 'ECOSYSTEM_STEP_FAILED', message: why } }),
+    err => onPushTerminal(ownerGhii, workflowId, runId, stepId, false, undefined, undefined, undefined, { failure: failureOf('ECOSYSTEM_STEP_FAILED', err) }),
     `workflow ${workflowId} run ${runId}: ecosystem step "${stepId}"`);
 }
 
@@ -400,7 +410,7 @@ export function dispatchExtensionStep(
       // The reason has to survive: a red step with no message sends the owner to the run log for a
       // sentence that was thrown away here.
       logger.warn(`workflow ${workflowId} run ${runId}: extension step "${stepId}" failed`, { error: String(err) });
-      return onPushTerminal(ownerGhii, workflowId, runId, stepId, false);
+      return onPushTerminal(ownerGhii, workflowId, runId, stepId, false, undefined, undefined, undefined, { failure: failureOf('EXTENSION_STEP_FAILED', err) });
     },
     `workflow ${workflowId} run ${runId}: extension step "${stepId}"`);
 }
@@ -544,7 +554,7 @@ export function dispatchDataPackageStep(
     write => onPushTerminal(ownerGhii, workflowId, runId, stepId, true, undefined, undefined, write),
     err => {
       logger.warn(`workflow ${workflowId} run ${runId}: datapackage step "${stepId}" failed`, { error: String(err) });
-      return onPushTerminal(ownerGhii, workflowId, runId, stepId, false);
+      return onPushTerminal(ownerGhii, workflowId, runId, stepId, false, undefined, undefined, undefined, { failure: failureOf('DATAPACKAGE_STEP_FAILED', err) });
     },
     `workflow ${workflowId} run ${runId}: datapackage step "${stepId}"`);
 }
@@ -563,25 +573,28 @@ export async function askHumanInput(
 ): Promise<NonNullable<WorkflowRunStep['human']>> {
   const now = new Date().toISOString();
   const question = { ...action.question, prompt: template(action.question.prompt, run.vars) };
+  // Asked again after its answer could not be written (a rerun): the question says why, so the person can answer differently.
+  const prior = run.steps[step.id]?.failure;
+  const again = prior ? { previousFailure: `${prior.code}: ${prior.message}` } : {};
   // A workspace workflow's question goes to the member or the role the step names, each in their
   // own notifications, and the names are fixed here: an answer is judged against who was asked.
   const team = run.defSnapshot.scope;
   if (team) {
     const to = await askees({ storage: deps.storage, config: deps.config }, team, step.by);
-    const human = { question, askedAt: now, to, ...(step.by?.role ? { role: step.by.role } : {}), ...(step.by?.group ? { group: step.by.group } : {}) };
+    const human = { question, askedAt: now, to, ...(step.by?.role ? { role: step.by.role } : {}), ...(step.by?.group ? { group: step.by.group } : {}), ...again };
     await tellAskees(deps.storage, deps.config.nodeId, run, step, human, to, 'asked');
     return human;
   }
   const name = loc(run.defSnapshot.title) || run.workflowId;
   const title = 'Workflow needs your input';
   const optionsSummary = question.options.map(o => o.label).join(' / ');
-  const body = `${name}: step "${step.id}" — ${question.prompt} [${optionsSummary}]`;
+  const body = `${name}: step "${step.id}" — ${question.prompt} [${optionsSummary}]${prior ? ` (the earlier answer was not kept: ${prior.message})` : ''}`;
   logger.info(`workflow ${run.workflowId} run ${run.runId}: step "${step.id}" waiting for human input`);
   // notify() stores it and pushes it, in the owner's language and under the owner's push settings.
   // A second, direct push here sent the same question twice in English and past quiet hours.
   try { await notify(deps.storage, ownerGhii, { type: 'workflow_input_needed', title, body, link: openItemLink('workflows', run.workflowId), i18n: { key: 'workflow_input_needed', vars: { name, step: step.id, question: question.prompt, options: optionsSummary } } }); }
   catch (err) { logger.warn('askHumanInput: in-app notify best-effort', { error: String(err) }); }
-  return { question, askedAt: now };
+  return { question, askedAt: now, ...again };
 }
 
 /**

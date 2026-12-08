@@ -15,6 +15,8 @@
  * @structure workflowRunMethods · toRun · toEvent · runColumns · listLimit · ACTIVE
  * @usage Object.assign(PostgresKyselyStorage.prototype, workflowRunMethods) in ../index.ts
  * @version-history
+ *   v1.1.0 — 2026-12-08 — Run log lines are their holder's: every append, read and delete names ownerGhii
+ *     (migration 0155; security review of L2, F1). getWorkflowRunHolder and listWorkflowRunsByStatus.
  *   v1.0.1 — 2026-12-08 — listChildWorkflowRuns takes a limit and an offset (check:unbounded-lists).
  *   v1.0.0 — 2026-12-08 — Initial (workflow pipelines plan, landing L1).
  */
@@ -61,7 +63,7 @@ function toRun(r: Row): WorkflowRunRow {
 
 function toEvent(r: Row): WorkflowRunEventRow {
   return {
-    runId: r.runId as string, seq: Number(r.seq), at: r.at as string, kind: r.kind as string,
+    ownerGhii: r.ownerGhii as string, runId: r.runId as string, seq: Number(r.seq), at: r.at as string, kind: r.kind as string,
     stepId: str(r.stepId), round: int(r.round), actor: str(r.actor), onBehalfOf: str(r.onBehalfOf),
     model: str(r.model), provider: str(r.provider), provenanceId: str(r.provenanceId),
     outputHash: str(r.outputHash), prevHash: str(r.prevHash), hash: str(r.hash),
@@ -104,6 +106,11 @@ export const workflowRunMethods = {
     return Number(res.numUpdatedRows) === 1;
   },
 
+  async getWorkflowRunHolder(this: Db, runId: string): Promise<string | null> {
+    const r = await this.db.selectFrom('WorkflowRun').select('ownerGhii').where('runId', '=', runId).executeTakeFirst();
+    return r ? r.ownerGhii : null;
+  },
+
   async listWorkflowRuns(this: Db, opts: WorkflowRunListOpts): Promise<WorkflowRunRow[]> {
     let q = this.db.selectFrom('WorkflowRun').selectAll().where('ownerGhii', '=', opts.ownerGhii);
     if (opts.workflowId !== undefined) q = q.where('workflowId', '=', opts.workflowId);
@@ -120,6 +127,13 @@ export const workflowRunMethods = {
     return rows.map(r => toRun(r as unknown as Row));
   },
 
+  async listWorkflowRunsByStatus(this: Db, status: string, opts: { endedBefore?: string; limit?: number } = {}): Promise<WorkflowRunRow[]> {
+    let q = this.db.selectFrom('WorkflowRun').selectAll().where('status', '=', status);
+    if (opts.endedBefore !== undefined) q = q.where('endedAt', '<=', opts.endedBefore);
+    const rows = await q.orderBy('endedAt').orderBy(sql`"runId" COLLATE "C"`).limit(listLimit(opts.limit)).execute();
+    return rows.map(r => toRun(r as unknown as Row));
+  },
+
   async listChildWorkflowRuns(this: Db, parentRunId: string, opts: { limit?: number; offset?: number } = {}): Promise<WorkflowRunRow[]> {
     const rows = await this.db.selectFrom('WorkflowRun').selectAll().where('parentRunId', '=', parentRunId)
       .orderBy('startedAt').orderBy(sql`"runId" COLLATE "C"`).limit(listLimit(opts.limit)).offset(listOffset(opts.offset)).execute();
@@ -130,16 +144,15 @@ export const workflowRunMethods = {
     return this.transaction(async () => {
       const res = await this.db.deleteFrom('WorkflowRun').where('runId', '=', runId).where('ownerGhii', '=', ownerGhii).executeTakeFirst();
       if (Number(res.numDeletedRows) === 0) return false;
-      await this.db.deleteFrom('WorkflowRunEvent').where('runId', '=', runId).execute();
+      await this.db.deleteFrom('WorkflowRunEvent').where('ownerGhii', '=', ownerGhii).where('runId', '=', runId).execute();
       return true;
     });
   },
 
   async deleteWorkflowRunsByOwner(this: Db, ownerGhii: string): Promise<number> {
     return this.transaction(async () => {
-      await this.db.deleteFrom('WorkflowRunEvent')
-        .where('runId', 'in', eb => eb.selectFrom('WorkflowRun').select('runId').where('ownerGhii', '=', ownerGhii))
-        .execute();
+      // Every line of the holder's logs, a run row or not (migration 0155 binds each line to its holder).
+      await this.db.deleteFrom('WorkflowRunEvent').where('ownerGhii', '=', ownerGhii).execute();
       const res = await this.db.deleteFrom('WorkflowRun').where('ownerGhii', '=', ownerGhii).executeTakeFirst();
       return Number(res.numDeletedRows);
     });
@@ -147,21 +160,21 @@ export const workflowRunMethods = {
 
   async appendWorkflowRunEvent(this: Db, e: WorkflowRunEventRow): Promise<boolean> {
     const res = await this.db.insertInto('WorkflowRunEvent').values({
-      runId: e.runId, seq: e.seq, at: e.at, kind: e.kind, stepId: e.stepId, round: e.round, actor: e.actor,
+      ownerGhii: e.ownerGhii, runId: e.runId, seq: e.seq, at: e.at, kind: e.kind, stepId: e.stepId, round: e.round, actor: e.actor,
       onBehalfOf: e.onBehalfOf, model: e.model, provider: e.provider, provenanceId: e.provenanceId,
       outputHash: e.outputHash, prevHash: e.prevHash, hash: e.hash, detail: e.detail === null ? null : JSON.stringify(e.detail),
-    }).onConflict(oc => oc.columns(['runId', 'seq']).doNothing()).executeTakeFirst();
+    }).onConflict(oc => oc.columns(['ownerGhii', 'runId', 'seq']).doNothing()).executeTakeFirst();
     return Number(res.numInsertedOrUpdatedRows ?? 0) === 1;
   },
 
-  async listWorkflowRunEvents(this: Db, runId: string, opts: { limit?: number; offset?: number } = {}): Promise<WorkflowRunEventRow[]> {
-    const rows = await this.db.selectFrom('WorkflowRunEvent').selectAll().where('runId', '=', runId)
+  async listWorkflowRunEvents(this: Db, ownerGhii: string, runId: string, opts: { limit?: number; offset?: number } = {}): Promise<WorkflowRunEventRow[]> {
+    const rows = await this.db.selectFrom('WorkflowRunEvent').selectAll().where('ownerGhii', '=', ownerGhii).where('runId', '=', runId)
       .orderBy('seq').limit(listLimit(opts.limit)).offset(listOffset(opts.offset)).execute();
     return rows.map(r => toEvent(r as unknown as Row));
   },
 
-  async deleteWorkflowRunEvents(this: Db, runId: string): Promise<number> {
-    const res = await this.db.deleteFrom('WorkflowRunEvent').where('runId', '=', runId).executeTakeFirst();
+  async deleteWorkflowRunEvents(this: Db, ownerGhii: string, runId: string): Promise<number> {
+    const res = await this.db.deleteFrom('WorkflowRunEvent').where('ownerGhii', '=', ownerGhii).where('runId', '=', runId).executeTakeFirst();
     return Number(res.numDeletedRows);
   },
 };

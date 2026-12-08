@@ -22,6 +22,11 @@
  * @usage  void foldRuns(storage, ownerGhii, run.workflowId, { auto: true });   // engine, when a run ends
  *         const r = await foldRuns(storage, ownerGhii, id, { auto: false });    // the owner's own request
  * @version-history
+ *   v1.3.0 — 2026-12-08 — sweepExpiredLogs: the engine's start and its watchdog (at most hourly) remove every
+ *     kept log whose time is up, whether or not its workflow runs again (security review of L2, F4).
+ *   v1.2.0 — 2026-12-08 — A workflow with `log_retention_days` keeps a folded or dropped run's log until that many
+ *     days after the run ended (logKeptUntil, run-store.ts keepLogOnly); a fold first removes the logs whose time
+ *     is up (workflow pipelines plan, landing L2).
  *   v1.1.0 — 2026-12-08 — The runs are read and removed through run-store.ts: a run is a row of the run
  *     table (or a memory key not moved yet), and a run that goes takes its run log with it.
  *   v1.0.0 — 2026-12-05 — Initial (decision "Team workflows: six design choices", choice 5).
@@ -30,7 +35,8 @@ import type { Storage } from '../../storage/interface.js';
 import type { WorkflowRun } from '../../models/workflow-schemas.js';
 import { updateRecord } from '../record-cas.js';
 import { spentUsd } from './run-cost.js';
-import { listStoredRuns, deleteRun } from './run-store.js';
+import { listStoredRuns, deleteRun, keepLogOnly, dropExpiredLogs, dropExpiredLogsEverywhere } from './run-store.js';
+import { logger } from '../../utils/logger.js';
 
 export interface RetentionPolicy {
   /** The newest runs kept whole, whatever their result. */
@@ -129,6 +135,35 @@ export async function deleteRunSummary(storage: Storage, ownerGhii: string, work
   await storage.deleteMemory(ownerGhii, runSummaryKey(workflowId));
 }
 
+/** How often the watchdog's pass removes the logs whose time is up, at most. */
+export const LOG_SWEEP_EVERY_MS = 60 * 60_000;
+const lastLogSweep = new WeakMap<Storage, number>();
+
+/**
+ * The node's own pass over the logs kept past their runs (log_retention_days): every one whose time is up
+ * goes, whether or not its workflow runs again. The engine calls it at start (`force`) and from its
+ * watchdog, which runs it at most once an hour. Never throws; the number removed.
+ */
+export async function sweepExpiredLogs(storage: Storage, opts: { now?: string; force?: boolean } = {}): Promise<number> {
+  const nowMs = opts.now ? Date.parse(opts.now) : Date.now();
+  if (!opts.force && nowMs - (lastLogSweep.get(storage) ?? 0) < LOG_SWEEP_EVERY_MS) return 0;
+  lastLogSweep.set(storage, nowMs);
+  try {
+    return await dropExpiredLogsEverywhere(storage, new Date(nowMs).toISOString());
+  } catch (err) {
+    logger.warn('workflow: the expired run logs were not removed', { error: String(err) });
+    return 0;
+  }
+}
+
+/** Until when a folded run's log is kept: its end plus its workflow's log_retention_days, or null when the log goes with the run. */
+export function logKeptUntil(run: WorkflowRun): string | null {
+  const days = run.defSnapshot?.log_retention_days;
+  const end = Date.parse(run.endedAt ?? run.startedAt);
+  if (typeof days !== 'number' || days < 1 || !Number.isFinite(end)) return null;
+  return new Date(end + Math.min(days, 3650) * 86_400_000).toISOString();
+}
+
 export interface FoldResult {
   /** Runs that became a summary line and were deleted. */
   folded: number;
@@ -149,6 +184,8 @@ export async function foldRuns(
 ): Promise<FoldResult> {
   const policy = opts.policy ?? RETENTION;
   const now = opts.now ?? new Date().toISOString();
+  // A log kept past its run (log_retention_days) whose time is up goes now, with the row that named it.
+  if (!opts.dryRun) await dropExpiredLogs(storage, ownerGhii, workflowId, now);
   const plan = planRetention(await listStoredRuns(storage, ownerGhii, workflowId, { checks: 'include' }), now, policy);
   const total = plan.fold.length + plan.drop.length;
   if (total === 0) return { folded: 0, dropped: 0, waiting: 0 };
@@ -162,7 +199,13 @@ export async function foldRuns(
       return { v: 1, workflowId, runs, folded: cur.folded + added, updatedAt: now };
     }, { tag: 'workflow-run-summary' });
   }
-  // A run goes with its run log (run-store.ts deleteRun: the row and its events, or a memory key not moved yet).
-  for (const r of [...plan.fold, ...plan.drop]) await deleteRun(storage, ownerGhii, workflowId, r.runId);
+  // A run goes with its run log (run-store.ts deleteRun: the row and its events, or a memory key not moved yet),
+  // unless its workflow keeps the log longer (log_retention_days): then only the run goes, and the log stays
+  // readable by run id until that many days after the run ended (run-store.ts keepLogOnly).
+  for (const r of [...plan.fold, ...plan.drop]) {
+    const until = logKeptUntil(r);
+    if (until && until > now && await keepLogOnly(storage, ownerGhii, r, until)) continue;
+    await deleteRun(storage, ownerGhii, workflowId, r.runId);
+  }
   return { folded: plan.fold.length, dropped: plan.drop.length, waiting: 0 };
 }

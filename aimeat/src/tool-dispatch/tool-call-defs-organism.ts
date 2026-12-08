@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Public-memory, organism, workspace and schedule connect-call tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-08 — aimeat_workspace_update forwards workflow_agent_model, the rule for the workspace workflows' agents.
  *   2026-12-07 — aimeat_workspace_publish forwards note, the note to the person who approves.
  *   2026-12-03 — aimeat_organism_update and aimeat_workspace_update forward agent_policy, the AI rules.
  *   2026-11-29 — aimeat_organism_update forwards join_apps, the apps that may add their person.
@@ -557,8 +558,9 @@ export const organismTools: ConnectCliToolDefinition[] = [
             if (input.schemas !== undefined) body.schemas = coerceObject(input.schemas);
             const apps = coerceObject(input.apps); if (Array.isArray(apps)) body.apps = apps;
             const memberChanges = optionalString(input, 'member_changes'); if (memberChanges !== undefined) body.member_changes = memberChanges;
+            const agentModel = optionalString(input, 'workflow_agent_model'); if (agentModel !== undefined) body.workflow_agent_model = agentModel;
             if (input.agent_policy !== undefined) body.agent_policy = coerceObject(input.agent_policy) as JsonObject;
-            if (Object.keys(body).length === 0) throw new Error('Provide a name, readme, add_spaces, manifest, schemas, apps, member_changes and/or agent_policy.');
+            if (Object.keys(body).length === 0) throw new Error('Provide a name, readme, add_spaces, manifest, schemas, apps, member_changes, workflow_agent_model and/or agent_policy.');
             // Added after the check above: a version alone changes nothing, so it does not count as a change.
             const expected = optionalNumber(input, 'expected_version'); if (expected !== undefined) body.expected_version = expected;
             return client.put(`/v1/organisms/${encodeURIComponent(requiredString(input, 'organism_id'))}/workspace${query({ ws: requiredString(input, 'ws') })}`, body);

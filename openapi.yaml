@@ -7743,6 +7743,13 @@ components:
             max: { type: integer }
             backoff_min: { type: number }
         timeout_min: { type: integer, description: 'Max minutes to wait for this step''s success signal before timed-out. Default 60 (agent/ecosystem steps) / 1440 (human-input steps).' }
+        feedback_key:
+          type: string
+          maxLength: 400
+          description: >-
+            A key template naming a record of feedback for the step's next attempt. When the step is
+            dispatched again (a retry, a rerun), its agent task names this key (a `feedback_key` scope
+            entry, described as data, not instructions) beside `attempt` and `previous_failure`.
         by:
           type: object
           description: >-
@@ -8054,6 +8061,13 @@ components:
             An ecosystem.event run has `event_app` and the payload fields its own `match` names.
         steps: { type: array, items: { $ref: '#/components/schemas/WorkflowStep' } }
         on_step_fail: { type: string, enum: [inspect] }
+        log_retention_days:
+          type: integer
+          minimum: 1
+          maximum: 3650
+          description: >-
+            Days a run's log (GET /v1/workflows/{id}/runs/{runId}/log) outlives a run that retention
+            folded or dropped, counted from the run's end. Absent: the log goes with its run.
         notify_on_finish:
           type: boolean
           description: >-
@@ -8293,6 +8307,29 @@ components:
                     attempt: { type: integer }
                     reservedUsd: { type: number }
               taskIds: { type: array, items: { type: string } }
+              failure:
+                type: object
+                description: >-
+                  Why the step failed, or why its last attempt failed when it runs again: a code
+                  (INPUT_MISSING, OUTPUT_MISSING, TASK_FAILED, TASK_DECLINED, TIMED_OUT, AGENT_OFFLINE,
+                  AI_STEP_FAILED, EXTENSION_STEP_FAILED, DATAPACKAGE_STEP_FAILED, ECOSYSTEM_STEP_FAILED,
+                  RESULT_NOT_WRITTEN, REFUSED, AGENT_MODEL_REQUIRED, or the code of a refused write such
+                  as SCHEMA_VALIDATION_FAILED), a message of at most 500 characters with no secret or
+                  prompt text, when, and the attempt. Gone once the step produces. A caller that does
+                  not read the owner's records as the owner gets the message withheld.
+                properties:
+                  code: { type: string }
+                  message: { type: string }
+                  at: { type: string, format: date-time }
+                  attempt: { type: integer }
+              model:
+                type: object
+                description: The model that answered the step's work, from the node's own call (`call`) or as its agent reported it (`reported`).
+                properties:
+                  model: { type: string }
+                  provider: { type: string }
+                  source: { type: string, enum: [call, reported] }
+              provenanceId: { type: string, description: 'The AI provenance record of the step''s output, when its call minted one.' }
               reads: { type: array, items: { type: string } }
               writes: { type: array, items: { type: string } }
               human:
@@ -58539,6 +58576,7 @@ paths:
                               default). Present when the caller can read the workspace.
                             properties:
                               member_changes: { type: string, enum: [direct, suggest] }
+                              workflow_agent_model: { type: string, enum: [required, optional], description: "Whether an agent completing a step of the workspace's workflows must report its model (default optional)." }
                           sections:
                             type: object
                             additionalProperties:
@@ -58707,6 +58745,15 @@ paths:
                     `direct` writes it at once with the member's name on it; `suggest` files it as a
                     suggestion the creator or an admin approves (the default). Stored as the
                     workspace's own `…meta.rules` record, so a manifest replace never resets it.
+                workflow_agent_model:
+                  type: string
+                  enum: [required, optional]
+                  description: >
+                    Whether an agent that completes a step of this workspace's workflows must report the
+                    model it ran on (POST /v1/agents/{name}/tasks/{id}/complete `model`, aimeat_task_complete
+                    `model`): `required` fails a step whose completing task gave none, with
+                    AGENT_MODEL_REQUIRED; `optional` (the default) records it when reported. A field of the
+                    same `…meta.rules` record; creator or organism admin only.
                 expected_version:
                   type: integer
                   description: >
@@ -58734,6 +58781,7 @@ paths:
                           creator: { type: string }
                           name: { type: string }
                           member_changes: { type: string, enum: [direct, suggest], description: "The rule now in force, when this call set it" }
+                          workflow_agent_model: { type: string, enum: [required, optional], description: "The workflow agent model rule now in force, when this call set it" }
                           manifest_version: { type: integer, description: "The stored manifest's version after this call, the one the next expected_version names." }
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -76310,6 +76358,109 @@ paths:
                       data: { $ref: '#/components/schemas/WorkflowRun' }
         '404':
           $ref: '#/components/responses/NotFound'
+  /v1/workflows/{id}/runs/{runId}/log:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+      - name: runId
+        in: path
+        required: true
+        schema: { type: string }
+      - name: organism
+        in: query
+        required: false
+        schema: { type: string }
+        description: With ws, the organism whose workspace holds the workflow.
+      - name: ws
+        in: query
+        required: false
+        schema: { type: string }
+        description: With organism, the workspace that holds the workflow.
+      - name: limit
+        in: query
+        required: false
+        schema: { type: integer, minimum: 1, maximum: 1000, default: 200 }
+      - name: offset
+        in: query
+        required: false
+        schema: { type: integer, minimum: 0, default: 0 }
+    get:
+      operationId: getWorkflowRunLog
+      summary: A workflow run's log, its hash chain checked
+      description: >-
+        Every event of the run in order (run-started, step-dispatched, step-produced, step-failed,
+        step-skipped, step-not-taken, step-waiting-doer, question-asked, question-escalated,
+        question-answered, rerun, run-ended, run-cancelled): when, who acted (a full identity, or
+        `engine`) and in whose name, the model and provider, the AI provenance record, the SHA-256
+        fingerprint of a step's output when it was accepted, and the hash chain. `chain` is computed
+        again over every stored event: `ok: false` names the first event (`broken_at`) whose hash,
+        previous hash or number does not match. Read by the same rules as GET /v1/workflows/{id}/runs/{runId};
+        a caller that does not read the owner's records as the owner gets the events without the text
+        they copied out of the work, and with `output_hash` reading `withheld`. A run that retention folded while its workflow keeps its log
+        (`log_retention_days`) is still answered until then, with `run.log_kept_until`.
+      tags: [Workflows]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: The run's log
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          run:
+                            type: object
+                            properties:
+                              runId: { type: string }
+                              workflowId: { type: string }
+                              defVersion: { type: integer, nullable: true }
+                              status: { type: string }
+                              startedAt: { type: string }
+                              endedAt: { type: string, nullable: true }
+                              log_kept_until: { type: string }
+                          events:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                seq: { type: integer }
+                                at: { type: string }
+                                kind: { type: string }
+                                step_id: { type: string, nullable: true }
+                                round: { type: integer, nullable: true }
+                                actor: { type: string, nullable: true }
+                                on_behalf_of: { type: string, nullable: true }
+                                model: { type: string, nullable: true }
+                                provider: { type: string, nullable: true }
+                                provenance_id: { type: string, nullable: true }
+                                output_hash: { type: string, nullable: true }
+                                detail: { type: object, nullable: true, additionalProperties: true }
+                                prev_hash: { type: string, nullable: true }
+                                hash: { type: string, nullable: true }
+                          chain:
+                            type: object
+                            properties:
+                              ok: { type: boolean }
+                              broken_at: { type: integer, nullable: true }
+                          page:
+                            type: object
+                            properties:
+                              offset: { type: integer }
+                              limit: { type: integer }
+                              total: { type: integer }
+                              next_offset: { type: integer, nullable: true }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /v1/workflows/{id}/runs/{runId}/run-as-owner:
     parameters:
       - name: id
@@ -77777,6 +77928,17 @@ paths:
                 ai_provenance_id:
                   type: string
                   description: Attach an already-minted record of the caller's own account instead of declaring one.
+                model:
+                  type: string
+                  maxLength: 200
+                  description: >
+                    The model the agent did the task on, kept on the task (telemetry.model) as reported,
+                    never verified. A workflow run's log records it for the task's step; a workspace whose
+                    rule `workflow_agent_model` is `required` fails the step without it (AGENT_MODEL_REQUIRED).
+                provider:
+                  type: string
+                  maxLength: 200
+                  description: The provider that served the model, as the agent reports it.
       responses:
         '400':
           $ref: '#/components/responses/AimeatError'

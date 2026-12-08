@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Capability, agent-task, directive, sharing, usage-ledger, and messaging record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.7.0 — 2026-12-08 — AgentTaskRecord.telemetry.model and .provider: what the agent reported on completion
+ *     (the existing telemetry JSON column, so no migration; workflow pipelines plan, landing L2).
  *   v1.6.0 — 2026-10-04 — Task status and event type 'declined' (an agent's refusal with its reason),
  *     and TERMINAL_TASK_STATUSES / isTerminalTaskStatus, the one list of end statuses.
  *   v1.5.0 — 2026-10-02 — AgentTaskRecord.startPolicy and AgentTaskTodo.effects: how a task was meant
@@ -208,6 +210,9 @@ export interface AgentTaskRecord {
     tokensIn?: number;
     tokensOut?: number;
     durationSeconds?: number;
+    /** The model, and its provider, the agent said it ran the task on when it completed it: as reported, not verified. */
+    model?: string;
+    provider?: string;
   };
   lastEventAt?: string;
   createdAt: string;

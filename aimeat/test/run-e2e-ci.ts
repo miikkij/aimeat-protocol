@@ -16,6 +16,8 @@
  *     principal, on both sides, with promote, the key limit and the delete.
  *   2026-12-08 -- e2e-app-identity.ts joins the list (not the guard tier): an app's stable id at publish,
  *     kept by a new version, gone with the app.
+ *   2026-12-08 -- e2e-workflow-run-log.ts joins the list (not the guard tier): a workflow run's log, its export
+ *     and refusals, failure reasons, a retry's feedback and the agent's reported model. Fake model on 28783.
  *   2026-12-08 -- e2e-workflow-run-table.ts joins the list (not the guard tier): workflow runs in their own table,
  *     a restart, the move of the memory-held runs at start and its Security page incident. Its own node on 28521.
  *   2026-12-08 -- e2e-app-publish-game-content.ts joins the list (not the guard tier): the inline
@@ -2276,6 +2278,10 @@ const ALL_SUITES = [
     // survives a restart, a run an older node kept in memory moves at start, and a key that is no run
     // is one Security page incident (workflow pipelines plan, L1).
     'test/e2e-workflow-run-table.ts',
+    // A run's log (ajokirja) for a personal and a workspace workflow, its export and its refusals, why a
+    // step failed, the retry's feedback, the reported model and the workspace rule that requires it
+    // (workflow pipelines plan, L2). Its fake model endpoint on 28783.
+    'test/e2e-workflow-run-log.ts',
     // An organism's groups follow the groups an identity provider's directory pushes over SCIM, in three modes.
     'test/e2e-organism-directory-groups.ts',
     // The sandbox demos (pnpm sandbox --demo) run against this node twice: what each promises, and nothing added the second time.

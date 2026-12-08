@@ -10,7 +10,8 @@
  *   name is `<workflowId>.<runId>` and whose value is a workflow run with exactly that workflowId and
  *   runId. Its row is written with the key's version and times, read back and compared, and only then
  *   is the key deleted. Deleted means the holder's bin (storage.deleteMemory), where it no longer counts
- *   toward the key ceiling and from where it can be taken back until the bin is swept.
+ *   toward the key ceiling until the bin is swept. No memory route puts a `workflows.` key back since
+ *   2026-12-08 (utils/reserved-keys.ts, service-owned), so the run that moved is read from its row.
  *
  *   WHEN THE TABLE HAS THE RUN ALREADY (a move that stopped between the row and the delete, or another
  *   process that moved it first): a row of a lower version is replaced by the key's run on the row's
@@ -49,6 +50,8 @@
  * @usage await moveRunsToTable(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  *        await forgetRunMoveCasesOf(storage, config, ghii, pseudonym);   // services/owner/erasure.ts
  * @version-history
+ *   v1.1.1 — 2026-12-08 — The incident's "delete" no longer says the account can take the key back: `workflows.`
+ *     is service-owned, so no memory route restores it (security review of L2).
  *   v1.1.0 — 2026-12-08 — Security review of L1: only a person's keys move or are named (finding 1); ids
  *     and keys are cut to about 100 characters in the incident, and a key counts as named only when its
  *     incident was recorded (finding 3); forgetRunMoveCasesOf for the erasure (finding 4).
@@ -255,7 +258,7 @@ export async function moveRunsToTable(
         + (more > 0 ? `${more} more are named once these are decided. ` : '')
         + 'A key that holds a run is still read and continued from memory as before. Decide each key on the Security page, with POST /v1/admin/security/incidents/{id}/resolve '
         + '{ "name": "<entry id>", "resolution": "delete" | "keep" } or with the MCP tool aimeat_admin_incident_resolve. '
-        + '"delete" moves the key to its account\'s bin, from where the account can take it back until the bin is swept. The incident resolves with the last entry.',
+        + '"delete" moves the key to its account\'s bin, where it stays until the bin is swept; no memory route puts a workflow record back. The incident resolves with the last entry.',
       params: { count: String(fresh.length) },
       entries: fresh.map(entryOf),
     });

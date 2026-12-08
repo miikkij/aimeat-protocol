@@ -608,8 +608,9 @@ export interface WorkflowRun {
   updatedAt: string;
 }
 
-/** One line of a workflow run's log (migration 0152). `detail` is JSON text. Append-only. */
+/** One line of a workflow run's log (migration 0152; `ownerGhii`, in the key, 0155). `detail` is JSON text. Append-only. */
 export interface WorkflowRunEvent {
+  ownerGhii: string;
   runId: string;
   seq: number;
   at: string;

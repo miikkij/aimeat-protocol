@@ -7,6 +7,8 @@
  *   → 401, scope=shared → 501); and the ratified agent read-scope rule (§11.3) — an agent WITHOUT
  *   `memory:read` does NOT see the owner's private content, an agent WITH it does.
  * @version-history
+ *   v0.4.3 — 2026-12-08 — The workflow definition is saved with PUT /v1/workflows/:id, as no memory route writes a
+ *     `workflows.` key any more (security review of workflow pipelines L2); what discovery is asserted to do is unchanged.
  *   v0.4.2 — 2026-11-15 — Audit L044: after approval the shared facet counts the document.
  *   v0.4.1 — 2026-10-30 — The public-scope isolation test finds A's public note and package and misses
  *     the private note by their words: the 23 seeded ornaments landed after them and filled the
@@ -99,7 +101,12 @@ const hasId = (entries: any[], id: string) => entries.some((e: any) => e.id === 
 
     await putMem(a.token, K_PKG, { name: 'Market study', content_type: 'research', description: 'A knowledge package' }, 'public');
     await putMem(a.token, K_RES, { title: 'Field research notes', description: 'raw findings' }, 'private', ['kind:research']);
-    await putMem(a.token, K_WF, { title: 'Nightly sync workflow', description: 'syncs things' }, 'private');
+    // A workflow definition is saved through its own route: no memory route writes a `workflows.` key.
+    const wf = await json(`/v1/workflows/wf-${stamp}`, { method: 'PUT', headers: auth(a.token), body: JSON.stringify({
+        title: 'Nightly sync workflow', description: 'syncs things', trigger: { kind: 'manual' }, vars: [], on_step_fail: 'inspect',
+        steps: [{ id: 'ask', description: 'Ask', required_to_function: 'none', action: { kind: 'human-input', question: { prompt: 'Go?', options: [{ id: 'y', label: 'Yes' }] } } }],
+    }) });
+    assert(wf.status === 200, `workflow ${K_WF} ${wf.status}: ${JSON.stringify(wf.body.error)}`);
     await putMem(a.token, K_PRIV, { title: 'Secret plan', description: 'do not leak' }, 'private');
     await putMem(a.token, K_PUB, { title: 'Public announcement', description: 'hello world' }, 'public');
     await putMem(a.token, K_OWNERVIS, { title: 'For my agents', description: 'owner visibility' }, 'owner');

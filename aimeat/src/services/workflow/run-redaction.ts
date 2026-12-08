@@ -19,6 +19,8 @@
  * @structure shownRun(run) · withoutObservedValues(run)
  * @usage return shownRun(rec.value as WorkflowRun);
  * @version-history
+ *   v1.2.0 — 2026-12-08 — withoutObservedValues withholds a step's failure message too (WorkflowRunStep.failure;
+ *     workflow pipelines plan, landing L2); the code and the time stay.
  *   v1.1.0 — 2026-10-20 — withoutObservedValues: a caller that does not read as the owner is served
  *     the run without its observed values. The run doors gave any caller holding workflow:read the
  *     owner's private field values out of a run the owner had started in person (secaudit 2026-10,
@@ -79,7 +81,14 @@ function withoutLeafValues(observed: unknown): unknown {
  * steps, their states and their keys, without the values the signals read out of the records.
  */
 export function withoutObservedValues(run: WorkflowRun): WorkflowRun {
-    return mapObservations(run, withoutLeafValues);
+    const out = mapObservations(run, withoutLeafValues);
+    if (!out || typeof out !== 'object' || !out.steps || typeof out.steps !== 'object') return out;
+    // A failure's message can quote what the step's work read or wrote (a schema refusal, a provider's
+    // answer), so it goes as an observed value does; its code and time stay.
+    for (const [id, step] of Object.entries(out.steps)) {
+        if (step?.failure) out.steps[id] = { ...step, failure: { ...step.failure, message: WITHHELD_NOT_AS_OWNER } };
+    }
+    return out;
 }
 
 /** Apply one observation rewrite to every step's inputObserved and outputObserved. */

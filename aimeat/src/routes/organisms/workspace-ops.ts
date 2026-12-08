@@ -7,6 +7,8 @@
  *   export/import, workspace wipe, and archive/unarchive. Extracted from src/routes/organisms.ts to
  *   satisfy max-file-lines.
  * @version-history
+ *   2026-12-08 — PUT /workspace takes `workflow_agent_model` ('required' | 'optional'), the workspace's rule for
+ *     whether an agent completing a step of its workflows must report its model (workflow pipelines plan, L2).
  *   2026-12-07 — The empty workspace's registry entry is held by its maker, as a provisioned one is
  *     again (services/workspace/provision.ts v1.9.0).
  *   2026-12-06 — POST /v1/organisms/:id/workspaces without a manifest registers an empty workspace,
@@ -434,6 +436,8 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
         manifest: req.body?.manifest, schemas: req.body?.schemas,
         apps: Array.isArray(req.body?.apps) ? req.body.apps : undefined,
         memberChanges: req.body?.member_changes,
+        // Whether an agent completing a step of the workspace's workflows must report its model.
+        workflowAgentModel: req.body?.workflow_agent_model,
         // The workspace's AI rules (services/organism/agent-policy-set.ts).
         agentPolicy: req.body?.agent_policy,
         // The manifest version the caller read: a stale one is refused 409 VERSION_CONFLICT.

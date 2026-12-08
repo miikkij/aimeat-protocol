@@ -1,0 +1,102 @@
+/**
+ * @file src/services/workflow/run-log-export.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description A workflow run's log as one JSON answer: what GET /v1/workflows/:id/runs/:runId/log,
+ *   aimeat_workflow_run_log (both MCP surfaces) and the CLI serve. The run's head (its id, workflow,
+ *   the definition version it ran, status, start and end), a page of its events, and the verdict on the
+ *   WHOLE chain: every event's hash is computed again, so an event changed in the database after it was
+ *   written shows as `chain.ok: false` with the first seq that does not match (run-log-chain.ts).
+ *
+ *   WHO READS IT. The caller has already been let in by the run route's own rules (the holder's run of
+ *   a personal workflow, or the workspace's read rule). This function reads the run's head under the
+ *   holder (run-store.ts readRunHead: the holder's row, or the holder's own memory record of that run)
+ *   and answers null when the holder has no such run; the events are read under the holder too, so
+ *   another holder's lines under the same run id are never reached (storage keys each line by holder). A run that retention folded while its workflow keeps its log (log_retention_days) is
+ *   read from the row kept for it, until that row's time is up.
+ *
+ *   WHAT IS WITHHELD. A caller that does not read the owner's records as the owner (the same test the
+ *   run route applies to a run's observed values, services/owner/scope-read.ts) gets every event, its
+ *   hash and its fingerprint, and not the text an event copied out of the work: a failure's message, a
+ *   person's pick, the engine's reason, and the output fingerprint (`output_hash` reads 'withheld': an
+ *   unkeyed sha256 confirms a guessed value). The chain verdict is computed on the stored events, so it
+ *   holds for what was withheld too.
+ * @structure RUN_LOG_PAGE_DEFAULT · RUN_LOG_PAGE_MAX · RunLogExport · readRunLog · servedEvent
+ * @usage const log = await readRunLog(storage, holderGhii, workflowId, runId, { limit, offset, asOwner });
+ * @version-history
+ *   v1.1.0 — 2026-12-08 — The events are read under the holder, and the output fingerprint is withheld from a
+ *     caller that does not read as the owner (security review of L2, F1 and F2).
+ *   v1.0.0 — 2026-12-08 — Initial (workflow pipelines plan, landing L2).
+ */
+import type { Storage, WorkflowRunEventRow } from '../../storage/interface.js';
+import { readRunHead } from './run-store.js';
+import { verifyChain } from './run-log-chain.js';
+import { MAX_EVENTS_PER_RUN } from './run-log.js';
+import { WITHHELD_NOT_AS_OWNER } from './run-redaction.js';
+
+export const RUN_LOG_PAGE_DEFAULT = 200;
+export const RUN_LOG_PAGE_MAX = 1000;
+
+export interface RunLogExport {
+  run: { runId: string; workflowId: string; defVersion: number | null; status: string; startedAt: string; endedAt: string | null; log_kept_until?: string };
+  events: Array<Record<string, unknown>>;
+  chain: { ok: boolean; broken_at: number | null };
+  page: { offset: number; limit: number; total: number; next_offset: number | null };
+}
+
+/** The detail of an event as a caller that does not read the owner's records as the owner is served it. */
+function withheldDetail(detail: Record<string, unknown> | null): Record<string, unknown> | null {
+  if (!detail) return detail;
+  const out: Record<string, unknown> = { ...detail };
+  const failure = out.failure as Record<string, unknown> | undefined;
+  if (failure && typeof failure === 'object') out.failure = { ...failure, message: WITHHELD_NOT_AS_OWNER };
+  if ('pick' in out) out.pick = null;
+  if ('reason' in out) out.reason = WITHHELD_NOT_AS_OWNER;
+  if (out.failure || 'pick' in detail || 'reason' in detail) out.withheld = WITHHELD_NOT_AS_OWNER;
+  return out;
+}
+
+/** One stored event as the export serves it. */
+export function servedEvent(row: WorkflowRunEventRow, asOwner: boolean): Record<string, unknown> {
+  return {
+    seq: row.seq, at: row.at, kind: row.kind, step_id: row.stepId, round: row.round, actor: row.actor, on_behalf_of: row.onBehalfOf,
+    model: row.model, provider: row.provider, provenance_id: row.provenanceId,
+    // An unkeyed sha256 of the output's value confirms a guessed value, so it is the owner's reader's alone.
+    output_hash: asOwner || row.outputHash === null ? row.outputHash : 'withheld',
+    detail: asOwner ? row.detail : withheldDetail(row.detail), prev_hash: row.prevHash, hash: row.hash,
+  };
+}
+
+/**
+ * One run's log, or null when this holder has no such run of this workflow (nor a row kept for its
+ * log whose time is not up). `limit` and `offset` page the events; the chain verdict covers them all.
+ */
+export async function readRunLog(
+  storage: Storage, holderGhii: string, workflowId: string, runId: string,
+  opts: { limit?: number; offset?: number; asOwner: boolean; now?: string },
+): Promise<RunLogExport | null> {
+  const head = await readRunHead(storage, holderGhii, workflowId, runId);
+  if (!head) return null;
+  if (head.logOnlyUntil && head.logOnlyUntil <= (opts.now ?? new Date().toISOString())) return null;
+  const all: WorkflowRunEventRow[] = [];
+  if (typeof (storage as Partial<Storage>).listWorkflowRunEvents === 'function') {
+    for (let offset = 0; offset < MAX_EVENTS_PER_RUN; offset += 500) {
+      // This holder's log alone: the storage reads no other holder's lines under the same run id.
+      const page = await storage.listWorkflowRunEvents(holderGhii, runId, { offset, limit: 500 });
+      all.push(...page);
+      if (page.length < 500) break;
+    }
+  }
+  const limit = Math.min(Math.max(1, Math.floor(opts.limit ?? RUN_LOG_PAGE_DEFAULT)), RUN_LOG_PAGE_MAX);
+  const offset = Math.max(0, Math.floor(opts.offset ?? 0));
+  const events = all.slice(offset, offset + limit).map(r => servedEvent(r, opts.asOwner));
+  return {
+    run: {
+      runId: head.runId, workflowId: head.workflowId, defVersion: head.defVersion, status: head.status,
+      startedAt: head.startedAt, endedAt: head.endedAt, ...(head.logOnlyUntil ? { log_kept_until: head.logOnlyUntil } : {}),
+    },
+    events,
+    chain: verifyChain(all),
+    page: { offset, limit, total: all.length, next_offset: offset + limit < all.length ? offset + limit : null },
+  };
+}

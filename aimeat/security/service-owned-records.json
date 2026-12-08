@@ -26,11 +26,13 @@
     "party-purchases.",
     "app-parties.",
     "app-party-data.",
-    "dsp."
+    "dsp.",
+    "workflows."
   ],
   "keys": [
     "parties",
     "datapkg-freshness-notices"
   ],
-  "readsOutsideServiceRecords": 40
+  "readsOutsideServiceRecords": 64,
+  "workflowsNote": "2026-12-08: `workflows.` joined the list and its 24 reads with it, by the lead's instruction in the security review of workflow pipelines landing L2: a workflow definition or run that the account holder in person or an agent with memory:write-reserved wrote through a memory route named its own workspace scope, and the engine acted on it. The records stay where the engine and the move of runs to their table read them (services/workflow/), so they did not move to serviceRecords() in that landing."
 }

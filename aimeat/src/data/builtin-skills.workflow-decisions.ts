@@ -25,6 +25,8 @@
  * @structure WORKFLOW_DECISIONS_SKILL_ENTRY
  * @usage import { WORKFLOW_DECISIONS_SKILL_ENTRY } from './builtin-skills.workflow-decisions.js';
  * @version-history
+ *   2026-12-08 — An answer that could not be written says why on the step's `failure`, and the question asked
+ *     again after a rerun says why the earlier answer was not kept (workflow pipelines plan, landing L2).
  *   2026-12-05 — Branching on an answer is a step's `when` (an unchosen branch ends `not-taken`, the run
  *     ends done), no longer `required_to_function`. Section 5: a question in a workspace workflow (`by`
  *     as a member, a role or a group, the owner, `work`, `about_key`, `escalate`, who may answer, the run
@@ -201,7 +203,10 @@ groups). An agent step and an ai step always name one member. A personal workflo
   answer with \`aimeat_workflow_answer\` and the same \`organism_id\` and \`ws\`. Only a member in \`to\` may
   answer; anybody else gets \`NOT_ASKED\`. The answer is written as a record of the workspace, in the
   name of the member who answered, under the workspace's own write rules. When the workspace refuses
-  the write, the step fails and the run's event lines say why.
+  the write, the step fails and the run's event lines say why, and so does the step's \`failure\` on
+  the run (the workspace's code, such as \`SCHEMA_VALIDATION_FAILED\`, and its message). A personal
+  workflow's answer that could not be written says why in the same \`failure\`. When the run is
+  continued from that step, the question asked again says why the earlier answer was not kept.
 - **What the members see.** Each run of a workspace workflow is a row of the workspace's row space
   \`workflow-run\` (row id = run id), and it carries the run's event lines: who started it, what each
   step produced, whom a question was put to, who answered. Members read it with the workspace row

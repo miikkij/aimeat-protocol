@@ -20,6 +20,9 @@
  *   appMayWriteKey(roles, key, delegatedOwnerWrite?, reservedAllowed?)
  * @usage import { appMayWriteKey } from '../utils/reserved-keys.js';
  * @version-history
+ *   2026-12-08 -- `workflows.` is service-owned: no memory route writes, restores or deletes a workflow
+ *     record, for any principal, the account holder in person included (security review of workflow
+ *     pipelines landing L2; a forged definition or run with a workspace scope made the engine act on it).
  *   2026-11-28 -- `commerce.session.` joins OWNER_REMOVABLE_SERVICE_PREFIXES: the account holder in person removes an unfinished checkout of their own; a completed or completing one stays (commerce/session-record.ts; secaudit2026nov26).
  *   2026-11-15 -- The two RESERVED_KEY messages say "No memory route or tool accepts it", not door.
  *   2026-11-04 -- SERVICE_OWNED_KEY_PREFIXES and SERVICE_OWNED_KEYS may only shrink: a new service record
@@ -302,6 +305,7 @@ export const RESERVED_OWNER_KEY_PREFIXES = [
   // storage; nothing in the source, the browser libraries or the Python package writes this prefix
   // through the memory API (searched 2026-09-25). A step key under it is refused as well
   // (services/workflow/store.ts reservedStepKeys), so no step writes a definition either.
+  // 2026-12-08: service-owned as well (SERVICE_OWNED_KEY_PREFIXES), the owner in person included.
   'workflows.',
   // 2026-09-28: `ai.policy.`, the owner's model policy (`ai.policy.models`) (System 2 AI layer,
   // docs/internal/llmproviderintegrations/05): which models every AI call of this owner may use. An
@@ -460,6 +464,20 @@ export const SERVER_WRITTEN_KEY_PREFIXES: readonly string[] = ['notif.'];
  * service's setPackageExchange is its one writer, straight to storage; a new prefix, so nothing wrote it
  * through the memory API before this.
  *
+ * `workflows.` (2026-12-08, security review of workflow pipelines landing L2) is every record of the
+ * workflow service: a definition (`workflows.def.<id>`), a run not yet moved to the run table
+ * (`workflows.run.<id>.<runId>`), the run summaries, consents, indexes and refusals. It was reserved
+ * (RESERVED_OWNER_KEY_PREFIXES) since 2026-09-25, which stops an app grant and a delegated agent and
+ * lets the account holder in person and an agent with memory:write-reserved through. A definition or a
+ * run written that way names its own workspace scope, saver and steps, and the engine acted on it: it
+ * dispatched steps to the members who had allowed the published step, and wrote the run's row into the
+ * workspace, under the writer's name. The workflow service and its routes are the writers, straight to
+ * storage; people save, publish, run, restore and delete through /v1/workflows and the aimeat_workflow_*
+ * tools. Searched 2026-12-08: no route, MCP tool, browser library, the Python package or an import path
+ * writes the prefix through the memory API. An exception to the rule below, by the lead's instruction of
+ * 2026-12-08: the records cannot move to the service namespace in this landing, because the engine and
+ * the move of runs to their table (services/workflow/run-table-move.ts) read them where they are.
+ *
  * THE LIST MAY ONLY SHRINK (2026-11-04, codebase analysis 2026-11-03 item B6). A new record that one
  * service keeps for an account goes into that account's service namespace through serviceRecords()
  * (services/service-records.ts), where no memory route reaches it, so it needs no entry here.
@@ -467,7 +485,7 @@ export const SERVER_WRITTEN_KEY_PREFIXES: readonly string[] = ['notif.'];
  * entries above moved there: the account holder reads each of them today through GET /v1/memory,
  * GET /v1/memory/:key and the exports, and no memory route reads the service namespace.
  */
-export const SERVICE_OWNED_KEY_PREFIXES: readonly string[] = ['classification.policy.', 'scope-use.', 'agent-workplace.', 'agent-goals.', 'commerce.session.', 'identity.adult.', 'commerce.subscription.', 'commerce.hold.', 'commerce.hold-in.', 'commerce.benefit.', 'identity.verified-name.', 'agent-device-return.', 'mcp.tasks.', 'commerce.platform-fee.', 'portfolio-read-hold.', 'datapkg-audience.', 'datapkg-exchange.', 'living-spend-hold.', 'company-page-writers.', 'mcp-capability-consents.', 'dataproducts.', 'party-reads.', 'party-purchases.', 'app-parties.', 'app-party-data.', 'dsp.'];
+export const SERVICE_OWNED_KEY_PREFIXES: readonly string[] = ['classification.policy.', 'scope-use.', 'agent-workplace.', 'agent-goals.', 'commerce.session.', 'identity.adult.', 'commerce.subscription.', 'commerce.hold.', 'commerce.hold-in.', 'commerce.benefit.', 'identity.verified-name.', 'agent-device-return.', 'mcp.tasks.', 'commerce.platform-fee.', 'portfolio-read-hold.', 'datapkg-audience.', 'datapkg-exchange.', 'living-spend-hold.', 'company-page-writers.', 'mcp-capability-consents.', 'dataproducts.', 'party-reads.', 'party-purchases.', 'app-parties.', 'app-party-data.', 'dsp.', 'workflows.'];
 
 /**
  * Exact keys one named service owns, under the same rule as SERVICE_OWNED_KEY_PREFIXES: no memory route
@@ -517,6 +535,7 @@ const SERVICE_OWNED_WAY: ReadonlyArray<readonly [string, string]> = [
   ['living-spend-hold.', 'whether a living document may refresh itself with your AI, and only the node writes it. You allow it with the request it files, on GET /v1/publish-requests or the aimeat_publish_requests MCP tool.'],
   ['company-page-writers.', 'which apps and agents may change your company\'s page through the file routes, and only the node writes it. You allow one with the request it files, on GET /v1/publish-requests or the aimeat_publish_requests MCP tool.'],
   ['mcp-capability-consents.', 'which capabilities of other accounts may run a tool with your own sign-in at a shared MCP server, and only the node writes it. You allow one with the request it files, on GET /v1/publish-requests or the aimeat_publish_requests MCP tool.'],
+  ['workflows.', 'a record of the workflow service (a definition, a run, its history or a consent), and only the workflow service writes it. Save, publish, run, restore and delete a workflow with /v1/workflows or the aimeat_workflow_* MCP tools.'],
 ];
 
 /**

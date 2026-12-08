@@ -14,6 +14,8 @@
  * @usage  engine-steps.ts and engine-ai-step.ts:
  *   reportOutcome(fire(), write => onPushTerminal(…, true, …, write), err => onPushTerminal(…, false), label);
  * @version-history
+ *   v1.3.0 — 2026-12-08 — writeResultFailure: the write's failure as the step records it, its code kept
+ *     (workflow pipelines plan, landing L2). writeResult answers as before.
  *   v1.2.0 — 2026-09-26 — settleAnswer: after an error inside the engine, the answer's cost and the
  *     release of its hold are saved on their own; when that save fails too, one error line names the
  *     run, the step and the amount (secaudit 2026-09, R4).
@@ -25,6 +27,7 @@
  */
 import { logger } from '../../utils/logger.js';
 import { aiCallAnswered, usd } from './run-cost.js';
+import { failureOf, type StepFailureInput } from './step-outcome.js';
 import type { WorkflowRun } from '../../models/workflow-schemas.js';
 
 /**
@@ -41,13 +44,22 @@ export type ResultWrite = () => Promise<void>;
  * is logged here, as the step's.
  */
 export async function writeResult(write: ResultWrite | undefined, label: string): Promise<boolean> {
-  if (!write) return true;
+  return (await writeResultFailure(write, label)) === null;
+}
+
+/**
+ * Make an answer's write, as writeResult does, and say why it failed: null when it was written or
+ * there was nothing to write, else the failure the step records (a refused write keeps its code,
+ * e.g. SCHEMA_VALIDATION_FAILED, and anything else is RESULT_NOT_WRITTEN).
+ */
+export async function writeResultFailure(write: ResultWrite | undefined, label: string): Promise<StepFailureInput | null> {
+  if (!write) return null;
   try {
     await write();
-    return true;
+    return null;
   } catch (err) {
     logger.warn(`${label}: writing the step's answer failed`, { error: String(err) });
-    return false;
+    return failureOf('RESULT_NOT_WRITTEN', err);
   }
 }
 

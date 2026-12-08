@@ -24,10 +24,13 @@
  *   - GET    /v1/workflows/:id/blueprint        derived structural graph (nodes + edges + keys)
  *   - GET    /v1/workflows/:id/runs             list runs
  *   - GET    /v1/workflows/:id/runs/:runId      one run
+ *   - GET    /v1/workflows/:id/runs/:runId/log  the run's log, its hash chain checked
  * @usage
  *   import { workflowsRouter } from './routes/workflows.js';
  *   app.use(workflowsRouter(config, storage));
  * @version-history
+ *   2026-12-08 — GET /:id/runs/:runId/log: the run's log with its hash chain checked, by the run route's own read
+ *     rules (services/workflow/run-log-export.ts; workflow pipelines plan, landing L2).
  *   2026-12-05 — POST /:id/steps/:stepId/consent checks its body with a schema (check:write-validation).
  *   2026-12-05 — Each handler on an installed workflow reads the workspace itself and calls team.enter with it, in place of the team.target middleware, so check:field-reach sees the read of `ws`.
  *   2026-12-05 — A request that names a workspace (`?organism=&ws=`) is about that workspace's workflow: the
@@ -113,6 +116,7 @@ import { validateBody } from '../models/schemas.js';
 import { teamWorkflowRoutes, teamTargetOf } from './workflows/team.js';
 import { resolveTeamKey } from '../services/workflow/team-data.js';
 import { presentMemory } from '../services/classification/present-memory.js';
+import { readRunLog } from '../services/workflow/run-log-export.js';
 
 /** The largest record a waiting question carries with it; a larger one is named and opened where it lives. */
 const ABOUT_MAX_CHARS = 8000;
@@ -682,6 +686,23 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
       readerFor({ storage, config }, req.auth), { asOwner: readsOwnerRecords(req) });
     if (!run) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Run "${runId}" not found`)); return; }
     res.json(success(config.nodeId, run));
+  });
+
+  // GET /v1/workflows/:id/runs/:runId/log — the run's log (ajokirja) with its hash chain checked, a page of
+  // events at a time (?limit=&offset=). Who may read it is who may read the run, by the same rules; a
+  // caller that does not read the owner's records as the owner gets the events without the text they
+  // copied out of the work (services/workflow/run-log-export.ts).
+  router.get('/v1/workflows/:id/runs/:runId/log', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
+    if (!(await team.enter(req, res, team.whereOf(req), 'read'))) return;
+    const id = idOf(req);
+    const runId = req.params.runId as string;
+    const num = (v: unknown): number | undefined => (typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : undefined);
+    const log = await readRunLog(storage, ownerGhiiOf(req), id, runId, { limit: num(req.query.limit), offset: num(req.query.offset), asOwner: readsOwnerRecords(req) });
+    if (!log) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Run "${runId}" not found`)); return; }
+    res.json(success(config.nodeId, log, [
+      { description: 'The run', method: 'GET', url: at(req, `/runs/${runId}`) },
+      ...(log.page.next_offset !== null ? [{ description: 'The next page of events', method: 'GET', url: `${at(req, `/runs/${runId}/log`)}${teamTargetOf(req) ? '&' : '?'}offset=${log.page.next_offset}&limit=${log.page.limit}` }] : []),
+    ]));
   });
 
   return router;

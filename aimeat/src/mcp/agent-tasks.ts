@@ -9,6 +9,7 @@
  *   import { registerAgentTaskTools } from './agent-tasks.js';
  *   registerAgentTaskTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-08 — aimeat_task_complete takes `model` and `provider`, as POST …/complete does.
  *   2026-11-26 — aimeat_agent_scope_narrow passes the config to narrowOwnAgent, which refuses a required
  *     operator service's agent (services/operator-services/required.ts).
  *   2026-11-19 — aimeat_agent_task_start_set takes task_start_app_waits (setAgentTaskStartSettings).
@@ -718,7 +719,7 @@ export function registerAgentTaskTools(
             inputSchema: zodShapeFor('aimeat_task_complete'),
             annotations: annotationsFor('aimeat_task_complete'),
         },
-        async ({ task_id, message, deliverable_key, ai_provenance, ai_provenance_id }) => {
+        async ({ task_id, message, deliverable_key, ai_provenance, ai_provenance_id, model, provider }) => {
             // The same readiness bar the event path answers to. requireReadiness('standard') sits on
             // the REST completion route, and this tool had nothing: an agent that may not report
             // progress could still declare the whole task done.
@@ -744,6 +745,7 @@ export function registerAgentTaskTools(
                 declaredProvenance: toDeclaredProvenance(ai_provenance),
                 scopes: sessionScopes,
                 pipeline: 'mcp.task_complete',
+                ...(model ? { model } : {}), ...(provider ? { provider } : {}),
             }, agentGaii);
             if (!done.ok) return { content: [{ type: 'text' as const, text: `${done.code}: ${done.message}` }], isError: true };
 

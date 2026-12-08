@@ -38,6 +38,8 @@
  *     { message, deliverableKey, pipeline: 'rest.task_complete' }, resolve(req));
  *   if (!done.ok) { … done.status / done.code / done.message … }
  * @version-history
+ *   2026-12-08 — completeTask takes `model` and `provider`, the model the agent reports it ran on, kept in the task's
+ *     telemetry as reported (workflow pipelines plan, landing L2).
  *   2026-11-13 — reclaimTaskLiveTrace comes from services/agent-tasks/live-trace.ts, not from a route
  *     file (structure programme 2026-11, unit 4).
  *   2026-11-04 — The running workflow engine is read from nodeContext() (services/node-context.ts) in place of
@@ -276,7 +278,23 @@ export interface CompleteTaskInput {
     scopes?: readonly string[];
     /** Which road this came down, for the provenance record: 'mcp.task_complete' | 'rest.task_complete'. */
     pipeline: string;
+    /**
+     * The model the agent says it did the work on, and its provider: kept on the task as reported, never
+     * verified. A workflow run's log records it for the step the task belonged to (services/workflow/run-log.ts).
+     */
+    model?: string;
+    provider?: string;
 }
+
+/** The longest model or provider name a completion keeps. */
+const REPORTED_NAME_MAX = 200;
+/** A reported model or provider as the task keeps it: a trimmed string within the limit, or nothing. */
+const reportedName = (v: unknown): string | undefined => {
+    if (typeof v !== 'string') return undefined;
+    // Control characters (code points below 32, and 127) are dropped: a name is one plain line.
+    const t = [...v].filter(ch => { const c = ch.charCodeAt(0); return c >= 32 && c !== 127; }).join('').trim();
+    return t ? t.slice(0, REPORTED_NAME_MAX) : undefined;
+};
 
 export type CompleteResult =
     | { ok: true; task: AgentTaskRecord; aiProvenanceId?: string }
@@ -388,12 +406,16 @@ export async function completeTask(
     });
 
     const now = new Date().toISOString();
+    // The model the agent reported, in the task's telemetry beside its counters, as it said it.
+    const model = reportedName(input.model);
+    const provider = reportedName(input.provider);
     const updated = await deps.storage.updateAgentTask(task.id, {
         status: 'done',
         completedAt: now,
         lastEventAt: now,
         updatedAt: now,
         ...(deliverableKey ? { deliverableKey } : {}),
+        ...(model || provider ? { telemetry: { ...(task.telemetry ?? {}), ...(model ? { model } : {}), ...(provider ? { provider } : {}) } } : {}),
     });
 
     // The provenance link rides in the event's `details` rather than in a column of its own, unlike

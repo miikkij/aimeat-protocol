@@ -11,6 +11,8 @@
  * @usage import { registerWorkflowTools } from './workflows.js';
  *   registerWorkflowTools(mcp, storage, config, () => agentGaii, scopes, caller);
  * @version-history
+ *   2026-12-08 — aimeat_workflow_run_log: a run's log with its hash chain checked, as GET
+ *     /v1/workflows/:id/runs/:runId/log serves it (run-log-export.ts; workflow pipelines plan, landing L2).
  *   2026-12-05 — Every workflow tool takes organism_id and ws (both or neither): with them it is about that
  *     workspace's workflow and calls the service functions its REST route calls (workflows-team.ts). New:
  *     aimeat_workflow_publish, _consents and _consent_set. aimeat_workflow_pending_inputs answers a workspace
@@ -77,6 +79,7 @@ import { readWorkflow, listDefVersions, getDefVersion, defInputOf } from '../ser
 import { foldRuns, readRunSummary, RETENTION } from '../services/workflow/run-retention.js';
 import { computeHealth } from '../services/workflow/health.js';
 import { preflightWorkflow } from '../services/workflow/preflight.js';
+import { readRunLog } from '../services/workflow/run-log-export.js';
 import { toolError, type ToolErrorResult } from './tool-error.js';
 import { workflowTeamTools } from './workflows-team.js';
 import type { TeamTarget } from '../services/workflow/team-ops.js';
@@ -267,6 +270,19 @@ export function registerWorkflowTools(
       readerForAgent({ storage, config }, agentGaii, [...session.scopes]), { asOwner: s.team ? true : readsAsOwner(session) });
     if (!run) return toolError('NOT_FOUND', `Run "${str(a.run_id)}" not found. A run older than the ones the workflow keeps is one line in aimeat_workflow_history.`);
     return text(run);
+  });
+
+  // ── aimeat_workflow_run_log — GET /v1/workflows/:id/runs/:runId/log ──
+  tool('aimeat_workflow_run_log', async (a) => {
+    // Read by the run's own rules: the session's own workflow, or the workspace's read rule (subjectOf).
+    const s = await subjectOf(a, str(a.id), 'read');
+    if (failed(s)) return s;
+    const log = await readRunLog(storage, s.ghii, s.id, str(a.run_id), {
+      ...(typeof a.limit === 'number' ? { limit: a.limit } : {}), ...(typeof a.offset === 'number' ? { offset: a.offset } : {}),
+      asOwner: s.team ? true : readsAsOwner(caller()),
+    });
+    if (!log) return toolError('NOT_FOUND', `Run "${str(a.run_id)}" not found, or its log is no longer kept.`);
+    return text(log);
   });
 
   // ── aimeat_workflow_versions — GET /v1/workflows/:id/versions ──

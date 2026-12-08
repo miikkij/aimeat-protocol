@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent-task completion + review routes (event, complete, fail, rate, triage, todos, events, deliverables). Extracted from agent-tasks.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.8.0 — 2026-12-08 — POST …/complete takes `model` and `provider`, the model the agent reports it ran on
+ *     (workflow pipelines plan, landing L2).
  *   v1.7.1 — 2026-11-13 — event, complete, fail, decline and the todo PATCH read their task through
  *     services/agent/task-access.ts taskToActOn, the read and the gate the task tools call
  *     (structure programme 2026-11, unit 2b).
@@ -131,6 +133,9 @@ export function registerTaskCompletionRoutes(
       ...(typeof req.body?.ai_provenance_id === 'string' ? { declaredProvenanceId: req.body.ai_provenance_id } : {}),
       scopes: req.auth!.scopes ?? [],
       pipeline: 'rest.task_complete',
+      // The model the agent ran on, as it reports it; a workflow run's log records it for the step.
+      ...(typeof req.body?.model === 'string' ? { model: req.body.model } : {}),
+      ...(typeof req.body?.provider === 'string' ? { provider: req.body.provider } : {}),
     }, resolve(req));
     if (!done.ok) {
       res.status(done.status).json(error(config.nodeId, done.code, done.message));

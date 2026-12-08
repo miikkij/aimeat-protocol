@@ -63,6 +63,9 @@
  *   v1.16.0 — 2026-12-05 — A workspace workflow's ai step runs on the AI account of the member the step
  *     names, reads its inputs from the workspace and writes its result as a workspace record in that
  *     member's name (team-data.ts). A text call only: the save refuses the other ops there.
+ *   v1.17.0 — 2026-12-08 — The answer tells the engine which model and provider answered and the
+ *     provenance record, and a failure its reason, code AI_STEP_FAILED (workflow pipelines plan, L2); an
+ *     error that quotes the prompt is kept as a sentence that says so, never with the prompt.
  */
 import type { StepDeps, OnPushTerminal } from './engine-steps.js';
 import type { WorkflowRun, WorkflowStep } from '../../models/workflow-schemas.js';
@@ -72,6 +75,7 @@ import { transcribeForOwner } from '../ai/transcription.js';
 import { aiOpOf, aiOpRefusal } from '../ai-jobs/op.js';
 import { template } from './engine-util.js';
 import { reportOutcome, type ResultWrite } from './engine-answer.js';
+import { failureOf, type AnswerInfo } from './step-outcome.js';
 import { logger } from '../../utils/logger.js';
 import { readAiRecords, readAiFile } from '../ai/inputs.js';
 import { runReader } from './run-reader.js';
@@ -123,6 +127,23 @@ function dispatchAiStepNow(
   let spentUsd = 0;
   const addSpend = (cost: unknown): void => {
     if (typeof cost === 'number' && Number.isFinite(cost) && cost > 0) spentUsd += cost;
+  };
+  // The model and provider that answered the node's own call, and its provenance record: the run log
+  // records them for the step (step-outcome.ts noteAnswer, run-log.ts). The last call that answered wins.
+  const info: AnswerInfo = {};
+  // The prompt as sent: a failure whose error quotes it is not kept in words (no prompt text on the run).
+  let sent = '';
+  const failureWithoutPrompt = (err: unknown) => {
+    const f = failureOf('AI_STEP_FAILED', err);
+    const quoted = sent && (f.message.includes(sent) || (sent.length >= 40 && f.message.includes(sent.slice(0, 40))));
+    return quoted ? { code: f.code, message: 'The model call failed, and its error quoted the prompt, so the error is in the node log only.' } : f;
+  };
+  const answeredBy = (r: { model?: string; route?: { answeredBy?: { provider?: string; model?: string } | null }; provenance?: { id?: string } }): void => {
+    const model = r.route?.answeredBy?.model ?? r.model;
+    const provider = r.route?.answeredBy?.provider ?? action.provider;
+    if (model) info.model = model;
+    if (provider) info.provider = provider;
+    if (r.provenance?.id) info.provenanceId = r.provenance.id;
   };
   const appId = `workflow:${workflowId}`;
   // A step runs with no caller present: the classification reader of the principal the run acts for
@@ -192,6 +213,7 @@ function dispatchAiStepNow(
       appId, ...await who(), limit: 'exempt',
     });
     addSpend(r.usage.costUsd);
+    answeredBy(r);
     return landValue(action.json
       ? { text: r.text, language: r.language ?? null, seconds: r.seconds, model: r.model }
       : r.text, r.provenance?.id);
@@ -237,6 +259,7 @@ function dispatchAiStepNow(
           : `### ${key}\n(no such record — do not invent its contents)`);
       prompt += `\n\n---\nINPUT DATA. This is the whole of what you have been given; anything not\nstated here is unknown, and unknown is reported, never filled in.\n\n${parts.join('\n\n')}\n`;
     }
+    sent = prompt;
 
     // op 'image': one picture from the assembled prompt, stored in the owner's storage (private);
     // the answer is the record that names it. The service builds the URL, once.
@@ -250,6 +273,7 @@ function dispatchAiStepNow(
         appId, ...await who(), limit: 'exempt',
       });
       addSpend(r.usage.costUsd);
+      answeredBy(r);
       return landValue({ storage_key: r.storageKey, url: r.fetchUrl, mime_type: r.mime, model: r.model }, r.provenance?.id);
     }
 
@@ -267,6 +291,7 @@ function dispatchAiStepNow(
         appId, ...await who(),
       });
       addSpend(answer.usage?.costUsd);
+      answeredBy(answer);
       return answer;
     };
     let r = await ask();
@@ -291,10 +316,10 @@ function dispatchAiStepNow(
   };
 
   reportOutcome(fire(),
-    write => onPushTerminal(ownerGhii, workflowId, runId, stepId, true, spentUsd, attempt, write),
+    write => onPushTerminal(ownerGhii, workflowId, runId, stepId, true, spentUsd, attempt, write, info),
     err => {
       logger.warn(`workflow ${workflowId} run ${runId}: ai step "${stepId}" failed`, { error: String(err) });
-      return onPushTerminal(ownerGhii, workflowId, runId, stepId, false, spentUsd, attempt);
+      return onPushTerminal(ownerGhii, workflowId, runId, stepId, false, spentUsd, attempt, undefined, { ...info, failure: failureWithoutPrompt(err) });
     },
     `workflow ${workflowId} run ${runId}: ai step "${stepId}"`);
 }

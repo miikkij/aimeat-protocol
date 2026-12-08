@@ -12,6 +12,8 @@
  * @structure workflowRunMethods · toRun · toEvent · runParams · listLimit · checksWhere
  * @usage Object.assign(SqliteStorage.prototype, workflowRunMethods) in ../index.ts
  * @version-history
+ *   v1.1.0 — 2026-12-08 — Run log lines are their holder's: every append, read and delete names ownerGhii
+ *     (security review of L2, F1).
  *   v1.0.1 — 2026-12-08 — listChildWorkflowRuns takes a limit and an offset (check:unbounded-lists).
  *   v1.0.0 — 2026-12-08 — Initial (workflow pipelines plan, landing L1).
  */
@@ -57,7 +59,7 @@ function toRun(r: Row): WorkflowRunRow {
 
 function toEvent(r: Row): WorkflowRunEventRow {
   return {
-    runId: r.runId as string, seq: Number(r.seq), at: r.at as string, kind: r.kind as string,
+    ownerGhii: r.ownerGhii as string, runId: r.runId as string, seq: Number(r.seq), at: r.at as string, kind: r.kind as string,
     stepId: str(r.stepId), round: int(r.round), actor: str(r.actor), onBehalfOf: str(r.onBehalfOf),
     model: str(r.model), provider: str(r.provider), provenanceId: str(r.provenanceId),
     outputHash: str(r.outputHash), prevHash: str(r.prevHash), hash: str(r.hash),
@@ -113,6 +115,11 @@ export const workflowRunMethods = {
     return res.changes === 1;
   },
 
+  async getWorkflowRunHolder(this: Db, runId: string): Promise<string | null> {
+    const r = this.db.prepare('SELECT ownerGhii FROM workflow_runs WHERE runId = ?').get(runId) as { ownerGhii?: string } | undefined;
+    return r?.ownerGhii ?? null;
+  },
+
   async listWorkflowRuns(this: Db, opts: WorkflowRunListOpts): Promise<WorkflowRunRow[]> {
     const params: unknown[] = [opts.ownerGhii];
     let where = 'ownerGhii = ?';
@@ -134,6 +141,13 @@ export const workflowRunMethods = {
     return rows.map(toRun);
   },
 
+  async listWorkflowRunsByStatus(this: Db, status: string, opts: { endedBefore?: string; limit?: number } = {}): Promise<WorkflowRunRow[]> {
+    const rows = (opts.endedBefore !== undefined
+      ? this.db.prepare('SELECT * FROM workflow_runs WHERE status = ? AND endedAt <= ? ORDER BY endedAt, runId LIMIT ?').all(status, opts.endedBefore, listLimit(opts.limit))
+      : this.db.prepare('SELECT * FROM workflow_runs WHERE status = ? ORDER BY endedAt, runId LIMIT ?').all(status, listLimit(opts.limit))) as Row[];
+    return rows.map(toRun);
+  },
+
   async listChildWorkflowRuns(this: Db, parentRunId: string, opts: { limit?: number; offset?: number } = {}): Promise<WorkflowRunRow[]> {
     const rows = this.db.prepare('SELECT * FROM workflow_runs WHERE parentRunId = ? ORDER BY startedAt, runId LIMIT ? OFFSET ?')
       .all(parentRunId, listLimit(opts.limit), listOffset(opts.offset)) as Row[];
@@ -144,7 +158,7 @@ export const workflowRunMethods = {
     const run = this.db.transaction(() => {
       const res = this.db.prepare('DELETE FROM workflow_runs WHERE runId = ? AND ownerGhii = ?').run(runId, ownerGhii);
       if (res.changes === 0) return false;
-      this.db.prepare('DELETE FROM workflow_run_events WHERE runId = ?').run(runId);
+      this.db.prepare('DELETE FROM workflow_run_events WHERE ownerGhii = ? AND runId = ?').run(ownerGhii, runId);
       return true;
     });
     return run();
@@ -152,7 +166,8 @@ export const workflowRunMethods = {
 
   async deleteWorkflowRunsByOwner(this: Db, ownerGhii: string): Promise<number> {
     const run = this.db.transaction(() => {
-      this.db.prepare('DELETE FROM workflow_run_events WHERE runId IN (SELECT runId FROM workflow_runs WHERE ownerGhii = ?)').run(ownerGhii);
+      // Every line of the holder's logs, a run row or not (each line names its holder).
+      this.db.prepare('DELETE FROM workflow_run_events WHERE ownerGhii = ?').run(ownerGhii);
       return this.db.prepare('DELETE FROM workflow_runs WHERE ownerGhii = ?').run(ownerGhii).changes;
     });
     return run();
@@ -160,25 +175,25 @@ export const workflowRunMethods = {
 
   async appendWorkflowRunEvent(this: Db, e: WorkflowRunEventRow): Promise<boolean> {
     const res = this.db.prepare(
-      `INSERT OR IGNORE INTO workflow_run_events (runId, seq, at, kind, stepId, round, actor, onBehalfOf, model, provider,
+      `INSERT OR IGNORE INTO workflow_run_events (ownerGhii, runId, seq, at, kind, stepId, round, actor, onBehalfOf, model, provider,
          provenanceId, outputHash, prevHash, hash, detail)
-       VALUES (@runId, @seq, @at, @kind, @stepId, @round, @actor, @onBehalfOf, @model, @provider,
+       VALUES (@ownerGhii, @runId, @seq, @at, @kind, @stepId, @round, @actor, @onBehalfOf, @model, @provider,
          @provenanceId, @outputHash, @prevHash, @hash, @detail)`,
     ).run({
-      runId: e.runId, seq: e.seq, at: e.at, kind: e.kind, stepId: e.stepId, round: e.round, actor: e.actor,
+      ownerGhii: e.ownerGhii, runId: e.runId, seq: e.seq, at: e.at, kind: e.kind, stepId: e.stepId, round: e.round, actor: e.actor,
       onBehalfOf: e.onBehalfOf, model: e.model, provider: e.provider, provenanceId: e.provenanceId,
       outputHash: e.outputHash, prevHash: e.prevHash, hash: e.hash, detail: e.detail === null ? null : JSON.stringify(e.detail),
     });
     return res.changes === 1;
   },
 
-  async listWorkflowRunEvents(this: Db, runId: string, opts: { limit?: number; offset?: number } = {}): Promise<WorkflowRunEventRow[]> {
-    const rows = this.db.prepare('SELECT * FROM workflow_run_events WHERE runId = ? ORDER BY seq LIMIT ? OFFSET ?')
-      .all(runId, listLimit(opts.limit), listOffset(opts.offset)) as Row[];
+  async listWorkflowRunEvents(this: Db, ownerGhii: string, runId: string, opts: { limit?: number; offset?: number } = {}): Promise<WorkflowRunEventRow[]> {
+    const rows = this.db.prepare('SELECT * FROM workflow_run_events WHERE ownerGhii = ? AND runId = ? ORDER BY seq LIMIT ? OFFSET ?')
+      .all(ownerGhii, runId, listLimit(opts.limit), listOffset(opts.offset)) as Row[];
     return rows.map(toEvent);
   },
 
-  async deleteWorkflowRunEvents(this: Db, runId: string): Promise<number> {
-    return this.db.prepare('DELETE FROM workflow_run_events WHERE runId = ?').run(runId).changes;
+  async deleteWorkflowRunEvents(this: Db, ownerGhii: string, runId: string): Promise<number> {
+    return this.db.prepare('DELETE FROM workflow_run_events WHERE ownerGhii = ? AND runId = ?').run(ownerGhii, runId).changes;
   },
 };

@@ -8,6 +8,7 @@
  * @structure workflowTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { workflowTools } from './tool-call-defs-workflows.js';
  * @version-history
+ *   2026-12-08 -- aimeat_workflow_run_log, a proxy over GET /v1/workflows/:id/runs/:runId/log (limit, offset).
  *   2026-12-05 -- Every workflow tool forwards organism_id and ws as `organism=&ws=` on the REST route it
  *     calls, which makes the call about that workspace's workflow. New proxies: aimeat_workflow_publish,
  *     aimeat_workflow_consents and aimeat_workflow_consent_set.
@@ -199,6 +200,24 @@ export const workflowTools: ConnectCliToolDefinition[] = [
             ...WORKSPACE_INPUT,
         },
         handler: ({ client }, input) => client.get(`/v1/workflows/${wfId(input)}/runs/${encodeURIComponent(requiredString(input, 'run_id'))}${query(input)}`),
+    },
+    {
+        // → GET /v1/workflows/:id/runs/:runId/log (?limit=&offset= page the events)
+        name: 'aimeat_workflow_run_log',
+        description: 'Read one run\'s log: every event with who acted, when, the model, the output fingerprint and the hash chain, whose check is `chain`. A page of events at a time (limit, offset).',
+        input: {
+            id: { type: 'string', required: true, description: 'The workflow id.' },
+            run_id: { type: 'string', required: true, description: 'The run id.' },
+            limit: { type: 'number', description: 'Events in this page (default 200, at most 1000).' },
+            offset: { type: 'number', description: 'Events to skip from the first.' },
+            ...WORKSPACE_INPUT,
+        },
+        handler: ({ client }, input) => {
+            const limit = optionalNumber(input, 'limit');
+            const offset = optionalNumber(input, 'offset');
+            const page = [...(limit !== undefined ? [`limit=${encodeURIComponent(String(limit))}`] : []), ...(offset !== undefined ? [`offset=${encodeURIComponent(String(offset))}`] : [])];
+            return client.get(`/v1/workflows/${wfId(input)}/runs/${encodeURIComponent(requiredString(input, 'run_id'))}/log${query(input, page)}`);
+        },
     },
     {
         // → GET /v1/workflows/:id/versions (?version=N adds that version's definition)

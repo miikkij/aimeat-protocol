@@ -5,6 +5,9 @@
  * @description Schedule, workflow, task lifecycle, and agent memory (read/write/list/search) tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-08 — aimeat_task_complete takes `model` and `provider`; aimeat_workflow_run_log (workflow-run-log.ts) is
+ *     spread in after aimeat_workflow_run_get; aimeat_workflow_save's steps take feedback_key and the workflow
+ *     log_retention_days (workflow pipelines plan, landing L2).
  *   2026-12-05 — aimeat_workflow_save names a group as a question's doer and the workflow's owner, who may publish.
  *   2026-12-05 — Every workflow tool takes organism_id and ws (WORKSPACE_WORKFLOW_INPUT), which make the call about a
  *     workspace workflow; aimeat_workflow_save says what one is. New: aimeat_workflow_publish, aimeat_workflow_consents and
@@ -103,6 +106,7 @@ import { memoryWriteVisibilitySchema } from '../../utils/visibility-words.js';
 import type { AimeatToolDefinition } from './types.js';
 import { agentEverywhere } from './types.js';
 import { AI_PROVENANCE_TOOL_NOTE, aiProvenanceCatalogInput } from './ai-provenance-note.js';
+import { workflowRunLogTools } from './workflow-run-log.js';
 
 /** A schedule's guards, as POST /v1/schedules and PATCH /v1/schedules/:id read them (services/schedule/constraints.ts). */
 const SCHEDULE_CONSTRAINTS_INPUT = z.array(z.object({
@@ -252,7 +256,7 @@ export const schedulesTasksMemoryTools = [
         surfaces: ['agent'],
         input: {
             id: { type: 'string', required: true, description: 'Workflow id (lowercase slug); existing id = update.' },
-            definition: { type: 'object', required: true, description: 'The workflow descriptor: { title, description (both localized string | {locale:text}), trigger {kind:"schedule"|"manual"|"event", cron?, timezone?, on?, match?, coalesce?}, vars[], steps[{id, agent, offer, after?, description, required_to_function?, success_signal?, retry?, timeout_min}], on_step_fail:"inspect", llm?{approved}, maxCostUsd? }. Signals/deliverable.location are inherited from each step\'s offer; a step using an `llm` signal leaf requires llm.approved=true. maxCostUsd (US dollars, per run) caps what a run spends on AI, its ai steps and the judging of its llm signals together: an ai step\'s model call starts only when what one attempt is expected to cost fits in what is left, and holds that share until the call answers, also after a timeout or a retry; otherwise the step waits for the open calls or stops the run. A step expected to cost more than the whole cap starts alone while the run has spent less. Rejected if the graph is not a DAG or an offer is not workflow-compatible.' },
+            definition: { type: 'object', required: true, description: 'The workflow descriptor: { title, description (both localized string | {locale:text}), trigger {kind:"schedule"|"manual"|"event", cron?, timezone?, on?, match?, coalesce?}, vars[], steps[{id, agent, offer, after?, description, required_to_function?, success_signal?, retry?, timeout_min, feedback_key?}], on_step_fail:"inspect", llm?{approved}, maxCostUsd?, log_retention_days? }. A step dispatched again (a retry) tells its agent `attempt`, `previous_failure` and, with feedback_key (a key template), the record of feedback to read as data. log_retention_days (1..3650) keeps a run\'s log (aimeat_workflow_run_log) that many days after the run ended when retention folds the run. Signals/deliverable.location are inherited from each step\'s offer; a step using an `llm` signal leaf requires llm.approved=true. maxCostUsd (US dollars, per run) caps what a run spends on AI, its ai steps and the judging of its llm signals together: an ai step\'s model call starts only when what one attempt is expected to cost fits in what is left, and holds that share until the call answers, also after a timeout or a retry; otherwise the step waits for the open calls or stops the run. A step expected to cost more than the whole cap starts alone while the run has spent less. Rejected if the graph is not a DAG or an offer is not workflow-compatible.' },
             propose: { type: 'boolean', description: 'Operator flow (server MCP only): return a diff vs the current definition + a single-use confirm_token WITHOUT saving.' },
             confirm_token: { type: 'string', description: 'Token from the propose step — applies exactly the proposed definition.' },
             expected_version: { type: 'number', description: 'The version you read (aimeat_workflow_get answers it as `version`). Given, the save lands only when the workflow is still at that version, and is refused with VERSION_CONFLICT otherwise; 0 means it must not exist yet. Leave it out to overwrite whatever is there.' },
@@ -283,6 +287,7 @@ export const schedulesTasksMemoryTools = [
             ...WORKSPACE_WORKFLOW_INPUT,
         },
     },
+    ...workflowRunLogTools,
     {
         name: 'aimeat_workflow_versions',
         description: 'The versions of a workflow definition. Every save writes a new version and keeps the one it replaced, 50 of them. The answer lists the current version and the kept earlier ones, newest first, each with when and by whom it was saved and what it changed against the one before: the steps added, removed and changed by id, whether the trigger changed, and the settings that differ. Pass `version` to get that version\'s whole definition as `definition` as well. Use it when a workflow stopped working after a change, to say what changed, and before aimeat_workflow_restore. With organism_id and ws it lists the installed versions of that workspace\'s workflow; any member who reads the workspace may.',
@@ -709,6 +714,8 @@ export const schedulesTasksMemoryTools = [
             task_id: { type: 'string', required: true, description: 'Task identifier.' },
             message: { type: 'string', description: 'Completion message.' },
             deliverable_key: { type: 'string', description: "The memory key, under the agent's own namespace, where the result was published. The owner's task card links to it, and a deliverable written with visibility=public reaches the node's activity feed when it is named here.", zod: z.string().max(256) },
+            model: { type: 'string', description: 'The model you did the task on (e.g. "anthropic/claude-opus-4"). Kept on the task as you report it; a workflow run\'s log records it for its step, and a workspace may require it for its workflows\' steps (AGENT_MODEL_REQUIRED fails the step without it).', zod: z.string().max(200) },
+            provider: { type: 'string', description: 'The provider that served the model (e.g. "openrouter"), when you know it. Kept as reported.', zod: z.string().max(200) },
         },
     },
     {

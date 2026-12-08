@@ -11,6 +11,8 @@
  * @usage  const r = resetForRerun(run, 'pay', new Date().toISOString(), callerIdentity);
  *         if (!r.ok) return r;   // { code, message }
  * @version-history
+ *   v1.1.0 — 2026-12-08 — A reset step keeps why it failed (`failure`), which its next dispatch tells its doer
+ *     (workflow pipelines plan, landing L2).
  *   v1.0.0 — 2026-12-05 — Initial. Until now the only way on was a new run with `skip_done` after
  *     deleting the failed step's output by hand.
  */
@@ -34,6 +36,8 @@ function fresh(rs: WorkflowRunStep): WorkflowRunStep {
   if (rs.estimateUsd !== undefined) next.estimateUsd = rs.estimateUsd;
   // A model call that has not answered keeps its hold on the cap, whatever became of its step.
   if (rs.openCalls?.length) next.openCalls = rs.openCalls;
+  // Why it failed goes with it: the next dispatch tells its doer (step-outcome.ts feedbackScope).
+  if (rs.failure) next.failure = rs.failure;
   return next;
 }
 

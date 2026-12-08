@@ -30,6 +30,7 @@
  * @structure WORKSPACE_CONTRACTS_SKILL_ENTRY
  * @usage import { WORKSPACE_CONTRACTS_SKILL_ENTRY } from './builtin-skills.workspace-contracts.js';
  * @version-history
+ *   v1.2.0 — 2026-12-08 — Section 11: the workspace's rule `workflow_agent_model` (workflow pipelines plan, L2).
  *   v1.1.9 — 2026-12-06 — Section 5: a lead's stop of the agents' work in one place wakes no agent there and
  *     refuses an agent's write with 409 PLACE_AGENTS_STOPPED (services/connect-tunnel/push.ts placeStopOf,
  *     services/organism/namespace-access.ts).
@@ -348,6 +349,10 @@ of it.
   the organism's. When the workspace's AI rules hold structure changes, your \`add_spaces\` or
   \`manifest\` waits too and answers AGENT_APPROVAL_REQUIRED: tell your person where it waits, and after
   they approve send the same call again. A change that lets AIs do more always waits for a person.
+- **The workspace's workflows' agents.** \`aimeat_workspace_update { workflow_agent_model: "required" }\`
+  (creator or admin) makes an agent that completes a step of the workspace's workflows say which model
+  it ran on (\`aimeat_task_complete\` \`model\`); a completion without it fails the step with
+  \`AGENT_MODEL_REQUIRED\`. \`"optional"\` is the default: the run log records the model when reported.
 - **\`servesObjective: "<objective id>"\`** on a space says which objective it serves.
 - **\`_meta\`** inside a record: \`{ why, value: { metric, amount, unit }, log: [{ at, by, note }] }\`, one
   line per change that matters. It says why the record changed, which the version history cannot. A

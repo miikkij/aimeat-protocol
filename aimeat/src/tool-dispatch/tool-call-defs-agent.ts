@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Onboarding, agent, message, DM and task connect-call tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-08 -- aimeat_task_complete forwards model and provider, the model the agent reports it ran on.
  *   2026-11-27 -- aimeat_task_event's details say what names the changed item: { key } on memory_write,
  *     { app } on app_publish (the node adds details.item with its title).
  *   2026-11-19 -- aimeat_handbook_get's tier text: the Atelier specification and its platform sections, no Classic tier.
@@ -678,6 +679,8 @@ export const agentTools: ConnectCliToolDefinition[] = [
             message: { type: 'string', description: 'Completion message.' },
             summary: { type: 'string', description: 'Completion message alias for older callers.' },
             deliverable_key: { type: 'string', description: "The memory key, under the agent's own namespace, where the result was published. The owner's task card links to it, and a deliverable written with visibility=public reaches the node's activity feed when it is named here." },
+            model: { type: 'string', description: 'The model the task was done on, as the agent reports it.' },
+            provider: { type: 'string', description: 'The provider that served the model, as the agent reports it.' },
         },
         // `deliverable_key` appeared zero times in this whole file set while both MCP doors had it,
         // so a completion from a fleet agent reported done and lost the pointer to its own output.
@@ -687,6 +690,8 @@ export const agentTools: ConnectCliToolDefinition[] = [
             };
             const deliverableKey = optionalString(input, 'deliverable_key');
             if (deliverableKey) body.deliverable_key = deliverableKey;
+            const model = optionalString(input, 'model'); if (model) body.model = model;
+            const provider = optionalString(input, 'provider'); if (provider) body.provider = provider;
             return client.post(`/v1/agents/${agentPath}/tasks/${encodeURIComponent(requiredString(input, 'task_id'))}/complete`, withProvenanceFields(body, input));
         },
     },

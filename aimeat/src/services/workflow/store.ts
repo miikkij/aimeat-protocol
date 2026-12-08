@@ -19,6 +19,7 @@
  *   - buildBlueprint — derived structural graph (nodes + edges + keys touched)
  * @usage import { saveWorkflow, getWorkflow, buildBlueprint } from '../workflow/store.js';
  * @version-history
+ *   2026-12-08 — A step's feedback_key is held to the declared variables, as its other key templates are (L2).
  *   2026-12-08 — getRun, listRuns and deleteWorkflow's runs go through run-store.ts: a run is a row of the
  *     run table, or a memory key the start step has not moved yet. runKey and runKeyPrefix are run-store's.
  *   2026-12-05 — validateWorkflow refuses a group the organism does not hold and a named owner who is no
@@ -387,6 +388,7 @@ export async function validateWorkflow(
   const declaredVars = new Set([...input.vars.map(v => v.name), ...BUILTIN_VARS, ...eventVarNames(input.trigger)]);
   const resolved: ResolvedStep[] = [];
   for (const step of input.steps) {
+    for (const v of collectVarRefs(step.feedback_key ? [step.feedback_key] : [])) if (!declaredVars.has(v)) errors.push(`step "${step.id}": feedback_key references undeclared var "{${v}}"`);
     // export-out / trigger-geai / human-input steps don't dispatch an agent offer. Ecosystem steps
     // push to / invoke a GEAI; human-input steps park until the owner answers. They carry no offer to
     // resolve; synthesize a resolved entry from the step's own signals.

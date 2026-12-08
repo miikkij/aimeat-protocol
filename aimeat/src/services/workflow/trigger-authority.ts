@@ -34,6 +34,8 @@
  *   const refused = await refuseTriggerStart({ storage, config }, ownerGhii, def);
  *   if (refused) return { runId: refused.runId, skipped: true, refused: refused.reason };
  * @version-history
+ *   2026-12-08 -- A new refusal record gets its run log through deps.logRun (the engine hands in run-log.ts
+ *     appendRunLog): the start, the skipped steps, the end.
  *   2026-12-08 -- The refusal record is read and saved through run-store.ts (the run table, or a memory
  *     key not moved yet).
  *   2026-11-10 -- The refusal notices open that workflow (openItemLink) (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
@@ -72,7 +74,11 @@ import { deactivatedAccountSkip } from '../account/deactivated.js';
 import { openItemLink } from '../notifications/links.js';
 import type { WorkflowDef, WorkflowRun, WorkflowRunStep, WorkflowSaver } from '../../models/workflow-schemas.js';
 
-export interface TriggerAuthorityDeps { storage: Storage; config: AimeatConfig }
+export interface TriggerAuthorityDeps {
+  storage: Storage; config: AimeatConfig;
+  /** The run log's append (run-log.ts appendRunLog), handed in by the engine: imported here it would close an import cycle. */
+  logRun?: (ownerGhii: string, run: WorkflowRun) => Promise<void>;
+}
 
 /**
  * The principal a trigger's run answers to: whoever saved the definition last, or, for one saved
@@ -231,6 +237,8 @@ async function recordRefusal(
     mode: 'full-live', keyPrefix: '', status: 'refused', steps, startedAt: at, endedAt: at, reason,
     refusal: { saver, saverName: now.name, missing, gone: now.gone, attempts: 1, lastAttemptAt: at },
   };
+  // The refused start has a run log like any run: its start, its skipped steps and its end (run-log.ts).
+  await deps.logRun?.(ownerGhii, run);
   await saveRun(storage, ownerGhii, run);
   await editOpen(storage, config.nodeId, entries => [
     ...entries.filter(e => !(e.ownerGhii === ownerGhii && e.workflowId === def.id)),

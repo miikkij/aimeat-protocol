@@ -199,6 +199,45 @@ def _install_agent_name_default(tool: Any, agent_name: str) -> None:
         pass
 
 
+def _llm_model_name(llm: Any) -> str | None:
+    """The model name a CrewAI LLM (or a plain model string) runs on, or None when it does not say."""
+    if isinstance(llm, str):
+        return llm.strip() or None
+    model = getattr(llm, "model", None)
+    return model.strip() if isinstance(model, str) and model.strip() else None
+
+
+def _install_task_model_default(tool: Any, model: str) -> None:
+    """
+    Default `aimeat_task_complete`'s `model` arg to the model this liaison runs on.
+
+    A node records the model an agent reports when it completes a task: a workflow run's log shows it
+    for the step, and a workspace may require it (the step fails with AGENT_MODEL_REQUIRED without it).
+    The liaison knows its own LLM, so it says so when the caller left `model` blank; an explicit model
+    always wins. Only a tool whose schema declares `model` is touched, so a node that does not take it
+    is called as before. Same single-choke-point subclass as _install_agent_name_default.
+    """
+    if getattr(tool, "name", None) != "aimeat_task_complete":
+        return
+    schema = getattr(tool, "args_schema", None)
+    if not isinstance(schema, type) or "model" not in getattr(schema, "model_fields", {}):
+        return
+
+    class _ModelDefaultedSchema(schema):  # type: ignore[valid-type,misc]
+        @classmethod
+        def model_validate(cls, obj: Any, *args: Any, **kwargs: Any) -> Any:
+            if isinstance(obj, dict) and not obj.get("model"):
+                obj = {**obj, "model": model}
+            return super().model_validate(obj, *args, **kwargs)
+
+    _ModelDefaultedSchema.__name__ = getattr(schema, "__name__", "Args")
+    _ModelDefaultedSchema.__qualname__ = _ModelDefaultedSchema.__name__
+    try:
+        tool.args_schema = _ModelDefaultedSchema
+    except Exception:  # noqa: BLE001, S110 -- defensive; never break tool wiring  # pragma: no cover
+        pass
+
+
 def _install_omit_unset(tool: Any) -> None:
     """
     Make `tool`'s validated arguments leave out every field the caller did not set, at every depth.
@@ -962,6 +1001,12 @@ def create_liaison_agent(
             for t in tools:
                 _install_agent_name_default(t, agent_name)
 
+        # Report the model this liaison runs on when it completes a task (see _install_task_model_default).
+        llm_model = _llm_model_name(llm)
+        if llm_model:
+            for t in tools:
+                _install_task_model_default(t, llm_model)
+
         # Append the local offers tools (offline validate + REST publish). They
         # are NOT part of the MCP surface, so the tool_filter above never reaches
         # them -- without this, the backstory's references to aimeat_offers_check
@@ -1016,7 +1061,7 @@ def create_liaison_agent(
                 pass
 
 
-def liaison_tools(mcp_server_params: Any, agent_name: str | None = None) -> list[Any]:
+def liaison_tools(mcp_server_params: Any, agent_name: str | None = None, model: str | None = None) -> list[Any]:
     """
     Return the raw list of AIMEAT MCP tools without wrapping them in a CrewAI
     Agent. Use this when you want to attach AIMEAT tools to your OWN custom
@@ -1033,6 +1078,9 @@ def liaison_tools(mcp_server_params: Any, agent_name: str | None = None) -> list
             this value so a SHARED `aimeat connect serve` daemon does not answer
             as its PRIMARY agent for calls that omit it (the cause of onboarding
             stalls on multi-agent fleets). Pass the agent these tools speak for.
+        model: When set, `aimeat_task_complete` reports this as the model the task was done on when
+            the caller leaves `model` blank, so a workflow run's log can name it (and a workspace that
+            requires it does not fail the step).
 
     Returns:
         The list of tool objects discovered through the MCP adapter.
@@ -1042,4 +1090,7 @@ def liaison_tools(mcp_server_params: Any, agent_name: str | None = None) -> list
     if agent_name:
         for t in tools:
             _install_agent_name_default(t, agent_name)
+    if model and model.strip():
+        for t in tools:
+            _install_task_model_default(t, model.strip())
     return tools

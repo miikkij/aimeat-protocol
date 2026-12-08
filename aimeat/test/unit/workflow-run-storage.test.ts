@@ -14,6 +14,8 @@
  *   end removes what the run wrote.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workflow-run-storage.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-08 — A log line names its holder: the calls pass it (no assertion changed), and a new case
+ *     keeps two holders' logs apart under one run id, names a run id's holder and lists by status (L2 review, F1/F4).
  *   v1.0.0 — 2026-12-08 — Initial (workflow pipelines plan, landing L1).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -66,7 +68,7 @@ function row(owner: string, workflowId: string, over: Partial<WorkflowRunRow> = 
 
 function event(runId: string, seq: number, over: Partial<WorkflowRunEventRow> = {}): WorkflowRunEventRow {
   return {
-    runId, seq, at: `2026-12-08T10:00:0${seq}.000Z`, kind: 'step-state', stepId: 'a', round: 1, actor: ALICE, onBehalfOf: null,
+    ownerGhii: ALICE, runId, seq, at: `2026-12-08T10:00:0${seq}.000Z`, kind: 'step-state', stepId: 'a', round: 1, actor: ALICE, onBehalfOf: null,
     model: null, provider: null, provenanceId: null, outputHash: null, prevHash: seq > 1 ? `h${seq - 1}` : null, hash: `h${seq}`,
     detail: { state: 'green', seq }, ...over,
   };
@@ -167,12 +169,12 @@ describe.each([0, 1])('WorkflowRunRepository on provider #%s', (i) => {
     expect(await s.appendWorkflowRunEvent(event(r.runId, 3, { detail: null, stepId: null, round: null }))).toBe(true);
     // A second line with a taken seq is refused, and the stored line is unchanged.
     expect(await s.appendWorkflowRunEvent(event(r.runId, 2, { kind: 'rewritten', hash: 'forged' }))).toBe(false);
-    const log = await s.listWorkflowRunEvents(r.runId);
+    const log = await s.listWorkflowRunEvents(ALICE, r.runId);
     expect(log.map(e => e.seq)).toEqual([1, 2, 3]);
     expect(log[0]).toEqual(event(r.runId, 1, { model: 'm', provider: 'p', provenanceId: 'prov', outputHash: 'o' }));
     expect(log[1]).toMatchObject({ kind: 'step-state', hash: 'h2' });
     expect(log[2]).toMatchObject({ detail: null, stepId: null, round: null });
-    expect((await s.listWorkflowRunEvents(r.runId, { limit: 1, offset: 1 })).map(e => e.seq)).toEqual([2]);
+    expect((await s.listWorkflowRunEvents(ALICE, r.runId, { limit: 1, offset: 1 })).map(e => e.seq)).toEqual([2]);
     // The repository has no update of a log line.
     expect((s as unknown as Record<string, unknown>).updateWorkflowRunEvent).toBeUndefined();
   });
@@ -187,19 +189,43 @@ describe.each([0, 1])('WorkflowRunRepository on provider #%s', (i) => {
     expect(await s.getWorkflowRun(ALICE, r.runId)).not.toBeNull();
     expect(await s.deleteWorkflowRun(ALICE, r.runId)).toBe(true);
     expect(await s.getWorkflowRun(ALICE, r.runId)).toBeNull();
-    expect(await s.listWorkflowRunEvents(r.runId)).toEqual([]);
+    expect(await s.listWorkflowRunEvents(ALICE, r.runId)).toEqual([]);
 
     const keep = row(ALICE, `wf-${i}-erase`);
     const gone = row(BOB, `wf-${i}-erase`);
     for (const x of [keep, gone]) expect(await s.putWorkflowRun(x, 0)).toBe(true);
-    expect(await s.appendWorkflowRunEvent(event(gone.runId, 1))).toBe(true);
+    expect(await s.appendWorkflowRunEvent(event(gone.runId, 1, { ownerGhii: BOB }))).toBe(true);
     expect(await s.deleteWorkflowRunsByOwner(BOB)).toBeGreaterThanOrEqual(1);
     expect(await s.getWorkflowRun(BOB, gone.runId)).toBeNull();
-    expect(await s.listWorkflowRunEvents(gone.runId)).toEqual([]);
+    expect(await s.listWorkflowRunEvents(BOB, gone.runId)).toEqual([]);
     expect(await s.getWorkflowRun(ALICE, keep.runId)).not.toBeNull();
     // deleteWorkflowRunEvents takes one run's log alone (retention's call).
     expect(await s.appendWorkflowRunEvent(event(keep.runId, 1))).toBe(true);
-    expect(await s.deleteWorkflowRunEvents(keep.runId)).toBe(1);
+    expect(await s.deleteWorkflowRunEvents(ALICE, keep.runId)).toBe(1);
     expect(await s.getWorkflowRun(ALICE, keep.runId)).not.toBeNull();
+  });
+
+  it('keeps each holder\'s log apart under one run id, names a run id\'s holder, and lists by status', async () => {
+    if (!p()) return;
+    const s = p().storage;
+    const r = row(ALICE, `wf-${i}-two`);
+    expect(await s.putWorkflowRun(r, 0)).toBe(true);
+    // Another holder's lines under the same run id and the same seq are another log.
+    expect(await s.appendWorkflowRunEvent(event(r.runId, 1))).toBe(true);
+    expect(await s.appendWorkflowRunEvent(event(r.runId, 1, { ownerGhii: BOB, kind: 'forged' }))).toBe(true);
+    expect((await s.listWorkflowRunEvents(ALICE, r.runId)).map(e => [e.ownerGhii, e.kind])).toEqual([[ALICE, 'step-state']]);
+    expect((await s.listWorkflowRunEvents(BOB, r.runId)).map(e => e.kind)).toEqual(['forged']);
+    expect(await s.deleteWorkflowRunEvents(BOB, r.runId)).toBe(1);
+    expect(await s.listWorkflowRunEvents(ALICE, r.runId)).toHaveLength(1);
+    expect(await s.getWorkflowRunHolder(r.runId)).toBe(ALICE);
+    expect(await s.getWorkflowRunHolder(`none-${RUN}`)).toBeNull();
+    // By status, oldest end first, and only those ended before a time when it is given.
+    const a = row(ALICE, `wf-${i}-lo`, { status: 'log-only', endedAt: '2026-12-01T00:00:00.000Z' });
+    const b = row(BOB, `wf-${i}-lo`, { status: 'log-only', endedAt: '2027-01-01T00:00:00.000Z' });
+    for (const x of [b, a]) expect(await s.putWorkflowRun(x, 0)).toBe(true);
+    const all = (await s.listWorkflowRunsByStatus('log-only')).filter(x => x.runId === a.runId || x.runId === b.runId);
+    expect(all.map(x => x.runId)).toEqual([a.runId, b.runId]);
+    const due = (await s.listWorkflowRunsByStatus('log-only', { endedBefore: '2026-12-08T00:00:00.000Z' })).filter(x => x.runId === a.runId || x.runId === b.runId);
+    expect(due.map(x => x.runId)).toEqual([a.runId]);
   });
 });

@@ -6,6 +6,8 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   v1.51.1 -- 2026-12-08 -- workflow_run_move_left: which kept key still works, and no memory route writes or restores
+ *     a `workflows.` key (security review of L2).
  *   v1.51.0 -- 2026-12-08 -- The incident workflow_run_move_left and its two decisions, delete and keep.
  *   v1.50.0 -- 2026-12-06 -- The AI Act status of the node (aimeat_compliance_report section ai_act) and the
  *     approvals export narrowed to one organism (organism_id).
@@ -578,7 +580,8 @@ stray at that moment to its account's bin and never touches the owner's or the o
 leaves them), and the memory keys under \`workflows.run.\` that the move of workflow runs to their own table
 left in place at start because they hold no run, a run of other ids, are archived, or name a run id another
 account holds (type \`workflow_run_move_left\`, one entry per key, the entry id is \`<account>/<key>\`:
-"delete" moves the key to its account's bin, "keep" leaves it; a key that holds a run still works). Read them with
+"delete" moves the key to its account's bin, "keep" leaves it; a key that holds a run of the ids its name gives,
+which no other account holds, still works, and no memory route writes or restores a \`workflows.\` key). Read them with
 \`aimeat_admin_security_overview\`, tell the operator what each one is, and decide each with
 \`aimeat_admin_incident_resolve\` (\`name\`: the entry id, \`resolution\`: its action or "keep") only as
 the operator says. The incident is resolved with the last entry.

@@ -96,6 +96,9 @@
  *     manifest's policy, and an agent's change of structure or of the AI rules meets the agent policy
  *     before any write: one that loosens the rules always waits for a person
  *     (services/organism/agent-policy-set.ts).
+ *   v1.17.0 — 2026-12-08 — The workspace's rule for its workflows' agents, `workflow_agent_model` ('required' |
+ *     'optional', default 'optional'), a field of `…meta.rules`: updateWorkspaceMeta sets it (creator or admin
+ *     only, as member_changes), readWorkflowAgentModelRule reads it (workflow pipelines plan, landing L2).
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
@@ -158,6 +161,27 @@ export async function readMemberChangeRule(
 ): Promise<MemberChangeRule> {
   const rec = await readWorkspaceMetaRecord(storage, orgId, wsId, 'meta.rules', nodeId);
   return normalizeMemberChangeRule((rec?.value as { member_changes?: unknown } | null)?.member_changes) ?? DEFAULT_MEMBER_CHANGE_RULE;
+}
+
+/**
+ * Whether an agent that completes a step of this workspace's workflows must say which model it ran
+ * on. 'required': a completion without `model` fails the step (AGENT_MODEL_REQUIRED). 'optional', the
+ * default: the run log records the model when the agent reports it and says "not reported" when not.
+ */
+export type WorkflowAgentModelRule = 'required' | 'optional';
+export const DEFAULT_WORKFLOW_AGENT_MODEL_RULE: WorkflowAgentModelRule = 'optional';
+
+/** The rule a value names, or null when it names none. */
+export function normalizeWorkflowAgentModelRule(v: unknown): WorkflowAgentModelRule | null {
+  return v === 'required' || v === 'optional' ? v : null;
+}
+
+/** The rule in force on one workspace: the copy of `…meta.rules` that counts, else the default. */
+export async function readWorkflowAgentModelRule(
+  storage: Storage, orgId: string, wsId: string, nodeId: string,
+): Promise<WorkflowAgentModelRule> {
+  const rec = await readWorkspaceMetaRecord(storage, orgId, wsId, 'meta.rules', nodeId);
+  return normalizeWorkflowAgentModelRule((rec?.value as { workflow_agent_model?: unknown } | null)?.workflow_agent_model) ?? DEFAULT_WORKFLOW_AGENT_MODEL_RULE;
 }
 
 /** Backings the workspace tooling actually implements. 'memory' spaces hold records/documents as
@@ -443,6 +467,8 @@ export interface UpdateWorkspaceOpts {
   apps?: Array<Record<string, unknown>>;
   /** The workspace's rule for its plain members' changes ('direct' | 'suggest'), stored as `…meta.rules`. */
   memberChanges?: unknown;
+  /** Whether an agent completing a workspace workflow's step must report its model ('required' | 'optional'), stored in `…meta.rules`. */
+  workflowAgentModel?: unknown;
   /**
    * The workspace's agent policy, `{ level, always_ask, rules }` (services/organism/agent-policy-set.ts):
    * written into the manifest's `policy`, on top of a full `manifest` when one is sent too.
@@ -461,7 +487,7 @@ export async function updateWorkspaceMeta(
   storage: Storage,
   config: AimeatConfig,
   opts: UpdateWorkspaceOpts,
-): Promise<{ updated: string[]; creator: string; name?: string; manifest_version: number; added?: string[]; skipped?: string[]; member_changes?: MemberChangeRule }> {
+): Promise<{ updated: string[]; creator: string; name?: string; manifest_version: number; added?: string[]; skipped?: string[]; member_changes?: MemberChangeRule; workflow_agent_model?: WorkflowAgentModelRule }> {
   const { orgId, ws, callerOwner, isAdmin } = opts;
   const name = typeof opts.name === 'string' ? opts.name.trim() : undefined;
   const readme = typeof opts.readme === 'string' ? opts.readme : undefined;
@@ -476,7 +502,9 @@ export async function updateWorkspaceMeta(
   const apps = Array.isArray(opts.apps) ? opts.apps : undefined;
   const memberChanges = opts.memberChanges === undefined ? undefined : normalizeMemberChangeRule(opts.memberChanges);
   if (opts.memberChanges !== undefined && !memberChanges) throw new WorkspaceMetaError('INVALID_RULE', "member_changes is 'direct' (members change the workspace at once) or 'suggest' (members suggest, and the creator or an admin approves).");
-  if (!name && readme === undefined && !manifest && !addObjectTypes && !schemas && apps === undefined && !memberChanges && !policyInput) throw new WorkspaceMetaError('NOTHING_TO_UPDATE', 'Provide a new name, readme, manifest, add_spaces, schemas, apps, member_changes and/or agent_policy.');
+  const agentModel = opts.workflowAgentModel === undefined ? undefined : normalizeWorkflowAgentModelRule(opts.workflowAgentModel);
+  if (opts.workflowAgentModel !== undefined && !agentModel) throw new WorkspaceMetaError('INVALID_RULE', "workflow_agent_model is 'required' (an agent completing a workflow step must report its model, or the step fails) or 'optional' (the run log records it when reported).");
+  if (!name && readme === undefined && !manifest && !addObjectTypes && !schemas && apps === undefined && !memberChanges && !agentModel && !policyInput) throw new WorkspaceMetaError('NOTHING_TO_UPDATE', 'Provide a new name, readme, manifest, add_spaces, schemas, apps, member_changes, workflow_agent_model and/or agent_policy.');
 
   const root = `organism.${orgId}.w.${ws}`;
   // The workspace's registry entry lives in its creator's registry record — find it across members.
@@ -629,10 +657,14 @@ export async function updateWorkspaceMeta(
 
   // 5. The rule for the members' changes. Its own record, like the readme and the apps, so a manifest
   // replace never resets it; written into the copy the readers take, with who set it and when.
-  if (memberChanges) {
+  // The rule for the workspace workflows' agents (workflow_agent_model) is a field of the same record.
+  if (memberChanges || agentModel) {
     const rulesRec = await pickMeta('meta.rules');
     const prevRules = (rulesRec?.value && typeof rulesRec.value === 'object' && !Array.isArray(rulesRec.value)) ? rulesRec.value as Record<string, unknown> : {};
-    await write(`${root}.meta.rules`, rulesRec?.ownerGaii ?? creatorGhii, { ...prevRules, member_changes: memberChanges, updatedBy: callerOwner, updatedAt: now }, rulesRec);
+    await write(`${root}.meta.rules`, rulesRec?.ownerGaii ?? creatorGhii, {
+      ...prevRules, ...(memberChanges ? { member_changes: memberChanges } : {}), ...(agentModel ? { workflow_agent_model: agentModel } : {}),
+      updatedBy: callerOwner, updatedAt: now,
+    }, rulesRec);
     updated.push('rules');
   }
 
@@ -642,5 +674,6 @@ export async function updateWorkspaceMeta(
     // one read otherwise.
     manifest_version: manifestVersion ?? manRec?.version ?? 0,
     ...(addObjectTypes ? { added, skipped } : {}), ...(memberChanges ? { member_changes: memberChanges } : {}),
+    ...(agentModel ? { workflow_agent_model: agentModel } : {}),
   };
 }

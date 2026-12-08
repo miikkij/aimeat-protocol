@@ -11,6 +11,8 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-08 -- diagnose-a-workflow: a step's `failure` (why it failed), aimeat_workflow_run_log and its chain,
+ *     and what a step dispatched again tells its agent (workflow pipelines plan, landing L2).
  *   2026-12-08 -- aimeat-game-apps: the asset strategy stores real art and game data as public files
  *     in the aimeat-assets manifest instead of forbidding files, which contradicted
  *     aimeat-phaser-assets; the leaderboard reads with discover(); net() admits visitors.
@@ -696,6 +698,12 @@ metadata:
    \`aimeat_workflow_versions\` says what each save changed, and \`aimeat_workflow_restore\` saves an
    earlier version again once the owner agrees. A workflow of a workspace takes \`organism_id\` and
    \`ws\` on every one of these tools.
+   **Why a step failed is on the step:** \`failure\` has a code, a short message, when and the attempt
+   (\`INPUT_MISSING\`, \`OUTPUT_MISSING\` with the keys the output check found missing, \`TASK_FAILED\`,
+   \`TIMED_OUT\`, \`AGENT_OFFLINE\`, \`AI_STEP_FAILED\`, \`REFUSED\`, \`AGENT_MODEL_REQUIRED\`, or the code of a
+   write the workspace refused, such as \`SCHEMA_VALIDATION_FAILED\`). Everything that happened in the
+   run, in order, with who acted, the model and the output's fingerprint, is \`aimeat_workflow_run_log\`;
+   its \`chain.ok\` false means an event was changed after it was written.
 2. **Dry-run the signals:** \`aimeat_workflow_run\` with \`mode: "signals-only"\` — evaluates each
    step's signals against current memory WITHOUT dispatching work. A step whose signal never
    becomes true is usually the stall point.
@@ -742,6 +750,8 @@ metadata:
    \`aimeat_workflow_rerun\` with the step that failed (\`input-red\`, \`output-red\`, \`timed-out\` or
    \`agent-offline\`) puts that step and the steps after it that did not produce back to pending; the
    steps that produced keep their result, and the spending limit keeps counting what the run spent.
+   A step dispatched again (a \`retry\` or this) tells its agent \`attempt\`, \`previous_failure\` and the
+   step's \`feedback_key\` record, as data about the earlier output.
    Fix the cause first: a step that fails the same way ends the run \`partial\` again. The run's
    \`reruns\` lists each time it was continued. \`STEP_NOT_FAILED\` means the step named is not the one
    that failed (the skipped steps after it follow it), \`RUN_NOT_PARTIAL\` that the run did not end

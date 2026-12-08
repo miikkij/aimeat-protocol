@@ -27,6 +27,9 @@
  *   is TEXT on both backends, read and written whole. Times are ISO-8601 strings.
  * @structure WorkflowRunRow · WorkflowRunEventRow · WorkflowRunListOpts · WorkflowRunRepository
  * @version-history
+ *   v1.1.0 — 2026-12-08 — A run's log is its holder's: WorkflowRunEventRow.ownerGhii, in the key, and
+ *     listWorkflowRunEvents / deleteWorkflowRunEvents take the holder (migration 0155; security review of L2, F1).
+ *     getWorkflowRunHolder (whose run id is it) and listWorkflowRunsByStatus (the retention sweep, F4).
  *   v1.0.1 — 2026-12-08 — listChildWorkflowRuns takes a limit and an offset; three lists say they are not
  *     owner-scoped (security review of L1).
  *   v1.0.0 — 2026-12-08 — Initial (workflow pipelines plan, landing L1).
@@ -59,6 +62,8 @@ export interface WorkflowRunRow {
 
 /** One line of a run's log. `detail` is a JSON object the caller names. */
 export interface WorkflowRunEventRow {
+  /** The holder of the run the line belongs to: every read, append and delete names it, and the key holds it. */
+  ownerGhii: string;
   runId: string;
   seq: number;
   at: string;
@@ -97,11 +102,23 @@ export interface WorkflowRunRepository {
    * the version written. False when another writer was first.
    */
   putWorkflowRun(row: WorkflowRunRow, expectedVersion: number): Promise<boolean>;
+  /**
+   * The holder of the run row with this id, or null when the table has none. Not owner-scoped, and it
+   * answers the holder's identity alone: run-store.ts asks it to refuse a memory record, or a log append,
+   * that names a run id another holder's row already has.
+   */
+  getWorkflowRunHolder(runId: string): Promise<string | null>;
   /** One holder's runs, newest first (WorkflowRunListOpts). */
   listWorkflowRuns(opts: WorkflowRunListOpts): Promise<WorkflowRunRow[]>;
   /** The runs in flight (status running or waiting-step): of one holder, or with no holder the whole node's. */
   // Without ownerGhii this is not owner-scoped: a caller serving its answer checks each run's ownership first.
   listActiveWorkflowRuns(opts?: { ownerGhii?: string; limit?: number }): Promise<WorkflowRunRow[]>;
+  /**
+   * The runs of every holder with this status, oldest `endedAt` first, only those that ended before
+   * `endedBefore` when it is given; `limit` (500 by default, at most 5000). Not owner-scoped: the node's own
+   * retention sweep removes the rows kept for their log alone (status 'log-only') once their time is up.
+   */
+  listWorkflowRunsByStatus(status: string, opts?: { endedBefore?: string; limit?: number }): Promise<WorkflowRunRow[]>;
   /** The runs a run started as its steps, oldest first, `limit` (500 by default, at most 5000) from `offset`. */
   // Not owner-scoped: the caller checks that the caller owns the parent run before it asks.
   listChildWorkflowRuns(parentRunId: string, opts?: { limit?: number; offset?: number }): Promise<WorkflowRunRow[]>;
@@ -110,11 +127,13 @@ export interface WorkflowRunRepository {
   /** Remove every run this holder has and their logs (account erasure). The number of runs removed. */
   deleteWorkflowRunsByOwner(ownerGhii: string): Promise<number>;
 
-  /** Append one line to a run's log. False, and nothing written, when the run already has that seq. */
+  /**
+   * Append one line to the log of `row.ownerGhii`'s run. False, and nothing written, when that holder's
+   * run already has that seq. Another holder's line under the same run id is another log.
+   */
   appendWorkflowRunEvent(row: WorkflowRunEventRow): Promise<boolean>;
-  /** A run's log in seq order, `limit` (500 by default, at most 5000) from `offset`. */
-  // Not owner-scoped: the caller checks that the caller owns the run (getWorkflowRun) before it asks.
-  listWorkflowRunEvents(runId: string, opts?: { limit?: number; offset?: number }): Promise<WorkflowRunEventRow[]>;
-  /** Remove a run's whole log; only a run that goes takes its log with it. The number of lines removed. */
-  deleteWorkflowRunEvents(runId: string): Promise<number>;
+  /** One holder's log of one run in seq order, `limit` (500 by default, at most 5000) from `offset`. */
+  listWorkflowRunEvents(ownerGhii: string, runId: string, opts?: { limit?: number; offset?: number }): Promise<WorkflowRunEventRow[]>;
+  /** Remove one holder's whole log of one run; only a run that goes takes its log with it. The number of lines removed. */
+  deleteWorkflowRunEvents(ownerGhii: string, runId: string): Promise<number>;
 }

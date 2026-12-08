@@ -6,6 +6,7 @@
  *   OKF overviews, structure graphs, dangling-refs scan, structure timeline, content search, and the
  *   comments/threads endpoints. Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-08 — `rules` carries workflow_agent_model beside member_changes (services/workspace/meta.ts).
  *   2026-12-05 — `_writtenBy` of a copy the organism holds itself is the writer its tag names
  *     (recordWriter): a member who left, or the erasure pseudonym of an erased account.
  *   2026-11-22 — ?format=md on the two overviews and ?format=txt on the instruction block set their
@@ -85,7 +86,10 @@ import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { resolveIdentity } from '../../utils/gaii.js';
-import { isMemoryBackedSpace, readWorkspaceSchemas, normalizeMemberChangeRule, DEFAULT_MEMBER_CHANGE_RULE } from '../../services/workspace/meta.js';
+import {
+  isMemoryBackedSpace, readWorkspaceSchemas, normalizeMemberChangeRule, DEFAULT_MEMBER_CHANGE_RULE,
+  normalizeWorkflowAgentModelRule, DEFAULT_WORKFLOW_AGENT_MODEL_RULE,
+} from '../../services/workspace/meta.js';
 import { readStoredSections } from '../../services/workspace/sections.js';
 import { spacePrefixesOf, spaceRowAt } from '../../services/workspace/record-key.js';
 import { workspaceRowIndex } from '../../services/workspace-rows/row-service.js';
@@ -180,8 +184,12 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
     // How the workspace takes a member's change (services/workspace/meta.ts `member_changes`), and each
     // document space's section index: the copies that count. The page reads the sections here, where
     // its own memory read saw only the caller's copies and so showed a member an empty tree.
+    const rulesValue = reader && canReadWorkspace ? (await metaOf('meta.rules', readable))?.value as { member_changes?: unknown; workflow_agent_model?: unknown } | undefined : undefined;
     const rules = reader && canReadWorkspace
-      ? { member_changes: normalizeMemberChangeRule(((await metaOf('meta.rules', readable))?.value as { member_changes?: unknown } | undefined)?.member_changes) ?? DEFAULT_MEMBER_CHANGE_RULE }
+      ? {
+        member_changes: normalizeMemberChangeRule(rulesValue?.member_changes) ?? DEFAULT_MEMBER_CHANGE_RULE,
+        workflow_agent_model: normalizeWorkflowAgentModelRule(rulesValue?.workflow_agent_model) ?? DEFAULT_WORKFLOW_AGENT_MODEL_RULE,
+      }
       : null;
     const sections: Record<string, unknown[]> = {};
     if (reader) {
