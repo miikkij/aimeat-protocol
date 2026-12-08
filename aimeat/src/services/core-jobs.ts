@@ -11,6 +11,7 @@
  *   - runDailyAllowanceJob / runWorkTimeoutJob / runMemoryTtlCleanupJob / runDisputeTimeoutJob / ...: the handlers
  *
  * @version-history
+ *   2026-12-08 — legal-hold-sweep and app-custody-reminder (services/app/transfer/sweeps.ts).
  *   2026-12-05 — payment-reminders: overdue invoices get their reminder proposal (services/payment-reminders/job.ts).
  *   2026-12-05 — company-booking-retention: past bookings lose the booker's name and email, declined
  *     and cancelled ones are removed (services/company-public/retention.ts).
@@ -371,6 +372,16 @@ export function registerCoreHandlers(
   scheduler.registerCoreHandler('held-label-release', async () => {
     const { sweepHeldAppLabels } = await import('./held-app-labels.js');
     await sweepHeldAppLabels(storage, config);
+  });
+  // The legal hold forgets a record when its retention ends, and the operators are reminded of the
+  // apps in operator custody (services/app/transfer/sweeps.ts, app space phase 3).
+  scheduler.registerCoreHandler('legal-hold-sweep', async () => {
+    const { sweepLegalHold } = await import('./app/transfer/sweeps.js');
+    await sweepLegalHold(storage, config);
+  });
+  scheduler.registerCoreHandler('app-custody-reminder', async () => {
+    const { remindAppsInCustody } = await import('./app/transfer/sweeps.js');
+    await remindAppsInCustody(storage, config);
   });
   // Agent task stall detection + agent connectivity checks
   scheduler.registerCoreHandler('task-stall-detection', async () => {

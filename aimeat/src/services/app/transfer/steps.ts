@@ -19,7 +19,8 @@
  *
  *   WHAT STOPS. Every grant people gave the app is revoked and each person is told the new owner
  *   (ruling 2); push devices subscribed to it are removed; open roster invitations are cancelled; the
- *   former owner's market listing of its tools is delisted.
+ *   former owner's market listing of its tools is delisted, and the paid contracts and grants made on
+ *   its tools with the former owner end, each consumer told.
  *
  *   WHAT STAYS WITH THE FORMER OWNER. Receipts and sales records (a buyer's access follows the app
  *   through its former names, services/app/transfer/former-names.ts), the usage ledger, the former
@@ -67,6 +68,8 @@ import { putDevGrant, APP_DEV_LEVELS } from '../dev-grant.js';
 import { notify } from '../../notify.js';
 import { moveAppLabels } from '../../held-app-labels.js';
 import type { AppTransferChoices } from './offers.js';
+import { listEntitlementsByProvider, listGrantsByProvider, revokeEntitlement, revokeGrant } from '../../metered/entitlements.js';
+import { ownerGhiiOf } from '../../../utils/gaii.js';
 
 /** The platform namespaces whose records of an app are keyed by its key segment. */
 const PLATFORM_RECORDS: ReadonlyArray<{ ns: string; prefix: string }> = [
@@ -314,6 +317,29 @@ export const TRANSFER_STEPS: ReadonlyArray<{ name: string; run: (c: MoveCtx) => 
     name: 'market listing', run: async c => {
       await reconcileOwnerOfferings(c.storage, c.from.ownerGhii, { appId: c.filename });
       await reconcileOwnerOfferings(c.storage, c.to.ownerGhii, { appId: c.filename });
+    },
+  },
+  {
+    // Paid contracts and grants on the app's tools were made with the former owner, who stops being
+    // the provider: each ends, and each consumer is told (plan §4). New contracts are made with the
+    // new owner once their own listing is up.
+    name: 'paid tool contracts', run: async c => {
+      const exts = new Set([`apptool:${c.from.ownerName}/${c.filename}`, `apptool:${c.from.ownerName}/${appDataMapId(c.filename)}`]);
+      const contracts = (await listEntitlementsByProvider(c.storage, c.from.ownerGhii)).filter(e => exts.has(e.ext) && e.state !== 'revoked');
+      const grants = (await listGrantsByProvider(c.storage, c.from.ownerGhii)).filter(e => exts.has(e.ext) && e.state !== 'revoked');
+      for (const e of contracts) await revokeEntitlement(c.storage, e.consumerGaii, e.ext, e.action);
+      for (const e of grants) await revokeGrant(c.storage, e.consumerGaii, e.ext, e.action);
+      const told = new Set<string>();
+      for (const e of [...contracts, ...grants]) {
+        const person = ownerGhiiOf(e.consumerGaii);
+        if (!person.includes('@') || told.has(person)) continue;
+        told.add(person);
+        await notify(c.storage, person, {
+          type: 'app_transferred', title: `Your contract with ${c.filename} has ended`,
+          body: `${c.from.ownerName} gave the app ${c.filename} to ${c.to.ownerName}, so the contract you had with ${c.from.ownerName} for its tools has ended. Nothing more is charged under it. A new contract is made with ${c.to.ownerName} when they offer the tools again.`,
+        }).catch((err: unknown) => logger.warn('app transfer: a contract holder was not told', { app: c.toRef, error: String(err) }));
+      }
+      return contracts.length + grants.length;
     },
   },
   {

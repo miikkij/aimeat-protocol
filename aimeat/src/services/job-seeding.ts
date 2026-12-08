@@ -13,6 +13,7 @@
  *   - coreJobSeedContent(job): the fields the seed owns and compares
  *
  * @version-history
+ *   2026-12-08 — Seed core:legal-hold-sweep (daily 05:47) and core:app-custody-reminder (Mondays 08:13).
  *   2026-12-05 — Seed core:company-booking-retention (hourly at :37).
  *   2026-12-01 — Seed core:app-domains-sweep (every ten minutes).
  *   2026-11-21 — Seeded through seedStamped: a cron changed here reaches every node whose job nobody
@@ -161,6 +162,10 @@ export async function seedCoreScheduledJobs(config: AimeatConfig, storage: Stora
   jobs.push({ id: 'core:file-store-sweep', name: 'File Store Sweep', coreHandler: 'file-store-sweep', cron: '37 3 * * *' });
   // The own addresses of removed apps, held and then released (held-app-labels.ts). Daily at 05:41.
   jobs.push({ id: 'core:held-label-release', name: 'Held App Address Release', coreHandler: 'held-label-release', cron: '41 5 * * *' });
+  // The legal hold's records past their retention (app/transfer/sweeps.ts). Daily at 05:47.
+  jobs.push({ id: 'core:legal-hold-sweep', name: 'Legal Hold Sweep', coreHandler: 'legal-hold-sweep', cron: '47 5 * * *' });
+  // The apps in operator custody, named to every operator (app/transfer/sweeps.ts). Mondays at 08:13.
+  jobs.push({ id: 'core:app-custody-reminder', name: 'App Custody Reminder', coreHandler: 'app-custody-reminder', cron: '13 8 * * 1' });
 
   // Agent task stall detection (Phase 1) -- runs every 5 minutes
   jobs.push({ id: 'core:task-stall-detection', name: 'Task Stall Detection', coreHandler: 'task-stall-detection', cron: '*/5 * * * *' });

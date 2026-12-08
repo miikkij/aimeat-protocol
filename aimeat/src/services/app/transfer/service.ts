@@ -30,6 +30,7 @@ import { logger } from '../../../utils/logger.js';
 import { notify } from '../../notify.js';
 import { recordAppAudit } from '../audit.js';
 import { runTransferSteps } from './steps.js';
+import { custodySinceOf } from './sweeps.js';
 import {
   readOffer, writeOffer, removeOffer, listOffersTo, listOffersFrom,
   TRANSFER_DOMAIN_CHOICES, TRANSFER_OPENING_CHOICES, TRANSFER_FORMER_OWNER_CHOICES,
@@ -193,7 +194,8 @@ export async function listTransfers(deps: Deps, ask: { caller: CallerContext; li
   // An operator also sees the apps in operator custody, which any operator gives on.
   if (await ask.caller.operator()) {
     const rows = await deps.storage.listAppsInCustody({ limit: ask.limit ?? 100, ...(ask.after ? { after: ask.after } : {}) });
-    custody = rows.map(r => ({ app_id: r.appId, app: `${r.ownerName}/${r.filename}`, since: null }));
+    custody = [];
+    for (const r of rows) custody.push({ app_id: r.appId, app: `${r.ownerName}/${r.filename}`, since: await custodySinceOf(deps.storage, r.appId) });
   }
   return { ok: true as const, incoming: incoming.map(offerView), outgoing: outgoing.map(offerView), ...(custody ? { custody } : {}) };
 }
