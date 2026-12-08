@@ -38,6 +38,8 @@
  * @usage
  *   await recordAppAudit(storage, { ownerGhii, filename, by: actorGhii, action: 'legal.set', detail: { kind: 'terms' } });
  * @version-history
+ *   2026-12-08 — resolveAppOwnerScope is imported from its own file (owner-scope.ts), not through
+ *     lifecycle.ts, so recording an audit line does not import the whole publish path.
  *   2026-12-08 — `app.organism_bound`, `app.organism_unbound`, `app.organism_builders`: an organism's
  *     app (app space phase 3b).
  *   2026-12-08 — `app.transferred` and `app.custody`: the app moved to another owner, or into operator
@@ -98,7 +100,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { MemoryRecord } from '../../storage/types/commerce.js';
 import { logger } from '../../utils/logger.js';
-import { resolveAppOwnerScope } from './lifecycle.js';
+import { resolveAppOwnerScope } from './owner-scope.js';
 import {
   ACTIVE_ROLL_AT, ACTIVE_KEEP, effectiveKeep, moveToArchive, applyKeep, writeKeep, listArchives, readArchiveYear,
 } from './audit-archive.js';
