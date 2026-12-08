@@ -4,6 +4,22 @@
     {
       "date": "2026-12-08",
       "kind": "feature",
+      "id": "2026-12-08-your-team-s-app-stays-your-team-s",
+      "highlight": false,
+      "audience": ["user", "developer", "agent"],
+      "title": { "en": "Your team's app stays your team's", "fi": "Tiimin sovellus pysyy tiimillä" },
+      "body": {
+        "en": "An app can belong to a shared place, such as your company's or your team's. Either side asks and the other accepts: you ask and an owner or admin of the place accepts, or they ask and you accept. You stay the person who answers for the app, and its legal pages name the place with you as the contact. The place's owners and admins decide who builds it, and only they give it to someone else, release it or delete it. When you leave the place, the app stays there and waits until the place gives it to another member; its paid calls, sales and AI wait too. The apps of one place share one storage limit.",
+        "fi": "Sovellus voi kuulua yhteiselle paikalle, esimerkiksi yrityksesi tai tiimisi paikalle. Kumpi tahansa osapuoli pyytää, ja toinen hyväksyy: sinä pyydät ja paikan omistaja tai ylläpitäjä hyväksyy, tai he pyytävät ja sinä hyväksyt. Sinä vastaat sovelluksesta edelleen, ja sen lakisivut nimeävät paikan ja sinut yhteyshenkilönä. Paikan omistajat ja ylläpitäjät päättävät, kuka sovellusta rakentaa, ja vain he antavat sen toiselle, irrottavat sen tai poistavat sen. Kun lähdet paikasta, sovellus jää sinne ja odottaa, kunnes paikka antaa sen toiselle jäsenelle. Sen maksulliset kutsut, myynti ja tekoäly odottavat samoin. Yhden paikan sovellukset jakavat yhden tallennusrajan."
+      },
+      "summary": {
+        "en": "An app can belong to your team's shared place, so it stays there when people change.",
+        "fi": "Sovellus voi kuulua tiimisi yhteiselle paikalle, joten se jää sinne, vaikka ihmiset vaihtuvat."
+      }
+    },
+    {
+      "date": "2026-12-08",
+      "kind": "feature",
       "id": "2026-12-08-give-an-app-to-another-person",
       "highlight": false,
       "audience": ["user", "developer", "agent"],
