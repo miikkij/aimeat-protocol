@@ -26,6 +26,8 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2026-12-08 — aimeat_app_space_usage is probed with by_part, which sends `side`; aimeat_app_organism's
+ *     per-action parameters are measured in app-organism-cli-dispatch.test.ts, now that "list" needs no organism.
  *   2026-12-06 — The branch's tools: aimeat_mandate is probed on a whole "prepare", aimeat_privacy_proof on
  *     "preview", aimeat_team_onboarding_done with organism_id, the two MCP lists with `calls`; the
  *     parameters that ride on another action (finance quotes and reminders, the company's two acts,
@@ -151,6 +153,8 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
     aimeat_privacy_proof: { always: { action: 'preview' } },
     // The action picks the route; `offer` is the one that sends the recipient, the choices and the note.
     aimeat_app_transfer: { always: { action: 'offer' } },
+    // by_part is what sends `side`: without it the usage route takes no side.
+    aimeat_app_space_usage: { always: { by_part: true } },
     // ai_tools rides with organism_id: the onboarding of one team records the tools (POST
     // /v1/teams/:id/onboarding); the node's own guide (POST /v1/ai-onboarding) takes none.
     aimeat_team_onboarding_done: { always: { organism_id: 'zqxorgzqx' } },
@@ -264,6 +268,10 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
         organism_id: 'Conditional, not dropped: only sent with view="workspace", which is the only listing that scopes to one workspace.',
         workspace_id: 'Same condition.',
     },
+    aimeat_app_organism: Object.fromEntries(['app_id', 'group', 'level', 'note'].map(p => [p,
+        'Conditional, not dropped: the probe holds `action` at its last value "list", which names no app. '
+        + 'Every action forwards its own parameters, measured per action in '
+        + 'test/unit/app-organism-cli-dispatch.test.ts.'])),
     aimeat_compliance_snapshot: {
         id: 'Conditional, not dropped: the probe holds `action` at its sentinel "save", which POSTs a new '
             + 'snapshot and has no id to send. The handler forwards id on every other action — verified '

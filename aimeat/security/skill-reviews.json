@@ -124,7 +124,7 @@
       "digest": "sha256:fbbd0379ccef760bfcfe06a3"
     },
     "node:aimeat-goal-recipes": {
-      "reviewedOn": "2026-12-02",
+      "reviewedOn": "2026-12-08",
       "watches": [
         "aimeat/src/tool-catalog/definitions/goals.ts",
         "aimeat/src/services/journey-state.ts",
@@ -132,7 +132,7 @@
         "aimeat/src/services/app/organism-wall.ts",
         "aimeat/public/views/goal-start.js"
       ],
-      "digest": "sha256:5b0d1a09be4ad29617569679"
+      "digest": "sha256:00b72d0ddecdda8dc25c3060"
     },
     "node:aimeat-find-my-app": {
       "reviewedOn": "2026-12-08",
@@ -142,7 +142,7 @@
         "aimeat/src/services/usage/usage-read.ts",
         "aimeat/public/views/appcat.js"
       ],
-      "digest": "sha256:2fbb860f39f5bf9443aa6c57"
+      "digest": "sha256:eb4d94570af08af079aeede5"
     },
     "node:aimeat-open-items": {
       "reviewedOn": "2026-11-15",
@@ -730,7 +730,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:64f4197730ee16f4441267f1",
+      "digest": "sha256:ebd803f51b98c6f670d470ce",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -747,7 +747,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:64f4197730ee16f4441267f1",
+      "digest": "sha256:ebd803f51b98c6f670d470ce",
       "note": "It runs pnpm gate and names the tiers and the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1141,7 +1141,7 @@
       "aimeat/src/mcp/apps.ts": "80542cdc7db1d10e",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "b93051dc4d5467d3",
       "aimeat/src/services/usage/usage-read.ts": "84149fb8bd919615",
-      "aimeat/public/views/appcat.js": "5ce3350f430ad106"
+      "aimeat/public/views/appcat.js": "f4e6c7bcdc90cef5"
     },
     "node:aimeat-ask-someone-who-knows": {
       "aimeat/src/services/help/questions.ts": "48bd731a5654dfa6",
@@ -1152,14 +1152,14 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "4a5d570459c8602b"
+      "aimeat/test/run-e2e-ci.ts": "c9482bce34ee8f82"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "77f4a14754ddffa2"
     },
     "agent:gatekeeper": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "4a5d570459c8602b"
+      "aimeat/test/run-e2e-ci.ts": "c9482bce34ee8f82"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
@@ -1179,7 +1179,7 @@
       "aimeat/src/tool-catalog/definitions/goals.ts": "15966fd2c695c2ed",
       "aimeat/src/services/journey-state.ts": "c28751945d885f84",
       "aimeat/src/services/ai-standing/view.ts": "4745ec5c41af7335",
-      "aimeat/src/services/app/organism-wall.ts": "8fa23d3b929f7427",
+      "aimeat/src/services/app/organism-wall.ts": "9ec403ce2f1d5565",
       "aimeat/public/views/goal-start.js": "8b792e8fafb6271f"
     },
     "node:aimeat-game-sounds": {

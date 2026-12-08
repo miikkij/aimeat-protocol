@@ -15,6 +15,7 @@
  * @usage
  *   import { FIND_MY_APP_SKILL_ENTRY } from './builtin-skills.find-my-app.js';
  * @version-history
+ *   v1.1.0 — 2026-12-08 — An organisation's apps: aimeat_app_organism list, and the view orgapps.
  *   v1.0.0 — 2026-11-14 — Initial (wish-omien-sovellusten-l-yt-minen-kun-niit-on-satoja).
  */
 import type { BuiltinSkill } from './builtin-skills.js';
@@ -72,10 +73,15 @@ chat: the person wants the one app, not the catalogue.
 Without \`own: true\` the same search covers every app this person may open on the
 node. Use it when they say "the one someone showed me".
 
+An app of their company or team ("our shift planner") may belong to the organisation and
+have another person as its responsible person: \`aimeat_app_organism\` with \`list\` and no
+\`organism_id\` answers every organisation's apps the person is in, by name.
+
 ## Where it shows on a screen
 
 My Apps (\`/v1/appcat\`) shows the same thing: the apps opened most recently at the
 top, and the person's own apps not opened nor changed in six months in a collapsed
-section under the list. A search there looks through all of them.
+section under the list. A search there looks through all of them. The apps of their
+organisations have a view of their own there (\`/v1/appcat?view=orgapps\`).
 `,
   };
