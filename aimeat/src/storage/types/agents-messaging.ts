@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Capability, agent-task, directive, sharing, usage-ledger, and messaging record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.8.0 — 2026-12-08 — AgentTaskRecord.telemetry.costUsd: what the agent reported the work cost on completion
+ *     (the same JSON column, no migration; workflow pipelines plan, landing L4b).
  *   v1.7.0 — 2026-12-08 — AgentTaskRecord.telemetry.model and .provider: what the agent reported on completion
  *     (the existing telemetry JSON column, so no migration; workflow pipelines plan, landing L2).
  *   v1.6.0 — 2026-10-04 — Task status and event type 'declined' (an agent's refusal with its reason),
@@ -213,6 +215,8 @@ export interface AgentTaskRecord {
     /** The model, and its provider, the agent said it ran the task on when it completed it: as reported, not verified. */
     model?: string;
     provider?: string;
+    /** What the agent said the task's work cost, in US dollars, when it completed it: as reported, not measured by the node. */
+    costUsd?: number;
   };
   lastEventAt?: string;
   createdAt: string;

@@ -25,6 +25,9 @@
  * @structure WORKFLOW_DECISIONS_SKILL_ENTRY
  * @usage import { WORKFLOW_DECISIONS_SKILL_ENTRY } from './builtin-skills.workflow-decisions.js';
  * @version-history
+ *   2026-12-08 — Section 7: the question at a run's spending limit (raise for this run, or stop) and a loop's
+ *     no-progress question (continue, stop), asked only when the definition says `ask`; by default the run stops at
+ *     the limit and the loop ends (cost guards, workflow pipelines plan, landing L4b).
  *   2026-12-08 — Section 6 after the security review of L3: how many rounds fit, exactly one pick, and who is asked
  *     when the workspace workflow's owner left.
  *   2026-12-08 — Section 6: a while loop's limit question to the workflow's owner and its three answers
@@ -236,6 +239,29 @@ Exactly one pick: an answer with none, or with two, is refused and changes nothi
 how many rounds ran and what the last round produced before they choose. Nothing is written to a
 key; the answer is on the run and in its log. In a workspace workflow whose owner has left, the
 question goes to the member who published it, if still a member, and to the organism's admins.
+
+## 7. A run that reached its spending limit, or a loop that made no progress
+
+A workflow whose loop or branches call AI has a spending limit (\`maxCostUsd\`). By default nothing
+waits for a person: at the limit the run ends \`stopped\` and the owner is told, and a loop whose AI
+steps produced exactly what they produced the round before ends and the run goes on. The owner chose
+to be asked only when the definition says \`on_cost_limit: "ask"\` or \`on_no_progress: "ask"\`.
+
+With \`on_cost_limit: "ask"\`, the step that would spend more waits (\`waiting-human\` with
+\`human.cost\`: the limit, what was spent, the step's expected cost) and the same person as above is
+asked. \`aimeat_workflow_pending_inputs\` lists it with \`cost\` and \`deadline: null\`. Tell the owner
+what the run has spent and what it produced so far, then relay their choice:
+
+- \`picks: ["raise"]\` and \`other: "2.50"\`: add that many US dollars to this run's limit only (above
+  0, at most 10000). The definition does not change; the next run has the old limit again.
+- \`picks: ["stop"]\`: the run ends \`cancelled\`.
+
+Never pick an amount for the owner. The owner was told once already when the run spent 80 % of the
+limit. With \`on_no_progress: "ask"\`, a loop whose AI steps produced exactly what they produced in
+the round before asks too (\`human.noProgress\`): \`picks: ["continue"]\` runs another round,
+\`picks: ["stop"]\` cancels the run. A wrong answer to either question is refused (400 \`BAD_ANSWER\`) and changes nothing. A
+workflow saved before it needed a limit does not start at all (\`COST_CAP_REQUIRED\`; its trigger
+records one \`refused\` run): there is no question to answer, the owner saves it again with a limit.
 
 ## The rule underneath
 

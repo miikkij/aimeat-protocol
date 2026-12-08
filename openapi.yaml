@@ -8225,7 +8225,61 @@ components:
             than its estimate takes the run past this by the difference. Once the spend has reached
             this the judge is not asked, and its `llm` leaf passes as it does when the judge is
             unavailable. Absent or null: no cap. The owner's daily AI budget bounds every AI call as
-            well.
+            well. Required for a paid loop or fan-out: a loop whose block holds a paid step (an `ai`
+            step, or a step whose checks or its offer's checks have an `llm` leaf), or a paid
+            `for_each` step; without it the save answers 400 COST_CAP_REQUIRED naming the paid steps and
+            the worst case. In such a run the holder is told once when the spend reaches 80 % of the
+            cap (notification `workflow_cost_warning`; run log `cost-warning`). At the cap the run ends
+            `stopped` before the step that does not fit, its `reason` starts `cost-cap-reached`, the
+            log says `cost-cap-reached` and the holder is told once (`workflow_cost_cap_reached`); a step
+            that already ran in the run is expected to cost its dearest call, so the next round does not
+            start past the cap, and a step inside a loop or a fan-out never starts alone past the cap
+            (the "starts alone" rule above holds only for steps outside loops and fan-outs). In such a
+            run a step is held at the dearer of its past estimate and its dearest call in this run, a
+            past run counts only when it answered on the model the step asks for now, a fan-out starts
+            one branch as a probe until a call of it has a real cost, and each `llm` judge call is held
+            against the cap too (its leaves judged one at a time); a judge call that does not fit
+            follows `on_cost_limit`. In a workspace workflow the members whose AI account pays a step
+            are told of the 80 % mark, the stop, a raise and a loop's end for no progress as well. See `on_cost_limit` for pausing to ask instead. A run of any other
+            workflow ends `stopped` at the cap as before.
+        on_cost_limit:
+          type: string
+          enum: [stop, ask]
+          description: >-
+            What a run of a paid loop or fan-out does at its cap. `stop` (the default): it ends
+            `stopped`, nobody is waited for. `ask`: the step that does not fit goes `waiting-human` with
+            `human.cost` and a question to the holder (for a workspace workflow, to its owner): answer
+            [raise] with `other` the US dollars to add to this run's cap (above 0, at most 10000;
+            recorded in `costGuard`; an agent with workflow:write may answer) or [stop] (the run ends
+            `cancelled`). The question has no timeout.
+        on_no_progress:
+          type: string
+          enum: [exit-loop, ask]
+          description: >-
+            What a loop (for or while) with a paid step does when a round's paid steps produced exactly
+            what they produced the round before. `exit-loop` (the default): the loop ends (`endReason:
+            no-progress`, log `no-progress`), the run goes on after it, and the holder is told once
+            (`workflow_no_progress`). `ask`: the loop's last step goes `waiting-human` with
+            `human.noProgress`; answer [continue] or [stop].
+        cost_confirmation:
+          type: object
+          additionalProperties: false
+          description: >-
+            Needed when a paid step of a loop or fan-out may run more than 20 times in one run (the
+            limits of its loops times its for_each.max). Without it the save answers 400
+            COST_CONFIRMATION_REQUIRED with the price and the exact value to send in
+            `error.details.cost.confirmation`, which names `structure`: a hash of the loops' limits, the
+            branches, the paid steps and their models. The confirmation holds while that structure
+            stays, whatever past runs do to the price: a definition sent again as read, or sent with no
+            cost_confirmation over one that confirmed the same structure, saves. A structural change
+            asks again. Sent without `structure`, `worst_case_usd` must repeat the worst case the node
+            computes now (within one cent; with no estimate null, with `max_paid_calls`). The saved
+            definition keeps the confirmation with its structure.
+          required: [worst_case_usd]
+          properties:
+            worst_case_usd: { type: number, nullable: true, minimum: 0 }
+            max_paid_calls: { type: integer, minimum: 0 }
+            structure: { type: string, pattern: '^[0-9a-f]{64}$' }
         costCapMorsels:
           type: integer
           nullable: true
@@ -8278,6 +8332,32 @@ components:
         while: { $ref: '#/components/schemas/WorkflowSignal', description: 'A while loop: the condition, in the grammar of a step''s `when`, deterministic leaves only.' }
         max: { type: integer, minimum: 1, maximum: 1000, description: 'The most rounds the loop runs before it ends (for) or asks its owner (while).' }
         feedback_key: { type: string, maxLength: 400, description: 'A key template naming a record of feedback on a round, templated with {round_<id>} of the round that just ended; a step of the block is pointed to it from round 2 on, as data, never as instructions.' }
+    WorkflowCostView:
+      type: object
+      description: >-
+        The price of a workflow with a paid loop or fan-out (an `ai` step or an `llm` check inside a
+        loop's block, or a paid for_each step), on the save's answer and the preflight. One call's
+        estimate comes from past runs (the most one attempt cost in the last ten finished runs), else
+        from the model's price in the node's model catalogue or price table (about four characters a
+        token of the prompt text, 1000 answer tokens per ai call; the records a step reads are not
+        counted), else there is none and the amounts are null: the node never guesses a number.
+      properties:
+        per_round_usd: { type: number, nullable: true, description: 'One round of every paid repetition, one attempt each, its branches included.' }
+        worst_case_usd: { type: number, nullable: true, description: 'Every paid step of a run, every round, branch and attempt at its maximum.' }
+        rounds_covered_by_cap: { type: integer, nullable: true, description: 'How many such rounds maxCostUsd pays for.' }
+        basis: { type: string, enum: [past-runs, model-price, none] }
+        note: { type: string, description: 'Where the estimate came from, or why there is none, in words.' }
+        cap_usd: { type: number, nullable: true }
+        max_paid_calls: { type: integer, description: 'The most paid calls (model calls and judge calls) one run may make.' }
+        repetitions: { type: array, items: { type: object, properties: { kind: { type: string, enum: [loop, for_each] }, id: { type: string }, paid_steps: { type: array, items: { type: string } } } } }
+        paid_steps: { type: array, items: { type: object, properties: { step: { type: string }, per_call_usd: { type: number, nullable: true }, basis: { type: string }, calls_per_run: { type: integer }, in_repetition: { type: boolean } } } }
+        confirmation_needed: { type: boolean, description: 'A paid step may run more than 20 times in a run, so the definition needs cost_confirmation.' }
+        confirmation: { type: object, description: 'What to send as cost_confirmation; it holds while `structure` stays.', properties: { worst_case_usd: { type: number, nullable: true }, max_paid_calls: { type: integer }, structure: { type: string } } }
+    WorkflowTasksView:
+      type: object
+      description: The agent work the agent steps inside a loop or fan-out may give in one run.
+      properties:
+        max_per_run: { type: integer, description: 'Rounds times branches times agents times (1 + retry.max), added up over those steps.' }
     WorkflowDef:
       allOf:
         - $ref: '#/components/schemas/WorkflowDefInput'
@@ -8405,6 +8485,22 @@ components:
         signalCostUsd:
           type: number
           description: What the node's model cost judging this run's `llm` signals, in US dollars, as the node recorded it. It counts toward maxCostUsd beside each step's own `costUsd`.
+        costGuard:
+          type: object
+          description: >-
+            The cost guards of a run with a paid loop or fan-out: when the holder was told the run
+            reached 80 % of its cap (`warnedAt`, once per run), and each raise of this run's cap its
+            holder answered at the cap (`raises`, with `raisedUsd` their sum). The cap in force is
+            maxCostUsd plus `raisedUsd`.
+          properties:
+            warnedAt: { type: string, format: date-time }
+            noProgressAt: { type: string, format: date-time, description: 'When a loop first ended for no progress and the holder was told.' }
+            judgeMaxUsd: { type: number, description: 'The dearest call of the node''s judge in this run: the hold of the next judge call.' }
+            raisedUsd: { type: number }
+            raises: { type: array, items: { type: object, properties: { usd: { type: number }, by: { type: string }, at: { type: string, format: date-time } } } }
+        reportedCostUsd:
+          type: number
+          description: What the run's agents reported their work cost (`cost_usd` on task completion), in US dollars, as reported. The node did not measure it and never counts it toward maxCostUsd.
         mode: { type: string, enum: [full-live, full-sandbox, signals-only] }
         vars: { type: object, additionalProperties: { type: string } }
         loops:
@@ -8430,6 +8526,8 @@ components:
               state: { type: string, enum: [pending, input-red, dispatched, green, output-red, timed-out, skipped, agent-offline, waiting-human, not-taken] }
               attempt: { type: integer }
               previousWrites: { type: array, items: { type: string }, description: 'The keys the step wrote in the round before, when a loop ran its block again.' }
+              callModel: { type: string, description: 'The model the node''s own call of this step resolved to, kept across a loop''s rounds; in a paid loop or fan-out a later run reads this run''s cost as an estimate only on the same model.' }
+              reportedCostUsd: { type: number, description: 'What the step''s agents reported their work cost, in US dollars, as reported; never counted toward maxCostUsd.' }
               costUsd: { type: number, description: 'What this step''s own model calls cost, in US dollars, as the node recorded them (an ai step; a retry adds to it, and so does a call that answered after the step was moved on).' }
               attemptMaxUsd: { type: number, description: 'The most one attempt of this ai step cost, in US dollars: one model call with its re-asks for JSON. Later runs read their estimate from it.' }
               estimateUsd: { type: number, description: 'Under maxCostUsd: what one attempt of this ai step is expected to cost, set when the run starts. The most one attempt cost in the workflow''s last ten finished runs that ran it with the same action; absent when there is no such run.' }
@@ -8522,6 +8620,15 @@ components:
                   askedAt: { type: string, format: date-time }
                   answeredAt: { type: string, format: date-time }
                   loop: { type: string, description: 'Set on a loop''s limit question, put on the loop''s last step: the loop''s id. Answer accept, more (with the number in other) or stop.' }
+                  noProgress: { type: boolean, description: 'Set with `loop` when the workflow says on_no_progress ask and a round of a loop that spends AI produced the same output as the round before in every paid step. Answer continue or stop.' }
+                  cost:
+                    type: object
+                    description: 'Set when the run reached its cost cap and this step does not fit: the state it had (`held`), the cap in force, what the run had spent, and the step''s estimate when that did not fit. Answer raise (US dollars to add in other) or stop. No timeout.'
+                    properties:
+                      held: { type: string }
+                      capUsd: { type: number }
+                      spentUsd: { type: number }
+                      neededUsd: { type: number }
                   answer:
                     type: object
                     properties:
@@ -76672,10 +76779,18 @@ paths:
                           - type: object
                             properties:
                               warnings: { type: array, items: { type: string }, description: 'Present only when something in the body did nothing.' }
+                              cost: { $ref: '#/components/schemas/WorkflowCostView' }
+                              tasks: { $ref: '#/components/schemas/WorkflowTasksView' }
         '400':
           description: >
             Validation failed (error.details.errors[] lists the problems). Among them: a scheduled
             trigger given a new cron that runs more often than `schedules.min_interval_seconds` allows.
+            A paid loop or fan-out answers COST_CAP_REQUIRED without maxCostUsd, and
+            COST_CONFIRMATION_REQUIRED when a paid step may run more than 20 times and no confirmation
+            holds for the definition's structure (asked once; a new price from past runs asks nothing,
+            a structural change asks again); both carry the price in
+            `error.details.cost` (WorkflowCostView), the second with the value to send in
+            `error.details.cost.confirmation`.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
@@ -76802,6 +76917,9 @@ paths:
           description: >-
             Could not start the run (error.details.errors[] lists why). This includes a key a variable
             completes into one this node reads and trusts: the finished keys are judged at start.
+            A full run of a workflow with a paid loop or fan-out and no maxCostUsd (one stored before
+            the save required it) answers COST_CAP_REQUIRED naming the paid steps; the workflow's own
+            trigger records one `refused` run with that reason instead, and the owner is told once.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
@@ -76873,6 +76991,9 @@ paths:
         for_each.max; 1 without fan-out). A fan-out step has its own `maxBranches`, a step with a join
         over its predecessors its `join`; a fan-out step's output is not read now (output-red), since
         its keys are per branch. Reads memory the way a signals-only check does and persists nothing.
+        A workflow with a paid loop or fan-out also gets `cost` (WorkflowCostView: per round, the worst
+        case, the rounds the cap covers, the basis, or null with a note when no estimate exists), and
+        agent steps inside a loop or fan-out give `tasks` {max_per_run}.
 
 
         It reads and spends what that check reads and spends, so it costs the same permissions: a
@@ -77010,8 +77131,12 @@ paths:
         Every event of the run in order (run-started, step-dispatched, step-produced, step-failed,
         step-skipped, step-not-taken, step-waiting-doer, question-asked, question-escalated,
         question-answered, rerun, run-ended, run-cancelled, for a loop loop-round-started,
-        loop-limit-reached and loop-ended with `detail.loop`, and log-full, the last of 20 000 events,
-        after which the run ends `stopped`): `round` (the innermost loop's round for
+        loop-limit-reached and loop-ended with `detail.loop`, no-progress when a loop's paid round
+        repeated the round before (the loop ended, or with on_no_progress ask it asks), for the cost guards
+        cost-warning (80 % of the cap), cost-cap-reached (the run stopped at its cap, `detail.stopped`, or
+        with on_cost_limit ask paused there) and cost-cap-raised (`detail.added_usd`), and log-full, the last of 20 000 events,
+        after which the run ends `stopped`; a step's produced or failed event carries `detail.reported_cost_usd`
+        when its agents reported a cost): `round` (the innermost loop's round for
         a step's event, the loop's own for a loop event, 0 outside loops), when, who acted (a full identity, or
         `engine`) and in whose name, the model and provider, the AI provenance record, the SHA-256
         fingerprint of a step's output when it was accepted, and the hash chain. `chain` is computed
@@ -77573,7 +77698,11 @@ paths:
         with `other` the number of rounds to add (400 BAD_ANSWER when it is no whole number that keeps
         every step of the run, the loops around and inside this one counted, at most 1000 runs), or
         [stop] (the run ends `cancelled`). Any other answer, an empty pick included, is 400 BAD_ANSWER
-        and changes nothing. Nothing is written to a key.
+        and changes nothing. Nothing is written to a key. With the workflow's on_no_progress ask, a
+        loop's no-progress question (`human.noProgress`) takes [continue] or [stop]. With on_cost_limit
+        ask, a run paused at its cost cap (`human.cost`)
+        takes [raise] with `other` the US dollars to add to this run's cap (a number above 0 and at
+        most 10000, else 400 BAD_ANSWER with nothing changed) or [stop] (the run ends `cancelled`).
       tags: [Workflows]
       security:
         - BearerAuth: []
@@ -78566,6 +78695,16 @@ paths:
                   type: string
                   maxLength: 200
                   description: The provider that served the model, as the agent reports it.
+                cost_usd:
+                  type: number
+                  minimum: 0
+                  maximum: 1000000
+                  description: >
+                    What the task's work cost on the agent's side, in US dollars, kept on the task
+                    (telemetry.costUsd) as reported, never verified. A workflow run adds it to its
+                    `reportedCostUsd` and the run log records it on the step's event
+                    (`reported_cost_usd`); the node did not measure it, so it never counts toward the
+                    workflow's maxCostUsd. Anything but a number from 0 to 1 000 000 is 400 INVALID_INPUT.
       responses:
         '400':
           $ref: '#/components/responses/AimeatError'

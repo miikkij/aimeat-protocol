@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent-task completion + review routes (event, complete, fail, rate, triage, todos, events, deliverables). Extracted from agent-tasks.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.9.0 — 2026-12-08 — POST …/complete takes `cost_usd`, what the agent reports the work cost (400 INVALID_INPUT when
+ *     it is no number from 0 to 1 000 000); kept as reported, never counted toward a workflow's maxCostUsd (landing L4b).
  *   v1.8.0 — 2026-12-08 — POST …/complete takes `model` and `provider`, the model the agent reports it ran on
  *     (workflow pipelines plan, landing L2).
  *   v1.7.1 — 2026-11-13 — event, complete, fail, decline and the todo PATCH read their task through
@@ -49,7 +51,7 @@ import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js
 import { isOwnerInPerson } from '../../utils/gaii.js';
 import { emitChange } from '../../services/event-bus.js';
 import { logger } from '../../utils/logger.js';
-import { completeTask, failTask, declineTask } from '../../services/agent/task-fanout.js';
+import { completeTask, failTask, declineTask, reportedCost, REPORTED_COST_MAX_USD } from '../../services/agent/task-fanout.js';
 import { recomputeAndCacheStatistics } from '../../services/agent/statistics.js';
 import { recordTaskEvent, setTodoStatus } from '../../services/agent/task-write.js';
 import { AgentTaskRateSchema, AgentTaskTriageSchema } from '../../models/agent-task-schemas.js';
@@ -124,6 +126,12 @@ export function registerTaskCompletionRoutes(
         'The ai_provenance block does not validate.', undefined, { violations: declared.violations }));
       return;
     }
+    // What the agent says the work cost: a number of US dollars, refused before anything is written when it is not one.
+    const cost = req.body?.cost_usd;
+    if (cost !== undefined && reportedCost(cost) === undefined) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `cost_usd is what the work cost in US dollars, a number from 0 to ${REPORTED_COST_MAX_USD}`));
+      return;
+    }
     const done = await completeTask({ storage, config }, task, {
       message: typeof req.body?.message === 'string' ? req.body.message : undefined,
       // The memory key, under the agent's namespace, where the deliverable was published. Lets the
@@ -136,6 +144,7 @@ export function registerTaskCompletionRoutes(
       // The model the agent ran on, as it reports it; a workflow run's log records it for the step.
       ...(typeof req.body?.model === 'string' ? { model: req.body.model } : {}),
       ...(typeof req.body?.provider === 'string' ? { provider: req.body.provider } : {}),
+      ...(cost !== undefined ? { costUsd: cost as number } : {}),
     }, resolve(req));
     if (!done.ok) {
       res.status(done.status).json(error(config.nodeId, done.code, done.message));

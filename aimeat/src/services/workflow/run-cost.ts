@@ -69,6 +69,12 @@
  *   // after the pass: if (stopWhenNoRoomComes(run, [...waiting], now)) stopped = true;
  *   // when a call answers: aiCallAnswered(run.steps[stepId], attempt, costUsd);
  * @version-history
+ *   v1.8.0 — 2026-12-08 — The cap in force is runCapUsd: the definition's cap plus what the run's holder added when
+ *     the run paused at it (cost guards, landing L4b; cost-guards.ts). pastCallUsd, the estimate pinCostEstimates
+ *     reads, is exported for the save's price (cost-estimate.ts), moved out of pinCostEstimates unchanged. In a run of
+ *     a paid loop or fan-out a step that already ran is expected to cost its dearest call (strictCap), so the next
+ *     round does not start past the cap, and a step inside a loop or a fan-out never starts alone past the cap
+ *     (decision 2026-12-08: the cap of a paid repetition is never exceeded). Other steps keep the "starts alone" rule.
  *   v1.7.0 — 2026-12-08 — A fan-out ai step makes one call per branch (workflow pipelines plan, L4): under a cap
  *     its branches start in stages (admitBranches), each call holding one call's estimate, only as many as fit,
  *     one alone when a single call passes the cap; each call is marked with its branch, and its answer releases
@@ -101,6 +107,7 @@
  */
 import type { WorkflowDef, WorkflowRun, WorkflowRunStep, WorkflowStep } from '../../models/workflow-schemas.js';
 import { stableStringify } from '../../utils/stable-json.js';
+import { paidSteps, paidRepetitions, repeated } from './cost-paid.js';
 
 /** How many of the workflow's latest finished runs an ai step's estimate is read from. */
 export const COST_HISTORY_RUNS = 10;
@@ -123,6 +130,15 @@ const amount = (v: unknown): number => (typeof v === 'number' && Number.isFinite
 export function capUsd(def: Pick<WorkflowDef, 'maxCostUsd'>): number | null {
   const cap = amount(def.maxCostUsd);
   return cap > 0 ? cap : null;
+}
+
+/**
+ * The cap in force for a run: the workflow's cap plus what the run's holder added when the run paused at
+ * it (cost-guards.ts). Null when the workflow sets none.
+ */
+export function runCapUsd(run: Pick<WorkflowRun, 'defSnapshot' | 'costGuard'>): number | null {
+  const cap = capUsd(run.defSnapshot);
+  return cap === null ? null : cap + amount(run.costGuard?.raisedUsd);
 }
 
 /**
@@ -160,8 +176,8 @@ export function recordSignalCost(run: Pick<WorkflowRun, 'signalCostUsd'>, costUs
 }
 
 /** Has the run spent its cap? False when the workflow sets none. What open calls hold is not spent. */
-export function costCapReached(run: Pick<WorkflowRun, 'steps' | 'signalCostUsd' | 'defSnapshot'>): boolean {
-  const cap = capUsd(run.defSnapshot);
+export function costCapReached(run: Pick<WorkflowRun, 'steps' | 'signalCostUsd' | 'defSnapshot' | 'costGuard'>): boolean {
+  const cap = runCapUsd(run);
   return cap !== null && spentUsd(run) >= cap;
 }
 
@@ -189,25 +205,61 @@ function attemptCostUsd(rs: WorkflowRunStep | undefined): number {
  */
 export function pinCostEstimates(
   def: Pick<WorkflowDef, 'maxCostUsd' | 'steps'>, steps: Record<string, WorkflowRunStep>, past: WorkflowRun[],
+  /** For a paid repetition (cost-estimate.ts repeatedStepModels): the model each step would ask for; a past run on another counts not. */
+  models?: Record<string, string>,
 ): void {
   if (capUsd(def) === null) return;
-  const recent = past.filter(r => FINISHED.has(r.status)).slice(0, COST_HISTORY_RUNS);
   for (const step of def.steps) {
     if (!spendsAi(step) || !steps[step.id]) continue;
-    const action = stableStringify(step.action);
-    let most = 0;
-    for (const r of recent) {
-      const then = r.defSnapshot?.steps?.find(s => s.id === step.id);
-      if (!then || stableStringify(then.action) !== action) continue;
-      most = Math.max(most, attemptCostUsd(r.steps?.[step.id]));
-    }
+    const most = pastCallUsd(step, past, models?.[step.id]);
     if (most > 0) steps[step.id].estimateUsd = most;
   }
 }
 
-/** What ai step `stepId` is expected to cost: its estimate, else an equal share of the unheld cap. */
-function expectedUsd(run: WorkflowRun, stepId: string, cap: number, spent: number, held: number): number {
-  const estimate = amount(run.steps[stepId]?.estimateUsd);
+/**
+ * The most one attempt of this ai step cost in the workflow's last COST_HISTORY_RUNS finished runs that ran
+ * it with the same action, 0 when none did. `past` is the workflow's runs, newest first. With `model`, only a
+ * past run whose call answered on that model counts (security review of L4b, F1): an estimate from a cheaper
+ * model, or from a run that recorded none, would let a paid repetition hold too little.
+ */
+export function pastCallUsd(step: Pick<WorkflowStep, 'id' | 'action'>, past: WorkflowRun[], model?: string): number {
+  const recent = past.filter(r => FINISHED.has(r.status)).slice(0, COST_HISTORY_RUNS);
+  const action = stableStringify(step.action);
+  let most = 0;
+  for (const r of recent) {
+    const then = r.defSnapshot?.steps?.find(s => s.id === step.id);
+    if (!then || stableStringify(then.action) !== action) continue;
+    const then2 = r.steps?.[step.id];
+    if (model !== undefined && (then2?.callModel ?? then2?.model?.model ?? '').toLowerCase() !== model.toLowerCase()) continue;
+    most = Math.max(most, attemptCostUsd(r.steps?.[step.id]));
+  }
+  return most;
+}
+
+/**
+ * Does the run judge a step by what it cost earlier in this run? A run of a workflow with a paid loop or fan-out
+ * does (cost guards, landing L4b): a step that ran in an earlier round is expected to cost what its dearest call
+ * cost, so a round that would pass the cap does not start. (A paid step inside a loop or a fan-out also never starts
+ * alone past the cap: admitAiStep's `neverAlone`.)
+ */
+function strictCap(run: Pick<WorkflowRun, 'defSnapshot' | 'resolved'>): boolean {
+  return paidRepetitions(run.defSnapshot, paidSteps(run.defSnapshot, run.resolved ?? [])).length > 0;
+}
+
+/**
+ * What one call of ai step `stepId` is expected to cost. A step of a paid repetition (`repeat`): the dearer of its
+ * past estimate and its dearest call in this run (security review of L4b, F1). In another step of such a run
+ * (`strict`): its estimate, else its dearest call this run. Otherwise its estimate. With none, an equal share of
+ * the unheld cap.
+ */
+function perCallUsd(rs: WorkflowRunStep | undefined, strict: boolean, repeat: boolean): number {
+  const est = amount(rs?.estimateUsd); const seen = amount(rs?.attemptMaxUsd);
+  return repeat ? Math.max(est, seen) : est || (strict ? seen : 0);
+}
+
+/** What ai step `stepId` is expected to cost: perCallUsd, else an equal share of the unheld cap. */
+function expectedUsd(run: WorkflowRun, stepId: string, cap: number, spent: number, held: number, strict = false, repeat = false): number {
+  const estimate = perCallUsd(run.steps[stepId], strict, repeat);
   if (estimate > 0) return estimate;
   const free = cap - spent - held;
   if (free <= 0) return 0;
@@ -224,15 +276,19 @@ function expectedUsd(run: WorkflowRun, stepId: string, cap: number, spent: numbe
  * a step that fits starts even when one before it does not, and then asks stopWhenNoRoomComes.
  */
 export function admitAiStep(run: WorkflowRun, stepId: string): 'start' | 'wait' {
-  const cap = capUsd(run.defSnapshot);
+  const cap = runCapUsd(run);
   if (cap === null) return 'start';
   const rs = run.steps[stepId];
   const spent = spentUsd(run);
   const held = reservedUsd(run);
-  if (rs.branches?.length) return admitBranches(run, stepId, cap, spent, held);
-  const expected = expectedUsd(run, stepId, cap, spent, held);
+  const strict = strictCap(run);
+  // A paid step inside a loop or a paid fan-out never passes the cap, not even alone (decision 2026-12-08,
+  // "Kulusuojat eivät pysäytä ajoa odottamaan ihmistä oletuksena"); the run then follows on_cost_limit.
+  const neverAlone = repeated(run.defSnapshot, stepId);
+  if (rs.branches?.length) return admitBranches(run, stepId, cap, spent, held, neverAlone);
+  const expected = expectedUsd(run, stepId, cap, spent, held, strict, neverAlone);
   const fits = spent + held < cap && spent + held + expected <= cap + EPSILON_USD;
-  const alone = expected > cap && !aiCallOpen(run) && spent < cap;
+  const alone = !neverAlone && expected > cap && !aiCallOpen(run) && spent < cap;
   if (!fits && !alone) return 'wait';
   rs.openCalls = [...(rs.openCalls ?? []), { attempt: callIdOf(rs), reservedUsd: expected }];
   return 'start';
@@ -246,17 +302,24 @@ export function admitAiStep(run: WorkflowRun, stepId: string): 'start' | 'wait' 
  * call is open and the run has spent less than the cap, as a step does. Every answer gives its hold
  * back and the engine admits more. `start` when a branch got a hold or none waits for one; `wait` when
  * branches wait and none fits now. Never more held than the cap, except that one call alone.
+ *
+ * A PAID FAN-OUT (`neverAlone`; security review of L4b, F1) never passes the cap: a branch is held at the dearer
+ * of the past estimate and the dearest call of this run, nothing starts alone past the cap, and until one of its
+ * calls has answered with a real cost in this run, one branch goes as a probe and the rest wait for its cost.
  */
-function admitBranches(run: WorkflowRun, stepId: string, cap: number, spent: number, held: number): 'start' | 'wait' {
+function admitBranches(run: WorkflowRun, stepId: string, cap: number, spent: number, held: number, neverAlone = false): 'start' | 'wait' {
   const rs = run.steps[stepId];
   const id = callIdOf(rs);
   const pending = (rs.branches ?? []).filter(b => b.state === 'pending' && !(rs.openCalls ?? []).some(c => c.attempt === id && c.branch === b.index));
   if (!pending.length) return 'start';
-  const per = amount(rs.estimateUsd) || amount(rs.attemptMaxUsd) || expectedUsd(run, stepId, cap, spent, held);
+  const probe = neverAlone && !(amount(rs.attemptMaxUsd) > 0);
+  // A probe is open: the rest wait for what it really costs.
+  if (probe && (rs.openCalls ?? []).some(c => c.branch !== undefined)) return 'wait';
+  const per = (neverAlone ? perCallUsd(rs, true, true) : amount(rs.estimateUsd) || amount(rs.attemptMaxUsd)) || expectedUsd(run, stepId, cap, spent, held);
   const admitted: number[] = [];
   let room = cap - spent - held;
-  if (spent + held < cap) for (const b of pending) { if (per > room + EPSILON_USD) break; admitted.push(b.index); room -= per; }
-  if (!admitted.length && per > cap && !aiCallOpen(run) && spent < cap) admitted.push(pending[0]!.index);
+  if (spent + held < cap) for (const b of pending) { if (per > room + EPSILON_USD || (probe && admitted.length)) break; admitted.push(b.index); room -= per; }
+  if (!admitted.length && !neverAlone && per > cap && !aiCallOpen(run) && spent < cap) admitted.push(pending[0]!.index);
   if (!admitted.length) return 'wait';
   rs.openCalls = [...(rs.openCalls ?? []), ...admitted.map(branch => ({ attempt: id, reservedUsd: per, branch }))];
   return 'start';
@@ -355,14 +418,25 @@ export function clearOpenCalls(run: Pick<WorkflowRun, 'steps'>): boolean {
  * at its cap before the first of them in the definition's order. Returns whether it stopped.
  */
 export function stopWhenNoRoomComes(run: WorkflowRun, waitingIds: readonly string[], nowIso: string): boolean {
-  const cap = capUsd(run.defSnapshot);
+  const at = noRoomComes(run, waitingIds);
+  if (!at) return false;
+  stopAtCostCap(run, at.stepId, nowIso, at.capUsd, at.spentUsd, at.neededUsd);
+  return true;
+}
+
+/**
+ * Whether the ai steps `waitingIds` wait for room that will not come: no call open that holds part of the
+ * cap. Then the first of them in the definition's order, the cap in force, what the run spent and, when the
+ * run had not spent the cap, the step's estimate that did not fit. Null while room may still come.
+ */
+export function noRoomComes(run: WorkflowRun, waitingIds: readonly string[]): { stepId: string; capUsd: number; spentUsd: number; neededUsd?: number } | null {
+  const cap = runCapUsd(run);
   const first = run.defSnapshot.steps.find(s => waitingIds.includes(s.id));
-  if (cap === null || !first || aiCallOpen(run)) return false;
+  if (cap === null || !first || aiCallOpen(run)) return null;
   const spent = spentUsd(run);
   // With nothing held, only a step's own estimate can fail to fit before the cap is spent.
   const needed = spent < cap ? amount(run.steps[first.id]?.estimateUsd) : 0;
-  stopAtCostCap(run, first.id, nowIso, cap, spent, needed > 0 ? needed : undefined);
-  return true;
+  return { stepId: first.id, capUsd: cap, spentUsd: spent, ...(needed > 0 ? { neededUsd: needed } : {}) };
 }
 
 /**
@@ -370,7 +444,7 @@ export function stopWhenNoRoomComes(run: WorkflowRun, waitingIds: readonly strin
  * skipped, as a cancel skips them: a task an agent is still working on finds its step no longer
  * waiting and ends there. `neededUsd` is the step's estimate when that is what did not fit.
  */
-function stopAtCostCap(run: WorkflowRun, stepId: string, nowIso: string, cap: number, spent: number, neededUsd?: number): void {
+export function stopAtCostCap(run: WorkflowRun, stepId: string, nowIso: string, cap: number, spent: number, neededUsd?: number): void {
   for (const rs of Object.values(run.steps)) {
     if (rs.state === 'pending' || rs.state === 'dispatched' || rs.state === 'waiting-human') {
       rs.state = 'skipped';

@@ -15,6 +15,7 @@
  *   - EventTrigger type
  * @usage import { syncWorkflowTriggers, readEventTriggers } from './lifecycle.js';
  * @version-history
+ *   v1.5.0 -- 2026-12-08 -- pendingHumanInputs names the question at a run's cost cap (`cost`) and gives it no deadline (L4b).
  *   v1.4.0 -- 2026-12-08 -- pendingHumanInputs names a loop's limit question (`loop`) and gives it no deadline (null),
  *     since it waits for its owner (workflow pipelines plan, L3).
  *   v1.3.0 -- 2026-12-05 -- Workspace workflows: an active-run entry names who its waiting questions are put to
@@ -246,6 +247,8 @@ export interface PendingHumanInput {
     deadline: string | null;
     /** A loop's limit question: the loop's id (engine-loops.ts). Answer accept, more (rounds in other) or stop. */
     loop?: string;
+    /** The run waits at its cost cap (cost-guards.ts): the cap, what was spent; answer raise (USD in other) or stop. No deadline. */
+    cost?: NonNullable<WorkflowRun['steps'][string]['human']>['cost'];
     /** What kind of work the question is for the person (the step's `work`). */
     work?: string;
     /** The record the question is about, with the run's variables filled in. */
@@ -301,8 +304,9 @@ export async function pendingHumanInputs(
                 mode: run.mode,
                 question: rs.human.question,
                 askedAt: rs.human.askedAt,
-                deadline: rs.human.loop ? null : new Date(asked + (step.timeout_min ?? humanTimeoutMinDefault) * 60_000).toISOString(),
+                deadline: rs.human.loop || rs.human.cost ? null : new Date(asked + (step.timeout_min ?? humanTimeoutMinDefault) * 60_000).toISOString(),
                 ...(rs.human.loop ? { loop: rs.human.loop } : {}),
+                ...(rs.human.cost ? { cost: rs.human.cost } : {}),
                 ...(action?.work ? { work: action.work } : {}),
                 ...(action?.about_key ? { aboutKey: fill(action.about_key, run.vars) } : {}),
                 ...(scope ? {

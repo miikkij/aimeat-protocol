@@ -20,6 +20,8 @@
  *   import { evaluateSignal } from '../workflow/signal-eval.js';
  *   const { ok, observed } = await evaluateSignal(step.success_signal, ctx);
  * @version-history
+ *   2026-12-08 — SignalEvalCtx.sequential: a composite's children one at a time, so each judge call of a paid loop
+ *     or fan-out is held against the cap after the one before it (security review of L4b, F2).
  *   v1.0.0 — 2026-06-13 — Initial: deterministic ops + llm leaf (degrades when disabled) + composites.
  *   v1.1.0 — 2026-07-05 — Add extractProgress(observed) — sums count_nonempty progress for the
  *     watchdog's slow-vs-stuck decision (resume-on-retry).
@@ -52,6 +54,8 @@ export interface SignalEvalCtx {
   llm: ((args: { key: string; content: unknown; ask: string }) => Promise<{ ok: boolean; reason: string }>) | null;
   /** Optional JSON-schema validator (ajv-backed in production). Absent ⇒ json_schema falls back to json_valid. */
   validateJsonSchema?: (value: unknown, schema: Record<string, unknown>) => { ok: boolean; errors?: string[] };
+  /** Judge a composite's children one at a time (a run of a paid loop or fan-out, eval-context.ts); absent: side by side. */
+  sequential?: boolean;
 }
 
 export interface SignalResult { ok: boolean; observed: unknown; }
@@ -266,16 +270,24 @@ export function extractProgress(observed: unknown): { count: number; min: number
   return found ? { count, min } : null;
 }
 
+/** A composite's children: side by side, or one at a time when the context says `sequential` (each judge call then sees the last one's cost). */
+async function each(children: Signal[], ctx: SignalEvalCtx): Promise<SignalResult[]> {
+  if (!ctx.sequential) return Promise.all(children.map(s => evaluateSignal(s, ctx)));
+  const out: SignalResult[] = [];
+  for (const s of children) out.push(await evaluateSignal(s, ctx));
+  return out;
+}
+
 // ── the recursive entry point ─────────────────────────────────────────────────────
 export async function evaluateSignal(signal: Signal, ctx: SignalEvalCtx): Promise<SignalResult> {
   // Composite: all
   if ('all' in signal) {
-    const results = await Promise.all(signal.all.map(s => evaluateSignal(s, ctx)));
+    const results = await each(signal.all, ctx);
     return { ok: results.every(r => r.ok), observed: { all: results.map(r => r.observed) } };
   }
   // Composite: any
   if ('any' in signal) {
-    const results = await Promise.all(signal.any.map(s => evaluateSignal(s, ctx)));
+    const results = await each(signal.any, ctx);
     return { ok: results.some(r => r.ok), observed: { any: results.map(r => r.observed) } };
   }
   // Composite: when → then (the cheap gate guards the expensive/LLM check).

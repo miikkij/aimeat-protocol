@@ -99,8 +99,13 @@
  *   v1.27.0 — 2026-12-08 — Workflow pipelines plan, landing L4: WorkflowStep.join (how many predecessors must
  *     produce) and .for_each (a branch per item of a list), models/workflow-fanout.ts; WorkflowRunStep.branches,
  *     .skipReason and openCalls[].branch; the run log mark's per-step `branches`.
+ *   v1.28.0 — 2026-12-08 — Workflow pipelines plan, landing L4b (cost guards, models/workflow-cost.ts):
+ *     WorkflowDef.cost_confirmation, WorkflowRun.costGuard and .reportedCostUsd, WorkflowRunStep.reportedCostUsd,
+ *     the human question's `cost` (the run waits at its cap) and `noProgress`, and the log mark's `cost`;
+ *     WorkflowDef.on_cost_limit and .on_no_progress (stop and exit-loop by default; `ask` to wait for a person).
  */
 import { z } from 'zod';
+import { WorkflowCostConfirmationSchema, ON_COST_LIMIT, ON_NO_PROGRESS, type WorkflowCostConfirmation, type WorkflowRunCostGuard, type WorkflowCostHold } from './workflow-cost.js';
 import { SignalSchema, type Signal } from './workflow-signals.js';
 import { WorkflowLoopSchema, type WorkflowLoop, type WorkflowRunLoop } from './workflow-loop.js';
 import { type WorkflowAiStepAction } from './workflow-ai-step.js';
@@ -378,6 +383,8 @@ export interface WorkflowRunLogMark {
   steps: Record<string, { state: string; attempt: number; tasks?: string; asked?: string; answered?: string; escalated?: string; waiting?: string; branches?: string }>;
   /** Each loop's round and status as the log last said them. */
   loops?: Record<string, { round: number; status: string }>;
+  /** The cost guards as the log last said them: the 80 % notice given, and how many raises of the cap. */
+  cost?: { warned?: boolean; raises?: number };
 }
 
 export interface WorkflowStep {
@@ -516,6 +523,12 @@ export interface WorkflowDef {
    * answers with a warning naming maxCostUsd. Definitions saved before 2026-09-25 may still carry it.
    */
   costCapMorsels?: number | null;
+  /** The confirmation of the worst case, needed when a paid step may run more than 20 times (models/workflow-cost.ts). */
+  cost_confirmation?: WorkflowCostConfirmation;
+  /** At the cost cap a run with a paid loop or fan-out ends `stopped` (default) or, with `ask`, pauses and asks its holder. */
+  on_cost_limit?: 'stop' | 'ask';
+  /** After a paid loop's round with no progress the loop ends and the run goes on (default) or, with `ask`, it pauses and asks. */
+  on_no_progress?: 'exit-loop' | 'ask';
   /** Days a run's log outlives a run that retention folded or dropped, counted from the run's end (1..3650). Absent: the log goes with the run. */
   log_retention_days?: number;
   /**
@@ -603,7 +616,15 @@ export interface WorkflowRunStep {
     previousFailure?: string;
     /** Set on a loop's limit question, put on the loop's last step: the loop's id (engine-loops.ts). */
     loop?: string;
+    /** A loop's question when a round produced what the round before did (loop-progress.ts). */
+    noProgress?: boolean;
+    /** The question when the run reached its cost cap: raise it or stop (cost-guards.ts). */
+    cost?: WorkflowCostHold;
   };
+  /** What the step's agents reported their work cost, in US dollars, as reported; never counted toward maxCostUsd. */
+  reportedCostUsd?: number;
+  /** The model the node's own call of this step resolved to, kept across a loop's rounds; a later run's estimate reads only a run on the same model. */
+  callModel?: string;
   /** The keys the step wrote in the round before, when a loop ran its block again (engine-loops.ts). */
   previousWrites?: string[];
   /**
@@ -699,6 +720,10 @@ export interface WorkflowRun {
    * it. It counts toward maxCostUsd beside the steps' own `costUsd` (services/workflow/run-cost.ts).
    */
   signalCostUsd?: number;
+  /** The cost guards of a run with a paid loop or fan-out: the 80 % notice and the raises of the cap (cost-guards.ts). */
+  costGuard?: WorkflowRunCostGuard;
+  /** What the run's agents reported their work cost, in US dollars; the node did not measure it and does not count it toward maxCostUsd. */
+  reportedCostUsd?: number;
   /**
    * Set on a `refused` run. One record stands for every refused start until the workflow runs again:
    * `attempts` counts them. `missing` names the words the saver lacks (empty when it is `gone`), and
@@ -816,6 +841,11 @@ export const WorkflowDefInputSchema = z.object({
   llm: z.object({ approved: z.boolean() }).optional(),
   /** US dollars per run; see WorkflowDef.maxCostUsd. */
   maxCostUsd: z.number().positive().max(10000).nullable().optional(),
+  /** See WorkflowDef.cost_confirmation; the save compares it with the worst case it computes (cost-guards.ts). */
+  cost_confirmation: WorkflowCostConfirmationSchema.optional(),
+  /** See WorkflowDef.on_cost_limit and .on_no_progress (cost-guards.ts, engine-loops.ts). */
+  on_cost_limit: z.enum(ON_COST_LIMIT).optional(),
+  on_no_progress: z.enum(ON_NO_PROGRESS).optional(),
   /** See WorkflowDef.log_retention_days. */
   log_retention_days: z.number().int().min(1).max(3650).optional(),
   /** See WorkflowDef.loops; the save validates each loop (loop-validation.ts). */

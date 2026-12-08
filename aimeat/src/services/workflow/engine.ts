@@ -161,6 +161,13 @@
  *   v1.35.0 — 2026-12-08 — start() and the watchdog (at most hourly) remove the run logs kept past their time
  *     (run-retention.ts sweepExpiredLogs); the agent model rule fails an output-ok step only (security review
  *     of L2, F3 and F4).
+ *   v1.39.0 — 2026-12-08 — Cost guards (workflow pipelines plan, L4b; cost-guards.ts): a run with a paid loop or
+ *     fan-out that reaches its cap pauses and asks its holder to raise this run's cap or stop (atCostCap, and
+ *     onHumanAnswer takes the answer); every pass tells the holder once at 80 % of the cap (watchCost). A run of
+ *     any other workflow still ends `stopped` at its cap. startRun refuses a paid loop or fan-out with no cap
+ *     (refuseUncappedStart: COST_CAP_REQUIRED by hand, one refused run for a trigger). Security review of L4b: a
+ *     run's estimates in a paid repetition read only past runs on the model asked for (F1); after every check, a
+ *     judge call that did not fit the cap leaves no verdict (judgeHeld, F2); a raise is told to the paying members (F4).
  */
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
@@ -197,8 +204,10 @@ import { agentStepReport, agentTaskFailure } from './agent-step-report.js';
 import { appendRunLog } from './run-log.js';
 import { validateHumanAnswer, applyHumanAnswer } from './engine-human.js';
 import {
-  spendsAi, capUsd, admitAiStep, stopWhenNoRoomComes, pinCostEstimates, aiCallAnswered, aiCallOpen, callIdOf, staleCall,
+  spendsAi, capUsd, admitAiStep, pinCostEstimates, aiCallAnswered, aiCallOpen, callIdOf, staleCall,
 } from './run-cost.js';
+import { atCostCap, watchCost, answerCostCap, refuseUncappedStart, judgeHeld, tellRaised } from './cost-guards.js';
+import { repeatedStepModels } from './cost-estimate.js';
 import { refuseTriggerStart, clearRefusal } from './trigger-authority.js';
 import { runPrincipalAtStart, dispatchGate } from './dispatch-authority.js';
 import { resumeRuns } from './engine-resume.js';
@@ -277,6 +286,8 @@ export class WorkflowEngine {
     return { storage: this.storage, config: this.config, flush: async () => { journalRun(run.journaled, run); await appendRunLog(this.stepDeps(), ownerGhii, run); } };
   }
 
+  private costDeps(): { storage: Storage; config: AimeatConfig } { return { storage: this.storage, config: this.config }; }
+
   /** Where a dispatched step's answer goes: onPushTerminal, with the branch of a fan-out step's answer. */
   private readonly onAnswer = (o: string, w: string, rid: string, s: string, ok: boolean, cost?: number, call?: number, write?: ResultWrite, info?: AnswerInfo, branch?: number): Promise<void> =>
     this.onPushTerminal(o, w, rid, s, ok, cost, call, write, info, branch);
@@ -346,6 +357,10 @@ export class WorkflowEngine {
     }
     const v = await validateWorkflow(this.storage, this.config, ownerName, def, def.scope);
     if (!v.ok || !v.resolved) return { error: v.errors };
+    // A paid loop or fan-out with no cap does not start, whatever stored it (cost-guards.ts). A check spends nothing in a loop.
+    const uncapped = opts.mode === 'signals-only' ? null : await refuseUncappedStart(this.costDeps(), ownerGhii, def, stored.version, v.resolved,
+      !!opts.caller, (o, rr) => appendRunLog(this.costDeps(), o, rr));
+    if (uncapped) return uncapped;
 
     // Overlap guard: ONE live run per workflow per owner, unless the definition says `parallel`. The
     // steps write to templated keys, and two runs of a definition whose keys carry nothing
@@ -383,7 +398,8 @@ export class WorkflowEngine {
     const steps: Record<string, WorkflowRunStep> = {};
     for (const s of def.steps) steps[s.id] = { state: 'pending', attempt: 0, reads: [], writes: [] };
     // Under a cost cap, each ai step starts with the most it cost in recent runs as its estimate.
-    if (opts.mode !== 'signals-only' && capUsd(def) !== null) pinCostEstimates(def, steps, await listRuns(this.storage, ownerGhii, workflowId));
+    // In a paid loop or fan-out only a past run on the model the step asks for counts (cost-estimate.ts repeatedStepModels).
+    if (opts.mode !== 'signals-only' && capUsd(def) !== null) pinCostEstimates(def, steps, await listRuns(this.storage, ownerGhii, workflowId), await repeatedStepModels(this.costDeps(), ownerGhii, def));
 
     const run: WorkflowRun = {
       runId, workflowId, defSnapshot: def, defVersion: stored.version, resolved: v.resolved, vars,
@@ -461,7 +477,8 @@ export class WorkflowEngine {
       if (ready.length === 0) break;
       let advancedTerminal = false;
       for (const step of ready) {
-        if (waiting.has(step.id)) continue;
+        // A judge call that did not fit the cap stopped the run, or put a step on hold: no verdict is applied (cost-guards.ts judgeHeld).
+        if (waiting.has(step.id) || judgeHeld(run, undefined)) continue;
         const r = resolved.get(step.id);
         const rs = run.steps[step.id];
         const reads = new Set<string>();
@@ -469,6 +486,7 @@ export class WorkflowEngine {
         // input is not asked for and nobody is told of a failure.
         if (r?.when) {
           const taken = await evalSignal(r.when, ctx, reads);
+          if (judgeHeld(run, rs)) { mutated = true; continue; }
           if (!taken.ok) {
             rs.state = 'not-taken'; rs.whenObserved = taken.observed; rs.reads = [...reads]; rs.endedAt = now;
             advancedTerminal = true; mutated = true;
@@ -476,6 +494,7 @@ export class WorkflowEngine {
           }
         }
         const input = await evalSignal(r?.required_to_function, ctx, reads);
+        if (judgeHeld(run, rs)) { mutated = true; continue; }
         rs.reads = [...reads];
         if (!input.ok) {
           rs.state = 'input-red'; rs.inputObserved = input.observed; rs.endedAt = now;
@@ -491,6 +510,7 @@ export class WorkflowEngine {
         if (run.defSnapshot.skip_done && !step.for_each) {
           const outReads = new Set<string>(rs.reads);
           const output = await evalSignal(r?.success_signal, ctx, outReads);
+          if (judgeHeld(run, rs)) { mutated = true; continue; }
           rs.reads = [...outReads];
           if (output.ok) {
             rs.state = 'green'; rs.startedAt = rs.startedAt ?? now; rs.endedAt = now;
@@ -538,6 +558,7 @@ export class WorkflowEngine {
       // Only dispatched (non-terminal) steps remained this pass ⇒ nothing new can be unblocked now.
       if (refused || paused || !advancedTerminal) break;
     }
+    if (run.status === 'stopped') stopped = true; // a judge call that did not fit stopped it (cost-guards.ts admitJudgeCall)
     // A fan-out ai step under the cost cap starts more branches as its calls give room back (engine-fanout.ts).
     if (!refused && !paused && !stopped) {
       const more = await dispatchWaitingBranches(this.stepDeps(), ownerGhii, run, resolved, this.onAnswer, async s => {
@@ -548,8 +569,12 @@ export class WorkflowEngine {
       for (const id of more.waiting) waiting.add(id);
       if (more.dispatched) { dispatchedAny = true; mutated = true; }
     }
-    // ai steps left waiting with no model call open get no room back: the run stops at its cap.
-    if (!refused && stopWhenNoRoomComes(run, [...waiting], now)) { stopped = true; mutated = true; }
+    // ai steps left waiting with no model call open get no room back: the run stops at its cap, or, with a
+    // paid loop or fan-out, pauses and asks its holder to raise the cap or stop (cost-guards.ts).
+    // 80 % of the cap spent: the holder is told once per run, before a stop at the cap ends the run (cost-guards.ts).
+    if (await watchCost(this.costDeps(), ownerGhii, run)) mutated = true;
+    const capped = refused || stopped ? null : await atCostCap(this.costDeps(), ownerGhii, run, [...waiting], now);
+    if (capped) { mutated = true; if (capped === 'stopped') stopped = true; }
 
     // A run stopped at its cost cap, or refused before a dispatch, already carries its status, end
     // and reason (run-cost.ts, dispatch-authority.ts).
@@ -603,8 +628,8 @@ export class WorkflowEngine {
       const r = this.resolvedMap(run).get(stepId);
       const ctx = buildEvalCtx(this.storage, this.config, ownerGhii, run);
       const reads = new Set<string>(rs.reads);
-
       const output = await evalSignal(r?.success_signal, ctx, reads);
+      if (judgeHeld(run, rs)) { await this.tick(ownerGhii, run); return; } // the judge did not fit the cap: no verdict
       const now = new Date().toISOString();
       rs.outputObserved = output.observed;
       rs.reads = [...reads];
@@ -823,11 +848,11 @@ export class WorkflowEngine {
           else if (answered) await this.persist(ownerGhii, run);
           return;
         }
-
         const r = this.resolvedMap(run).get(stepId);
         const ctx = buildEvalCtx(this.storage, this.config, ownerGhii, run);
         const reads = new Set<string>(rs.reads);
         const output = await evalSignal(r?.success_signal, ctx, reads);
+        if (judgeHeld(run, rs)) { await this.tick(ownerGhii, run); return; } // the judge did not fit the cap: no verdict
         const now = new Date().toISOString();
         rs.outputObserved = output.observed;
         rs.reads = [...reads];
@@ -895,6 +920,13 @@ export class WorkflowEngine {
         const r = await answerLoopLimit(this.loopDeps(ownerGhii, run), run, stepId, answer);
         if (!r.ok) return r;
         if (r.stopped) { await this.persist(ownerGhii, run); emitChange('workflows'); } else await this.tick(ownerGhii, run);
+        return { ok: true as const };
+      }
+      // The run waits at its cost cap: raise this run's cap, or stop (cost-guards.ts).
+      if (rs.human.cost) {
+        const r = answerCostCap(run, stepId, answer);
+        if (!r.ok) return r;
+        if (r.stopped) { await this.persist(ownerGhii, run); emitChange('workflows'); } else { await tellRaised(this.costDeps(), ownerGhii, run); await this.tick(ownerGhii, run); }
         return { ok: true as const };
       }
       await applyHumanAnswer(this.storage, this.config, ownerGhii, run, stepId, {

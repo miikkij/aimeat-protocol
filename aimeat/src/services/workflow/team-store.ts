@@ -14,6 +14,9 @@
  *   publishTeamWorkflow · stepDoersOf · readTeamWorkflow · listTeamWorkflows · deleteTeamWorkflow
  * @usage import { saveTeamDraft, publishTeamWorkflow } from './team-store.js';
  * @version-history
+ *   v1.2.0 -- 2026-12-08 -- The draft save and the publish ask the cost guards before anything is written (cost-save.ts:
+ *     COST_CAP_REQUIRED, COST_CONFIRMATION_REQUIRED, with details.cost), and the draft save answers `cost` and `tasks` (L4b).
+ *     The draft keeps the confirmed structure; the installed copy's confirmation holds for a save that sends none.
  *   v1.1.2 -- 2026-12-05 -- deleteTeamWorkflow removes the members' consents to its steps and outdates the requests that still wait (team-consent.ts dropWorkflowConsents).
  *   v1.1.1 -- 2026-12-05 -- findGroupNow takes { storage, config }: a group linked to a directory group reads its members there.
  *   v1.1.0 -- 2026-12-05 -- A workspace workflow names its owner: the installed copy's scope holds it (the
@@ -39,6 +42,8 @@ import {
 } from '../../models/workflow-schemas.js';
 import { validateWorkflow, saveWorkflow, getWorkflow, deleteWorkflow, listRuns } from './store.js';
 import type { WorkflowCaller } from './step-authority.js';
+import { costGuardAtSave } from './cost-save.js';
+import type { CostView, TasksView } from './cost-estimate.js';
 import { wsKeyRoot, doerNeedsConsent, consentKindOf, type TeamWhere } from './team-rules.js';
 import { allowStepDirect, requestStepConsent, stepConsentOf, dropWorkflowConsents, type ConsentState } from './team-consent.js';
 import { requesterOf } from '../publish-requests/ask.js';
@@ -160,22 +165,30 @@ const idRefusal = (id: string): TeamRefusal | null => (
  */
 export async function saveTeamDraft(
   deps: TeamDeps, who: CallerContext, where: TeamWhere, id: string, body: unknown,
-): Promise<TeamResult<{ id: string; draft_version: number; installed_version: number | null }>> {
+): Promise<TeamResult<{ id: string; draft_version: number; installed_version: number | null; cost?: CostView; tasks?: TasksView }>> {
   const badId = idRefusal(id); if (badId) return badId;
   const stood = await teamStanding(deps, who, where); if (!stood.ok) return stood;
   const got = inputOf(body);
   if ('errors' in got) return refuse(400, 'INVALID_INPUT', got.errors.join('; '), { errors: got.errors });
   const v = await validateWorkflow(deps.storage, deps.config, who.owner, got.input, where);
   if (!v.ok) return refuse(400, 'INVALID_INPUT', v.errors.join('; '), { errors: v.errors });
+  // A paid loop or fan-out needs maxCostUsd, and past 20 runs of a paid step a confirmed price (cost-save.ts).
+  const installed = await getWorkflow(deps.storage, who.ownerGhii, installedIdOf(where.organism, where.ws, id));
+  const guard = await costGuardAtSave(deps, who.ownerGhii, installedIdOf(where.organism, where.ws, id), got.input, v.resolved, installed?.cost_confirmation);
+  if (!guard.ok) return refuse(400, guard.code, guard.message, { errors: [guard.message], cost: guard.cost });
   const spaces = await ensureTeamSpaces(deps, who, where); if (spaces) return spaces;
+  // The draft keeps the confirmation with the structure it holds for, so the publish needs no new one.
   const out = await writeWorkspaceDraftsOp(deps, opsCaller(who, deps.config), {
     organismId: where.organism, ws: where.ws, space: TEAM_WF_SPACE, id,
-    value: { ...got.input, id, type: TEAM_WF_TYPE }, pipeline: `workflow:${id}`,
+    value: { ...got.input, ...(guard.confirmed ? { cost_confirmation: guard.confirmed } : {}), id, type: TEAM_WF_TYPE }, pipeline: `workflow:${id}`,
   });
   if (!out.ok) return refuse(out.status, out.code, out.message, out.details);
   await noteTeamDraft(deps.storage, deps.config.nodeId, where.organism, where.ws, id, who.owner);
   const entry = await readTeamEntry(deps.storage, deps.config.nodeId, where.organism, where.ws, id);
-  return { ok: true, data: { id, draft_version: Number(out.data.version ?? 0), installed_version: entry?.version ?? null } };
+  return { ok: true, data: {
+    id, draft_version: Number(out.data.version ?? 0), installed_version: entry?.version ?? null,
+    ...(guard.cost ? { cost: guard.cost } : {}), ...(guard.tasks ? { tasks: guard.tasks } : {}),
+  } };
 }
 
 /**
@@ -223,6 +236,10 @@ export async function publishTeamWorkflow(
   if ('errors' in candidate) return refuse(400, 'INVALID_INPUT', candidate.errors.join('; '), { errors: candidate.errors });
   const valid = await validateWorkflow(storage, config, who.owner, candidate.input, where);
   if (!valid.ok) return refuse(400, 'INVALID_INPUT', valid.errors.join('; '), { errors: valid.errors });
+  // The price as the member who publishes would hold it, before the version becomes the published one (cost-save.ts).
+  const guard = await costGuardAtSave(deps, who.ownerGhii, installedIdOf(where.organism, where.ws, id), candidate.input, valid.resolved,
+    (await getWorkflow(storage, who.ownerGhii, installedIdOf(where.organism, where.ws, id)))?.cost_confirmation);
+  if (!guard.ok) return refuse(400, guard.code, guard.message, { errors: [guard.message], cost: guard.cost });
 
   let version = rec.latest?.version ?? 0;
   if (rec.draft) {

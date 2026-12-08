@@ -7,6 +7,7 @@
  * @structure StartRunOpts · StartRunResult
  * @usage import type { StartRunOpts, StartRunResult } from './engine.js';
  * @version-history
+ *   v1.2.0 -- 2026-12-08 -- StartRunResult's error takes `code` (COST_CAP_REQUIRED: a paid loop or fan-out with no cap; L4b).
  *   v1.1.0 -- 2026-12-05 -- StartRunOpts.startedBy: the member who started a workspace workflow's run by hand.
  *   v1.0.1 -- 2026-10-25 -- StartRunResult: an empty `runId` with `refused` is a deactivated account's skipped trigger start (secaudit2026oct22).
  *   v1.0.0 — 2026-10-13 — Moved from engine.ts, plus StartRunOpts.event.
@@ -39,8 +40,9 @@ export interface StartRunOpts {
  * metric shows (a partner's intake logged a case as started on exactly that, 2026-09-09). With
  * `refused`, nothing started either: a trigger's start found its saver gone or short of a word, and
  * `runId` is the refusal's record, or empty when the account is deactivated and the start was only
- * skipped (services/account/deactivated.ts).
+ * skipped (services/account/deactivated.ts), or a paid loop or fan-out has no maxCostUsd (cost-guards.ts).
+ * `code` names an error a door answers with its own code: COST_CAP_REQUIRED for that last case by hand.
  */
 export type StartRunResult =
   | { runId: string; skipped: boolean; refused?: string }
-  | { error: string[]; denied?: { needed: string[]; message: string } };
+  | { error: string[]; denied?: { needed: string[]; message: string }; code?: 'COST_CAP_REQUIRED' };

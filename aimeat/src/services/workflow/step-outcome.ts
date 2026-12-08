@@ -17,6 +17,7 @@
  *   setFailure · checkFailure · noteAnswer · feedbackScope · loopRoundScope · settleFailures
  * @usage setFailure(rs, checkFailure('OUTPUT_MISSING', 'The output check did not hold', output.observed), now);
  * @version-history
+ *   v1.2.0 — 2026-12-08 — noteAnswer keeps the model the call resolved to as `callModel` (security review of L4b, F1).
  *   v1.1.0 — 2026-12-08 — feedbackScope adds a loop's round, the step's previous output and the loop's feedback
  *     record from round 2 on (loopRoundScope; workflow pipelines plan, landing L3).
  *   v1.0.0 — 2026-12-08 — Initial (workflow pipelines plan, landing L2).
@@ -95,6 +96,9 @@ export function checkFailure(code: string, lead: string, observed: unknown): Ste
 /** Keep on the step what the answer said of the model and the provenance record, from the node's own call. */
 export function noteAnswer(rs: WorkflowRunStep, info: AnswerInfo | undefined): void {
   if (info?.model || info?.provider) rs.model = { ...(info.model ? { model: info.model } : {}), ...(info.provider ? { provider: info.provider } : {}), source: 'call' };
+  // The model the node's call resolved to, kept with the step's cost across a loop's rounds, so a later run reads
+  // this run's cost as an estimate only on the same model (run-cost.ts pastCallUsd; security review of L4b, F1).
+  if (info?.model) rs.callModel = info.model;
   if (info?.provenanceId) rs.provenanceId = info.provenanceId;
 }
 

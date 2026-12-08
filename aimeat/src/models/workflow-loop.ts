@@ -10,6 +10,8 @@
  * @structure LOOP_MAX_ROUNDS · LOOP_ID_RE · WorkflowLoop · WorkflowLoopSchema · WorkflowRunLoop · loopRoundVar
  * @usage import { WorkflowLoopSchema, type WorkflowLoop } from './workflow-loop.js';
  * @version-history
+ *   v1.2.0 -- 2026-12-08 -- WorkflowRunLoop.asking (the limit, or no progress) and .prints, each paid step's output
+ *     fingerprint in the round that ended last, and the end reason `no-progress` (cost guards, landing L4b).
  *   v1.1.0 -- 2026-12-08 -- WorkflowRunLoop.total and the end reason `limit-reached`: no step runs more than
  *     LOOP_MAX_ROUNDS times in a run, however rounds were added (security review of L3, finding 1).
  *   v1.0.0 -- 2026-12-08 -- Initial (workflow pipelines plan, landing L3).
@@ -68,8 +70,12 @@ export interface WorkflowRunLoop {
   /** Every round this loop started in the run, across the rounds of the loops around it; never goes back. */
   total?: number;
   /** `limit-reached`: another round would have run a step more than LOOP_MAX_ROUNDS times in the run. */
-  endReason?: 'count-reached' | 'condition-false' | 'accepted' | 'stopped' | 'failed' | 'limit-reached';
+  endReason?: 'count-reached' | 'condition-false' | 'accepted' | 'stopped' | 'failed' | 'limit-reached' | 'no-progress';
   held?: string;
+  /** What the loop asks while `asking`: its limit, or whether to go on after a round with no progress (L4b). */
+  asking?: 'limit' | 'no-progress';
+  /** The output fingerprint of each paid step of the block in the round that ended last (loop-progress.ts). */
+  prints?: Record<string, string | null>;
 }
 
 /** The variable that holds a loop's round in key templates. */

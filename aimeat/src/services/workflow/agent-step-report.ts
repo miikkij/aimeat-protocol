@@ -16,6 +16,8 @@
  * @structure agentStepReport(deps, run, rs, tasks) · agentTaskFailure(tasks, observed)
  * @usage const required = await agentStepReport(deps, run, rs, tasks); const why = required ?? agentTaskFailure(tasks, output.observed);
  * @version-history
+ *   v1.2.0 — 2026-12-08 — What the tasks reported their work cost (aimeat_task_complete `cost_usd`, telemetry.costUsd) is
+ *     added to the step's and the run's reportedCostUsd, as reported; it never counts toward maxCostUsd (landing L4b).
  *   v1.1.0 — 2026-12-08 — The rule asks of an agent task whatever status it ended in, and a rule that cannot
  *     be read fails the step closed (AGENT_MODEL_RULE_UNREADABLE) (security review of L2, F3).
  *   v1.0.0 — 2026-12-08 — Initial (workflow pipelines plan, landing L2).
@@ -38,6 +40,13 @@ export const AGENT_MODEL_REQUIRED_MESSAGE = 'This workspace requires the agent t
 export async function agentStepReport(
   deps: { storage: Storage; config: AimeatConfig }, run: WorkflowRun, rs: WorkflowRunStep, tasks: AgentTaskRecord[],
 ): Promise<StepFailureInput | null> {
+  // What the agents reported their work cost: kept on the step and the run as reported, never counted
+  // toward maxCostUsd, because the node did not measure it (cost guards, landing L4b).
+  const reported = tasks.reduce((n, t) => n + (typeof t.telemetry?.costUsd === 'number' && Number.isFinite(t.telemetry.costUsd) && t.telemetry.costUsd > 0 ? t.telemetry.costUsd : 0), 0);
+  if (reported > 0) {
+    rs.reportedCostUsd = Math.round(((rs.reportedCostUsd ?? 0) + reported) * 1e6) / 1e6;
+    run.reportedCostUsd = Math.round(((run.reportedCostUsd ?? 0) + reported) * 1e6) / 1e6;
+  }
   const told = tasks.find(t => typeof t.telemetry?.model === 'string' && t.telemetry.model);
   if (told) {
     rs.model = { model: told.telemetry!.model!, ...(told.telemetry?.provider ? { provider: told.telemetry.provider } : {}), source: 'reported' };

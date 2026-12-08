@@ -30,6 +30,9 @@
  *     the run's ai steps (secaudit 2026-10, AI-3).
  *   2026-12-05 — A workspace workflow's checks read the workspace, whichever member holds a record
  *     (team-data.ts buildTeamEvalCtx).
+ *   2026-12-08 — Security review of L4b, F2: in a run of a paid loop or fan-out the judge asks cost-guards.ts
+ *     admitJudgeCall before each call (held against the cap; one that does not fit follows on_cost_limit) and
+ *     keeps its cost as the next call's hold, and the leaves are judged one at a time (`sequential`).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
@@ -45,6 +48,7 @@ import { globToRegExp, type SignalEvalCtx } from './signal-eval.js';
 import { costCapReached, recordSignalCost } from './run-cost.js';
 import type { WorkflowRun } from '../../models/workflow-schemas.js';
 import { workflowAiCaller } from './ai-caller.js';
+import { admitJudgeCall, noteJudgeCost, hasPaidRepetition } from './cost-guards.js';
 import { buildTeamEvalCtx } from './team-data.js';
 
 /**
@@ -70,8 +74,12 @@ function makeLlmJudge(
         throw err;
       }
     }
+    const text = typeof content === 'string' ? content : JSON.stringify(content);
+    // In a paid loop or fan-out the judge call is held against the cap like an ai call; one that does not fit
+    // follows on_cost_limit, and the engine applies no verdict for it (cost-guards.ts; security review of L4b, F2).
+    const admit = await admitJudgeCall({ storage, config }, ownerGhii, run, ask, (text ?? '').slice(0, 20_000));
+    if (!admit.go) return { ok: false, reason: `llm not asked: ${admit.reason}` };
     try {
-      const text = typeof content === 'string' ? content : JSON.stringify(content);
       // As the principal the run acts for (ai-caller.ts), like the run's ai steps.
       const who = await workflowAiCaller(storage, run);
       const result = await completeForOwner(storage, config, ownerGhii, {
@@ -80,6 +88,7 @@ function makeLlmJudge(
         caller: who.caller, ...(who.agent ? { agent: who.agent } : {}), ...(who.verifiedApp ? { verifiedApp: who.verifiedApp } : {}),
       });
       recordSignalCost(run, result.usage?.costUsd);
+      noteJudgeCost(run, result.usage?.costUsd);
       const m = /\{[\s\S]*\}/.exec(result.content);
       if (!m) return { ok: true, reason: 'llm response unparseable — degraded to pass' };
       const parsed = JSON.parse(m[0]) as { ok?: boolean; reason?: string };
@@ -132,6 +141,8 @@ export function buildEvalCtx(storage: Storage, config: AimeatConfig, ownerGhii: 
     },
     vars: run.vars,
     llm: llmEnabled ? makeLlmJudge(storage, config, ownerGhii, run, reader, key => read.get(key)) : null,
+    // A paid loop or fan-out judges its llm leaves one at a time, each held against the cap (L4b, F2).
+    ...(llmEnabled && hasPaidRepetition(run) ? { sequential: true } : {}),
     // Real ajv validation for the json_schema leaf — a step must NOT report success while producing
     // schema-invalid output (previously this degraded to json_valid → a false GREEN).
     validateJsonSchema: (value, schema) => validateValueAgainstSchema(value, schema),

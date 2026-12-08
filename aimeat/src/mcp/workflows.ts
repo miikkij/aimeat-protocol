@@ -11,6 +11,9 @@
  * @usage import { registerWorkflowTools } from './workflows.js';
  *   registerWorkflowTools(mcp, storage, config, () => agentGaii, scopes, caller);
  * @version-history
+ *   2026-12-08 — Cost guards (landing L4b): aimeat_workflow_save answers COST_CAP_REQUIRED and COST_CONFIRMATION_REQUIRED
+ *     with the price, and a saved paid loop or fan-out with `cost` and `tasks`; the preflight carries both;
+ *     aimeat_workflow_run answers COST_CAP_REQUIRED for a paid loop or fan-out with no cap.
  *   2026-12-08 — aimeat_workflow_pending_inputs names a loop's limit question (`loop`); the blueprint is imported
  *     from blueprint.ts, where it moved (workflow pipelines plan, landing L3).
  *   2026-12-08 — aimeat_workflow_run_log: a run's log with its hash chain checked, as GET
@@ -210,6 +213,8 @@ export function registerWorkflowTools(
       // routes/workflows.ts emits this on save. A workflow an agent authored did not appear in the
       // owner's list, which reads as the save having failed.
       emitChange('workflows');
+      // A paid loop or fan-out without maxCostUsd, or without the confirmed price: the code, the reason and the price (cost-save.ts).
+      if (result.costRefusal) return toolError(result.costRefusal.code, `${result.errors?.[0] ?? ''}\ncost: ${JSON.stringify(result.costRefusal.cost)}`);
       if (!result.ok) return err(`Validation failed:\n- ${(result.errors ?? []).join('\n- ')}`);
       await afterSave(a.id, result.def!);
       // `warnings`: saved, and something in the definition did nothing (costCapMorsels), said where
@@ -217,6 +222,7 @@ export function registerWorkflowTools(
       return text({
         saved: true, id: a.id, version: result.version, trigger: result.def!.trigger.kind, steps: result.def!.steps.length,
         ...(result.warnings?.length ? { warnings: result.warnings } : {}),
+        ...(result.cost ? { cost: result.cost } : {}), ...(result.tasks ? { tasks: result.tasks } : {}),
       });
     },
   );
@@ -437,6 +443,8 @@ export function registerWorkflowTools(
         ...(s.team ? { startedBy: caller().owner } : {}),
       });
       if ('error' in result) {
+        // A paid loop or fan-out with no spending limit: its code and the reason (cost-guards.ts).
+        if (result.code) return toolError(result.code, (result.error[0] ?? '').replace(/^COST_CAP_REQUIRED: /, ''));
         return err(result.denied ? `SCOPE_DENIED: ${result.denied.message}` : `Could not start run:\n- ${result.error.join('\n- ')}`);
       }
       // Nothing started. The id is the run that IS in flight, and the caller needs to know it is not

@@ -11,6 +11,9 @@
  * @structure CONTENT_PIPELINE_SKILL_ENTRY
  * @usage import { CONTENT_PIPELINE_SKILL_ENTRY } from './builtin-skills.content-pipeline.js';
  * @version-history
+ *   v1.5.0 -- 2026-12-08 -- The cost guards of a loop or for_each that calls AI: maxCostUsd required, the price on the
+ *     save and the preflight, the confirmed price past 20 runs, 80 % and the pause at the limit, an agent's
+ *     reported cost (workflow pipelines plan, landing L4b).
  *   v1.4.0 -- 2026-12-08 -- One step per item of a list (for_each) and a step that needs only some of the steps
  *     before it (join) (workflow pipelines plan, landing L4).
  *   v1.3.0 -- 2026-12-08 -- A review that sends the work back: a while or for loop over a block of steps, its
@@ -112,7 +115,19 @@ step kinds that run on one account's own installs stay in a personal workflow.
 - When steps call the owner's own model (\`action.kind: "ai"\`), set \`maxCostUsd\` on the
   definition: an ai step then starts only when what one attempt is expected to cost fits in what
   is left, so a run that goes wrong stops at a known cost, and says so on the run. A step expected
-  to cost more than the whole limit still runs once, alone. An ai step can also make a picture
+  to cost more than the whole limit still runs once, alone. A loop or a \`for_each\` that calls AI
+  (an ai step, or an \`llm\` check) is refused without \`maxCostUsd\` (\`COST_CAP_REQUIRED\`). The save
+  answer and \`aimeat_workflow_preflight\` show its price (\`cost\`: per round, worst case, rounds the
+  limit covers, the basis, or null with a note when nothing gives a price); show it to the owner.
+  When such a step may run more than 20 times in a run, the save is refused
+  (\`COST_CONFIRMATION_REQUIRED\`) until the definition carries the \`cost_confirmation\` the refusal
+  states: send it only after the owner saw that price. It is asked once, and holds until the loops'
+  limits, the branches, the paid steps or their models change. In a run the owner is told at 80 %,
+  at the limit the run stops, and a loop that repeats the same AI output ends and the run goes on;
+  nothing waits for a person unless the definition says \`on_cost_limit: "ask"\` or
+  \`on_no_progress: "ask"\` (skill \`aimeat-workflow-decisions\`). Agent steps in a loop show \`tasks.max_per_run\`; an agent may
+  report its own cost with \`cost_usd\` on \`aimeat_task_complete\`, shown as reported and never
+  counted against the limit. An ai step can also make a picture
   (\`op: "image"\`) or transcribe a stored recording (\`op: "transcribe"\`, \`audio_key\`); check the
   capability with \`aimeat_ai_capabilities\` before saving, because one that is off stops the step.
 - The schedule runs on the saver's permissions. The agent that saves the workflow must keep every

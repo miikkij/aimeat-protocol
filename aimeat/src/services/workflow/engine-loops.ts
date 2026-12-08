@@ -26,9 +26,21 @@
  *
  *   A RESTART. Every decision reads the run record, and every pass of the engine (tick) asks the loops
  *   first, so a run restarted mid-loop goes on from the state it was saved in.
+ *   NO PROGRESS. When a round of a loop (for or while) whose block spends AI ends and the loop would run another,
+ *   and every paid step produced what it produced in the round before (loop-progress.ts), the loop ends by
+ *   default (`no-progress`), the run goes on after it, and the holder is told once per run. With the
+ *   definition's on_no_progress 'ask' the last step goes on hold instead, with the question `continue` or
+ *   `stop` (`human.noProgress`, the loop `asking: 'no-progress'`), put to the same person as the limit
+ *   question (cost guards, landing L4b; decision 2026-12-08 "Kulusuojat eivät pysäytä ajoa odottamaan
+ *   ihmistä oletuksena").
  * @structure LoopDeps · initLoops · advanceLoops · answerLoopLimit
  * @usage const changed = await advanceLoops(deps, ownerGhii, run, ctx, now);   // engine.ts tick
  * @version-history
+ *   v1.2.0 -- 2026-12-08 -- No progress in a loop that spends AI: the loop ends by default (tellNoProgress), or with
+ *     on_no_progress 'ask' the question (askNoProgress, answerNoProgress);
+ *     the limit question and it share askOwner and stopAtLoop, moved out of askAtLimit and answerLoopLimit unchanged
+ *     (cost guards, workflow pipelines plan, landing L4b). limitAskees moved unchanged to limit-askees.ts and is
+ *     re-exported; the no-progress notice also goes to the members who pay a step (security review of L4b, F4).
  *   v1.1.1 -- 2026-12-08 -- answerLoopLimit writes only to a step the run itself holds (CodeQL alerts 1868, 1869).
  *   v1.1.0 -- 2026-12-08 -- A block step skipped for no failure (an empty fan-out list, a join's cancel) has ended
  *     well, so the loop decides (join-rule.ts endedWell; workflow pipelines plan, landing L4).
@@ -43,8 +55,10 @@ import { evalSignal } from './engine-observe.js';
 import { freshStep } from './engine-rerun.js';
 import { loopBlocks } from './loop-validation.js';
 import { endedWell } from './join-rule.js';
-import { askees, tellAskees, roleHolders } from './team-doer.js';
-import { localAccountName } from '../../utils/gaii.js';
+import { paidInBlock, roundPrints, sameOutput } from './loop-progress.js';
+import { tellAskees } from './team-doer.js';
+import { limitAskees } from './limit-askees.js';
+import { tellPaying } from './cost-guards.js';
 import { notify } from '../notify.js';
 import { openItemLink } from '../notifications/links.js';
 import { loc } from './engine-util.js';
@@ -149,27 +163,14 @@ function nextRound(run: WorkflowRun, l: WorkflowLoop, st: WorkflowRunLoop, block
   }
 }
 
-/**
- * Who a workspace workflow's limit question is put to: the owner its definition names, else the member
- * who published it. When that person is no active member any more, the question would have nobody to
- * answer it and no timeout, so it goes to the publisher if still a member and to the organism's admins
- * and creator, who manage the workspace.
- */
-export async function limitAskees(deps: Pick<LoopDeps, 'storage' | 'config'>, scope: NonNullable<WorkflowDef['scope']>): Promise<string[]> {
-  const d = { storage: deps.storage, config: deps.config };
-  const publisher = localAccountName(scope.publishedBy);
-  const owner = await askees(d, scope, { owner: scope.owner ?? publisher });
-  if (owner.length) return owner;
-  const fallback = [...await askees(d, scope, { owner: publisher }), ...await roleHolders(deps.storage, scope.organism, 'admin')];
-  return [...new Set(fallback)];
-}
+// limitAskees moved unchanged to limit-askees.ts (security review of L4b, F2) and is re-exported here.
+export { limitAskees };
 
 /** Put the loop's last step on hold with the limit question to the workflow's owner, and tell them. */
 async function askAtLimit(deps: LoopDeps, ownerGhii: string, run: WorkflowRun, l: WorkflowLoop, st: WorkflowRunLoop, now: string): Promise<void> {
-  const rs = run.steps[l.last]!;
   // No more rounds when one more round would take a step past the cap, whatever the limits say.
   const room = pastTheCap(run, l, loopBlocks(run.defSnapshot)) ? 0 : roomOf(run, l, st);
-  const question: WorkflowHumanQuestion = {
+  await askOwner(deps, ownerGhii, run, l, st, now, 'limit', {
     header: 'Loop limit',
     prompt: `Loop "${l.id}" has run ${st.round} rounds, its limit, and its condition still holds. Accept the current result, `
       + (room > 0 ? `give it more rounds (write how many in other, 1 to ${room}), ` : '') + 'or stop the run?',
@@ -179,18 +180,57 @@ async function askAtLimit(deps: LoopDeps, ownerGhii: string, run: WorkflowRun, l
       { id: 'stop', label: 'Stop the run' },
     ],
     allowOther: room > 0,
+  });
+}
+
+/**
+ * A round of a loop that spends AI produced what the round before did in every paid step (loop-progress.ts):
+ * ask the owner whether to go on before another round is paid for (cost guards, landing L4b).
+ */
+async function askNoProgress(deps: LoopDeps, ownerGhii: string, run: WorkflowRun, l: WorkflowLoop, st: WorkflowRunLoop, now: string, paid: string[]): Promise<void> {
+  await askOwner(deps, ownerGhii, run, l, st, now, 'no-progress', {
+    header: 'No progress',
+    prompt: `Round ${st.round} of loop "${l.id}" produced the same output as round ${st.round - 1} in its paid steps (${paid.map(p => `"${p}"`).join(', ')}). `
+      + 'Another round would likely pay for the same result again. Continue with the next round, or stop the run?',
+    options: [{ id: 'continue', label: 'Continue with the next round' }, { id: 'stop', label: 'Stop the run' }],
+    allowOther: false,
+  });
+}
+
+/** A loop ended for no progress (the default): the run's holder is told, once per run. */
+async function tellNoProgress(deps: LoopDeps, ownerGhii: string, run: WorkflowRun, l: WorkflowLoop, st: WorkflowRunLoop, paid: string[]): Promise<void> {
+  if (run.costGuard?.noProgressAt) return;
+  run.costGuard = { ...(run.costGuard ?? {}), noProgressAt: new Date().toISOString() };
+  const name = loc(run.defSnapshot.title) || run.workflowId;
+  const vars = { name, loop: l.id, round: st.round, steps: paid.map(p => `"${p}"`).join(', ') };
+  const notice = {
+    type: 'workflow_no_progress', title: `Workflow "${name}": a loop ended with no progress`,
+    body: `Round ${st.round} of loop "${l.id}" produced the same as the round before in ${vars.steps}, so the loop ended and the run went on.`,
+    link: openItemLink('workflows', run.workflowId), i18n: { key: 'workflow_no_progress', vars },
   };
+  try { await notify(deps.storage, ownerGhii, notice); } catch (err) { logger.warn('workflow loop: the holder was not told of the loop with no progress', { error: String(err) }); }
+  // In a workspace workflow, the members whose AI account pays a step are told too (security review of L4b, F4).
+  await tellPaying(deps, ownerGhii, run, notice);
+}
+
+/** Put the loop's last step on hold with a question to the workflow's owner, and tell them. */
+async function askOwner(
+  deps: LoopDeps, ownerGhii: string, run: WorkflowRun, l: WorkflowLoop, st: WorkflowRunLoop, now: string,
+  asking: NonNullable<WorkflowRunLoop['asking']>, question: WorkflowHumanQuestion,
+): Promise<void> {
+  const rs = run.steps[l.last]!;
   const step = run.defSnapshot.steps.find(s => s.id === l.last)!;
   const scope = run.defSnapshot.scope;
-  st.held = rs.state; st.status = 'asking';
+  st.held = rs.state; st.status = 'asking'; st.asking = asking;
   rs.state = 'waiting-human';
+  const mark = asking === 'no-progress' ? { noProgress: true } : {};
   if (scope) {
     const to = await limitAskees(deps, scope);
-    rs.human = { question, askedAt: now, to, loop: l.id };
+    rs.human = { question, askedAt: now, to, loop: l.id, ...mark };
     await tellAskees(deps.storage, deps.config.nodeId, run, step, rs.human, to, 'asked');
     return;
   }
-  rs.human = { question, askedAt: now, loop: l.id };
+  rs.human = { question, askedAt: now, loop: l.id, ...mark };
   const name = loc(run.defSnapshot.title) || run.workflowId;
   const options = question.options.map(o => o.label).join(' / ');
   try {
@@ -242,6 +282,21 @@ export async function advanceLoops(deps: LoopDeps, ownerGhii: string, run: Workf
         continue;
       }
     }
+    // A round of paid steps that produced what the round before did: ask before paying for another (loop-progress.ts).
+    const paid = paidInBlock(run, block);
+    if (paid.length) {
+      const prints = await roundPrints(deps, ownerGhii, run, paid);
+      const same = sameOutput(st.prints, prints);
+      st.prints = prints; changed = true;
+      if (same && run.defSnapshot.on_no_progress === 'ask') {
+        await deps.flush();
+        if (!LIVE.has(run.status)) return true;
+        await askNoProgress(deps, ownerGhii, run, l, st, now, paid);
+        continue;
+      }
+      // By default the loop ends and the run goes on after it; nobody is waited for (the holder is told once).
+      if (same) { await end('no-progress'); await tellNoProgress(deps, ownerGhii, run, l, st, paid); continue; }
+    }
     await deps.flush();
     // The run log was full and the run stopped (run-log.ts): no round starts after that.
     if (!LIVE.has(run.status)) return true;
@@ -273,6 +328,7 @@ export async function answerLoopLimit(deps: LoopDeps, run: WorkflowRun, stepId: 
   if (!l || !st || st.status !== 'asking') return { ok: false, code: 'NOT_WAITING', error: `step "${stepId}" is not waiting for a loop's answer` };
   // Exactly one of the three, before anything is written: an answer with no pick is no stop.
   const pick = answer.picks.length === 1 ? answer.picks[0]! : '';
+  if (st.asking === 'no-progress') return answerNoProgress(deps, run, l, st, rs, pick, answer);
   if (!ANSWERS.has(pick)) return { ok: false, code: 'BAD_ANSWER', error: 'pick exactly one of accept, more (with the number of rounds in other) or stop' };
   const room = pastTheCap(run, l, loopBlocks(run.defSnapshot)) ? 0 : roomOf(run, l, st);
   const n = Number(String(answer.other ?? '').trim());
@@ -287,7 +343,7 @@ export async function answerLoopLimit(deps: LoopDeps, run: WorkflowRun, stepId: 
     answer: { picks: answer.picks, pick, ...(answer.other !== undefined ? { other: answer.other } : {}), by: answer.by, ...(answer.byIsHuman ? { byIsHuman: true } : {}) } as NonNullable<NonNullable<WorkflowRunStep['human']>['answer']>,
   };
   rs.state = (st.held as StepState | undefined) ?? 'green';
-  delete st.held;
+  delete st.held; delete st.asking;
   await deps.flush();
   if (pick === 'accept') { st.status = 'ended'; st.endReason = 'accepted'; return { ok: true, stopped: false }; }
   if (pick === 'more') {
@@ -295,9 +351,33 @@ export async function answerLoopLimit(deps: LoopDeps, run: WorkflowRun, stepId: 
     nextRound(run, l, st, loopBlocks(run.defSnapshot));
     return { ok: true, stopped: false };
   }
+  return stopAtLoop(run, l, st, now, `Stopped at the limit of loop "${l.id}" by the workflow's owner.`);
+}
+
+/** End the loop and cancel the run: its open steps are skipped. The caller saves it without a pass. */
+function stopAtLoop(run: WorkflowRun, l: WorkflowLoop, st: WorkflowRunLoop, now: string, reason: string): LoopAnswerResult {
   st.status = 'ended'; st.endReason = 'stopped';
   for (const s of Object.values(run.steps)) if (OPEN.has(s.state)) { s.state = 'skipped'; s.endedAt = now; }
   run.status = 'cancelled'; run.endedAt = now;
-  run.reason = `Stopped at the limit of loop "${l.id}" by the workflow's owner.`;
+  run.reason = reason;
   return { ok: true, stopped: true };
+}
+
+/** The answer to a loop's no-progress question: `continue` runs the next round, `stop` cancels the run. Checked before anything is written. */
+async function answerNoProgress(
+  deps: LoopDeps, run: WorkflowRun, l: WorkflowLoop, st: WorkflowRunLoop, rs: WorkflowRunStep, pick: string, answer: LoopAnswer,
+): Promise<LoopAnswerResult> {
+  if (pick !== 'continue' && pick !== 'stop') return { ok: false, code: 'BAD_ANSWER', error: 'pick exactly one of continue or stop' };
+  const now = new Date().toISOString();
+  rs.human = {
+    ...rs.human!, answeredAt: now,
+    answer: { picks: answer.picks, pick, by: answer.by, ...(answer.byIsHuman ? { byIsHuman: true } : {}) } as NonNullable<NonNullable<WorkflowRunStep['human']>['answer']>,
+  };
+  rs.state = (st.held as StepState | undefined) ?? 'green';
+  delete st.held; delete st.asking;
+  await deps.flush();
+  if (pick === 'stop') return stopAtLoop(run, l, st, now, `Stopped by the workflow's owner: round ${st.round} of loop "${l.id}" made no progress.`);
+  st.status = 'running';
+  nextRound(run, l, st, loopBlocks(run.defSnapshot));
+  return { ok: true, stopped: false };
 }

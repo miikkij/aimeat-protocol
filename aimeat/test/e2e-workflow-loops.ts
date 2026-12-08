@@ -21,6 +21,9 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-workflow-loops
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-workflow-loops
  * @version-history
+ *   v1.1.0 — 2026-12-08 — The definitions carry maxCostUsd and, past 20 runs of an ai step, the confirmed price the
+ *     node states, which the cost guards require of a loop of ai steps (landing L4b), and the fake model's answer
+ *     differs per call, so a round is never taken for no progress. No assertion changed.
  *   v1.0.0 — 2026-12-08 — Initial (workflow pipelines plan, landing L3).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -64,8 +67,9 @@ const aiStep = (id: string, key: string, after?: string[]) => ({
     id, ...(after ? { after } : {}), description: { en_US: id }, required_to_function: 'none', timeout_min: 5,
     action: { kind: 'ai', prompt: `Write the ${id}.`, result_to_key: key },
 });
+// A loop of ai steps spends AI, so it carries a spending limit (cost guards, landing L4b: COST_CAP_REQUIRED).
 const base = (steps: unknown[], loops: unknown[], extra: Record<string, unknown> = {}) => ({
-    title: { en_US: 'Loops' }, description: { en_US: 'loops' }, trigger: { kind: 'manual' }, vars: [], on_step_fail: 'inspect', steps, loops, ...extra,
+    title: { en_US: 'Loops' }, description: { en_US: 'loops' }, trigger: { kind: 'manual' }, vars: [], on_step_fail: 'inspect', steps, loops, maxCostUsd: 50, ...extra,
 });
 /** A run as the routes serve it, with a short toJSON so a failed wait prints its status, loops and step states. */
 const runOf = async (id: string, rid: string, who: Who = A, q = ''): Promise<any> => {
@@ -84,7 +88,11 @@ async function startRun(id: string, q = '', who: Who = A): Promise<string> {
     return run.body.data.runId;
 }
 async function save(id: string, def: unknown, q = ''): Promise<void> {
-    const s = await put(A, `/v1/workflows/${id}${q ? `?${q}` : ''}`, def);
+    let s = await put(A, `/v1/workflows/${id}${q ? `?${q}` : ''}`, def);
+    // A paid step that may run more than 20 times needs the price the node states confirmed (landing L4b).
+    if (s.status === 400 && s.body?.error?.code === 'COST_CONFIRMATION_REQUIRED') {
+        s = await put(A, `/v1/workflows/${id}${q ? `?${q}` : ''}`, { ...(def as object), cost_confirmation: s.body.error.details.cost.confirmation });
+    }
     assert(s.status === 200, `save ${id}: ${s.status} ${short(s.body)}`);
 }
 
@@ -104,7 +112,9 @@ await test('setup: two owners, A\'s agents, an offer whose deliverable is per ro
     }] });
     assert(offers.status === 200, `offers ${offers.status}: ${short(offers.body)}`);
     ai = await startFakeAiProvider(AI_PORT);
-    ai.setDefault('chat', chatJson('A line of work', { model: 'stub/loop-model' }));
+    // Each answer is new, so a loop's rounds make progress and the no-progress question stays out of these cases (L4b).
+    let line = 0;
+    ai.setDefault('chat', () => chatJson(`A line of work ${++line}`, { model: 'stub/loop-model' }));
     const settings = await post(A, '/v1/memory', { key: 'openrouter.settings', visibility: 'private', value: { provider: 'custom', baseUrl: ai.baseUrl, model: 'stub/loop-model', daily_budget_usd: 5 } });
     assert(settings.body?.ok === true, `A's AI settings: ${short(settings.body)}`);
 });

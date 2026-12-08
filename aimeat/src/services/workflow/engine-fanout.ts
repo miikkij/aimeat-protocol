@@ -30,6 +30,8 @@
  *   branchTaskEnded · sweepBranches
  * @usage if (step.for_each) await prepareBranches(...);   // engine.ts tick, then dispatchBranches
  * @version-history
+ *   v1.2.0 -- 2026-12-08 -- A branch whose check's judge call did not fit the cap gets no verdict (cost-guards.ts
+ *     judgeHeld; security review of L4b, F2).
  *   v1.1.0 -- 2026-12-08 -- Security review of L4: under a cost cap an ai fan-out starts only the branches whose call
  *     got a hold and starts more as answers give room back (dispatchWaitingBranches, F1), and a branch's time runs
  *     from its own dispatch; a list whose items give two branches one output key is refused (F5); a late ai branch
@@ -50,6 +52,7 @@ import { setFailure, checkFailure, noteAnswer, cleanFailureMessage, failureOf, t
 import { dispatchStep, onStepFail, type StepDeps, type OnPushTerminal } from './engine-steps.js';
 import { dispatchAiStep } from './engine-ai-step.js';
 import { markCallOpen, branchCallOpen, callIdOf, staleCall, capUsd, admitAiStep } from './run-cost.js';
+import { judgeHeld } from './cost-guards.js';
 import { writeResultFailure, type ResultWrite } from './engine-answer.js';
 import { agentStepReport, agentTaskFailure } from './agent-step-report.js';
 import { failDownstream } from './engine-readiness.js';
@@ -288,6 +291,8 @@ async function judgeBranch(
   try {
     const reads = new Set<string>(rs.reads);
     output = await evalSignal(r?.success_signal, { ...fd.ctx, vars }, reads);
+    // A judge call that did not fit the cap stopped the run or put the step on hold: the branch keeps its state (cost-guards.ts).
+    if (judgeHeld(fd.run, rs)) return;
     rs.reads = [...reads].slice(0, 200);
   } catch (err) {
     output = { ok: false, observed: null };

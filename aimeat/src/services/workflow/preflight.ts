@@ -15,6 +15,8 @@
  * @structure preflightWorkflow
  * @usage const p = await preflightWorkflow({ storage, config, engine }, ownerGhii, ownerName, id, vars, caller);
  * @version-history
+ *   v1.4.0 — 2026-12-08 — `cost`, the price of a paid loop or fan-out, and `tasks`, the most agent tasks repeated agent
+ *     steps give (cost-estimate.ts; cost guards, landing L4b).
  *   v1.3.0 — 2026-12-08 — `maxBranches` (the largest fan-out), and per step `maxBranches` and `join`; a fan-out step's
  *     output is not read now, since its keys are per branch (workflow pipelines plan, landing L4).
  *   v1.2.0 — 2026-12-08 — `maxRounds`: the most times one step may run, over its loops (loop-validation.ts; L3).
@@ -38,6 +40,7 @@ import { evaluateSignal } from './signal-eval.js';
 import { aiCallerForStart } from './ai-caller.js';
 import { missingStepScopes, stepScopeRefusal, type WorkflowCaller } from './step-authority.js';
 import { maxRounds } from './loop-validation.js';
+import { costViewOf, tasksViewOf, type CostView, type TasksView } from './cost-estimate.js';
 
 export interface PreflightStep {
   id: string;
@@ -70,6 +73,10 @@ export interface Preflight {
   maxRounds: number;
   /** The most branches one fan-out step may dispatch at once (the largest for_each.max); 1 without fan-out. */
   maxBranches: number;
+  /** A workflow with a paid loop or fan-out: its price, null where no estimate exists (cost-estimate.ts). */
+  cost?: CostView;
+  /** Agent steps in a loop or fan-out: the most tasks one run may give. */
+  tasks?: TasksView;
 }
 
 /**
@@ -151,7 +158,11 @@ export async function preflightWorkflow(
     const before = Math.max(0, ...s.after.map(a => chain.get(a) ?? 0));
     chain.set(s.id, before + (s.willSkip ? 0 : s.timeoutMin));
   }
-  const last = (await listRuns(storage, ownerGhii, workflowId))[0] ?? null;
+  const runs = await listRuns(storage, ownerGhii, workflowId);
+  const last = runs[0] ?? null;
+  // A paid loop or fan-out: its price; repeated agent steps: the most tasks a run gives (cost-estimate.ts).
+  const cost = await costViewOf({ storage, config }, ownerGhii, def, v.resolved, runs);
+  const tasks = tasksViewOf(def);
   return {
     ok: true,
     preflight: {
@@ -167,6 +178,7 @@ export async function preflightWorkflow(
       } : null,
       maxRounds: maxRounds(def),
       maxBranches: Math.max(1, ...def.steps.map(s => s.for_each?.max ?? 1)),
+      ...(cost ? { cost } : {}), ...(tasks ? { tasks } : {}),
     },
   };
 }

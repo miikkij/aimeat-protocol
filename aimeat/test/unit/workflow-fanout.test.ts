@@ -15,6 +15,9 @@
  *     - the run log has one event per branch.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workflow-fanout.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-08 — The cost-cap case gives the step a real cost in the run (attemptMaxUsd), so it tests the
+ *     side-by-side holds past the first-call probe a paid fan-out now makes (security review of L4b, F1). No
+ *     assertion changed.
  *   v1.0.0 — 2026-12-08 — Initial (workflow pipelines plan, landing L4).
  */
 import { describe, it, expect } from 'vitest';
@@ -342,6 +345,9 @@ describe('the cost cap and the run log', () => {
     const rs = run.steps.f!;
     rs.branches = [0, 1, 2].map(index => ({ index, value: String(index), state: 'pending' as const }));
     rs.estimateUsd = 0.2;
+    // A call of this run already cost 0.2: past the probe of a paid fan-out (security review of L4b, F1), so the
+    // branches are held side by side as this case was written for.
+    rs.attemptMaxUsd = 0.2;
     expect(admitAiStep(run, 'f')).toBe('start');
     expect(rs.openCalls!.map(c => [c.branch, c.reservedUsd])).toEqual([[0, 0.2], [1, 0.2], [2, 0.2]]);
     aiCallAnswered(rs, 0, 0.15, 1);
@@ -354,6 +360,7 @@ describe('the cost cap and the run log', () => {
     const tight = runOf([fan()], {}, { maxCostUsd: 0.65 });
     tight.steps.f!.branches = [0, 1, 2].map(index => ({ index, value: String(index), state: 'pending' as const }));
     tight.steps.f!.estimateUsd = 0.2;
+    tight.steps.f!.attemptMaxUsd = 0.2;
     tight.steps.other = { state: 'green', attempt: 0, reads: [], writes: [], costUsd: 0.1 };
     expect(admitAiStep(tight, 'f')).toBe('start');
     expect(tight.steps.f!.openCalls!.map(c => c.branch)).toEqual([0, 1]);

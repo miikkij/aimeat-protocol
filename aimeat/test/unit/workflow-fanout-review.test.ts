@@ -12,6 +12,10 @@
  *     F6 an ai branch that answers after its step is done still writes its result.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workflow-fanout-review.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-08 — F1's staged case gives the step a real cost in the run, past the first-call probe of a paid
+ *     fan-out (security review of L4b, F1); its assertions are unchanged.
+ *   v1.1.0 — 2026-12-08 — F1's "starts alone" case is superseded by decision-kulusuojat-eiv-t-pys-yt-ajoa-odottamaan-
+ *     ihmist-oletuksena: a paid fan-out never passes its cap, so a call that alone passes it starts no branch.
  *   v1.0.0 — 2026-12-08 — Initial (security review of L4).
  */
 import { describe, it, expect } from 'vitest';
@@ -51,7 +55,9 @@ const pendingBranches = (n: number) => Array.from({ length: n }, (_, index) => (
 describe('F1: an ai fan-out under a cost cap starts in stages', () => {
   it('holds no more than the cap: with an estimate, as many branches as fit', () => {
     const run = runOf([fan()], {}, { maxCostUsd: 1 });
-    Object.assign(run.steps.f!, { estimateUsd: 0.05, branches: pendingBranches(100) });
+    // A call of this run already cost 0.05 (attemptMaxUsd): past the first-call probe of a paid fan-out (security
+    // review of L4b, F1), so as many branches start as fit, as this case was written for.
+    Object.assign(run.steps.f!, { estimateUsd: 0.05, attemptMaxUsd: 0.05, branches: pendingBranches(100) });
     expect(admitAiStep(run, 'f')).toBe('start');
     expect(run.steps.f!.openCalls!.length).toBe(20);
     expect(reservedUsd(run)).toBeLessThanOrEqual(1 + 1e-9);
@@ -76,12 +82,15 @@ describe('F1: an ai fan-out under a cost cap starts in stages', () => {
     expect(reservedUsd(run) + 0.1).toBeLessThanOrEqual(1 + 1e-9);
   });
 
-  it('a call that alone passes the cap starts exactly one branch, and only when no call is open', () => {
+  // Superseded by decision-kulusuojat-eiv-t-pys-yt-ajoa-odottamaan-ihmist-oletuksena (2026-12-08): the cap of a
+  // paid repetition is never exceeded. This case asserted that one branch whose call alone passes the cap starts
+  // alone; a fan-out is a paid repetition, so no branch starts and the run follows on_cost_limit (cost-guards.ts).
+  it('a call that alone passes the cap starts no branch: the cap of a paid fan-out is never exceeded (superseded by decision-kulusuojat-eiv-t-pys-yt-ajoa-odottamaan-ihmist-oletuksena)', () => {
     const run = runOf([fan()], {}, { maxCostUsd: 1 });
     Object.assign(run.steps.f!, { estimateUsd: 2, branches: pendingBranches(5) });
-    expect(admitAiStep(run, 'f')).toBe('start');
-    expect(run.steps.f!.openCalls!.length).toBe(1);
     expect(admitAiStep(run, 'f')).toBe('wait');
+    expect(run.steps.f!.openCalls).toBeUndefined();
+    expect(reservedUsd(run)).toBe(0);
   });
 
   it('without a cap nothing is held and nothing waits', () => {

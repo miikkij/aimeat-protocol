@@ -9,6 +9,7 @@
  *   import { registerAgentTaskTools } from './agent-tasks.js';
  *   registerAgentTaskTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-08 — aimeat_task_complete takes `cost_usd`, what the agent reports the work cost, as POST …/complete does (L4b).
  *   2026-12-08 — aimeat_task_complete takes `model` and `provider`, as POST …/complete does.
  *   2026-11-26 — aimeat_agent_scope_narrow passes the config to narrowOwnAgent, which refuses a required
  *     operator service's agent (services/operator-services/required.ts).
@@ -719,7 +720,7 @@ export function registerAgentTaskTools(
             inputSchema: zodShapeFor('aimeat_task_complete'),
             annotations: annotationsFor('aimeat_task_complete'),
         },
-        async ({ task_id, message, deliverable_key, ai_provenance, ai_provenance_id, model, provider }) => {
+        async ({ task_id, message, deliverable_key, ai_provenance, ai_provenance_id, model, provider, cost_usd }) => {
             // The same readiness bar the event path answers to. requireReadiness('standard') sits on
             // the REST completion route, and this tool had nothing: an agent that may not report
             // progress could still declare the whole task done.
@@ -746,6 +747,8 @@ export function registerAgentTaskTools(
                 scopes: sessionScopes,
                 pipeline: 'mcp.task_complete',
                 ...(model ? { model } : {}), ...(provider ? { provider } : {}),
+                // What the agent says the work cost, as reported (the catalog schema bounds it, 0 to 1 000 000).
+                ...(typeof cost_usd === 'number' ? { costUsd: cost_usd } : {}),
             }, agentGaii);
             if (!done.ok) return { content: [{ type: 'text' as const, text: `${done.code}: ${done.message}` }], isError: true };
 

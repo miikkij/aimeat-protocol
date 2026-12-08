@@ -16,6 +16,8 @@
  *   defInputOf
  * @usage  const { versions } = await listDefVersions(storage, ownerGhii, 'weekly-digest');
  * @version-history
+ *   v1.2.0 — 2026-12-08 — defInputOf keeps `cost_confirmation`, `on_cost_limit` and `on_no_progress` (L4b); a restore
+ *     is held to the structure the node confirms then.
  *   v1.1.0 — 2026-12-08 — defInputOf keeps `loops` (L3) and `log_retention_days`, so a restored version has them.
  *   v1.0.0 — 2026-12-05 — Initial.
  */
@@ -116,6 +118,9 @@ export function defInputOf(def: WorkflowDef): Record<string, unknown> {
     ...(def.parallel ? { parallel: true } : {}),
     ...(def.llm ? { llm: def.llm } : {}),
     ...(typeof def.maxCostUsd === 'number' ? { maxCostUsd: def.maxCostUsd } : {}),
+    ...(def.cost_confirmation ? { cost_confirmation: def.cost_confirmation } : {}),
+    ...(def.on_cost_limit ? { on_cost_limit: def.on_cost_limit } : {}),
+    ...(def.on_no_progress ? { on_no_progress: def.on_no_progress } : {}),
     ...(def.loops?.length ? { loops: def.loops } : {}),
     ...(typeof def.log_retention_days === 'number' ? { log_retention_days: def.log_retention_days } : {}),
   };

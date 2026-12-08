@@ -35,6 +35,12 @@
  *   appendRunLog(deps, holderGhii, run)
  * @usage await appendRunLog({ storage, config }, ownerGhii, run);   // engine.ts persist, before saveRun
  * @version-history
+ *   v1.5.0 — 2026-12-08 — Cost guards (landing L4b): cost-warning and cost-cap-raised are read from run.costGuard (in
+ *     the mark as `cost`), cost-cap-reached from a step put on hold at the cap (`human.cost`), no-progress from a
+ *     loop asking after a round with no progress; a step's produced or failed event carries `reported_cost_usd`,
+ *     what its agents reported, and the answer to the cost question does not make its answerer the step's actor.
+ *     A run stopped at its cap by default logs cost-cap-reached before its end, and a loop ended for no progress
+ *     logs no-progress before loop-ended.
  *   v1.4.0 — 2026-12-08 — A fan-out step's branches are logged one by one (run-log-branches.ts): dispatched, produced
  *     with the fingerprint of the branch's own output, failed or skipped, each with detail.branch; the step's own
  *     produced event counts its branches. A skipped step's event says why when it is no failure (`reason`) (L4).
@@ -73,7 +79,8 @@ import { branchRunView } from '../../models/workflow-fanout.js';
 export type RunLogKind =
   | 'run-started' | 'step-dispatched' | 'step-produced' | 'step-failed' | 'step-skipped' | 'step-not-taken'
   | 'step-waiting-doer' | 'question-asked' | 'question-escalated' | 'question-answered' | 'rerun' | 'run-ended' | 'run-cancelled'
-  | 'loop-round-started' | 'loop-ended' | 'loop-limit-reached' | 'log-full';
+  | 'loop-round-started' | 'loop-ended' | 'loop-limit-reached' | 'log-full'
+  | 'cost-warning' | 'cost-cap-reached' | 'cost-cap-raised' | 'no-progress';
 
 /** The most characters one event's detail keeps; a larger detail is replaced by a note that it was cut. */
 export const DETAIL_MAX = 2000;
@@ -123,7 +130,19 @@ export function logMarkOf(run: WorkflowRun, seq: number, hash: string): Workflow
       ...(branchMark(s) ? { branches: branchMark(s) } : {}),
     }])),
     ...(run.loops ? { loops: Object.fromEntries(Object.entries(run.loops).map(([id, l]) => [id, { round: l.round, status: l.status }])) } : {}),
+    ...(run.costGuard ? { cost: { warned: !!run.costGuard.warnedAt, raises: run.costGuard.raises?.length ?? 0 } } : {}),
   };
+}
+
+/** The run's cost guard events between the mark and now: the 80 % notice and each raise of the cap (cost-guards.ts). */
+function costEvents(prev: WorkflowRunLogMark | undefined, run: WorkflowRun, holderGhii: string): DraftEvent[] {
+  const g = run.costGuard;
+  if (!g) return [];
+  const out: DraftEvent[] = [];
+  const base = { stepId: null, onBehalfOf: holderGhii };
+  if (g.warnedAt && !prev?.cost?.warned) out.push({ ...base, kind: 'cost-warning', at: g.warnedAt, actor: 'engine', detail: { share: 0.8, raised_usd: g.raisedUsd ?? 0 } });
+  for (const r of (g.raises ?? []).slice(prev?.cost?.raises ?? 0)) out.push({ ...base, kind: 'cost-cap-raised', at: r.at, actor: r.by, detail: { added_usd: r.usd, raised_usd: g.raisedUsd ?? r.usd } });
+  return out;
 }
 
 /** A loop's events between the mark and now: a round that started, the limit question, the end and why. */
@@ -134,8 +153,12 @@ function loopEvents(prev: WorkflowRunLogMark | undefined, run: WorkflowRun, now:
     const ev = (kind: RunLogKind, detail: Record<string, unknown>): DraftEvent => ({ kind, at: now, stepId: null, actor: 'engine', onBehalfOf: holderGhii, round: st.round, detail: { loop: id, ...detail } });
     if (!was || st.round !== was.round || (was.status === 'ended' && st.status !== 'ended')) out.push(ev('loop-round-started', { round: st.round }));
     if (st.status === was?.status) continue;
-    if (st.status === 'asking') out.push(ev('loop-limit-reached', { round: st.round, asked: run.steps[run.defSnapshot.loops?.find(l => l.id === id)?.last ?? '']?.human?.to ?? 'owner' }));
-    else if (st.status === 'ended') out.push(ev('loop-ended', { round: st.round, reason: st.endReason ?? null }));
+    if (st.status === 'asking') out.push(ev(st.asking === 'no-progress' ? 'no-progress' : 'loop-limit-reached', { round: st.round, asked: run.steps[run.defSnapshot.loops?.find(l => l.id === id)?.last ?? '']?.human?.to ?? 'owner' }));
+    else if (st.status === 'ended') {
+      // The default at no progress (engine-loops.ts): the loop ends, and the log says why first.
+      if (st.endReason === 'no-progress') out.push(ev('no-progress', { round: st.round, ended: true }));
+      out.push(ev('loop-ended', { round: st.round, reason: st.endReason ?? null }));
+    }
   }
   return out;
 }
@@ -150,7 +173,7 @@ function principalOf(run: WorkflowRun, holderGhii: string): string {
 function stepActor(run: WorkflowRun, step: WorkflowStep, rs: WorkflowRunStep, nodeId: string, holderGhii: string): string {
   const by = rs.human?.answer?.by;
   // A loop's limit question was answered on this step, but the step's work was not that person's.
-  if (by && by !== 'timeout-default' && !rs.human?.loop) return by;
+  if (by && by !== 'timeout-default' && !rs.human?.loop && !rs.human?.cost) return by;
   if (isAgentStep(step)) {
     const agent = Array.isArray(step.agent) ? step.agent[0] : step.agent;
     if (agent) return buildGAII(agent, doerOwnerOf(run, step) ?? rs.doer?.owner ?? localAccountName(holderGhii), nodeId);
@@ -189,6 +212,7 @@ export function deriveRunEvents(prev: WorkflowRunLogMark | undefined, run: Workf
     out.push({ ...base('rerun', r.stepId, r.by || principal), at: r.at, detail: { reset: r.reset.slice(0, 50) } });
   }
   out.push(...loopEvents(prev, run, now, holderGhii));
+  out.push(...costEvents(prev, run, holderGhii));
   for (const step of run.defSnapshot?.steps ?? []) {
     const rs = run.steps?.[step.id];
     if (!rs) continue;
@@ -209,6 +233,11 @@ export function deriveRunEvents(prev: WorkflowRunLogMark | undefined, run: Workf
     }
     if (rs.human?.escalatedAt && was?.escalated !== rs.human.escalatedAt) {
       out.push({ ...base('question-escalated', step.id, 'engine', behalf), at: rs.human.escalatedAt, detail: { to: (rs.human.to ?? []).slice(0, 50) } });
+    }
+    if (rs.state === 'waiting-human' && rs.human?.cost && (stateChanged || was?.asked !== rs.human.askedAt)) {
+      const c = rs.human.cost;
+      out.push({ ...base('cost-cap-reached', step.id, 'engine', behalf), at: rs.human.askedAt,
+        detail: { cap_usd: c.capUsd, spent_usd: Math.round(c.spentUsd * 1e6) / 1e6, ...(c.neededUsd ? { needed_usd: c.neededUsd } : {}), asked: rs.human.to?.slice(0, 50) ?? 'owner' } });
     }
     if (rs.state === 'waiting-human' && (stateChanged || was?.asked !== rs.human?.askedAt)) {
       out.push({ ...base('question-asked', step.id, 'engine', behalf), at: rs.human?.askedAt ?? now,
@@ -234,7 +263,11 @@ export function deriveRunEvents(prev: WorkflowRunLogMark | undefined, run: Workf
     }
     if (!stateChanged) continue;
     const actor = stepActor(run, step, rs, nodeId, holderGhii);
-    const cost = typeof rs.costUsd === 'number' && rs.costUsd > 0 ? { cost_usd: Math.round(rs.costUsd * 1e6) / 1e6 } : {};
+    const cost = {
+      ...(typeof rs.costUsd === 'number' && rs.costUsd > 0 ? { cost_usd: Math.round(rs.costUsd * 1e6) / 1e6 } : {}),
+      // What the step's agents reported their work cost: as reported, not measured by the node (agent-step-report.ts).
+      ...(typeof rs.reportedCostUsd === 'number' && rs.reportedCostUsd > 0 ? { reported_cost_usd: Math.round(rs.reportedCostUsd * 1e6) / 1e6 } : {}),
+    };
     const end = rs.endedAt ?? now;
     // A last step back from a loop's limit question produced once, before the question: no second event.
     if (rs.state === 'green' && !(was?.state === 'waiting-human' && rs.human?.loop)) {
@@ -256,6 +289,11 @@ export function deriveRunEvents(prev: WorkflowRunLogMark | undefined, run: Workf
   if ((prev?.status ?? 'running') !== run.status) {
     if (run.status === 'cancelled') out.push({ ...base('run-cancelled', null, principal), at: run.endedAt ?? now, detail: { status: run.status } });
     else if (ENDED.has(run.status)) {
+      // A paid loop or fan-out stopped at its cap by default (cost-guards.ts stopAtCap): the log says so before the end.
+      if (run.status === 'stopped' && run.costCap && run.reason?.startsWith('cost-cap-reached')) {
+        out.push({ ...base('cost-cap-reached', run.costCap.stoppedBefore, 'engine'), at: run.endedAt ?? now,
+          detail: { cap_usd: run.costCap.capUsd, spent_usd: Math.round(run.costCap.spentUsd * 1e6) / 1e6, ...(run.costCap.neededUsd ? { needed_usd: run.costCap.neededUsd } : {}), stopped: true } });
+      }
       out.push({ ...base('run-ended', null, 'engine'), at: run.endedAt ?? now,
         detail: { status: run.status, ...(run.reason ? { reason: run.reason.slice(0, 300) } : {}) } });
     }

@@ -7,6 +7,8 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.106.0 -- 2026-12-08 -- Workflow cost guards: maxCostUsd required for a loop or for_each that calls AI, the price,
+ *     the confirmation past 20 runs and the pause at the limit (landing L4b).
  *   v1.105.0 -- 2026-12-08 -- Workflow joins (any, count, rest cancel) and fan-out over a list (for_each) (landing L4).
  *   v1.104.0 -- 2026-12-08 -- Workflow loops: for and while over a block of steps, the round variable, and the
  *     answer to a loop's limit question (workflow pipelines plan, landing L3).
@@ -622,7 +624,12 @@ of them (\`mode: "count"\`) produced, and \`rest: "cancel"\` stops the others. \
 ai step once per item of a list (a record or a JSON list variable, at most 100 items): each branch has
 \`{<as>}\` and \`{<as>_index}\` in its keys, so it writes its own record, and an empty list skips the step.
 \`maxCostUsd\` on the definition caps what one run may spend on AI through its ai steps, in US dollars:
-the run stops before its next ai step once that much is spent, and says so on the run. A save makes you
+the run stops before its next ai step once that much is spent, and says so on the run. A loop or
+\`for_each\` that calls AI needs it (\`COST_CAP_REQUIRED\`), the save and \`aimeat_workflow_preflight\` show
+its price (\`cost\`), and past 20 runs of such a step the definition needs the \`cost_confirmation\` the
+refusal states: show the owner that price first; it holds until the loops' limits, branches, paid steps
+or models change. At the limit such a run stops, and a loop that repeats the same AI output ends; it asks
+the owner instead only with \`on_cost_limit: "ask"\` or \`on_no_progress: "ask"\` (\`aimeat_workflow_answer\`). A save makes you
 the workflow's saver: a run its own trigger starts answers to you, and does not start while you lack
 a permission its steps need (the run shows \`refused\`, and the owner is told once). A step that gives
 one of the owner's agents work costs \`work:request\`, the same scope as asking for work directly.

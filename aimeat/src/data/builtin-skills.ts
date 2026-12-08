@@ -11,6 +11,9 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-08 -- diagnose-a-workflow, step 6: a run with a paid loop or fan-out stops at its spending limit (or asks),
+ *     costGuard, the cost events of the run log, no progress, the reported cost, the first-branch probe, the judge
+ *     held against the limit and callModel (landing L4b and its security review).
  *   2026-12-08 -- diagnose-a-workflow, step 9: a fan-out step's branches, its failure codes and the skips that are
  *     no failure, and a join that could not hold (workflow pipelines plan, landing L4).
  *   2026-12-08 -- aimeat-game-apps: a board the app owns is a row space of its own space
@@ -773,7 +776,18 @@ metadata:
    model call is open is waiting for room under the limit. A step's \`openCalls\` lists its calls
    still running, each with what it holds (\`reservedUsd\`) until it answers, even when the watchdog
    already moved the step on; a restart clears them on a run in flight. Raising the limit
-   is a change to the definition, so it waits for the owner like any other. Status \`refused\`
+   is a change to the definition, so it waits for the owner like any other. A workflow whose
+   loop or \`for_each\` calls AI stops at its limit with a \`reason\` that starts
+   \`cost-cap-reached\` (log \`cost-cap-reached\`); with \`on_cost_limit: "ask"\` it waits instead
+   (status \`waiting-step\`, the step \`waiting-human\` with \`human.cost\`) for the owner to raise
+   this run's limit or stop it (skill \`aimeat-workflow-decisions\`). \`costGuard\` on the run says
+   when the owner was told at 80 % and each raise, and the run log has \`cost-warning\` and
+   \`cost-cap-raised\`. A loop that ended with \`endReason: "no-progress"\` (log \`no-progress\`)
+   produced the same output twice in its AI steps; with \`on_no_progress: "ask"\` it asks instead
+   (\`human.noProgress\`). In such a run a fan-out of AI steps starts one branch first, to learn what
+   a call costs, and a worded check waits its turn under the limit like an AI call; a step's
+   \`callModel\` is the model its call resolved to, and only past runs on that model set an estimate. \`reportedCostUsd\` is what
+   the agents reported their work cost: as reported, never counted against the limit. Status \`refused\`
    means the trigger did not start the run: the agent or app that saved the workflow
    (\`savedBy\`) is disconnected or lost a permission its steps need, and \`refusal.missing\` names
    it. The owner either runs it once as themselves from the notification, approves the

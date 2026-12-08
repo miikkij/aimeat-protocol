@@ -9,6 +9,8 @@
  * @structure sweepSteps
  * @usage const changed = await sweepSteps(this.stepDeps(), ownerGhii, run, this.resolvedMap(run), ctx);
  * @version-history
+ *   v1.2.0 -- 2026-12-08 -- The question at the cost cap (human.cost, cost-guards.ts) has no timeout either (L4b); a
+ *     re-check whose judge call did not fit the cap applies no verdict (judgeHeld; security review of L4b, F2).
  *   v1.1.0 -- 2026-12-08 -- A fan-out step's branches are swept by engine-fanout.ts sweepBranches (L4).
  *   v1.0.0 -- 2026-12-08 -- Moved from engine.ts, unchanged, except that a loop's limit question (human.loop,
  *     engine-loops.ts) has no timeout and the watchdog leaves it to its owner (workflow pipelines plan, L3).
@@ -27,6 +29,7 @@ import { failDownstream } from './engine-readiness.js';
 import { setFailure, checkFailure } from './step-outcome.js';
 import { onStepFail, type StepDeps } from './engine-steps.js';
 import { sweepBranches } from './engine-fanout.js';
+import { judgeHeld } from './cost-guards.js';
 
 /** One watchdog pass over a run's steps. Returns whether a step changed; the caller saves and ticks. */
 export async function sweepSteps(
@@ -43,8 +46,8 @@ export async function sweepSteps(
     // waiting-human: no progress tracking, no offline logic — just the on_timeout policy once
     // timeout_min (default 24h for human steps) has elapsed since the question was asked.
     if (rs.state === 'waiting-human' && rs.human) {
-      // A loop's limit question waits for its owner: only an answer or a cancel ends it.
-      if (rs.human.loop) continue;
+      // A loop's limit question, and the question at the cost cap, wait for their owner: only an answer or a cancel ends them.
+      if (rs.human.loop || rs.human.cost) continue;
       const timedOut = () => onStepFail(deps, ownerGhii, r, step.id, 'timed-out');
       if (await sweepHumanStep(deps.storage, deps.config, ownerGhii, r, step, now, nowIso, timedOut)) changed = true;
       continue;
@@ -60,6 +63,8 @@ export async function sweepSteps(
     const rdef = resolved.get(step.id);
     const reads = new Set<string>(rs.reads);
     const output = await evalSignal(rdef?.success_signal, ctx, reads);
+    // A judge call that did not fit the cap stopped the run or put the step on hold: no verdict (cost-guards.ts).
+    if (judgeHeld(r, rs)) { changed = true; if (r.status === 'stopped') break; continue; }
     rs.reads = [...reads];
 
     // Track fill progress (count_nonempty leaves). A rising count = the crew is still filling

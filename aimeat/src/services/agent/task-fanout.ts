@@ -38,6 +38,8 @@
  *     { message, deliverableKey, pipeline: 'rest.task_complete' }, resolve(req));
  *   if (!done.ok) { … done.status / done.code / done.message … }
  * @version-history
+ *   2026-12-08 — completeTask takes `costUsd`, what the agent reports the work cost, kept in the task's telemetry as
+ *     reported (reportedCost); a workflow run shows it as reported spend, never against its cap (landing L4b).
  *   2026-12-08 — completeTask takes `model` and `provider`, the model the agent reports it ran on, kept in the task's
  *     telemetry as reported (workflow pipelines plan, landing L2).
  *   2026-11-13 — reclaimTaskLiveTrace comes from services/agent-tasks/live-trace.ts, not from a route
@@ -284,7 +286,18 @@ export interface CompleteTaskInput {
      */
     model?: string;
     provider?: string;
+    /**
+     * What the agent says the work cost, in US dollars: kept on the task as reported, never verified. A workflow
+     * run shows it as reported spend and does not count it toward maxCostUsd, which counts only what the node measured.
+     */
+    costUsd?: number;
 }
+
+/** The most a completion may report its work cost, in US dollars. */
+export const REPORTED_COST_MAX_USD = 1_000_000;
+/** A reported cost as the task keeps it: a finite number from 0 to REPORTED_COST_MAX_USD, else nothing. */
+export const reportedCost = (v: unknown): number | undefined =>
+    (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= REPORTED_COST_MAX_USD ? v : undefined);
 
 /** The longest model or provider name a completion keeps. */
 const REPORTED_NAME_MAX = 200;
@@ -409,13 +422,14 @@ export async function completeTask(
     // The model the agent reported, in the task's telemetry beside its counters, as it said it.
     const model = reportedName(input.model);
     const provider = reportedName(input.provider);
+    const costUsd = reportedCost(input.costUsd);
     const updated = await deps.storage.updateAgentTask(task.id, {
         status: 'done',
         completedAt: now,
         lastEventAt: now,
         updatedAt: now,
         ...(deliverableKey ? { deliverableKey } : {}),
-        ...(model || provider ? { telemetry: { ...(task.telemetry ?? {}), ...(model ? { model } : {}), ...(provider ? { provider } : {}) } } : {}),
+        ...(model || provider || costUsd !== undefined ? { telemetry: { ...(task.telemetry ?? {}), ...(model ? { model } : {}), ...(provider ? { provider } : {}), ...(costUsd !== undefined ? { costUsd } : {}) } } : {}),
     });
 
     // The provenance link rides in the event's `details` rather than in a column of its own, unlike

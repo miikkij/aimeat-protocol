@@ -29,6 +29,9 @@
  *   import { workflowsRouter } from './routes/workflows.js';
  *   app.use(workflowsRouter(config, storage));
  * @version-history
+ *   2026-12-08 — Cost guards (landing L4b): PUT answers 400 COST_CAP_REQUIRED or COST_CONFIRMATION_REQUIRED with
+ *     details.cost, and a saved paid loop or fan-out answers `cost` and `tasks` beside the definition. A run of
+ *     a paid loop or fan-out with no cap answers 400 COST_CAP_REQUIRED.
  *   2026-12-08 — The blueprint is imported from services/workflow/blueprint.ts, where it moved; it lists the
  *     workflow's loops, and the answer route takes a loop's limit question (workflow pipelines plan, landing L3).
  *   2026-12-08 — GET /:id/runs/:runId/log: the run's log with its hash chain checked, by the run route's own read
@@ -264,6 +267,11 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
       res.status(409).json(error(config.nodeId, 'VERSION_CONFLICT', result.errors?.[0] ?? 'The workflow changed since it was read.', undefined, { current_version: result.conflict.currentVersion }));
       return;
     }
+    // A paid loop or fan-out without maxCostUsd, or past 20 paid runs without the confirmed price (cost-save.ts).
+    if (result.costRefusal) {
+      res.status(400).json(error(config.nodeId, result.costRefusal.code, result.errors?.[0] ?? 'The workflow\'s cost guard refused the save.', undefined, { errors: result.errors, cost: result.costRefusal.cost }));
+      return;
+    }
     if (!result.ok) {
       res.status(400).json(error(config.nodeId, 'WORKFLOW_INVALID', 'This workflow has something wrong in it and was not saved. The details below say which step.', undefined, { errors: result.errors }));
       return;
@@ -291,6 +299,8 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
       ...result.def!, version: result.version,
       ...(restoredFrom !== undefined ? { restored_from: restoredFrom } : {}),
       ...(result.warnings?.length ? { warnings: result.warnings } : {}),
+      // A paid loop or fan-out: its price; repeated agent steps: the most tasks a run gives (cost-estimate.ts).
+      ...(result.cost ? { cost: result.cost } : {}), ...(result.tasks ? { tasks: result.tasks } : {}),
     }, [
       { description: 'View the blueprint', method: 'GET', url: `/v1/workflows/${id}/blueprint` },
     ]));
@@ -416,6 +426,8 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
         denyScope403(req, res, result.denied.needed, result.denied.message);
         return;
       }
+      // A paid loop or fan-out with no spending limit does not start (cost-guards.ts refuseUncappedStart).
+      if (result.code) { res.status(400).json(error(config.nodeId, result.code, result.error[0] ?? 'Could not start the run', undefined, { errors: result.error })); return; }
       res.status(400).json(error(config.nodeId, 'WORKFLOW_RUN_FAILED', 'Could not start the run', undefined, { errors: result.error }));
       return;
     }

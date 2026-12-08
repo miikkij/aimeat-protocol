@@ -19,6 +19,10 @@
  *   - the blueprint (buildBlueprint) is blueprint.ts
  * @usage import { saveWorkflow, getWorkflow } from '../workflow/store.js';
  * @version-history
+ *   2026-12-08 — Cost guards (workflow pipelines plan, L4b): saveWorkflow asks cost-save.ts before it writes (a paid loop
+ *     or fan-out needs maxCostUsd, past 20 runs of a paid step a confirmed structure: `costRefusal`), keeps the
+ *     confirmation with its structure, on_cost_limit and on_no_progress, and answers the price (`cost`) and the
+ *     repeated agent tasks (`tasks`).
  *   2026-12-08 — Joins and fan-out (workflow pipelines plan, L4): validateWorkflow refuses what fanout-validation.ts
  *     names, a fan-out step's key templates may use its branch variables, its list key is held to the workspace rule,
  *     and reservedStepKeys judges the list key as a key that is read and sent out.
@@ -120,6 +124,8 @@ import { teamGroupErrors, teamOwnerError } from './team-groups.js';
 import { isKeyPattern } from './signal-eval.js';
 import { loopErrors, loopVarNames } from './loop-validation.js';
 import { fanoutErrors, withBranchVars } from './fanout-validation.js';
+import { costGuardAtSave } from './cost-save.js';
+import type { CostView, TasksView } from './cost-estimate.js';
 import {
   WorkflowDefInputSchema, WORKFLOW_ID_RE,
   type WorkflowDef, type WorkflowDefInput, type WorkflowStep, type WorkflowRun, type WorkflowScope, type Signal,
@@ -608,6 +614,10 @@ export interface SaveResult {
   conflict?: { currentVersion: number };
   /** Not saved: the id is the installed copy of a workspace workflow, which its workspace changes. */
   teamOwned?: WorkflowScope;
+  /** Not saved: a paid loop or fan-out without maxCostUsd, or without the confirmed price (cost-save.ts). */
+  costRefusal?: { code: 'COST_CAP_REQUIRED' | 'COST_CONFIRMATION_REQUIRED'; cost: CostView };
+  /** Saved: the price of a paid loop or fan-out, and the agent tasks repeated agent steps may give (cost-estimate.ts). */
+  cost?: CostView; tasks?: TasksView;
 }
 
 /**
@@ -673,10 +683,14 @@ export async function saveWorkflow(
 
   const v = await validateWorkflow(storage, config, ownerName, input, opts.scope);
   if (!v.ok) return { ok: false, errors: v.errors };
-
-  const now = new Date().toISOString();
+  // A paid loop or fan-out needs maxCostUsd, and past 20 runs of a paid step a confirmed structure (cost-save.ts);
+  // the structure the stored definition confirmed holds for a save that sends none.
   const existing = await storage.getMemory(ownerGhii, defKey(id));
   const prior = existing?.value as WorkflowDef | undefined;
+  const guard = await costGuardAtSave({ storage, config }, ownerGhii, id, input, v.resolved, prior?.cost_confirmation);
+  if (!guard.ok) return { ok: false, errors: [guard.message], costRefusal: { code: guard.code, cost: guard.cost } };
+
+  const now = new Date().toISOString();
   // The installed copy of a workspace workflow changes only when its workspace record is published
   // (team-store.ts, which passes the scope). A personal save over it would change what runs for
   // the whole workspace without the workspace's rules.
@@ -706,6 +720,9 @@ export async function saveWorkflow(
     parallel: input.parallel ?? false,
     llm: input.llm,
     maxCostUsd: input.maxCostUsd ?? null,
+    ...(guard.confirmed ? { cost_confirmation: guard.confirmed } : {}),
+    ...(input.on_cost_limit ? { on_cost_limit: input.on_cost_limit } : {}),
+    ...(input.on_no_progress ? { on_no_progress: input.on_no_progress } : {}),
     ...(input.loops?.length ? { loops: input.loops } : {}),
     // The save had left it out since L2, so a run read none and its log went with it (fixed with L3).
     ...(typeof input.log_retention_days === 'number' ? { log_retention_days: input.log_retention_days } : {}),
@@ -754,7 +771,10 @@ export async function saveWorkflow(
       .catch((err: unknown) => logger.warn(`saveWorkflow: pruning earlier versions of "${id}" failed: ${err instanceof Error ? err.message : String(err)}`));
   }
 
-  return { ok: true, def, version: record.version, ...(setsCostCapMorsels ? { warnings: [COST_CAP_MORSELS_WARNING] } : {}) };
+  return {
+    ok: true, def, version: record.version, ...(setsCostCapMorsels ? { warnings: [COST_CAP_MORSELS_WARNING] } : {}),
+    ...(guard.cost ? { cost: guard.cost } : {}), ...(guard.tasks ? { tasks: guard.tasks } : {}),
+  };
 }
 
 /** True if any leaf in the signal tree is an `llm` leaf. */

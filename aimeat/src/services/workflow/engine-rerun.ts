@@ -11,6 +11,7 @@
  * @usage  const r = resetForRerun(run, 'pay', new Date().toISOString(), callerIdentity);
  *         if (!r.ok) return r;   // { code, message }
  * @version-history
+ *   v1.3.0 — 2026-12-08 — freshStep keeps `callModel` with the step's cost (security review of L4b, F1).
  *   v1.2.0 — 2026-12-08 — The step reset is exported as freshStep, unchanged, for a loop's next round (engine-loops.ts, L3).
  *   v1.3.0 — 2026-12-08 — A step reset with a call still open starts its call ids past it (callBase), so that
  *     call's late answer never settles the new attempt (security review of L3, finding 3).
@@ -37,6 +38,7 @@ export function freshStep(rs: WorkflowRunStep): WorkflowRunStep {
   const next: WorkflowRunStep = { state: 'pending', attempt: 0, reads: [], writes: [] };
   if (rs.costUsd !== undefined) next.costUsd = rs.costUsd;
   if (rs.attemptMaxUsd !== undefined) next.attemptMaxUsd = rs.attemptMaxUsd;
+  if (rs.callModel !== undefined) next.callModel = rs.callModel;
   if (rs.estimateUsd !== undefined) next.estimateUsd = rs.estimateUsd;
   // A model call that has not answered keeps its hold on the cap, whatever became of its step. The
   // calls of the reset step are numbered past it, so its answer never counts as theirs (run-cost.ts).

@@ -20,6 +20,9 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-workflow-fanout
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-workflow-fanout
  * @version-history
+ *   v1.1.0 — 2026-12-08 — The definitions carry maxCostUsd and, past 20 runs of an ai step, the confirmed price the
+ *     node states, which the cost guards require of a fan-out of ai steps (landing L4b), and the fake model's answer
+ *     differs per call, so a loop's round is never taken for no progress. No assertion changed.
  *   v1.0.0 — 2026-12-08 — Initial (workflow pipelines plan, landing L4).
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -62,7 +65,8 @@ const agentStep = (id: string, extra: Record<string, unknown> = {}) => ({
 });
 const base = (steps: unknown[], extra: Record<string, unknown> = {}) => ({
     title: { en_US: 'Fan-out' }, description: { en_US: 'fan-out' }, trigger: { kind: 'manual' },
-    vars: [{ name: 'cast', type: 'string', description: { en_US: 'a JSON list' } }], on_step_fail: 'inspect', steps, ...extra,
+    // A fan-out of ai steps spends AI, so it carries a spending limit (cost guards, landing L4b: COST_CAP_REQUIRED).
+    vars: [{ name: 'cast', type: 'string', description: { en_US: 'a JSON list' } }], on_step_fail: 'inspect', steps, maxCostUsd: 50, ...extra,
 });
 /** A run as the routes serve it, with a short toJSON so a failed wait prints its status and step states. */
 const runOf = async (id: string, rid: string, who: Who = A, q = ''): Promise<any> => {
@@ -81,7 +85,11 @@ async function startRun(id: string, vars?: Record<string, string>, q = '', who: 
     return run.body.data.runId;
 }
 async function save(id: string, def: unknown, q = ''): Promise<void> {
-    const s = await put(A, `/v1/workflows/${id}${q ? `?${q}` : ''}`, def);
+    let s = await put(A, `/v1/workflows/${id}${q ? `?${q}` : ''}`, def);
+    // A paid step that may run more than 20 times needs the price the node states confirmed (landing L4b).
+    if (s.status === 400 && s.body?.error?.code === 'COST_CONFIRMATION_REQUIRED') {
+        s = await put(A, `/v1/workflows/${id}${q ? `?${q}` : ''}`, { ...(def as object), cost_confirmation: s.body.error.details.cost.confirmation });
+    }
     assert(s.status === 200, `save ${id}: ${s.status} ${short(s.body)}`);
 }
 async function taskScope(agent: McpAgent, taskId: string): Promise<any[]> {
@@ -106,8 +114,10 @@ await test('setup: two owners, A\'s agent with an offer, and A\'s model on a fak
     assert(offers.status === 200, `offers ${offers.status}: ${short(offers.body)}`);
     ai = await startFakeAiProvider(AI_PORT);
     // A prompt that says FAIL-ME is refused by the provider; one that says HOLD-ME is held open until released.
+    // Every other answer is new, so a loop's rounds make progress (the no-progress question, L4b).
+    let line = 0;
     ai.setDefault('chat', req => promptOf(req).includes('FAIL-ME') ? providerStatus(400, '{"error":{"message":"refused by the stub"}}')
-        : promptOf(req).includes('HOLD-ME') ? { kind: 'hold' } : chatJson('A line of work', { model: 'stub/fanout-model' }));
+        : promptOf(req).includes('HOLD-ME') ? { kind: 'hold' } : chatJson(`A line of work ${++line}`, { model: 'stub/fanout-model' }));
     const settings = await post(A, '/v1/memory', { key: 'openrouter.settings', visibility: 'private', value: { provider: 'custom', baseUrl: ai.baseUrl, model: 'stub/fanout-model', daily_budget_usd: 5 } });
     assert(settings.body?.ok === true, `A's AI settings: ${short(settings.body)}`);
 });
