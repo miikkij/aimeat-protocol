@@ -415,7 +415,7 @@
         "aimeat/src/models/workflow-schemas.ts",
         "aimeat/src/services/workflow/lifecycle.ts"
       ],
-      "digest": "sha256:db6e446708e60e34da4c22bb"
+      "digest": "sha256:81a86a9d908160953e91f211"
     },
     "node:configure-routing": {
       "reviewedOn": "2026-11-26",
@@ -568,7 +568,7 @@
         "aimeat/src/services/workflow/team-rules.ts",
         "aimeat/src/services/workflow/engine-readiness.ts"
       ],
-      "digest": "sha256:73004b1f8b1372ffe27a0a54"
+      "digest": "sha256:b169206dc084ecd882323168"
     },
     "node:aimeat-bookkeeping": {
       "reviewedOn": "2026-12-06",
@@ -618,7 +618,7 @@
         "aimeat/src/services/workflow/team-run.ts",
         "aimeat/src/services/workflow/engine-rerun.ts"
       ],
-      "digest": "sha256:66e707f15cdbc148fe523756"
+      "digest": "sha256:1eb38557bee7ea7ef55695a0"
     },
     "node:aimeat-game-apps": {
       "reviewedOn": "2026-12-08",
@@ -730,7 +730,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:81c59c3490910b932b2ae9cb",
+      "digest": "sha256:1c5f932bc458eb508dac68b9",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -747,7 +747,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:81c59c3490910b932b2ae9cb",
+      "digest": "sha256:1c5f932bc458eb508dac68b9",
       "note": "It runs pnpm gate and names the tiers and the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -902,7 +902,7 @@
       "aimeat/src/data/basic-agents.ts": "f324574fb3eba46f"
     },
     "node:set-up-content-pipeline": {
-      "aimeat/src/models/workflow-schemas.ts": "a9a8bb3eeb16f5c0",
+      "aimeat/src/models/workflow-schemas.ts": "f0ff3853b702ff41",
       "aimeat/src/services/workflow/lifecycle.ts": "c279ab4804c6d0a9"
     },
     "node:configure-routing": {
@@ -917,7 +917,7 @@
       "aimeat/src/cli/skill-install.ts": "767dd5a3aaf6fdb5"
     },
     "node:diagnose-a-workflow": {
-      "aimeat/src/models/workflow-schemas.ts": "a9a8bb3eeb16f5c0",
+      "aimeat/src/models/workflow-schemas.ts": "f0ff3853b702ff41",
       "aimeat/src/mcp/agent-schedules.ts": "6859d64c0491fabf",
       "aimeat/src/services/scheduler.ts": "21cc22025a2336b1",
       "aimeat/src/services/ai/route-plan.ts": "076c117e7ab342ab",
@@ -1058,13 +1058,13 @@
       "aimeat/src/mcp/mcp-proxy.ts": "3de553efcf54353d"
     },
     "node:aimeat-workflow-decisions": {
-      "aimeat/src/models/workflow-schemas.ts": "a9a8bb3eeb16f5c0",
+      "aimeat/src/models/workflow-schemas.ts": "f0ff3853b702ff41",
       "aimeat/src/services/workflow/engine-human.ts": "7a8b97a3914a7be2",
       "aimeat/src/services/workflow/lifecycle.ts": "c279ab4804c6d0a9",
       "aimeat/src/mcp/workflows.ts": "6c779aa58aa6d795",
       "aimeat/src/services/workflow/team-doer.ts": "dd3a1afc40e4d677",
-      "aimeat/src/services/workflow/team-rules.ts": "4ed62b591e5d6177",
-      "aimeat/src/services/workflow/engine-readiness.ts": "231c38255f7158b8"
+      "aimeat/src/services/workflow/team-rules.ts": "0884f57d63d0e164",
+      "aimeat/src/services/workflow/engine-readiness.ts": "0e5cdf4aa96d880f"
     },
     "node:aimeat-bookkeeping": {
       "aimeat/src/routes/finance.ts": "6992ed88852f7cba",
@@ -1152,14 +1152,14 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "136033ccd15ab295"
+      "aimeat/test/run-e2e-ci.ts": "705ff49d34f89ffb"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "77f4a14754ddffa2"
     },
     "agent:gatekeeper": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "136033ccd15ab295"
+      "aimeat/test/run-e2e-ci.ts": "705ff49d34f89ffb"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
