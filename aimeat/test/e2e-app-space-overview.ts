@@ -9,7 +9,7 @@
  *   read goes in the app's audit log. A read is recorded as the space's last read. The app listing
  *   names the app's stable id and organism; the operator's listing gives each app's space figures.
  *   The person's organisations' apps list an organism's app and an open request, and are empty for a
- *   stranger. An organism's own app list puts the organism's apps first. An agent reads the overview
+ *   stranger and an app's own token. An organism's own app list puts the organism's apps first. An agent reads the overview
  *   with aimeat_app_space_usage by_part, and the organisations' apps with aimeat_app_organism list.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-space-overview
  * @version-history
@@ -18,6 +18,7 @@
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { appConsent } from './helpers/purpose-kit.js';
 
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
 const stamp = Date.now();
@@ -99,7 +100,7 @@ type Group = { name: string; audience: string; count: number };
   });
 
   await test('a stranger, a plain member and an anonymous caller are refused; the operator\'s read is in the audit log', async () => {
-    expectRefusal(await overview(stranger), 403);
+    expectRefusal(await json(`/v1/apps/${appId}/space/overview`, { headers: auth(stranger.token) }), 403);
     expectRefusal(await overview(member), 403);
     const anon = await overview(null);
     assert(anon.status === 401 || anon.status === 403, `anonymous: ${anon.status}`);
@@ -139,6 +140,11 @@ type Group = { name: string; audience: string; count: number };
     const none = await json('/v1/me/organism-apps', { headers: auth(stranger.token) });
     assert(none.status === 200 && none.body.data.organisms.length === 0, `stranger: ${JSON.stringify(none.body)}`);
     expectRefusal(await json('/v1/me/organism-apps', {}), 401);
+    // An app's own token reads none of the person's organisations, whatever the person granted it.
+    const grant = await appConsent(`${boss.name}/${FILE}`, boss.token, 'memory:read');
+    assert(grant.status === 200 && !!grant.token, `app grant: ${grant.status} ${JSON.stringify(grant.error)}`);
+    expectRefusal(await json('/v1/me/organism-apps', { headers: auth(grant.token) }), 403);
+    expectRefusal(await json(`/v1/organisms/${org}/app-bindings`, { headers: auth(grant.token) }), 404);
     const st = (await json(`/v1/apps/${askedId}/organism`, { headers: auth(boss.token) })).body?.data;
     assert(st?.you?.answers_request === true && st.request?.organism_name, `the admin answers the request: ${JSON.stringify(st?.you)}`);
   });

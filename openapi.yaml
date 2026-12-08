@@ -47118,7 +47118,9 @@ paths:
         For the organism's members: each bound app with its name, icon, responsible person, custody and
         builders, the open requests to bind an app with the app's owner, whether the caller is an owner
         or admin of the organism (`you_manage`, who answers the requests), and the bytes the organism's
-        apps use against their shared ceiling (`quota.app_space_organism_mb`). A non-member gets 404.
+        apps use against their shared ceiling (`quota.app_space_organism_mb`). A non-member gets 404, and
+        so do an app's own token and an ecosystem app: only the member and their agents holding
+        memory:read read it.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -47138,13 +47140,15 @@ paths:
         Every organism the caller is a member of that has apps or open requests to bind one, each in the
         shape of `GET /v1/organisms/{id}/app-bindings`, at most 100 organisms. App Catalog's
         Organisation apps view reads it, and `aimeat_app_organism` action `list` without an
-        `organism_id`.
+        `organism_id`. Read by the person and their agents holding memory:read; an app's own token and
+        an ecosystem app are refused 403.
       tags: [Organisms]
       security:
         - BearerAuth: []
       responses:
         '200': { description: '`{ organisms: [{ organism: { id, name }, apps, requests, you_manage, usage: { bytes, quota_bytes } }] }`' }
         '401': { description: AUTH_REQUIRED }
+        '403': { description: ACCESS_DENIED }
   /v1/apps/{owner}/{filename}/domains:
     get:
       operationId: listAppDomains

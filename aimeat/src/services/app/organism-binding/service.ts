@@ -23,6 +23,10 @@
  *   cancelBinding · unbindApp · setOrganismBuilders · keepApp · notifyManagers · bindApp
  * @usage const out = await requestBinding({ storage, config }, { caller, appId, organismId });
  * @version-history
+ *   v1.1.0 — 2026-12-08 — App space phase 4: the status says what the caller may do (`you`), the
+ *     organism's list carries names, `you_manage` and the use of the ceiling, myOrganismApps lists every
+ *     organism of the caller's. An organism's list is read only by the person in person or their agent
+ *     holding memory:read (readsOrganismLists); an app's own token was answered before.
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3b).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -124,10 +128,18 @@ export async function bindingStatus(deps: Deps, ask: { caller: CallerContext; ap
 }
 
 /** The apps bound to one organism and its open requests, for its members. */
+/**
+ * Who reads an organism's list of apps: the person in person, or their agent holding memory:read. An
+ * app's own token, an ecosystem app, a visitor and the anonymous caller read none, whatever the person
+ * granted them: the list tells which organisations the person is in and what they hold.
+ */
+const readsOrganismLists = (c: CallerContext) =>
+  !c.anonymous && !c.visitor && (c.inPerson || (c.kind === 'agent' && c.has('memory:read')));
+
 export async function organismApps(deps: Deps, ask: { caller: CallerContext; organismId: string; limit?: number; after?: string }) {
   const { storage } = deps;
   const organism = await storage.getOrganism(ask.organismId);
-  if (!organism || ask.caller.visitor || ask.caller.anonymous || !(await isActiveMember(storage, organism, ask.caller.owner))) {
+  if (!organism || !readsOrganismLists(ask.caller) || !(await isActiveMember(storage, organism, ask.caller.owner))) {
     return refuse(404, 'NOT_FOUND', 'No such organism among yours.');
   }
   const rows = await storage.listAppsOfOrganism(organism.id, { limit: ask.limit ?? 100, ...(ask.after ? { after: ask.after } : {}) });
@@ -160,6 +172,7 @@ export async function organismApps(deps: Deps, ask: { caller: CallerContext; org
  */
 export async function myOrganismApps(deps: Deps, ask: { caller: CallerContext }) {
   if (ask.caller.anonymous || ask.caller.visitor) return refuse(401, 'AUTH_REQUIRED', 'The organisations\' apps are read signed in.');
+  if (!readsOrganismLists(ask.caller)) return refuse(403, 'ACCESS_DENIED', 'The organisations\' apps are read by the person and the agents of that person holding memory:read.');
   const organisms = await deps.storage.listOrganisms({ member: ask.caller.owner });
   const out = [];
   for (const o of organisms.slice(0, 100)) {
