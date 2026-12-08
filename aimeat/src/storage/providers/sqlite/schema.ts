@@ -114,6 +114,7 @@ import { applySchedulerColumns } from './schema-columns-scheduler.js';
 import { applyExtensionColumns } from './schema-columns-extensions.js';
 import { applyAgentRuntimeColumns } from './schema-columns-agents.js';
 import { applyFileColumns } from './schema-columns-files.js';
+import { applyMemoryColumns } from './schema-columns-memory.js';
 
 export function initializeSchema(db: Database.Database): void {
   // CREATE TABLE/INDEX DDL, applied in numeric order (same order as the original single
@@ -770,6 +771,8 @@ export function initializeSchema(db: Database.Database): void {
     ON sso_connections(json_extract(mcpAccess, '$.issuer')) WHERE mcpAccess IS NOT NULL`);
   // storage_files: the UTF-8 verdict, the AI-provenance record and the object reference (schema-columns-files.ts).
   applyFileColumns(safeAddColumn, sql => db.exec(sql));
+  // memory: the app whose grant wrote the value (schema-columns-memory.ts).
+  applyMemoryColumns(safeAddColumn, sql => db.exec(sql));
   // Who chose a subdomain label, 'operator' or 'publisher'; NULL until classified. Mirrors Postgres 0116.
   safeAddColumn('subdomain_sites', 'origin', 'TEXT');
   // When the app a label served went away, so the label is held (ISO text); NULL otherwise. Mirrors Postgres 0117.

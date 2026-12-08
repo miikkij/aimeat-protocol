@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Per-key memory routes: GET/DELETE/PUT /v1/memory/:key and CORS management; the public GET /v1/memory/:gaii/:key read is registered from routes/memory/public-read.ts. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-08 — GET /v1/memory/:key answers written_by_app, the stable id of the app that wrote the value.
  *   2026-11-21 — GET /v1/memory/:key gives the risk read the record's provenance id, so its writer decides
  *     whether the words are checked (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
  *   2026-11-21 — GET /v1/memory/:key carries content_risk to an AI reader and withholds a held value
@@ -265,6 +266,8 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
       // The ATTACHED half of AI provenance (TARGET-058). null = UNSTATED, which is not the same as
       // "a human wrote it" — resolve it at /v1/provenance/:id to find out what was actually claimed.
       ai_provenance_id: record.aiProvenanceId ?? null,
+      // The stable id of the app whose grant wrote the current value; null when no app wrote it.
+      written_by_app: record.writtenByApp ?? null,
       // TARGET-082: an AI shown a warning-classified record is told so, on this door as on MCP.
       ...warningField(record),
       ...(risk ? { content_risk: risk } : {}),

@@ -8,6 +8,7 @@
  * @structure memoryMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryMethods) in ../index.ts
  * @version-history
+ *   2026-12-08 — writtenByApp written through on every write and read back (schema-columns-memory.ts).
  *   2026-11-09 — listMemory, listMemoryMeta, listMemoryForOwners and listMemoryMetaForOwners test a
  *     wanted tag in SQL (repos/memory.ts tagsSql), as the PostgreSQL provider does, so a row without it
  *     is never read; the check after the read stays.
@@ -114,7 +115,7 @@ export const memoryMethods = {
       this.db.prepare(
         `UPDATE memory SET value = ?, visibility = ?, groupId = ?, workspaceRef = ?, tags = ?, ttlHours = ?, version = ?,
          createdAt = ?, updatedAt = ?, flagCount = ?, allowedOrigins = ?, trackable = ?, byteSize = ?,
-         aiProvenanceId = ?, searchValues = ?, deletedAt = NULL, deletedBy = NULL WHERE ownerGaii = ? AND key = ?`
+         aiProvenanceId = ?, writtenByApp = ?, searchValues = ?, deletedAt = NULL, deletedBy = NULL WHERE ownerGaii = ? AND key = ?`
       ).run(
         valueStr, record.visibility, groupId, record.workspaceRef ?? null,
         JSON.stringify(record.tags), record.ttlHours,
@@ -124,14 +125,14 @@ export const memoryMethods = {
         trackable ? 1 : 0, byteSize,
         // Write-through, deliberately NOT inherited from `existing`: a new value is new content, and
         // keeping the old provenance id would assert something about bytes that no longer exist.
-        record.aiProvenanceId ?? null,
+        record.aiProvenanceId ?? null, record.writtenByApp ?? null,
         searchValues,
         record.ownerGaii, record.key,
       );
     } else {
       this.db.prepare(
-        `INSERT INTO memory (ownerGaii, key, value, visibility, groupId, workspaceRef, tags, ttlHours, version, createdAt, updatedAt, flagCount, allowedOrigins, trackable, byteSize, aiProvenanceId, searchValues)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO memory (ownerGaii, key, value, visibility, groupId, workspaceRef, tags, ttlHours, version, createdAt, updatedAt, flagCount, allowedOrigins, trackable, byteSize, aiProvenanceId, writtenByApp, searchValues)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         record.ownerGaii, record.key,
         valueStr, record.visibility, groupId, record.workspaceRef ?? null,
@@ -140,7 +141,7 @@ export const memoryMethods = {
         record.flagCount ?? 0,
         record.allowedOrigins ? JSON.stringify(record.allowedOrigins) : null,
         trackable ? 1 : 0, byteSize,
-        record.aiProvenanceId ?? null,
+        record.aiProvenanceId ?? null, record.writtenByApp ?? null,
         searchValues,
       );
     }
@@ -174,14 +175,14 @@ export const memoryMethods = {
     // with the new value and a clean tombstone, as setMemory does; a live row still wins.
     const valueStr = JSON.stringify(record.value);
     const result = this.db.prepare(
-      `INSERT INTO memory (ownerGaii, key, value, visibility, groupId, workspaceRef, tags, ttlHours, version, createdAt, updatedAt, flagCount, allowedOrigins, trackable, byteSize, aiProvenanceId, searchValues)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO memory (ownerGaii, key, value, visibility, groupId, workspaceRef, tags, ttlHours, version, createdAt, updatedAt, flagCount, allowedOrigins, trackable, byteSize, aiProvenanceId, writtenByApp, searchValues)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(ownerGaii, key) DO UPDATE SET
          value = excluded.value, visibility = excluded.visibility, groupId = excluded.groupId,
          workspaceRef = excluded.workspaceRef, tags = excluded.tags, ttlHours = excluded.ttlHours,
          version = excluded.version, createdAt = excluded.createdAt, updatedAt = excluded.updatedAt,
          flagCount = excluded.flagCount, allowedOrigins = excluded.allowedOrigins, trackable = excluded.trackable,
-         byteSize = excluded.byteSize, aiProvenanceId = excluded.aiProvenanceId, searchValues = excluded.searchValues,
+         byteSize = excluded.byteSize, aiProvenanceId = excluded.aiProvenanceId, writtenByApp = excluded.writtenByApp, searchValues = excluded.searchValues,
          deletedAt = NULL, deletedBy = NULL
        WHERE memory.deletedAt IS NOT NULL`
     ).run(
@@ -192,7 +193,7 @@ export const memoryMethods = {
       record.flagCount ?? 0,
       record.allowedOrigins ? JSON.stringify(record.allowedOrigins) : null,
       record.trackable ? 1 : 0, Buffer.byteLength(valueStr, 'utf8'),
-      record.aiProvenanceId ?? null,
+      record.aiProvenanceId ?? null, record.writtenByApp ?? null,
       searchValueText(record.value, record.key),
     );
     return result.changes === 0 ? null : record;
@@ -523,6 +524,7 @@ export const memoryMethods = {
     // through the other, which is exactly how the bin listing came back with no date on it.
     if (row.deletedAt) { record.deletedAt = row.deletedAt as string; record.deletedBy = (row.deletedBy as string) ?? null; }
     if (row.aiProvenanceId) record.aiProvenanceId = row.aiProvenanceId as string;
+    if (row.writtenByApp) record.writtenByApp = row.writtenByApp as string;
     return record;
   },
 

@@ -2762,6 +2762,12 @@ components:
             The attached AI provenance record describing how this value was produced, resolvable at
             `/v1/provenance/{id}`. The record itself rides in `meta.provenance`. Null means UNSTATED,
             which is not the same as "a human wrote it".
+        written_by_app:
+          type: string
+          nullable: true
+          description: >
+            The stable id (`app_<uuidv7>`) of the app whose grant wrote the current value, so a person
+            can see what one app wrote in their memory. Null when no app wrote it.
         tags:
           type: array
           items:

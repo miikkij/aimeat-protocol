@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Memory, action/work/wallet, boards, disputes, files, and flags record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.9.0 — 2026-12-08 — MemoryRecord.writtenByApp: the stable id of the app whose grant wrote the value.
  *   v1.8.0 — 2026-11-08 — StorageFileRecord.rowVersion, and StorageFileBytesMove, the conditional write
  *     that moves a file's bytes (secaudit2026nov08b round 15b, file-store/relocate-from-store-rewrites-stale-row).
  *   v1.7.1 — 2026-10-30 — StorageFileRecord.storeChoice: the store a write's writer named, taken off by
@@ -110,6 +111,13 @@ export interface MemoryRecord {
    * writer that still means it re-supplies the id.
    */
   aiProvenanceId?: string;
+  /**
+   * The stable id (`app_<uuidv7>`, utils/app-id.ts) of the app whose grant wrote this value, so a
+   * person can see, export and delete what one app wrote in their memory. Write-through like
+   * aiProvenanceId: a write by the person themselves, or by another app, replaces it. Absent means no
+   * app wrote the current value (app space spec §3, Development doc-mxeh7z642pg1).
+   */
+  writtenByApp?: string;
 }
 
 /**

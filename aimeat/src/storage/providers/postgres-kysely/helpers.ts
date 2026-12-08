@@ -7,6 +7,7 @@
  *   same way (matching the Mongo/SQLite backends: byteSize = utf8 bytes of the JSON value; searchBlob =
  *   key + tags + recursively-collected scalar values, which the DB turns into the ranked tsvector).
  * @version-history
+ *   2026-12-08 — rowToRecord carries writtenByApp.
  *   2026-11-19 — appIdIs: the app-id compare of the app delete's grant and device removals.
  *   2026-10-18 — scopeListIs: the condition of the scope-list compare-and-swap (check:atomic-writes, boot migrations).
  *   2026-10-15 — buildSearchBlob moved to storage/search-text.ts and is re-exported here, so SQLite indexes the same text (feature-list audit #52).
@@ -55,6 +56,7 @@ export function rowToRecord(r: Selectable<Memory>): MemoryRecord {
   if (r.archivedRoot) rec.archivedRoot = r.archivedRoot;
   if (r.deletedAt) { rec.deletedAt = (r.deletedAt instanceof Date ? r.deletedAt.toISOString() : String(r.deletedAt)); rec.deletedBy = r.deletedBy ?? null; }
   if (r.aiProvenanceId) rec.aiProvenanceId = r.aiProvenanceId;
+  if (r.writtenByApp) rec.writtenByApp = r.writtenByApp;
   return rec;
 }
 

@@ -18,6 +18,7 @@
  *   listKeyActivity
  * @usage import { searchTextMemory, archivedSql } from './repos/memory.js';
  * @version-history
+ *   2026-12-08 — The private deserialiser carries writtenByApp, as methods/memory.ts does.
  *   2026-11-09 — tagsSql: a wanted tag tested in SQL on the row's JSON tag list.
  *   2026-11-04 — sumMemoryBytes reads the kept total (memory_totals) (codebase analysis 2026-11-03, item C3).
  *   2026-11-04 — memoryPageSql: the page of a keyspace listing in SQL (codebase analysis 2026-11-03, item C1).
@@ -161,6 +162,7 @@ function deserializeMemory(row: Record<string, unknown>): MemoryRecord {
   if (row.archivedRoot) record.archivedRoot = row.archivedRoot as string;
   if (row.deletedAt) { record.deletedAt = row.deletedAt as string; record.deletedBy = (row.deletedBy as string) ?? null; }
   if (row.aiProvenanceId) record.aiProvenanceId = row.aiProvenanceId as string;
+  if (row.writtenByApp) record.writtenByApp = row.writtenByApp as string;
   return record;
 }
 

@@ -2096,6 +2096,8 @@ export interface MailboxItem {
 
 export interface Memory {
   aiProvenanceId: string | null;
+  /** The stable id of the app whose grant wrote the value (migration 0153). */
+  writtenByApp: string | null;
   allowedOrigins: string[] | null;
   archived: Generated<boolean>;
   archivedAt: Timestamp | null;

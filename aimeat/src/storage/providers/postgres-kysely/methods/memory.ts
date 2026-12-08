@@ -9,6 +9,7 @@
  *   upsert is one multi-row INSERT … ON CONFLICT, and searchText uses the GENERATED tsvector + GIN
  *   (ranked, best-first). Bound to PostgresKyselyStorage via the prototype merge in ../index.ts.
  * @version-history
+ *   2026-12-08 — writtenByApp written through on every write (migration 0154): the app whose grant wrote the value.
  *   2026-11-09 — countMemory counts one owner with count(*) (the key is unique per owner) instead of
  *     count(distinct), and takes `excludeExpired`; the memory lists test a wanted tag in SQL as before.
  *   2026-11-09 — pruneMemoryHistory keeps a key's newest N archived versions; purgeDeletedMemory
@@ -236,7 +237,7 @@ export const memoryMethods = {
         byteSize: byteSize(record.value), searchBlob: buildSearchBlob(record),
         // Write-through, deliberately NOT inherited from `existing`: a new value is new content, and
         // keeping the old provenance id would assert something about bytes that no longer exist.
-        aiProvenanceId: record.aiProvenanceId ?? null,
+        aiProvenanceId: record.aiProvenanceId ?? null, writtenByApp: record.writtenByApp ?? null,
         // WRITING A KEY THAT IS IN THE BIN BRINGS IT BACK, with the new value. The bin protects
         // against a DELETE, not against an overwrite — exactly as nothing ever protected against
         // one — so the old value does not survive this and is not meant to.
@@ -253,7 +254,7 @@ export const memoryMethods = {
         flagCount: record.flagCount ?? 0, allowedOrigins: record.allowedOrigins ?? null,
         trackable, byteSize: byteSize(record.value), searchBlob: buildSearchBlob(record),
         groupId: resolveGroupId(record, null), workspaceRef: record.workspaceRef ?? null,
-        aiProvenanceId: record.aiProvenanceId ?? null,
+        aiProvenanceId: record.aiProvenanceId ?? null, writtenByApp: record.writtenByApp ?? null,
       };
       await this.db.insertInto('Memory').values({ ownerGaii: record.ownerGaii, key: record.key, ...insertCols } as never)
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -279,7 +280,7 @@ export const memoryMethods = {
       flagCount: record.flagCount ?? 0, allowedOrigins: record.allowedOrigins ?? null,
       trackable: record.trackable ?? false,
       byteSize: byteSize(record.value), searchBlob: buildSearchBlob(record),
-      aiProvenanceId: record.aiProvenanceId ?? null,
+      aiProvenanceId: record.aiProvenanceId ?? null, writtenByApp: record.writtenByApp ?? null,
     };
     const res = await this.db.insertInto('Memory')
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -319,7 +320,7 @@ export const memoryMethods = {
         flagCount: record.flagCount ?? 0, allowedOrigins: record.allowedOrigins ?? null, trackable,
         groupId: cswGroupId, workspaceRef: record.workspaceRef ?? null,
         byteSize: byteSize(record.value), searchBlob: buildSearchBlob(record),
-        aiProvenanceId: record.aiProvenanceId ?? null,
+        aiProvenanceId: record.aiProvenanceId ?? null, writtenByApp: record.writtenByApp ?? null,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
       } as any).where('ownerGaii', '=', record.ownerGaii).where('key', '=', record.key).where('version', '=', expectedVersion).execute();
       record.version = newVersion;
@@ -388,9 +389,9 @@ export const memoryMethods = {
       const values = chunk.map(r => sql`(${r.ownerGaii}, ${r.key}, ${JSON.stringify(r.value ?? null)}::jsonb, ${r.visibility},
         ${sql.val(r.tags ?? [])}, ${r.ttlHours ?? null}, ${r.version}, ${r.flagCount ?? 0}, ${r.allowedOrigins ?? null},
         ${r.groupId ?? null}, ${r.workspaceRef ?? null}, ${byteSize(r.value)}, ${buildSearchBlob(r)}, ${r.trackable ?? false},
-        ${new Date(r.createdAt)}, ${new Date(r.updatedAt)}, ${r.aiProvenanceId ?? null})`);
+        ${new Date(r.createdAt)}, ${new Date(r.updatedAt)}, ${r.aiProvenanceId ?? null}, ${r.writtenByApp ?? null})`);
       await sql`
-        INSERT INTO "Memory" ("ownerGaii","key","value","visibility","tags","ttlHours","version","flagCount","allowedOrigins","groupId","workspaceRef","byteSize","searchBlob","trackable","createdAt","updatedAt","aiProvenanceId")
+        INSERT INTO "Memory" ("ownerGaii","key","value","visibility","tags","ttlHours","version","flagCount","allowedOrigins","groupId","workspaceRef","byteSize","searchBlob","trackable","createdAt","updatedAt","aiProvenanceId","writtenByApp")
         VALUES ${sql.join(values)}
         ON CONFLICT ("ownerGaii","key") DO NOTHING
       `.execute(this.db);

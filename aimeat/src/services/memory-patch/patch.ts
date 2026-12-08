@@ -33,6 +33,7 @@
  *   2026-11-26 — A patch as the person by an operator service's agent is fenced by its entry's prefixes.
  *   2026-11-25 — A merge that turns a knowledge package manifest into one the manifest schema refuses
  *     is refused 422 SCHEMA_VALIDATION_FAILED (services/knowledge/manifest-write.ts).
+ *   2026-12-08 — A merge through an app grant marks the record with the app's stable id (writtenByApp).
  *   2026-11-21 — A merge that writes an app tool manifest binding an action marked `decision: person`
  *     is refused 422 PERSON_DECIDES (services/app-tools/decision-binding.ts).
  *   v1.0.0 — 2026-11-09 — Moved from routes/memory/patch.ts (its history there); a record whose value
@@ -85,6 +86,7 @@ import { odpsWriteRefusal } from '../exchange/odps-write.js';
 import { legacyPacingWriteRefusal } from '../legacy-pacing-write.js';
 import { knowledgeManifestWriteRefusal, knowledgeManifestAudienceRefusal } from '../knowledge/manifest-write.js';
 import { decisionToolRefusal } from '../app-tools/decision-binding.js';
+import { stableIdOfAppRef } from '../app-space/identity.js';
 import { stampAgentWrite, storeHeldProvenance } from '../ai/provenance.js';
 import { applyMergePatch } from '../../utils/json-merge-patch.js';
 import { mediaKindOfValue } from '../../models/ai-provenance-schemas.js';
@@ -334,12 +336,15 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
             held,
         });
 
+        // The app whose grant made this merge, by its stable id (MemoryRecord.writtenByApp).
+        const writtenByApp = await stableIdOfAppRef(storage, config.nodeId, auth.app);
         // Metadata is patch-like too: omit visibility/tags/ttl and the record keeps what it had.
         const candidate: MemoryRecord = {
             key,
             ownerGaii: gaii,
             value: merged,
             ...(aiProvenanceId ? { aiProvenanceId } : {}),
+            ...(writtenByApp ? { writtenByApp } : {}),
             visibility: levelAfter,
             tags: Array.isArray(tags) ? tags : (existing?.tags ?? []),
             ttlHours: ttl_hours ?? existing?.ttlHours ?? null,

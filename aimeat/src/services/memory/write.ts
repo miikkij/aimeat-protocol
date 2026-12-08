@@ -29,6 +29,7 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-08 — A write through an app grant marks the record with the app's stable id (writtenByApp).
  *   2026-12-03 — An organism key's write meets the organism's and the workspace's agent policy
  *     (services/organism/agent-policy.ts).
  *   2026-11-28 — A knowledge package manifest that newly names an organism its writer is not an active
@@ -216,6 +217,7 @@ import { tallyWriterOf } from '../data-map/tally-writer.js';
 import { keepsHistory, HISTORY_KEEP } from '../context/history-keys.js';
 import { decisionToolRefusal } from '../app-tools/decision-binding.js';
 import { operatorServiceWriteRefusal } from '../operator-services/write-fence.js';
+import { stableIdOfAppRef } from '../app-space/identity.js';
 import type {
     MemoryWriteFanout, MemoryWriteCaller, MemoryWriteInput, MemoryWriteWarning, AfterMemoryWriteReport, MemoryWriteResult,
     ExchangeReconcileReport,
@@ -553,11 +555,18 @@ export async function writeMemoryRecord(
     });
 
     const now = new Date().toISOString();
+    // The app whose grant made this write, by its stable id, so a person can see, export and delete
+    // what one app wrote in their memory. Write-through: a write that no app made carries none; an
+    // edit of the metadata alone keeps the mark of the app that wrote the value.
+    const writtenByApp = input.valueUnchanged
+        ? existing?.writtenByApp ?? null
+        : await stableIdOfAppRef(storage, config.nodeId, caller.app);
     const prepared: MemoryRecord = {
         key: input.key,
         ownerGaii: caller.targetGaii,
         value: input.value,
         ...(aiProvenanceId ? { aiProvenanceId } : {}),
+        ...(writtenByApp ? { writtenByApp } : {}),
         visibility: input.visibility,
         ...(input.visibility === 'group' && isNamedGroup(input.groupId) ? { groupId: input.groupId } : {}),
         ...(input.visibility === 'workspace' && input.workspaceRef !== undefined ? { workspaceRef: input.workspaceRef } : {}),

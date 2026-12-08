@@ -6,13 +6,16 @@
  *   routes: a publish gives the app an `app_<uuidv7>` id that the served page's #aimeat-app-ref block
  *   carries as `stable_id`; a new version keeps it; a deleted app takes its id with it, so a later app
  *   of the same name gets a new one; and another owner's app of the same file name has an id of its
- *   own. A second owner cannot delete the first owner's app (the refusal of a second principal).
+ *   own. A second owner cannot delete the first owner's app (the refusal of a second principal). A
+ *   write through the app's grant marks the record with the app's stable id (`written_by_app`), and
+ *   the person's own write of the same key clears the mark.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-identity
  * @version-history
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { appGrantToken } from './helpers/purpose-kit.js';
 
 const b64 = (s: string) => Buffer.from(s, 'utf-8').toString('base64');
 const page = (filename: string, n: number) => [
@@ -71,6 +74,26 @@ const UUID7 = /^app_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a
     });
     expectRefusal(r, 403);
     assert(await servedId(alice.name) === first, 'alice\'s app lost its id');
+  });
+
+  await test('a write through the app\'s grant marks the record with the app\'s stable id, and the person\'s own write clears it', async () => {
+    const grantApp = `mark${Date.now()}.html`;
+    const token = await appGrantToken(alice, grantApp, 'memory:read memory:write', page(grantApp, 1));
+    const id = await (async () => {
+      const r = await fetch(`${BASE}/v1/apps/${encodeURIComponent(alice.name)}/${encodeURIComponent(grantApp)}?mode=inline`);
+      const m = /<script[^>]*id="aimeat-app-ref"[^>]*>([\s\S]*?)<\/script>/.exec(await r.text());
+      return m ? (JSON.parse(m[1]!) as { stable_id?: string }).stable_id ?? null : null;
+    })();
+    assert(!!id && UUID7.test(id), `the app has no stable id: ${id}`);
+    const key = `markgame.save.${Date.now()}`;
+    const w = await json('/v1/memory', { method: 'POST', headers: auth(token), body: JSON.stringify({ key, value: { level: 3 }, visibility: 'private' }) });
+    assert(w.status === 200 || w.status === 201, `the app's write failed: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    const read = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: auth(alice.token) });
+    assert(read.body?.data?.written_by_app === id, `expected written_by_app ${id}, got ${JSON.stringify(read.body?.data?.written_by_app)}`);
+    const own = await json('/v1/memory', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ key, value: { level: 4 }, visibility: 'private' }) });
+    assert(own.status === 200 || own.status === 201, `the person's write failed: ${own.status}`);
+    const after = await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: auth(alice.token) });
+    assert(after.body?.data?.written_by_app === null, `the person's own write must clear the mark: ${JSON.stringify(after.body?.data?.written_by_app)}`);
   });
 
   await test('a deleted app takes its id with it: the same name published again gets a new one', async () => {
