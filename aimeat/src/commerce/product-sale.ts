@@ -40,6 +40,9 @@
  *   useProductPurchase · purchasesForCall · listProductPurchases · endProductPurchasesByCharge ·
  *   sweepProductPurchases · deleteProductPurchasesOfApp · eraseProductPurchasesOf
  * @version-history
+ *   2026-12-08 — An app in operator custody opens no purchase: 423 APP_IN_CUSTODY.
+ *   2026-12-08 — A purchase is read under the app's former names too, when the app moved to another
+ *     owner: the receipt stays where the sale wrote it and still opens the app (findPurchase).
  *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.0.1 — 2026-12-03 — sellerInTestMode reads sellerMoneyMode, the rule the products' `mode` and an
  *     EXCHANGE offering's detail share.
@@ -58,6 +61,8 @@ import { sellerMoneyMode } from './seller-money-mode.js';
 import { readAppProducts, listProductAppsOf, type AppProduct } from '../services/app/products.js';
 import { resolveOwnerAppRef, appDisplayName, appNotFoundMessage } from '../services/app/app-ref.js';
 import { appKeySegment, equalAppId, canonicalAppId } from '../services/app/record-keys.js';
+import { formerRefsOf } from '../services/app/transfer/former-names.js';
+import { appInCustody, APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../services/app/transfer/custody-gate.js';
 import { updateRecord, UNCHANGED } from '../services/record-cas.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
 import { localAccountName } from '../utils/gaii.js';
@@ -201,6 +206,7 @@ export async function openProductPurchase(
 ): Promise<{ purchase: string; url: string | null; testMoney?: true }> {
   const sold = await readSoldProduct(storage, config, a.appRef, a.product);
   if (!sold.open) throw new CommerceError('SALE_NOT_OPEN', 409, `${appDisplayName(sold.filename)} has not opened its sale yet.`);
+  if (await appInCustody(storage, config.nodeId, sold.appId)) throw new CommerceError(APP_IN_CUSTODY, 423, APP_IN_CUSTODY_MESSAGE);
   if (a.ref !== undefined && !REF_RE.test(a.ref)) throw new CommerceError('INVALID_INPUT', 400, 'ref must be 1 to 200 printable characters with no space.');
   const email = typeof a.email === 'string' ? a.email.trim() : '';
   const now = new Date();
@@ -277,13 +283,30 @@ export async function completeProductPurchase(
   return { already: !mine, view: view(now, sellerInTestMode(config, psp)) };
 }
 
+/**
+ * The purchase `id` of the app `appId` (`owner/filename`), under its name now or, for an app that moved
+ * to another owner, under a name it had: the receipt stays where the sale wrote it, and what the buyer
+ * bought still opens the app (services/app/transfer/former-names.ts). Null when there is none.
+ */
+async function findPurchase(storage: Storage, config: AimeatConfig, appId: string, id: string): Promise<ProductPurchase | null> {
+  const p = parse((await storage.getMemory(NS_PRODUCT_PURCHASE, keyOf(appId, id)))?.value);
+  if (p && equalAppId(p.appId, appId)) return p;
+  const slash = appId.indexOf('/');
+  const ownerGhii = await resolveGhii(storage, appId.slice(0, slash), config);
+  for (const ref of await formerRefsOf(storage, ownerGhii, appId.slice(slash + 1))) {
+    const old = parse((await storage.getMemory(NS_PRODUCT_PURCHASE, keyOf(ref, id)))?.value);
+    if (old && equalAppId(old.appId, ref)) return old;
+  }
+  return null;
+}
+
 /** Read one purchase of an app by its id. Unknown, or another app's: NOT_FOUND. */
-async function load(storage: Storage, appRef: string, id: string): Promise<ProductPurchase> {
+async function load(storage: Storage, config: AimeatConfig, appRef: string, id: string): Promise<ProductPurchase> {
   const notFound = () => new CommerceError('NOT_FOUND', 404, 'No such purchase.');
   if (!isProductPurchaseId(id)) throw notFound();
   const appId = await resolveOwnerAppRef(storage, String(appRef ?? ''));
-  const p = parse((await storage.getMemory(NS_PRODUCT_PURCHASE, keyOf(appId, id)))?.value);
-  if (!p || !equalAppId(p.appId, appId)) throw notFound();
+  const p = await findPurchase(storage, config, appId, id);
+  if (!p) throw notFound();
   return p;
 }
 
@@ -294,7 +317,7 @@ async function sellerTestOf(storage: Storage, config: AimeatConfig, appId: strin
 
 /** The purchase as its holder reads it. */
 export async function readProductPurchase(storage: Storage, config: AimeatConfig, appRef: string, id: string): Promise<PurchaseView> {
-  const p = await load(storage, appRef, id);
+  const p = await load(storage, config, appRef, id);
   return view(p, await sellerTestOf(storage, config, p.appId));
 }
 
@@ -304,7 +327,7 @@ export async function readProductPurchase(storage: Storage, config: AimeatConfig
  */
 export async function useProductPurchase(storage: Storage, config: AimeatConfig, appRef: string, id: string, ref: string): Promise<PurchaseView> {
   if (typeof ref !== 'string' || !REF_RE.test(ref)) throw new CommerceError('INVALID_INPUT', 400, 'ref must be 1 to 200 printable characters with no space.');
-  const p = await load(storage, appRef, id);
+  const p = await load(storage, config, appRef, id);
   const sellerTest = await sellerTestOf(storage, config, p.appId);
   const before = view(p, sellerTest);
   if (!before.paid) {
@@ -333,8 +356,8 @@ export async function purchasesForCall(storage: Storage, config: AimeatConfig, a
   const sellerTest = await sellerTestOf(storage, config, appId);
   const out: PurchaseView[] = [];
   for (const id of wanted) {
-    const p = parse((await storage.getMemory(NS_PRODUCT_PURCHASE, keyOf(appId, id)))?.value);
-    if (!p || !equalAppId(p.appId, appId)) continue;
+    const p = await findPurchase(storage, config, appId, id);
+    if (!p) continue;
     const v = view(p, sellerTest);
     if (v.paid) out.push(v);
   }

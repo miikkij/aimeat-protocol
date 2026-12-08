@@ -16,6 +16,7 @@
  * @structure AppIdentityRow · AppIdentityInput · AppIdentityRepository
  * @usage import type { AppIdentityRow } from '../storage/interface.js';
  * @version-history
+ *   v1.2.0 — 2026-12-08 — `custody` on a row: an app in operator custody (app space phase 3).
  *   v1.1.0 — 2026-12-08 — sumAppSpaceUsageOfOwner and listAppIdsOfOwner (services/app-space/).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
@@ -32,6 +33,8 @@ export interface AppIdentityRow {
   filename: string;
   /** When the id was given (ISO 8601). */
   createdAt: string;
+  /** 'operator' while the app is in operator custody (types/app-moves.ts); null or absent otherwise. */
+  custody?: string | null;
 }
 
 /** What ensureAppIdentity needs: the app, and the id to give it when it has none yet. */

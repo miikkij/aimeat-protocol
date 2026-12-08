@@ -635,6 +635,17 @@ export interface AppIdentity {
   ownerName: string;
   filename: string;
   createdAt: string;
+  /** Migration 0157: 'operator' while the app is in operator custody. */
+  custody: string | null;
+}
+
+/** A name an app had before it moved to another owner (migration 0157). */
+export interface AppFormerName {
+  appId: string;
+  ownerGhii: string;
+  ownerName: string;
+  filename: string;
+  movedAt: string;
 }
 
 /** A row an app's user appended in the app's own space (migration 0156). */
@@ -2903,6 +2914,7 @@ export interface DB {
   AppDomain: AppDomain;
   AppIdentity: AppIdentity;
   AppRow: AppRow;
+  AppFormerName: AppFormerName;
   PackageDistributionGroup: PackageDistributionGroup;
   PackageDistributionMember: PackageDistributionMember;
   PackageDistributionPackage: PackageDistributionPackage;

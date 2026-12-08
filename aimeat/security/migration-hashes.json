@@ -157,6 +157,7 @@
     "0153_app_identity.sql": "f9bafdf8970e6a46d32a595343a29bf0fa40654b97de157f0e294da02822b727",
     "0154_memory_written_by_app.sql": "f39e8be0c5ec0d97a1a61813884161e93a3358650904d000f84add2cbd70a99d",
     "0155_workflow_run_event_owner.sql": "977892dd1a0eb5dcea56ed3d608335abfa340aea8dbbfd1c4091ffd62bc37d03",
-    "0156_app_rows.sql": "5817c3029a38091281470c302d124edfb87c849316c331f4fd563b028801febc"
+    "0156_app_rows.sql": "5817c3029a38091281470c302d124edfb87c849316c331f4fd563b028801febc",
+    "0157_app_moves.sql": "97b64afd168cda69d271e335bcad47b965e2ecbfceafa1bba15b287579a78b90"
   }
 }

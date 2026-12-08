@@ -12,6 +12,7 @@
  *   - CONFIG_FIELDS: the exhaustive field list grouped by domain (node, morsel policy, auth, features, work, quotas, federation, ...)
  *
  * @version-history
+ *   2026-12-08 — apps.custody_account, apps.transfer_offer_days, apps.legal_records: moving an app.
  *   2026-12-08 — quota.app_space_max_rows, quota.app_space_rows_per_minute: the rows of an app space.
  *   2026-12-08 — quota.app_space_mb, quota.app_space_max_keys, quota.app_space_owner_mb: an app's own space.
  *   2026-12-05 — The company public rows (schema-company-public.ts) after the MCP gateway rows:
@@ -242,6 +243,9 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
 
   ...MORSEL_CONFIG_FIELDS,
   { key: 'appAuditKeepDefault', dotPath: 'apps.audit_keep_default', envVar: 'AIMEAT_APP_AUDIT_KEEP', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 0, immutable: false, description: 'Entries of each app\'s audit log an owner keeps when they set no limit of their own (0 = all)', range: '0-1000000' },
+  { key: 'appCustodyAccount', dotPath: 'apps.custody_account', envVar: 'AIMEAT_APP_CUSTODY_ACCOUNT', type: 'string', validate: v => typeof v === 'string' && /^[a-z0-9_.-]{0,64}$/i.test(v as string), immutable: false, description: 'The operator account an app goes to when its owner erases the account and leaves the app to the operator. Empty means the oldest operator account' },
+  { key: 'appTransferOfferDays', dotPath: 'apps.transfer_offer_days', envVar: 'AIMEAT_APP_TRANSFER_OFFER_DAYS', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'Days an offer to move an app to another owner waits for the recipient', range: '1-365' },
+  { key: 'appLegalRecords', dotPath: 'apps.legal_records', envVar: 'AIMEAT_APP_LEGAL_RECORDS', type: 'string', validate: v => ['keep', 'export-and-consent', 'operator-holds'].includes(v as string), immutable: false, description: 'What an account erasure does with the records of its apps that a law asks to keep: keep, export-and-consent or operator-holds' },
   { key: 'boardPublicPerOwnerMax', dotPath: 'boards.public_per_owner_max', envVar: 'AIMEAT_BOARD_PUBLIC_PER_OWNER_MAX', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 0, immutable: false, description: 'Public notice boards one account may keep (system boards stay operator-only)', range: '0-1000' },
 
   // ── Auth (mutable) ──

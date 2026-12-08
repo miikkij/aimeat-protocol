@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Shared REST tool dispatch for node invoke, connector MCP and CLI.
  * @version-history
+ *   v1.39.0 -- 2026-12-08 -- appTransferCliTools: moving an app, the erasure plan (two tools).
  *   v1.38.0 -- 2026-12-08 -- appSpaceCliTools: an app's own space (seven tools).
  *   v1.37.0 -- 2026-12-05 -- organismGroupCliTools: aimeat_organism_groups, _group_save and _group_delete.
  *   v1.36.0 -- 2026-12-04 -- cultivarCliTools: the Cultivar part registry (seven tools).
@@ -108,6 +109,7 @@ import { privacyProofCliTools } from './tool-call-defs-privacy-proof.js';
 import { internetOpeningCliTools } from './tool-call-defs-internet-opening.js';
 import { appDomainCliTools } from './tool-call-defs-app-domains.js';
 import { appSpaceCliTools } from './tool-call-defs-app-space.js';
+import { appTransferCliTools } from './tool-call-defs-app-transfer.js';
 import { fileStoreCliTools } from './tool-call-defs-file-store.js';
 import { publishCliTools } from './tool-call-defs-publish.js';
 import { aiStandingCliTools } from './tool-call-defs-ai-standing.js';
@@ -191,6 +193,7 @@ export const CONNECT_CLI_TOOLS: ConnectCliToolDefinition[] = [
     ...internetOpeningCliTools,
     ...appDomainCliTools,
     ...appSpaceCliTools,
+    ...appTransferCliTools,
     ...fileStoreCliTools,
     ...publishCliTools,
     ...aiStandingCliTools,

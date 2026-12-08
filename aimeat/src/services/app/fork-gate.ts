@@ -25,6 +25,7 @@
  *   const gate = await forkSourceFor(storage, config, { owner, gaii, auth: req.auth }, { owner: srcOwner, filename, version });
  *   if (!gate.ok) return refuse(gate.refusal);
  * @version-history
+ *   v1.2.1 — 2026-12-08 — A licence is read under the app's former names too, when it moved to another owner.
  *   v1.2.0 — 2026-11-19 — Gate `audience`: a forkable app opened only to one organism gave its whole
  *     source to any signed-in account of the node, while the read gate refused them the page. The fork
  *     gate now asks signInGateOf() (services/app/read-gate.ts), the read gate's one decision; owner,
@@ -41,6 +42,7 @@ import { operatorOverride, type OperatorAuth } from '../operator/override.js';
 import { appIsPaced, appToll } from './pacing.js';
 import { currentAppRow } from './served-protection.js';
 import { signInGateOf, accountAppReader } from './read-gate.js';
+import { hasLicenseUnderAnyName } from './transfer/former-names.js';
 
 export type ForkRefusal =
     | { gate: 'missing' }
@@ -94,7 +96,7 @@ export async function forkSourceFor(
     if (codeLocked && !isOperator && !sameOwner) return { ok: false, refusal: { gate: 'access-code' } };
     if (paced && !sameOwner && !isOperator) {
         // The version copied: a single licence covers the version bought (feature-list audit #110).
-        const licensed = await storage.hasValidLicense(ownerGhiiOf(caller.gaii), source.ownerGaii, src.filename, undefined, source.versionNumber);
+        const licensed = await hasLicenseUnderAnyName(storage, ownerGhiiOf(caller.gaii), source.ownerGaii, src.filename, undefined, source.versionNumber);
         if (!licensed) return { ok: false, refusal: { gate: 'purchase-required', toll: appToll(current.manifest) } };
     }
     return { ok: true, source };

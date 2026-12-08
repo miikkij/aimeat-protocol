@@ -13,6 +13,7 @@
  * @usage
  *   import { CLI_FALLBACK_TOOL_DEFINITIONS } from './definitions.js';
  * @version-history
+ *   v1.x -- 2026-12-08 -- appTransferTools: moving an app to another owner, the erasure plan (definitions/app-transfer.ts).
  *   v1.x -- 2026-12-08 -- appSpaceTools: an app's own space (definitions/app-space.ts).
  *   v1.x -- 2026-12-05 -- organismGroupTools: an organism's groups (definitions/organism-groups.ts).
  *   v1.x -- 2026-12-05 -- definitions/finance.ts: aimeat_finance_invoice and aimeat_finance_report (bookkeeping from chat).
@@ -146,6 +147,7 @@ import { privacyProofTools } from './definitions/privacy-proof.js';
 import { internetOpeningTools } from './definitions/internet-opening.js';
 import { appDomainTools } from './definitions/app-domains.js';
 import { appSpaceTools } from './definitions/app-space.js';
+import { appTransferTools } from './definitions/app-transfer.js';
 import { fileStoreTools } from './definitions/file-store.js';
 import { dmGroupTools } from './definitions/dm-groups.js';
 import { dmReactionTools } from './definitions/dm-reactions.js';
@@ -231,6 +233,7 @@ const CATALOG: CatalogTool[] = [
     ...internetOpeningTools,
     ...appDomainTools,
     ...appSpaceTools,
+    ...appTransferTools,
     ...fileStoreTools,
     ...dmGroupTools,
     ...dmReactionTools,
@@ -290,7 +293,7 @@ export type CatalogTool =
     | (typeof visibilityTools)[number] | (typeof docsignTools)[number] | (typeof complianceAgreementTools)[number]
     | (typeof goalTools)[number] | (typeof exposureTools)[number] | (typeof internetOpeningTools)[number]
     | (typeof privacyProofTools)[number]
-    | (typeof appDomainTools)[number] | (typeof appSpaceTools)[number]
+    | (typeof appDomainTools)[number] | (typeof appSpaceTools)[number] | (typeof appTransferTools)[number]
     | (typeof fileStoreTools)[number] | (typeof dmGroupTools)[number] | (typeof dmReactionTools)[number]
     | (typeof organismAgentTools)[number] | (typeof teamTools)[number] | (typeof organismJoinRequestTools)[number]
     | (typeof organismApprovalTools)[number] | (typeof organismGroupTools)[number] | (typeof publishRequestTools)[number] | (typeof accountRightsTools)[number]

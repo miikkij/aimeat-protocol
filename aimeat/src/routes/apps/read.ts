@@ -9,6 +9,7 @@
  *   - registerReadRoutes() — versions, forks, lineage, screenshot GET/POST/DELETE, app download
  * @usage registerReadRoutes(router, config, storage, canonicalOwner); // from appsRouter
  * @version-history
+ *   2026-12-08 — A licence is read under the app's former names too, when it moved to another owner.
  *   2026-12-08 — The served app's #aimeat-app-ref carries `stable_id` (utils/app-id.ts).
  *   2026-12-06 — An app's download is named through attachmentDisposition: a file name with a letter
  *     outside Latin-1 answered 500.
@@ -182,6 +183,7 @@ import { stableIdOfApp } from '../../services/app-space/identity.js';
 import {
     loadServedProvenance, envelopeMeta, setProvenanceHeaders,
 } from '../../services/ai/provenance-marks.js';
+import { hasLicenseUnderAnyName } from '../../services/app/transfer/former-names.js';
 
 export function registerReadRoutes(
     router: Router,
@@ -568,7 +570,7 @@ export function registerReadRoutes(
             if (caller !== app.ownerGaii) {
                 // The version served: a single licence opens the version bought, not every later one
                 // (feature-list audit #110; a lifetime licence opens all of them).
-                const hasLicense = await storage.hasValidLicense(caller, app.ownerGaii, filename, undefined, app.versionNumber);
+                const hasLicense = await hasLicenseUnderAnyName(storage, caller, app.ownerGaii, filename, undefined, app.versionNumber);
                 if (!hasLicense) {
                     res.status(402).json(error(config.nodeId, 'PURCHASE_REQUIRED',
                         `This app has ${appToll(current.manifest)} morsels of pacing. Take it first via POST /v1/app-store/purchase`));

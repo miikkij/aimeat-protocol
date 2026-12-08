@@ -10,6 +10,7 @@
  * @structure appIdentityMethods · toIdentity
  * @usage Object.assign(PostgresKyselyStorage.prototype, appIdentityMethods) in ../index.ts
  * @version-history
+ *   v1.3.0 — 2026-12-08 — A row reads its custody column (migration 0157).
  *   v1.2.0 — 2026-12-08 — sumAppSpaceUsageOfOwner counts the app rows' bytes too ("AppRow").
  *   v1.1.0 — 2026-12-08 — sumAppSpaceUsageOfOwner (one aggregate over the owner's app spaces) and
  *     listAppIdsOfOwner (paged, for the account erasure).
@@ -26,7 +27,7 @@ type Row = Record<string, unknown>;
 function toIdentity(r: Row): AppIdentityRow {
   return {
     appId: r.appId as string, ownerGhii: r.ownerGhii as string, ownerName: r.ownerName as string,
-    filename: r.filename as string, createdAt: r.createdAt as string,
+    filename: r.filename as string, createdAt: r.createdAt as string, custody: (r.custody as string | null) ?? null,
   };
 }
 

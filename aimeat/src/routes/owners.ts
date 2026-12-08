@@ -11,6 +11,9 @@
  *   - POST /v1/owners: validates name, runs pre_owner_registration hook, creates owner + keypair
  *
  * @version-history
+ *   2026-12-08 — DELETE /v1/owners/:name takes `apps` (per app: delete, operator, or { give }) and
+ *     `legal_records_consent` (services/app/transfer/, app space phase 3); GET /v1/me/erasure-plan
+ *     (routes/apps/transfer.ts) says beforehand what it does to each app and why.
  *   2026-12-05 — The approvals export of an account and of an organism is mounted beside the data
  *     export, whose queue and download link it uses (routes/owners/approvals-export.ts).
  *   2026-11-26 — The data export as a background job is mounted beside the JSON export (owners/exports.ts).
@@ -56,6 +59,8 @@
  *     (boards+posts+flags loaded once; per-agent getGHIIByOwner re-fetch dropped) — was O(agents×boards)
  */
 import { Router } from 'express';
+import { readErasureChoices } from '../services/app/transfer/erasure-plan.js';
+import { LegalRecordsConsentRequired } from '../services/app/transfer/erasure-apps.js';
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
@@ -350,7 +355,27 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
 
     // The whole erasure lives in one service function, in one transaction, so a failure between
     // steps cannot leave the account half-deleted and a second door can reach it. GAP-001.
-    const { agentsDeleted, deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
+    // The person's choice per app and, where apps.legal_records asks for it, their confirmation
+    // (services/app/transfer/erasure-apps.ts). A choice the body does not make follows the app's users.
+    const body = (req.body ?? {}) as { apps?: unknown; legal_records_consent?: unknown };
+    const choices = readErasureChoices(body.apps);
+    if (typeof choices === 'string') {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', choices));
+      return;
+    }
+    const c = body.legal_records_consent as { exported?: unknown; accepts_duty?: unknown } | undefined;
+    const legalConsent = c && typeof c === 'object' ? { exported: c.exported === true, accepts_duty: c.accepts_duty === true } : null;
+    let erased: Awaited<ReturnType<typeof eraseOwner>>;
+    try {
+      erased = await eraseOwner(storage, config.nodeId, name, config, { apps: choices, legalConsent });
+    } catch (err) {
+      if (err instanceof LegalRecordsConsentRequired) {
+        res.status(err.status).json(error(config.nodeId, err.code, err.message, err.status, { apps: err.apps }));
+        return;
+      }
+      throw err;
+    }
+    const { agentsDeleted, deletionLog } = erased;
 
     res.json(success(config.nodeId, {
       deleted: true,

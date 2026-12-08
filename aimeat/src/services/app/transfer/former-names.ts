@@ -1,0 +1,42 @@
+/**
+ * @file src/services/app/transfer/former-names.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description What a buyer bought follows the app when it moves to another owner (ruling
+ *   2026-12-08, `decision-app-space-phase-3-plan-approved-custody-account-14-day-offer`, item 3). The
+ *   receipts stay where the sale wrote them, under the seller who sold; a read of a licence or a
+ *   product purchase that finds nothing under the app's name now asks again under each name the app
+ *   had before (storage AppFormerName), newest first.
+ * @structure formerNamesOf · formerRefsOf · hasLicenseUnderAnyName
+ * @usage if (await hasLicenseUnderAnyName(storage, buyer, app.ownerGaii, filename)) …
+ * @version-history
+ *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
+ */
+import type { Storage } from '../../../storage/interface.js';
+import type { AppFormerName } from '../../../storage/types/app-moves.js';
+
+/** The names the app now at (ownerGhii, filename) had before, newest first. Empty for an app never moved. */
+export async function formerNamesOf(storage: Storage, ownerGhii: string, filename: string): Promise<AppFormerName[]> {
+  const id = await storage.getAppIdentityByApp(ownerGhii, filename);
+  if (!id) return [];
+  return (await storage.listAppFormerNames(id.appId)).reverse();
+}
+
+/** The former names as `owner/filename` references, newest first. */
+export async function formerRefsOf(storage: Storage, ownerGhii: string, filename: string): Promise<string[]> {
+  return (await formerNamesOf(storage, ownerGhii, filename)).map(n => `${n.ownerName}/${n.filename}`);
+}
+
+/**
+ * A licence for the app, under its name now or under a name it had: what a buyer bought from a former
+ * owner still opens the app.
+ */
+export async function hasLicenseUnderAnyName(
+  storage: Storage, buyer: string, ownerGhii: string, filename: string, licenseType?: 'single' | 'lifetime', version?: number,
+): Promise<boolean> {
+  if (await storage.hasValidLicense(buyer, ownerGhii, filename, licenseType, version)) return true;
+  for (const n of await formerNamesOf(storage, ownerGhii, filename)) {
+    if (await storage.hasValidLicense(buyer, n.ownerGhii, n.filename, licenseType, version)) return true;
+  }
+  return false;
+}

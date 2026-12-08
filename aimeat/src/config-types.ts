@@ -7,6 +7,7 @@
  *   Extracted from config.ts to satisfy max-file-lines; config.ts re-exports
  *   every symbol so no consumer import changes.
  * @version-history
+ *   2026-12-08 — AppTransferConfig mixed in (config/app-transfer.ts): moving an app, custody, legal records.
  *   2026-12-08 — appSpaceMaxRows, appSpaceRowsPerMinute: the rows of an app space.
  *   2026-12-08 — appSpaceQuotaMb, appSpaceMaxKeys, appSpaceOwnerQuotaMb: an app's own space.
  *   2026-12-05 — CompanyPublicConfig mixed in (config/types-company-public.ts): a company's public facts and booking.
@@ -154,6 +155,7 @@ import type { PackagesConfig } from './config/types-packages.js';
 import type { AmlMode, KycAi, BalancingTestMode, ClassificationConfig, DataIntermediationMode, PartySelfRegistration } from './config/data-access.js';
 import type { UpdateCheckConfig } from './config/update-check.js';
 import type { AppAuditConfig } from './config/app-audit.js';
+import type { AppTransferConfig } from './config/app-transfer.js';
 import type { AgentAccessConfig } from './config/types-agent-access.js';
 import type { VisibilityConfig } from './config/visibility.js';
 import type { TurnConfig } from './config/turn.js';
@@ -168,7 +170,7 @@ import type { NodeLimitsConfig } from './config/node-limits.js';
 import type { FileStoreConfig } from './config/file-store.js';
 import type { DataspaceConfig } from './config/dataspace.js';
 
-export interface AimeatConfig extends AiCapabilityConfig, SecurityDoorConfig, SealedConfig, SitePresenceConfig, SocialLoginConfig, ConnectionsConfig, McpProxyConfig, EnterpriseSsoConfig, AccountSecurityConfig, CapabilitiesConfig, ThemesConfig, PackagesConfig, ClassificationConfig, UpdateCheckConfig, AppAuditConfig, AgentAccessConfig, VisibilityConfig, TurnConfig, DocsignConfig, AppDomainsConfig, PagesConfig, HelpConfig, ContentClassConfig, RuntimeConfig, ExtensionLoadConfig, NodeLimitsConfig, FileStoreConfig, DataspaceConfig, SmtpConfig, CompanyPublicConfig {
+export interface AimeatConfig extends AiCapabilityConfig, SecurityDoorConfig, SealedConfig, SitePresenceConfig, SocialLoginConfig, ConnectionsConfig, McpProxyConfig, EnterpriseSsoConfig, AccountSecurityConfig, CapabilitiesConfig, ThemesConfig, PackagesConfig, ClassificationConfig, UpdateCheckConfig, AppAuditConfig, AppTransferConfig, AgentAccessConfig, VisibilityConfig, TurnConfig, DocsignConfig, AppDomainsConfig, PagesConfig, HelpConfig, ContentClassConfig, RuntimeConfig, ExtensionLoadConfig, NodeLimitsConfig, FileStoreConfig, DataspaceConfig, SmtpConfig, CompanyPublicConfig {
   port: number;
   baseUrl: string;
   /**

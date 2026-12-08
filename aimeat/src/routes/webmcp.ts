@@ -17,6 +17,7 @@
  *   - GET  /v1/apps/:owner/:filename/webmcp             public WebMCP-shaped tool listing
  *   - POST /v1/apps/:owner/:filename/webmcp/tools/:tool invoke (402 for a money price; auth + pacing for free)
  * @version-history
+ *   2026-12-08 — A tool of an app in operator custody answers 423 APP_IN_CUSTODY.
  *   2026-12-07 — The listing and the invoke serve a manifest stored at the signed-in level on a closed
  *     node, where a public write is stored at that level.
  *   2026-11-21 — POST .../webmcp/tools/:tool checks the input through checkAppToolInputOrRefuse, as
@@ -95,6 +96,7 @@ import { appToolBindingRefusal } from '../services/capabilities/invoke.js';
 import { resolveIdentity, callerPrincipal, localAccountName } from '../utils/gaii.js';
 import { appToolsKey, isToolPriced, toolMoneyPrices, presentToolPacing, applyLockedInput, type AppTool } from '../models/app-tool-schemas.js';
 import { loadPublicToolManifest } from '../services/app-tools/manifest-read.js';
+import { APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../services/app/transfer/custody-gate.js';
 import { paymentChallenge } from '../commerce/x402.js';
 import { insufficientMorselsMessage } from '../commerce/pacing-pack.js';
 import { pacingReceipt } from '../services/metered/settlement.js';
@@ -250,6 +252,10 @@ export function webmcpRouter(config: AimeatConfig, storage: Storage): Router {
     }
     if (manifest.state === 'malformed') {
       res.status(422).json(error(config.nodeId, 'INVALID_TOOL_MANIFEST', `App "${ownerName}/${filename}" has a malformed tool manifest`));
+      return;
+    }
+    if (manifest.state === 'custody') {
+      res.status(423).json(error(config.nodeId, APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE));
       return;
     }
     const tool = manifest.tools.find((t) => t.name === toolName);

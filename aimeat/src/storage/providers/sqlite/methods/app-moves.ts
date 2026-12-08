@@ -1,0 +1,85 @@
+/**
+ * @file src/storage/providers/sqlite/methods/app-moves.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description AppMoveRepository on SQLite (apps, app_drafts, app_downloads, app_identity,
+ *   app_parties, app_party_data, app_domains, app_former_names; schema-app-moves.ts). Mirrors the
+ *   PostgreSQL methods of the same file name. The ownership move runs in one transaction, joining the
+ *   caller's when one is open.
+ * @structure appMoveMethods · toIdentity · toFormer
+ * @usage Object.assign(SqliteStorage.prototype, appMoveMethods) in ../index.ts
+ * @version-history
+ *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
+ */
+import type Database from 'better-sqlite3';
+import type { AppIdentityRow } from '../../../types/app-identity.js';
+import type { AppFormerName } from '../../../types/app-moves.js';
+
+/** Only `db` and `transaction` are used here; importing the storage class from ../index.js would be an import cycle. */
+type Db = { db: Database.Database; transaction<T>(fn: () => Promise<T>): Promise<T> };
+type Row = Record<string, unknown>;
+
+function toIdentity(r: Row): AppIdentityRow {
+  return {
+    appId: r.appId as string, ownerGhii: r.ownerGhii as string, ownerName: r.ownerName as string,
+    filename: r.filename as string, createdAt: r.createdAt as string, custody: (r.custody as string | null) ?? null,
+  };
+}
+
+function toFormer(r: Row): AppFormerName {
+  return {
+    appId: r.appId as string, ownerGhii: r.ownerGhii as string, ownerName: r.ownerName as string,
+    filename: r.filename as string, movedAt: r.movedAt as string,
+  };
+}
+
+export const appMoveMethods = {
+  async moveAppOwnership(
+    this: Db, from: { ownerGhii: string; filename: string }, to: { ownerGhii: string; ownerName: string },
+  ): Promise<{ versions: number; drafts: number; downloads: number; identity: boolean }> {
+    return this.transaction(async () => {
+      const versions = this.db.prepare('UPDATE apps SET ownerGaii = ?, ownerName = ? WHERE ownerGaii = ? AND filename = ?')
+        .run(to.ownerGhii, to.ownerName, from.ownerGhii, from.filename).changes;
+      const drafts = this.db.prepare('UPDATE app_drafts SET ownerGaii = ?, ownerName = ? WHERE ownerGaii = ? AND filename = ?')
+        .run(to.ownerGhii, to.ownerName, from.ownerGhii, from.filename).changes;
+      const downloads = this.db.prepare('UPDATE app_downloads SET ownerGaii = ? WHERE ownerGaii = ? AND filename = ?')
+        .run(to.ownerGhii, from.ownerGhii, from.filename).changes;
+      const identity = this.db.prepare('UPDATE app_identity SET ownerGhii = ?, ownerName = ? WHERE ownerGhii = ? AND filename = ?')
+        .run(to.ownerGhii, to.ownerName, from.ownerGhii, from.filename).changes > 0;
+      return { versions, drafts, downloads, identity };
+    });
+  },
+
+  async moveAppParties(this: Db, fromApp: string, toApp: string, toOwnerGhii: string): Promise<{ parties: number; data: number }> {
+    return this.transaction(async () => {
+      const parties = this.db.prepare('UPDATE app_parties SET appId = ?, ownerGhii = ? WHERE appId = ?').run(toApp, toOwnerGhii, fromApp).changes;
+      const data = this.db.prepare('UPDATE app_party_data SET appId = ?, ownerGhii = ? WHERE appId = ?').run(toApp, toOwnerGhii, fromApp).changes;
+      return { parties, data };
+    });
+  },
+
+  async moveAppDomains(this: Db, fromApp: string, toApp: string, toOwnerGhii: string): Promise<number> {
+    return this.db.prepare('UPDATE app_domains SET appId = ?, ownerGhii = ? WHERE appId = ?').run(toApp, toOwnerGhii, fromApp).changes;
+  },
+
+  async setAppCustody(this: Db, appId: string, custody: 'operator' | null): Promise<boolean> {
+    return this.db.prepare('UPDATE app_identity SET custody = ? WHERE appId = ?').run(custody, appId).changes > 0;
+  },
+
+  async listAppsInCustody(this: Db, opts: { limit: number; after?: string }): Promise<AppIdentityRow[]> {
+    const rows = this.db.prepare('SELECT * FROM app_identity WHERE custody IS NOT NULL AND appId > ? ORDER BY appId LIMIT ?')
+      .all(opts.after ?? '', Math.max(1, Math.min(Math.floor(opts.limit), 200))) as Row[];
+    return rows.map(toIdentity);
+  },
+
+  async addAppFormerName(this: Db, row: AppFormerName): Promise<void> {
+    this.db.prepare('INSERT OR IGNORE INTO app_former_names (appId, ownerGhii, ownerName, filename, movedAt) VALUES (?, ?, ?, ?, ?)')
+      .run(row.appId, row.ownerGhii, row.ownerName, row.filename, row.movedAt);
+  },
+
+  async listAppFormerNames(this: Db, appId: string): Promise<AppFormerName[]> {
+    // An app moves a handful of times at most; the bound only keeps the read a bounded one.
+    const rows = this.db.prepare('SELECT * FROM app_former_names WHERE appId = ? ORDER BY movedAt LIMIT 100').all(appId) as Row[];
+    return rows.map(toFormer);
+  },
+};

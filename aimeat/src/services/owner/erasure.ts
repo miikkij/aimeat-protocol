@@ -23,6 +23,9 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-08 — Step 1a, before every delete: the apps handed on to the custody account by the
+ *     person's choice or because others use them, and the records a law asks to keep held or confirmed
+ *     (services/app/transfer/erasure-apps.ts, app space phase 3). eraseOwner takes `opts`.
  *   2026-12-08 — Step app_rows: the rows the person appended to any app's row space (app space phase 2).
  *   2026-12-08 — Step app_identities removes the own space of each app whose id is still there
  *     (services/app-space/remove.ts) before the ids go; the apps step removed the published apps' spaces.
@@ -206,6 +209,8 @@ import { eraseAppMembership } from '../app/member-erasure.js';
 import { eraseAppDesignSpecsOf } from '../app/design-spec.js';
 import { removeWholeApp } from '../app/lifecycle.js';
 import { removeAppSpace } from '../app-space/remove.js';
+import { handAppsOnBeforeErasure, type LegalConsent } from '../app/transfer/erasure-apps.js';
+import type { ErasureChoice } from '../app/transfer/erasure-plan.js';
 import { holdAppLabelsOfErasedAccount } from '../held-app-labels.js';
 import { erasePublicActivityOf } from '../public-activity.js';
 import type { AimeatConfig } from '../../config.js';
@@ -310,7 +315,15 @@ async function removeAccountFromOrganism(
  * Erase an owner: everything the storage cascade cannot see, then the cascade itself, in one
  * transaction. Returns what was cleared so the caller can report it.
  */
-export async function eraseOwner(storage: Storage, nodeId: string, name: string, config: AimeatConfig): Promise<OwnerErasureResult> {
+export async function eraseOwner(
+  storage: Storage, nodeId: string, name: string, config: AimeatConfig,
+  /**
+   * What happens to each app (delete, leave to the operator, give to a named account; the default
+   * follows its other users), and the person's confirmation when `apps.legal_records` asks for one
+   * (services/app/transfer/erasure-apps.ts).
+   */
+  opts: { apps?: Record<string, ErasureChoice>; legalConsent?: LegalConsent | null } = {},
+): Promise<OwnerErasureResult> {
   const agents = await storage.getAgentsByOwner(name);
   const ghii = `${name}@${nodeId}`;
   const deletionLog: string[] = [];
@@ -322,6 +335,15 @@ export async function eraseOwner(storage: Storage, nodeId: string, name: string,
     // with a ledger line, for the person's own identity as well as their agents', and finished work
     // stays for the other side under the erasure's pseudonym.
     for (const agent of agents) evictAgentTelemetry(agent.gaii);
+
+    // 1a. The apps, before anything is deleted (app space phase 3): an app the person left to the
+    // operator or gave to someone, or that others use and no choice was made for, goes to the custody
+    // account; of the apps the erasure deletes, the records a law asks to keep go to the legal hold, or
+    // the person's confirmation that they took the duty on is required (apps.legal_records). NOT a
+    // tolerant step: a refusal here stops the whole erasure before it deleted anything.
+    deletionLog.push(...await handAppsOnBeforeErasure({ storage, config }, {
+      name, ghii, pseudonym: logPseudonym, choices: opts.apps, consent: opts.legalConsent ?? null, by: ghii,
+    }));
 
     // 1b. What the person wrote into shared places stays there. Every row they hold in an organism's
     // key space (`organism.<id>.…`: a workspace's manifest and registry entry, documents, records,

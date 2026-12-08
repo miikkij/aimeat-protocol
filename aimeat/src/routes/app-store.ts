@@ -19,6 +19,7 @@
  *   - Apps (apps.ts): app storage, versioning, manifest, search
  *
  * @version-history
+ *   v1.5.2 — 2026-12-08 — A licence is read under the app's former names too (services/app/transfer/former-names.ts).
  *   v1.5.1 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-20 — /purchase and /license-check take the app named without `.html` (services/app/app-ref.ts).
  *   2026-10-27 — POST /purchase asks the app's own gates first (services/app-purchase-gate.ts): a hidden
@@ -74,6 +75,7 @@ import { appToll, presentAppManifest } from '../services/app/pacing.js';
 import { legacyMorselFieldsLive, MORSEL_PRICE_DEPRECATION } from '../config/pacing.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
 import { appPurchaseGate } from '../services/app/purchase-gate.js';
+import { hasLicenseUnderAnyName } from '../services/app/transfer/former-names.js';
 
 /**
  * The 3.x receipt fields, while legacyMorselFieldsLive(): `price_morsels` (and, with `withShare`,
@@ -162,7 +164,7 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
         const licenseType = app.manifest.licenseType ?? 'single';
 
         // Check existing license
-        const hasLicense = await storage.hasValidLicense(buyerGaii, app.ownerGaii, app_filename, licenseType);
+        const hasLicense = await hasLicenseUnderAnyName(storage, buyerGaii, app.ownerGaii, app_filename, licenseType);
         if (hasLicense && licenseType === 'lifetime') {
             res.status(409).json(error(config.nodeId, 'ALREADY_LICENSED', 'You already have a lifetime license for this app'));
             return;
@@ -390,7 +392,7 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
         // Answered for the version the app serves now, as the download is: a single licence bought at
         // an earlier version does not open a later one (feature-list audit #110).
         const current = await storage.getAppByOwnerName(appOwner, appFilename);
-        const hasLicense = await storage.hasValidLicense(gaii, sellerGhii, appFilename, undefined, current?.versionNumber);
+        const hasLicense = await hasLicenseUnderAnyName(storage, gaii, sellerGhii, appFilename, undefined, current?.versionNumber);
 
         res.json(success(config.nodeId, {
             app_filename: appFilename,

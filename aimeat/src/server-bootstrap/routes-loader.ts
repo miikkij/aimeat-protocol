@@ -9,6 +9,7 @@
  *   - mountRoutes(): async entrypoint that registers routers + middleware in the correct order
  *
  * @version-history
+ *   2026-12-08 — appTransferRouter (routes/apps/transfer.ts): moving an app to another owner, beside the app space.
  *   2026-12-08 — appSpaceRouter (routes/apps/app-space.ts): an app's own space, before the /v1/apps/:owner/:filename routers.
  *   2026-12-06 — financeQuotesRouter, docsignLinkRouter and companyVerificationRouter are imported from
  *     their domain folders (routes/finance/, routes/docsign/, routes/company/).
@@ -172,6 +173,7 @@ import { exposureRouter } from '../routes/exposure.js';
 import { internetOpeningRouter } from '../routes/internet-opening.js';
 import { appDomainsRouter } from '../routes/apps/app-domains.js';
 import { appSpaceRouter } from '../routes/apps/app-space.js';
+import { appTransferRouter } from '../routes/apps/transfer.js';
 import { appComplianceRouter } from '../routes/apps/compliance.js';
 import { fileStoreRouter } from '../routes/file-store.js';
 import { classificationRouter } from '../routes/classification.js';
@@ -556,7 +558,8 @@ export async function mountRoutes(
   app.use(agentCrewRouter(config, storage));     // Crew tab — a JSON crew definition, validated by the agent's own runtime
   app.use(agentTelemetryRouter(config, storage));
   app.use(ledgerRouter(config, storage));         // LEDGER (TARGET-016) — agent LLM usage/cost read API
-  app.use(appSpaceRouter(config, storage));       // an app's own space, /v1/apps/{appId}/space — before every /v1/apps/:owner/:filename router
+  app.use(appSpaceRouter(config, storage));
+  app.use(appTransferRouter(config, storage));    // moving an app to another owner, /v1/apps/{appId}/transfer and /v1/me/app-offers       // an app's own space, /v1/apps/{appId}/space — before every /v1/apps/:owner/:filename router
   app.use(appsCostRouter(config, storage));       // EXCHANGE G3 (TARGET-045) — per-app cost & contracts
   app.use(appsVisitorsRouter(config, storage));   // Who opened my app, when and from where (App Catalog Visitors section)
   app.use(exchangeRouter(config, storage));       // EXCHANGE (TARGET-045) — contract acceptance / entitlement mint

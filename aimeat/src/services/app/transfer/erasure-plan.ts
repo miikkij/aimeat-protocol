@@ -1,0 +1,104 @@
+/**
+ * @file src/services/app/transfer/erasure-plan.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description What happens to each app of an account that is erased (app space spec §10, §21.1;
+ *   plan Development doc-mxf06bhe66q5 §2). The person chooses per app: delete it, leave it to the
+ *   operator, or give it to a named account. With no choice, an app with no other users is deleted and
+ *   an app with users is left to the operator.
+ *
+ *   OTHER USERS (spec §21.1, LOCKED 2026-12-08): someone other than the owner, signed in, opened the
+ *   app in the last 90 days (the usage ledger's `call.app.visitor` cut), or holds a live grant, a
+ *   roster membership or a registration (a party) in it. An open with no account is no evidence: a
+ *   crawler opens almost every app.
+ * @structure ErasureChoice · otherUsersOf · erasurePlanOf · readErasureChoices
+ * @usage const plan = await erasurePlanOf({ storage, config }, ownerGhii, choices);
+ * @version-history
+ *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
+ */
+import type { AimeatConfig } from '../../../config.js';
+import type { Storage } from '../../../storage/interface.js';
+import type { AppIdentityRow } from '../../../storage/types/app-identity.js';
+import { equalAppId } from '../record-keys.js';
+import { listAppRecords } from '../record-keys.js';
+import { NS_MEMBER } from '../members.js';
+import { queryUsageRollupLive, dayNDaysAgo } from '../../usage/usage-read.js';
+
+/** One app's choice: delete it, leave it to the operator, or give it to a named account. */
+export type ErasureChoice = 'delete' | 'operator' | { give: string };
+
+export interface OtherUsers {
+  signedInOpens: number;
+  grants: number;
+  members: number;
+  parties: number;
+  any: boolean;
+}
+
+const OTHER_USERS_DAYS = 90;
+
+/** Whether anyone but the owner uses the app, and by which evidence. */
+export async function otherUsersOf(storage: Storage, app: AppIdentityRow): Promise<OtherUsers> {
+  const ref = `${app.ownerName}/${app.filename}`;
+  const rows = await queryUsageRollupLive(storage, {
+    cut: 'call.app.visitor', grain: 'day', from: dayNDaysAgo(OTHER_USERS_DAYS), to: dayNDaysAgo(0), appId: ref, limit: 50_000,
+  }, 'call');
+  const signedInOpens = rows.filter(r => r.surface === 'app' && r.ownerGhii && r.ownerGhii !== app.ownerGhii).reduce((n, r) => n + r.calls, 0);
+  const grants = (await storage.listAppGrants()).filter(g => !g.revoked && equalAppId(g.app, ref) && g.gaii !== app.ownerGhii).length;
+  const members = (await listAppRecords(storage, NS_MEMBER, 'appmember.', ref)).items.length;
+  const parties = await storage.countAppParties(ref);
+  return { signedInOpens, grants, members, parties, any: signedInOpens + grants + members + parties > 0 };
+}
+
+/** The `apps` field of an erasure request, read: per file name, one choice. A malformed entry is a refusal. */
+export function readErasureChoices(raw: unknown): Record<string, ErasureChoice> | string {
+  if (raw === undefined || raw === null) return {};
+  if (typeof raw !== 'object' || Array.isArray(raw)) return 'apps is an object: { "<file name>": "delete" | "operator" | { "give": "<account>" } }.';
+  const out: Record<string, ErasureChoice> = {};
+  for (const [file, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (v === 'delete' || v === 'operator') out[file] = v;
+    else if (v && typeof v === 'object' && typeof (v as { give?: unknown }).give === 'string' && (v as { give: string }).give.trim()) out[file] = { give: (v as { give: string }).give.trim() };
+    else return `apps["${file}"] is "delete", "operator" or { "give": "<account>" }.`;
+  }
+  return out;
+}
+
+export interface ErasurePlanRow {
+  app_id: string;
+  filename: string;
+  /** What will happen: the person's choice, or the default the evidence gives. */
+  will: 'delete' | 'operator' | 'give';
+  give_to?: string;
+  /** Whether the person chose it; false is the default. */
+  chosen: boolean;
+  other_users: OtherUsers;
+  why: string;
+}
+
+/** Per app of the account, what its erasure will do, and why. Read by the plan route and by the erasure itself. */
+export async function erasurePlanOf(
+  deps: { storage: Storage; config: AimeatConfig }, ownerGhii: string, choices: Record<string, ErasureChoice> = {},
+): Promise<ErasurePlanRow[]> {
+  const out: ErasurePlanRow[] = [];
+  for (let after: string | undefined; ;) {
+    const ids = await deps.storage.listAppIdsOfOwner(ownerGhii, { limit: 200, ...(after ? { after } : {}) });
+    for (const id of ids) {
+      const app = await deps.storage.getAppIdentity(id);
+      if (!app || app.custody) continue;
+      const other = await otherUsersOf(deps.storage, app);
+      const chosen = choices[app.filename];
+      if (chosen === 'delete' || chosen === 'operator') {
+        out.push({ app_id: app.appId, filename: app.filename, will: chosen, chosen: true, other_users: other, why: 'You chose it.' });
+      } else if (chosen && typeof chosen === 'object') {
+        out.push({ app_id: app.appId, filename: app.filename, will: 'give', give_to: chosen.give, chosen: true, other_users: other, why: `You chose to give it to ${chosen.give}; the operator holds it until they accept.` });
+      } else if (other.any) {
+        out.push({ app_id: app.appId, filename: app.filename, will: 'operator', chosen: false, other_users: other, why: 'Other people use it, so with no choice it goes to the operator, who gives it to someone.' });
+      } else {
+        out.push({ app_id: app.appId, filename: app.filename, will: 'delete', chosen: false, other_users: other, why: 'Nobody else uses it, so with no choice it is deleted with your account.' });
+      }
+    }
+    if (ids.length < 200) break;
+    after = ids[ids.length - 1];
+  }
+  return out;
+}

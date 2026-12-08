@@ -21,6 +21,7 @@
  *   import { completeForOwner, AiCompletionError } from './completion.js';
  *   const r = await completeForOwner(storage, config, gaii, { prompt });
  * @version-history
+ *   2026-12-08 — An app in operator custody makes no AI call: 423 APP_IN_CUSTODY (services/app/transfer/custody-gate.ts).
  *   2026-11-21 — The result carries the provider package's `warnings` from the gateway (docs/pitfalls.md §98).
  *   2026-11-19 — CompleteForOwnerOptions.requires.local passes on to prepareAiCall (customer due diligence data, AIMEAT_KYC_AI=local).
  *   v3.19.0 -- 2026-11-07 -- An agent's own text model (the chat's model) comes first; under the operator's lock (ai.models_locked) the owner's model choices, roles and a named model are set aside (Jouni, 2026-11-07).
@@ -164,6 +165,7 @@ import { loadPolicyDecision, freeModelAllowed } from './policy-gate.js';
 import { modelsLocked } from './node-model-rules.js';
 import type { CallerClass } from './policy.js';
 import { AiCompletionError, PROVIDER_KEY_REFUSED_STATUS, providerFailureOf } from './errors.js';
+import { appInCustody, APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../app/transfer/custody-gate.js';
 import { providersForOwner } from './provider-store.js';
 import { readRouting, rulesFor } from './routing.js';
 import { readRoles, rolesWithLegacy, resolveRole, noteRoleUsed, noteRoleRequest, bindingKey, type ResolvedRole } from './roles.js';
@@ -515,6 +517,8 @@ async function planAiCall(
   if (!route.candidates.length) throw refusalFor(route, op, capability, opRole ? roleModel(opRole) : textModel);
 
   const usage = (usageRecord?.value as UsageRecord | undefined) ?? emptyUsage();
+  // An app in operator custody makes no AI call until an operator gives it on (services/app/transfer/).
+  if (appId && await appInCustody(storage, config.nodeId, appId)) throw new AiCompletionError(APP_IN_CUSTODY, 423, APP_IN_CUSTODY_MESSAGE);
   const dailyBudgetUsd = assertWithinBudget(usage, prefs, appId, gaii);
   const overCap = await agentCapRefusal(storage, gaii, opts.agent);
   if (overCap) throw new AiCompletionError('AGENT_QUOTA_EXHAUSTED', 402, overCap);

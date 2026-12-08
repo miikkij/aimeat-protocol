@@ -1,0 +1,172 @@
+/**
+ * @file test/e2e-app-transfer.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description E2E for moving an app to another owner and for what an erasure does to an account's
+ *   apps (services/app/transfer/, app space phase 3, plan Development doc-mxf06bhe66q5), through the
+ *   real routes. An offer is refused for a stranger, an unknown recipient, the owner and a recipient
+ *   who already has an app of that name; a declined and a cancelled offer move nothing; an accepted one
+ *   moves the versions, the app's own space, the data map and the audit log, keeps the former owner
+ *   as a publisher when the offer says so, and revokes the grants people gave the app. An erasure plan
+ *   says delete for an app nobody else uses and operator for one with a grant; the erasure moves the
+ *   used app to the operator account in custody, deletes the other and holds its audit log; an
+ *   operator lists the custody app and gives it on, and the recipient's accept ends the custody. With
+ *   apps.legal_records = export-and-consent the erasure is refused without the person's confirmation
+ *   and runs with it.
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-transfer
+ * @version-history
+ *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
+ */
+import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { registerOwner, setupOperator } from './helpers/owner-login.js';
+import { appConsent } from './helpers/purpose-kit.js';
+
+const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
+const stamp = Date.now();
+const b64 = (s: string) => Buffer.from(s, 'utf-8').toString('base64');
+const page = (filename: string) => [
+  '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">',
+  '<meta name="viewport" content="width=device-width, initial-scale=1.0">',
+  `<meta name="aimeat-app" content="${filename}">`,
+  '<meta name="aimeat-locales" content="en fi">',
+  '<title>Move</title></head><body><p>move</p></body></html>',
+].join('\n');
+const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+type Who = { name: string; token: string };
+
+(async () => {
+  console.log('\n── App transfer ──');
+  const owner = await registerOwner(BASE, `tro${stamp}`);
+  const rcpt = await registerOwner(BASE, `trr${stamp}`);
+  const taken = await registerOwner(BASE, `trt${stamp}`);
+  const user = await registerOwner(BASE, `tru${stamp}`);
+  const leaver = await registerOwner(BASE, `trl${stamp}`);
+  const heir = await registerOwner(BASE, `trh${stamp}`);
+  const strict = await registerOwner(BASE, `trs${stamp}`);
+  const operator = await setupOperator(BASE, ADMIN_PW, `trop${stamp}`);
+  const FILE = `move${stamp}.html`;
+
+  const publish = async (who: Who, f: string) => {
+    const r = await json('/v1/apps', { method: 'POST', headers: auth(who.token), body: JSON.stringify({ filename: f, mime_type: 'text/html', content: b64(page(f)), name: 'Move', description: 'An app that moves.' }) });
+    assert(r.status === 201 || r.status === 200, `publish ${f}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    const html = await (await fetch(`${BASE}/v1/apps/${encodeURIComponent(who.name)}/${encodeURIComponent(f)}?mode=inline`)).text();
+    const m = /<script[^>]*id="aimeat-app-ref"[^>]*>([\s\S]*?)<\/script>/.exec(html);
+    const id = m ? (JSON.parse(m[1]!) as { stable_id?: string }).stable_id ?? '' : '';
+    assert(/^app_/.test(id), `no stable id for ${f}: ${id}`);
+    return id;
+  };
+  const transfer = (appId: string, path = '') => `/v1/apps/${appId}/transfer${path}`;
+  let appId = '';
+
+  await test('setup: an app with a key in its own space, a data map and a grant a person gave it', async () => {
+    appId = await publish(owner, FILE);
+    await publish(taken, FILE);
+    const map = await json(`/v1/datamap/apps/${owner.name}/${FILE}`, {
+      method: 'PUT', headers: auth(owner.token),
+      body: JSON.stringify({ spec: 'aimeat.datamap/2', what: 'A game.', usedFor: 'Playing.', form: 'static', arrangement: 'x', machinery: [], leaves: [], held: [], elsewhere: [] }),
+    });
+    assert(map.status === 200, `data map: ${map.status}`);
+    const w = await json(`/v1/apps/${appId}/space/keys/levels.one`, { method: 'PUT', headers: auth(owner.token), body: JSON.stringify({ value: { size: 3 } }) });
+    assert(w.status === 200, `space key: ${w.status}`);
+    const g = await appConsent(`${owner.name}/${FILE}`, user.token, 'memory:read');
+    assert(g.status === 200 && !!g.token, `grant: ${g.status}`);
+  });
+
+  await test('an offer is refused for a stranger, an unknown recipient, the owner and a recipient who has an app of that name', async () => {
+    const stranger = await json(transfer(appId), { method: 'POST', headers: auth(user.token), body: JSON.stringify({ to: rcpt.name }) });
+    assert(stranger.status === 403, `a stranger offered the app: ${stranger.status}`);
+    expectRefusal(await json(transfer(appId), { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ to: `nobody${stamp}` }) }), 404);
+    expectRefusal(await json(transfer(appId), { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ to: owner.name }) }), 400);
+    const clash = await json(transfer(appId), { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ to: taken.name }) });
+    expectRefusal(clash, 409);
+    assert(clash.body?.error?.code === 'FILENAME_TAKEN', `code: ${clash.body?.error?.code}`);
+  });
+
+  await test('a declined and a cancelled offer move nothing; a stranger cannot accept', async () => {
+    assert((await json(transfer(appId), { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ to: rcpt.name }) })).status === 201, 'offer');
+    const mine = await json('/v1/me/app-offers', { headers: auth(rcpt.token) });
+    assert(mine.body?.data?.incoming?.some((o: { app_id: string }) => o.app_id === appId), 'the recipient sees the offer');
+    const strangerAccept = await json(transfer(appId, '/accept'), { method: 'POST', headers: auth(user.token), body: '{}' });
+    assert(strangerAccept.status === 404, `a stranger accepted: ${strangerAccept.status}`);
+    assert((await json(transfer(appId, '/decline'), { method: 'POST', headers: auth(rcpt.token), body: '{}' })).status === 200, 'decline');
+    assert((await json(transfer(appId), { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ to: rcpt.name }) })).status === 201, 'offer again');
+    const cancel = await json(transfer(appId), { method: 'DELETE', headers: auth(owner.token) });
+    assert(cancel.status === 200, `cancel: ${cancel.status}`);
+    expectRefusal(await json(transfer(appId, '/accept'), { method: 'POST', headers: auth(rcpt.token), body: '{}' }), 404);
+    assert((await json(`/v1/apps/${owner.name}/${FILE}?mode=inline`, { redirect: 'manual' })).status !== 404, 'the app is still the owner\'s');
+  });
+
+  await test('an accepted offer moves the app with its space, data map and audit log, keeps the former owner as publisher and revokes the grants', async () => {
+    const offer = await json(transfer(appId), { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ to: rcpt.name, choices: { formerOwner: 'publisher' }, note: 'yours' }) });
+    assert(offer.status === 201, `offer: ${offer.status} ${JSON.stringify(offer.body?.error)}`);
+    const acc = await json(transfer(appId, '/accept'), { method: 'POST', headers: auth(rcpt.token), body: '{}' });
+    assert(acc.status === 200 && acc.body.data.app === `${rcpt.name}/${FILE}`, `accept: ${acc.status} ${JSON.stringify(acc.body)}`);
+    assert(Array.isArray(acc.body.data.failed) && acc.body.data.failed.length === 0, `steps failed: ${JSON.stringify(acc.body.data.failed)}`);
+    const key = await json(`/v1/apps/${appId}/space/keys/levels.one`, { headers: auth(rcpt.token) });
+    assert(key.status === 200 && key.body?.data?.value?.size === 3, `the new owner reads the space: ${key.status}`);
+    const map = await json(`/v1/datamap/apps/${rcpt.name}/${FILE}`, { headers: auth(rcpt.token) });
+    assert(map.status === 200 && map.body?.data?.data_map?.what === 'A game.', `the data map moved: ${map.status} ${JSON.stringify(map.body).slice(0, 200)}`);
+    const audit = await json(`/v1/apps/${rcpt.name}/${FILE}/audit`, { headers: auth(rcpt.token) });
+    assert(JSON.stringify(audit.body).includes('app.transferred'), 'the audit log moved and names the move');
+    const asPublisher = await json(`/v1/apps/${appId}/space/keys/levels.two`, { method: 'PUT', headers: auth(owner.token), body: JSON.stringify({ value: 2 }) });
+    assert(asPublisher.status === 200, `the former owner writes as publisher: ${asPublisher.status}`);
+    const again = await json(transfer(appId), { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ to: user.name }) });
+    assert(again.status === 403, `the former owner offered it again: ${again.status}`);
+    const grants = await json('/v1/app-grants', { headers: auth(user.token) });
+    const g = (grants.body?.data?.grants ?? []).find((x: { app: string }) => x.app.endsWith(FILE));
+    assert(!g || g.revoked === true, `the grant stayed live: ${JSON.stringify(g)}`);
+  });
+
+  let custodyId = '';
+  await test('the erasure plan says operator for a used app and delete for an unused one; the erasure follows it and holds the deleted app\'s audit log', async () => {
+    custodyId = await publish(leaver, `used${stamp}.html`);
+    await publish(leaver, `lone${stamp}.html`);
+    // An entry in the lone app's audit log: a record a law asks to keep, which the erasure holds.
+    const parked = await json(`/v1/apps/${encodeURIComponent(`lone${stamp}.html`)}`, { method: 'PATCH', headers: auth(leaver.token), body: JSON.stringify({ parked: true }) });
+    assert(parked.status === 200, `park: ${parked.status} ${JSON.stringify(parked.body?.error)}`);
+    const g = await appConsent(`${leaver.name}/used${stamp}.html`, user.token, 'memory:read');
+    assert(g.status === 200, `grant: ${g.status}`);
+    const plan = await json('/v1/me/erasure-plan', { headers: auth(leaver.token) });
+    assert(plan.status === 200, `plan: ${plan.status} ${JSON.stringify(plan.body?.error)}`);
+    const rows = plan.body.data.apps as Array<{ filename: string; will: string }>;
+    assert(rows.find(r => r.filename === `used${stamp}.html`)?.will === 'operator', `used: ${JSON.stringify(rows)}`);
+    assert(rows.find(r => r.filename === `lone${stamp}.html`)?.will === 'delete', `lone: ${JSON.stringify(rows)}`);
+    const del = await json(`/v1/owners/${leaver.name}`, { method: 'DELETE', headers: auth(leaver.token), body: JSON.stringify({}) });
+    assert(del.status === 200, `erase: ${del.status} ${JSON.stringify(del.body?.error)}`);
+    const log = (del.body.data.deletion_log as string[]).join(' ');
+    assert(/apps_to_custody:1/.test(log), `custody in the log: ${log}`);
+    assert(/legal_records_held:\d+/.test(log), `the audit log was held: ${log}`);
+  });
+
+  await test('an operator lists the app in custody and gives it on; the recipient\'s accept ends the custody; a person who is no operator cannot list it', async () => {
+    const notOperator = await json('/v1/me/app-offers?custody=true', { headers: auth(user.token) });
+    assert(notOperator.status === 403, `a person listed the custody apps: ${notOperator.status}`);
+    const list = await json('/v1/me/app-offers?custody=true', { headers: auth(operator.token) });
+    assert(list.status === 200 && list.body.data.custody.some((a: { app_id: string }) => a.app_id === custodyId), `custody list: ${JSON.stringify(list.body)}`);
+    const offer = await json(transfer(custodyId), { method: 'POST', headers: auth(operator.token), body: JSON.stringify({ to: heir.name }) });
+    assert(offer.status === 201 && offer.body.data.offer.from_custody === true, `operator offer: ${offer.status} ${JSON.stringify(offer.body)}`);
+    const acc = await json(transfer(custodyId, '/accept'), { method: 'POST', headers: auth(heir.token), body: '{}' });
+    assert(acc.status === 200, `accept: ${acc.status} ${JSON.stringify(acc.body?.error)}`);
+    const after = await json('/v1/me/app-offers?custody=true', { headers: auth(operator.token) });
+    assert(!after.body.data.custody.some((a: { app_id: string }) => a.app_id === custodyId), 'the custody ended');
+  });
+
+  await test('with apps.legal_records = export-and-consent the erasure is refused without the confirmation and runs with it', async () => {
+    await publish(strict, `kept${stamp}.html`);
+    const parked = await json(`/v1/apps/${encodeURIComponent(`kept${stamp}.html`)}`, { method: 'PATCH', headers: auth(strict.token), body: JSON.stringify({ parked: true }) });
+    assert(parked.status === 200, `park: ${parked.status} ${JSON.stringify(parked.body?.error)}`);
+    const on = await json('/v1/admin/config', { method: 'PUT', headers: auth(operator.token), body: JSON.stringify({ changes: [{ path: 'apps.legal_records', value: 'export-and-consent' }] }) });
+    assert(on.status === 200, `setting: ${on.status} ${JSON.stringify(on.body?.error)}`);
+    try {
+      const refused = await json(`/v1/owners/${strict.name}`, { method: 'DELETE', headers: auth(strict.token), body: JSON.stringify({}) });
+      expectRefusal(refused, 409);
+      assert(refused.body?.error?.code === 'LEGAL_RECORDS_CONSENT_REQUIRED', `code: ${refused.body?.error?.code}`);
+      const ok = await json(`/v1/owners/${strict.name}`, { method: 'DELETE', headers: auth(strict.token), body: JSON.stringify({ legal_records_consent: { exported: true, accepts_duty: true } }) });
+      assert(ok.status === 200, `erase with consent: ${ok.status} ${JSON.stringify(ok.body?.error)}`);
+    } finally {
+      await json('/v1/admin/config', { method: 'PUT', headers: auth(operator.token), body: JSON.stringify({ changes: [{ path: 'apps.legal_records', value: 'keep' }] }) });
+    }
+  });
+
+  finish();
+})();

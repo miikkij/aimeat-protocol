@@ -15,6 +15,7 @@
  *   - loadConfig() (function)
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
+ *   2026-12-08 — AIMEAT_APP_CUSTODY_ACCOUNT (empty), AIMEAT_APP_TRANSFER_OFFER_DAYS (14), AIMEAT_APP_LEGAL_RECORDS (keep): moving an app.
  *   2026-12-08 — AIMEAT_APP_SPACE_MAX_ROWS (100 000), AIMEAT_APP_SPACE_ROWS_PER_MINUTE (30): the rows of an app space.
  *   2026-12-08 — AIMEAT_APP_SPACE_QUOTA_MB (2048), AIMEAT_APP_SPACE_MAX_KEYS (10 000), AIMEAT_APP_SPACE_OWNER_QUOTA_MB (10 240): an app's own space.
  *   2026-12-05 — loadCompanyPublicConfig(): AIMEAT_COMPANY_PUBLIC, _BOOKING, _BOOKING_HOLD_MINUTES, _BOOKING_CONTACT_DAYS (both switches off by default).
@@ -383,6 +384,9 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     organismDecisionArchiveMonths: Math.max(0, parseInt(process.env.AIMEAT_ORGANISM_DECISION_ARCHIVE_MONTHS ?? '72', 10) || 0),
     approvalsExportMaxRows: Math.max(1, parseInt(process.env.AIMEAT_APPROVALS_EXPORT_MAX_ROWS ?? '10000', 10) || 10000),
     appAuditKeepDefault: Math.max(0, parseInt(process.env.AIMEAT_APP_AUDIT_KEEP ?? '0', 10) || 0),
+    appCustodyAccount: (process.env.AIMEAT_APP_CUSTODY_ACCOUNT ?? '').trim(),
+    appTransferOfferDays: Math.max(1, parseInt(process.env.AIMEAT_APP_TRANSFER_OFFER_DAYS ?? '14', 10) || 14),
+    appLegalRecords: (['keep', 'export-and-consent', 'operator-holds'] as const).find(m => m === process.env.AIMEAT_APP_LEGAL_RECORDS) ?? 'keep',
     workspaceMaxVersions: parseInt(process.env.AIMEAT_WS_MAX_VERSIONS ?? '20', 10),
     wsRowsMaxPerWorkspace: parseInt(process.env.AIMEAT_WS_ROWS_MAX_PER_WORKSPACE ?? '50000', 10),
     wsRowsQuotaMb: parseInt(process.env.AIMEAT_WS_ROWS_QUOTA_MB ?? '100', 10),

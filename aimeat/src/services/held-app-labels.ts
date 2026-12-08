@@ -21,11 +21,13 @@
  *   The operator releases a held label at any time with the ordinary delete on the Subdomains page
  *   (DELETE /v1/admin/subdomains/:subdomain, MCP aimeat_app_manage subdomain_delete).
  * @structure holdAppLabels(storage, ownerBare, filename, config?) · holdAppLabelsOfErasedAccount(storage, ownerBare, pseudonym)
- *   · sweepHeldAppLabels(storage, config, now?)
+ *   · sweepHeldAppLabels(storage, config, now?) · moveAppLabels(storage, fromRef, toRef)
  * @usage
  *   await holdAppLabels(storage, ownerName, filename, config);       // when an app goes away
  *   scheduler.registerCoreHandler('held-label-release', () => sweepHeldAppLabels(storage, config));
  * @version-history
+ *   v1.2.0 — 2026-12-08 — moveAppLabels: an app that moved to another owner keeps its labels, so its
+ *     origin, and what its visitors keep in their browsers there, stay with it (services/app/transfer/).
  *   v1.1.1 — 2026-11-20 — holdAppLabelsOfErasedAccount leaves a label the operator chose (origin
  *     'operator') as the operator set it: that mapping is the operator's decision, and the operator
  *     releases or moves it on the Subdomains page (test/e2e-app-silent.ts holds a consent case on one).
@@ -107,6 +109,21 @@ export async function holdAppLabels(storage: Storage, ownerBare: string, filenam
   if (!config) return [];
   const held = sites.filter(s => s.kind === 'app' && s.heldSince && ownerOfTarget(s.target) === ownerBare);
   return releaseOverLimit(storage, config, held);
+}
+
+/**
+ * An app moved to another owner (services/app/transfer/steps.ts): every app label that served
+ * `fromRef` serves `toRef`. The label, and so the origin, stays the same, and a held mark is kept as it
+ * was. Returns how many labels were changed.
+ */
+export async function moveAppLabels(storage: Storage, fromRef: string, toRef: string): Promise<number> {
+  let n = 0;
+  for (const s of await allSites(storage)) {
+    if (s.kind !== 'app' || s.target !== fromRef) continue;
+    await storage.updateSubdomainSite(s.subdomain, { target: toRef, updatedAt: new Date().toISOString() });
+    n++;
+  }
+  return n;
 }
 
 /**

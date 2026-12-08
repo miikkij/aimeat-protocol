@@ -21,6 +21,7 @@
  *   import { registerExchangeRunTools } from './exchange-run.js';
  *   registerExchangeRunTools(mcp, storage, config, () => agentGaii, () => sessionToken, scopes);
  * @version-history
+ *   2026-12-08 — aimeat_app_tool_invoke refuses a tool of an app in operator custody (APP_IN_CUSTODY).
  *   2026-12-07 — aimeat_app_tool_invoke passes the node config to the manifest read, so a closed node
  *     finds a manifest stored at the signed-in level.
  *   2026-11-28 — aimeat_app_tool_invoke tells paceFreeToolUse whether the session is the shared anonymous
@@ -121,6 +122,7 @@ import { recordCallDuration } from '../services/call-timing.js';
 import { meteredRefusalText } from '../services/extension-access/metered-response.js';
 import { applyLockedInput, isToolPriced } from '../models/app-tool-schemas.js';
 import { appToolManifestIds, loadPublicToolManifest, resolveToolManifestId } from '../services/app-tools/manifest-read.js';
+import { APP_IN_CUSTODY, APP_IN_CUSTODY_MESSAGE } from '../services/app/transfer/custody-gate.js';
 import { appDisplayName, appOwnerName } from '../services/app/app-ref.js';
 import { checkAppToolInputOrRefuse } from '../services/app/tool-input-refusal.js';
 import { getInterfaceVersion } from '../services/app/tool-interfaces.js';
@@ -199,6 +201,7 @@ export function registerExchangeRunTools(
                 return fail(`APP_TOOLS_NOT_FOUND: app "${ownerName}/${appDisplayName(appRef)}" declares no tool manifest.${hint}`);
             }
             if (manifest.state === 'malformed') return fail(`INVALID_TOOL_MANIFEST: app "${ownerName}/${app}" tool manifest is malformed`);
+            if (manifest.state === 'custody') return fail(`${APP_IN_CUSTODY}: ${APP_IN_CUSTODY_MESSAGE}`);
             const toolDef = manifest.tools.find(t => t.name === tool);
             if (!toolDef) return fail(`TOOL_NOT_FOUND: no tool "${tool}" on app "${ownerName}/${app}"`);
 

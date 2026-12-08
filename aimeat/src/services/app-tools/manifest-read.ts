@@ -9,6 +9,7 @@
  * @structure resolveToolManifestId · appToolManifestIds · loadPublicToolManifest
  * @usage const near = await appToolManifestIds(storage, ownerGhii, includePrivate, config);
  * @version-history
+ *   v1.5.0 — 2026-12-08 — loadPublicToolManifest answers state `custody` for an app in operator custody.
  *   v1.4.0 — 2026-12-07 — loadPublicToolManifest takes the node config: on a closed node the manifest
  *     at the signed-in level is the public one, and the hint lists those too.
  *   v1.3.0 — 2026-11-20 — resolveToolManifestId: the manifest a name without `.html` stands for, both
@@ -19,6 +20,7 @@
  *   v1.0.0 — 2026-11-13 — Initial (structure programme unit 2).
  */
 import type { Storage } from '../../storage/interface.js';
+import { appInCustody } from '../app/transfer/custody-gate.js';
 import type { ContentAccess } from '../../config/visibility.js';
 import { servedAsPublic } from '../closed-node-level.js';
 import { withoutHiddenToolManifests } from '../app/tools-manifest-reach.js';
@@ -52,7 +54,9 @@ export async function resolveToolManifestId(
 export type PublicToolManifest =
     | { state: 'absent' }
     | { state: 'malformed' }
-    | { state: 'ok'; tools: AppTool[] };
+    | { state: 'ok'; tools: AppTool[] }
+    /** The app is in operator custody: its tools answer nothing until an operator gives it on. */
+    | { state: 'custody' };
 
 /**
  * The public tool manifest of `ownerName`/`filename` for an invoke. POST .../webmcp/tools/:tool and
@@ -63,6 +67,7 @@ export type PublicToolManifest =
 export async function loadPublicToolManifest(
     storage: Storage, config: { nodeId: string; contentAccess?: ContentAccess }, ownerName: string, filename: string,
 ): Promise<PublicToolManifest> {
+    if (await appInCustody(storage, config.nodeId, `${ownerName}/${filename}`)) return { state: 'custody' };
     const rec = await storage.getMemory(`${ownerName}@${config.nodeId}`, appToolsKey(filename));
     // On a closed node the manifest a public write stored at the signed-in level is the public one.
     if (!rec || !servedAsPublic(config, rec.visibility)) return { state: 'absent' };
