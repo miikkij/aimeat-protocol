@@ -93,7 +93,7 @@
       "digest": "sha256:c417587ef765ed5840f2a48f"
     },
     "05-data-protection.md": {
-      "reviewedOn": "2026-12-06",
+      "reviewedOn": "2026-12-08",
       "watches": [
         "aimeat/src/services/classification/defaults.ts",
         "aimeat/src/services/classification/levels.ts",
@@ -106,9 +106,11 @@
         "aimeat/src/services/content/risk-erasure.ts",
         "aimeat/src/services/workspace/place-held.ts",
         "aimeat/src/storage/erased-account-records.ts",
-        "aimeat/src/services/privacy-proof/proof.ts"
+        "aimeat/src/services/privacy-proof/proof.ts",
+        "aimeat/src/services/app-space/unused-sweep.ts",
+        "aimeat/src/services/app-space/touch.ts"
       ],
-      "digest": "sha256:d2e39ff3c680a4e07c272b06"
+      "digest": "sha256:ae2bcdd066fef7e6bb2a1b63"
     },
     "06-ai-and-models.md": {
       "reviewedOn": "2026-12-06",
@@ -209,9 +211,11 @@
         "aimeat/src/static/sdk-libs/auth/last-identity.js",
         "aimeat/src/static/sdk-libs/offline/store.js",
         "aimeat/src/routes/agents/mandates.ts",
-        "aimeat/src/services/ai-tools-inventory/approved-clients.ts"
+        "aimeat/src/services/ai-tools-inventory/approved-clients.ts",
+        "aimeat/src/services/app-space/overview.ts",
+        "aimeat/src/services/app/organism-binding/service.ts"
       ],
-      "digest": "sha256:fe68d38e0027dbf2efcfd2bf"
+      "digest": "sha256:91a8f47a737761a28f667566"
     },
     "14-compliance-mapping.md": {
       "reviewedOn": "2026-12-06",
@@ -424,7 +428,9 @@
       "aimeat/src/services/content/risk-erasure.ts": "3f43dfe241bd2f3f",
       "aimeat/src/services/workspace/place-held.ts": "8b85a64a74b85086",
       "aimeat/src/storage/erased-account-records.ts": "c6c648ea7ce9bd75",
-      "aimeat/src/services/privacy-proof/proof.ts": "8b640f22f2db47ae"
+      "aimeat/src/services/privacy-proof/proof.ts": "8b640f22f2db47ae",
+      "aimeat/src/services/app-space/unused-sweep.ts": "29513ed78e780021",
+      "aimeat/src/services/app-space/touch.ts": "2be26852d5c8345f"
     },
     "06-ai-and-models.md": {
       "aimeat/src/services/ai/adapters/audio.ts": "254929d4cb5beacc",
@@ -508,7 +514,9 @@
       "aimeat/src/static/sdk-libs/auth/last-identity.js": "5bf2640a302bc906",
       "aimeat/src/static/sdk-libs/offline/store.js": "ba14118fe69ad407",
       "aimeat/src/routes/agents/mandates.ts": "5fb45999b1cf0d0c",
-      "aimeat/src/services/ai-tools-inventory/approved-clients.ts": "eadd0447ff1cf727"
+      "aimeat/src/services/ai-tools-inventory/approved-clients.ts": "eadd0447ff1cf727",
+      "aimeat/src/services/app-space/overview.ts": "02a9ee9b419cbbcb",
+      "aimeat/src/services/app/organism-binding/service.ts": "6bd997e0c3fbb40c"
     },
     "14-compliance-mapping.md": {
       "aimeat/src/services/compliance/derived.ts": "b2261b8fc8f64c39",

@@ -19,6 +19,10 @@
  * @structure AppsAdminTab (default) · RightNow · FourStates · TakenDown
  * @usage Mounted by the admin dashboard tab router (views/admin.js).
  * @version-history
+ *   v2.4.0 — 2026-12-08 — Each app's own space (app space phase 4): the strip counts the spaces in use,
+ *     what they hold, those past their app limit and those nobody read in 12 months; the filters
+ *     Organisation apps, In custody and Unused; the columns Space, Rows, Opened and Last read, the
+ *     organisation under the owner; "Open the space" opens the logged dialog (apps-tab.space.js).
  *   v2.3.1 — 2026-11-21 — "Open the app list" goes to the app catalogue's community view
  *     (/v1/appcat?view=community). It went to /v1/app-store, where the server serves the SPA shell
  *     and no client route owns the address, so the shell drew the front page.
@@ -68,6 +72,7 @@ import * as adminService from '/js/services/admin.js';
 import { AppRow } from './apps-tab.row.js';
 import { CopyScan } from './apps-tab.scan.js';
 import { NodeKits } from './apps-tab.kits.js';
+import { SpaceDialog } from './apps-tab.space.js';
 
 const html = htm.bind(h);
 const A = (key, params) => t('admin.apps.' + key, params);
@@ -78,6 +83,9 @@ const SORTS = {
   opened: (a) => -(a.downloads || 0),
   size: (a) => -(a.size || 0),
   forks: (a) => -(a.forks || 0),
+  space: (a) => -(a.space?.bytes || 0),
+  rows: (a) => -(a.space?.rows || 0),
+  read: (a) => -new Date(a.space?.last_read_at || 0).getTime(),
   name: (a) => String(a.manifest?.name || a.filename).toLowerCase(),
   owner: (a) => String(a.owner || '').toLowerCase(),
 };
@@ -117,6 +125,11 @@ function RightNow({ facts, number, onFilter }) {
         { key: 'down', n: num(facts.down), tone: 'notice', label: A('strip.down'), sub: A('strip.downSub'), onClick: () => onFilter('down') },
         { key: 'parked', n: num(facts.parked), label: A('strip.parked'), sub: A('strip.parkedSub'), onClick: () => onFilter('parked') },
         { key: 'stored', n: fmtBytes(facts.bytes), label: A('strip.stored'), sub: A('strip.storedSub', { size: fmtBytes(facts.largest) }) },
+      ]} />
+      <${FigureStrip} wrap items=${[
+        { key: 'spaces', n: num(facts.spaces), label: A('strip.spaces'), sub: A('strip.spacesSub', { size: fmtBytes(facts.spaceBytes) }) },
+        { key: 'over', n: num(facts.overLimit), tone: facts.overLimit ? 'notice' : undefined, label: A('strip.over'), sub: A('strip.overSub') },
+        { key: 'unused', n: num(facts.unused), label: A('strip.unused'), sub: A('strip.unusedSub'), onClick: () => onFilter('unused') },
       ]} />
     <//>`;
 }
@@ -175,6 +188,8 @@ export default function AppsAdminTab() {
   const [busy, setBusy] = useState(false);
   const [scanResult, setScanResult] = useState(null);
   const [scanning, setScanning] = useState(false);
+  const [opening, setOpening] = useState(null);
+  const [spaceLimit, setSpaceLimit] = useState(0);
   const [msg, showError, showSuccess, clearMsg] = useToast();
 
   const load = useCallback(async () => {
@@ -182,6 +197,7 @@ export default function AppsAdminTab() {
     try {
       const resp = await adminService.getAdminApps();
       setApps(resp?.data?.apps || []);
+      setSpaceLimit(resp?.data?.space_limits?.app_bytes || 0);
     } catch (err) {
       setError(err?.message || String(err));
       setApps([]);
@@ -211,11 +227,18 @@ export default function AppsAdminTab() {
       never: list.filter(a => !a.operator_hidden && !a.parked && (a.downloads || 0) === 0).length,
       bytes: list.reduce((n, a) => n + (a.size || 0), 0),
       largest: list.reduce((n, a) => Math.max(n, a.size || 0), 0),
+      // Each app's own space (app space phase 4).
+      spaces: list.filter(a => (a.space?.bytes || 0) > 0).length,
+      spaceBytes: list.reduce((n, a) => n + (a.space?.bytes || 0), 0),
+      overLimit: spaceLimit ? list.filter(a => (a.space?.bytes || 0) > spaceLimit).length : 0,
+      org: list.filter(a => a.organism).length,
+      custody: list.filter(a => a.custody).length,
+      unused: list.filter(a => a.space?.unused_at).length,
       newest: newest
         ? A('now.newest', { when: dt(newest.created_at), who: newest.owner || '' })
         : A('now.noApps'),
     };
-  }, [apps]);
+  }, [apps, spaceLimit]);
 
   const shown = useMemo(() => {
     const list = (apps || []).filter(a => {
@@ -223,6 +246,9 @@ export default function AppsAdminTab() {
       if (filter === 'parked' && !a.parked) return false;
       if (filter === 'coded' && !a.protected) return false;
       if (filter === 'never' && (a.operator_hidden || a.parked || (a.downloads || 0) > 0)) return false;
+      if (filter === 'org' && !a.organism) return false;
+      if (filter === 'custody' && !a.custody) return false;
+      if (filter === 'unused' && !a.space?.unused_at) return false;
       const q = query.trim().toLowerCase();
       if (!q) return true;
       return (a.filename || '').toLowerCase().includes(q)
@@ -319,21 +345,22 @@ export default function AppsAdminTab() {
       <${Line} wrap gap="large" align="end" below="medium">
         <${SearchLine} find text value=${query} placeholder=${A('searchPh')} onInput=${e => setQuery(e.target.value)} />
         <${Tabs} tone="filter" value=${filter} onSelect=${(key) => setFilter(key)}
-          items=${[['all', facts.all], ['down', facts.down], ['parked', facts.parked], ['coded', facts.coded], ['never', facts.never]]
+          items=${[['all', facts.all], ['down', facts.down], ['parked', facts.parked], ['coded', facts.coded], ['never', facts.never],
+            ['org', facts.org], ['custody', facts.custody], ['unused', facts.unused]]
             .map(([key, count]) => ({ value: key, label: A('filter.' + key, { n: num(count) }) }))} />
       <//>
 
       <${List} cols="name-who-n-n-n-when-doors" labels head=${[
         col('name', A('col.app')),
         col('owner', A('col.owner')),
-        col('size', A('col.size'), true),
+        col('space', A('col.space'), true),
+        col('rows', A('col.rows'), true),
         col('opened', A('col.opened'), true),
-        col('forks', A('col.forks'), true),
-        col('published', A('col.published')),
+        col('read', A('col.read')),
         '',
       ]}>
         ${shown.map(a => html`
-          <${AppRow} key=${a.owner + '/' + a.filename} app=${a} busy=${busy}
+          <${AppRow} key=${a.owner + '/' + a.filename} app=${a} busy=${busy} spaceLimit=${spaceLimit} onSpace=${setOpening}
             onHide=${(app) => setHiding({ owner: app.owner, filename: app.filename, name: app.manifest?.name || app.filename, reason: '' })}
             onRestore=${doRestore}
             onDelete=${(app) => setDeleting({ owner: app.owner, filename: app.filename, name: app.manifest?.name || app.filename, typed: '' })}
@@ -346,6 +373,7 @@ export default function AppsAdminTab() {
     <${FourStates} facts=${facts} number=${n()} />
     <${TakenDown} apps=${apps} number=${n()} />
     <${NodeKits} number=${n()} onError=${showError} onDone=${showSuccess} />
+    <${SpaceDialog} app=${opening} onClose=${() => setOpening(null)} />
 
     <${Modal} open=${!!hiding} onClose=${() => setHiding(null)} title=${A('hideTitle')}
       footer=${hiding && html`

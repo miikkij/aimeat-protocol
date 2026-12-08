@@ -27,7 +27,8 @@ function toIdentity(r: Row): AppIdentityRow {
   return {
     appId: r.appId as string, ownerGhii: r.ownerGhii as string, ownerName: r.ownerName as string,
     filename: r.filename as string, createdAt: r.createdAt as string, custody: (r.custody as string | null) ?? null,
-    organismId: (r.organismId as string | null) ?? null,
+    organismId: (r.organismId as string | null) ?? null, lastReadAt: (r.lastReadAt as string | null) ?? null,
+    lastWriteAt: (r.lastWriteAt as string | null) ?? null, unusedAt: (r.unusedAt as string | null) ?? null,
   };
 }
 

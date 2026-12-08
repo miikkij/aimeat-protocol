@@ -24,6 +24,8 @@
  * @structure decideAppSpace(deps, ask) · AppSpaceAct · AppSpaceSide · AppSpaceDecision · builderRung
  * @usage const d = await decideAppSpace({ storage, config }, { caller, appClaim: req.auth?.app, appId, act: 'read', part });
  * @version-history
+ *   v1.2.0 — 2026-12-08 — An allowed write and a reader's read record the space's day (touch.ts; app
+ *     space phase 4); an operator's read for moderation does not.
  *   v1.1.0 — 2026-12-08 — writesSide and readerAudiences exported for the row spaces (rows-access.ts).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
@@ -38,6 +40,7 @@ import { appDataMapId } from '../app/app-ref.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
 import { audienceOfPart, type AppSpaceAudience, type AppSpaceParts } from '../data-map/app-space-parts.js';
 import { isAppId } from '../../utils/app-id.js';
+import { touchSpace } from './touch.js';
 
 export type AppSpaceAct = 'read' | 'write' | 'delete' | 'promote' | 'usage';
 export type AppSpaceSide = 'live' | 'draft';
@@ -122,6 +125,7 @@ export async function decideAppSpace(
     if (isAgent && !ownApp && !caller.has('app:write')) {
       return refuse(403, 'SCOPE_DENIED', 'Writing in an app space needs the app:write permission. The owner adds it to this agent on the Agents page.');
     }
+    await touchSpace(storage, app, 'write');
     return { ok: true, app, side: wantedSide, audience: null, builder: true, reads: ALL_AUDIENCES, space: null };
   }
 
@@ -144,7 +148,10 @@ export async function decideAppSpace(
     }
     reads = reads.filter(r => r === 'public');
   }
-  if (reads.includes(audience)) return { ok: true, app, side, audience, builder: rung !== null, reads, space };
+  if (reads.includes(audience)) {
+    await touchSpace(storage, app, 'read');
+    return { ok: true, app, side, audience, builder: rung !== null, reads, space };
+  }
   if (!caller.anonymous && !caller.visitor && await caller.operator()) {
     return { ok: true, app, side, audience, builder: false, operatorRead: true, reads: ALL_AUDIENCES, space };
   }

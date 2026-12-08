@@ -12,6 +12,7 @@
  * @structure CatMasthead({ view, n, own, me, loaded }) · portfolioPrompt(rows) · exportBackup() · openAdd()
  * @usage html`<${CatMasthead} view=${view} n=${shown} own=${cat.own} me=${cat.me} loaded=${cat.loaded} />`
  * @version-history
+ *   v1.3.0 — 2026-12-08 — The head of the Organisation apps view (app space phase 4).
  *   v1.2.1 — 2026-11-28 — The loud action keeps its words on a phone ("+ Create an app"); it shrank
  *     to a bare "+" under 900px.
  *   v1.2.0 — 2026-11-28 — Usability review: the head is named after the view on screen (Your apps,
@@ -86,7 +87,7 @@ export async function exportBackup() {
 }
 
 /** The head's words for each view: the view's own name, never the page's. */
-const VIEW_TITLE = { library: 'view.library', community: 'sec.community', favorites: 'fav.title', building: 'building.title', org: 'orgWall.view' };
+const VIEW_TITLE = { library: 'view.library', community: 'sec.community', favorites: 'fav.title', building: 'building.title', org: 'orgWall.view', orgapps: 'orgApps.view' };
 
 /**
  * @param {{ view?: string, n?: number, own: any[], me: string|null, loaded: boolean }} props

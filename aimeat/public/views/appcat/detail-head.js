@@ -18,6 +18,8 @@
  * @structure DetailHead({ d }) · DetailBand({ d }) · fmtSize(bytes)
  * @usage html`<${DetailHead} d=${d} /><${DetailBand} d=${d} />`
  * @version-history
+ *   v1.6.0 — 2026-12-08 — An organism's app: the "Organisation app · <organism>" chip, the wait for a
+ *     responsible person, and the line names the responsible person (app space phase 4).
  *   v1.5.0 — 2026-12-02 — The legal chip names what the law still asks of the app (d.compliance): the
  *     matters a law requires, else the recommended ones, and takes the reader to the first section.
  *   v1.4.1 — 2026-11-28 — The state chip ("Listed · v1") is the owner's and the builders' only.
@@ -97,10 +99,13 @@ export function DetailHead({ d }) {
     draftWaits ? { key: 'draft', label: '■ ' + x('detail.draftWaiting') } : null,
     favRef && d.isFavourite(favRef) ? { key: 'fav', label: '★ ' + x('detail.favBadge') } : null,
     lawChip(d, missing),
+    // An organism's app (app space phase 4): the organism it belongs to, and a wait for a responsible person.
+    app.organism ? { key: 'org', label: x('organismApp.mark', { org: app.organism.name }) } : null,
+    app.organism && app.custody === 'organism' ? { key: 'custody', label: x('organismApp.waitsMark') } : null,
   ];
 
   const line = [
-    d.owner && d.filename ? d.owner + ' / ' + d.filename : '',
+    d.owner && d.filename ? (app.organism ? x('organismApp.responsibleLine', { who: d.owner }) + ' · ' + d.filename : d.owner + ' / ' + d.filename) : '',
     meta.tags && meta.tags.length ? meta.tags.join(', ') : '',
   ].filter(Boolean).join(' · ');
 

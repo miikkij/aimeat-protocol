@@ -19,6 +19,8 @@
  * @structure SIDES · wallPrompt(app, me) · groupBy(apps, side) · OrgWall({ owner })
  * @usage html`<${OrgWall} owner=${me} />`   // from views/appcat.js when view === 'org'
  * @version-history
+ *   v1.1.0 — 2026-12-08 — The organism's own apps first, in a section of their own on the newest side,
+ *     with the wait for a responsible person; the apps opened to it below (app space phase 4).
  *   v1.0.0 — 2026-11-20 — Initial (wish-organisaation-oma-appisein-kollegoiden-apit-n-kyviin-eri-kul).
  */
 import { h } from 'preact';
@@ -147,7 +149,8 @@ export function OrgWall({ owner }) {
 
   const row = (a) => html`
     <${Row} key=${a.owner + '/' + a.filename}>
-      <${Name} href=${a.url || undefined} newTab desc=${a.description}>${a.icon ? a.icon + ' ' : ''}${a.name}<//>
+      <${Name} href=${a.url || undefined} newTab desc=${a.description}
+        after=${a.own && a.custody === 'organism' ? html` <${Mark} kind="status" tone="attention">${t('appcat.organismApp.waitsMark')}<//>` : null}>${a.icon ? a.icon + ' ' : ''}${a.name}<//>
       <${Cell} meta sub=${a.teams.join(', ')}>${a.owner}<//>
       <${Cell}><${Marks}>${a.capabilities.map((c) => html`<${Mark} key=${c.id} small>${c.title}<//>`)}<//><//>
       <${Cell} meta sub=${a.opens_today ? w('todayN', { n: a.opens_today }) : ''}>${tn('appcat.orgWall.opensN', a.opens)}<//>
@@ -190,7 +193,13 @@ export function OrgWall({ owner }) {
         ${side === 'today' && shown.length ? html`<${Action} small onClick=${fullScreen}>${w('fullScreen')}<//>` : null}
         ${side === 'team' || side === 'cap'
           ? groupBy(shown, side).map(([title, rows]) => html`<${SubHeading} key=${title} level=${3}>${title} · ${rows.length}<//>${list(rows)}`)
-          : list(shown)}`}
+          : side === 'new' && shown.some((a) => a.own)
+            ? html`
+              <${SubHeading} level=${3} desc=${w('ownLede')}>${w('own', { org: wall?.organism?.name || '' })}<//>
+              ${list(shown.filter((a) => a.own))}
+              <${SubHeading} level=${3} desc=${w('openedLede')}>${w('opened')}<//>
+              ${list(shown.filter((a) => !a.own))}`
+            : list(shown)}`}
     </div>
     <${Modal} open=${!!asking} onClose=${() => setAsking(null)} title=${asking ? w('promptTitle', { name: asking.name }) : ''}>
       ${asking ? html`<${PromptCard} loud label=${w('promptLabel')} prompt=${wallPrompt(asking, owner)} copyLabel=${w('copy')} copiedLabel=${w('copied')} />` : null}

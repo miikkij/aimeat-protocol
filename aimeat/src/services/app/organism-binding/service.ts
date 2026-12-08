@@ -108,12 +108,18 @@ export async function bindingStatus(deps: Deps, ask: { caller: CallerContext; ap
     || (!!organism && !caller.visitor && !caller.anonymous && await isActiveMember(storage, organism, caller.owner))
     || (!!reqOrg && await actsAsManager(deps, caller, reqOrg));
   if (!reads) return refuse(404, 'NOT_FOUND', 'No such app among yours or your organisms\'.');
+  // What the caller may do here, for a page that shows only the buttons that answer.
+  const manages = !!organism && await actsAsManager(deps, caller, organism);
+  const answers = !!request && (request.askedBy === 'app'
+    ? !!reqOrg && await actsAsManager(deps, caller, reqOrg) || (!!organism && request.organismId === organism.id && manages)
+    : actsAsOwner(caller, app));
   return {
     ok: true as const, app_id: app.appId, app: `${app.ownerName}/${app.filename}`,
     organism: organism ? { id: organism.id, name: orgName(organism) } : null,
     responsible: app.ownerName, custody: app.custody ?? null,
     builders: organism ? buildersView(await readSettings(storage, app.appId)) : null,
-    request: request ? requestView(request) : null,
+    request: request ? { ...requestView(request), organism_name: reqOrg ? orgName(reqOrg) : organism ? orgName(organism) : null } : null,
+    you: { owner: actsAsOwner(caller, app), manages, answers_request: answers },
   };
 }
 
@@ -127,13 +133,44 @@ export async function organismApps(deps: Deps, ask: { caller: CallerContext; org
   const rows = await storage.listAppsOfOrganism(organism.id, { limit: ask.limit ?? 100, ...(ask.after ? { after: ask.after } : {}) });
   const apps = [];
   for (const r of rows) {
+    const manifest = ((await storage.getApp(r.ownerGhii, r.filename))?.manifest ?? {}) as { name?: string; icon?: string };
     apps.push({
-      app_id: r.appId, app: `${r.ownerName}/${r.filename}`, responsible: r.ownerName, custody: r.custody ?? null,
+      app_id: r.appId, app: `${r.ownerName}/${r.filename}`, owner: r.ownerName, filename: r.filename,
+      name: manifest.name || r.filename, icon: typeof manifest.icon === 'string' ? manifest.icon : null,
+      responsible: r.ownerName, custody: r.custody ?? null,
       builders: buildersView(await readSettings(storage, r.appId)),
     });
   }
-  const requests = (await listRequestsOf(storage, organism.id)).map(requestView);
-  return { ok: true as const, organism: { id: organism.id, name: orgName(organism) }, apps, requests };
+  const requests = [];
+  for (const q of await listRequestsOf(storage, organism.id)) {
+    const app = await storage.getAppIdentity(q.appId);
+    requests.push({ ...requestView(q), owner: app?.ownerName ?? null });
+  }
+  const usage = await storage.sumAppSpaceUsageOfOrganism(organism.id);
+  return {
+    ok: true as const, organism: { id: organism.id, name: orgName(organism) }, apps, requests,
+    you_manage: await actsAsManager(deps, ask.caller, organism),
+    usage: { bytes: usage.bytes, quota_bytes: deps.config.appSpaceOrganismQuotaMb * 1024 * 1024 },
+  };
+}
+
+/**
+ * The apps of every organism the caller is a member of that has apps or open requests, one entry per
+ * organism: App Catalog's Organisation apps view and the tool's list without an organism.
+ */
+export async function myOrganismApps(deps: Deps, ask: { caller: CallerContext }) {
+  if (ask.caller.anonymous || ask.caller.visitor) return refuse(401, 'AUTH_REQUIRED', 'The organisations\' apps are read signed in.');
+  const organisms = await deps.storage.listOrganisms({ member: ask.caller.owner });
+  const out = [];
+  for (const o of organisms.slice(0, 100)) {
+    const one = await organismApps(deps, { caller: ask.caller, organismId: o.id, limit: 200 });
+    if (one.ok && (one.apps.length || one.requests.length)) {
+      const { ok: _ok, ...rest } = one;
+      void _ok;
+      out.push(rest);
+    }
+  }
+  return { ok: true as const, organisms: out };
 }
 
 /** The open requests about the caller's own apps, for the owner's list of what waits for them. */

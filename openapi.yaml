@@ -5471,6 +5471,25 @@ components:
         operator_hide_reason: { type: string, nullable: true, description: "Optional operator-supplied reason, shown to the owner" }
         has_screenshot: { type: boolean }
         downloads: { type: integer }
+        stable_id: { type: string, description: "The app's stable identity (`app_<uuid>`), which its own space, its organism binding and its transfers are keyed by. Absent for an app that has none yet." }
+        organism:
+          type: object
+          description: The organism the app belongs to, when it belongs to one, and whether the viewer is an owner or admin of it.
+          properties:
+            id: { type: string }
+            name: { type: string }
+            manages: { type: boolean }
+        custody: { type: string, description: "`operator` or `organism` while the app waits for someone to answer for it. Told to the app's owner, the operator and the members of its organism only." }
+        space:
+          type: object
+          description: "GET /v1/admin/apps only: the app's own space (both sides), its last read and its unused mark."
+          properties:
+            bytes: { type: integer }
+            keys: { type: integer }
+            files: { type: integer }
+            rows: { type: integer }
+            last_read_at: { type: string, format: date-time, nullable: true }
+            unused_at: { type: string, format: date-time, nullable: true }
         forks: { type: integer, description: Number of direct forks of this app }
         download_url: { type: string }
         screenshot_url: { type: string, nullable: true, description: "Null when the app has no screenshot, or when its screenshot follows who may open it and the caller may not. For a caller who may open such an app the address includes a screenshot grant (`shot`)." }
@@ -45496,7 +45515,8 @@ paths:
         Operator-only. Returns the latest version of EVERY app on the node (all owners), including
         unlisted and operator-hidden apps, for the admin moderation surface. Each entry includes
         `operator_hidden` plus the audit fields (`operator_hidden_by`, `operator_hidden_at`,
-        `operator_hide_reason`).
+        `operator_hide_reason`), and `space`, the app's own space with its last read and unused mark.
+        `space_limits.app_bytes` is one app's byte limit (`quota.app_space_mb`).
       tags: [Apps, Admin]
       security:
         - BearerAuth: []
@@ -45522,6 +45542,10 @@ paths:
                           total: { type: integer }
                           offset: { type: integer }
                           limit: { type: integer }
+                          space_limits:
+                            type: object
+                            properties:
+                              app_bytes: { type: integer }
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -46633,6 +46657,29 @@ paths:
         '401': { description: AUTH_REQUIRED }
         '403': { description: FORBIDDEN }
         '404': { description: APP_NOT_FOUND }
+  /v1/apps/{appId}/space/overview:
+    get:
+      operationId: appSpaceOverview
+      summary: What an app's own space holds, part by part
+      description: >-
+        One side of the space (`side`, live by default) grouped for a person to read: the keys by their
+        first segment, the files by their first folder, and the row spaces, each with its count, bytes,
+        last change and `audience`, who reads it as the app's data map declares it (the draft side and
+        an undeclared part are read by builders only). Also the usage and limits of the usage read, the
+        space's last read and last write (recorded at most once a day) and `unused_at`, set when nobody
+        read a space that holds something for twelve months. The same readers as the usage: the owner,
+        the builders and the operator, whose read goes in the app's audit log.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+        - { name: side, in: query, schema: { type: string, enum: [live, draft] } }
+      responses:
+        '200': { description: '`{ app_id, app, side, usage, limits, owner_usage, shared_by, last_read_at, last_write_at, unused_at, keys: [{ name, audience, count, bytes, changed_at }], files: [{ name, audience, count, bytes, changed_at }], rows: [{ name, audience, append, one_per_user, keep, count, bytes, changed_at }] }`' }
+        '401': { description: AUTH_REQUIRED }
+        '403': { description: FORBIDDEN }
+        '404': { description: APP_NOT_FOUND }
   /v1/apps/{appId}/space/promote:
     post:
       operationId: promoteAppSpace
@@ -46910,15 +46957,18 @@ paths:
       summary: The organism an app belongs to
       description: >-
         The app's organism (or null), its responsible person (the app's owner), its custody, the group
-        that builds it with its level, and an open request to bind it. Read by the app's owner, the
-        organism's members, and an owner or admin of an organism with an open request for it.
+        that builds it with its level, and an open request to bind it with the asked organism's name.
+        `you` says what the caller may do: `owner` (the app's owner or their agent), `manages` (an owner
+        or admin of the app's organism) and `answers_request` (the side of an open request that did not
+        ask). Read by the app's owner, the organism's members, and an owner or admin of an organism with
+        an open request for it.
       tags: [Apps]
       security:
         - BearerAuth: []
       parameters:
         - { name: appId, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: '`{ app_id, app, organism: { id, name } | null, responsible, custody, builders: { group, level } | null, request }`' }
+        '200': { description: '`{ app_id, app, organism: { id, name } | null, responsible, custody, builders: { group, level } | null, request: { app_id, filename, organism_id, organism_name, asked_by, note?, asked_at, expires_at } | null, you: { owner, manages, answers_request } }`' }
         '401': { description: AUTH_REQUIRED }
         '404': { description: 'APP_NOT_FOUND or NOT_FOUND' }
     post:
@@ -47065,8 +47115,10 @@ paths:
       operationId: listOrganismAppBindings
       summary: The apps that belong to an organism
       description: >-
-        For the organism's members: each bound app with its responsible person, custody and builders,
-        and the open requests to bind an app. A non-member gets 404.
+        For the organism's members: each bound app with its name, icon, responsible person, custody and
+        builders, the open requests to bind an app with the app's owner, whether the caller is an owner
+        or admin of the organism (`you_manage`, who answers the requests), and the bytes the organism's
+        apps use against their shared ceiling (`quota.app_space_organism_mb`). A non-member gets 404.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -47075,9 +47127,24 @@ paths:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200 } }
         - { name: after, in: query, schema: { type: string } }
       responses:
-        '200': { description: '`{ organism: { id, name }, apps: [{ app_id, app, responsible, custody, builders }], requests }`' }
+        '200': { description: '`{ organism: { id, name }, apps: [{ app_id, app, owner, filename, name, icon, responsible, custody, builders }], requests: [{ app_id, filename, organism_id, asked_by, note?, asked_at, expires_at, owner }], you_manage, usage: { bytes, quota_bytes } }`' }
         '401': { description: AUTH_REQUIRED }
         '404': { description: NOT_FOUND }
+  /v1/me/organism-apps:
+    get:
+      operationId: listMyOrganismApps
+      summary: The apps of the organisms you belong to
+      description: >-
+        Every organism the caller is a member of that has apps or open requests to bind one, each in the
+        shape of `GET /v1/organisms/{id}/app-bindings`, at most 100 organisms. App Catalog's
+        Organisation apps view reads it, and `aimeat_app_organism` action `list` without an
+        `organism_id`.
+      tags: [Organisms]
+      security:
+        - BearerAuth: []
+      responses:
+        '200': { description: '`{ organisms: [{ organism: { id, name }, apps, requests, you_manage, usage: { bytes, quota_bytes } }] }`' }
+        '401': { description: AUTH_REQUIRED }
   /v1/apps/{owner}/{filename}/domains:
     get:
       operationId: listAppDomains
@@ -59804,8 +59871,9 @@ paths:
       operationId: getOrganismAppWall
       summary: The organism's own app list
       description: >-
-        The apps the organism's members opened to it (their access is the organism), newest first, for
-        its members and their agents: each with `owner`, `filename`, `name`, `description`, `icon`, `url`,
+        The apps that belong to the organism first (`own: true`, with `custody` while one waits for a
+        responsible person), then the apps the organism's members opened to it (their access is the
+        organism), each part newest first, for its members and their agents: each with `owner`, `filename`, `name`, `description`, `icon`, `url`,
         `published_at` (the latest version), `opens` (since it was first published, the count the App
         Catalog shows), `opens_today` (today's UTC day, summed over every viewer, so nobody who opened it
         is named), `teams` (the author's teams, in `lang`) and `capabilities` (the served libraries,

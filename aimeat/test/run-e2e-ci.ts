@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-08 -- e2e-app-space-overview.ts joins the list (not the guard tier): an app space part by part, the organisations' apps.
  *   2026-12-08 -- e2e-app-organism.ts joins the list (not the guard tier): an organism's app.
  *   2026-12-08 -- e2e-app-transfer.ts joins the list (not the guard tier): moving an app, custody, legal records.
  *   2026-12-08 -- e2e-app-space-rows.ts joins the list (not the guard tier): the row spaces of an app space.
@@ -785,6 +786,9 @@ const ALL_SUITES = [
     // The row spaces of an app space: who appends and reads, one row per person, the limits, the live
     // stream, the row tools, and the erasure that removes a person's rows (2026-12-08).
     'test/e2e-app-space-rows.ts',
+    // What a person sees of an app space part by part, its last read, the operator's figures, and the
+    // organisations' apps (app space phase 4, 2026-12-08).
+    'test/e2e-app-space-overview.ts',
     // Moving an app to another owner, the erasure's choices, operator custody and the legal records (2026-12-08).
     'test/e2e-app-transfer.ts',
     // An organism's app: binding, the organism's rights, custody and the organism's ceiling (2026-12-08).

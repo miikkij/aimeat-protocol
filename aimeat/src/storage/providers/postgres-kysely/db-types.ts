@@ -639,6 +639,10 @@ export interface AppIdentity {
   custody: string | null;
   /** Migration 0158: the organism the app is bound to, or null. */
   organismId: string | null;
+  /** Migration 0159: the last read and write of the app's own space, and its unused mark. */
+  lastReadAt: string | null;
+  lastWriteAt: string | null;
+  unusedAt: string | null;
 }
 
 /** A name an app had before it moved to another owner (migration 0157). */

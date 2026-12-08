@@ -42,6 +42,11 @@ export interface AppIdentityRow {
   custody?: string | null;
   /** The organism the app is bound to (types/app-organism.ts); null or absent for a personal app. */
   organismId?: string | null;
+  /** The last read and write of the app's own space, at most once a day (types/app-space-stats.ts). */
+  lastReadAt?: string | null;
+  lastWriteAt?: string | null;
+  /** When the space was marked as nobody read it in 12 months (spec §13); null otherwise. */
+  unusedAt?: string | null;
 }
 
 /** What ensureAppIdentity needs: the app, and the id to give it when it has none yet. */

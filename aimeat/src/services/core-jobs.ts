@@ -11,6 +11,7 @@
  *   - runDailyAllowanceJob / runWorkTimeoutJob / runMemoryTtlCleanupJob / runDisputeTimeoutJob / ...: the handlers
  *
  * @version-history
+ *   2026-12-08 — app-space-unused: the app spaces nobody read in 12 months (services/app-space/unused-sweep.ts).
  *   2026-12-08 — legal-hold-sweep and app-custody-reminder (services/app/transfer/sweeps.ts).
  *   2026-12-05 — payment-reminders: overdue invoices get their reminder proposal (services/payment-reminders/job.ts).
  *   2026-12-05 — company-booking-retention: past bookings lose the booker's name and email, declined
@@ -382,6 +383,11 @@ export function registerCoreHandlers(
   scheduler.registerCoreHandler('app-custody-reminder', async () => {
     const { remindAppsInCustody } = await import('./app/transfer/sweeps.js');
     await remindAppsInCustody(storage, config);
+  });
+  // An app space nobody read in 12 months is marked and its people told once (spec §13).
+  scheduler.registerCoreHandler('app-space-unused', async () => {
+    const { markUnusedSpaces } = await import('./app-space/unused-sweep.js');
+    await markUnusedSpaces(storage, config);
   });
   // Agent task stall detection + agent connectivity checks
   scheduler.registerCoreHandler('task-stall-detection', async () => {

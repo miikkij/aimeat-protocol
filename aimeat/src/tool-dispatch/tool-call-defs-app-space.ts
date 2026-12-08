@@ -8,6 +8,7 @@
  * @structure appSpaceCliTools[]
  * @usage import { appSpaceCliTools } from './tool-call-defs-app-space.js';
  * @version-history
+ *   v1.2.0 — 2026-12-08 — aimeat_app_space_usage with by_part reads /space/overview (app space phase 4).
  *   v1.1.0 — 2026-12-08 — The row tools, over /v1/apps/{appId}/space/rows/{space}.
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
@@ -93,7 +94,12 @@ export const appSpaceCliTools: ConnectCliToolDefinition[] = [
   {
     // → GET /v1/apps/:appId/space/usage
     name: 'aimeat_app_space_usage',
-    handler: ({ client }, input) => client.get(`${base(requiredString(input, 'app_id'))}/usage`),
+    handler: ({ client }, input) => {
+      const at = base(requiredString(input, 'app_id'));
+      if (optionalBoolean(input, 'by_part') !== true) return client.get(`${at}/usage`);
+      const side = optionalString(input, 'side');
+      return client.get(`${at}/overview${side ? `?side=${encodeURIComponent(side)}` : ''}`);
+    },
   },
   {
     // → POST /v1/apps/:appId/space/rows/:space

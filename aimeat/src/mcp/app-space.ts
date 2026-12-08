@@ -9,6 +9,7 @@
  * @structure registerAppSpaceTools(mcp, storage, config, caller)
  * @usage import { registerAppSpaceTools } from './app-space.js';
  * @version-history
+ *   v1.2.0 — 2026-12-08 — aimeat_app_space_usage with by_part answers the space part by part (overview.ts).
  *   v1.1.0 — 2026-12-08 — The row tools: aimeat_app_space_rows_append, _rows_read and _rows_delete (services/app-space/rows.ts).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
@@ -23,6 +24,7 @@ import { toolError } from './tool-error.js';
 import { listSpaceKeys, readSpaceKey, writeSpaceKey, deleteSpaceKey } from '../services/app-space/memory.js';
 import { listSpaceFiles, readSpaceFile, uploadSpaceFile, spaceUploadUrl, deleteSpaceFile } from '../services/app-space/files.js';
 import { spaceUsageView } from '../services/app-space/usage.js';
+import { spaceOverview } from '../services/app-space/overview.js';
 import { promoteSpace } from '../services/app-space/promote.js';
 import { appendSpaceRows, listSpaceRows, deleteSpaceRow } from '../services/app-space/rows.js';
 
@@ -111,6 +113,7 @@ export function registerAppSpaceTools(
   });
 
   mcp.registerTool('aimeat_app_space_usage', reg('aimeat_app_space_usage'), async (input) => {
+    if (input.by_part === true) return answer(await spaceOverview(deps, askOf(input)), without);
     return answer(await spaceUsageView(deps, askOf(input)), without);
   });
 

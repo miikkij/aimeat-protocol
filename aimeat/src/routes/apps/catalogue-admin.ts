@@ -6,6 +6,9 @@
  *   /v1/admin/apps/similar, /v1/admin/apps/watermark/decode, /v1/admin/apps/:owner/:filename/moderate,
  *   DELETE /v1/admin/apps/:owner/:filename. Extracted from src/routes/apps.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-08 — A GET /v1/apps row carries `stable_id`, the `organism` the app belongs to (with whether
+ *     the viewer manages it) and, for those who may see it, its `custody`; GET /v1/admin/apps adds each
+ *     app's space figures (app space phase 4).
  *   2026-11-19 — DELETE /v1/admin/apps/:owner/:filename removes what the app leaves, through the same
  *     removeAppLeftovers the owner's delete runs (services/app/delete-sweep.ts), and its dependency edges.
  *   2026-11-22 — An owner's row carries `tour_invite`, the switch for the guided tour's invitation.
@@ -95,6 +98,7 @@ import { isOperatorCaller } from '../../services/operator/override.js';
 import { callerOf } from '../../middleware/caller.js';
 import { removeAppLeftovers } from '../../services/app/delete-sweep.js';
 import { listedScreenshotUrl } from './open.js';
+import { listingFactsOf } from '../../services/app/organism-binding/listing.js';
 
 export function registerCatalogueAdminRoutes(
     router: Router,
@@ -183,6 +187,12 @@ export function registerCatalogueAdminRoutes(
         }
         // What each app needs (cortexes it loads, extensions it calls), from the dependency map.
         const deps = await dependencyIndex(storage);
+        // Each app's stable id, its organism and its custody, for the whole page in one read
+        // (services/app/organism-binding/listing.ts).
+        const facts = await listingFactsOf(storage, config.nodeId, apps, {
+            principal: req.auth && !isAnonymousPrincipal(req.auth) && !isForeignPrincipal(req.auth) ? resolveIdentity(req.auth, config.nodeId) : '',
+            owner: viewerGhii ? (localAccountName(viewerGhii) ?? '') : '', operator: isOperator,
+        });
         // The screenshot address per app: public as before, or, where the screenshot follows who may
         // open the app, with a screenshot grant for a caller who may open it and none for anybody
         // else (routes/apps/open.ts, W2-12).
@@ -277,6 +287,8 @@ export function registerCatalogueAdminRoutes(
                 screenshot_url: hasScreenshot ? shotUrls.get(metricKey) ?? null : null,
                 requires: deps.byApp.get(depAppRef(app.ownerName, app.filename)) ?? { cortex: [], extensions: [] },
                 created_at: app.createdAt,
+                // The stable id, the organism the app belongs to and its custody (app space phase 4).
+                ...(facts.get(metricKey) ?? {}),
             };
         });
 
@@ -350,6 +362,10 @@ export function registerCatalogueAdminRoutes(
             shotUrls.set(`${app.ownerGaii} ${app.filename}`, await listedScreenshotUrl(config, storage, app, req.auth, { isOwn: false, isOperator: true }));
         }
 
+        // Each app's stable id, organism, custody and own space in figures, for the page in one read each.
+        const facts = await listingFactsOf(storage, config.nodeId, apps,
+            { principal: resolveIdentity(req.auth!, config.nodeId), owner: '', operator: true }, { withSpace: true });
+
         const result = apps.map((app) => {
             const metricKey = `${app.ownerGaii} ${app.filename}`;
             const downloads = downloadsByApp[metricKey] ?? 0;
@@ -358,6 +374,7 @@ export function registerCatalogueAdminRoutes(
                 owner: app.ownerName,
                 filename: app.filename,
                 version_number: app.versionNumber,
+                ...(facts.get(metricKey) ?? {}),
                 manifest: presentAppManifest(app.manifest),
                 size: app.size,
                 mime_type: app.mimeType,
@@ -390,7 +407,8 @@ export function registerCatalogueAdminRoutes(
             };
         });
 
-        res.json(success(config.nodeId, { apps: result, total, offset, limit }));
+        // One app's byte limit, so the page says which spaces are past it (services/app-space/quota.ts).
+        res.json(success(config.nodeId, { apps: result, total, offset, limit, space_limits: { app_bytes: config.appSpaceQuotaMb * 1024 * 1024 } }));
     });
 
     // GET /v1/admin/apps/similar — operator-only: catalog-wide unattributed-copy scan. Flags

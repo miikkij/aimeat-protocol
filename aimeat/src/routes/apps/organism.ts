@@ -9,6 +9,7 @@
  * @structure appOrganismRouter(config, storage)
  * @usage app.use(appOrganismRouter(config, storage)); // before the apps routers
  * @version-history
+ *   v1.1.0 — 2026-12-08 — GET /v1/me/organism-apps: the caller's organisms' apps (app space phase 4).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3b).
  */
 import { Router, type Request, type Response } from 'express';
@@ -22,7 +23,7 @@ import { validateBody } from '../../models/schemas.js';
 import { isAppId } from '../../utils/app-id.js';
 import {
   bindingStatus, organismApps, requestBinding, acceptBinding, declineBinding, cancelBinding, unbindApp,
-  setOrganismBuilders, keepApp, type BindingRefusal,
+  setOrganismBuilders, keepApp, myOrganismApps, type BindingRefusal,
 } from '../../services/app/organism-binding/service.js';
 
 const BindSchema = z.object({
@@ -93,6 +94,13 @@ export function appOrganismRouter(config: AimeatConfig, storage: Storage): Route
 
   router.post('/v1/apps/:appId/organism/keep', requireAuth(), validateBody(EmptySchema, config.nodeId), async (req, res) => {
     const out = await keepApp(deps, ask(req));
+    if (!out.ok) return refuse(res, out);
+    res.json(success(config.nodeId, without(out)));
+  });
+
+  // Every organism of the caller's that has apps or open requests: App Catalog's Organisation apps view.
+  router.get('/v1/me/organism-apps', requireAuth(), async (req, res) => {
+    const out = await myOrganismApps(deps, { caller: callerOf(req, config.nodeId, storage) });
     if (!out.ok) return refuse(res, out);
     res.json(success(config.nodeId, without(out)));
   });

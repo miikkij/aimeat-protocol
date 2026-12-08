@@ -21,6 +21,8 @@
  * @structure GROUPS · SECTION_IDS · attentionOf(d, flags)
  * @usage const att = attentionOf(d, kunto(row, bound)); att.spec → ['…'] or undefined
  * @version-history
+ *   v1.9.0 — 2026-12-08 — "Application data" (appdata) after the data map in What this is, and
+ *     "Organisation" (organism) first in Building together (app space phase 4).
  *   v1.8.0 — 2026-12-04 — "Parts" joins "What this is", after what the app needs: the reusable
  *     parts the app holds a copy of and the parts taken out of it (sections/parts.js).
  *   v1.7.0 — 2026-12-02 — "Laws and obligations" (compliance) is the first group, on the owner's own
@@ -42,8 +44,8 @@ import { x } from '/views/appcat/i18n.js';
 export const GROUPS = [
   { id: 'law', title: 'compliance.title', ids: ['compliance'] },
   { id: 'edit', title: 'detail.groupEdit', ids: ['work', 'ai', 'history', 'versions', 'actions'] },
-  { id: 'what', title: 'detail.groupWhat', ids: ['about', 'structure', 'spec', 'datamap', 'needs', 'parts', 'skills'] },
-  { id: 'together', title: 'detail.groupTogether', ids: ['roadmap', 'builders', 'members', 'people', 'audit'] },
+  { id: 'what', title: 'detail.groupWhat', ids: ['about', 'structure', 'spec', 'datamap', 'appdata', 'needs', 'parts', 'skills'] },
+  { id: 'together', title: 'detail.groupTogether', ids: ['organism', 'roadmap', 'builders', 'members', 'people', 'audit'] },
   { id: 'publish', title: 'detail.groupPublish', ids: ['manage', 'internet', 'domains', 'visitors', 'search', 'marks', 'aiact', 'legal', 'promote'] },
   { id: 'money', title: 'detail.groupMoney', ids: ['odps', 'monetize', 'cost', 'agents'] },
 ];

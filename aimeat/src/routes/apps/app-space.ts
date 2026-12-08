@@ -18,6 +18,7 @@
  * @structure appSpaceRouter(config, storage)
  * @usage app.use(appSpaceRouter(config, storage)); // before the apps routers
  * @version-history
+ *   v1.2.0 — 2026-12-08 — GET /v1/apps/:appId/space/overview: the space part by part (app space phase 4).
  *   v1.1.1 — 2026-12-08 — Every writing route takes requireAuth() at the door (check:open-writes); the
  *     service still decides who of the signed-in callers writes. Reads stay open for public parts.
  *   v1.1.0 — 2026-12-08 — The row spaces: GET, POST and DELETE under /v1/apps/{appId}/space/rows/{space}
@@ -37,6 +38,7 @@ import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { listSpaceKeys, readSpaceKey, writeSpaceKey, deleteSpaceKey } from '../../services/app-space/memory.js';
 import { listSpaceFiles, readSpaceFile, uploadSpaceFile, spaceUploadUrl, deleteSpaceFile } from '../../services/app-space/files.js';
 import { spaceUsageView } from '../../services/app-space/usage.js';
+import { spaceOverview } from '../../services/app-space/overview.js';
 import { promoteSpace } from '../../services/app-space/promote.js';
 import { appendSpaceRows, listSpaceRows, deleteSpaceRow } from '../../services/app-space/rows.js';
 import { sniffedContentType } from '../../utils/app-content-type.js';
@@ -198,6 +200,14 @@ export function appSpaceRouter(config: AimeatConfig, storage: Storage): Router {
 
   router.get('/v1/apps/:appId/space/usage', async (req, res) => {
     const out = await spaceUsageView(deps, askOf(req));
+    if (!out.ok) return refuse(res, out);
+    res.json(success(config.nodeId, without(out)));
+  });
+
+  // What the space holds part by part, for App Catalog's Application data and the operator's dialog
+  // (services/app-space/overview.ts): the same readers as the usage.
+  router.get('/v1/apps/:appId/space/overview', async (req, res) => {
+    const out = await spaceOverview(deps, { ...askOf(req), side: req.query.side === 'draft' ? 'draft' : 'live' });
     if (!out.ok) return refuse(res, out);
     res.json(success(config.nodeId, without(out)));
   });

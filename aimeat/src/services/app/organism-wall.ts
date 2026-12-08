@@ -22,9 +22,14 @@
  *   rollup, summed over every viewer, so no person who opened it is named), the author's teams,
  *   and the capabilities it is made of: the served libraries and cortexes its source loads and its
  *   extensions (services/dependency-map.ts), by their titles in the reader's language.
+ *
+ *   THE ORGANISM'S OWN APPS FIRST. An app bound to the organism (services/app/organism-binding/) is
+ *   listed first with `own` and its custody, whoever may open it, unless the operator took it down;
+ *   the apps members opened to the organism follow.
  * @structure WALL_LIMIT · WallApp · OrganismWall · organismWall(deps, who, organismId, lang)
  * @usage const out = await organismWall({ storage, config }, { sub, owner }, orgId, 'fi');
  * @version-history
+ *   v1.1.0 — 2026-12-08 — The organism's own apps first, marked `own` with their custody (app space phase 4).
  *   v1.0.0 — 2026-11-20 — Initial (wish-organisaation-oma-appisein-kollegoiden-apit-n-kyviin-eri-kul).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -62,6 +67,10 @@ export interface WallApp {
   /** The author's teams, in the reader's language. */
   teams: string[];
   capabilities: WallCapability[];
+  /** True for an app that belongs to the organism (app space phase 3b); listed first. */
+  own?: boolean;
+  /** With `own`: whether it waits for a responsible person (custody 'organism'). */
+  custody?: string | null;
 }
 
 export interface OrganismWall { organism: { id: string; name: string }; apps: WallApp[]; day: string }
@@ -89,9 +98,19 @@ export async function organismWall(
       : { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'The app list of an organism is for its members.' };
   }
   const viewerGhii = who.owner ? (who.owner.includes('@') ? who.owner : `${who.owner}@${config.nodeId}`) : undefined;
-  const { apps } = await storage.listApps({
+  const { apps: opened } = await storage.listApps({
     access: `organism:${organismId}`, viewerGhii, includeCommunity: true, limit: WALL_LIMIT,
   });
+  // The organism's own apps come first, whoever may open them; an operator's takedown leaves them out.
+  const bound = await storage.listAppsOfOrganism(organismId, { limit: 200 });
+  const boundByKey = new Map(bound.map(b => [`${b.ownerGhii} ${b.filename}`, b]));
+  const own = [];
+  for (const b of bound) {
+    const listed = opened.find(a => a.ownerGaii === b.ownerGhii && a.filename === b.filename);
+    const rec = listed ?? await storage.getApp(b.ownerGhii, b.filename);
+    if (rec && !rec.operatorHidden) own.push(rec);
+  }
+  const apps = [...own, ...opened.filter(a => !boundByKey.has(`${a.ownerGaii} ${a.filename}`))];
   const day = new Date().toISOString().slice(0, 10);
   if (apps.length === 0) return { ok: true, wall: { organism: { id: organismId, name: gate.organism.name }, apps: [], day } };
 
@@ -127,6 +146,7 @@ export async function organismWall(
       opens_today: today.get(ref) ?? 0,
       teams: teamsOf.get(a.ownerName) ?? [],
       capabilities,
+      ...(boundByKey.has(`${a.ownerGaii} ${a.filename}`) ? { own: true, custody: boundByKey.get(`${a.ownerGaii} ${a.filename}`)!.custody ?? null } : {}),
     };
   });
   return { ok: true, wall: { organism: { id: organismId, name: gate.organism.name }, apps: wall, day } };

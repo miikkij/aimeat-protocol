@@ -8,6 +8,7 @@
  * @structure registerAppOrganismTools(mcp, storage, config, caller)
  * @usage import { registerAppOrganismTools } from './app-organism.js';
  * @version-history
+ *   v1.1.0 — 2026-12-08 — list without organism_id answers every organism of the caller's (app space phase 4).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3b).
  */
 import { McpServer } from '@modelcontextprotocol/server';
@@ -20,7 +21,7 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
 import {
   bindingStatus, organismApps, requestBinding, acceptBinding, declineBinding, cancelBinding, unbindApp,
-  setOrganismBuilders, keepApp,
+  setOrganismBuilders, keepApp, myOrganismApps,
 } from '../services/app/organism-binding/service.js';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
@@ -51,7 +52,9 @@ export function registerAppOrganismTools(
       case 'unbind': return answer(await unbindApp(deps, ask));
       case 'builders': return answer(await setOrganismBuilders(deps, { ...ask, group: input.group ?? null, level: input.level }));
       case 'keep': return answer(await keepApp(deps, ask));
-      case 'list': return answer(await organismApps(deps, { caller: ask.caller, organismId: String(input.organism_id ?? '') }));
+      case 'list': return answer(input.organism_id
+        ? await organismApps(deps, { caller: ask.caller, organismId: String(input.organism_id) })
+        : await myOrganismApps(deps, { caller: ask.caller }));
       default: return toolError('INVALID_INPUT', 'action is one of status, bind, accept, decline, cancel, unbind, builders, keep, list.');
     }
   });

@@ -35,6 +35,8 @@
  *   morsels(625)                 → "625 morsels" — never a currency symbol
  *   priceAndPacing(offer, t)     → "Free · pacing 5 morsels" / "1,00 € · pacing 5 morsels"
  * @version-history
+ *   v2.13.0 — 2026-12-08 — fmtBytes() writes a size from 1 GB up in GB, so an organisation's
+ *     ceiling of 10 GB no longer reads "10,240.0 MB".
  *   v2.12.2 — 2026-12-06 — duration() in Finnish writes the unit apart from its number ("23 min",
  *     "1 pv 2 t"), as hoursMinutes() does; the narrow style gave "23min".
  *   v2.12.1 — 2026-12-05 — hoursMinutes() in Finnish writes the unit apart from its number ("6 t",
@@ -593,5 +595,6 @@ export function fmtBytes(b) {
   if (typeof b !== 'number' || !Number.isFinite(b)) return '—';
   if (b < 1024) return b + ' B';
   if (b < 1048576) return (b / 1024).toLocaleString(tag(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' KB';
-  return (b / 1048576).toLocaleString(tag(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' MB';
+  if (b < 1073741824) return (b / 1048576).toLocaleString(tag(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' MB';
+  return (b / 1073741824).toLocaleString(tag(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' GB';
 }

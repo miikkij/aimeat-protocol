@@ -8,6 +8,7 @@
  * @structure appOrganismCliTools[]
  * @usage import { appOrganismCliTools } from './tool-call-defs-app-organism.js';
  * @version-history
+ *   v1.1.0 — 2026-12-08 — list without organism_id reads /v1/me/organism-apps (app space phase 4).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3b).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
@@ -22,7 +23,10 @@ export const appOrganismCliTools: ConnectCliToolDefinition[] = [
     name: 'aimeat_app_organism',
     handler: ({ client }, input) => {
       const action = requiredString(input, 'action');
-      if (action === 'list') return client.get(`/v1/organisms/${enc(requiredString(input, 'organism_id'))}/app-bindings`);
+      if (action === 'list') {
+        const org = optionalString(input, 'organism_id');
+        return client.get(org ? `/v1/organisms/${enc(org)}/app-bindings` : '/v1/me/organism-apps');
+      }
       const at = `/v1/apps/${enc(requiredString(input, 'app_id'))}/organism`;
       if (action === 'status') return client.get(at);
       if (action === 'unbind') return client.delete(at);

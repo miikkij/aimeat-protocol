@@ -12,6 +12,8 @@
  * @structure AppRow({ sa, i, own, open, onToggle, starred }) · openApp(sa) · openDraft(sa)
  * @usage html`<${AppRow} key=${ref} sa=${sa} i=${i} own open=${ref === openRef} onToggle=${…} starred=${favs.has(ref)} />`
  * @version-history
+ *   v1.8.0 — 2026-12-08 — A row of an organism's app carries the Organisation app mark, and the wait for
+ *     a responsible person (app space phase 4).
  *   v1.7.0 — 2026-12-02 — An own row names what the law still asks of the app: a mark after the name
  *     and the matters in the open row (compliance-box.js).
  *   v1.6.1 — 2026-11-28 — No star for a signed-out visitor: the stars are the signed-in person's,
@@ -69,6 +71,9 @@ function markers(sa, own) {
   const out = [];
   // What the law still asks of an own app stands first: it is the one marker that can be a duty.
   if (own) out.push(html`<${ComplianceMark} key="law" sa=${sa} />`);
+  // An organism's app, and one that waits for a responsible person (app space phase 4).
+  if (sa.organism) out.push(html`<${Fragment} key="org"> <${Mark} tone="dim" title=${sa.organism.name}>${x('organismApp.rowMark')}<//><//>`);
+  if (sa.custody === 'organism') out.push(html`<${Fragment} key="custody"> <${Mark} kind="status" tone="attention">${x('organismApp.waitsMark')}<//><//>`);
   if (shipsAgents(sa)) out.push(html`<${Fragment} key="agent"> <${Mark} tone="dim" title=${x('card.agentHint')}>${x('card.agent')}<//><//>`);
   // The AI markers are the own list's only: the old community and favourites rows
   // (server-io.js publishedRowHtml) never drew them.

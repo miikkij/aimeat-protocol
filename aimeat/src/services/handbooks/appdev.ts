@@ -5,6 +5,7 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-08 — The space part by part (aimeat_app_space_usage by_part) and every organism's apps (aimeat_app_organism list).
  *   2026-12-08 — An app that belongs to an organism: aimeat_app_organism.
  *   2026-12-08 — When a limit stands in the way: the stores, shapes and settings come before "it does
  *     not fit" or a service, and the person gets the options with numbers.
@@ -158,7 +159,10 @@ ratings) goes in a row space the data map declares in \`space.rows\`: its \`audi
 each player's best, \`indexOn\`, \`schema\` and limits. The app appends and reads with
 \`AIMEAT.appSpace.rows(name)\` (\`append\`, \`top\`, \`list\`, \`remove\`, \`onChange\`); you read, append and
 moderate with \`aimeat_app_space_rows_read\`, \`_rows_append\` and \`_rows_delete\`. A Phaser game passes
-\`board\` to \`saves()\`.
+\`board\` to \`saves()\`. To tell the person what the space holds and who reads each part,
+\`aimeat_app_space_usage\` with \`by_part: true\` (and \`side\`) groups the keys by first segment, the
+files by folder and the row spaces, with the last read; a space nobody read in a year is marked
+\`unused_at\`, and its owner is told once.
 
 **When a limit stands in the way of the plan, find where the work fits before you say it does not.**
 A limit is a fact to plan with. Before you tell the person that something does not fit, or suggest
@@ -180,6 +184,7 @@ app to an organism; an owner or admin of the organism accepts (or they ask and t
 accepts). The owner stays its responsible person; the organism's owners and admins build it, name one
 of its groups to build at a level (\`builders\`), and alone give it away, unbind it or delete it. When
 the responsible person leaves, the app waits in the organism's custody until it is given to a member.
+\`list\` without \`organism_id\` answers the apps and open requests of every organism the person is in.
 
 **Cultivar (working parts of app code, harvested from apps that settled in use).** Before you
 write a job another app already does, \`aimeat_cultivar_search { situation }\` with the job in

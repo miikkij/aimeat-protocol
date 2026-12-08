@@ -1,6 +1,6 @@
 # 13 Apps, agents and endpoints
 
-> Checked against AIMEAT node 4.5.0 (commit 153ec0a4e) on 2026-12-08. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.5.0 (commit 0b69978f1) on 2026-12-08. Maintained with the code: see the README for how.
 
 This page covers the code that runs on behalf of people: apps published on the node, extensions and packages installed into it, the connector on a person's own computer, AI chats that connect over MCP, outside MCP servers the node calls, and the `aimeat-crewai` agent runtime. It is for the security officer and the workstation and network owners. Each section says what runs where, who approves it, and how to remove it.
 
@@ -100,6 +100,10 @@ An owner can give an app a domain they hold (`calendar.example.com`). The app th
 ### App data maps
 
 An app's data map says what the app is for, what data it holds and where, who reads and writes it, whether it holds personal data, how long it is kept, and the maker's EU AI Act answers. Read it with `aimeat_datamap_get` and write it with `aimeat_datamap_set`; both need only `memory:read` or `memory:write`, because the map is a memory record (`aimeat/src/tool-catalog/definitions/data-map.ts`). An app without a map says so. IT can use the map as the source for an [application register entry](templates/application-register-entry.md).
+
+### An app's own space, and an organisation's apps
+
+An app keeps what all its users share (pictures, levels, configuration, a leaderboard's rows) in a space of its own, owned by the app and not by a person; its data map says who reads each part, and the limits and retention are on [05](05-data-protection.md). The operator's Apps page lists every app with its space, its rows, the day it was last read and whether nobody has read it for a year, and opens a space read-only; each such read is written in the app's audit log, which the app's owner sees (`aimeat/public/views/admin/apps-tab.js`, `GET /v1/apps/{appId}/space/overview`). An app bound to an organism stays the organism's when people change: its owners and admins decide who builds it, give it to another member, release it or delete it, and its responsible person alone cannot take it away; an app whose responsible person left waits in the organism's custody with paid calls, sales and AI use refused (`aimeat/src/services/app/organism-binding/`).
 
 ## Extensions
 

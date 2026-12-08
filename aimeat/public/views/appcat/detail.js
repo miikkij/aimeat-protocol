@@ -36,6 +36,8 @@
  * @structure Detail({ app, onClose }) · SECTION_IDS
  * @usage html`<${Detail} app=${cat.detail} onClose=${closeDetail} />`
  * @version-history
+ *   2026-12-08 — The sections "Application data" (sections/appdata.js) and "Organisation"
+ *     (sections/organism.js), app space phase 4.
  *   2026-12-04 — The section "Parts" (sections/parts.js), after "What it needs" on the owner's own
  *     app: the parts the app holds a copy of, the parts taken out of it, and its sign.
  *   2026-12-02 — The section "What the law asks" (sections/compliance.js) first on the owner's own
@@ -121,6 +123,8 @@ const SECTION_LOADERS = {
   spec: () => import('/views/appcat/sections/spec.js'),
   structure: () => import('/views/appcat/sections/structure.js'),
   datamap: () => import('/views/appcat/sections/datamap.js'),
+  appdata: () => import('/views/appcat/sections/appdata.js'),
+  organism: () => import('/views/appcat/sections/organism.js'),
   needs: () => import('/views/appcat/sections/needs.js'),
   parts: () => import('/views/appcat/sections/parts.js'),
   history: () => import('/views/appcat/sections/history.js'),

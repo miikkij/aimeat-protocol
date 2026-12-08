@@ -21,6 +21,8 @@
  * @structure AppCat({ navigate }) (default) · readView() · writeView(v)
  * @usage routed at /v1/appcat by spa.html (and portal.ts spaRoutes).
  * @version-history
+ *   2026-12-08 — The view Organisation apps (?view=orgapps, appcat/org-apps.js), in the rail when the
+ *     person's organisations have apps (app space phase 4).
  *   2026-12-05 — Get apps gets chooseView, so an installed entry's "your apps" opens Your apps.
  *   v1.12.0 — 2026-12-04 — ?view=get: Get apps, the package repository's apps and packages as cards,
  *     and ?view=get&entry=<group id> one entry's own page with its pictures, presentation and one
@@ -81,6 +83,7 @@ import { CatMasthead, openAdd } from '/views/appcat/masthead.js';
 import { CatBand, CatTools, CortexBar, SEARCH_ID } from '/views/appcat/tools.js';
 import { LibraryList, RestingList, CommunityList, FavouritesList, BuildingList, CatFoot } from '/views/appcat/lists.js';
 import { OrgWall } from '/views/appcat/org-wall.js';
+import { OrgAppsView, useOrgApps } from '/views/appcat/org-apps.js';
 import { StartedList } from '/views/appcat/started.js';
 import { RecentList } from '/views/appcat/recent.js';
 import { TemplatesView, useTemplates } from '/views/appcat/templates.js';
@@ -94,7 +97,7 @@ import { useGetApps } from '/views/appcat/get-state.js';
 import { GetAppsView } from '/views/appcat/get-list.js';
 
 const html = htm.bind(h);
-const VIEWS = ['library', 'templates', 'get', 'community', 'favorites', 'building', 'org'];
+const VIEWS = ['library', 'templates', 'get', 'community', 'favorites', 'building', 'orgapps', 'org'];
 /** The views that hold only the signed-in person's own things: a visitor gets the community's apps. */
 const OWN_VIEWS = ['library', 'templates', 'favorites'];
 /** The view the address names, or null when it names none. */
@@ -140,6 +143,8 @@ export default function AppCat() {
   // Get apps: the package repository's catalogue, read while the view is open (appcat/get-state.js),
   // and the entry whose own page is open (?entry=).
   const get = useGetApps({ active: view === 'get', me: cat.me, say: notice });
+  // The apps of the person's organisations (appcat/org-apps.js): the rail shows the view when there are any.
+  const orgApps = useOrgApps(cat.me);
   const [entry, setEntry] = useState(addressEntry);
   // An entry's page is a page of its own: opening one adds a step to the browser's history, so Back
   // returns to the cards, and Back and Forward redraw what the address names.
@@ -306,15 +311,15 @@ export default function AppCat() {
   const templatesView = view === 'templates';
   // Get apps is not the node's apps either: it draws its own head, cards and pages (appcat/get-list.js).
   const getView = view === 'get';
-  const tagRows = view === 'org' || templatesView || getView ? null : view === 'community' ? cat.community : view === 'favorites' ? favRowsAll : view === 'building' ? (cat.building || []) : cat.own;
-  const wall = view === 'org' || templatesView || getView;
+  const tagRows = view === 'org' || view === 'orgapps' || templatesView || getView ? null : view === 'community' ? cat.community : view === 'favorites' ? favRowsAll : view === 'building' ? (cat.building || []) : cat.own;
+  const wall = view === 'org' || view === 'orgapps' || templatesView || getView;
   const Detail = detailModule.Detail || detailModule.default;
 
   // The state rows count the person's own apps, so a visitor and a person with no apps get none: a
   // column of zeros told a visitor nothing.
   const ownStates = view === 'library' && cat.me && cat.own.length > 0;
   const rail = html`<${CatRail} view=${view} onView=${chooseView} loaded=${cat.loaded} signedIn=${!!cat.me}
-    counts=${{ library: cat.own.length, templates: tpl.loaded ? tpl.rows.length : '', get: get.read?.entries ? get.read.entries.length : '', community: cat.community.length, favorites: favRowsAll.length, building: (cat.building || []).length }}
+    counts=${{ library: cat.own.length, templates: tpl.loaded ? tpl.rows.length : '', get: get.read?.entries ? get.read.entries.length : '', community: cat.community.length, favorites: favRowsAll.length, building: (cat.building || []).length, orgapps: orgApps.count }}
     states=${ownStates ? counts : null} stateFilter=${stateFilter} onState=${chooseState}
     tagRows=${tagRows} tag=${tag} onTag=${setTag} tagsOpen=${tagsOpen} onTagsOpen=${() => setTagsOpen(!tagsOpen)} />`;
   // The number of apps the view shows, for the masthead's line.
@@ -340,6 +345,7 @@ export default function AppCat() {
       ${view === 'community' ? html`<${CommunityList} rows=${communityRows} order=${communityOrder} total=${cat.community.length} loaded=${cat.loaded} filtering=${filtering} favourites=${cat.favourites} closeOn=${serverRedraw} />` : null}
       ${view === 'favorites' ? html`<${FavouritesList} rows=${favRows} order=${favOrder} total=${favRowsAll.length} favourites=${cat.favourites} closeOn=${serverRedraw} />` : null}
       ${view === 'org' ? html`<${OrgWall} owner=${cat.me} />` : null}
+      ${view === 'orgapps' ? html`<${OrgAppsView} data=${orgApps.data} reload=${orgApps.reload} notice=${notice} />` : null}
       ${view === 'building' ? html`<${BuildingList} rows=${buildingRows} order=${buildingOrder} total=${(cat.building || []).length} favourites=${cat.favourites} closeOn=${serverRedraw} />` : null}
       ${wall ? null : html`<${CatFoot} loaded=${cat.loaded} n=${cat.own.length} />`}
     <//>

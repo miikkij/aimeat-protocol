@@ -9,6 +9,8 @@
  * @structure CatRail(props)
  * @usage html`<${CatRail} view=${view} onView=${setView} … />`
  * @version-history
+ *   v1.11.0 — 2026-12-08 — Organisation apps among the views, when the person's organisations have
+ *     apps or requests to answer (app space phase 4).
  *   v1.10.0 — 2026-12-04 — Get apps among the views, after My templates, for everyone: the package
  *     repository's apps and packages to install (appcat/get-list.js).
  *   v1.9.0 — 2026-11-28 — Usability review: a signed-out visitor sees no Your apps and no Favourites
@@ -48,7 +50,7 @@ const TAGS_FOLDED = 8;
 
 /**
  * @param {{ view: string, onView: (v: string) => void, loaded: boolean, signedIn?: boolean,
- *   counts: { library: number, templates?: number|string, get?: number|string, community: number, favorites: number, building: number },
+ *   counts: { library: number, templates?: number|string, get?: number|string, community: number, favorites: number, building: number, orgapps?: number },
  *   states: { listed: number, community: number, unlisted: number, draft: number, kunto: Record<string, number> } | null,
  *   stateFilter: string|null, onState: (s: string) => void,
  *   tagRows: any[]|null, tag: string|null, onTag: (t: string|null) => void, tagsOpen: boolean, onTagsOpen: () => void }} p
@@ -69,6 +71,8 @@ export function CatRail(p) {
     ...(visitor ? [] : [{ value: 'favorites', label: x('view.favorites'), n: p.loaded ? p.counts.favorites : '' }]),
     // Only for a person who builds somebody else's app: the others never see an empty view.
     ...(p.counts.building > 0 ? [{ value: 'building', label: x('view.building'), n: p.counts.building }] : []),
+    // The apps of the person's organisations (appcat/org-apps.js): only when there are any.
+    ...(p.counts.orgapps > 0 ? [{ value: 'orgapps', label: x('orgApps.view'), n: p.counts.orgapps }] : []),
     // The apps colleagues opened to an organism the person belongs to (appcat/org-wall.js).
     ...(p.signedIn ? [{ value: 'org', label: x('orgWall.view'), n: '' }] : []),
   ];

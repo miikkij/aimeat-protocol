@@ -10,6 +10,7 @@
  * @structure appSpaceTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   v1.2.0 — 2026-12-08 — aimeat_app_space_usage takes by_part and side (app space phase 4).
  *   v1.1.0 — 2026-12-08 — aimeat_app_space_rows_append, _rows_read and _rows_delete: the row spaces.
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
@@ -126,13 +127,17 @@ export const appSpaceTools = [
     },
     {
         name: 'aimeat_app_space_usage',
-        description: `${WHAT} What the space holds (keys, files and bytes of both sides, as the quota counts them), what every app space of the owner holds together, and the operator's limits: bytes per app, keys per app, bytes per owner, the file size and the value size. Past a byte limit the app's owner pays the excess in morsels; the key limit is a wall. Same as GET /v1/apps/{appId}/space/usage.`,
+        description: `${WHAT} What the space holds (keys, files and bytes of both sides, as the quota counts them), what every app space of the owner holds together, and the operator's limits: bytes per app, keys per app, bytes per owner, the file size and the value size; for an app that belongs to an organism the shared ceiling is the organism's (\`shared_by\`). Past a byte limit the app's owner pays the excess in morsels; the key limit is a wall. With \`by_part\`: the space part by part on one side (\`side\`), the keys grouped by first segment, the files by first folder and the row spaces, each with who reads it, its count, bytes and last change, and the space's last read and write and its unused mark (nobody read it in 12 months). Same as GET /v1/apps/{appId}/space/usage and GET /v1/apps/{appId}/space/overview.`,
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'App Space Usage', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'memory:read',
         surfaces: ['agent', 'appdev'],
-        input: { app_id: APP_ID },
+        input: {
+            app_id: APP_ID,
+            by_part: { type: 'boolean', description: 'true: answer the space part by part (the keys, files and row spaces with who reads each) instead of the totals.' },
+            side: SIDE,
+        },
     },
     {
         name: 'aimeat_app_space_rows_append',

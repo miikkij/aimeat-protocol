@@ -25,6 +25,8 @@
  * @structure decideAppRows(deps, ask) · AppRowsAct · AppRowsDecision
  * @usage const d = await decideAppRows({ storage }, { caller, appClaim, appId, space: 'scores', act: 'append' });
  * @version-history
+ *   v1.1.0 — 2026-12-08 — A reader's read and an allowed append record the space's day (touch.ts;
+ *     app space phase 4).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 2).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -38,6 +40,7 @@ import { readAppDataMap } from '../data-map/data-map-store.js';
 import type { AppSpaceAudience } from '../data-map/app-space-parts.js';
 import { rowSpaceNames, rowSpaceOf, type AppRowSpaceDecl } from '../data-map/app-space-rows.js';
 import { isAppId } from '../../utils/app-id.js';
+import { touchSpace } from './touch.js';
 
 export type AppRowsAct = 'read' | 'append' | 'delete';
 
@@ -109,7 +112,10 @@ export async function decideAppRows(deps: { storage: Storage }, ask: AppRowsAsk)
       }
       reads = reads.filter(r => r === 'public');
     }
-    if (reads.includes(decl.audience)) return { ok: true, app, side, decl, person, builder };
+    if (reads.includes(decl.audience)) {
+      await touchSpace(storage, app, 'read');
+      return { ok: true, app, side, decl, person, builder };
+    }
     if (!caller.anonymous && !caller.visitor && await caller.operator()) return { ok: true, app, side, decl, person, builder: false, operator: true };
     if (caller.anonymous) return refuse(401, 'AUTH_REQUIRED', 'The rows of this row space are not public. Sign in to read them.');
     return refuse(403, 'FORBIDDEN', side === 'draft'
@@ -142,5 +148,6 @@ export async function decideAppRows(deps: { storage: Storage }, ask: AppRowsAsk)
   if (decl.append === 'members' && rung === null && (await getMember(storage, `${app.ownerName}/${app.filename}`, caller.principal)) === null) {
     return refuse(403, 'FORBIDDEN', `"${decl.name}" takes rows from the app's members only.`);
   }
+  await touchSpace(storage, app, 'write');
   return { ok: true, app, side, decl, person, builder };
 }
