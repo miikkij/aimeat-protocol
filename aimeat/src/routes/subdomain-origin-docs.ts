@@ -23,6 +23,8 @@
  *     which is what keeps the import between the two files one-directional)
  * @usage registerAppOriginDocs(router, config, storage, { resolveApp, isRestricted });
  * @version-history
+ *   v1.8.0 — 2026-12-08 — A legal page of an organism's app names the organism (legalOrganismOf; app
+ *     space phase 3b).
  *   v1.7.0 — 2026-12-07 — A restricted app answers its legal pages to a request carrying its access
  *     grant (installableAppForOrigin), so a member of a closed node reads the privacy notice of an app
  *     they opened; it answered them to nobody.
@@ -57,7 +59,7 @@ import { buildAppAgentFace } from '../services/agent/face.js';
 import { appLlmsTxt, appAgentsMd, appSitemapMd, appRootMirrorMd } from '../services/app/agent-surfaces.js';
 import { sendMarkdown } from '../services/markdown-negotiation.js';
 import { appSeoIndexable, appSeoListable, appHasIconImage, appIconKey } from '../services/app/seo.js';
-import { legalLinksFor, renderLegalPage, LEGAL_KIND_INFO } from '../services/app/legal.js';
+import { legalLinksFor, renderLegalPage, legalOrganismOf, LEGAL_KIND_INFO } from '../services/app/legal.js';
 import { APP_LEGAL_KINDS } from '../storage/types/apps.js';
 import { detectLocale } from '../i18n.js';
 import { appCsp } from '../utils/app-csp.js';
@@ -171,7 +173,8 @@ export function registerAppOriginDocs(
     const doc = kind ? app.manifest?.legal?.[kind] : undefined;
     if (!kind || !doc) return next();
     const locale = detectLocale(req.headers['accept-language']);
-    const page = renderLegalPage(app, kind, doc, { baseUrl: config.baseUrl, locale });
+    const organism = await legalOrganismOf(storage, app);
+    const page = renderLegalPage(app, kind, doc, { baseUrl: config.baseUrl, locale, ...(organism ? { organism } : {}) });
     if ('redirect' in page) { res.redirect(302, page.redirect); return; }
     // The record minted for this text rides out with it: headers, machine marks, and the visible
     // label where the law asks, lifted by the app's named reviewer as on the app itself. Decided

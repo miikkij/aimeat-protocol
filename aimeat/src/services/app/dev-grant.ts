@@ -33,7 +33,7 @@
  *   - APP_DEV_LEVELS / AppDevAct / mayAct — the ladder and what each rung carries
  *   - putDevGrant / getDevGrant / removeDevGrant — the per-app right, on the roster row
  *   - putBlanketGrant / listBlanketGrants / removeBlanketGrant — "all my apps", in one place
- *   - effectiveDevLevel — the two sources, and which one wins
+ *   - effectiveDevLevel — the three sources (the app's row, the blanket grant, the app's organism), and which one wins
  *   - isSharedApp — whether more than one person builds it, which is what the roadmap gate asks
  *   - listRightsHeldBy / listAppsBuiltFor — what somebody may build that is not theirs
  *   - resolveAppTarget — the seam: which owner's bucket this act lands in, or a refusal
@@ -41,6 +41,8 @@
  *   const t = await resolveAppTarget(storage, config, { callerOwner, requestedOwner, filename, act: 'publish' });
  *   if (!t.ok) return res.status(t.status).json(error(config.nodeId, t.code, t.message));
  * @version-history
+ *   v1.3.0 — 2026-12-08 — effectiveDevLevel reads the level an app's organism gives (organism owners and
+ *     admins full, the named group its level); a roster row never narrows it (app space phase 3b).
  *   v1.2.0 — 2026-10-18 — putDevGrant, removeDevGrant and putBlanketGrant read and write their record
  *     on its version (app-members.ts updateAppRecord), so a change to the same row or grant at the
  *     same moment is applied to rather than written over (atomic-write round).
@@ -63,6 +65,7 @@ import {
   type AppMemberRecord,
 } from './members.js';
 import { UNCHANGED } from '../record-cas.js';
+import { organismDevLevel } from './organism-binding/level.js';
 
 /** The roster's own namespace, because the per-app right lives on the roster row. */
 const NS_MEMBER = 'app-member';
@@ -347,8 +350,11 @@ export async function getBlanketLevel(
 
 export interface DelegatedDev {
   level: number;
-  /** `app` when the right is on this app's own row, `all` when it comes from the blanket grant. */
-  via: 'app' | 'all';
+  /**
+   * `app` when the right is on this app's own row, `all` when it comes from the blanket grant,
+   * `organism` when the organism the app is bound to gives it (organism-binding/level.ts).
+   */
+  via: 'app' | 'all' | 'organism';
 }
 
 /**
@@ -360,6 +366,11 @@ export interface DelegatedDev {
  *
  * `filename` may be absent — a listing asks about no app in particular — and then only the blanket
  * grant can answer.
+ *
+ * AN ORGANISM'S APP. When the app is bound to an organism, the level the organism gives (its owners
+ * and admins full, its named group the named level) is never narrowed by a row on the roster: the
+ * more powerful of the two answers. The responsible person's own rows cannot take the organism's
+ * builders away, and the responsible person's blanket grant does not reach the app (spec §19, rule 2).
  */
 export async function effectiveDevLevel(
   storage: Storage,
@@ -368,8 +379,15 @@ export async function effectiveDevLevel(
 ): Promise<DelegatedDev | null> {
   const owner = accountOf(input.owner);
   if (input.filename) {
+    const bare = input.owner.includes('@') ? input.owner.slice(0, input.owner.lastIndexOf('@')) : input.owner;
+    const identity = await storage.getAppIdentityByName(bare, input.filename)
+      ?? (bare !== owner ? await storage.getAppIdentityByName(owner, input.filename) : null);
+    const viaOrganism = identity?.organismId ? await organismDevLevel(storage, identity, input.principal) : null;
     const perApp = await getDevGrant(storage, `${owner}/${input.filename}`, input.principal, now);
+    if (typeof viaOrganism === 'number' && (typeof perApp !== 'number' || viaOrganism < perApp)) return { level: viaOrganism, via: 'organism' };
     if (typeof perApp === 'number') return { level: perApp, via: 'app' };
+    // The responsible person's blanket grant does not reach an organism's app: the organism says who builds it.
+    if (identity?.organismId) return null;
   }
   const blanket = await getBlanketLevel(storage, owner, input.principal, now);
   return typeof blanket === 'number' ? { level: blanket, via: 'all' } : null;

@@ -10,6 +10,8 @@
  * @structure appTransferRouter(config, storage)
  * @usage app.use(appTransferRouter(config, storage)); // before the apps routers
  * @version-history
+ *   v1.1.0 — 2026-12-08 — An offer takes `keep_organism` (an organism's app given out of the organism
+ *     with false; app space phase 3b).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
 import { Router, type Request, type Response } from 'express';
@@ -34,6 +36,7 @@ const OfferSchema = z.object({
     formerOwner: z.enum(['none', 'drafter', 'publisher', 'full']).optional(),
   }).strict().optional(),
   note: z.string().max(500).optional(),
+  keep_organism: z.boolean().optional(),
 }).strict();
 
 /** An accept or a decline carries no body of its own; an empty object is all it takes. */
@@ -56,7 +59,7 @@ export function appTransferRouter(config: AimeatConfig, storage: Storage): Route
 
   router.post('/v1/apps/:appId/transfer', requireAuth(), validateBody(OfferSchema, config.nodeId), async (req, res) => {
     const body = (req as Request & { validated: z.infer<typeof OfferSchema> }).validated;
-    const out = await offerTransfer(deps, { ...ask(req), to: body.to, choices: body.choices, note: body.note });
+    const out = await offerTransfer(deps, { ...ask(req), to: body.to, choices: body.choices, note: body.note, keepOrganism: body.keep_organism });
     if (!out.ok) return refuse(res, out);
     res.status(201).json(success(config.nodeId, without(out)));
   });

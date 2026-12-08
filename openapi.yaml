@@ -46512,15 +46512,17 @@ paths:
       description: >-
         Keys, files and bytes of both sides as the quota counts them, every app space of the owner
         together, and the limits (`quota.app_space_mb`, `quota.app_space_max_keys`,
-        `quota.app_space_owner_mb`, the file and the value size). The owner, the collaborators and the
-        operator read it; an operator's read goes in the app's audit log.
+        `quota.app_space_owner_mb`, the file and the value size). For an app bound to an organism,
+        `owner_usage` and `limits.owner_bytes` are the organism's shared ceiling
+        (`quota.app_space_organism_mb`), and `shared_by` says whose ceiling they are. The owner, the
+        collaborators and the operator read it; an operator's read goes in the app's audit log.
       tags: [Apps]
       security:
         - BearerAuth: []
       parameters:
         - { name: appId, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: '`{ app_id, app, usage: { keys, files, rows, bytes, memory_bytes, file_bytes, row_bytes }, limits: { app_bytes, app_keys, owner_bytes, file_bytes, value_bytes, rows_per_space, rows_per_minute, row_bytes }, row_spaces: [{ side, space, rows, bytes, last_write_at }], owner_usage: { bytes } }`' }
+        '200': { description: '`{ app_id, app, usage: { keys, files, rows, bytes, memory_bytes, file_bytes, row_bytes }, limits: { app_bytes, app_keys, owner_bytes, file_bytes, value_bytes, rows_per_space, rows_per_minute, row_bytes }, row_spaces: [{ side, space, rows, bytes, last_write_at }], owner_usage: { bytes }, shared_by: { kind: owner | organism, organism_id?, setting } }`' }
         '401': { description: AUTH_REQUIRED }
         '403': { description: FORBIDDEN }
         '404': { description: APP_NOT_FOUND }
@@ -46668,18 +46670,21 @@ paths:
       parameters:
         - { name: appId, in: path, required: true, schema: { type: string } }
       responses:
-        '200': { description: '`{ app_id, app, offer?, moves, stays, stops, choices }`' }
+        '200': { description: '`{ app_id, app, offer?, moves, stays, stops, choices, organism?: { id, stays } }`' }
         '401': { description: AUTH_REQUIRED }
         '404': { description: 'APP_NOT_FOUND or NOT_FOUND' }
     post:
       operationId: offerAppTransfer
       summary: Offer an app to another owner
       description: >-
-        Body `{ to, choices?, note? }`. The owner, in person or through an agent with app:write, offers
-        the app to a named account; an operator offers an app in operator custody. `choices`: `domains`
-        remove (default) or move, `opening` end (default) or keep, `formerOwner` none (default),
-        drafter, publisher or full. The offer expires after apps.transfer_offer_days and the recipient
-        is told. Nothing moves until the recipient accepts.
+        Body `{ to, choices?, note?, keep_organism? }`. The owner, in person or through an agent with
+        app:write, offers the app to a named account; an operator offers an app in operator custody.
+        An app bound to an organism is offered only by an owner or admin of the organism (403
+        ORGANISM_APP for its responsible person alone); it stays in the organism unless
+        `keep_organism` is false, so the recipient must be a member (409 NOT_A_MEMBER) and the grants
+        move with it. `choices`: `domains` remove (default) or move, `opening` end (default) or keep,
+        `formerOwner` none (default), drafter, publisher or full. The offer expires after
+        apps.transfer_offer_days and the recipient is told. Nothing moves until the recipient accepts.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -46701,13 +46706,14 @@ paths:
                     opening: { type: string, enum: [end, keep] }
                     formerOwner: { type: string, enum: [none, drafter, publisher, full] }
                 note: { type: string, maxLength: 500 }
+                keep_organism: { type: boolean }
       responses:
-        '201': { description: '`{ offer: { app_id, filename, from, to, choices, note?, offered_at, expires_at, from_custody? } }`' }
+        '201': { description: '`{ offer: { app_id, filename, from, to, choices, note?, offered_at, expires_at, from_custody?, keep_organism? } }`' }
         '400': { description: INVALID_INPUT }
         '401': { description: AUTH_REQUIRED }
-        '403': { description: FORBIDDEN }
+        '403': { description: 'FORBIDDEN or ORGANISM_APP' }
         '404': { description: 'APP_NOT_FOUND or RECIPIENT_NOT_FOUND' }
-        '409': { description: FILENAME_TAKEN }
+        '409': { description: 'FILENAME_TAKEN or NOT_A_MEMBER' }
     delete:
       operationId: cancelAppTransfer
       summary: Withdraw the open offer of an app
@@ -46718,7 +46724,7 @@ paths:
         - { name: appId, in: path, required: true, schema: { type: string } }
       responses:
         '200': { description: '`{ cancelled: true }`' }
-        '403': { description: FORBIDDEN }
+        '403': { description: 'FORBIDDEN or ORGANISM_APP' }
         '404': { description: 'APP_NOT_FOUND or NOT_FOUND' }
   /v1/apps/{appId}/transfer/accept:
     post:
@@ -46728,8 +46734,10 @@ paths:
         The recipient, in person or through an agent with app:write, accepts. The app moves: its
         versions, its own space, its settings, data map and audit log, its platform records, roster,
         registered people, address and compliance documents (marked for review). Every grant people gave
-        the app is revoked and each person is told the new owner. A buyer's licence and purchases follow
-        the app through its former names. The answer names what each step moved and any step that failed.
+        the app is revoked and each person is told the new owner; an organism's app that stays in the
+        organism keeps its grants and ends its custody, and one given out of it is unbound. A buyer's
+        licence and purchases follow the app through its former names. The answer names what each step
+        moved and any step that failed.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -46756,8 +46764,9 @@ paths:
       operationId: listMyAppOffers
       summary: The app offers made to you and by you
       description: >-
-        `incoming` and `outgoing` open offers. An operator also gets `custody`, the apps in operator
-        custody, which any operator gives on with an offer.
+        `incoming` and `outgoing` open offers, and `organism_requests`, the open requests to bind one of
+        your apps to an organism. An operator also gets `custody`, the apps in operator custody, which
+        any operator gives on with an offer.
       tags: [Apps]
       security:
         - BearerAuth: []
@@ -46765,7 +46774,7 @@ paths:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200 } }
         - { name: after, in: query, schema: { type: string } }
       responses:
-        '200': { description: '`{ incoming, outgoing, custody? }`' }
+        '200': { description: '`{ incoming, outgoing, custody?, organism_requests }`' }
         '401': { description: AUTH_REQUIRED }
         '403': { description: FORBIDDEN }
   /v1/me/erasure-plan:
@@ -46773,8 +46782,10 @@ paths:
       operationId: myErasurePlan
       summary: What deleting your account would do to each of your apps
       description: >-
-        Per app: `will` (delete, operator or give), whether you chose it, the evidence of other users
-        (signed-in opens by others in 90 days, live grants, roster members, registered people) and why.
+        Per app: `will` (delete, operator, give or organism), whether you chose it, the evidence of
+        other users (signed-in opens by others in 90 days, live grants, roster members, registered
+        people) and why. `organism`: the app belongs to an organism and goes to `organism.holder`, the
+        organism's oldest owner, until the organism names a new responsible person; no choice changes it.
         `apps` (JSON) tries your choices. `legal_records` is the node's setting for the records a law
         asks to keep. Read by the person and their own agents with memory:read.
       tags: [Identity]
@@ -46783,9 +46794,183 @@ paths:
       parameters:
         - { name: apps, in: query, schema: { type: string } }
       responses:
-        '200': { description: '`{ owner, legal_records, apps: [{ app_id, filename, will, give_to?, chosen, other_users, why }] }`' }
+        '200': { description: '`{ owner, legal_records, apps: [{ app_id, filename, will, give_to?, organism?: { id, name, holder }, chosen, other_users, why }] }`' }
         '400': { description: INVALID_INPUT }
         '403': { description: ACCESS_DENIED }
+  /v1/apps/{appId}/organism:
+    get:
+      operationId: appOrganismStatus
+      summary: The organism an app belongs to
+      description: >-
+        The app's organism (or null), its responsible person (the app's owner), its custody, the group
+        that builds it with its level, and an open request to bind it. Read by the app's owner, the
+        organism's members, and an owner or admin of an organism with an open request for it.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: '`{ app_id, app, organism: { id, name } | null, responsible, custody, builders: { group, level } | null, request }`' }
+        '401': { description: AUTH_REQUIRED }
+        '404': { description: 'APP_NOT_FOUND or NOT_FOUND' }
+    post:
+      operationId: requestAppOrganism
+      summary: Ask to bind an app to an organism
+      description: >-
+        Body `{ organism_id, note? }`. Either side asks and the other accepts: the app's owner asks and
+        an owner or admin of the organism accepts, or an owner or admin of the organism asks and the
+        app's owner accepts; a person who is both binds at once (200 `bound: true`). The app's owner
+        must be an active member. A request expires after apps.transfer_offer_days; the other side is
+        told.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [organism_id]
+              properties:
+                organism_id: { type: string }
+                note: { type: string, maxLength: 500 }
+      responses:
+        '200': { description: '`{ bound: true, app_id, organism: { id, name } }`' }
+        '201': { description: '`{ bound: false, request: { app_id, filename, organism_id, asked_by, note?, asked_at, expires_at } }`' }
+        '400': { description: INVALID_INPUT }
+        '401': { description: AUTH_REQUIRED }
+        '403': { description: FORBIDDEN }
+        '404': { description: 'APP_NOT_FOUND or ORGANISM_NOT_FOUND' }
+        '409': { description: 'ALREADY_BOUND, APP_IN_CUSTODY, NOT_A_MEMBER or REQUEST_OPEN' }
+    delete:
+      operationId: unbindAppOrganism
+      summary: Unbind an app from its organism
+      description: >-
+        An owner or admin of the organism unbinds the app (403 ORGANISM_APP for anyone else, the
+        responsible person alone included). The app stays with its responsible person as a personal app;
+        the grants people gave it are revoked and each person is told.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: '`{ unbound: true, app_id, responsible }`' }
+        '403': { description: ORGANISM_APP }
+        '404': { description: APP_NOT_FOUND }
+        '409': { description: 'NOT_BOUND or APP_IN_CUSTODY' }
+  /v1/apps/{appId}/organism/accept:
+    post:
+      operationId: acceptAppOrganism
+      summary: Accept a request to bind an app to an organism
+      description: >-
+        The side that did not ask accepts: an owner or admin of the organism for the app owner's
+        request, the app's owner for the organism's.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: '`{ bound: true, app_id, organism: { id, name } }`' }
+        '403': { description: FORBIDDEN }
+        '404': { description: NOT_FOUND }
+        '409': { description: 'REQUEST_STALE or NOT_A_MEMBER' }
+  /v1/apps/{appId}/organism/decline:
+    post:
+      operationId: declineAppOrganism
+      summary: Decline a request to bind an app to an organism
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: '`{ declined: true }`' }
+        '404': { description: NOT_FOUND }
+        '409': { description: REQUEST_STALE }
+  /v1/apps/{appId}/organism/request:
+    delete:
+      operationId: cancelAppOrganismRequest
+      summary: Withdraw your request to bind an app to an organism
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: '`{ cancelled: true }`' }
+        '403': { description: FORBIDDEN }
+        '404': { description: NOT_FOUND }
+  /v1/apps/{appId}/organism/builders:
+    put:
+      operationId: setAppOrganismBuilders
+      summary: Name the organism group that builds an app
+      description: >-
+        Body `{ group, level? }`: one of the organism's groups and the level it builds at (drafter, the
+        default, publisher or full), or group null for none. A member of the group builds the app while
+        they are in it. An owner or admin of the organism sets it; they build at the full level anyway.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [group]
+              properties:
+                group: { type: string, nullable: true }
+                level: { type: string, enum: [drafter, publisher, full] }
+      responses:
+        '200': { description: '`{ app_id, builders: { group, level } | null }`' }
+        '400': { description: INVALID_INPUT }
+        '403': { description: ORGANISM_APP }
+        '404': { description: APP_NOT_FOUND }
+        '409': { description: NOT_BOUND }
+  /v1/apps/{appId}/organism/keep:
+    post:
+      operationId: keepAppOrganism
+      summary: Keep an organism's app in custody as its responsible person
+      description: >-
+        An app in custody `organism` waits for a new responsible person; its holder, when an owner or
+        admin of the organism, keeps it and its paid calls, sales and AI work again. Otherwise the
+        organism gives it to a member with an offer.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: '`{ app_id, responsible }`' }
+        '403': { description: FORBIDDEN }
+        '404': { description: APP_NOT_FOUND }
+        '409': { description: NOT_IN_CUSTODY }
+  /v1/organisms/{id}/app-bindings:
+    get:
+      operationId: listOrganismAppBindings
+      summary: The apps that belong to an organism
+      description: >-
+        For the organism's members: each bound app with its responsible person, custody and builders,
+        and the open requests to bind an app. A non-member gets 404.
+      tags: [Organisms]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200 } }
+        - { name: after, in: query, schema: { type: string } }
+      responses:
+        '200': { description: '`{ organism: { id, name }, apps: [{ app_id, app, responsible, custody, builders }], requests }`' }
+        '401': { description: AUTH_REQUIRED }
+        '404': { description: NOT_FOUND }
   /v1/apps/{owner}/{filename}/domains:
     get:
       operationId: listAppDomains

@@ -635,8 +635,10 @@ export interface AppIdentity {
   ownerName: string;
   filename: string;
   createdAt: string;
-  /** Migration 0157: 'operator' while the app is in operator custody. */
+  /** Migration 0157: 'operator' or 'organism' while the app is in custody. */
   custody: string | null;
+  /** Migration 0158: the organism the app is bound to, or null. */
+  organismId: string | null;
 }
 
 /** A name an app had before it moved to another owner (migration 0157). */

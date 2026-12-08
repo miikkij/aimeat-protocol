@@ -7,6 +7,7 @@
  *   Extracted from config.ts to satisfy max-file-lines; config.ts re-exports
  *   every symbol so no consumer import changes.
  * @version-history
+ *   2026-12-08 — appSpaceOrganismQuotaMb: what an organism's apps hold together.
  *   2026-12-08 — AppTransferConfig mixed in (config/app-transfer.ts): moving an app, custody, legal records.
  *   2026-12-08 — appSpaceMaxRows, appSpaceRowsPerMinute: the rows of an app space.
  *   2026-12-08 — appSpaceQuotaMb, appSpaceMaxKeys, appSpaceOwnerQuotaMb: an app's own space.
@@ -417,6 +418,11 @@ export interface AimeatConfig extends AiCapabilityConfig, SecurityDoorConfig, Se
   appSpaceQuotaMb: number;
   appSpaceMaxKeys: number;
   appSpaceOwnerQuotaMb: number;
+  /**
+   * The bytes every app space of the apps bound to one organism may hold together
+   * (types/app-organism.ts); a bound app counts here, not against its responsible person's quota.
+   */
+  appSpaceOrganismQuotaMb: number;
   /**
    * The rows of an app space (services/app-space/rows.ts): the most rows one row space holds (a space
    * may declare fewer), and the most rows one person appends to one row space in a minute.

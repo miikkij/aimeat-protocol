@@ -41,6 +41,8 @@
  *   const out = await forkApp(storage, config, { source, callerOwner, callerGhii, callerGaii, newFilename });
  *   if ('refusal' in out) { res.status(out.refusal.status).json(error(...)); return; }
  * @version-history
+ *   v1.17.0 — 2026-12-08 — deleteOwnedApp refuses an organism's app unless the caller is an owner or
+ *     admin of the organism (403 ORGANISM_APP; app space phase 3b).
  *   v1.16.2 — 2026-12-08 — discardAppDraft removes the app space of a draft never published, whose id goes with it.
  *   v1.16.1 — 2026-12-07 — forkApp stores a new name without an extension as `name.html`, as a publish
  *     does, on both surfaces (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
@@ -155,6 +157,7 @@ import { managedIntakeForms } from './intake-forms.js';
 import { appDisplayName, publishFilename } from './app-ref.js';
 import { newAppNameRefusal } from './new-app-name.js';
 import { removeAppSpace } from '../app-space/remove.js';
+import { organismAppRefusal } from './organism-binding/gate.js';
 export { resolveAppOwnerScope, type AppOwnerScope } from './owner-scope.js';
 
 /**
@@ -761,6 +764,9 @@ export async function deleteOwnedApp(
   storage: Storage, input: DeleteOwnedAppInput,
 ): Promise<DeletedApp | PublishAppRefusal> {
   const { ownerName, ownerGhii, callerGaii, filename, version } = input;
+  // An organism's app is deleted by the organism's owners and admins (spec §19, rule 2).
+  const organismNo = await organismAppRefusal(storage, { ownerGhii, filename, principal: callerGaii, act: 'delete it' });
+  if (organismNo) return { refusal: organismNo };
 
   if (!version) {
     if (!(await removeWholeApp(storage, input.config, { ownerName, ownerGhii, filename }))) {

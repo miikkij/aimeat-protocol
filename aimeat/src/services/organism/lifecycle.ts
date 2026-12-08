@@ -32,6 +32,8 @@
  *   const r = await createOrganismRecord({ storage, config }, ownerName, { name, visibility });
  *   if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
  * @version-history
+ *   2026-12-08 — An organism's apps: a leaver's bound apps go into custody 'organism', and a delete
+ *     unbinds every bound app first (services/app/organism-binding/hooks.ts; app space phase 3b).
  *   2026-12-05 — deleteOrganismRecords removes what the organism holds under its own namespace beside
  *     its memory: the workspace role grants and the files it took over.
  *   2026-12-05 — leaveOrganism gives the organism what the leaver wrote into its workspaces, before
@@ -122,6 +124,7 @@ import { removeWithClassificationAudit } from '../classification/audit.js';
 import { purgeExceptions } from '../classification/exceptions.js';
 import { removeComplianceDocs } from '../compliance/docs.js';
 import { dropWorkspaceWorkflows } from '../workflow/team-teardown.js';
+import { onResponsibleDeparted, releaseAppsOfOrganism } from '../app/organism-binding/hooks.js';
 
 export interface OrganismDeps {
   storage: Storage;
@@ -622,6 +625,8 @@ export async function leaveOrganism(
   // Someone who walked out keeps neither, whichever surface they left through. This call stood in the
   // REST leave route only, so aimeat_organism_leave left both behind.
   await revokeDepartedMemberAccess(storage, config, { organism, departing: leaverOwner });
+  // The apps the leaver answered for stay the organism's and wait for a new responsible person.
+  await onResponsibleDeparted({ storage, config }, organism, leaverOwner);
   emitChange('organisms');
   // The leaver's own record only. Someone leaving is not something the organism's creator needs
   // interrupting for, and a feed that reports every departure on somebody else's account turns
@@ -660,6 +665,13 @@ export async function releaseOrganismLinks(
  * The caller has already decided that this caller may delete it.
  */
 export async function deleteOrganismRecords(storage: Storage, nodeId: string, organismId: string, config?: AimeatConfig): Promise<void> {
+  // Its apps stay with people: each bound app is unbound and kept by its responsible person, before
+  // the roster that names the organism's owners goes (services/app/organism-binding/hooks.ts).
+  const organism = await storage.getOrganism(organismId);
+  if (organism) {
+    await releaseAppsOfOrganism({ storage, config: config ?? ({ nodeId } as AimeatConfig) }, organism, `system@${nodeId}`,
+      `The organism ${organism.name || organism.id} was deleted.`);
+  }
   // Its own MCP servers (with their sign-ins) and its SSO links go first: nothing could reach them
   // once the organism is gone.
   await releaseOrganismLinks(storage, organismId);

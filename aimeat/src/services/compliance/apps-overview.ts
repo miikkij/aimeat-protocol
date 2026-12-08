@@ -13,6 +13,8 @@
  * @structure ComplianceAppRow · appsOverview()
  * @usage const { apps, by_reach } = await appsOverview({ storage, config });
  * @version-history
+ *   v1.1.0 — 2026-12-08 — A row names the organism an app belongs to (`organism`), the owner being its
+ *     responsible person (app space phase 3b).
  *   v1.0.2 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead of a regex of this file's own; no change in behaviour.
  *   v1.0.1 — 2026-11-05 — Moved unchanged from src/services/compliance-apps-overview.ts to src/services/compliance/apps-overview.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.0.0 — 2026-10-29 — Initial.
@@ -31,7 +33,10 @@ const APP_SCAN = 1000;
 export interface ComplianceAppRow {
   /** `owner/filename.html`. */
   app: string;
+  /** The app's owner; for an organism's app, its responsible person. */
   owner: string;
+  /** The organism the app belongs to, which answers for it; null for a personal app. */
+  organism: { id: string; name: string } | null;
   title: string;
   reach: AppReach;
   /** The map marks a row personal that someone other than the app's user, or the user, keeps on the node. */
@@ -62,16 +67,23 @@ export async function appsOverview(deps: { storage: Storage; config: AimeatConfi
   const { storage, config } = deps;
   const { apps } = await storage.listApps({ adminView: true, limit: APP_SCAN });
   const rows: ComplianceAppRow[] = [];
+  const organisms = new Map<string, { id: string; name: string } | null>();
   for (const a of apps) {
     const owner = localAccountName(a.ownerName ?? a.ownerGaii ?? '');
     if (!owner) continue;
     const map = await readAppDataMap(storage, `${owner}@${config.nodeId}`, appDataMapId(a.filename));
+    const organismId = (await storage.getAppIdentityByApp(`${owner}@${config.nodeId}`, a.filename))?.organismId ?? null;
+    if (organismId && !organisms.has(organismId)) {
+      const o = await storage.getOrganism(organismId);
+      organisms.set(organismId, o ? { id: o.id, name: o.name || o.id } : null);
+    }
     const reach = appReach(map);
     const posture = a.manifest?.aiPosture;
     const ai = appAiSignals(map, posture);
     rows.push({
       app: `${owner}/${a.filename}`,
       owner,
+      organism: organismId ? organisms.get(organismId) ?? null : null,
       title: a.manifest?.name || appDataMapId(a.filename),
       reach: reach.reach,
       personal: reach.personal,

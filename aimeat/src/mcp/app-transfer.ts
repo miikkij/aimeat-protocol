@@ -8,6 +8,7 @@
  * @structure registerAppTransferTools(mcp, storage, config, caller)
  * @usage import { registerAppTransferTools } from './app-transfer.js';
  * @version-history
+ *   v1.1.0 — 2026-12-08 — The offer takes keep_organism (app space phase 3b).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
 import { McpServer } from '@modelcontextprotocol/server';
@@ -45,7 +46,7 @@ export function registerAppTransferTools(
     const ask = { caller: caller(), appId: String(input.app_id ?? '') };
     switch (input.action) {
       case 'preview': return answer(await previewTransfer(deps, ask));
-      case 'offer': return answer(await offerTransfer(deps, { ...ask, to: input.to, choices: input.choices, note: input.note }));
+      case 'offer': return answer(await offerTransfer(deps, { ...ask, to: input.to, choices: input.choices, note: input.note, keepOrganism: input.keep_organism }));
       case 'cancel': return answer(await cancelTransfer(deps, ask));
       case 'accept': return answer(await acceptTransfer(deps, ask));
       case 'decline': return answer(await declineTransfer(deps, ask));

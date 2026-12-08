@@ -37,6 +37,8 @@
  * @usage
  *   const out = await applyOwnerLegalUpdate(storage, { ownerGaii, filename }, { legal: body.legal, actor });
  * @version-history
+ *   v1.4.0 — 2026-12-08 — An organism's app: its legal page names the organism as the one who answers,
+ *     with the responsible person as contact (legalOrganismOf; app space phase 3b).
  *   v1.3.0 — 2026-12-01 — appSellsForMoney also counts a product sold once (services/app/products.ts)
  *     and a role with a price (members.ts RoleSale): both are a sale the seller answers for.
  *   v1.2.4 — 2026-11-21 — appSellsForMoney reads the tools document by appToolsKey(), not a hand-built
@@ -423,17 +425,33 @@ export function apexLegalBase(baseUrl: string, app: Pick<AppRecord, 'ownerName' 
 export type RenderedLegalPage = { redirect: string } | { html: string };
 
 /**
+ * The name of the organism an app is bound to, for its legal pages (spec §19): the organism answers
+ * for the app, and its responsible person is the contact. Undefined for a personal app.
+ */
+export async function legalOrganismOf(storage: Storage, app: Pick<AppRecord, 'ownerGaii' | 'filename'>): Promise<string | undefined> {
+  const id = await storage.getAppIdentityByApp(app.ownerGaii, app.filename);
+  if (!id?.organismId) return undefined;
+  const organism = await storage.getOrganism(id.organismId);
+  return organism ? (organism.name || organism.id) : undefined;
+}
+
+/**
  * What a reader gets. HTML is the owner's document verbatim; markdown becomes a plain page that
- * says whose page it is and that the app, not the platform, answers for it; a URL redirects.
+ * says whose page it is and that the app, not the platform, answers for it; a URL redirects. An
+ * organism's app names the organism as the one who answers, with its responsible person as contact.
  */
 export function renderLegalPage(
-  app: AppRecord, kind: AppLegalKind, doc: AppLegalDoc, ctx: { baseUrl: string; locale?: string },
+  app: AppRecord, kind: AppLegalKind, doc: AppLegalDoc, ctx: { baseUrl: string; locale?: string; organism?: string },
 ): RenderedLegalPage {
   if (doc.format === 'url') return { redirect: doc.content };
   if (doc.format === 'html') return { html: doc.content };
   const info = LEGAL_KIND_INFO[kind];
   const appName = appDisplayName(app);
-  const who = app.manifest?.authorship?.name ?? app.ownerName;
+  const person = app.manifest?.authorship?.name ?? app.ownerName;
+  const who = ctx.organism ?? person;
+  const answers = ctx.organism
+    ? `This page is written and published by ${esc(ctx.organism)}, the organisation the app belongs to, which answers for the app and for what this page says. Its contact for the app is ${esc(person)}.`
+    : `This page is written and published by the app's owner, ${esc(who)}, who answers for the app and for what this page says.`;
   const updated = doc.updatedAt.split('T')[0];
   const base = ctx.baseUrl.replace(/\/$/, '');
   const html = `<!DOCTYPE html>
@@ -467,7 +485,7 @@ footer a{text-decoration:none;border-bottom:2px solid var(--ink);color:var(--ink
 <h1>${esc(info.title)}</h1>
 <p class="meta">Published by ${esc(who)} for the app "${esc(appName)}". Updated ${esc(updated)}.</p>
 ${renderMarkdownLite(doc.content)}
-<footer>This page is written and published by the app's owner, ${esc(who)}, who answers for the app and for what this page says. The AIMEAT server it runs on, <a href="${esc(base)}/">${esc(base.replace(/^https?:\/\//, ''))}</a>, has its own <a href="${esc(base)}/v1/terms">terms</a> and <a href="${esc(base)}/v1/privacy">privacy notice</a>, which cover that server and not this app.</footer>
+<footer>${answers} The AIMEAT server it runs on, <a href="${esc(base)}/">${esc(base.replace(/^https?:\/\//, ''))}</a>, has its own <a href="${esc(base)}/v1/terms">terms</a> and <a href="${esc(base)}/v1/privacy">privacy notice</a>, which cover that server and not this app.</footer>
 </main>
 </body>
 </html>

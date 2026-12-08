@@ -9,6 +9,7 @@
  * @structure appMoveMethods · toIdentity · toFormer
  * @usage Object.assign(PostgresKyselyStorage.prototype, appMoveMethods) in ../index.ts
  * @version-history
+ *   v1.1.0 — 2026-12-08 — Custody 'organism'; listAppsInCustody reads one kind; a row reads its organism.
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
 import type { Kysely } from 'kysely';
@@ -26,6 +27,7 @@ function toIdentity(r: Row): AppIdentityRow {
   return {
     appId: r.appId as string, ownerGhii: r.ownerGhii as string, ownerName: r.ownerName as string,
     filename: r.filename as string, createdAt: r.createdAt as string, custody: (r.custody as string | null) ?? null,
+    organismId: (r.organismId as string | null) ?? null,
   };
 }
 
@@ -65,12 +67,14 @@ export const appMoveMethods = {
     return n(await this.db.updateTable('AppDomain').set({ appId: toApp, ownerGhii: toOwnerGhii }).where('appId', '=', fromApp).executeTakeFirst());
   },
 
-  async setAppCustody(this: Db, appId: string, custody: 'operator' | null): Promise<boolean> {
+  async setAppCustody(this: Db, appId: string, custody: 'operator' | 'organism' | null): Promise<boolean> {
     return n(await this.db.updateTable('AppIdentity').set({ custody }).where('appId', '=', appId).executeTakeFirst()) > 0;
   },
 
-  async listAppsInCustody(this: Db, opts: { limit: number; after?: string }): Promise<AppIdentityRow[]> {
-    let q = this.db.selectFrom('AppIdentity').selectAll().where('custody', 'is not', null);
+  async listAppsInCustody(this: Db, opts: { limit: number; after?: string; custody?: 'operator' | 'organism' }): Promise<AppIdentityRow[]> {
+    let q = opts.custody
+      ? this.db.selectFrom('AppIdentity').selectAll().where('custody', '=', opts.custody)
+      : this.db.selectFrom('AppIdentity').selectAll().where('custody', 'is not', null);
     if (opts.after) q = q.where('appId', '>', opts.after);
     const rows = await q.orderBy('appId').limit(Math.max(1, Math.min(Math.floor(opts.limit), 200))).execute();
     return rows.map(r => toIdentity(r as unknown as Row));

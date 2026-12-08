@@ -20,6 +20,7 @@
  * @structure AppFormerName · AppMoveRepository
  * @usage import type { AppFormerName } from '../storage/interface.js';
  * @version-history
+ *   v1.1.0 — 2026-12-08 — Custody 'organism', and listAppsInCustody reads one kind (app space phase 3b).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
 import type { AppIdentityRow } from './app-identity.js';
@@ -48,10 +49,13 @@ export interface AppMoveRepository {
   moveAppParties(fromApp: string, toApp: string, toOwnerGhii: string): Promise<{ parties: number; data: number }>;
   /** Re-key an app's own domains to the new owner and app reference. */
   moveAppDomains(fromApp: string, toApp: string, toOwnerGhii: string): Promise<number>;
-  /** Mark an app as in operator custody (`'operator'`) or no longer (null). Whether the app has a stable id. */
-  setAppCustody(appId: string, custody: 'operator' | null): Promise<boolean>;
-  /** The apps in custody, at most `limit` (200 at most), after `after`, in id order. */
-  listAppsInCustody(opts: { limit: number; after?: string }): Promise<AppIdentityRow[]>;
+  /**
+   * Mark an app as in operator custody (`'operator'`), in its organism's custody (`'organism'`,
+   * types/app-organism.ts) or no longer (null). Whether the app has a stable id.
+   */
+  setAppCustody(appId: string, custody: 'operator' | 'organism' | null): Promise<boolean>;
+  /** The apps in custody, of one kind when `custody` names it, at most `limit` (200 at most), after `after`, in id order. */
+  listAppsInCustody(opts: { limit: number; after?: string; custody?: 'operator' | 'organism' }): Promise<AppIdentityRow[]>;
   addAppFormerName(row: AppFormerName): Promise<void>;
   /** The names an app had, oldest first, at most 100 (an app moves a handful of times). */
   listAppFormerNames(appId: string): Promise<AppFormerName[]>;

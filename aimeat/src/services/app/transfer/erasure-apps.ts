@@ -10,7 +10,9 @@
  *   HANDED ON. An app the person left to the operator, or chose to give to a named account, or that has
  *   other users and no choice, goes to the custody account (service.ts placeInCustody); a `give` also
  *   becomes an offer from custody to the named account, who accepts it later. Every other app is
- *   deleted by the erasure's own steps, as before.
+ *   deleted by the erasure's own steps, as before. An app that belongs to an organism goes to the one
+ *   who holds it for the organism (organism-binding/hooks.ts handBoundAppOnErasure), whatever the
+ *   person chose (spec §19, rule 1).
  *
  *   RECORDS A LAW ASKS TO KEEP (ruling 3, setting `apps.legal_records`). Of each app the erasure deletes:
  *   its audit log and the log's yearly archives, its compliance documents and the purchases made of
@@ -22,9 +24,11 @@
  * @structure LegalConsent · LegalRecordsConsentRequired · handAppsOnBeforeErasure
  * @usage const log = await handAppsOnBeforeErasure(deps, { name, ghii, pseudonym, choices, consent });
  * @version-history
+ *   v1.1.0 — 2026-12-08 — An organism's app goes to its interim holder (app space phase 3b).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
 import { createHash } from 'node:crypto';
+import { handBoundAppOnErasure } from '../organism-binding/hooks.js';
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage, MemoryRecord } from '../../../storage/interface.js';
 import { appKeySegment } from '../record-keys.js';
@@ -139,9 +143,18 @@ export async function handAppsOnBeforeErasure(
     log.push(`legal_records_held:${n}`);
   }
 
+  // An organism's apps: to the one who holds them until the organism names a new responsible person.
+  let organismApps = 0;
+  for (const p of plan.filter(x => x.will === 'organism')) {
+    const app = await storage.getAppIdentity(p.app_id);
+    if (app && await handBoundAppOnErasure(deps, app, input.name, input.by)) organismApps++;
+    else log.push(`app_organism_refused:${p.filename}`);
+  }
+  if (organismApps) log.push(`apps_to_organism:${organismApps}`);
+
   // Apps handed on: to the custody account, and an offer from there for a named recipient.
   let custody = 0;
-  for (const p of plan.filter(x => x.will !== 'delete')) {
+  for (const p of plan.filter(x => x.will === 'operator' || x.will === 'give')) {
     const app = await storage.getAppIdentity(p.app_id);
     if (!app) continue;
     const placed = await placeInCustody(deps, app, input.by);

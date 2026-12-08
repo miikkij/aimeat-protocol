@@ -16,6 +16,8 @@
  * @structure AppIdentityRow · AppIdentityInput · AppIdentityRepository
  * @usage import type { AppIdentityRow } from '../storage/interface.js';
  * @version-history
+ *   v1.3.0 — 2026-12-08 — `organismId` on a row; sumAppSpaceUsageOfOwner leaves an organism's apps out
+ *     (app space phase 3b).
  *   v1.2.0 — 2026-12-08 — `custody` on a row: an app in operator custody (app space phase 3).
  *   v1.1.0 — 2026-12-08 — sumAppSpaceUsageOfOwner and listAppIdsOfOwner (services/app-space/).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
@@ -33,8 +35,13 @@ export interface AppIdentityRow {
   filename: string;
   /** When the id was given (ISO 8601). */
   createdAt: string;
-  /** 'operator' while the app is in operator custody (types/app-moves.ts); null or absent otherwise. */
+  /**
+   * 'operator' while the app is in operator custody (types/app-moves.ts), 'organism' while its
+   * organism names a new responsible person (types/app-organism.ts); null or absent otherwise.
+   */
   custody?: string | null;
+  /** The organism the app is bound to (types/app-organism.ts); null or absent for a personal app. */
+  organismId?: string | null;
 }
 
 /** What ensureAppIdentity needs: the app, and the id to give it when it has none yet. */
@@ -62,7 +69,8 @@ export interface AppIdentityRepository {
   /**
    * What every app space of one owner holds together, both sides: the kept memory totals (bytes and
    * keys, the non-archived rows), the stored files' bytes and the app rows' bytes (types/app-rows.ts).
-   * One aggregate, never a list of the apps.
+   * One aggregate, never a list of the apps. An app bound to an organism counts against the
+   * organism's ceiling instead (types/app-organism.ts sumAppSpaceUsageOfOrganism), so it is left out.
    */
   sumAppSpaceUsageOfOwner(ownerGhii: string): Promise<{ bytes: number; keys: number }>;
   /**

@@ -37,6 +37,8 @@
  * @structure MoveCtx · TRANSFER_STEPS · runTransferSteps(ctx)
  * @usage const r = await runTransferSteps({ storage, config, from, to, filename, stableId, choices, by });
  * @version-history
+ *   v1.1.0 — 2026-12-08 — `keepGrants`: an organism's app given to another member keeps its grants
+ *     (app space phase 3b).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -106,6 +108,11 @@ export interface MoveCtx {
   toRef: string;
   /** The filenames of the former owner's other apps, for a key derived by a lossy rule. */
   remaining: string[];
+  /**
+   * True when an organism's app moves to another of the organism's members: the grants people gave
+   * the app move with it instead of being revoked (spec §19, rule 5).
+   */
+  keepGrants?: boolean;
 }
 
 type Ref = { ownerGaii: string; key: string };
@@ -295,8 +302,10 @@ export const TRANSFER_STEPS: ReadonlyArray<{ name: string; run: (c: MoveCtx) => 
   },
   {
     // Every live grant is revoked, and each person who gave one is told who owns the app now; the next
-    // open asks again (ruling 2). The revoked row stays as the record of the consent they gave.
+    // open asks again (ruling 2). The revoked row stays as the record of the consent they gave. An
+    // organism's app that stays in the organism keeps them, re-keyed to its new name (spec §19, rule 5).
     name: 'grants', run: async c => {
+      if (c.keepGrants) return c.storage.moveAppGrantsForApp(c.fromRef, c.toRef);
       const live = (await c.storage.listAppGrants()).filter(g => !g.revoked && equalAppId(g.app, c.fromRef));
       await c.storage.revokeAppGrantsForApp(c.fromRef);
       const people = [...new Set(live.map(g => g.gaii).filter(p => p && p !== c.to.ownerGhii))];

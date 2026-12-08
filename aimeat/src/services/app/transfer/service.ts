@@ -14,10 +14,18 @@
  *   AN APP IS NOT PUSHED ON ANYONE. The recipient accepts; an offer expires after the operator's
  *   `apps.transfer_offer_days`. A recipient who already has an app of the same file name is refused at
  *   the offer and again at the accept, naming the name.
+ *
+ *   AN ORGANISM'S APP (spec §19). Only an owner or admin of the organism offers it and withdraws the
+ *   offer; the responsible person alone is refused unless they are one (rule 2). By default it stays in
+ *   the organism: the recipient must be an active member (rule 4), the grants people gave it move with
+ *   it (rule 5), and a custody 'organism' ends at the accept. With `keep_organism: false` it moves out:
+ *   it is unbound at the accept and its grants are revoked as for any move.
  * @structure offerTransfer · cancelTransfer · declineTransfer · acceptTransfer · listTransfers ·
- *   previewTransfer · custodyAccountOf · placeInCustody
+ *   previewTransfer · moveApp · custodyAccountOf · placeInCustody
  * @usage const out = await offerTransfer({ storage, config }, { caller, appId, to: 'bob', choices });
  * @version-history
+ *   v1.1.0 — 2026-12-08 — An organism's app: the organism's owners and admins offer it, it stays in the
+ *     organism with its grants unless `keep_organism` is false; moveApp exported (app space phase 3b).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -31,6 +39,9 @@ import { notify } from '../../notify.js';
 import { recordAppAudit } from '../audit.js';
 import { runTransferSteps } from './steps.js';
 import { custodySinceOf } from './sweeps.js';
+import { isActiveMember, managesOrganism } from '../organism-binding/gate.js';
+import { removeSettings } from '../organism-binding/records.js';
+import { bindingRequestsForOwner } from '../organism-binding/service.js';
 import {
   readOffer, writeOffer, removeOffer, listOffersTo, listOffersFrom,
   TRANSFER_DOMAIN_CHOICES, TRANSFER_OPENING_CHOICES, TRANSFER_FORMER_OWNER_CHOICES,
@@ -50,16 +61,31 @@ async function appOf(storage: Storage, appId: string): Promise<AppIdentityRow | 
 }
 
 /** A person, or their agent holding app:write; never an app's own token, a visitor or the anonymous caller. */
-function actsAs(caller: CallerContext, ownerGhii: string): boolean {
+function mayAct(caller: CallerContext): boolean {
   if (caller.anonymous || caller.visitor || caller.kind === 'app' || caller.kind === 'ecosystem') return false;
-  if (caller.ownerGhii !== ownerGhii) return false;
   return caller.inPerson || caller.has('app:write');
 }
 
-/** Whether the caller is an operator account acting for an app in custody. */
+const actsAs = (caller: CallerContext, ownerGhii: string): boolean => mayAct(caller) && caller.ownerGhii === ownerGhii;
+
+/** Whether the caller is an operator account acting for an app in operator custody. */
 async function operatorFor(caller: CallerContext, app: AppIdentityRow): Promise<boolean> {
-  return !!app.custody && !caller.anonymous && !caller.visitor && caller.kind !== 'app' && await caller.operator();
+  return app.custody === 'operator' && !caller.anonymous && !caller.visitor && caller.kind !== 'app' && await caller.operator();
 }
+
+/**
+ * For an organism's app: whether the caller is an owner or admin of its organism, and the organism.
+ * Null for a personal app (or one whose organism is gone).
+ */
+async function organismSide(deps: Deps, caller: CallerContext, app: AppIdentityRow) {
+  if (!app.organismId) return null;
+  const organism = await deps.storage.getOrganism(app.organismId);
+  if (!organism) return null;
+  return { organism, manager: mayAct(caller) && await managesOrganism(deps.storage, organism, caller.principal, deps.config.nodeId) };
+}
+
+const organismAppOnly = (app: AppIdentityRow, name: string, act: string): TransferRefusal =>
+  refuse(403, 'ORGANISM_APP', `${app.filename} belongs to the organism ${name}. Only its owners and admins ${act}.`);
 
 function readChoices(raw: unknown): AppTransferChoices | TransferRefusal {
   const r = raw && typeof raw === 'object' ? raw as Partial<Record<keyof AppTransferChoices, unknown>> : {};
@@ -80,6 +106,7 @@ function readChoices(raw: unknown): AppTransferChoices | TransferRefusal {
 const offerView = (o: AppTransferOffer) => ({
   app_id: o.appId, filename: o.filename, from: o.from.ownerName, to: o.to.ownerName, choices: o.choices,
   ...(o.note ? { note: o.note } : {}), offered_at: o.offeredAt, expires_at: o.expiresAt, ...(o.fromCustody ? { from_custody: true } : {}),
+  ...(o.keepOrganism ? { keep_organism: o.keepOrganism } : {}),
 });
 
 /** The recipient as an account of this node, and whether they already hold an app of that file name. */
@@ -96,12 +123,17 @@ async function recipientOf(deps: Deps, name: unknown, filename: string, currentO
   return { owner, ghii };
 }
 
-export async function offerTransfer(deps: Deps, ask: { caller: CallerContext; appId: string; to: unknown; choices?: unknown; note?: unknown }) {
+export async function offerTransfer(deps: Deps, ask: { caller: CallerContext; appId: string; to: unknown; choices?: unknown; note?: unknown; keepOrganism?: unknown }) {
   const { storage, config } = deps;
   const app = await appOf(storage, ask.appId);
   if ('ok' in app) return app;
+  const side = await organismSide(deps, ask.caller, app);
   const custody = await operatorFor(ask.caller, app);
-  if (!custody && !actsAs(ask.caller, app.ownerGhii)) {
+  if (side && !side.manager) {
+    if (ask.caller.anonymous) return refuse(401, 'AUTH_REQUIRED', 'Offering an app needs a sign-in.');
+    return organismAppOnly(app, side.organism.name || side.organism.id, 'give it to another owner');
+  }
+  if (!side && !custody && !actsAs(ask.caller, app.ownerGhii)) {
     return refuse(ask.caller.anonymous ? 401 : 403, ask.caller.anonymous ? 'AUTH_REQUIRED' : 'FORBIDDEN',
       app.custody ? 'An app in operator custody is given on by an operator.' : 'Only the app\'s owner, in person or through an agent with app:write, offers it to another owner.');
   }
@@ -110,11 +142,17 @@ export async function offerTransfer(deps: Deps, ask: { caller: CallerContext; ap
   const note = typeof ask.note === 'string' ? ask.note.trim().slice(0, NOTE_MAX) : '';
   const rcpt = await recipientOf(deps, ask.to, app.filename, app.ownerGhii);
   if ('ok' in rcpt) return rcpt;
+  // An organism's app stays in the organism unless the offer says otherwise; then the recipient is a member (rule 4).
+  const keepOrganism = side && ask.keepOrganism !== false ? side.organism.id : undefined;
+  if (side && keepOrganism && !(await isActiveMember(storage, side.organism, rcpt.owner.name))) {
+    return refuse(409, 'NOT_A_MEMBER', `${rcpt.owner.name} is not a member of ${side.organism.name || side.organism.id}. An organism's app goes to one of its members; to move it out of the organism, send keep_organism: false.`);
+  }
   const now = new Date();
   const offer: AppTransferOffer = {
     appId: app.appId, filename: app.filename,
     from: { ownerGhii: app.ownerGhii, ownerName: app.ownerName }, to: { ownerGhii: rcpt.ghii, ownerName: rcpt.owner.name },
     choices, ...(note ? { note } : {}), offeredBy: ask.caller.principal, ...(custody ? { fromCustody: true } : {}),
+    ...(keepOrganism ? { keepOrganism } : {}),
     offeredAt: now.toISOString(), expiresAt: new Date(now.getTime() + config.appTransferOfferDays * 86_400_000).toISOString(),
   };
   await writeOffer(storage, offer);
@@ -128,7 +166,9 @@ export async function offerTransfer(deps: Deps, ask: { caller: CallerContext; ap
 export async function cancelTransfer(deps: Deps, ask: { caller: CallerContext; appId: string }) {
   const app = await appOf(deps.storage, ask.appId);
   if ('ok' in app) return app;
-  if (!actsAs(ask.caller, app.ownerGhii) && !(await operatorFor(ask.caller, app))) return refuse(403, 'FORBIDDEN', 'Only the app\'s owner, or an operator for an app in custody, withdraws its offer.');
+  const side = await organismSide(deps, ask.caller, app);
+  if (side && !side.manager) return organismAppOnly(app, side.organism.name || side.organism.id, 'withdraw its offer');
+  if (!side && !actsAs(ask.caller, app.ownerGhii) && !(await operatorFor(ask.caller, app))) return refuse(403, 'FORBIDDEN', 'Only the app\'s owner, or an operator for an app in custody, withdraws its offer.');
   const offer = await readOffer(deps.storage, app.appId);
   if (!offer) return refuse(404, 'NOT_FOUND', 'This app has no open offer.');
   await removeOffer(deps.storage, app.appId);
@@ -146,8 +186,14 @@ export async function declineTransfer(deps: Deps, ask: { caller: CallerContext; 
   return { ok: true as const, declined: true };
 }
 
-/** Run the move of one app to `to`: the steps, the custody mark, the audit entries. */
-async function moveApp(deps: Deps, app: AppIdentityRow, to: { ownerGhii: string; ownerName: string }, choices: AppTransferChoices, by: string) {
+/**
+ * Run the move of one app to `to`: the steps and the audit entry. `keepGrants` moves the grants with
+ * an organism's app that stays in the organism (steps.ts).
+ */
+export async function moveApp(
+  deps: Deps, app: AppIdentityRow, to: { ownerGhii: string; ownerName: string }, choices: AppTransferChoices, by: string,
+  opts: { keepGrants?: boolean } = {},
+) {
   const { storage, config } = deps;
   const listed = await storage.listApps({ ownerGaii: app.ownerGhii, viewerGhii: app.ownerGhii, limit: 1000 });
   const remaining = listed.apps.map(a => a.filename).filter(f => f !== app.filename);
@@ -155,6 +201,7 @@ async function moveApp(deps: Deps, app: AppIdentityRow, to: { ownerGhii: string;
   const result = await storage.transaction(() => runTransferSteps({
     storage, config, from, to, filename: app.filename, stableId: app.appId, choices, by, nodeId: config.nodeId,
     fromRef: `${from.ownerName}/${app.filename}`, toRef: `${to.ownerName}/${app.filename}`, remaining,
+    ...(opts.keepGrants ? { keepGrants: true } : {}),
   }));
   await recordAppAudit(storage, {
     ownerGhii: to.ownerGhii, filename: app.filename, by, action: 'app.transferred',
@@ -175,8 +222,24 @@ export async function acceptTransfer(deps: Deps, ask: { caller: CallerContext; a
   if (await storage.getAppIdentityByApp(offer.to.ownerGhii, app.filename)) {
     return refuse(409, 'FILENAME_TAKEN', `You already have an app named ${app.filename}. Rename one of the two, then accept.`);
   }
-  const result = await moveApp(deps, app, offer.to, offer.choices, ask.caller.principal);
+  // An organism's app that stays: still bound there, and the recipient still a member (rule 4).
+  if (offer.keepOrganism) {
+    const organism = app.organismId === offer.keepOrganism ? await storage.getOrganism(offer.keepOrganism) : null;
+    if (!organism || !(await isActiveMember(storage, organism, offer.to.ownerName))) {
+      await removeOffer(storage, offer.appId);
+      return refuse(409, 'OFFER_STALE', 'The app left the organism, or you are no longer its member, after the offer; so the offer is withdrawn.');
+    }
+  }
+  const result = await moveApp(deps, app, offer.to, offer.choices, ask.caller.principal, { keepGrants: !!offer.keepOrganism });
   if (app.custody) await storage.setAppCustody(app.appId, null);
+  // An organism's app given out of the organism is unbound; its grants were revoked by the move.
+  if (app.organismId && !offer.keepOrganism) {
+    await storage.setAppOrganism(app.appId, null);
+    await removeSettings(storage, app.appId);
+    await recordAppAudit(storage, {
+      ownerGhii: offer.to.ownerGhii, filename: app.filename, by: ask.caller.principal, action: 'app.organism_unbound', detail: { organism: app.organismId, moved_out: true },
+    });
+  }
   await removeOffer(storage, app.appId);
   await notify(storage, offer.from.ownerGhii, {
     type: 'app_transferred', title: `${offer.to.ownerName} accepted the app ${app.filename}`,
@@ -193,11 +256,16 @@ export async function listTransfers(deps: Deps, ask: { caller: CallerContext; li
   let custody: Array<{ app_id: string; app: string; since: string | null }> | undefined;
   // An operator also sees the apps in operator custody, which any operator gives on.
   if (await ask.caller.operator()) {
-    const rows = await deps.storage.listAppsInCustody({ limit: ask.limit ?? 100, ...(ask.after ? { after: ask.after } : {}) });
+    const rows = await deps.storage.listAppsInCustody({ limit: ask.limit ?? 100, custody: 'operator', ...(ask.after ? { after: ask.after } : {}) });
     custody = [];
     for (const r of rows) custody.push({ app_id: r.appId, app: `${r.ownerName}/${r.filename}`, since: await custodySinceOf(deps.storage, r.appId) });
   }
-  return { ok: true as const, incoming: incoming.map(offerView), outgoing: outgoing.map(offerView), ...(custody ? { custody } : {}) };
+  // The requests to bind one of the caller's apps to an organism wait for an answer here too.
+  const organismRequests = await bindingRequestsForOwner(deps, ask.caller);
+  return {
+    ok: true as const, incoming: incoming.map(offerView), outgoing: outgoing.map(offerView), ...(custody ? { custody } : {}),
+    organism_requests: organismRequests,
+  };
 }
 
 /** What a move of this app would change, for the owner before the offer and the recipient before the accept. */
@@ -207,14 +275,17 @@ export async function previewTransfer(deps: Deps, ask: { caller: CallerContext; 
   if ('ok' in app) return app;
   const offer = await readOffer(storage, app.appId);
   const recipient = !!offer && actsAs(ask.caller, offer.to.ownerGhii);
-  if (!recipient && !actsAs(ask.caller, app.ownerGhii) && !(await operatorFor(ask.caller, app))) return refuse(404, 'NOT_FOUND', 'No such app among yours or your offers.');
+  const manager = !!(await organismSide(deps, ask.caller, app))?.manager;
+  if (!recipient && !manager && !actsAs(ask.caller, app.ownerGhii) && !(await operatorFor(ask.caller, app))) return refuse(404, 'NOT_FOUND', 'No such app among yours or your offers.');
   const ref = `${app.ownerName}/${app.filename}`;
   const grants = (await storage.listAppGrants()).filter(g => !g.revoked && g.app.toLowerCase() === ref.toLowerCase()).length;
+  const stays = !!app.organismId && (offer ? !!offer.keepOrganism : true);
   return {
     ok: true as const, app_id: app.appId, app: ref, ...(offer ? { offer: offerView(offer) } : {}),
     moves: ['versions and draft', 'the app\'s own space', 'settings, tools, agent face, data map, audit log', 'design spec, roadmap, plan', 'roster and build levels', 'registered people', 'address and origin', 'icon and screenshots', 'compliance documents (marked for review)'],
     stays: ['the former owner\'s own memory, keys and agents', 'receipts and sales records (buyers keep what they bought)', 'the former owner\'s skills', 'the usage ledger'],
-    stops: [`${grants} grants people gave the app: revoked, each person told and asked again`, 'push devices subscribed to it', 'open roster invitations', 'the former owner\'s market listing of its tools', 'new sales until the new owner connects their own payment account'],
+    ...(app.organismId ? { organism: { id: app.organismId, stays } } : {}),
+    stops: [stays ? `${grants} grants people gave the app: they move with it, because the app stays in its organism` : `${grants} grants people gave the app: revoked, each person told and asked again`, 'push devices subscribed to it', 'open roster invitations', 'the former owner\'s market listing of its tools', 'new sales until the new owner connects their own payment account'],
     choices: { domains: TRANSFER_DOMAIN_CHOICES, opening: TRANSFER_OPENING_CHOICES, formerOwner: TRANSFER_FORMER_OWNER_CHOICES },
   };
 }

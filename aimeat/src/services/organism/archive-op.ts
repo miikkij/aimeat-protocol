@@ -20,6 +20,8 @@
  *   const out = await organismArchiveOp({ storage, config }, caller, organismId, 'archive', body);
  *   if (!out.ok) render(out.status, out.code, out.message, out.details);
  * @version-history
+ *   2026-12-08 — Archiving the whole organism unbinds its apps, which stay with their responsible
+ *     people (services/app/organism-binding/hooks.ts; app space phase 3b).
  *   2026-11-08 — An archive asks the archived-key ceiling (memoryMaxArchivedKeysPerAgent) of the
  *     archiving account, in person and through its agents, and is rolled back whole with a refusal
  *     that names the setting (secaudit2026nov08b round 15b, storage/memory-totals:
@@ -38,6 +40,7 @@ import type { Storage } from '../../storage/interface.js';
 import { archiveTarget, unarchiveTarget, archiveRoleOf, archivedOwnersUnder, liveOwnersUnder, type ArchiveLevel, type ArchiveTarget } from '../archive.js';
 import { archiveWithinCeiling, flipWithinCeilings } from '../memory/ceilings.js';
 import { archiveFenceTarget, fencedSpaceRefusal } from '../fenced-space.js';
+import { releaseAppsOfOrganism } from '../app/organism-binding/hooks.js';
 import { updateOrganismStructure } from '../structure/snapshot.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
@@ -125,6 +128,10 @@ export async function organismArchiveOp(
     }
   } catch (e) {
     return { ok: false, status: 400, code: 'ARCHIVE_FAILED', message: (e as Error).message || `Could not ${mode}` };
+  }
+  // An archived organism keeps no apps: each stays with its responsible person (spec §19, rule 6).
+  if (mode === 'archive' && v.target.level === 'organism') {
+    await releaseAppsOfOrganism(deps, organism, caller.principal, `The organism ${organism.name || organism.id} was archived.`);
   }
   emitChange('organisms');
   // The timeline entry, best effort: a failed snapshot never fails the archive that happened.

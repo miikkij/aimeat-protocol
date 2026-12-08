@@ -15,6 +15,7 @@
  *   - loadConfig() (function)
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
+ *   2026-12-08 — AIMEAT_APP_SPACE_ORGANISM_QUOTA_MB (10 240): what an organism's apps hold together.
  *   2026-12-08 — AIMEAT_APP_CUSTODY_ACCOUNT (empty), AIMEAT_APP_TRANSFER_OFFER_DAYS (14), AIMEAT_APP_LEGAL_RECORDS (keep): moving an app.
  *   2026-12-08 — AIMEAT_APP_SPACE_MAX_ROWS (100 000), AIMEAT_APP_SPACE_ROWS_PER_MINUTE (30): the rows of an app space.
  *   2026-12-08 — AIMEAT_APP_SPACE_QUOTA_MB (2048), AIMEAT_APP_SPACE_MAX_KEYS (10 000), AIMEAT_APP_SPACE_OWNER_QUOTA_MB (10 240): an app's own space.
@@ -397,6 +398,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     appSpaceQuotaMb: parseInt(process.env.AIMEAT_APP_SPACE_QUOTA_MB ?? '2048', 10),
     appSpaceMaxKeys: parseInt(process.env.AIMEAT_APP_SPACE_MAX_KEYS ?? '10000', 10),
     appSpaceOwnerQuotaMb: parseInt(process.env.AIMEAT_APP_SPACE_OWNER_QUOTA_MB ?? '10240', 10),
+    appSpaceOrganismQuotaMb: parseInt(process.env.AIMEAT_APP_SPACE_ORGANISM_QUOTA_MB ?? '10240', 10),
     appSpaceMaxRows: parseInt(process.env.AIMEAT_APP_SPACE_MAX_ROWS ?? '100000', 10),
     appSpaceRowsPerMinute: parseInt(process.env.AIMEAT_APP_SPACE_ROWS_PER_MINUTE ?? '30', 10),
     sttMaxMb: parseInt(process.env.AIMEAT_STT_MAX_MB ?? '25', 10),

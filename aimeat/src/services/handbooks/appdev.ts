@@ -5,6 +5,7 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-08 — An app that belongs to an organism: aimeat_app_organism.
  *   2026-12-08 — When a limit stands in the way: the stores, shapes and settings come before "it does
  *     not fit" or a service, and the person gets the options with numbers.
  *   2026-12-08 — Giving an app to another owner: aimeat_app_transfer and aimeat_owner_erasure_plan.
@@ -173,6 +174,12 @@ and name the options you ruled out and why.
 stops; \`offer\` names the recipient (\`to\`) and three choices (own domains, internet opening, the
 former owner as a collaborator); the recipient's \`accept\` moves the app with its stable id, so its
 own space and its records come along, and every grant people gave it is revoked with a notice.
+
+**An app that belongs to a company or a team.** \`aimeat_app_organism\` with \`bind\` asks to bind the
+app to an organism; an owner or admin of the organism accepts (or they ask and the app's owner
+accepts). The owner stays its responsible person; the organism's owners and admins build it, name one
+of its groups to build at a level (\`builders\`), and alone give it away, unbind it or delete it. When
+the responsible person leaves, the app waits in the organism's custody until it is given to a member.
 
 **Cultivar (working parts of app code, harvested from apps that settled in use).** Before you
 write a job another app already does, \`aimeat_cultivar_search { situation }\` with the job in

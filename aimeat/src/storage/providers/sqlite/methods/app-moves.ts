@@ -9,6 +9,7 @@
  * @structure appMoveMethods · toIdentity · toFormer
  * @usage Object.assign(SqliteStorage.prototype, appMoveMethods) in ../index.ts
  * @version-history
+ *   v1.1.0 — 2026-12-08 — Custody 'organism'; listAppsInCustody reads one kind; a row reads its organism.
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
 import type Database from 'better-sqlite3';
@@ -23,6 +24,7 @@ function toIdentity(r: Row): AppIdentityRow {
   return {
     appId: r.appId as string, ownerGhii: r.ownerGhii as string, ownerName: r.ownerName as string,
     filename: r.filename as string, createdAt: r.createdAt as string, custody: (r.custody as string | null) ?? null,
+    organismId: (r.organismId as string | null) ?? null,
   };
 }
 
@@ -62,13 +64,15 @@ export const appMoveMethods = {
     return this.db.prepare('UPDATE app_domains SET appId = ?, ownerGhii = ? WHERE appId = ?').run(toApp, toOwnerGhii, fromApp).changes;
   },
 
-  async setAppCustody(this: Db, appId: string, custody: 'operator' | null): Promise<boolean> {
+  async setAppCustody(this: Db, appId: string, custody: 'operator' | 'organism' | null): Promise<boolean> {
     return this.db.prepare('UPDATE app_identity SET custody = ? WHERE appId = ?').run(custody, appId).changes > 0;
   },
 
-  async listAppsInCustody(this: Db, opts: { limit: number; after?: string }): Promise<AppIdentityRow[]> {
-    const rows = this.db.prepare('SELECT * FROM app_identity WHERE custody IS NOT NULL AND appId > ? ORDER BY appId LIMIT ?')
-      .all(opts.after ?? '', Math.max(1, Math.min(Math.floor(opts.limit), 200))) as Row[];
+  async listAppsInCustody(this: Db, opts: { limit: number; after?: string; custody?: 'operator' | 'organism' }): Promise<AppIdentityRow[]> {
+    const limit = Math.max(1, Math.min(Math.floor(opts.limit), 200));
+    const rows = (opts.custody
+      ? this.db.prepare('SELECT * FROM app_identity WHERE custody = ? AND appId > ? ORDER BY appId LIMIT ?').all(opts.custody, opts.after ?? '', limit)
+      : this.db.prepare('SELECT * FROM app_identity WHERE custody IS NOT NULL AND appId > ? ORDER BY appId LIMIT ?').all(opts.after ?? '', limit)) as Row[];
     return rows.map(toIdentity);
   },
 

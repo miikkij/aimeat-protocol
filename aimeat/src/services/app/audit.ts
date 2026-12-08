@@ -38,6 +38,8 @@
  * @usage
  *   await recordAppAudit(storage, { ownerGhii, filename, by: actorGhii, action: 'legal.set', detail: { kind: 'terms' } });
  * @version-history
+ *   2026-12-08 — `app.organism_bound`, `app.organism_unbound`, `app.organism_builders`: an organism's
+ *     app (app space phase 3b).
  *   2026-12-08 — `app.transferred` and `app.custody`: the app moved to another owner, or into operator
  *     custody (app space phase 3).
  *   2026-12-08 — `space.operator_remove`: the operator removed a row of an app's row space (app space phase 2).
@@ -152,7 +154,10 @@ export type AppAuditAction =
   // sees; the draft side was promoted to live, with what was copied; the operator removed a user's row.
   | 'space.operator_read' | 'space.promote' | 'space.operator_remove'
   // The app moved to another owner, or into operator custody (services/app/transfer/): from, to, by.
-  | 'app.transferred' | 'app.custody';
+  | 'app.transferred' | 'app.custody'
+  // The app was bound to an organism, unbound, or the organism changed who builds it
+  // (services/app/organism-binding/): the organism, by.
+  | 'app.organism_bound' | 'app.organism_unbound' | 'app.organism_builders';
 
 export interface AppAuditEntry {
   at: string;

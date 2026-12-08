@@ -9,6 +9,7 @@
  *   - mountRoutes(): async entrypoint that registers routers + middleware in the correct order
  *
  * @version-history
+ *   2026-12-08 — appOrganismRouter (routes/apps/organism.ts): an organism's app, beside the transfer routes.
  *   2026-12-08 — appTransferRouter (routes/apps/transfer.ts): moving an app to another owner, beside the app space.
  *   2026-12-08 — appSpaceRouter (routes/apps/app-space.ts): an app's own space, before the /v1/apps/:owner/:filename routers.
  *   2026-12-06 — financeQuotesRouter, docsignLinkRouter and companyVerificationRouter are imported from
@@ -174,6 +175,7 @@ import { internetOpeningRouter } from '../routes/internet-opening.js';
 import { appDomainsRouter } from '../routes/apps/app-domains.js';
 import { appSpaceRouter } from '../routes/apps/app-space.js';
 import { appTransferRouter } from '../routes/apps/transfer.js';
+import { appOrganismRouter } from '../routes/apps/organism.js';
 import { appComplianceRouter } from '../routes/apps/compliance.js';
 import { fileStoreRouter } from '../routes/file-store.js';
 import { classificationRouter } from '../routes/classification.js';
@@ -560,6 +562,7 @@ export async function mountRoutes(
   app.use(ledgerRouter(config, storage));         // LEDGER (TARGET-016) — agent LLM usage/cost read API
   app.use(appSpaceRouter(config, storage));
   app.use(appTransferRouter(config, storage));    // moving an app to another owner, /v1/apps/{appId}/transfer and /v1/me/app-offers       // an app's own space, /v1/apps/{appId}/space — before every /v1/apps/:owner/:filename router
+  app.use(appOrganismRouter(config, storage));    // an organism's app, /v1/apps/{appId}/organism and /v1/organisms/{id}/app-bindings
   app.use(appsCostRouter(config, storage));       // EXCHANGE G3 (TARGET-045) — per-app cost & contracts
   app.use(appsVisitorsRouter(config, storage));   // Who opened my app, when and from where (App Catalog Visitors section)
   app.use(exchangeRouter(config, storage));       // EXCHANGE (TARGET-045) — contract acceptance / entitlement mint

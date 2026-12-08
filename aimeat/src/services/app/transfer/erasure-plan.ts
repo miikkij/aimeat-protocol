@@ -14,6 +14,8 @@
  * @structure ErasureChoice · otherUsersOf · erasurePlanOf · readErasureChoices
  * @usage const plan = await erasurePlanOf({ storage, config }, ownerGhii, choices);
  * @version-history
+ *   v1.1.0 — 2026-12-08 — An organism's app is never deleted or left to the operator: it goes to the
+ *     organism's interim holder (`will: 'organism'`), in custody too (app space phase 3b).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -23,6 +25,7 @@ import { equalAppId } from '../record-keys.js';
 import { listAppRecords } from '../record-keys.js';
 import { NS_MEMBER } from '../members.js';
 import { queryUsageRollupLive, dayNDaysAgo } from '../../usage/usage-read.js';
+import { interimHolderOf } from '../organism-binding/hooks.js';
 
 /** One app's choice: delete it, leave it to the operator, or give it to a named account. */
 export type ErasureChoice = 'delete' | 'operator' | { give: string };
@@ -66,9 +69,15 @@ export function readErasureChoices(raw: unknown): Record<string, ErasureChoice> 
 export interface ErasurePlanRow {
   app_id: string;
   filename: string;
-  /** What will happen: the person's choice, or the default the evidence gives. */
-  will: 'delete' | 'operator' | 'give';
+  /**
+   * What will happen: the person's choice, or the default the evidence gives. `organism`: the app
+   * belongs to an organism and goes to the one who holds it until the organism names a new
+   * responsible person; no choice of the person changes that (spec §19, rule 1).
+   */
+  will: 'delete' | 'operator' | 'give' | 'organism';
   give_to?: string;
+  /** With `organism`: the organism, and the account that holds the app. */
+  organism?: { id: string; name: string; holder: string };
   /** Whether the person chose it; false is the default. */
   chosen: boolean;
   other_users: OtherUsers;
@@ -84,8 +93,20 @@ export async function erasurePlanOf(
     const ids = await deps.storage.listAppIdsOfOwner(ownerGhii, { limit: 200, ...(after ? { after } : {}) });
     for (const id of ids) {
       const app = await deps.storage.getAppIdentity(id);
-      if (!app || app.custody) continue;
+      if (!app || app.custody === 'operator') continue;
       const other = await otherUsersOf(deps.storage, app);
+      const organism = app.organismId ? await deps.storage.getOrganism(app.organismId) : null;
+      const holder = organism ? await interimHolderOf(deps, organism, app.filename, app.ownerName) : null;
+      if (organism && holder) {
+        const name = organism.name || organism.id;
+        out.push({
+          app_id: app.appId, filename: app.filename, will: 'organism', organism: { id: organism.id, name, holder: holder.ownerName },
+          chosen: false, other_users: other,
+          why: `The app belongs to the organism ${name}. It goes to ${holder.ownerName}, who holds it until the organism names a new responsible person; it is not deleted with your account.`,
+        });
+        continue;
+      }
+      if (app.custody) continue;
       const chosen = choices[app.filename];
       if (chosen === 'delete' || chosen === 'operator') {
         out.push({ app_id: app.appId, filename: app.filename, will: chosen, chosen: true, other_users: other, why: 'You chose it.' });

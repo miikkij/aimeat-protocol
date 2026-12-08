@@ -10,6 +10,8 @@
  *            token hash, the live (owner, app) lookup, and listing by owner.
  * @usage import type { AppGrantRepository } from './repositories/app-grant.repository.js';
  * @version-history
+ *   2026-12-08 — moveAppGrantsForApp: an organism's app given to another of its members keeps the
+ *     grants people gave it (app space phase 3b).
  *   2026-11-19 — revokeAppGrantsForApp: an app delete revokes its grants in one statement instead of
  *     reading every grant on the node.
  *   2026-11-04 — setAppGrantScopesIf is required: both providers implement it (codebase analysis
@@ -55,4 +57,10 @@ export interface AppGrantRepository {
    * delete sweep (services/app/delete-sweep.ts) reads no grant to do it.
    */
   revokeAppGrantsForApp(appId: string): Promise<number>;
+  /**
+   * Re-key every live grant for the app `fromApp` ("owner/filename") to `toApp`, in one statement,
+   * compared as revokeAppGrantsForApp compares. Answers how many it moved. An organism's app given to
+   * another of the organism's members keeps the access people gave it (services/app/transfer/steps.ts).
+   */
+  moveAppGrantsForApp(fromApp: string, toApp: string): Promise<number>;
 }

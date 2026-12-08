@@ -22,6 +22,8 @@
  * @usage
  *   const out = await removeOrganismMember(storage, config, { organism, callerOwner, targetRaw, ban });
  * @version-history
+ *   v1.2.0 -- 2026-12-08 -- The apps the removed member answered for stay the organism's, in custody
+ *     'organism' (services/app/organism-binding/hooks.ts; app space phase 3b).
  *   v1.1.0 -- 2026-12-05 -- The organism takes over what the removed member wrote into its
  *     workspaces, before the membership goes (services/workspace/place-held.ts).
  *   v1.0.1 -- 2026-11-14 -- notify() passes i18n so the notification is written in its recipient's
@@ -37,6 +39,7 @@ import { membershipOwner } from '../invitation-lookup.js';
 import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
 import { placeKeepsDepartedContent } from '../workspace/place-held.js';
+import { onResponsibleDeparted } from '../app/organism-binding/hooks.js';
 
 /** A refusal with the status and code the HTTP door has always sent, so no door invents its own. */
 export class MemberRemoveError extends Error {
@@ -106,6 +109,8 @@ export async function removeOrganismMember(
   });
   // The agents and the workspace grants, which the roster arrays above do not reach.
   await revokeDepartedMemberAccess(storage, config, { organism, departing: target });
+  // The apps the member answered for stay the organism's and wait for a new responsible person.
+  await onResponsibleDeparted({ storage, config }, organism, target);
 
   await notify(storage, `${target}@${config.nodeId}`, {
     type: ban ? 'organism_member_banned' : 'organism_member_removed',

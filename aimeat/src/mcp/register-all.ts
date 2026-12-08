@@ -24,6 +24,7 @@
  * @usage
  *   registerAllServerTools(mcp, { storage, config, agentGaii: () => gaii, ... });
  * @version-history
+ *   2026-12-08 — registerAppOrganismTools: an organism's app (one tool, mcp/app-organism.ts).
  *   2026-12-08 — registerAppTransferTools: moving an app, the erasure plan (two tools, mcp/app-transfer.ts).
  *   2026-12-08 — registerAppSpaceTools: an app's own space (seven tools, mcp/app-space.ts).
  *   2026-12-05 — registerOrganismGroupTools: an organism's groups (three tools, mcp/organism-groups.ts).
@@ -167,6 +168,7 @@ import { registerInternetOpeningTools } from './internet-opening.js';
 import { registerAppDomainTools } from './app-domains.js';
 import { registerAppSpaceTools } from './app-space.js';
 import { registerAppTransferTools } from './app-transfer.js';
+import { registerAppOrganismTools } from './app-organism.js';
 import { registerFileStoreTools } from './file-store.js';
 import { registerDmGroupTools } from './dm-groups.js';
 import { registerDmReactionTools } from './dm-reactions.js';
@@ -353,6 +355,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerAppDomainTools(mcp, storage, config, caller);
     registerAppSpaceTools(mcp, storage, config, caller);
     registerAppTransferTools(mcp, storage, config, caller);
+    registerAppOrganismTools(mcp, storage, config, caller);
     registerFileStoreTools(mcp, storage, config, caller);
     registerPublishRequestTools(mcp, storage, config, caller);
     registerAiStandingTools(mcp, storage, config, caller);

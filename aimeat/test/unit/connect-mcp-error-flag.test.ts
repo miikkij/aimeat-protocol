@@ -22,6 +22,7 @@
  *   hole cli-tool-param-forwarding.test.ts had to close in its own v1.1.0.
  * @usage pnpm exec vitest run test/unit/connect-mcp-error-flag.test.ts
  * @version-history
+ *   2026-12-08 — PROBE_SETUP for aimeat_app_organism (an action and an app).
  *   2026-12-08 — PROBE_SETUP for aimeat_app_transfer (an action and an app).
  *   2026-12-08 — PROBE_SETUP for aimeat_app_space_read and aimeat_app_space_delete (a key).
  *   2026-12-06 — PROBE_SETUP for aimeat_agent_stop (one agent), aimeat_mandate (a whole "prepare") and
@@ -93,6 +94,7 @@ const PROBE_SETUP: Record<string, Record<string, unknown>> = {
   aimeat_app_space_delete: { key: 'probe' },
   // The action picks the route; without one the handler builds no address.
   aimeat_app_transfer: { action: 'preview', app_id: 'app_probe' },
+  aimeat_app_organism: { action: 'status', app_id: 'app_probe' },
   // One agent or a reach, never neither: the handler refuses an empty stop before any call.
   aimeat_agent_stop: { target_agent_name: 'probe' },
   // An action and its required fields (tool-catalog/definitions/mandate.ts checkMandateInput).

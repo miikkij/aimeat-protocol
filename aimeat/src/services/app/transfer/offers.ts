@@ -13,6 +13,7 @@
  *   TRANSFER_FORMER_OWNER_CHOICES · readOffer · writeOffer · removeOffer · listOffersTo · listOffersFrom
  * @usage const offer = await readOffer(storage, appId);
  * @version-history
+ *   v1.1.0 — 2026-12-08 — `keepOrganism`: an organism's app given to another member (app space phase 3b).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
 import type { Storage, MemoryRecord } from '../../../storage/interface.js';
@@ -49,6 +50,11 @@ export interface AppTransferOffer {
   offeredBy: string;
   /** True when an operator offered an app in operator custody. */
   fromCustody?: boolean;
+  /**
+   * The organism the app stays bound to: an organism's app given to another of its members, which
+   * keeps its grants (spec §19, rule 5). Absent when the app is personal or moves out of the organism.
+   */
+  keepOrganism?: string;
   offeredAt: string;
   expiresAt: string;
 }

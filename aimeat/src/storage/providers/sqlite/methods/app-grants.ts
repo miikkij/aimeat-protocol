@@ -8,6 +8,7 @@
  * @structure appGrantMethods
  * @usage Object.assign(SqliteStorage.prototype, appGrantMethods) in ../index.ts
  * @version-history
+ *   v1.3.0 — 2026-12-08 — moveAppGrantsForApp: one UPDATE re-keys every live grant of one app.
  *   v1.2.0 — 2026-11-19 — revokeAppGrantsForApp: one UPDATE for every live grant of one app.
  *   v1.1.0 — 2026-10-18 — setAppGrantScopesIf: the scope list written only if it still equals the list read (check:atomic-writes, boot migrations).
  *   v1.0.0 — 2026-10-05 — createAppGrant, getAppGrant, getAppGrantByRefreshHash, getAppGrantByOwnerAndApp,
@@ -117,6 +118,11 @@ export const appGrantMethods = {
       `UPDATE app_grants SET revoked = 1, refreshTokenHash = NULL WHERE revoked = 0 AND ${appIdIsSql('app')}`,
     ).run({ appId });
     return result.changes;
+  },
+
+  async moveAppGrantsForApp(this: SqliteStorage, fromApp: string, toApp: string): Promise<number> {
+    return this.db.prepare(`UPDATE app_grants SET app = @toApp WHERE revoked = 0 AND ${appIdIsSql('app')}`)
+      .run({ appId: fromApp, toApp }).changes;
   },
 
   deserializeAppGrant(this: SqliteStorage, row: Record<string, unknown>): AppGrantRecord {

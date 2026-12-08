@@ -6,6 +6,7 @@
  *   domain and the outbound door). Split from schema-tables-3.ts at the max-file-lines
  *   boundary; idempotent (IF NOT EXISTS), applied after part 3.
  * @version-history
+ *   2026-12-08 — applyAppOrganismSchema: app_identity.organismId. Mirrors Postgres 0158.
  *   2026-12-08 — applyAppMoveSchema: app_identity.custody and app_former_names. Mirrors Postgres 0157.
  *   2026-12-08 — applyAppRowSchema: app_rows (the rows an app's users append). Mirrors Postgres 0156.
  *   2026-12-08 — Ends with applyAppIdentitySchema: app_identity (an app's stable id). Mirrors Postgres 0153.
@@ -69,6 +70,7 @@ import { applyAppDomainSchema } from './schema-app-domains.js';
 import { applyAppIdentitySchema } from './schema-app-identity.js';
 import { applyAppRowSchema } from './schema-app-rows.js';
 import { applyAppMoveSchema } from './schema-app-moves.js';
+import { applyAppOrganismSchema } from './schema-app-organism.js';
 import { applyPackageDistributionSchema } from './schema-package-distribution.js';
 import { applyWorkflowRunSchema } from './schema-workflow-runs.js';
 import { applyQuoteSchema } from './schema-quotes.js';
@@ -847,6 +849,8 @@ export function applySchemaTables4(db: Database.Database): void {
   applyAppRowSchema(db);
   // The custody column and an app's former names (Postgres 0157).
   applyAppMoveSchema(db);
+  // The organism an app is bound to (Postgres 0158).
+  applyAppOrganismSchema(db);
   // AIMEAT groups on a package repository (Postgres 0143).
   applyPackageDistributionSchema(db);
   // Sales quotes (Postgres 0147).

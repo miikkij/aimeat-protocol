@@ -17,6 +17,7 @@
  *   already covered.
  * @usage cd aimeat && pnpm exec vitest run test/unit/compliance-gaps.test.ts
  * @version-history
+ *   2026-12-08 — The stub answers getAppIdentityByApp (the apps overview's organism) with none.
  *   2026-12-06 — The stub answers the AI Act status's reads (listGHIIs, listOrganisms, listMembers) with none.
  *   2026-11-26 — The stub answers the report's batch reads (getMemoryByKeys, countAppPartiesByApp) and
  *     the share scan's read of the share records (listAllMemoryByKeyShape, none). The setup no longer
@@ -84,6 +85,8 @@ function storageWith(opts: {
     // The data intermediation section's owner slice counts the account's consents (services/data-intermediation/findings.ts): none here.
     listConsents: async () => [],
     getOrganism: async () => null,
+    // The apps overview names an app's organism (services/compliance/apps-overview.ts): none here.
+    getAppIdentityByApp: async () => null,
     aiProvenanceFacets: async () => [],
     listAiProvenance: async () => ({ items: [], total: 0 }),
     // The share candidates the counts add (services/share/provenance.ts sharePublicInScope): none here.

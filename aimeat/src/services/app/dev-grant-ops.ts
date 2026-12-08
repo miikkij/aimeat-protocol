@@ -12,6 +12,8 @@
  * @structure DEV_RUNGS · listAppBuilders · setAppBuilder · removeAppBuilder
  * @usage const out = await setAppBuilder(storage, config, caller, { owner, filename }, account, body);
  * @version-history
+ *   2026-12-08 — An organism's app: only the organism's owners and admins give and take a build right
+ *     (403 ORGANISM_APP for the responsible person alone; app space phase 3b).
  *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.0.1 — 2026-11-14 — notify() passes i18n so the notification is written in its recipient's
  *     language (notiftext.app_dev_grant_<rung>).
@@ -32,6 +34,22 @@ import { rosterContext, rosterBucketOf, type RosterCaller } from './roster-conte
 import type { AppRef } from './roster-ops.js';
 import { done, refuse, type AppOpOutcome } from './op-outcome.js';
 import { appNotFoundMessage } from './app-ref.js';
+import { boundOrganismOf, managesOrganism } from './organism-binding/gate.js';
+
+/**
+ * Who changes who builds this app: its owner, or for an organism's app the organism's owners and
+ * admins only (spec §19, rule 2). The refusal, or null when the caller may.
+ */
+async function builderChangeRefusal(
+  storage: Storage, config: AimeatConfig, c: { owner: string; filename: string; callerGaii: string; isOwner: boolean },
+): Promise<AppOpOutcome | null> {
+  const bound = await boundOrganismOf(storage, await rosterBucketOf(storage, config, c.owner), c.filename);
+  if (bound) {
+    if (await managesOrganism(storage, bound.organism, c.callerGaii, config.nodeId)) return null;
+    return refuse(403, 'ORGANISM_APP', `${c.filename} belongs to the organism ${bound.organism.name || bound.organism.id}. Only its owners and admins say who builds it; a group of the organism is named with aimeat_app_organism, action builders.`);
+  }
+  return c.isOwner ? null : refuse(403, 'FORBIDDEN', 'Only the app owner says who may build it');
+}
 
 /** The rungs as an endpoint answers them, so a client never has to hardcode the numbers. */
 export const DEV_RUNGS = APP_DEV_LEVEL_LIST.map(l => ({ name: l.name, level: l.level, carries: actsFor(l.level) }));
@@ -79,7 +97,8 @@ export async function setAppBuilder(
 ): Promise<AppOpOutcome> {
   const c = await rosterContext(storage, config, caller, ref.owner, ref.filename);
   if (!c.ok) return c;
-  if (!c.isOwner) return refuse(403, 'FORBIDDEN', 'Only the app owner says who may build it');
+  const no = await builderChangeRefusal(storage, config, c);
+  if (no) return no;
 
   const b = (body ?? {}) as Record<string, unknown>;
   const level = parseDevLevel(b.level);
@@ -138,7 +157,8 @@ export async function removeAppBuilder(
 ): Promise<AppOpOutcome> {
   const c = await rosterContext(storage, config, caller, ref.owner, ref.filename);
   if (!c.ok) return c;
-  if (!c.isOwner) return refuse(403, 'FORBIDDEN', 'Only the app owner says who may build it');
+  const no = await builderChangeRefusal(storage, config, c);
+  if (no) return no;
   const account = accountOf(rawAccount);
   const had = await removeDevGrant(storage, c.appId, account);
   if (had) {

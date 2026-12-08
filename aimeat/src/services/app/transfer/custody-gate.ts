@@ -10,14 +10,16 @@
  * @structure APP_IN_CUSTODY · appInCustody
  * @usage if (await appInCustody(storage, nodeId, 'alice/game.html')) refuse(423, APP_IN_CUSTODY, …);
  * @version-history
+ *   v1.1.0 — 2026-12-08 — Custody 'organism' stops the same costs; the message names both kinds (app
+ *     space phase 3b).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
 import type { Storage } from '../../../storage/interface.js';
 
 export const APP_IN_CUSTODY = 'APP_IN_CUSTODY';
-export const APP_IN_CUSTODY_MESSAGE = 'This app is in operator custody: its owner deleted their account, and an operator gives it to someone. Until then it serves its content, and its paid calls, sales and AI use are stopped.';
+export const APP_IN_CUSTODY_MESSAGE = 'This app is in custody: the person who answered for it left or deleted their account, and it waits to be given to someone (by an operator, or by the owners of the organism it belongs to). Until then it serves its content, and its paid calls, sales and AI use are stopped.';
 
-/** Whether the app `owner/filename` (or `owner@node/filename`) is in operator custody. */
+/** Whether the app `owner/filename` (or `owner@node/filename`) is in custody of either kind. */
 export async function appInCustody(storage: Storage, nodeId: string, appRef: string): Promise<boolean> {
   const slash = appRef.indexOf('/');
   if (slash <= 0) return false;

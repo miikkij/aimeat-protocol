@@ -9,10 +9,11 @@
  * @structure appTransferCliTools[]
  * @usage import { appTransferCliTools } from './tool-call-defs-app-transfer.js';
  * @version-history
+ *   v1.1.0 — 2026-12-08 — The offer forwards keep_organism (app space phase 3b).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { requiredString, optionalString, optionalRecord, query } from './tool-call-helpers.js';
+import { requiredString, optionalString, optionalRecord, optionalBoolean, query } from './tool-call-helpers.js';
 
 const enc = encodeURIComponent;
 const base = (appId: string) => `/v1/apps/${enc(appId)}/transfer`;
@@ -31,7 +32,10 @@ export const appTransferCliTools: ConnectCliToolDefinition[] = [
       if (action === 'decline') return client.post(`${at}/decline`, {});
       const choices = optionalRecord(input, 'choices');
       const note = optionalString(input, 'note');
-      return client.post(at, { to: requiredString(input, 'to'), ...(choices ? { choices } : {}), ...(note ? { note } : {}) });
+      const keep = optionalBoolean(input, 'keep_organism');
+      return client.post(at, {
+        to: requiredString(input, 'to'), ...(choices ? { choices } : {}), ...(note ? { note } : {}), ...(keep !== undefined ? { keep_organism: keep } : {}),
+      });
     },
   },
   {

@@ -20,6 +20,7 @@
  *   the MCP tool, both through services/app/legal.ts.
  * @structure registerLegalRoutes(router, config, storage, canonicalOwner)
  * @version-history
+ *   2026-12-08 — A legal page of an organism's app names the organism (legalOrganismOf; app space phase 3b).
  *   2026-11-28 — GET …/audit no longer takes `?playtest=true`: the node opens no app in a browser of
  *     its own for a test (Jouni, 2026-11-28, after secaudit2026nov26). The builder verifies in a
  *     browser of their own.
@@ -67,7 +68,7 @@ import { detectLocale } from '../../i18n.js';
 import { sendNotFound } from '../../middleware/not-found-page.js';
 import { sandboxedCsp } from './inline-frame.js';
 import {
-  appLegalState, legalReadiness, renderLegalPage, isLegalKind, LEGAL_KIND_INFO, legalLinksFor, apexLegalBase,
+  appLegalState, legalReadiness, renderLegalPage, legalOrganismOf, isLegalKind, LEGAL_KIND_INFO, legalLinksFor, apexLegalBase,
   appSellsForMoney,
 } from '../../services/app/legal.js';
 import { changeRecord, readAppAudit } from '../../services/app/audit.js';
@@ -180,7 +181,8 @@ export function registerLegalRoutes(
       return;
     }
     const locale = detectLocale(req.headers['accept-language']);
-    const page = renderLegalPage(app, kind, doc, { baseUrl: config.baseUrl, locale });
+    const organism = await legalOrganismOf(storage, app);
+    const page = renderLegalPage(app, kind, doc, { baseUrl: config.baseUrl, locale, ...(organism ? { organism } : {}) });
     if ('redirect' in page) {
       res.redirect(302, page.redirect);
       return;

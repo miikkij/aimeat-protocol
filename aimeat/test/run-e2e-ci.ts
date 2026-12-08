@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-08 -- e2e-app-organism.ts joins the list (not the guard tier): an organism's app.
  *   2026-12-08 -- e2e-app-transfer.ts joins the list (not the guard tier): moving an app, custody, legal records.
  *   2026-12-08 -- e2e-app-space-rows.ts joins the list (not the guard tier): the row spaces of an app space.
  *   2026-12-08 -- e2e-app-space.ts joins the list (not the guard tier): an app's own space, principal by
@@ -784,6 +785,8 @@ const ALL_SUITES = [
     'test/e2e-app-space-rows.ts',
     // Moving an app to another owner, the erasure's choices, operator custody and the legal records (2026-12-08).
     'test/e2e-app-transfer.ts',
+    // An organism's app: binding, the organism's rights, custody and the organism's ceiling (2026-12-08).
+    'test/e2e-app-organism.ts',
     // An earlier version back in one call, and the change-failure count (2026-11-26).
     'test/e2e-app-rollback.ts',
     // The acceptance criteria inside the design spec, held at publish on the finest level (2026-11-26).
