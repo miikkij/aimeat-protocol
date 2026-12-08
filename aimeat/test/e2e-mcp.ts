@@ -1309,6 +1309,18 @@ async function signedAuthorize(extra: Record<string, string>) {
     return json(`/v1/mcp/authorize?${params}`);
 }
 
+/** POST /v1/mcp/token for the authorization_code grant as the registered client, plus `extra`. */
+const redeem = (code: string, extra: Record<string, string> = {}) => json('/v1/mcp/token', { method: 'POST',
+    body: JSON.stringify({ grant_type: 'authorization_code', code, client_id: clientId, client_secret: clientSecret, ...extra }) });
+
+/** The status of an MCP `initialize` with this bearer: 200 when the MCP endpoint takes the token. */
+async function initializeStatus(bearer: string, id: number): Promise<number> {
+    const init = await fetch(`${BASE}/v1/mcp`, { method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${bearer}` },
+        body: JSON.stringify({ jsonrpc: '2.0', id, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'pkce', version: '1' } } }) });
+    return init.text().then(() => init.status);
+}
+
 let mcpResource = '';
 
 await test('MCP-07: the MCP resource document names the identifier a client sends as resource', async () => {
@@ -1324,28 +1336,15 @@ await test('MCP-06/07: a PKCE + resource flow gives a token bound to the MCP end
     const { verifier, challenge } = pkce();
     const a = await signedAuthorize({ code_challenge: challenge, code_challenge_method: 'S256', resource: mcpResource });
     assert(a.status === 200 && typeof a.body.code === 'string', `authorize: ${a.status} ${JSON.stringify(a.body)}`);
-    const t = await json('/v1/mcp/token', { method: 'POST', body: JSON.stringify({
-        grant_type: 'authorization_code', code: a.body.code, client_id: clientId, client_secret: clientSecret,
-        code_verifier: verifier, resource: mcpResource,
-    }) });
-    assert(t.status === 200, `token: ${t.status} ${JSON.stringify(t.body)}`);
-    assert(audOf(t.body.access_token) === mcpResource, `aud: ${audOf(t.body.access_token)}`);
-    const init = await fetch(`${BASE}/v1/mcp`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${t.body.access_token}` },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1300, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'pkce', version: '1' } } }),
-    });
-    await init.text();
-    assert(init.status === 200, `initialize: ${init.status}`);
+    const t = await redeem(a.body.code, { code_verifier: verifier, resource: mcpResource });
+    assert(t.status === 200 && audOf(t.body.access_token) === mcpResource, `token: ${t.status} ${JSON.stringify(t.body)}`);
+    assert(await initializeStatus(t.body.access_token, 1300) === 200, 'the MCP endpoint refused the token');
 });
 
 await test('MCP-06: a token request with the wrong verifier is refused', async () => {
     const { challenge } = pkce();
     const a = await signedAuthorize({ code_challenge: challenge, code_challenge_method: 'S256', resource: mcpResource });
-    const t = await json('/v1/mcp/token', { method: 'POST', body: JSON.stringify({
-        grant_type: 'authorization_code', code: a.body.code, client_id: clientId, client_secret: clientSecret,
-        code_verifier: pkce().verifier,
-    }) });
+    const t = await redeem(a.body.code, { code_verifier: pkce().verifier });
     assert(t.status === 400 && t.body.error === 'invalid_grant', `expected invalid_grant, got ${t.status} ${JSON.stringify(t.body)}`);
 });
 
@@ -1359,11 +1358,8 @@ await test('MCP-06: on 3.x a code without PKCE is still issued, counted, and its
         return;
     }
     assert(a.status === 200, `authorize: ${a.status} ${JSON.stringify(a.body)}`);
-    const t = await json('/v1/mcp/token', { method: 'POST', body: JSON.stringify({
-        grant_type: 'authorization_code', code: a.body.code, client_id: clientId, client_secret: clientSecret,
-    }) });
-    assert(t.status === 200, `token: ${t.status} ${JSON.stringify(t.body)}`);
-    assert(audOf(t.body.access_token) === mcpResource, `aud: ${audOf(t.body.access_token)}`);
+    const t = await redeem(a.body.code);
+    assert(t.status === 200 && audOf(t.body.access_token) === mcpResource, `token: ${t.status} ${JSON.stringify(t.body)}`);
     assert(await legacyUses('no_pkce') === before + 1, `no_pkce counter did not move from ${before}`);
 });
 
@@ -1371,18 +1367,9 @@ await test('MCP-07: a PKCE flow that names no resource (a plain OAuth 2.0 client
     const { verifier, challenge } = pkce();
     const a = await signedAuthorize({ code_challenge: challenge, code_challenge_method: 'S256' });
     assert(a.status === 200 && typeof a.body.code === 'string', `authorize: ${a.status} ${JSON.stringify(a.body)}`);
-    const t = await json('/v1/mcp/token', { method: 'POST', body: JSON.stringify({
-        grant_type: 'authorization_code', code: a.body.code, client_id: clientId, client_secret: clientSecret, code_verifier: verifier,
-    }) });
-    assert(t.status === 200, `token: ${t.status} ${JSON.stringify(t.body)}`);
-    assert(audOf(t.body.access_token) === mcpResource, `aud: ${audOf(t.body.access_token)}`);
-    const init = await fetch(`${BASE}/v1/mcp`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${t.body.access_token}` },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1301, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'plain-oauth2', version: '1' } } }),
-    });
-    await init.text();
-    assert(init.status === 200, `initialize: ${init.status}`);
+    const t = await redeem(a.body.code, { code_verifier: verifier });
+    assert(t.status === 200 && audOf(t.body.access_token) === mcpResource, `token: ${t.status} ${JSON.stringify(t.body)}`);
+    assert(await initializeStatus(t.body.access_token, 1301) === 200, 'the MCP endpoint refused the token');
 });
 
 await test('MCP-07: on 3.x a resource that is not this node\'s MCP endpoint is counted, and the token names the MCP endpoint; on 4.0.0 it is 400 invalid_target and nothing is counted', async () => {
@@ -1396,9 +1383,7 @@ await test('MCP-07: on 3.x a resource that is not this node\'s MCP endpoint is c
         return;
     }
     assert(a.status === 200, `authorize: ${a.status} ${JSON.stringify(a.body)}`);
-    const t = await json('/v1/mcp/token', { method: 'POST', body: JSON.stringify({
-        grant_type: 'authorization_code', code: a.body.code, client_id: clientId, client_secret: clientSecret, code_verifier: verifier,
-    }) });
+    const t = await redeem(a.body.code, { code_verifier: verifier });
     assert(t.status === 200 && audOf(t.body.access_token) === mcpResource, `token: ${t.status} aud ${t.body.access_token ? audOf(t.body.access_token) : '-'}`);
     assert(await legacyUses('unknown_resource') === before + 1, `unknown_resource counter did not move from ${before}`);
 });
