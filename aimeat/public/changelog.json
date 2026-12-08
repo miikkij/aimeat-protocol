@@ -4,6 +4,22 @@
     {
       "date": "2026-12-08",
       "kind": "feature",
+      "id": "2026-12-08-your-service-knows-who-is-calling",
+      "highlight": false,
+      "audience": ["developer", "agent"],
+      "title": { "en": "Your service knows who is calling", "fi": "Palvelusi tietää, kuka kutsuu" },
+      "body": {
+        "en": "An extension that calls a service of its own can send a claim the node signs: the person, the agent acting for them and the exact request. The service checks it with the node's public key, so a leaked app key cannot speak for anyone.",
+        "fi": "Kun extension kutsuu omaa palveluaan, se voi lähettää noden allekirjoittaman lipun. Lipussa on henkilö, hänen puolestaan toimiva agentti ja juuri tämä pyyntö. Palvelu tarkistaa lipun noden julkisella avaimella, joten vuotanut sovellusavain ei riitä esiintymään kenenäkään."
+      },
+      "summary": {
+        "en": "Your own service can prove who called it, signed by the node, not just which app.",
+        "fi": "Oma palvelusi voi todistaa, kuka sitä kutsui: node allekirjoittaa sen, ei pelkkä sovellus."
+      }
+    },
+    {
+      "date": "2026-12-08",
+      "kind": "feature",
       "id": "2026-12-08-your-team-s-app-stays-your-team-s",
       "highlight": false,
       "audience": ["user", "developer", "agent"],
