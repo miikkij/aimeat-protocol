@@ -215,7 +215,7 @@
         "aimeat/src/services/app-space/overview.ts",
         "aimeat/src/services/app/organism-binding/service.ts"
       ],
-      "digest": "sha256:91a8f47a737761a28f667566"
+      "digest": "sha256:4fbb0502b4c9fc73e9c6ca7d"
     },
     "14-compliance-mapping.md": {
       "reviewedOn": "2026-12-06",
@@ -516,7 +516,7 @@
       "aimeat/src/routes/agents/mandates.ts": "5fb45999b1cf0d0c",
       "aimeat/src/services/ai-tools-inventory/approved-clients.ts": "eadd0447ff1cf727",
       "aimeat/src/services/app-space/overview.ts": "02a9ee9b419cbbcb",
-      "aimeat/src/services/app/organism-binding/service.ts": "6bd997e0c3fbb40c"
+      "aimeat/src/services/app/organism-binding/service.ts": "1ec6c8a56962bbd3"
     },
     "14-compliance-mapping.md": {
       "aimeat/src/services/compliance/derived.ts": "b2261b8fc8f64c39",

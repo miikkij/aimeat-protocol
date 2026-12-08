@@ -143,7 +143,8 @@ type Group = { name: string; audience: string; count: number };
     // An app's own token reads none of the person's organisations, whatever the person granted it.
     const grant = await appConsent(`${boss.name}/${FILE}`, boss.token, 'memory:read');
     assert(grant.status === 200 && !!grant.token, `app grant: ${grant.status} ${JSON.stringify(grant.error)}`);
-    expectRefusal(await json('/v1/me/organism-apps', { headers: auth(grant.token) }), 403);
+    const byApp = await json('/v1/me/organism-apps', { headers: auth(grant.token) });
+    assert(byApp.status === 403 && byApp.body?.error?.code === 'ACCESS_DENIED', `an app's token read the organisations: ${byApp.status}`);
     expectRefusal(await json(`/v1/organisms/${org}/app-bindings`, { headers: auth(grant.token) }), 404);
     const st = (await json(`/v1/apps/${askedId}/organism`, { headers: auth(boss.token) })).body?.data;
     assert(st?.you?.answers_request === true && st.request?.organism_name, `the admin answers the request: ${JSON.stringify(st?.you)}`);
