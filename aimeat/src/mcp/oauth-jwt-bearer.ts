@@ -15,6 +15,9 @@
  * @structure registerJwtBearerGrant(router, config, storage)
  * @usage registerJwtBearerGrant(router, config, storage); // before registerOAuthRoutes, mcp/index.ts
  * @version-history
+ *   v1.2.0 — 2026-12-08 — The client's credentials may come in an HTTP Basic header
+ *     (client_secret_basic, mcp/oauth-client-auth.ts v1.1.0); a refused Basic client gets the
+ *     `WWW-Authenticate: Basic` challenge.
  *   v1.1.1 — 2026-12-08 — resourceRefusal lost its `required` argument (mcp/oauth-binding.ts v1.1.0);
  *     this grant never required the parameter, so nothing changes here.
  *   v1.1.0 — 2026-12-06 — The operator's list of approved programs (agents.approved_clients) holds on
@@ -27,7 +30,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { ipRateKey } from '../middleware/rate-limit.js';
 import { exchangeIdJag, JWT_BEARER_GRANT } from '../services/sso/ema/grant.js';
-import { clientAuthFails, PUBLIC_CLIENT_SECRET_HASH } from './oauth-client-auth.js';
+import { clientAuthFails, PUBLIC_CLIENT_SECRET_HASH, tokenClientCredentials, refuseClientCredentials } from './oauth-client-auth.js';
 import { namesMcpResource, resourceRefusal, resourceValues } from './oauth-binding.js';
 import { statedClient, noteClient } from './oauth-approved-clients.js';
 import { approvedClientRefusal } from '../services/ai-tools-inventory/approved-clients.js';
@@ -46,12 +49,15 @@ export function registerJwtBearerGrant(router: Router, config: AimeatConfig, sto
             res.status(400).json({ error: 'invalid_target', error_description: 'This authorization server issues tokens for its own MCP endpoint only.' });
             return;
         }
+        // The client's credentials come from the body or from an HTTP Basic header, as on the other grants.
+        const creds = tokenClientCredentials(req.headers.authorization, req.body);
+        if (!creds.ok) { refuseClientCredentials(res, creds); return; }
         const result = await exchangeIdJag(
             { config, storage, namesResource: (value) => namesMcpResource(config, value) },
             {
                 assertion: req.body?.assertion,
-                clientId: req.body?.client_id,
-                clientSecret: req.body?.client_secret,
+                clientId: creds.clientId,
+                clientSecret: creds.clientSecret,
                 addressKey: ipRateKey(req.ip ?? req.socket.remoteAddress),
                 clientAuthFails,
                 isPublicClient: (client) => client.clientSecret === PUBLIC_CLIENT_SECRET_HASH,
@@ -67,6 +73,7 @@ export function registerJwtBearerGrant(router: Router, config: AimeatConfig, sto
         );
         if (result.ok) { res.json(result.body); return; }
         if (result.retryAfterSec) res.setHeader('Retry-After', result.retryAfterSec);
+        if (result.status === 401 && creds.viaBasic) res.setHeader('WWW-Authenticate', 'Basic realm="mcp-token"');
         res.status(result.status).json({ error: result.error, error_description: result.description, ...(result.reason ? { reason: result.reason } : {}) });
     });
 }

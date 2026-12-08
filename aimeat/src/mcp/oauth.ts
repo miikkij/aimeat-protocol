@@ -12,6 +12,9 @@
  *   import { registerOAuthRoutes } from './oauth.js';
  *   registerOAuthRoutes(router, config, storage);
  * @version-history
+ *   2026-12-08 — The token endpoint reads the client's credentials from an HTTP Basic header too
+ *     (client_secret_basic, mcp/oauth-client-auth.ts v1.1.0), on both grants; a refused Basic client
+ *     gets the `WWW-Authenticate: Basic` challenge.
  *   2026-12-08 — An authorization request without `resource` is no longer refused from 4.0.0: it asks for
  *     the default resource, the MCP endpoint, which the token names as its audience as before
  *     (mcp/oauth-binding.ts). A client running a plain OAuth 2.0 code flow could not sign in.
@@ -100,7 +103,9 @@ import { resolveClientIdMetadata, isClientIdUrl } from '../services/oauth/client
 import { redirectUriRegistered } from './oauth-redirect.js';
 import { registerOAuthConsentInfo } from './oauth-consent-info.js';
 import { statedClient, refuseUnapprovedClient, noteClient } from './oauth-approved-clients.js';
-import { clientAuthFails, PUBLIC_CLIENT_SECRET_HASH, registeredAuthMethod } from './oauth-client-auth.js';
+import {
+    clientAuthFails, PUBLIC_CLIENT_SECRET_HASH, registeredAuthMethod, tokenClientCredentials, refuseClientCredentials, refuseInvalidClient,
+} from './oauth-client-auth.js';
 import { LOCALES } from '../i18n.js';
 import { oneTimeStore } from '../services/ephemeral-claims.js';
 import { serviceKeyRefusal } from '../services/operator-services/service-key.js';
@@ -589,7 +594,7 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
 
     // POST /v1/mcp/token — Token exchange endpoint
     router.post('/v1/mcp/token', async (req: Request, res: Response) => {
-        const { grant_type, code, client_id, client_secret, redirect_uri, refresh_token, code_verifier } = req.body ?? {};
+        const { grant_type, code, redirect_uri, refresh_token, code_verifier } = req.body ?? {};
         // RFC 8707 §2.2: the token request may name the resource too. Each value must name this node's
         // MCP endpoint (refused from 4.0.0, counted before it), and every token issued here names that
         // endpoint as its audience.
@@ -601,6 +606,11 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
         }
         if (mcpOAuthLaxLive() && hasUnknownResource(config, tokenResources)) noteLaxUse('unknown_resource');
         const audience = mcpResourceOf(config);
+        // The client's credentials come from the body or from an HTTP Basic header (client_secret_basic).
+        const creds = tokenClientCredentials(req.headers.authorization, req.body);
+        if (!creds.ok) { refuseClientCredentials(res, creds); return; }
+        const client_id = typeof creds.clientId === 'string' ? creds.clientId : undefined;
+        const client_secret = creds.clientSecret;
 
         if (grant_type === 'authorization_code') {
             if (!code || !client_id) {
@@ -618,7 +628,7 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
             // public was issued no secret and owes none (mcp/oauth-client-auth.ts).
             const client = await storage.getOAuthClient(client_id);
             if (clientAuthFails(client, client_secret)) {
-                res.status(401).json({ error: 'invalid_client', error_description: 'Invalid client credentials' });
+                refuseInvalidClient(res, creds.viaBasic);
                 return;
             }
 
@@ -729,7 +739,7 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
             // its secret, a public one has none.
             const client = await storage.getOAuthClient(client_id);
             if (clientAuthFails(client, client_secret)) {
-                res.status(401).json({ error: 'invalid_client', error_description: 'Invalid client credentials' });
+                refuseInvalidClient(res, creds.viaBasic);
                 return;
             }
 

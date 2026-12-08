@@ -9,6 +9,8 @@
  * @structure registerOAuthMetadataRoutes(router, config, storage)
  * @usage registerOAuthMetadataRoutes(router, config, storage) inside registerOAuthRoutes
  * @version-history
+ *   v1.3.0 — 2026-12-08 — token_endpoint_auth_methods_supported lists client_secret_basic as well
+ *     (mcp/oauth-client-auth.ts v1.1.0).
  *   v1.2.0 — 2026-12-05 — While MCP Enterprise-Managed Authorization is live, the authorization server
  *     metadata lists the jwt-bearer grant and authorization_grant_profiles_supported names the ID-JAG
  *     profile (services/sso/ema/grant.ts).

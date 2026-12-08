@@ -24,6 +24,10 @@
  *   - Phase 3: the refusals: other host, other path, https loopback, non-loopback port
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-oauth-loopback
  * @version-history
+ *   v1.2.0 — 2026-12-08 — Phase 6: client_secret_basic. A registration keeps the method; a confidential
+ *     client redeems and refreshes with its secret in a Basic header and a form-encoded body; a wrong
+ *     secret there is 401 with a Basic challenge and leaves the code unspent; the secret sent both ways,
+ *     or a header and body naming two clients, is 400.
  *   v1.1.0 — 2026-10-25 — Phase 4: POST /v1/mcp/register refuses a client_name over 200 characters,
  *     more than 20 redirect_uris and a redirect URI over 2048 characters or not text, and accepts the
  *     shape Claude Code sends (secaudit2026oct22).
@@ -315,10 +319,64 @@ await test('a registration asking for a method the node does not offer gets clie
     assert(r.status === 201 && r.body.token_endpoint_auth_method === 'client_secret_post' && typeof r.body.client_secret === 'string', `register: ${r.status} ${short(r.body)}`);
 });
 
-await test('the authorization server metadata lists "none" beside client_secret_post', async () => {
+await test('the authorization server metadata lists "none" and client_secret_basic beside client_secret_post', async () => {
     const r = await json('/.well-known/oauth-authorization-server');
     const methods: unknown = r.body.token_endpoint_auth_methods_supported;
-    assert(Array.isArray(methods) && methods.includes('none') && methods.includes('client_secret_post'), `methods: ${short(methods)}`);
+    assert(Array.isArray(methods) && methods.includes('none') && methods.includes('client_secret_post') && methods.includes('client_secret_basic'), `methods: ${short(methods)}`);
+});
+
+// ─── Phase 6 ───
+console.log('\nPhase 6 — client_secret_basic: the credentials in an HTTP Basic header, the body form-encoded');
+
+const basicAuth = (id: string, secret: string) =>
+    `Basic ${Buffer.from(`${encodeURIComponent(id)}:${encodeURIComponent(secret)}`).toString('base64')}`;
+/** A token request as a plain OAuth 2.0 client sends it: form-encoded, the client in the Basic header. */
+const formToken = (fields: Record<string, string>, authorization: string) => json('/v1/mcp/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: authorization },
+    body: new URLSearchParams(fields).toString(),
+});
+async function freshCode(p: McpPkce): Promise<string> {
+    const c = await consent(PORTED, p);
+    return new URL(c.body.redirect_url).searchParams.get('code') ?? '';
+}
+
+await test('a registration asking for client_secret_basic keeps that method and gets its secret', async () => {
+    const r = await register({ client_name: `basicauth-${stamp}`, redirect_uris: [LOOPBACK_NAME], token_endpoint_auth_method: 'client_secret_basic' });
+    assert(r.status === 201 && r.body.token_endpoint_auth_method === 'client_secret_basic' && typeof r.body.client_secret === 'string', `register: ${r.status} ${short(r.body)}`);
+});
+
+await test('a confidential client redeems its code and refreshes with the secret in a Basic header only', async () => {
+    const p = mcpPkce(BASE);
+    const code = await freshCode(p);
+    const t = await formToken({ grant_type: 'authorization_code', code, redirect_uri: PORTED, ...tokenParams(p) }, basicAuth(clientId, clientSecret));
+    assert(t.status === 200 && typeof t.body.access_token === 'string' && typeof t.body.refresh_token === 'string', `token: ${t.status} ${short(t.body)}`);
+    const r = await formToken({ grant_type: 'refresh_token', refresh_token: t.body.refresh_token, resource: p.resource }, basicAuth(clientId, clientSecret));
+    assert(r.status === 200 && typeof r.body.access_token === 'string', `refresh: ${r.status} ${short(r.body)}`);
+});
+
+await test('FAILURE: a wrong secret in the Basic header: 401 invalid_client with a Basic challenge, and the code is not spent', async () => {
+    const p = mcpPkce(BASE);
+    const code = await freshCode(p);
+    const r = await formToken({ grant_type: 'authorization_code', code, redirect_uri: PORTED, ...tokenParams(p) }, basicAuth(clientId, `${clientSecret}x`));
+    assert(r.status === 401 && r.body.error === 'invalid_client' && !('access_token' in r.body), `wrong secret: ${r.status} ${short(r.body)}`);
+    assert(/^Basic\b/i.test(r.headers.get('www-authenticate') ?? ''), `challenge: ${r.headers.get('www-authenticate')}`);
+    const ok = await formToken({ grant_type: 'authorization_code', code, redirect_uri: PORTED, ...tokenParams(p) }, basicAuth(clientId, clientSecret));
+    assert(ok.status === 200, `the right secret after a wrong one: ${ok.status} ${short(ok.body)}`);
+});
+
+await test('FAILURE: the secret in the header and in the body at once is refused 400 invalid_request', async () => {
+    const p = mcpPkce(BASE);
+    const code = await freshCode(p);
+    const r = await formToken({ grant_type: 'authorization_code', code, client_secret: clientSecret, redirect_uri: PORTED, ...tokenParams(p) }, basicAuth(clientId, clientSecret));
+    assert(r.status === 400 && r.body.error === 'invalid_request' && !('access_token' in r.body), `two methods: ${r.status} ${short(r.body)}`);
+});
+
+await test('FAILURE: a Basic header that names another client than the body is refused 400 invalid_request', async () => {
+    const p = mcpPkce(BASE);
+    const code = await freshCode(p);
+    const r = await formToken({ grant_type: 'authorization_code', code, client_id: 'mcp-client-someone-else', redirect_uri: PORTED, ...tokenParams(p) }, basicAuth(clientId, clientSecret));
+    assert(r.status === 400 && r.body.error === 'invalid_request' && !('access_token' in r.body), `two clients: ${r.status} ${short(r.body)}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

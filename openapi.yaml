@@ -52300,8 +52300,10 @@ paths:
         `redirect_uris` holds at most 20 addresses of at most 2048 characters each, and the body is
         read up to 64 kB. A client that sends `token_endpoint_auth_method: "none"` is registered as
         a public client (since 2026-11-25): it gets no `client_secret`, sends none on either grant of
-        POST /v1/mcp/token, and proves itself with PKCE. Any other method, or none sent, registers a
-        confidential client that authenticates with `client_secret_post`.
+        POST /v1/mcp/token, and proves itself with PKCE. `client_secret_basic` registers a
+        confidential client under that method (since 2026-12-08); any other method, or none sent,
+        registers one that authenticates with `client_secret_post`. A confidential client may send
+        its secret either way on the token endpoint.
 
         The program the registration names is recorded in the operator's inventory of AI tools
         (GET /v1/admin/ai-tools), one row per program. While the operator's setting
@@ -52329,10 +52331,10 @@ paths:
                     maxLength: 2048
                 token_endpoint_auth_method:
                   type: string
-                  description: '"none" registers a public client with no secret; anything else registers a client_secret_post client.'
+                  description: '"none" registers a public client with no secret; "client_secret_basic" a confidential client under that method; anything else a client_secret_post client.'
       responses:
         '201':
-          description: The registered client, as a bare OAuth object (RFC 7591), not the AIMEAT envelope. `client_secret` is shown once, and only to a client_secret_post client.
+          description: The registered client, as a bare OAuth object (RFC 7591), not the AIMEAT envelope. `client_secret` is shown once, and only to a confidential client (client_secret_post or client_secret_basic).
           content:
             application/json:
               schema:
@@ -52345,7 +52347,7 @@ paths:
                   redirect_uris:
                     type: array
                     items: { type: string }
-                  token_endpoint_auth_method: { type: string, enum: [client_secret_post, none] }
+                  token_endpoint_auth_method: { type: string, enum: [client_secret_post, client_secret_basic, none] }
                   grant_types:
                     type: array
                     items: { type: string, enum: [authorization_code, refresh_token] }
@@ -52490,7 +52492,7 @@ paths:
                   type: string
                 client_secret:
                   type: string
-                  description: The secret a client_secret_post client was issued at registration, on both grants. A public client (registered with token_endpoint_auth_method "none") sends none.
+                  description: 'The secret a confidential client was issued at registration, on every grant. It may come instead in an `Authorization: Basic` header (client_secret_basic, RFC 6749 §2.3.1, both parts form-urlencoded), with `client_id` then optional in the body; sending it both ways, or naming another client in the body than in the header, is 400 `invalid_request`. A wrong secret is 401 `invalid_client`, with `WWW-Authenticate: Basic` when the header was used. A public client (registered with token_endpoint_auth_method "none") sends none.'
                 refresh_token:
                   type: string
                 code_verifier:
