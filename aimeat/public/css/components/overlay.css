@@ -10,6 +10,10 @@
  *   The catalogue's own names map to the site's tokens so: its --surface is --card-bg, its --border
  *   is --border, its --text-dim is --text-muted and its --text-muted is --text-dim.
  * @version-history
+ *   v1.3.1 — 2026-12-08 — The contents rail's whole box stays in the window: its height counts its own
+ *     padding and frame and where the layer starts (--overlay-top, set by .overlay--below-bar). It was
+ *     100vh - 136px of content, about 50px taller than the room under the top bar, so a long rail's
+ *     last items lay below the window and could not be reached.
  *   v1.3.0 — 2026-10-18 — .overlay--below-bar: the layer starts under the top bar and lifts the bar's
  *     dropdowns over it.
  *   v1.2.1 — 2026-09-27 — The way back's literal corner 0 goes (nothing under it draws a corner, so
@@ -25,14 +29,15 @@
  */
 
 .overlay {
-  position: fixed; inset: 0; z-index: 600;
+  --overlay-top: 0px;
+  position: fixed; inset: 0; top: var(--overlay-top); z-index: 600;
   display: flex; flex-direction: column;
   background: var(--bg); color: var(--text);
 }
 /* Under the site's top bar, not over it (Overlay belowBar): signing in and out stay in reach. The bar
    is lifted over the layer while one is open, so its own dropdowns (notifications, the narrow
    screen's menu) open on top of it rather than behind it. */
-.overlay--below-bar { top: var(--nav-height, 56px); }
+.overlay--below-bar { --overlay-top: var(--nav-height, 56px); }
 body:has(.overlay--below-bar) .topnav { z-index: 601; }
 /* The browser's own line height, which the app catalogue's page read at (Overlay normalLeading). */
 .overlay--normal-leading { line-height: normal; }
@@ -127,7 +132,13 @@ body:has(.overlay--below-bar) .topnav { z-index: 601; }
 }
 .overlay-main { min-width: 0; }
 .overlay-side { position: sticky; top: 0; align-self: start; }
-.overlay-side .og-rail { position: static; max-height: calc(100vh - 136px); }
+/* The rail scrolls within itself and its whole box stays in the window, its last item included: the
+   window less where the layer starts, its bar (56px), the body's top padding (40px) and a gap of 16px
+   under the rail, counted with the rail's own padding and frame (border-box). */
+.overlay-side .og-rail {
+  position: static; box-sizing: border-box;
+  max-height: calc(100vh - var(--overlay-top) - 56px - 40px - 16px);
+}
 
 @media (max-width: 1100px) {
   .overlay-page { grid-template-columns: minmax(0, 1fr); }
