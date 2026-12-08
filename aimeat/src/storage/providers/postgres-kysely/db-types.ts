@@ -627,6 +627,15 @@ export interface WorkflowRunEvent {
   detail: string | null;
 }
 
+/** An app's stable identity, one app_<uuidv7> per (ownerGhii, filename) (migration 0153). */
+export interface AppIdentity {
+  appId: string;
+  ownerGhii: string;
+  ownerName: string;
+  filename: string;
+  createdAt: string;
+}
+
 /** One domain name attached to one app (migration 0140). `record` is the whole domain record as JSON text. */
 export interface AppDomain {
   domain: string;
@@ -2869,6 +2878,7 @@ export interface DB {
   AppParty: AppParty;
   AppPartyData: AppPartyData;
   AppDomain: AppDomain;
+  AppIdentity: AppIdentity;
   PackageDistributionGroup: PackageDistributionGroup;
   PackageDistributionMember: PackageDistributionMember;
   PackageDistributionPackage: PackageDistributionPackage;

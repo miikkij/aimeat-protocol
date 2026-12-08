@@ -17,6 +17,7 @@
  *     (types/workflow-runs.ts).
  *   2026-12-05 — MemoryHolderRepository: giving memory rows to another holder, for workspace content
  *     that stays when its writer's account is erased or the writer leaves.
+ *   2026-12-08 — AppIdentityRepository: an app's stable id, in its own table (types/app-identity.ts).
  *   2026-12-05 — QuoteRepository: sales quotes, in their own table (models/quote-schemas.ts).
  *   2026-12-04 — PackageDistributionRepository: AIMEAT groups on a package repository, in their own
  *     tables (types/package-distribution.ts).
@@ -92,6 +93,7 @@ export * from './types/agent-v2-tasks.js';
 export * from './types/ai-provenance.js';
 export * from './types/app-parties.js';
 export * from './types/app-domains.js';
+export * from './types/app-identity.js';
 export * from './types/package-distribution.js';
 export * from './types/ai-decisions.js';
 export * from './types/content-labels.js';
@@ -190,6 +192,7 @@ import type { SecretShareRepository } from './repositories/secret-share.reposito
 import type { HelpRepository } from './repositories/help.repository.js';
 import type { AppPartyRepository } from './repositories/app-party.repository.js';
 import type { AppDomainRepository } from './repositories/app-domain.repository.js';
+import type { AppIdentityRepository } from './repositories/app-identity.repository.js';
 import type { PackageDistributionRepository } from './repositories/package-distribution.repository.js';
 import type { QuoteRepository } from './repositories/quote.repository.js';
 import type { WorkflowRunRepository } from './repositories/workflow-run.repository.js';
@@ -244,6 +247,7 @@ export interface Storage extends
   HelpRepository,
   AppPartyRepository,
   AppDomainRepository,
+  AppIdentityRepository,
   PackageDistributionRepository,
   QuoteRepository,
   WorkflowRunRepository,

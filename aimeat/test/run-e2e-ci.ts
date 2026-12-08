@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-08 -- e2e-app-identity.ts joins the list (not the guard tier): an app's stable id at publish,
+ *     kept by a new version, gone with the app.
  *   2026-12-08 -- e2e-workflow-run-table.ts joins the list (not the guard tier): workflow runs in their own table,
  *     a restart, the move of the memory-held runs at start and its Security page incident. Its own node on 28521.
  *   2026-12-08 -- e2e-app-publish-game-content.ts joins the list (not the guard tier): the inline
@@ -760,6 +762,8 @@ const ALL_SUITES = [
     'test/e2e-app-publish-generated-code.ts',
     // A game's content inside its page and the bare Phaser engine warn; a public manifest is read signed out (2026-12-08).
     'test/e2e-app-publish-game-content.ts',
+    // An app's stable id: given at publish, kept by a version, gone with the app (2026-12-08).
+    'test/e2e-app-identity.ts',
     // An earlier version back in one call, and the change-failure count (2026-11-26).
     'test/e2e-app-rollback.ts',
     // The acceptance criteria inside the design spec, held at publish on the finest level (2026-11-26).

@@ -57,6 +57,7 @@
  * @usage
  *   await removeAppLeftovers(storage, config, { ownerName, ownerGhii, filename, buckets: [app.ownerGaii] });
  * @version-history
+ *   v1.5.0 — 2026-12-08 — The app's stable id (AppIdentity) is removed last.
  *   v1.4.0 — 2026-12-01 — The app's own addresses (services/app-domains/): rows removed, certificates
  *     handed to the server task's removal list.
  *   v1.3.0 — 2026-12-01 — Two stores join: the products an app sells once and the purchases made of
@@ -360,6 +361,14 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
           return { value: { ...v, app_quotas, ...(list ? { app_allowlist: list.filter(e => !listed.includes(e)) } : {}) } };
         });
       }
+    },
+  },
+  {
+    // The app's stable id goes last, after every step that may still look the app up by it, so a
+    // later app of the same name gets an id of its own and nothing of this one's (utils/app-id.ts).
+    name: 'stable id', run: async c => {
+      const identity = await c.storage.getAppIdentityByApp(c.t.ownerGhii, c.t.filename);
+      if (identity) await c.storage.deleteAppIdentity(identity.appId);
     },
   },
 ];

@@ -22,6 +22,7 @@
  *   goes and whether the document can take it is decided once, in services/app/serve-marks.ts.
  * @usage import { agentDiscoverySnippet, appRefSnippet } from '../utils/app-agent-discovery.js';
  * @version-history
+ *   v3.2.0 — 2026-12-08 — #aimeat-app-ref carries `stable_id`, the app's stable id the app space keys on.
  *   v3.1.0 — 2026-11-22 — #aimeat-app-ref carries `tour_invite: false` when the owner switched the
  *     guided tour's invitation off (AppDiscoverySpec.tourInvite); otherwise the block is unchanged.
  *   v3.0.0 — 2026-11-06 — The noscript block is one statement and four links (?format=md, webmcp,
@@ -70,6 +71,8 @@ export interface AppDiscoverySpec {
   owner: string;
   /** The app id: a filename WITH its extension (`nuotta.html`), never the subdomain label. */
   filename: string;
+  /** The app's stable id, `app_<uuidv7>` (utils/app-id.ts): what the app space is keyed on. */
+  stableId?: string | null;
   /** Display name, for the human-readable first line. */
   appName?: string | null;
   /** One-line description from the app manifest. */
@@ -159,6 +162,7 @@ export function appRefSnippet(spec: AppDiscoverySpec): string {
     tools: (spec.toolNames ?? []).filter(Boolean),
   };
   if (spec.tourInvite === false) ref.tour_invite = false;
+  if (spec.stableId) ref.stable_id = spec.stableId;
   const json = JSON.stringify(ref)
     .replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
   return `<script type="application/json" ${APP_REF_MARK}>${json}</script>`;

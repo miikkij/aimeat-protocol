@@ -6,6 +6,7 @@
  *   from sqlite/index.ts to satisfy max-file-lines; bodies verbatim, bound to SqliteStorage via prototype
  *   merge.
  * @version-history
+ *   2026-12-08 — createApp gives the app its stable id (ensureAppIdentity, app_identity).
  *   2026-11-20 — appFilenamesAmong: which candidate filenames an owner has, apps and drafts, no payload.
  *   v1.0.0 — 2026-07-13 — Extracted from providers/sqlite/index.ts (max-file-lines)
  *   v1.1.0 — 2026-07-25 — Add getAppGrantByOwnerAndApp for the one-live-grant-per-(owner, app)
@@ -47,6 +48,7 @@
  *     (codebase analysis 2026-11-03, item C7).
  */
 import { mergeLegal } from '../../../types/apps.js';
+import { newAppId } from '../../../../utils/app-id.js';
 import type {
   AppRecord, AppSummaryRecord, AppVersionSize, AppVersionSummary, AppDraftRecord, AppManifest, AppManifestCortex,
   AppListOptions, AppForkRecord, AppProtection, AppSeo, AppMarks, AppAuthorship, AppAuthorshipLogEntry,
@@ -77,6 +79,12 @@ export const appMethods = {
       record.operatorSeoBlockedAt ?? null, record.operatorSeoBlockReason ?? null,
       record.createdAt, record.aiProvenanceId ?? null,
     );
+    // Every app has a stable id from its first version on, whoever made it (publish, fork, import):
+    // given here so no creator can forget it, and kept, not replaced, by every later version.
+    await this.ensureAppIdentity({
+      ownerGhii: record.ownerGaii, ownerName: record.ownerName, filename: record.filename,
+      appId: newAppId(), createdAt: new Date().toISOString(),
+    });
     return record;
   },
 
@@ -569,6 +577,12 @@ export const appMethods = {
       JSON.stringify(record.manifest), record.mimeType, record.size,
       record.data, record.updatedAt,
     );
+    // A first draft gets the app's stable id too, so its preview can use the app space before the
+    // first publish; the publish keeps the same id.
+    await this.ensureAppIdentity({
+      ownerGhii: record.ownerGaii, ownerName: record.ownerName, filename: record.filename,
+      appId: newAppId(), createdAt: new Date().toISOString(),
+    });
   },
 
   async getAppDraft(this: SqliteStorage, ownerGaii: string, filename: string): Promise<AppDraftRecord | null> {
@@ -590,6 +604,9 @@ export const appMethods = {
   async deleteAppDraft(this: SqliteStorage, ownerGaii: string, filename: string): Promise<boolean> {
     const result = this.db.prepare('DELETE FROM app_drafts WHERE ownerGaii = ? AND filename = ?')
       .run(ownerGaii, filename);
+    // A draft that was never published takes the stable id its first save gave it.
+    const published = this.db.prepare('SELECT 1 FROM apps WHERE ownerGaii = ? AND filename = ? LIMIT 1').get(ownerGaii, filename);
+    if (!published) this.db.prepare('DELETE FROM app_identity WHERE ownerGhii = ? AND filename = ?').run(ownerGaii, filename);
     return result.changes > 0;
   },
 

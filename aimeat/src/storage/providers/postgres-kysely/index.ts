@@ -15,6 +15,7 @@
  *   - interface PostgresKyselyStorage extends Storage, PgKyselyInternals (declaration merge)
  *   - Object.assign(prototype, memoryMethods, …future groups)
  * @version-history
+ *   2026-12-08 — appIdentityMethods bound (AppIdentity; migration 0153).
  *   2026-12-08 — workflowRunMethods bound (WorkflowRun, WorkflowRunEvent; migration 0152).
  *   2026-12-05 — memoryHolderMethods bound (reassignMemoryOwner; no new table).
  *   2026-12-05 — quoteMethods bound (FinanceQuote; migration 0147).
@@ -150,6 +151,7 @@ import { secretShareMethods } from './methods/secret-shares.js';
 import { helpMethods } from './methods/help.js';
 import { appPartyMethods } from './methods/app-parties.js';
 import { appDomainMethods } from './methods/app-domains.js';
+import { appIdentityMethods } from './methods/app-identity.js';
 import { packageDistributionMethods } from './methods/package-distribution.js';
 import { quoteMethods } from './methods/quotes.js';
 import { workflowRunMethods } from './methods/workflow-runs.js';
@@ -316,6 +318,7 @@ Object.assign(
   helpMethods,
   appPartyMethods,
   appDomainMethods,
+  appIdentityMethods,
   packageDistributionMethods,
   quoteMethods,
   workflowRunMethods,

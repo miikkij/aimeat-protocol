@@ -10,6 +10,7 @@
  *   AppDownload row keyed (ownerGaii,filename); the data-hygiene sweeps (normalizeAppOwnerNames,
  *   mergeForkedAppBuckets) replicate the Prisma migration logic exactly.
  * @version-history
+ *   2026-12-08 — createApp gives the app its stable id (ensureAppIdentity, AppIdentity).
  *   2026-11-20 — appFilenamesAmong: which candidate filenames an owner has, apps and drafts, no payload.
  *   v1.0.0 — 2026-07-15 — Phase 5: app catalog on Postgres+Kysely.
  *   v1.1.0 — 2026-08-19 — listApps stops reading the payload column. It used to SELECT every version row of every
@@ -45,6 +46,7 @@
  */
 import { sql } from 'kysely';
 import { mergeLegal } from '../../../types/apps.js';
+import { newAppId } from '../../../../utils/app-id.js';
 import type { Selectable } from 'kysely';
 import type {
   AppRecord, AppSummaryRecord, AppVersionSize, AppVersionSummary, AppDraftRecord, AppListOptions, AppForkRecord, AppManifest, AppManifestCortex, AppProtection, AppSeo,
@@ -227,6 +229,12 @@ export const appMethods = {
       aiProvenanceId: record.aiProvenanceId ?? null,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any).execute();
+    // Every app has a stable id from its first version on, whoever made it (publish, fork, import):
+    // given here so no creator can forget it, and kept, not replaced, by every later version.
+    await this.ensureAppIdentity({
+      ownerGhii: record.ownerGaii, ownerName: record.ownerName, filename: record.filename,
+      appId: newAppId(), createdAt: new Date().toISOString(),
+    });
     return record;
   },
 
@@ -242,6 +250,12 @@ export const appMethods = {
       .values({ ownerGaii: record.ownerGaii, filename: record.filename, ...shared } as any)
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       .onConflict(oc => oc.columns(['ownerGaii', 'filename']).doUpdateSet(shared as any)).execute();
+    // A first draft gets the app's stable id too, so its preview can use the app space before the
+    // first publish; the publish keeps the same id.
+    await this.ensureAppIdentity({
+      ownerGhii: record.ownerGaii, ownerName: record.ownerName, filename: record.filename,
+      appId: newAppId(), createdAt: new Date().toISOString(),
+    });
   },
 
   async getAppDraft(this: PostgresKyselyStorage, ownerGaii: string, filename: string): Promise<AppDraftRecord | null> {
@@ -251,6 +265,9 @@ export const appMethods = {
 
   async deleteAppDraft(this: PostgresKyselyStorage, ownerGaii: string, filename: string): Promise<boolean> {
     const r = await this.db.deleteFrom('AppDraft').where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).executeTakeFirst();
+    // A draft that was never published takes the stable id its first save gave it.
+    const published = await this.db.selectFrom('App').select('id').where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).limit(1).executeTakeFirst();
+    if (!published) await this.db.deleteFrom('AppIdentity').where('ownerGhii', '=', ownerGaii).where('filename', '=', filename).execute();
     return Number(r.numDeletedRows ?? 0) > 0;
   },
 

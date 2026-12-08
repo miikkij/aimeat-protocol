@@ -6,7 +6,8 @@
  *   domain and the outbound door). Split from schema-tables-3.ts at the max-file-lines
  *   boundary; idempotent (IF NOT EXISTS), applied after part 3.
  * @version-history
- *   2026-12-08 — Ends with applyWorkflowRunSchema: workflow_runs and workflow_run_events (workflow runs and
+ *   2026-12-08 — Ends with applyAppIdentitySchema: app_identity (an app's stable id). Mirrors Postgres 0153.
+ *   2026-12-08 — applyWorkflowRunSchema: workflow_runs and workflow_run_events (workflow runs and
  *     their run log). Mirrors Postgres 0152.
  *   2026-12-05 — Ends with applyQuoteSchema: finance_quotes (sales quotes). Mirrors Postgres 0147.
  *   2026-12-04 — Ends with applyPackageDistributionSchema: AIMEAT groups on a package repository. Mirrors Postgres 0143.
@@ -63,6 +64,7 @@ import { applySecretShareSchema } from './schema-secret-shares.js';
 import { applyAppPartySchema } from './schema-app-parties.js';
 import { applyValueSchema } from './schema-value.js';
 import { applyAppDomainSchema } from './schema-app-domains.js';
+import { applyAppIdentitySchema } from './schema-app-identity.js';
 import { applyPackageDistributionSchema } from './schema-package-distribution.js';
 import { applyWorkflowRunSchema } from './schema-workflow-runs.js';
 import { applyQuoteSchema } from './schema-quotes.js';
@@ -835,6 +837,8 @@ export function applySchemaTables4(db: Database.Database): void {
   applyValueSchema(db);
   // An app's own domains (Postgres 0140).
   applyAppDomainSchema(db);
+  // An app's stable id (Postgres 0152).
+  applyAppIdentitySchema(db);
   // AIMEAT groups on a package repository (Postgres 0143).
   applyPackageDistributionSchema(db);
   // Sales quotes (Postgres 0147).

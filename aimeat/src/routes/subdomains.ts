@@ -15,6 +15,7 @@
  *            The operator CRUD lives in subdomain-admin.ts.
  * @usage app.use(subdomainServeRouter(config, storage)); // BEFORE bootstrapRouter
  * @version-history
+ *   v1.45.0 — 2026-12-08 — The served app's #aimeat-app-ref carries `stable_id` (utils/app-id.ts).
  *   v1.44.0 — 2026-12-05 — A company origin answers /llms.txt and /.well-known/agent-card.json from the
  *     company's public facts (routes/company/public.ts registerCompanyOriginDocs); both fell through to
  *     the node's own documents.
@@ -352,6 +353,8 @@ async function serveApp(res: Response, storage: Storage, app: AppRecord, csp: st
       discovery: discover
         ? {
             owner: app.ownerName, filename: app.filename,
+            // The app's stable id, what its app space is keyed on (utils/app-id.ts).
+            stableId: (await storage.getAppIdentityByApp(app.ownerGaii, app.filename))?.appId ?? null,
             appName: app.manifest?.name ?? null, description: app.manifest?.description ?? null,
             baseUrl: discover.baseUrl, toolNames: discover.toolNames,
             webmcp: wantsWebmcpBridge(relaxed),

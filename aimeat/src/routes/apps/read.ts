@@ -9,6 +9,7 @@
  *   - registerReadRoutes() — versions, forks, lineage, screenshot GET/POST/DELETE, app download
  * @usage registerReadRoutes(router, config, storage, canonicalOwner); // from appsRouter
  * @version-history
+ *   2026-12-08 — The served app's #aimeat-app-ref carries `stable_id` (utils/app-id.ts).
  *   2026-12-06 — An app's download is named through attachmentDisposition: a file name with a letter
  *     outside Latin-1 answered 500.
  *   2026-11-28 — The served app and its draft pass `badgeSite` (this AIMEAT's address and the page's
@@ -735,6 +736,8 @@ export function registerReadRoutes(
                 // the mosaic renderer reads its app identity from #aimeat-app-ref (TARGET-074).
                 discovery: {
                     owner: app.ownerName, filename: app.filename,
+                    // The app's stable id, what its app space is keyed on (utils/app-id.ts).
+                    stableId: (await storage.getAppIdentityByApp(app.ownerGaii, app.filename))?.appId ?? null,
                     appName: app.manifest?.name ?? null, description: app.manifest?.description ?? null,
                     baseUrl: config.baseUrl,
                     toolNames: await appToolNames(storage, app.ownerGaii, app.filename, config),

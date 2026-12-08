@@ -41,6 +41,8 @@
  *   2026-11-28 -- bindPackageGrantKeysOnce, after the write-role hold: the package grants from before grants
  *     recorded the node's key are bound on positive evidence, the rest named on the Security page
  *     (secaudit2026nov26; services/packages/sale/package-grant-key-migration.ts).
+ *   2026-12-08 -- assignAppIdsOnce, after the stray agent faces: every app gets its stable id, and the live
+ *     grants to apps that no longer exist are revoked (services/app-space/id-migration.ts).
  *   2026-11-26 -- reportStrayAgentFacesOnce, after the anonymous-records step: the copies of an app's agent
  *     face in the memory of accounts that do not own the app are named on the Security page, nothing
  *     changed (owner ruling 2026-11-26; services/app/stray-agent-faces.ts).
@@ -141,6 +143,7 @@ import { reindexShareSearchTextOnce } from '../services/share/search-reindex.js'
 import { reindexCredentialSearchTextOnce } from '../services/credential-search-reindex.js';
 import { reportAnonymousPrincipalRecordsOnce } from '../services/anonymous-principal-records.js';
 import { reportStrayAgentFacesOnce } from '../services/app/stray-agent-faces.js';
+import { assignAppIdsOnce } from '../services/app-space/id-migration.js';
 import { reportErasureLeftoverSchedulesOnce } from '../services/erasure-leftover-schedules.js';
 import { reportLostWorkspacesOnce } from '../services/workspace/lost-workspaces.js';
 import { moveErasedLockHoldersOnce } from '../services/csm/erased-lock-holders.js';
@@ -282,6 +285,10 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // changed (services/app/stray-agent-faces.ts).
   await reportStrayAgentFacesOnce(storage, config)
     .catch(err => logger.error('Failed to look for the agent face copies in the memory of accounts that do not own the app; the next boot tries again', { error: String(err) }));
+  // Every existing app gets its stable id, and the live grants to apps that no longer exist are
+  // revoked, each logged (services/app-space/id-migration.ts). Awaited: the app space keys on the id.
+  await assignAppIdsOnce(storage, config)
+    .catch(err => logger.error('Failed to give the apps their stable ids; the next boot tries again', { error: String(err) }));
   // The schedules account erasures before 2026-10-25 left are named on the Security page, one entry
   // per schedule, nothing changed (services/erasure-leftover-schedules.ts).
   await reportErasureLeftoverSchedulesOnce(storage, config)

@@ -11,6 +11,7 @@
  *   import { registerAppsTools } from './apps.js';
  *   registerAppsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-08 — aimeat_app_get answers `stable_id`, the app's id that never changes (utils/app-id.ts).
  *   2026-11-28 — sessionIsMember and the catalogue list ask session.anonymous, the caller field that covers
  *     the minted anonymous token, in place of the two tests written by hand (secaudit2026nov26).
  *   2026-11-20 — aimeat_app_publish takes the app's name without `.html`: it updates the owner's
@@ -731,6 +732,8 @@ export function registerAppsTools(
                     text: JSON.stringify({
                         owner: app.ownerName,
                         filename: app.filename,
+                        // The app's stable id: it never changes, and the app space is keyed on it.
+                        stable_id: (await storage.getAppIdentityByApp(app.ownerGaii, app.filename))?.appId ?? null,
                         version_number: app.versionNumber,
                         manifest,
                         size: app.size,
