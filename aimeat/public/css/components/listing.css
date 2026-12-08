@@ -13,6 +13,8 @@
  *   one and writes no grid of its own.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.42.1 — 2026-12-08 — The row's rule across the gap is also off while components/List.js
+ *     measures the cells (.listing--measuring), so the rule no longer reads as content past the cell.
  *   v1.42.0 — 2026-12-06 — A row's rule runs unbroken under the column gaps of every cut: a cell with
  *     a next cell carries its bottom border across the gap after it (::after, inheriting the border).
  *     The gap is the custom property --listing-gap, which the cuts with their own gap now set.
@@ -150,7 +152,7 @@
 .listing-row > div:where(:not(:last-child, .listing-open))::after { content: ''; position: absolute; top: 100%; left: 100%; width: var(--listing-gap); height: 0; border-bottom: inherit; pointer-events: none; }
 /* Narrow, a row's cells stack, wrap to a second line or hide a column, so a cell's next sibling is not
    always beside it: the rule would stand past the list's edge. The narrow rules draw their own rule. */
-:where(.listing--narrow) > .listing-row > div::after { content: none; }
+:where(.listing--narrow, .listing--measuring) > .listing-row > div::after { content: none; }
 /* The heading row: its cells carry the row label (.poster-label). */
 .listing-row--head > div { padding: 0 0 .35rem; border-bottom: 0; }
 .listing-row.is-open > div:not(.listing-open) { border-bottom: 0; }

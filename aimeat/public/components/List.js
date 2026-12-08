@@ -100,6 +100,10 @@
  *          <//>`)}
  *        <//>`
  * @version-history
+ *   v1.20.1 — 2026-12-08 — The measure hides the row's rule across the column gap (class
+ *     listing--measuring) while it reads the cells: the rule added the gap to every cell's
+ *     scrollWidth, so since listing.css v1.42.0 every list of two or more columns took its narrow
+ *     layout in any window.
  *   v1.20.0 — 2026-12-05 — A list is narrow by its own measure (class listing--narrow, useNarrow): in
  *     a phone's window as before, and in any window once a run of words wraps too narrow to read
  *     (three cases, by the run's own letters), or a cell's content passes its edge. The narrow rules of
@@ -315,8 +319,16 @@ function pressedWords(cell) {
   return false;
 }
 
-/** True when a cell of the drawn list is too narrow for its words, or its content runs past it. */
+/** True when a cell of the drawn list is too narrow for its words, or its content runs past it. The
+ *  row's rule across the column gap (a cell's ::after, listing.css) is hidden while the cells are
+ *  measured: it is absolutely placed in its cell, so it adds the whole gap to every cell's
+ *  scrollWidth, and with it every list of two or more columns read as squeezed in any window. */
 function squeezed(list) {
+  list.classList.add('listing--measuring');
+  try { return squeezedCells(list); } finally { list.classList.remove('listing--measuring'); }
+}
+
+function squeezedCells(list) {
   // The columns' minimums add up to more than the list: the grid is wider than its own box, though
   // each cell still fits its column.
   if (list.scrollWidth > list.clientWidth + 1) return true;
