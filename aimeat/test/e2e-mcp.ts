@@ -5,6 +5,8 @@
  *   and the agent-registration discovery documents (/auth.md + the agent_auth block on
  *   /.well-known/oauth-authorization-server).
  * @version-history
+ *   v1.6.4 -- 2026-12-08 -- Phase 13: a PKCE flow without `resource` gets a token bound to the MCP
+ *     endpoint in every release, and the endpoint takes it; a missing resource is no longer counted.
  *   v1.6.3 -- 2026-11-15 -- Audit M158, L081, L082: a closed session answers 404; resources/subscribe
  *     answers -32601 always; an anonymous or foreign-owner DELETE is refused and the session survives.
  *   v1.6.2 -- 2026-11-01 -- Test 5b: the authorize step passes OAuth's ui_locales to the consent page as lang.
@@ -1349,13 +1351,11 @@ await test('MCP-06: a token request with the wrong verifier is refused', async (
 
 await test('MCP-06: on 3.x a code without PKCE is still issued, counted, and its token is still bound; on 4.0.0 it is 400 invalid_request and nothing is counted', async () => {
     const before = await legacyUses('no_pkce');
-    const noResource = await legacyUses('no_resource');
     const a = await signedAuthorize({});
     if (await removedOn(BASE, MCP_OAUTH_LAX_REMOVED_IN)) {
         assert(a.status === 400 && a.body.error === 'invalid_request', `4.0.0 authorize: ${a.status} ${JSON.stringify(a.body)}`);
         assert(a.body.code === undefined, `4.0.0: a code was issued: ${JSON.stringify(a.body)}`);
         assert(await legacyUses('no_pkce') === before, `4.0.0: no_pkce counter moved from ${before}`);
-        assert(await legacyUses('no_resource') === noResource, `4.0.0: no_resource counter moved from ${noResource}`);
         return;
     }
     assert(a.status === 200, `authorize: ${a.status} ${JSON.stringify(a.body)}`);
@@ -1365,7 +1365,24 @@ await test('MCP-06: on 3.x a code without PKCE is still issued, counted, and its
     assert(t.status === 200, `token: ${t.status} ${JSON.stringify(t.body)}`);
     assert(audOf(t.body.access_token) === mcpResource, `aud: ${audOf(t.body.access_token)}`);
     assert(await legacyUses('no_pkce') === before + 1, `no_pkce counter did not move from ${before}`);
-    assert(await legacyUses('no_resource') === noResource + 1, `no_resource counter did not move from ${noResource}`);
+});
+
+await test('MCP-07: a PKCE flow that names no resource (a plain OAuth 2.0 client) gets a token bound to the MCP endpoint, in every release, and the endpoint takes it', async () => {
+    const { verifier, challenge } = pkce();
+    const a = await signedAuthorize({ code_challenge: challenge, code_challenge_method: 'S256' });
+    assert(a.status === 200 && typeof a.body.code === 'string', `authorize: ${a.status} ${JSON.stringify(a.body)}`);
+    const t = await json('/v1/mcp/token', { method: 'POST', body: JSON.stringify({
+        grant_type: 'authorization_code', code: a.body.code, client_id: clientId, client_secret: clientSecret, code_verifier: verifier,
+    }) });
+    assert(t.status === 200, `token: ${t.status} ${JSON.stringify(t.body)}`);
+    assert(audOf(t.body.access_token) === mcpResource, `aud: ${audOf(t.body.access_token)}`);
+    const init = await fetch(`${BASE}/v1/mcp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${t.body.access_token}` },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1301, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'plain-oauth2', version: '1' } } }),
+    });
+    await init.text();
+    assert(init.status === 200, `initialize: ${init.status}`);
 });
 
 await test('MCP-07: on 3.x a resource that is not this node\'s MCP endpoint is counted, and the token names the MCP endpoint; on 4.0.0 it is 400 invalid_target and nothing is counted', async () => {

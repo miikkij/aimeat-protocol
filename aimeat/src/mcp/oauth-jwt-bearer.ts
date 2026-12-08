@@ -15,6 +15,8 @@
  * @structure registerJwtBearerGrant(router, config, storage)
  * @usage registerJwtBearerGrant(router, config, storage); // before registerOAuthRoutes, mcp/index.ts
  * @version-history
+ *   v1.1.1 — 2026-12-08 — resourceRefusal lost its `required` argument (mcp/oauth-binding.ts v1.1.0);
+ *     this grant never required the parameter, so nothing changes here.
  *   v1.1.0 — 2026-12-06 — The operator's list of approved programs (agents.approved_clients) holds on
  *     this grant too: the program is named and a refusal recorded as on the other grants, and the
  *     answer carries `reason: CLIENT_NOT_APPROVED`.
@@ -38,7 +40,7 @@ export function registerJwtBearerGrant(router: Router, config: AimeatConfig, sto
         res.setHeader('Cache-Control', 'no-store');
         res.setHeader('Pragma', 'no-cache');
         // RFC 8707: a `resource` the request names must be this node's MCP endpoint, as on the other grants.
-        const refusal = resourceRefusal(config, resourceValues(req.body?.resource), false);
+        const refusal = resourceRefusal(config, resourceValues(req.body?.resource));
         if (refusal) { res.status(400).json(refusal); return; }
         if (!resourceValues(req.body?.resource).every((r) => namesMcpResource(config, r))) {
             res.status(400).json({ error: 'invalid_target', error_description: 'This authorization server issues tokens for its own MCP endpoint only.' });

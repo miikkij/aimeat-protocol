@@ -69,7 +69,8 @@ info:
     `POST /v1/auth/token`, `?token=` on a WebSocket upgrade, federation messages without the audience
     proof, an optional relay claim, the morsel price fields, `costCapMorsels` on a workflow, the AI
     settings routes from before providers, the static TURN pair, an MCP OAuth client that sends no
-    PKCE or no resource indicator, and an MCP OAuth access token
+    PKCE or a resource indicator naming another resource (a request with no resource indicator asks
+    for this node's MCP endpoint and is accepted in every release), and an MCP OAuth access token
     (audience: this node's MCP endpoint) on a REST route, which is refused with 401 `INVALID_TOKEN`
     and `WWW-Authenticate: Bearer error="invalid_token"` (counted before 4.0.0 as
     `mcp_token_on_rest`; the MCP endpoints keep taking it). Also from 4.0.0: a consent made
@@ -52373,12 +52374,14 @@ paths:
       operationId: mcpAuthorize
       summary: MCP OAuth authorization endpoint
       description: >-
-        Initiates the OAuth 2.1 authorization code flow for MCP clients. PKCE (S256) and the
-        resource indicator (RFC 8707) are required from 4.0.0: a request without `code_challenge`
-        and `code_challenge_method=S256`, or without a `resource` naming this node's MCP endpoint,
-        is refused with 400. Before 4.0.0 such a request is accepted, and each issued code that
-        lacked PKCE or named a foreign resource is counted in GET /v1/stats (`mcp_oauth_legacy`).
-        Every access token issued for the code names this node's MCP endpoint as its audience.
+        Initiates the OAuth 2.1 authorization code flow for MCP clients. PKCE (S256) is required
+        from 4.0.0: a request without `code_challenge` and `code_challenge_method=S256` is refused
+        with 400 `invalid_request`. A `resource` (RFC 8707) that does not name this node's MCP
+        endpoint is refused from 4.0.0 with 400 `invalid_target`. A request with no `resource` asks
+        for the default resource, this node's MCP endpoint, and is accepted in every release. Before
+        4.0.0 a request without PKCE or with a foreign resource is accepted, and each such issued
+        code is counted in GET /v1/stats (`mcp_oauth_legacy`). Every access token issued for the
+        code names this node's MCP endpoint as its audience.
         Errors are bare OAuth error objects, not the AIMEAT envelope.
       tags: [MCP]
       parameters:
@@ -52407,7 +52410,9 @@ paths:
           in: query
           description: >-
             The resource the token is for (RFC 8707): this node's MCP endpoint (`<base>/v1/mcp`, its
-            `/mcp` alias, a `/v2/mcp/<role>` surface, or the origin). May repeat. Required from 4.0.0.
+            `/mcp` alias, a `/v2/mcp/<role>` surface, or the origin). May repeat. Optional: when
+            absent, the token is for this node's MCP endpoint. From 4.0.0 another value is refused
+            with invalid_target.
           schema:
             type: string
       responses:
@@ -52574,8 +52579,8 @@ paths:
         device_code grant, credential types (ed25519_keypair, bearer_jwt), the owner-approval
         requirement, the node's default agent scopes, and the three identity types
         (GHII / GAII / GEAI) with their registration + claim entry points. It says
-        `code_challenge_methods_supported: [S256]` and `resource_indicators_supported: true`: PKCE and
-        the RFC 8707 resource are required from 4.0.0.
+        `code_challenge_methods_supported: [S256]` and `resource_indicators_supported: true`: PKCE is
+        required from 4.0.0, and an RFC 8707 resource, when sent, must name this node's MCP endpoint.
       tags: [MCP]
       responses:
         '200':
@@ -102918,8 +102923,9 @@ paths:
                 resource:
                   description: >-
                     The resource the token is for (RFC 8707), relayed from the authorization request:
-                    this node's MCP endpoint. One value or a list. Required from 4.0.0, when a value
-                    that is not this node's MCP endpoint is refused with invalid_target.
+                    this node's MCP endpoint. One value or a list. Optional: when absent, the token
+                    is for this node's MCP endpoint. From 4.0.0 a value that is not this node's MCP
+                    endpoint is refused with invalid_target.
                   oneOf:
                     - { type: string }
                     - { type: array, items: { type: string } }

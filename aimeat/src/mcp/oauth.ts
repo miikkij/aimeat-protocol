@@ -12,6 +12,9 @@
  *   import { registerOAuthRoutes } from './oauth.js';
  *   registerOAuthRoutes(router, config, storage);
  * @version-history
+ *   2026-12-08 — An authorization request without `resource` is no longer refused from 4.0.0: it asks for
+ *     the default resource, the MCP endpoint, which the token names as its audience as before
+ *     (mcp/oauth-binding.ts). A client running a plain OAuth 2.0 code flow could not sign in.
  *   2026-12-05 — The inventory of AI tools and the operator's list of approved programs
  *     (mcp/oauth-approved-clients.ts): a registration, a sign-in of a client that is a URL and a first token
  *     are recorded by the program's stated name; while agents.approved_clients is on, a program not on the
@@ -131,8 +134,8 @@ interface AuthorizationCode {
 }
 
 /**
- * Count what a 3.x client left out at the moment a code is issued, once per code. A missing resource
- * is counted at the token step instead, because RFC 8707 lets the client send it there.
+ * Count what a 3.x client left out or got wrong at the moment a code is issued, once per code. A
+ * missing resource is not counted: it asks for the default resource in every release.
  */
 function noteIssuedCode(config: AimeatConfig, codeChallenge: string | undefined, resources: string[]): void {
     if (!mcpOAuthLaxLive()) return;
@@ -235,10 +238,10 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
         }
 
         // PKCE (OAuth 2.1 requires S256) and the resource indicator (RFC 8707): a method other than
-        // S256 is refused in every release; a missing challenge or resource, or a resource that is not
-        // this node's MCP endpoint, from 4.0.0 (mcp/oauth-binding.ts). Before any lookup, so a refused
-        // request learns nothing about which clients exist.
-        const refusal = pkceRefusal(codeChallenge, codeChallengeMethod) ?? resourceRefusal(config, resources, true);
+        // S256 is refused in every release; a missing challenge, or a resource that is not this
+        // node's MCP endpoint, from 4.0.0 (mcp/oauth-binding.ts). A missing resource defaults to the
+        // MCP endpoint. Before any lookup, so a refused request learns nothing about which clients exist.
+        const refusal = pkceRefusal(codeChallenge, codeChallengeMethod) ?? resourceRefusal(config, resources);
         if (refusal) {
             res.status(400).json(refusal);
             return;
@@ -408,7 +411,7 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
         // and can be called without passing through that step. The consent page relays both from the
         // authorize redirect; a page from before 2026-10-12 sends no method, read as S256 as before.
         const consentRefusal = pkceRefusal(code_challenge, code_challenge_method ?? (code_challenge ? 'S256' : undefined))
-            ?? resourceRefusal(config, consentResources, true);
+            ?? resourceRefusal(config, consentResources);
         if (consentRefusal) {
             res.status(400).json(consentRefusal);
             return;
@@ -591,7 +594,7 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
         // MCP endpoint (refused from 4.0.0, counted before it), and every token issued here names that
         // endpoint as its audience.
         const tokenResources = resourceValues(req.body?.resource);
-        const tokenRefusal = resourceRefusal(config, tokenResources, false);
+        const tokenRefusal = resourceRefusal(config, tokenResources);
         if (tokenRefusal) {
             res.status(400).json(tokenRefusal);
             return;
@@ -662,10 +665,6 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
                 res.status(400).json({ error: 'invalid_grant', error_description: 'redirect_uri does not match the authorization request' });
                 return;
             }
-
-            // Neither the authorization request nor this one named a resource: only a 3.x client
-            // gets here (resourceRefusal requires one at the authorize step from 4.0.0).
-            if (authCode.resources.length === 0 && tokenResources.length === 0) noteLaxUse('no_resource');
 
             // Issue access + refresh tokens (JWT-based access token)
             // The agent's OWN scopes, stamped explicitly. Omitting them used to mean

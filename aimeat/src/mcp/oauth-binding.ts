@@ -7,14 +7,20 @@
  *   resource indicator (RFC 8707) on every authorization request, and the resource server refuses a
  *   token whose audience is not itself.
  *
- *   From MCP_OAUTH_LAX_REMOVED_IN (4.0.0) all of it is required: an authorization request without
- *   `code_challenge` (S256) or without a `resource` naming this node's MCP endpoint is refused, and an
- *   MCP OAuth access token without an audience is refused at the MCP endpoint. Before that release
- *   each of these is accepted, counted in the stats counter family `mcp_oauth_legacy` (by kind,
- *   GET /v1/stats) and logged at most once a day per kind, so the change can be checked on data before
- *   the release (the pattern of auth/ws-upgrade.ts for `?token=`). In every release a token whose
- *   audience names another resource is refused, and every token this node issues over MCP OAuth names
- *   the MCP endpoint as its audience.
+ *   From MCP_OAUTH_LAX_REMOVED_IN (4.0.0) an authorization request without `code_challenge` (S256) is
+ *   refused, a `resource` that does not name this node's MCP endpoint is refused, and an MCP OAuth
+ *   access token without an audience is refused at the MCP endpoint. Before that release each of these
+ *   is accepted, counted in the stats counter family `mcp_oauth_legacy` (by kind, GET /v1/stats) and
+ *   logged at most once a day per kind (the pattern of auth/ws-upgrade.ts for `?token=`). In every
+ *   release a token whose audience names another resource is refused, and every token this node issues
+ *   over MCP OAuth names the MCP endpoint as its audience.
+ *
+ *   A request that names NO resource is accepted in every release, and its token is bound to the MCP
+ *   endpoint all the same (RFC 8707 §2 lets the authorization server use a default resource). This
+ *   server issues tokens for one resource only, so a missing value cannot mean another one, and the
+ *   binding does not depend on the client sending it. Some MCP clients run a plain OAuth 2.0 code
+ *   flow and never send `resource`: refusing them kept them out without making any token safer
+ *   (Jouni, 2026-12-08).
  *
  *   Only an MCP OAuth access token (it carries `mcp_client`) owes an audience. An agent token from the
  *   device flow or POST /v1/auth/token, an owner session and a personal access token are not tokens
@@ -23,10 +29,14 @@
  *   resourceValues · LaxUse · noteLaxUse · OAuthRefusal · pkceRefusal · resourceRefusal ·
  *   mcpAudienceRefusal
  * @usage
- *   const refusal = pkceRefusal(codeChallenge, codeChallengeMethod) ?? resourceRefusal(config, resources, true);
+ *   const refusal = pkceRefusal(codeChallenge, codeChallengeMethod) ?? resourceRefusal(config, resources);
  *   if (refusal) { res.status(400).json(refusal); return; }
  *   const aud = mcpAudienceRefusal(verified, config); // null when the MCP endpoint takes the token
  * @version-history
+ *   v1.1.0 — 2026-12-08 — A missing `resource` is no longer refused from 4.0.0: it defaults to the MCP
+ *     endpoint (RFC 8707 §2), in every release and on every grant, and is no longer counted as a
+ *     legacy use (`no_resource` is gone from LaxUse). resourceRefusal loses its `required` argument.
+ *     A client that runs a plain OAuth 2.0 code flow, without the parameter, could not sign in.
  *   v1.0.2 — 2026-10-31 — mcpResourceOf lives in utils/mcp-resource.ts and is re-exported here, so the
  *     chat's token mint (a service) reads it without importing src/mcp/.
  *   v1.0.1 — 2026-10-13 — namesMcpResource and apexOf take off trailing slashes in one pass
@@ -81,13 +91,12 @@ export function resourceValues(raw: unknown): string[] {
 }
 
 /** What a 3.x client may still leave out or get wrong, as the stats counter names it. */
-export type LaxUse = 'no_pkce' | 'no_resource' | 'unknown_resource' | 'no_audience';
+export type LaxUse = 'no_pkce' | 'unknown_resource' | 'no_audience';
 
 const lastNoticeDay = new Map<LaxUse, string>();
 
 const NOTICE: Record<LaxUse, string> = {
     no_pkce: 'An MCP OAuth authorization was issued without PKCE (no code_challenge).',
-    no_resource: 'An MCP OAuth token was issued for a client that sent no resource parameter (RFC 8707).',
     unknown_resource: 'An MCP OAuth client asked for a resource that is not this node\'s MCP endpoint.',
     no_audience: 'The MCP endpoint accepted an MCP OAuth access token that names no audience.',
 };
@@ -132,17 +141,12 @@ export function pkceRefusal(challenge: string | undefined, method: string | unde
 
 /**
  * The resource half (RFC 8707). Every value given must name this node's MCP endpoint; from 4.0.0 a
- * value that does not is refused with invalid_target, and so is an authorization request that sends
- * none (`required`). Before 4.0.0 both are accepted, and the caller counts them where a code or a
- * token is issued.
+ * value that does not is refused with invalid_target, and before 4.0.0 it is accepted and the caller
+ * counts it where a code or a token is issued. No value at all is never refused: the request then
+ * asks for the default resource, the MCP endpoint, which every token here names as its audience.
  */
-export function resourceRefusal(config: AimeatConfig, resources: string[], required: boolean, version?: string): OAuthRefusal | null {
+export function resourceRefusal(config: AimeatConfig, resources: string[], version?: string): OAuthRefusal | null {
     if (mcpOAuthLaxLive(version)) return null;
-    if (resources.length === 0) {
-        return required
-            ? { error: 'invalid_target', error_description: `resource is required (RFC 8707). Send resource=${mcpResourceOf(config)}.` }
-            : null;
-    }
     if (!resources.every(r => namesMcpResource(config, r))) {
         return { error: 'invalid_target', error_description: `This authorization server issues tokens for ${mcpResourceOf(config)} only.` };
     }

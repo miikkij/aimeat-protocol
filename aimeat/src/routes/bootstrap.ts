@@ -8,6 +8,8 @@
  *   The GET / response includes AI-facing guidance sections (for_ai_assistants, for_ai_agents)
  *   and the full endpoint catalogue grouped by capability domain.
  * @version-history
+ *   2026-12-08 — when_it_goes_wrong: invalid_target_resource_is_required is gone (a missing resource is
+ *     no longer refused, mcp/oauth-binding.ts); invalid_target says what a foreign resource means.
  *   2026-11-25 — tool_to_rest_mapping: aimeat_knowledge_contribute is POST /v1/knowledge/{id}/entries.
  *   2026-11-25 — tool_to_rest_mapping: aimeat_knowledge_create is POST /v1/knowledge/import, and
  *     aimeat_knowledge_contribute, which that line named, has no REST route; a note names the three
@@ -525,7 +527,7 @@ export function bootstrapRouter(
         ],
         when_it_goes_wrong: {
           browser_cannot_reach_127_0_0_1: 'The login command stopped before the person approved. Nothing is lost and the agent stays. Start the login once more and keep it running; each run has its own address, so an older approval page no longer works. The person closes the old page and chooses the same agent on the new one.',
-          invalid_target_resource_is_required: `The client sent no resource parameter (RFC 8707), and this node requires it. Update the client. In Codex you can also set oauth_resource = "${base}/v1/mcp" under [mcp_servers.<name>] in its config file.`,
+          invalid_target: `The client named a resource (RFC 8707) that is not this node's MCP endpoint. Point the client at ${base}/v1/mcp, or let it send no resource at all.`,
           no_sign_in_mail_arrives: 'A sign-in link goes only to an address verified on an account here, and the page answers the same way for any address so that it does not tell who has an account. No mail usually means that this address has no account here. The person creates an account on the front page, or uses the address their account has.',
           request_names_another_account: 'The device request named an account other than the one signed in. Ask the person for the account name the page shows and start the device flow again with that name.',
           code_expired_or_not_found: 'Device codes expire. Start the device flow again and give the person the new address.',
