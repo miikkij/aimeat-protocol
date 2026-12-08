@@ -270,7 +270,7 @@
       "watches": [
         "aimeat/src/static/sdk-libs/phaser/index.js"
       ],
-      "digest": "sha256:d56e7b68933dfb80ea2910d7",
+      "digest": "sha256:14844d761d0e9a7e502c862a",
       "note": "The entry skill routes to the area skills; what it must follow is the list of modules the library exports."
     },
     "node:aimeat-phaser-boot": {
@@ -294,7 +294,7 @@
       "watches": [
         "aimeat/src/static/sdk-libs/phaser/save.js"
       ],
-      "digest": "sha256:1012bcb70db3f6db85eb30c3"
+      "digest": "sha256:759ecc667b154734c5eb708e"
     },
     "node:aimeat-phaser-controls-hud": {
       "reviewedOn": "2026-11-28",
@@ -543,7 +543,7 @@
         "aimeat/src/services/archive.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:0f3093db5b94b020e4a9dc49",
+      "digest": "sha256:86592f93fc1e023f2155bed4",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -626,7 +626,7 @@
         "aimeat/src/data/library-packs/vendored-creative.ts",
         "aimeat/src/static/sdk-libs/phaser/index.js"
       ],
-      "digest": "sha256:224c083641b0547b01b255b5"
+      "digest": "sha256:5f84635cf49c82aff27fe8ca"
     },
     "project:aimeat-app-building": {
       "reviewedOn": "2026-12-08",
@@ -730,7 +730,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:2c70db9671e44aeec38d8de9",
+      "digest": "sha256:3e025ba100bfea899de2bc0d",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -747,7 +747,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:2c70db9671e44aeec38d8de9",
+      "digest": "sha256:3e025ba100bfea899de2bc0d",
       "note": "It runs pnpm gate and names the tiers and the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -822,7 +822,7 @@
       "aimeat/src/services/design-book/component.ts": "12d4355f129e437f"
     },
     "node:aimeat-phaser": {
-      "aimeat/src/static/sdk-libs/phaser/index.js": "420e62ba67a78e66"
+      "aimeat/src/static/sdk-libs/phaser/index.js": "5c1c3c6eb9a20dab"
     },
     "node:aimeat-phaser-boot": {
       "aimeat/src/static/sdk-libs/phaser/boot.js": "33b10fbc87ecd69d",
@@ -840,7 +840,7 @@
       "aimeat/src/static/sdk-libs/assets/upload.js": "ba3420a13813c330"
     },
     "node:aimeat-phaser-saves": {
-      "aimeat/src/static/sdk-libs/phaser/save.js": "2dc94ba24609052b"
+      "aimeat/src/static/sdk-libs/phaser/save.js": "0299b1e64e7a72ea"
     },
     "node:aimeat-phaser-controls-hud": {
       "aimeat/src/static/sdk-libs/phaser/controls.js": "c91989af0d27c26c",
@@ -927,7 +927,7 @@
     },
     "node:aimeat-game-apps": {
       "aimeat/src/data/library-packs/vendored-creative.ts": "708790eda16e86a5",
-      "aimeat/src/static/sdk-libs/phaser/index.js": "420e62ba67a78e66"
+      "aimeat/src/static/sdk-libs/phaser/index.js": "5c1c3c6eb9a20dab"
     },
     "project:aimeat-app-building": {
       "aimeat/src/services/builder/app-layers.ts": "4b582ff5f8ffa323",
@@ -1046,7 +1046,7 @@
       "aimeat/src/services/memory/bin.ts": "dc34e5264bd9a63a",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
-      "aimeat/src/services/owner/erasure.ts": "4e67248403b1fb31",
+      "aimeat/src/services/owner/erasure.ts": "19d44cb5bff1e9f8",
       "aimeat/src/services/archive.ts": "6ddbae831830e2e9",
       "aimeat/src/mcp/organisms.ts": "cd09b99325c755df"
     },
@@ -1152,14 +1152,14 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "65e5aae3b5fe77d8"
+      "aimeat/test/run-e2e-ci.ts": "5f99c6d4455e5744"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "77f4a14754ddffa2"
     },
     "agent:gatekeeper": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "65e5aae3b5fe77d8"
+      "aimeat/test/run-e2e-ci.ts": "5f99c6d4455e5744"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
