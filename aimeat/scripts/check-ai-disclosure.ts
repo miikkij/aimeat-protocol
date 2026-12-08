@@ -30,6 +30,7 @@
  * @usage  pnpm check:ai-disclosure          (exit 1 on any violation)
  *         pnpm check:ai-disclosure --list   (print what each assertion currently protects)
  * @version-history
+ *   v1.9.3 — 2026-12-08 — aimeat_app_space_write joins AI_PROVENANCE_REVIEWED_WITHOUT (an agent's value is stamped by the write itself).
  *   v1.9.2 — 2026-12-07 — aimeat_workspace_publish joins AI_PROVENANCE_REVIEWED_WITHOUT (its note to the approver, on the approval).
  *   v1.9.1 — 2026-12-05 — aimeat_organism_group_save joins AI_PROVENANCE_REVIEWED_WITHOUT (a group's name and one line, its writer recorded on it).
  *   v1.9.0 — 2026-12-02 — CHECK_AI_DISCLOSURE_OVERLAY names a JSON file of replacement text per path,
@@ -335,6 +336,12 @@ const AI_PROVENANCE_REQUIRED = [
  * nothing to anyone. `app_draft_save` is the one deliberate content exception; the reason is on it.
  */
 const AI_PROVENANCE_REVIEWED_WITHOUT = [
+  // DECIDED, 2026-12-08 (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn). The free
+  // text is `value`, one key of an app's own space: the app's content, written by its owner or a
+  // collaborator. The write runs provenanceForWrite with the writer (services/app-space/memory.ts
+  // storeSpaceKey), so an agent's value is stamped as model-written and the record carries its id; a
+  // declaration is not taken in this first phase, and the person in person writes with no record.
+  'aimeat_app_space_write',
   // DECIDED, 2026-12-07 (wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt). The free text is `note`, the
   // requester's message to the person who approves a publish that waits. It is stored on the
   // approval inside the organism (arguments.note), never published with the document, and the

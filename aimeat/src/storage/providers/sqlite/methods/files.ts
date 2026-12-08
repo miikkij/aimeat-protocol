@@ -8,6 +8,7 @@
  * @structure fileMethods
  * @usage Object.assign(SqliteStorage.prototype, fileMethods) in ../index.ts
  * @version-history
+ *   2026-12-08 — listStorageFilesPage: one page under a prefix, compared as characters.
  *   2026-11-09 — storageFileHolders: which identities hold a key, in one query.
  *   2026-11-08 — `rowVersion` (Postgres 0128): every write of a row gives it a new random token, and
  *     moveStorageFileBytes writes only where the bytes live, and only while the row still has the token
@@ -161,6 +162,15 @@ export const fileMethods = {
     const rows = this.db.prepare(
       `SELECT ${META_COLUMNS} FROM storage_files WHERE ownerGaii = ?`,
     ).all(ownerGaii) as Record<string, unknown>[];
+    return rows.map(r => fileRowToRecord(r, Buffer.alloc(0)));
+  },
+
+  async listStorageFilesPage(this: SqliteStorage, ownerGaii: string, opts: { prefix?: string; limit: number; after?: string }): Promise<StorageFileRecord[]> {
+    // Compared as characters: LIKE would read `_` as any character.
+    const prefix = opts.prefix ?? '';
+    const rows = this.db.prepare(
+      `SELECT ${META_COLUMNS} FROM storage_files WHERE ownerGaii = ? AND substr(key, 1, ?) = ? AND key > ? ORDER BY key LIMIT ?`,
+    ).all(ownerGaii, prefix.length, prefix, opts.after ?? '', Math.max(1, Math.min(Math.floor(opts.limit), 1000))) as Record<string, unknown>[];
     return rows.map(r => fileRowToRecord(r, Buffer.alloc(0)));
   },
 

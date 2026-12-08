@@ -57,6 +57,8 @@
  * @usage
  *   await removeAppLeftovers(storage, config, { ownerName, ownerGhii, filename, buckets: [app.ownerGaii] });
  * @version-history
+ *   v1.6.0 — 2026-12-08 — Step 'app space': the app's own space, both sides, goes with the app, before its
+ *     id. The id is read once before the steps, because the 'draft' step's discard deletes it in storage.
  *   v1.5.0 — 2026-12-08 — The app's stable id (AppIdentity) is removed last.
  *   v1.4.0 — 2026-12-01 — The app's own addresses (services/app-domains/): rows removed, certificates
  *     handed to the server task's removal list.
@@ -120,6 +122,7 @@ import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import { reconcileOwnerOfferings } from '../exchange/projection.js';
 import { listSkillsByBinding, deleteSkill } from '../skills.js';
 import { appDataMapId } from './app-ref.js';
+import { removeAppSpace } from '../app-space/remove.js';
 
 /** The app a whole-app delete removed. */
 export interface AppSweepTarget {
@@ -144,6 +147,11 @@ interface SweepCtx {
   nodeId: string;
   /** The filenames of the owner's apps that are still there, for the shared-name guard; null when unknown. */
   remaining: string[] | null;
+  /**
+   * The app's stable id, read before any step: the 'draft' step discards the draft, and the storage
+   * then deletes the id of an app with no version left, so a later step could no longer find it.
+   */
+  stableId: string | null;
 }
 
 type Ref = { ownerGaii: string; key: string };
@@ -364,11 +372,17 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
     },
   },
   {
+    // The app's own space, both sides, keys and files (services/app-space/remove.ts): deleted with the
+    // app. Before the stable id, which names the space.
+    name: 'app space', run: async c => {
+      if (c.stableId) await removeAppSpace(c.storage, c.stableId);
+    },
+  },
+  {
     // The app's stable id goes last, after every step that may still look the app up by it, so a
     // later app of the same name gets an id of its own and nothing of this one's (utils/app-id.ts).
     name: 'stable id', run: async c => {
-      const identity = await c.storage.getAppIdentityByApp(c.t.ownerGhii, c.t.filename);
-      if (identity) await c.storage.deleteAppIdentity(identity.appId);
+      if (c.stableId) await c.storage.deleteAppIdentity(c.stableId);
     },
   },
 ];
@@ -388,7 +402,8 @@ export async function removeAppLeftovers(storage: Storage, config: AimeatConfig,
   } catch (err) {
     logger.warn('removeAppLeftovers: the owner\'s other apps could not be listed; records a shared name derives stay', { filename: t.filename, error: String(err) });
   }
-  const c: SweepCtx = { storage, config, t, appId: `${t.ownerName}/${t.filename}`, nodeId, remaining };
+  const stableId = (await storage.getAppIdentityByApp(t.ownerGhii, t.filename))?.appId ?? null;
+  const c: SweepCtx = { storage, config, t, appId: `${t.ownerName}/${t.filename}`, nodeId, remaining, stableId };
   const failed: string[] = [];
   for (const step of APP_SWEEP_STEPS) {
     try {

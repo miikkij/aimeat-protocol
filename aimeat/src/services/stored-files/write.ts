@@ -40,6 +40,9 @@
  *   const out = await writeStorageFile({ storage, config, emitResourceUpdated }, gaii, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   v1.17.0 — 2026-12-08 — A file of an app's own space (`app:<appId>`, services/app-space/files.ts): a
+ *     text file holding a key is refused 422, and the content intake, the data counts and the welcome
+ *     page record are left out; services/quota.ts answers its quota and bills its app's owner.
  *   v1.15.0 — 2026-11-20 — A stored file is counted in the data counts by its size and namespace (services/value/data-buffer.ts).
  *   2026-11-15 — The app-owned key refusal says "the app's own endpoint", not "the app's own door".
  *   2026-11-13 — isAnonymousGaii is imported from utils/visibility-words.ts, where it lives, and not
@@ -155,6 +158,12 @@ import { uploadVisibilityOf } from '../content-defaults.js';
 import { resolveChoice } from '../file-store/file-store-resolver.js';
 import { adoptStorageObject, directUploadTarget } from '../../storage/blob/file-store-wrap.js';
 import { fileStored, fileRemoved } from './hooks.js';
+import { isAppSpaceOwner } from '../../utils/app-id.js';
+import { secretFindings } from '../app/generated-code-lint.js';
+
+/** A media type whose bytes are text a person or a program reads, where a key could sit in plain view. */
+const isTextType = (mime: string | undefined): boolean =>
+    /^(text\/|application\/(json|xml|javascript|x-javascript|csv|yaml|x-yaml|toml)|image\/svg\+xml)/i.test(mime ?? '');
 
 /**
  * The level of a file (plan V5.2): none named is the file default for every caller; 'default' (the
@@ -411,6 +420,12 @@ export async function writeStorageFile(
         };
 
     if (!input.data && !input.object) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'No file data received' };
+    // An app space is read by everyone its data map names: a text file holding a key is refused there,
+    // as a value is (services/app-space/memory.ts).
+    const inAppSpace = isAppSpaceOwner(ownerGaii);
+    if (inAppSpace && input.data && isTextType(input.mimeType) && secretFindings(input.data.toString('utf8')).length) {
+        return { ok: false, status: 422, code: 'INVALID_INPUT', message: 'The file holds what looks like an API key, a token or a private key. Everyone who reads this part of the app space would read it. Keep a key in the owner\'s secrets, never in app content.' };
+    }
     const size = input.object ? input.object.size : input.data!.length;
     // A file kept in an object store has the larger ceiling: its bytes never pass through the node.
     if (input.object ? size > directFileMaxBytes(config) : size > config.storageMaxFileSizeMb * 1024 * 1024) {
@@ -478,12 +493,16 @@ export async function writeStorageFile(
     // For that reason the read cache drops as for any change (event-bus.ts emitRecordChangePriorUnknown).
     emitRecordChangePriorUnknown('files', ownerGaii, level.visibility);
     emitRecordChangePriorUnknown('memory', ownerGaii, level.visibility);
-    // The content class pipeline on arrival (services/content/intake.ts): scheduled, never awaited.
-    fileStored({ storage, config }, ownerGaii, input.key);
-    // The data counts: a file of this size arrived in this namespace (services/value/data-buffer.ts).
-    recordDataWrite({ ownerGaii, principal: ownerGaii, kind: 'file', bytes: size });
-    // A welcome page notes its writer before the answer, so the next read meets the record (storage-page-keys.ts).
-    await notePageKeyChange(deps, ownerGaii, input.key, writer, input.data);
+    // An app space is no person's namespace: the content intake, the data counts and the welcome page
+    // record are made for a person's own files and are left out for it.
+    if (!inAppSpace) {
+        // The content class pipeline on arrival (services/content/intake.ts): scheduled, never awaited.
+        fileStored({ storage, config }, ownerGaii, input.key);
+        // The data counts: a file of this size arrived in this namespace (services/value/data-buffer.ts).
+        recordDataWrite({ ownerGaii, principal: ownerGaii, kind: 'file', bytes: size });
+        // A welcome page notes its writer before the answer, so the next read meets the record (storage-page-keys.ts).
+        await notePageKeyChange(deps, ownerGaii, input.key, writer, input.data);
+    }
 
     // The request the publish gate asked for, now that the file it names exists.
     const filed = raise.kind === 'ask' ? await fileFilePublishRequest({ storage, config }, raise.requester, file) : null;

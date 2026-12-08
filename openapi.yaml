@@ -45995,6 +45995,333 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /v1/apps/{appId}/space/keys:
+    get:
+      operationId: listAppSpaceKeys
+      summary: One page of the keys of an app's own space
+      description: >-
+        An app's own space holds what every user of one app shares, owned by the app's owner and kept
+        apart from anyone's personal memory. `appId` is the app's stable id (`app_<uuidv7>`, `stable_id`
+        of aimeat_app_get). Answers the keys under `prefix` with each one's size, version and audience,
+        never a value; a key of a part the caller does not read is left out. Who reads each part on the
+        live side is the app's data map (`space.parts`); the draft side is read by the app's owner, the
+        owner's agents and its collaborators. An app token works on the side its origin gave it. No
+        credential is the anonymous reader, who reads public parts only.
+      tags: [Apps]
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+        - { name: side, in: query, schema: { type: string, enum: [live, draft] } }
+        - { name: prefix, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: One page of keys
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          side: { type: string, enum: [live, draft] }
+                          items:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                key: { type: string }
+                                size: { type: integer }
+                                version: { type: integer }
+                                updated_at: { type: string }
+                                audience: { type: string, nullable: true, enum: [public, signed-in, members, builders] }
+                          next_cursor: { type: string, nullable: true }
+        '401': { description: 'AUTH_REQUIRED: the part is not public and no credential came' }
+        '403': { description: 'FORBIDDEN or SCOPE_DENIED: the caller does not read this part' }
+        '404': { description: 'APP_NOT_FOUND: no app has this id' }
+  /v1/apps/{appId}/space/keys/{key}:
+    get:
+      operationId: readAppSpaceKey
+      summary: Read one key of an app's own space
+      description: >-
+        The value, its version, when it changed and `written_by_app` (the app's own id when the app's
+        own token wrote it). The same access as the list.
+      tags: [Apps]
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+        - { name: key, in: path, required: true, schema: { type: string } }
+        - { name: side, in: query, schema: { type: string, enum: [live, draft] } }
+      responses:
+        '200':
+          description: The key
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          side: { type: string, enum: [live, draft] }
+                          key: { type: string }
+                          value: {}
+                          version: { type: integer }
+                          updated_at: { type: string }
+                          written_by_app: { type: string, nullable: true }
+        '401': { description: AUTH_REQUIRED }
+        '403': { description: FORBIDDEN or SCOPE_DENIED }
+        '404': { description: 'APP_NOT_FOUND, or NOT_FOUND when the side holds no such key' }
+    put:
+      operationId: writeAppSpaceKey
+      summary: Write one key of an app's own space
+      description: >-
+        Body `{ value, expected_version?, side? }`. The owner, the owner's agents with `app:write`, and a
+        collaborator by level write: a drafter the draft side only (403 `DRAFT_ONLY` on live), a publisher
+        or full collaborator both sides. The app's own token writes only for a person who is a writer of
+        its side; another app's token, an ecosystem app, a visitor from another node and the operator
+        never write. A value at most `quota.memory_max_value_size_kb`; 422 `SECRET_IN_VALUE` for a value
+        holding an API key, a token or a private key; 413 `QUOTA_EXCEEDED` past the key limit, or past a
+        byte limit when the app's owner cannot pay the excess; 409 `VERSION_CONFLICT` when
+        `expected_version` does not match.
+      tags: [Apps]
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+        - { name: key, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [value]
+              properties:
+                value: {}
+                expected_version: { type: integer, minimum: 0 }
+                side: { type: string, enum: [live, draft] }
+      responses:
+        '200':
+          description: Written
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          side: { type: string, enum: [live, draft] }
+                          key: { type: string }
+                          version: { type: integer }
+                          overage_morsels: { type: integer }
+        '400': { description: INVALID_INPUT }
+        '401': { description: AUTH_REQUIRED }
+        '403': { description: 'FORBIDDEN, DRAFT_ONLY or SCOPE_DENIED' }
+        '404': { description: APP_NOT_FOUND }
+        '409': { description: VERSION_CONFLICT }
+        '413': { description: QUOTA_EXCEEDED }
+        '422': { description: SECRET_IN_VALUE }
+    delete:
+      operationId: deleteAppSpaceKey
+      summary: Delete one key of an app's own space
+      description: The writers of the side delete, as they write.
+      tags: [Apps]
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+        - { name: key, in: path, required: true, schema: { type: string } }
+        - { name: side, in: query, schema: { type: string, enum: [live, draft] } }
+      responses:
+        '200': { description: 'Deleted: `{ side, key, deleted: true }`' }
+        '401': { description: AUTH_REQUIRED }
+        '403': { description: 'FORBIDDEN, DRAFT_ONLY or SCOPE_DENIED' }
+        '404': { description: APP_NOT_FOUND or NOT_FOUND }
+  /v1/apps/{appId}/space/files:
+    get:
+      operationId: listAppSpaceFiles
+      summary: One page of the files of an app's own space
+      description: The files under `folder`, without their bytes, each with its size, type and audience; the same access as the keys.
+      tags: [Apps]
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+        - { name: side, in: query, schema: { type: string, enum: [live, draft] } }
+        - { name: folder, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        '200': { description: '`{ side, items: [{ path, size, mime_type, created_at, audience }], next_cursor }`' }
+        '401': { description: AUTH_REQUIRED }
+        '403': { description: FORBIDDEN or SCOPE_DENIED }
+        '404': { description: APP_NOT_FOUND }
+    post:
+      operationId: writeAppSpaceTextFile
+      summary: Store a small text file in an app's own space
+      description: >-
+        Body `{ path, content, mime_type?, side? }`, `content` the whole file as text, at most 1 kB, for a
+        client that sends only JSON. A larger or binary file is PUT to /v1/apps/{appId}/space/files/{path}
+        or uploaded to the address /v1/apps/{appId}/space/upload-url answers. The writers as for keys.
+      tags: [Apps]
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path, content]
+              properties:
+                path: { type: string }
+                content: { type: string, maxLength: 1024 }
+                mime_type: { type: string }
+                side: { type: string, enum: [live, draft] }
+      responses:
+        '201': { description: '`{ side, file, overage_morsels }`' }
+        '400': { description: INVALID_INPUT }
+        '401': { description: AUTH_REQUIRED }
+        '403': { description: 'FORBIDDEN, DRAFT_ONLY or SCOPE_DENIED' }
+        '404': { description: APP_NOT_FOUND }
+        '413': { description: QUOTA_EXCEEDED }
+        '422': { description: 'INVALID_INPUT: a text file holding a key' }
+  /v1/apps/{appId}/space/files/{path}:
+    get:
+      operationId: readAppSpaceFile
+      summary: Serve one file of an app's own space
+      description: >-
+        The bytes, with `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src
+        'none'; sandbox`, so a page stored in a space never runs on this node's origin. A public part's
+        file may be cached and read from another origin; any other part is `private, no-store`.
+      tags: [Apps]
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+        - { name: path, in: path, required: true, schema: { type: string } }
+        - { name: side, in: query, schema: { type: string, enum: [live, draft] } }
+      responses:
+        '200': { description: The file's bytes }
+        '401': { description: AUTH_REQUIRED }
+        '403': { description: FORBIDDEN or SCOPE_DENIED }
+        '404': { description: APP_NOT_FOUND or NOT_FOUND }
+    put:
+      operationId: uploadAppSpaceFile
+      summary: Store one file in an app's own space
+      description: >-
+        The request body is the file's bytes and its Content-Type is the file's type; JSON is stored as
+        the value serialized again. At most `quota.storage_max_file_size_mb`. The writers as for keys;
+        `side` in the query. A text file holding an API key, a token or a private key is refused 422.
+      tags: [Apps]
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+        - { name: path, in: path, required: true, schema: { type: string } }
+        - { name: side, in: query, schema: { type: string, enum: [live, draft] } }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        '201': { description: '`{ side, file: { path, size, mime_type, created_at }, overage_morsels }`' }
+        '400': { description: INVALID_INPUT }
+        '401': { description: AUTH_REQUIRED }
+        '403': { description: 'FORBIDDEN, DRAFT_ONLY or SCOPE_DENIED' }
+        '404': { description: APP_NOT_FOUND }
+        '413': { description: QUOTA_EXCEEDED }
+        '422': { description: 'INVALID_INPUT: a text file holding a key' }
+    delete:
+      operationId: deleteAppSpaceFile
+      summary: Delete one file of an app's own space
+      description: The writers of the side delete, as they write.
+      tags: [Apps]
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+        - { name: path, in: path, required: true, schema: { type: string } }
+        - { name: side, in: query, schema: { type: string, enum: [live, draft] } }
+      responses:
+        '200': { description: 'Deleted: `{ side, path, deleted: true }`' }
+        '401': { description: AUTH_REQUIRED }
+        '403': { description: 'FORBIDDEN, DRAFT_ONLY or SCOPE_DENIED' }
+        '404': { description: APP_NOT_FOUND or NOT_FOUND }
+  /v1/apps/{appId}/space/upload-url:
+    post:
+      operationId: appSpaceUploadUrl
+      summary: An upload address for one file of an app's own space
+      description: >-
+        Body `{ path, mime_type?, side? }`. Who may write is decided now; the address takes one PUT of the
+        file's bytes within the hour (`expires_in_seconds`), where the quota and the key check run.
+      tags: [Apps]
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path: { type: string }
+                mime_type: { type: string }
+                side: { type: string, enum: [live, draft] }
+      responses:
+        '200': { description: '`{ side, upload_url, content_type, max_bytes, expires_in_seconds }`' }
+        '400': { description: INVALID_INPUT }
+        '401': { description: AUTH_REQUIRED }
+        '403': { description: 'FORBIDDEN, DRAFT_ONLY or SCOPE_DENIED' }
+        '404': { description: APP_NOT_FOUND }
+  /v1/apps/{appId}/space/usage:
+    get:
+      operationId: appSpaceUsage
+      summary: What an app's own space holds and may hold
+      description: >-
+        Keys, files and bytes of both sides as the quota counts them, every app space of the owner
+        together, and the limits (`quota.app_space_mb`, `quota.app_space_max_keys`,
+        `quota.app_space_owner_mb`, the file and the value size). The owner, the collaborators and the
+        operator read it; an operator's read goes in the app's audit log.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: '`{ app_id, app, usage: { keys, files, bytes, memory_bytes, file_bytes }, limits: { app_bytes, app_keys, owner_bytes, file_bytes, value_bytes }, owner_usage: { bytes } }`' }
+        '401': { description: AUTH_REQUIRED }
+        '403': { description: FORBIDDEN }
+        '404': { description: APP_NOT_FOUND }
+  /v1/apps/{appId}/space/promote:
+    post:
+      operationId: promoteAppSpace
+      summary: Copy the draft side of an app's own space to its live side
+      description: >-
+        Body `{ prefix?, folder?, only? }`: the keys under `prefix`, the files under `folder`, or
+        everything; `only` "keys" or "files" narrows it. It overwrites and adds and never deletes. The
+        owner, the owner's agents with `app:write`, and a publisher or full collaborator promote; a
+        drafter is refused 403 `DRAFT_ONLY`. At most 500 items a call: `more` true means call again.
+        `stopped` names the item a refusal (a limit) stopped at. Written in the app's audit log as
+        `space.promote`.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                prefix: { type: string }
+                folder: { type: string }
+                only: { type: string, enum: [keys, files] }
+      responses:
+        '200': { description: '`{ keys, files, more, stopped? }`' }
+        '400': { description: INVALID_INPUT }
+        '401': { description: AUTH_REQUIRED }
+        '403': { description: 'FORBIDDEN, DRAFT_ONLY or SCOPE_DENIED' }
+        '404': { description: APP_NOT_FOUND }
   /v1/apps/{owner}/{filename}/domains:
     get:
       operationId: listAppDomains

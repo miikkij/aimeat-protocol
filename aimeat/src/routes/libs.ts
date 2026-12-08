@@ -8,6 +8,7 @@
  *   bundles from src/static/sdk-libs/dist/ via sdkLibSource(); the /v1/libs catalogue; the dev harness.
  * @usage app.use(libsRouter(config, storage)) from the server setup.
  * @version-history
+ * v2.22.0 - 2026-12-08 - aimeat-app-space.js joins SDK_LIB_NAMES: an app's own space (AIMEAT.appSpace).
  * v2.21.0 - 2026-12-02 - The aimeat-auth prelude carries the band beside the sign-in dialog (signInBand: auth.sign_in_band, _background, _text_color and _image), or null when the operator set neither a word nor a picture.
  * v2.20.0 - 2026-11-28 - The aimeat-auth prelude carries the node's public contact address (operatorContact, the first site.contacts email), which the password reset step names for an account without an email.
  * v2.19.0 - 2026-11-14 - The aimeat-header prelude says what the bar needs from the node (headerPrelude: the Learn link, a customer's node, a signed-in-only node).
@@ -219,6 +220,8 @@ const SDK_LIB_NAMES = [
   // scripts/build-sdk-libs.ts since 2026-08-29; this list is the second place a lib is named,
   // and a lib missing here is a 404 that the publish gate turns into APP_ARTIFACT_BROKEN.
   'rows',
+  // aimeat-app-space.js — an app's own space: the content every user of the app shares (2026-12-08).
+  'app-space',
   // aimeat-onto.js — what a record MEANS. Registered in scripts/build-sdk-libs.ts on 2026-09-08 and
   // not here, so the same 404 as rows: the packs table named it and e2e-library-packs went red.
   'onto',

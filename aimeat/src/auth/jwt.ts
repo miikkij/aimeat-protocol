@@ -10,6 +10,8 @@
  * @structure initNodeKeys / AccountDisabledError / issueJWT / verifyJWT (+ asVisitor) / generateSessionId / tokenIdOf / revokeToken / isRevoked
  * @usage import { issueJWT, verifyJWT } from '../auth/jwt.js';
  * @version-history
+ *   v1.14.0 — 2026-12-08 — The `app_space: 'draft'` claim of an app token minted for the app's draft
+ *     origin (routes/app-grants.ts), read by services/app-space/access.ts. It grants nothing.
  *   v1.13.0 — 2026-12-03 — initNodeKeys also derives the node's ML-DSA-65 key (getNodeMlDsaKey), and
  *     sessions are HS512 through node-signer v2 (post-quantum decisions of 2026-12-03).
  *   v1.12.0 — 2026-11-04 — issueJWT signs with the session's own key, derived from the node key and
@@ -129,6 +131,9 @@ export interface JWTPayload {
   app_grant?: string;   // app-grant id for scoped, user-approved app tokens (role: app) — H-2
   app?: string;         // the app's own id ("owner/filename") for role-'app' tokens, so the caller
                         //   can be NAMED without a grant lookup — see gaii.ts callerPrincipal
+  /** 'draft' on an app token minted for the app's draft origin: its app space work is on the draft
+   *  side (services/app-space/access.ts). Grants nothing: draft access still needs a builder. */
+  app_space?: 'draft';
   /** 'pat' when the token was minted from a personal access token (the exchange, the PAT-backed
    *  refresh cookie). A mark for classification only (services/classification/reader-kind.ts):
    *  it grants and removes nothing. */
@@ -198,6 +203,7 @@ export async function issueJWT(payload: JWTPayload, ttlSeconds: number, sessionI
     ...(payload.eco_app ? { eco_app: payload.eco_app } : {}),
     ...(payload.app_grant ? { app_grant: payload.app_grant } : {}),
     ...(payload.app ? { app: payload.app } : {}),
+    ...(payload.app_space === 'draft' ? { app_space: 'draft' } : {}),
     ...(payload.via === 'pat' ? { via: 'pat' } : {}),
     ...(payload.pat ? { pat: payload.pat } : {}),
     ...(typeof payload.auth_time === 'number' ? { auth_time: payload.auth_time } : {}),
@@ -240,6 +246,7 @@ export interface VerifiedToken {
   eco_app?: string;     // ecosystem app global name for GEAI (role: ecosystem) sessions
   app_grant?: string;   // app-grant id for scoped, user-approved app tokens (role: app)
   app?: string;         // the app's own id ("owner/filename") for role-'app' tokens
+  app_space?: 'draft';  // an app token of the draft origin: its app space work is on the draft side
   via?: 'pat';          // made from a personal access token: set by the auth middleware on a raw PAT
                         //   and read from the `via` claim of a JWT minted from one
   pat?: string;         // `pat`: the id of the personal access token a JWT was minted from
@@ -321,6 +328,7 @@ export async function verifyJWT(token: string): Promise<VerifiedToken | null> {
       eco_app: payload.eco_app as string | undefined,
       app_grant: payload.app_grant as string | undefined,
       app: payload.app as string | undefined,
+      ...(payload.app_space === 'draft' ? { app_space: 'draft' as const } : {}),
       // Only the one known value is carried; anything else in the claim is not ours.
       ...(payload.via === 'pat' ? { via: 'pat' as const } : {}),
       ...(typeof payload.pat === 'string' && payload.pat ? { pat: payload.pat } : {}),

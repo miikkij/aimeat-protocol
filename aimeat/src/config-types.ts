@@ -7,6 +7,7 @@
  *   Extracted from config.ts to satisfy max-file-lines; config.ts re-exports
  *   every symbol so no consumer import changes.
  * @version-history
+ *   2026-12-08 — appSpaceQuotaMb, appSpaceMaxKeys, appSpaceOwnerQuotaMb: an app's own space.
  *   2026-12-05 — CompanyPublicConfig mixed in (config/types-company-public.ts): a company's public facts and booking.
  *   2026-11-21 — regulatedAiModes (AIMEAT_COMPLIANCE_REGULATED_AI_MODES): an outside model and a regulated domain.
  *   2026-11-19 — extensionHookWhenMissing: per blocking hook, let through or refuse when its action is missing.
@@ -405,6 +406,14 @@ export interface AimeatConfig extends AiCapabilityConfig, SecurityDoorConfig, Se
   storageQuotaMb: number;
   storageMaxFileSizeMb: number;
   storageMaxChunkedFileSizeGb: number;
+  /**
+   * An app's own space (services/app-space/): the bytes one app's memory and files may hold, both
+   * sides together; the keys one app may hold; the bytes every app space of one owner may hold
+   * together. Past a byte limit the app's owner pays the excess at the storage overage rate.
+   */
+  appSpaceQuotaMb: number;
+  appSpaceMaxKeys: number;
+  appSpaceOwnerQuotaMb: number;
   /** Largest audio file accepted for transcription. 25 is the provider-side multipart ceiling, so a
    *  larger value here only converts a clear local refusal into an opaque upstream one. */
   sttMaxMb: number;

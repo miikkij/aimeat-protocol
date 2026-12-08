@@ -1,0 +1,43 @@
+/**
+ * @file src/services/app-space/usage.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description What an app's own space holds and what it may hold, for its owner, its co-developers
+ *   and the operator: keys, files and bytes of the app (both sides together, as the quota counts
+ *   them), every app space of the owner together, and the limits the operator set.
+ * @structure spaceUsageView(deps, ask)
+ * @usage const view = await spaceUsageView({ storage, config }, { caller, appId });
+ * @version-history
+ *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
+ */
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import { decideAppSpace, type AppSpaceAsk } from './access.js';
+import { appSpaceUsage } from './quota.js';
+import { recordSpaceOperatorRead } from './audit.js';
+
+const MB = 1024 * 1024;
+
+export async function spaceUsageView(
+  deps: { storage: Storage; config: AimeatConfig }, ask: Omit<AppSpaceAsk, 'act' | 'part'>,
+): Promise<{
+  ok: true; app_id: string; app: string;
+  usage: { keys: number; files: number; bytes: number; memory_bytes: number; file_bytes: number };
+  limits: { app_bytes: number; app_keys: number; owner_bytes: number; file_bytes: number; value_bytes: number };
+  owner_usage: { bytes: number };
+} | { ok: false; status: number; code: string; message: string }> {
+  const d = await decideAppSpace(deps, { ...ask, act: 'usage' });
+  if (!d.ok) return d;
+  if (d.operatorRead) await recordSpaceOperatorRead(deps.storage, d.app, ask.caller.principal);
+  const { config } = deps;
+  const [u, owner] = await Promise.all([appSpaceUsage(deps.storage, d.app.appId), deps.storage.sumAppSpaceUsageOfOwner(d.app.ownerGhii)]);
+  return {
+    ok: true, app_id: d.app.appId, app: `${d.app.ownerName}/${d.app.filename}`,
+    usage: { keys: u.keys, files: u.files, bytes: u.bytes, memory_bytes: u.memoryBytes, file_bytes: u.fileBytes },
+    limits: {
+      app_bytes: config.appSpaceQuotaMb * MB, app_keys: config.appSpaceMaxKeys, owner_bytes: config.appSpaceOwnerQuotaMb * MB,
+      file_bytes: config.storageMaxFileSizeMb * MB, value_bytes: config.memoryMaxValueSizeKb * 1024,
+    },
+    owner_usage: { bytes: owner.bytes },
+  };
+}

@@ -20,6 +20,8 @@
  *     routes/app-grants-manage.ts.
  * @usage app.use(appGrantsRouter(config, storage));
  * @version-history
+ *   2026-12-08 — A token minted for the app's draft origin (the silent bridge on unpublished code, the
+ *     code exchange of a redirect on the draft origin, a refresh from it) carries `app_space: 'draft'`.
  *   2026-12-01 — /authorize takes a redirect on an app's own address (services/app-domains/) and binds it
  *     to the app that address serves, as it binds a per-app subdomain.
  *   2026-11-23 — POST /token with authorization_code answers the owner's display_name, as the silent bridge does; an app's login pill showed the full GHII after a sign-in through the consent window until a reload.
@@ -541,15 +543,27 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
   const upsertGrant = (spec: GrantSpec, existing: AppGrantRecord | null) => upsertAppGrant(storage, spec, existing);
 
   /** Mint a scoped access JWT for a grant: sub = owner GHII, role 'app', granted scopes only. */
-  async function issueAccessToken(grant: { gaii: string; owner: string; scopes: string[]; grantId: string; app?: string }): Promise<{ token: string; expiresIn: number }> {
+  async function issueAccessToken(grant: { gaii: string; owner: string; scopes: string[]; grantId: string; app?: string; draft?: boolean }): Promise<{ token: string; expiresIn: number }> {
     const token = await issueJWT(
       // `sub` stays the OWNER's GHII: a hosted app reads and writes the owner's namespace, and moving
       // that would move every existing app's data. `app` names the app beside it, so the caller can be
-      // identified where the question is who acted rather than whose space it acted in.
-      { sub: grant.gaii, owner: grant.owner, node: config.nodeId, roles: ['app'], scopes: grant.scopes, app_grant: grant.grantId, app: grant.app },
+      // identified where the question is who acted rather than whose space it acted in. `app_space`
+      // marks a token of the app's unpublished code: its app space work is on the draft side.
+      { sub: grant.gaii, owner: grant.owner, node: config.nodeId, roles: ['app'], scopes: grant.scopes, app_grant: grant.grantId, app: grant.app, ...(grant.draft ? { app_space: 'draft' as const } : {}) },
       config.accessTtlSeconds,
     );
     return { token, expiresIn: config.accessTtlSeconds };
+  }
+
+  /**
+   * Is this address the draft origin of this app? The code exchange asks it of the redirect address,
+   * the refresh of the request's Origin. A forged Origin gains nothing: the draft side still admits
+   * only the app's builders (services/app-space/access.ts).
+   */
+  async function draftOrigin(address: string, app: string): Promise<boolean> {
+    if (!URL.canParse(address)) return false;
+    const r = await resolveAppOriginTarget(config, storage, new URL(address).origin);
+    return r.ok && r.unpublished === true && r.target === app;
   }
 
   // ── GET /v1/auth/app-grant-silent ── seamless SSO bridge (no visible login). Mounted under
@@ -706,7 +720,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
     );
     const { grantId, rawRefresh } = minted;
     scopes = minted.scopes;
-    const { token, expiresIn } = await issueAccessToken({ gaii: ownerGhii, owner, scopes, grantId, app: grantTarget });
+    const { token, expiresIn } = await issueAccessToken({ gaii: ownerGhii, owner, scopes, grantId, app: grantTarget, draft: unpublishedBytes });
     // The owner's display name (if set) so the app's login pill can show a human label instead of the
     // raw GHII. Non-sensitive (it's the public profile name); falls back to '' → the SDK shows the GHII.
     const ghiiRec = await storage.getGHII(ownerGhii);
@@ -743,7 +757,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
         { app: ac.app, appName: ac.appName, appOrigin: ac.appOrigin, owner: ac.owner, gaii: ac.gaii, scopes: ac.scopes, shown: ac.shown },
         await liveAppGrantFor(storage, ac.owner, ac.app),
       );
-      const { token, expiresIn } = await issueAccessToken({ gaii: ac.gaii, owner: ac.owner, scopes, grantId, app: ac.app });
+      const { token, expiresIn } = await issueAccessToken({ gaii: ac.gaii, owner: ac.owner, scopes, grantId, app: ac.app, draft: await draftOrigin(redirectUri, ac.app) });
       // app + own + display_name: the same metadata the silent bridge returns, so the SDK's login
       // pill shows the same grant-gear state and the same name when the session came through the
       // visible consent flow instead. Without display_name the pill showed the full GHII until a
@@ -791,7 +805,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
       // memory:read for a portfolio — a record written before that cap existed still can, and this
       // stops it refreshing itself back into a wide token.
       const scopes = isPortfolioTarget(grant.app) ? capPortfolioScopes(grant.scopes) : grant.scopes;
-      const { token, expiresIn } = await issueAccessToken({ gaii: grant.gaii, owner: grant.owner, scopes, grantId: grant.grantId, app: grant.app });
+      const { token, expiresIn } = await issueAccessToken({ gaii: grant.gaii, owner: grant.owner, scopes, grantId: grant.grantId, app: grant.app, draft: await draftOrigin(String(req.headers.origin ?? ''), grant.app) });
       return res.json(success(config.nodeId, {
         access_token: token, token_type: 'Bearer', expires_in: expiresIn,
         refresh_token: newRaw, scope: scopes.join(' '), grant_id: grant.grantId,

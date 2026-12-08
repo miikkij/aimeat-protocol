@@ -10,6 +10,7 @@
  * @structure SDK_PACKS: LibraryPack[]
  * @usage Imported by ../library-packs.ts (registry assembly). Do not import directly.
  * @version-history
+ *   2026-12-08 — aimeat-app-space (APP_SPACE_PACKS, sdk-app-space.ts): an app's own space.
  *   2026-12-08 — aimeat-assets 1.3.0: every player reads the publisher's manifest, and JSON game
  *     data is a kind of its own.
  *   2026-12-07 — aimeat-agentface is titled "Description for AIs" in the library list, not the project's own name.
@@ -201,6 +202,7 @@ import { DECIDE_PACKS } from './sdk-decide.js';
 import { REFINERY_PACKS } from './sdk-refinery.js';
 import { WORKFLOWS_PACKS } from './sdk-workflows.js';
 import { WEBHOOK_PACKS } from './sdk-webhook.js';
+import { APP_SPACE_PACKS } from './sdk-app-space.js';
 import { INTAKE_CONNECT_PACKS } from './sdk-intake-connect.js';
 import { AI_PACKS } from './sdk-ai.js';
 import { LABELS_PACKS } from './sdk-labels.js';
@@ -306,6 +308,7 @@ export const SDK_PACKS: LibraryPack[] = [
   },
   ...WEBHOOK_PACKS,
   ...INTAKE_CONNECT_PACKS,
+  ...APP_SPACE_PACKS,
   {
     id: 'aimeat-onto',
     kind: 'sdk',

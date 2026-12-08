@@ -1,0 +1,45 @@
+/**
+ * @file src/services/app-space/remove.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description Remove an app's whole space, both sides: every key and every file. The app delete
+ *   (services/app/delete-sweep.ts, step 'app space') and the account erasure (services/owner/erasure.ts,
+ *   step app_identities, for an app that only ever had a draft) call it, before the stable id goes.
+ *   Deleting with the app is the default of phase 1; a later choice to keep the space goes here.
+ *
+ *   The rows go for good, not to the bin: the space has no person to take them back, and an id that
+ *   comes back for a later app of the same name is never this one (utils/app-id.ts). A stored file's
+ *   object goes the way every deleted file's does.
+ * @structure removeAppSpace(storage, appId) → { keys, files }
+ * @usage await removeAppSpace(storage, identity.appId);
+ * @version-history
+ *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
+ */
+import type { Storage } from '../../storage/interface.js';
+import { appSpaceOwner } from '../../utils/app-id.js';
+import { SPACE_FILE_PREFIX } from './prefixes.js';
+import { emitRecordChange } from '../event-bus.js';
+
+const PAGE = 500;
+
+export async function removeAppSpace(storage: Storage, appId: string): Promise<{ keys: number; files: number }> {
+  let keys = 0;
+  let files = 0;
+  for (const side of ['live', 'draft'] as const) {
+    const owner = appSpaceOwner(appId, side);
+    keys += await storage.deleteAllMemory(owner);
+    // Page by page from the start: each delete takes the row out of the next page.
+    for (;;) {
+      const page = await storage.listStorageFilesPage(owner, { prefix: SPACE_FILE_PREFIX, limit: PAGE });
+      if (!page.length) break;
+      let gone = 0;
+      for (const f of page) if (await storage.deleteStorageFile(owner, f.key)) gone++;
+      files += gone;
+      // A page none of whose rows went would come back the same: stop rather than read it again.
+      if (page.length < PAGE || gone === 0) break;
+    }
+    emitRecordChange('memory', owner, 'private');
+    emitRecordChange('files', owner, 'private');
+  }
+  return { keys, files };
+}

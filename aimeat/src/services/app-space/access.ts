@@ -1,0 +1,165 @@
+/**
+ * @file src/services/app-space/access.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description Who may do what in an app's own space: the ONE decision every surface asks (REST,
+ *   the MCP tools, the CLI dispatch through REST). An app space is owned by the app's owner and is
+ *   never a principal; every right in it comes from a person.
+ *
+ *   WRITERS. The owner and the owner's agents write both sides. A co-developer writes by build level
+ *   (services/app/dev-grant.ts): a drafter the draft side only, a publisher or full both sides. The
+ *   app's own token writes only when the person signed in to it is a writer for that side. A token of
+ *   another app, an ecosystem app, a visitor from another node and the anonymous caller never write.
+ *   An agent writes with `app:write`; the person in person needs no word.
+ *
+ *   READERS. The draft side: its writers only. The live side: the audience the app's data map gives
+ *   the part (data-map/app-space-parts.ts): public, signed-in (an account of this node), members (the
+ *   app's roster) or builders, the default. A token of another app reads public parts only. An agent
+ *   reads a part that is not public with `memory:read`.
+ *
+ *   THE OPERATOR reads any part for moderation; the answer carries `operatorRead` and the route
+ *   writes the entry in the app's audit log before it answers. The operator does not write.
+ *
+ *   NEVER compare two space owners with isSameOwner: `app:A` and `app:B` parse to the same empty owner.
+ * @structure decideAppSpace(deps, ask) · AppSpaceAct · AppSpaceSide · AppSpaceDecision · builderRung
+ * @usage const d = await decideAppSpace({ storage, config }, { caller, appClaim: req.auth?.app, appId, act: 'read', part });
+ * @version-history
+ *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
+ */
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import type { AppIdentityRow } from '../../storage/types/app-identity.js';
+import type { CallerContext } from '../caller-context.js';
+import { effectiveDevLevel, mayAct } from '../app/dev-grant.js';
+import { equalAppId } from '../app/record-keys.js';
+import { getMember } from '../app/members.js';
+import { appDataMapId } from '../app/app-ref.js';
+import { readAppDataMap } from '../data-map/data-map-store.js';
+import { audienceOfPart, type AppSpaceAudience, type AppSpaceParts } from '../data-map/app-space-parts.js';
+import { isAppId } from '../../utils/app-id.js';
+
+export type AppSpaceAct = 'read' | 'write' | 'delete' | 'promote' | 'usage';
+export type AppSpaceSide = 'live' | 'draft';
+
+export interface AppSpaceAsk {
+  caller: CallerContext;
+  /** The `app` claim of an app token (`owner/filename`), when the caller is one. */
+  appClaim?: string | null;
+  /** The token's draft marker: an app token minted on the draft origin works on the draft side. */
+  draftClaim?: boolean;
+  appId: string;
+  act: AppSpaceAct;
+  /** The key or file path the act is on. A list names the prefix it lists. */
+  part?: { kind: 'keys' | 'files'; path: string };
+  /** The side a caller that is not an app token asks for. Default live. */
+  side?: AppSpaceSide;
+}
+
+export type AppSpaceDecision =
+  | {
+    ok: true; app: AppIdentityRow; side: AppSpaceSide; audience: AppSpaceAudience | null; builder: boolean; operatorRead?: true;
+    /** The audiences this caller reads on this side: a list filters each entry by them. */
+    reads: readonly AppSpaceAudience[];
+    /** The parts the data map declares, for a list to find each entry's audience. */
+    space: AppSpaceParts | null;
+  }
+  | { ok: false; status: number; code: string; message: string };
+
+const ALL_AUDIENCES: readonly AppSpaceAudience[] = ['public', 'signed-in', 'members', 'builders'];
+
+const refuse = (status: number, code: string, message: string): AppSpaceDecision => ({ ok: false, status, code, message });
+
+/** The rung of a co-developer, or 'owner', or null for anyone who does not build this app. */
+export async function builderRung(
+  storage: Storage, caller: CallerContext, app: AppIdentityRow,
+): Promise<'owner' | number | null> {
+  // A session from another node and the shared anonymous principal never build here: a visitor's
+  // account name may equal a local account's, and the roster is read by account name.
+  if (caller.visitor || caller.anonymous) return null;
+  if (caller.kind === 'ecosystem') return null;
+  if (caller.ownerGhii === app.ownerGhii) return 'owner';
+  const dev = await effectiveDevLevel(storage, { owner: app.ownerName, filename: app.filename, principal: caller.principal });
+  return dev ? dev.level : null;
+}
+
+const writesSide = (rung: 'owner' | number | null, side: AppSpaceSide): boolean =>
+  rung === 'owner' || (typeof rung === 'number' && mayAct(rung, side === 'draft' ? 'draft' : 'publish'));
+
+/** Decide one act. A refusal names the status, the code and the reason in words a person reads. */
+export async function decideAppSpace(
+  deps: { storage: Storage; config?: AimeatConfig }, ask: AppSpaceAsk,
+): Promise<AppSpaceDecision> {
+  const { storage } = deps;
+  const { caller } = ask;
+  if (!isAppId(ask.appId)) return refuse(404, 'APP_NOT_FOUND', `"${ask.appId}" is not an app id. An app id is app_ followed by a UUIDv7, as aimeat_app_get answers it in stable_id.`);
+  const app = await storage.getAppIdentity(ask.appId);
+  if (!app) return refuse(404, 'APP_NOT_FOUND', `No app has the id ${ask.appId} on this node.`);
+
+  const isAppToken = caller.roles.includes('app');
+  const ownApp = isAppToken && typeof ask.appClaim === 'string' && equalAppId(ask.appClaim, `${app.ownerName}/${app.filename}`);
+  // An app token works on the side its origin gave it; nobody else's choice of side reaches it.
+  const side: AppSpaceSide = isAppToken ? (ask.draftClaim ? 'draft' : 'live') : (ask.side ?? 'live');
+
+  // A token of another app, and an ecosystem app, are readers of public parts and nothing else.
+  const outsider = (isAppToken && !ownApp) || caller.kind === 'ecosystem';
+  const rung = outsider ? null : await builderRung(storage, caller, app);
+  const isAgent = caller.kind === 'agent' && !caller.anonymous;
+
+  if (ask.act === 'write' || ask.act === 'delete' || ask.act === 'promote') {
+    const wantedSide: AppSpaceSide = ask.act === 'promote' ? 'live' : side;
+    if (!writesSide(rung, wantedSide)) {
+      if (typeof rung === 'number' && writesSide(rung, 'draft')) {
+        return refuse(403, 'DRAFT_ONLY', ask.act === 'promote'
+          ? 'Your build level writes the draft side of this app space; promoting the draft to live needs the publisher or full level, or the owner.'
+          : 'Your build level writes the draft side of this app space only. Write with side "draft", or ask the owner for the publisher level.');
+      }
+      if (caller.anonymous) return refuse(401, 'AUTH_REQUIRED', 'Writing in an app space needs a sign-in.');
+      return refuse(403, 'FORBIDDEN', 'Only the app\'s owner, the owner\'s agents and the app\'s collaborators write in its app space.');
+    }
+    // The person in person needs no word; the app's own token acts for a person who is a writer.
+    if (isAgent && !ownApp && !caller.has('app:write')) {
+      return refuse(403, 'SCOPE_DENIED', 'Writing in an app space needs the app:write permission. The owner adds it to this agent on the Agents page.');
+    }
+    return { ok: true, app, side: wantedSide, audience: null, builder: true, reads: ALL_AUDIENCES, space: null };
+  }
+
+  if (ask.act === 'usage') {
+    if (rung !== null) return { ok: true, app, side, audience: null, builder: true, reads: ALL_AUDIENCES, space: null };
+    if (!caller.anonymous && await caller.operator()) return { ok: true, app, side, audience: null, builder: false, operatorRead: true, reads: ALL_AUDIENCES, space: null };
+    return refuse(caller.anonymous ? 401 : 403, caller.anonymous ? 'AUTH_REQUIRED' : 'FORBIDDEN', 'The use of an app space is shown to its owner, its collaborators and the operator.');
+  }
+
+  // Reads. The draft side has no audiences: its writers read all of it and nobody else reads any.
+  const space = side === 'live'
+    ? ((await readAppDataMap(storage, app.ownerGhii, appDataMapId(app.filename))) as { space?: AppSpaceParts } | null)?.space ?? null
+    : null;
+  const audience: AppSpaceAudience = side === 'live' && ask.part ? audienceOfPart(space, ask.part) : 'builders';
+  let reads = await readerAudiences({ storage, caller, app, side, rung, outsider });
+  // An agent reads past the public parts with memory:read; the app's own token reads for its person.
+  if (isAgent && !ownApp && !caller.has('memory:read')) {
+    if (reads.includes(audience) && audience !== 'public') {
+      return refuse(403, 'SCOPE_DENIED', 'Reading this part of the app space needs the memory:read permission.');
+    }
+    reads = reads.filter(r => r === 'public');
+  }
+  if (reads.includes(audience)) return { ok: true, app, side, audience, builder: rung !== null, reads, space };
+  if (!caller.anonymous && !caller.visitor && await caller.operator()) {
+    return { ok: true, app, side, audience, builder: false, operatorRead: true, reads: ALL_AUDIENCES, space };
+  }
+  if (caller.anonymous) return refuse(401, 'AUTH_REQUIRED', 'This part of the app space is not public. Sign in to read it.');
+  return refuse(403, 'FORBIDDEN', side === 'draft'
+    ? 'The draft side of an app space is read by the app\'s owner, the owner\'s agents and its collaborators.'
+    : `This part of the app space is for ${audience === 'members' ? 'the app\'s members' : audience === 'signed-in' ? 'people signed in to this node' : 'the app\'s builders'}.`);
+}
+
+/** The audiences one caller reads on one side, before the agent's memory:read word. */
+async function readerAudiences(a: {
+  storage: Storage; caller: CallerContext; app: AppIdentityRow; side: AppSpaceSide;
+  rung: 'owner' | number | null; outsider: boolean;
+}): Promise<readonly AppSpaceAudience[]> {
+  if (a.side === 'draft') return writesSide(a.rung, 'draft') ? ALL_AUDIENCES : [];
+  if (a.outsider || a.caller.anonymous || a.caller.visitor) return ['public'];
+  if (a.rung !== null) return ALL_AUDIENCES;
+  const member = (await getMember(a.storage, `${a.app.ownerName}/${a.app.filename}`, a.caller.principal)) !== null;
+  return member ? ['public', 'signed-in', 'members'] : ['public', 'signed-in'];
+}

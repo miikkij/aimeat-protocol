@@ -41,6 +41,7 @@
  *   const out = await forkApp(storage, config, { source, callerOwner, callerGhii, callerGaii, newFilename });
  *   if ('refusal' in out) { res.status(out.refusal.status).json(error(...)); return; }
  * @version-history
+ *   v1.16.2 — 2026-12-08 — discardAppDraft removes the app space of a draft never published, whose id goes with it.
  *   v1.16.1 — 2026-12-07 — forkApp stores a new name without an extension as `name.html`, as a publish
  *     does, on both surfaces (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.16.0 — 2026-12-03 — The draft of a new app and a fork are refused, 400 APP_NAME_INVALID, when the
@@ -153,6 +154,7 @@ import { removeAppLeftovers } from './delete-sweep.js';
 import { managedIntakeForms } from './intake-forms.js';
 import { appDisplayName, publishFilename } from './app-ref.js';
 import { newAppNameRefusal } from './new-app-name.js';
+import { removeAppSpace } from '../app-space/remove.js';
 export { resolveAppOwnerScope, type AppOwnerScope } from './owner-scope.js';
 
 /**
@@ -330,7 +332,11 @@ export async function stageAppDraft(
 export async function discardAppDraft(
   storage: Storage, ownerGhii: string, filename: string,
 ): Promise<boolean> {
+  const identity = await storage.getAppIdentityByApp(ownerGhii, filename);
   const gone = await storage.deleteAppDraft(ownerGhii, filename);
+  // A draft never published takes its stable id with it (storage deleteAppDraft), and the app space
+  // that id named goes too, so nothing is left that no app can reach.
+  if (identity && !(await storage.getAppIdentity(identity.appId))) await removeAppSpace(storage, identity.appId);
   if (gone) emitDraftChange(ownerGhii, filename);
   return gone;
 }

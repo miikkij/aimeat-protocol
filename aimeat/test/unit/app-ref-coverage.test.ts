@@ -21,6 +21,7 @@
  *   AI budget's `app_id` is its own rule (services/ai/app-id.ts canonicalAiAppId, one id for `shop`
  *   and `shop.html` from the text alone), proven here by running it.
  * @version-history
+ *   v1.0.1 — 2026-12-08 — An app space names its app by the stable id: the path and the seven tools' app_id are not a name.
  *   v1.0.0 — 2026-12-07 — Initial (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  */
 import { describe, it, expect } from 'vitest';
@@ -67,6 +68,7 @@ const PATH_RESOLVED_IN_HANDLER: Record<string, { file: string; e2e: string | nul
 /** Route prefixes whose path parameter names something that is not a hosted app. */
 const PATH_NOT_A_HOSTED_APP: Record<string, string> = {
   '/v1/ecosystem-apps/:app': 'An ecosystem app (GEAI, `eco:` namespace) by its registered name: a connected program, never a file of the owner\'s.',
+  '/v1/apps/:appId/space': 'An app by its stable id (`app_<uuidv7>`, routes/apps/app-space.ts), which never changes and is no name: there is no `.html` to resolve, and the route lets anything else go on to the apps routers.',
 };
 
 function declaredRoutes(): string[] {
@@ -185,6 +187,13 @@ const MCP_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
 
 /** MCP fields that name something that is not a hosted app, with what they name. */
 const MCP_NOT_A_HOSTED_APP: Record<string, string> = {
+  'aimeat_app_space_list.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
+  'aimeat_app_space_read.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
+  'aimeat_app_space_write.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
+  'aimeat_app_space_upload.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
+  'aimeat_app_space_delete.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
+  'aimeat_app_space_promote.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
+  'aimeat_app_space_usage.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
   'aimeat_workflow_run.target': 'Where a trial run writes: "sandbox" or "live".',
   'aimeat_ai_transcribe.filename': 'The audio file name the provider sees; its extension names the format.',
   'aimeat_datapackage_export.ref': 'A data package: pkg:owner/name.',

@@ -16,6 +16,7 @@
  * @structure AppIdentityRow · AppIdentityInput · AppIdentityRepository
  * @usage import type { AppIdentityRow } from '../storage/interface.js';
  * @version-history
+ *   v1.1.0 — 2026-12-08 — sumAppSpaceUsageOfOwner and listAppIdsOfOwner (services/app-space/).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 
@@ -55,4 +56,14 @@ export interface AppIdentityRepository {
   deleteAppIdentity(appId: string): Promise<boolean>;
   /** Remove every identity this owner holds (account erasure). The number of rows removed. */
   deleteAppIdentitiesByOwner(ownerGhii: string): Promise<number>;
+  /**
+   * What every app space of one owner holds together, both sides: the kept memory totals (bytes and
+   * keys, the non-archived rows) and the stored files' bytes. One aggregate, never a list of the apps.
+   */
+  sumAppSpaceUsageOfOwner(ownerGhii: string): Promise<{ bytes: number; keys: number }>;
+  /**
+   * The app ids of this owner, at most `limit` (1000 at most), after `after`, in id order: for the
+   * account erasure, which removes each app's space before the ids go.
+   */
+  listAppIdsOfOwner(ownerGhii: string, opts: { limit: number; after?: string }): Promise<string[]>;
 }

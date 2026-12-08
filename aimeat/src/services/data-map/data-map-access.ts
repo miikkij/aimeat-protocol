@@ -12,6 +12,8 @@
  * @structure readProgramMap · stateProgramMap · putProgramMap · handsOnKey · splitAppRef
  * @usage import { readProgramMap } from './data-map-access.js';
  * @version-history
+ *   2026-12-08 — readMap keeps the app-level `space` field (who reads each part of the app's own space)
+ *     and refuses a malformed one with the reason (app-space-parts.ts).
  *   2026-12-02 — A map write emits the change domain `apps`: the stamp in the app's row and what the
  *     law asks of the app (services/app/compliance-check.ts) changed, and an open page heard nothing.
  *   2026-11-28 — readProgramMap answers `privacyNoticeRecommended`: whether the app's reach and its
@@ -76,6 +78,7 @@ import { forgetOwnerAppKeyPrefixes } from '../app/declared-key-prefixes.js';
 import { appDomainModes, type AppDomainMode } from '../compliance/regulated-ai.js';
 import { legalReadiness } from '../app-build/legal-readiness.js';
 import { emitChange } from '../event-bus.js';
+import { appSpacePartProblems } from './app-space-parts.js';
 
 export interface DataMapRefusal {
   refusal: { status: number; code: string; message: string };
@@ -339,6 +342,10 @@ function readMap(body: Partial<DataMap>, at: string): DataMap | string {
       + 'the build specification: aimeat_handbook_get { tier: "build-app-atelier/data-map" }, or GET /v1/prompts/build-app-atelier/sections/data-map.';
   }
   const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+  // Who reads each part of the app's own space: refused with the reason when malformed, because a
+  // part read with a wrong audience is content shown to the wrong people.
+  const spaceProblems = appSpacePartProblems(body.space);
+  if (spaceProblems.length) return `The data map's space field: ${spaceProblems.join(' ')}`;
   const invites = readInvites(body.invites);
   const registers = readRegisters(body.registers);
   const aiAct = readAiAct(body.aiAct);
@@ -353,6 +360,7 @@ function readMap(body: Partial<DataMap>, at: string): DataMap | string {
     ...(invites ? { invites } : {}),
     ...(registers ? { registers } : {}),
     ...(aiAct ? { aiAct } : {}),
+    ...(body.space ? { space: { parts: body.space.parts.map(p => ({ kind: p.kind, prefix: p.prefix, audience: p.audience, ...(typeof p.holds === 'string' ? { holds: p.holds.slice(0, 200) } : {}) })) } } : {}),
     held: Array.isArray(body.held) ? body.held : [],
     elsewhere: Array.isArray(body.elsewhere) ? body.elsewhere : [],
     // Somebody wrote this, so it is declared however it arrived. Nothing else may claim to be a map.

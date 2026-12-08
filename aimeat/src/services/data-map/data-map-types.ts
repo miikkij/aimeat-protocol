@@ -24,6 +24,8 @@
  * @structure DataMap · DataMapRow · ElsewhereRow · InvitesStatement · DataMapStamp · publicDataMap()
  * @usage import type { DataMap } from './data-map-types.js';
  * @version-history
+ *   v2.10.0 — 2026-12-08 — The location `app-space` and the app-level `space` field: who reads each part
+ *     of the app's own space (app-space-parts.ts). Additive, so the spec stays /2.
  *   v2.9.0 — 2026-11-22 — Each closed axis is a list the code can read (DATA_KINDS, DATA_USES and the
  *     rest, HELD_ROW_VOCABULARY, ELSEWHERE_STATUSES), and its type is read from the list, so the check
  *     can name a value outside it. The values are unchanged.
@@ -58,6 +60,7 @@
  *   v1.0.0 — 2026-08-24 — Initial creation for TARGET-073 step 2.
  */
 import type { MemoryRecord } from '../../storage/types/commerce.js';
+import type { AppSpaceParts } from './app-space-parts.js';
 
 /** The current document version. A map carries its own spec so a newer node can read an older map. */
 export const DATA_MAP_SPEC = 'aimeat.datamap/2' as const;
@@ -81,6 +84,9 @@ export const DATA_LOCATIONS = [
   'someone-elses-memory', 'organism-workspace', 'organism-rows', 'organism-shared',
   'organism-meta', 'extension-namespace', 'cortex', 'file-storage', 'app-published-record',
   'another-node', 'external-service',
+  // The app's own space (services/app-space/): keys and files every user of the app shares, owned by
+  // the app's owner; who reads each part is the map's app-level `space` field.
+  'app-space',
 ] as const;
 export type DataLocation = typeof DATA_LOCATIONS[number];
 
@@ -324,6 +330,12 @@ export interface DataMap {
   registers?: RegistersStatement;
   /** Optional: the maker's answers to the EU AI Act questions, for an app that uses AI. */
   aiAct?: AiActStatement;
+  /**
+   * Optional: who reads each part of the app's own space on its live side (data-map/app-space-parts.ts).
+   * A part no entry names is for the app's builders. Public like the rest of the map: it is the promise
+   * the app makes about what it shows to whom.
+   */
+  space?: AppSpaceParts;
 
   /* ── The rows ── */
 

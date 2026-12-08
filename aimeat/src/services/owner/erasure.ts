@@ -23,6 +23,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-08 — Step app_identities removes the own space of each app whose id is still there
+ *     (services/app-space/remove.ts) before the ids go; the apps step removed the published apps' spaces.
  *   2026-12-08 — Step app_identities: the stable ids of the person's apps (storage AppIdentity),
  *     including a never-published draft's, which the apps step cannot list.
  *   2026-12-08 — Step workflow_runs: the person's workflow runs and their run logs, rows of the run table
@@ -202,6 +204,7 @@ import { purgeExceptions } from '../classification/exceptions.js';
 import { eraseAppMembership } from '../app/member-erasure.js';
 import { eraseAppDesignSpecsOf } from '../app/design-spec.js';
 import { removeWholeApp } from '../app/lifecycle.js';
+import { removeAppSpace } from '../app-space/remove.js';
 import { holdAppLabelsOfErasedAccount } from '../held-app-labels.js';
 import { erasePublicActivityOf } from '../public-activity.js';
 import type { AimeatConfig } from '../../config.js';
@@ -587,6 +590,13 @@ export async function eraseOwner(storage: Storage, nodeId: string, name: string,
     // The stable ids of this person's apps (storage AppIdentity). The apps step took the id of every
     // published app; a draft never published has an id and no app row, so the list above never names it.
     await step('app_identities', async () => {
+      // Each such app's own space goes first (services/app-space/remove.ts), page by page of ids.
+      for (let after: string | undefined; ;) {
+        const ids = await storage.listAppIdsOfOwner(ghii, { limit: 200, ...(after ? { after } : {}) });
+        for (const id of ids) await removeAppSpace(storage, id);
+        if (ids.length < 200) break;
+        after = ids[ids.length - 1];
+      }
       const n = await storage.deleteAppIdentitiesByOwner(ghii);
       return n ? `app_identities:${n}` : null;
     }, deletionLog, storage);

@@ -16,6 +16,7 @@
  *   await h.test('B calls A\'s action and gets the answer', async () => { ... });
  *   h.finish();
  * @version-history
+ *   2026-12-08 -- appConsent takes the address the flow returns to, for an app origin's sign-in.
  *   2026-11-29 -- appConsent: the app-grant flow approved by any person, answering where it stopped
  *     (test/e2e-app-join.ts); appGrant runs through it.
  *   v1.0.0 -- 2026-10-21 -- Initial (wish wish-tarkoitustestit-e2e-sarjat-jotka-varmistavat-aimeatin-suunni).
@@ -97,8 +98,11 @@ export async function appGrant(owner: { name: string; token: string }, filename:
  * person whose token is `personToken`: authorize, consent, the code exchange with PKCE. Answers the
  * status of the step that stopped it, so a suite can hold a refusal of the flow too.
  */
-export async function appConsent(app: string, personToken: string, scope: string, base = BASE): Promise<{ status: number; token: string; refresh: string; error?: unknown }> {
-    const redirect = 'http://localhost:9913/purpose-callback';
+export async function appConsent(
+    app: string, personToken: string, scope: string, base = BASE,
+    /** Where the flow returns to; an app origin's address names that origin (its draft origin, its own). */
+    redirect = 'http://localhost:9913/purpose-callback',
+): Promise<{ status: number; token: string; refresh: string; error?: unknown }> {
     const verifier = randomBytes(32).toString('base64url');
     const challenge = createHash('sha256').update(verifier).digest('base64url');
     const q = new URLSearchParams({ app, response_type: 'code', scope, redirect_uri: redirect, code_challenge: challenge, code_challenge_method: 'S256' });

@@ -15,6 +15,7 @@
  * @structure LABEL_KEYS · labelKeyFor · ROW_ORDER · orderRows · placeOf · summaryOf
  * @usage import { labelKeyFor, orderRows } from '/components/data-map/model.js';
  * @version-history
+ *   v2.3.0 — 2026-12-08 — The location `app-space`: the app's own space.
  *   v2.2.0 — 2026-11-01 — A static page that lists files somebody else writes is no contradiction
  *     (writtenByThePage; WP10e C3). Byte-identical to the app-catalog copy.
  *   v2.1.0 — 2026-08-26 — `organism-rows` in the where vocabulary and in the organism test. Kept
@@ -38,7 +39,7 @@ export const VALUES = {
   where: ['nowhere', 'browser-only', 'owner-memory-private', 'owner-memory-public',
     'someone-elses-memory', 'organism-workspace', 'organism-rows', 'organism-shared', 'organism-meta',
     'extension-namespace', 'cortex', 'file-storage', 'app-published-record', 'another-node',
-    'external-service'],
+    'external-service', 'app-space'],
   kind: ['settings', 'user-written', 'ai-generated', 'register', 'event-log', 'index',
     'computed-or-cache', 'fetched-copy', 'foreign-identifier', 'snapshot', 'metrics',
     'preferences', 'draft', 'outgoing-message', 'file', 'link-between-things', 'permissions',

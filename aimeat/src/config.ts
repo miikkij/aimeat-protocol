@@ -15,6 +15,7 @@
  *   - loadConfig() (function)
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
+ *   2026-12-08 — AIMEAT_APP_SPACE_QUOTA_MB (2048), AIMEAT_APP_SPACE_MAX_KEYS (10 000), AIMEAT_APP_SPACE_OWNER_QUOTA_MB (10 240): an app's own space.
  *   2026-12-05 — loadCompanyPublicConfig(): AIMEAT_COMPANY_PUBLIC, _BOOKING, _BOOKING_HOLD_MINUTES, _BOOKING_CONTACT_DAYS (both switches off by default).
  *   2026-12-05 — mcpEnterpriseManagedAuth (AIMEAT_MCP_ENTERPRISE_MANAGED_AUTH; default false).
  *   2026-12-05 — approvedClients, approvedClientList (AIMEAT_AGENT_APPROVED_CLIENTS, default false; AIMEAT_AGENT_APPROVED_CLIENT_LIST, default empty).
@@ -388,6 +389,9 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     storageQuotaMb: parseInt(process.env.AIMEAT_STORAGE_QUOTA_MB ?? '100', 10),
     storageMaxFileSizeMb: parseInt(process.env.AIMEAT_STORAGE_MAX_FILE_SIZE_MB ?? '10', 10),
     storageMaxChunkedFileSizeGb: parseInt(process.env.AIMEAT_STORAGE_MAX_CHUNKED_FILE_SIZE_GB ?? '5', 10),
+    appSpaceQuotaMb: parseInt(process.env.AIMEAT_APP_SPACE_QUOTA_MB ?? '2048', 10),
+    appSpaceMaxKeys: parseInt(process.env.AIMEAT_APP_SPACE_MAX_KEYS ?? '10000', 10),
+    appSpaceOwnerQuotaMb: parseInt(process.env.AIMEAT_APP_SPACE_OWNER_QUOTA_MB ?? '10240', 10),
     sttMaxMb: parseInt(process.env.AIMEAT_STT_MAX_MB ?? '25', 10),
     sttMaxSeconds: parseInt(process.env.AIMEAT_STT_MAX_SECONDS ?? '600', 10),
     voiceMsgMaxSeconds: parseInt(process.env.AIMEAT_VOICE_MSG_MAX_SECONDS ?? '300', 10),

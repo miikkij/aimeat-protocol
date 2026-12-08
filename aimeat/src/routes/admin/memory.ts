@@ -23,6 +23,8 @@
  * @structure adminMemoryRouter · search · list · one record · delete · restore
  * @usage mounted by server-bootstrap/routes-loader.ts
  * @version-history
+ *   v2.6.0 — 2026-12-08 — A read of a key of an app's own space (`app:<appId>`), one by key or a search
+ *     hit, writes `space.operator_read` in that app's audit log, which its owner sees.
  *   v2.5.1 — 2026-12-06 — The refusal of another person's handover topic says "until they give it to a
  *     team" in plain words.
  *   v2.5.0 — 2026-12-05 — The one-record read refuses another person's handover topic, and the search
@@ -62,6 +64,8 @@ import { readerFor } from '../../services/classification/reader.js';
 import { recordOperatorAccess, type OperatorAccess } from '../../services/operator/access-audit.js';
 import { rolesWithOperator } from '../../services/operator/override.js';
 import { isTopicRecord } from '../../services/handover/contract.js';
+import { isAppSpaceOwner } from '../../utils/app-id.js';
+import { noteOperatorSpaceRead } from '../../services/app-space/audit.js';
 
 /** How much of a value is scanned for the search excerpt. A megabyte value is legal; reading all of
  *  it to highlight one word is not worth the wall clock, and the hit is ranked by the index anyway. */
@@ -178,6 +182,10 @@ export function adminMemoryRouter(
             shownPerOwner.set(who, (shownPerOwner.get(who) ?? 0) + 1);
         }
         await Promise.all([...shownPerOwner].map(([ownerOf, count]) => trail(req, { ownerOf, action: 'search', count })));
+        // A hit in an app's own space: one entry in that app's audit log per app the search showed.
+        const spaceHits = new Map<string, string>();
+        for (const h of hits) if (isAppSpaceOwner(h.record.ownerGaii)) spaceHits.set(h.record.ownerGaii, h.record.key);
+        for (const [owner, key] of spaceHits) await noteOperatorSpaceRead(storage, owner, mine, key);
 
         res.json(success(config.nodeId, {
             query: q,
@@ -313,6 +321,9 @@ export function adminMemoryRouter(
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Memory key not found: ${ownerGaii}/${key}`));
             return;
         }
+        // A key of an app's own space: the read goes in the app's audit log, which its owner sees
+        // (services/app-space/audit.ts), as the app space routes write it.
+        await noteOperatorSpaceRead(storage, rec.ownerGaii, resolveIdentity(req.auth!, config.nodeId), rec.key);
 
         // Kept versions exist only for a trackable key; asking for the others answers an empty list
         // either way, so the flag decides rather than a second round trip.

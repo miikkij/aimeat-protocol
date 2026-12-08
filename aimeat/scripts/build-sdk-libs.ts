@@ -15,6 +15,7 @@
  *   - checkSdkLibs()  → --check: fail (non-zero) if any committed bundle is stale vs its sources
  * @usage  pnpm build:sdk   ·   pnpm check:sdk   (also run by `pnpm dev`)
  * @version-history
+ *   v1.18.0 - 2026-12-08 - Register aimeat-app-space (AIMEAT.appSpace: an app's own space).
  *   v1.17.1 - 2026-11-22 - Comment only: the removed src/static/app-catalog.html is no longer named.
  *   v1.17.0 - 2026-11-10 - Register aimeat-offline (an app opens and keeps working with no connection).
  *   v1.16.0 - 2026-11-01 - Register aimeat-parties (an app's users without an account; plan D4.2).
@@ -71,6 +72,7 @@ export const SDK_LIBS: SdkLib[] = [
   { name: 'speech', entry: 'speech/index.js' },
   { name: 'data', entry: 'data/index.js' },
   { name: 'rows', entry: 'rows/index.js' },
+  { name: 'app-space', entry: 'app-space/index.js' },
   { name: 'wallet', entry: 'wallet/index.js' },
   { name: 'ai', entry: 'ai/index.js' },
   { name: 'decide', entry: 'decide/index.js' },

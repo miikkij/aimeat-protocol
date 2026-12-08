@@ -5,6 +5,7 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-08 — The app's own space: the seven aimeat_app_space_* tools, aimeat-app-space.js and the data map's `space` field.
  *   2026-12-05 — A package on sale is bought on its page in Get apps (the Packages page redesign).
  *   2026-12-05 — The package line names the copy choice (dependency_instances) and a set's second install (new_install_name).
  *   2026-12-05 — The package line says how the packages of one product share one extension (expects.packages).
@@ -136,6 +137,17 @@ surface — MCP, the connector, and \`/local/call\`. Everything else about one a
 name), seo, marks, legal, audit, versions, lineage, screenshot, icon_upload, visitors, ui_get/ui_set, cost,
 preview_link, bundled agents, members and backup_export. A call with a missing or foreign field is refused
 with every problem named at once.
+
+**The app's own space (what every user of the app shares).** Art, sounds, levels, templates and
+configuration go in the app space, never in the publisher's personal memory: \`aimeat_app_space_write\`
+(a key, one JSON value), \`aimeat_app_space_upload\` (a file: \`content\` for text up to 1 kB, else PUT
+the bytes to the \`upload_url\` it answers), \`aimeat_app_space_list\`, \`_read\`, \`_delete\`, \`_usage\`,
+all with the app's \`app_id\` (\`stable_id\` of \`aimeat_app_get\`). The app reads it with
+\`aimeat-app-space.js\` (\`AIMEAT.appSpace\`). Nothing in it is read by players until the app's data
+map names the part in its \`space\` field (\`public\`, \`signed-in\`, \`members\`); the default is the
+builders only. Write to side "draft" to change what the preview shows, then
+\`aimeat_app_space_promote\`. A person's own save stays in their memory (\`AIMEAT.data\`), and a team's
+records in its organism.
 
 **Cultivar (working parts of app code, harvested from apps that settled in use).** Before you
 write a job another app already does, \`aimeat_cultivar_search { situation }\` with the job in

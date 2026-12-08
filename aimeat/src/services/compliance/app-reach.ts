@@ -32,6 +32,7 @@
  * @structure AppReach · REACH_ORDER · AppReachReading · appReach()
  * @usage const r = appReach(map); if (r.reach === 'self') // no app register
  * @version-history
+ *   v1.0.2 — 2026-12-08 — The location `app-space` decides by its readers column, as file storage does.
  *   v1.0.1 — 2026-11-05 — Moved unchanged from src/services/compliance-app-reach.ts to src/services/compliance/app-reach.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.0.0 — 2026-10-29 — Initial.
  */
@@ -58,6 +59,8 @@ const LOCATION: Readonly<Record<string, AppReach | null>> = {
   'nowhere': 'none', 'browser-only': 'none',
   'owner-memory-private': 'self',
   'file-storage': null, 'extension-namespace': null, 'cortex': null,
+  // The app's own space: who reads a part is the map's `space` field, so the readers column decides.
+  'app-space': null,
   'organism-workspace': 'shared', 'organism-rows': 'shared', 'organism-shared': 'shared', 'organism-meta': 'shared',
   'owner-memory-public': 'exposed', 'app-published-record': 'exposed', 'someone-elses-memory': 'exposed',
   'another-node': 'exposed', 'external-service': 'exposed',

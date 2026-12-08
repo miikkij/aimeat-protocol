@@ -24,6 +24,7 @@
  * @usage
  *   registerAllServerTools(mcp, { storage, config, agentGaii: () => gaii, ... });
  * @version-history
+ *   2026-12-08 — registerAppSpaceTools: an app's own space (seven tools, mcp/app-space.ts).
  *   2026-12-05 — registerOrganismGroupTools: an organism's groups (three tools, mcp/organism-groups.ts).
  *   2026-12-04 — registerCultivarTools: the Cultivar part registry (seven tools, mcp/cultivar.ts).
  *   2026-12-01 — registerAppDomainTools: an app on its own domain (seven tools, mcp/app-domains.ts).
@@ -163,6 +164,7 @@ import { registerExposureTools } from './exposure.js';
 import { registerPrivacyProofTools } from './privacy-proof.js';
 import { registerInternetOpeningTools } from './internet-opening.js';
 import { registerAppDomainTools } from './app-domains.js';
+import { registerAppSpaceTools } from './app-space.js';
 import { registerFileStoreTools } from './file-store.js';
 import { registerDmGroupTools } from './dm-groups.js';
 import { registerDmReactionTools } from './dm-reactions.js';
@@ -347,6 +349,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerPrivacyProofTools(mcp, storage, config, caller);
     registerInternetOpeningTools(mcp, storage, config, caller);
     registerAppDomainTools(mcp, storage, config, caller);
+    registerAppSpaceTools(mcp, storage, config, caller);
     registerFileStoreTools(mcp, storage, config, caller);
     registerPublishRequestTools(mcp, storage, config, caller);
     registerAiStandingTools(mcp, storage, config, caller);

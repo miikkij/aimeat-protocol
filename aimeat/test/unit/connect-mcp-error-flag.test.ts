@@ -22,6 +22,7 @@
  *   hole cli-tool-param-forwarding.test.ts had to close in its own v1.1.0.
  * @usage pnpm exec vitest run test/unit/connect-mcp-error-flag.test.ts
  * @version-history
+ *   2026-12-08 — PROBE_SETUP for aimeat_app_space_read and aimeat_app_space_delete (a key).
  *   2026-12-06 — PROBE_SETUP for aimeat_agent_stop (one agent), aimeat_mandate (a whole "prepare") and
  *     aimeat_package_instance_set (an instance id): each takes no required field and refuses an empty call.
  *   2026-11-28 — PROBE_SETUP for aimeat_package_entitlements (an action and a group), whose group_id
@@ -86,6 +87,9 @@ const NEVER_CALLS_THE_NODE = new Map<string, string>([
  * REFUSES_A_GENERIC_PROBE untested; with them the node-refusal path is actually measured.
  */
 const PROBE_SETUP: Record<string, Record<string, unknown>> = {
+  // A key or a path of the app space, one of the two: the handler builds no address without one.
+  aimeat_app_space_read: { key: 'probe' },
+  aimeat_app_space_delete: { key: 'probe' },
   // One agent or a reach, never neither: the handler refuses an empty stop before any call.
   aimeat_agent_stop: { target_agent_name: 'probe' },
   // An action and its required fields (tool-catalog/definitions/mandate.ts checkMandateInput).

@@ -15,6 +15,7 @@
  * @structure summariseMap · checkMap · statesInvites · statesRegisters · stampFor · FINDING_CODES
  * @usage import { summariseMap, checkMap } from './data-map-check.js';
  * @version-history
+ *   v1.9.2 — 2026-12-08 — The location `app-space` has its words.
  *   v1.9.1 — 2026-12-07 — A `leaves` or `elsewhere` entry without `what` is named by its own content in
  *     the finding; it threw, and the map write answered INTERNAL_ERROR.
  *   v1.9.0 — 2026-11-22 — DATAMAP_ROW_BAD_VALUE (a held row's value outside the closed vocabulary),
@@ -224,6 +225,7 @@ const PLACE_WORDS: Record<DataLocation, string> = {
   'app-published-record': "the app's own published record",
   'another-node': 'another node',
   'external-service': 'an outside service',
+  'app-space': "the app's own space",
 };
 
 export const placeWords = (where: DataLocation): string => PLACE_WORDS[where] ?? String(where);

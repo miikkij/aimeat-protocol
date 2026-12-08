@@ -1,6 +1,7 @@
 {
   "note": "REST routes that write and read a request body without a schema, keyed `METHOD path`. Seeded 2026-10-27 by scripts/check-write-validation.ts. Every entry reads UNREVIEWED until its route checks its body with a Zod schema (validateBody, or safeParse in the handler), which removes the entry. The gate refuses a new route that is not listed, and an entry whose route no longer needs it.",
   "unvalidated": {
+    "PUT /v1/apps/:appId/space/files/{*path}": "BY DESIGN (2026-12-08) — the body is the file's raw bytes (express raw parser, at most quota.storage_max_file_size_mb), not a JSON document: there is no shape to check. The path is checked by isSpacePath and the bytes by writeStorageFile (size, quota, a key in a text file) in services/app-space/files.ts.",
     "PATCH /v1/admin/prompts/:id": "UNREVIEWED — reads its body without a schema (seeded 2026-10-27).",
     "PATCH /v1/receive/:owner/:name": "BY DESIGN (2026-11-07) — the receiver's address takes the program's own JSON, whose shape is the owner's CSM: services/receivers/receive.ts checks it against that compiled schema before anything is written (422 SCHEMA_VALIDATION_FAILED), and the write path's own checks (size, depth, quotas, schema locks) apply. A fixed schema here would refuse what the owner described.",
     "PATCH /v1/receive/:owner/:name/:sub": "BY DESIGN (2026-11-07) — as PATCH /v1/receive/:owner/:name.",

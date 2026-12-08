@@ -7,6 +7,7 @@
  *   create is upsert (re-upload replaces), sumStorageBytesForOwners is one cross-identity aggregate,
  *   listStorageFiles omits the bytes.
  * @version-history
+ *   2026-12-08 — listStorageFilesPage: one page under a prefix, compared as characters.
  *   2026-11-09 — storageFileHolders: which identities hold a key, in one query.
  *   2026-11-08 — `rowVersion` (migration 0128): every write of a row gives it a new random token, and
  *     moveStorageFileBytes writes only where the bytes live, and only while the row still has the token
@@ -171,6 +172,15 @@ export const fileMethods = {
     const rows = await this.db.selectFrom('StorageFile')
       .select(META_COLUMNS)
       .where('ownerGaii', '=', ownerGaii).execute();
+    return rows.map(r => toRecord(r, Buffer.alloc(0)));
+  },
+
+  async listStorageFilesPage(this: PostgresKyselyStorage, ownerGaii: string, opts: { prefix?: string; limit: number; after?: string }): Promise<StorageFileRecord[]> {
+    let q = this.db.selectFrom('StorageFile').select(META_COLUMNS).where('ownerGaii', '=', ownerGaii);
+    // Compared as characters: LIKE would read `_` as any character.
+    if (opts.prefix) q = q.where(sql<boolean>`left("key", ${opts.prefix.length}) = ${opts.prefix}`);
+    if (opts.after) q = q.where('key', '>', opts.after);
+    const rows = await q.orderBy('key').limit(Math.max(1, Math.min(Math.floor(opts.limit), 1000))).execute();
     return rows.map(r => toRecord(r, Buffer.alloc(0)));
   },
 

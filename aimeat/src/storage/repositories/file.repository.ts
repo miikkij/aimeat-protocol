@@ -11,6 +11,7 @@
  *   - chunked-upload methods: create/get/addChunk/delete for resumable uploads
  *
  * @version-history
+ *   2026-12-08 — listStorageFilesPage: one page under a prefix, for an app space's files (services/app-space/files.ts).
  *   2026-11-09 — storageFileHolders: which identities hold a key, in one query (the home state's
  *     per-agent welcome-page check, 81 reads at 79 agents).
  *   2026-11-08 — moveStorageFileBytes: the write that moves a file's bytes is conditional on the row's
@@ -47,6 +48,12 @@ export interface FileRepository {
    *  provider, once each, so no caller has to remember it. */
   readStorageFileRange(ownerGaii: string, key: string, start: number, length: number): Promise<Buffer | null>;
   listStorageFiles(ownerGaii: string): Promise<StorageFileRecord[]>;
+  /**
+   * One page of an owner's files under a key prefix, without bytes, in key order: at most `limit`
+   * (capped at 1000), after the key `after`. The prefix is compared as characters, never with LIKE,
+   * which reads `_` as any character (an app space owner is `app:app_<uuid>`).
+   */
+  listStorageFilesPage(ownerGaii: string, opts: { prefix?: string; limit: number; after?: string }): Promise<StorageFileRecord[]>;
   /** Batch variant of listStorageFiles: file metadata (no bytes) for MANY owner GAIIs in ONE IN query,
    *  keyed by ownerGaii (every input gaii present, empty array if none). Collapses the per-agent
    *  listStorageFiles fan-out in the portfolio catalog builder. */

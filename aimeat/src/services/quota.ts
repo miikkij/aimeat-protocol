@@ -9,6 +9,8 @@
  * Micro-memory:  default 500 KB total per agent (hard limit)
  *
  * @version-history
+ *   2026-12-08 — A file of an app's own space (`app:<appId>`) meets the app space limits
+ *     (services/app-space/quota.ts), and chargeOverage bills the app's owner, never the space.
  *   2026-11-08 — checkStorageQuota takes the file's media type: a small file the person's store does
  *     not take stays in the database and counts toward the node's quota (store-takes.ts).
  *   2026-11-04 — checkMemoryQuota takes the byte total its caller already read (codebase analysis
@@ -34,6 +36,8 @@ import type { Storage } from '../storage/interface.js';
 import { localAccountOf } from '../utils/gaii.js';
 import { checkMemoryQuotaAlarm } from './quota-alarm.js';
 import { writesToOwnStore } from './file-store/file-store-resolver.js';
+import { parseAppSpaceOwner } from '../utils/app-id.js';
+import { checkAppSpaceQuota } from './app-space/quota.js';
 
 /**
  * The account whose balance pays an overage: the one on this node behind the principal, or none. An
@@ -182,6 +186,18 @@ export async function checkStorageQuota(
     /** The file's media type: a store takes a small file only when it is of a kind the store is for. */
     mimeType?: string,
 ): Promise<QuotaCheckResult> {
+    // A file of an app's own space meets the app space limits, and the app's owner pays the excess.
+    const space = parseAppSpaceOwner(gaii);
+    if (space) {
+        const app = await storage.getAppIdentity(space.appId);
+        if (!app) return { allowed: false, currentBytes: 0, quotaBytes: 0, overageBytes: 0, overageMorsels: 0, reason: 'The app this space belongs to is gone.' };
+        const q = await checkAppSpaceQuota(config, storage, { app, addBytes: additionalBytes });
+        return {
+            allowed: q.allowed, currentBytes: q.app.bytes, quotaBytes: q.app.quotaBytes,
+            overageBytes: Math.max(0, q.app.bytes + additionalBytes - q.app.quotaBytes), overageMorsels: q.overageMorsels,
+            ...(q.reason ? { reason: q.reason } : {}),
+        };
+    }
     const currentBytes = await getStorageTotalBytes(storage, gaii);
     // A file that goes to the storage its owner connected uses none of the node's. A small file the
     // store does not take stays in the database and counts (store-takes.ts).
@@ -224,12 +240,16 @@ export async function chargeOverage(
     type: 'memory_overage' | 'storage_overage',
 ): Promise<void> {
     if (morsels <= 0) return;
+    // An app space is no account: its app's owner pays (services/app-space/quota.ts).
+    const space = parseAppSpaceOwner(gaii);
+    const payer = space ? (await storage.getAppIdentity(space.appId))?.ownerGhii : gaii;
+    if (!payer) return;
 
     // Atomic debit — may go negative for overage charges (intentional)
-    await storage.debitBalance(gaii, morsels);
+    await storage.debitBalance(payer, morsels);
     await storage.addTransaction({
         id: `tx-${randomUUID()}`,
-        gaii,
+        gaii: payer,
         type,
         amount: -morsels,
         timestamp: new Date().toISOString(),

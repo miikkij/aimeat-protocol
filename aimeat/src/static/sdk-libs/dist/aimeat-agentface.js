@@ -59,6 +59,7 @@
       }
       if (!parsed || !parsed.owner || !parsed.app_id) return null;
       const ref = { owner: String(parsed.owner), filename: String(parsed.app_id) };
+      if (typeof parsed.stable_id === "string" && parsed.stable_id) ref.stableId = parsed.stable_id;
       if (parsed.tour_invite === false) ref.tourInvite = false;
       return ref;
     } catch {

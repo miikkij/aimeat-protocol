@@ -33,6 +33,7 @@
  * @structure APP_OWNER_FILENAME_PATHS · RESERVED_APP_OWNER_SEGMENTS · CALLER_OWNER_SEGMENT · appRefPathMiddleware
  * @usage app.use(appRefPathMiddleware(storage)); // before the routers, in mountRoutes()
  * @version-history
+ *   v1.1.1 — 2026-12-08 — An app's stable id in the owner's place (`/v1/apps/app_<uuidv7>/space/…`) is passed on as it is.
  *   v1.1.0 — 2026-12-07 — `me` resolves among the caller's own apps; `/v1/cultivar/apps/` is a listed
  *     prefix (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.0.0 — 2026-11-20 — Initial (wish-sovelluksen-nimi-ilman-html-p-tett-kaikkialla).
@@ -42,6 +43,7 @@ import type { Storage } from '../storage/interface.js';
 import { findAppFilename, isHtmlAppFile } from '../services/app/app-ref.js';
 import { isForeignPrincipal, localAccountName, localAccountOf } from '../utils/gaii.js';
 import { logger } from '../utils/logger.js';
+import { isAppId } from '../utils/app-id.js';
 
 /**
  * The path prefixes whose next two segments are `<owner>/<filename>`. Every route declared with
@@ -101,6 +103,8 @@ export function appRefPathMiddleware(storage: Pick<Storage, 'appFilenamesAmong'>
     const owner = decodeSegment(parts[0]);
     const name = decodeSegment(parts[1]);
     if (!owner || !name || isHtmlAppFile(name)) return next();
+    // `/v1/apps/app_<uuidv7>/space/…` names an app by its stable id (routes/app-space.ts): no owner to look up.
+    if (isAppId(owner)) return next();
     let account = localAccountName(owner);
     if (prefix === '/v1/apps/' && owner === CALLER_OWNER_SEGMENT) {
       const caller = callerAccount(req);
