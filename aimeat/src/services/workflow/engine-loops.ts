@@ -29,6 +29,7 @@
  * @structure LoopDeps · initLoops · advanceLoops · answerLoopLimit
  * @usage const changed = await advanceLoops(deps, ownerGhii, run, ctx, now);   // engine.ts tick
  * @version-history
+ *   v1.1.1 -- 2026-12-08 -- answerLoopLimit writes only to a step the run itself holds (CodeQL alerts 1868, 1869).
  *   v1.1.0 -- 2026-12-08 -- A block step skipped for no failure (an empty fan-out list, a join's cancel) has ended
  *     well, so the loop decides (join-rule.ts endedWell; workflow pipelines plan, landing L4).
  *   v1.0.0 -- 2026-12-08 -- Initial (workflow pipelines plan, landing L3).
@@ -260,6 +261,11 @@ export type LoopAnswerResult = { ok: true; stopped: boolean } | { ok: false; cod
  * without a pass of the engine when `stopped`.
  */
 export async function answerLoopLimit(deps: LoopDeps, run: WorkflowRun, stepId: string, answer: LoopAnswer): Promise<LoopAnswerResult> {
+  // The step id comes with the answer. Only a step of this run is written to: `__proto__` or any
+  // inherited name would make the writes below land on Object.prototype (CodeQL prototype-polluting-assignment).
+  if (stepId === '__proto__' || stepId === 'constructor' || stepId === 'prototype' || !Object.hasOwn(run.steps, stepId)) {
+    return { ok: false, code: 'NOT_WAITING', error: `step "${stepId}" is not waiting for a loop's answer` };
+  }
   const rs = run.steps[stepId]!;
   const loopId = rs.human?.loop;
   const l = run.defSnapshot.loops?.find(x => x.id === loopId);

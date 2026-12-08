@@ -8,6 +8,7 @@
  *   also checked against the workspace manifest's write guards (services/write-guards.ts)
  *   here, so one call site covers the REST, MCP and publish surfaces alike.
  * @version-history
+ *   2026-12-08 — fromCache returns a cached entry only when it is a function (CodeQL alerts 1865-1867).
  *   2026-11-21 — explainStrictClose(): a refused extra field under a strict lock whose schema says
  *     additionalProperties: true says the lock closed it, on the write path and the batch publish.
  *   2026-11-08 — validateMemoryWrite takes the writer: the lock row a CSM owns does not govern a writer
@@ -126,7 +127,9 @@ function fromCache(
 ): ValidateFunction {
   const key = JSON.stringify(schema);
   const hit = cache.get(key);
-  if (hit) {
+  // The key is a schema a caller chose. The cache only ever holds compiled validators, and the
+  // `typeof` says so to every caller of the returned function (CodeQL unvalidated-dynamic-method-call).
+  if (typeof hit === 'function') {
     cache.delete(key);
     cache.set(key, hit);
     return hit;

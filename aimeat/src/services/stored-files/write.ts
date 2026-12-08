@@ -40,6 +40,7 @@
  *   const out = await writeStorageFile({ storage, config, emitResourceUpdated }, gaii, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   v1.17.1 — 2026-12-08 — File data that is not a Buffer is refused before its size is read (CodeQL alert 1864).
  *   v1.17.0 — 2026-12-08 — A file of an app's own space (`app:<appId>`, services/app-space/files.ts): a
  *     text file holding a key is refused 422, and the content intake, the data counts and the welcome
  *     page record are left out; services/quota.ts answers its quota and bills its app's owner.
@@ -420,6 +421,9 @@ export async function writeStorageFile(
         };
 
     if (!input.data && !input.object) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'No file data received' };
+    // The bytes are a Buffer on every code path that reaches here; a request that managed to pass an
+    // array or a string would make `length` count something else than bytes (CodeQL type-confusion-through-parameter-tampering).
+    if (input.data && !Buffer.isBuffer(input.data)) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'The file data must be bytes' };
     // An app space is read by everyone its data map names: a text file holding a key is refused there,
     // as a value is (services/app-space/memory.ts).
     const inAppSpace = isAppSpaceOwner(ownerGaii);
