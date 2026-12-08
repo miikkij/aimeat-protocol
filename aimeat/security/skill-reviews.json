@@ -415,7 +415,7 @@
         "aimeat/src/models/workflow-schemas.ts",
         "aimeat/src/services/workflow/lifecycle.ts"
       ],
-      "digest": "sha256:a066304bb578e369ef85f7de"
+      "digest": "sha256:db6e446708e60e34da4c22bb"
     },
     "node:configure-routing": {
       "reviewedOn": "2026-11-26",
@@ -568,7 +568,7 @@
         "aimeat/src/services/workflow/team-rules.ts",
         "aimeat/src/services/workflow/engine-readiness.ts"
       ],
-      "digest": "sha256:645007b0029c2be47c50e375"
+      "digest": "sha256:73004b1f8b1372ffe27a0a54"
     },
     "node:aimeat-bookkeeping": {
       "reviewedOn": "2026-12-06",
@@ -618,7 +618,7 @@
         "aimeat/src/services/workflow/team-run.ts",
         "aimeat/src/services/workflow/engine-rerun.ts"
       ],
-      "digest": "sha256:0ced99d9b6bd96869e9ace87"
+      "digest": "sha256:66e707f15cdbc148fe523756"
     },
     "node:aimeat-game-apps": {
       "reviewedOn": "2026-12-08",
@@ -730,7 +730,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:3e025ba100bfea899de2bc0d",
+      "digest": "sha256:0a9effb2f38ce5c01c06d5f9",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -747,7 +747,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:3e025ba100bfea899de2bc0d",
+      "digest": "sha256:0a9effb2f38ce5c01c06d5f9",
       "note": "It runs pnpm gate and names the tiers and the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -902,8 +902,8 @@
       "aimeat/src/data/basic-agents.ts": "f324574fb3eba46f"
     },
     "node:set-up-content-pipeline": {
-      "aimeat/src/models/workflow-schemas.ts": "f7b408747211e59b",
-      "aimeat/src/services/workflow/lifecycle.ts": "1b13cafb03e0ca73"
+      "aimeat/src/models/workflow-schemas.ts": "a9a8bb3eeb16f5c0",
+      "aimeat/src/services/workflow/lifecycle.ts": "c279ab4804c6d0a9"
     },
     "node:configure-routing": {
       "aimeat/src/routes/ai.ts": "438589fb1ceceffa",
@@ -917,13 +917,13 @@
       "aimeat/src/cli/skill-install.ts": "767dd5a3aaf6fdb5"
     },
     "node:diagnose-a-workflow": {
-      "aimeat/src/models/workflow-schemas.ts": "f7b408747211e59b",
+      "aimeat/src/models/workflow-schemas.ts": "a9a8bb3eeb16f5c0",
       "aimeat/src/mcp/agent-schedules.ts": "6859d64c0491fabf",
       "aimeat/src/services/scheduler.ts": "21cc22025a2336b1",
       "aimeat/src/services/ai/route-plan.ts": "076c117e7ab342ab",
       "aimeat/src/services/workflow/team-doer.ts": "dd3a1afc40e4d677",
       "aimeat/src/services/workflow/team-run.ts": "bab29eaa81a88809",
-      "aimeat/src/services/workflow/engine-rerun.ts": "3f2d63dfa3d5fbcf"
+      "aimeat/src/services/workflow/engine-rerun.ts": "da36020d259799c0"
     },
     "node:aimeat-game-apps": {
       "aimeat/src/data/library-packs/vendored-creative.ts": "708790eda16e86a5",
@@ -1058,10 +1058,10 @@
       "aimeat/src/mcp/mcp-proxy.ts": "3de553efcf54353d"
     },
     "node:aimeat-workflow-decisions": {
-      "aimeat/src/models/workflow-schemas.ts": "f7b408747211e59b",
+      "aimeat/src/models/workflow-schemas.ts": "a9a8bb3eeb16f5c0",
       "aimeat/src/services/workflow/engine-human.ts": "7a8b97a3914a7be2",
-      "aimeat/src/services/workflow/lifecycle.ts": "1b13cafb03e0ca73",
-      "aimeat/src/mcp/workflows.ts": "24e0531128abc2c6",
+      "aimeat/src/services/workflow/lifecycle.ts": "c279ab4804c6d0a9",
+      "aimeat/src/mcp/workflows.ts": "6c779aa58aa6d795",
       "aimeat/src/services/workflow/team-doer.ts": "dd3a1afc40e4d677",
       "aimeat/src/services/workflow/team-rules.ts": "4ed62b591e5d6177",
       "aimeat/src/services/workflow/engine-readiness.ts": "231c38255f7158b8"
@@ -1152,14 +1152,14 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "5f99c6d4455e5744"
+      "aimeat/test/run-e2e-ci.ts": "e1707f0534756290"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "77f4a14754ddffa2"
     },
     "agent:gatekeeper": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "5f99c6d4455e5744"
+      "aimeat/test/run-e2e-ci.ts": "e1707f0534756290"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
