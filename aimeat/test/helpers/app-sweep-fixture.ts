@@ -27,6 +27,7 @@
  *   await attachApp(kit, owner, other, a, 'a');
  *   const hits = await sweepDatabase(storage, provider, [a.stripped, a.seg]);
  * @version-history
+ *   v1.4.0 — 2026-12-08 — The store "the stable id" (AppIdentity, services/app-space/identity.ts).
  *   v1.3.0 — 2026-12-01 — The store "the own addresses" (AppDomain, services/app-domains/) and its row.
  *   v1.2.0 — 2026-12-01 — Two stores join: the products an app sells once and their purchases.
  *   v1.1.1 — 2026-11-28 — The picture fixture is written with createStorageFile: the playtest that
@@ -132,6 +133,8 @@ export const STORES: Store[] = [
     { name: 'the push devices of the app\'s origin', table: 'pushsubscription', fate: 'removed', fixture: true },
     { name: 'the content label', table: 'contentlabel', fate: 'removed', fixture: true },
     { name: 'the own addresses', table: 'appdomain', fate: 'removed', fixture: true },
+    // The app's stable id (storage AppIdentity), given at its first save; the sweep's last step deletes it.
+    { name: 'the stable id', table: 'appidentity', fate: 'removed', fixture: true },
     // Kept on purpose.
     { name: 'the audit log', table: 'memory', key: under(a => `audit.apps.${a.file}`), fate: 'kept', why: 'audit information stays unless the owner sets a limit (ruling 2026-10-01)' },
     { name: 'the grants people gave', table: 'appgrant', fate: 'kept', why: 'revoked, never removed: the proof of the consent given', fixture: true },
