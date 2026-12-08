@@ -149,6 +149,20 @@
       "verification": "behavior-tested",
       "decision": "existing-contract"
     },
+    "AppIdentity.ownerGhii": {
+      "role": "ownership",
+      "current": "eraseOwner removes each app whole (step apps, whose delete sweep's last step 'stable id' deletes the app's id) and then calls deleteAppIdentitiesByOwner (step app_identities) for the ids of drafts that were never published; discarding a never-published draft deletes its id too.",
+      "reason": "The stable id names one owner's app; it cannot pass to a new registrant of the same name, whose app of the same file name must get a new id and never the erased person's app space.",
+      "evidence": [
+        "src/services/owner/erasure.ts",
+        "src/services/app/delete-sweep.ts",
+        "src/storage/providers/postgres-kysely/methods/app-identity.ts",
+        "src/storage/providers/sqlite/methods/app-identity.ts"
+      ],
+      "test": "test/unit/app-identity-storage.test.ts",
+      "verification": "behavior-tested",
+      "decision": "existing-contract"
+    },
     "AppPartyData.ownerGhii": {
       "role": "ownership",
       "current": "eraseOwner calls deleteAppPartiesByOwner (step app_parties); a removed person's collections go with their row, and a deleted app's with the app.",

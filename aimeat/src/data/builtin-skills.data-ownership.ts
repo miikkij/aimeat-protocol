@@ -27,6 +27,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   v1.3.9 — 2026-12-08 — Section 3: a record answers `written_by_app`, the stable id of the app that set
+ *     its value (routes/memory/key.ts, services/memory/write.ts).
  *   v1.3.8 — 2026-12-08 — Section 6: erasure removes the person's workflow runs and their logs, which left
  *     memory for their own table, and a Security page entry about a run record of theirs takes the
  *     pseudonym (services/owner/erasure.ts step workflow_runs).
@@ -268,6 +270,10 @@ What an export leaves out, and why:
   cannot see: writes from before counting started, and writes the node makes on its own behalf.
   An agent without \`memory:read-as-owner\` sees who wrote only on records it may read; the answer's
   \`note\` then says so.
+- **Which app set the value:** reading one record (\`GET /v1/memory/{key}\`) answers \`written_by_app\`, the
+  stable id (\`app_<uuidv7>\`) of the app whose write set the value it holds now, or null when a person
+  or an agent wrote it, or an app wrote it before 2026-12-08. A write that changes only tags or
+  visibility keeps it. \`aimeat_app_get\` answers the same id as \`stable_id\`, so the two can be matched.
 - **Whether a model wrote it:** a record written by an AI has an AI provenance record; reading the
   record returns it under \`meta.provenance\`, and \`GET /v1/provenance/{id}\` shows the level (original,
   assisted, synthesized, ai-generated), the model and how much a person was involved. When you write

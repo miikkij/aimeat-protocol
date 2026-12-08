@@ -242,6 +242,7 @@ import {
   RESERVED_SUBDOMAINS, SUBDOMAIN_RE, DRAFT_LABEL_SUFFIX, draftBaseLabel, ensureAppSubdomain,
 } from '../services/subdomain/names.js';
 import { appDisplayName, findAppFilename } from '../services/app/app-ref.js';
+import { stableIdOfApp } from '../services/app-space/identity.js';
 
 // RESERVED_SUBDOMAINS, SUBDOMAIN_RE, DRAFT_LABEL_SUFFIX, draftBaseLabel and ensureAppSubdomain
 // moved unchanged to services/subdomain/names.ts (codebase analysis 2026-11-03, item D-d).
@@ -354,7 +355,7 @@ async function serveApp(res: Response, storage: Storage, app: AppRecord, csp: st
         ? {
             owner: app.ownerName, filename: app.filename,
             // The app's stable id, what its app space is keyed on (utils/app-id.ts).
-            stableId: (await storage.getAppIdentityByApp(app.ownerGaii, app.filename))?.appId ?? null,
+            stableId: await stableIdOfApp(storage, app.ownerGaii, app.filename),
             appName: app.manifest?.name ?? null, description: app.manifest?.description ?? null,
             baseUrl: discover.baseUrl, toolNames: discover.toolNames,
             webmcp: wantsWebmcpBridge(relaxed),

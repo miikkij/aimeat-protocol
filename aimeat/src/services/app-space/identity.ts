@@ -8,12 +8,19 @@
  *
  *   NO CACHE. One indexed row read per app write; a cache would be process-local state that a delete
  *   on another process leaves wrong (check:process-local).
- * @structure stableIdOfAppRef(storage, nodeId, ref)
+ * @structure stableIdOfApp(storage, ownerGhii, filename) · stableIdOfAppRef(storage, nodeId, ref)
  * @usage const id = await stableIdOfAppRef(storage, config.nodeId, caller.app);
  * @version-history
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 import type { Storage } from '../../storage/interface.js';
+
+/** The stable id of one owner's app, or null when the app has none (yet). */
+export async function stableIdOfApp(
+  storage: Pick<Storage, 'getAppIdentityByApp'>, ownerGhii: string, filename: string,
+): Promise<string | null> {
+  return (await storage.getAppIdentityByApp(ownerGhii, filename))?.appId ?? null;
+}
 
 /**
  * The stable id of the app an `owner/filename` reference names on this node, or null when the
@@ -28,5 +35,5 @@ export async function stableIdOfAppRef(
   const owner = ref.slice(0, slash);
   const filename = ref.slice(slash + 1);
   const ghii = owner.includes('@') ? owner : `${owner}@${nodeId}`;
-  return (await storage.getAppIdentityByApp(ghii, filename))?.appId ?? null;
+  return stableIdOfApp(storage, ghii, filename);
 }

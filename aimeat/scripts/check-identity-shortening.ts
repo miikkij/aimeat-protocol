@@ -300,6 +300,9 @@ export const ALLOWED: Record<string, Record<string, string>> = {
   'src/services/app-parties/service.ts': {
     "email.slice(0, email.indexOf('@'))": 'The default display name of a person who signs up to an app with an e-mail address is the address\'s local part; it is shown on the owner\'s list and decides nothing, and the party\'s identity is its generated `ap-` name.',
   },
+  'src/utils/app-id.ts': {
+    "value.slice(0, at) ← value.indexOf('@')": 'Parses an app\'s cross-node address `app_<uuidv7>@<node>` into the app id and the node; the first part must pass isAppId, so no account name or principal of this node ever comes out of it.',
+  },
   'src/services/component/address.ts': {
     "raw.slice(0, at) ← raw.lastIndexOf('@')": 'Takes the version pin off an extension name (`weather@1.0.0` is `weather`), the form splitPinnedName in component-versions.ts reads; an extension name holds no identity.',
   },

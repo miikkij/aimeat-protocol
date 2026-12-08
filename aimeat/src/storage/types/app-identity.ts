@@ -51,8 +51,6 @@ export interface AppIdentityRepository {
   ensureAppIdentity(input: AppIdentityInput): Promise<AppIdentityRow>;
   getAppIdentity(appId: string): Promise<AppIdentityRow | null>;
   getAppIdentityByApp(ownerGhii: string, filename: string): Promise<AppIdentityRow | null>;
-  /** The identities of one owner's apps, by file name. */
-  listAppIdentitiesOfOwner(ownerGhii: string): Promise<AppIdentityRow[]>;
   /** Remove one identity (the app was deleted). Whether there was one. */
   deleteAppIdentity(appId: string): Promise<boolean>;
   /** Remove every identity this owner holds (account erasure). The number of rows removed. */

@@ -42,11 +42,6 @@ export const appIdentityMethods = {
     return r ? toIdentity(r) : null;
   },
 
-  async listAppIdentitiesOfOwner(this: Db, ownerGhii: string): Promise<AppIdentityRow[]> {
-    const rows = this.db.prepare('SELECT * FROM app_identity WHERE ownerGhii = ? ORDER BY filename').all(ownerGhii) as Row[];
-    return rows.map(toIdentity);
-  },
-
   async deleteAppIdentity(this: Db, appId: string): Promise<boolean> {
     return this.db.prepare('DELETE FROM app_identity WHERE appId = ?').run(appId).changes > 0;
   },

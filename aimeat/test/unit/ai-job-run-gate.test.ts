@@ -97,6 +97,8 @@ function world(): World {
             ? { grantId: 'grant-1', owner, app, appName: 'Tool', ...w.appGrant } : null),
         getAppGrant: async (id: string) => (id === 'grant-1' && w.appGrant ? { grantId: id, owner: 'alice', app: APP, appName: 'Tool', ...w.appGrant } : null),
         getEcosystemApp: async (geai: string) => (geai === ECO && w.eco ? { geai, app: 'tool', displayName: 'Tool', owner: 'alice', ...w.eco } : null),
+        // A write in an app's name names the app's stable id (services/app-space/identity.ts); this app has none.
+        getAppIdentityByApp: async () => null,
         // An ecosystem app's answer is stamped with a provenance row (memory-write.ts).
         createAiProvenance: async (r: unknown) => r,
     } as unknown as Storage;

@@ -49,11 +49,6 @@ export const appIdentityMethods = {
     return r ? toIdentity(r as unknown as Row) : null;
   },
 
-  async listAppIdentitiesOfOwner(this: Db, ownerGhii: string): Promise<AppIdentityRow[]> {
-    const rows = await this.db.selectFrom('AppIdentity').selectAll().where('ownerGhii', '=', ownerGhii).orderBy('filename').execute();
-    return rows.map(r => toIdentity(r as unknown as Row));
-  },
-
   async deleteAppIdentity(this: Db, appId: string): Promise<boolean> {
     const res = await this.db.deleteFrom('AppIdentity').where('appId', '=', appId).executeTakeFirst();
     return Number(res.numDeletedRows ?? 0) > 0;

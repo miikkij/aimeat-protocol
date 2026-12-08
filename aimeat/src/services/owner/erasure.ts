@@ -23,6 +23,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-08 — Step app_identities: the stable ids of the person's apps (storage AppIdentity),
+ *     including a never-published draft's, which the apps step cannot list.
  *   2026-12-08 — Step workflow_runs: the person's workflow runs and their run logs, rows of the run table
  *     since the runs left memory (storage/types/workflow-runs.ts); their identity leaves the run move's
  *     record of named keys and its Security page incident (run-table-move.ts forgetRunMoveCasesOf).
@@ -580,6 +582,13 @@ export async function eraseOwner(storage: Storage, nodeId: string, name: string,
         }
       }
       return done.size ? `apps:${done.size}` : null;
+    }, deletionLog, storage);
+
+    // The stable ids of this person's apps (storage AppIdentity). The apps step took the id of every
+    // published app; a draft never published has an id and no app row, so the list above never names it.
+    await step('app_identities', async () => {
+      const n = await storage.deleteAppIdentitiesByOwner(ghii);
+      return n ? `app_identities:${n}` : null;
     }, deletionLog, storage);
 
     // The held addresses of those apps: held for nobody, so the next holder of the released name does

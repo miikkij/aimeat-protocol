@@ -178,6 +178,7 @@ import { signInGateRefused, screenshotGateRefused, screenshotFollowsAccess, appR
 import { hiddenFromReader } from '../../services/app/read-gate.js';
 import { accessCodeUnlockPage } from './access-code-page.js';
 import { appDisplayName } from '../../services/app/app-ref.js';
+import { stableIdOfApp } from '../../services/app-space/identity.js';
 import {
     loadServedProvenance, envelopeMeta, setProvenanceHeaders,
 } from '../../services/ai/provenance-marks.js';
@@ -737,7 +738,7 @@ export function registerReadRoutes(
                 discovery: {
                     owner: app.ownerName, filename: app.filename,
                     // The app's stable id, what its app space is keyed on (utils/app-id.ts).
-                    stableId: (await storage.getAppIdentityByApp(app.ownerGaii, app.filename))?.appId ?? null,
+                    stableId: await stableIdOfApp(storage, app.ownerGaii, app.filename),
                     appName: app.manifest?.name ?? null, description: app.manifest?.description ?? null,
                     baseUrl: config.baseUrl,
                     toolNames: await appToolNames(storage, app.ownerGaii, app.filename, config),

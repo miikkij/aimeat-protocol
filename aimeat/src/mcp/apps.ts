@@ -176,6 +176,7 @@ import { mayViewApp } from '../services/app/visibility.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { publishAskOf } from '../services/publish-requests/ask.js';
 import { publishAskedFields } from '../services/app/publish-gate.js';
+import { stableIdOfApp } from '../services/app-space/identity.js';
 
 /** The address a person opens a just-published app at: the one aimeat_app_list gives, read-only. */
 async function publishedAppUrl(config: AimeatConfig, storage: Storage, ownerName: string, filename: string): Promise<string | null> {
@@ -733,7 +734,7 @@ export function registerAppsTools(
                         owner: app.ownerName,
                         filename: app.filename,
                         // The app's stable id: it never changes, and the app space is keyed on it.
-                        stable_id: (await storage.getAppIdentityByApp(app.ownerGaii, app.filename))?.appId ?? null,
+                        stable_id: await stableIdOfApp(storage, app.ownerGaii, app.filename),
                         version_number: app.versionNumber,
                         manifest,
                         size: app.size,

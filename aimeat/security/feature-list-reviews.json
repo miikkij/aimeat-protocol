@@ -201,7 +201,7 @@
       "digest": "sha256:1045a89f2ab0001547c210d5"
     },
     "10. Apps": {
-      "reviewedOn": "2026-12-07",
+      "reviewedOn": "2026-12-08",
       "watches": [
         "aimeat/src/services/app/config.ts",
         "aimeat/src/routes/apps/read.ts",
@@ -222,7 +222,7 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:3c1ea278b0fdc3035538c932"
+      "digest": "sha256:b279653f6c46637b1f71e192"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-12-08",
@@ -1087,7 +1087,7 @@
     },
     "10. Apps": {
       "aimeat/src/services/app/config.ts": "40bbad5aede08707",
-      "aimeat/src/routes/apps/read.ts": "3952f7a01200f760",
+      "aimeat/src/routes/apps/read.ts": "c1c2001ce430e9d6",
       "aimeat/src/tool-catalog/definitions/app-manage.ts": "e31169e5b15e47fb",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "b93051dc4d5467d3",
       "aimeat/src/services/app/fork-gate.ts": "532f9095f35a4de8",

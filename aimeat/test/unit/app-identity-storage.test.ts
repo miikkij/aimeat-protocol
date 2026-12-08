@@ -81,7 +81,16 @@ describe.each([['sqlite'], ['postgres-kysely']])('AppIdentityRepository on %s', 
     expect(isAppId(id)).toBe(true);
     await st.createApp(app(`made-${name}.html`, 2));
     expect((await st.getAppIdentityByApp(ALICE_GHII, `made-${name}.html`))?.appId).toBe(id);
-    expect((await st.listAppIdentitiesOfOwner(ALICE_GHII)).some(r => r.appId === id)).toBe(true);
+  });
+
+  it('account erasure removes every id the owner holds, and no other owner\'s', async () => {
+    const st = s(); if (!st) return;
+    const carol = `carol@${NODE}`;
+    const mine = await st.ensureAppIdentity({ ownerGhii: carol, ownerName: 'carol', filename: `gone-${name}.html`, appId: newAppId(), createdAt: '2026-12-08T00:00:00.000Z' });
+    const other = await st.ensureAppIdentity({ ownerGhii: ALICE_GHII, ownerName: ALICE, filename: `stays-${name}.html`, appId: newAppId(), createdAt: '2026-12-08T00:00:00.000Z' });
+    expect(await st.deleteAppIdentitiesByOwner(carol)).toBe(1);
+    expect(await st.getAppIdentity(mine.appId)).toBeNull();
+    expect(await st.getAppIdentity(other.appId)).not.toBeNull();
   });
 
   it('a first draft gets an id, and discarding a never-published draft takes it away', async () => {
