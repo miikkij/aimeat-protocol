@@ -1,6 +1,7 @@
 {
   "note": "Classification inventory for four columns omitted by the legacy cascade gate. This is not a deletion exemption list. Source-reviewed is not runtime erasure proof; required decisions remain open. No retention policy is established here.",
   "relations": {
+    "AppFormerName.ownerGhii": {"role": "history", "current": "eraseOwner removes every former name that names the erased person (step app_former_names, deleteAppFormerNamesOf); a move of an app writes one row (services/app/transfer/steps.ts 'former name').", "reason": "A former name lets a purchase made under an app's earlier owner still open the app after it moved; once that owner is erased, the name is personal data with no purpose left.", "evidence": ["src/services/owner/erasure.ts", "src/services/app/transfer/steps.ts", "src/storage/providers/postgres-kysely/methods/app-moves.ts", "src/storage/providers/sqlite/methods/app-moves.ts"], "test": "test/unit/storage-conformance-app-moves.test.ts", "verification": "behavior-tested", "decision": "existing-contract"},
     "AgentUsageDaily.ownerGhii": {
       "role": "ownership",
       "current": "Deleted by the per-identity cascade, matching ownerGhii or agentGaii.",

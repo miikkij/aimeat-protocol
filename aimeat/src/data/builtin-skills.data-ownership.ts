@@ -27,6 +27,7 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   v1.3.11 — 2026-12-08 — Section 6: the erasure plan, the per-app choices and the legal records (app space phase 3).
  *   v1.3.10 — 2026-12-08 — Section 6: erasure removes the person's apps' own spaces and the rows the
  *     person added to any app's row space (services/owner/erasure.ts steps app_identities, app_rows).
  *   v1.3.9 — 2026-12-08 — Section 3: a record answers `written_by_app`, the stable id of the app that set
@@ -424,7 +425,13 @@ let knowledge age, and you should offer them, not wait to be asked:
   to them waits until the workflow gives it to another member.
 - **The node.** First the account export (section 1), the apps backup, and an export of each organism
   they want to keep. Then erasure: \`DELETE /v1/owners/{name}\` from their own signed-in session,
-  which no MCP tool and no page offers today. **It is immediate and has no window.** It removes the
+  which no MCP tool and no page offers today. Before it, read \`aimeat_owner_erasure_plan\` (GET
+  /v1/me/erasure-plan): per app it says whether the erasure deletes it or leaves it to the operator, and
+  why. The person chooses per app in the body's \`apps\`: "delete", "operator" or { "give": "<account>" };
+  an app others use and nobody chose for goes to an operator account in custody, and the rest is
+  deleted. The records a law asks to keep of the deleted apps are held here, or, when the operator's
+  setting asks it, the erasure needs \`legal_records_consent\` { exported: true, accepts_duty: true }.
+  **It is immediate and has no window.** It removes the
   account, every agent, all their memory and files, their workflow runs with each run's log, consents, memberships, the requests they made
   to join a group or to get access to an app or a page, schedules, connections,
   their own MCP servers and their own sign-ins on servers the node or a group shares, the secret shares

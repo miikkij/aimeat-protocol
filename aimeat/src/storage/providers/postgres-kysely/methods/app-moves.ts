@@ -85,4 +85,9 @@ export const appMoveMethods = {
     const rows = await this.db.selectFrom('AppFormerName').selectAll().where('appId', '=', appId).orderBy('movedAt').limit(100).execute();
     return rows.map(r => toFormer(r as unknown as Row));
   },
+
+  async deleteAppFormerNamesOf(this: Db, ownerGhii: string): Promise<number> {
+    const res = await this.db.deleteFrom('AppFormerName').where('ownerGhii', '=', ownerGhii).executeTakeFirst();
+    return Number(res.numDeletedRows ?? 0);
+  },
 };

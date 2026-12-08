@@ -82,4 +82,8 @@ export const appMoveMethods = {
     const rows = this.db.prepare('SELECT * FROM app_former_names WHERE appId = ? ORDER BY movedAt LIMIT 100').all(appId) as Row[];
     return rows.map(toFormer);
   },
+
+  async deleteAppFormerNamesOf(this: Db, ownerGhii: string): Promise<number> {
+    return this.db.prepare('DELETE FROM app_former_names WHERE ownerGhii = ?').run(ownerGhii).changes;
+  },
 };

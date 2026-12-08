@@ -222,7 +222,7 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:b279653f6c46637b1f71e192"
+      "digest": "sha256:ee2fea63e94deb6a7ecff51b"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-12-08",
@@ -1087,10 +1087,10 @@
     },
     "10. Apps": {
       "aimeat/src/services/app/config.ts": "40bbad5aede08707",
-      "aimeat/src/routes/apps/read.ts": "c1c2001ce430e9d6",
+      "aimeat/src/routes/apps/read.ts": "4838812c8e6b49e0",
       "aimeat/src/tool-catalog/definitions/app-manage.ts": "e31169e5b15e47fb",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "b93051dc4d5467d3",
-      "aimeat/src/services/app/fork-gate.ts": "532f9095f35a4de8",
+      "aimeat/src/services/app/fork-gate.ts": "e2fa52dfd85108c1",
       "aimeat/src/services/design-book/grown-genre.ts": "2c90599723ca8b18",
       "aimeat/src/services/app/lineage.ts": "626a0b907ec974eb",
       "aimeat/src/services/app/publish-gate.ts": "5599761335d61220",
@@ -1101,7 +1101,7 @@
       "aimeat/src/services/app/dev-grant.ts": "73824af1eaaaaa2e",
       "aimeat/src/services/app/visitors.ts": "05abcbde702aa99c",
       "aimeat/src/routes/apps-backup.ts": "5e4d1733898781b1",
-      "aimeat/src/routes/app-store.ts": "e42f857332027bae",
+      "aimeat/src/routes/app-store.ts": "8294ed84f24cd5e7",
       "aimeat/src/services/dependency-map.ts": "419f34663f94930c",
       "aimeat/src/services/app/rollback-ops.ts": "28a9a08c2d3dd15b"
     },

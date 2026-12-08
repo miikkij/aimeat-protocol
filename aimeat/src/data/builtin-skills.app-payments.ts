@@ -20,6 +20,8 @@
  * @structure PAYMENTS_SECTION · APP_PAYMENTS_SKILL_ENTRY
  * @usage import { PAYMENTS_SECTION, APP_PAYMENTS_SKILL_ENTRY } from './builtin-skills.app-payments.js';
  * @version-history
+ *   v1.1.0 — 2026-12-08 — APP_IN_CUSTODY, and a purchase still opens an app that moved to another owner
+ *     (services/app/transfer/former-names.ts).
  *   v1.0.0 — 2026-12-01 — Initial (wish-stripe-maksujen-nopea-k-ytt-notto-sovelluksiin-maksupohja-ja).
  */
 
@@ -79,7 +81,8 @@ AIMEAT.commerce.buyProduct('card', { ref: cardId });
   before the page leaves, so a buyer who pays and closes the card page is still paid on the next
   visit. \`AIMEAT.commerce.purchaseLink(id)\` is an address that carries the purchase: whoever opens
   it holds it from then on. That is how a paid thing is given to somebody else. \`paidPurchase(product,
-  ref)\` answers the purchase itself, with its id.
+  ref)\` answers the purchase itself, with its id. When the app moves to another owner, a purchase made
+  before still opens it: the node reads it under the names the app had.
 - **A pack** (\`uses\` above 1) is bought with no \`ref\`. Each thing is bound when the person chooses
   it: \`AIMEAT.commerce.usePurchase(id, ref)\`. The same thing again keeps its place; one too many
   throws with code \`USES_SPENT\`.
@@ -176,6 +179,7 @@ ${PAYMENTS_SECTION.replace(/^## /, '## The paths: ').replace(/^### /gm, '## ')}
 |---|---|---|
 | \`SALE_NOT_OPEN\` (409) | the owner has not opened the sale | read \`sale_check\`, then \`products_set\` with \`open: true\` on the owner's yes |
 | \`PRODUCT_NOT_FOUND\` (404) | the page buys an id the owner did not declare | compare the id with \`products_get\` |
+| \`APP_IN_CUSTODY\` (423) | the app's owner deleted their account and an operator holds the app | nothing the buyer does: sales open again when an operator gives the app to someone who connects a payment account |
 | \`PSP_NOT_CONFIGURED\` (403) | no Stripe key is stored | the owner stores it on the Wallet page, signed in |
 | \`PAYMENT_NOT_CAPTURED\` (402) on complete | the buyer came back before the payment finished | let them finish on the card page; \`finishPurchase()\` again |
 | \`PAYMENT_MISMATCH\` (409) | the card payment was made for another purchase or amount | open the purchase again; never retry with a changed id |

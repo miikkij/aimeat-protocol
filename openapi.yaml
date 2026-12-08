@@ -12984,7 +12984,15 @@ paths:
         name lists none. The account's free-access grants and paid contracts in EXCHANGE, as
         consumer and as provider (the person or any of their agents), are revoked rather than
         deleted: the other party keeps the record, and a person who later registers the same name
-        inherits no access. An identity of another node is not touched.
+        inherits no access. An identity of another node is not touched. The account's apps: body `apps`
+        chooses per file name "delete", "operator" (an operator account holds it in custody until it is
+        given to someone) or { "give": "<account>" } (custody until that account accepts); an app with no
+        choice goes to the operator when others use it and is deleted when nobody does (GET
+        /v1/me/erasure-plan says which beforehand). Of the apps it deletes, the records a law asks to
+        keep (the audit log, compliance documents, product purchases) are held by the node when the
+        setting apps.legal_records is keep or operator-holds; with export-and-consent the erasure answers
+        409 LEGAL_RECORDS_CONSENT_REQUIRED unless the body carries legal_records_consent { exported: true,
+        accepts_duty: true }.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -12994,9 +13002,24 @@ paths:
           required: true
           schema:
             type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                apps: { type: object, additionalProperties: true }
+                legal_records_consent:
+                  type: object
+                  properties:
+                    exported: { type: boolean }
+                    accepts_duty: { type: boolean }
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
+        '409':
+          description: LEGAL_RECORDS_CONSENT_REQUIRED
         '403':
           $ref: '#/components/responses/Forbidden'
 
@@ -46539,6 +46562,139 @@ paths:
         '401': { description: AUTH_REQUIRED }
         '403': { description: 'FORBIDDEN, SCOPE_DENIED or ROW_NOT_YOURS' }
         '404': { description: 'APP_NOT_FOUND, ROW_SPACE_NOT_FOUND or NOT_FOUND' }
+  /v1/apps/{appId}/transfer:
+    get:
+      operationId: previewAppTransfer
+      summary: What moving an app to another owner would change
+      description: >-
+        For the owner before an offer, the recipient before an accept, and an operator for an app in
+        custody: what moves, what stays with the former owner, what stops (with the number of grants
+        that would be revoked), the open offer if there is one, and the choices an offer makes.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: '`{ app_id, app, offer?, moves, stays, stops, choices }`' }
+        '401': { description: AUTH_REQUIRED }
+        '404': { description: 'APP_NOT_FOUND or NOT_FOUND' }
+    post:
+      operationId: offerAppTransfer
+      summary: Offer an app to another owner
+      description: >-
+        Body `{ to, choices?, note? }`. The owner, in person or through an agent with app:write, offers
+        the app to a named account; an operator offers an app in operator custody. `choices`: `domains`
+        remove (default) or move, `opening` end (default) or keep, `formerOwner` none (default),
+        drafter, publisher or full. The offer expires after apps.transfer_offer_days and the recipient
+        is told. Nothing moves until the recipient accepts.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to]
+              properties:
+                to: { type: string }
+                choices:
+                  type: object
+                  properties:
+                    domains: { type: string, enum: [remove, move] }
+                    opening: { type: string, enum: [end, keep] }
+                    formerOwner: { type: string, enum: [none, drafter, publisher, full] }
+                note: { type: string, maxLength: 500 }
+      responses:
+        '201': { description: '`{ offer: { app_id, filename, from, to, choices, note?, offered_at, expires_at, from_custody? } }`' }
+        '400': { description: INVALID_INPUT }
+        '401': { description: AUTH_REQUIRED }
+        '403': { description: FORBIDDEN }
+        '404': { description: 'APP_NOT_FOUND or RECIPIENT_NOT_FOUND' }
+        '409': { description: FILENAME_TAKEN }
+    delete:
+      operationId: cancelAppTransfer
+      summary: Withdraw the open offer of an app
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: '`{ cancelled: true }`' }
+        '403': { description: FORBIDDEN }
+        '404': { description: 'APP_NOT_FOUND or NOT_FOUND' }
+  /v1/apps/{appId}/transfer/accept:
+    post:
+      operationId: acceptAppTransfer
+      summary: Accept an app offered to you
+      description: >-
+        The recipient, in person or through an agent with app:write, accepts. The app moves: its
+        versions, its own space, its settings, data map and audit log, its platform records, roster,
+        registered people, address and compliance documents (marked for review). Every grant people gave
+        the app is revoked and each person is told the new owner. A buyer's licence and purchases follow
+        the app through its former names. The answer names what each step moved and any step that failed.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: '`{ app_id, app, moved, failed }`' }
+        '404': { description: NOT_FOUND }
+        '409': { description: 'FILENAME_TAKEN or OFFER_STALE' }
+  /v1/apps/{appId}/transfer/decline:
+    post:
+      operationId: declineAppTransfer
+      summary: Decline an app offered to you
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: '`{ declined: true }`' }
+        '404': { description: NOT_FOUND }
+  /v1/me/app-offers:
+    get:
+      operationId: listMyAppOffers
+      summary: The app offers made to you and by you
+      description: >-
+        `incoming` and `outgoing` open offers. With `custody=true` an operator also gets the apps in
+        operator custody, which any operator gives on with an offer.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: custody, in: query, schema: { type: boolean } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200 } }
+        - { name: after, in: query, schema: { type: string } }
+      responses:
+        '200': { description: '`{ incoming, outgoing, custody? }`' }
+        '401': { description: AUTH_REQUIRED }
+        '403': { description: FORBIDDEN }
+  /v1/me/erasure-plan:
+    get:
+      operationId: myErasurePlan
+      summary: What deleting your account would do to each of your apps
+      description: >-
+        Per app: `will` (delete, operator or give), whether you chose it, the evidence of other users
+        (signed-in opens by others in 90 days, live grants, roster members, registered people) and why.
+        `apps` (JSON) tries your choices. `legal_records` is the node's setting for the records a law
+        asks to keep. Read by the person and their own agents with memory:read.
+      tags: [Identity]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: apps, in: query, schema: { type: string } }
+      responses:
+        '200': { description: '`{ owner, legal_records, apps: [{ app_id, filename, will, give_to?, chosen, other_users, why }] }`' }
+        '400': { description: INVALID_INPUT }
+        '403': { description: ACCESS_DENIED }
   /v1/apps/{owner}/{filename}/domains:
     get:
       operationId: listAppDomains

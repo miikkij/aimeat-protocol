@@ -53,6 +53,8 @@ export interface AppMoveRepository {
   /** The apps in custody, at most `limit` (200 at most), after `after`, in id order. */
   listAppsInCustody(opts: { limit: number; after?: string }): Promise<AppIdentityRow[]>;
   addAppFormerName(row: AppFormerName): Promise<void>;
-  /** The names an app had, oldest first. */
+  /** The names an app had, oldest first, at most 100 (an app moves a handful of times). */
   listAppFormerNames(appId: string): Promise<AppFormerName[]>;
+  /** Remove every former name that names this owner (the former owner's account was erased). The count. */
+  deleteAppFormerNamesOf(ownerGhii: string): Promise<number>;
 }

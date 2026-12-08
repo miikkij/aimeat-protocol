@@ -223,11 +223,11 @@
       "note": "The choices format is parsed and drawn by this file (moved from views/chat/parts.js on 2026-09-23)."
     },
     "node:aimeat-paying-for-the-ai": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-08",
       "watches": [
         "aimeat/src/services/ai/completion.ts"
       ],
-      "digest": "sha256:18dcd019473c68d4de03f891"
+      "digest": "sha256:daf87619b52c86c424c851ae"
     },
     "node:aimeat-mail-to-data": {
       "reviewedOn": "2026-12-05",
@@ -446,7 +446,7 @@
       "digest": "sha256:3bfeaef59953dc3bf05a49cc"
     },
     "node:aimeat-app-payments": {
-      "reviewedOn": "2026-12-07",
+      "reviewedOn": "2026-12-08",
       "watches": [
         "aimeat/src/services/app/products.ts",
         "aimeat/src/commerce/product-sale.ts",
@@ -456,7 +456,7 @@
         "aimeat/src/static/sdk-libs/_core/purchases.js",
         "aimeat/src/static/sdk-libs/iam/membership.js"
       ],
-      "digest": "sha256:a674fadd497ee6cf63dd1428"
+      "digest": "sha256:3d5a17236f8bcd1d0fc74a93"
     },
     "node:aimeat-cultivar": {
       "reviewedOn": "2026-12-04",
@@ -543,7 +543,7 @@
         "aimeat/src/services/archive.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:86592f93fc1e023f2155bed4",
+      "digest": "sha256:3cb092ea4a9c81fbb754d77e",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -730,7 +730,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:0a9effb2f38ce5c01c06d5f9",
+      "digest": "sha256:81c59c3490910b932b2ae9cb",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -747,7 +747,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:0a9effb2f38ce5c01c06d5f9",
+      "digest": "sha256:81c59c3490910b932b2ae9cb",
       "note": "It runs pnpm gate and names the tiers and the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -800,7 +800,7 @@
       "aimeat/public/components/Suggestion.js": "c8ca8af7c09e778a"
     },
     "node:aimeat-paying-for-the-ai": {
-      "aimeat/src/services/ai/completion.ts": "bf9acf1a3e1447b6"
+      "aimeat/src/services/ai/completion.ts": "4e2ab51bc827ed21"
     },
     "node:aimeat-mail-to-data": {
       "aimeat/src/tool-catalog/definitions/connections.ts": "0de58649911cf7c6",
@@ -1046,7 +1046,7 @@
       "aimeat/src/services/memory/bin.ts": "dc34e5264bd9a63a",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
-      "aimeat/src/services/owner/erasure.ts": "19d44cb5bff1e9f8",
+      "aimeat/src/services/owner/erasure.ts": "226bda759809bdca",
       "aimeat/src/services/archive.ts": "6ddbae831830e2e9",
       "aimeat/src/mcp/organisms.ts": "cd09b99325c755df"
     },
@@ -1152,14 +1152,14 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "e1707f0534756290"
+      "aimeat/test/run-e2e-ci.ts": "136033ccd15ab295"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "77f4a14754ddffa2"
     },
     "agent:gatekeeper": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "e1707f0534756290"
+      "aimeat/test/run-e2e-ci.ts": "136033ccd15ab295"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
@@ -1190,7 +1190,7 @@
     },
     "node:aimeat-app-payments": {
       "aimeat/src/services/app/products.ts": "84a90b0a573d5c93",
-      "aimeat/src/commerce/product-sale.ts": "0e523949e40bef7c",
+      "aimeat/src/commerce/product-sale.ts": "5255ce8e01c4a805",
       "aimeat/src/services/app/sale-readiness.ts": "bc21e2ca79884f4b",
       "aimeat/src/routes/apps/products.ts": "73f8843cf555c615",
       "aimeat/src/static/sdk-libs/commerce/products.js": "dd9f3a32f721d34a",

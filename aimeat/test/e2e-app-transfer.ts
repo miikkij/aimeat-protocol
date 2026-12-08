@@ -20,6 +20,7 @@
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
 import { appConsent } from './helpers/purpose-kit.js';
+import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
 const stamp = Date.now();
@@ -70,10 +71,13 @@ type Who = { name: string; token: string };
     assert(w.status === 200, `space key: ${w.status}`);
     const g = await appConsent(`${owner.name}/${FILE}`, user.token, 'memory:read');
     assert(g.status === 200 && !!g.token, `grant: ${g.status}`);
+    // An app's token reads no erasure plan of the person it acts for.
+    const planByApp = await json(`/v1/me/erasure-plan`, { headers: auth(g.token) });
+    assert(planByApp.status === 403, `an app read the erasure plan: ${planByApp.status}`);
   });
 
   await test('an offer is refused for a stranger, an unknown recipient, the owner and a recipient who has an app of that name', async () => {
-    const stranger = await json(transfer(appId), { method: 'POST', headers: auth(user.token), body: JSON.stringify({ to: rcpt.name }) });
+    const stranger = await json(`/v1/apps/${appId}/transfer`, { method: 'POST', headers: auth(user.token), body: JSON.stringify({ to: rcpt.name }) });
     assert(stranger.status === 403, `a stranger offered the app: ${stranger.status}`);
     expectRefusal(await json(transfer(appId), { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ to: `nobody${stamp}` }) }), 404);
     expectRefusal(await json(transfer(appId), { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ to: owner.name }) }), 400);
@@ -86,10 +90,16 @@ type Who = { name: string; token: string };
     assert((await json(transfer(appId), { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ to: rcpt.name }) })).status === 201, 'offer');
     const mine = await json('/v1/me/app-offers', { headers: auth(rcpt.token) });
     assert(mine.body?.data?.incoming?.some((o: { app_id: string }) => o.app_id === appId), 'the recipient sees the offer');
-    const strangerAccept = await json(transfer(appId, '/accept'), { method: 'POST', headers: auth(user.token), body: '{}' });
+    const strangerAccept = await json(`/v1/apps/${appId}/transfer/accept`, { method: 'POST', headers: auth(user.token), body: '{}' });
     assert(strangerAccept.status === 404, `a stranger accepted: ${strangerAccept.status}`);
+    const strangerDecline = await json(`/v1/apps/${appId}/transfer/decline`, { method: 'POST', headers: auth(user.token), body: '{}' });
+    assert(strangerDecline.status === 404, `a stranger declined: ${strangerDecline.status}`);
     assert((await json(transfer(appId, '/decline'), { method: 'POST', headers: auth(rcpt.token), body: '{}' })).status === 200, 'decline');
     assert((await json(transfer(appId), { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ to: rcpt.name }) })).status === 201, 'offer again');
+    const strangerCancel = await json(`/v1/apps/${appId}/transfer`, { method: 'DELETE', headers: auth(user.token) });
+    assert(strangerCancel.status === 403, `a stranger withdrew the offer: ${strangerCancel.status}`);
+    const strangerPreview = await json(`/v1/apps/${appId}/transfer`, { headers: auth(user.token) });
+    assert(strangerPreview.status === 404, `a stranger read the move: ${strangerPreview.status}`);
     const cancel = await json(transfer(appId), { method: 'DELETE', headers: auth(owner.token) });
     assert(cancel.status === 200, `cancel: ${cancel.status}`);
     expectRefusal(await json(transfer(appId, '/accept'), { method: 'POST', headers: auth(rcpt.token), body: '{}' }), 404);
@@ -166,6 +176,22 @@ type Who = { name: string; token: string };
     } finally {
       await json('/v1/admin/config', { method: 'PUT', headers: auth(operator.token), body: JSON.stringify({ changes: [{ path: 'apps.legal_records', value: 'keep' }] }) });
     }
+  });
+
+  await test('an agent works through both tools; an agent of another person and one without the word are refused', async () => {
+    const s = await openSession(BASE, (await makeAgent(BASE, rcpt, ['memory:read', 'app:write'])).token);
+    const list = await callTool(s, 'aimeat_app_transfer', { action: 'list' });
+    assert(!list.isError && Array.isArray(list.data?.incoming), `list: ${list.text}`);
+    const preview = await callTool(s, 'aimeat_app_transfer', { action: 'preview', app_id: appId });
+    assert(!preview.isError && preview.data?.app === `${rcpt.name}/${FILE}`, `preview: ${preview.text}`);
+    const plan = await callTool(s, 'aimeat_owner_erasure_plan', {});
+    assert(!plan.isError && plan.data?.apps?.some((a: { app_id: string }) => a.app_id === appId), `plan: ${plan.text}`);
+    const stranger = await openSession(BASE, (await makeAgent(BASE, user, ['memory:read', 'app:write'])).token);
+    const offer = await callTool(stranger, 'aimeat_app_transfer', { action: 'offer', app_id: appId, to: user.name });
+    assert(offer.isError && /FORBIDDEN/.test(offer.text), `another person's agent offered the app: ${offer.text}`);
+    const noWord = await openSession(BASE, (await makeAgent(BASE, rcpt, ['task:read'])).token);
+    const refused = await callTool(noWord, 'aimeat_owner_erasure_plan', {});
+    assert(refused.isError, `an agent without memory:read read the plan: ${refused.text}`);
   });
 
   finish();

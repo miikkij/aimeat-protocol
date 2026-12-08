@@ -36,6 +36,9 @@ const OfferSchema = z.object({
   note: z.string().max(500).optional(),
 }).strict();
 
+/** An accept or a decline carries no body of its own; an empty object is all it takes. */
+const EmptySchema = z.object({}).strict().optional();
+
 export function appTransferRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
   const deps = { storage, config };
@@ -64,13 +67,13 @@ export function appTransferRouter(config: AimeatConfig, storage: Storage): Route
     res.json(success(config.nodeId, without(out)));
   });
 
-  router.post('/v1/apps/:appId/transfer/accept', requireAuth(), async (req, res) => {
+  router.post('/v1/apps/:appId/transfer/accept', requireAuth(), validateBody(EmptySchema, config.nodeId), async (req, res) => {
     const out = await acceptTransfer(deps, ask(req));
     if (!out.ok) return refuse(res, out);
     res.json(success(config.nodeId, without(out)));
   });
 
-  router.post('/v1/apps/:appId/transfer/decline', requireAuth(), async (req, res) => {
+  router.post('/v1/apps/:appId/transfer/decline', requireAuth(), validateBody(EmptySchema, config.nodeId), async (req, res) => {
     const out = await declineTransfer(deps, ask(req));
     if (!out.ok) return refuse(res, out);
     res.json(success(config.nodeId, without(out)));

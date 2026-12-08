@@ -23,6 +23,7 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-08 — Step app_former_names: the names the person's moved apps had (app space phase 3).
  *   2026-12-08 — Step 1a, before every delete: the apps handed on to the custody account by the
  *     person's choice or because others use them, and the records a law asks to keep held or confirmed
  *     (services/app/transfer/erasure-apps.ts, app space phase 3). eraseOwner takes `opts`.
@@ -626,6 +627,14 @@ export async function eraseOwner(
 
     // The rows this person appended to any app's row space, in their own name or through their agents
     // and the apps they used (storage/types/app-rows.ts): the author is always the person's GHII.
+    // The names this person's apps had before they moved to someone else (storage AppFormerName): the
+    // rows name this person, and a buyer's access to a moved app no longer needs them once the seller
+    // the purchase names is gone.
+    await step('app_former_names', async () => {
+      const n = await storage.deleteAppFormerNamesOf(ghii);
+      return n ? `app_former_names:${n}` : null;
+    }, deletionLog, storage);
+
     await step('app_rows', async () => {
       const n = await storage.deleteAppRowsByAuthor(ghii);
       return n ? `app_rows:${n}` : null;

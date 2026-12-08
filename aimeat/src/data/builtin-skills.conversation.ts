@@ -33,6 +33,7 @@
  * @usage
  *   import { CONVERSATION_SKILL_ENTRIES } from './builtin-skills.conversation.js';
  * @version-history
+ *   2026-12-08 -- aimeat-paying-for-the-ai: an app in operator custody makes no AI call (APP_IN_CUSTODY).
  *   2026-12-06 -- aimeat-mail-to-data: the booking's event is written with aimeat_calendar_event_add.
  *   2026-12-06 -- aimeat-paying-for-the-ai: each call is recorded with its region, and aimeat_privacy_proof gives the totals; aimeat-mail-to-data: a booking goes to the calendar on google-calendar-write or microsoft-calendar-write.
  *   2026-12-02 -- aimeat-first-conversation: Claude needs Pro or a higher plan; a free account is no longer called enough (Solo walk C13).
@@ -583,6 +584,9 @@ Two things this does NOT cover, and you should not imply otherwise:
   providers, or the node's key from their allowance, under their model policy and budget. Only when
   the operator gave the chat a shared key of its own is it not metered per person: then a spent
   allowance neither stops it nor changes its model. \`GET /v1/chat/status\` says which (\`pays\`).
+- **An app in operator custody makes no AI call.** When an app's owner deleted their account and left
+  it to the operator, its AI calls answer 423 \`APP_IN_CUSTODY\` until an operator gives the app to
+  someone: nobody's budget pays for an app without an owner. Say so; nothing the person does changes it.
 - **A person's own OpenRouter account running out of credit is their account's business.** The node
   cannot see the balance. When OpenRouter refuses a call for it (402), a text call that named no
   model is tried once more on the free router with the same key, and the answer contains

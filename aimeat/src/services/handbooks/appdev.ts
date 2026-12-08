@@ -5,6 +5,7 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-08 — Giving an app to another owner: aimeat_app_transfer and aimeat_owner_erasure_plan.
  *   2026-12-08 — The app space's row spaces: space.rows, AIMEAT.appSpace.rows and the three row tools.
  *   2026-12-08 — The app's own space: the seven aimeat_app_space_* tools, aimeat-app-space.js and the data map's `space` field.
  *   2026-12-05 — A package on sale is bought on its page in Get apps (the Packages page redesign).
@@ -155,6 +156,11 @@ each player's best, \`indexOn\`, \`schema\` and limits. The app appends and read
 \`AIMEAT.appSpace.rows(name)\` (\`append\`, \`top\`, \`list\`, \`remove\`, \`onChange\`); you read, append and
 moderate with \`aimeat_app_space_rows_read\`, \`_rows_append\` and \`_rows_delete\`. A Phaser game passes
 \`board\` to \`saves()\`.
+
+**Giving an app to another owner.** \`aimeat_app_transfer\` with \`preview\` says what moves, stays and
+stops; \`offer\` names the recipient (\`to\`) and three choices (own domains, internet opening, the
+former owner as a collaborator); the recipient's \`accept\` moves the app with its stable id, so its
+own space and its records come along, and every grant people gave it is revoked with a notice.
 
 **Cultivar (working parts of app code, harvested from apps that settled in use).** Before you
 write a job another app already does, \`aimeat_cultivar_search { situation }\` with the job in
