@@ -423,7 +423,8 @@ export async function writeStorageFile(
     if (!input.data && !input.object) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'No file data received' };
     // The bytes are a Buffer on every code path that reaches here; a request that managed to pass an
     // array or a string would make `length` count something else than bytes (CodeQL type-confusion-through-parameter-tampering).
-    if (input.data && !Buffer.isBuffer(input.data)) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'The file data must be bytes' };
+    // Array.isArray and typeof are the tests CodeQL reads as narrowing; isBuffer says the rest.
+    if (Array.isArray(input.data) || typeof input.data === 'string' || (input.data !== undefined && !Buffer.isBuffer(input.data))) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'The file data must be bytes' };
     // An app space is read by everyone its data map names: a text file holding a key is refused there,
     // as a value is (services/app-space/memory.ts).
     const inAppSpace = isAppSpaceOwner(ownerGaii);
