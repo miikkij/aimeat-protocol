@@ -59,6 +59,7 @@
 import type { AimeatConfig } from '../../config.js';
 import { canonicalAppId, listAppRecords } from './record-keys.js';
 import type { Storage } from '../../storage/interface.js';
+import { localAccountName } from '../../utils/gaii.js';
 import { resolveGhii } from '../../utils/ghii-resolver.js';
 import {
   accountOf, getMemberRow, isLive, memberKey, removeMember, sameApp, updateAppRecord,
@@ -379,7 +380,7 @@ export async function effectiveDevLevel(
 ): Promise<DelegatedDev | null> {
   const owner = accountOf(input.owner);
   if (input.filename) {
-    const bare = input.owner.includes('@') ? input.owner.slice(0, input.owner.lastIndexOf('@')) : input.owner;
+    const bare = localAccountName(input.owner);
     const identity = await storage.getAppIdentityByName(bare, input.filename)
       ?? (bare !== owner ? await storage.getAppIdentityByName(owner, input.filename) : null);
     const viaOrganism = identity?.organismId ? await organismDevLevel(storage, identity, input.principal) : null;

@@ -75,7 +75,7 @@ type Who = { name: string; token: string };
   });
 
   await test('a binding is refused for a stranger and for an app owner who is not a member; a stranger reads no status', async () => {
-    const byStranger = await json(bind(appId), { method: 'POST', headers: auth(stranger.token), body: JSON.stringify({ organism_id: org }) });
+    const byStranger = await json(`/v1/apps/${appId}/organism`, { method: 'POST', headers: auth(stranger.token), body: JSON.stringify({ organism_id: org }) });
     assert(byStranger.status === 403, `a stranger bound someone's app: ${byStranger.status}`);
     const outsider = await json(bind(strangerApp), { method: 'POST', headers: auth(stranger.token), body: JSON.stringify({ organism_id: org }) });
     expectRefusal(outsider, 409);
@@ -93,6 +93,12 @@ type Who = { name: string; token: string };
     assert(self.status === 403, `the owner accepted the own request: ${self.status}`);
     const byGrp = await json(`/v1/apps/${appId}/organism/accept`, { method: 'POST', headers: auth(grp.token), body: '{}' });
     assert(byGrp.status === 403, `a plain member accepted: ${byGrp.status}`);
+    const declineByStranger = await json(`/v1/apps/${appId}/organism/decline`, { method: 'POST', headers: auth(stranger.token), body: '{}' });
+    assert(declineByStranger.status === 404, `a stranger declined: ${declineByStranger.status}`);
+    const cancelByStranger = await json(`/v1/apps/${appId}/organism/request`, { method: 'DELETE', headers: auth(stranger.token) });
+    assert(cancelByStranger.status === 403, `a stranger withdrew the request: ${cancelByStranger.status}`);
+    const cancelByAdmin = await json(`/v1/apps/${appId}/organism/request`, { method: 'DELETE', headers: auth(admin.token) });
+    assert(cancelByAdmin.status === 403, `the side that did not ask withdrew it: ${cancelByAdmin.status}`);
     const waiting = await json(`/v1/organisms/${org}/app-bindings`, { headers: auth(boss.token) });
     assert(waiting.body?.data?.requests?.some((r: { app_id: string }) => r.app_id === appId), `the organism sees the request: ${JSON.stringify(waiting.body)}`);
     const acc = await json(bind(appId, '/accept'), { method: 'POST', headers: auth(admin.token), body: '{}' });

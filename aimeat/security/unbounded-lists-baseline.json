@@ -110,6 +110,7 @@
   },
   "wholeTableCalls": {
     "src/services/app/transfer/sweeps.ts": {"listOwners": 1},
+    "src/services/app/organism-binding/service.ts": {"listAppGrants": 1},
     "src/services/app/transfer/erasure-plan.ts": {"listAppGrants": 1},
     "src/services/app/transfer/service.ts": {"listAppGrants": 1, "listOwners": 2},
     "src/services/app/transfer/steps.ts": {"listAppGrants": 1},

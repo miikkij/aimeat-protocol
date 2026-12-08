@@ -192,13 +192,13 @@
       "note": "The stages, the roads and the record journey.state are defined in journey-state.ts; the home's road question and the first note's key are in the two home files."
     },
     "node:aimeat-organisms": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-08",
       "watches": [
         "aimeat/src/data/organism-shapes.ts",
         "aimeat/src/services/organism/lifecycle.ts",
         "aimeat/src/services/organism/shape-apply.ts"
       ],
-      "digest": "sha256:b3bd946d74d0eedf36019a80",
+      "digest": "sha256:14727a445361ea097d59de22",
       "note": "The shapes table and what each makes come from organism-shapes.ts; the shape parameter, its defaults and the refusal of an unknown shape from the lifecycle service."
     },
     "node:aimeat-welcome-pages": {
@@ -730,7 +730,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:1c5f932bc458eb508dac68b9",
+      "digest": "sha256:02f4dab2e2474837591a33b3",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -747,7 +747,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:1c5f932bc458eb508dac68b9",
+      "digest": "sha256:02f4dab2e2474837591a33b3",
       "note": "It runs pnpm gate and names the tiers and the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1020,7 +1020,7 @@
     },
     "node:aimeat-organisms": {
       "aimeat/src/data/organism-shapes.ts": "d78ae356b66efad4",
-      "aimeat/src/services/organism/lifecycle.ts": "4c7a060b11fce062",
+      "aimeat/src/services/organism/lifecycle.ts": "c18bb48bab17c7f3",
       "aimeat/src/services/organism/shape-apply.ts": "dab2cf9d3dcbd17a"
     },
     "node:aimeat-workspace-contracts": {
@@ -1152,14 +1152,14 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "705ff49d34f89ffb"
+      "aimeat/test/run-e2e-ci.ts": "1d8c94dbeea7605a"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "77f4a14754ddffa2"
     },
     "agent:gatekeeper": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "705ff49d34f89ffb"
+      "aimeat/test/run-e2e-ci.ts": "1d8c94dbeea7605a"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"

@@ -19,14 +19,14 @@
 import type { Storage, OrganismRecord } from '../../../storage/interface.js';
 import type { AppIdentityRow } from '../../../storage/types/app-identity.js';
 import { organismOwners } from '../../organism/ownership.js';
+import { localAccountOf } from '../../../utils/gaii.js';
 
 const nodeOf = (id: string): string => id.slice(id.lastIndexOf('@') + 1);
 
 /** The bare account name of a principal of `nodeId` (`alice@n`, `claude#alice@n`), or null for another node's. */
 export function localAccountOfPrincipal(principal: string, nodeId: string): string | null {
   if (!principal.includes('@') || nodeOf(principal) !== nodeId) return null;
-  const bare = principal.slice(0, principal.lastIndexOf('@'));
-  const name = bare.slice(bare.indexOf('#') + 1);
+  const name = localAccountOf(principal);
   return name ? name.toLowerCase() : null;
 }
 

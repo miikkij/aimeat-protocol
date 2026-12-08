@@ -13,6 +13,8 @@
  * @structure ORGANISMS_SKILL_ENTRY
  * @usage import { ORGANISMS_SKILL_ENTRY } from './builtin-skills.organisms.js';
  * @version-history
+ *   2026-12-08 — "The organism's apps": a bound app stays the organism's when its responsible person
+ *     leaves, and a delete or archive unbinds it (services/app/organism-binding/hooks.ts).
  *   2026-12-07 — A publish that waits takes a `note` for the person who decides, and the approval says
  *     what it is about (`context`, services/organism/approval-context.ts).
  *   2026-12-06 — "When a member leaves": what a member wrote into the workspaces stays with the organism
@@ -156,6 +158,12 @@ it connects to this node and finds it with \`aimeat_discover { scope: "shared" }
   a request for access to such a workspace goes to the organism's owners and admins. What the
   organism keeps this way is removed by an owner, an admin or the workspace's creator, and goes when
   the organism is deleted.
+- **The organism's apps**: an app bound to the organism (\`aimeat_app_organism\`) stays the organism's
+  when the member who answers for it leaves, is removed or erases their account. It waits, with its
+  paid calls, sales and AI stopped, until an owner or admin gives it to a member
+  (\`aimeat_app_transfer\` action offer) or, when they hold it, keeps it (\`aimeat_app_organism\` action
+  keep). Deleting or archiving the organism unbinds its apps, which stay with the people who answer
+  for them.
 - **Inviting** another person happens with \`aimeat_organism_invite\` or by email
   (\`aimeat_organism_invite_email\`); the invited person accepts on their own page.
 - **Asking for access**: an app or a page can be opened to one organism's members only. A person it
