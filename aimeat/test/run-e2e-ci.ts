@@ -17,6 +17,8 @@
  *     principal, on both sides, with promote, the key limit and the delete.
  *   2026-12-08 -- e2e-app-identity.ts joins the list (not the guard tier): an app's stable id at publish,
  *     kept by a new version, gone with the app.
+ *   2026-12-08 -- e2e-workflow-loops.ts joins the list (not the guard tier): workflow loops (for, while, the limit
+ *     question, nesting, a workspace workflow's loop, a restart mid-loop). Fake model on 28641, own node on 28642.
  *   2026-12-08 -- e2e-workflow-run-log.ts joins the list (not the guard tier): a workflow run's log, its export
  *     and refusals, failure reasons, a retry's feedback and the agent's reported model. Fake model on 28783.
  *   2026-12-08 -- e2e-workflow-run-table.ts joins the list (not the guard tier): workflow runs in their own table,
@@ -2286,6 +2288,10 @@ const ALL_SUITES = [
     // step failed, the retry's feedback, the reported model and the workspace rule that requires it
     // (workflow pipelines plan, L2). Its fake model endpoint on 28783.
     'test/e2e-workflow-run-log.ts',
+    // Loops over a block of steps: for and while, the limit question and its three answers, nested loops,
+    // a round's feedback, a workspace workflow's loop and a restart mid-loop (workflow pipelines plan, L3).
+    // Its fake model endpoint on 28641 and its own node on 28642.
+    'test/e2e-workflow-loops.ts',
     // An organism's groups follow the groups an identity provider's directory pushes over SCIM, in three modes.
     'test/e2e-organism-directory-groups.ts',
     // The sandbox demos (pnpm sandbox --demo) run against this node twice: what each promises, and nothing added the second time.

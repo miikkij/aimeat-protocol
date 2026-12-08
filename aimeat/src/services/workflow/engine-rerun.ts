@@ -11,12 +11,16 @@
  * @usage  const r = resetForRerun(run, 'pay', new Date().toISOString(), callerIdentity);
  *         if (!r.ok) return r;   // { code, message }
  * @version-history
+ *   v1.2.0 — 2026-12-08 — The step reset is exported as freshStep, unchanged, for a loop's next round (engine-loops.ts, L3).
+ *   v1.3.0 — 2026-12-08 — A step reset with a call still open starts its call ids past it (callBase), so that
+ *     call's late answer never settles the new attempt (security review of L3, finding 3).
  *   v1.1.0 — 2026-12-08 — A reset step keeps why it failed (`failure`), which its next dispatch tells its doer
  *     (workflow pipelines plan, landing L2).
  *   v1.0.0 — 2026-12-05 — Initial. Until now the only way on was a new run with `skip_done` after
  *     deleting the failed step's output by hand.
  */
 import type { WorkflowRun, WorkflowRunStep } from '../../models/workflow-schemas.js';
+import { nextCallBase } from './run-cost.js';
 
 /** The states a step can be continued from: it was dispatched or asked for, and did not produce. */
 export const RERUNNABLE_STEP_STATES = new Set<WorkflowRunStep['state']>(['input-red', 'output-red', 'timed-out', 'agent-offline']);
@@ -28,14 +32,15 @@ export type RerunRefusal = {
 };
 export type RerunReset = { ok: true; reset: string[] };
 
-/** A step as it is before its first dispatch, keeping only what the cost cap reads. */
-function fresh(rs: WorkflowRunStep): WorkflowRunStep {
+/** A step as it is before its first dispatch, keeping only what the cost cap reads. A loop's next round resets its block with it too (engine-loops.ts). */
+export function freshStep(rs: WorkflowRunStep): WorkflowRunStep {
   const next: WorkflowRunStep = { state: 'pending', attempt: 0, reads: [], writes: [] };
   if (rs.costUsd !== undefined) next.costUsd = rs.costUsd;
   if (rs.attemptMaxUsd !== undefined) next.attemptMaxUsd = rs.attemptMaxUsd;
   if (rs.estimateUsd !== undefined) next.estimateUsd = rs.estimateUsd;
-  // A model call that has not answered keeps its hold on the cap, whatever became of its step.
-  if (rs.openCalls?.length) next.openCalls = rs.openCalls;
+  // A model call that has not answered keeps its hold on the cap, whatever became of its step. The
+  // calls of the reset step are numbered past it, so its answer never counts as theirs (run-cost.ts).
+  if (rs.openCalls?.length) { next.openCalls = rs.openCalls; next.callBase = nextCallBase(rs); }
   // Why it failed goes with it: the next dispatch tells its doer (step-outcome.ts feedbackScope).
   if (rs.failure) next.failure = rs.failure;
   return next;
@@ -65,7 +70,7 @@ export function resetForRerun(run: WorkflowRun, stepId: string, now: string, by:
     reset.push(id);
     queue.push(...dependents(id));
   }
-  for (const id of reset) run.steps[id] = fresh(run.steps[id]);
+  for (const id of reset) run.steps[id] = freshStep(run.steps[id]);
 
   run.status = 'running';
   delete run.endedAt;

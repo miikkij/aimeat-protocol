@@ -16,9 +16,13 @@
  *   - validation (pure, exported for tests): collectSignalKeys / collectVarRefs / detectCycle /
  *     missingAfterRefs / reservedStepKeys + reservedStepKeyErrors
  *   - offer resolution: resolveStep (storage) → effective signals + deliverable location
- *   - buildBlueprint — derived structural graph (nodes + edges + keys touched)
- * @usage import { saveWorkflow, getWorkflow, buildBlueprint } from '../workflow/store.js';
+ *   - the blueprint (buildBlueprint) is blueprint.ts
+ * @usage import { saveWorkflow, getWorkflow } from '../workflow/store.js';
  * @version-history
+ *   2026-12-08 — Loops (workflow pipelines plan, L3): validateWorkflow refuses what loop-validation.ts names and
+ *     lets every key template use the round variables `{round_<id>}`; saveWorkflow keeps `loops`; a loop's while
+ *     condition and feedback_key are held to the workspace rule like a step's keys. buildBlueprint moved to
+ *     blueprint.ts unchanged (max-file-lines).
  *   2026-12-08 — A step's feedback_key is held to the declared variables, as its other key templates are (L2).
  *   2026-12-08 — getRun, listRuns and deleteWorkflow's runs go through run-store.ts: a run is a row of the
  *     run table, or a memory key the start step has not moved yet. runKey and runKeyPrefix are run-store's.
@@ -111,6 +115,7 @@ import { logger } from '../../utils/logger.js';
 import { teamStepErrors, teamKeyErrors, personalStepErrors, type TeamWhere } from './team-rules.js';
 import { teamGroupErrors, teamOwnerError } from './team-groups.js';
 import { isKeyPattern } from './signal-eval.js';
+import { loopErrors, loopVarNames } from './loop-validation.js';
 import {
   WorkflowDefInputSchema, WORKFLOW_ID_RE,
   type WorkflowDef, type WorkflowDefInput, type WorkflowStep, type WorkflowRun, type WorkflowScope, type Signal,
@@ -385,7 +390,10 @@ export async function validateWorkflow(
   // Built-in run-scoping vars are always available to key templates without declaration (the engine
   // fills them at run time): `{run}` = the run id, `{date}` = the run date. A run an event starts
   // also has that event's `event_*` variables (workflow-event.ts eventVarNames).
-  const declaredVars = new Set([...input.vars.map(v => v.name), ...BUILTIN_VARS, ...eventVarNames(input.trigger)]);
+  const declaredVars = new Set([...input.vars.map(v => v.name), ...BUILTIN_VARS, ...eventVarNames(input.trigger), ...loopVarNames(input.loops)]);
+  // 4a. The loops: blocks, limits, nesting and what may depend on a block (loop-validation.ts).
+  errors.push(...loopErrors(input, declaredVars, collectSignalKeys));
+  for (const l of input.loops ?? []) name(`loop ${l.id}`, [...(l.while ? collectSignalKeys(l.while) : []), l.feedback_key]);
   const resolved: ResolvedStep[] = [];
   for (const step of input.steps) {
     for (const v of collectVarRefs(step.feedback_key ? [step.feedback_key] : [])) if (!declaredVars.has(v)) errors.push(`step "${step.id}": feedback_key references undeclared var "{${v}}"`);
@@ -686,6 +694,9 @@ export async function saveWorkflow(
     parallel: input.parallel ?? false,
     llm: input.llm,
     maxCostUsd: input.maxCostUsd ?? null,
+    ...(input.loops?.length ? { loops: input.loops } : {}),
+    // The save had left it out since L2, so a run read none and its log went with it (fixed with L3).
+    ...(typeof input.log_retention_days === 'number' ? { log_retention_days: input.log_retention_days } : {}),
     // The rules this save was checked under; a run and the trigger ask the same (step-authority.ts).
     authority: WORKFLOW_AUTHORITY_VERSION,
     // The principal this save puts in force, which a run the trigger starts answers to
@@ -843,41 +854,4 @@ async function withheldFor(reader: ContentReader, ownerGhii: string, runs: Workf
   return runs;
 }
 
-// ── blueprint (derived) ──────────────────────────────────────────────────────────
-
-export interface BlueprintNode {
-  stepId: string;
-  agents: string[];
-  offerId: string;
-  reads: string[];   // key templates the input gate (required_to_function) checks
-  writes: string[];  // key templates the output check (success_signal) + deliverable.location touch
-}
-export interface Blueprint {
-  workflowId: string;
-  nodes: BlueprintNode[];
-  edges: Array<{ from: string; to: string }>;  // dependency edges (after: from → to)
-}
-
-/**
- * Compose the steps into one structural blueprint, derived from the resolved offers along the step
- * order. Shows the input→output flow and the exact memory keys each step touches (as templates).
- */
-export function buildBlueprint(def: WorkflowDef, resolved: ResolvedStep[]): Blueprint {
-  const byId = new Map(resolved.map(r => [r.stepId, r]));
-  const nodes: BlueprintNode[] = def.steps.map(step => {
-    const r = byId.get(step.id);
-    const writes = new Set<string>(collectSignalKeys(r?.success_signal));
-    if (r?.deliverableKey) writes.add(r.deliverableKey);
-    const stepAgents = Array.isArray(step.agent) ? step.agent : (step.agent ? [step.agent] : []);
-    return {
-      stepId: step.id,
-      agents: r?.agents ?? stepAgents,
-      offerId: step.offer ?? (step.action && step.action.kind !== 'agent' ? step.action.kind : ''),
-      reads: [...new Set([...collectSignalKeys(r?.required_to_function), ...collectSignalKeys(r?.when)])],
-      writes: [...writes],
-    };
-  });
-  const edges: Array<{ from: string; to: string }> = [];
-  for (const step of def.steps) for (const dep of step.after ?? []) edges.push({ from: dep, to: step.id });
-  return { workflowId: def.id, nodes, edges };
-}
+// The blueprint (buildBlueprint) lives in blueprint.ts since 2026-12-08 (max-file-lines).

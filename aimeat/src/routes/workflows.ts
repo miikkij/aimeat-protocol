@@ -29,6 +29,8 @@
  *   import { workflowsRouter } from './routes/workflows.js';
  *   app.use(workflowsRouter(config, storage));
  * @version-history
+ *   2026-12-08 — The blueprint is imported from services/workflow/blueprint.ts, where it moved; it lists the
+ *     workflow's loops, and the answer route takes a loop's limit question (workflow pipelines plan, landing L3).
  *   2026-12-08 — GET /:id/runs/:runId/log: the run's log with its hash chain checked, by the run route's own read
  *     rules (services/workflow/run-log-export.ts; workflow pipelines plan, landing L2).
  *   2026-12-05 — POST /:id/steps/:stepId/consent checks its body with a schema (check:write-validation).
@@ -103,8 +105,9 @@ import { recordAccountEvent } from '../services/account/events.js';
 import { emitChange } from '../services/event-bus.js';
 import {
   getWorkflow, listWorkflows, saveWorkflow, deleteWorkflow,
-  listRuns, getRun, validateWorkflow, buildBlueprint,
+  listRuns, getRun, validateWorkflow,
 } from '../services/workflow/store.js';
+import { buildBlueprint } from '../services/workflow/blueprint.js';
 import { syncWorkflowTriggers, removeWorkflowTriggers } from '../services/workflow/lifecycle.js';
 import { foldRuns, readRunSummary, RETENTION } from '../services/workflow/run-retention.js';
 import { readWorkflow, listDefVersions, getDefVersion, defInputOf } from '../services/workflow/def-versions.js';

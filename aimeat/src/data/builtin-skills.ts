@@ -13,6 +13,8 @@
  * @version-history
  *   2026-12-08 -- aimeat-game-apps: a board the app owns is a row space of its own space
  *     (space.rows, saves({ board }), AIMEAT.appSpace.rows).
+ *   2026-12-08 -- diagnose-a-workflow, step 9: a loop's limit question, a loop's state and why it ended, and the
+ *     round on each run log event (workflow pipelines plan, landing L3).
  *   2026-12-08 -- diagnose-a-workflow: a step's `failure` (why it failed), aimeat_workflow_run_log and its chain,
  *     and what a step dispatched again tells its agent (workflow pipelines plan, landing L2).
  *   2026-12-08 -- aimeat-game-apps: the asset strategy stores real art and game data as public files
@@ -821,7 +823,14 @@ metadata:
 9. **A run that waits for a person:** status \`waiting-step\` with a step in \`waiting-human\` is a
    decision step waiting for an answer, not a stall. \`aimeat_workflow_pending_inputs\` shows the
    question and its deadline; tell the owner, and leave the answer to them (skill
-   \`aimeat-workflow-decisions\`).
+   \`aimeat-workflow-decisions\`). A question with \`human.loop\` set (\`loop\` in the list, no deadline)
+   is a while loop at its limit (\`run.loops[id].status\` \`asking\`): its owner accepts, gives more
+   rounds or stops the run (that skill, section 6). A loop's \`run.loops\` says each round and why it
+   ended (\`count-reached\`, \`condition-false\`, \`accepted\`, \`stopped\`, \`failed\`, and \`limit-reached\`
+   when another round would run a step more than 1000 times); a step failed inside its block ends it
+   \`failed\`, and a rerun of that step opens it again in the same round. Each run log event carries its
+   \`round\`. A run \`stopped\` with no \`costCap\` and a \`log-full\` event last reached its log's 20 000
+   events; the save refuses loops that could, so it came from rounds added at the limit question.
 10. **A workflow that starts on an event and did not start:** read the trigger. One run of a
    workflow is live at a time, so an event that arrives while a run is live starts nothing, unless
    the trigger says \`coalesce: true\`; then one more run starts when the live run ends, and its

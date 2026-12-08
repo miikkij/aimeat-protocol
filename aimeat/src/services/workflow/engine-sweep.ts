@@ -1,0 +1,116 @@
+/**
+ * @file src/services/workflow/engine-sweep.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The watchdog's pass over the steps of one run: a waiting question's timeout policy, a
+ *   dispatched step whose output arrived late (green), an agent that is offline, and a step that stalled
+ *   past its timeout (a retry or timed-out). Moved out of engine.ts (WorkflowEngine.sweepRun's step loop)
+ *   unchanged on 2026-12-08 (max-file-lines); the engine holds the run lock, saves and ticks after it.
+ * @structure sweepSteps
+ * @usage const changed = await sweepSteps(this.stepDeps(), ownerGhii, run, this.resolvedMap(run), ctx);
+ * @version-history
+ *   v1.0.0 -- 2026-12-08 -- Moved from engine.ts, unchanged, except that a loop's limit question (human.loop,
+ *     engine-loops.ts) has no timeout and the watchdog leaves it to its owner (workflow pipelines plan, L3).
+ */
+import { localAccountName } from '../../utils/gaii.js';
+import type { WorkflowRun } from '../../models/workflow-schemas.js';
+import type { SignalEvalCtx } from './signal-eval.js';
+import type { ResolvedStep } from './store.js';
+import { evalSignal, recordProgress } from './engine-observe.js';
+import { sweepHumanStep } from './engine-human.js';
+import { currentCallOpen } from './run-cost.js';
+import { template } from './engine-util.js';
+import { isAgentStep, anyAgentReachable, AGENT_OFFLINE_GRACE_MS } from './engine-reachability.js';
+import { doerOwnerOf } from './team-doer.js';
+import { failDownstream } from './engine-readiness.js';
+import { setFailure, checkFailure } from './step-outcome.js';
+import { onStepFail, type StepDeps } from './engine-steps.js';
+
+/** One watchdog pass over a run's steps. Returns whether a step changed; the caller saves and ticks. */
+export async function sweepSteps(
+  deps: StepDeps, ownerGhii: string, r: WorkflowRun, resolved: Map<string, ResolvedStep>, ctx: SignalEvalCtx,
+): Promise<boolean> {
+  const now = Date.now();
+  const nowIso = new Date().toISOString();
+  const ownerName = localAccountName(ownerGhii);
+  let changed = false;
+
+  for (const step of r.defSnapshot.steps) {
+    const rs = r.steps[step.id];
+
+    // waiting-human: no progress tracking, no offline logic — just the on_timeout policy once
+    // timeout_min (default 24h for human steps) has elapsed since the question was asked.
+    if (rs.state === 'waiting-human' && rs.human) {
+      // A loop's limit question waits for its owner: only an answer or a cancel ends it.
+      if (rs.human.loop) continue;
+      const timedOut = () => onStepFail(deps, ownerGhii, r, step.id, 'timed-out');
+      if (await sweepHumanStep(deps.storage, deps.config, ownerGhii, r, step, now, nowIso, timedOut)) changed = true;
+      continue;
+    }
+
+    if (rs.state !== 'dispatched' || !rs.startedAt) continue;
+
+    // Re-evaluate the success signal against CURRENT memory. The task-runner crew runs on its own
+    // clock and does not abort when we stop waiting — a merely-slow step may have filled its
+    // leaves after we parked. Re-check-before-failing recovers it instead of discarding the work.
+    const rdef = resolved.get(step.id);
+    const reads = new Set<string>(rs.reads);
+    const output = await evalSignal(rdef?.success_signal, ctx, reads);
+    rs.reads = [...reads];
+
+    // Track fill progress (count_nonempty leaves). A rising count = the crew is still filling
+    // keys (in-progress); a flat count = stuck.
+    const increased = recordProgress(rs, output.observed);
+    if (increased) changed = true;
+
+    // While the call of the step's current attempt is open (an ai, extension or datapackage step),
+    // the output belongs to that call's answer: only the answer or the timeout below ends the step.
+    if (output.ok && !currentCallOpen(rs)) {
+      // Recovered: the deliverable is present. Green retroactively; tick un-blocks dependents so a
+      // slow edition's downstream (features/editorial) runs instead of being skipped.
+      rs.state = 'green'; rs.endedAt = nowIso; rs.outputObserved = output.observed;
+      if (rdef?.deliverableKey) rs.writes = [...new Set([...rs.writes, template(rdef.deliverableKey, r.vars)])];
+      changed = true;
+      continue;
+    }
+    rs.outputObserved = output.observed;
+
+    // agent-offline fast-fail: an agent step that has produced NOTHING and whose agent is
+    // unreachable won't complete — fail it at the offline grace (not the full timeout_min) with a
+    // distinct state. A step that made ANY progress, or whose agent is reachable (working but slow),
+    // falls through to the timeout policy below.
+    const producedNothing = (rs.progress?.count ?? 0) === 0;
+    const sinceDispatch = now - new Date(rs.startedAt).getTime();
+    if (isAgentStep(step) && producedNothing && sinceDispatch >= AGENT_OFFLINE_GRACE_MS
+        && !(await anyAgentReachable(deps.storage, deps.config, doerOwnerOf(r, step) ?? ownerName, step))) {
+      rs.state = 'agent-offline'; rs.endedAt = nowIso;
+      setFailure(rs, { code: 'AGENT_OFFLINE', message: 'The step\'s agent could not be reached and produced nothing within the offline grace.' }, nowIso);
+      failDownstream(r, step.id);
+      await onStepFail(deps, ownerGhii, r, step.id, 'agent-offline');
+      changed = true;
+      continue;
+    }
+
+    // Not satisfied yet — slow (still progressing) vs stuck (no new keys for timeout_min). The
+    // no-progress deadline slides to lastProgressAt + timeout_min; a step that never progressed
+    // anchors at startedAt, so it times out exactly as before.
+    const anchorIso = rs.progress?.lastProgressAt ?? rs.startedAt;
+    const stallDeadline = new Date(anchorIso).getTime() + (step.timeout_min ?? 60) * 60_000;
+    if (now < stallDeadline) continue; // still within the wait window — keep waiting.
+
+    // Stalled past timeout_min with no new keys → the existing retry-or-timed-out policy.
+    const stalled = checkFailure('TIMED_OUT', `The step produced nothing its output check accepts within ${step.timeout_min ?? 60} minutes`, output.observed);
+    if (step.retry && rs.attempt < step.retry.max) {
+      // Re-dispatch; idempotent crew stages make this a gap-fill (only absent keys get written).
+      setFailure(rs, stalled, nowIso);
+      rs.attempt += 1; rs.state = 'pending'; rs.taskIds = undefined;
+      rs.notBefore = new Date(now + step.retry.backoff_min * 60_000).toISOString();
+    } else {
+      rs.state = 'timed-out'; rs.endedAt = nowIso; setFailure(rs, stalled, nowIso);
+      failDownstream(r, step.id);
+      await onStepFail(deps, ownerGhii, r, step.id, 'timed-out');
+    }
+    changed = true;
+  }
+  return changed;
+}

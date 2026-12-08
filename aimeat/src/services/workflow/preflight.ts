@@ -15,6 +15,7 @@
  * @structure preflightWorkflow
  * @usage const p = await preflightWorkflow({ storage, config, engine }, ownerGhii, ownerName, id, vars, caller);
  * @version-history
+ *   v1.2.0 — 2026-12-08 — `maxRounds`: the most times one step may run, over its loops (loop-validation.ts; L3).
  *   v1.1.1 — 2026-12-05 — The definition is validated under its own scope, so a workspace workflow is judged by the team rules.
  *   v1.1.0 — 2026-10-20 — The caller is asked for the words a signals-only run costs, and the
  *     preflight run's aiCaller is that caller. The route was gated on workflow:read alone and passed
@@ -34,6 +35,7 @@ import { buildEvalCtx } from './eval-context.js';
 import { evaluateSignal } from './signal-eval.js';
 import { aiCallerForStart } from './ai-caller.js';
 import { missingStepScopes, stepScopeRefusal, type WorkflowCaller } from './step-authority.js';
+import { maxRounds } from './loop-validation.js';
 
 export interface PreflightStep {
   id: string;
@@ -58,6 +60,8 @@ export interface Preflight {
   /** The longest chain of step timeouts along the after-edges: the most a run may take before every step has timed out. */
   maxMinutes: number;
   lastRun: { startedAt: string; endedAt?: string; status: string; durationMs?: number } | null;
+  /** The most times one step may run in a run, over the loops around it (the limits of nested loops multiplied); 1 without loops. */
+  maxRounds: number;
 }
 
 /**
@@ -149,6 +153,7 @@ export async function preflightWorkflow(
         startedAt: last.startedAt, endedAt: last.endedAt, status: last.status,
         durationMs: last.endedAt ? new Date(last.endedAt).getTime() - new Date(last.startedAt).getTime() : undefined,
       } : null,
+      maxRounds: maxRounds(def),
     },
   };
 }

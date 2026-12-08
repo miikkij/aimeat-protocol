@@ -1,0 +1,294 @@
+/**
+ * @file src/services/workflow/engine-loops.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The engine's half of a workflow's loops (models/workflow-loop.ts; workflow pipelines plan
+ *   5.2, landing L3). When a loop's last step has ended well (green, or not taken by its `when`) and every
+ *   step of its block has too, the loop decides: a `for` loop runs its block again until its count, a
+ *   `while` loop asks its condition and runs again while it holds, up to its limit. Running again resets
+ *   every step of the block to pending with the reset a rerun uses (engine-rerun.ts freshStep): a new
+ *   task, a new timeout, the cost already spent kept on the step, so the run's cost cap counts every
+ *   round. The round is the run variable `{round_<id>}`.
+ *
+ *   AT THE LIMIT. A while loop whose condition still holds after its last allowed round puts its last
+ *   step on hold (`waiting-human`) with a question to the workflow's owner: the run's holder, or for a
+ *   workspace workflow the owner its definition names. The answer goes through the answer route and
+ *   aimeat_workflow_answer like any question: `accept` ends the loop and the run goes on, `more` with the
+ *   number in `other` gives that many rounds more (the loop's rounds stay within LOOP_MAX_ROUNDS), `stop`
+ *   cancels the run. The question has no timeout: only its owner, or a cancel, ends it.
+ *
+ *   NO SILENT LOOP ON FAILURE. A failed step inside the block ends the loop (`failed`), and the run ends as
+ *   it does today; a rerun of the failed step opens the loop again in the round it was in. A retry
+ *   (step.retry) works inside a round as before.
+ *
+ *   THE RUN LOG. Before the engine changes the loop's state it saves the run log of what happened so far
+ *   (`flush`), so a step's events of one round are in the log before the events of the next.
+ *
+ *   A RESTART. Every decision reads the run record, and every pass of the engine (tick) asks the loops
+ *   first, so a run restarted mid-loop goes on from the state it was saved in.
+ * @structure LoopDeps · initLoops · advanceLoops · answerLoopLimit
+ * @usage const changed = await advanceLoops(deps, ownerGhii, run, ctx, now);   // engine.ts tick
+ * @version-history
+ *   v1.0.0 -- 2026-12-08 -- Initial (workflow pipelines plan, landing L3).
+ */
+import type { Storage } from '../../storage/interface.js';
+import type { AimeatConfig } from '../../config.js';
+import { LOOP_MAX_ROUNDS, loopRoundVar, type WorkflowLoop, type WorkflowRunLoop } from '../../models/workflow-loop.js';
+import type { StepState, WorkflowDef, WorkflowHumanQuestion, WorkflowRun, WorkflowRunStep } from '../../models/workflow-schemas.js';
+import type { SignalEvalCtx } from './signal-eval.js';
+import { evalSignal } from './engine-observe.js';
+import { freshStep } from './engine-rerun.js';
+import { loopBlocks } from './loop-validation.js';
+import { askees, tellAskees, roleHolders } from './team-doer.js';
+import { localAccountName } from '../../utils/gaii.js';
+import { notify } from '../notify.js';
+import { openItemLink } from '../notifications/links.js';
+import { loc } from './engine-util.js';
+import { logger } from '../../utils/logger.js';
+
+/** What the loop half needs of the engine: its storage, config, and a save of the run log before a change. */
+export interface LoopDeps { storage: Storage; config: AimeatConfig; flush: () => Promise<void> }
+
+const ENDED_WELL = new Set<StepState>(['green', 'not-taken']);
+const FAILED = new Set<StepState>(['input-red', 'output-red', 'timed-out', 'agent-offline']);
+const OPEN = new Set<StepState>(['pending', 'dispatched', 'waiting-human', 'waiting-doer']);
+const LIVE = new Set<WorkflowRun['status']>(['running', 'waiting-step']);
+const ANSWERS = new Set(['accept', 'more', 'stop']);
+
+/** A loop's state at the start of a run, and the count a `for` loop reads from its variable. */
+function startState(l: WorkflowLoop, vars: Record<string, string>): WorkflowRunLoop | string {
+  if (l.kind !== 'for') return { round: 1, status: 'running', total: 1 };
+  const raw = typeof l.count === 'number' ? l.count : vars[String(l.count ?? '').replace(/^\{|\}$/g, '')];
+  const n = typeof raw === 'number' ? raw : Number(String(raw ?? '').trim());
+  if (!Number.isInteger(n) || n < 1 || n > (l.max ?? 1)) {
+    return `loop "${l.id}": its count ${typeof l.count === 'string' ? `${l.count} is "${String(raw ?? '')}"` : n}; it must be a whole number from 1 to the loop's max ${l.max ?? 1}`;
+  }
+  return { round: 1, status: 'running', count: n, total: 1 };
+}
+
+/** The rounds a loop may run in one pass of the loops around it: a for loop's count, a while loop's max plus the rounds its owner added. */
+function limitOf(l: WorkflowLoop, st: WorkflowRunLoop | undefined): number {
+  if (l.kind === 'for') return st?.count ?? (typeof l.count === 'number' ? l.count : l.max ?? 1);
+  return (l.max ?? 1) + (st?.extra ?? 0);
+}
+
+/**
+ * The most a loop's limit may be, so that no step runs more than LOOP_MAX_ROUNDS times in the run: the
+ * cap divided by the limits of the loops around it, and by the largest product of limits along a chain
+ * of loops inside it. A step inside nested loops runs at most the product of their limits, because a
+ * loop's added rounds stay with it from one round of the loop around it to the next.
+ */
+export function roundCap(run: Pick<WorkflowRun, 'defSnapshot' | 'loops'>, l: WorkflowLoop, blocks = loopBlocks(run.defSnapshot)): number {
+  const all = run.defSnapshot.loops ?? [];
+  const B = blocks.get(l.id) ?? [];
+  const within = (inner: string[], outer: string[]): boolean => inner.every(s => outer.includes(s));
+  const lim = (x: WorkflowLoop): number => limitOf(x, run.loops?.[x.id]);
+  const others = all.filter(o => o.id !== l.id && blocks.has(o.id));
+  const around = others.filter(o => within(B, blocks.get(o.id)!));
+  const inside = others.filter(o => within(blocks.get(o.id)!, B));
+  const chain = (o: WorkflowLoop): number => inside.filter(p => within(blocks.get(o.id)!, blocks.get(p.id)!)).reduce((n, p) => n * lim(p), 1);
+  const product = around.reduce((n, o) => n * lim(o), 1) * Math.max(1, ...inside.map(chain));
+  return Math.floor(LOOP_MAX_ROUNDS / product);
+}
+
+/** The rounds the owner may still add to a loop at its limit question. */
+const roomOf = (run: WorkflowRun, l: WorkflowLoop, st: WorkflowRunLoop): number => Math.max(0, roundCap(run, l) - limitOf(l, st));
+
+/**
+ * Would another round of this loop take a step past LOOP_MAX_ROUNDS runs in this run? Every round a loop
+ * starts, its own and the round 1 of each loop inside it that the next round starts over, counts in its
+ * `total`, which never goes back. The limits keep the totals within the cap; this is the check that
+ * holds when they do not.
+ */
+function pastTheCap(run: WorkflowRun, l: WorkflowLoop, blocks: Map<string, string[]>): boolean {
+  const B = blocks.get(l.id) ?? [];
+  return (run.defSnapshot.loops ?? []).some(o => {
+    const b = blocks.get(o.id);
+    return !!b && b.every(s => B.includes(s)) && (run.loops?.[o.id]?.total ?? run.loops?.[o.id]?.round ?? 1) + 1 > LOOP_MAX_ROUNDS;
+  });
+}
+
+/** Every loop's state at the start of a run, or why the run does not start (a count variable out of range). */
+export function initLoops(def: WorkflowDef, vars: Record<string, string>): { loops?: Record<string, WorkflowRunLoop>; error?: string } {
+  if (!def.loops?.length) return {};
+  const loops: Record<string, WorkflowRunLoop> = {};
+  for (const l of def.loops) {
+    const st = startState(l, vars);
+    if (typeof st === 'string') return { error: st };
+    loops[l.id] = st;
+  }
+  return { loops };
+}
+
+/** Run the block again: each step back to pending with what it wrote kept as previousWrites, the round on, the loops inside from round 1. */
+function nextRound(run: WorkflowRun, l: WorkflowLoop, st: WorkflowRunLoop, blocks: Map<string, string[]>): void {
+  const block = blocks.get(l.id) ?? [];
+  for (const id of block) {
+    const prev = run.steps[id];
+    if (!prev) continue;
+    const next: WorkflowRunStep = freshStep(prev);
+    if (prev.writes?.length) next.previousWrites = [...prev.writes];
+    run.steps[id] = next;
+  }
+  st.round += 1;
+  st.total = (st.total ?? st.round - 1) + 1;
+  run.vars[loopRoundVar(l.id)] = String(st.round);
+  for (const inner of run.defSnapshot.loops ?? []) {
+    const b = blocks.get(inner.id);
+    if (inner.id === l.id || !b || !b.every(x => block.includes(x)) || !run.loops?.[inner.id]) continue;
+    const was = run.loops[inner.id]!;
+    // It starts over at round 1; the rounds its owner added stay, and its total goes on counting.
+    run.loops[inner.id] = {
+      round: 1, status: 'running', total: (was.total ?? was.round) + 1,
+      ...(was.count !== undefined ? { count: was.count } : {}), ...(was.extra ? { extra: was.extra } : {}),
+    };
+    run.vars[loopRoundVar(inner.id)] = '1';
+  }
+}
+
+/**
+ * Who a workspace workflow's limit question is put to: the owner its definition names, else the member
+ * who published it. When that person is no active member any more, the question would have nobody to
+ * answer it and no timeout, so it goes to the publisher if still a member and to the organism's admins
+ * and creator, who manage the workspace.
+ */
+export async function limitAskees(deps: Pick<LoopDeps, 'storage' | 'config'>, scope: NonNullable<WorkflowDef['scope']>): Promise<string[]> {
+  const d = { storage: deps.storage, config: deps.config };
+  const publisher = localAccountName(scope.publishedBy);
+  const owner = await askees(d, scope, { owner: scope.owner ?? publisher });
+  if (owner.length) return owner;
+  const fallback = [...await askees(d, scope, { owner: publisher }), ...await roleHolders(deps.storage, scope.organism, 'admin')];
+  return [...new Set(fallback)];
+}
+
+/** Put the loop's last step on hold with the limit question to the workflow's owner, and tell them. */
+async function askAtLimit(deps: LoopDeps, ownerGhii: string, run: WorkflowRun, l: WorkflowLoop, st: WorkflowRunLoop, now: string): Promise<void> {
+  const rs = run.steps[l.last]!;
+  // No more rounds when one more round would take a step past the cap, whatever the limits say.
+  const room = pastTheCap(run, l, loopBlocks(run.defSnapshot)) ? 0 : roomOf(run, l, st);
+  const question: WorkflowHumanQuestion = {
+    header: 'Loop limit',
+    prompt: `Loop "${l.id}" has run ${st.round} rounds, its limit, and its condition still holds. Accept the current result, `
+      + (room > 0 ? `give it more rounds (write how many in other, 1 to ${room}), ` : '') + 'or stop the run?',
+    options: [
+      { id: 'accept', label: 'Accept the current result' },
+      ...(room > 0 ? [{ id: 'more', label: 'Give more rounds' }] : []),
+      { id: 'stop', label: 'Stop the run' },
+    ],
+    allowOther: room > 0,
+  };
+  const step = run.defSnapshot.steps.find(s => s.id === l.last)!;
+  const scope = run.defSnapshot.scope;
+  st.held = rs.state; st.status = 'asking';
+  rs.state = 'waiting-human';
+  if (scope) {
+    const to = await limitAskees(deps, scope);
+    rs.human = { question, askedAt: now, to, loop: l.id };
+    await tellAskees(deps.storage, deps.config.nodeId, run, step, rs.human, to, 'asked');
+    return;
+  }
+  rs.human = { question, askedAt: now, loop: l.id };
+  const name = loc(run.defSnapshot.title) || run.workflowId;
+  const options = question.options.map(o => o.label).join(' / ');
+  try {
+    await notify(deps.storage, ownerGhii, {
+      type: 'workflow_input_needed', title: 'Workflow needs your input', body: `${name}: ${question.prompt} [${options}]`,
+      link: openItemLink('workflows', run.workflowId),
+      i18n: { key: 'workflow_input_needed', vars: { name, step: l.last, question: question.prompt, options } },
+    });
+  } catch (err) { logger.warn('workflow loop: the owner was not told of the limit question', { error: String(err) }); }
+}
+
+/**
+ * Ask every loop of the run whether it runs its block again, innermost first. Called at the start of each
+ * pass of the engine's tick, before the ready steps are computed, so a step after a loop's last step
+ * never starts before the loop has decided. Returns true when it changed the run.
+ */
+export async function advanceLoops(deps: LoopDeps, ownerGhii: string, run: WorkflowRun, ctx: SignalEvalCtx, now: string): Promise<boolean> {
+  const def = run.defSnapshot;
+  if (!def.loops?.length || !run.loops) return false;
+  const blocks = loopBlocks(def);
+  const order = [...def.loops].sort((a, b) => (blocks.get(a.id)?.length ?? 0) - (blocks.get(b.id)?.length ?? 0));
+  let changed = false;
+  for (const l of order) {
+    const st = run.loops[l.id];
+    const block = blocks.get(l.id);
+    if (!st || !block) continue;
+    const failed = block.some(id => FAILED.has(run.steps[id]?.state as StepState));
+    // A rerun of the failed step opened the block again: the loop goes on in the round it was in.
+    if (st.status === 'ended' && st.endReason === 'failed' && !failed) { st.status = 'running'; delete st.endReason; changed = true; }
+    if (st.status !== 'running') continue;
+    const end = async (reason: NonNullable<WorkflowRunLoop['endReason']>): Promise<void> => {
+      await deps.flush(); st.status = 'ended'; st.endReason = reason; changed = true;
+    };
+    if (failed) { await end('failed'); continue; }
+    if (!block.every(id => ENDED_WELL.has(run.steps[id]?.state as StepState))) continue;
+    const capped = pastTheCap(run, l, blocks);
+    if (l.kind === 'for') {
+      if (st.round >= (st.count ?? 1)) { await end('count-reached'); continue; }
+      if (capped) { await end('limit-reached'); continue; }
+    } else {
+      const holds = await evalSignal(l.while, ctx, new Set<string>());
+      if (!holds.ok) { await end('condition-false'); continue; }
+      if (capped || st.round >= (l.max ?? 1) + (st.extra ?? 0)) {
+        await deps.flush();
+        if (!LIVE.has(run.status)) return true;
+        await askAtLimit(deps, ownerGhii, run, l, st, now);
+        changed = true;
+        continue;
+      }
+    }
+    await deps.flush();
+    // The run log was full and the run stopped (run-log.ts): no round starts after that.
+    if (!LIVE.has(run.status)) return true;
+    nextRound(run, l, st, blocks);
+    changed = true;
+  }
+  return changed;
+}
+
+export type LoopAnswer = { picks: string[]; other?: string; by: string; byIsHuman?: boolean };
+export type LoopAnswerResult = { ok: true; stopped: boolean } | { ok: false; code: 'NOT_WAITING' | 'BAD_ANSWER'; error: string };
+
+/**
+ * The owner's answer to a loop's limit question (engine.ts onHumanAnswer, after the answer was checked
+ * against the pinned question and against who was asked). `accept` ends the loop, `more` gives the
+ * number of rounds in `other` and runs the block again, `stop` cancels the run: the caller saves it
+ * without a pass of the engine when `stopped`.
+ */
+export async function answerLoopLimit(deps: LoopDeps, run: WorkflowRun, stepId: string, answer: LoopAnswer): Promise<LoopAnswerResult> {
+  const rs = run.steps[stepId]!;
+  const loopId = rs.human?.loop;
+  const l = run.defSnapshot.loops?.find(x => x.id === loopId);
+  const st = loopId ? run.loops?.[loopId] : undefined;
+  if (!l || !st || st.status !== 'asking') return { ok: false, code: 'NOT_WAITING', error: `step "${stepId}" is not waiting for a loop's answer` };
+  // Exactly one of the three, before anything is written: an answer with no pick is no stop.
+  const pick = answer.picks.length === 1 ? answer.picks[0]! : '';
+  if (!ANSWERS.has(pick)) return { ok: false, code: 'BAD_ANSWER', error: 'pick exactly one of accept, more (with the number of rounds in other) or stop' };
+  const room = pastTheCap(run, l, loopBlocks(run.defSnapshot)) ? 0 : roomOf(run, l, st);
+  const n = Number(String(answer.other ?? '').trim());
+  if (pick === 'more' && (!Number.isInteger(n) || n < 1 || n > room)) {
+    return { ok: false, code: 'BAD_ANSWER', error: room > 0
+      ? `more rounds: write in "other" a whole number from 1 to ${room}, so no step of the run runs more than ${LOOP_MAX_ROUNDS} times`
+      : `no more rounds fit: another round would run a step more than ${LOOP_MAX_ROUNDS} times in this run. Accept or stop` };
+  }
+  const now = new Date().toISOString();
+  rs.human = {
+    ...rs.human!, answeredAt: now,
+    answer: { picks: answer.picks, pick, ...(answer.other !== undefined ? { other: answer.other } : {}), by: answer.by, ...(answer.byIsHuman ? { byIsHuman: true } : {}) } as NonNullable<NonNullable<WorkflowRunStep['human']>['answer']>,
+  };
+  rs.state = (st.held as StepState | undefined) ?? 'green';
+  delete st.held;
+  await deps.flush();
+  if (pick === 'accept') { st.status = 'ended'; st.endReason = 'accepted'; return { ok: true, stopped: false }; }
+  if (pick === 'more') {
+    st.extra = (st.extra ?? 0) + n; st.status = 'running';
+    nextRound(run, l, st, loopBlocks(run.defSnapshot));
+    return { ok: true, stopped: false };
+  }
+  st.status = 'ended'; st.endReason = 'stopped';
+  for (const s of Object.values(run.steps)) if (OPEN.has(s.state)) { s.state = 'skipped'; s.endedAt = now; }
+  run.status = 'cancelled'; run.endedAt = now;
+  run.reason = `Stopped at the limit of loop "${l.id}" by the workflow's owner.`;
+  return { ok: true, stopped: true };
+}

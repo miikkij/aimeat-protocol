@@ -66,6 +66,8 @@
  *   v1.17.0 — 2026-12-08 — The answer tells the engine which model and provider answered and the
  *     provenance record, and a failure its reason, code AI_STEP_FAILED (workflow pipelines plan, L2); an
  *     error that quotes the prompt is kept as a sentence that says so, never with the prompt.
+ *   v1.18.0 — 2026-12-08 — The call is named by run-cost.ts callIdOf, so a call of a loop's earlier round never
+ *     answers for this one (security review of L3, finding 3).
  */
 import type { StepDeps, OnPushTerminal } from './engine-steps.js';
 import type { WorkflowRun, WorkflowStep } from '../../models/workflow-schemas.js';
@@ -87,6 +89,7 @@ import { writeTeamStepValue, resolveTeamKey } from './team-data.js';
 import { doerOwnerOf } from './team-doer.js';
 import { systemReader } from '../classification/reader.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { callIdOf } from './run-cost.js';
 
 /**
  * Run a prompt on the owner's own model and land the answer in their namespace.
@@ -121,7 +124,8 @@ function dispatchAiStepNow(
   const { workflowId, runId } = run;
   const stepId = step.id;
   // The attempt this call is made for. What the call holds of the run's cost cap goes when it answers.
-  const attempt = run.steps[stepId]?.attempt ?? 0;
+  // Its call id: the attempt, past the calls of a round before still open (run-cost.ts callIdOf).
+  const attempt = callIdOf(run.steps[stepId]);
   // What this step's model calls cost, as the node recorded each: the run's cost cap adds it up. A
   // JSON retry is a second call, and a step that fails after the provider answered has still spent.
   let spentUsd = 0;

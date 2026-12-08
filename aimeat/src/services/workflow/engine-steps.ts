@@ -6,6 +6,8 @@
  *   human-input ask delivery, step-failure + finish notifications, agent-offline heads-up, and
  *   fresh-mode output clearing. Extracted from engine.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.21.0 — 2026-12-08 — Every answer names its call by run-cost.ts callIdOf, so a call of a loop's earlier
+ *     round never answers for the round that runs now (security review of L3, finding 3).
  *   v1.20.0 — 2026-12-08 — An agent task of a step dispatched again carries `attempt`, `previous_failure` and the
  *     step's `feedback_key` (step-outcome.ts feedbackScope); the ecosystem, extension and datapackage steps tell the
  *     engine why they failed (OnPushTerminal's `info`); a question asked again names why the earlier answer failed
@@ -113,7 +115,7 @@ import { loc, template } from './engine-util.js';
 import { templateInput, runPaged, runForEach, mapColumns, atPath } from './engine-step-rows.js';
 import { reportOutcome, type ResultWrite } from './engine-answer.js';
 import { failureOf, feedbackScope, type AnswerInfo } from './step-outcome.js';
-import { usd, markCallOpen } from './run-cost.js';
+import { usd, markCallOpen, callIdOf } from './run-cost.js';
 import { dispatchAiStep } from './engine-ai-step.js';
 import { dispatchInspector } from './engine-inspector.js';
 import { isAgentStep, anyAgentReachable, AGENT_OFFLINE_GRACE_MS } from './engine-reachability.js';
@@ -151,7 +153,7 @@ export async function dispatchStep(deps: StepDeps, ownerGhii: string, run: Workf
   if (step.action?.kind === 'human-input') return [];
   // Every answer names the attempt it was dispatched for, so the engine tells a late answer of an
   // earlier attempt from the answer of the attempt that runs now, after the watchdog gave a retry.
-  const attempt = run.steps[step.id]?.attempt ?? 0;
+  const attempt = callIdOf(run.steps[step.id]);
   const onAnswer: OnPushTerminal = (o, w, rid, s, ok, cost, call, write, info) => onPushTerminal(o, w, rid, s, ok, cost, call ?? attempt, write, info);
   // The work of an ai, extension or datapackage step runs here, and its answer writes the step's
   // output. Its call is open until that answer comes: the watchdog leaves the step to it (engine.ts).

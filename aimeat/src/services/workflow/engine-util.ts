@@ -6,6 +6,8 @@
  *   display (loc), key-template substitution (template) and a run's variables (resolveRunVars).
  *   Extracted from engine.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.3.0 — 2026-12-08 — resolveRunVars gives each loop's round variable `{round_<id>}` the value 1; the
+ *     engine moves it on each round (engine-loops.ts; workflow pipelines plan, L3).
  *   v1.2.0 — 2026-09-26 — resolveRunVars(): the body of WorkflowEngine.resolveVars, moved here
  *     unchanged (max-file-lines).
  *   v1.1.0 — 2026-08-01 — runDateIn(): the run date is resolved in the SCHEDULE's timezone.
@@ -78,5 +80,7 @@ export function resolveRunVars(def: WorkflowDef, overrides: Record<string, strin
   // preserved. See docs — this is the recommended alternative to the destructive `fresh` clear.
   if (!('run' in out)) out.run = runId;
   if (!('date' in out)) out.date = today;
+  // Each loop's round, 1 at the start; the engine sets the next one when the loop runs its block again.
+  for (const l of def.loops ?? []) out[`round_${l.id}`] = '1';
   return out;
 }

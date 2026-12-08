@@ -144,6 +144,13 @@
  *     (WorkflowRunStep.failure, step-outcome.ts); onPushTerminal takes the answer's `info` (why its work failed,
  *     the model that answered); onTaskTerminal keeps the model the agent reported and applies the workspace's
  *     agent model rule (agent-step-report.ts); persist appends the run log (run-log.ts) (plan, L2).
+ *   v1.36.0 — 2026-12-08 — Loops (workflow pipelines plan, L3; engine-loops.ts): startRun sets each loop's round
+ *     and a for loop's count, every pass of tick asks the loops before the ready steps, and onHumanAnswer takes
+ *     the answer to a loop's limit question (accept, more rounds, stop). The watchdog's pass over a run's steps
+ *     moved unchanged to engine-sweep.ts sweepSteps (max-file-lines).
+ *   v1.37.0 — 2026-12-08 — Security review of L3: onPushTerminal names calls by run-cost.ts callIdOf and takes an
+ *     answer of a call made before the step was reset (staleCall) for its cost only; a run whose log filled up
+ *     stops (run-log.ts) and tick starts nothing after that.
  *   v1.35.0 — 2026-12-08 — start() and the watchdog (at most hourly) remove the run logs kept past their time
  *     (run-retention.ts sweepExpiredLogs); the agent model rule fails an output-ok step only (security review
  *     of L2, F3 and F4).
@@ -157,9 +164,9 @@ import type { PushService } from '../push.js';
 import type { EmailService } from '../email.js';
 import { emitChange, onRowsAppendedEvent, offRowsAppendedEvent, isRemoteEvent, type RowsAppendedEvent } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
-import { localAccountName, runAsNode } from '../../utils/gaii.js';
+import { runAsNode } from '../../utils/gaii.js';
 import { buildEvalCtx } from './eval-context.js';
-import { holdForDoer, tellWaitingDoer, mayAnswer, doerOwnerOf } from './team-doer.js';
+import { holdForDoer, tellWaitingDoer, mayAnswer } from './team-doer.js';
 import { onStepAllowed } from './team-consent.js';
 import { journalRun, mirrorRunRow } from './team-run.js';
 import { readTeamEntry } from './team-registry.js';
@@ -173,7 +180,7 @@ import {
   fireMemoryWrite, fireOfferOrdered, fireEcosystemEvent, fireWorkspaceRows, holdForLater, startWaiting, startOrphans, type TriggerDeps,
 } from './engine-triggers.js';
 import { template, resolveRunVars } from './engine-util.js';
-import { isAgentStep, anyAgentReachable, AGENT_OFFLINE_GRACE_MS } from './engine-reachability.js';
+import { isAgentStep } from './engine-reachability.js';
 import {
   dispatchStep, askHumanInput, maybeAlertAgentOffline, onStepFail, onRunFinished, clearRunOutputs, type StepDeps,
 } from './engine-steps.js';
@@ -181,14 +188,15 @@ import { writeResultFailure, settleAnswer, type ResultWrite } from './engine-ans
 import { setFailure, checkFailure, noteAnswer, type AnswerInfo } from './step-outcome.js';
 import { agentStepReport, agentTaskFailure } from './agent-step-report.js';
 import { appendRunLog } from './run-log.js';
-import { validateHumanAnswer, applyHumanAnswer, sweepHumanStep } from './engine-human.js';
+import { validateHumanAnswer, applyHumanAnswer } from './engine-human.js';
 import {
-  spendsAi, capUsd, admitAiStep, stopWhenNoRoomComes, pinCostEstimates, aiCallAnswered, aiCallOpen,
-  currentCallOpen,
+  spendsAi, capUsd, admitAiStep, stopWhenNoRoomComes, pinCostEstimates, aiCallAnswered, aiCallOpen, callIdOf, staleCall,
 } from './run-cost.js';
 import { refuseTriggerStart, clearRefusal } from './trigger-authority.js';
 import { runPrincipalAtStart, dispatchGate } from './dispatch-authority.js';
 import { resumeRuns } from './engine-resume.js';
+import { sweepSteps } from './engine-sweep.js';
+import { initLoops, advanceLoops, answerLoopLimit, type LoopDeps } from './engine-loops.js';
 import { RunLock } from './engine-lock.js';
 import { claimedSweep, otherProcessAlive } from '../process-lease.js';
 import { aiCallerForStart } from './ai-caller.js';
@@ -253,6 +261,11 @@ export class WorkflowEngine {
       webhookDispatcher: this.webhookDispatcher,
       pushService: this.pushService, emailService: this.emailService,
     };
+  }
+
+  /** What the loops need (engine-loops.ts): `flush` writes the run's log and event lines so far, before a loop changes the run. */
+  private loopDeps(ownerGhii: string, run: WorkflowRun): LoopDeps {
+    return { storage: this.storage, config: this.config, flush: async () => { journalRun(run.journaled, run); await appendRunLog(this.stepDeps(), ownerGhii, run); } };
   }
 
   /** Delegates to the extracted helper; kept as a method so callers (tick/onTaskTerminal/sweep) are unchanged. */
@@ -345,6 +358,9 @@ export class WorkflowEngine {
     // out, a key the node trusts (store.ts reservedStepKeys; save judged only what the templates spell).
     const reserved = reservedStepKeys(def.steps, v.resolved, vars, opts.mode === 'full-sandbox' ? `wf-test.${runId}.` : '');
     if (reserved.length > 0) return { error: reservedStepKeyErrors(reserved) };
+    // Each loop starts in round 1; a for loop's count variable is read now (engine-loops.ts).
+    const loops = opts.mode === 'signals-only' ? {} : initLoops(def, vars);
+    if (loops.error) return { error: [loops.error] };
     const now = new Date().toISOString();
     const steps: Record<string, WorkflowRunStep> = {};
     for (const s of def.steps) steps[s.id] = { state: 'pending', attempt: 0, reads: [], writes: [] };
@@ -358,6 +374,7 @@ export class WorkflowEngine {
       // Asked again before every dispatch (dispatch-authority.ts): the starter, or the trigger's saver.
       principal: runPrincipalAtStart(def, opts.caller, ownerGhii),
       ...(def.scope && opts.startedBy ? { startedBy: opts.startedBy } : {}),
+      ...(loops.loops ? { loops: loops.loops } : {}),
     };
 
     if (opts.mode === 'signals-only') {
@@ -414,6 +431,10 @@ export class WorkflowEngine {
     for (;;) {
       // The rest of a branch that was not taken goes with it, before anything is asked of it.
       if (pruneNotTaken(run, now)) mutated = true;
+      // A loop whose block ended decides first: another round, the limit question, or on (engine-loops.ts).
+      if (await advanceLoops(this.loopDeps(ownerGhii, run), ownerGhii, run, ctx, now)) mutated = true;
+      // The run's log filled up while the loop wrote it, and the run stopped (run-log.ts): nothing more starts.
+      if (run.status === 'stopped') { stopped = true; mutated = true; break; }
       const ready = computeReadySteps(run.defSnapshot, run.steps, now);
       if (ready.length === 0) break;
       let advancedTerminal = false;
@@ -597,88 +618,9 @@ export class WorkflowEngine {
       const r = await readRun(this.storage, ownerGhii, run.workflowId, run.runId);
       if (!r) return;
       if (r.status !== 'running' && r.status !== 'waiting-step') return;
-      const now = Date.now();
-      const nowIso = new Date().toISOString();
-      const ownerName = localAccountName(ownerGhii);
-      const resolved = this.resolvedMap(r);
-      const ctx = buildEvalCtx(this.storage, this.config, ownerGhii, r);
-      let changed = false;
-
-      for (const step of r.defSnapshot.steps) {
-        const rs = r.steps[step.id];
-
-        // waiting-human: no progress tracking, no offline logic — just the on_timeout policy once
-        // timeout_min (default 24h for human steps) has elapsed since the question was asked.
-        if (rs.state === 'waiting-human' && rs.human) {
-          const timedOut = () => this.onStepFail(ownerGhii, r, step.id, 'timed-out');
-          if (await sweepHumanStep(this.storage, this.config, ownerGhii, r, step, now, nowIso, timedOut)) changed = true;
-          continue;
-        }
-
-        if (rs.state !== 'dispatched' || !rs.startedAt) continue;
-
-        // Re-evaluate the success signal against CURRENT memory. The task-runner crew runs on its own
-        // clock and does not abort when we stop waiting — a merely-slow step may have filled its
-        // leaves after we parked. Re-check-before-failing recovers it instead of discarding the work.
-        const rdef = resolved.get(step.id);
-        const reads = new Set<string>(rs.reads);
-        const output = await evalSignal(rdef?.success_signal, ctx, reads);
-        rs.reads = [...reads];
-
-        // Track fill progress (count_nonempty leaves). A rising count = the crew is still filling
-        // keys (in-progress); a flat count = stuck.
-        const increased = recordProgress(rs, output.observed);
-        if (increased) changed = true;
-
-        // While the call of the step's current attempt is open (an ai, extension or datapackage step),
-        // the output belongs to that call's answer: only the answer or the timeout below ends the step.
-        if (output.ok && !currentCallOpen(rs)) {
-          // Recovered: the deliverable is present. Green retroactively; tick un-blocks dependents so a
-          // slow edition's downstream (features/editorial) runs instead of being skipped.
-          rs.state = 'green'; rs.endedAt = nowIso; rs.outputObserved = output.observed;
-          if (rdef?.deliverableKey) rs.writes = [...new Set([...rs.writes, template(rdef.deliverableKey, r.vars)])];
-          changed = true;
-          continue;
-        }
-        rs.outputObserved = output.observed;
-
-        // agent-offline fast-fail: an agent step that has produced NOTHING and whose agent is
-        // unreachable won't complete — fail it at the offline grace (not the full timeout_min) with a
-        // distinct state. A step that made ANY progress, or whose agent is reachable (working but slow),
-        // falls through to the timeout policy below.
-        const producedNothing = (rs.progress?.count ?? 0) === 0;
-        const sinceDispatch = now - new Date(rs.startedAt).getTime();
-        if (isAgentStep(step) && producedNothing && sinceDispatch >= AGENT_OFFLINE_GRACE_MS
-            && !(await anyAgentReachable(this.storage, this.config, doerOwnerOf(r, step) ?? ownerName, step))) {
-          rs.state = 'agent-offline'; rs.endedAt = nowIso;
-          setFailure(rs, { code: 'AGENT_OFFLINE', message: 'The step\'s agent could not be reached and produced nothing within the offline grace.' }, nowIso);
-          failDownstream(r, step.id);
-          await this.onStepFail(ownerGhii, r, step.id, 'agent-offline');
-          changed = true;
-          continue;
-        }
-
-        // Not satisfied yet — slow (still progressing) vs stuck (no new keys for timeout_min). The
-        // no-progress deadline slides to lastProgressAt + timeout_min; a step that never progressed
-        // anchors at startedAt, so it times out exactly as before.
-        const anchorIso = rs.progress?.lastProgressAt ?? rs.startedAt;
-        const stallDeadline = new Date(anchorIso).getTime() + (step.timeout_min ?? 60) * 60_000;
-        if (now < stallDeadline) continue; // still within the wait window — keep waiting.
-
-        // Stalled past timeout_min with no new keys → the existing retry-or-timed-out policy.
-        const stalled = checkFailure('TIMED_OUT', `The step produced nothing its output check accepts within ${step.timeout_min ?? 60} minutes`, output.observed);
-        if (step.retry && rs.attempt < step.retry.max) {
-          // Re-dispatch; idempotent crew stages make this a gap-fill (only absent keys get written).
-          setFailure(rs, stalled, nowIso);
-          rs.attempt += 1; rs.state = 'pending'; rs.taskIds = undefined;
-          rs.notBefore = new Date(now + step.retry.backoff_min * 60_000).toISOString();
-        } else {
-          rs.state = 'timed-out'; rs.endedAt = nowIso; setFailure(rs, stalled, nowIso);
-          failDownstream(r, step.id);
-          await this.onStepFail(ownerGhii, r, step.id, 'timed-out');
-        }
-        changed = true;
-      }
+      // The pass over the steps (a question's timeout, a late output, an offline agent, a stalled step)
+      // is engine-sweep.ts sweepSteps, moved there unchanged (max-file-lines).
+      const changed = await sweepSteps(this.stepDeps(), ownerGhii, r, this.resolvedMap(r), buildEvalCtx(this.storage, this.config, ownerGhii, r));
       // re-tick (fires any now-due pending retries + dispatches steps un-blocked by a recovery),
       // using the run's pinned resolved signals.
       if (changed) await this.persist(ownerGhii, r);
@@ -822,12 +764,14 @@ export class WorkflowEngine {
         // run's estimate count it. Only now does the hold it carried go (run-cost.ts aiCallAnswered).
         const answered = aiCallAnswered(rs, call, costUsd);
         // The step was given a retry after this answer's attempt started, and the current attempt runs.
-        const earlier = call !== undefined && call !== rs.attempt;
+        const earlier = call !== undefined && call !== callIdOf(rs);
+        // A call made before the step was reset (a loop's earlier round, a rerun): its cost counts, nothing else.
+        const stale = staleCall(rs, call);
         // The step waits for an answer, so the engine makes this answer's write now, under the run's lock.
         // A write that fails keeps its reason for the step (step-outcome.ts), its code included.
-        const unwritten = ok && rs.state === 'dispatched' ? await writeResultFailure(write, `workflow ${workflowId} run ${runId}: step "${stepId}"`) : null;
+        const unwritten = ok && rs.state === 'dispatched' && !stale ? await writeResultFailure(write, `workflow ${workflowId} run ${runId}: step "${stepId}"`) : null;
         if (unwritten) ok = false;
-        if (rs.state !== 'dispatched' || (earlier && !ok)) {
+        if (rs.state !== 'dispatched' || stale || (earlier && !ok)) {
           // Not awaiting this answer. A live run may now have room for an ai step that waited.
           const live = run.status === 'running' || run.status === 'waiting-step';
           if (answered && live) await this.tick(ownerGhii, run);
@@ -901,6 +845,13 @@ export class WorkflowEngine {
       }
       const bad = validateHumanAnswer(rs.human.question, answer);
       if (bad) return { ok: false as const, code: 'BAD_ANSWER' as const, error: bad };
+      // A loop's limit question: accept, more rounds, or stop (engine-loops.ts). A stopped run is saved as it is.
+      if (rs.human.loop) {
+        const r = await answerLoopLimit(this.loopDeps(ownerGhii, run), run, stepId, answer);
+        if (!r.ok) return r;
+        if (r.stopped) { await this.persist(ownerGhii, run); emitChange('workflows'); } else await this.tick(ownerGhii, run);
+        return { ok: true as const };
+      }
       await applyHumanAnswer(this.storage, this.config, ownerGhii, run, stepId, {
         picks: answer.picks, pick: answer.picks[0] ?? '', other: answer.other,
         by: answer.by, byIsHuman: answer.byIsHuman,

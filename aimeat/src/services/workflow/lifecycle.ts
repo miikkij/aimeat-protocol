@@ -15,6 +15,8 @@
  *   - EventTrigger type
  * @usage import { syncWorkflowTriggers, readEventTriggers } from './lifecycle.js';
  * @version-history
+ *   v1.4.0 -- 2026-12-08 -- pendingHumanInputs names a loop's limit question (`loop`) and gives it no deadline (null),
+ *     since it waits for its owner (workflow pipelines plan, L3).
  *   v1.3.0 -- 2026-12-05 -- Workspace workflows: an active-run entry names who its waiting questions are put to
  *     (`asks`), and pendingHumanInputs lists a member the questions put to them, with the workspace, the kind of
  *     work, the record the question is about and when it moves on.
@@ -240,7 +242,10 @@ export interface PendingHumanInput {
     mode: WorkflowRun['mode'];
     question: WorkflowRun['steps'][string]['human'] extends { question: infer Q } | undefined ? Q : unknown;
     askedAt: string;
-    deadline: string;
+    /** When the step's timeout policy applies; null for a loop's limit question, which waits for its owner. */
+    deadline: string | null;
+    /** A loop's limit question: the loop's id (engine-loops.ts). Answer accept, more (rounds in other) or stop. */
+    loop?: string;
     /** What kind of work the question is for the person (the step's `work`). */
     work?: string;
     /** The record the question is about, with the run's variables filled in. */
@@ -296,7 +301,8 @@ export async function pendingHumanInputs(
                 mode: run.mode,
                 question: rs.human.question,
                 askedAt: rs.human.askedAt,
-                deadline: new Date(asked + (step.timeout_min ?? humanTimeoutMinDefault) * 60_000).toISOString(),
+                deadline: rs.human.loop ? null : new Date(asked + (step.timeout_min ?? humanTimeoutMinDefault) * 60_000).toISOString(),
+                ...(rs.human.loop ? { loop: rs.human.loop } : {}),
                 ...(action?.work ? { work: action.work } : {}),
                 ...(action?.about_key ? { aboutKey: fill(action.about_key, run.vars) } : {}),
                 ...(scope ? {

@@ -7,6 +7,8 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.104.0 -- 2026-12-08 -- Workflow loops: for and while over a block of steps, the round variable, and the
+ *     answer to a loop's limit question (workflow pipelines plan, landing L3).
  *   v1.103.0 -- 2026-12-06 -- A calendar event is added with aimeat_calendar_event_add.
  *   v1.102.1 -- 2026-12-06 -- A send of an invoice or a quote goes out at once unless the owner chose to
  *     approve each send (send_waits_for_owner); a reminder waits unless reminders go out on their own.
@@ -610,6 +612,10 @@ workflow instead of chaining separate schedules when steps depend on each other;
 An event is a memory write, an offer order or rows appended to a workspace row space; the run receives
 it as \`event_*\` variables, and \`coalesce: true\` on the trigger starts one more run for what arrived
 while a run was live.
+\`loops\` repeat a block of steps without a cycle: \`for\` runs it \`count\` rounds, \`while\` runs it again
+while a condition holds, both up to \`max\` (at most 1000); \`{round_<id>}\` is the round in key
+templates. A while loop still true at \`max\` asks the workflow's owner, and you relay the answer with
+\`aimeat_workflow_answer\` (\`accept\`, \`more\` with the rounds in \`other\`, or \`stop\`).
 \`maxCostUsd\` on the definition caps what one run may spend on AI through its ai steps, in US dollars:
 the run stops before its next ai step once that much is spent, and says so on the run. A save makes you
 the workflow's saver: a run its own trigger starts answers to you, and does not start while you lack

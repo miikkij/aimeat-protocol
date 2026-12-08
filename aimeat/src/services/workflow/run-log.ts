@@ -27,13 +27,21 @@
  *   NEVER BREAKS A RUN. Anything that fails here is a warning in the node log; the run is saved as if
  *   the log did not exist. An event whose append fails is not written, and the next one takes its
  *   number, so the chain has no gap. A number another writer took first is read back from the log
- *   and the append goes on after it. A run's log stops at MAX_EVENTS_PER_RUN events.
+ *   and the append goes on after it. A run's log stops at MAX_EVENTS_PER_RUN events: the last is
+ *   `log-full`, and the run stops with it (stopForFullLog).
  *
  *   A check (signals-only) is not a run and has no log.
  * @structure RunLogKind · DraftEvent · deriveRunEvents (pure) · logMarkOf · outputFingerprint ·
  *   appendRunLog(deps, holderGhii, run)
  * @usage await appendRunLog({ storage, config }, ownerGhii, run);   // engine.ts persist, before saveRun
  * @version-history
+ *   v1.3.0 — 2026-12-08 — A full log stops its run: the last of MAX_EVENTS_PER_RUN slots holds a `log-full`
+ *     event and the run ends `stopped` with the reason (stopForFullLog), where it had gone on unlogged
+ *     (security review of L3, finding 4).
+ *   v1.2.0 — 2026-12-08 — Loops (workflow pipelines plan, landing L3): each event carries its round (the innermost
+ *     loop's round for a step, 0 outside loops), the kinds loop-round-started, loop-limit-reached and loop-ended
+ *     are read from the run's loop state (`run.loops`, in the mark as `loops`), and a last step back from a
+ *     loop's limit question is not logged as produced a second time.
  *   v1.1.0 — 2026-12-08 — Every line names its holder (ownerGhii, in the table's key and the hash), the tail is
  *     read from the holder's own log, and nothing is logged for a run id another holder's row has
  *     (security review of L2, F1).
@@ -52,24 +60,43 @@ import { isAgentStep } from './engine-reachability.js';
 import { doerOwnerOf } from './team-doer.js';
 import { template } from './engine-util.js';
 import { settleFailures } from './step-outcome.js';
-import { sealEvent, sha256Hex } from './run-log-chain.js';
+import { sealEvent, sha256Hex, MAX_EVENTS_PER_RUN } from './run-log-chain.js';
 import { isKeyPattern } from './signal-eval.js';
 import { runIdHeldByAnother } from './run-store.js';
+import { loopBlocks, stepRound } from './loop-validation.js';
 
 export type RunLogKind =
   | 'run-started' | 'step-dispatched' | 'step-produced' | 'step-failed' | 'step-skipped' | 'step-not-taken'
-  | 'step-waiting-doer' | 'question-asked' | 'question-escalated' | 'question-answered' | 'rerun' | 'run-ended' | 'run-cancelled';
+  | 'step-waiting-doer' | 'question-asked' | 'question-escalated' | 'question-answered' | 'rerun' | 'run-ended' | 'run-cancelled'
+  | 'loop-round-started' | 'loop-ended' | 'loop-limit-reached' | 'log-full';
 
 /** The most characters one event's detail keeps; a larger detail is replaced by a note that it was cut. */
 export const DETAIL_MAX = 2000;
-/** The most events one run's log takes. */
-export const MAX_EVENTS_PER_RUN = 20_000;
+/** The most events one run's log takes (run-log-chain.ts); the last slot is kept for `log-full`. */
+export { MAX_EVENTS_PER_RUN };
+
+const LIVE = new Set<WorkflowRun['status']>(['running', 'waiting-step']);
+
+/**
+ * A run whose log is full stops, rather than go on with nothing written of what it does: its open steps
+ * are skipped, and it ends `stopped` with the reason. Nothing it already dispatched is called back.
+ */
+export function stopForFullLog(run: WorkflowRun, now: string): void {
+  if (!LIVE.has(run.status)) return;
+  for (const rs of Object.values(run.steps ?? {})) {
+    if (rs && (rs.state === 'pending' || rs.state === 'dispatched' || rs.state === 'waiting-human' || rs.state === 'waiting-doer')) { rs.state = 'skipped'; rs.endedAt = now; }
+  }
+  run.status = 'stopped'; run.endedAt = now;
+  run.reason = `The run's log is full (${MAX_EVENTS_PER_RUN} events), so the run stopped: a run does not go on with what it does unrecorded.`;
+}
 
 /** One event before it is numbered and hashed. `fingerprint` asks appendRunLog for the step's output hash. */
 export interface DraftEvent {
   kind: RunLogKind; at: string; stepId: string | null; actor: string; onBehalfOf: string;
   model?: string | null; provider?: string | null; provenanceId?: string | null;
   detail?: Record<string, unknown>; fingerprint?: boolean;
+  /** The round: the innermost loop's round for a step's event, the loop's own for a loop event, 0 outside loops. */
+  round?: number;
 }
 
 const FAILED = new Set<WorkflowRunStep['state']>(['input-red', 'output-red', 'timed-out', 'agent-offline']);
@@ -87,7 +114,22 @@ export function logMarkOf(run: WorkflowRun, seq: number, hash: string): Workflow
       ...(s.human?.escalatedAt ? { escalated: s.human.escalatedAt } : {}),
       ...(s.waitingDoer?.reason ? { waiting: s.waitingDoer.reason } : {}),
     }])),
+    ...(run.loops ? { loops: Object.fromEntries(Object.entries(run.loops).map(([id, l]) => [id, { round: l.round, status: l.status }])) } : {}),
   };
+}
+
+/** A loop's events between the mark and now: a round that started, the limit question, the end and why. */
+function loopEvents(prev: WorkflowRunLogMark | undefined, run: WorkflowRun, now: string, holderGhii: string): DraftEvent[] {
+  const out: DraftEvent[] = [];
+  for (const [id, st] of Object.entries(run.loops ?? {})) {
+    const was = prev?.loops?.[id];
+    const ev = (kind: RunLogKind, detail: Record<string, unknown>): DraftEvent => ({ kind, at: now, stepId: null, actor: 'engine', onBehalfOf: holderGhii, round: st.round, detail: { loop: id, ...detail } });
+    if (!was || st.round !== was.round || (was.status === 'ended' && st.status !== 'ended')) out.push(ev('loop-round-started', { round: st.round }));
+    if (st.status === was?.status) continue;
+    if (st.status === 'asking') out.push(ev('loop-limit-reached', { round: st.round, asked: run.steps[run.defSnapshot.loops?.find(l => l.id === id)?.last ?? '']?.human?.to ?? 'owner' }));
+    else if (st.status === 'ended') out.push(ev('loop-ended', { round: st.round, reason: st.endReason ?? null }));
+  }
+  return out;
 }
 
 /** Who the run acts for, as a whole identity: the principal that started it, or the holder. */
@@ -99,7 +141,8 @@ function principalOf(run: WorkflowRun, holderGhii: string): string {
 /** Who did a step's work, as a whole identity: the person or agent that answered, the step's agent, or the node. */
 function stepActor(run: WorkflowRun, step: WorkflowStep, rs: WorkflowRunStep, nodeId: string, holderGhii: string): string {
   const by = rs.human?.answer?.by;
-  if (by && by !== 'timeout-default') return by;
+  // A loop's limit question was answered on this step, but the step's work was not that person's.
+  if (by && by !== 'timeout-default' && !rs.human?.loop) return by;
   if (isAgentStep(step)) {
     const agent = Array.isArray(step.agent) ? step.agent[0] : step.agent;
     if (agent) return buildGAII(agent, doerOwnerOf(run, step) ?? rs.doer?.owner ?? localAccountName(holderGhii), nodeId);
@@ -120,7 +163,10 @@ function modelOf(step: WorkflowStep, rs: WorkflowRunStep): Pick<DraftEvent, 'mod
 export function deriveRunEvents(prev: WorkflowRunLogMark | undefined, run: WorkflowRun, holderGhii: string, nodeId: string, now: string): DraftEvent[] {
   const out: DraftEvent[] = [];
   const principal = principalOf(run, holderGhii);
-  const base = (kind: RunLogKind, stepId: string | null, actor: string, onBehalfOf = holderGhii): DraftEvent => ({ kind, at: now, stepId, actor, onBehalfOf });
+  const blocks = run.loops ? loopBlocks(run.defSnapshot) : new Map<string, string[]>();
+  const base = (kind: RunLogKind, stepId: string | null, actor: string, onBehalfOf = holderGhii): DraftEvent => ({
+    kind, at: now, stepId, actor, onBehalfOf, ...(stepId && run.loops ? { round: stepRound(run, stepId, blocks) } : {}),
+  });
   if (!prev) {
     const scope = run.defSnapshot?.scope;
     out.push({
@@ -134,6 +180,7 @@ export function deriveRunEvents(prev: WorkflowRunLogMark | undefined, run: Workf
   for (const r of (run.reruns ?? []).slice(prev?.reruns ?? 0)) {
     out.push({ ...base('rerun', r.stepId, r.by || principal), at: r.at, detail: { reset: r.reset.slice(0, 50) } });
   }
+  out.push(...loopEvents(prev, run, now, holderGhii));
   for (const step of run.defSnapshot?.steps ?? []) {
     const rs = run.steps?.[step.id];
     if (!rs) continue;
@@ -157,7 +204,7 @@ export function deriveRunEvents(prev: WorkflowRunLogMark | undefined, run: Workf
     }
     if (rs.state === 'waiting-human' && (stateChanged || was?.asked !== rs.human?.askedAt)) {
       out.push({ ...base('question-asked', step.id, 'engine', behalf), at: rs.human?.askedAt ?? now,
-        detail: { ...(rs.human?.to ? { to: rs.human.to.slice(0, 50) } : {}), ...(rs.human?.role ? { role: rs.human.role } : {}), ...(rs.human?.group ? { group: rs.human.group } : {}) } });
+        detail: { ...(rs.human?.to ? { to: rs.human.to.slice(0, 50) } : {}), ...(rs.human?.role ? { role: rs.human.role } : {}), ...(rs.human?.group ? { group: rs.human.group } : {}), ...(rs.human?.loop ? { loop: rs.human.loop } : {}) } });
     }
     if (rs.human?.answeredAt && was?.answered !== rs.human.answeredAt) {
       const answer = rs.human.answer as (NonNullable<NonNullable<WorkflowRunStep['human']>['answer']> & { byIsHuman?: boolean }) | undefined;
@@ -176,7 +223,8 @@ export function deriveRunEvents(prev: WorkflowRunLogMark | undefined, run: Workf
     const actor = stepActor(run, step, rs, nodeId, holderGhii);
     const cost = typeof rs.costUsd === 'number' && rs.costUsd > 0 ? { cost_usd: Math.round(rs.costUsd * 1e6) / 1e6 } : {};
     const end = rs.endedAt ?? now;
-    if (rs.state === 'green') {
+    // A last step back from a loop's limit question produced once, before the question: no second event.
+    if (rs.state === 'green' && !(was?.state === 'waiting-human' && rs.human?.loop)) {
       const m = modelOf(step, rs);
       out.push({ ...base('step-produced', step.id, actor, behalf), at: end, model: m.model, provider: m.provider, provenanceId: rs.provenanceId ?? null,
         fingerprint: true, detail: { attempt, ...(m.source ? { model_source: m.source } : {}), ...cost } });
@@ -272,15 +320,25 @@ export async function appendRunLog(deps: { storage: Storage; config: AimeatConfi
       return;
     }
     const prev = run.logged;
-    const drafts = deriveRunEvents(prev, run, holderGhii, deps.config.nodeId, now);
     let at = { seq: prev?.seq ?? 0, hash: prev?.hash ?? '' };
-    for (const d of drafts) {
-      if (at.seq >= MAX_EVENTS_PER_RUN) { logger.warn(`workflow ${run.workflowId} run ${run.runId}: the run log is full (${MAX_EVENTS_PER_RUN} events); later events are not written`); break; }
+    // A log already full: the run stays stopped, whatever a pass of the engine set it to.
+    if (at.seq >= MAX_EVENTS_PER_RUN) { stopForFullLog(run, now); run.logged = logMarkOf(run, at.seq, at.hash); return; }
+    const drafts = deriveRunEvents(prev, run, holderGhii, deps.config.nodeId, now);
+    for (let i = 0; i < drafts.length; i++) {
+      let d = drafts[i]!;
+      if (at.seq >= MAX_EVENTS_PER_RUN - 1) {
+        // The last slot is the log's own end: the run stops here and the log says why, rather than the
+        // run going on with nothing written of it.
+        logger.warn(`workflow ${run.workflowId} run ${run.runId}: the run log is full (${MAX_EVENTS_PER_RUN} events); the run stops`);
+        stopForFullLog(run, now);
+        d = { kind: 'log-full', at: now, stepId: null, actor: 'engine', onBehalfOf: holderGhii, detail: { max: MAX_EVENTS_PER_RUN, unwritten: drafts.length - i, status: run.status } };
+        i = drafts.length;
+      }
       try {
         const step = d.fingerprint ? run.defSnapshot.steps.find(s => s.id === d.stepId) : undefined;
         const fp = step ? await outputFingerprint(deps, holderGhii, run, step) : null;
         const draft: Omit<WorkflowRunEventRow, 'seq' | 'prevHash' | 'hash'> = {
-          ownerGhii: holderGhii, runId: run.runId, at: d.at, kind: d.kind, stepId: d.stepId, round: 0, actor: d.actor, onBehalfOf: d.onBehalfOf,
+          ownerGhii: holderGhii, runId: run.runId, at: d.at, kind: d.kind, stepId: d.stepId, round: d.round ?? 0, actor: d.actor, onBehalfOf: d.onBehalfOf,
           model: d.model ?? null, provider: d.provider ?? null, provenanceId: d.provenanceId ?? fp?.provenanceId ?? null,
           outputHash: fp?.hash ?? null, detail: cappedDetail(d.detail),
         };

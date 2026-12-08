@@ -16,6 +16,7 @@
  *   defInputOf
  * @usage  const { versions } = await listDefVersions(storage, ownerGhii, 'weekly-digest');
  * @version-history
+ *   v1.1.0 — 2026-12-08 — defInputOf keeps `loops` (L3) and `log_retention_days`, so a restored version has them.
  *   v1.0.0 — 2026-12-05 — Initial.
  */
 import type { Storage } from '../../storage/interface.js';
@@ -115,5 +116,7 @@ export function defInputOf(def: WorkflowDef): Record<string, unknown> {
     ...(def.parallel ? { parallel: true } : {}),
     ...(def.llm ? { llm: def.llm } : {}),
     ...(typeof def.maxCostUsd === 'number' ? { maxCostUsd: def.maxCostUsd } : {}),
+    ...(def.loops?.length ? { loops: def.loops } : {}),
+    ...(typeof def.log_retention_days === 'number' ? { log_retention_days: def.log_retention_days } : {}),
   };
 }

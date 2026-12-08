@@ -11,6 +11,8 @@
  * @usage import { registerWorkflowTools } from './workflows.js';
  *   registerWorkflowTools(mcp, storage, config, () => agentGaii, scopes, caller);
  * @version-history
+ *   2026-12-08 — aimeat_workflow_pending_inputs names a loop's limit question (`loop`); the blueprint is imported
+ *     from blueprint.ts, where it moved (workflow pipelines plan, landing L3).
  *   2026-12-08 — aimeat_workflow_run_log: a run's log with its hash chain checked, as GET
  *     /v1/workflows/:id/runs/:runId/log serves it (run-log-export.ts; workflow pipelines plan, landing L2).
  *   2026-12-05 — Every workflow tool takes organism_id and ws (both or neither): with them it is about that
@@ -72,8 +74,9 @@ import { localAccountName } from '../utils/gaii.js';
 import { nodeContext } from '../services/node/context.js';
 import { HUMAN_TIMEOUT_MIN_DEFAULT } from '../services/workflow/engine.js';
 import {
-  saveWorkflow, getWorkflow, listWorkflows, listRuns, getRun, validateWorkflow, buildBlueprint, deleteWorkflow,
+  saveWorkflow, getWorkflow, listWorkflows, listRuns, getRun, validateWorkflow, deleteWorkflow,
 } from '../services/workflow/store.js';
+import { buildBlueprint } from '../services/workflow/blueprint.js';
 import { syncWorkflowTriggers, removeWorkflowTriggers } from '../services/workflow/lifecycle.js';
 import { readWorkflow, listDefVersions, getDefVersion, defInputOf } from '../services/workflow/def-versions.js';
 import { foldRuns, readRunSummary, RETENTION } from '../services/workflow/run-retention.js';
@@ -475,6 +478,8 @@ export function registerWorkflowTools(
         workflow_id: p.workflowId, run_id: p.runId, step_id: p.stepId,
         question: p.question, asked_at: p.askedAt, deadline: p.deadline,
         ...(p.work ? { work: p.work } : {}), ...(p.aboutKey ? { about_key: p.aboutKey } : {}),
+        // A loop's limit question: answer accept, more (the rounds in `other`) or stop.
+        ...(p.loop ? { loop: p.loop } : {}),
         // A workspace workflow's question: answer it with these two ids, as one of the members in `to`.
         ...(p.organism ? { organism_id: p.organism, ws: p.ws, to: p.to ?? [] } : {}),
         ...(p.escalatedFrom ? { escalated_from: p.escalatedFrom } : {}),

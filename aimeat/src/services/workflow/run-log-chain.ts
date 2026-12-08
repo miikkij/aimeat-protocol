@@ -14,12 +14,17 @@
  * @structure eventCore · eventHash · sealEvent · verifyChain · sha256Hex
  * @usage const row = sealEvent(draft, prev); …; const { ok, broken_at } = verifyChain(rows);
  * @version-history
+ *   v1.2.0 — 2026-12-08 — MAX_EVENTS_PER_RUN lives here (run-log.ts re-exports it), so the save's check of a
+ *     loop's worst case reads it without importing the log writer (loop-validation.ts).
  *   v1.1.0 — 2026-12-08 — The hash covers the line's holder (ownerGhii) too (security review of L2, F1).
  *   v1.0.0 — 2026-12-08 — Initial (workflow pipelines plan, landing L2).
  */
 import { createHash } from 'node:crypto';
 import { canonicalJson } from '../../utils/memory-content.js';
 import type { WorkflowRunEventRow } from '../../storage/interface.js';
+
+/** The most events one run's log takes; the last is the `log-full` event of a run stopped for it (run-log.ts). */
+export const MAX_EVENTS_PER_RUN = 20_000;
 
 export const sha256Hex = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
 

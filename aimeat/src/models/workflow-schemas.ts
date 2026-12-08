@@ -92,9 +92,14 @@
  *     .model and .provenanceId (what the run log records of the step's answer), WorkflowStep.feedback_key,
  *     WorkflowDef.log_retention_days and WorkflowRun.logged (the run log's mark). WorkflowStepActionSchema
  *     moved to workflow-step-action-schema.ts unchanged (max-file-lines).
+ *   v1.26.0 — 2026-12-08 — Workflow pipelines plan, landing L3: WorkflowDef.loops (for and while loops over a
+ *     block of steps, models/workflow-loop.ts), WorkflowRun.loops (each loop's round and status),
+ *     WorkflowRunStep.previousWrites (what the step wrote in the round before), the human question's `loop`
+ *     (a loop's limit question, put on its last step) and the run log mark's `loops`.
  */
 import { z } from 'zod';
 import { SignalSchema, type Signal } from './workflow-signals.js';
+import { WorkflowLoopSchema, type WorkflowLoop, type WorkflowRunLoop } from './workflow-loop.js';
 import { type WorkflowAiStepAction } from './workflow-ai-step.js';
 import { StepDoerSchema, type StepDoer } from './workflow-doer.js';
 import { WorkflowStepActionSchema } from './workflow-step-action-schema.js';
@@ -110,6 +115,7 @@ export type LocalizedString = z.infer<typeof LocalizedStringSchema>;
 // ── Signal grammar (crew spec §3): in workflow-signals.ts, re-exported here unchanged ─
 export { SignalSchema };
 export type { DeterministicSignal, LlmSignal, Signal } from './workflow-signals.js';
+export type { WorkflowLoop, WorkflowRunLoop } from './workflow-loop.js';
 
 // ── Descriptor + run-record types (Zod for WorkflowDef added in Phase 3) ───────
 // Stored in owner memory: workflows.def.<id> (descriptor), workflows.run.<id>.<runId> (run).
@@ -365,6 +371,8 @@ export interface WorkflowStepFailure { code: string; message: string; at: string
 export interface WorkflowRunLogMark {
   seq: number; hash: string; status: string; reruns: number;
   steps: Record<string, { state: string; attempt: number; tasks?: string; asked?: string; answered?: string; escalated?: string; waiting?: string }>;
+  /** Each loop's round and status as the log last said them. */
+  loops?: Record<string, { round: number; status: string }>;
 }
 
 export interface WorkflowStep {
@@ -516,6 +524,8 @@ export interface WorkflowDef {
   authority?: number;
   /** Set by the node on a workspace workflow's installed definition; absent on a personal one. */
   scope?: WorkflowScope; owner?: string;
+  /** Loops over blocks of steps (models/workflow-loop.ts); absent: no step runs twice. */
+  loops?: WorkflowLoop[];
   createdBy: string;                 // GAII/GHII of the author (audit)
   createdAt: string;
   updatedAt: string;
@@ -582,7 +592,16 @@ export interface WorkflowRunStep {
     escalatedFrom?: string[];
     /** Asked again after the earlier answer could not be written: why, as `CODE: message`. */
     previousFailure?: string;
+    /** Set on a loop's limit question, put on the loop's last step: the loop's id (engine-loops.ts). */
+    loop?: string;
   };
+  /** The keys the step wrote in the round before, when a loop ran its block again (engine-loops.ts). */
+  previousWrites?: string[];
+  /**
+   * Added to the attempt to name a call (run-cost.ts callIdOf), set when the step was reset (a loop's next
+   * round, a rerun) while a call of before was still open, so the ids never repeat.
+   */
+  callBase?: number;
   /** A workspace workflow's step: the member it was given to (and that member's agent, for an agent step). */
   doer?: { owner: string; agent?: string };
   /** Why the step waits for a doer, since when, and which member's answer it waits for. */
@@ -710,6 +729,8 @@ export interface WorkflowRun {
   journaled?: WorkflowRunJournalMark;
   /** What the run's log has said so far (services/workflow/run-log.ts), so the next save adds only what changed. */
   logged?: WorkflowRunLogMark;
+  /** Each loop of the definition: its round and status (services/workflow/engine-loops.ts). */
+  loops?: Record<string, WorkflowRunLoop>;
   startedAt: string;
   endedAt?: string;
 }
@@ -781,6 +802,8 @@ export const WorkflowDefInputSchema = z.object({
   maxCostUsd: z.number().positive().max(10000).nullable().optional(),
   /** See WorkflowDef.log_retention_days. */
   log_retention_days: z.number().int().min(1).max(3650).optional(),
+  /** See WorkflowDef.loops; the save validates each loop (loop-validation.ts). */
+  loops: z.array(WorkflowLoopSchema).max(20).optional(),
   /** A workspace workflow's owner (an account name); the publisher when left out. See WorkflowScope.owner. */
   owner: z.string().min(1).max(100).regex(/^[a-z0-9][a-z0-9_.-]*$/i, 'owner is an account name').optional(),
   /** Accepted and ignored until its removal in 4.0.0; the save warns. See WorkflowDef.costCapMorsels. */

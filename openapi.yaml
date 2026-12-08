@@ -8068,6 +8068,13 @@ components:
           description: >-
             Days a run's log (GET /v1/workflows/{id}/runs/{runId}/log) outlives a run that retention
             folded or dropped, counted from the run's end. Absent: the log goes with its run.
+        loops:
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/WorkflowLoop' }
+          description: >-
+            Loops over blocks of steps. Absent: no step runs twice, as before. The steps' `after`
+            dependencies stay acyclic; a loop is its own structure, not a jump to a step.
         notify_on_finish:
           type: boolean
           description: >-
@@ -8167,6 +8174,49 @@ components:
             store and is not money, so it cannot cap a spend. Until 4.0.0 a save that sets it still
             succeeds, does not keep it, and answers with `warnings` naming maxCostUsd and with the
             Deprecation headers. From node 4.0.0 a save that sets it is refused (400 WORKFLOW_INVALID).
+    WorkflowLoop:
+      type: object
+      required: [id, kind, first, last, max]
+      additionalProperties: false
+      description: >-
+        A loop over a block of steps: every step reachable from `first` along the `after` edges from
+        which `last` is reachable, both included. `for` runs the block `count` rounds; `while` runs it
+        again after `last` while the condition holds. Both need `max`, at most 1000 rounds. When `last`
+        has ended well (green, or not taken by its `when`) and so has every step of the block, the loop
+        decides; each new round sets every step of the block back to pending (a new task, a new
+        timeout; the cost already spent stays counted toward maxCostUsd). The round is the variable
+        `{round_<id>}` (1-based) in key templates, so a step can write a record per round. From round
+        2 on, an agent step's task carries `round`, `previous_output` (a memory key it wrote in the
+        round before) and the loop's `feedback_key`, each described as data. A failed step inside the
+        block fails the run as today; a step's retry works inside a round. A while loop whose
+        condition still holds after `max` rounds puts `last` on hold (`waiting-human`, with
+        `human.loop` naming the loop) and asks the workflow's owner (the run's holder; for a
+        workspace workflow the owner its definition names, or when that member left, the publisher
+        if still a member and the organism's admins and creator): answer with POST
+        /v1/workflows/{id}/runs/{runId}/steps/{last}/answer or aimeat_workflow_answer, picks
+        [accept] (end the loop and go on), [more] with `other` the number of rounds to add (no step
+        of the run runs more than 1000 times: the loops around and inside count, and rounds added to
+        an inner loop stay with it), or [stop] (the run ends `cancelled`). The question has no
+        timeout. The save refuses: an unknown first or last, a last not reachable from first, max
+        missing or outside 1..1000, a for loop without count or with count over max, a while loop
+        without its condition or with an llm leaf in it, blocks that partly overlap or are the same,
+        nested loops whose max values multiply to over 1000, loops that may write more events than a
+        run's log holds (20 000), a step outside a block that depends on a
+        step inside it without coming after `last`, and an undeclared variable in count or
+        feedback_key.
+      properties:
+        id: { type: string, pattern: '^[a-z0-9][a-z0-9_]{0,39}$', description: 'Lowercase letters, digits and _; the round variable is {round_<id>}.' }
+        kind: { type: string, enum: [for, while] }
+        first: { type: string, description: The first step of the block. }
+        last: { type: string, description: The last step of the block; the loop decides after it. }
+        count:
+          description: 'A for loop: the number of rounds (1..max), or one declared variable written "{name}" whose value is read when the run starts (a value that is no whole number from 1 to max refuses the start).'
+          oneOf:
+            - { type: integer, minimum: 1, maximum: 1000 }
+            - { type: string, pattern: '^\{[a-zA-Z0-9_]+\}$' }
+        while: { $ref: '#/components/schemas/WorkflowSignal', description: 'A while loop: the condition, in the grammar of a step''s `when`, deterministic leaves only.' }
+        max: { type: integer, minimum: 1, maximum: 1000, description: 'The most rounds the loop runs before it ends (for) or asks its owner (while).' }
+        feedback_key: { type: string, maxLength: 400, description: 'A key template naming a record of feedback on a round, templated with {round_<id>} of the round that just ended; a step of the block is pointed to it from round 2 on, as data, never as instructions.' }
     WorkflowDef:
       allOf:
         - $ref: '#/components/schemas/WorkflowDefInput'
@@ -8215,6 +8265,19 @@ components:
             properties:
               from: { type: string }
               to: { type: string }
+        loops:
+          type: array
+          description: The workflow's loops, each with the steps of the block it repeats in definition order. Absent when the workflow has no loop.
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              kind: { type: string, enum: [for, while] }
+              first: { type: string }
+              last: { type: string }
+              max: { type: integer }
+              count: { oneOf: [{ type: integer }, { type: string }] }
+              block: { type: array, items: { type: string } }
     WorkflowRun:
       type: object
       properties:
@@ -8225,7 +8288,8 @@ components:
           enum: [running, waiting-step, red, partial, done, cancelled, stopped, refused]
           description: >-
             `stopped`: the node ended the run at its cost cap (maxCostUsd); `costCap` and `reason` say
-            why. `refused`: the workflow's own trigger found the principal that saved it gone, or
+            why. It is `stopped` too, with `reason` and no `costCap`, when the run's log reached its
+            20 000 events (the last is `log-full`). `refused`: the workflow's own trigger found the principal that saved it gone, or
             short of a permission the steps need, so nothing ran; `refusal` and `reason` say which.
             A run already going is `refused` too when, before a step is dispatched, the principal it
             answers to (`principal`) is gone or no longer holds a permission that step costs; then
@@ -8280,6 +8344,21 @@ components:
           description: What the node's model cost judging this run's `llm` signals, in US dollars, as the node recorded it. It counts toward maxCostUsd beside each step's own `costUsd`.
         mode: { type: string, enum: [full-live, full-sandbox, signals-only] }
         vars: { type: object, additionalProperties: { type: string } }
+        loops:
+          type: object
+          description: >-
+            Each loop of the definition: its round (1-based), whether it runs, asks its owner at its
+            limit (`asking`) or has ended, why it ended (count-reached, condition-false, accepted,
+            stopped, failed), a for loop's count as read at the start, and the rounds the owner added.
+          additionalProperties:
+            type: object
+            properties:
+              round: { type: integer }
+              status: { type: string, enum: [running, asking, ended] }
+              count: { type: integer }
+              extra: { type: integer, description: 'Rounds the owner added at the limit; they stay when a loop around this one starts it over.' }
+              total: { type: integer, description: 'Every round this loop started in the run, across the rounds of the loops around it.' }
+              endReason: { type: string, enum: [count-reached, condition-false, accepted, stopped, failed, limit-reached], description: '`limit-reached`: another round would have run a step more than 1000 times in the run.' }
         steps:
           type: object
           additionalProperties:
@@ -8287,6 +8366,7 @@ components:
             properties:
               state: { type: string, enum: [pending, input-red, dispatched, green, output-red, timed-out, skipped, agent-offline, waiting-human, not-taken] }
               attempt: { type: integer }
+              previousWrites: { type: array, items: { type: string }, description: 'The keys the step wrote in the round before, when a loop ran its block again.' }
               costUsd: { type: number, description: 'What this step''s own model calls cost, in US dollars, as the node recorded them (an ai step; a retry adds to it, and so does a call that answered after the step was moved on).' }
               attemptMaxUsd: { type: number, description: 'The most one attempt of this ai step cost, in US dollars: one model call with its re-asks for JSON. Later runs read their estimate from it.' }
               estimateUsd: { type: number, description: 'Under maxCostUsd: what one attempt of this ai step is expected to cost, set when the run starts. The most one attempt cost in the workflow''s last ten finished runs that ran it with the same action; absent when there is no such run.' }
@@ -8349,6 +8429,7 @@ components:
                       allowOther: { type: boolean }
                   askedAt: { type: string, format: date-time }
                   answeredAt: { type: string, format: date-time }
+                  loop: { type: string, description: 'Set on a loop''s limit question, put on the loop''s last step: the loop''s id. Answer accept, more (with the number in other) or stop.' }
                   answer:
                     type: object
                     properties:
@@ -76055,7 +76136,8 @@ paths:
                                     multiSelect: { type: boolean }
                                     allowOther: { type: boolean }
                                 askedAt: { type: string, format: date-time }
-                                deadline: { type: string, format: date-time }
+                                deadline: { type: string, format: date-time, nullable: true, description: 'Null for a loop''s limit question, which has no timeout.' }
+                                loop: { type: string, description: 'Set on a loop''s limit question: the loop''s id. Answer accept, more (the rounds to add in other) or stop.' }
                           count: { type: integer }
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -76353,8 +76435,9 @@ paths:
         The confirmation before a run: the agents that would get a task, each step's state in memory
         now (green = already produced, input-red, output-red) and whether skip_done would skip it,
         the steps that would run, the longest chain of timeouts along the after-edges in minutes,
-        the last real run and the variables the run would resolve to. Reads memory the way a
-        signals-only check does and persists nothing.
+        the last real run, the variables the run would resolve to, and `maxRounds`: the most times one
+        step may run, over the loops around it (the max values of nested loops multiplied; 1 without
+        loops). Reads memory the way a signals-only check does and persists nothing.
 
 
         It reads and spends what that check reads and spends, so it costs the same permissions: a
@@ -76491,7 +76574,10 @@ paths:
       description: >-
         Every event of the run in order (run-started, step-dispatched, step-produced, step-failed,
         step-skipped, step-not-taken, step-waiting-doer, question-asked, question-escalated,
-        question-answered, rerun, run-ended, run-cancelled): when, who acted (a full identity, or
+        question-answered, rerun, run-ended, run-cancelled, for a loop loop-round-started,
+        loop-limit-reached and loop-ended with `detail.loop`, and log-full, the last of 20 000 events,
+        after which the run ends `stopped`): `round` (the innermost loop's round for
+        a step's event, the loop's own for a loop event, 0 outside loops), when, who acted (a full identity, or
         `engine`) and in whose name, the model and provider, the AI provenance record, the SHA-256
         fingerprint of a step's output when it was accepted, and the hash chain. `chain` is computed
         again over every stored event: `ok: false` names the first event (`broken_at`) whose hash,
@@ -77046,6 +77132,13 @@ paths:
         (under the run's sandbox prefix when applicable), the step goes green, and the run advances.
         Approve/decline branching is downstream: gate the dependent step's required_to_function on
         the answer key (json_field path=pick). Requires `workflow:write` (owners bypass).
+
+        A loop's limit question (the step's `human.loop` is set; see WorkflowLoop) is answered on the
+        loop's last step with exactly one pick: [accept] (the loop ends and the run goes on), [more]
+        with `other` the number of rounds to add (400 BAD_ANSWER when it is no whole number that keeps
+        every step of the run, the loops around and inside this one counted, at most 1000 runs), or
+        [stop] (the run ends `cancelled`). Any other answer, an empty pick included, is 400 BAD_ANSWER
+        and changes nothing. Nothing is written to a key.
       tags: [Workflows]
       security:
         - BearerAuth: []

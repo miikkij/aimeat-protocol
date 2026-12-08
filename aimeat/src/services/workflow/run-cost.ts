@@ -69,6 +69,9 @@
  *   // after the pass: if (stopWhenNoRoomComes(run, [...waiting], now)) stopped = true;
  *   // when a call answers: aiCallAnswered(run.steps[stepId], attempt, costUsd);
  * @version-history
+ *   v1.6.0 — 2026-12-08 — A call is named by callIdOf (the attempt plus the step's callBase), and a reset step
+ *     starts past every call still open (nextCallBase); staleCall tells an answer of a call made before the
+ *     reset, which settles its cost and decides nothing (security review of L3, finding 3).
  *   v1.5.0 — 2026-09-26 — Every call of an ai, extension or datapackage step is marked open for its
  *     attempt (markCallOpen), holding nothing unless it is an ai step's call under a cap; the watchdog
  *     asks currentCallOpen. aiCallOpen counts only the calls that hold part of the cap, so a run waiting
@@ -225,8 +228,28 @@ export function admitAiStep(run: WorkflowRun, stepId: string): 'start' | 'wait' 
   const fits = spent + held < cap && spent + held + expected <= cap + EPSILON_USD;
   const alone = expected > cap && !aiCallOpen(run) && spent < cap;
   if (!fits && !alone) return 'wait';
-  rs.openCalls = [...(rs.openCalls ?? []), { attempt: rs.attempt, reservedUsd: expected }];
+  rs.openCalls = [...(rs.openCalls ?? []), { attempt: callIdOf(rs), reservedUsd: expected }];
   return 'start';
+}
+
+/**
+ * The id of the call the step's current attempt makes: its attempt, plus `callBase` once a loop's next
+ * round (or a rerun) reset the attempt while a call of the round before was still open. So an answer of
+ * that earlier call never counts as the answer of this one, nor releases its hold.
+ */
+export function callIdOf(rs: Pick<WorkflowRunStep, 'attempt' | 'callBase'> | undefined): number {
+  return (rs?.callBase ?? 0) + (rs?.attempt ?? 0);
+}
+
+/** An answer of a call made before the step was reset (an earlier round, or before a rerun): it settles its cost and decides nothing. */
+export function staleCall(rs: Pick<WorkflowRunStep, 'callBase'>, call: number | undefined): boolean {
+  return call !== undefined && call < (rs.callBase ?? 0);
+}
+
+/** The call base a reset step starts from: past every call of the step still open, so no id repeats. */
+export function nextCallBase(rs: WorkflowRunStep): number | undefined {
+  if (!rs.openCalls?.length) return rs.callBase;
+  return Math.max(callIdOf(rs), ...rs.openCalls.map(c => c.attempt)) + 1;
 }
 
 /**
@@ -236,12 +259,12 @@ export function admitAiStep(run: WorkflowRun, stepId: string): 'start' | 'wait' 
  */
 export function markCallOpen(rs: WorkflowRunStep): void {
   if (currentCallOpen(rs)) return;
-  rs.openCalls = [...(rs.openCalls ?? []), { attempt: rs.attempt, reservedUsd: 0 }];
+  rs.openCalls = [...(rs.openCalls ?? []), { attempt: callIdOf(rs), reservedUsd: 0 }];
 }
 
 /** Is the call of the step's current attempt still open? Then only its answer or the timeout ends the step. */
 export function currentCallOpen(rs: WorkflowRunStep): boolean {
-  return (rs.openCalls ?? []).some(call => call.attempt === rs.attempt);
+  return (rs.openCalls ?? []).some(call => call.attempt === callIdOf(rs));
 }
 
 /**

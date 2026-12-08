@@ -8,6 +8,7 @@
  * @structure workflowTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { workflowTools } from './tool-call-defs-workflows.js';
  * @version-history
+ *   2026-12-08 -- aimeat_workflow_save's description names `loops` (workflow pipelines plan, landing L3).
  *   2026-12-08 -- aimeat_workflow_run_log, a proxy over GET /v1/workflows/:id/runs/:runId/log (limit, offset).
  *   2026-12-05 -- Every workflow tool forwards organism_id and ws as `organism=&ws=` on the REST route it
  *     calls, which makes the call about that workspace's workflow. New proxies: aimeat_workflow_publish,
@@ -91,7 +92,7 @@ export const workflowTools: ConnectCliToolDefinition[] = [
     // ── Agent Workflows (shell-callable parity with the MCP + connector surfaces) ──
     {
         name: 'aimeat_workflow_save',
-        description: 'Create/update a workflow. `definition` is the full descriptor (title, description, trigger, vars[], steps[], on_step_fail, llm?, maxCostUsd?); validated against the offer contract + DAG on save. maxCostUsd (US dollars, per run) caps what a run spends on AI, its ai steps and the judging of its llm signals together: an ai step\'s model call starts only when what one attempt is expected to cost fits in what is left, and holds that share until the call answers, also after a timeout or a retry; otherwise the step waits for the open calls or stops the run. A step expected to cost more than the whole cap starts alone while the run has spent less.',
+        description: 'Create/update a workflow. `definition` is the full descriptor (title, description, trigger, vars[], steps[], on_step_fail, llm?, maxCostUsd?, loops?); validated against the offer contract + DAG on save. loops[{id, kind:"for"|"while", first, last, count?, while?, max (1..1000), feedback_key?}] repeat the block of steps from first to last: for runs it count rounds, while runs it again while its condition holds and asks the owner at max (answer with aimeat_workflow_answer: accept, more with other = the rounds to add, or stop); {round_<id>} is the round in key templates. maxCostUsd (US dollars, per run) caps what a run spends on AI, its ai steps and the judging of its llm signals together: an ai step\'s model call starts only when what one attempt is expected to cost fits in what is left, and holds that share until the call answers, also after a timeout or a retry; otherwise the step waits for the open calls or stops the run. A step expected to cost more than the whole cap starts alone while the run has spent less.',
         input: {
             id: { type: 'string', required: true, description: 'Workflow id (lowercase slug); existing id = update.' },
             definition: { type: 'object', required: true, description: 'The workflow descriptor.' },

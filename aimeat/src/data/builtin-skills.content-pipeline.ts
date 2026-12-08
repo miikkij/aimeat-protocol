@@ -11,6 +11,8 @@
  * @structure CONTENT_PIPELINE_SKILL_ENTRY
  * @usage import { CONTENT_PIPELINE_SKILL_ENTRY } from './builtin-skills.content-pipeline.js';
  * @version-history
+ *   v1.3.0 -- 2026-12-08 -- A review that sends the work back: a while or for loop over a block of steps, its
+ *     round variable, the round's feedback and the limit question (workflow pipelines plan, landing L3).
  *   v1.2.0 -- 2026-12-08 -- A step's `failure`, the run log, log_retention_days and feedback_key (workflow
  *     pipelines plan, landing L2).
  *   v1.1.0 -- 2026-12-05 -- Branching the publish on a question with `when`, a pipeline the team shares as a
@@ -50,6 +52,22 @@ A pipeline = a WORKFLOW definition (chained steps dispatched to agents) + a TRIG
    workflow as a question step (skill \`aimeat-workflow-decisions\`), and give the publishing step a
    \`when\` on the answer: the branch the person did not choose ends \`not-taken\`, and the run still
    ends \`done\`.
+
+## A review that sends the work back
+
+When a reviewer should send a draft back until it is good, repeat the write and the review with a
+loop, not a step that points back (the save refuses a cycle in \`after\`). Add \`loops\` to the
+definition: \`{ "id": "fix", "kind": "while", "first": "write", "last": "review", "max": 3,
+"while": { "kind": "deterministic", "key": "post.{run}.review.{round_fix}", "op": "json_field",
+"path": "verdict", "equals": "fix" }, "feedback_key": "post.{run}.review.{round_fix}" }\`. The block
+is every step from \`first\` to \`last\` along \`after\`. After \`last\` the node reads the condition: while
+it holds, the block runs again, up to \`max\` rounds (at most 1000); then the workflow's owner is asked
+whether to accept, give more rounds or stop (skill \`aimeat-workflow-decisions\`, section 6). A \`for\`
+loop runs the block \`count\` times (a number or a declared variable, at most \`max\`). \`{round_<id>}\`
+is the round in key templates, so each round keeps its own record; from round 2 the writer's task
+names the round, what it wrote the round before and the \`feedback_key\` record of the round before,
+as data. A step after the loop must come after \`last\`. \`aimeat_workflow_preflight\` says
+\`maxRounds\`, the most times one step may run; with \`maxCostUsd\` every round counts toward the limit.
 
 ## A pipeline the team shares
 

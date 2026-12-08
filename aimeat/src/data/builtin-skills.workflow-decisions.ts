@@ -25,6 +25,10 @@
  * @structure WORKFLOW_DECISIONS_SKILL_ENTRY
  * @usage import { WORKFLOW_DECISIONS_SKILL_ENTRY } from './builtin-skills.workflow-decisions.js';
  * @version-history
+ *   2026-12-08 — Section 6 after the security review of L3: how many rounds fit, exactly one pick, and who is asked
+ *     when the workspace workflow's owner left.
+ *   2026-12-08 — Section 6: a while loop's limit question to the workflow's owner and its three answers
+ *     (workflow pipelines plan, landing L3).
  *   2026-12-08 — An answer that could not be written says why on the step's `failure`, and the question asked
  *     again after a rerun says why the earlier answer was not kept (workflow pipelines plan, landing L2).
  *   2026-12-05 — Branching on an answer is a step's `when` (an unchosen branch ends `not-taken`, the run
@@ -211,6 +215,27 @@ groups). An agent step and an ai step always name one member. A personal workflo
   \`workflow-run\` (row id = run id), and it carries the run's event lines: who started it, what each
   step produced, whom a question was put to, who answered. Members read it with the workspace row
   tools, and \`aimeat_workflow_get\`, \`aimeat_workflow_run_get\` with \`organism_id\` and \`ws\` read the run.
+
+## 6. A loop that reached its limit
+
+A workflow can repeat a block of steps with a \`while\` loop (skill \`set-up-content-pipeline\`). When
+the loop has run its \`max\` rounds and its condition still holds, the run stops and asks the
+workflow's owner: the person who owns a personal workflow, or the owner a workspace workflow names.
+The question sits on the loop's last step (\`waiting-human\`, with \`human.loop\` naming the loop), and
+\`aimeat_workflow_pending_inputs\` lists it with \`loop\` and \`deadline: null\`: it waits until the owner
+answers or cancels the run. Relay the owner's choice with \`aimeat_workflow_answer\` on that step:
+
+- \`picks: ["accept"]\`: the result as it is now is good enough. The loop ends and the run goes on.
+- \`picks: ["more"]\` and \`other: "3"\`: run that many rounds more. No step of the run runs more than
+  1000 times, the loops around and inside this one counted; the question says how many fit, a number
+  past that is refused (400 \`BAD_ANSWER\`), and when none fit the option is not offered. Rounds added
+  to a loop inside another stay with it in the next round of the outer loop.
+- \`picks: ["stop"]\`: the run ends \`cancelled\`.
+
+Exactly one pick: an answer with none, or with two, is refused and changes nothing. Tell the owner
+how many rounds ran and what the last round produced before they choose. Nothing is written to a
+key; the answer is on the run and in its log. In a workspace workflow whose owner has left, the
+question goes to the member who published it, if still a member, and to the organism's admins.
 
 ## The rule underneath
 
