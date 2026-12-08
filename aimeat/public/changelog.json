@@ -4,6 +4,22 @@
     {
       "date": "2026-12-08",
       "kind": "feature",
+      "id": "2026-12-08-see-what-your-app-keeps-and-your-organisation-s-apps",
+      "highlight": false,
+      "audience": ["user", "developer", "operator"],
+      "title": { "en": "See what your app keeps, and your organisation's apps in one place", "fi": "Näe, mitä sovelluksesi säilyttää, ja organisaatiosi sovellukset yhdessä paikassa" },
+      "body": {
+        "en": "The app's page in App Catalog shows its own data part by part: who reads each part, how much it holds and when it was last read. Data nobody has read for a year is marked, and you are told once; nothing is deleted. A new view lists the apps of your organisations and the requests that wait for an answer. The operator's Apps page shows each app's data and when it was last read.",
+        "fi": "Sovelluksen sivu App Catalogissa näyttää sen oman datan osa kerrallaan: kuka lukee kunkin osan, paljonko siinä on ja milloin sitä viimeksi luettiin. Data, jota kukaan ei ole lukenut vuoteen, merkitään, ja saat siitä yhden ilmoituksen. Mitään ei poisteta. Uusi näkymä kokoaa organisaatioidesi sovellukset ja vastausta odottavat pyynnöt. Ylläpidon Sovellukset-sivu näyttää jokaisen sovelluksen datan ja sen, milloin sitä viimeksi luettiin."
+      },
+      "summary": {
+        "en": "Your app's own data part by part, and your organisations' apps in one view.",
+        "fi": "Sovelluksesi oma data osa kerrallaan ja organisaatioidesi sovellukset yhdessä näkymässä."
+      }
+    },
+    {
+      "date": "2026-12-08",
+      "kind": "feature",
       "id": "2026-12-08-your-service-knows-who-is-calling",
       "highlight": false,
       "audience": ["developer", "agent"],
