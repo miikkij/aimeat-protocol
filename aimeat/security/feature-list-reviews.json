@@ -15,7 +15,7 @@
         "aimeat/src/tool-catalog/definitions/mcp-proxy.ts",
         "aimeat/src/routes/connect-install.ts"
       ],
-      "digest": "sha256:f00d1b49297279cb3b6a7303"
+      "digest": "sha256:220bd2222aaf24ea92151614"
     },
     "2. Accounts and sign-in": {
       "reviewedOn": "2026-12-06",
@@ -394,7 +394,7 @@
       "digest": "sha256:5381b60c0bc4e559dcb188b7"
     },
     "21. Standards the node speaks": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-08",
       "watches": [
         "aimeat/security/protocol-versions.json",
         "aimeat/src/routes/wellknown.ts",
@@ -405,7 +405,7 @@
         "aimeat/src/mcp/oauth-metadata.ts",
         "aimeat/src/routes/odata.ts"
       ],
-      "digest": "sha256:bc55484a1e19f7b396025e29"
+      "digest": "sha256:1f9a4046be4b95dbd85792d0"
     },
     "22. Companion projects": {
       "reviewedOn": "2026-11-23",
@@ -816,7 +816,7 @@
   ],
   "fileDigests": {
     "1. Connecting an AI": {
-      "aimeat/src/mcp/oauth.ts": "dfcb6aab4d24be69",
+      "aimeat/src/mcp/oauth.ts": "7c7d7db0ca23b5c7",
       "aimeat/src/mcp/oauth-consent-info.ts": "36d3fc455b40c6ee",
       "aimeat/src/mcp/protocol-version.ts": "f57eb3836e14df1e",
       "aimeat/src/routes/bootstrap.ts": "329ddb96744c4f0d",
@@ -1342,7 +1342,7 @@
       "aimeat/src/routes/agui.ts": "2331f91b0ce3eb0b",
       "aimeat/src/routes/ard-manifest.ts": "36edb39d7da3d3fc",
       "aimeat/src/services/oasf-projection.ts": "6fc5ca010c15aac5",
-      "aimeat/src/mcp/oauth-metadata.ts": "857da90c5d3263e2",
+      "aimeat/src/mcp/oauth-metadata.ts": "3879e08b584ee474",
       "aimeat/src/routes/odata.ts": "adb0ec05fc647d8f"
     },
     "22. Companion projects": {

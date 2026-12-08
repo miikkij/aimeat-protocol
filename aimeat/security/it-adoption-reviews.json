@@ -90,7 +90,7 @@
         "aimeat/src/services/sso/scim-agents.ts",
         "aimeat/src/services/agent/stop-all.ts"
       ],
-      "digest": "sha256:6988a0be85c687378551009b"
+      "digest": "sha256:c417587ef765ed5840f2a48f"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-06",
@@ -281,7 +281,7 @@
         "aimeat/src/services/ephemeral-claims.ts",
         "aimeat/src/services/agent/stop-state.ts"
       ],
-      "digest": "sha256:91aeef5e8644289ade42f7bb"
+      "digest": "sha256:2d09fb0ec777a6f1e3971080"
     },
     "README.md": {
       "reviewedOn": "2026-11-04",
@@ -407,7 +407,7 @@
       "aimeat/src/services/sso/ema/scopes.ts": "153560c71abecb6c",
       "aimeat/src/services/sso/ema/trust.ts": "0b7e5ac9780d7948",
       "aimeat/src/services/config/schema-enterprise-managed-auth.ts": "c5c2b22e42aead36",
-      "aimeat/src/mcp/oauth-jwt-bearer.ts": "131c59ec5a0d049b",
+      "aimeat/src/mcp/oauth-jwt-bearer.ts": "f8fc6334dc106b4e",
       "aimeat/src/routes/scim/scim-agents.ts": "76da6b3a4b952b21",
       "aimeat/src/services/sso/scim-agents.ts": "2f807974bdb00125",
       "aimeat/src/services/agent/stop-all.ts": "8745eabfe0425638"
@@ -560,7 +560,7 @@
       "aimeat/src/services/schedule/fire-claim.ts": "14edbd2baeff4580",
       "aimeat/src/services/once-only-step.ts": "afaf629df6d5f1cc",
       "aimeat/src/services/event-bus.ts": "1fbd71ec1c9a06cf",
-      "aimeat/src/mcp/oauth.ts": "dfcb6aab4d24be69",
+      "aimeat/src/mcp/oauth.ts": "7c7d7db0ca23b5c7",
       "aimeat/src/mcp/legacy-sessions.ts": "00cf232e02a68804",
       "aimeat/src/services/passkeys.ts": "a28dcaca79e198b0",
       "aimeat/src/middleware/rate-limit.ts": "15a92f49e46614b8",
