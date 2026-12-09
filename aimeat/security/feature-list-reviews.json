@@ -225,7 +225,7 @@
       "digest": "sha256:1313561ce0e0f12b8a238a67"
     },
     "11. Served libraries and the Design Book": {
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-09",
       "watches": [
         "aimeat/src/data/library-packs",
         "aimeat/src/tool-catalog/definitions/designbook.ts",
@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:7ebad6cadefd7d7fbe675dfb"
+      "digest": "sha256:e2bfdb423bc6a65fb8d415a7"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-05",
@@ -256,7 +256,7 @@
       "digest": "sha256:651945f406151c37af3e64aa"
     },
     "13. Notifications, boards and live updates": {
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-09",
       "watches": [
         "aimeat/src/tool-catalog/definitions/boards.ts",
         "aimeat/src/routes/sse.ts",
@@ -275,7 +275,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:1407fb83d34de943173e51b3"
+      "digest": "sha256:a63b9aa076d779ff9bf0dfb5"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2026-12-01",
@@ -1108,7 +1108,7 @@
     "11. Served libraries and the Design Book": {
       "aimeat/src/data/library-packs/cortex.ts": "c5ee5eda59077be9",
       "aimeat/src/data/library-packs/sdk-ai.ts": "4889ff3f13bd1a1a",
-      "aimeat/src/data/library-packs/sdk-app-space.ts": "7005ec3bc03a568f",
+      "aimeat/src/data/library-packs/sdk-app-space.ts": "4ccb6359c711478d",
       "aimeat/src/data/library-packs/sdk-calendar-print.ts": "7ce80495af762d55",
       "aimeat/src/data/library-packs/sdk-datapackage.ts": "7a3d4cea84ada9e1",
       "aimeat/src/data/library-packs/sdk-decide.ts": "98c1a25253bc5eb2",
@@ -1123,7 +1123,7 @@
       "aimeat/src/data/library-packs/sdk-validate.ts": "f5d19d902b3f8c86",
       "aimeat/src/data/library-packs/sdk-webhook.ts": "e8cd8123c3d9d65a",
       "aimeat/src/data/library-packs/sdk-workflows.ts": "dc115c7a8cb4c58a",
-      "aimeat/src/data/library-packs/sdk.ts": "0f6e7bf2e33e4bd6",
+      "aimeat/src/data/library-packs/sdk.ts": "34602777649f7759",
       "aimeat/src/data/library-packs/translations.ts": "6cc2d2562515c967",
       "aimeat/src/data/library-packs/types.ts": "e9a3a4616aabd40e",
       "aimeat/src/data/library-packs/vendored-creative.ts": "708790eda16e86a5",
@@ -1159,7 +1159,7 @@
     },
     "13. Notifications, boards and live updates": {
       "aimeat/src/tool-catalog/definitions/boards.ts": "6e8dc2c250567e77",
-      "aimeat/src/routes/sse.ts": "8d6c84e7e43dfd09",
+      "aimeat/src/routes/sse.ts": "a8b5cd4138817cf8",
       "aimeat/src/routes/public-events.ts": "bd514bff5b83336d",
       "aimeat/src/routes/boards.ts": "0cfddea6507fe8e6",
       "aimeat/src/services/boards/board-list.ts": "2a0f8abc1c7df8a5",

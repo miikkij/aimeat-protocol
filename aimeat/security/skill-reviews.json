@@ -281,13 +281,25 @@
       ],
       "digest": "sha256:a1d97905ba6ccb7c7de85021"
     },
+    "node:aimeat-app-space": {
+      "reviewedOn": "2026-12-09",
+      "watches": [
+        "aimeat/src/services/app-space/adopt.ts",
+        "aimeat/src/services/app-space/adopt-sources.ts",
+        "aimeat/src/services/app-space/access.ts",
+        "aimeat/src/services/app-space/quota.ts",
+        "aimeat/src/tool-catalog/definitions/app-space.ts",
+        "aimeat/src/static/sdk-libs/app-space/index.js"
+      ],
+      "digest": "sha256:7594707d79130faeded84a3f"
+    },
     "node:aimeat-phaser-assets": {
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-09",
       "watches": [
         "aimeat/src/static/sdk-libs/phaser/assets.js",
         "aimeat/src/static/sdk-libs/assets"
       ],
-      "digest": "sha256:d92db5881df19342ac793391"
+      "digest": "sha256:8c91403449303c44d93ea787"
     },
     "node:aimeat-phaser-saves": {
       "reviewedOn": "2026-12-08",
@@ -339,14 +351,14 @@
       "digest": "sha256:fe8a245bc50b72976841d9fe"
     },
     "node:aimeat-game-sounds": {
-      "reviewedOn": "2026-11-28",
+      "reviewedOn": "2026-12-09",
       "watches": [
         "aimeat/src/static/sdk-libs/phaser/audio.js",
         "aimeat/src/static/sdk-libs/phaser/chiptune.js",
         "aimeat/src/static/sdk-libs/phaser/assets.js",
         "aimeat/src/static/sdk-libs/assets/upload.js"
       ],
-      "digest": "sha256:90b6be8caebe92ae906c1415"
+      "digest": "sha256:e9448cef2c5917b8763f3838"
     },
     "node:aimeat-phaser-story": {
       "reviewedOn": "2026-11-28",
@@ -730,7 +742,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:b712229d2eeba7fed4d8ae26",
+      "digest": "sha256:9b82ab1715543d6bd862c487",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -747,7 +759,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:b712229d2eeba7fed4d8ae26",
+      "digest": "sha256:9b82ab1715543d6bd862c487",
       "note": "It runs pnpm gate and names the tiers and the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -830,14 +842,15 @@
     },
     "node:aimeat-phaser-assets": {
       "aimeat/src/static/sdk-libs/phaser/assets.js": "96e8e09811fcafa7",
-      "aimeat/src/static/sdk-libs/assets/index.js": "d7d66ae69ef35f85",
-      "aimeat/src/static/sdk-libs/assets/library.js": "855088c87e319399",
+      "aimeat/src/static/sdk-libs/assets/index.js": "f5207d69dac48340",
+      "aimeat/src/static/sdk-libs/assets/library.js": "028c5c38f265a071",
       "aimeat/src/static/sdk-libs/assets/manifest.js": "f3b948370f6b2468",
       "aimeat/src/static/sdk-libs/assets/pack.js": "62c058a2f92d6589",
       "aimeat/src/static/sdk-libs/assets/preview.js": "59204d6b88f4ad96",
       "aimeat/src/static/sdk-libs/assets/sound.js": "27807ae3b0e5256b",
+      "aimeat/src/static/sdk-libs/assets/space.js": "355ae774bf600f3e",
       "aimeat/src/static/sdk-libs/assets/texts.js": "5693f84c7d86493d",
-      "aimeat/src/static/sdk-libs/assets/upload.js": "ba3420a13813c330"
+      "aimeat/src/static/sdk-libs/assets/upload.js": "3afe4382fb7a94cc"
     },
     "node:aimeat-phaser-saves": {
       "aimeat/src/static/sdk-libs/phaser/save.js": "0299b1e64e7a72ea"
@@ -1152,14 +1165,14 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "a89ee2a81f8c61c2"
+      "aimeat/test/run-e2e-ci.ts": "9159252f8de9e463"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "4a9dcd85e9615499"
     },
     "agent:gatekeeper": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "a89ee2a81f8c61c2"
+      "aimeat/test/run-e2e-ci.ts": "9159252f8de9e463"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
@@ -1186,7 +1199,7 @@
       "aimeat/src/static/sdk-libs/phaser/audio.js": "a22dca0175020a5f",
       "aimeat/src/static/sdk-libs/phaser/chiptune.js": "4305c95f9370f982",
       "aimeat/src/static/sdk-libs/phaser/assets.js": "96e8e09811fcafa7",
-      "aimeat/src/static/sdk-libs/assets/upload.js": "ba3420a13813c330"
+      "aimeat/src/static/sdk-libs/assets/upload.js": "3afe4382fb7a94cc"
     },
     "node:aimeat-app-payments": {
       "aimeat/src/services/app/products.ts": "84a90b0a573d5c93",
@@ -1234,6 +1247,14 @@
       "aimeat/src/services/payment-reminders/reminders.ts": "354e2c9d6ff49510",
       "aimeat/src/services/docsign/email-link.ts": "da07d7847d28dcb9",
       "aimeat/src/routes/docsign/docsign-link.ts": "ad77dd5df0e7b1ad"
+    },
+    "node:aimeat-app-space": {
+      "aimeat/src/services/app-space/adopt.ts": "02a2007b13b342c7",
+      "aimeat/src/services/app-space/adopt-sources.ts": "db3e82d921af8708",
+      "aimeat/src/services/app-space/access.ts": "a7124f5fa1f7a00d",
+      "aimeat/src/services/app-space/quota.ts": "ed75804b7a1e85fd",
+      "aimeat/src/tool-catalog/definitions/app-space.ts": "f701092ab1542cf1",
+      "aimeat/src/static/sdk-libs/app-space/index.js": "4e67604a6dbe9626"
     }
   }
 }

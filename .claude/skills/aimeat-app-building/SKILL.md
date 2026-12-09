@@ -95,15 +95,18 @@ because they decide the work before any code is written.
 **The data map is a deliverable, and the owner approves it before the first `set()`.** Columns: what
 · where it lives · who owns it · who can read it · what happens when a member leaves · is it
 personal data. The last two are also exactly what a GDPR audit asks for, so this table is worth
-keeping rather than drawing once. Four homes, and one question picks between them: *whose question
+keeping rather than drawing once. Five homes, and one question picks between them: *whose question
 does this answer?*
 
 | Home | For | Owner |
 |---|---|---|
+| the app's own space (`app:<appId>`: keys, files, row spaces) | the app's own content, the same for every user: art, sounds, levels, templates, configuration, a public board | the app's owner; it moves with the app |
 | organism workspace, schema-locked record | the shared work, and the group's own settings | the organism |
 | owner memory | this person's view, and ONE pointer saying which group they are in | the person |
 | owner memory, `visibility: public` | what somebody not signed in must read (never people) | the person |
 | the extension's namespace | a rule enforced server-side with no human present | the extension |
+
+A team's data never goes in the app space: its audiences (`public`, `signed-in`, `members`, `builders`) are app-wide, so another company's people would read one company's records. An app built before the space keeps its files in the owner's storage and its asset manifest in the owner's memory; `aimeat_app_space_adopt` moves them in (plan, copy, preview the page draft, publish, release), each step on the owner's word. Node skill `aimeat-app-space` has the space, the data map's `space.parts` and `space.rows`, and that flow; the code is `aimeat/src/services/app-space/`.
 
 **Four rows nobody draws, and they are the ones an audit finds.** The table above is what the
 node holds and can return. These are not, and each answers *can you delete it* differently:

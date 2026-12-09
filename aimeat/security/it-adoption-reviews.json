@@ -93,7 +93,7 @@
       "digest": "sha256:c417587ef765ed5840f2a48f"
     },
     "05-data-protection.md": {
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-09",
       "watches": [
         "aimeat/src/services/classification/defaults.ts",
         "aimeat/src/services/classification/levels.ts",
@@ -193,7 +193,7 @@
       "digest": "sha256:baa226911d121535708c7706"
     },
     "13-apps-agents-endpoints.md": {
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-09",
       "watches": [
         "aimeat/src/cli/connect/command-trust.ts",
         "aimeat/src/routes/connect-install.ts",
@@ -285,7 +285,7 @@
         "aimeat/src/services/ephemeral-claims.ts",
         "aimeat/src/services/agent/stop-state.ts"
       ],
-      "digest": "sha256:cac4479b19361b95903b76a4"
+      "digest": "sha256:318e5f2fb4fb914a83346180"
     },
     "README.md": {
       "reviewedOn": "2026-11-04",
@@ -567,7 +567,7 @@
     "18-scope-and-deployment-patterns.md": {
       "aimeat/src/services/schedule/fire-claim.ts": "14edbd2baeff4580",
       "aimeat/src/services/once-only-step.ts": "afaf629df6d5f1cc",
-      "aimeat/src/services/event-bus.ts": "dfc0a9d288733edd",
+      "aimeat/src/services/event-bus.ts": "4161579f26ece37b",
       "aimeat/src/mcp/oauth.ts": "7c7d7db0ca23b5c7",
       "aimeat/src/mcp/legacy-sessions.ts": "00cf232e02a68804",
       "aimeat/src/services/passkeys.ts": "a28dcaca79e198b0",
