@@ -21,7 +21,8 @@
  *   - POST   /v1/workflows/:id/runs/:runId/run-as-owner  "Run as me" on a refused trigger start (owner only)
  *   - POST   /v1/workflows/:id/runs/:runId/steps/:stepId/answer  answer a waiting-human step
  *   - GET    /v1/workflows/:id/health           run-health trend over the last N runs
- *   - GET    /v1/workflows/:id/blueprint        derived structural graph (nodes + edges + keys)
+ *   - GET    /v1/workflows/:id/blueprint        derived structural graph (nodes + edges + keys), with sub-workflows and findings
+ *   - GET    /v1/workflows/:id/check            the integrity check: { ok, findings, graph } with graph.mermaid
  *   - GET    /v1/workflows/:id/runs             list runs
  *   - GET    /v1/workflows/:id/runs/:runId      one run
  *   - GET    /v1/workflows/:id/runs/:runId/log  the run's log, its hash chain checked
@@ -31,6 +32,11 @@
  *   import { workflowsRouter } from './routes/workflows.js';
  *   app.use(workflowsRouter(config, storage));
  * @version-history
+ *   2026-12-09 — Integrity and measurement (landing L6): GET /:id/check answers { ok, findings, graph } (integrity-check.ts);
+ *     the blueprint is that graph (each node's findings, the sub-workflows' own graphs, graph.mermaid); the preflight answers
+ *     `integrity`; a save answers `integrity` and is refused 409 CHILD_INPUT_MISSING or CHILD_OUTPUT_MISSING; the health
+ *     answers `metrics` from the runs' logs (health-metrics.ts), and with `?metrics=false` the trend alone. A
+ *     sub-workflow of another workspace is shown only to a caller who reads that workspace (team-store.ts readsWorkspace).
  *   2026-12-09 — Sub-workflow steps (landing L5): PUT answers a sub-workflow refusal with its own status and code
  *     (CONTRACT_BROKEN 409 with the diff, SUBFLOW_*, COST_CAP_REQUIRED) and a saved one answers `subflows` and `tree`;
  *     GET /:id/steps/:stepId/compare and POST /:id/fork (services/workflow/subflow-ops.ts).
@@ -120,7 +126,9 @@ import { syncWorkflowTriggers, removeWorkflowTriggers } from '../services/workfl
 import { foldRuns, readRunSummary, RETENTION } from '../services/workflow/run-retention.js';
 import { readWorkflow, listDefVersions, getDefVersion, defInputOf } from '../services/workflow/def-versions.js';
 import { preflightWorkflow } from '../services/workflow/preflight.js';
-import { computeHealth } from '../services/workflow/health.js';
+import { computeHealth, healthWithMetrics, HEALTH_TREND_RUNS } from '../services/workflow/health.js';
+import { checkWorkflow } from '../services/workflow/integrity-check.js';
+import { readsWorkspace } from '../services/workflow/team-store.js';
 import { HUMAN_TIMEOUT_MIN_DEFAULT } from '../services/workflow/engine.js';
 import { WorkflowHumanAnswerSchema, WorkflowStepConsentSchema } from '../models/workflow-schemas.js';
 import { validateBody } from '../models/schemas.js';
@@ -315,6 +323,8 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
       ...(result.cost ? { cost: result.cost } : {}), ...(result.tasks ? { tasks: result.tasks } : {}),
       // Sub-workflow steps: each one's bound version, contract and price, and the whole tree's (subflow-validation.ts).
       ...(result.subflows ? { subflows: result.subflows, tree: result.tree } : {}),
+      // The integrity findings that did not refuse the save: loose ends, steps that never run, missing timeouts (integrity.ts).
+      ...(result.integrity ? { integrity: result.integrity } : {}),
     }, [
       { description: 'View the blueprint', method: 'GET', url: `/v1/workflows/${id}/blueprint` },
     ]));
@@ -603,17 +613,24 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
     ]));
   });
 
-  // GET /v1/workflows/:id/health — run-health trend derived from the last N runs.
+  // GET /v1/workflows/:id/health — run-health trend derived from the last N runs, and `metrics` from their logs
+  // (per step and per doer: durations, rounds, first-pass rate, failures, cost; services/workflow/health-metrics.ts).
   router.get('/v1/workflows/:id/health', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
     if (!(await team.enter(req, res, team.whereOf(req), 'read'))) return;
     const id = idOf(req);
     const def = await getWorkflow(storage, ownerGhiiOf(req), id);
     if (!def) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Workflow "${id}" not found`)); return; }
-    const runs = (await listRuns(storage, ownerGhiiOf(req), id)).slice(0, 20);
-    res.json(success(config.nodeId, computeHealth(def, runs)));
+    const runs = await listRuns(storage, ownerGhiiOf(req), id);
+    // ?metrics=false: the trend alone, which reads no run log (a read of the workflow composed from this route asks it).
+    if (req.query.metrics === 'false') { res.json(success(config.nodeId, computeHealth(def, runs.slice(0, HEALTH_TREND_RUNS)))); return; }
+    res.json(success(config.nodeId, await healthWithMetrics(storage, ownerGhiiOf(req), def, runs)));
   });
 
-  // GET /v1/workflows/:id/blueprint — the derived "whole workflow" graph.
+  /** Whether this caller reads a workspace: a sub-workflow in another workspace is shown in a graph only then. */
+  const mayReadOf = (req: Request) => readsWorkspace({ storage, config }, callerContextOf(req, config.nodeId, storage));
+
+  // GET /v1/workflows/:id/blueprint — the derived "whole workflow" graph: steps, edges, loops, joins, fan-outs,
+  // the sub-workflows' own graphs at their bound versions, and each node's integrity findings (integrity-graph.ts).
   router.get('/v1/workflows/:id/blueprint', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
     if (!(await team.enter(req, res, team.whereOf(req), 'read'))) return;
     const id = idOf(req);
@@ -625,7 +642,21 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
       res.status(409).json(error(config.nodeId, 'WORKFLOW_STALE', 'One of the offers this workflow uses has changed or gone. Open it and pick a replacement.', undefined, { errors: v.errors }));
       return;
     }
-    res.json(success(config.nodeId, buildBlueprint(def, v.resolved)));
+    const report = await checkWorkflow({ storage, config }, ownerGhiiOf(req), ownerNameOf(req), id, { def, validated: v, mayRead: mayReadOf(req) });
+    res.json(success(config.nodeId, report?.graph ?? buildBlueprint(def, v.resolved)));
+  });
+
+  // GET /v1/workflows/:id/check — the integrity check of the saved workflow and its sub-workflows: { ok, findings,
+  // graph } with graph.mermaid. Read-only; a definition that no longer saves is reported, not refused (integrity-check.ts).
+  router.get('/v1/workflows/:id/check', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
+    if (!(await team.enter(req, res, team.whereOf(req), 'read'))) return;
+    const id = idOf(req);
+    const report = await checkWorkflow({ storage, config }, ownerGhiiOf(req), ownerNameOf(req), id, { mayRead: mayReadOf(req) });
+    if (!report) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Workflow "${id}" not found`)); return; }
+    res.json(success(config.nodeId, report, [
+      { description: 'Fix it: save the workflow', method: 'PUT', url: at(req) },
+      { description: 'Where its runs are slow or come back', method: 'GET', url: at(req, '/health') },
+    ]));
   });
 
   // GET /v1/workflows/:id/steps/:stepId/compare?version=N — a sub-workflow step's bound version against another version
@@ -716,7 +747,7 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
   router.get('/v1/workflows/:id/preflight', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
     if (!(await team.enter(req, res, team.whereOf(req), 'read'))) return;
     const id = idOf(req);
-    const result = await preflightWorkflow({ storage, config, engine }, ownerGhiiOf(req), ownerNameOf(req), id, undefined, callerOf(req));
+    const result = await preflightWorkflow({ storage, config, engine }, ownerGhiiOf(req), ownerNameOf(req), id, undefined, callerOf(req), { mayRead: mayReadOf(req) });
     // A missing workflow is NOT_FOUND, as on every other workflow route; WORKFLOW_STALE is for one
     // that exists and whose offers changed (feature-list audit #87).
     if (!result.ok && result.notFound) {

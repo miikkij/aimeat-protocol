@@ -20,6 +20,7 @@
  *   stepReads · contractBreaks
  * @usage const diff = diffContracts(oldC, newC); const breaks = contractBreaks(parentDef, parentResolved, step, oldC, newC);
  * @version-history
+ *   v1.1.0 -- 2026-12-09 -- actionReads is exported for the integrity check (integrity.ts; landing L6).
  *   v1.0.0 -- 2026-12-09 -- Initial (workflow pipelines plan, landing L5).
  */
 import { buildBlueprint } from './blueprint.js';
@@ -57,8 +58,8 @@ export interface ContractBreak {
 
 type DefLite = Pick<WorkflowDef, 'id' | 'steps' | 'vars'> & Partial<Pick<WorkflowDef, 'loops'>>;
 
-/** The records a step's own action reads, beside what its checks read (the blueprint's reads). */
-function actionReads(step: WorkflowStep): string[] {
+/** The records a step's own action reads, beside what its checks read (the blueprint's reads). The integrity check reads it too. */
+export function actionReads(step: WorkflowStep): string[] {
   const a = step.action;
   const out: string[] = [];
   if (step.for_each?.from_key) out.push(step.for_each.from_key);

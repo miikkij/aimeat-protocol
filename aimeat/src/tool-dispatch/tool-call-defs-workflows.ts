@@ -8,6 +8,8 @@
  * @structure workflowTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { workflowTools } from './tool-call-defs-workflows.js';
  * @version-history
+ *   2026-12-09 -- aimeat_workflow_check and aimeat_workflow_health, proxies over GET /v1/workflows/:id/check and
+ *     /health; aimeat_workflow_get asks the health's trend alone (?metrics=false), which reads no run log (landing L6).
  *   2026-12-09 -- aimeat_workflow_compare and aimeat_workflow_fork, proxies over GET /v1/workflows/:id/steps/:stepId/compare
  *     and POST /v1/workflows/:id/fork (landing L5).
  *   2026-12-08 -- aimeat_workflow_save's description names a step's `join` and `for_each` (landing L4).
@@ -129,7 +131,8 @@ export const workflowTools: ConnectCliToolDefinition[] = [
                 client.get(`/v1/workflows/${enc}${query(input)}`),
                 client.get(`/v1/workflows/${enc}/blueprint${query(input)}`),
                 client.get(`/v1/workflows/${enc}/runs${query(input)}`),
-                client.get(`/v1/workflows/${enc}/health${query(input)}`),
+                // The trend alone: the metrics read the run logs and are aimeat_workflow_health's.
+                client.get(`/v1/workflows/${enc}/health${query(input, ['metrics=false'])}`),
             ]);
             const recentRuns = (((runs.data as { runs?: unknown[] } | undefined)?.runs) ?? []).slice(0, 5);
             const version = (def.data as { version?: number } | undefined)?.version;
@@ -222,6 +225,20 @@ export const workflowTools: ConnectCliToolDefinition[] = [
             const page = [...(limit !== undefined ? [`limit=${encodeURIComponent(String(limit))}`] : []), ...(offset !== undefined ? [`offset=${encodeURIComponent(String(offset))}`] : [])];
             return client.get(`/v1/workflows/${wfId(input)}/runs/${encodeURIComponent(requiredString(input, 'run_id'))}/log${query(input, page)}`);
         },
+    },
+    {
+        // → GET /v1/workflows/:id/check
+        name: 'aimeat_workflow_check',
+        description: 'Check a saved workflow and its sub-workflows for loose ends (records read that nothing writes, steps that never run, outputs nobody reads, missing timeouts, a sub-workflow that is not given what it needs or no longer writes what a step reads): { ok, findings, graph } with graph.mermaid. Read-only.',
+        input: { id: { type: 'string', required: true, description: 'The workflow to check.' }, ...WORKSPACE_INPUT },
+        handler: ({ client }, input) => client.get(`/v1/workflows/${wfId(input)}/check${query(input)}`),
+    },
+    {
+        // → GET /v1/workflows/:id/health
+        name: 'aimeat_workflow_health',
+        description: 'Where a workflow is slow and where its work comes back: the trend of its last 20 runs and, from the logs of its newest 50 runs, per step and per doer the durations, rounds, first-pass rate, failures by code and cost.',
+        input: { id: { type: 'string', required: true, description: 'The workflow.' }, ...WORKSPACE_INPUT },
+        handler: ({ client }, input) => client.get(`/v1/workflows/${wfId(input)}/health${query(input)}`),
     },
     {
         // → GET /v1/workflows/:id/steps/:stepId/compare (?version=N)

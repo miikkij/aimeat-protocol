@@ -11,9 +11,12 @@
  *   member, and each step is done by the member it names. Nothing here decides a right of its own:
  *   reading asks decideWorkspaceRead, drafting and publishing ask the workspace functions.
  * @structure teamStanding · mayWriteWorkspace · ensureTeamSpaces · readTeamRecord · saveTeamDraft ·
- *   publishTeamWorkflow · stepDoersOf · readTeamWorkflow · listTeamWorkflows · deleteTeamWorkflow
+ *   readsWorkspace · publishTeamWorkflow · stepDoersOf · readTeamWorkflow · listTeamWorkflows · deleteTeamWorkflow
  * @usage import { saveTeamDraft, publishTeamWorkflow } from './team-store.js';
  * @version-history
+ *   v1.4.0 -- 2026-12-09 -- The draft save asks the integrity check (integrity-graph.ts) before it writes and answers its
+ *     findings as `integrity`; CHILD_INPUT_MISSING and CHILD_OUTPUT_MISSING refuse it unless accepted. readsWorkspace is
+ *     the read rule the integrity graph asks before it shows a sub-workflow of another workspace (landing L6).
  *   v1.3.0 -- 2026-12-09 -- The draft save checks the sub-workflow steps (subflow-validation.ts: the child, its bound version,
  *     the contract, the tree) and answers `subflows` and `tree`; mayRunIn is the workspace rule a child's workspace asks of
  *     the saver, at the draft save and at the publish (landing L5).
@@ -48,6 +51,8 @@ import { validateWorkflow, saveWorkflow, getWorkflow, deleteWorkflow, listRuns }
 import type { WorkflowCaller } from './step-authority.js';
 import { costGuardAtSave } from './cost-save.js';
 import type { CostView, TasksView } from './cost-estimate.js';
+import { integrityAtSave } from './integrity-graph.js';
+import type { IntegrityFinding } from './integrity.js';
 import { wsKeyRoot, doerNeedsConsent, consentKindOf, type TeamWhere } from './team-rules.js';
 import { allowStepDirect, requestStepConsent, stepConsentOf, dropWorkflowConsents, type ConsentState } from './team-consent.js';
 import { requesterOf } from '../publish-requests/ask.js';
@@ -169,7 +174,7 @@ const idRefusal = (id: string): TeamRefusal | null => (
  */
 export async function saveTeamDraft(
   deps: TeamDeps, who: CallerContext, where: TeamWhere, id: string, body: unknown,
-): Promise<TeamResult<{ id: string; draft_version: number; installed_version: number | null; cost?: CostView; tasks?: TasksView; subflows?: SubflowSaveView[]; tree?: SubflowTreeView }>> {
+): Promise<TeamResult<{ id: string; draft_version: number; installed_version: number | null; cost?: CostView; tasks?: TasksView; subflows?: SubflowSaveView[]; tree?: SubflowTreeView; integrity?: IntegrityFinding[] }>> {
   const badId = idRefusal(id); if (badId) return badId;
   const stood = await teamStanding(deps, who, where); if (!stood.ok) return stood;
   const got = inputOf(body);
@@ -183,6 +188,10 @@ export async function saveTeamDraft(
   const installed = await getWorkflow(deps.storage, who.ownerGhii, installedIdOf(where.organism, where.ws, id));
   const guard = await costGuardAtSave(deps, who.ownerGhii, installedIdOf(where.organism, where.ws, id), got.input, v.resolved, installed?.cost_confirmation);
   if (!guard.ok) return refuse(400, guard.code, guard.message, { errors: [guard.message], cost: guard.cost });
+  // The loose ends (integrity-graph.ts): answered as `integrity`; a sub-workflow's missing input or output refuses unless accepted.
+  const integ = await integrityAtSave({ ...deps, validate: (n, d, w) => validateWorkflow(deps.storage, deps.config, n, d, w) },
+    { holderGhii: who.ownerGhii, where }, id, got.input, v.resolved ?? [], got.input.accept_contract_change === true, readsWorkspace(deps, who));
+  if (integ.refusal) return refuse(integ.refusal.status, integ.refusal.code, integ.refusal.message, integ.refusal.details);
   const spaces = await ensureTeamSpaces(deps, who, where); if (spaces) return spaces;
   // The draft keeps the confirmation with the structure it holds for, so the publish needs no new one.
   const out = await writeWorkspaceDraftsOp(deps, opsCaller(who, deps.config), {
@@ -195,7 +204,7 @@ export async function saveTeamDraft(
   return { ok: true, data: {
     id, draft_version: Number(out.data.version ?? 0), installed_version: entry?.version ?? null,
     ...(guard.cost ? { cost: guard.cost } : {}), ...(guard.tasks ? { tasks: guard.tasks } : {}),
-    ...(sub?.ok ? { subflows: sub.subflows, tree: sub.tree } : {}),
+    ...(sub?.ok ? { subflows: sub.subflows, tree: sub.tree } : {}), ...(integ.findings.length ? { integrity: integ.findings } : {}),
   } };
 }
 
@@ -208,6 +217,10 @@ export const mayRunIn = (deps: TeamDeps, who: CallerContext) => async (where: Te
   if (!stood.ok) return stood;
   return mayWriteWorkspace(deps, who, where);
 };
+
+/** Whether the caller reads a workspace, as a read of its workflows asks: the integrity graph shows a child there only then. */
+export const readsWorkspace = (deps: TeamDeps, who: CallerContext) => async (where: TeamWhere): Promise<boolean> =>
+  (await teamStanding(deps, who, where)).ok;
 
 /** A draft's sub-workflow steps, checked as a save checks them; the bound versions the draft holds count as the earlier ones. */
 async function teamSubflowCheck(deps: TeamDeps, who: CallerContext, where: TeamWhere, id: string, input: WorkflowDefInput, resolved: ResolvedStepSignals[]) {
@@ -288,7 +301,7 @@ export async function publishTeamWorkflow(
   if (own && !own.scope) {
     return refuse(409, 'ID_TAKEN', `You hold a personal workflow with the id "${installedId}", which this workspace workflow installs under. Rename or delete that one.`);
   }
-  const saved = await saveWorkflow(storage, config, who.ownerGhii, who.owner, installedId, candidate.input, who.principal, caller, { scope, mayRun: mayRunIn(deps, who) });
+  const saved = await saveWorkflow(storage, config, who.ownerGhii, who.owner, installedId, candidate.input, who.principal, caller, { scope, mayRun: mayRunIn(deps, who), mayRead: readsWorkspace(deps, who) });
   if (!saved.ok || !saved.def) {
     if (saved.denied) return refuse(403, 'SCOPE_DENIED', saved.denied.message, { needed: saved.denied.needed });
     if (saved.refusal) return refuse(saved.refusal.status, saved.refusal.code, saved.refusal.message, saved.refusal.details);

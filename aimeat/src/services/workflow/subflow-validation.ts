@@ -29,6 +29,7 @@
  *   stepRepeats · treeOf · SubflowSaveView · checkSubflowsAtSave
  * @usage const sub = await checkSubflowsAtSave({ storage, config, validate }, { at, id, input, resolved, prior, caller });
  * @version-history
+ *   v1.2.0 -- 2026-12-09 -- nameOf is exported: the integrity check's walk names a workflow on a path as this one does (L6).
  *   v1.1.0 -- 2026-12-09 -- Security review of L5: the tree's child runs and step dispatches are counted and refused past
  *     SUBFLOW_TREE_MAX (finding 1); a workspace child's rule is asked before the child is looked up (finding 4).
  *   v1.0.0 -- 2026-12-09 -- Initial (workflow pipelines plan, landing L5).
@@ -122,7 +123,7 @@ export async function childDefAt(deps: Pick<SubflowDeps, 'storage'>, target: Chi
 }
 
 /** How a workflow is named on a path of the tree: the same workflow is the same name, whatever its version. */
-const nameOf = (at: ParentAt, id: string): string => (at.where ? `${at.where.organism}/${at.where.ws}/${id}` : `${at.holderGhii}/${id}`);
+export const nameOf = (at: ParentAt, id: string): string => (at.where ? `${at.where.organism}/${at.where.ws}/${id}` : `${at.holderGhii}/${id}`);
 const shown = (name: string): string => name.split('/').pop() ?? name;
 
 /** How many times one execution of the parent runs a step: the rounds of the loops around it, its branches, its attempts. */

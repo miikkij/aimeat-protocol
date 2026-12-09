@@ -8451,6 +8451,13 @@ components:
               writes: { type: array, items: { type: string }, description: 'Key templates the output check + deliverable touch.' }
               join: { allOf: [{ $ref: '#/components/schemas/WorkflowJoin' }], description: 'The step starts when some of its predecessors produced (any or count); absent when it waits for all.' }
               forEach: { allOf: [{ $ref: '#/components/schemas/WorkflowForEach' }], description: 'A fan-out step: its list, its branch variable, the most branches and the join over them.' }
+              workflow:
+                type: object
+                description: A sub-workflow step's child as the step names it, with the version it is bound to.
+                properties: { id: { type: string }, version: { type: integer }, ws: { type: string }, organism: { type: string } }
+              kind: { type: string, description: 'The step''s action kind (agent, ai, human-input, workflow, extension, export-out, trigger-geai, datapackage).' }
+              timeoutMin: { type: integer, description: 'The step''s own timeout_min; absent when it waits the default.' }
+              findings: { type: array, items: { $ref: '#/components/schemas/WorkflowIntegrityFinding' }, description: 'The integrity findings about this step; absent when there are none.' }
         edges:
           type: array
           items:
@@ -8471,6 +8478,93 @@ components:
               max: { type: integer }
               count: { oneOf: [{ type: integer }, { type: string }] }
               block: { type: array, items: { type: string } }
+        children:
+          type: array
+          description: >-
+            Each sub-workflow step's child at the version the step is bound to, with its own graph (the same shape, to 5
+            levels). `unreadable` when the caller does not read the child's workspace (nothing of it is shown), `problem`
+            with the finding's code when the child could not be walked. Absent when the workflow has no sub-workflow step.
+          items:
+            type: object
+            properties:
+              step: { type: string }
+              workflow: { type: string }
+              version: { type: integer, nullable: true }
+              latest_version: { type: integer }
+              organism: { type: string }
+              ws: { type: string }
+              graph: { $ref: '#/components/schemas/WorkflowBlueprint' }
+              unreadable: { type: boolean }
+              problem: { type: string }
+        findings: { type: array, items: { $ref: '#/components/schemas/WorkflowIntegrityFinding' }, description: 'Findings about the workflow as a whole or a loop, not one step.' }
+        mermaid: { type: string, description: 'The graph as a Mermaid flowchart (top level only), for a chat client or a workspace document''s ```mermaid block.' }
+    WorkflowIntegrityFinding:
+      type: object
+      description: >-
+        One integrity finding. Codes: DANGLING_INPUT (a record read that nothing writes or provides; an error when a step
+        that comes after others waits for it in its input check, or the key names the run), UNREACHABLE (a step that can
+        never run), UNUSED_OUTPUT (info: an output no step reads), NO_TIMEOUT (a step that waits the default time),
+        LOOP_NO_MAX, LOOP_MAX_RANGE, LOOP_NESTED_PRODUCT, FANOUT_MAX_RANGE (the limits a save refuses), CHILD_INPUT_MISSING,
+        CHILD_OUTPUT_MISSING (a sub-workflow not given what it needs, or no longer writing what a step reads; a save refuses
+        these unless accept_contract_change), SUBFLOW_NOT_FOUND, SUBFLOW_VERSION_NOT_FOUND, SUBFLOW_CYCLE, SUBFLOW_DEPTH,
+        SUBFLOW_TREE, CHECK_TOO_LARGE (a warning: the record keys were too many or too long to compare within one
+        check's budget, so the findings made by comparing keys, and the refusals among them, are left out), and for
+        a definition that no longer saves CYCLE, UNKNOWN_PREDECESSOR, UNDECLARED_VAR, INVALID.
+      required: [severity, code, message]
+      properties:
+        severity: { type: string, enum: [error, warning, info] }
+        code: { type: string }
+        message: { type: string }
+        step: { type: string }
+        loop: { type: string }
+        subflow: { type: string, description: 'A finding inside a sub-workflow: its path, <step>/<workflow>@v<version>, levels joined by " > ".' }
+        key: { type: string, description: 'The record the finding is about, as the definition spells its key template.' }
+    WorkflowHealthMetrics:
+      type: object
+      description: >-
+        What the runs' logs say, over the newest runs (at most `sample.max_runs`, and at most 50 000 events; `sample.cut`
+        when a run was left out for that). Per step and per doer: runs (the runs it ran in), executions (its work in one
+        round, first dispatch or question to last produced or final failed event), mean_ms and p90_ms of those, first_pass
+        and first_pass_rate (runs where it produced with no failed attempt, no rerun, and inside a while loop in one round:
+        a run a review sent back is no first-pass success), failures by code, cost_usd (measured by the node) and
+        reported_cost_usd (what agents reported). A step also has rounds_mean; a doer (a person, an agent, `ai:<model>` or
+        `engine`) the steps it did.
+      properties:
+        sample:
+          type: object
+          properties: { runs: { type: integer }, max_runs: { type: integer }, events: { type: integer }, cut: { type: boolean } }
+        steps:
+          type: array
+          items:
+            type: object
+            properties:
+              stepId: { type: string }
+              runs: { type: integer }
+              executions: { type: integer }
+              mean_ms: { type: integer, nullable: true }
+              p90_ms: { type: integer, nullable: true }
+              rounds_mean: { type: number, nullable: true }
+              first_pass: { type: integer }
+              first_pass_rate: { type: number, nullable: true }
+              failures: { type: object, additionalProperties: { type: integer } }
+              cost_usd: { type: number }
+              reported_cost_usd: { type: number }
+        doers:
+          type: array
+          items:
+            type: object
+            properties:
+              doer: { type: string }
+              steps: { type: array, items: { type: string } }
+              runs: { type: integer }
+              executions: { type: integer }
+              mean_ms: { type: integer, nullable: true }
+              p90_ms: { type: integer, nullable: true }
+              first_pass: { type: integer }
+              first_pass_rate: { type: number, nullable: true }
+              failures: { type: object, additionalProperties: { type: integer } }
+              cost_usd: { type: number }
+              reported_cost_usd: { type: number }
     WorkflowChildRef:
       type: object
       description: >-
@@ -76948,11 +77042,19 @@ paths:
                               tree:
                                 type: object
                                 description: 'With `subflows`: what one run of the whole tree may do, `{ max_paid_calls, max_agent_tasks, worst_case_usd, paid }`.'
+                              integrity:
+                                type: array
+                                description: 'The integrity findings that did not refuse the save (loose ends, steps that never run, missing timeouts; GET /v1/workflows/{id}/check). Absent when there are none.'
+                                items: { $ref: '#/components/schemas/WorkflowIntegrityFinding' }
         '409':
           description: >-
             `VERSION_CONFLICT` (see expected_version), or `CONTRACT_BROKEN`: a sub-workflow step moved to a
             version whose contract breaks a step of this workflow; `error.details.subflows[].contract_diff.breaks`
             names each step and the record or variable. Save again with `accept_contract_change: true` to keep it.
+            `CHILD_INPUT_MISSING`: a sub-workflow step does not hand a variable its bound child requires, or the
+            child reads a record this workflow writes only in a step the sub-workflow step does not come after.
+            `CHILD_OUTPUT_MISSING`: a step reads a record the bound child does not write and another kept version
+            of it does. Both name the findings in `error.details.integrity`, and `accept_contract_change: true` keeps them.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
@@ -77021,7 +77123,10 @@ paths:
         Composes the steps into one structural graph (nodes + dependency edges + the memory key
         templates each step reads/writes), derived from the agents' CURRENT offers along the step
         order — not hand-authored. Returns 409 WORKFLOW_STALE if the workflow no longer resolves
-        against the current offers.
+        against the current offers. Each node also has its `kind`, its own `timeoutMin` and the
+        integrity `findings` about it; `children` holds each sub-workflow step's child graph at its
+        bound version (a child in a workspace the caller does not read is named and not shown), and
+        `mermaid` the whole graph as a Mermaid flowchart (the same graph GET /v1/workflows/{id}/check answers).
       tags: [Workflows]
       security:
         - BearerAuth: []
@@ -77121,9 +77226,19 @@ paths:
       description: >
         The "did it produce" trend derived from the recent runs: per-step green/red counts, last run
         status + time, last success time, and the mean run duration. Requires `workflow:read`.
+        `metrics` says, from the runs' logs, where the workflow is slow and where its work comes back:
+        per step and per doer the durations (mean and p90), rounds, first-pass rate, failures by code
+        and cost (WorkflowHealthMetrics), over a bounded sample it names. With `metrics=false` the
+        answer is the trend alone, which reads no run log.
       tags: [Workflows]
       security:
         - BearerAuth: []
+      parameters:
+        - name: metrics
+          in: query
+          required: false
+          description: '`false`: leave out `metrics` (the trend alone, no run log read). Any other value or none: include them.'
+          schema: { type: string, enum: ['false', 'true'] }
       responses:
         '200':
           description: Health trend
@@ -77152,6 +77267,61 @@ paths:
                                 green: { type: integer }
                                 red: { type: integer }
                                 sample: { type: integer }
+                          metrics: { $ref: '#/components/schemas/WorkflowHealthMetrics' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/workflows/{id}/check:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+      - name: organism
+        in: query
+        required: false
+        description: With ws, the organism whose workspace holds the workflow.
+        schema: { type: string }
+      - name: ws
+        in: query
+        required: false
+        description: With organism, the workspace that holds the workflow.
+        schema: { type: string }
+    get:
+      operationId: checkWorkflow
+      summary: The integrity check of a workflow and its sub-workflows, as a graph
+      description: >-
+        Checks the saved workflow for loose ends, down through its sub-workflows at the versions its
+        steps are bound to (to 5 levels): records read that nothing writes or provides, steps that can
+        never run, outputs nobody reads, steps without a timeout, the limits a save refuses, and a
+        sub-workflow not given what it needs or no longer writing what a step reads. `ok` is false when
+        a finding is an error. `graph` is the blueprint with each node's findings, the sub-workflows'
+        own graphs and `mermaid`. A definition that no longer saves as it is (an offer changed) is
+        reported with its refusals as findings, not refused. Read-only. Who may read the workflow may
+        check it (`workflow:read`, and a workspace workflow's read rule); a sub-workflow in a
+        workspace the caller does not read is named and not shown.
+      tags: [Workflows]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: The report
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          ok: { type: boolean }
+                          findings: { type: array, items: { $ref: '#/components/schemas/WorkflowIntegrityFinding' } }
+                          graph: { $ref: '#/components/schemas/WorkflowBlueprint' }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
   /v1/workflows/{id}/preflight:
@@ -77175,7 +77345,9 @@ paths:
         its keys are per branch. Reads memory the way a signals-only check does and persists nothing.
         A workflow with a paid loop or fan-out also gets `cost` (WorkflowCostView: per round, the worst
         case, the rounds the cap covers, the basis, or null with a note when no estimate exists), and
-        agent steps inside a loop or fan-out give `tasks` {max_per_run}.
+        agent steps inside a loop or fan-out give `tasks` {max_per_run}. `integrity` lists the
+        integrity findings of the workflow and its sub-workflows (WorkflowIntegrityFinding), as
+        GET /v1/workflows/{id}/check answers them.
 
 
         It reads and spends what that check reads and spends, so it costs the same permissions: a

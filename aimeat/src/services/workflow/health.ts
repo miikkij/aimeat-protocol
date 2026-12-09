@@ -6,12 +6,31 @@
  *   last success, the mean duration and each step's green and red counts. The "did it produce"
  *   trend, as opposed to the last run alone. Moved unchanged from routes/workflows.ts so the MCP
  *   tool and the REST route answer from the same function.
- * @structure computeHealth(def, runs)
+ * @structure computeHealth(def, runs) · healthWithMetrics(storage, holderGhii, def, runs)
  * @usage  const health = computeHealth(def, (await listRuns(storage, ownerGhii, id)).slice(0, 20));
  * @version-history
+ *   v1.1.0 — 2026-12-09 — healthWithMetrics: the trend and, as `metrics`, what the runs' logs say per step and per doer
+ *     (health-metrics.ts; workflow pipelines plan 5.7, landing L6). computeHealth is unchanged. HEALTH_TOOL names the
+ *     tool that answers the metrics, which a read of the workflow points to instead of reading the logs.
  *   v1.0.0 — 2026-12-05 — Moved from routes/workflows.ts, unchanged.
  */
 import type { WorkflowDef, WorkflowRun } from '../../models/workflow-schemas.js';
+import type { Storage } from '../../storage/interface.js';
+import { readHealthMetrics } from './health-metrics.js';
+
+/** How many of the newest runs the trend above reads. */
+export const HEALTH_TREND_RUNS = 20;
+/** The tool whose health carries the metrics; a read of the workflow names it beside the trend, which costs no log read. */
+export const HEALTH_TOOL = 'aimeat_workflow_health';
+
+/**
+ * The trend of the last HEALTH_TREND_RUNS runs, as computeHealth answers it, and beside it `metrics`: per step and
+ * per doer the durations, rounds, first-pass rate, failures and cost, read from the runs' logs (health-metrics.ts).
+ * `runs` are the holder's runs of the workflow, newest first.
+ */
+export async function healthWithMetrics(storage: Storage, holderGhii: string, def: WorkflowDef, runs: WorkflowRun[]) {
+  return { ...computeHealth(def, runs.slice(0, HEALTH_TREND_RUNS)), metrics: await readHealthMetrics(storage, holderGhii, def, runs) };
+}
 
 /** Derive a run-health trend from the recent runs (the "did it produce" trend, not just last run). */
 export function computeHealth(def: WorkflowDef, runs: WorkflowRun[]) {

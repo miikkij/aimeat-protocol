@@ -19,6 +19,10 @@
  *   - the blueprint (buildBlueprint) is blueprint.ts
  * @usage import { saveWorkflow, getWorkflow } from '../workflow/store.js';
  * @version-history
+ *   2026-12-09 — Integrity (workflow pipelines plan, L6): saveWorkflow asks integrity-graph.ts after the cost guard and
+ *     answers its findings as `integrity`; a CHILD_INPUT_MISSING or CHILD_OUTPUT_MISSING of the workflow's own refuses
+ *     the save with that code (409) unless it says accept_contract_change. `opts.mayRead` is the saver's workspace read
+ *     rule for that check (security review of L6, finding 3).
  *   2026-12-09 — Sub-workflow steps (workflow pipelines plan, L5): validateWorkflow holds a sub-workflow step's vars to
  *     the declared variables; saveWorkflow asks subflow-validation.ts before it writes (`refusal`: the child, its bound
  *     version, CONTRACT_BROKEN, the saver's right to run it, the tree's cycles and depth, COST_CAP_REQUIRED), writes the
@@ -134,6 +138,8 @@ import { costGuardAtSave } from './cost-save.js';
 import type { CostView, TasksView } from './cost-estimate.js';
 import { nodeContext } from '../node/context.js';
 import { checkSubflowsAtSave, hasSubflows, type SubflowRefusal, type SubflowSaveArgs, type SubflowSaveView, type SubflowTreeView } from './subflow-validation.js';
+import { integrityAtSave, type MayRead } from './integrity-graph.js';
+import type { IntegrityFinding } from './integrity.js';
 import {
   WorkflowDefInputSchema, WORKFLOW_ID_RE,
   type WorkflowDef, type WorkflowDefInput, type WorkflowStep, type WorkflowRun, type WorkflowScope, type Signal,
@@ -612,6 +618,8 @@ export interface SaveResult {
   refusal?: SubflowRefusal;
   /** Saved: each sub-workflow step's bound version, contract and price, and what the whole tree may do. */
   subflows?: SubflowSaveView[]; tree?: SubflowTreeView;
+  /** Saved: the integrity findings (integrity.ts), warnings and errors that do not refuse a save. */
+  integrity?: IntegrityFinding[];
 }
 
 /**
@@ -634,7 +642,8 @@ export async function saveWorkflow(
   storage: Storage, config: AimeatConfig, ownerGhii: string, ownerName: string,
   id: string, body: unknown, createdBy: string, caller?: WorkflowCaller,
   /** `expectedVersion`: the version the caller read. Given, a save over another version is refused (0 = it must not exist yet). */
-  opts: { expectedVersion?: number; scope?: WorkflowScope; mayRun?: SubflowSaveArgs['mayRun'] } = {},
+  /** `mayRead`: the saver's workspace read rule for the integrity check; absent, no workspace's child is read (a personal workflow has none). */
+  opts: { expectedVersion?: number; scope?: WorkflowScope; mayRun?: SubflowSaveArgs['mayRun']; mayRead?: MayRead } = {},
 ): Promise<SaveResult> {
   if (!WORKFLOW_ID_RE.test(id)) return { ok: false, errors: [`invalid workflow id "${id}" — use a lowercase slug`] };
 
@@ -689,6 +698,11 @@ export async function saveWorkflow(
   if (sub && !sub.ok) return { ok: false, errors: [sub.message], refusal: sub };
   const guard = await costGuardAtSave({ storage, config }, ownerGhii, id, input, v.resolved, prior?.cost_confirmation);
   if (!guard.ok) return { ok: false, errors: [guard.message], costRefusal: { code: guard.code, cost: guard.cost } };
+  // The loose ends (integrity-graph.ts): answered as `integrity`; a sub-workflow's missing input or output refuses unless accepted.
+  const integ = await integrityAtSave({ storage, config, validate: (n, d, w) => validateWorkflow(storage, config, n, d, w) },
+    { holderGhii: ownerGhii, ...(opts.scope ? { where: { organism: opts.scope.organism, ws: opts.scope.ws } } : {}) }, opts.scope?.id ?? id, input, v.resolved ?? [], input.accept_contract_change === true,
+    opts.mayRead ?? (async () => false));
+  if (integ.refusal) return { ok: false, errors: [integ.refusal.message], refusal: integ.refusal };
 
   const now = new Date().toISOString();
   // The installed copy of a workspace workflow changes only when its workspace record is published
@@ -774,7 +788,7 @@ export async function saveWorkflow(
   return {
     ok: true, def, version: record.version, ...(setsCostCapMorsels ? { warnings: [COST_CAP_MORSELS_WARNING] } : {}),
     ...(guard.cost ? { cost: guard.cost } : {}), ...(guard.tasks ? { tasks: guard.tasks } : {}),
-    ...(sub?.ok ? { subflows: sub.subflows, tree: sub.tree } : {}),
+    ...(sub?.ok ? { subflows: sub.subflows, tree: sub.tree } : {}), ...(integ.findings.length ? { integrity: integ.findings } : {}),
   };
 }
 

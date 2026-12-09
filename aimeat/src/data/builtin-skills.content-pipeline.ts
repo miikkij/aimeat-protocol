@@ -11,6 +11,8 @@
  * @structure CONTENT_PIPELINE_SKILL_ENTRY
  * @usage import { CONTENT_PIPELINE_SKILL_ENTRY } from './builtin-skills.content-pipeline.js';
  * @version-history
+ *   v1.7.0 -- 2026-12-09 -- Step 3 checks the workflow first (integrity in the save answer, aimeat_workflow_check and its
+ *     graph) and points to the health's metrics once it runs (landing L6).
  *   v1.6.0 -- 2026-12-09 -- A pipeline built from smaller ones: the sub-workflow step, its bound version, compare and fork (L5).
  *   v1.5.0 -- 2026-12-08 -- The cost guards of a loop or for_each that calls AI: maxCostUsd required, the price on the
  *     save and the preflight, the confirmed price past 20 runs, 80 % and the pause at the limit, an agent's
@@ -48,7 +50,14 @@ A pipeline = a WORKFLOW definition (chained steps dispatched to agents) + a TRIG
    \`aimeat_workflow_save\`. Steps signal each other through memory keys; set \`resume: true\` in
    the definition to have the engine re-evaluate steps against reality on retry, which is off
    by default (the default is restart-and-skip).
-3. **Dry-run:** \`aimeat_workflow_run\` with \`mode: "signals-only"\` before scheduling.
+3. **Check, then dry-run:** read the save answer's \`integrity\`, or call \`aimeat_workflow_check\`:
+   a record a step reads that no step writes (\`DANGLING_INPUT\`, usually a misspelled key), a step
+   that can never run (\`UNREACHABLE\`), a step with no \`timeout_min\` (\`NO_TIMEOUT\`), and a
+   sub-workflow not given what it needs. Fix the errors; tell the owner the warnings. Show the owner
+   \`graph.mermaid\` from the check when the pipeline has loops or sub-workflows. Then
+   \`aimeat_workflow_run\` with \`mode: "signals-only"\` before scheduling. Once it runs,
+   \`aimeat_workflow_health\` says per step how long it takes and how often a review sends it back
+   (\`metrics\`).
 4. **Schedule the trigger:** the trigger is part of the definition, not a separate schedule —
    put \`trigger: { kind: "schedule", cron: "0 7 * * *", timezone: "Europe/Helsinki" }\` in the
    \`aimeat_workflow_save\` descriptor and the save creates the backing cron; verify with

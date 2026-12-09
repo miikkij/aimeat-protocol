@@ -11,6 +11,8 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-09 -- diagnose-a-workflow, step 1: aimeat_workflow_check with its finding codes and graph.mermaid, and the
+ *     health's metrics (durations, rounds, first-pass rate) (workflow pipelines plan, landing L6).
  *   2026-12-09 -- diagnose-a-workflow, step 1: a sub-workflow step's child run, its CHILD_* failures and the compare
  *     tool (workflow pipelines plan, landing L5).
  *   2026-12-08 -- diagnose-a-workflow, step 6: a run with a paid loop or fan-out stops at its spending limit (or asks),
@@ -709,6 +711,26 @@ metadata:
    \`aimeat_workflow_versions\` says what each save changed, and \`aimeat_workflow_restore\` saves an
    earlier version again once the owner agrees. A workflow of a workspace takes \`organism_id\` and
    \`ws\` on every one of these tools.
+   **Check it for loose ends first:** \`aimeat_workflow_check\` answers \`{ ok, findings, graph }\`, down
+   through its sub-workflows at their bound versions. \`ok\` is false when a finding is an error. The
+   codes: \`DANGLING_INPUT\`, a record a step reads that no step writes and nothing the run is given
+   provides (usually a misspelled key; an error when a step that comes after others waits for it);
+   \`UNREACHABLE\`, a step that can never run (its \`when\` asks an answer the question does not offer,
+   or the conditions on the way to it exclude each other); \`UNUSED_OUTPUT\` (info), an output no step
+   reads; \`NO_TIMEOUT\`, a step that waits the default 60 minutes (a question 1440); \`CHILD_INPUT_MISSING\`
+   and \`CHILD_OUTPUT_MISSING\`, a sub-workflow not given what it needs, or a record a step reads that the
+   bound version no longer writes (a save refuses these two unless the definition says
+   \`accept_contract_change: true\`); \`SUBFLOW_*\` and the loop and fan-out limits. A finding with
+   \`subflow\` is inside that sub-workflow. A save and \`aimeat_workflow_preflight\` answer the same
+   findings as \`integrity\`. Show the owner \`graph.mermaid\` when the shape matters: it draws the
+   steps, the loops, the sub-workflows and the steps with findings, and a workspace document renders it
+   as a \`\`\`mermaid block.
+   **Where it is slow or its work comes back:** \`aimeat_workflow_health\` answers the trend and
+   \`metrics\` (\`aimeat_workflow_get\` carries the trend alone), read from the run logs of the newest 50 runs (\`sample\` says how many): per step and per
+   doer the runs, the executions (one round's work), \`mean_ms\` and \`p90_ms\`, \`rounds_mean\`,
+   \`first_pass_rate\` (produced with no failed attempt, no continue and, in a while loop, one round), the
+   failures by code and the cost. A low first-pass rate on a step inside a review loop means the review
+   sends its work back: read the review's feedback record before you change the step.
    **Why a step failed is on the step:** \`failure\` has a code, a short message, when and the attempt
    (\`INPUT_MISSING\`, \`OUTPUT_MISSING\` with the keys the output check found missing, \`TASK_FAILED\`,
    \`TIMED_OUT\`, \`AGENT_OFFLINE\`, \`AI_STEP_FAILED\`, \`ECOSYSTEM_STEP_FAILED\`, \`REFUSED\`,

@@ -11,6 +11,12 @@
  * @usage import { registerWorkflowTools } from './workflows.js';
  *   registerWorkflowTools(mcp, storage, config, () => agentGaii, scopes, caller);
  * @version-history
+ *   2026-12-09 — Integrity and measurement (landing L6): aimeat_workflow_check calls what GET /v1/workflows/:id/check
+ *     calls (integrity-check.ts) and aimeat_workflow_health what GET /v1/workflows/:id/health calls (the trend and the
+ *     metrics from the run logs); aimeat_workflow_get's blueprint is the integrity graph, walked with the session's
+ *     workspace read rule (security review of L6, finding 1), and its health is the trend alone with `metrics_in`
+ *     naming the tool that has the metrics (finding 4); aimeat_workflow_save answers `integrity`, and
+ *     aimeat_workflow_preflight passes the workspace read rule.
  *   2026-12-09 — Sub-workflow steps (landing L5): aimeat_workflow_save answers a sub-workflow refusal by its code and a
  *     saved one with `subflows` and `tree`; aimeat_workflow_compare and aimeat_workflow_fork call what their REST routes
  *     call (services/workflow/subflow-ops.ts).
@@ -86,7 +92,9 @@ import { buildBlueprint } from '../services/workflow/blueprint.js';
 import { syncWorkflowTriggers, removeWorkflowTriggers } from '../services/workflow/lifecycle.js';
 import { readWorkflow, listDefVersions, getDefVersion, defInputOf } from '../services/workflow/def-versions.js';
 import { foldRuns, readRunSummary, RETENTION } from '../services/workflow/run-retention.js';
-import { computeHealth } from '../services/workflow/health.js';
+import { computeHealth, healthWithMetrics, HEALTH_TREND_RUNS, HEALTH_TOOL } from '../services/workflow/health.js';
+import { checkWorkflow } from '../services/workflow/integrity-check.js';
+import { readsWorkspace } from '../services/workflow/team-store.js';
 import { preflightWorkflow } from '../services/workflow/preflight.js';
 import { readRunLog } from '../services/workflow/run-log-export.js';
 import { compareSubflowStep, forkWorkflow } from '../services/workflow/subflow-ops.js';
@@ -230,6 +238,7 @@ export function registerWorkflowTools(
         ...(result.warnings?.length ? { warnings: result.warnings } : {}),
         ...(result.cost ? { cost: result.cost } : {}), ...(result.tasks ? { tasks: result.tasks } : {}),
         ...(result.subflows ? { subflows: result.subflows, tree: result.tree } : {}),
+        ...(result.integrity ? { integrity: result.integrity } : {}),
       });
     },
   );
@@ -254,14 +263,17 @@ export function registerWorkflowTools(
       if (!stored) return err(`Workflow "${a.id}" not found`);
       const def = stored.def;
       const v = await validateWorkflow(storage, config, owner, def, def.scope);
-      const blueprint = v.ok && v.resolved ? buildBlueprint(def, v.resolved) : { stale: true, errors: v.errors };
+      // The blueprint is the integrity graph, as GET /v1/workflows/:id/blueprint answers it (integrity-check.ts).
+      // A sub-workflow of a workspace this session does not read is named only (security review of L6, finding 1).
+      const graph = v.ok && v.resolved ? (await checkWorkflow({ storage, config }, ownerGhii, owner, a.id, { def, validated: v, mayRead: readsWorkspace({ storage, config }, caller()) }))?.graph : null;
+      const blueprint = v.ok && v.resolved ? graph ?? buildBlueprint(def, v.resolved) : { stale: true, errors: v.errors };
       // `reason` when the node ended a run itself or did not start it (a spending limit, a refused
       // trigger start), so the owner's AI can say why without a second call.
       const all = await listRuns(storage, ownerGhii, a.id);
       const runs = all.slice(0, 5)
         .map(r => ({ runId: r.runId, status: r.status, mode: r.mode, startedAt: r.startedAt, ...(r.reason ? { reason: r.reason } : {}) }));
-      // `health`: the trend over the last 20 runs, as GET /v1/workflows/:id/health computes it.
-      return text({ definition: def, version: stored.version, blueprint, recentRuns: runs, health: computeHealth(def, all.slice(0, 20)) });
+      // `health`: the trend over the last 20 runs. The metrics read the run logs, so they are aimeat_workflow_health's alone.
+      return text({ definition: def, version: stored.version, blueprint, recentRuns: runs, health: { ...computeHealth(def, all.slice(0, HEALTH_TREND_RUNS)), metrics_in: HEALTH_TOOL } });
     },
   );
 
@@ -307,6 +319,23 @@ export function registerWorkflowTools(
     if (failed(s)) return s;
     const out = await compareSubflowStep({ storage, config }, caller(), { holderGhii: s.ghii, id: s.id }, str(a.step_id), typeof a.version === 'number' ? a.version : undefined);
     return out.ok ? text(out.data) : toolError(out.code, out.message);
+  });
+
+  // ── aimeat_workflow_check — GET /v1/workflows/:id/check ──
+  tool('aimeat_workflow_check', async (a) => {
+    const s = await subjectOf(a, str(a.id), 'read');
+    if (failed(s)) return s;
+    const report = await checkWorkflow({ storage, config }, s.ghii, s.name, s.id, { mayRead: readsWorkspace({ storage, config }, caller()) });
+    return report ? text(report) : toolError('NOT_FOUND', `Workflow "${str(a.id)}" not found`);
+  });
+
+  // ── aimeat_workflow_health — GET /v1/workflows/:id/health ──
+  tool('aimeat_workflow_health', async (a) => {
+    const s = await subjectOf(a, str(a.id), 'read');
+    if (failed(s)) return s;
+    const def = await getWorkflow(storage, s.ghii, s.id);
+    if (!def) return toolError('NOT_FOUND', `Workflow "${str(a.id)}" not found`);
+    return text(await healthWithMetrics(storage, s.ghii, def, await listRuns(storage, s.ghii, s.id)));
   });
 
   // ── aimeat_workflow_fork — POST /v1/workflows/:id/fork ──
@@ -396,7 +425,7 @@ export function registerWorkflowTools(
     if (failed(s)) return s;
     // It reads the owner's records and can spend the owner's AI, so it costs what a check costs
     // (services/workflow/step-authority.ts, signals-only).
-    const pre = await preflightWorkflow({ storage, config, engine }, s.ghii, s.name, s.id, undefined, stepCaller());
+    const pre = await preflightWorkflow({ storage, config, engine }, s.ghii, s.name, s.id, undefined, stepCaller(), { mayRead: readsWorkspace({ storage, config }, caller()) });
     if (!pre.ok && pre.notFound) return toolError('NOT_FOUND', `Workflow "${id}" not found`);
     if (!pre.ok && pre.denied) return toolError('SCOPE_DENIED', pre.denied.message);
     if (!pre.ok) return toolError('WORKFLOW_STALE', `This workflow cannot run as it is: ${(pre.errors ?? []).join('; ')}`);

@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.107.0 -- 2026-12-09 -- Workflows: aimeat_workflow_check, the save's integrity and aimeat_workflow_health's metrics (landing L6).
  *   v1.106.0 -- 2026-12-08 -- Workflow cost guards: maxCostUsd required for a loop or for_each that calls AI, the price,
  *     the confirmation past 20 runs and the pause at the limit (landing L4b).
  *   v1.105.0 -- 2026-12-08 -- Workflow joins (any, count, rest cancel) and fan-out over a list (for_each) (landing L4).
@@ -629,7 +630,11 @@ the run stops before its next ai step once that much is spent, and says so on th
 its price (\`cost\`), and past 20 runs of such a step the definition needs the \`cost_confirmation\` the
 refusal states: show the owner that price first; it holds until the loops' limits, branches, paid steps
 or models change. At the limit such a run stops, and a loop that repeats the same AI output ends; it asks
-the owner instead only with \`on_cost_limit: "ask"\` or \`on_no_progress: "ask"\` (\`aimeat_workflow_answer\`). A save makes you
+the owner instead only with \`on_cost_limit: "ask"\` or \`on_no_progress: "ask"\` (\`aimeat_workflow_answer\`).
+\`aimeat_workflow_check\` checks a saved workflow and its sub-workflows for loose ends (a record read that
+nothing writes, a step that never runs, a step without a timeout) and answers it as a graph with a Mermaid
+drawing; a save answers the same findings as \`integrity\`. \`aimeat_workflow_health\` answers \`metrics\`
+from the run logs: per step and doer the durations, rounds and how often the work went through the first time. A save makes you
 the workflow's saver: a run its own trigger starts answers to you, and does not start while you lack
 a permission its steps need (the run shows \`refused\`, and the owner is told once). A step that gives
 one of the owner's agents work costs \`work:request\`, the same scope as asking for work directly.

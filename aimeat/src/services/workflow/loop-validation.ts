@@ -9,9 +9,11 @@
  *   on a step inside it comes after the block's last step, so it never runs in the middle of a round.
  *   Pure: it reads only the definition it is given, so the engine, the blueprint and preflight share it.
  * @structure loopBlock · loopBlocks · loopsAround · innermostLoop · loopRoundLimit · maxRounds · stepRound ·
- *   loopVarNames · loopErrors
+ *   loopVarNames · LimitFinding · loopMaxFinding · nestedLoopFindings · loopErrors
  * @usage const errors = loopErrors(input, declaredVars, collectSignalKeys);
  * @version-history
+ *   v1.3.0 -- 2026-12-09 -- loopMaxFinding and nestedLoopFindings: the round limits loopErrors refuses, with a code, so the
+ *     integrity check (integrity.ts) reports them from the same code; loopErrors' sentences and their order are unchanged (L6).
  *   v1.2.0 -- 2026-12-08 -- worstCaseLogEvents counts a fan-out step's branches: its max, in every attempt and round (L4).
  *   v1.1.0 -- 2026-12-08 -- worstCaseLogEvents: the save refuses loops that may write more events than a run's
  *     log holds (security review of L3, finding 4).
@@ -140,6 +142,33 @@ function deterministic(s: Signal): boolean {
 }
 
 /**
+ * A limit a save refuses, with a code a caller can test: the save (loopErrors, fanout-validation.ts) words its
+ * refusal with `message`, and the integrity check (integrity.ts) reports the same finding by `code`.
+ */
+export interface LimitFinding { code: 'LOOP_NO_MAX' | 'LOOP_MAX_RANGE' | 'LOOP_NESTED_PRODUCT' | 'FANOUT_MAX_RANGE'; message: string; loop?: string; step?: string }
+
+/** A loop's own round limit: missing, or outside 1..LOOP_MAX_ROUNDS. Null when it is right. */
+export function loopMaxFinding(l: WorkflowLoop): LimitFinding | null {
+  const at = `loop "${l.id}"`;
+  if (typeof l.max !== 'number') return { code: 'LOOP_NO_MAX', loop: l.id, message: `${at}: max is required, the most rounds the loop may run (1 to ${LOOP_MAX_ROUNDS})` };
+  if (!Number.isInteger(l.max) || l.max < 1 || l.max > LOOP_MAX_ROUNDS) return { code: 'LOOP_MAX_RANGE', loop: l.id, message: `${at}: max must be a whole number from 1 to ${LOOP_MAX_ROUNDS}, not ${l.max}` };
+  return null;
+}
+
+/** Nested loops whose limits multiply past LOOP_MAX_ROUNDS. `list` is each loop's block, in the definition's order. */
+export function nestedLoopFindings(list: Array<[string, string[]]>, byId: Map<string, WorkflowLoop>): LimitFinding[] {
+  const out: LimitFinding[] = [];
+  for (const [id, block] of list) {
+    const around = list.filter(([, other]) => block.every(x => other.includes(x))).map(([oid]) => byId.get(oid)!);
+    const product = around.reduce((p, l) => p * (typeof l.max === 'number' ? l.max : 1), 1);
+    if (around.length > 1 && product > LOOP_MAX_ROUNDS) {
+      out.push({ code: 'LOOP_NESTED_PRODUCT', loop: id, message: `loop "${id}": the loops around it (${around.map(l => l.id).join(', ')}) may run ${product} rounds together, more than ${LOOP_MAX_ROUNDS}; lower their max` });
+    }
+  }
+  return out;
+}
+
+/**
  * What a save refuses about the loops, one sentence each. `declaredVars` are the variables a key template
  * may use (the round variables included); `keysOf` lists the key templates of a signal (store.ts
  * collectSignalKeys, handed over so this module does not import store.ts).
@@ -166,8 +195,8 @@ export function loopErrors(
       if (!block) errors.push(`${at}: step "${l.last}" does not come after step "${l.first}" along the after dependencies, so there is no block of steps to repeat`);
       else blocks.set(l.id, block);
     }
-    if (typeof l.max !== 'number') errors.push(`${at}: max is required, the most rounds the loop may run (1 to ${LOOP_MAX_ROUNDS})`);
-    else if (!Number.isInteger(l.max) || l.max < 1 || l.max > LOOP_MAX_ROUNDS) errors.push(`${at}: max must be a whole number from 1 to ${LOOP_MAX_ROUNDS}, not ${l.max}`);
+    const limit = loopMaxFinding(l);
+    if (limit) errors.push(limit.message);
     if (l.kind === 'for') {
       if (l.while) errors.push(`${at}: a for loop runs count rounds and has no while condition; use kind "while" for a condition`);
       if (l.count === undefined) errors.push(`${at}: a for loop needs count, the number of rounds: a number, or a declared variable such as "{rounds}"`);
@@ -204,13 +233,7 @@ export function loopErrors(
 
   // The limits of nested loops multiply: a step inside three loops runs up to the product of their limits.
   const byId = new Map(loops.map(l => [l.id, l]));
-  for (const [id, block] of list) {
-    const around = list.filter(([, other]) => block.every(x => other.includes(x))).map(([oid]) => byId.get(oid)!);
-    const product = around.reduce((p, l) => p * (typeof l.max === 'number' ? l.max : 1), 1);
-    if (around.length > 1 && product > LOOP_MAX_ROUNDS) {
-      errors.push(`loop "${id}": the loops around it (${around.map(l => l.id).join(', ')}) may run ${product} rounds together, more than ${LOOP_MAX_ROUNDS}; lower their max`);
-    }
-  }
+  for (const f of nestedLoopFindings(list, byId)) errors.push(f.message);
 
   // What the loops may write to the run's log at most must fit in it, or the run would stop with a full log.
   if (!errors.length) {

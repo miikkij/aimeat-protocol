@@ -3744,6 +3744,12 @@
       },
       "why": "Written 2026-12-09 (workflow pipelines plan, L5), the node's own read: the kept earlier versions of an installed workspace workflow's definition (workflows.def.<id>), the workspace's own configuration, read to find the published version a sub-workflow step is bound to. No content of a record."
     },
+    "src/services/workflow/integrity-graph.ts": {
+      "reads": {
+        "listMemoryHistory": 1
+      },
+      "why": "Written 2026-12-09 (workflow pipelines plan, L6), the node's own read: the kept earlier versions of a sub-workflow's definition (workflows.def.<id>), read to learn which record keys they write, for the integrity finding CHILD_OUTPUT_MISSING. Only key templates of the definitions are used; no content of a record is read or returned."
+    },
     "src/services/workflow/run-log.ts": {
       "reads": {
         "getOwnerScopeMemory": 1

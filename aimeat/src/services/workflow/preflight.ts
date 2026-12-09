@@ -15,6 +15,8 @@
  * @structure preflightWorkflow
  * @usage const p = await preflightWorkflow({ storage, config, engine }, ownerGhii, ownerName, id, vars, caller);
  * @version-history
+ *   v1.6.0 — 2026-12-09 — `integrity`: the integrity findings of the workflow and its sub-workflows (integrity-check.ts);
+ *     `opts.mayRead` is the workspace read rule asked before a sub-workflow of another workspace is checked (landing L6).
  *   v1.5.0 — 2026-12-09 — `subflows` and `tree`: each sub-workflow step's bound version and price, and the whole tree's
  *     most paid calls, agent tasks and worst case (subflow-validation.ts; landing L5).
  *   v1.4.0 — 2026-12-08 — `cost`, the price of a paid loop or fan-out, and `tasks`, the most agent tasks repeated agent
@@ -45,6 +47,9 @@ import { maxRounds } from './loop-validation.js';
 import { costViewOf, tasksViewOf, type CostView, type TasksView } from './cost-estimate.js';
 import { logger } from '../../utils/logger.js';
 import { checkSubflowsAtSave, hasSubflows, type SubflowSaveView, type SubflowTreeView } from './subflow-validation.js';
+import { checkWorkflow } from './integrity-check.js';
+import type { IntegrityFinding } from './integrity.js';
+import type { TeamWhere } from './team-rules.js';
 
 export interface PreflightStep {
   id: string;
@@ -85,6 +90,8 @@ export interface Preflight {
   subflows?: Array<Omit<SubflowSaveView, 'contract' | 'contract_diff'>>;
   /** With subflows: what one run of the whole tree may do, its most paid calls, agent tasks and worst case. */
   tree?: SubflowTreeView;
+  /** The integrity findings of the workflow and its sub-workflows (integrity-check.ts): loose ends, steps that never run, missing timeouts. */
+  integrity?: IntegrityFinding[];
 }
 
 /**
@@ -106,6 +113,8 @@ export async function preflightWorkflow(
   varOverrides?: Record<string, string>,
   /** The principal asking. Absent only where no door was crossed; every door passes one. */
   caller?: WorkflowCaller,
+  /** `mayRead`: whether the caller reads a workspace, asked before a sub-workflow there is checked (team-store.ts readsWorkspace); absent, none is read. */
+  opts: { mayRead?: (where: TeamWhere) => Promise<boolean> } = {},
 ): Promise<PreflightResult> {
   const { storage, config, engine } = deps;
   const def = await getWorkflow(storage, ownerGhii, workflowId);
@@ -180,6 +189,9 @@ export async function preflightWorkflow(
     logger.warn(`workflow "${workflowId}": the preflight could not read its sub-workflows`, { error: String(err) });
     return null;
   }) : null;
+  // The loose ends, the steps that never run and the missing timeouts, down through the sub-workflows (integrity-check.ts).
+  const integrity = await checkWorkflow({ storage, config }, ownerGhii, ownerName, workflowId, { def, validated: v, mayRead: opts.mayRead ?? (async () => false) })
+    .catch((err: unknown) => { logger.warn(`workflow "${workflowId}": the preflight's integrity check did not finish`, { error: String(err) }); return null; });
   return {
     ok: true,
     preflight: {
@@ -197,6 +209,7 @@ export async function preflightWorkflow(
       maxBranches: Math.max(1, ...def.steps.map(s => s.for_each?.max ?? 1)),
       ...(cost ? { cost } : {}), ...(tasks ? { tasks } : {}),
       ...(sub?.ok ? { subflows: sub.subflows.map(({ contract: _c, contract_diff: _d, ...rest }) => rest), tree: sub.tree } : {}),
+      ...(integrity ? { integrity: integrity.findings } : {}),
     },
   };
 }

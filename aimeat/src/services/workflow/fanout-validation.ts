@@ -18,9 +18,11 @@
  *     than a run's log holds.
  *
  *   Pure: it reads only what it is given, so store.ts does not have to be imported here.
- * @structure branchVarNames · withBranchVars · fanoutErrors
+ * @structure branchVarNames · withBranchVars · fanoutMaxFinding · fanoutErrors
  * @usage errors.push(...fanoutErrors(input, declaredRunVars, resolved, collectSignalKeys));
  * @version-history
+ *   v1.3.0 -- 2026-12-09 -- fanoutMaxFinding: the branch limit fanoutErrors refuses, with a code, so the integrity check
+ *     (integrity.ts) reports it from the same code; the sentence is unchanged (landing L6).
  *   v1.2.0 -- 2026-12-09 -- A sub-workflow step may fan out: one child run per item, and a value of its vars names the
  *     branch's variable (landing L5).
  *   v1.1.0 -- 2026-12-08 -- The dispatch cap counts each step's retries (1 + retry.max) (security review of L4, F3).
@@ -29,7 +31,7 @@
 import { FANOUT_MAX_BRANCHES, FANOUT_MAX_TASKS, FANOUT_VAR_RE, type WorkflowJoin } from '../../models/workflow-fanout.js';
 import type { Signal, WorkflowStep } from '../../models/workflow-schemas.js';
 import type { WorkflowLoop } from '../../models/workflow-loop.js';
-import { loopBlocks, loopsAround, loopRoundLimit, worstCaseLogEvents } from './loop-validation.js';
+import { loopBlocks, loopsAround, loopRoundLimit, worstCaseLogEvents, type LimitFinding } from './loop-validation.js';
 import { MAX_EVENTS_PER_RUN } from './run-log-chain.js';
 
 type ResolvedLite = { stepId: string; success_signal?: Signal; required_to_function?: Signal | 'none'; when?: Signal };
@@ -60,6 +62,13 @@ function joinErrors(join: WorkflowJoin, n: number, at: string, what: string): st
   return errors;
 }
 
+/** A fan-out's branch limit when it is missing or outside 1..FANOUT_MAX_BRANCHES; null when it is right or the step does not fan out. */
+export function fanoutMaxFinding(step: Pick<WorkflowStep, 'id' | 'for_each'>): LimitFinding | null {
+  const fe = step.for_each;
+  if (!fe || (Number.isInteger(fe.max) && fe.max >= 1 && fe.max <= FANOUT_MAX_BRANCHES)) return null;
+  return { code: 'FANOUT_MAX_RANGE', step: step.id, message: `step "${step.id}": for_each.max is required, a whole number from 1 to ${FANOUT_MAX_BRANCHES}, not ${fe.max}` };
+}
+
 /**
  * What the save refuses about the joins and fan-outs. `declaredRunVars` are the run's variables (declared,
  * built in, an event's, the loops' rounds); `resolved` the steps' effective signals; `keysOf` lists the
@@ -86,7 +95,8 @@ export function fanoutErrors(
     if (!!fe.from_key === !!fe.from_var) errors.push(`${at}: for_each reads its list from exactly one of from_key (a record) and from_var (a run variable holding a JSON list)`);
     if (fe.from_var && !declaredRunVars.has(fe.from_var)) errors.push(`${at}: for_each.from_var names undeclared var "${fe.from_var}"`);
     for (const v of new Set(refsOf(fe.from_key ? [fe.from_key] : []))) if (!declaredRunVars.has(v)) errors.push(`${at}: for_each.from_key references undeclared var "{${v}}"`);
-    if (!Number.isInteger(fe.max) || fe.max < 1 || fe.max > FANOUT_MAX_BRANCHES) errors.push(`${at}: for_each.max is required, a whole number from 1 to ${FANOUT_MAX_BRANCHES}, not ${fe.max}`);
+    const limit = fanoutMaxFinding(step);
+    if (limit) errors.push(limit.message);
     else if (fe.join) errors.push(...joinErrors(fe.join, fe.max, `${at}: for_each.join`, 'branches (for_each.max)'));
     const r = byId.get(step.id);
     if (!r || !FANOUT_VAR_RE.test(fe.as)) continue;

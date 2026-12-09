@@ -20,6 +20,8 @@
  *     principal, on both sides, with promote, the key limit and the delete.
  *   2026-12-08 -- e2e-app-identity.ts joins the list (not the guard tier): an app's stable id at publish,
  *     kept by a new version, gone with the app.
+ *   2026-12-09 -- e2e-workflow-integrity.ts joins the list (not the guard tier): the integrity check, the graph and the
+ *     health's metrics (workflow pipelines plan, L6).
  *   2026-12-09 -- e2e-workflow-subflows.ts joins the list (not the guard tier): sub-workflow steps (workflow pipelines plan, L5).
  *   2026-12-08 -- e2e-workflow-cost-guards.ts joins the list (not the guard tier): the cost guards on a workflow's paid
  *     loops and fan-outs (workflow pipelines plan, L4b). Fake model on 28915.
@@ -2318,6 +2320,9 @@ const ALL_SUITES = [
     // level refused, a workspace child in another workspace, the cancel and the cost cap over the tree, a restart while a
     // parent waits (workflow pipelines plan, L5). Fake model on 28931, its own node on 28932.
     'test/e2e-workflow-subflows.ts',
+    // The integrity check and graph (loose ends, CHILD_OUTPUT_MISSING, read authority, Mermaid) and the health's metrics
+    // from the run log (rounds, first-pass rate of a while loop sent back) (workflow pipelines plan, L6). No port of its own.
+    'test/e2e-workflow-integrity.ts',
     // An organism's groups follow the groups an identity provider's directory pushes over SCIM, in three modes.
     'test/e2e-organism-directory-groups.ts',
     // The sandbox demos (pnpm sandbox --demo) run against this node twice: what each promises, and nothing added the second time.

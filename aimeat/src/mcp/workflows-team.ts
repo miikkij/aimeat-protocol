@@ -15,6 +15,8 @@
  * @usage const team = workflowTeamTools(mcp, storage, config, caller, stepCaller);
  *   const where = team.whereOf(a); if (where === 'invalid') return team.invalidWhere();
  * @version-history
+ *   v1.2.0 -- 2026-12-09 -- The read's health names `metrics_in`, the tool that answers the metrics from the runs' logs;
+ *     the read itself reads no log (landing L6, security review finding 4).
  *   v1.1.0 -- 2026-12-05 -- The list names each workflow's owner.
  *   v1.0.0 -- 2026-12-05 -- Initial: the workflow MCP tools take organism_id and ws, and publish,
  *     consents and consent_set reach the chat path.
@@ -35,7 +37,7 @@ import { localAccountName } from '../utils/gaii.js';
 import { clearRefusal } from '../services/workflow/trigger-authority.js';
 import { syncWorkflowTriggers, removeWorkflowTriggers } from '../services/workflow/lifecycle.js';
 import { listRuns } from '../services/workflow/store.js';
-import { computeHealth } from '../services/workflow/health.js';
+import { computeHealth, HEALTH_TREND_RUNS, HEALTH_TOOL } from '../services/workflow/health.js';
 import { readTeamEntry } from '../services/workflow/team-registry.js';
 import { teamWhereOf, type TeamWhere } from '../services/workflow/team-rules.js';
 import { resolveTeamTarget, listConsentsOf, decideStepConsent, type TeamTarget } from '../services/workflow/team-ops.js';
@@ -114,12 +116,13 @@ export function workflowTeamTools(
     const view = await readTeamWorkflow(deps, where, id);
     if (!view) return toolError('NOT_FOUND', `This workspace has no workflow "${id}".`);
     const entry = view.installed ? await readTeamEntry(storage, config.nodeId, where.organism, where.ws, id) : null;
-    const runs = entry && view.def ? (await listRuns(storage, entry.holderGhii, entry.installedId, { asOwner: false })).slice(0, 20) : [];
+    const runs = entry && view.def ? (await listRuns(storage, entry.holderGhii, entry.installedId, { asOwner: false })).slice(0, HEALTH_TREND_RUNS) : [];
     const mayWrite = !(await mayWriteWorkspace(deps, who, where));
     return text({
       ...view, organism: where.organism, ws: where.ws, manager: stood.standing.manager, may_write: mayWrite,
       ...(view.def ? {
-        health: computeHealth(view.def, runs), doers: await stepDoersOf(deps, view.def),
+        // The trend of the last 20 runs; the metrics read the run logs, so they are aimeat_workflow_health's alone.
+        health: { ...computeHealth(view.def, runs), metrics_in: HEALTH_TOOL }, doers: await stepDoersOf(deps, view.def),
         recentRuns: runs.slice(0, 5).map(r => ({ runId: r.runId, status: r.status, mode: r.mode, startedAt: r.startedAt, ...(r.reason ? { reason: r.reason } : {}) })),
       } : {}),
     });
