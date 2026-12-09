@@ -9,6 +9,10 @@
  *   (.workflow-flow-*). The svg scrolls sideways inside its wrapper so it stays readable on a phone.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.0.2 — 2026-12-09 — The start and end boxes are on the ink ground again. Since v1.0.1 the
+ *     :not(.poster-chip--sun) rule outranked .workflow-flow-box--event, so they got the card ground
+ *     with their light words, and showed empty wherever the card is light (Selkeä, AIMEAT light). The
+ *     legend's event swatch had the same fault and is fixed the same way.
  *   v1.0.1 — 2026-12-05 — The sun of a person's step comes from poster.css (.poster-chip--sun); the look is unchanged.
  *   v1.0.0 — 2026-12-05 — Initial: the lane diagram approved in a design canvas.
  */
@@ -33,7 +37,8 @@
 /* A person's step is on the sun: the component adds poster.css's .poster-chip--sun, which sets the ground and the words. */
 .workflow-flow-box:not(.poster-chip--sun) { background: var(--card-bg); }
 .workflow-flow-box--human { color: var(--on-sun); }
-.workflow-flow-box--event { background: var(--ink-ground); color: var(--on-ink-ground); border-color: var(--ink-ground); }
+/* Two classes, so the ink ground wins over the card ground of the :not() rule above (same specificity, later rule). */
+.workflow-flow-box.workflow-flow-box--event { background: var(--ink-ground); color: var(--on-ink-ground); border-color: var(--ink-ground); }
 .workflow-flow-box--fine { border-color: var(--success-fg); }
 .workflow-flow-box--attention { border-color: var(--warn-fg); }
 .workflow-flow-box--danger { border-color: var(--danger-fg); }
@@ -54,4 +59,4 @@
 .workflow-flow-key { display: inline-flex; align-items: center; gap: var(--sp-2); }
 .workflow-flow-swatch { display: inline-block; width: 1rem; height: .75rem; border: var(--shape-frame) solid var(--shape-frame-colour); }
 .workflow-flow-swatch:not(.poster-chip--sun) { background: var(--card-bg); }
-.workflow-flow-swatch--event { background: var(--ink-ground); border-color: var(--ink-ground); }
+.workflow-flow-swatch.workflow-flow-swatch--event { background: var(--ink-ground); border-color: var(--ink-ground); }
