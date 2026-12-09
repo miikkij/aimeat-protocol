@@ -4,6 +4,22 @@
     {
       "date": "2026-12-09",
       "kind": "feature",
+      "id": "2026-12-09-messages-on-a-phone-the-list-gets-the-screen",
+      "highlight": false,
+      "audience": ["user"],
+      "title": { "en": "Messages on a phone: the list gets the screen", "fi": "Viestit puhelimessa: lista saa näytön" },
+      "body": {
+        "en": "Filters over the list show All, To answer, Unread or Archive. On a phone the head of the Messages page is one row, More holds the other actions, and New message stays at the bottom right. The top bar shows the waiting count on the menu button and your initial instead of your name.",
+        "fi": "Listan yllä olevat suodattimet näyttävät kaikki, vastattavat, lukemattomat tai arkistoidut keskustelut. Puhelimessa Viestit-sivun otsake on yksi rivi, muut toiminnot ovat Lisää-valikossa ja Uusi viesti pysyy oikeassa alakulmassa. Yläpalkissa odottavien määrä näkyy valikkopainikkeessa, ja nimesi tilalla on alkukirjain."
+      },
+      "summary": {
+        "en": "On a phone, Messages shows the conversations first, with filters over the list.",
+        "fi": "Puhelimessa Viestit näyttää ensin keskustelut, ja listan yllä on suodattimet."
+      }
+    },
+    {
+      "date": "2026-12-09",
+      "kind": "feature",
       "id": "2026-12-09-the-node-s-mail-through-microsoft-365-without-a-password",
       "highlight": false,
       "audience": ["operator"],
