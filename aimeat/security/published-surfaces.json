@@ -7,7 +7,7 @@
   },
   "pypi": {
     "package": "aimeat-crewai",
-    "version": "0.41.2",
+    "version": "0.42.0",
     "fingerprint": "b73bbcd4ee13fae7",
     "toolCount": 31
   }
