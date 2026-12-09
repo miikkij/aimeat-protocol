@@ -4,6 +4,22 @@
     {
       "date": "2026-12-09",
       "kind": "feature",
+      "id": "2026-12-09-move-an-app-s-content-into-its-own-space",
+      "highlight": false,
+      "audience": ["user", "developer"],
+      "title": { "en": "Move an app's content into its own space", "fi": "Siirrä sovelluksen sisältö sen omaan tilaan" },
+      "body": {
+        "en": "Your AI moves the pictures, sounds and data of an older app from personal storage into the app's own space. It shows you the plan first and publishes nothing without you: it copies the content, writes a draft of the page with the new addresses, and deletes the originals only when you ask and the published page no longer uses them. New apps keep their pictures and data in the app's own space from the start. Your account export now includes the spaces of your apps.",
+        "fi": "Tekoälysi siirtää vanhan sovelluksen kuvat, äänet ja datan henkilökohtaisesta tallennustilasta sovelluksen omaan tilaan. Se näyttää ensin suunnitelman eikä julkaise mitään ilman sinua: se kopioi sisällön, tekee sivusta luonnoksen uusilla osoitteilla ja poistaa alkuperäiset vasta, kun pyydät ja julkaistu sivu ei enää käytä niitä. Uudet sovellukset pitävät kuvansa ja datansa omassa tilassaan alusta asti. Tilisi vienti sisältää nyt myös sovellustesi tilat."
+      },
+      "summary": {
+        "en": "Your AI moves an older app's pictures and data into the app's own space, with your yes.",
+        "fi": "Tekoälysi siirtää vanhan sovelluksen kuvat ja datan sen omaan tilaan, kun hyväksyt."
+      }
+    },
+    {
+      "date": "2026-12-09",
+      "kind": "feature",
       "id": "2026-12-09-workflows-that-loop-branch-and-run-each-other-with-a-spending-limit",
       "highlight": true,
       "audience": ["user", "agent", "developer"],
