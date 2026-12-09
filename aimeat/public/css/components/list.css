@@ -17,8 +17,9 @@
  * @version-history
  *   v1.18.0 — 2026-12-09 — The catalogue's cut in a narrow list wider than a phone: the icon stands in
  *     its own column at the left, from the name down to the state, and the name, its line, the words
- *     and the state stand to its right, 8px apart, with 12px under the number. Before, the icon
- *     took a line of its own between the number and the name, and the lines stood with no space.
+ *     and the state stand to its right, 8px apart and 14px around the words, with 12px under the
+ *     number; the name and its line span the icon's height. Before, the icon took a line of its own
+ *     between the number and the name, and the lines stood with no space.
  *   v1.17.0 — 2026-12-06 — A group heading and its doors wrap, so a wide door goes under the heading's
  *     words in a narrow list instead of across them.
  *   v1.16.0 — 2026-12-05 — The stacked labels, the indent of a list under a row and a quiet row's
@@ -407,7 +408,11 @@ span.list-flag:not(.list-before) { display: inline-block; }
    words and the state to its right; the opens and the arrow under them. Under 900px of window the
    rows wrap instead (the rule below), and the icon is not drawn. */
 :where(.listing--narrow).list--index.listing--n-mark-name-desc-state-n-arrow > .listing-row { grid-template-columns: 40px minmax(0, 1fr); row-gap: 8px; }
-:where(.listing--narrow).list--index.listing--n-mark-name-desc-state-n-arrow > .listing-row > :nth-child(1) { grid-column: 1 / -1; grid-row: 1; padding-bottom: 4px; }
+:where(.listing--narrow).list--index.listing--n-mark-name-desc-state-n-arrow > .listing-row > :nth-child(1) { grid-column: 1 / -1; grid-row: 1; }
+/* The space under the number and around the words: .listing.list--index sets every cell's padding
+   to 0 at a higher weight, so these carry .listing too. */
+:where(.listing--narrow).listing.list--index.listing--n-mark-name-desc-state-n-arrow > .listing-row > :nth-child(1) { padding-bottom: 4px; }
+:where(.listing--narrow).listing.list--index.listing--n-mark-name-desc-state-n-arrow > .listing-row > :nth-child(4) { padding: 6px 0; }
 :where(.listing--narrow).list--index.listing--n-mark-name-desc-state-n-arrow > .listing-row > :nth-child(2) { grid-column: 1; grid-row: 2 / span 3; align-self: start; }
 /* The name and its line stand beside the icon at its height: the name's letters start at the icon's
    top edge and the line's end at its bottom edge. */
