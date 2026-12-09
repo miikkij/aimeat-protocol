@@ -4,6 +4,22 @@
     {
       "date": "2026-12-09",
       "kind": "feature",
+      "id": "2026-12-09-the-node-s-mail-through-microsoft-365-without-a-password",
+      "highlight": false,
+      "audience": ["operator"],
+      "title": { "en": "The node's mail through Microsoft 365, without a password", "fi": "Noden posti Microsoft 365:n kautta ilman salasanaa" },
+      "body": {
+        "en": "An organisation on Microsoft 365 can send all of the node's mail from one Exchange Online mailbox through Microsoft Graph. An app registration signs in with a certificate or a client secret, and the Email page says which setting to fix if mail stops.",
+        "fi": "Microsoft 365 -organisaatio voi lähettää kaiken noden postin yhdestä Exchange Onlinen postilaatikosta Microsoft Graphin kautta. Sovellusrekisteröinti kirjautuu varmenteella tai sovelluksen salaisuudella, ja jos posti lakkaa kulkemasta, Sähköposti-sivu kertoo, mikä asetus pitää korjata."
+      },
+      "summary": {
+        "en": "Send the node's mail from a Microsoft 365 mailbox through Graph, with no password.",
+        "fi": "Noden posti lähtee Microsoft 365 -postilaatikosta Graphin kautta ilman salasanaa."
+      }
+    },
+    {
+      "date": "2026-12-09",
+      "kind": "feature",
       "id": "2026-12-09-move-an-app-s-content-into-its-own-space",
       "highlight": false,
       "audience": ["user", "developer"],
