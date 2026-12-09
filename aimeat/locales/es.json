@@ -3272,6 +3272,27 @@
         "required": "se exige",
         "notRequired": "no se exige"
       },
+      "graph": {
+        "line": "El correo saliente se envía por Microsoft Graph desde el buzón {mailbox}. Un registro de aplicación inicia sesión por esta instancia, así que no se guarda ninguna contraseña y solo hace falta HTTPS de salida. Un envío fallido se reintenta a los 1, 3 y 9 segundos.",
+        "log": "graph {mailbox} · inquilino {tenant} · {credential}",
+        "transport": "Microsoft Graph",
+        "transportWhy": "El correo va a la API de Microsoft por HTTPS en el puerto 443. No se usan SMTP ni sus puertos.",
+        "mailbox": "Buzón",
+        "mailboxWhy": "El buzón de Exchange Online desde el que envía esta instancia. Sirve un buzón compartido, que no necesita licencia. La aplicación debe tener permiso para enviar desde él.",
+        "tenant": "Inquilino",
+        "tenantWhy": "El id. de directorio (inquilino) de la organización de Microsoft 365 a la que pertenece el buzón.",
+        "app": "Registro de aplicación",
+        "appWhy": "El id. de aplicación (cliente) del registro de aplicación en Entra ID. Necesita el permiso de aplicación de Graph Mail.Send con el consentimiento del administrador.",
+        "credential": "Credencial de la aplicación",
+        "credentialWhy": "Con qué demuestra la aplicación quién es al pedir un token: un certificado o un secreto de cliente. Se lee del entorno al arrancar; esta página nunca la muestra. El token se renueva solo antes de que caduque.",
+        "certificate": "certificado",
+        "secret": "secreto de cliente",
+        "noCredential": "ninguna",
+        "fromWhy": "La dirección del buzón, salvo que AIMEAT_SMTP_FROM indique otra. Otra dirección necesita el permiso Send As en el buzón; si no, Graph rechaza todos los mensajes."
+      },
+      "failure": {
+        "name": "Último fallo"
+      },
       "strip": {
         "sent": "enviados",
         "sentSub": "mensajes contados en total",
@@ -3304,7 +3325,11 @@
         "typeRow": "Tipo",
         "hintOk": "El relay lo aceptó. Todavía puede rebotar o acabar filtrado más tarde, y ninguna de las dos cosas se ve aquí.",
         "hintBad": "No salió nada. Revisa el servidor, el puerto y las credenciales de arriba, y luego el registro para ver qué dijo el servidor.",
-        "hintIdle": "El resultado aparece aquí, con lo que respondió el servidor."
+        "hintIdle": "El resultado aparece aquí, con lo que respondió el servidor.",
+        "leadGraph": "Envía un mensaje real por Microsoft Graph desde el buzón de arriba, así que comprueba de una vez el inicio de sesión de la aplicación, su permiso sobre el buzón y la dirección del remitente. Abajo está lo que respondió Graph.",
+        "byGraph": "Microsoft Graph",
+        "reason": "Motivo",
+        "hintReason": "No salió nada. El motivo de arriba dice qué ajuste revisar. Un envío fallido se reintenta tres veces más antes de esta respuesta, así que tarda unos 13 segundos."
       },
       "auto": {
         "title": "Qué sale solo",
@@ -3396,7 +3421,11 @@
         "setLead": "Variables de entorno, leídas una vez al arrancar. Defínelas donde se define el entorno de esta instancia y reinicia. Sirve cualquier servidor SMTP: el tuyo o el de tu proveedor de correo.",
         "envLabel": "entorno",
         "setNote": "El servidor es lo que activa el correo; el resto lo ajusta. Pon el puerto según el cifrado: 587 con AIMEAT_SMTP_SECURE=false usa STARTTLS, 465 con true es TLS desde el primer byte. Deja AIMEAT_SMTP_REJECT_UNAUTHORIZED=true salvo que sepas por qué no.",
-        "dnsNote": "Si la dirección del remitente está en un dominio distinto al del servidor SMTP, añade registros SPF y DKIM para ese dominio en el DNS. Sin ellos el correo llega, pero acaba en spam."
+        "dnsNote": "Si la dirección del remitente está en un dominio distinto al del servidor SMTP, añade registros SPF y DKIM para ese dominio en el DNS. Sin ellos el correo llega, pero acaba en spam.",
+        "graphLine": "El correo está configurado para salir por Microsoft Graph y no pudo arrancar: {reason}",
+        "graphLog": "{code} · correo desactivado",
+        "graphSetLead": "Variables de entorno, leídas una vez al arrancar. Defínelas donde se define el entorno de esta instancia y reinicia. Los valores vienen del registro de aplicación en Entra ID; la aplicación necesita el permiso de aplicación de Graph Mail.Send con el consentimiento del administrador.",
+        "graphSetNote": "Define el secreto de cliente o la ruta del certificado. Si defines los dos, se usa el certificado. El archivo del certificado contiene el certificado y su clave privada RSA en formato PEM. La dirección del remitente es la del buzón, salvo que AIMEAT_SMTP_FROM indique otra."
       }
     },
     "cors": {
@@ -12165,6 +12194,7 @@
   "dwpage.where.title": "Dónde están tus datos",
   "dwpage.where.lead": "Dónde guarda este servidor lo que es tuyo y qué servicios de IA procesaron tus datos en el periodo que elijas. Las cifras son totales: no nombran ningún registro ni archivo.",
   "dwpage.where.rowState": "llamadas de IA en {days} días: {n}",
+  "dwpage.proof.noneYet": "ninguna todavía",
   "dwpage.where.period": "Periodo",
   "dwpage.where.days": "{n} días",
   "dwpage.where.kRecords": "Memoria y espacios de trabajo",
@@ -12204,7 +12234,6 @@
   "dwpage.proof.needName": "Escribe el nombre con el que se muestra la constancia.",
   "dwpage.proof.needPeriod": "Elige el primer y el último día del periodo.",
   "dwpage.proof.sums": "La constancia solo contiene totales: lugares, servicios, regiones y números de llamadas. No contiene contenido ni nombres de tus clientes.",
-  "dwpage.proof.stay": "Una constancia no cambia nunca. Para un periodo nuevo se hace una constancia nueva.",
   "dwpage.proof.who": "La lista de tus constancias solo la ves tú. Quien gestiona este servicio no la ve. Cualquiera que tenga la dirección de una constancia puede leerla.",
   "dwpage.proof.say": "Lo mismo en el chat: «Haz una constancia de privacidad a nombre de Ejemplo S. L. para noviembre». Tu IA hace la constancia y te da la dirección.",
   "dwpage.proof.previewTitle": "Qué dice la constancia",
@@ -12215,12 +12244,12 @@
   "dwpage.proof.openPage": "Abrir la página",
   "dwpage.proof.earlier": "Constancias anteriores",
   "dwpage.proof.earlierCount": "{n} hechas",
-  "dwpage.proof.noneYet": "ninguna todavía",
   "dwpage.proof.none": "Aún no has hecho ninguna constancia. La que hagas aparece aquí con su dirección.",
   "dwpage.proof.colPeriod": "Periodo",
   "dwpage.proof.colName": "A nombre de quién",
   "dwpage.proof.colMade": "Hecha",
   "dwpage.proof.failed": "No se pudo hacer la constancia.",
+  "dwpage.proof.stay": "Una constancia no cambia nunca. Para un periodo nuevo se hace una constancia nueva.",
   "dwpage.exportFailed": "La exportación no pudo empezar.",
   "dwpage.exportJob.intro": "Elige qué entra. El servidor escribe tu exportación en segundo plano como archivos ZIP de {size} como máximo cada uno. Escribe una sola exportación a la vez para todos, así que la tuya puede esperar su turno. Recibes una notificación cuando está lista, y los archivos esperan {days} días. Solo tú recibes los enlaces de descarga: tu IA puede empezar una exportación, pero no puede descargarla.",
   "dwpage.exportJob.sub": "partes elegidas, unos {size}",
@@ -13216,11 +13245,6 @@
   "bookingConfirm.refusal.TOO_SOON": "Esta hora ya está demasiado cerca para reservarla. Pide una hora posterior.",
   "bookingConfirm.refusal.FEATURE_DISABLED": "Las reservas no están en uso en este servicio ahora mismo.",
   "bookingConfirm.refusal.failed": "No se pudo confirmar la reserva. Inténtalo de nuevo en un momento.",
-  "dashboard.seo.now.companyFacts": "Datos públicos de las empresas",
-  "dashboard.seo.now.companyFactsWhy": "El horario, los servicios y los precios, que la IA de cualquiera lee sin iniciar sesión. Cada empresa tiene su propia dirección: {address}",
-  "dashboard.seo.now.chipCompaniesOn": "en uso",
-  "dashboard.seo.now.chipCompaniesOff": "desactivado",
-  "dashboard.seo.now.companyCount": "empresas: {n}",
   "emailpage.provider.google-mail": "Gmail · lectura",
   "emailpage.provider.google-mail-send": "Gmail · envío",
   "emailpage.provider.microsoft-mail": "Outlook · lectura",
@@ -14995,6 +15019,27 @@
   "admin.compliance.apx.narrowed": "Este paquete contiene un solo organismo: {name}.",
   "admin.compliance.apx.loadFailed": "No se pudo leer esta parte. Inténtalo de nuevo.",
   "admin.compliance.apx.chat": "Lo mismo en el chat: \"Crea un paquete para el auditor con las aprobaciones de este otoño.\" Tu IA inicia la exportación y te avisa cuando está lista. El archivo lo descargas aquí.",
+  "explain.config.email.transport.title": "Cómo envía este servidor su correo",
+  "explain.config.email.transport.short": "smtp envía por el servidor SMTP de los ajustes de arriba; graph envía por Microsoft Graph desde un buzón de Exchange Online, sin contraseña. El valor por defecto es smtp.",
+  "explain.config.email.transport.what": "Es la salida de todo el correo que el servidor envía por sí mismo: códigos y enlaces de inicio de sesión, invitaciones, notificaciones, facturas y el mensaje de prueba de la página Correo. smtp usa el servidor SMTP, su usuario y su contraseña. graph es para una organización en Microsoft 365: un registro de aplicación en Entra ID pide un token con un certificado o un secreto de cliente, y el correo sale desde el buzón de email.graph_mailbox. No se guarda ninguna contraseña de correo, SMTP AUTH puede quedar desactivado en el inquilino y solo hace falta HTTPS de salida. El servidor renueva el token solo.",
+  "explain.config.email.transport.range": "smtp o graph. El valor por defecto es smtp. Se lee al arrancar el servidor.",
+  "explain.config.email.transport.ex1": "graph: la organización desactiva SMTP AUTH con contraseña, y el correo del servidor sigue saliendo desde un buzón compartido llamado notifications.",
+  "explain.config.email.transport.tip": "Con graph, define aquí el inquilino, el id. de cliente y el buzón, y en el entorno del servidor el secreto de cliente o la ruta del certificado. Si el correo deja de salir, la página Correo dice qué ajuste está mal.",
+  "explain.config.email.entra_tenant_id.title": "Inquilino de Microsoft 365",
+  "explain.config.email.entra_tenant_id.short": "El id. de directorio (inquilino) de la organización de Microsoft 365 a la que pertenece el buzón. Se usa cuando email.transport es graph.",
+  "explain.config.email.entra_tenant_id.what": "Entra ID emite el token de la aplicación en este inquilino. Es el Id. de directorio (inquilino) de la página de información general del registro de aplicación, un GUID, o uno de los dominios del inquilino. common y organizations se rechazan, porque no pueden emitir un token solo para una aplicación.",
+  "explain.config.email.entra_tenant_id.range": "Un GUID o un dominio del inquilino. Vacío por defecto. Se lee al arrancar el servidor.",
+  "explain.config.email.entra_tenant_id.ex1": "11111111-2222-3333-4444-555555555555, copiado del registro de aplicación en el centro de administración de Entra.",
+  "explain.config.email.entra_client_id.title": "Registro de aplicación",
+  "explain.config.email.entra_client_id.short": "El id. de aplicación (cliente) del registro de aplicación de Entra ID que puede enviar desde el buzón. Se usa cuando email.transport es graph.",
+  "explain.config.email.entra_client_id.what": "El servidor inicia sesión como esta aplicación, nunca como una persona. La aplicación necesita el permiso de aplicación de Microsoft Graph Mail.Send con el consentimiento del administrador. Limítala al único buzón con una directiva de acceso de aplicaciones o con RBAC for Applications en Exchange Online: sin ese límite, el permiso deja a la aplicación enviar como cualquier buzón del inquilino. El certificado o el secreto de cliente de la aplicación se define en el entorno del servidor y nunca se muestra.",
+  "explain.config.email.entra_client_id.range": "Un GUID. Vacío por defecto. Se lee al arrancar el servidor.",
+  "explain.config.email.entra_client_id.ex1": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee: el Id. de aplicación (cliente) de la página de información general del registro de aplicación.",
+  "explain.config.email.graph_mailbox.title": "Buzón desde el que envía el servidor",
+  "explain.config.email.graph_mailbox.short": "El buzón de Exchange Online del que sale el correo de este servidor cuando email.transport es graph. Sirve un buzón compartido.",
+  "explain.config.email.graph_mailbox.what": "Todo el correo del servidor sale desde este buzón, y su dirección es la del remitente salvo que email.smtp_from indique otra. Otra dirección necesita el permiso Send As en este buzón; si no, Microsoft Graph rechaza todos los mensajes. Un buzón compartido no necesita licencia.",
+  "explain.config.email.graph_mailbox.range": "Una dirección de correo del inquilino. Vacío por defecto. Se lee al arrancar el servidor.",
+  "explain.config.email.graph_mailbox.ex1": "notifications@example.com, un buzón compartido desde el que el registro de aplicación puede enviar.",
   "explain.config.quota.approvals_export_max_rows.title": "Filas de una exportación de aprobaciones",
   "explain.config.quota.approvals_export_max_rows.short": "Cuántas filas caben como máximo en una exportación de aprobaciones. Si hay más, la exportación incluye las más recientes y dice cómo pedir las más antiguas. El valor predeterminado es 10 000.",
   "explain.config.quota.approvals_export_max_rows.what": "Una exportación de aprobaciones es el archivo que muestra dónde una persona aprobó o rechazó lo que hizo un agente. Una persona exporta sus propias aprobaciones, el propietario o un administrador de un organismo exporta las del organismo, y tú exportas las de todo el servidor. Este número es el máximo de filas que caben en uno de esos archivos. Si hay más filas, el archivo incluye las más recientes, lo dice y nombra el momento desde el que se pide la siguiente exportación. Una persona o una IA puede pedir menos filas en una exportación, nunca más.",
@@ -27604,8 +27649,14 @@
           "currency": "Moneda",
           "carries": "Qué llevan los feeds"
         },
-        "in": { "EUR": "euros", "USD": "dólares" },
-        "currency": { "EUR": "Euro (EUR)", "USD": "Dólar estadounidense (USD)" },
+        "in": {
+          "EUR": "euros",
+          "USD": "dólares"
+        },
+        "currency": {
+          "EUR": "Euro (EUR)",
+          "USD": "Dólar estadounidense (USD)"
+        },
         "carries": "Productos en {currency}: {n} ({parts})",
         "carriesNone": "Ningún producto tiene todavía un precio en {currency}.",
         "kind": {

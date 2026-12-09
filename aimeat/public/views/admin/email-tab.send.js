@@ -9,12 +9,14 @@
  *   route now returns. The sections draw library components and pass them data; they write no class.
  *
  * @structure
- *   - TestSend({ locale }) — section 02, one address, three message types
+ *   - TestSend({ locale, transport }) — section 02, one address, three message types
  *   - GroupSend({ recipients }) — section 04, operators or everyone, subject and message
  *   - Reply({ label, head, rows, hint }) — the box on the right: what the server said, or who a
  *     group send reaches
  *
  * @version-history
+ *   v2.2.0 — 2026-12-09 — The test message names its transport (SMTP or Microsoft Graph) and, when it was
+ *     refused, shows the transport's reason and code from the answer instead of a general sentence.
  *   v2.1.0 — 2026-11-05 — The group send reaches verified addresses only: the box says how many of the
  *     chosen group are skipped as unverified, and the result line says how many were skipped
  *     (codebase analysis 2026-11-03, decision 14a of 2026-11-05).
@@ -61,8 +63,9 @@ function Reply({ label, marks, end, rows, hint }) {
     <//>`;
 }
 
-/** Section 02: one real message through the configured server. */
-export function TestSend({ locale }) {
+/** Section 02: one real message through the configured transport (SMTP or Microsoft Graph). */
+export function TestSend({ locale, transport = 'smtp' }) {
+  const graph = transport === 'graph';
   const [to, setTo] = useState('');
   const [type, setType] = useState('notification');
   const [sending, setSending] = useState(false);
@@ -75,12 +78,15 @@ export function TestSend({ locale }) {
     const started = Date.now();
     try {
       const r = await sendTestEmail(to, type, locale);
+      // A refusal carries the transport's own reason and code; without one the general sentence stays.
+      const refusal = r.data?.error;
       setResult({
         ok: !!r.data?.sent,
         at: fmtTime(new Date()),
         seconds: Math.max(1, Math.round((Date.now() - started) / 1000)),
         type,
-        message: r.data?.sent ? null : E('test.refused'),
+        code: r.data?.sent ? null : (refusal?.code ?? null),
+        message: r.data?.sent ? null : (refusal?.message || E('test.refused')),
       });
     } catch (e) {
       setResult({ ok: false, at: fmtTime(new Date()), type, message: e.message });
@@ -91,19 +97,21 @@ export function TestSend({ locale }) {
   const reply = result
     ? html`<${Reply} label=${E('test.lastTitle')}
         marks=${html`<${Mark} kind="time">${result.at}<//>`}
-        end=${html`<${Mark} kind="status" tone=${result.ok ? 'fine' : 'danger'}>${result.ok ? '250 OK' : E('test.failed')}<//>`}
+        end=${html`<${Mark} kind="status" tone=${result.ok ? 'fine' : 'danger'}>${result.ok ? (graph ? '202 Accepted' : '250 OK') : E('test.failed')}<//>`}
         rows=${[
-          { key: 'said', name: result.ok ? E('test.accepted') : E('test.notAccepted'), value: E('test.byServer') },
+          { key: 'said', name: result.ok ? E('test.accepted') : E('test.notAccepted'), value: graph ? E('test.byGraph') : E('test.byServer') },
+          // The transport's own reason, with its code, when it refused the message.
+          ...(!result.ok && result.message ? [{ key: 'reason', name: E('test.reason'), why: result.message, value: result.code || '' }] : []),
           { key: 'took', name: E('test.took'), value: E('test.seconds', { n: result.seconds ?? 0 }) },
           { key: 'type', name: E('test.typeRow'), value: result.type, last: true },
         ]}
-        hint=${result.ok ? E('test.hintOk') : E('test.hintBad')} />`
+        hint=${result.ok ? E('test.hintOk') : (result.code ? E('test.hintReason') : E('test.hintBad'))} />`
     : html`<${Reply} label=${E('test.lastTitle')} rows=${[{ key: 'none', name: E('test.none'), value: '—', last: true }]}
         hint=${E('test.hintIdle')} />`;
 
   return html`
     <${Section} num="02" title=${E('test.title')}>
-      <${Note} kind="lead">${E('test.lead')}<//>
+      <${Note} kind="lead">${graph ? E('test.leadGraph') : E('test.lead')}<//>
       <${Beside} narrow side=${reply}>
         <${Stack} gap="large">
           <${TextField} type="email" label=${E('test.to')} value=${to} placeholder=${E('test.toPlaceholder')}

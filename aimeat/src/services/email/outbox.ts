@@ -2,7 +2,7 @@
  * @file src/services/email/outbox.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description One mail through the node's own SMTP transport, with its retries kept in the stored
+ * @description One mail through the node's own transport (SMTP or Microsoft Graph), with its retries kept in the stored
  *   outbox (services/outbox.ts) so a restart inside the retry window resumes them. The schedule
  *   (1 s, 3 s, 9 s), the log lines and the counters (email_sent, email_retried, email_failed) are
  *   the ones services/email.ts had in withRetry, unchanged.
@@ -16,6 +16,8 @@
  *   const sendMail = createMailSender(transporter, { config, storage });
  *   const ok = await sendMail({ from, to, subject, html, text, type: 'notification' });
  * @version-history
+ *   v1.1.0 -- 2026-12-09 -- Each attempt records its outcome for the admin Email page (transport-health.ts),
+ *     and the last error carries the transport's code. The schedule and the retries are unchanged.
  *   v1.0.1 -- 2026-11-05 -- contextOf exported for the data key's re-encrypt job (codebase analysis
  *     2026-11-03, decision 4a of 2026-11-05).
  *   v1.0.0 -- 2026-11-04 -- Initial (codebase analysis 2026-11-03, HA stage 1 item 1.5).
@@ -27,6 +29,7 @@ import { logger } from '../../utils/logger.js';
 import { getStats } from '../stats.js';
 import { encryptBound, decryptBound, getEncryptionKey } from '../encryption.js';
 import { deliverWithRetries, registerOutboxHandler } from '../outbox.js';
+import { noteMailFailure, noteMailSent } from './transport-health.js';
 
 const RETRY_DELAYS = [1_000, 3_000, 9_000]; // exponential backoff: 1s, 3s, 9s
 
@@ -80,11 +83,14 @@ export function createMailSender(
                     ...(m.attachments ? { attachments: m.attachments.map(a => ({ filename: a.filename, content: a.content, contentType: a.contentType })) } : {}),
                 });
             } catch (err) {
-                // A failed attempt: the retry's own log line follows (onRetry), or the final one.
-                m.lastError = (err as Error).message;
+                // A failed attempt: the retry's own log line follows (onRetry), or the final one. The
+                // admin Email page shows the newest failure with its code (transport-health.ts).
+                const failure = noteMailFailure(err);
+                m.lastError = `${failure.code}: ${failure.message}`;
                 logger.debug(`Email attempt failed: ${m.subject}`, { error: m.lastError });
                 return false;
             }
+            noteMailSent();
             // Never log email addresses (privacy)
             logger.info(`Email sent successfully: ${m.subject}`);
             getStats()?.incrementTyped('email_sent', m.type);

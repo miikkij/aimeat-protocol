@@ -2,7 +2,7 @@
   "about": "When each page of docs/it-adoption/ was last read against the code it describes, and which files that code is. pnpm check:it-adoption fails when a watched file changes after the review, so whoever changed the code re-reads the page an organisation's IT signs off against. The watches are the few files where a change most likely changes what IT is told; that a named setting or MCP tool still exists is checked separately on every page. Re-stamp after reading with: pnpm check:it-adoption --record <page>. Reasoning: aimeat/scripts/check-it-adoption.ts.",
   "pages": {
     "00-go-live-checklist.md": {
-      "reviewedOn": "2026-12-02",
+      "reviewedOn": "2026-12-09",
       "watches": [
         "aimeat/src/routes/setup.ts",
         "aimeat/src/services/setup-code.ts",
@@ -13,7 +13,7 @@
         "aimeat/src/services/sign-in-policy.ts",
         "aimeat/src/routes/admin/setup-register.ts"
       ],
-      "digest": "sha256:f2eb4cbd45ace7226c781400"
+      "digest": "sha256:66ef98cd4e2b0eafa7cac54e"
     },
     "01-overview.md": {
       "reviewedOn": "2026-11-15",
@@ -25,7 +25,7 @@
       "digest": "sha256:c62aee7cd720b2be37df70a6"
     },
     "02-architecture.md": {
-      "reviewedOn": "2026-12-07",
+      "reviewedOn": "2026-12-09",
       "watches": [
         "aimeat/src/storage/storage-factory.ts",
         "aimeat/deploy/aimeat.service",
@@ -126,7 +126,7 @@
       "digest": "sha256:b1c309b17ee2099c6590c48a"
     },
     "07-security.md": {
-      "reviewedOn": "2026-12-03",
+      "reviewedOn": "2026-12-09",
       "watches": [
         "aimeat/src/config/posture.ts",
         "aimeat/src/middleware/cors.ts",
@@ -138,7 +138,7 @@
         "aimeat/src/services/eudiw.ts",
         "aimeat/src/services/skill/publish-gate.ts"
       ],
-      "digest": "sha256:0f6f1613e08fd1761b68ab93"
+      "digest": "sha256:a95ac1d4749fd8dba33c60d9"
     },
     "08-threat-model.md": {
       "reviewedOn": "2026-12-03",
@@ -151,14 +151,14 @@
       "digest": "sha256:f486473df94c35035432e874"
     },
     "09-hardening-guide.md": {
-      "reviewedOn": "2026-11-22",
+      "reviewedOn": "2026-12-09",
       "watches": [
         "aimeat/src/config/posture.ts",
         "aimeat/src/utils/env-validator.ts",
         "docs/security/deployment-checklist.md",
         "aimeat/src/services/sign-in-policy.ts"
       ],
-      "digest": "sha256:a4126c233b375a3d61b51109"
+      "digest": "sha256:90ce62b475711cbb10b650ee"
     },
     "10-logging-monitoring.md": {
       "reviewedOn": "2026-12-07",
@@ -228,7 +228,7 @@
       "digest": "sha256:c56d7ed146f1015f128ee8af"
     },
     "15-operations-runbook.md": {
-      "reviewedOn": "2026-12-03",
+      "reviewedOn": "2026-12-09",
       "watches": [
         "docs/operations/production-deployment.md",
         "aimeat/deploy/aimeat.service"
@@ -344,7 +344,7 @@
       "aimeat/src/routes/setup.ts": "8b179b64ab0d188c",
       "aimeat/src/services/setup-code.ts": "d154381795f6720e",
       "aimeat/src/config/types-account-security.ts": "577b48a556a88e50",
-      "aimeat/src/services/config/schema-email.ts": "d861ffacd319922e",
+      "aimeat/src/services/config/schema-email.ts": "d49082cc9249e530",
       "aimeat/src/services/config/schema-seo.ts": "aacb857884b0a833",
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
       "aimeat/src/services/sign-in-policy.ts": "abdf689f004d2cac",
@@ -449,7 +449,7 @@
     "07-security.md": {
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
       "aimeat/src/middleware/cors.ts": "ead0491aaa75631d",
-      "aimeat/src/utils/env-validator.ts": "6c998080a8228338",
+      "aimeat/src/utils/env-validator.ts": "1f45e641484d9245",
       "docs/security/verification-matrix.md": "4f9f1e7494122478",
       "aimeat/src/services/sign-in-policy.ts": "abdf689f004d2cac",
       "aimeat/src/services/mcp-client/capability-use-setting.ts": "5422586b25382fec",
@@ -465,7 +465,7 @@
     },
     "09-hardening-guide.md": {
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
-      "aimeat/src/utils/env-validator.ts": "6c998080a8228338",
+      "aimeat/src/utils/env-validator.ts": "1f45e641484d9245",
       "docs/security/deployment-checklist.md": "a75670933a112543",
       "aimeat/src/services/sign-in-policy.ts": "abdf689f004d2cac"
     },

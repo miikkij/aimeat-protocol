@@ -2,15 +2,16 @@
  * @file email.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Email service -- SMTP-based email delivery with retry logic, template support,
+ * @description Email service -- the node's own mail, through SMTP or Microsoft Graph
+ *   (services/email/node-transport.ts, email.transport), with retry logic, template support,
  *   and privacy-first logging (never logs email addresses). Supports verification codes,
  *   magic links, notifications, invitations, access keys and raw HTML emails.
  * @structure
  *   - EmailService interface (sendVerificationCode, sendMagicLink, sendNotification, sendInvite, sendKeyInvite, sendKeyCredentials, sendRaw, sendWithAttachments)
  *   - the retries: services/email/outbox.ts createMailSender (stored outbox, unchanged schedule)
- *   - createDisabledService() stub for when SMTP is not configured
- *   - smtpTransportOptions() the transport options, with the time limits
- *   - createEmailService() factory (configures nodemailer transport)
+ *   - createDisabledService() stub for when no transport is configured
+ *   - smtpTransportOptions() re-exported from services/email/node-transport.ts
+ *   - createEmailService() factory (builds the transport email.transport names)
  * @usage
  *   import { createEmailService } from '../services/email.js';
  *   const email = createEmailService(config);
@@ -45,10 +46,16 @@
  *     HA stage 1).
  *   2026-11-04 -- The active mail service is held by services/node-context.ts; set/getActiveEmailService
  *     write and read it there (codebase analysis 2026-11-03, item D-i).
+ *   2026-12-09 -- The transport is built by services/email/node-transport.ts: SMTP, or Microsoft Graph
+ *     with an app-only Entra token (email.transport = graph). A Graph setting that is missing or wrong
+ *     leaves the service disabled and is recorded for the admin Email page (email/transport-health.ts).
+ *     Through Graph an unset From becomes the mailbox's address. smtpTransportOptions() moved there.
  */
 
-import { createTransport, type Transporter } from 'nodemailer';
+import type { Transporter } from 'nodemailer';
 import type { AimeatConfig } from '../config.js';
+import { createNodeTransport, graphSettingsMissing, nodeFromAddress } from './email/node-transport.js';
+import { noteMailFailure } from './email/transport-health.js';
 import { logger } from '../utils/logger.js';
 import { nodeContext, provideNodeService } from './node/context.js';
 import type { Storage } from '../storage/interface.js';
@@ -101,7 +108,7 @@ export function getActiveEmailService(): EmailService | null { return nodeContex
 
 function createDisabledService(): EmailService {
   const warn = (method: string) => {
-    logger.warn(`Email service disabled: ${method} called but SMTP is not configured`);
+    logger.warn(`Email service disabled: ${method} called but no mail transport is configured`);
     return Promise.resolve(false);
   };
   return {
@@ -118,51 +125,34 @@ function createDisabledService(): EmailService {
 }
 
 // ── Transport options ────────────────────────────────────
-
-type SmtpConfig = Pick<AimeatConfig, 'smtpHost' | 'smtpPort' | 'smtpSecure' | 'smtpUser' | 'smtpPass'
-  | 'smtpRejectUnauthorized' | 'smtpConnectTimeoutMs' | 'smtpSocketTimeoutMs'>;
-
-/**
- * The node's SMTP transport, for this service and the personal-node mail notice
- * (mailbox-notification.ts). The time limits bound how long one attempt can hold its caller: the
- * mail library's own are 2 minutes to connect and 10 minutes of silence, so a mail server that
- * accepted the connection and then said nothing held a request that long, three times over with
- * the retries. 0 leaves the library's own limit in place.
- */
-export function smtpTransportOptions(config: SmtpConfig) {
-  const connect = config.smtpConnectTimeoutMs > 0 ? config.smtpConnectTimeoutMs : undefined;
-  const socket = config.smtpSocketTimeoutMs > 0 ? config.smtpSocketTimeoutMs : undefined;
-  return {
-    host: config.smtpHost!,
-    port: config.smtpPort,
-    secure: config.smtpSecure,
-    auth: config.smtpUser ? {
-      user: config.smtpUser,
-      pass: config.smtpPass ?? '',
-    } : undefined,
-    tls: {
-      rejectUnauthorized: config.smtpRejectUnauthorized,
-    },
-    // The TCP connection, then the server's greeting, each within the connect limit.
-    ...(connect ? { connectionTimeout: connect, greetingTimeout: connect } : {}),
-    // Silence on an open connection.
-    ...(socket ? { socketTimeout: socket } : {}),
-  };
-}
+// The SMTP options and the Graph transport are built in services/email/node-transport.ts, which the
+// personal-node mail notice (mailbox-notification.ts) shares. Re-exported for the callers that import it here.
+export { smtpTransportOptions } from './email/node-transport.js';
 
 // ── Factory ──────────────────────────────────────────────
 
 export function createEmailService(config: AimeatConfig, storage?: Storage | null): EmailService {
   // The operator's own mail foot, read from the live config at each render (operator.email_footer).
   setNodeEmailFooter(() => config.operator?.emailFooter ?? '');
-  if (!config.emailEnabled) {
-    logger.info('Email service disabled (no SMTP host configured)');
+  // Graph chosen with a setting missing is not "mail is off": it is a mistake the Email page names,
+  // so createNodeTransport() is asked and its refusal recorded below.
+  const graphIncomplete = config.emailTransport === 'graph' && graphSettingsMissing(config).length > 0;
+  if (!config.emailEnabled && !graphIncomplete) {
+    logger.info('Email service disabled (no mail transport configured)');
     return createDisabledService();
   }
 
-  const transporter: Transporter = createTransport(smtpTransportOptions(config));
+  let transporter: Transporter;
+  try {
+    transporter = createNodeTransport(config).transporter;
+  } catch (err) {
+    const f = noteMailFailure(err);
+    logger.error(`Email service disabled: ${f.code}: ${f.message}`);
+    return createDisabledService();
+  }
+  logger.info(`Email service sends through ${config.emailTransport === 'graph' ? 'Microsoft Graph' : 'SMTP'}`);
 
-  const from = config.smtpFrom;
+  const from = nodeFromAddress(config);
 
   // One attempt, its retries and their log lines and counters (services/email/outbox.ts).
   const sendMail = createMailSender(transporter, { config, storage });

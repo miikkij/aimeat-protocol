@@ -46,6 +46,8 @@
  *   import { isSealed, sealRefusal } from './sealing.js';
  *   if (isSealed(config, path)) { const r = sealRefusal(path); ... }
  * @version-history
+ *   2026-12-09 — The Graph mail credential (email.entra_client_secret, email.entra_certificate_path)
+ *     seals the tenant, the client id and the mailbox, as the SMTP password seals the SMTP server.
  *   2026-10-27 — secaudit2026oct26: sealing a secret seals the settings that decide where it is sent
  *     (SECRET_DESTINATIONS): the SMTP user or password seals the SMTP server rows, the FTN client secret
  *     the FTN provider address, the Casdoor client secret its endpoint.
@@ -101,6 +103,10 @@ export function sealedKeysFromEnv(raw: string | undefined): string[] {
 export const SECRET_DESTINATIONS: Readonly<Record<string, readonly string[]>> = {
     'email.smtp_user': ['email.smtp_host', 'email.smtp_port', 'email.smtp_secure', 'email.smtp_reject_unauthorized'],
     'email.smtp_pass': ['email.smtp_host', 'email.smtp_port', 'email.smtp_secure', 'email.smtp_reject_unauthorized'],
+    // The Graph credential: the tenant decides where it is sent (the authority itself is environment
+    // only), and the app and the mailbox decide whose mail it sends.
+    'email.entra_client_secret': ['email.entra_tenant_id', 'email.entra_client_id', 'email.graph_mailbox'],
+    'email.entra_certificate_path': ['email.entra_tenant_id', 'email.entra_client_id', 'email.graph_mailbox'],
     'eudiw.ftn_client_secret': ['eudiw.ftn_provider_url'],
     'auth.casdoor_client_secret': ['auth.casdoor_endpoint'],
 };

@@ -91639,7 +91639,9 @@ paths:
       tags: [Notifications, Admin]
       summary: Email service status
       description: |
-        Returns the node's SMTP / email configuration state. Requires operator role.
+        Returns the node's mail configuration state: the transport (an SMTP server, or Microsoft
+        Graph as one Exchange Online mailbox with an app-only Entra token), its settings that are not
+        secrets, and the newest failure with its code. Requires operator role.
       security:
         - BearerAuth: []
       responses:
@@ -91655,7 +91657,54 @@ paths:
                       data:
                         type: object
                         properties:
-                          enabled: { type: boolean }
+                          enabled:
+                            type: boolean
+                            description: The mail service is running. False when no transport is configured, or when the chosen one could not start (see last_failure).
+                          transport:
+                            type: string
+                            enum: [smtp, graph]
+                            description: email.transport, read at start.
+                          from:
+                            type: string
+                            description: The From the node's mail carries. Through Graph an unset email.smtp_from is the mailbox's address.
+                          graph:
+                            type: object
+                            nullable: true
+                            description: The Microsoft Graph settings, when transport is graph. The client secret and the certificate are never returned.
+                            properties:
+                              tenant_id: { type: string, nullable: true }
+                              client_id: { type: string, nullable: true }
+                              mailbox: { type: string, nullable: true }
+                              credential:
+                                type: string
+                                nullable: true
+                                enum: [secret, certificate]
+                                description: What the app proves itself with; the certificate when both are set.
+                              authority: { type: string, description: The Entra ID sign-in host }
+                              graph_url: { type: string, description: The Microsoft Graph host }
+                              missing:
+                                type: array
+                                items: { type: string }
+                                description: The environment variables still to set.
+                          last_failure:
+                            type: object
+                            nullable: true
+                            description: |
+                              The newest failure of the transport since the node started: a send it
+                              refused, or the transport not starting. `code` is stable:
+                              GRAPH_NOT_CONFIGURED, GRAPH_TOKEN_REJECTED (401 after a new token),
+                              GRAPH_MAILBOX_FORBIDDEN (403, the app may not send from the mailbox),
+                              GRAPH_MAILBOX_NOT_FOUND (404), GRAPH_MESSAGE_TOO_LARGE, GRAPH_UNAVAILABLE,
+                              GRAPH_UNREACHABLE, GRAPH_MESSAGE_REFUSED, ENTRA_CREDENTIAL_REJECTED,
+                              ENTRA_SECRET_EXPIRED, ENTRA_TENANT_UNKNOWN, ENTRA_SCOPE_REJECTED,
+                              ENTRA_TOKEN_UNAVAILABLE, ENTRA_UNREACHABLE, ENTRA_CERTIFICATE_UNREADABLE,
+                              or the SMTP library's own (EAUTH, ECONNECTION, ETIMEDOUT).
+                            properties:
+                              code: { type: string }
+                              message: { type: string, description: What went wrong and what fixes it }
+                              status: { type: integer, nullable: true, description: The HTTP or SMTP status the far end answered }
+                              at: { type: string, format: date-time }
+                          last_sent_at: { type: string, format: date-time, nullable: true }
                           smtp_host: { type: string }
                           smtp_port: { type: integer }
                           smtp_from: { type: string }
@@ -91704,8 +91753,11 @@ paths:
       tags: [Notifications, Admin]
       summary: Send a test email
       description: |
-        Sends a sample email of the given template type to an address. Requires operator role.
-        Returns 400 if the email service is disabled.
+        Sends a sample email of the given template type to an address, through the transport the
+        node runs (SMTP or Microsoft Graph). Requires operator role. Returns 400 if the email service
+        is disabled, with the reason when the transport could not start. A refused mail answers
+        `sent: false` with `error`, the transport's code and the sentence that names the fix; the
+        answer comes after the retries (about 13 seconds).
       security:
         - BearerAuth: []
       requestBody:
@@ -91737,6 +91789,14 @@ paths:
                         properties:
                           sent: { type: boolean }
                           template: { type: string }
+                          transport: { type: string, enum: [smtp, graph] }
+                          error:
+                            type: object
+                            description: Present when the mail was refused. The codes are those of last_failure in GET /v1/admin/email/status.
+                            properties:
+                              code: { type: string }
+                              message: { type: string }
+                              status: { type: integer, nullable: true }
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':

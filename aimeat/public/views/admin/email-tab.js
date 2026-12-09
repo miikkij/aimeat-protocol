@@ -14,13 +14,19 @@
  *   The page draws library components and passes them data; it writes no class.
  *
  * @structure
- *   - EmailTab({ data, locale }) — the sections, or the not-configured page when there is no host
- *   - RightNow: section 01, the settings (Verdict + Readings) and the figure strip
+ *   - EmailTab({ data, locale }) — the sections, or the not-configured page when no mail goes out
+ *   - RightNow: section 01, the SMTP settings (Verdict + Readings) and the figure strip
+ *   - GraphNow: section 01 when mail goes through Microsoft Graph: the mailbox, the tenant, the app,
+ *     its credential and the newest failure
+ *   - failureRow: the newest failure the transport reported, with its code, on either transport
  *   - Automatic: section 03, the six messages the node sends by itself plus the group send (List)
  *   - NotConfigured: the whole page when no SMTP host is set: what stops working, and what to set
  *   - Sections 02 and 04 are in email-tab.send.js, section 05 in email-tab.templates.js
  *
  * @version-history
+ *   v3.1.0 — 2026-12-09 — The Microsoft Graph transport: section 01 shows the mailbox, the tenant, the app
+ *     and which credential it proves itself with; either transport shows its newest failure with the code;
+ *     the not-configured page says why Graph could not start and gives the Graph settings to set.
  *   v3.0.0 — 2026-09-27 — The page draws library components (Section, Verdict, Readings,
  *     FigureStrip, List, Note, Label, Code) and writes no class; admin-email.css goes. The automatic
  *     messages are a List whose cells say their column on a phone; a hard-coded message keeps its
@@ -38,6 +44,7 @@ import { h } from 'preact';
 import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
+import { time as fmtTime } from '/js/format.js';
 import { Section } from '/components/Section.js';
 import { Verdict, Readings } from '/components/Readings.js';
 import { FigureStrip } from '/components/FigureStrip.js';
@@ -73,6 +80,66 @@ const ENV_SAMPLE = [
   'AIMEAT_SMTP_REJECT_UNAUTHORIZED=true',
 ].join('\n');
 
+/** The sample settings for the Microsoft Graph transport. */
+const GRAPH_ENV_SAMPLE = [
+  'AIMEAT_EMAIL_TRANSPORT=graph',
+  'AIMEAT_EMAIL_ENTRA_TENANT_ID=00000000-0000-0000-0000-000000000000',
+  'AIMEAT_EMAIL_ENTRA_CLIENT_ID=00000000-0000-0000-0000-000000000000',
+  'AIMEAT_EMAIL_ENTRA_CLIENT_SECRET=…',
+  '# or AIMEAT_EMAIL_ENTRA_CERTIFICATE_PATH=/etc/aimeat/mail-app.pem',
+  'AIMEAT_EMAIL_GRAPH_MAILBOX=notifications@example.com',
+].join('\n');
+
+/** The row for the newest failure the transport reported, or null when there was none. */
+function failureRow(email) {
+  const f = email.last_failure;
+  if (!f) return null;
+  return {
+    key: 'failure', name: E('failure.name'), why: f.message,
+    mark: html`<${Badge} type="warning" label=${f.code} />`,
+    value: f.at ? fmtTime(new Date(f.at)) : '',
+  };
+}
+
+/** Section 01 when mail goes through Microsoft Graph: the mailbox, the app and the newest failure. */
+function GraphNow({ email }) {
+  const g = email.graph || {};
+  const sent = email.sent || {};
+  const failure = failureRow(email);
+  const credential = g.credential === 'certificate' ? E('graph.certificate') : g.credential === 'secret' ? E('graph.secret') : E('graph.noCredential');
+  return html`
+    <${Section} num="01" title=${E('now.title')} first>
+      <${Verdict} word=${E('now.word')} line=${E('graph.line', { mailbox: g.mailbox || '' })}
+        stamp=${E('graph.log', { mailbox: g.mailbox || '', tenant: g.tenant_id || '', credential })}>
+        <${Readings} rows=${[
+          { key: 'transport', name: E('graph.transport'), why: E('graph.transportWhy'),
+            mark: html`<${Badge} type="healthy" label="HTTPS" />`, value: g.graph_url || '' },
+          { key: 'mailbox', name: E('graph.mailbox'), why: E('graph.mailboxWhy'), mark: null, value: g.mailbox || '' },
+          { key: 'tenant', name: E('graph.tenant'), why: E('graph.tenantWhy'), mark: null, value: g.tenant_id || '' },
+          { key: 'app', name: E('graph.app'), why: E('graph.appWhy'), mark: null, value: g.client_id || '' },
+          { key: 'credential', name: E('graph.credential'), why: E('graph.credentialWhy'),
+            mark: html`<${Badge} type=${g.credential ? 'healthy' : 'warning'} label=${g.credential ? E('now.configured') : E('now.missing')} />`,
+            value: credential },
+          { key: 'from', name: E('now.from'), why: E('graph.fromWhy'), mark: null, value: email.from || email.smtp_from },
+          ...(failure ? [failure] : []),
+          { key: 'verify', name: E('now.verification'), why: E('now.verificationWhy'), last: true,
+            mark: html`<${Badge} type=${email.confirmation_required ? 'healthy' : 'muted'}
+              label=${email.confirmation_required ? E('now.required') : E('now.notRequired')} />`,
+            value: 'AIMEAT_EMAIL_CONFIRMATION_REQUIRED' },
+        ]} />
+      <//>
+      <${FigureStrip} wrap items=${[
+        { key: 'sent', n: sent.counted ? num(sent.total ?? 0) : '—', label: E('strip.sent'),
+          sub: sent.counted ? E('strip.sentSub') : E('strip.notCounted') },
+        { key: 'week', n: sent.counted ? num(sent.last_7_days ?? 0) : '—', label: E('strip.week'), sub: E('strip.weekSub') },
+        { key: 'failed', n: sent.counted ? num(sent.failed ?? 0) : '—', tone: sent.failed ? 'notice' : undefined,
+          label: E('strip.failed'), sub: E('strip.failedSub') },
+        { key: 'reach', n: num((email.recipients || {}).with_address ?? 0), label: E('strip.reach'),
+          sub: E('strip.reachSub', { total: num((email.recipients || {}).accounts ?? 0) }) },
+      ]} />
+    <//>`;
+}
+
 /** "notifications@aimeat.io" out of "AIMEAT <notifications@aimeat.io>", and its domain. */
 function fromParts(fromHeader) {
   const raw = String(fromHeader || '');
@@ -93,6 +160,7 @@ function RightNow({ email }) {
   const sameFamily = !!from.domain && (host === from.domain || host.endsWith('.' + from.domain));
   const secure = email.smtp_secure === true;
   const credsSet = email.smtp_user_configured && email.smtp_pass_configured;
+  const failure = failureRow(email);
 
   return html`
     <${Section} num="01" title=${E('now.title')} first>
@@ -115,6 +183,7 @@ function RightNow({ email }) {
           { key: 'creds', name: E('now.credentials'), why: E('now.credentialsWhy'),
             mark: html`<${Badge} type=${credsSet ? 'healthy' : 'warning'} label=${credsSet ? E('now.bothSet') : E('now.missing')} />`,
             value: 'AIMEAT_SMTP_USER / _PASS' },
+          ...(failure ? [failure] : []),
           { key: 'verify', name: E('now.verification'), why: E('now.verificationWhy'), last: true,
             mark: html`<${Badge} type=${email.confirmation_required ? 'healthy' : 'muted'}
               label=${email.confirmation_required ? E('now.required') : E('now.notRequired')} />`,
@@ -163,11 +232,18 @@ function Automatic({ email }) {
     <//>`;
 }
 
-/** The whole page when no SMTP host is set: what stops working, and what to set. */
-function NotConfigured() {
+/**
+ * The whole page when no mail goes out: what stops working, and what to set. With the Graph transport
+ * chosen, the line is the reason it could not start (a setting missing, a certificate unreadable).
+ */
+function NotConfigured({ email }) {
+  const graph = email.transport === 'graph';
+  const reason = email.last_failure?.message || '';
+  const line = graph ? E('off.graphLine', { reason }) : E('off.line');
+  const stamp = graph ? E('off.graphLog', { code: email.last_failure?.code || 'GRAPH_NOT_CONFIGURED' }) : E('off.log');
   return html`
     <${Section} num="01" title=${E('now.title')} first>
-      <${Verdict} word=${E('off.word')} tone="danger" line=${E('off.line')} stamp=${E('off.log')}>
+      <${Verdict} word=${E('off.word')} tone="danger" line=${line} stamp=${stamp}>
         <${Readings} rows=${[
           { key: 'verification', name: E('kind.verification'), why: E('off.verificationWhy'),
             mark: html`<${Badge} type="warning" label=${E('off.notSent')} />`, value: E('off.atSignUp') },
@@ -182,10 +258,10 @@ function NotConfigured() {
     <//>
 
     <${Section} num="02" title=${E('off.setTitle')}>
-      <${Note} kind="lead">${E('off.setLead')}<//>
+      <${Note} kind="lead">${graph ? E('off.graphSetLead') : E('off.setLead')}<//>
       <${Label} block>${E('off.envLabel')}<//>
-      <${Code} block>${ENV_SAMPLE}<//>
-      <${Note}>${E('off.setNote')}<//>
+      <${Code} block>${graph ? GRAPH_ENV_SAMPLE : ENV_SAMPLE}<//>
+      <${Note}>${graph ? E('off.graphSetNote') : E('off.setNote')}<//>
       <${Note}>${E('off.dnsNote')}<//>
     <//>`;
 }
@@ -193,11 +269,11 @@ function NotConfigured() {
 export default function EmailTab({ data, locale }) {
   const email = data.email;
   if (!email) return html`<${Empty} text=${t('dashboard.emailNotAvailable')} />`;
-  if (!email.enabled) return html`<${NotConfigured} />`;
+  if (!email.enabled) return html`<${NotConfigured} email=${email} />`;
 
   return html`
-    <${RightNow} email=${email} />
-    <${TestSend} locale=${locale || 'en'} />
+    ${email.transport === 'graph' ? html`<${GraphNow} email=${email} />` : html`<${RightNow} email=${email} />`}
+    <${TestSend} locale=${locale || 'en'} transport=${email.transport || 'smtp'} />
     <${Automatic} email=${email} />
     <${GroupSend} recipients=${email.recipients} />
     <${Templates} locale=${locale || 'en'} />`;

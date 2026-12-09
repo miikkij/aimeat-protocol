@@ -368,3 +368,8 @@ newest at the top.
   *ejecución hija*, *run log* / *ajokirja* / *registro de la ejecución*, *finding* / *havainto* /
   *hallazgo*, *health* / *terveys* / *salud*, *first time* / *kerralla* / *a la primera*. No cold
   reader has read them yet.
+- **2026-12-09**: the node's mail through Microsoft Graph, in `terms-pages-settings-admin.md`: *app
+  registration; tenant; mailbox; client secret; certificate; Send As* in the words Microsoft's own
+  Finnish and Spanish portals use (*sovellusrekisteröinti*, *vuokraaja*, *registro de aplicación*,
+  *inquilino*). A token stays *token* in Finnish, so *tunniste* keeps meaning an identifier. No cold
+  reader has read them yet.

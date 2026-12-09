@@ -5,7 +5,10 @@
  * @description CLI config validator — checks environment, file configs, and DB for
  *   errors, warnings, and info. Usage: aimeat validate (or aimeat check).
  *   Exit 0 = pass (warnings/info only), Exit 1 = errors found.
- * @version-history v1.5.0 -- 2026-11-05 -- The second data key: AIMEAT_ENCRYPTION_KEY_1 must be 64 hex
+ * @version-history v1.6.0 -- 2026-12-09 -- The mail transport: AIMEAT_EMAIL_TRANSPORT smtp or graph; with
+ *   graph, the tenant, the client id, the mailbox and a secret or certificate are errors when missing, a
+ *   From address other than the mailbox is a warning (it needs Send As), and the SMTP checks are skipped.
+ *   v1.5.0 -- 2026-11-05 -- The second data key: AIMEAT_ENCRYPTION_KEY_1 must be 64 hex
  *   characters, AIMEAT_ENCRYPTION_KEY_CURRENT 0 or 1, and 1 only with the second key set; the second key
  *   counts as a data key for two-step sign-in (codebase analysis 2026-11-03, decision 4a of 2026-11-05).
  *   v1.4.1 -- 2026-11-01 -- The two-step sign-in key is an error only when neither it nor
@@ -277,9 +280,37 @@ export function validateEnv(): ValidationResult[] {
     }
   }
 
+  // ── Email / Microsoft Graph ─────────────────────────────────
+  const transport = (env.AIMEAT_EMAIL_TRANSPORT ?? '').trim().toLowerCase();
+  if (transport && transport !== 'smtp' && transport !== 'graph') {
+    results.push({ level: 'error', variable: 'AIMEAT_EMAIL_TRANSPORT', message: `Unknown mail transport "${env.AIMEAT_EMAIL_TRANSPORT}". Use smtp or graph; the node uses smtp.` });
+  }
+  if (transport === 'graph') {
+    const need: Array<[string, string]> = [
+      ['AIMEAT_EMAIL_ENTRA_TENANT_ID', 'the directory (tenant) id of the organisation that owns the mailbox'],
+      ['AIMEAT_EMAIL_ENTRA_CLIENT_ID', 'the application (client) id of the app registration'],
+      ['AIMEAT_EMAIL_GRAPH_MAILBOX', 'the mailbox the node sends as'],
+    ];
+    for (const [name, what] of need) {
+      if (!env[name]?.trim()) results.push({ level: 'error', variable: name, message: `Mail goes through Microsoft Graph and ${name} is not set: ${what}. The node sends no mail until it is.` });
+    }
+    if (!env.AIMEAT_EMAIL_ENTRA_CLIENT_SECRET?.trim() && !env.AIMEAT_EMAIL_ENTRA_CERTIFICATE_PATH?.trim()) {
+      results.push({ level: 'error', variable: 'AIMEAT_EMAIL_ENTRA_CLIENT_SECRET', message: 'Mail goes through Microsoft Graph and the app has no credential: set AIMEAT_EMAIL_ENTRA_CLIENT_SECRET or AIMEAT_EMAIL_ENTRA_CERTIFICATE_PATH.' });
+    }
+    const mailbox = env.AIMEAT_EMAIL_GRAPH_MAILBOX?.trim().toLowerCase();
+    const fromRaw = env.AIMEAT_SMTP_FROM ?? '';
+    const fromAddress = (fromRaw.match(/<([^>]+)>/)?.[1] ?? fromRaw).trim().toLowerCase();
+    if (mailbox && fromAddress && fromAddress !== mailbox) {
+      results.push({ level: 'warning', variable: 'AIMEAT_SMTP_FROM', message: 'The From address is not the Graph mailbox. Exchange sends it only when the app may Send As that address; otherwise Graph refuses every mail. Leave AIMEAT_SMTP_FROM unset to send as the mailbox.' });
+    }
+    if (env.AIMEAT_SMTP_HOST) {
+      results.push({ level: 'info', variable: 'AIMEAT_SMTP_HOST', message: 'Mail goes through Microsoft Graph, so the SMTP server settings are not used for the node\'s own mail.' });
+    }
+  }
+
   // ── Email / SMTP ────────────────────────────────────────────
   const smtpHost = env.AIMEAT_SMTP_HOST;
-  if (smtpHost) {
+  if (smtpHost && transport !== 'graph') {
     if (!env.AIMEAT_SMTP_USER) {
       results.push({ level: 'warning', variable: 'AIMEAT_SMTP_USER', message: 'SMTP host is set but no username configured. Most SMTP servers require authentication.' });
     }

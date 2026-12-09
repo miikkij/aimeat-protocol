@@ -19,6 +19,8 @@
  *   v1.3.0 -- 2026-07-02 -- Mailbox web push carries a click URL (/v1/profile?tab=nodes)
  *   v1.4.0 -- 2026-11-04 -- The email transport takes email.ts smtpTransportOptions(), with the SMTP time
  *     limits (codebase analysis 2026-11-03, HA stage 1).
+ *   v1.5.0 -- 2026-12-09 -- The email transport is the node's own from email/node-transport.ts, so a node
+ *     sending through Microsoft Graph (email.transport = graph) mails this notice the same way.
  */
 
 import { createRequire } from 'node:module';
@@ -27,7 +29,7 @@ import type { Storage, MailboxItemRecord, PersonalPushSubscriptionRecord, Notifi
 import { logger } from '../utils/logger.js';
 import { resolveTemplate } from './notifications/templates.js';
 import { getStats } from './stats.js';
-import { smtpTransportOptions } from './email.js';
+import { createNodeTransport, graphSettingsMissing, nodeFromAddress } from './email/node-transport.js';
 
 const require = createRequire(import.meta.url);
 
@@ -105,11 +107,11 @@ export class MailboxNotificationService {
       }
     }
 
-    // Email transport (Phase 2)
-    if (config.smtpHost && config.smtpUser) {
+    // Email transport (Phase 2): the node's own, SMTP or Microsoft Graph (email/node-transport.ts).
+    const graphReady = config.emailTransport === 'graph' && graphSettingsMissing(config).length === 0;
+    if (graphReady || (config.emailTransport !== 'graph' && config.smtpHost && config.smtpUser)) {
       try {
-        const nodemailer = require('nodemailer') as typeof import('nodemailer');
-        this.emailTransport = nodemailer.createTransport(smtpTransportOptions(config));
+        this.emailTransport = createNodeTransport(config).transporter;
         logger.info('MailboxNotificationService: email transport initialized');
       } catch (err) {
         logger.warn('MailboxNotificationService: failed to initialize email transport', { error: String(err) });
@@ -273,7 +275,7 @@ export class MailboxNotificationService {
         age: payload.oldest_item_age_minutes,
       });
       await this.emailTransport.sendMail({
-        from: this.config.smtpFrom,
+        from: nodeFromAddress(this.config),
         to: email,
         subject: tpl.subject ?? `AIMEAT: ${payload.pending_count} pending message(s) for your AIMEAT`,
         text: [

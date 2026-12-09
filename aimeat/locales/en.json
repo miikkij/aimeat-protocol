@@ -4132,6 +4132,27 @@
         "required": "required",
         "notRequired": "not required"
       },
+      "graph": {
+        "line": "Outgoing mail is sent through Microsoft Graph as the mailbox {mailbox}. An app registration signs in for this instance, so no password is stored and only outbound HTTPS is needed. A failed send is tried again at 1, 3 and 9 seconds.",
+        "log": "graph {mailbox} · tenant {tenant} · {credential}",
+        "transport": "Microsoft Graph",
+        "transportWhy": "The mail goes to Microsoft's API over HTTPS on port 443. SMTP and its ports are not used.",
+        "mailbox": "Mailbox",
+        "mailboxWhy": "The Exchange Online mailbox this instance sends as. A shared mailbox works and needs no licence. The app must be allowed to send from it.",
+        "tenant": "Tenant",
+        "tenantWhy": "The directory (tenant) id of the Microsoft 365 organisation that owns the mailbox.",
+        "app": "App registration",
+        "appWhy": "The application (client) id of the app registration in Entra ID. It needs the Graph application permission Mail.Send with admin consent.",
+        "credential": "App credential",
+        "credentialWhy": "How the app proves itself when it asks for a token: a certificate or a client secret. Read from the environment at start-up; this page never shows it. The token is renewed by itself before it expires.",
+        "certificate": "certificate",
+        "secret": "client secret",
+        "noCredential": "none",
+        "fromWhy": "The mailbox's address, unless AIMEAT_SMTP_FROM names another one. Another address needs Send As on the mailbox, or Graph refuses every message."
+      },
+      "failure": {
+        "name": "Last failure"
+      },
       "strip": {
         "sent": "sent",
         "sentSub": "messages counted in total",
@@ -4164,7 +4185,11 @@
         "typeRow": "Type",
         "hintOk": "Accepted by the relay. It can still bounce or be filtered later, and neither is visible here.",
         "hintBad": "Nothing was sent. Check the host, the port and the credentials above, then the log for the server's own words.",
-        "hintIdle": "The result appears here, with what the server said."
+        "hintIdle": "The result appears here, with what the server said.",
+        "leadGraph": "Sends one real message through Microsoft Graph as the mailbox above, so it checks the app's sign-in, its permission to the mailbox and the From address at once. The reply below is what Graph answered.",
+        "byGraph": "Microsoft Graph",
+        "reason": "Reason",
+        "hintReason": "Nothing was sent. The reason above names the setting to check. A failed send is tried three more times before this answer, so it takes about 13 seconds."
       },
       "auto": {
         "title": "What this instance sends by itself",
@@ -4256,7 +4281,11 @@
         "setLead": "Environment variables, read once at start-up. Set them where this instance's environment is defined, then restart it. Any SMTP server works: your own, or your mail provider's.",
         "envLabel": "environment",
         "setNote": "The host is what turns email on; the rest tune it. Set the port to match the encryption: 587 with AIMEAT_SMTP_SECURE=false uses STARTTLS, 465 with true is TLS from the first byte. Leave AIMEAT_SMTP_REJECT_UNAUTHORIZED=true unless you know why not.",
-        "dnsNote": "If the From address is on a different domain than the SMTP server, add SPF and DKIM records for that domain in DNS. Without them the mail is delivered and filtered as spam."
+        "dnsNote": "If the From address is on a different domain than the SMTP server, add SPF and DKIM records for that domain in DNS. Without them the mail is delivered and filtered as spam.",
+        "graphLine": "Mail is set to go through Microsoft Graph, and it could not start: {reason}",
+        "graphLog": "{code} · email disabled",
+        "graphSetLead": "Environment variables, read once at start-up. Set them where this instance's environment is defined, then restart it. The values come from the app registration in Entra ID; the app needs the Graph application permission Mail.Send with admin consent.",
+        "graphSetNote": "Set the client secret or the certificate path. When both are set, the certificate is used. The certificate file holds the certificate and its RSA private key in PEM form. The From address is the mailbox unless AIMEAT_SMTP_FROM names another one."
       }
     },
     "cors": {
@@ -15480,6 +15509,27 @@
   "admin.compliance.apx.narrowed": "This package holds one organism only: {name}.",
   "admin.compliance.apx.loadFailed": "This part could not be read. Try again.",
   "admin.compliance.apx.chat": "The same in chat: \"Make a package for the auditor of this autumn's approvals.\" Your AI starts the export and tells you when it is ready. You download the file here.",
+  "explain.config.email.transport.title": "How this server sends its mail",
+  "explain.config.email.transport.short": "smtp sends through the SMTP server in the settings above; graph sends through Microsoft Graph as one Exchange Online mailbox, with no password. The default is smtp.",
+  "explain.config.email.transport.what": "This is the way out for every mail the server sends by itself: sign-in codes and links, invitations, notifications, invoices and the test mail on the Email page. smtp uses the SMTP server, its username and its password. graph is for an organisation on Microsoft 365: an app registration in Entra ID asks for a token with a certificate or a client secret, and the mail is sent as the mailbox in email.graph_mailbox. No mail password is stored, SMTP AUTH can stay off in the tenant, and only outbound HTTPS is needed. The server renews the token by itself.",
+  "explain.config.email.transport.range": "smtp or graph. The default is smtp. Read when the server starts.",
+  "explain.config.email.transport.ex1": "graph: the organisation turns off SMTP AUTH with passwords, and the server's mail goes on from a shared mailbox named notifications.",
+  "explain.config.email.transport.tip": "With graph, set the tenant, the client id and the mailbox here, and the client secret or the certificate path in the server's environment. The Email page then says which setting is wrong if mail stops.",
+  "explain.config.email.entra_tenant_id.title": "Microsoft 365 tenant",
+  "explain.config.email.entra_tenant_id.short": "The directory (tenant) id of the Microsoft 365 organisation that owns the mailbox. Used when email.transport is graph.",
+  "explain.config.email.entra_tenant_id.what": "Entra ID issues the app's token in this tenant. It is the Directory (tenant) ID on the app registration's overview page, a GUID, or one of the tenant's domains. common and organizations are refused, because they cannot issue a token for an app alone.",
+  "explain.config.email.entra_tenant_id.range": "A GUID or a domain of the tenant. Empty by default. Read when the server starts.",
+  "explain.config.email.entra_tenant_id.ex1": "11111111-2222-3333-4444-555555555555, copied from the app registration in the Entra admin center.",
+  "explain.config.email.entra_client_id.title": "App registration",
+  "explain.config.email.entra_client_id.short": "The application (client) id of the Entra ID app registration that may send from the mailbox. Used when email.transport is graph.",
+  "explain.config.email.entra_client_id.what": "The server signs in as this app, never as a person. The app needs the Microsoft Graph application permission Mail.Send with admin consent. Limit it to the one mailbox with an application access policy or RBAC for Applications in Exchange Online: without that limit the permission lets the app send as any mailbox in the tenant. The app's certificate or client secret is set in the server's environment and never shown.",
+  "explain.config.email.entra_client_id.range": "A GUID. Empty by default. Read when the server starts.",
+  "explain.config.email.entra_client_id.ex1": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee: the Application (client) ID on the app registration's overview page.",
+  "explain.config.email.graph_mailbox.title": "Mailbox the server sends as",
+  "explain.config.email.graph_mailbox.short": "The Exchange Online mailbox this server's mail comes from when email.transport is graph. A shared mailbox works.",
+  "explain.config.email.graph_mailbox.what": "Every mail the server sends goes out as this mailbox, and its address is the From unless email.smtp_from names another address. Another address needs Send As on this mailbox, or Microsoft Graph refuses every message. A shared mailbox needs no licence.",
+  "explain.config.email.graph_mailbox.range": "An email address in the tenant. Empty by default. Read when the server starts.",
+  "explain.config.email.graph_mailbox.ex1": "notifications@example.com, a shared mailbox the app registration may send from.",
   "explain.config.quota.approvals_export_max_rows.title": "Rows in one approvals export",
   "explain.config.quota.approvals_export_max_rows.short": "The most rows one approvals export holds. When there are more, the export keeps the newest rows and says how to ask for the older ones. The default is 10 000.",
   "explain.config.quota.approvals_export_max_rows.what": "An approvals export is the file that shows where a person approved or declined what an agent did. A person makes one of their own approvals, an organism's owner or admin makes one of the organism's, and you make one of the whole server. This number is the most rows one such file holds. When more rows exist, the file holds the newest, says so, and names the time from which to ask for the next export. A person or an AI can ask for fewer rows in one export, never for more.",

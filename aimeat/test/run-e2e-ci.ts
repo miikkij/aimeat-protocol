@@ -1327,6 +1327,9 @@ const ALL_SUITES = [
     // The email service, which no other suite executes: every .env.test.* leaves AIMEAT_SMTP_HOST
     // unset. Runs its own node on 28294 with a real SMTP sink and drives all eight send methods.
     'test/e2e-email-delivery.ts',
+    // The node's own mail through Microsoft Graph as one mailbox: own node on 28303 with no SMTP,
+    // a fake Entra ID and a fake Graph; the token, its renewal, and a 403 told apart from a refused credential.
+    'test/e2e-email-graph.ts',
     // The password reset takes a username, the full identity or the verified email, as the sign-in
     // does. Own node on 28614 with a real SMTP sink, so "no mail went out" is measured.
     'test/e2e-password-reset-email.ts',

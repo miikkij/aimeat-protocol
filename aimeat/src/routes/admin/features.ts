@@ -22,6 +22,9 @@
  *     adds recipients.unverified and recipients.operators_unverified, and POST
  *     /v1/admin/email/send-group answers skipped_unverified (codebase analysis 2026-11-03, decision 14a
  *     of 2026-11-05).
+ *   v1.6.0 — 2026-12-09 — GET /v1/admin/email/status names the transport (smtp or graph), the Graph settings
+ *     that are not secrets, what is missing and the newest failure; `enabled` is the running service. POST
+ *     /v1/admin/email/test answers with the transport and, when the mail was refused, the reason and its code.
  *   v1.5.1 — 2026-11-04 — The test and group mail go through mail-gate.ts sendMail as operator mail (codebase analysis 2026-11-03, item B3).
  *   v1.5.0 — 2026-10-25 — secaudit2026oct22: PUT /v1/admin/ghii/:ghii, DELETE …/email and DELETE
  *     /v1/admin/ghii/:ghii write the operator trail (recordOperatorAction, area 'identity') when the
@@ -51,6 +54,8 @@ import type { EmailService } from '../../services/email.js';
 import { sendMail } from '../../services/mail-gate.js';
 import { verificationEmailHtml, magicLinkEmailHtml, notificationEmailHtml } from '../../services/email/templates.js';
 import { emailReach } from '../../services/email/recipients.js';
+import { mailTransportStatus } from '../../services/email/node-transport.js';
+import { mailTransportHealth } from '../../services/email/transport-health.js';
 import { getStats } from '../../services/stats.js';
 import type { DirectoryService } from '../../services/directory.js';
 import type { PushService } from '../../services/push.js';
@@ -246,7 +251,9 @@ export function adminFeaturesRouter(
         // BEFORE it is pressed; the send itself uses the same function (services/email-recipients).
         const reach = await emailReach(storage);
         res.json(success(config.nodeId, {
-            enabled: config.emailEnabled,
+            // The service as it runs: a Graph setting that could not be read leaves it off although configured.
+            enabled: config.emailEnabled && services.emailService.enabled,
+            ...mailTransportStatus(config),
             smtp_host: config.smtpHost,
             smtp_port: config.smtpPort,
             smtp_from: config.smtpFrom,
@@ -274,9 +281,12 @@ export function adminFeaturesRouter(
             return;
         }
         if (!services.emailService.enabled) {
-            res.status(400).json(error(config.nodeId, 'EMAIL_DISABLED', 'Email service is not configured'));
+            // When the transport could not start, its reason is the answer (a Graph setting missing or unreadable).
+            const why = mailTransportHealth().lastFailure;
+            res.status(400).json(error(config.nodeId, 'EMAIL_DISABLED', why ? `Email service is not running: ${why.message}` : 'Email service is not configured'));
             return;
         }
+        const started = new Date().toISOString();
         const tplLocale = loc || 'en';
         let subject: string;
         let html: string;
@@ -296,7 +306,10 @@ export function adminFeaturesRouter(
             }
         }
         const sent = await sendMail(services.emailService, { kind: 'operator', to, why: 'The operator\'s test mail, to the address the operator typed.' }, { form: 'html', subject, html, text }) === 'sent';
-        res.json(success(config.nodeId, { sent, template: template || 'notification' }));
+        // What the transport said when it refused this mail: the newest failure, if it came after the press.
+        const last = mailTransportHealth().lastFailure;
+        const failure = !sent && last && last.at >= started ? { code: last.code, message: last.message, status: last.status } : null;
+        res.json(success(config.nodeId, { sent, template: template || 'notification', transport: config.emailTransport, ...(failure ? { error: failure } : {}) }));
         emitChange('features');
     }));
 

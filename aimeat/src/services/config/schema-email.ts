@@ -8,6 +8,9 @@
  * @structure EMAIL_CONFIG_FIELDS
  * @usage import { EMAIL_CONFIG_FIELDS } from './schema-email.js';
  * @version-history
+ *   v1.4.0 — 2026-12-09 — email.transport (smtp | graph) and the Microsoft Graph rows: tenant, client id
+ *     and mailbox read at start; the client secret and the certificate path from the environment only,
+ *     shown as configured; the sign-in host and the Graph host from the environment only.
  *   v1.3.0 — 2026-11-04 — email.smtp_connect_timeout_ms (default 10 s) and email.smtp_socket_timeout_ms
  *     (default 60 s), 0 the mail library's own limits (codebase analysis 2026-11-03, HA stage 1).
  *   v1.2.0 — 2026-11-02 — email.reports_per_sender_day: the daily mail limit per agent or app, default 10,
@@ -16,9 +19,10 @@
  *     a valid address or empty (Jouni, 2026-10-31 20.14).
  *   v1.0.0 — 2026-10-20 — Moved from config-schema.ts, unchanged.
  */
-import type { smtpDefaults } from '../../config/smtp.js';
+import { EMAIL_TRANSPORTS, isValidClientId, isValidTenantId, type smtpDefaults } from '../../config/smtp.js';
 import type { ConfigFieldShape } from './field-def.js';
 import { isValidEmail } from '../../utils/email-validator.js';
+import { oneOf } from './schema-validators.js';
 
 // The keys are named by the loader that reads them (config/smtp.ts), as the data access rows do:
 // naming AimeatConfig here would close an import cycle through config-sealing.ts.
@@ -39,4 +43,14 @@ export const EMAIL_CONFIG_FIELDS: ConfigFieldShape<keyof ReturnType<typeof smtpD
   // ── Email secrets (immutable — read-only in admin) ──
   { key: 'smtpUser', dotPath: 'email.smtp_user', envVar: 'AIMEAT_SMTP_USER', type: 'string', validate: () => true, immutable: true, description: 'SMTP username (secret)', adminDisplay: 'configured' },
   { key: 'smtpPass', dotPath: 'email.smtp_pass', envVar: 'AIMEAT_SMTP_PASS', type: 'string', validate: () => true, immutable: true, description: 'SMTP password (secret)', adminDisplay: 'configured' },
+
+  // ── Microsoft Graph transport (services/email/node-transport.ts) ──
+  { key: 'emailTransport', dotPath: 'email.transport', envVar: 'AIMEAT_EMAIL_TRANSPORT', type: 'string', ...oneOf(...EMAIL_TRANSPORTS), immutable: false, applies: 'restart', description: 'How the node sends its own mail: smtp (through the SMTP server above) or graph (through Microsoft Graph as one Exchange Online mailbox, with an app registration and no password; only outbound HTTPS is needed). Read at start' },
+  { key: 'entraTenantId', dotPath: 'email.entra_tenant_id', envVar: 'AIMEAT_EMAIL_ENTRA_TENANT_ID', type: 'string', validate: v => v === null || v === '' || isValidTenantId(v), immutable: false, applies: 'restart', description: 'Graph transport: the directory (tenant) id of the Microsoft 365 organisation that owns the mailbox, or one of its domains. Read at start' },
+  { key: 'entraClientId', dotPath: 'email.entra_client_id', envVar: 'AIMEAT_EMAIL_ENTRA_CLIENT_ID', type: 'string', validate: v => v === null || v === '' || isValidClientId(v), immutable: false, applies: 'restart', description: 'Graph transport: the application (client) id of the app registration that may send from the mailbox. Read at start' },
+  { key: 'graphMailbox', dotPath: 'email.graph_mailbox', envVar: 'AIMEAT_EMAIL_GRAPH_MAILBOX', type: 'string', validate: v => v === null || v === '' || (typeof v === 'string' && isValidEmail(v)), immutable: false, applies: 'restart', description: 'Graph transport: the mailbox the node sends as, such as a shared mailbox. The From address is this mailbox unless email.smtp_from names another address, which then needs Send As on this mailbox. Read at start' },
+  { key: 'entraClientSecret', dotPath: 'email.entra_client_secret', envVar: 'AIMEAT_EMAIL_ENTRA_CLIENT_SECRET', type: 'string', validate: () => true, immutable: true, description: 'Graph transport: the app registration\'s client secret (secret). Set this or the certificate path', adminDisplay: 'configured' },
+  { key: 'entraCertificatePath', dotPath: 'email.entra_certificate_path', envVar: 'AIMEAT_EMAIL_ENTRA_CERTIFICATE_PATH', type: 'string', validate: () => true, immutable: true, description: 'Graph transport: a PEM file on the node with the app registration\'s certificate and its unencrypted RSA private key. Used before the client secret when both are set', adminDisplay: 'configured' },
+  { key: 'entraAuthority', dotPath: 'email.entra_authority', envVar: 'AIMEAT_EMAIL_ENTRA_AUTHORITY', type: 'string', validate: v => typeof v === 'string' && /^https?:\/\/[^/]+$/.test(v), immutable: true, description: 'Graph transport: the Entra ID sign-in host the app asks for its token, https://login.microsoftonline.com unless the tenant is in a national cloud' },
+  { key: 'graphUrl', dotPath: 'email.graph_url', envVar: 'AIMEAT_EMAIL_GRAPH_URL', type: 'string', validate: v => typeof v === 'string' && /^https?:\/\/[^/]+$/.test(v), immutable: true, description: 'Graph transport: the Microsoft Graph host the mail is sent to, https://graph.microsoft.com unless the tenant is in a national cloud' },
 ];

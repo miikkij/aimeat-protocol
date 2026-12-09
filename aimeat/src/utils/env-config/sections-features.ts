@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Indexing, personal-node, site, consent, push, email, TOTP, marketplace, EUDIW, social-login config sections. Extracted from src/utils/env-config.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.8.0 — 2026-12-09 — The Email / Microsoft Graph section: the transport and the Graph settings, the secret masked.
  *   v1.7.0 — 2026-11-04 — AIMEAT_SMTP_CONNECT_TIMEOUT_MS and AIMEAT_SMTP_SOCKET_TIMEOUT_MS in the email section (codebase analysis 2026-11-03, HA stage 1).
  *   v1.6.0 — 2026-11-02 — AIMEAT_EMAIL_REPORTS_PER_SENDER_DAY in the email section (secaudit2026nov02d round 13).
  *   v1.5.0 — 2026-11-01 — AIMEAT_DATA_INTERMEDIATION in the consent section (plan doc-mvwxcas3dom3, D7.1).
@@ -294,6 +295,19 @@ export function featureSections(config: AimeatConfig): ConfigSection[] {
           value: config.emailConfirmationRequired ? 'true' : 'false',
           defaultVal: 'false',
         },
+      ],
+    },
+    {
+      title: 'Email / Microsoft Graph',
+      entries: [
+        { envVar: 'AIMEAT_EMAIL_TRANSPORT', description: 'How the node sends its own mail: smtp or graph', value: config.emailTransport, defaultVal: 'smtp' },
+        { envVar: 'AIMEAT_EMAIL_ENTRA_TENANT_ID', description: 'Directory (tenant) id that owns the mailbox', value: config.entraTenantId ?? '(not set)', defaultVal: '(none)' },
+        { envVar: 'AIMEAT_EMAIL_ENTRA_CLIENT_ID', description: 'Application (client) id of the app registration', value: config.entraClientId ?? '(not set)', defaultVal: '(none)' },
+        { envVar: 'AIMEAT_EMAIL_ENTRA_CLIENT_SECRET', description: 'The app\'s client secret', value: config.entraClientSecret ? '****' : '(not set)', defaultVal: '(none)', secret: true },
+        { envVar: 'AIMEAT_EMAIL_ENTRA_CERTIFICATE_PATH', description: 'PEM file with the app\'s certificate and private key', value: config.entraCertificatePath ?? '(not set)', defaultVal: '(none)' },
+        { envVar: 'AIMEAT_EMAIL_GRAPH_MAILBOX', description: 'The mailbox the node sends as', value: config.graphMailbox ?? '(not set)', defaultVal: '(none)' },
+        { envVar: 'AIMEAT_EMAIL_ENTRA_AUTHORITY', description: 'Entra ID sign-in host', value: config.entraAuthority, defaultVal: 'https://login.microsoftonline.com' },
+        { envVar: 'AIMEAT_EMAIL_GRAPH_URL', description: 'Microsoft Graph host', value: config.graphUrl, defaultVal: 'https://graph.microsoft.com' },
       ],
     },
     {

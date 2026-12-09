@@ -3836,6 +3836,15 @@
      "plain": "The node's own mail server The operator names one SMTP server, and the node sends its sign-in codes, invitations, notices and digests through it, trying a failed send three more times. One attempt waits 10 seconds for the server to connect and 10 for its greeting, and gives up after 60 seconds of silence, so a mail server that stops answering does not hold the person who is waiting for the mail. The operator changes the two limits on the Config tab or through chat. Limits: the time limits are read at start; 0 keeps the mail library's own 2 and 10 minutes. email.smtp_host and the other email.smtp_* settings, email.smtp_connect_timeout_ms, email.smtp_socket_timeout_ms"
     },
     {
+     "slug": "g-12-the-node-s-mail-through-microsoft-365-without-a-password",
+     "cells": [
+      "<strong>The node's mail through Microsoft 365, without a password</strong>",
+      "An organisation on Microsoft 365 lets the node send all its own mail (sign-in codes, invitations, notices, invoices) as one Exchange Online mailbox, such as a shared notifications mailbox, through Microsoft Graph. An app registration signs in with a certificate or a client secret, so no mail password is stored, SMTP AUTH can stay off and only outbound HTTPS is needed; the node fetches its token and renews it by itself. The Email page and its status say which setting is wrong when mail stops: a refused credential, a mailbox the app may not send from, or a mailbox that does not exist, each with its own code, and the test mail answers with the same reason. Limits: one mailbox per node; read at start; a message over Graph's 4 MB per request is refused; managed identity is not used; a company's own mail server still takes a password only.",
+      "<code>email.transport</code> = <code>graph</code>, <code>email.entra_tenant_id</code>, <code>email.entra_client_id</code>, <code>email.graph_mailbox</code>, <code>AIMEAT_EMAIL_ENTRA_CLIENT_SECRET</code> or <code>AIMEAT_EMAIL_ENTRA_CERTIFICATE_PATH</code>, <code>GET /v1/admin/email/status</code>, <code>POST /v1/admin/email/test</code>"
+     ],
+     "plain": "The node's mail through Microsoft 365, without a password An organisation on Microsoft 365 lets the node send all its own mail (sign-in codes, invitations, notices, invoices) as one Exchange Online mailbox, such as a shared notifications mailbox, through Microsoft Graph. An app registration signs in with a certificate or a client secret, so no mail password is stored, SMTP AUTH can stay off and only outbound HTTPS is needed; the node fetches its token and renews it by itself. The Email page and its status say which setting is wrong when mail stops: a refused credential, a mailbox the app may not send from, or a mailbox that does not exist, each with its own code, and the test mail answers with the same reason. Limits: one mailbox per node; read at start; a message over Graph's 4 MB per request is refused; managed identity is not used; a company's own mail server still takes a password only. email.transport = graph, email.entra_tenant_id, email.entra_client_id, email.graph_mailbox, AIMEAT_EMAIL_ENTRA_CLIENT_SECRET or AIMEAT_EMAIL_ENTRA_CERTIFICATE_PATH, GET /v1/admin/email/status, POST /v1/admin/email/test"
+    },
+    {
      "slug": "g-12-link-previews",
      "cells": [
       "<strong>Link previews</strong>",
@@ -5892,6 +5901,6 @@
  "outro": "AIMEAT Feature List. The node version and the day of the review are in the line under the title. The contract is <code>openapi.yaml</code>; the specification is AIMEAT Core 2026-12 (since 2026-12-03; Core 2026-11 from node 4.0.0, RFC v4.0 Core and Platform before it), and the Platform reference describes what the node builds on it; later changes are at <a href=\"/v1/changelog\">the change log</a>.",
  "counts": {
   "groups": 24,
-  "rows": 611
+  "rows": 612
  }
 }
