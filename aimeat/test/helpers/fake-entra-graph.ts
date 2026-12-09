@@ -18,10 +18,12 @@
  *   fake.graphAnswers.push({ status: 403, body: { error: { code: 'ErrorAccessDenied', message: 'Access is denied.' } } });
  *   await fake.close();
  * @version-history
+ *   v1.1.0 — 2026-12-10 — The client assertion is checked as Entra documents it: alg PS256 with the
+ *     x5t#S256 thumbprint, the signature verified with PSS padding.
  *   v1.0.0 — 2026-12-09 — Initial.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { createHash, verify, type X509Certificate } from 'node:crypto';
+import { constants, createHash, verify, type X509Certificate } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 
 export interface FakeSend {
@@ -85,9 +87,11 @@ export async function startFakeEntraGraph(opts: { clientSecret?: string; certifi
         if (!h || !p || !s) return 'not a JWT';
         const header = b64urlJson(h);
         const claims = b64urlJson(p);
-        if (header.alg !== 'RS256') return `alg ${String(header.alg)}`;
+        // Entra's certificate-credentials page: alg PS256 (RSASSA-PSS), thumbprint x5t#S256.
+        if (header.alg !== 'PS256') return `alg ${String(header.alg)}`;
         if (header['x5t#S256'] !== createHash('sha256').update(cert.raw).digest('base64url')) return 'x5t#S256 does not match the certificate';
-        if (!verify('RSA-SHA256', Buffer.from(`${h}.${p}`), cert.publicKey, Buffer.from(s, 'base64url'))) return 'signature';
+        const pss = { key: cert.publicKey, padding: constants.RSA_PKCS1_PSS_PADDING, saltLength: 32 };
+        if (!verify('sha256', Buffer.from(`${h}.${p}`), pss, Buffer.from(s, 'base64url'))) return 'signature';
         if (claims.aud !== tokenUrl) return `aud ${String(claims.aud)}`;
         if (claims.iss !== clientId || claims.sub !== clientId) return 'iss or sub';
         if (typeof claims.exp !== 'number' || claims.exp * 1000 < Date.now()) return 'expired';

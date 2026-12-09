@@ -295,6 +295,27 @@ describe('in a run', () => {
     const mark = logMarkOf(run, 5, 'h');
     expect(deriveRunEvents(mark, run, 'alice@n1', 'n1', NOW).map(e => e.kind)).not.toContain('cost-cap-raised');
   });
+  it('an answer to a step id that is not a step of the run writes nothing (CodeQL prototype-polluting-assignment)', async () => {
+    const run = paidLoop(1);
+    run.steps.draft!.costUsd = 1.05; run.steps.draft!.state = 'green';
+    await atCostCap(deps, 'alice@n1', run, ['check'], NOW);
+    // An inherited name must not reach Object.prototype, even when something there looks like a waiting step.
+    const proto = Object.prototype as Record<string, unknown>;
+    proto.human = { cost: { held: 'pending', capUsd: 1 } };
+    proto.state = 'waiting-human';
+    try {
+      for (const id of ['__proto__', 'constructor', 'prototype', 'toString', 'nope']) {
+        expect(answerCostCap(run, id, { picks: ['raise'], other: '2', by: 'alice@n1' })).toMatchObject({ ok: false, code: 'NOT_WAITING' });
+      }
+      expect(proto.state).toBe('waiting-human');
+      expect((proto.human as { answeredAt?: string }).answeredAt).toBeUndefined();
+    } finally {
+      delete proto.human;
+      delete proto.state;
+    }
+    expect(run.costGuard).toBeUndefined();
+    expect(run.steps.check!.state).toBe('waiting-human');
+  });
   it('a stop cancels the run and skips what is open', async () => {
     const run = paidLoop(1);
     run.steps.draft!.costUsd = 1.05; run.steps.draft!.state = 'green';

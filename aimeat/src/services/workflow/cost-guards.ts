@@ -32,6 +32,8 @@
  * @usage
  *   const capped = await atCostCap(deps, ownerGhii, run, waiting, now);   // 'stopped' | 'paused' | null
  * @version-history
+ *   v1.3.1 -- 2026-12-10 -- answerCostCap reads only an own step of the run: a step id of `__proto__` or another
+ *     inherited name answers NOT_WAITING and writes nothing (CodeQL js/prototype-polluting-assignment).
  *   v1.3.0 -- 2026-12-09 -- watchCost leaves out what the other runs of a tree hold (treeCost.heldElsewhereUsd): a
  *     child's first call held the room left, and the root's holder was told of 80 % at 20 % spent (found on the
  *     Workflows page, landing L8). The notice's spend says the same figure.
@@ -339,7 +341,10 @@ export type CostAnswerResult = { ok: true; stopped: boolean } | { ok: false; cod
  * cap and puts the step back as it was; `stop` cancels the run, and the caller saves it without a pass.
  */
 export function answerCostCap(run: WorkflowRun, stepId: string, answer: { picks: string[]; other?: string; by: string; byIsHuman?: boolean }): CostAnswerResult {
-  const rs = run.steps[stepId];
+  // The step id comes with the answer. Only a step of this run is written to: `__proto__` or any
+  // inherited name would make the writes below land on Object.prototype (CodeQL prototype-polluting-assignment).
+  const own = stepId !== '__proto__' && stepId !== 'constructor' && stepId !== 'prototype' && Object.hasOwn(run.steps, stepId);
+  const rs = own ? run.steps[stepId] : undefined;
   if (!rs?.human?.cost || rs.state !== 'waiting-human') return { ok: false, code: 'NOT_WAITING', error: `step "${stepId}" is not waiting for an answer about the cost limit` };
   // Exactly one of the two, and a raise with its amount, before anything is written.
   const pick = answer.picks.length === 1 ? answer.picks[0]! : '';

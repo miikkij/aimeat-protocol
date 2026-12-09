@@ -26,9 +26,12 @@
  *   const source = entraTokenSource({ tenantId, clientId, clientSecret }, 'https://graph.microsoft.com/.default');
  *   const token = await source.getToken();
  * @version-history
+ *   v1.1.0 — 2026-12-10 — The client assertion follows Microsoft's documented header: alg PS256 and the
+ *     x5t#S256 thumbprint only. The SHA-1 thumbprint (x5t) is no longer computed or sent (CodeQL
+ *     js/weak-cryptographic-algorithm).
  *   v1.0.0 — 2026-12-09 — Initial, for the Microsoft Graph mail transport.
  */
-import { createHash, createPrivateKey, randomUUID, sign, X509Certificate, type KeyObject } from 'node:crypto';
+import { constants, createHash, createPrivateKey, randomUUID, sign, X509Certificate, type KeyObject } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { safeFetch } from '../../utils/url-validator.js';
 import { readJson } from '../../utils/read-capped.js';
@@ -48,8 +51,6 @@ const TOKEN_ANSWER_MAX_BYTES = 64 * 1024;
 /** The certificate an app registration was given, read from its PEM file. */
 export interface EntraCertificate {
   key: KeyObject;
-  /** base64url SHA-1 of the certificate (the JWT header's x5t). */
-  x5t: string;
   /** base64url SHA-256 of the certificate (the JWT header's x5t#S256). */
   x5tS256: string;
 }
@@ -114,20 +115,21 @@ export function loadEntraCertificate(path: string): EntraCertificate {
     // in the middle of replacing it. The log line names the date.
     logger.warn(`Entra certificate expired on ${cert.validTo}; token requests will be refused until it is replaced`);
   }
-  return {
-    key,
-    x5t: b64url(createHash('sha1').update(cert.raw).digest()),
-    x5tS256: b64url(createHash('sha256').update(cert.raw).digest()),
-  };
+  return { key, x5tS256: b64url(createHash('sha256').update(cert.raw).digest()) };
 }
 
-/** The signed JWT that proves the app holds the certificate's key (Entra "certificate credentials"). */
+/**
+ * The signed JWT that proves the app holds the certificate's key (Entra "certificate credentials").
+ * The header is the one Microsoft documents: alg PS256 (RSASSA-PSS with SHA-256, salt of the hash
+ * length, RFC 7518 section 3.5) and the SHA-256 thumbprint x5t#S256. The SHA-1 thumbprint (x5t) is
+ * not sent.
+ */
 export function clientAssertion(clientId: string, tokenUrl: string, cert: EntraCertificate, nowMs = Date.now()): string {
   const now = Math.floor(nowMs / 1000);
-  const header = { alg: 'RS256', typ: 'JWT', x5t: cert.x5t, 'x5t#S256': cert.x5tS256 };
+  const header = { alg: 'PS256', typ: 'JWT', 'x5t#S256': cert.x5tS256 };
   const claims = { aud: tokenUrl, iss: clientId, sub: clientId, jti: randomUUID(), nbf: now, iat: now, exp: now + 600 };
   const input = `${b64url(Buffer.from(JSON.stringify(header)))}.${b64url(Buffer.from(JSON.stringify(claims)))}`;
-  const signature = sign('RSA-SHA256', Buffer.from(input), cert.key);
+  const signature = sign('sha256', Buffer.from(input), { key: cert.key, padding: constants.RSA_PKCS1_PSS_PADDING, saltLength: 32 });
   return `${input}.${b64url(signature)}`;
 }
 

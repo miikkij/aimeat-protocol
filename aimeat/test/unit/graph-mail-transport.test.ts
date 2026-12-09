@@ -96,7 +96,8 @@ describe('the app-only token', () => {
         expect(form.has('client_secret')).toBe(false);
         expect(form.get('client_assertion_type')).toBe('urn:ietf:params:oauth:client-assertion-type:jwt-bearer');
         const header = JSON.parse(Buffer.from(form.get('client_assertion')!.split('.')[0]!, 'base64url').toString());
-        expect(header['x5t#S256']).toBe(createHash('sha256').update(cert.certDer).digest('base64url'));
+        // Microsoft's documented header: PS256 and the SHA-256 thumbprint, no SHA-1 thumbprint (x5t).
+        expect(header).toEqual({ alg: 'PS256', typ: 'JWT', 'x5t#S256': createHash('sha256').update(cert.certDer).digest('base64url') });
     });
 
     it('refuses a certificate file whose key is not the certificate\'s', () => {
