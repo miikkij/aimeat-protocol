@@ -659,14 +659,14 @@
       "note": "The repo copy is the source of node:aimeat-design-language; security/design-language-publish.json and pnpm check:design-language-publish say whether the node holds this text."
     },
     "project:aimeat-frontend-verify": {
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-09",
       "watches": [
         "aimeat/scripts/sandbox.ts",
         "aimeat/scripts/sandbox-machines.ts",
         "aimeat/scripts/ui-compare.ts",
         "aimeat/src/services/builder/app-prompt.ts"
       ],
-      "digest": "sha256:03a641a6edf955f03cc944d9",
+      "digest": "sha256:1010c6b4bdfc505edc03908d",
       "note": "It sends the check to the sandbox node and to ui:compare; its measuring gate is served to app builders in build-app-prompt.ts and the two are kept in step."
     },
     "project:aimeat-imagery": {
@@ -734,11 +734,11 @@
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-09",
       "watches": [
         "aimeat/scripts/sandbox.ts"
       ],
-      "digest": "sha256:1029d4258a19b42d9c0ad21e",
+      "digest": "sha256:47899da5aff9d5064844f448",
       "note": "It checks pages on the session's sandbox node; its viewports follow skill aimeat-frontend-verify."
     },
     "agent:gatekeeper": {
@@ -768,20 +768,20 @@
       "note": "It writes to the node and to docs/pitfalls.md by the homes CLAUDE.md names. It restates the pitfalls header's rule for a new section, and the workspace ids and decision_record call that aimeat-organism-records also states."
     },
     "agent:ui-conformance": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-09",
       "watches": [
         "aimeat/scripts/sandbox.ts"
       ],
-      "digest": "sha256:1029d4258a19b42d9c0ad21e",
+      "digest": "sha256:47899da5aff9d5064844f448",
       "note": "It checks pages on the session's sandbox node against the decisions the lead points it at."
     },
     "agent:ui-design-review": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-09",
       "watches": [
         "aimeat/scripts/sandbox.ts",
         ".claude/rules/page-guidance.md"
       ],
-      "digest": "sha256:79d6ebbd136ba7fc02f92801",
+      "digest": "sha256:33bc32d747fb00cc90bec293",
       "note": "It looks at pages on the session's sandbox node and judges them by the page-guidance rule and skill aimeat-design-language."
     }
   },
@@ -950,7 +950,7 @@
       "aimeat/src/services/themes/selkea.ts": "54c70e9d826a629f"
     },
     "project:aimeat-frontend-verify": {
-      "aimeat/scripts/sandbox.ts": "77f4a14754ddffa2",
+      "aimeat/scripts/sandbox.ts": "4a9dcd85e9615499",
       "aimeat/scripts/sandbox-machines.ts": "86278db6896cce02",
       "aimeat/scripts/ui-compare.ts": "5db1f174d56d40f5",
       "aimeat/src/services/builder/app-prompt.ts": "e3719ca0ecbf9092"
@@ -1155,7 +1155,7 @@
       "aimeat/test/run-e2e-ci.ts": "6bed2a939ba41089"
     },
     "agent:browser-verifier": {
-      "aimeat/scripts/sandbox.ts": "77f4a14754ddffa2"
+      "aimeat/scripts/sandbox.ts": "4a9dcd85e9615499"
     },
     "agent:gatekeeper": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
@@ -1169,10 +1169,10 @@
       ".claude/skills/aimeat-organism-records/SKILL.md": "13283f127034ab15"
     },
     "agent:ui-conformance": {
-      "aimeat/scripts/sandbox.ts": "77f4a14754ddffa2"
+      "aimeat/scripts/sandbox.ts": "4a9dcd85e9615499"
     },
     "agent:ui-design-review": {
-      "aimeat/scripts/sandbox.ts": "77f4a14754ddffa2",
+      "aimeat/scripts/sandbox.ts": "4a9dcd85e9615499",
       ".claude/rules/page-guidance.md": "061f4e40b5ac5723"
     },
     "node:aimeat-goal-recipes": {

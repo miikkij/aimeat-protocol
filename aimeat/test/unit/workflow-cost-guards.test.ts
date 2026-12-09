@@ -16,6 +16,7 @@
  *     - a reported cost of an agent task kept on the step and the run, never counted toward the cap.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workflow-cost-guards.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-09 — In a tree of sub-workflows the 80 % notice counts what the other runs spent, not what they hold.
  *   v1.0.0 — 2026-12-08 — Initial (workflow pipelines plan, landing L4b).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -246,6 +247,18 @@ describe('in a run', () => {
     const fresh = paidLoop(1);
     expect(admitAiStep(fresh, 'draft')).toBe('start');
     expect(await watchCost(deps, 'alice@n1', fresh)).toBe(false);
+  });
+  it('in a tree of sub-workflows, what the other runs hold is no spend: the notice waits for 80 % spent', async () => {
+    // The root has spent 0.04 of 0.20 in all (0.012 itself); its children hold the rest of the room for a first call.
+    const run = paidLoop(0.2, 'stop');
+    run.steps.draft!.costUsd = 0.012;
+    run.treeCost = { extraUsd: 0.028 + 0.15, heldElsewhereUsd: 0.15, capUsd: 0.2, at: NOW };
+    expect(await watchCost(deps, 'alice@n1', run)).toBe(false);
+    expect(run.costGuard?.warnedAt).toBeUndefined();
+    // The rest of the tree has spent 0.15 more: 0.19 of 0.20 is past 80 %, and the notice says the spend, holds apart.
+    run.treeCost = { extraUsd: 0.178, heldElsewhereUsd: 0, capUsd: 0.2, at: NOW };
+    expect(await watchCost(deps, 'alice@n1', run)).toBe(true);
+    expect(vi.mocked(notify).mock.calls[0]![2]).toMatchObject({ i18n: { vars: { spent: '$0.19' } } });
   });
   it('a workflow without a paid repetition is never warned and still ends stopped at its cap', async () => {
     const run = runOf([ai('one'), ai('two', ['one'])], { maxCostUsd: 1 });

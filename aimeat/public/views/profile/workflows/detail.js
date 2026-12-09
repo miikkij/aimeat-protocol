@@ -12,6 +12,7 @@
  * @structure renderDetail · confirmPanel · checkPanel · stepItem · runsTable · settingsFold
  * @usage import { renderDetail } from './detail.js';
  * @version-history
+ *   v1.24.0 -- 2026-12-09 -- Sections "Structure" (the integrity check's graph, findings and sub-workflows), "Health" (per step and doer) and "Cost" (the price of a paid loop or fan-out and what a run does at its limit) show when their reads answered (structure.js); each step lists what the check found about it; the title's question mark explains a workflow.
  *   v1.23.0 -- 2026-12-05 -- A workspace workflow's page shows its flow as a lane diagram (who does what, in which order), its rail leads to the workspace and to the rows of its runs in place of a list of keys, and the doers section has "Change the doers".
  *   v1.22.0 -- 2026-12-05 -- The run confirmation has a field for each of the workflow's own variables, filled with its default, and the run starts with what the person wrote. A workspace workflow's confirmation offers no test run and says who pays.
  *   v1.21.0 -- 2026-12-05 -- A workspace workflow's page: its head says it belongs to a workspace, how many doers it has and its published version; a draft that waits for a publish stands first, with Publish for a manager; each step says who does it; section "Doers and consents" follows the steps; a workflow that is only a draft offers no run. The sections are numbered as they show.
@@ -72,6 +73,7 @@ import { money } from '/js/format.js';
 import { gotoWorkspace, gotoWorkspaceSpace } from '/views/profile/landing-page.helpers.js';
 import { secFlow } from './flow.js';
 import { T, teamMarks, draftBox, secDoers, doerWords, waitingDoerWhy, teamKindWords, waitingHumanWord } from './team.js';
+import { secStructure, secHealth, secCost, stepFindingNotes } from './structure.js';
 
 /** The verdict's frame: a run that went wrong needs a look, one that waits waits. */
 export const verdictTone = (tone) => (tone === 'bad' ? 'attention' : tone === 'wait' ? 'waiting' : undefined);
@@ -132,11 +134,13 @@ export function renderDetail(ctx, item) {
 
   // The sections are numbered as they show: a workspace workflow adds its doers after the steps.
   const hasDoers = !!(ctx.scope && d?.team?.doers?.length);
-  const order = [item.team && 'flow', 'steps', hasDoers && 'doers', 'runs', versions.length && 'versions', 'settings', 'prompt'].filter(Boolean);
+  // The check's graph and findings, the health metrics and the price, each when its read answered.
+  const showCost = !!(d?.preflight?.cost || typeof def.maxCostUsd === 'number');
+  const order = [item.team && 'flow', 'steps', d?.check && 'structure', hasDoers && 'doers', 'runs', d?.health?.metrics && 'health', versions.length && 'versions', showCost && 'cost', 'settings', 'prompt'].filter(Boolean);
   const num = Object.fromEntries(order.map((k, i) => [k, String(i + 1).padStart(2, '0')]));
 
   return renderPage(ctx, {
-    crumbs: [title], title, marks, doors, railGroups, desc: loc(def.description) || null,
+    crumbs: [title], title, marks, doors, railGroups, desc: loc(def.description) || null, help: 'concept.workflow',
     children: html`
       ${draftBox(ctx, item)}
       ${ctx.confirm?.id === id ? confirmPanel(ctx, item) : null}
@@ -145,19 +149,22 @@ export function renderDetail(ctx, item) {
         doors=${html`<${Action} small onClick=${() => ctx.pickView({ kind: 'run', id, runId: last.runId })}>${c('openRun')}<//>`}><${Note}>${v.sub}<//><//>` : null}
       ${item.team ? secFlow(ctx, def, last, num.flow, true) : null}
       <${PageSection} id="wp-steps" num=${num.steps} title=${c('secSteps')} count=${`${def.steps.length} · ${c('secStepsSub')}`} doors=${html`<${Tab} tone="fold" on=${ctx.showKeys} pressed=${ctx.showKeys} onClick=${() => ctx.setShowKeys(!ctx.showKeys)}>${c('showKeys')}<//>`} first=${!item.team}>
-        <${WorkflowSteps} steps=${def.steps.map((s, i) => stepItem(ctx, s, i, resolvedOf(s.id), last?.steps?.[s.id]))} />
+        <${WorkflowSteps} steps=${def.steps.map((s, i) => withFindings(stepItem(ctx, s, i, resolvedOf(s.id), last?.steps?.[s.id]), d?.check, s.id))} />
         <${Hint}>${item.team ? T('stepsHint') : c('stepsHint')}<//>
       <//>
+      ${d?.check ? secStructure(ctx, item, num.structure) : null}
       ${hasDoers ? secDoers(ctx, item, num.doers) : null}
       <${PageSection} id="wp-runs" num=${num.runs} title=${c('secRuns')} count=${ctx.runsTab === 'checks' ? c('checksN', { n: d?.checkCount ?? checks.length }) : c('runsN', { n: d?.runCount ?? runs.length })} doors=${html`<${Tab} tone="fold" on=${ctx.runsTab === 'runs'} onClick=${() => ctx.setRunsTab('runs')}>${c('runsWord')}<//><${Tab} tone="fold" on=${ctx.runsTab === 'checks'} onClick=${() => ctx.setRunsTab('checks')}>${c('checksWord', { n: d?.checkCount ?? checks.length })}<//>${older.length ? html`<${Tab} tone="fold" on=${ctx.runsTab === 'older'} onClick=${() => ctx.setRunsTab('older')}>${c('olderWord', { n: older.length })}<//>` : null}`}>
         ${ctx.runsTab === 'older' ? olderTable(older) : runsTable(ctx, item, ctx.runsTab === 'checks' ? checks : runs)}
         ${d?.history ? html`<${Hint}>${c('keepsHint', { runs: d.history.keeps.runs, days: d.history.keeps.failed_days })}<//>` : null}
         ${d?.history?.foldable ? html`<${Note}>${c('foldWaiting', { n: d.history.foldable })} <${Action} small tone="danger" disabled=${ctx.cancelling} onClick=${() => ctx.handleFold(id, d.history.foldable)}>${c('foldAction', { n: d.history.foldable })}<//><//>` : null}
       <//>
+      ${num.health ? secHealth(ctx, item, num.health) : null}
       ${versions.length ? html`<${PageSection} id="wp-versions" num=${num.versions} title=${c('secVersions')} count=${c('versionsSub')}>
         ${versionsTable(ctx, id, versions, def)}
         <${Hint}>${c('versionsHint', { n: d.versions.keeps })}<//>
       <//>` : null}
+      ${num.cost ? secCost(ctx, item, num.cost) : null}
       <${FoldSection} clip id="wp-settings" num=${num.settings} title=${c('secSettings')} sub=${c('settingsSub')} open=${ctx.folds.settings} onToggle=${() => ctx.setFold('settings', !ctx.folds.settings)}>${settingsFold(ctx, item)}<//>
       <${FoldSection} clip id="wp-prompt" num=${num.prompt} title=${c('promptToChat')} sub=${c('promptSub')} open=${ctx.folds.prompt} onToggle=${() => ctx.setFold('prompt', !ctx.folds.prompt)}>
         <${Note} kind="lead">${c('promptImproveBody')}<//>
@@ -209,6 +216,12 @@ function checkPanel(ctx, item) {
       ${words.join(' · ')}
       <${Note}>${c('checkHint')}<//>
     <//>`;
+}
+
+/** A step's row with what the integrity check found about it, one note per finding, errors first. */
+function withFindings(it, check, stepId) {
+  const found = stepFindingNotes(check, stepId);
+  return found.length ? { ...it, notes: [...(it.notes || []), ...found] } : it;
 }
 
 /** One step, as WorkflowSteps' data: what it does, who does it, what must be there and how the node sees it produced, and the last run's state. */

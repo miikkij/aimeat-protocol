@@ -66,9 +66,11 @@
  *                                          # --stop, --reset, --status and --print take --name too
  *   cd aimeat && pnpm sandbox --demo team-workflows    # up, then the workspace workflow demo
  *   cd aimeat && pnpm sandbox --demo directory-groups  # up, then the directory groups demo
- *   cd aimeat && pnpm sandbox --demo all               # up, then every demo
+ *   cd aimeat && pnpm sandbox --demo game-pipeline     # up, then the loops, branches and sub-workflows demo
+ *   cd aimeat && pnpm sandbox --demo all               # up, then every demo (not the by-name ones)
  *   cd aimeat && pnpm sandbox --demo                   # the list of demos
  * @version-history
+ *   v1.15.0 -- 2026-12-09 -- The demos named in SANDBOX_ONLY_DEMOS (game-pipeline) are listed and run by name.
  *   v1.14.0 -- 2026-12-05 -- `--demo <name|all>`: after the node is up, the demos in
  *     scripts/sandbox-demos/ put a worked example on it and print where to look. They were two seed
  *     scripts outside the repository, with a state file of their own.
@@ -142,7 +144,7 @@ import { SANDBOX_MAX_APPS } from './lib/sandbox-limits.js';
 import { nodeKeyOf, sandboxIdentity } from './lib/sandbox-identity.js';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { idleLimitMs } from './lib/sandbox-idle.mjs';
-import { SANDBOX_DEMOS, demosNamed } from './sandbox-demos/registry.js';
+import { SANDBOX_DEMOS, SANDBOX_ONLY_DEMOS, demosNamed } from './sandbox-demos/registry.js';
 import type { SandboxDemo } from './sandbox-demos/client.js';
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
@@ -692,7 +694,7 @@ function report(s: SandboxState): void {
     console.log(`  curl -s -H "Authorization: Bearer <token>" ${s.baseUrl}/v1/memory | head`);
     console.log('  pnpm sandbox --reset   throw the data away and seed again');
     console.log('  pnpm sandbox --stop    stop the node, keep the data');
-    console.log(`  pnpm sandbox --demo <name|all>   put a worked example on it: ${SANDBOX_DEMOS.map(d => d.name).join(', ')}`);
+    console.log(`  pnpm sandbox --demo <name|all>   put a worked example on it: ${[...SANDBOX_DEMOS, ...SANDBOX_ONLY_DEMOS].map(d => d.name).join(', ')}`);
     const idle = idleLimitMs();
     console.log(idle > 0
         ? `  it stops itself after ${Math.round(idle / 60_000)} min without a request (AIMEAT_SANDBOX_IDLE_HOURS; 0 never); \`pnpm sandbox\` starts it again`
@@ -777,6 +779,8 @@ async function up(reset: boolean): Promise<SandboxState> {
 function listDemos(): void {
     console.log('  the demos (pnpm sandbox --demo <name>, or --demo all for every one):');
     for (const d of SANDBOX_DEMOS) console.log(`    ${d.name.padEnd(18)} ${d.summary}`);
+    // Not in `all`: these need the sandbox's own model stand-in.
+    for (const d of SANDBOX_ONLY_DEMOS) console.log(`    ${d.name.padEnd(18)} ${d.summary} (by name only)`);
 }
 
 /** Run the named demos on the sandbox that is up, with its owners' fresh tokens, and say where to look. */

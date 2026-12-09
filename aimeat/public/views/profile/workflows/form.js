@@ -12,6 +12,7 @@
  * @structure renderForm · basics · varsBlock · stepFold · offerWords · endFold
  * @usage import { renderForm } from './form.js';
  * @version-history
+ *   v1.17.0 — 2026-12-09 — A save through the form also keeps the loops, a step's branches (for_each), its join and its feedback key, and the definition's cost guards (on_cost_limit, on_no_progress, cost_confirmation) and log retention: the form draws none of them, and a save dropped them.
  *   v1.16.0 — 2026-12-05 — A workspace workflow's form starts with the section "Who does which step" (who.js): the doers left each step's fold, where a person did not find them. The sections are numbered as they show, and the save is "Save the draft".
  *   v1.15.0 — 2026-12-05 — A workspace workflow in the form: it says which workspace the draft goes to, each step has its doer (a member, or a role for a question) with what naming that member asks of them, a question can move on to another member after a number of hours, another member's agent is named by hand, the event trigger is a row space of the workspace, and a save keeps `by`.
  *   v1.14.0 — 2026-12-05 — A save through the form keeps what the form does not draw: a step's `when`, its own output check, an input gate written as a signal, and the definition's maxCostUsd and resume. Before this a save dropped them, which changed what the workflow does.
@@ -306,7 +307,11 @@ function formFieldsOf(def) {
       // A workspace workflow's step names its doer; the form draws it as a choice of member.
       by: s.by || null,
       inputSignal: s.required_to_function && s.required_to_function !== 'none' ? s.required_to_function : null,
+      // Branches, joins and a retry round's feedback have no field here either, and go through a save as they were.
+      join: s.join || null, forEach: s.for_each || null, feedbackKey: s.feedback_key || null,
     })),
+    // The loops and the cost guards of a paid loop or fan-out: no field here, kept through a save.
+    keep: Object.fromEntries(['loops', 'on_cost_limit', 'on_no_progress', 'cost_confirmation', 'log_retention_days'].filter(k => def?.[k] !== undefined).map(k => [k, def[k]])),
     notify: !!def?.notify_on_finish, skipDone: !!def?.skip_done, fresh: !!def?.fresh, parallel: !!def?.parallel, llm: !!def?.llm?.approved,
     // Carried through a save too: the run's spending limit and the resume policy have no field here.
     maxCostUsd: typeof def?.maxCostUsd === 'number' ? def.maxCostUsd : null, resume: !!def?.resume,
@@ -336,9 +341,13 @@ export function defOf(f) {
       ...(s.noInput && !s.action ? { required_to_function: 'none' } : s.inputSignal ? { required_to_function: s.inputSignal } : {}),
       ...(s.successSignal ? { success_signal: s.successSignal } : {}),
       ...(s.when ? { when: s.when } : {}),
+      ...(s.join ? { join: s.join } : {}),
+      ...(s.forEach ? { for_each: s.forEach } : {}),
+      ...(s.feedbackKey ? { feedback_key: s.feedbackKey } : {}),
       ...(Number(s.retryMax) > 0 && !s.action ? { retry: { max: Number(s.retryMax), backoff_min: Number(s.backoffMin) || 5 } } : {}),
       timeout_min: Number(s.timeoutMin) || 60,
     })),
+    ...(f.keep || {}),
     on_step_fail: 'inspect',
     ...(f.where && f.owner ? { owner: f.owner } : {}),
     ...(typeof f.maxCostUsd === 'number' ? { maxCostUsd: f.maxCostUsd } : {}),

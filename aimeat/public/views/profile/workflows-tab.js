@@ -10,6 +10,7 @@
  * @structure WorkflowsTab (default) — state, loads, handlers, the ctx bag, render
  * @usage Registered in profile.js TABS as { id:'workflows', component: WorkflowsTab }.
  * @version-history
+ *   v2.9.0 -- 2026-12-09 -- A workflow's page also reads its integrity check, health metrics and preflight (the price); a run's page reads its log a page at a time (loadLog, again on a live update) and downloads it whole (exportLog); a sub-workflow or a child run opens in its own workspace (openAt).
  *   v2.8.0 -- 2026-12-05 -- The page loads the organism's groups with its members: a question's doer may be a group, and the form, the flow and the doers section name it.
  *   v2.7.1 -- 2026-12-05 -- A run starts with the values the person wrote for the workflow's own variables in the confirmation (setConfirmVar). The detail of a workspace workflow that is only a draft no longer asks for runs, versions, history or a blueprint, which answered 404.
  *   v2.7.0 -- 2026-12-05 -- Workspace workflows: the page lists the person's own workflows or one workspace's (pickScope; the service names that workspace to every route), opens a link that names a workspace, loads who does each step and the organism's members, publishes a draft after a confirmation (handlePublish), and takes a member's allow, decline or withdraw of a step (handleConsent). A waiting question is answered, opened and cancelled in its own workspace.
@@ -37,7 +38,7 @@
 import { useState, useEffect, useRef, useCallback } from 'preact/hooks';
 import { onLiveUpdate } from '/lib/live-updates.js';
 import { t } from '/js/i18n.js';
-import { copyToClipboard } from '/js/utils.js';
+import { copyToClipboard, downloadBlob } from '/js/utils.js';
 import { useConfirm } from '/components/Modal.js';
 import { listAgents } from '/js/services/agents.js';
 import * as wf from '/js/services/workflows.js';
@@ -50,6 +51,11 @@ import { c, loc, observedWords, setMe } from './workflows/frame.js';
 import { renderWorkflowsView } from './workflows/cover.js';
 import { formOf, defOf, blankStep } from './workflows/form.js';
 import { refusalMessage } from '/js/refusal-words.js';
+import { exportName } from './workflows/pipe-model.js';
+
+/** Events per page of a run's log on the run's page, and per request of its download (the route's most). */
+const LOG_PAGE = 25;
+const LOG_EXPORT_PAGE = 1000;
 
 /** Two choices of list are the same: both the person's own, or the same workspace. */
 const sameScope = (a, b) => (!a && !b) || (!!a && !!b && a.organism === b.organism && a.ws === b.ws);
@@ -66,6 +72,8 @@ export default function WorkflowsTab({ showToast }) {
   const [detail, setDetail] = useState(null);      // { id, runs, checks, runCount, checkCount, blueprint, blueprintResolved }
   const [detailLoading, setDetailLoading] = useState(false);
   const [run, setRun] = useState(null);
+  const [runLog, setRunLog] = useState(null);      // { runId, offset, data, loading }: the page of the run log shown
+  const [exporting, setExporting] = useState(false);
   const [folds, setFolds] = useState({ settings: false, prompt: false, raw: false, end: false, llm: false });
   const [checks, setChecks] = useState({});        // id → { at, status, steps }
   const [checking, setChecking] = useState(null);
@@ -153,18 +161,23 @@ export default function WorkflowsTab({ showToast }) {
       const quiet = (what) => (err) => { swallowed('workflows-tab: ' + what, err); return null; };
       const own = where ? await wf.getWorkflow(id).catch(quiet('workspace workflow')) : null;
       const runs = !where || !!own?.data?.installed;
-      const [runsRes, checksRes, bp, hist, vers, members] = await Promise.all([
+      const [runsRes, checksRes, bp, hist, vers, members, chk, hl, pf] = await Promise.all([
         runs ? wf.listRuns(id, { limit: 20 }).catch(where ? quiet('runs') : (err) => { throw err; }) : null,
         runs ? wf.listRuns(id, { checks: 'only', limit: 20 }).catch(quiet('checks')) : null,
         runs ? wf.getBlueprint(id).catch(quiet('blueprint')) : null,
         runs ? wf.runHistory(id).catch(quiet('history')) : null,
         runs ? wf.listVersions(id).catch(quiet('versions')) : null,
         where ? listMembers(where.organism, 'active').catch(quiet('members')) : null,
+        // The integrity check with its graph, the health metrics, and the price a run may cost: read only.
+        runs ? wf.checkWorkflow(id).catch(quiet('check')) : null,
+        runs ? wf.getHealth(id).catch(quiet('health')) : null,
+        runs ? wf.preflight(id).catch(quiet('preflight')) : null,
       ]);
       if (where && members?.data) setTeam(prev => ({ ...(prev || {}), members: (members.data.members || []).map(m => String(m.ghii || m.name || '').split('@')[0]).filter(Boolean) }));
       // The organism's groups name a step's doer in words; they change seldom, so they follow the detail's own load.
       if (where) listGroups(where.organism).then(r => setTeam(prev => ({ ...(prev || {}), groups: r?.data?.groups || [] }))).catch(quiet('groups'));
       setDetail({ id, runs: runsRes?.data?.runs || [], runCount: runsRes?.data?.count ?? 0, checks: checksRes?.data?.runs || [], checkCount: checksRes?.data?.count ?? 0, blueprint: bp?.data || null, history: hist?.data || null, versions: vers?.data || null,
+        check: chk?.data || null, health: hl?.data || null, preflight: pf?.data || null,
         team: own?.data ? { doers: own.data.doers || [], owner: own.data.owner || '', installed: own.data.installed || null, draft: own.data.draft || null, publishedVersion: own.data.published_version ?? null } : null });
     } catch (err) { swallowed('workflows-tab: detail', err); }
     finally { setDetailLoading(false); }
@@ -175,12 +188,42 @@ export default function WorkflowsTab({ showToast }) {
     catch (err) { swallowed('workflows-tab: run', err); fail(err); }
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps -- fail reads showToast, a stable prop
 
+  /* ── a run's log: a page of events at a time, and its download ── */
+  const loadLog = useCallback(async (id, runId, offset = 0) => {
+    setRunLog(prev => ({ runId, offset, data: prev?.runId === runId ? prev.data : null, loading: true }));
+    try {
+      const r = await wf.getRunLog(id, runId, { offset, limit: LOG_PAGE });
+      setRunLog(prev => (prev?.runId === runId ? { runId, offset, data: r?.data || null, loading: false } : prev));
+    } catch (err) {
+      swallowed('workflows-tab: run log', err);
+      setRunLog(prev => (prev?.runId === runId ? { ...prev, loading: false } : prev));
+    }
+  }, []);
+  /** The log as the route returns it, every event in one answer, saved as a JSON file. */
+  async function exportLog(id, runId) {
+    setExporting(true);
+    try {
+      const first = await wf.getRunLog(id, runId, { limit: LOG_EXPORT_PAGE });
+      if (first.ok === false) throw first;
+      const out = { ...first.data, events: [...(first.data?.events || [])] };
+      for (let next = first.data?.page?.next_offset; next !== null && next !== undefined;) {
+        const r = await wf.getRunLog(id, runId, { offset: next, limit: LOG_EXPORT_PAGE });
+        if (r.ok === false) throw r;
+        out.events.push(...(r.data?.events || []));
+        next = r.data?.page?.next_offset;
+      }
+      out.page = { offset: 0, limit: out.events.length, total: out.events.length, next_offset: null };
+      downloadBlob(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }), exportName(id, runId));
+    } catch (e) { fail(e); }
+    finally { setExporting(false); }
+  }
+
   useEffect(() => { loadAll(); }, [loadAll]);
   const liveRef = useRef(null);
   liveRef.current = () => {
     loadAll({ showSpinner: false });
     if (view.kind === 'detail') loadDetail(view.id);
-    if (view.kind === 'run') loadRun(view.id, view.runId);
+    if (view.kind === 'run') { loadRun(view.id, view.runId); loadLog(view.id, view.runId, runLog?.runId === view.runId ? runLog.offset : 0); }
   };
   useEffect(() => onLiveUpdate(['workflows'], () => liveRef.current()), []);
 
@@ -191,7 +234,7 @@ export default function WorkflowsTab({ showToast }) {
     const box = document.querySelector('.page-content') || document.querySelector('.settings-frame-content');
     if (box) box.scrollTo({ top: 0 });
     if (v.kind === 'detail') { setRunsTab('runs'); loadDetail(v.id); }
-    if (v.kind === 'run') { setRun(null); loadRun(v.id, v.runId); }
+    if (v.kind === 'run') { setRun(null); setRunLog(null); loadRun(v.id, v.runId); loadLog(v.id, v.runId, 0); }
     if (v.kind === 'edit' || v.kind === 'create') {
       // In a workspace, editing opens the draft when there is one: it is what the next publish takes.
       const it = v.kind === 'edit' ? itemById(v.id) : null;
@@ -215,7 +258,7 @@ export default function WorkflowsTab({ showToast }) {
       if (!agents.length) listAgents().then(r => setAgents(r)).catch(err => swallowed('workflows-tab: agents', err));
       f.steps.forEach(s => s.agent && loadOffers(s.agent));
     }
-  }, [itemById, loadDetail, loadRun, agents.length]);   // eslint-disable-line react-hooks/exhaustive-deps -- loadOffers is declared below and stable in effect
+  }, [itemById, loadDetail, loadRun, loadLog, agents.length]);   // eslint-disable-line react-hooks/exhaustive-deps -- loadOffers is declared below and stable in effect
   // The menu find opens one workflow (js/open-item.js).
   useOpenItem('workflows', (id) => pickView({ kind: 'detail', id }), !loading);
 
@@ -248,6 +291,14 @@ export default function WorkflowsTab({ showToast }) {
     if (sameScope(where, wf.scopeOf())) { pickView({ kind: 'run', id: p.workflowId, runId: p.runId }); return; }
     wanted.current = { id: p.workflowId, run: p.runId };
     pickScope(where);
+  }
+  /** Open a workflow, or one of its runs, that may be in another workspace than the page lists (a sub-workflow). */
+  function openAt(where, id, runId) {
+    const target = where?.organism && where?.ws ? { organism: where.organism, ws: where.ws } : null;
+    const v = runId ? { kind: 'run', id, runId } : { kind: 'detail', id };
+    if (sameScope(target, wf.scopeOf())) { pickView(v); return; }
+    wanted.current = { id, run: runId || null };
+    pickScope(target);
   }
 
   const setFold = (k, open) => setFolds(f => ({ ...f, [k]: open }));
@@ -453,6 +504,9 @@ export default function WorkflowsTab({ showToast }) {
     // The chosen workspace with its names, which the list of workspaces knows and a link does not.
     scope: scope ? { ...scope, ...(spaces.find(s => sameScope(s, scope)) || {}) } : null,
     spaces, consents, team, me, pickScope, openQuestion, handlePublish, handleConsent,
+    // Loops, branches and sub-workflows: the run log, its download, and a sub-workflow or child run in its own workspace.
+    runLog, loadLog, exportLog, exporting,
+    openWorkflowAt: (where, id) => openAt(where, id), openRunAt: (where, id, runId) => openAt(where, id, runId),
   };
   setMe(me);
   return renderWorkflowsView(ctx);

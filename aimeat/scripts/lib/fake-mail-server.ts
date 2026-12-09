@@ -16,6 +16,9 @@
  * @structure startFakeMailServer(port) · decideAnswer · chatAnswer · the CLI entry (`tsx scripts/lib/fake-mail-server.ts <port>`)
  * @usage node --import tsx scripts/lib/fake-mail-server.ts 40703
  * @version-history
+ *   v1.9.0 — 2026-12-09 — A prompt that carries STUDIO_MARK (the game-pipeline sandbox demo) is answered
+ *     with its own last line and a charge of STUDIO_CALL_USD, so a workflow's spending limit can be
+ *     reached and each round of a loop produces something new.
  *   v1.8.0 — 2026-12-05 — The completion stand-in answers the visibility answer test's services and
  *     its comparison first (fake-answer-services.ts), so a run of the test works with no paid key.
  *   v1.8.0 — 2026-12-05 — Stand-ins for the two company registers at /registers/ytj and
@@ -191,6 +194,19 @@ function agentDraft(body: Record<string, unknown>): string {
 }
 
 /** The completion model's stand-in (OpenAI chat shape): an extraction answers with the sample's known fields. */
+/** The mark a game-pipeline demo prompt carries (scripts/sandbox-demos/game-pipeline.ts). */
+export const STUDIO_MARK = 'SANDBOX-STUDIO';
+/** What one answer to such a prompt is charged, in US dollars, as a provider reports its charge. */
+export const STUDIO_CALL_USD = 0.004;
+
+/** A demo prompt's answer: the words after the mark on its line, which name the work and the round. Null for any other prompt. */
+function studioAnswer(prompt: string): string | null {
+  const at = prompt.indexOf(STUDIO_MARK);
+  if (at < 0) return null;
+  const line = prompt.slice(at + STUDIO_MARK.length).split('\n')[0]!.replace(/^[\s:]+/, '').trim();
+  return `Valmis: ${line}`;
+}
+
 function chatAnswer(body: Record<string, unknown>): Record<string, unknown> {
   const text = promptText(body);
   const sample = sampleOfPrompt(text);
@@ -307,6 +323,15 @@ export function startFakeMailServer(port: number): Promise<FakeMailServer> {
       }
       if (aiKey.limit !== null && aiKey.usage >= aiKey.limit && body.model !== 'openrouter/free') {
         return json(res, 403, { error: { code: 403, message: 'Key limit exceeded (total limit). Manage it using https://openrouter.ai/workspaces/default/keys/sandbox', metadata: { limit_source: 'openrouter_key_limit' } } });
+      }
+      // The game-pipeline demo's prompts: an answer that differs per round, at a price.
+      const studio = studioAnswer(promptText(body));
+      if (studio !== null) {
+        return json(res, 200, {
+          id: 'chatcmpl-sandbox', object: 'chat.completion', model: body.model ?? 'sandbox-model',
+          choices: [{ index: 0, message: { role: 'assistant', content: studio }, finish_reason: 'stop' }],
+          usage: { prompt_tokens: 900, completion_tokens: 80, total_tokens: 980, cost: STUDIO_CALL_USD },
+        });
       }
       // The visibility answer test's services and its comparison (fake-answer-services.ts), then the content pipeline.
       const content = answerServiceAnswer(body) ?? contentChatAnswer(promptText(body));

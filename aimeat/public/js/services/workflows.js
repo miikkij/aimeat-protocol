@@ -11,6 +11,7 @@
  *   as its own last argument.
  * @usage import { listWorkflows, getBlueprint, runWorkflow, preflight } from '/js/services/workflows.js';
  * @version-history
+ *   v1.6.0 -- 2026-12-09 -- checkWorkflow (the integrity check and its graph) and getRunLog (a run's log, a page at a time).
  *   v1.5.0 -- 2026-12-05 -- Workspace workflows: setScope and scopeOf (the workspace every call names), publishWorkflow, listWorkspaces, listConsents and setConsent; answerStep, getRun and cancelRun take the workspace a waiting question came from.
  *   v1.4.0 -- 2026-12-05 -- listVersions and restoreVersion: the kept versions of a definition and the restore of one.
  *   v1.3.0 -- 2026-12-05 -- runHistory and foldHistory: the summary lines of folded runs and the owner's own fold.
@@ -82,7 +83,29 @@ export async function getBlueprint(id) {
   return apiGet(at(`/v1/workflows/${enc(id)}/blueprint`));
 }
 
-/** Run-health trend over recent runs: { sample, lastStatus, steps:[{stepId,green,red}] , … }. */
+/**
+ * The integrity check of the saved workflow and its sub-workflows: { ok, findings, graph } (graph has
+ * nodes, edges, loops, children and mermaid). Read-only.
+ */
+export async function checkWorkflow(id) {
+  return apiGet(at(`/v1/workflows/${enc(id)}/check`));
+}
+
+/**
+ * One run's log, a page of events at a time: { run, events, chain: { ok, broken_at }, page }.
+ * @param {string} id
+ * @param {string} runId
+ * @param {{ offset?: number, limit?: number }} [opts]
+ */
+export async function getRunLog(id, runId, opts = {}) {
+  const q = new URLSearchParams();
+  if (opts.offset) q.set('offset', String(opts.offset));
+  if (opts.limit) q.set('limit', String(opts.limit));
+  const qs = q.toString();
+  return apiGet(at(`/v1/workflows/${enc(id)}/runs/${enc(runId)}/log${qs ? '?' + qs : ''}`));
+}
+
+/** Run-health trend over recent runs: { sample, lastStatus, steps:[{stepId,green,red}] , … }, and `metrics` per step and doer. */
 export async function getHealth(id) {
   return apiGet(at(`/v1/workflows/${enc(id)}/health`));
 }

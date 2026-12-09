@@ -361,3 +361,10 @@ newest at the top.
   `terms-sharing-and-messages.md`: *note to the approver* / *viesti hyväksyjälle* / *nota para quien
   aprueba*. The row names a document's headings *otsikot* / *títulos*, never *osio*, which is the
   section a page is filed under. No cold reader has read them yet.
+- **2026-12-09**: the Workflows page's loops, branches, sub-workflows and run log (workflow pipelines,
+  landing L8), in `terms-ai-and-pacing.md`: *loop* / *silmukka* / *bucle*, *round* / *kierros* /
+  *ronda*, *round limit* / *kierrosraja* / *límite de rondas*, *branch* / *haara* / *rama*, the join
+  said as what it waits for, *sub-workflow* / *alityönkulku* / *subflujo*, *child run* / *aliajo* /
+  *ejecución hija*, *run log* / *ajokirja* / *registro de la ejecución*, *finding* / *havainto* /
+  *hallazgo*, *health* / *terveys* / *salud*, *first time* / *kerralla* / *a la primera*. No cold
+  reader has read them yet.

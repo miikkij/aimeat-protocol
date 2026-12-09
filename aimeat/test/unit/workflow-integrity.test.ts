@@ -8,6 +8,7 @@
  *   sub-workflow's own graph and its Mermaid text, and the metrics from run log events (first-pass rate with a loop that
  *   repeats, p90, failures by code, cost).
  * @version-history
+ *   v1.2.0 -- 2026-12-09 -- A doer's first-pass rate is over the steps it did, never past 100 % (a doer of two steps read 200 %).
  *   v1.1.0 -- 2026-12-09 -- Security review of L6: the key comparison's budget and CHECK_TOO_LARGE on the audit probe's
  *     shape (finding 2), the metrics of a run of 10 000 rounds in linear time, and checkWorkflow's required mayRead.
  *   v1.0.0 -- 2026-12-09 -- Initial (workflow pipelines plan, landing L6).
@@ -238,6 +239,22 @@ describe('the metrics from the run log', () => {
     expect(review).toMatchObject({ runs: 2, first_pass: 1, first_pass_rate: 0.5 });
     expect(m.doers.find(d => d.doer === 'ai:m1')).toMatchObject({ steps: ['draft'], runs: 2 });
     expect(m.doers.find(d => d.doer === 'bob@n1')).toMatchObject({ steps: ['review'], executions: 3 });
+  });
+
+  it('counts a doer\'s first passes against the steps it did, so its rate never passes 100 %', () => {
+    // One doer (the model) does two steps in each of two runs; every step produces at once.
+    const twoSteps = def([ai('a', 'out.a'), ai('b', 'out.b', { after: ['a'] })]);
+    const run = (id: string): RunEvents => ({ runId: id, events: [
+      ev('step-dispatched', 0, 'a'), ev('step-produced', 2, 'a', { model: 'm1' }),
+      ev('step-dispatched', 3, 'b'), ev('step-produced', 5, 'b', { model: 'm1' }),
+    ] });
+    const m = metricsFromEvents(twoSteps as never, [run('r1'), run('r2')]);
+    expect(m.doers.find(d => d.doer === 'ai:m1')).toMatchObject({ runs: 2, first_pass: 4, first_pass_rate: 1 });
+    // One of the four fails first: three of four first time.
+    const r3 = run('r3');
+    r3.events.splice(3, 0, ev('step-failed', 4, 'b', { model: 'm1', detail: { retry: true, failure: { code: 'OUTPUT_MISSING' } } }));
+    const m2 = metricsFromEvents(twoSteps as never, [run('r1'), r3]);
+    expect(m2.doers.find(d => d.doer === 'ai:m1')).toMatchObject({ first_pass: 3, first_pass_rate: 0.75 });
   });
 
   it('counts a for loop\'s planned rounds as no return', () => {

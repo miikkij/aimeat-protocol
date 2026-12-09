@@ -9,6 +9,7 @@
  * @structure renderRun
  * @usage import { renderRun } from './run.js';
  * @version-history
+ *   v1.20.0 — 2026-12-09 — Loops, branches and sub-workflows (run-parts.js): each step says why it failed (code and message as served) and its loop's round, lists its branches one item each, and names its child run with a way to open it when the reader reads its workspace; sections "Loops", "Spending" (the run's or its tree's spend, holds and limit) and "Run log" (a page of events at a time, the chain's verdict, a download); a child run says which run started it. The title's question mark explains a workflow.
  *   v1.19.0 — 2026-12-05 — The words of the step states stand under the steps on the page's own ground, without the engine's tokens; in the rail the tinted marks could not be read on the dark block.
  *   v1.18.0 — 2026-12-05 — A workspace workflow's run shows its flow as the lane diagram, each step with its state in this run.
  *   v1.17.1 — 2026-12-05 — A step's answer is said with the option's label, not its id.
@@ -56,11 +57,13 @@ import { Mark, Marks, Label, Code } from '/components/Mark.js';
 import { Split, Stack } from '/components/Layout.js';
 import { Note } from '/components/Note.js';
 import { WorkflowSteps } from '/components/WorkflowSteps.js';
-import { c, loc, rel, day, durationWords, stepWord, stepTone, runWord, runTone, toneStatus, verdictOf, stepTitle, stepAgents, signalWords, renderPage, isRed } from './frame.js';
+import { c, loc, rel, day, durationWords, stepWord, stepTone, runWord, runTone, toneStatus, verdictOf, stepTitle, stepAgents, signalWords, renderPage, isRed, kindWords } from './frame.js';
 import { questionBlock } from './cover.js';
 import { secFlow } from './flow.js';
 import { verdictTone } from './detail.js';
 import { T, doerWords, waitingDoerWhy, waitingHumanWord, secEvents, secCosts } from './team.js';
+import { stepPipes, secLoops, secSpending, secRunLog, parentNote } from './run-parts.js';
+import { treeCostOf } from './pipe-model.js';
 
 export function renderRun(ctx, item, runId) {
   const run = ctx.run?.runId === runId ? ctx.run : null;
@@ -79,11 +82,20 @@ export function renderRun(ctx, item, runId) {
   const team = def.scope || null;
   const mine = waiting.filter(s => { const to = run.steps[s.id].human?.to; return !to || to.includes(ctx.me); });
   const mayAct = !team || !!ctx.team?.mayWrite;
+  // A question a child run of this one puts to the reader (a sub-workflow's review, its loop's limit) is
+  // answerable here too: the run waits for it.
+  const childIds = new Set(Object.values(run.steps || {}).flatMap(rs => [rs?.child?.runId, ...(rs?.branches || []).map(b => b.child?.runId)]).filter(Boolean));
+  const childAsks = ctx.pending.filter(p => childIds.has(p.runId));
+  const asks = mine.length + childAsks.length;
+  // While it waits for such an answer, the verdict says so rather than that the step is at work.
+  if (childAsks.length && !mine.length && inFlight) v.head = c('pipe.childAsks', { wf: loc(childAsks[0].workflowTitle) || childAsks[0].workflowId });
   // The sections are numbered as they show.
-  let shown = mine.length ? 1 : 0;
+  let shown = asks ? 1 : 0;
   const n = () => String(++shown).padStart(2, '0');
   const resolvedOf = (id) => (run.resolved || []).find(r => r.stepId === id);
   const isCheck = run.mode === 'signals-only';
+  // Section "Spending" shows for a run in a tree of sub-workflows, one with a limit, or one that spent.
+  const spends = !!treeCostOf(run) && !(team && !run.treeLedger && !run.treeCost);
   const title = `${wfTitle} · ${isCheck ? c('checkWord') : c('runWord')} ${day(run.startedAt)}`;
 
   const marks = [
@@ -101,7 +113,7 @@ export function renderRun(ctx, item, runId) {
   const failedStep = run.status === 'partial' && !isCheck ? def.steps.find(s => isRed(run.steps?.[s.id]?.state)) : null;
   const doors = html`
     ${failedStep && mayAct ? html`<${Loud} disabled=${ctx.cancelling} onClick=${() => ctx.handleRerun(item.def.id, run.runId, failedStep.id, stepTitle(failedStep))}>${c('rerunFrom', { step: stepTitle(failedStep) })}<//>` : null}
-    ${mine.length ? html`<${Loud} onClick=${() => document.getElementById('wp-question')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>${c('answer')}<//>` : null}
+    ${asks ? html`<${Loud} onClick=${() => document.getElementById('wp-question')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>${c('answer')}<//>` : null}
     ${inFlight && mayAct ? html`<${Action} small tone="danger" disabled=${ctx.cancelling} onClick=${() => ctx.handleCancel(item.def.id, run.runId)}>${t('profile.workflows.cancelRun')}<//>` : null}
     ${!inFlight && !isCheck && mayAct ? html`<${Action} small onClick=${() => { ctx.pickView({ kind: 'detail', id: item.def.id }); ctx.openConfirm(item.def.id); }}>${c('runAgain')}<//>` : null}`;
   // The words a step's state can be, each in its tone. They stand under the steps, on the page's own
@@ -112,37 +124,41 @@ export function renderRun(ctx, item, runId) {
 
   return renderPage(ctx, {
     crumbs: [crumbWf, isCheck ? c('checkWord') : c('runWord') + ' ' + day(run.startedAt)],
-    title, marks, doors, railGroups, back,
+    title, marks, doors, railGroups, back, help: 'concept.workflow',
     children: html`
-      <${Box} tone=${verdictTone(v.tone)} name=${v.head}><${Note}>${v.sub}<//>${failedStep ? html`<${Note}>${c('rerunHint')}<//>` : null}<//>
-      ${mine.length ? html`<${PageSection} id="wp-question" num="01" title=${c('secQuestion')} first>
+      <${Box} tone=${verdictTone(v.tone)} name=${v.head}><${Note}>${v.sub}<//>${failedStep ? html`<${Note}>${c('rerunHint')}<//>` : null}${parentNote(ctx, run)}<//>
+      ${asks ? html`<${PageSection} id="wp-question" num="01" title=${c('secQuestion')} first>
         ${ctx.pending.filter(p => p.runId === run.runId).map(p => questionBlock(ctx, p, false))}
-        ${!ctx.pending.some(p => p.runId === run.runId) ? html`<${Note} kind="loading">${c('questionLoading')}<//>` : null}
+        ${childAsks.map(p => questionBlock(ctx, p, true))}
+        ${mine.length && !ctx.pending.some(p => p.runId === run.runId) ? html`<${Note} kind="loading">${c('questionLoading')}<//>` : null}
       <//>` : null}
-      ${team ? secFlow(ctx, def, run, n(), !mine.length) : null}
-      <${PageSection} id="wp-run-steps" num=${n()} title=${c('secSteps')} count=${`${def.steps.length} · ${c('secRunStepsSub')}`} first=${!mine.length && !team}>
+      ${team ? secFlow(ctx, def, run, n(), !asks) : null}
+      <${PageSection} id="wp-run-steps" num=${n()} title=${c('secSteps')} count=${`${def.steps.length} · ${c('secRunStepsSub')}`} first=${!asks && !team}>
         <${WorkflowSteps} steps=${def.steps.map((s, i) => {
           const rs = run.steps?.[s.id] || {};
           const r = resolvedOf(s.id);
           const tone = stepTone(rs.state);
           const agents = stepAgents(s, r);
-          const who = s.by ? doerWords(ctx, s, rs) : s.action?.kind === 'human-input' ? c('you') : agents.join(', ');
+          const who = s.by ? doerWords(ctx, s, rs) : s.action?.kind === 'human-input' ? c('you') : s.action?.kind === 'workflow' ? kindWords(s) : agents.join(', ');
           const obs = ctx.observedWords(rs.outputObserved || rs.inputObserved);
           const imgs = collectImages([rs.outputObserved, rs.inputObserved, rs.writes], s.id);
           // An answer is said with the option's own label, as the person saw it; the id only when the option is gone.
           const pickLabel = (id) => loc((s.action?.question?.options || []).find(o => o.id === id)?.label) || id;
           const picked = rs.human?.answer ? (rs.human.answer.pick ? [rs.human.answer.pick] : (rs.human.answer.picks || [])).map(pickLabel).join(', ') : '';
+          // Loops, branches and sub-workflows: the failure reason, the round, the branches, the child run.
+          const pipes = stepPipes(ctx, run, def, s, rs);
           const why = rs.state === 'input-red' ? c('whyInput', { what: r?.required_to_function && r.required_to_function !== 'none' ? signalWords(r.required_to_function) : '' })
-            : rs.state === 'output-red' ? c('whyOutput', { what: r?.success_signal ? signalWords(r.success_signal) : '' })
+            : rs.state === 'output-red' ? (r?.success_signal || !rs.failure ? c('whyOutput', { what: r?.success_signal ? signalWords(r.success_signal) : '' }) : '')
             : rs.state === 'not-taken' ? (r?.when && rs.whenObserved !== undefined ? c('whyNotTaken', { what: signalWords(r.when) }) : c('whyNotTakenBranch'))
             : rs.state === 'skipped' ? c(run.refusal?.stoppedBefore ? 'whySkippedStopped' : 'whySkipped') : rs.state === 'timed-out' ? c('whyTimedOut') : rs.state === 'agent-offline' ? c('whyOffline')
-            : rs.state === 'green' ? c('whyGreen', { what: r?.success_signal ? signalWords(r.success_signal) : '' }) : rs.state === 'dispatched' ? c('whyDispatched', { since: rel(rs.startedAt || run.startedAt) })
+            // A step with no output check of its own (a sub-workflow step) has nothing to name after "Produced".
+            : rs.state === 'green' ? (r?.success_signal ? c('whyGreen', { what: signalWords(r.success_signal) }) : '') : rs.state === 'dispatched' ? c('whyDispatched', { since: rel(rs.startedAt || run.startedAt) })
             : rs.state === 'waiting-doer' ? waitingDoerWhy(ctx, rs)
             : rs.state === 'waiting-human' && rs.human?.to ? T('whyAsked', { who: rs.human.to.join(', ') }) : '';
           return {
             key: s.id, num: String(i + 1).padStart(2, '0'), title: stepTitle(s), sub: `${s.id} · ${who}${s.offer ? ` · ${s.offer}` : ''}`,
-            lines: [why, rs.human?.answer ? c('answered', { pick: picked, other: rs.human.answer.other || '', by: String(rs.human.answer.by || '').split('@')[0] }) : null],
-            extra: imgs.length ? html`<${ImageStrip} images=${imgs} />` : null,
+            lines: [why, rs.human?.answer ? c('answered', { pick: picked, other: rs.human.answer.other || '', by: String(rs.human.answer.by || '').split('@')[0] }) : null, ...pipes.lines],
+            extra: imgs.length || pipes.extra ? html`${imgs.length ? html`<${ImageStrip} images=${imgs} />` : null}${pipes.extra}` : null,
             state: { word: rs.state === 'waiting-human' ? waitingHumanWord(ctx, rs) : stepWord(rs.state), tone: toneStatus(tone) },
             notes: [obs, rs.attempt ? c('attemptsN', { n: rs.attempt + 1 }) : null, rs.endedAt ? html`<${Mark} kind="time">${rel(rs.endedAt)}<//>` : null],
           };
@@ -154,8 +170,11 @@ export function renderRun(ctx, item, runId) {
           <//>
         <//>
       <//>
+      ${def.loops?.length ? secLoops(ctx, run, def, n()) : null}
       ${team ? secEvents(ctx, run, n()) : null}
       ${team && !isCheck ? secCosts(ctx, run, n()) : null}
+      ${!isCheck && spends ? secSpending(ctx, run, n()) : null}
+      ${!isCheck ? secRunLog(ctx, item, run, n()) : null}
       ${team ? html`<${Note}>${T('whoSees', { ws: ctx.scope?.ws_name || team.ws })}<//>` : null}
       <${FoldSection} clip id="wp-raw" num=${n()} title=${c('rawTitle')} sub=${c('rawSub')} open=${ctx.folds.raw} onToggle=${() => ctx.setFold('raw', !ctx.folds.raw)}>
         <${Code} block scroll="page">${JSON.stringify({ runId: run.runId, mode: run.mode, status: run.status, vars: run.vars, steps: run.steps, resolved: run.resolved }, null, 2)}<//>

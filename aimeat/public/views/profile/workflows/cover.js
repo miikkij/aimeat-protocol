@@ -14,6 +14,7 @@
  * @structure renderWorkflowsView · renderCover · secWorkflows · secWaiting · questionBlock · secNew · pasteBlock
  * @usage import { renderWorkflowsView } from './workflows/cover.js';
  * @version-history
+ *   v1.21.0 -- 2026-12-09 -- A question the node itself asks (a loop's limit, a round with nothing new, the spending limit) is said in the reader's words, its answers too, and one with no deadline says only when it was asked.
  *   v1.20.0 -- 2026-12-05 -- Workspace workflows: the choice between the person's own workflows and one workspace's stands over the sections; "Waiting for you" also holds the steps the person is asked to allow, each answer on its own row with what it does; a question says its workspace, when it moves on and the record it is about; the fold "My consents"; the strip of a workspace's list counts the workflows whose step has no doer.
  *   v1.19.1 -- 2026-11-28 -- The empty list's prompt and the two chat roads' prompts copy under
  *     common.copyForAi ("Copy the prompt for your AI"), the one name of a prompt copy.
@@ -84,6 +85,8 @@ import { T, scopeFilter, consentBoxes, secMyConsents, questionExtras } from './t
 import { workflowTemplates } from './templates.js';
 import { formOf } from './form.js';
 import { List, Row, Name, Desc, Doors } from '/components/List.js';
+import { guardWords } from './run-parts.js';
+import { guardQuestion } from './pipe-model.js';
 
 export function renderWorkflowsView(ctx) {
   const v = ctx.view;
@@ -204,8 +207,11 @@ export function questionBlock(ctx, p, withTitle, loud = true) {
   };
   const wf = withTitle ? (loc(p.workflowTitle) || p.workflowId) : null;
   const where = p.organism ? { organism: p.organism, ws: p.ws } : null;
+  // A question the node itself asks (a loop's limit, a round with nothing new, the spending limit) is
+  // English on the run; it is said here in the reader's words, its answers by their ids.
+  const g = guardWords(guardQuestion(p), p);
   return html`
-    <${Box} key=${key} name=${`${wf ? `${wf} · ` : ''}${p.work ? `${T('work.' + p.work)} · ` : ''}${q.header || p.stepId}: ${q.prompt || ''}`}
+    <${Box} key=${key} name=${`${wf ? `${wf} · ` : ''}${p.work && !g ? `${T('work.' + p.work)} · ` : ''}${g?.header || q.header || p.stepId}: ${g?.prompt || q.prompt || ''}`}
       doors=${html`
         ${loud
           ? html`<${Loud} control disabled=${ctx.answering || (!a.picks.length && !a.other.trim())} onClick=${() => ctx.handleAnswer(p, a)}>${c('answerAndGo')}<//>`
@@ -213,11 +219,11 @@ export function questionBlock(ctx, p, withTitle, loud = true) {
         <${Action} small onClick=${() => ctx.openQuestion(p)}>${c('openRun')}<//>
         ${where ? null : html`<${Action} small soft onClick=${() => ctx.handleCancel(p.workflowId, p.runId, null)}>${t('profile.workflows.cancelRun')}<//>`}`}>
       <${Stack}>
-        <${Note}>${c('askedSub', { when: rel(p.askedAt), deadline: day(p.deadline) })}<//>
+        <${Note}>${p.deadline ? c('askedSub', { when: rel(p.askedAt), deadline: day(p.deadline) }) : c('pipe.askedNoDeadline', { when: rel(p.askedAt) })}<//>
         ${questionExtras(ctx, p)}
-        <${Tabs} kind="toggle" label=${q.prompt || q.header || p.stepId} value=${a.picks} onSelect=${(id) => pick(id)}
-          items=${(q.options || []).map(o => ({ value: o.id, label: o.label, key: o.id }))} />
-        ${q.allowOther ? html`<${TextField} size="medium" ariaLabel=${c('otherAnswer')} placeholder=${c('otherAnswer')} value=${a.other} onInput=${v => ctx.setAnswer(key, { ...a, other: v })} />` : null}
+        <${Tabs} kind="toggle" label=${g?.prompt || q.prompt || q.header || p.stepId} value=${a.picks} onSelect=${(id) => pick(id)}
+          items=${(q.options || []).map(o => ({ value: o.id, label: g?.labels?.[o.id] || o.label, key: o.id }))} />
+        ${q.allowOther ? html`<${TextField} size="medium" ariaLabel=${g?.placeholder || c('otherAnswer')} placeholder=${g?.placeholder || c('otherAnswer')} value=${a.other} onInput=${v => ctx.setAnswer(key, { ...a, other: v })} />` : null}
       <//>
     <//>`;
 }

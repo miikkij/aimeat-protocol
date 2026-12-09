@@ -11,6 +11,7 @@
  * @structure flowOf(ctx, def, run) → { lanes, nodes, edges, legend } · secFlow(ctx, def, run, num)
  * @usage import { secFlow } from './flow.js';
  * @version-history
+ *   v1.1.0 -- 2026-12-09 -- A sub-workflow step stands in the workspace's lane and says the workflow it runs, not in a lane "no doer".
  *   v1.0.0 -- 2026-12-05 -- Initial.
  */
 import { h } from 'preact';
@@ -21,12 +22,15 @@ import { WorkflowFlow } from '/components/WorkflowFlow.js';
 import { Hint } from '/components/Hint.js';
 import { loc, stepTitle, stepWord, stepTone, toneStatus } from './frame.js';
 import { T, waitingHumanWord, groupName, ownerOf } from './team.js';
+import { P } from './structure.js';
 
 const WS = ':workspace';
 const NOBODY = ':nobody';
 const isHuman = (s) => s.action?.kind === 'human-input';
 const laneIdOf = (by) => by?.owner || (by?.group ? 'group:' + by.group : by?.role ? 'role:' + by.role : NOBODY);
-const laneOf = (s) => laneIdOf(s.by);
+// A sub-workflow step names no doer: the workspace starts the other workflow, whose steps name their own.
+const isChild = (s) => s.action?.kind === 'workflow';
+const laneOf = (s) => (isChild(s) ? WS : laneIdOf(s.by));
 
 /** The label of the answer a step waits for: the option's own words, as the person who answers reads them. */
 function branchLabel(def, step, parentId) {
@@ -65,7 +69,9 @@ export function flowOf(ctx, def, run) {
     // A question says whom it waits for: "you" only when it is put to the person who looks.
     return st && st !== 'pending' ? { word: st === 'waiting-human' ? waitingHumanWord(ctx, run.steps[s.id]) : stepWord(st), tone: toneStatus(stepTone(st)) } : undefined;
   };
-  const subOf = (s) => (isHuman(s) ? T(s.action.work === 'do' || s.action.work === 'provide' ? 'flowSubWork' : 'flowSubQuestion', { who: laneTitle(laneOf(s)) })
+  // The box has room for one short line: the fan-out and the version are in section "Structure".
+  const subOf = (s) => (isChild(s) ? P('g.runsLatest', { wf: s.action.workflow })
+    : isHuman(s) ? T(s.action.work === 'do' || s.action.work === 'provide' ? 'flowSubWork' : 'flowSubQuestion', { who: laneTitle(laneOf(s)) })
     : s.action?.kind === 'ai' ? T('flowSubAi', { who: laneTitle(laneOf(s)) })
       : typeof s.agent === 'string' && s.agent ? T('flowSubAgent', { agent: s.agent }) : '');
 

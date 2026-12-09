@@ -15,8 +15,8 @@
  *   (signals-only) still runs. The confirmation is not asked here: the price moves with every run.
  *
  *   IN A RUN (from engine.ts tick and onHumanAnswer):
- *   - watchCost: when what the run spent, and what its open calls hold where a past run gave the step its
- *     estimate, reaches 80 % of the cap in force, the run's holder is told once per run (notification `workflow_cost_warning`, en/fi/es) and the log says `cost-warning`.
+ *   - watchCost: when what the run spent (in a tree, with what the other runs spent, not what they hold), and what
+ *     its open calls hold where a past run gave the step its estimate, reaches 80 % of the cap in force, the run's holder is told once per run (notification `workflow_cost_warning`, en/fi/es) and the log says `cost-warning`.
  *   - atCostCap: when the next paid call does not fit and no call is open to give room back. By default
  *     (on_cost_limit 'stop'; decision 2026-12-08 "Kulusuojat eivät pysäytä ajoa odottamaan ihmistä
  *     oletuksena") the run ends `stopped` within its cap, its reason starts `cost-cap-reached`, the log says
@@ -32,6 +32,9 @@
  * @usage
  *   const capped = await atCostCap(deps, ownerGhii, run, waiting, now);   // 'stopped' | 'paused' | null
  * @version-history
+ *   v1.3.0 -- 2026-12-09 -- watchCost leaves out what the other runs of a tree hold (treeCost.heldElsewhereUsd): a
+ *     child's first call held the room left, and the root's holder was told of 80 % at 20 % spent (found on the
+ *     Workflows page, landing L8). The notice's spend says the same figure.
  *   v1.2.0 -- 2026-12-09 -- admitJudgeCall holds a judge call of a run in a tree of sub-workflows against the root's
  *     record of the tree's spend (tree-ledger.ts treeJudgeHold) and answers its key; one that does not fit follows
  *     on_cost_limit (security review of L5).
@@ -127,11 +130,14 @@ export async function watchCost(deps: Deps, holderGhii: string, run: WorkflowRun
   // What is held counts only where a past run gave the step its estimate: a first run's step holds an equal
   // share of the whole cap, which says nothing about what it will spend.
   const held = Object.values(run.steps).reduce((n, s) => n + ((s.estimateUsd ?? 0) > 0 ? (s.openCalls ?? []).reduce((m, c) => m + (c.reservedUsd > 0 ? c.reservedUsd : 0), 0) : 0), 0);
+  // In a tree of sub-workflows, spentUsd counts what the other runs hold as well (it is what admission needs). The
+  // notice counts what they spent only: their holds are mostly a first call's room, which says nothing of the spend.
+  const spent = Math.max(0, spentUsd(run) - Math.max(0, run.treeCost?.heldElsewhereUsd ?? 0));
   // A billionth of a dollar of slack: 0.01 + 0.01 is 80 % of 0.025, though floating point says it falls short.
-  if (spentUsd(run) + held + 1e-9 < cap * COST_WARN_SHARE) return false;
+  if (spent + held + 1e-9 < cap * COST_WARN_SHARE) return false;
   run.costGuard = { ...(run.costGuard ?? {}), warnedAt: new Date().toISOString() };
   const name = loc(run.defSnapshot.title) || run.workflowId;
-  const vars = { name, spent: usd(spentUsd(run)), held: usd(held), cap: usd(cap) };
+  const vars = { name, spent: usd(spent), held: usd(held), cap: usd(cap) };
   // What happens at the limit, as this workflow says (security review of L4b, F5).
   const ask = run.defSnapshot.on_cost_limit === 'ask';
   const notice = {

@@ -11,7 +11,9 @@
  *   - rounds_mean: the rounds the step ran in per run (1 outside loops);
  *   - first_pass and first_pass_rate: the runs in which the step produced with no failed attempt, no rerun, and,
  *     inside a while loop, in one round. A while loop repeats because its condition (a review) sent the work
- *     back, so such a run is no first-pass success; a for loop's rounds are planned and do not count against it;
+ *     back, so such a run is no first-pass success; a for loop's rounds are planned and do not count against it.
+ *     The rate is first passes over step-runs (one per step per run in which it ended): for a step that is its
+ *     runs, for a doer the steps it ended in each run, so a doer of two steps never reads over 100 %;
  *   - failures: the failed events by their failure code (a retried attempt counts too);
  *   - cost_usd: what the node measured the step's own model calls cost; reported_cost_usd: what its agents
  *     reported, as reported.
@@ -25,6 +27,8 @@
  * @structure StepMetrics · DoerMetrics · HealthMetrics · RunEvents · metricsFromEvents (pure) · readHealthMetrics
  * @usage const metrics = await readHealthMetrics(storage, holderGhii, def, runs);
  * @version-history
+ *   v1.2.0 -- 2026-12-09 -- A doer's first_pass_rate divides its first passes by its step-runs, not by its runs: a doer
+ *     of two steps read 200 % (found on the Workflows page, landing L8).
  *   v1.1.0 -- 2026-12-09 -- A run's events are grouped by step and by round in one pass each, so a run of thousands of
  *     rounds is measured in linear time (security review of L6).
  *   v1.0.0 -- 2026-12-09 -- Initial (workflow pipelines plan, landing L6).
@@ -71,11 +75,16 @@ export function p90(values: number[]): number | null {
 
 class Acc {
   runs = new Set<string>(); durations: number[] = []; executions = 0; firstPass = 0; failures: Record<string, number> = {}; cost = 0; reported = 0; steps = new Set<string>();
+  /**
+   * The step-runs counted here: one per step per run in which the step ended. The first passes are counted in
+   * the same unit, so the rate never passes 1. For a step it equals `runs`; a doer of two steps in one run has two.
+   */
+  stepRuns = 0;
   totals(): Totals {
     const mean = this.durations.length ? Math.round(this.durations.reduce((a, b) => a + b, 0) / this.durations.length) : null;
     return {
       runs: this.runs.size, executions: this.executions, mean_ms: mean, p90_ms: p90(this.durations),
-      first_pass: this.firstPass, first_pass_rate: this.runs.size ? Math.round((this.firstPass / this.runs.size) * 1000) / 1000 : null,
+      first_pass: this.firstPass, first_pass_rate: this.stepRuns ? Math.round((this.firstPass / this.stepRuns) * 1000) / 1000 : null,
       failures: this.failures, cost_usd: round6(this.cost), reported_cost_usd: round6(this.reported),
     };
   }
@@ -105,11 +114,12 @@ export function metricsFromEvents(def: Pick<WorkflowDef, 'steps' | 'loops'>, run
       if (!ends.length && !failed.length) continue;
       const slot = perStep.get(s.id)!;
       const acc = slot.acc;
-      acc.runs.add(run.runId);
+      acc.runs.add(run.runId); acc.stepRuns++;
       const lastEnd = ends[ends.length - 1] ?? failed[failed.length - 1]!;
       const doer = doerOf(lastEnd);
       const dAcc = doerAcc(doer);
-      dAcc.runs.add(run.runId); dAcc.steps.add(s.id);
+      // The first pass below goes to this doer too, so this step-run counts toward its rate.
+      dAcc.runs.add(run.runId); dAcc.steps.add(s.id); dAcc.stepRuns++;
       // One execution per round: its first start to its last end.
       // Each round's events, grouped in one pass (a run may have thousands of rounds).
       const perRound = new Map<number, Ev[]>();

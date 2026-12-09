@@ -10,6 +10,7 @@
  * @structure c · loc · words (runWord, stepWord, triggerWords, signalWords, observedWords) · toneStatus · verdictOf · workflowRows · crumb · renderPage
  * @usage import { renderPage, verdictOf, signalWords } from './frame.js';
  * @version-history
+ *   v1.13.0 -- 2026-12-09 -- renderPage takes `help`, the term of the title's question mark. A waiting question the node itself asks (a loop's limit, a round with nothing new, the spending limit) is said in the reader's words in the verdict (guardWords).
  *   v1.12.0 -- 2026-12-05 -- Workspace workflows: the step state waiting-doer has its word, a run whose question is put to another member says who it waits for, a run whose step has no doer says why, a workspace workflow's row says its published version or that it is a draft, and a key reads without the workspace's root while a workspace is listed.
  *   v1.11.0 -- 2026-12-05 -- The step state not-taken has its word ("Skipped by choice"), and a done run with such steps says how many produced and how many were left out.
  *   v1.10.3 -- 2026-10-20 -- runWord takes the run: a run refused in flight reads "Stopped", because it did start (secaudit 2026-10, v64).
@@ -149,6 +150,19 @@ export function observedWords(obs) {
 export const stepTitle = (step) => (loc(step?.description) || step?.id || '').replace(/[.!]\s*$/, '');
 export const stepAgents = (step, resolved) => (resolved?.agents?.length ? resolved.agents : Array.isArray(step?.agent) ? step.agent : step?.agent ? [step.agent] : []);
 
+/**
+ * The words of a question the node itself put on a step (WorkflowRunStep.human): the spending limit
+ * (`cost`), a round of a loop with nothing new (`noProgress`), a loop's limit (`loop`). Empty for a
+ * question the workflow asks in its own words.
+ */
+export function nodeQuestionPrompt(hq) {
+  if (!hq) return '';
+  if (hq.cost) return c('pipe.q.cost.prompt', { spent: money(hq.cost.spentUsd || 0), cap: money(hq.cost.capUsd || 0) });
+  if (hq.noProgress) return c('pipe.q.noProgress.prompt', { loop: hq.loop || '' });
+  if (hq.loop) return c('pipe.q.limit.prompt', { loop: hq.loop });
+  return '';
+}
+
 /** The one sentence that says what a run did, and a second line with the numbers. */
 export function verdictOf(run) {
   if (!run) return { tone: '', head: '', sub: '' };
@@ -163,7 +177,10 @@ export function verdictOf(run) {
   const when = rel(run.startedAt);
   const waitingHuman = steps.find(s => st(s.id) === 'waiting-human');
   if (waitingHuman) {
-    const q = run.steps[waitingHuman.id].human?.question;
+    const hq = run.steps[waitingHuman.id].human;
+    // The node's own questions (a loop's limit, a round with nothing new, the spending limit) are English
+    // on the run; the page says them in the reader's words.
+    const q = nodeQuestionPrompt(hq) ? { ...hq.question, prompt: nodeQuestionPrompt(hq) } : hq?.question;
     // A workspace workflow's question is put to the members it names, who may be other people.
     const to = run.steps[waitingHuman.id].human?.to;
     if (to && !to.includes(me)) {
@@ -270,8 +287,8 @@ export function pageLinks() {
  * the strip, the page's own sections, and the rail: the way back (`back`: { label, onClick }), the
  * page's own groups (`railGroups`), the sibling pages.
  */
-export function renderPage(ctx, { crumbs, label = null, title, marks = null, desc = null, doors = null, strip = null, railGroups = [], back = null, children }) {
-  return html`<${SettingsPage} name="wp" page crumb=${crumb(ctx, crumbs)} label=${label} title=${title} marks=${marks || undefined} desc=${desc}
+export function renderPage(ctx, { crumbs, label = null, title, marks = null, desc = null, doors = null, strip = null, railGroups = [], back = null, help = undefined, children }) {
+  return html`<${SettingsPage} name="wp" page crumb=${crumb(ctx, crumbs)} label=${label} title=${title} marks=${marks || undefined} desc=${desc} help=${help}
     actions=${doors ? html`<${Actions}>${doors}<//>` : null} strip=${strip}
     rail=${{ title: c('railTitle'), groups: [
       { label: t('profile.workflows.title'), items: [{ back: true, key: 'back', ...(back || { label: c('backTo'), onClick: () => ctx.pickView({ kind: 'cover' }) }) }] },
