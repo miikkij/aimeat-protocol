@@ -18,6 +18,10 @@
  *   (./inbox-tab/helpers.js) · thread UX hooks (./inbox-tab/use-thread-ux.js)
  * @usage Lazy-loaded profile tab; registered in profile.js TABS as id `messages`.
  * @version-history
+ *   v2.20.0 -- 2026-12-09 -- The head's figures are the list's filters now (All, To answer, Unread,
+ *     Archive; list-panel.js). On a phone (≤760px) the head is the title and More: New group,
+ *     Notifications, Select and Show how to start are in More, and New message floats at the bottom
+ *     right (inbox-poster.css). Design canvas "Viestit mobiilissa: väljempi näkymä".
  *   v2.19.0 -- 2026-11-30 -- The browser tab says Messages and shows an envelope while the page is open
  *     (/js/page-identity.js); Notifications in the head opens the message notification settings
  *     (./inbox-tab/notify-settings.js); the conversation list has three widths, the middle one a
@@ -216,7 +220,7 @@ import { Mark } from '/components/Mark.js';
 import { buildConversationReplyProps, buildMessageReplyProps, buildConversationNotebookProps } from './inbox-tab/ai-actions.js';
 import { ThreadPanel, TrackedPanel, ResultsPanel, renderBroadcastForm } from './inbox-tab/panels.js';
 import { ListPanel } from './inbox-tab/list-panel.js';
-import { useListWidth, markRows } from './inbox-tab/list-width.js';
+import { useListWidth, useNarrow, markRows } from './inbox-tab/list-width.js';
 import { MessageNotifications } from './inbox-tab/notify-settings.js';
 import { ConversationMarks } from '/components/ConversationList.js';
 import { usePageIdentity, ENVELOPE_ICON } from '/js/page-identity.js';
@@ -236,6 +240,10 @@ export default function InboxTab({ showToast }) {
   // The browser tab says Messages and shows an envelope while this page is open.
   usePageIdentity(`${t('profile.tabs.inbox')} — AIMEAT`, ENVELOPE_ICON);
   const [notifyOpen, setNotifyOpen] = useState(false);
+  // What the list shows: all, to answer, unread or the archive (list-panel.js FILTERS).
+  const [listFilter, setListFilter] = useState('all');
+  // A phone: the head keeps the title and More, and New message floats (inbox-poster.css, ≤760px).
+  const narrow = useNarrow();
   const [requests, setRequests] = useState([]);
   const [conversations, setConversations] = useState([]);
   // The lists were read once (the saved overview, the server's or the four lists): until then the start stays folded.
@@ -705,18 +713,7 @@ export default function InboxTab({ showToast }) {
   // one title row, then the two panes filling the screen. Broadcast, tracked responses and results
   // are PAGES under the same crumb rather than contents swapped into the right pane, so the left
   // list never lies about what the right side shows.
-  // Threads, not rows. Folding twenty copies of one announcement into a single row makes the LIST
-  // shorter; it does not make the person have fewer conversations, and a figure that fell by nineteen
-  // because the display improved would be answering a question nobody asked. What the owner put in
-  // the archive is counted apart, because that one they did decide to stop seeing.
-  const threads = (rows) => rows.reduce((n, c) => n + 1 + (c.folded?.length || 0), 0);
-  const listed = conversations.filter(c => c.section !== 'archive');
-  const unreadTotal = listed.reduce((n, c) => n + (c.unread || 0), 0);
-  // The threads where the other side wrote last, outside the agents' own mailboxes: the same threads
-  // the home's waiting list counts as "reply" (services/home/waiting.ts), so the two numbers agree.
-  const answerTotal = listed.filter(c => c.lastDirection === 'inbound' && !c.viaAgent).length;
-  const convTotal = threads(listed);
-  const archivedTotal = threads(conversations) - convTotal;
+  // The figures (all, to answer, unread, archive) are the list's filters, counted in list-panel.js.
   const openOrganize = () => { setMode('organize'); setActiveConv(null); };
   const isPage = mode === 'tracked' || mode === 'results' || mode === 'broadcast' || mode === 'organize';
   const pageTitle = mode === 'broadcast' ? t('inbox.broadcastTitle') : mode === 'results' ? t('inbox.resultsTitle') : mode === 'organize' ? t('inbox.org.pageTitle') : t('inbox.trackedTitle');
@@ -752,25 +749,27 @@ export default function InboxTab({ showToast }) {
       help=${isPage ? undefined : 'concept.message'}
       start=${isPage ? null : html`<${PageStart} id="messages" inline done=${listsKnown ? (conversations.length + requests.length) > 0 : null}
         action=${{ onClick: startCompose }} />`}
-      sub=${isPage ? null : html`
-        <span>${(t('inbox.cover.figConvs') || '{n} conversations').replace('{n}', String(convTotal))}</span>
-        ${answerTotal ? html`<${Mark} kind="status" tone="attention">${t('inbox.cover.figAnswer', { n: String(answerTotal) })}<//>` : null}
-        ${unreadTotal ? html`<${Mark} tone="sun">${(t('inbox.cover.figUnread') || '{n} unread').replace('{n}', String(unreadTotal))}<//>` : null}
-        ${requests.length ? html`<${Mark}>${(t('inbox.cover.figRequests') || '{n} requests').replace('{n}', String(requests.length))}<//>` : null}
-        ${archivedTotal ? html`<${Mark}>${t('inbox.org.figArchived', { n: String(archivedTotal) })}<//>` : null}`}
+      sub=${isPage || !requests.length ? null : html`
+        <${Mark}>${(t('inbox.cover.figRequests') || '{n} requests').replace('{n}', String(requests.length))}<//>`}
       desc=${mode === 'organize' ? t('inbox.org.pageLead') : null}
       actions=${isPage ? null : html`<${Actions}>
+          ${/* On a phone New message floats at the bottom right (inbox-poster.css), and the row keeps More. */''}
           <${Loud} onClick=${startCompose}>${t('inbox.new')}<//>
-          <${Action} small onClick=${startGroup}>${t('inbox.group.new')}<//>
+          ${narrow ? null : html`<${Action} small onClick=${startGroup}>${t('inbox.group.new')}<//>`}
           ${/* Tracked responses stand in the row only while an answer waits; the rest are in More,
                 so the head stays one row and the conversation gets the window. */''}
-          ${awaitingCount ? html`<${Action} small onClick=${showTracked} title=${t('inbox.trackReady')}>${t('inbox.trackedTitle')} ${activeTracked.length || ''}<//>` : null}
-          <${Action} small onClick=${() => setNotifyOpen(true)}>${t('inbox.notify.open')}<//>
+          ${awaitingCount && !narrow ? html`<${Action} small onClick=${showTracked} title=${t('inbox.trackReady')}>${t('inbox.trackedTitle')} ${activeTracked.length || ''}<//>` : null}
+          ${narrow ? null : html`<${Action} small onClick=${() => setNotifyOpen(true)}>${t('inbox.notify.open')}<//>`}
           <${CardMenu} word=${t('inbox.more')} framed actions=${[
+            narrow ? { label: t('inbox.group.new'), run: startGroup } : null,
             { label: t('inbox.broadcast'), run: startBroadcast },
-            awaitingCount ? null : { label: `${t('inbox.trackedTitle')}${activeTracked.length ? ` ${activeTracked.length}` : ''}`, run: showTracked },
+            awaitingCount && !narrow ? null : { label: `${t('inbox.trackedTitle')}${activeTracked.length ? ` ${activeTracked.length}` : ''}`, run: showTracked },
             recentBroadcasts.length ? { label: t('inbox.results'), run: openResultsList } : null,
+            narrow && conversations.length ? { label: t('inbox.org.select'), run: () => org.startSelecting() } : null,
             { label: t('inbox.org.door'), run: openOrganize },
+            narrow ? { label: t('inbox.notify.open'), run: () => setNotifyOpen(true) } : null,
+            // The page's start is folded away on a phone (inbox-poster.css); this opens it (PageStart's event).
+            narrow ? { label: t('pageStart.show'), run: () => window.dispatchEvent(new CustomEvent('aimeat-page-start-open', { detail: { id: 'messages' } })) } : null,
           ].filter(Boolean)} />
         <//>`}
       rail=${isPage ? rail : null}
@@ -802,9 +801,9 @@ export default function InboxTab({ showToast }) {
         marks=${listWidth.width === 'marks' ? html`<${ConversationMarks} label=${t('inbox.title')}
           rows=${markRows({ conversations, activeConv, peerDisplay, peerAvatar, openConversation })} />` : null}
         side=${html`<${ListPanel} requests=${requests} conversations=${conversations} activeConv=${activeConv}
-          foldControl=${html`<${Icon} small label=${widthWords.marks} onClick=${() => listWidth.choose('marks')}><${Chevron} left /><//>`}
+          foldControl=${narrow ? null : html`<${Icon} small label=${widthWords.marks} onClick=${() => listWidth.choose('marks')}><${Chevron} left /><//>`}
           peerDisplay=${peerDisplay} peerAvatar=${peerAvatar} accept=${accept} block=${block} openConversation=${openConversation}
-          openFolds=${openFolds} toggleFold=${toggleFold} org=${org}
+          openFolds=${openFolds} toggleFold=${toggleFold} org=${org} filter=${listFilter} onFilter=${setListFilter}
           groupInvitations=${html`<${GroupInvitations} invitations=${group.invitations} answer=${group.answer} peerDisplay=${peerDisplay} />`} />`}>
         ${mode === 'group' ? html`<${GroupComposePane} showToast=${showToast} sending=${sending} onOpened=${group.opened} peerDisplay=${peerDisplay} />` : null}
         ${mode === 'compose' ? html`

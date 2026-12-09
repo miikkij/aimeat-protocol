@@ -2012,7 +2012,9 @@
             <//>`}
             <${Tooltip} text=${t('nav.menu') || 'Menu'} quiet=${menuOpen}>
               <button class="topnav-burger" aria-label=${t('nav.menu') || 'Menu'} aria-expanded=${menuOpen ? 'true' : 'false'}
-                onClick=${() => setMenuOpen(o => !o)}>☰</button>
+                onClick=${() => setMenuOpen(o => !o)}>☰${/* On a phone the home button leaves the bar and its
+                  count stands here (top-bar.css .topnav-burger-count); the menu's Home row carries it too. */''}${session && waiting.total > 0 && html`<span class="topnav-burger-count"><${Mark} kind="count" tone="waiting" small
+                  title=${t('nav.waitingTitle', { n: waiting.total })}>${waiting.total > 99 ? '99+' : waiting.total}<//></span>`}</button>
             <//>
             <div class="topnav-menu ${session ? 'topnav-menu--member' : ''} ${menuOpen ? 'open' : ''}">
               <!-- Public links are operator-configurable (visibility + order) via the admin
@@ -2387,9 +2389,10 @@
         try {
           if (document.getElementById('headerAuth') && window.AIMEAT?.auth?.mountLoginButton) {
             window.AIMEAT.auth.mountLoginButton('#headerAuth', {
-              // The header folds the pill itself on a phone (theme.css, ≤640px), so it keeps the full
-              // row; compact became the pill's default everywhere on 2026-09-13.
-              compact: false,
+              // Compact: on a phone (the auth library's own rule, ≤600px) the pill is the account button,
+              // the light, the initial and the AI bolt, and opens the full pill with the name and Log out
+              // (Jouni, 2026-12-09). Wider, the library draws the full pill in the row as before.
+              compact: true,
               // The signed-in name goes to the home and opens its settings dialog (views/home/index.js).
               nameHref: '/v1/home?settings=1',
               // A node the store sold has its owner already, so its sign-in offers no registration

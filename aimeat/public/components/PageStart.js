@@ -41,6 +41,8 @@
  * @usage html`<${PageStart} id="memory" done=${hasEntries} action=${{ onClick: openForm }} />`
  *        In a Settings page: SettingsPage's `start` slot draws it under the head.
  * @version-history
+ *   v1.5.0 — 2026-12-09 — The window event `aimeat-page-start-open` ({ detail: { id } }) opens the
+ *     page's start: Messages folds it out of sight on a phone and opens it from More. Additive.
  *   v1.4.1 — 2026-11-28 — Both prompt copies read PromptCard's default, common.copyForAi ("Copy the
  *     prompt for your AI"); they read pageStart.copy ("Copy").
  *   v1.4.0 — 2026-11-27 — Closed, the start is one light row on every page (a chevron and its words,
@@ -152,6 +154,13 @@ export function PageStart({ id, vars, purpose, prompt, next, action, link, title
   // screen. `done` no longer decides the fold; the person's own choice is kept as before.
   const folded = choice !== '0';
   const toggle = () => { setChoice(folded ? '0' : '1'); writeChoice(id, !folded); };
+  // A page that folds its start out of sight opens it from elsewhere (Messages on a phone, from More):
+  // the window event `aimeat-page-start-open` with { id } opens this page's start as its own press does.
+  useEffect(() => {
+    const open = (e) => { if (e.detail?.id === id) { setChoice('0'); writeChoice(id, false); } };
+    window.addEventListener('aimeat-page-start-open', open);
+    return () => window.removeEventListener('aimeat-page-start-open', open);
+  }, [id]);
 
   const forWords = purpose ?? part('purpose');
   const promptText = prompt ?? part('prompt');

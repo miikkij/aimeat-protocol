@@ -7,6 +7,9 @@
  * @usage Linked from public/spa.html right after theme.css, in the order theme.css held these rules
  *   (the shell block), and from every standalone page that links theme.css.
  * @version-history
+ *   v1.12.0 — 2026-12-09 — On a phone (≤640px) the home button leaves the bar: the wordmark is the way
+ *     home, and the count of what waits stands on the ☰ button (.topnav-burger-count). The pill is the
+ *     auth library's compact account button there (spa.html mountAuth).
  *   v1.11.0 — 2026-11-26 — Two strengths for a signed-in person's links (.topnav-menu--member): the
  *     places they work in at full strength, the places for upkeep and help (.topnav-aside) quieter
  *     after a hairline rule, which is a rule above them in the folded menu. The home button carries
@@ -389,6 +392,20 @@ button.notif-item-title { cursor: pointer; }
   .topnav .topnav-right a.topnav-home, .topnav .topnav-burger { width: 34px; }
   /* The pill gives its padding to the name (2026-11-07, 390px: "sandbox" whole instead of "sandb…"). */
   .topnav .aimeat-auth-pill { padding: 5px 7px !important; gap: 5px !important; }
+}
+/* A phone's bar keeps the wordmark (the way home), the open items, the bell, the account and ☰
+   (Jouni, 2026-12-09). The home button goes, and the count of what waits it carried moves to ☰,
+   whose menu has Home with the same count. Below the folded-bar rules above, at their weight, so
+   it wins on a phone with or without .topnav--compact. */
+.topnav-burger { position: relative; }
+.topnav-burger-count { display: none; }
+@media (max-width: 640px) {
+  .topnav .topnav-right > .tooltip-anchor:has(> .topnav-home) { display: none; }
+  .topnav .topnav-right a.topnav-home { display: none; }
+  .topnav-burger > .topnav-burger-count { display: flex; position: absolute; top: -6px; right: -6px; min-width: 15px; height: 15px; align-items: center; justify-content: center; }
+  /* Signed out, the compact pill's settings trigger would open the look controls this bar hides
+     (below; ☰ carries them on a phone): the bar stays Sign in alone, as before. */
+  .topnav .aimeat-auth-out .aimeat-auth-compact { display: none !important; }
 }
 /* Under 380px with the open-items count the row is still about 20px too wide (measured at 360px).
    The home and the burger give the rest, so every control stays on the bar. */

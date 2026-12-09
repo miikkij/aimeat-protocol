@@ -10,9 +10,14 @@
  *   from the list itself, a group all at once, and many rows by selecting them. Rows that stand for
  *   several threads (a broadcast, copies with one subject, a fold rule) open with a disclosure.
  *   Prop-driven: InboxTab and useInboxOrganize (./use-organize.js) keep the state.
- * @structure ListPanel · rowIds · isUnread
- * @usage <ListPanel requests conversations activeConv peerDisplay accept block openConversation openFolds toggleFold org />
+ *   Over the list stands the row of filters (Tabs, tone filter): All, To answer, Unread and Archive,
+ *   each with the number of threads it holds. A filter other than All shows its rows as one list,
+ *   without the sections.
+ * @structure ListPanel · rowIds · isUnread · FILTERS
+ * @usage <ListPanel requests conversations activeConv peerDisplay accept block openConversation openFolds toggleFold org filter onFilter />
  * @version-history
+ *   v1.16.0 — 2026-12-09 — The filter row (`filter`, `onFilter`): All, To answer, Unread, Archive. The
+ *     figures in the page's head move here as the filters' counts (design canvas "Viestit mobiilissa").
  *   v1.15.0 — 2026-11-27 — `foldControl`: the control that folds the list stands at the start of its
  *     selection line.
  *   v1.14.0 — 2026-11-14 — A thread a question of Ask someone who knows opened carries the Question
@@ -55,6 +60,7 @@ const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { Action } from '/components/Action.js';
 import { More } from '/components/List.js';
+import { Tabs } from '/components/Tabs.js';
 import {
   ConversationList, ConversationTools, ConversationRequests, ConversationRequest, ConversationSection,
   ConversationGroup, ConversationRow, ConversationFold,
@@ -75,7 +81,19 @@ export function rowIds(c) {
   return [c.conversationId, ...(c.folded || []).map(f => f.conversationId)];
 }
 
-export function ListPanel({ requests, conversations, activeConv, peerDisplay, peerAvatar, accept, block, openConversation, openFolds = {}, toggleFold, org, groupInvitations, foldControl }) {
+/**
+ * What each filter keeps. "To answer" is a thread where the other side wrote last, outside the
+ * agents' own mailboxes: the same threads the home's waiting list counts as "reply"
+ * (services/home/waiting.ts), so the two numbers agree.
+ */
+export const FILTERS = {
+  all: (c) => c.section !== 'archive',
+  answer: (c) => c.section !== 'archive' && c.lastDirection === 'inbound' && !c.viaAgent,
+  unread: (c) => c.section !== 'archive' && isUnread(c),
+  archived: (c) => c.section === 'archive',
+};
+
+export function ListPanel({ requests, conversations, activeConv, peerDisplay, peerAvatar, accept, block, openConversation, openFolds = {}, toggleFold, org, groupInvitations, foldControl, filter = 'all', onFilter }) {
   /** An agent peer's own avatar or null (inbox-tab.js peerAvatar); ConversationList draws it in the identicon's place. */
   const avatarFor = (id) => (peerAvatar ? peerAvatar(id) : null);
   /** How many entries each section shows, by section key, once "Show more" was pressed. */
@@ -271,10 +289,41 @@ export function ListPanel({ requests, conversations, activeConv, peerDisplay, pe
   const toArchive = [...selected].filter(id => sectionOf.has(id) && sectionOf.get(id) !== 'archive');
   const toRestore = [...selected].filter(id => sectionOf.get(id) === 'archive');
 
+  // The filter row: each filter with the threads it holds. A filter other than All is one plain
+  // list, newest first as the server sends it, shown in pages as a section is.
+  // Threads, not rows. Folding twenty copies of one announcement into a single row makes the LIST
+  // shorter; it does not make the person have fewer conversations, and a figure that fell by nineteen
+  // because the display improved would be answering a question nobody asked. What the owner put in
+  // the archive is counted apart, because that one they did decide to stop seeing. To answer and
+  // Unread count conversations, as the home's waiting list does, so the numbers agree with it.
+  const keep = FILTERS[filter] ? filter : 'all';
+  const filtered = keep === 'all' ? null : conversations.filter(FILTERS[keep]);
+  const filterRow = conversations.length ? html`<${Tabs} tone="filter" label=${t('inbox.filter.label')} value=${keep}
+    onSelect=${(v) => onFilter?.(v)}
+    items=${[
+      { value: 'all', label: t('inbox.filter.all'), count: countOf(conversations.filter(FILTERS.all)) },
+      { value: 'answer', label: t('inbox.filter.answer'), count: conversations.filter(FILTERS.answer).length, attention: true },
+      { value: 'unread', label: t('inbox.filter.unread'), count: conversations.filter(FILTERS.unread).length },
+      { value: 'archived', label: t('inbox.filter.archived'), count: countOf(conversations.filter(FILTERS.archived)) },
+    ]} />` : null;
+  const emptyWords = { answer: 'inbox.filter.emptyAnswer', unread: 'inbox.filter.emptyUnread', archived: 'inbox.filter.emptyArchived' };
+  const filteredBody = () => {
+    const limit = shownBy[`filter:${keep}`] ?? SECTION_ROWS;
+    const rest = filtered.length - limit;
+    return html`<div class="poster-thread-list">
+      ${filtered.slice(0, limit).map(c => anyRow(c, false))}
+      ${rest > 0 ? html`<${More} label=${t('inbox.org.showMore', { count: String(Math.min(SECTION_MORE, rest)) })}
+        onMore=${() => setShownBy((s) => ({ ...s, [`filter:${keep}`]: limit + SECTION_MORE }))} />` : null}
+    </div>`;
+  };
+  const emptyLine = !conversations.length ? t('inbox.noConversations')
+    : filtered && !filtered.length ? t(emptyWords[keep]) : null;
+
   return html`
-    <${ConversationList} selecting=${selecting} empty=${conversations.length ? null : t('inbox.noConversations')}>
-      ${groupInvitations || null}
-      ${requests.length > 0 ? html`
+    <${ConversationList} selecting=${selecting} empty=${emptyLine}>
+      ${filterRow}
+      ${filtered ? null : groupInvitations || null}
+      ${!filtered && requests.length > 0 ? html`
         <${ConversationRequests} label=${t('inbox.requests')} count=${requests.length}>
           ${requests.map(r => html`<${ConversationRequest} key=${r.contactId} picture=${r.contactId}
             name=${peerDisplay(r.contactId)} presence=${r.contactId} address=${r.contactId} preview=${r.preview || ''}
@@ -293,11 +342,12 @@ export function ListPanel({ requests, conversations, activeConv, peerDisplay, pe
           : html`<${Action} tone="quiet" onClick=${() => org.startSelecting()}>${t('inbox.org.select')}<//>`}
         <//>` : null}
 
+      ${filtered ? (filtered.length ? filteredBody() : null) : html`
       ${section('unread', t('inbox.org.sectionUnread'), unread, (r) => r.map(c => anyRow(c, false)))}
       ${section('chats', t('inbox.group.section'), chats, (r) => r.map(c => anyRow(c, false)))}
       ${section('people', t('inbox.org.sectionPeople'), people, peopleBody)}
       ${section('agents', t('inbox.org.sectionAgents'), agents, agentsBody)}
       ${[...groups.entries()].map(([name, rows]) => section(`g:${name}`, name, rows, (r) => r.map(c => anyRow(c, false))))}
-      ${section('archive', t('inbox.org.sectionArchive'), archive, (r) => r.map(c => anyRow(c, false)), true)}
+      ${section('archive', t('inbox.org.sectionArchive'), archive, (r) => r.map(c => anyRow(c, false)), true)}`}
     <//>`;
 }

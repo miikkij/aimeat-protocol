@@ -11,6 +11,8 @@
  *   from outside.
  * @usage Linked from public/spa.html in the component block, after thread-list.css.
  * @version-history
+ *   v1.4.0 — 2026-12-09 — On a phone a row's subject and last message each take a line of the row's
+ *     whole width, with the unread count beside them.
  *   v1.3.1 — 2026-12-02 — A row with tags shows its whole name; the tags go under it when they do not
  *     fit beside it (the contexts list showed names as "A…").
  *   v1.3.0 — 2026-11-30 — The column of pictures (ConversationMarks): .conversation-marks,
@@ -131,6 +133,14 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .conversation-row-preview { flex: 1; min-width: 0; }
+/* On a phone the subject and the last message each take a line of the row's whole width, with the
+   unread count beside them: side by side, each was cut after about 20 characters (Jouni, 2026-12-09). */
+@media (max-width: 760px) {
+  .conversation-row-main > .conversation-row-line:not(:first-child) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 6px; row-gap: 2px; }
+  .conversation-row-line:not(:first-child) > .conversation-row-subject { grid-column: 1; max-width: none; }
+  .conversation-row-line:not(:first-child) > .conversation-row-preview { grid-column: 1; }
+  .conversation-row-line:not(:first-child) > .poster-count { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
+}
 .conversation-row-why { font-family: var(--font-mono); font-size: 11px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* On the open row everything takes the row's own words' colour (ink on the sun in AIMEAT; a style
    that draws the open row on its own ground, Pebble's dark mode, is followed): grey or coral there

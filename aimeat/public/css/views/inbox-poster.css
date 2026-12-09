@@ -9,6 +9,10 @@
  *   an ink rule, and the pages (broadcast, tracked, results) with the head the mast already carries
  *   removed. Tokens only. NOTE: this file must be linked in spa.html after inbox.css.
  * @version-history
+ *   v1.19.0 -- 2026-12-09 -- On a phone (≤760px) the messenger's head is one row: the title, its question
+ *     mark and More. The crumb, the Settings menu button and the folded start leave the page (☰ reaches
+ *     the other settings pages; More opens the start), the list's tool row shows only while selecting,
+ *     and New message floats at the bottom right (design canvas "Viestit mobiilissa").
  *   v1.18.0 -- 2026-11-08 -- The mast's action row stays on one line only above 1100px; below, it wraps,
  *     where on a phone it ran off the left edge with its first actions out of reach.
  *   v1.17.0 -- 2026-09-26 -- The page is SettingsPage (name "ib") and the panes ConversationPane: what stays
@@ -54,6 +58,42 @@
    right-aligned page mast pushed its first actions off the left edge. */
 @media (min-width: 1101px) {
   .og-ib .og-mast-actions .og-doors { flex-wrap: nowrap; }
+}
+
+/* ── The messenger on a phone: the list gets the screen (Jouni, 2026-12-09) ──
+   Measured at 390 × 667 before: the head took 535 px and the list began under it. Only the messenger
+   (no .og-grid page) is changed; its pages keep their own full-screen rule below. */
+/* The filters (list-panel.js) stay at the top of the list while it scrolls under them. Layer 1: over
+   the rows (position: relative, no layer), under the head's More menu (.card-menu is layer 2). */
+.og-ib .conversation-list > .tab-row--filter {
+  flex: none; position: sticky; top: 0; z-index: 1; margin: 0; padding: 8px 10px;
+  background: var(--bg); border-bottom: var(--shape-frame) solid var(--border);
+}
+.og-ib .conversation-list > .tab-row--filter > .poster-tab { flex: none; white-space: nowrap; }
+
+@media (max-width: 760px) {
+  /* The messenger is the page with the panes (a page under its crumb has .og-grid instead); :has()
+     does not nest, so the panes name it here. */
+  body:has(.og-ib .conversation-panes) .settings-frame-toggle { display: none; }
+  .og-ib:not(:has(> .og-grid)) > .settings-page-head > .og-crumb { display: none; }
+  .og-ib:not(:has(> .og-grid)) .og-mast { flex-direction: row; align-items: center; gap: 8px; margin-top: 0; }
+  .og-ib:not(:has(> .og-grid)) .og-mast-words { flex: 1; min-width: 0; }
+  .og-ib:not(:has(> .og-grid)) .og-mast-actions { flex: none; margin: 0; }
+  .og-ib:not(:has(> .og-grid)) .og-doors { flex-wrap: nowrap; }
+  /* The start is opened from More; open, it stands under the head as on a wide screen. */
+  .og-ib .settings-page-head > .page-start--folded { display: none; }
+  /* New message floats at the bottom right while the list is shown, above the list's last row. */
+  .og-ib .og-doors > .poster-slab {
+    position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 40;
+    box-shadow: var(--shape-shadow-raised);
+  }
+  .og-ib:has(.conversation-panes--open) .og-doors > .poster-slab { display: none; }
+  .og-ib .conversation-list { padding-bottom: 72px; }
+  /* Select is in More; its row comes back while a selection is being made. */
+  .og-ib .conversation-list:not(.conversation-list--selecting) .conversation-tools { display: none; }
+  /* The filters keep one line and scroll sideways; the last one shows cut at the edge, so the row
+     says there is more. On a wide screen they wrap in the list's column, every one in sight. */
+  .og-ib .conversation-list > .tab-row--filter { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 }
 
 /* ── The pages under the same crumb: broadcast, tracked responses, results, list rules ── */
