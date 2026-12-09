@@ -410,12 +410,12 @@
       "digest": "sha256:910f61663395f7758e7155bf"
     },
     "node:set-up-content-pipeline": {
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-09",
       "watches": [
         "aimeat/src/models/workflow-schemas.ts",
         "aimeat/src/services/workflow/lifecycle.ts"
       ],
-      "digest": "sha256:82d41c0d1712a343e81df4a8"
+      "digest": "sha256:20d801c143d619c08d8a67de"
     },
     "node:configure-routing": {
       "reviewedOn": "2026-11-26",
@@ -558,7 +558,7 @@
       "digest": "sha256:d937d62c92d675af50b62af2"
     },
     "node:aimeat-workflow-decisions": {
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-09",
       "watches": [
         "aimeat/src/models/workflow-schemas.ts",
         "aimeat/src/services/workflow/engine-human.ts",
@@ -568,7 +568,7 @@
         "aimeat/src/services/workflow/team-rules.ts",
         "aimeat/src/services/workflow/engine-readiness.ts"
       ],
-      "digest": "sha256:5ad67e9ffd682c64e4e3a722"
+      "digest": "sha256:9a6431bbe2bbd05048f43fb8"
     },
     "node:aimeat-bookkeeping": {
       "reviewedOn": "2026-12-06",
@@ -608,7 +608,7 @@
       "digest": "sha256:8156c64f2abb9ca9e3d39307"
     },
     "node:diagnose-a-workflow": {
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-09",
       "watches": [
         "aimeat/src/models/workflow-schemas.ts",
         "aimeat/src/mcp/agent-schedules.ts",
@@ -618,7 +618,7 @@
         "aimeat/src/services/workflow/team-run.ts",
         "aimeat/src/services/workflow/engine-rerun.ts"
       ],
-      "digest": "sha256:1766dd071145e8b49d5def0a"
+      "digest": "sha256:1657921d575093fdd389387c"
     },
     "node:aimeat-game-apps": {
       "reviewedOn": "2026-12-08",
@@ -725,12 +725,12 @@
       "note": "The locale loop it teaches, and the commit-msg hook whose limits it states (the limits themselves are in check-commit-msg.ts, which its eval grader within-hook-limits also mirrors)."
     },
     "project:security-audit": {
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-09",
       "watches": [
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:ebd803f51b98c6f670d470ce",
+      "digest": "sha256:17c1f02b97432f39ef32b14c",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -742,12 +742,12 @@
       "note": "It checks pages on the session's sandbox node; its viewports follow skill aimeat-frontend-verify."
     },
     "agent:gatekeeper": {
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-09",
       "watches": [
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:ebd803f51b98c6f670d470ce",
+      "digest": "sha256:17c1f02b97432f39ef32b14c",
       "note": "It runs pnpm gate and names the tiers and the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -902,7 +902,7 @@
       "aimeat/src/data/basic-agents.ts": "f324574fb3eba46f"
     },
     "node:set-up-content-pipeline": {
-      "aimeat/src/models/workflow-schemas.ts": "def44d71b87bd210",
+      "aimeat/src/models/workflow-schemas.ts": "13088173a2287a7f",
       "aimeat/src/services/workflow/lifecycle.ts": "0431e80c381b1b05"
     },
     "node:configure-routing": {
@@ -917,12 +917,12 @@
       "aimeat/src/cli/skill-install.ts": "767dd5a3aaf6fdb5"
     },
     "node:diagnose-a-workflow": {
-      "aimeat/src/models/workflow-schemas.ts": "def44d71b87bd210",
+      "aimeat/src/models/workflow-schemas.ts": "13088173a2287a7f",
       "aimeat/src/mcp/agent-schedules.ts": "6859d64c0491fabf",
       "aimeat/src/services/scheduler.ts": "21cc22025a2336b1",
       "aimeat/src/services/ai/route-plan.ts": "076c117e7ab342ab",
-      "aimeat/src/services/workflow/team-doer.ts": "dd3a1afc40e4d677",
-      "aimeat/src/services/workflow/team-run.ts": "bab29eaa81a88809",
+      "aimeat/src/services/workflow/team-doer.ts": "17badef6bd8ee6cd",
+      "aimeat/src/services/workflow/team-run.ts": "a98e568ba5ff1277",
       "aimeat/src/services/workflow/engine-rerun.ts": "221b3364845df6e1"
     },
     "node:aimeat-game-apps": {
@@ -1058,12 +1058,12 @@
       "aimeat/src/mcp/mcp-proxy.ts": "3de553efcf54353d"
     },
     "node:aimeat-workflow-decisions": {
-      "aimeat/src/models/workflow-schemas.ts": "def44d71b87bd210",
+      "aimeat/src/models/workflow-schemas.ts": "13088173a2287a7f",
       "aimeat/src/services/workflow/engine-human.ts": "7a8b97a3914a7be2",
       "aimeat/src/services/workflow/lifecycle.ts": "0431e80c381b1b05",
-      "aimeat/src/mcp/workflows.ts": "3cdcb22a614f354c",
-      "aimeat/src/services/workflow/team-doer.ts": "dd3a1afc40e4d677",
-      "aimeat/src/services/workflow/team-rules.ts": "0884f57d63d0e164",
+      "aimeat/src/mcp/workflows.ts": "34bf5cdb7ef6c735",
+      "aimeat/src/services/workflow/team-doer.ts": "17badef6bd8ee6cd",
+      "aimeat/src/services/workflow/team-rules.ts": "6e3fd16d65bdcab6",
       "aimeat/src/services/workflow/engine-readiness.ts": "0e5cdf4aa96d880f"
     },
     "node:aimeat-bookkeeping": {
@@ -1152,14 +1152,14 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "c9482bce34ee8f82"
+      "aimeat/test/run-e2e-ci.ts": "478884ff19b83478"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "77f4a14754ddffa2"
     },
     "agent:gatekeeper": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "c9482bce34ee8f82"
+      "aimeat/test/run-e2e-ci.ts": "478884ff19b83478"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
