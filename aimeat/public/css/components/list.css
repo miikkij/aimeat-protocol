@@ -18,8 +18,9 @@
  *   v1.18.0 — 2026-12-09 — The catalogue's cut in a narrow list wider than a phone: the icon stands in
  *     its own column at the left, from the name down to the state, and the name, its line, the words
  *     and the state stand to its right, 8px apart and 14px around the words, with 12px under the
- *     number; the name and its line span the icon's height. Before, the icon took a line of its own
- *     between the number and the name, and the lines stood with no space.
+ *     number; the name and its line span the icon's height; the opens and the arrow stand in a third
+ *     column at the right. Before, the icon took a line of its own between the number and the name,
+ *     the opens and the arrow two lines under the state, and the lines stood with no space.
  *   v1.17.0 — 2026-12-06 — A group heading and its doors wrap, so a wide door goes under the heading's
  *     words in a narrow list instead of across them.
  *   v1.16.0 — 2026-12-05 — The stacked labels, the indent of a list under a row and a quiet row's
@@ -405,9 +406,9 @@ span.list-flag:not(.list-before) { display: inline-block; }
 }
 /* A narrow list (List.js measures it; the rows stack): the number on the first line, then the icon
    in a column of its own at the left, from the name down to the state, with the name, its line, the
-   words and the state to its right; the opens and the arrow under them. Under 900px of window the
+   words and the state to its right; the opens and the arrow at the right. Under 900px of window the
    rows wrap instead (the rule below), and the icon is not drawn. */
-:where(.listing--narrow).list--index.listing--n-mark-name-desc-state-n-arrow > .listing-row { grid-template-columns: 40px minmax(0, 1fr); row-gap: 8px; }
+:where(.listing--narrow).list--index.listing--n-mark-name-desc-state-n-arrow > .listing-row { grid-template-columns: 40px minmax(0, 1fr) auto; row-gap: 8px; }
 :where(.listing--narrow).list--index.listing--n-mark-name-desc-state-n-arrow > .listing-row > :nth-child(1) { grid-column: 1 / -1; grid-row: 1; }
 /* The space under the number and around the words: .listing.list--index sets every cell's padding
    to 0 at a higher weight, so these carry .listing too. */
@@ -421,7 +422,10 @@ span.list-flag:not(.list-before) { display: inline-block; }
 :where(.listing--narrow).list--index.listing--n-mark-name-desc-state-n-arrow > .listing-row > :nth-child(3) > small { margin-top: 0; line-height: 1.1; }
 :where(.listing--narrow).list--index.listing--n-mark-name-desc-state-n-arrow > .listing-row > :nth-child(4) { grid-column: 2; grid-row: 3; }
 :where(.listing--narrow).list--index.listing--n-mark-name-desc-state-n-arrow > .listing-row > :nth-child(5) { grid-column: 2; grid-row: 4; }
-:where(.listing--narrow).list--index.listing--n-mark-name-desc-state-n-arrow > .listing-row > :is(:nth-child(6), :nth-child(7)) { grid-column: 1 / -1; }
+/* The opens and the arrow stand in a third column at the right: the opens beside the name, the
+   arrow beside the state. On a line of their own under the state they took a row's height. */
+:where(.listing--narrow).list--index.listing--n-mark-name-desc-state-n-arrow > .listing-row > :nth-child(6) { grid-column: 3; grid-row: 2; align-self: start; }
+:where(.listing--narrow).list--index.listing--n-mark-name-desc-state-n-arrow > .listing-row > :nth-child(7) { grid-column: 3; grid-row: 4; align-self: end; }
 @media (max-width: 900px) {
   .listing.list--index > .listing-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 12px 0; }
   .listing.list--index > .listing-row.is-open { padding: 12px 8px; margin: 0 -8px; }
