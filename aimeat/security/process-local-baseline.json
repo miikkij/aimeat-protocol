@@ -1081,6 +1081,10 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/email/transport-health.ts :: let :: health": {
+      "count": 1,
+      "reason": "The newest failure and the last send of this process's own mail transport, for the admin Email page. With a second process the page shows what the process that answered it saw; the mail itself is not affected."
+    },
     "src/services/encryption.ts :: map :: fallbackKeys": {
       "count": 1,
       "reason": "DEBT"

@@ -36,6 +36,7 @@ import { ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { seedPassword } from './helpers/seed-password.js';
 import { parseMail } from './helpers/fake-smtp.js';
 import { startFakeEntraGraph, type FakeEntraGraph } from './helpers/fake-entra-graph.js';
+import { test, assert, json as request, finish } from './helpers/harness.js';
 
 const PORT = Number(process.env.E2E_EMAIL_GRAPH_PORT ?? 28303);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -45,26 +46,11 @@ const CLIENT = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 const SECRET = `graph-secret-${STAMP}`;
 const MAILBOX = 'notifications@aimeat.test';
 
-let passed = 0;
-let failed = 0;
 let nodeLog = '';
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) {
-        failed++;
-        console.error(`  ❌ ${name}: ${(err as Error).message}`);
-        if (process.env.E2E_EMAIL_DEBUG) console.error(nodeLog.slice(-4000));
-    }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const sleep = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms));
 const short = (v: unknown): string => JSON.stringify(v).slice(0, 400);
-
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    return { status: res.status, body: ct.includes('json') ? await res.json() : { _raw: await res.text() } };
-}
+/** A request to this suite's own node (the harness's json() with the node's address). */
+const json = (path: string, opts: RequestInit = {}) => request(`${BASE}${path}`, opts);
 const bearer = (t: string): Record<string, string> => ({ Authorization: `Bearer ${t}` });
 
 let node: ChildProcess | null = null;
@@ -226,11 +212,9 @@ async function run(): Promise<void> {
 try {
     await run();
 } catch (err) {
-    failed++;
-    console.error(`  ❌ the run stopped: ${(err as Error).message}`);
-    console.error(nodeLog.slice(-3000));
+    // A crash outside a test counts as a failed test, with the node's last log lines.
+    await test('the run completes', () => assert(false, `${(err as Error).message}\n${nodeLog.slice(-3000)}`));
 } finally {
     await stopAll();
 }
-console.log(`\nEmail through Graph E2E: ${passed} passed, ${failed} failed (${passed + failed} total)\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

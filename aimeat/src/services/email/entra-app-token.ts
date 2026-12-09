@@ -31,6 +31,7 @@
 import { createHash, createPrivateKey, randomUUID, sign, X509Certificate, type KeyObject } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { safeFetch } from '../../utils/url-validator.js';
+import { readJson } from '../../utils/read-capped.js';
 import { logger } from '../../utils/logger.js';
 import { MailTransportError } from './transport-health.js';
 import { isValidClientId, isValidTenantId } from '../../config/smtp.js';
@@ -41,6 +42,8 @@ export const DEFAULT_ENTRA_AUTHORITY = 'https://login.microsoftonline.com';
 /** A token is fetched again this long before it expires, or at half its life when that is shorter. */
 const RENEW_BEFORE_MS = 5 * 60_000;
 const TOKEN_TIMEOUT_MS = 15_000;
+/** A token answer is a few kilobytes; anything far larger is not Entra's. */
+const TOKEN_ANSWER_MAX_BYTES = 64 * 1024;
 
 /** The certificate an app registration was given, read from its PEM file. */
 export interface EntraCertificate {
@@ -207,7 +210,7 @@ export function entraTokenSource(
     }
     let body: Record<string, unknown>;
     try {
-      body = await res.json() as Record<string, unknown>;
+      body = await readJson(res, TOKEN_ANSWER_MAX_BYTES) as Record<string, unknown>;
     } catch (err) {
       // A body that is not JSON: a refusal is still told by its status, a success without a token is not one.
       if (!res.ok) throw refusal(res.status, {});

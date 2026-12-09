@@ -34,6 +34,7 @@
  */
 import type { MailMessage, NodemailerError, SentMessageInfo, Transport } from 'nodemailer';
 import { safeFetch } from '../../utils/url-validator.js';
+import { readText } from '../../utils/read-capped.js';
 import { logger } from '../../utils/logger.js';
 import type { EntraTokenSource } from './entra-app-token.js';
 import { MailTransportError } from './transport-health.js';
@@ -44,6 +45,8 @@ export const DEFAULT_GRAPH_URL = 'https://graph.microsoft.com';
 /** Graph refuses a request body over 4 MB; the base64 MIME is the whole body. */
 export const GRAPH_MAX_REQUEST_BYTES = 4 * 1024 * 1024;
 const SEND_TIMEOUT_MS = 30_000;
+/** Graph's error body is a small JSON object; only its code and first sentence are kept. */
+const ERROR_BODY_MAX_BYTES = 64 * 1024;
 
 export interface GraphTransportOptions {
   /** The mailbox the app sends as: its address or its user id. */
@@ -62,7 +65,7 @@ export function graphScope(graphUrl?: string): string {
 
 /** Graph's own error code and sentence, from its JSON error body, for the message and the log. */
 async function graphError(res: Response): Promise<{ code: string; message: string }> {
-  const text = await res.text().catch((err: unknown) => `(the body could not be read: ${String(err)})`);
+  const text = await readText(res, ERROR_BODY_MAX_BYTES).catch((err: unknown) => `(the body could not be read: ${String(err)})`);
   let code = '';
   let message: string;
   try {

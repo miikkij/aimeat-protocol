@@ -47,6 +47,7 @@ interface Health {
   lastSentAt: string | null;
 }
 
+// process-local: the newest failure and last send of this process's own transport; with a second process the Email page shows what the process that answered it saw, and the mail itself is not affected.
 let health: Health = { lastFailure: null, lastSentAt: null };
 
 /** Record a failed send or a failed start. The newest one replaces the one before. */
