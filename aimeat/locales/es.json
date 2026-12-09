@@ -32627,7 +32627,6 @@
     "compliance.mark.should_one": "{n} recomendación",
     "compliance.mark.mustHint": "Una ley pide algo a esta app que aún no está hecho. Abre los detalles de la app.",
     "compliance.rowLead": "Leyes y obligaciones:",
-    "compliance.rowOpen": "Abrir los detalles",
     "compliance.chip": "{n} asuntos legales abiertos",
     "compliance.chip_one": "{n} asunto legal abierto",
     "domains.loading": "Leyendo los dominios propios…",

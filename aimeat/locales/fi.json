@@ -34833,7 +34833,6 @@
     "compliance.mark.should_one": "{n} suositus",
     "compliance.mark.mustHint": "Laki vaatii tältä sovellukselta jotain, mitä ei ole vielä tehty. Avaa sovelluksen tiedot.",
     "compliance.rowLead": "Lait ja velvoitteet:",
-    "compliance.rowOpen": "Avaa tiedot",
     "compliance.chip": "{n} lakiasiaa auki",
     "compliance.chip_one": "{n} lakiasia auki",
     "domains.loading": "Luetaan omia verkkotunnuksia…",

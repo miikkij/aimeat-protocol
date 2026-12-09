@@ -9,13 +9,15 @@
  *     filters the list, and the prompt that asks the person's own AI to go through them all;
  *   - ComplianceMark, after an own app's name: how many matters a law requires of it, as a small count
  *     with the words in its title;
- *   - ComplianceLine, in an own app's open row: the matters by name, and the way to the app's page,
- *     where the first section words each one.
+ *   - ComplianceLine, in an own app's open row: the matters by name. The row's Details button opens
+ *     the app's page, where the first section words each one.
  *   The node decides what is open (GET /v1/compliance/apps, services/app/compliance-check.ts); the
  *   store keeps it as `compliance` (store.js). Own apps only.
  * @structure ComplianceBox({ active, onPick }) · ComplianceMark({ sa }) · ComplianceLine({ sa })
  * @usage html`<${ComplianceBox} active=${stateFilter} onPick=${chooseState} />`
  * @version-history
+ *   v1.1.0 — 2026-12-09 — The open row's line has no button of its own: "Open the details" opened the
+ *     same page as the row's Details button beside it.
  *   v1.0.0 — 2026-12-02 — Initial.
  */
 import { h } from 'preact';
@@ -23,10 +25,10 @@ import htm from 'htm';
 import { Note } from '/components/Note.js';
 import { Box } from '/components/Box.js';
 import { Mark } from '/components/Mark.js';
-import { Action, Actions } from '/components/Action.js';
+import { Action } from '/components/Action.js';
 import { HelpTip } from '/components/HelpTip.js';
 import { x, xn } from '/views/appcat/i18n.js';
-import { useCatalog, complianceOf, notice, openDetail } from '/views/appcat/store.js';
+import { useCatalog, complianceOf, notice } from '/views/appcat/store.js';
 
 const html = htm.bind(h);
 const X = (key, vars) => x('compliance.' + key, vars);
@@ -74,7 +76,6 @@ export function ComplianceLine({ sa }) {
   const shown = v && Array.isArray(v.matters) ? v.matters.filter((m) => m.id !== 'data_map') : [];
   if (!shown.length) return null;
   const names = shown.map((m) => X('m.' + m.id + '.title') + (m.level === 'must' ? ' (' + X('level.must') + ')' : '')).join(' · ');
-  return html`
-    <${Note} kind="hint">${X('rowLead')} ${names}<//>
-    <${Actions}><${Action} small onClick=${() => openDetail(sa)}>${X('rowOpen')}<//><//>`;
+  // The row's own Details button opens the same page, so the line has no button of its own.
+  return html`<${Note} kind="hint">${X('rowLead')} ${names}<//>`;
 }

@@ -34060,7 +34060,6 @@
     "compliance.mark.should_one": "{n} recommendation",
     "compliance.mark.mustHint": "A law requires something of this app that is not done yet. Open the app's details.",
     "compliance.rowLead": "Laws and obligations:",
-    "compliance.rowOpen": "Open the details",
     "compliance.chip": "{n} legal matters open",
     "compliance.chip_one": "{n} legal matter open",
     "domains.loading": "Reading the own domains…",
