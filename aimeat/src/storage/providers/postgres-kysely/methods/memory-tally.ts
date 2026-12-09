@@ -12,6 +12,10 @@
  * @structure memoryTallyMethods
  * @usage Object.assign(PostgresKyselyStorage.prototype, memoryTallyMethods) in ../index.ts
  * @version-history
+ *   v1.2.0 — 2026-12-09 — Both upserts fold their rows by the conflict key first (foldByConflict): a
+ *     flush holding two keys of one family named the family row twice in one INSERT ... ON CONFLICT,
+ *     which PostgreSQL refuses, and the window of counts was lost 5 to 20 times an hour on production
+ *     (incident-write-tally-flush-fails-on-postgresql-on-conflict-do-update--mxg36ouu).
  *   v1.1.0 — 2026-09-09 — listMemoryFamilyTally, countTalliedKeys and the pseudonymiseTallyWriter
  *     method deleted: no caller outside their unit test. pseudonymiseTallyWriterDb stays, the owner
  *     cascade calls it directly.
@@ -40,6 +44,34 @@ function toWriteRow(r: Record<string, unknown>): MemoryWriteTallyRow {
   };
 }
 
+/**
+ * One row per conflict key, the deltas added, the earliest `at` as firstAt and the latest as lastAt.
+ *
+ * PostgreSQL refuses a multi-row INSERT ... ON CONFLICT that names the same row twice ("ON CONFLICT DO
+ * UPDATE command cannot affect row a second time"), and a batch does that whenever two keys of one
+ * family meet in a flush: the buffer folds by key, the family table's conflict key is the family. The
+ * refusal took the whole statement, so the window of counts was lost. SQLite runs one statement per
+ * row and never met it. Rows keep their first-seen order; a later row's tier wins, as the update does.
+ */
+function foldByConflict<T extends { writeCount: number; deleteCount: number; at: string }>(
+  rows: T[], keyOf: (r: T) => string,
+): Array<T & { firstAt: string; lastAt: string }> {
+  const out = new Map<string, T & { firstAt: string; lastAt: string }>();
+  for (const r of rows) {
+    const id = keyOf(r);
+    const had = out.get(id);
+    if (!had) { out.set(id, { ...r, firstAt: r.at, lastAt: r.at }); continue; }
+    out.set(id, {
+      ...had, ...r,
+      writeCount: had.writeCount + r.writeCount,
+      deleteCount: had.deleteCount + r.deleteCount,
+      firstAt: r.at < had.firstAt ? r.at : had.firstAt,
+      lastAt: r.at > had.lastAt ? r.at : had.lastAt,
+    });
+  }
+  return [...out.values()];
+}
+
 /** LIKE has its own wildcards; a key holding % or _ must not become a prefix match for more. */
 function escapeLike(s: string): string {
   return s.replace(/[\\%_]/g, m => `\\${m}`);
@@ -49,10 +81,10 @@ export const memoryTallyMethods = {
   async upsertMemoryWriteTally(this: PostgresKyselyStorage, rows: MemoryWriteTallyUpsert[]): Promise<void> {
     if (rows.length === 0) return;
     await this.db.insertInto('MemoryWriteTally')
-      .values(rows.map(r => ({
+      .values(foldByConflict(rows, r => `${r.ownerGaii}\u0000${r.key}\u0000${r.writerPrincipal}`).map(r => ({
         ownerGaii: r.ownerGaii, key: r.key, writerPrincipal: r.writerPrincipal,
         writeCount: String(r.writeCount), deleteCount: String(r.deleteCount),
-        firstAt: r.at, lastAt: r.at,
+        firstAt: r.firstAt, lastAt: r.lastAt,
       })))
       .onConflict(oc => oc.columns(['ownerGaii', 'key', 'writerPrincipal']).doUpdateSet({
         writeCount: eb => sql`${eb.ref('MemoryWriteTally.writeCount')} + excluded."writeCount"`,
@@ -66,10 +98,10 @@ export const memoryTallyMethods = {
   async upsertMemoryFamilyTally(this: PostgresKyselyStorage, rows: MemoryFamilyTallyUpsert[]): Promise<void> {
     if (rows.length === 0) return;
     await this.db.insertInto('MemoryFamilyTally')
-      .values(rows.map(r => ({
+      .values(foldByConflict(rows, r => `${r.ownerGaii}\u0000${r.keyFamily}\u0000${r.writerPrincipal}`).map(r => ({
         ownerGaii: r.ownerGaii, keyFamily: r.keyFamily, writerPrincipal: r.writerPrincipal,
         tier: r.tier, writeCount: String(r.writeCount), deleteCount: String(r.deleteCount),
-        firstAt: r.at, lastAt: r.at,
+        firstAt: r.firstAt, lastAt: r.lastAt,
       })))
       .onConflict(oc => oc.columns(['ownerGaii', 'keyFamily', 'writerPrincipal']).doUpdateSet({
         tier: () => sql`excluded."tier"`,
