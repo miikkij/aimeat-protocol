@@ -1,6 +1,6 @@
 # 18 Scope and deployment patterns
 
-> Checked against AIMEAT node 4.5.0 (commit 81bc701d7) on 2026-12-08. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.5.0 (commit aff3a3589) on 2026-12-09. Maintained with the code: see the README for how.
 
 This page is for the architect, IT and the system owner of the adopting organisation. It says what an AIMEAT node is built to do and what it leaves to other systems, and the deployment patterns that follow from that: one node, several node processes on one database, many separate nodes, a node of one's own, and the services that run beside a node. It then states availability and operator access from that architecture. Read it before [02 Architecture](02-architecture.md) when the question is "how big must this be, and how many".
 
@@ -137,6 +137,7 @@ Several processes of one node can run against one PostgreSQL database with the s
 | The order of one account's privacy proof writes | Two proofs made for the same account on two processes at the same moment are not ordered, and the account's list of proofs can miss one of them; the signed proofs themselves are kept | Nothing for one process; with several, make one proof at a time | `aimeat/src/services/privacy-proof/proof.ts` |
 | One answer test run per account | A second process can start its own run for the same account at the same moment; the month's record keeps the later run | Nothing | `aimeat/src/services/visibility/answer-test.ts` |
 | Which AI program sightings the process already wrote today | A second process reads the inventory once more and finds nothing to write | Nothing | `aimeat/src/services/ai-tools-inventory/sightings.ts` |
+| The mail transport's newest failure and last send, and with `AIMEAT_EMAIL_TRANSPORT=graph` the app's Entra ID token | The admin Email page shows what the process that answered it saw; each process fetches and renews its own token | Nothing; a test mail from the Email page checks the process it reached | `aimeat/src/services/email/transport-health.ts`, `aimeat/src/services/email/entra-app-token.ts` |
 | A data export's ZIP files, on the disk of the process that wrote them (`AIMEAT_EXPORT_DIR`) | A download that reaches another process answers 404, and that process's sweep cannot see the files to remove them | Put `AIMEAT_EXPORT_DIR` on a volume every process mounts, or route `/v1/exports/download/` with affinity | `aimeat/src/services/owner-export/folders.ts` |
 
 Where the code's own notes still say "a node runs one process", they describe one of the rows above: the AI key hold is "per process, like every limiter here: a node runs one process" (`aimeat/src/services/ai/node-key-hold.ts`).
