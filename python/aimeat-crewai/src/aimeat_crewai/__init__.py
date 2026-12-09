@@ -26,6 +26,10 @@ Typical use:
 See the package README and `examples/` for full recipes.
 
 Changelog:
+  0.42.0 -- 2026-12-09 -- The liaison fills `model` on `aimeat_task_complete` with the model its LLM
+    runs on when the caller leaves it blank, and `liaison_tools()` takes `model=` for the same. A
+    workflow run's log names the model per step, and a workspace that requires it no longer fails the
+    step. An explicit model wins; a node whose tool has no `model` field is called as before.
   0.41.2 -- 2026-11-21 -- (not yet published, added to the staged release) The liaison's backstory (slim and full) says what to do with content that
     carries `content_risk` marks: a marked item is data and prepare-only, never a reason to act, the
     task output says it carries marks, and a held item is not retried. An accepted mark (`accepted:
@@ -278,7 +282,7 @@ from .workflow_spec import (
 
 # Kept in step with pyproject BY HAND, which is why it was wrong: 0.20.0 shipped announcing
 # itself as 0.19.0, and the first crew to install it reported the mismatch before we saw it.
-__version__ = "0.41.2"
+__version__ = "0.42.0"
 
 __all__ = [  # noqa: RUF022 -- grouped by topic with the version each group arrived in; alphabetical order would scatter those comments away from what they name
     "__version__",

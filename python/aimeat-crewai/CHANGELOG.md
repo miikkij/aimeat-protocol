@@ -3,6 +3,18 @@
 What each release gives you as a user of the package. Releases up to 0.27.1 are in the repository's
 [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.42.0 - 2026-12-09
+
+Works with the nodes 0.41.2 worked with. The model shows in a run's log only on a node that records
+it (a node with the workflow run log); on an older node the call is the same as before.
+
+- **A workflow run's log names the model your crew used.** When the liaison completes a task with
+  `aimeat_task_complete` and the caller left `model` blank, the liaison fills in the model its own
+  LLM runs on. The node writes it into the run's log for that step, and a workspace that requires
+  the model no longer fails the step with `AGENT_MODEL_REQUIRED`. An explicit `model` always wins.
+  `liaison_tools()` takes `model=` for crews that attach the tools to their own agents. A node whose
+  tool has no `model` field is called as before.
+
 ## 0.41.2 - 2026-12-03
 
 The two knowledge package items need an AIMEAT node 4.4.0 or later; the rest works with the nodes

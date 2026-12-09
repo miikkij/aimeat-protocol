@@ -2,6 +2,22 @@
   "_format": "Node change log, newest entry FIRST. Served at /changelog.json, rendered by public/views/landing-changelog.js. Add an entry in the same change that ships the thing. Fields: date (YYYY-MM-DD), version (optional, the node version it shipped in), kind (feature|fix|security|notice), title and body. title/body are either a plain string (shown to everyone) or { en, fi } when the wording deserves both languages. Write what a person gets, not what the code does. Since 2026-10-18 every entry also carries: id (unique, date plus a slug of the English title; never changed once shipped, because a person's 'seen' record points at it), audience (one or more of user | agent | operator | developer: who the change reaches), highlight (true only for what most of that audience should notice now, about one entry in seven), summary ({ en, fi }, one sentence of what the person gets, at most about 110 characters: the home's news band shows only this), and for a fix or security entry impact ({ en, fi }, one sentence: does the person's use change, and must they do anything). The home's band (views/home/news-band.js) lists what a person has not confirmed yet; /v1/changelog is the whole history.",
   "entries": [
     {
+      "date": "2026-12-09",
+      "kind": "feature",
+      "id": "2026-12-09-workflows-that-loop-branch-and-run-each-other-with-a-spending-limit",
+      "highlight": true,
+      "audience": ["user", "agent", "developer"],
+      "title": { "en": "Workflows that loop, branch and run each other, with a spending limit", "fi": "Työnkulut toistavat, haarautuvat ja ajavat toisiaan, ja niillä on kulukatto" },
+      "body": {
+        "en": "A workflow can repeat a block of steps in a loop, a set number of times or until a review passes, always under a round limit of at most 1000. A step can wait for all, the first or a set number of the steps before it, and one step can run a branch for each item of a list. A step can run another workflow at the version you saved it with, and a newer version waits until you choose it. A workflow that repeats or branches AI steps shows its price before it runs and needs a spending limit; you are told at 80 %, and the run stops at the limit. Every run keeps a log of what each step did, when, who did it and with which AI model, and you can download it. Your AI can check a workflow for loose ends, and the workflows page draws the workflow and each run as a graph.",
+        "fi": "Työnkulku voi toistaa vaiheiden lohkoa silmukassa: tietyn määrän kertoja tai kunnes tarkastus hyväksyy, aina enintään 1000 kierroksen rajan sisällä. Vaihe voi odottaa kaikkia edeltäjiään, ensimmäistä niistä tai tiettyä määrää, ja sama vaihe voi ajaa listan jokaiselle alkiolle oman haaran. Vaihe voi ajaa toisen työnkulun sillä versiolla, joka oli voimassa tallentaessasi. Uudempi versio otetaan käyttöön vasta, kun valitset sen. Kun työnkulku toistaa tai haarauttaa tekoälyvaiheita, se näyttää hintansa ennen ajoa ja tarvitsee kulukaton. Saat ilmoituksen, kun 80 % katosta on käytetty, ja ajo pysähtyy kattoon. Jokaisesta ajosta jää ajokirja: mitä kukin vaihe teki, milloin, kuka sen teki ja millä tekoälymallilla. Ajokirjan voi ladata. Tekoälysi tarkistaa, jääkö työnkulkuun irrallisia päitä, ja työnkulkusivu näyttää työnkulun ja jokaisen ajon kaaviona."
+      },
+      "summary": {
+        "en": "Workflows loop, branch and run other workflows, keep a run log and stop at your spending limit.",
+        "fi": "Työnkulut toistavat, haarautuvat ja ajavat toisia työnkulkuja, pitävät ajokirjaa ja pysähtyvät kulukattoon."
+      }
+    },
+    {
       "date": "2026-12-08",
       "kind": "feature",
       "id": "2026-12-08-see-what-your-app-keeps-and-your-organisation-s-apps",
