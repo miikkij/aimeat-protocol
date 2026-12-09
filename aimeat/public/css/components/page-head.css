@@ -9,6 +9,8 @@
  *   that draws the kit writes them. Corners, frames, shadows and letter case read the shape tokens.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.7.1 — 2026-12-09 — The low head stacks on a phone (≤600px): the title takes the full width and
+ *     breaks between words, the action stands under it.
  *   v1.7.0 — 2026-12-06 — When the head stacks (≤1100px), the slab hint under the loud action reads
  *     from the left, as the action does (the Access page at 920px).
  *   v1.6.0 — 2026-10-03 — .og-title-row and .og-title-sub: the title with its question mark (PageHead
@@ -77,6 +79,13 @@
   .og-mast--low .og-mast-line { margin-top: -2px; font-size: .72rem; }
   .og-mast--low .og-mast-actions { gap: 8px; }
   .og-mast--low .og-mast-actions > .og-doors { display: none; }
+}
+/* On a phone the title takes the full width and the action stands under it: beside the action the
+   title had 12ch (201px at 390px), and a long word such as "Organisation" broke inside itself. */
+@media (max-width: 600px) {
+  .og-mast.og-mast--low { flex-direction: column; align-items: flex-start; }
+  .og-mast--low .og-title { max-width: none; overflow-wrap: break-word; }
+  .og-mast--low .og-mast-actions { align-items: flex-start; }
 }
 
 /* The head of one thing's own page (PageHead thing, picture): the old app catalogue's app detail
