@@ -14,6 +14,7 @@
  * @structure provs · onEach / same · cases
  * @usage cd aimeat && DATABASE_URL=postgresql://… pnpm exec vitest run test/unit/storage-conformance-app-organism.test.ts
  * @version-history
+ *   2026-12-09 — The organism's sum counts the key under `appspace.` and not one outside it (app space phase 5).
  *   2026-12-08 — Initial (app space phase 3b: the new repository needs a two-provider case).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -72,7 +73,9 @@ describe('AppOrganismRepository on both providers', () => {
       const listed = (await s.listAppsOfOrganism(org, { limit: 200 })).map(a => [a.appId === appId, a.organismId === org]);
       const byName = (await s.getAppIdentityByName(owner.ownerName, 'team.html'))?.organismId ?? null;
       const now = new Date().toISOString();
-      await s.setMemory({ key: 'level.one', ownerGaii: `app:${appId}`, value: { x: 'y'.repeat(100) }, visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: now, updatedAt: now });
+      await s.setMemory({ key: 'appspace.level.one', ownerGaii: `app:${appId}`, value: { x: 'y'.repeat(100) }, visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: now, updatedAt: now });
+      // A key outside the space's prefix is not the space's own and counts in no sum (app space phase 5).
+      await s.setMemory({ key: 'level.outside', ownerGaii: `app:${appId}`, value: { x: 'y'.repeat(100) }, visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: now, updatedAt: now });
       const orgSum = await s.sumAppSpaceUsageOfOrganism(org);
       const ownerSum = await s.sumAppSpaceUsageOfOwner(owner.ownerGhii);
       await s.setAppCustody(appId, 'organism');

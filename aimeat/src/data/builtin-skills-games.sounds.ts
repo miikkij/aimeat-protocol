@@ -18,6 +18,8 @@
  * @structure GAME_SOUNDS_SKILL
  * @usage import { GAME_SOUNDS_SKILL } from './builtin-skills-games.sounds.js';
  * @version-history
+ *   v1.0.1 -- 2026-12-09 -- Upload and play: the files go to the app's own space when the page loads
+ *     aimeat-app-space.js (aimeat-assets upload.js 1.3.0, app space phase 5).
  *   v1.0.0 -- 2026-11-28 -- Initial: a game invests in its sound, and the node helps a builder
  *     find audio its owner may publish (Jouni, 2026-11-28).
  */
@@ -122,11 +124,13 @@ A file with no record is a file you cannot publish.
 
 ### Upload and play
 
-The files are the app's own, in the owner's storage. Never a link to the source site: it can
-remove the file, and the game then has no sound.
+The files are the app's own: in the app's own space when the page loads \`aimeat-app-space.js\`
+(then \`upload()\` stores them at \`assets/audio/...\` there, and the data map declares the folder
+\`assets/\` public; skill \`node:aimeat-app-space\`), else in the owner's storage. Never a link to the
+source site: it can remove the file, and the game then has no sound.
 
 \`\`\`js
-// once, signed in as the owner (load aimeat-storage.js and aimeat-assets.js)
+// once, signed in as the owner (load aimeat-app-space.js, or aimeat-storage.js, and aimeat-assets.js)
 const put = await AIMEAT.assets.upload(file, { app: 'mygame', kind: 'audio', visibility: 'public' });
 // → { key, url, bytes }: url is the address anybody can read the file from
 

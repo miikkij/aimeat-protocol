@@ -7,11 +7,14 @@
  * @structure appOrganismMethods · toIdentity
  * @usage Object.assign(PostgresKyselyStorage.prototype, appOrganismMethods) in ../index.ts
  * @version-history
+ *   v1.1.0 — 2026-12-09 — sumAppSpaceUsageOfOrganism counts only the keys under `appspace.` and the
+ *     files under `appspace/` (../app-space-sums.ts; app space phase 5).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3b).
  */
-import { sql, type Kysely } from 'kysely';
+import type { Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
 import type { AppIdentityRow } from '../../../types/app-identity.js';
+import { sumSpaces } from '../app-space-sums.js';
 
 /** Only `db` is used here; importing the storage class from ../index.js would be an import cycle. */
 type Db = { db: Kysely<DB> };
@@ -41,21 +44,8 @@ export const appOrganismMethods = {
 
   async sumAppSpaceUsageOfOrganism(this: Db, organismId: string): Promise<{ bytes: number; keys: number }> {
     // The space owners of the organism's apps, both sides (utils/app-id.ts appSpaceOwner), compared by
-    // equality, as sumAppSpaceUsageOfOwner does.
-    const r = await sql<{ mb: string; mk: string; fb: string; rb: string }>`
-      WITH spaces AS (
-        SELECT 'app:' || "appId" AS o FROM "AppIdentity" WHERE "organismId" = ${organismId}
-        UNION ALL
-        SELECT 'app:' || "appId" || '~draft' FROM "AppIdentity" WHERE "organismId" = ${organismId}
-      )
-      SELECT
-        (SELECT coalesce(sum(t."bytes"), 0) FROM "MemoryTotals" t WHERE t."ownerGaii" IN (SELECT o FROM spaces)) AS mb,
-        (SELECT coalesce(sum(t."keys"), 0) FROM "MemoryTotals" t WHERE t."ownerGaii" IN (SELECT o FROM spaces)) AS mk,
-        (SELECT coalesce(sum(f."size"), 0) FROM "StorageFile" f WHERE f."ownerGaii" IN (SELECT o FROM spaces)) AS fb,
-        (SELECT coalesce(sum(r."bytes"), 0) FROM "AppRow" r WHERE r."appId" IN (SELECT "appId" FROM "AppIdentity" WHERE "organismId" = ${organismId})) AS rb
-    `.execute(this.db);
-    const row = r.rows[0];
-    return { bytes: Number(row?.mb ?? 0) + Number(row?.fb ?? 0) + Number(row?.rb ?? 0), keys: Number(row?.mk ?? 0) };
+    // equality, as sumAppSpaceUsageOfOwner does; only their own keys and files (../app-space-sums.ts).
+    return sumSpaces(this.db, { organismId });
   },
 
   async getAppIdentityByName(this: Db, ownerName: string, filename: string): Promise<AppIdentityRow | null> {

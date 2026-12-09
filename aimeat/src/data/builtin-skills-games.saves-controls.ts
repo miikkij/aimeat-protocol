@@ -13,6 +13,8 @@
  * @structure PHASER_SAVES_SKILL · PHASER_CONTROLS_HUD_SKILL
  * @usage import { PHASER_SAVES_SKILL, PHASER_CONTROLS_HUD_SKILL } from './builtin-skills-games.saves-controls.js';
  * @version-history
+ *   v1.3.1 -- 2026-12-09 -- aimeat-phaser-saves: `board` in the spec table, a new game names it, and the
+ *     adopt tool leaves the players' saves and scores where they are (app space phase 5).
  *   v1.3.0 -- 2026-12-08 -- aimeat-phaser-saves: saves({ board }) keeps the board in a row space of the
  *     app's own space (phaser save.js 1.3.0).
  *   v1.2.0 -- 2026-12-08 -- aimeat-phaser-saves: the board reads with discover(), never search();
@@ -79,6 +81,7 @@ const top = await store.leaderboard({ limit: 10 });
 | \`defaults\` | no | extra fields a fresh save starts with |
 | \`migrate\` | no | \`(old, fromVersion) => newShape\` |
 | \`public\` | no | \`(state) => object\`, the subset published to the board |
+| \`board\` | no | a row space of the app's own space that holds the board (below); a new game names one |
 
 The public key is always \`app + '.score'\` and is not configurable.
 
@@ -161,6 +164,11 @@ of a record in each player's memory: the app owns the board, the node keeps each
 \`leaderboard()\` reads it best first also for a guest. A row there carries \`mine\` for the player's
 own row and an empty \`owner\`: a reader never learns whose the other rows are. Without the library or
 the declaration the store keeps the public key as above.
+
+**A new game names \`board\`.** The public-key board is for the games built before it: they keep
+working. The adopt tool (\`aimeat_app_space_adopt\`) moves an older game's files and asset manifest
+into its space, never the players' saves or their \`<app>.score\` records, which are each player's
+own. Skill \`node:aimeat-app-space\` has the row spaces and the data map's \`space.rows\`.
 
 ## Common Patterns
 

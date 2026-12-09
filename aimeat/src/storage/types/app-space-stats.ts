@@ -10,6 +10,8 @@
  * @structure AppSpaceGroup · AppSpaceTotals · AppSpaceStatsRepository
  * @usage const groups = await storage.appSpaceKeyGroups(appSpaceOwner(appId, 'live'));
  * @version-history
+ *   v1.1.0 — 2026-12-09 — The totals count only the space's own keys and files (the `appspace.` and
+ *     `appspace/` prefixes), and name the bytes of each kind (app space phase 5).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 4).
  */
 import type { AppIdentityRow } from './app-identity.js';
@@ -24,13 +26,20 @@ export interface AppSpaceGroup {
   changedAt: string | null;
 }
 
-/** One app's space in figures, both sides together. */
+/**
+ * One app's space in figures, both sides together. Only the space's own content counts: the keys
+ * under `appspace.` and the files under `appspace/` (services/app-space/prefixes.ts), and the rows.
+ * `keys` counts the live keys; `keyBytes` every stored version of them, as the memory totals count bytes.
+ */
 export interface AppSpaceTotals {
   appId: string;
   bytes: number;
   keys: number;
   files: number;
   rows: number;
+  keyBytes: number;
+  fileBytes: number;
+  rowBytes: number;
 }
 
 export interface AppSpaceStatsRepository {

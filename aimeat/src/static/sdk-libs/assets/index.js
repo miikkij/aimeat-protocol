@@ -14,6 +14,9 @@
  *   /v1/pub/<owner>/<key>, which is the address a player's browser can read with no account. The
  *   MANIFEST is ONE memory record, public, so a game loads its own library signed out through
  *   AIMEAT.data.getPublic(ownerGhii, key). The CODE is this library, which holds neither.
+ *   When the page loads aimeat-app-space.js and names an app id, the manifest and the files go to
+ *   the app's own space instead (the key `assets`, the folder `assets/`) for a person who writes it,
+ *   and load() reads the space first (space.js); every other page keeps the places above.
  *
  *   ONE KEY, NOT ONE PER FILE. The node allows 1024 kB per memory value and 1000 keys per person,
  *   so a key per sprite spends a person's whole allowance on one game. The manifest is a record
@@ -23,7 +26,8 @@
  *   check() reaches the network, uploads reach the network, packAtlas() loads the pictures it was
  *   handed, and a gallery draws the images it shows. Everything else is local.
  * @structure the AIMEAT.assets surface, assembled from manifest.js · library.js · upload.js ·
- *   pack.js · sound.js · preview.js (texts.js sits behind library.t)
+ *   pack.js · sound.js · preview.js (texts.js sits behind library.t, space.js behind library
+ *   and upload)
  * @usage
  *   <link rel="stylesheet" href="/lib/aimeat-assets.css">
  *   <script src="/v1/libs/aimeat-assets.js"></script>
@@ -31,6 +35,10 @@
  *   await lib.load();
  *   AIMEAT.phaser.preloadPack(this, lib.toPack());
  * @version-history
+ *   v1.4.0 — 2026-12-09 — The app's own space (app space phase 5): save() and upload() write the
+ *     space key `assets` and the folder `assets/<kind>/` when the page has AIMEAT.appSpace with an
+ *     app id and the signed-in person writes it, else the old places; load() reads the space key
+ *     first. An app without an app space loads exactly as before.
  *   v1.3.0 — 2026-12-08 — library().load() reads the publisher's public record, so every player
  *     gets the manifest signed in or not; a `data` kind for the game's JSON files, carried into
  *     toPack().json and read with lib.json(name). The number follows the library list's changelog,
@@ -52,7 +60,7 @@ const assets = {
    * history; e2e-libs.ts fails when the two drift, because a version string that never moves is
    * worse than none.
    */
-  version: '1.3.0',
+  version: '1.4.0',
 
   /** The shape name every manifest carries, so a record found in memory explains itself. */
   spec: MANIFEST_SPEC,

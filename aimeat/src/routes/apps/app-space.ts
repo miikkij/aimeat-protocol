@@ -18,6 +18,8 @@
  * @structure appSpaceRouter(config, storage)
  * @usage app.use(appSpaceRouter(config, storage)); // before the apps routers
  * @version-history
+ *   v1.3.0 — 2026-12-09 — The adopt routes: GET, POST /v1/apps/:appId/space/adopt and POST .../adopt/release
+ *     (services/app-space/adopt.ts; app space phase 5).
  *   v1.2.0 — 2026-12-08 — GET /v1/apps/:appId/space/overview: the space part by part (app space phase 4).
  *   v1.1.1 — 2026-12-08 — Every writing route takes requireAuth() at the door (check:open-writes); the
  *     service still decides who of the signed-in callers writes. Reads stay open for public parts.
@@ -40,6 +42,7 @@ import { listSpaceFiles, readSpaceFile, uploadSpaceFile, spaceUploadUrl, deleteS
 import { spaceUsageView } from '../../services/app-space/usage.js';
 import { spaceOverview } from '../../services/app-space/overview.js';
 import { promoteSpace } from '../../services/app-space/promote.js';
+import { adoptPlan, adoptCopy, adoptRelease } from '../../services/app-space/adopt.js';
 import { appendSpaceRows, listSpaceRows, deleteSpaceRow } from '../../services/app-space/rows.js';
 import { sniffedContentType } from '../../utils/app-content-type.js';
 import { extractKey } from '../storage-files-request.js';
@@ -76,6 +79,9 @@ const PromoteSchema = z.object({
   prefix: z.string().max(200).optional(),
   folder: z.string().max(300).optional(),
   only: z.enum(['keys', 'files']).optional(),
+}).strict().optional();
+const AdoptSchema = z.object({
+  sources: z.array(z.string().max(1000)).max(50).optional(),
 }).strict().optional();
 
 export function appSpaceRouter(config: AimeatConfig, storage: Storage): Router {
@@ -215,6 +221,28 @@ export function appSpaceRouter(config: AimeatConfig, storage: Storage): Router {
   router.post('/v1/apps/:appId/space/promote', requireAuth(), validateBody(PromoteSchema, config.nodeId), async (req, res) => {
     const body = (req as Request & { validated: z.infer<typeof PromoteSchema> }).validated ?? {};
     const out = await promoteSpace(deps, { ...askOf(req), prefix: body.prefix, folder: body.folder, ...(body.only ? { only: body.only } : {}) });
+    if (!out.ok) return refuse(res, out);
+    res.json(success(config.nodeId, without(out)));
+  });
+
+  // ── Adopt: an app's content moved into its space from personal storage (services/app-space/adopt.ts) ──
+
+  router.get('/v1/apps/:appId/space/adopt', requireAuth(), async (req, res) => {
+    const out = await adoptPlan(deps, { caller: callerFor(req), appId: req.params.appId as string });
+    if (!out.ok) return refuse(res, out);
+    res.json(success(config.nodeId, without(out)));
+  });
+
+  router.post('/v1/apps/:appId/space/adopt', requireAuth(), validateBody(AdoptSchema, config.nodeId), async (req, res) => {
+    const body = (req as Request & { validated: z.infer<typeof AdoptSchema> }).validated ?? {};
+    const out = await adoptCopy(deps, { caller: callerFor(req), appId: req.params.appId as string, ...(body.sources ? { sources: body.sources } : {}) });
+    if (!out.ok) return refuse(res, out);
+    res.json(success(config.nodeId, without(out)));
+  });
+
+  router.post('/v1/apps/:appId/space/adopt/release', requireAuth(), validateBody(AdoptSchema, config.nodeId), async (req, res) => {
+    const body = (req as Request & { validated: z.infer<typeof AdoptSchema> }).validated ?? {};
+    const out = await adoptRelease(deps, { caller: callerFor(req), appId: req.params.appId as string, ...(body.sources ? { sources: body.sources } : {}) });
     if (!out.ok) return refuse(res, out);
     res.json(success(config.nodeId, without(out)));
   });

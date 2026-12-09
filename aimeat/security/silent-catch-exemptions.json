@@ -185,6 +185,10 @@
       "count": 2,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
+    "src/services/app-space/adopt-sources.ts": {
+      "count": 1,
+      "reason": "Written 2026-12-09 (app space phase 5). decodeURIComponent of an address found in an app's page: a broken escape is text that names no file, and the address is left out of the adopt plan, which is the answer the caller gets."
+    },
     "src/services/app/frame-redirect.ts": {
       "count": 2,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."

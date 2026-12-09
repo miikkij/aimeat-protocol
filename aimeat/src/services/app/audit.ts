@@ -38,6 +38,7 @@
  * @usage
  *   await recordAppAudit(storage, { ownerGhii, filename, by: actorGhii, action: 'legal.set', detail: { kind: 'terms' } });
  * @version-history
+ *   2026-12-09 — The actions space.adopt and space.adopt_release (services/app-space/adopt.ts; app space phase 5).
  *   2026-12-08 — resolveAppOwnerScope is imported from its own file (owner-scope.ts), not through
  *     lifecycle.ts, so recording an audit line does not import the whole publish path.
  *   2026-12-08 — `app.organism_bound`, `app.organism_unbound`, `app.organism_builders`: an organism's
@@ -154,7 +155,7 @@ export type AppAuditAction =
   | 'version.rollback'
   // The app's own space (services/app-space/audit.ts): the operator read a part of it, which the owner
   // sees; the draft side was promoted to live, with what was copied; the operator removed a user's row.
-  | 'space.operator_read' | 'space.promote' | 'space.operator_remove'
+  | 'space.operator_read' | 'space.promote' | 'space.operator_remove' | 'space.adopt' | 'space.adopt_release'
   // The app moved to another owner, or into operator custody (services/app/transfer/): from, to, by.
   | 'app.transferred' | 'app.custody'
   // The app was bound to an organism, unbound, or the organism changed who builds it

@@ -40,6 +40,9 @@
  *   const out = await writeStorageFile({ storage, config, emitResourceUpdated }, gaii, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   v1.18.0 — 2026-12-09 — A file of an app's own space, stored or removed, fires its path's live event
+ *     for the streams that read it (services/app-space/part-live.ts) in place of the `files` and
+ *     `memory` changes, which reached every stream for an `app:` owner (app space phase 5).
  *   v1.17.1 — 2026-12-08 — File data that is not a Buffer is refused before its size is read (CodeQL alert 1864).
  *   v1.17.0 — 2026-12-08 — A file of an app's own space (`app:<appId>`, services/app-space/files.ts): a
  *     text file holding a key is refused 422, and the content intake, the data counts and the welcome
@@ -161,6 +164,7 @@ import { adoptStorageObject, directUploadTarget } from '../../storage/blob/file-
 import { fileStored, fileRemoved } from './hooks.js';
 import { isAppSpaceOwner } from '../../utils/app-id.js';
 import { secretFindings } from '../app/generated-code-lint.js';
+import { announceStoredSpaceFile } from '../app-space/part-live.js';
 
 /** A media type whose bytes are text a person or a program reads, where a key could sit in plain view. */
 const isTextType = (mime: string | undefined): boolean =>
@@ -496,8 +500,12 @@ export async function writeStorageFile(
     // The write does not read what the key held before, so a file it replaced as private is not
     // announced to those who could read the earlier one.
     // For that reason the read cache drops as for any change (event-bus.ts emitRecordChangePriorUnknown).
-    emitRecordChangePriorUnknown('files', ownerGaii, level.visibility);
-    emitRecordChangePriorUnknown('memory', ownerGaii, level.visibility);
+    // A file of an app space is told only to the streams that read its path (app-space/part-live.ts):
+    // an `app:` owner has no `@`, so the two changes below would have gone to every stream.
+    if (!(inAppSpace && await announceStoredSpaceFile(storage, ownerGaii, input.key))) {
+        emitRecordChangePriorUnknown('files', ownerGaii, level.visibility);
+        emitRecordChangePriorUnknown('memory', ownerGaii, level.visibility);
+    }
     // An app space is no person's namespace: the content intake, the data counts and the welcome page
     // record are made for a person's own files and are left out for it.
     if (!inAppSpace) {
@@ -589,9 +597,12 @@ export async function removeStorageFile(
     deps.emitResourceListChanged?.(ownerGaii);
 
     // Both views, for the same reason the write emits both: the file leaves the files list AND frees
-    // bytes in the budget the memory view renders. The route emitted only 'files'.
-    emitRecordChange('files', ownerGaii, existing.visibility);
-    emitRecordChange('memory', ownerGaii, existing.visibility);
+    // bytes in the budget the memory view renders. The route emitted only 'files'. A file of an app
+    // space is told only to the streams that read its path, as its write is.
+    if (!(isAppSpaceOwner(ownerGaii) && await announceStoredSpaceFile(storage, ownerGaii, key))) {
+        emitRecordChange('files', ownerGaii, existing.visibility);
+        emitRecordChange('memory', ownerGaii, existing.visibility);
+    }
     fileRemoved({ storage, config: deps.config }, ownerGaii, key);
     // A removed welcome page can uncover another copy, which the remover then put on show (storage-page-keys.ts).
     await notePageKeyChange(deps, ownerGaii, key, writer);

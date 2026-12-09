@@ -16,6 +16,7 @@
  * @structure AppIdentityRow · AppIdentityInput · AppIdentityRepository
  * @usage import type { AppIdentityRow } from '../storage/interface.js';
  * @version-history
+ *   v1.4.0 — 2026-12-09 — sumAppSpaceUsageOfOwner counts only the spaces' own keys and files (app space phase 5).
  *   v1.3.0 — 2026-12-08 — `organismId` on a row; sumAppSpaceUsageOfOwner leaves an organism's apps out
  *     (app space phase 3b).
  *   v1.2.0 — 2026-12-08 — `custody` on a row: an app in operator custody (app space phase 3).
@@ -72,8 +73,9 @@ export interface AppIdentityRepository {
   /** Remove every identity this owner holds (account erasure). The number of rows removed. */
   deleteAppIdentitiesByOwner(ownerGhii: string): Promise<number>;
   /**
-   * What every app space of one owner holds together, both sides: the kept memory totals (bytes and
-   * keys, the non-archived rows), the stored files' bytes and the app rows' bytes (types/app-rows.ts).
+   * What every app space of one owner holds together, both sides: the bytes and the live keys under
+   * `appspace.`, the bytes of the files under `appspace/` (utils/app-id.ts; a key or a file outside
+   * the prefixes counts nowhere) and the app rows' bytes (types/app-rows.ts).
    * One aggregate, never a list of the apps. An app bound to an organism counts against the
    * organism's ceiling instead (types/app-organism.ts sumAppSpaceUsageOfOrganism), so it is left out.
    */

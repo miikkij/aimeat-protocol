@@ -62,6 +62,8 @@
  *     which its ctx.changed() sends to named owners (services/extension-live/changed.ts).
  *   2026-12-08 — appSpaceDomain and emitAppSpaceChange: a row space of an app's own space changed,
  *     told only to the streams that read it (ChangeEvent.appSpace, services/app-space/live.ts).
+ *   2026-12-09 — appSpacePartDomain and emitAppSpacePartChange: a key or a file of an app's own space
+ *     changed, told only to the streams that read that part, by the same rule (app space phase 5).
  */
 import { EventEmitter } from 'node:events';
 
@@ -142,9 +144,10 @@ export interface ChangeEvent {
    */
   ownerOnly?: boolean;
   /**
-   * The row space of an app's own space this change is in (services/app-space/live.ts). When set,
-   * the SSE transport forwards the event only to the streams that read that row space: its audience
-   * on the live side, its builders on the draft side. Set by emitAppSpaceChange.
+   * The row space, key or file of an app's own space this change is in (services/app-space/live.ts).
+   * When set, the SSE transport forwards the event only to the streams that read that part: its
+   * audience on the live side, its builders on the draft side. Set by emitAppSpaceChange and
+   * emitAppSpacePartChange.
    */
   appSpace?: { appId: string; side: 'live' | 'draft'; audience: string };
 }
@@ -206,6 +209,24 @@ export function appSpaceDomain(appId: string, space: string, side: 'live' | 'dra
  */
 export function emitAppSpaceChange(appId: string, space: string, side: 'live' | 'draft', audience: string): void {
   fire('change', { domain: appSpaceDomain(appId, space, side), timestamp: Date.now(), appSpace: { appId, side, audience } } satisfies ChangeEvent);
+}
+
+/**
+ * The live domain of one key or one file of an app's own space: `appspace:<appId>/keys:<key>` or
+ * `appspace:<appId>/files:<path>` (`<appId>~draft` on the draft side). A row space's name holds no
+ * `:` (data-map/app-space-rows.ts), so a part's domain never equals a row space's.
+ */
+export function appSpacePartDomain(appId: string, side: 'live' | 'draft', kind: 'keys' | 'files', path: string): string {
+  return `${APP_SPACE_DOMAIN_PREFIX}${appId}${side === 'draft' ? '~draft' : ''}/${kind}:${path}`;
+}
+
+/**
+ * One key or one file of an app space was written or deleted. The domain names the app, the side, the
+ * kind and the key or path, never the value; the SSE transport tells only the streams whose holder
+ * reads that part (`audience`, from the app's data map), as it does for a row space.
+ */
+export function emitAppSpacePartChange(appId: string, side: 'live' | 'draft', kind: 'keys' | 'files', path: string, audience: string): void {
+  fire('change', { domain: appSpacePartDomain(appId, side, kind, path), timestamp: Date.now(), appSpace: { appId, side, audience } } satisfies ChangeEvent);
 }
 
 /** The visibilities under which only the owner and the owner's own agents and apps read a record. */

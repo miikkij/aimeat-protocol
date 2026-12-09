@@ -9,6 +9,7 @@
  * @structure registerAppSpaceTools(mcp, storage, config, caller)
  * @usage import { registerAppSpaceTools } from './app-space.js';
  * @version-history
+ *   v1.3.0 — 2026-12-09 — aimeat_app_space_adopt: plan, copy and release (services/app-space/adopt.ts; phase 5).
  *   v1.2.0 — 2026-12-08 — aimeat_app_space_usage with by_part answers the space part by part (overview.ts).
  *   v1.1.0 — 2026-12-08 — The row tools: aimeat_app_space_rows_append, _rows_read and _rows_delete (services/app-space/rows.ts).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
@@ -26,6 +27,7 @@ import { listSpaceFiles, readSpaceFile, uploadSpaceFile, spaceUploadUrl, deleteS
 import { spaceUsageView } from '../services/app-space/usage.js';
 import { spaceOverview } from '../services/app-space/overview.js';
 import { promoteSpace } from '../services/app-space/promote.js';
+import { adoptPlan, adoptCopy, adoptRelease } from '../services/app-space/adopt.js';
 import { appendSpaceRows, listSpaceRows, deleteSpaceRow } from '../services/app-space/rows.js';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
@@ -110,6 +112,17 @@ export function registerAppSpaceTools(
       folder: typeof input.folder === 'string' ? input.folder : undefined,
       ...(input.only === 'keys' || input.only === 'files' ? { only: input.only } : {}),
     }), without);
+  });
+
+  mcp.registerTool('aimeat_app_space_adopt', reg('aimeat_app_space_adopt'), async (input) => {
+    const ask = {
+      caller: caller(), appId: String(input.app_id ?? ''),
+      ...(Array.isArray(input.sources) ? { sources: (input.sources as unknown[]).filter((s): s is string => typeof s === 'string') } : {}),
+    };
+    if (input.action === 'copy') return answer(await adoptCopy(deps, ask), without);
+    if (input.action === 'release') return answer(await adoptRelease(deps, ask), without);
+    if (input.action === 'plan') return answer(await adoptPlan(deps, ask), without);
+    return toolError('INVALID_INPUT', 'action is "plan", "copy" or "release".');
   });
 
   mcp.registerTool('aimeat_app_space_usage', reg('aimeat_app_space_usage'), async (input) => {

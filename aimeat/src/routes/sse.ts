@@ -15,6 +15,8 @@
  * @structure sseRouter(config, storage) -> Router
  * @usage app.use(sseRouter(config, storage)); client: EventSource('/v1/events?ticket=...')
  * @version-history
+ *   2026-12-09 -- A key or a file of an app's own space (`appspace:<appId>/keys:<key>`, `.../files:<path>`)
+ *     is told by the same rule as a row space (services/app-space/part-live.ts).
  *   2026-12-08 -- A row space of an app's own space (`appspace:<appId>/<space>`) is told only to the
  *     streams whose holder reads it, live and in a catch-up; the ticket keeps who holds the stream
  *     (services/app-space/live.ts).
@@ -447,8 +449,9 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
       membership.set(organismId, { member, at: Date.now() });
       return member;
     };
-    // 5. AN APP SPACE'S ROWS — a row space's domain goes only to the streams whose holder reads it
-    //    (services/app-space/live.ts): its audience decides, not the scope map, which knows no app.
+    // 5. AN APP SPACE'S ROWS, KEYS AND FILES — a row space's, a key's or a file's domain goes only to
+    //    the streams whose holder reads it (services/app-space/live.ts): its audience decides, not the
+    //    scope map, which knows no app.
     const hearsAppSpace = appSpaceHearing(storage, t.holder ?? { kind: 'other', principal: '' });
     const handler = (evt: ChangeEvent): void => runAsNode(config.nodeId, () => {
       if (evt.appSpace) {

@@ -9,6 +9,11 @@
  *   signed out read it through AIMEAT.data.getPublic(ownerGhii, key), where ownerGhii is the GHII
  *   of whoever published the game ('alice@node-id'), not the player's own.
  *
+ *   THE APP SPACE FIRST, WHEN THE PAGE HAS ONE. With aimeat-app-space.js loaded and an app id on
+ *   the page, save() writes the manifest to the space key `assets` for a person who writes the
+ *   space, and load() reads that key before anything else (./space.js). A page without it, and a
+ *   person the space refuses, keep the memory key above.
+ *
  *   IT WORKS WITH NOTHING ELSE ON THE PAGE. Without the data library, load() falls back to a
  *   manifest the app passed inline, and to an empty library after that; it never throws for a
  *   missing library, because a game that cannot boot without a login is a game nobody plays. save()
@@ -25,6 +30,11 @@
  *   const report = await lib.check();
  *   preloadPack(this, lib.toPack());
  * @version-history
+ *   v1.2.0 — 2026-12-09 — The app's own space (app space phase 5): save() writes the space key
+ *     `assets` when the page has AIMEAT.appSpace with an app id and the signed-in person writes it,
+ *     falling back to the public memory key on 401 or 403, and answers which parts the data map
+ *     still has to declare public. load() reads the space key first, then the sources before.
+ *     signedIn() moved to ./space.js.
  *   v1.1.0 — 2026-12-08 — load() reads the PUBLISHER's public record: `owner` in the spec, else the
  *     owner the node names in the served page (#aimeat-app-ref). Before this it read with
  *     AIMEAT.data.get(), which throws for a player who is signed out and reads the PLAYER's own key
@@ -37,6 +47,7 @@
 import { manifest, rows, files, addressOf, kindOf, withEntry, absolute, refuse, MANIFEST_SPEC } from './manifest.js';
 import { detectLang, lookup } from './texts.js';
 import { appRef } from '../_core/app-ref.js';
+import { SPACE_KEY, signedIn, usableSpace, fallsBack, publicParts } from './space.js';
 
 /** How much of a value the node keeps: 1024 kB. Past this, the write is refused rather than lost. */
 const VALUE_LIMIT = 1024 * 1024;
@@ -53,23 +64,9 @@ function dataLib() {
   return root && root.data ? root.data : null;
 }
 
-/**
- * Is somebody signed in on this page. AIMEAT.data.get() throws for a page without a session, and a
- * console line for every signed-out player is noise, so load() asks first.
- * @returns {boolean}
- */
-function signedIn() {
-  const root = typeof window !== 'undefined' ? /** @type {any} */ (window).AIMEAT : null;
-  const auth = root && root.auth;
-  if (!auth || typeof auth.getSession !== 'function') return false;
-  try {
-    return !!auth.getSession();
-  } catch (err) {
-    // getSession() throws only on a broken auth library: said, then read as no session.
-    console.warn('[aimeat-assets] auth.getSession failed, reading the manifest as a guest:', err);
-    return false;
-  }
-}
+/** Refusal codes of a space read that mean "not here for this reader": load() goes on in silence. */
+const QUIET_READ_CODES = ['NOT_FOUND', 'APP_NOT_FOUND', 'NO_APP_ID', 'AUTH_REQUIRED', 'FORBIDDEN',
+  'SIGN_IN_REQUIRED', 'SCOPE_DENIED'];
 
 /**
  * @typedef {object} LibrarySpec
@@ -155,11 +152,14 @@ export function library(spec) {
     owner: owner,
 
     /**
-     * Read the manifest: the publisher's PUBLIC record first, which every player reads signed in or
-     * not; then the caller's own record (the publisher before the first save(), on a page the node
-     * names no owner for); then the manifest the app passed inline; then an empty library. It never
-     * throws, so a game boots for a player who is signed out and for a page with no AIMEAT
-     * libraries at all.
+     * Read the manifest: the app space key `assets` first, when the page loaded aimeat-app-space.js
+     * and names an app id (the live side for a player, signed out too when the data map declares
+     * the key public; the draft side on the app's preview); then the publisher's PUBLIC record,
+     * which every player reads signed in or not; then the caller's own record (the publisher before
+     * the first save(), on a page the node names no owner for); then the manifest the app passed
+     * inline; then an empty library. A space without the key, or a part this reader may not read,
+     * goes on to the next source in silence. It never throws, so a game boots for a player who is
+     * signed out and for a page with no AIMEAT libraries at all.
      * @returns {Promise<any>}
      */
     async load() {
@@ -172,6 +172,17 @@ export function library(spec) {
         }
         return adopt(stored);
       };
+      const space = usableSpace();
+      if (space && typeof space.get === 'function') {
+        try {
+          const inSpace = await space.get(SPACE_KEY);
+          if (inSpace && typeof inSpace === 'object') return take(inSpace);
+        } catch (err) {
+          if (!err || QUIET_READ_CODES.indexOf(/** @type {any} */ (err).code) < 0) {
+            console.warn('[aimeat-assets] the app space key "' + SPACE_KEY + '" did not load:', err);
+          }
+        }
+      }
       if (owner && data && typeof data.getPublic === 'function') {
         try {
           const shared = await data.getPublic(owner, key);
@@ -209,18 +220,23 @@ export function library(spec) {
     set(value) { return adopt(value); },
 
     /**
-     * Write the manifest to memory, PUBLIC, so the game's players read it signed out with
-     * AIMEAT.data.getPublic(ownerGhii, key). `ownerGhii` there is the GHII of the person who
-     * published the game ('alice@node-id'), which the app knows and the player does not have to.
+     * Write the manifest.
+     *
+     * In the APP SPACE when the page loaded aimeat-app-space.js, names an app id and somebody is
+     * signed in: the space key `assets`, answered as `{ where: 'space', key, version, public,
+     * declare? }`. `public` says whether a signed-out player reads the key and the `assets/` folder
+     * on the live side (null when the node did not say); `declare` lists the `space.parts` entries
+     * the app's data map still needs, and the same list is logged as a warning. This library does
+     * not write the data map: the owner's AI does, with aimeat_datamap_set.
+     *
+     * When the space refuses this person the write (401, 403: not a builder of the app), or the page
+     * has no app space, it goes to memory as before: the key `<app>.assets`, PUBLIC, so players read
+     * it signed out with AIMEAT.data.getPublic(ownerGhii, key), answered with what AIMEAT.data.set
+     * answers.
      * @returns {Promise<any>}
      */
     async save() {
       const data = dataLib();
-      if (!data || typeof data.set !== 'function') {
-        refuse('save() needs the memory library. Add '
-          + '<script src="/v1/libs/aimeat-data.js"></script> to the page (after aimeat-auth.js). '
-          + 'Everything else in this library works without it.');
-      }
       const size = JSON.stringify(current).length;
       if (size > VALUE_LIMIT) {
         refuse('the manifest is ' + Math.round(size / 1024) + ' kB and a memory value holds 1024 kB. '
@@ -230,6 +246,32 @@ export function library(spec) {
       if (size > VALUE_WARN) {
         console.warn('[aimeat-assets] the manifest is ' + Math.round(size / 1024) + ' kB of the '
           + '1024 kB a memory value holds. Time to think about splitting it.');
+      }
+      const space = usableSpace();
+      if (space && typeof space.set === 'function' && signedIn()) {
+        try {
+          const written = await space.set(SPACE_KEY, current);
+          const reach = await publicParts(space.id());
+          if (reach.declare) {
+            console.warn('[aimeat-assets] the manifest is in the app space, and a player who is signed '
+              + 'out cannot read ' + reach.declare.map(function (p) { return p.kind === 'keys' ? 'the key "' + p.prefix + '"' : 'the folder "' + p.prefix + '"'; }).join(' or ')
+              + '. Add to the app data map\'s space.parts: ' + JSON.stringify(reach.declare)
+              + ' (the owner\'s AI does it with aimeat_datamap_set).');
+          }
+          return Object.assign({ where: 'space', key: SPACE_KEY, version: written && written.version }, reach);
+        } catch (err) {
+          if (!fallsBack(err)) {
+            const code = err && /** @type {any} */ (err).code;
+            refuse('save() was refused by the app space' + (code ? ' (' + code + ')' : '') + ': '
+              + (err && /** @type {any} */ (err).message ? /** @type {any} */ (err).message : String(err))
+              + ' Nothing was written.');
+          }
+        }
+      }
+      if (!data || typeof data.set !== 'function') {
+        refuse('save() needs the memory library, or an app space this person writes. Add '
+          + '<script src="/v1/libs/aimeat-data.js"></script> to the page (after aimeat-auth.js). '
+          + 'Everything else in this library works without it.');
       }
       return data.set(key, current, { visibility: 'public' });
     },

@@ -11,6 +11,9 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-09 -- aimeat-app-space (public): an app's own space, what goes in it, and the adopt flow
+ *     (builtin-skills.app-space.ts); aimeat-game-apps: real files go to the app's own space
+ *     (aimeat-assets 1.4.0). A new name, so seeding creates it (app space phase 5).
  *   2026-12-09 -- diagnose-a-workflow, step 1: aimeat_workflow_check with its finding codes and graph.mermaid, and the
  *     health's metrics (durations, rounds, first-pass rate) (workflow pipelines plan, landing L6).
  *   2026-12-09 -- diagnose-a-workflow, step 1: a sub-workflow step's child run, its CHILD_* failures and the compare
@@ -320,6 +323,7 @@ import { AGENT_CAPABILITY_SKILL_ENTRY } from './builtin-skills.agent-capability.
 import { AGENT_AVATAR_SKILL_ENTRY } from './builtin-skills.agent-avatar.js';
 import { APP_AGENTS_SKILL_ENTRY } from './builtin-skills.app-agents.js';
 import { APP_PAYMENTS_SKILL_ENTRY } from './builtin-skills.app-payments.js';
+import { APP_SPACE_SKILL_ENTRY } from './builtin-skills.app-space.js';
 import { FIND_MY_APP_SKILL_ENTRY } from './builtin-skills.find-my-app.js';
 import { GOAL_RECIPES_SKILL_ENTRY } from './builtin-skills.goal-recipes.js';
 import { CULTIVAR_SKILL_ENTRY } from './builtin-skills.cultivar.js';
@@ -353,6 +357,7 @@ export const BUILTIN_SKILLS: BuiltinSkill[] = [
   APP_BUILDER_ATELIER_SKILL_ENTRY,
   APP_AGENTS_SKILL_ENTRY,
   APP_PAYMENTS_SKILL_ENTRY,
+  APP_SPACE_SKILL_ENTRY,
   FIND_MY_APP_SKILL_ENTRY,
   GOAL_RECIPES_SKILL_ENTRY,
   CULTIVAR_SKILL_ENTRY,
@@ -987,6 +992,13 @@ it, and the publish warns about it (pitfall \`inline-assets-and-data\`). Two way
   and reads data in a scene with \`this.cache.json.get(key)\`; a page without Phaser reads a data
   file with \`await lib.json(key)\`. Upload again under the same key to change content for every
   player without a new publish. Skill \`node:aimeat-phaser-assets\` has the whole route.
+- **Where those files live**: in the app's own space when the page also loads \`aimeat-app-space.js\`
+  (after \`aimeat-auth.js\`): \`upload()\` stores each file at \`assets/<kind>/<file>\` there and
+  \`save()\` writes the manifest to the space key \`assets\`, so the content belongs to the app and not
+  to the publisher's personal memory and storage. Declare the key \`assets\` and the folder \`assets/\`
+  public in the data map's \`space.parts\`, or a signed-out player reads nothing. A game built
+  before this keeps the /v1/pub files and the public \`<app>.assets\` key and works as it did; the
+  owner moves it with \`aimeat_app_space_adopt\`. Skill \`node:aimeat-app-space\` has both.
 
 ## AIMEAT glue that makes it a platform app (not just a canvas)
 

@@ -18,6 +18,8 @@
  *   fileBelongsToPart
  * @usage const sizes = await measureExport(storage, principals);
  * @version-history
+ *   v1.1.0 — 2026-12-09 — The app spaces the person owns count in `memories` (keys and rows) and
+ *     `files` (their files), and the parts say so (app-spaces.ts; app space phase 5).
  *   v1.0.0 — 2026-11-26 — Initial (wish-owner-data-export-as-a-chosen-parts-background-job).
  */
 import type { Storage, StorageFileRecord } from '../../storage/interface.js';
@@ -25,6 +27,7 @@ import { parseBlobRef } from '../../storage/blob/blob-types.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { isValidGHII } from '../../utils/gaii.js';
 import { serviceNamespaceOf } from '../../utils/service-namespace.js';
+import { measureAppSpaces } from './app-spaces.js';
 
 export const EXPORT_PARTS = ['memories', 'ai_provenance', 'app_code', 'files', 'files_own_store'] as const;
 export type ExportPartId = (typeof EXPORT_PARTS)[number];
@@ -32,10 +35,10 @@ export type ExportPartId = (typeof EXPORT_PARTS)[number];
 /** What a part holds, in the words the page and the AI give the person. */
 export const PART_WHAT: Readonly<Record<ExportPartId | 'account', string>> = Object.freeze({
   account: 'Your profile, your agents and their settings, consents, messages, tasks, work, bookkeeping, connections without their credentials, and the facts of every app and file. Always included.',
-  memories: 'Every memory record of yours and of your agents, one JSON line each.',
+  memories: 'Every memory record of yours and of your agents, one JSON line each, and the keys and rows of your apps\' own spaces.',
   ai_provenance: 'The record of what an AI made for you: which model, when, and how much a person checked it.',
   app_code: 'The code of every app you published, every version of it.',
-  files: 'The contents of the files this node keeps for you and your agents.',
+  files: 'The contents of the files this node keeps for you, your agents and your apps\' own spaces.',
   files_own_store: 'The contents of the files in a store you connected yourself. You hold these already, so they are left out unless you choose them.',
 });
 
@@ -103,6 +106,14 @@ export async function measureExport(storage: Storage, p: ExportPrincipals): Prom
       part.bytes += f.size;
     }
   }
+
+  // The app spaces the person owns: their keys and rows go with the memory records, their files with
+  // the files (app-spaces.ts), measured from the space totals.
+  const spaces = await measureAppSpaces(storage, p.ghii);
+  sizes.memories.count += spaces.records.count;
+  sizes.memories.bytes += spaces.records.bytes;
+  sizes.files.count += spaces.files.count;
+  sizes.files.bytes += spaces.files.bytes;
   return sizes;
 }
 

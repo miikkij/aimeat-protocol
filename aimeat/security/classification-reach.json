@@ -7,6 +7,22 @@
     "src/services/app/organism-binding/records.ts": {"reads": {"getMemory": 2, "listMemoryKeysByPrefix": 2}, "why": "Written 2026-12-08 (app space phase 3b). The requests to bind an app to an organism and the binding's builders, held under the platform namespace app-organism-binding: records about apps, not content, answered by service.ts only to the app's owner and the organism's members."},
     "src/services/app/transfer/offers.ts": {"reads": {"getMemory": 1, "listMemoryKeysByPrefix": 1}, "why": "Written 2026-12-08 (app space phase 3). The offers to move an app, held under the platform namespace app-transfer: records about apps, not content, answered only to the offer's two parties and an operator by service.ts."},
     "src/services/app/transfer/steps.ts": {"reads": {"listMemoryKeysByPrefix": 6, "getMemory": 4}, "why": "Written 2026-12-08 (app space phase 3). An accepted move reads the app's own records (platform records, checkpoints, the data map, compliance documents) only to write them again under the new owner; nothing is shown to a reader, and the content keeps its labels."},
+    "src/services/app-space/adopt-sources.ts": {
+      "reads": { "getMemory": 1, "getStorageFileMeta": 1 },
+      "why": "Written 2026-12-09 (app space phase 5). The adopt tool's plan reads the owner's own aimeat-assets manifest and the metadata of files in the owner's own storage and the owner's agents' storage, for the owner or the owner's agent only (adopt.ts gate). The owner sees everything their own agents hold (security rule); no other person's file is read."
+    },
+    "src/services/app-space/adopt.ts": {
+      "reads": { "getStorageFileMeta": 2, "getStorageFile": 1, "getMemory": 1 },
+      "why": "Written 2026-12-09 (app space phase 5). The copy reads the owner's own files and the owner's agents' files to write them into the owner's app space, and the space's own record of what it copied; release reads the space's copies to compare sizes. Only the owner and the owner's agents run it, and nothing leaves the owner's account."
+    },
+    "src/services/app-space/part-live.ts": {
+      "reads": { "getMemory": 1 },
+      "why": "Written 2026-12-09 (app space phase 5). The node's own read of the app's data map, the owner's public statement of who reads each part, to decide which live streams hear a key's or a file's change. No content is read."
+    },
+    "src/services/owner-export/app-spaces.ts": {
+      "reads": { "listMemory": 1 },
+      "why": "Written 2026-12-09 (app space phase 5). The account export reads the spaces of the apps the person owns, for that person: the owner holds every app space they own, and the export is their own copy."
+    },
     "src/services/app-space/files.ts": {
       "reads": { "getStorageFile": 1 },
       "why": "Written 2026-12-08 (an app's own space). A file of an app space (owner app:<appId>), never a person's content: no label applies to it, and who reads it is decided first by decideAppSpace (services/app-space/access.ts) from the app's data map, with an operator's read written in the app's audit log."

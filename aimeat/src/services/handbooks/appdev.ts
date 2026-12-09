@@ -5,6 +5,8 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-09 — aimeat_app_space_adopt: an older app's files and asset manifest moved into its space.
+ *   2026-12-09 — AIMEAT.appSpace.onChange: an app hears a key or a file of its space change.
  *   2026-12-08 — The space part by part (aimeat_app_space_usage by_part) and every organism's apps (aimeat_app_organism list).
  *   2026-12-08 — An app that belongs to an organism: aimeat_app_organism.
  *   2026-12-08 — When a limit stands in the way: the stores, shapes and settings come before "it does
@@ -149,7 +151,8 @@ configuration go in the app space, never in the publisher's personal memory: \`a
 (a key, one JSON value), \`aimeat_app_space_upload\` (a file: \`content\` for text up to 1 kB, else PUT
 the bytes to the \`upload_url\` it answers), \`aimeat_app_space_list\`, \`_read\`, \`_delete\`, \`_usage\`,
 all with the app's \`app_id\` (\`stable_id\` of \`aimeat_app_get\`). The app reads it with
-\`aimeat-app-space.js\` (\`AIMEAT.appSpace\`). Nothing in it is read by players until the app's data
+\`aimeat-app-space.js\` (\`AIMEAT.appSpace\`), and hears a key or a file change with
+\`AIMEAT.appSpace.onChange\` (through \`AIMEAT.live\`, never a timer). Nothing in it is read by players until the app's data
 map names the part in its \`space\` field (\`public\`, \`signed-in\`, \`members\`); the default is the
 builders only. Write to side "draft" to change what the preview shows, then
 \`aimeat_app_space_promote\`. A person's own save stays in their memory (\`AIMEAT.data\`), and a team's
@@ -162,7 +165,12 @@ moderate with \`aimeat_app_space_rows_read\`, \`_rows_append\` and \`_rows_delet
 \`board\` to \`saves()\`. To tell the person what the space holds and who reads each part,
 \`aimeat_app_space_usage\` with \`by_part: true\` (and \`side\`) groups the keys by first segment, the
 files by folder and the row spaces, with the last read; a space nobody read in a year is marked
-\`unused_at\`, and its owner is told once.
+\`unused_at\`, and its owner is told once. An app built before the space keeps its files in the
+owner's storage (\`/v1/pub/...\` addresses in its page) and its aimeat-assets manifest in the owner's
+memory: \`aimeat_app_space_adopt\` moves them in. \`plan\` writes nothing, so show it to the person
+first; \`copy\` fills the live side, declares the folders in \`space.parts\` and writes a page draft
+that it never publishes; after the person has seen the preview and published, \`release\` deletes the
+originals, only on their word. Skill \`aimeat-app-space\` has the whole flow.
 
 **When a limit stands in the way of the plan, find where the work fits before you say it does not.**
 A limit is a fact to plan with. Before you tell the person that something does not fit, or suggest

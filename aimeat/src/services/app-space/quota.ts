@@ -23,6 +23,9 @@
  * @structure appSpaceUsage · sharedAppSpaceUsage · checkAppSpaceQuota · AppSpaceQuotaResult
  * @usage const q = await checkAppSpaceQuota(config, storage, { app, addBytes, replacingBytes, newKeys: 1 });
  * @version-history
+ *   v1.3.0 — 2026-12-09 — appSpaceUsage reads appSpaceTotalsFor, which counts only the space's own keys
+ *     and files (the `appspace.` and `appspace/` prefixes); it read the space owner's memory totals and
+ *     every file of the owner (app space phase 5).
  *   v1.2.0 — 2026-12-08 — An organism's app counts against the organism's ceiling (sharedAppSpaceUsage;
  *     app space phase 3b).
  *   v1.1.0 — 2026-12-08 — The rows of the app's row spaces count in its bytes (storage/types/app-rows.ts).
@@ -31,7 +34,6 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AppIdentityRow } from '../../storage/types/app-identity.js';
-import { appSpaceOwner } from '../../utils/app-id.js';
 import { localAccountOf } from '../../utils/gaii.js';
 
 const MB = 1024 * 1024;
@@ -48,18 +50,16 @@ export interface AppSpaceUsage {
   bytes: number;
 }
 
+/**
+ * What one app space holds: only its own keys (`appspace.`) and files (`appspace/`), and its rows. A
+ * key or a file the space owner holds outside the prefixes is not the space's and counts nowhere.
+ */
 export async function appSpaceUsage(storage: Storage, appId: string): Promise<AppSpaceUsage> {
-  const live = appSpaceOwner(appId, 'live');
-  const draft = appSpaceOwner(appId, 'draft');
-  const [m1, m2, f, r] = await Promise.all([
-    storage.getMemoryTotals(live), storage.getMemoryTotals(draft), storage.sumStorageBytesForOwners([live, draft]),
-    storage.appRowStats(appId),
-  ]);
-  const memoryBytes = m1.bytes + m2.bytes;
-  const rowBytes = r.reduce((n, s) => n + s.bytes, 0);
+  const [t] = await storage.appSpaceTotalsFor([appId]);
+  if (!t) return { memoryBytes: 0, fileBytes: 0, files: 0, keys: 0, rowBytes: 0, rows: 0, bytes: 0 };
   return {
-    memoryBytes, fileBytes: f.bytes, files: f.count, keys: m1.keys + m2.keys,
-    rowBytes, rows: r.reduce((n, s) => n + s.rows, 0), bytes: memoryBytes + f.bytes + rowBytes,
+    memoryBytes: t.keyBytes, fileBytes: t.fileBytes, files: t.files, keys: t.keys,
+    rowBytes: t.rowBytes, rows: t.rows, bytes: t.bytes,
   };
 }
 

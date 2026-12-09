@@ -180,6 +180,45 @@
       if (!res || !res.ok) fail(res, "Failed to delete the file");
       return true;
     },
+    /**
+     * Hear when keys or files of the space were written or deleted, through the node's live stream
+     * (AIMEAT.live, /v1/libs/aimeat-live.js). The node tells a stream only the parts its holder reads.
+     * `fn(changes)` gets `[{ kind: 'keys' | 'files', path, side: 'live' | 'draft' }]`, never a value: read
+     * the key or the file again. `fn(null)` means the stream missed changes: read everything again.
+     * `opts.kind` ('keys' or 'files') and `opts.prefix` narrow what is heard. Answers a function that
+     * stops. Without the live library it answers a function that does nothing, and never asks on a timer.
+     */
+    onChange(fn, opts) {
+      const live = window.AIMEAT && window.AIMEAT.live;
+      const id = appSpace.id();
+      if (!live || typeof live.subscribe !== "function" || !id || typeof fn !== "function") return function() {
+      };
+      const o = opts || {};
+      const kinds = o.kind === "keys" || o.kind === "files" ? [o.kind] : ["keys", "files"];
+      const prefix = typeof o.prefix === "string" ? o.prefix : "";
+      const heads = [];
+      ["live", "draft"].forEach(function(side) {
+        kinds.forEach(function(kind) {
+          heads.push({ head: "appspace:" + id + (side === "draft" ? "~draft" : "") + "/" + kind + ":", kind, side });
+        });
+      });
+      return live.subscribe(null, function(domains) {
+        if (domains === null) {
+          fn(null);
+          return;
+        }
+        const changes = [];
+        domains.forEach(function(d) {
+          for (let i = 0; i < heads.length; i++) {
+            if (d.indexOf(heads[i].head) !== 0) continue;
+            const p = d.slice(heads[i].head.length);
+            if (p.indexOf(prefix) === 0) changes.push({ kind: heads[i].kind, path: p, side: heads[i].side });
+            break;
+          }
+        });
+        if (changes.length) fn(changes);
+      });
+    },
     /** What the space holds and may hold, for the owner and the collaborators. */
     async usage() {
       const res = await call("/usage");

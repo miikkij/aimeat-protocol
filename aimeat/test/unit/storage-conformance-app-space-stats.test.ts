@@ -14,6 +14,8 @@
  * @structure provs · onEach / same · cases
  * @usage cd aimeat && DATABASE_URL=postgresql://… pnpm exec vitest run test/unit/storage-conformance-app-space-stats.test.ts
  * @version-history
+ *   2026-12-09 — The totals and sumAppSpaceUsageOfOwner count only the keys under `appspace.` and the
+ *     files under `appspace/`: a key and a file outside them, `_` included, count nowhere (app space phase 5).
  *   2026-12-08 — Initial (app space phase 4).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -83,18 +85,31 @@ describe('AppSpaceStatsRepository on both providers', () => {
       await file(s, owner, 'appspace/art/ship.png', 64, '2026-12-04T10:00:00.000Z');
       await file(s, owner, 'appspace/art/sea.png', 36, '2026-12-05T10:00:00.000Z');
       await file(s, owner, 'appspace/readme.txt', 5, '2026-12-05T10:00:00.000Z');
-      const keys = (await s.appSpaceKeyGroups(owner, 'appspace.')).map(g => [g.name, g.count, g.bytes > 0, g.changedAt?.slice(0, 10)]);
+      // Outside the prefixes: a key and a file the space owner holds that are not the space's own.
+      // An `_` in a prefix-like name, which LIKE would read as any character.
+      await file(s, owner, 'other/thing.txt', 7, '2026-12-05T10:00:00.000Z');
+      await key(s, owner, 'appspace_x', 10, '2026-12-02T10:00:00.000Z');
+      await file(s, owner, 'appspace_x/y.txt', 9, '2026-12-05T10:00:00.000Z');
+      const keyGroups = await s.appSpaceKeyGroups(owner, 'appspace.');
+      const draftGroups = await s.appSpaceKeyGroups(`app:${appId}~draft`, 'appspace.');
+      const keyBytes = [...keyGroups, ...draftGroups].reduce((n, g) => n + g.bytes, 0);
+      const keys = keyGroups.map(g => [g.name, g.count, g.bytes > 0, g.changedAt?.slice(0, 10)]);
       const files = (await s.appSpaceFileGroups(owner, 'appspace/')).map(g => [g.name, g.count, g.bytes, g.changedAt?.slice(0, 10)]);
-      const totals = (await s.appSpaceTotalsFor([appId, empty])).map(t => [t.appId === appId, t.keys, t.files, t.rows, t.bytes > 100]);
+      const all = await s.appSpaceTotalsFor([appId, empty]);
+      const totals = all.map(t => [t.appId === appId, t.keys, t.files, t.rows, t.bytes === keyBytes + 105]);
+      const parts = all.map(t => [t.keyBytes === keyBytes, t.fileBytes, t.rowBytes]);
+      const ownerSum = await s.sumAppSpaceUsageOfOwner(`alice${p}@n`);
       const owners = (await s.listAppIdentitiesOfOwners([`alice${p}@n`, `nobody${p}@n`], 10)).map(a => a.filename).sort();
-      return { keys, files, totals, owners };
+      return { keys, files, totals, parts, ownerSum: [ownerSum.keys, ownerSum.bytes === keyBytes + 105], owners };
     });
     expect(same(r)).toEqual({
       keys: [['levels', 2, true, '2026-12-03'], ['config', 1, true, '2026-12-02']],
       files: [['art', 2, 100, '2026-12-05'], ['', 1, 5, '2026-12-05']],
-      // The totals count every key of both space owners, the one outside the prefix too: the routes
-      // write only under the prefix, and the totals read the owner's counters, not the key names.
-      totals: [[true, 5, 3, 0, true]],
+      // The totals count only the space's own keys (`appspace.`) and files (`appspace/`), both sides:
+      // a key or a file the space owner holds outside the prefix is not the space's, and counts nowhere.
+      totals: [[true, 4, 3, 0, true]],
+      parts: [[true, 105, 0]],
+      ownerSum: [4, true],
       owners: ['game.html', 'none.html'],
     });
   });

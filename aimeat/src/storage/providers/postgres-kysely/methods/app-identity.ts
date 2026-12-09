@@ -10,6 +10,8 @@
  * @structure appIdentityMethods · toIdentity
  * @usage Object.assign(PostgresKyselyStorage.prototype, appIdentityMethods) in ../index.ts
  * @version-history
+ *   v1.5.0 — 2026-12-09 — sumAppSpaceUsageOfOwner counts only the keys under `appspace.` and the files
+ *     under `appspace/` (../app-space-sums.ts; app space phase 5).
  *   v1.4.0 — 2026-12-08 — A row reads its organism; sumAppSpaceUsageOfOwner leaves an organism's apps
  *     out (migration 0158).
  *   v1.3.0 — 2026-12-08 — A row reads its custody column (migration 0157).
@@ -18,9 +20,10 @@
  *     listAppIdsOfOwner (paged, for the account erasure).
  *   v1.0.0 — 2026-12-08 — Initial
  */
-import { sql, type Kysely } from 'kysely';
+import type { Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
 import type { AppIdentityInput, AppIdentityRow } from '../../../types/app-identity.js';
+import { sumSpaces } from '../app-space-sums.js';
 
 /** Only `db` is used here; importing the storage class from ../index.js would be an import cycle. */
 type Db = { db: Kysely<DB> };
@@ -70,21 +73,9 @@ export const appIdentityMethods = {
   async sumAppSpaceUsageOfOwner(this: Db, ownerGhii: string): Promise<{ bytes: number; keys: number }> {
     // The space owners of the owner's apps, both sides (utils/app-id.ts appSpaceOwner), compared by
     // equality: no LIKE, which would read the `_` of `app_` as any character. An app bound to an
-    // organism counts against the organism's ceiling (methods/app-organism.ts), not here.
-    const r = await sql<{ mb: string; mk: string; fb: string; rb: string }>`
-      WITH spaces AS (
-        SELECT 'app:' || "appId" AS o FROM "AppIdentity" WHERE "ownerGhii" = ${ownerGhii} AND "organismId" IS NULL
-        UNION ALL
-        SELECT 'app:' || "appId" || '~draft' FROM "AppIdentity" WHERE "ownerGhii" = ${ownerGhii} AND "organismId" IS NULL
-      )
-      SELECT
-        (SELECT coalesce(sum(t."bytes"), 0) FROM "MemoryTotals" t WHERE t."ownerGaii" IN (SELECT o FROM spaces)) AS mb,
-        (SELECT coalesce(sum(t."keys"), 0) FROM "MemoryTotals" t WHERE t."ownerGaii" IN (SELECT o FROM spaces)) AS mk,
-        (SELECT coalesce(sum(f."size"), 0) FROM "StorageFile" f WHERE f."ownerGaii" IN (SELECT o FROM spaces)) AS fb,
-        (SELECT coalesce(sum(r."bytes"), 0) FROM "AppRow" r WHERE r."appId" IN (SELECT "appId" FROM "AppIdentity" WHERE "ownerGhii" = ${ownerGhii} AND "organismId" IS NULL)) AS rb
-    `.execute(this.db);
-    const row = r.rows[0];
-    return { bytes: Number(row?.mb ?? 0) + Number(row?.fb ?? 0) + Number(row?.rb ?? 0), keys: Number(row?.mk ?? 0) };
+    // organism counts against the organism's ceiling (methods/app-organism.ts), not here. Only the
+    // spaces' own keys and files count (../app-space-sums.ts).
+    return sumSpaces(this.db, { ownerGhii });
   },
 
   async listAppIdsOfOwner(this: Db, ownerGhii: string, opts: { limit: number; after?: string }): Promise<string[]> {

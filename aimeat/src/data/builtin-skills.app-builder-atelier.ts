@@ -13,6 +13,8 @@
  * @structure APP_BUILDER_ATELIER_SKILL_ENTRY
  * @usage import { APP_BUILDER_ATELIER_SKILL_ENTRY } from './builtin-skills.app-builder-atelier.js';
  * @version-history
+ *   2026-12-09 — ADDITIVE, step 1: the app's own content goes in the app's own space, a team's data
+ *     never does (skill aimeat-app-space, app space phase 5).
  *   2026-12-08 — ADDITIVE: when a limit stands in the way, the stores, shapes and settings come before
  *     "it does not fit" or a service, and the person gets the options with numbers.
  *   2026-12-04 — ADDITIVE, three lines on Cultivar: step 2 looks at the parts and the proposal says
@@ -349,7 +351,7 @@ changed after you fetched it says so.
    candidate, Maija sees them at once in the same list") and build only after they say yes. Team
    data goes to ONE organism workspace (\`workspacePicker\`, \`AIMEAT.organism\`), never into each
    person's \`AIMEAT.data\`: that gives every person an empty copy. Who opens it is the app's
-   \`open_to\` setting (\`aimeat_app_manage\` action \`settings\`).
+   \`open_to\` setting (\`aimeat_app_manage\` action \`settings\`). The app's OWN content, the same for every user (pictures, sounds, templates, configuration, a public board), goes in the app's own space (\`aimeat-app-space.js\`, the \`aimeat_app_space_*\` tools), never in the owner's \`AIMEAT.data\` or storage; a team's data never goes there. Skill \`node:aimeat-app-space\`.
    **THEN THE INTRODUCTION.** Ask whether the app opens with an introduction for a new user (what
    it is, who it is for, how it is used, how to start with their own AI through prompts they copy,
    and what it is good for), at which scope (none, short, or a view of its own), and whether it has

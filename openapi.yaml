@@ -12679,6 +12679,16 @@ paths:
         read in keyset pages, so a large account no longer ends in an error; its keys and their order
         are unchanged. For an account with gigabytes of files, the background export
         (POST /v1/owners/{name}/exports) writes ZIP files with the parts the person chooses.
+
+        Since 2026-12-09 it also includes `app_spaces`: every app the person owns (an organism's app
+        included, held by its responsible person), each `{ app_id, app, organism_id, created_at, keys,
+        files, rows }`. `keys` are the space's keys of both sides `{ side, key, value, version,
+        created_at, updated_at }`; `files` their metadata `{ side, path, size, mime_type, created_at,
+        download }`, where `download` is the GET /v1/apps/{appId}/space/files/{path} address of the
+        bytes; `rows` every row of every row space `{ side, space, row_id, body, rank, mine,
+        occurred_at, created_at, updated_at }`. A row says whether the person wrote it (`mine`) and
+        never who did. The ZIP export writes the keys and rows under the part `memories` and the files'
+        bytes under `files`.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -46816,8 +46826,9 @@ paths:
       operationId: appSpaceUsage
       summary: What an app's own space holds and may hold
       description: >-
-        Keys, files and bytes of both sides as the quota counts them, every app space of the owner
-        together, and the limits (`quota.app_space_mb`, `quota.app_space_max_keys`,
+        Keys, files and bytes of both sides as the quota counts them (only the space's own keys and
+        files; since 2026-12-09 a key or a file outside them counts nowhere), every app space of the
+        owner together, and the limits (`quota.app_space_mb`, `quota.app_space_max_keys`,
         `quota.app_space_owner_mb`, the file and the value size). For an app bound to an organism,
         `owner_usage` and `limits.owner_bytes` are the organism's shared ceiling
         (`quota.app_space_organism_mb`), and `shared_by` says whose ceiling they are. The owner, the
@@ -46886,6 +46897,89 @@ paths:
         '401': { description: AUTH_REQUIRED }
         '403': { description: 'FORBIDDEN, DRAFT_ONLY or SCOPE_DENIED' }
         '404': { description: APP_NOT_FOUND }
+  /v1/apps/{appId}/space/adopt:
+    get:
+      operationId: planAppSpaceAdopt
+      summary: What an app keeps outside its own space, and where each part would go
+      description: >-
+        Reads and writes nothing. The sources are the files the app's published page loads through
+        `/v1/pub/<principal>/<key>` addresses and its aimeat-assets manifest (`<app>.assets` in the
+        owner's memory) with the files it names. Only the owner's own storage and the storage of the
+        owner's own agents are sources; another person's addresses are listed in `not_taken`. Each source
+        answers `from` (principal, prefix, the addresses as written), `to` (the folder in the space and
+        its address), `files`, `bytes`, `audience` (public when every file is public) and a `sample`;
+        `page_changes` lists each old address and its new one. Only the owner and the owner's agents
+        with `app:write` read it.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: '`{ app_id, page_version, sources, files, bytes, manifest, page_changes, not_taken, missing, next }`' }
+        '401': { description: AUTH_REQUIRED }
+        '403': { description: 'FORBIDDEN or SCOPE_DENIED' }
+        '404': { description: APP_NOT_FOUND }
+    post:
+      operationId: copyAppSpaceAdopt
+      summary: Copy an app's content into the live side of its own space, with a draft of its page
+      description: >-
+        Body `{ sources? }`: the sources to take, each by the `from.prefix` the plan answered; none named
+        takes every source. Copies each file into the live side (a file already copied with the same
+        size is skipped), declares each folder in the data map's `space.parts`, copies the manifest to
+        the space key `assets` with its addresses rewritten, records the copied sources in the space key
+        `adopt.sources` and writes a draft of the page with only the old addresses replaced. It never
+        publishes; an app that already has a draft keeps it, and `draft.replacements` lists what to
+        replace. At most 500 files a call: `more` true means call again. Written in the app's audit log
+        as `space.adopt`. The originals stay.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sources: { type: array, items: { type: string }, maxItems: 50 }
+      responses:
+        '200': { description: '`{ copied, skipped, bytes, more, stopped?, parts, manifest, draft }`' }
+        '400': { description: INVALID_INPUT }
+        '401': { description: AUTH_REQUIRED }
+        '403': { description: 'FORBIDDEN or SCOPE_DENIED' }
+        '404': { description: 'APP_NOT_FOUND or NOTHING_TO_ADOPT' }
+        '413': { description: QUOTA_EXCEEDED }
+  /v1/apps/{appId}/space/adopt/release:
+    post:
+      operationId: releaseAppSpaceAdopt
+      summary: Delete the originals of an app's content that a copy moved into its space
+      description: >-
+        Body `{ sources? }`, as for the copy. Deletes only originals a copy recorded, and of those only
+        the files whose copy is in the live space with the same size; the others are answered in `kept`.
+        Refused 409 `STILL_NAMED` while the published page still names a source. When the space holds
+        the manifest's copy, the owner's old manifest key is removed (`manifest_removed`). Written in the
+        app's audit log as `space.adopt_release`.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: appId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sources: { type: array, items: { type: string }, maxItems: 50 }
+      responses:
+        '200': { description: '`{ deleted, kept, manifest_removed }`' }
+        '400': { description: INVALID_INPUT }
+        '401': { description: AUTH_REQUIRED }
+        '403': { description: 'FORBIDDEN or SCOPE_DENIED' }
+        '404': { description: 'APP_NOT_FOUND or NOTHING_TO_RELEASE' }
+        '409': { description: STILL_NAMED }
   /v1/apps/{appId}/space/rows/{space}:
     get:
       operationId: listAppSpaceRows

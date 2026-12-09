@@ -10,6 +10,7 @@
  * @structure appSpaceTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   v1.3.0 — 2026-12-09 — aimeat_app_space_adopt: an app's content moved into its space (app space phase 5).
  *   v1.2.0 — 2026-12-08 — aimeat_app_space_usage takes by_part and side (app space phase 4).
  *   v1.1.0 — 2026-12-08 — aimeat_app_space_rows_append, _rows_read and _rows_delete: the row spaces.
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
@@ -123,6 +124,20 @@ export const appSpaceTools = [
             prefix: { type: 'string', description: 'Only the keys that start with this.' },
             folder: { type: 'string', description: 'Only the files under this folder.' },
             only: { type: 'string', enum: ['keys', 'files'], description: 'Only keys, or only files.' },
+        },
+    },
+    {
+        name: 'aimeat_app_space_adopt',
+        description: `${WHAT} Moves an app's content into its space from where an app built before the space keeps it: the files its published page loads from someone's public storage (\`/v1/pub/...\` addresses) and its aimeat-assets manifest (\`<app>.assets\` in the owner's memory). Only the owner's own storage and the storage of the owner's own agents are taken; another person's files are listed in \`not_taken\`. Three actions. "plan" reads and writes nothing: each source with its files, bytes, target folder, audience and the page addresses that would change; show it to the person before the copy. "copy" copies the files into the LIVE side (skipping a file already copied with the same size), declares each folder in the data map's space.parts (public when every file was public), copies the manifest to the space key "assets" with its addresses rewritten, and writes a DRAFT of the page with only the old addresses replaced; it never publishes, and when the app already has a draft it leaves it and answers the replacements. \`more\` true means call copy again. "release" deletes the originals a copy recorded, only those whose copy is in the live space with the same size, and is refused STILL_NAMED while the published page still names them. Only the owner and the owner's agents run it. Written in the app's audit log. Same as GET /v1/apps/{appId}/space/adopt, POST /v1/apps/{appId}/space/adopt and POST /v1/apps/{appId}/space/adopt/release.`,
+        caller: 'agent',
+        visibility: agentEverywhere,
+        annotations: { title: 'Move App Content Into Its Space', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+        scope: 'app:write',
+        surfaces: ['agent', 'appdev'],
+        input: {
+            app_id: APP_ID,
+            action: { type: 'string', required: true, enum: ['plan', 'copy', 'release'], description: '"plan" (writes nothing), "copy" (into the live side, with a page draft) or "release" (delete the copied originals).' },
+            sources: { type: 'array', zod: z.array(z.string().min(1).max(1000)).max(50), description:'With copy or release: only these sources, each by the `from.prefix` the plan answered. None named takes every source.' },
         },
     },
     {

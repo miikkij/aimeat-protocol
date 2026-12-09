@@ -11,6 +11,7 @@
  * @structure AppOrganismRepository
  * @usage await storage.setAppOrganism(appId, organismId);
  * @version-history
+ *   v1.1.0 — 2026-12-09 — sumAppSpaceUsageOfOrganism counts only the spaces' own keys and files (app space phase 5).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3b).
  */
 import type { AppIdentityRow } from './app-identity.js';
@@ -21,8 +22,8 @@ export interface AppOrganismRepository {
   /** The apps bound to one organism, at most `limit` (200 at most), after `after`, in id order. */
   listAppsOfOrganism(organismId: string, opts: { limit: number; after?: string }): Promise<AppIdentityRow[]>;
   /**
-   * What every app space of the apps bound to one organism holds together, both sides: the kept
-   * memory totals, the stored files' bytes and the app rows' bytes. One aggregate, as
+   * What every app space of the apps bound to one organism holds together, both sides: the keys under
+   * `appspace.`, the files under `appspace/` and the app rows' bytes. One aggregate, as
    * sumAppSpaceUsageOfOwner, which leaves these apps out.
    */
   sumAppSpaceUsageOfOrganism(organismId: string): Promise<{ bytes: number; keys: number }>;

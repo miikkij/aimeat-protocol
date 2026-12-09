@@ -10,7 +10,8 @@
  *   exchange listing reconcile, the workflow and ecosystem triggers, the replication queue
  *   (services/memory/write.ts). This file calls the shared pieces it needs and nothing else: the
  *   value size limit, the app space quota, provenance, the compare-and-swap methods and the change
- *   event. It is the one writer of `app:` memory rows.
+ *   event, which names the key and reaches only the streams that read it (part-live.ts). It is the
+ *   one writer of `app:` memory rows.
  *
  *   THREE FENCES ON EVERY ROW (plan G1 to G3): the owner is `app:<appId>` or `app:<appId>~draft`,
  *   which has no `@` and no `#`, so no person, payer or account is ever found behind it; every row is
@@ -24,6 +25,10 @@
  *   deleteSpaceKey
  * @usage const out = await writeSpaceKey({ storage, config }, { caller, appId, key: 'levels.one', value });
  * @version-history
+ *   v1.2.0 — 2026-12-09 — Keys under `adopt.` are the adopt tool's own record: every caller is refused
+ *     403 RESERVED_KEY on write and delete (RESERVED_SPACE_PREFIX; app space phase 5).
+ *   v1.1.0 — 2026-12-09 — A key write and delete fire the key's own live event for the streams that read
+ *     it (part-live.ts), in place of a bare `memory` change that went to every stream (app space phase 5).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -36,7 +41,7 @@ import { checkAppSpaceQuota } from './quota.js';
 import { chargeOverage } from '../quota.js';
 import { secretFindings } from '../app/generated-code-lint.js';
 import { provenanceForWrite } from '../ai/provenance.js';
-import { emitRecordChange } from '../event-bus.js';
+import { announceSpacePart } from './part-live.js';
 import { recordSpaceOperatorRead } from './audit.js';
 import { SPACE_KEY_PREFIX } from './prefixes.js';
 
@@ -104,10 +109,22 @@ export async function readSpaceKey(
   return { ok: true, side: d.side, key: ask.key, value: rec.value, version: rec.version, updated_at: rec.updatedAt, written_by_app: rec.writtenByApp ?? null };
 }
 
+/**
+ * Keys the node writes itself and acts on: `adopt.` records what the adopt tool copied, and its
+ * release deletes originals from that record (./adopt.ts). No caller writes or deletes them, so a
+ * collaborator who writes the space cannot point a release at the owner's other files.
+ */
+export const RESERVED_SPACE_PREFIX = 'adopt.';
+const reserved = (key: string): Refusal | null => key.startsWith(RESERVED_SPACE_PREFIX)
+  ? { ok: false, status: 403, code: 'RESERVED_KEY', message: `Keys under "${RESERVED_SPACE_PREFIX}" are written by the node's adopt tool (aimeat_app_space_adopt) and by nobody else.` }
+  : null;
+
 export async function writeSpaceKey(
   deps: Deps, ask: Ask & { key: string; value: unknown; expectedVersion?: number },
 ): Promise<{ ok: true; side: string; key: string; version: number; overage_morsels: number } | Refusal> {
   if (!isSpaceKey(ask.key)) return badKey(ask.key);
+  const kept = reserved(ask.key);
+  if (kept) return kept;
   if (ask.value === undefined) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'value is required; delete a key to remove it.' };
   const d = await decideAppSpace(deps, { ...ask, act: 'write', part: { kind: 'keys', path: ask.key } });
   if (!d.ok) return d;
@@ -165,7 +182,7 @@ export async function storeSpaceKey(deps: Deps, a: {
   const stored = existing ? await storage.setMemoryIfVersion(record, existing.version) : await storage.createMemoryIfAbsent(record);
   if (!stored) return { ok: false, status: 409, code: 'VERSION_CONFLICT', message: 'Another write changed the key at the same moment. Read it again and write on the version you read.' };
   if (quota.overageMorsels > 0) await chargeOverage(storage, a.app.ownerGhii, quota.overageMorsels, 'storage_overage');
-  emitRecordChange('memory', owner, 'private');
+  await announceSpacePart(storage, { app: a.app, side: a.side }, 'keys', a.key);
   return { ok: true, version: record.version, overageMorsels: quota.overageMorsels };
 }
 
@@ -173,11 +190,13 @@ export async function deleteSpaceKey(
   deps: Deps, ask: Ask & { key: string },
 ): Promise<{ ok: true; side: string; key: string } | Refusal> {
   if (!isSpaceKey(ask.key)) return badKey(ask.key);
+  const kept = reserved(ask.key);
+  if (kept) return kept;
   const d = await decideAppSpace(deps, { ...ask, act: 'delete', part: { kind: 'keys', path: ask.key } });
   if (!d.ok) return d;
   const owner = appSpaceOwner(d.app.appId, d.side);
   const gone = await deps.storage.deleteMemory(owner, SPACE_KEY_PREFIX + ask.key, ask.caller.principal);
   if (!gone) return { ok: false, status: 404, code: 'NOT_FOUND', message: `This app space holds no key "${ask.key}" on its ${d.side} side.` };
-  emitRecordChange('memory', owner, 'private');
+  await announceSpacePart(deps.storage, { app: d.app, side: d.side }, 'keys', ask.key);
   return { ok: true, side: d.side, key: ask.key };
 }

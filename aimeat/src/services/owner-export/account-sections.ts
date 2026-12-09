@@ -23,6 +23,9 @@
  * @usage
  *   for await (const [key, value] of ownerExportSections(deps, { name, owner, reader, memories: true, provenance: true })) …
  * @version-history
+ *   v1.2.0 — 2026-12-09 — The `app_spaces` section: every app the person owns (an organism's app
+ *     included), with its space's keys and rows beside the memory lists and its files' metadata with
+ *     the address of their bytes; a row says `mine` and never its author (app-spaces.ts; app space phase 5).
  *   v1.1.0 — 2026-12-08 — ownerMemoryPages ends with the account's workflow runs from the run table, in the
  *     shape of the memory records they were, so the export still carries every run (run-store.ts).
  *   v1.0.0 — 2026-11-26 — Moved from routes/owners/export.ts and made a generator
@@ -42,6 +45,7 @@ import { exportAccountRecords } from './export-records.js';
 import { isValidGHII } from '../../utils/gaii.js';
 import { serviceNamespaceOf } from '../../utils/service-namespace.js';
 import { ownerRunRecords } from '../workflow/run-store.js';
+import { appSpaceHead, ownedAppSpaces, spaceFilePages, spaceKeyPages, spaceRowPages } from './app-spaces.js';
 
 /** A list read in pages: the JSON writer streams it as an array, the ZIP job as NDJSON lines. */
 export class ExportList {
@@ -316,6 +320,19 @@ export async function* ownerExportSections(deps: SectionDeps, input: SectionInpu
   // ── Published apps, outside-account connections (never the credential), the apps taken ──
   const extra = await exportExtraSections(storage, ghii, agentGaiis);
   yield ['published_apps', extra.published_apps];
+  // ── The app spaces the person owns (app-spaces.ts): each app's own keys, files and rows, an
+  // organism's app included. The keys and rows go inline with the memory lists; the ZIP job writes
+  // them as NDJSON files and the files' bytes (build.ts), and account.json lists the files.
+  yield ['app_spaces', ghii ? new ExportList(async function* () {
+    for await (const app of ownedAppSpaces(storage, ghii)) {
+      yield {
+        ...appSpaceHead(app),
+        ...(input.memories ? { keys: new ExportList(() => spaceKeyPages(storage, app.appId)) } : {}),
+        files: new ExportList(() => spaceFilePages(storage, deps.config.baseUrl, app.appId)),
+        ...(input.memories ? { rows: new ExportList(() => spaceRowPages(storage, app.appId, ghii)) } : {}),
+      };
+    }
+  }) : []];
   if (input.provenance) yield ['ai_provenance', ghii ? new ExportList(() => provenancePages(storage, ghii)) : []];
   yield ['connections', extra.connections];
   yield ['app_purchases', extra.app_purchases];

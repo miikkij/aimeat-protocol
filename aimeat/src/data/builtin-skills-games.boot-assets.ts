@@ -13,6 +13,10 @@
  * @structure PHASER_BOOT_SKILL · PHASER_ASSETS_SKILL
  * @usage import { PHASER_BOOT_SKILL, PHASER_ASSETS_SKILL } from './builtin-skills-games.boot-assets.js';
  * @version-history
+ *   v1.5.0 -- 2026-12-09 -- aimeat-phaser-assets: with aimeat-app-space.js on the page the manifest and
+ *     the files live in the app's own space (aimeat-assets 1.4.0: save() to the key `assets`, upload()
+ *     to `assets/<kind>/<file>`, load() from the space first, the fallback on 401 or 403, `declare`);
+ *     an older game moves in with aimeat_app_space_adopt (app space phase 5).
  *   v1.4.0 -- 2026-12-08 -- aimeat-phaser-assets: game data (dialogue, levels, a campaign) is a JSON
  *     file in the manifest's `data` kind, never a block in the page; load() reads the publisher's
  *     public record for every player; json(key), owner, and changing content without a new publish
@@ -284,7 +288,7 @@ export const PHASER_ASSETS_SKILL: BuiltinSkill = {
   visibility: 'public',
   skillMd: `---
 name: aimeat-phaser-assets
-description: "Art and sound for a Phaser 4 game on an AIMEAT node: declaring a resource pack, loading it with a progress bar and 404 reporting, generating tiles and a character so a game runs with no files at all, and where real files and game data are stored (/v1/pub/<owner>/…, never a data: URI or a JSON block in the page). Also the aimeat-assets manager: one manifest per app as one public memory key that every player reads signed in or not, JSON game data as kind data, upload, the browser atlas packer, the WAV export, the texts and the gallery. Triggers on: assets, load, preload, spritesheet, atlas, texture, tileset, sprite, image, progress bar, 404, asset manager, aimeat-assets, manifest, packAtlas, upload, kuvat, lataus, tekstuuri, äänitiedostot, resurssit, kuvapaketti."
+description: "Art and sound for a Phaser 4 game on an AIMEAT node: declaring a resource pack, loading it with a progress bar and 404 reporting, generating tiles and a character so a game runs with no files at all, and where real files and game data are stored (the app's own space, or /v1/pub/<owner>/… for an older game; never a data: URI or a JSON block in the page). Also the aimeat-assets manager: one manifest per app, in the app's own space or as one public memory key, that every player reads signed in or not, JSON game data as kind data, upload, the browser atlas packer, the WAV export, the texts and the gallery. Triggers on: assets, load, preload, spritesheet, atlas, texture, tileset, sprite, image, progress bar, 404, asset manager, aimeat-assets, manifest, packAtlas, upload, kuvat, lataus, tekstuuri, äänitiedostot, resurssit, kuvapaketti."
 license: MIT
 metadata:
   audience: agent
@@ -418,7 +422,13 @@ Published apps are one HTML file of code, so an asset is a URL, not bytes in the
 holds for the game's own data: dialogue, levels, a campaign or item tables are JSON FILES, never
 a \`<script type="application/json">\` block in the page.
 
-- Upload once with \`AIMEAT.assets.upload()\` (below) and serve from \`/v1/pub/<owner>/<path>\`,
+- **A new game keeps them in the app's own space**: load \`aimeat-app-space.js\` after
+  \`aimeat-auth.js\`, and \`AIMEAT.assets.upload()\` stores each file there at
+  \`assets/<kind>/<file>\` and answers its \`/v1/apps/<appId>/space/files/...\` address. Declare the
+  folder \`assets/\` and the key \`assets\` public in the data map's \`space.parts\`, or a signed-out
+  player gets nothing. The content then belongs to the app, not to your personal storage. Skill
+  \`node:aimeat-app-space\` has the space; an older game moves in with \`aimeat_app_space_adopt\`.
+- Without the app space library (an older game), upload once with \`AIMEAT.assets.upload()\` (below) and serve from \`/v1/pub/<owner>/<path>\`,
   which every player reads without signing in.
 - Give the pack that address as its \`base\`, or let the aimeat-assets manifest carry it.
 - A \`data:\` URI is REFUSED by \`pack()\` with a warning that names the entry, because a base64
@@ -433,6 +443,12 @@ tilemaps, videos, \`data\` for JSON and the app's texts), for the same reason a 
 The publisher writes it public with \`save()\`, and every player's \`load()\` reads that public
 record, signed in or not: the owner comes from the page the node serves (pass
 \`library({ app, owner: 'alice' })\` on a page the node did not serve).
+
+**With \`aimeat-app-space.js\` on the page (aimeat-assets 1.4.0), the record is stored in the app's
+own space instead**: \`save()\` writes the space key \`assets\` and \`upload()\` the space folder
+\`assets/\`, when the signed-in person writes the space (the owner, the owner's agents, the app's
+collaborators). A person the space refuses (401 or 403) falls back to the memory key and storage
+above, and so does every page without the library. \`load()\` reads the space key first.
 
 \`\`\`html
 <link rel="stylesheet" href="/lib/aimeat-assets.css">
@@ -458,9 +474,9 @@ the publisher the node names in the served page.
 
 | Call | What it does |
 |---|---|
-| \`load()\` | the publisher's public record (every player, signed in or not), else the caller's own record, else the \`manifest\` you passed inline, else an empty library. Never throws |
+| \`load()\` | the app space key \`assets\` (with \`aimeat-app-space.js\` on the page; the draft side on the preview), else the publisher's public record (every player, signed in or not), else the caller's own record, else the \`manifest\` you passed inline, else an empty library. Never throws |
 | \`get()\` / \`set(m)\` | the manifest as it stands, frozen; \`set\` adopts a new one |
-| \`save()\` | writes the record **public**, so a signed-out player reads it |
+| \`save()\` | in the app space: the key \`assets\`, answered \`{ where: 'space', key, version, public, declare? }\`, where \`declare\` lists the \`space.parts\` still to declare public. Otherwise writes the record **public**, so a signed-out player reads it |
 | \`add(kind, key, entry)\` | one entry, after an upload |
 | \`url(key)\` / \`has(key)\` / \`list(kind)\` | resolve, ask, and one row per key for a table |
 | \`json(key)\` | fetch and parse one \`data\` file, for a page without Phaser |
@@ -506,7 +522,10 @@ const wav = await AIMEAT.assets.sound.record((ctx, out) => { /* build a graph */
 const gallery = AIMEAT.assets.preview('#library', lib, { check: true });
 \`\`\`
 
-- **\`upload(file, { app, key, kind, visibility, mime_type })\`** returns the \`/v1/pub/<owner>/<key>\`
+- **\`upload(file, { app, key, kind, visibility, mime_type })\`** stores the file in the app space at
+  \`assets/<kind>/<file>\` (\`assets/<key>\` when you name a key) and returns its space address when
+  the page loads \`aimeat-app-space.js\` and the person writes the space; a signed-out player reads it
+  once the data map declares \`assets/\` public. Otherwise it returns the \`/v1/pub/<owner>/<key>\`
   address, which is the anonymous read. Without \`visibility\` the node stores the file at its
   level for an app's upload, which is public unless the operator chose otherwise; pass
   \`visibility: 'public'\` to be sure. A file that is not stored public is warned about at upload
@@ -540,15 +559,20 @@ const gallery = AIMEAT.assets.preview('#library', lib, { check: true });
    'coin.ogg'] }\` registers one key that every browser between them can play.
 8. **The manifest is saved PUBLIC and the save file is saved PRIVATE.** They are two records
    with opposite visibility, and it is not an oversight: a player who is signed out has to read
-   the art list, and nobody but the player may read their save.
+   the art list, and nobody but the player may read their save. In the app space the manifest's
+   reader is what the data map declares for the key \`assets\`, so declare it \`public\`.
 9. **\`/v1/storage/<key>\` is not an asset address.** It needs an Authorization header, so it
-   works for the file's owner and for nobody else. Every manifest entry uses
-   \`/v1/pub/<owner-ghii>/<key>\`, which is what \`upload()\` returns.
-10. **\`lib.save()\` needs \`aimeat-data.js\` on the page**, and says so in words when it is not
-    there. Everything else in the asset library works without it.
+   works for the file's owner and for nobody else. Every manifest entry uses the address
+   \`upload()\` returns: \`/v1/apps/<appId>/space/files/assets/...\` in the app space, or
+   \`/v1/pub/<owner-ghii>/<key>\`.
+10. **\`lib.save()\` needs an app space the person writes, or \`aimeat-data.js\` on the page**, and
+    says so in words when it has neither. Everything else in the asset library works without them.
 11. **A manifest over 1024 kB is refused rather than written.** Split the app into two
     manifests, one per chapter, or move the long texts into their own record.
 12. **A duplicate frame name in \`packAtlas()\` is refused**, because one of the two pictures
     would then be unreachable inside the sheet.
+13. **A space part nobody declared is read by the builders only.** The game looks right to you and
+    empty to a player. Read \`declare\` in the answer of \`save()\` (it is also logged as a warning)
+    and add those parts to the data map with \`aimeat_datamap_set\`; this library never writes the map.
 `,
 };

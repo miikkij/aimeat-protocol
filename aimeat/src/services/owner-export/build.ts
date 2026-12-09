@@ -16,6 +16,9 @@
  * @structure buildExport(deps, job, signal, onProgress) → ExportVolume[]
  * @usage const volumes = await buildExport(deps, job, controller.signal, p => ...);
  * @version-history
+ *   v1.1.0 — 2026-12-09 — The app spaces the person owns: `app-spaces/<appId>/keys-*.ndjson` and
+ *     `rows-*.ndjson` with the memory records, `app-spaces/<appId>/<side>/files/<path>` with the files
+ *     (app-spaces.ts; app space phase 5). The file slice reader is shared by both file loops.
  *   v1.0.0 — 2026-11-26 — Initial (wish-owner-data-export-as-a-chosen-parts-background-job).
  */
 import { statfs } from 'node:fs/promises';
@@ -30,6 +33,8 @@ import { VolumeWriter, type ExportVolume } from './zip-volumes.js';
 import { fileBelongsToPart, PART_WHAT, type ExportPartId } from './parts.js';
 import type { ExportJob } from './job-store.js';
 import { exportFolderPath } from './folders.js';
+import { ownedAppSpaces, spaceFileRecords, spaceKeyPages, spaceRowPages } from './app-spaces.js';
+import { SPACE_FILE_PREFIX } from '../app-space/prefixes.js';
 
 export interface BuildDeps { storage: Storage; config: AimeatConfig }
 
@@ -97,6 +102,15 @@ async function writeParts(
     }
   };
   const counted = (part: ExportPartId | 'account', n = 1): void => { written[part] = (written[part] ?? 0) + n; };
+  /** One stored file's bytes, a slice at a time, from where they are kept. */
+  const fileSlices = async function* (owner: string, f: { key: string; size: number }): AsyncGenerator<Buffer> {
+    for (let start = 0; start < f.size; start += FILE_SLICE) {
+      if (signal.aborted) throw new ExportStopped('cancelled', 'The export was cancelled.');
+      const b = await storage.readStorageFileRange(owner, f.key, start, Math.min(FILE_SLICE, f.size - start));
+      if (!b) throw new Error(`The file ${f.key} disappeared while it was being exported.`);
+      yield b;
+    }
+  };
   const progress = (part: string): void => { onProgress(part, writer.total()); };
 
   // The person reads their own export: the classification reader of the account holder in person.
@@ -193,15 +207,31 @@ async function writeParts(
         if (!chosen.has(part)) continue;
         await check();
         progress(part);
-        const slices = async function* (): AsyncGenerator<Buffer> {
-          for (let start = 0; start < f.size; start += FILE_SLICE) {
-            if (signal.aborted) throw new ExportStopped('cancelled', 'The export was cancelled.');
-            const b = await storage.readStorageFileRange(p.gaii, f.key, start, Math.min(FILE_SLICE, f.size - start));
-            if (!b) throw new Error(`The file ${f.key} disappeared while it was being exported.`);
-            yield b;
-          }
-        };
-        await writer.add(`files/${p.label}/${safePath(f.key)}`, Readable.from(slices()), { size: f.size, mimeType: f.mimeType });
+        await writer.add(`files/${p.label}/${safePath(f.key)}`, Readable.from(fileSlices(p.gaii, f)), { size: f.size, mimeType: f.mimeType });
+        counted(part);
+      }
+    }
+  }
+
+  // ── The app spaces the person owns (app-spaces.ts): keys and rows as NDJSON with the memory records,
+  // the files' bytes with the files. account.json lists each space and its files already.
+  const withFiles = chosen.has('files') || chosen.has('files_own_store');
+  if (chosen.has('memories') || withFiles) {
+    for await (const app of ownedAppSpaces(storage, job.ghii)) {
+      const base = `app-spaces/${safePath(app.appId)}`;
+      if (chosen.has('memories')) {
+        progress('memories');
+        await addNdjson(`${base}/keys`, 'memories', spaceKeyPages(storage, app.appId));
+        await addNdjson(`${base}/rows`, 'memories', spaceRowPages(storage, app.appId, job.ghii));
+      }
+      if (!withFiles) continue;
+      for await (const { side, owner: spaceOwner, file: f } of spaceFileRecords(storage, app.appId)) {
+        const part = fileBelongsToPart(f);
+        if (!chosen.has(part)) continue;
+        await check();
+        progress(part);
+        await writer.add(`${base}/${side}/files/${safePath(f.key.slice(SPACE_FILE_PREFIX.length))}`,
+          Readable.from(fileSlices(spaceOwner, f)), { size: f.size, mimeType: f.mimeType });
         counted(part);
       }
     }

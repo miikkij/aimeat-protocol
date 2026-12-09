@@ -7,12 +7,16 @@
  * @structure appSpaceStatsMethods · toIdentity
  * @usage Object.assign(PostgresKyselyStorage.prototype, appSpaceStatsMethods) in ../index.ts
  * @version-history
+ *   v1.1.0 — 2026-12-09 — appSpaceTotalsFor counts only the keys under `appspace.` and the files under
+ *     `appspace/`, from the rows rather than "MemoryTotals", and names each kind's bytes
+ *     (../app-space-sums.ts; app space phase 5).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 4).
  */
 import { sql, type Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
 import type { AppIdentityRow } from '../../../types/app-identity.js';
 import type { AppSpaceGroup, AppSpaceTotals } from '../../../types/app-space-stats.js';
+import { spaceContentByOwner } from '../app-space-sums.js';
 
 /** Only `db` is used here; importing the storage class from ../index.js would be an import cycle. */
 type Db = { db: Kysely<DB> };
@@ -61,15 +65,15 @@ export const appSpaceStatsMethods = {
     const owners = ids.flatMap(id => [`app:${id}`, `app:${id}~draft`]);
     const idOf = (o: string) => o.slice(4).replace(/~draft$/, '');
     const out = new Map<string, AppSpaceTotals>();
-    const at = (id: string) => out.get(id) ?? (out.set(id, { appId: id, bytes: 0, keys: 0, files: 0, rows: 0 }), out.get(id)!);
-    const mem = await this.db.selectFrom('MemoryTotals').select(['ownerGaii', 'keys', 'bytes']).where('ownerGaii', 'in', owners).execute();
-    for (const r of mem) { const t = at(idOf(r.ownerGaii)); t.keys += Number(r.keys ?? 0); t.bytes += Number(r.bytes ?? 0); }
-    const files = await sql<Row>`SELECT "ownerGaii" AS o, count(*) AS n, coalesce(sum("size"), 0) AS b FROM "StorageFile"
-      WHERE "ownerGaii" = ANY(${owners}) GROUP BY "ownerGaii"`.execute(this.db);
-    for (const r of files.rows) { const t = at(idOf(String(r.o))); t.files += Number(r.n ?? 0); t.bytes += Number(r.b ?? 0); }
+    const at = (id: string) => out.get(id)
+      ?? (out.set(id, { appId: id, bytes: 0, keys: 0, files: 0, rows: 0, keyBytes: 0, fileBytes: 0, rowBytes: 0 }), out.get(id)!);
+    // Only the space's own keys and files count (../app-space-sums.ts).
+    const content = await spaceContentByOwner(this.db, owners);
+    for (const r of content.keys) { const t = at(idOf(r.o)); t.keys += r.k; t.keyBytes += r.b; t.bytes += r.b; }
+    for (const r of content.files) { const t = at(idOf(r.o)); t.files += r.n; t.fileBytes += r.b; t.bytes += r.b; }
     const rows = await sql<Row>`SELECT "appId" AS a, count(*) AS n, coalesce(sum("bytes"), 0) AS b FROM "AppRow"
       WHERE "appId" = ANY(${ids}) GROUP BY "appId"`.execute(this.db);
-    for (const r of rows.rows) { const t = at(String(r.a)); t.rows += Number(r.n ?? 0); t.bytes += Number(r.b ?? 0); }
+    for (const r of rows.rows) { const t = at(String(r.a)); const b = Number(r.b ?? 0); t.rows += Number(r.n ?? 0); t.rowBytes += b; t.bytes += b; }
     return [...out.values()].filter(t => t.bytes || t.keys || t.files || t.rows);
   },
 

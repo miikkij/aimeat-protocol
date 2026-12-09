@@ -7,11 +7,15 @@
  * @structure appSpaceStatsMethods · toIdentity
  * @usage Object.assign(SqliteStorage.prototype, appSpaceStatsMethods) in ../index.ts
  * @version-history
+ *   v1.1.0 — 2026-12-09 — appSpaceTotalsFor counts only the keys under `appspace.` and the files under
+ *     `appspace/`, from the rows rather than the owner's memory totals, and names each kind's bytes
+ *     (repos/app-space-sums.ts; app space phase 5).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 4).
  */
 import type Database from 'better-sqlite3';
 import type { AppIdentityRow } from '../../../types/app-identity.js';
 import type { AppSpaceGroup, AppSpaceTotals } from '../../../types/app-space-stats.js';
+import { spaceContentByOwner } from '../repos/app-space-sums.js';
 
 /** Only `db` is used here; importing the storage class from ../index.js would be an import cycle. */
 type Db = { db: Database.Database };
@@ -57,18 +61,23 @@ export const appSpaceStatsMethods = {
     if (!ids.length) return [];
     const marks = ids.map(() => '?').join(',');
     const owners = ids.flatMap(id => [`app:${id}`, `app:${id}~draft`]);
-    const ownerMarks = owners.map(() => '?').join(',');
     const idOf = (o: string) => o.slice(4).replace(/~draft$/, '');
     const out = new Map<string, AppSpaceTotals>();
-    const at = (id: string) => out.get(id) ?? (out.set(id, { appId: id, bytes: 0, keys: 0, files: 0, rows: 0 }), out.get(id)!);
-    for (const r of this.db.prepare(`SELECT ownerGaii AS o, keys AS k, bytes AS b FROM memory_totals WHERE ownerGaii IN (${ownerMarks})`).all(...owners) as Row[]) {
-      const t = at(idOf(String(r.o))); t.keys += Number(r.k ?? 0); t.bytes += Number(r.b ?? 0);
+    const at = (id: string) => out.get(id)
+      ?? (out.set(id, { appId: id, bytes: 0, keys: 0, files: 0, rows: 0, keyBytes: 0, fileBytes: 0, rowBytes: 0 }), out.get(id)!);
+    // Only the space's own keys and files count (repos/app-space-sums.ts).
+    const content = spaceContentByOwner(this.db, owners);
+    for (const r of content.keys) {
+      const t = at(idOf(r.o)); const b = Number(r.b ?? 0);
+      t.keys += Number(r.k ?? 0); t.keyBytes += b; t.bytes += b;
     }
-    for (const r of this.db.prepare(`SELECT ownerGaii AS o, COUNT(*) AS n, COALESCE(SUM(size), 0) AS b FROM storage_files WHERE ownerGaii IN (${ownerMarks}) GROUP BY ownerGaii`).all(...owners) as Row[]) {
-      const t = at(idOf(String(r.o))); t.files += Number(r.n ?? 0); t.bytes += Number(r.b ?? 0);
+    for (const r of content.files) {
+      const t = at(idOf(r.o)); const b = Number(r.b ?? 0);
+      t.files += Number(r.n ?? 0); t.fileBytes += b; t.bytes += b;
     }
     for (const r of this.db.prepare(`SELECT appId AS a, COUNT(*) AS n, COALESCE(SUM(bytes), 0) AS b FROM app_rows WHERE appId IN (${marks}) GROUP BY appId`).all(...ids) as Row[]) {
-      const t = at(String(r.a)); t.rows += Number(r.n ?? 0); t.bytes += Number(r.b ?? 0);
+      const t = at(String(r.a)); const b = Number(r.b ?? 0);
+      t.rows += Number(r.n ?? 0); t.rowBytes += b; t.bytes += b;
     }
     return [...out.values()].filter(t => t.bytes || t.keys || t.files || t.rows);
   },

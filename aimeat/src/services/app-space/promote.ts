@@ -18,13 +18,14 @@
  * @structure promoteSpace · PROMOTE_MAX
  * @usage const out = await promoteSpace(deps, { caller, appId, prefix: 'levels.' });
  * @version-history
+ *   v1.1.0 — 2026-12-09 — A key under `adopt.` (the adopt tool's own record) is never copied to live.
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { appSpaceOwner } from '../../utils/app-id.js';
 import { decideAppSpace, type AppSpaceAsk } from './access.js';
-import { SPACE_KEY_PREFIX, isSpaceKey, storeSpaceKey } from './memory.js';
+import { SPACE_KEY_PREFIX, RESERVED_SPACE_PREFIX, isSpaceKey, storeSpaceKey } from './memory.js';
 import { SPACE_FILE_PREFIX, isSpacePath } from './files.js';
 import { writeStorageFile } from '../stored-files/write.js';
 import { recordSpacePromote } from './audit.js';
@@ -71,7 +72,7 @@ export async function promoteSpace(
       for (const r of rows) {
         if (budget === 0) { result.more = true; break; }
         const key = r.key.slice(SPACE_KEY_PREFIX.length);
-        if (!isSpaceKey(key)) continue;
+        if (!isSpaceKey(key) || key.startsWith(RESERVED_SPACE_PREFIX)) continue;
         const out = await storeSpaceKey(deps, { app: d.app, side: 'live', key, value: r.value, principal: ask.caller.principal, scopes: ask.caller.scopes });
         if (!out.ok) { result.stopped = { kind: 'keys', path: key, code: out.code, message: out.message }; break; }
         result.keys++; budget--;

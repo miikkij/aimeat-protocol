@@ -8,6 +8,7 @@
  * @structure appSpaceCliTools[]
  * @usage import { appSpaceCliTools } from './tool-call-defs-app-space.js';
  * @version-history
+ *   v1.3.0 — 2026-12-09 — aimeat_app_space_adopt over /v1/apps/{appId}/space/adopt (app space phase 5).
  *   v1.2.0 — 2026-12-08 — aimeat_app_space_usage with by_part reads /space/overview (app space phase 4).
  *   v1.1.0 — 2026-12-08 — The row tools, over /v1/apps/{appId}/space/rows/{space}.
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
@@ -89,6 +90,19 @@ export const appSpaceCliTools: ConnectCliToolDefinition[] = [
       return client.post(`${base(requiredString(input, 'app_id'))}/promote`, {
         ...(prefix ? { prefix } : {}), ...(folder ? { folder } : {}), ...(only ? { only } : {}),
       });
+    },
+  },
+  {
+    // → GET /v1/apps/:appId/space/adopt, POST .../adopt, POST .../adopt/release
+    name: 'aimeat_app_space_adopt',
+    handler: ({ client }, input) => {
+      const at = `${base(requiredString(input, 'app_id'))}/adopt`;
+      const action = requiredString(input, 'action');
+      const sources = Array.isArray(input.sources) ? (input.sources as unknown[]).filter((s): s is string => typeof s === 'string') : undefined;
+      const body = sources?.length ? { sources } : {};
+      if (action === 'copy') return client.post(at, body);
+      if (action === 'release') return client.post(`${at}/release`, body);
+      return client.get(at);
     },
   },
   {

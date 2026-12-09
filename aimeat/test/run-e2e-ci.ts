@@ -12,6 +12,9 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-09 -- e2e-app-space-live-export.ts joins the list (not the guard tier): a key's and a file's live
+ *     event, and the app spaces in the data export.
+ *   2026-12-09 -- e2e-app-space-adopt.ts joins the list (not the guard tier): the adopt tool's plan, copy and release.
  *   2026-12-08 -- e2e-app-space-overview.ts joins the list (not the guard tier): an app space part by part, the organisations' apps.
  *   2026-12-08 -- e2e-app-organism.ts joins the list (not the guard tier): an organism's app.
  *   2026-12-08 -- e2e-app-transfer.ts joins the list (not the guard tier): moving an app, custody, legal records.
@@ -792,6 +795,11 @@ const ALL_SUITES = [
     // What a person sees of an app space part by part, its last read, the operator's figures, and the
     // organisations' apps (app space phase 4, 2026-12-08).
     'test/e2e-app-space-overview.ts',
+    // An app's content moved into its space from personal storage: plan, copy, release (app space phase 5, 2026-12-09).
+    'test/e2e-app-space-adopt.ts',
+    // A key's and a file's live event for the readers of that part, and the app spaces in the owner's
+    // data export (app space phase 5, 2026-12-09).
+    'test/e2e-app-space-live-export.ts',
     // Moving an app to another owner, the erasure's choices, operator custody and the legal records (2026-12-08).
     'test/e2e-app-transfer.ts',
     // An organism's app: binding, the organism's rights, custody and the organism's ceiling (2026-12-08).

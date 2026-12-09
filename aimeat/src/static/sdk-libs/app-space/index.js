@@ -15,7 +15,7 @@
  *   Only the owner and the app's collaborators write keys and files; a row space says who appends to
  *   it. A team's data never belongs here: it goes in
  *   the team's organism.
- * @structure id · get · set · remove · list · fileUrl · upload · files · removeFile · usage ·
+ * @structure id · get · set · remove · list · fileUrl · upload · files · removeFile · onChange · usage ·
  *   rows(space) → append · list · top · remove · onChange
  * @usage
  *   <script src="https://aimeat.io/v1/libs/aimeat-auth.js"></script>
@@ -28,7 +28,10 @@
  *   await board.append({ name: 'Ada', best: 4200 });                   // any signed-in player
  *   const top = await board.top(10);                                   // best first, also signed out
  *   const stop = board.onChange(() => redraw());                       // with aimeat-live.js loaded
+ *   AIMEAT.appSpace.onChange(ch => reload(ch), { kind: 'keys', prefix: 'levels.' }); // keys or files
  * @version-history
+ *   v1.2.0 — 2026-12-09 — onChange(fn, { kind, prefix }): hear a key or a file of the space written or
+ *     deleted, by its kind, side and key or path (app space phase 5).
  *   v1.1.0 — 2026-12-08 — rows(space): append, list, top, remove and onChange for a row space (app space phase 2).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
@@ -150,6 +153,42 @@ const appSpace = {
     const res = await call('/files/' + filePath(p), { method: 'DELETE' });
     if (!res || !res.ok) fail(res, 'Failed to delete the file');
     return true;
+  },
+
+  /**
+   * Hear when keys or files of the space were written or deleted, through the node's live stream
+   * (AIMEAT.live, /v1/libs/aimeat-live.js). The node tells a stream only the parts its holder reads.
+   * `fn(changes)` gets `[{ kind: 'keys' | 'files', path, side: 'live' | 'draft' }]`, never a value: read
+   * the key or the file again. `fn(null)` means the stream missed changes: read everything again.
+   * `opts.kind` ('keys' or 'files') and `opts.prefix` narrow what is heard. Answers a function that
+   * stops. Without the live library it answers a function that does nothing, and never asks on a timer.
+   */
+  onChange(fn, opts) {
+    const live = window.AIMEAT && window.AIMEAT.live;
+    const id = appSpace.id();
+    if (!live || typeof live.subscribe !== 'function' || !id || typeof fn !== 'function') return function () { /* nothing was subscribed */ };
+    const o = opts || {};
+    const kinds = o.kind === 'keys' || o.kind === 'files' ? [o.kind] : ['keys', 'files'];
+    const prefix = typeof o.prefix === 'string' ? o.prefix : '';
+    const heads = [];
+    ['live', 'draft'].forEach(function (side) {
+      kinds.forEach(function (kind) {
+        heads.push({ head: 'appspace:' + id + (side === 'draft' ? '~draft' : '') + '/' + kind + ':', kind: kind, side: side });
+      });
+    });
+    return live.subscribe(null, function (domains) {
+      if (domains === null) { fn(null); return; }
+      const changes = [];
+      domains.forEach(function (d) {
+        for (let i = 0; i < heads.length; i++) {
+          if (d.indexOf(heads[i].head) !== 0) continue;
+          const p = d.slice(heads[i].head.length);
+          if (p.indexOf(prefix) === 0) changes.push({ kind: heads[i].kind, path: p, side: heads[i].side });
+          break;
+        }
+      });
+      if (changes.length) fn(changes);
+    });
   },
 
   /** What the space holds and may hold, for the owner and the collaborators. */

@@ -13,6 +13,8 @@
  * @structure meta · AppDataSection({ d })
  * @usage loaded by the detail view: import('./sections/appdata.js')
  * @version-history
+ *   v1.1.0 — 2026-12-09 — For the owner, one line says how much of the app is still in personal storage
+ *     (GET .../space/adopt) and what to say to the AI to move it (app space phase 5).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 4).
  */
 import { h } from 'preact';
@@ -58,6 +60,18 @@ export default function AppDataSection({ d }) {
   useEffect(() => load(), [load]);
   useEffect(() => onLiveUpdate(['apps'], () => { load(); }), [load]);
 
+  // What the app still keeps in personal storage (GET .../space/adopt): read for the owner only, the
+  // one who may move it; the move itself happens in chat, where the person sees the plan first.
+  const [outside, setOutside] = useState(null);
+  useEffect(() => {
+    if (!d.isOwn) return undefined;
+    let live = true;
+    apiGet(`/v1/apps/${encodeURIComponent(id)}/space/adopt`)
+      .then((res) => { if (live) setOutside(res?.data ?? null); })
+      .catch((err) => { console.warn('appcat: the content outside the app space could not be read', err); });
+    return () => { live = false; };
+  }, [id, d.isOwn]);
+
   const promote = async () => {
     setBusy(true);
     try {
@@ -100,8 +114,14 @@ export default function AppDataSection({ d }) {
       ${rows.map((g) => group(g, what))}
     <//>`;
 
+  const away = outside && outside.files > 0 ? html`<${Note} kind="hint">${x('appdata.outside', {
+    files: tn('appspace.nFiles', outside.files, { n: num(outside.files) }), bytes: fmtBytes(outside.bytes || 0),
+    app: d.app.manifest?.name || d.filename,
+  })}<//>` : null;
+
   return html`
     ${lede}${tabs}
+    ${side === 'live' ? away : null}
     <${FigureStrip} wrap items=${figures} />
     ${list('keys', v.keys)}
     ${list('files', v.files)}

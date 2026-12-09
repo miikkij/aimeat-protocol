@@ -75,8 +75,8 @@
     if (value.charAt(0) === "/") return new URL(value, NODE_URL || pageRoot()).href;
     const b = String(base == null ? "" : base).trim();
     if (!b) return new URL(value, pageRoot()).href;
-    const root = SCHEME_RE.test(b) ? b : new URL(b, b.charAt(0) === "/" ? NODE_URL || pageRoot() : pageRoot()).href;
-    return new URL(value, root).href;
+    const root2 = SCHEME_RE.test(b) ? b : new URL(b, b.charAt(0) === "/" ? NODE_URL || pageRoot() : pageRoot()).href;
+    return new URL(value, root2).href;
   }
   function deepFreeze(value) {
     if (!value || typeof value !== "object" || Object.isFrozen(value)) return value;
@@ -406,12 +406,12 @@
   var VAR_RE = /\{(\w+)\}/g;
   function detectLang() {
     try {
-      const root = (
+      const root2 = (
         /** @type {any} */
         window.AIMEAT
       );
-      if (root && root.atelier && root.atelier.i18n && typeof root.atelier.i18n.lang === "function") {
-        const kit = root.atelier.i18n.lang();
+      if (root2 && root2.atelier && root2.atelier.i18n && typeof root2.atelier.i18n.lang === "function") {
+        const kit = root2.atelier.i18n.lang();
         if (kit) return String(kit).slice(0, 2);
       }
     } catch {
@@ -468,31 +468,136 @@
     }
   }
 
+  // src/static/sdk-libs/assets/space.js
+  var SPACE_KEY = "assets";
+  var SPACE_FOLDER = "assets/";
+  var PUBLIC_PARTS = [
+    { kind: "keys", prefix: SPACE_KEY, audience: "public" },
+    { kind: "files", prefix: SPACE_FOLDER, audience: "public" }
+  ];
+  var FALLBACK_CODES = [
+    "AUTH_REQUIRED",
+    "UNAUTHORIZED",
+    "SIGN_IN_REQUIRED",
+    "FORBIDDEN",
+    "DRAFT_ONLY",
+    "SCOPE_DENIED",
+    "APP_NOT_FOUND",
+    "NO_APP_ID"
+  ];
+  var SEGMENT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+  function root() {
+    return typeof window !== "undefined" ? (
+      /** @type {any} */
+      window.AIMEAT || null
+    ) : null;
+  }
+  function signedIn() {
+    const r = root();
+    const auth = r && r.auth;
+    if (!auth || typeof auth.getSession !== "function") return false;
+    try {
+      return !!auth.getSession();
+    } catch (err) {
+      console.warn("[aimeat-assets] auth.getSession failed, reading as a guest:", err);
+      return false;
+    }
+  }
+  function usableSpace() {
+    const r = root();
+    const space = r && r.appSpace;
+    if (!space || typeof space.id !== "function") return null;
+    try {
+      return space.id() ? space : null;
+    } catch (err) {
+      console.warn("[aimeat-assets] AIMEAT.appSpace.id failed, using the old path:", err);
+      return null;
+    }
+  }
+  function fallsBack(err) {
+    return !!err && FALLBACK_CODES.indexOf(err.code) >= 0;
+  }
+  function segment(raw) {
+    let s = String(raw).replace(/[^A-Za-z0-9._-]/g, "-").replace(/^[^A-Za-z0-9]+/, "").slice(0, 100);
+    if (!SEGMENT_RE.test(s)) s = "file-" + Date.now();
+    return s;
+  }
+  function spacePath(file, opts) {
+    const kind = opts.kind ? String(opts.kind) + "/" : "";
+    let rest;
+    if (opts.key) {
+      rest = String(opts.key).replace(/^\/+/, "");
+      rest = rest.indexOf(SPACE_FOLDER) === 0 ? rest.slice(SPACE_FOLDER.length) : kind + rest;
+    } else {
+      const name = file && typeof file.name === "string" && file.name ? file.name : "file-" + Date.now();
+      rest = kind + name;
+    }
+    const parts = rest.split("/").filter(function(p) {
+      return p && p !== "." && p !== "..";
+    }).map(segment);
+    return SPACE_FOLDER + parts.join("/");
+  }
+  function toBlob(file, mimeType) {
+    if (typeof file !== "string") return (
+      /** @type {Blob} */
+      file
+    );
+    const text = atob(file.replace(/^data:[^,]*,/, ""));
+    const bytes = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+    return new Blob([bytes], { type: mimeType || "application/octet-stream" });
+  }
+  async function readableSignedOut(url) {
+    try {
+      const res = await fetch(url, { method: "GET", credentials: "omit" });
+      if (res.status >= 200 && res.status < 300 || res.status === 404) return true;
+      if (res.status !== 401) return null;
+      const body = await res.json().catch(function(err) {
+        console.warn("[aimeat-assets] the 401 answer had no JSON body:", err);
+        return null;
+      });
+      return body && body.error && body.error.code === "AUTH_REQUIRED" ? false : null;
+    } catch (err) {
+      console.warn("[aimeat-assets] could not check whether a signed-out player reads", url, err);
+      return null;
+    }
+  }
+  async function publicParts(appId) {
+    const base = NODE_URL + "/v1/apps/" + encodeURIComponent(appId) + "/space";
+    const [keys, files2] = await Promise.all([
+      readableSignedOut(base + "/keys/" + SPACE_KEY),
+      readableSignedOut(base + "/files/" + SPACE_FOLDER + "public-check.txt")
+    ]);
+    const out = { public: { keys, files: files2 } };
+    const missing = PUBLIC_PARTS.filter(function(p) {
+      return (p.kind === "keys" ? keys : files2) === false;
+    });
+    if (missing.length) out.declare = missing.map(function(p) {
+      return Object.assign({}, p);
+    });
+    return out;
+  }
+
   // src/static/sdk-libs/assets/library.js
   var VALUE_LIMIT = 1024 * 1024;
   var VALUE_WARN = Math.round(VALUE_LIMIT * 0.75);
   var CHECK_PARALLEL = 6;
   function dataLib() {
-    const root = typeof window !== "undefined" ? (
+    const root2 = typeof window !== "undefined" ? (
       /** @type {any} */
       window.AIMEAT
     ) : null;
-    return root && root.data ? root.data : null;
+    return root2 && root2.data ? root2.data : null;
   }
-  function signedIn() {
-    const root = typeof window !== "undefined" ? (
-      /** @type {any} */
-      window.AIMEAT
-    ) : null;
-    const auth = root && root.auth;
-    if (!auth || typeof auth.getSession !== "function") return false;
-    try {
-      return !!auth.getSession();
-    } catch (err) {
-      console.warn("[aimeat-assets] auth.getSession failed, reading the manifest as a guest:", err);
-      return false;
-    }
-  }
+  var QUIET_READ_CODES = [
+    "NOT_FOUND",
+    "APP_NOT_FOUND",
+    "NO_APP_ID",
+    "AUTH_REQUIRED",
+    "FORBIDDEN",
+    "SIGN_IN_REQUIRED",
+    "SCOPE_DENIED"
+  ];
   async function probe(url) {
     try {
       const head = await fetch(url, { method: "HEAD" });
@@ -543,11 +648,14 @@
       /** The publisher whose public record load() reads ('' when nobody could be named). */
       owner,
       /**
-       * Read the manifest: the publisher's PUBLIC record first, which every player reads signed in or
-       * not; then the caller's own record (the publisher before the first save(), on a page the node
-       * names no owner for); then the manifest the app passed inline; then an empty library. It never
-       * throws, so a game boots for a player who is signed out and for a page with no AIMEAT
-       * libraries at all.
+       * Read the manifest: the app space key `assets` first, when the page loaded aimeat-app-space.js
+       * and names an app id (the live side for a player, signed out too when the data map declares
+       * the key public; the draft side on the app's preview); then the publisher's PUBLIC record,
+       * which every player reads signed in or not; then the caller's own record (the publisher before
+       * the first save(), on a page the node names no owner for); then the manifest the app passed
+       * inline; then an empty library. A space without the key, or a part this reader may not read,
+       * goes on to the next source in silence. It never throws, so a game boots for a player who is
+       * signed out and for a page with no AIMEAT libraries at all.
        * @returns {Promise<any>}
        */
       async load() {
@@ -558,6 +666,20 @@
           }
           return adopt(stored);
         };
+        const space = usableSpace();
+        if (space && typeof space.get === "function") {
+          try {
+            const inSpace = await space.get(SPACE_KEY);
+            if (inSpace && typeof inSpace === "object") return take(inSpace);
+          } catch (err) {
+            if (!err || QUIET_READ_CODES.indexOf(
+              /** @type {any} */
+              err.code
+            ) < 0) {
+              console.warn('[aimeat-assets] the app space key "' + SPACE_KEY + '" did not load:', err);
+            }
+          }
+        }
         if (owner && data && typeof data.getPublic === "function") {
           try {
             const shared = await data.getPublic(owner, key);
@@ -597,22 +719,55 @@
         return adopt(value);
       },
       /**
-       * Write the manifest to memory, PUBLIC, so the game's players read it signed out with
-       * AIMEAT.data.getPublic(ownerGhii, key). `ownerGhii` there is the GHII of the person who
-       * published the game ('alice@node-id'), which the app knows and the player does not have to.
+       * Write the manifest.
+       *
+       * In the APP SPACE when the page loaded aimeat-app-space.js, names an app id and somebody is
+       * signed in: the space key `assets`, answered as `{ where: 'space', key, version, public,
+       * declare? }`. `public` says whether a signed-out player reads the key and the `assets/` folder
+       * on the live side (null when the node did not say); `declare` lists the `space.parts` entries
+       * the app's data map still needs, and the same list is logged as a warning. This library does
+       * not write the data map: the owner's AI does, with aimeat_datamap_set.
+       *
+       * When the space refuses this person the write (401, 403: not a builder of the app), or the page
+       * has no app space, it goes to memory as before: the key `<app>.assets`, PUBLIC, so players read
+       * it signed out with AIMEAT.data.getPublic(ownerGhii, key), answered with what AIMEAT.data.set
+       * answers.
        * @returns {Promise<any>}
        */
       async save() {
         const data = dataLib();
-        if (!data || typeof data.set !== "function") {
-          refuse('save() needs the memory library. Add <script src="/v1/libs/aimeat-data.js"><\/script> to the page (after aimeat-auth.js). Everything else in this library works without it.');
-        }
         const size2 = JSON.stringify(current).length;
         if (size2 > VALUE_LIMIT) {
           refuse("the manifest is " + Math.round(size2 / 1024) + " kB and a memory value holds 1024 kB. Nothing was written. Split the app into two manifests (one per chapter, say), or move the long texts into their own record.");
         }
         if (size2 > VALUE_WARN) {
           console.warn("[aimeat-assets] the manifest is " + Math.round(size2 / 1024) + " kB of the 1024 kB a memory value holds. Time to think about splitting it.");
+        }
+        const space = usableSpace();
+        if (space && typeof space.set === "function" && signedIn()) {
+          try {
+            const written = await space.set(SPACE_KEY, current);
+            const reach = await publicParts(space.id());
+            if (reach.declare) {
+              console.warn("[aimeat-assets] the manifest is in the app space, and a player who is signed out cannot read " + reach.declare.map(function(p) {
+                return p.kind === "keys" ? 'the key "' + p.prefix + '"' : 'the folder "' + p.prefix + '"';
+              }).join(" or ") + ". Add to the app data map's space.parts: " + JSON.stringify(reach.declare) + " (the owner's AI does it with aimeat_datamap_set).");
+            }
+            return Object.assign({ where: "space", key: SPACE_KEY, version: written && written.version }, reach);
+          } catch (err) {
+            if (!fallsBack(err)) {
+              const code = err && /** @type {any} */
+              err.code;
+              refuse("save() was refused by the app space" + (code ? " (" + code + ")" : "") + ": " + (err && /** @type {any} */
+              err.message ? (
+                /** @type {any} */
+                err.message
+              ) : String(err)) + " Nothing was written.");
+            }
+          }
+        }
+        if (!data || typeof data.set !== "function") {
+          refuse('save() needs the memory library, or an app space this person writes. Add <script src="/v1/libs/aimeat-data.js"><\/script> to the page (after aimeat-auth.js). Everything else in this library works without it.');
         }
         return data.set(key, current, { visibility: "public" });
       },
@@ -827,11 +982,11 @@
 
   // src/static/sdk-libs/assets/upload.js
   function storageLib() {
-    const root = typeof window !== "undefined" ? (
+    const root2 = typeof window !== "undefined" ? (
       /** @type {any} */
       window.AIMEAT
     ) : null;
-    return root && root.storage ? root.storage : null;
+    return root2 && root2.storage ? root2.storage : null;
   }
   function publicAddress(ownerGhii, key) {
     const owner = encodeURIComponent(String(ownerGhii || ""));
@@ -851,12 +1006,29 @@
     console.warn('[aimeat-assets] "' + key + '" is stored as ' + level + ". A player who is not you cannot read it, so a manifest entry pointing at it will draw nothing. Upload assets as public and keep saves private.");
   }
   async function upload(file, opts) {
+    const o = opts || /** @type {UploadOptions} */
+    {};
+    const space = usableSpace();
+    if (space && typeof space.upload === "function" && signedIn()) {
+      const path = spacePath(file, o);
+      const mimeType = o.mime_type || file && /** @type {any} */
+      file.type || void 0;
+      const blob = toBlob(file, mimeType);
+      try {
+        await space.upload(path, blob, mimeType ? { mimeType } : void 0);
+        return {
+          key: path,
+          url: space.fileUrl(path) + "?v=" + Date.now().toString(36),
+          bytes: typeof blob.size === "number" ? blob.size : 0
+        };
+      } catch (err) {
+        if (!fallsBack(err)) throw err;
+      }
+    }
     const store = storageLib();
     if (!store || typeof store.upload !== "function") {
       refuse('upload() needs the storage library. Add <script src="/v1/libs/aimeat-storage.js"><\/script> to the page (after aimeat-auth.js), or upload the file another way and pass its /v1/pub/<owner>/<key> address to add() yourself.');
     }
-    const o = opts || /** @type {UploadOptions} */
-    {};
     const key = storageKey(file, o);
     const named = o.visibility;
     if (named && named !== "public") warnNotPublic(key, named);
@@ -1099,11 +1271,11 @@
   var FRAME_MS = 90;
   var SPECIMEN = "The quick brown fox jumps 0123456789";
   function builder() {
-    const root = typeof window !== "undefined" ? (
+    const root2 = typeof window !== "undefined" ? (
       /** @type {any} */
       window.AIMEAT
     ) : null;
-    if (root && root.atelier && typeof root.atelier.el === "function") return root.atelier.el;
+    if (root2 && root2.atelier && typeof root2.atelier.el === "function") return root2.atelier.el;
     return function(tag2, attrs, kids) {
       const node = document.createElement(tag2);
       if (attrs) {
@@ -1140,8 +1312,8 @@
   }
   function lessMotion() {
     try {
-      const root = document.documentElement;
-      if (root && root.getAttribute("data-ak-motion") === "less") return true;
+      const root2 = document.documentElement;
+      if (root2 && root2.getAttribute("data-ak-motion") === "less") return true;
       return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     } catch {
       return false;
@@ -1487,7 +1659,7 @@
      * history; e2e-libs.ts fails when the two drift, because a version string that never moves is
      * worse than none.
      */
-    version: "1.3.0",
+    version: "1.4.0",
     /** The shape name every manifest carries, so a record found in memory explains itself. */
     spec: MANIFEST_SPEC,
     /** The kinds of file a manifest holds, in the order a listing shows them. */

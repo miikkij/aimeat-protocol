@@ -2,11 +2,12 @@
  * @file src/services/app-space/live.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Which open live streams hear that a row space of an app's own space changed. The frame
- *   carries only the domain (`appspace:<appId>/<space>`), but the name and its timing say that somebody
- *   wrote there, so a stream hears it only when its holder reads that row space: the same audiences as
- *   a read (rows-access.ts), decided once per stream and app and kept for a short while, because a busy
- *   board changes many times a second and a person's standing in an app does not.
+ * @description Which open live streams hear that a row space, a key or a file of an app's own space
+ *   changed. The frame carries only the domain (`appspace:<appId>/<space>`, `.../keys:<key>`,
+ *   `.../files:<path>`; part-live.ts), but the name and its timing say that somebody wrote there, so a
+ *   stream hears it only when its holder reads that part: the same audiences as a read (rows-access.ts,
+ *   access.ts), decided once per stream and app and kept for a short while, because a busy board
+ *   changes many times a second and a person's standing in an app does not.
  *
  *   WHO HEARS WHAT. A row space whose audience is public: every stream, also a visitor's. The rest:
  *   - a person in person, and the app's own token for its person: by that person's standing (the
@@ -19,6 +20,7 @@
  * @structure StreamHolder · appSpaceHearing(storage, holder) → (evt) => Promise<boolean>
  * @usage const hears = appSpaceHearing(storage, holder); if (await hears(evt.appSpace)) queue(evt.domain);
  * @version-history
+ *   v1.1.0 — 2026-12-09 — The same decision serves a key's and a file's event (part-live.ts; app space phase 5).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 2).
  */
 import type { Storage } from '../../storage/interface.js';

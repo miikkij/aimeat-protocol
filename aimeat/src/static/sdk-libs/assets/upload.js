@@ -11,6 +11,13 @@
  *   app or the node's operator says otherwise, and why anything else is called out at the time it
  *   is uploaded, rather than discovered as a broken sprite later.
  *
+ *   THE APP SPACE FIRST, WHEN THE PAGE HAS ONE. With aimeat-app-space.js loaded, an app id on the
+ *   page and a signed-in person who writes the space, the file goes to the space at
+ *   assets/<kind>/<file> (assets/<key> when the app names a key) and the answer carries the space
+ *   address, <node>/v1/apps/<appId>/space/files/<path>. A signed-out player reads it when the data
+ *   map declares the folder `assets/` public. A 401 or 403 from the space (a person who is not a
+ *   builder of the app) sends the file to the publisher's storage as before.
+ *
  *   THE UPLOAD IS THE APP'S OWN CALL. This library never uploads on its own, never sweeps a
  *   folder, never retries in the background. The app hands it a file, it hands back an address.
  * @structure publicAddress() · upload(file, opts)
@@ -19,6 +26,10 @@
  *   lib.add('images', 'hero', { file: put.url, w: 32, h: 40, bytes: put.bytes });
  *   await lib.save();
  * @version-history
+ *   v1.3.0 — 2026-12-09 — upload() stores the file in the app's own space at assets/<kind>/<file>
+ *     when the page has AIMEAT.appSpace with an app id and the signed-in person writes it, and
+ *     answers the space address with a `?v=` stamp; 401 or 403 falls back to storage (app space
+ *     phase 5). Base64 text is decoded to bytes for the space.
  *   v1.2.0 — 2026-10-18 — upload() sends visibility 'default' when the app named none, and the node
  *     applies its starting level for an app's upload (visibility.app_upload_default, code default
  *     public, plan doc-mvcn6c7e4e5q V5.2). A stored level other than public is warned about as before.
@@ -28,6 +39,7 @@
  *   v1.0.0 — 2026-09-02 — Initial: the public upload and the /v1/pub address it answers with.
  */
 import { refuse } from './manifest.js';
+import { usableSpace, signedIn, fallsBack, spacePath, toBlob } from './space.js';
 
 /** The storage library, when the page loaded one. */
 function storageLib() {
@@ -94,13 +106,31 @@ function warnNotPublic(key, level) {
  * @returns {Promise<{ key: string, url: string, bytes: number }>}
  */
 export async function upload(file, opts) {
+  const o = opts || /** @type {UploadOptions} */ ({});
+  const space = usableSpace();
+  if (space && typeof space.upload === 'function' && signedIn()) {
+    const path = spacePath(file, o);
+    const mimeType = o.mime_type || (file && /** @type {any} */ (file).type) || undefined;
+    const blob = toBlob(file, mimeType);
+    try {
+      await space.upload(path, blob, mimeType ? { mimeType: mimeType } : undefined);
+      // The space serves a public file with five minutes of cache, like /v1/pub, so the address
+      // carries this write's stamp: a re-upload under the same path reaches players at once.
+      return {
+        key: path,
+        url: space.fileUrl(path) + '?v=' + Date.now().toString(36),
+        bytes: typeof blob.size === 'number' ? blob.size : 0,
+      };
+    } catch (err) {
+      if (!fallsBack(err)) throw err;
+    }
+  }
   const store = storageLib();
   if (!store || typeof store.upload !== 'function') {
     refuse('upload() needs the storage library. Add '
       + '<script src="/v1/libs/aimeat-storage.js"></script> to the page (after aimeat-auth.js), or '
       + 'upload the file another way and pass its /v1/pub/<owner>/<key> address to add() yourself.');
   }
-  const o = opts || /** @type {UploadOptions} */ ({});
   const key = storageKey(file, o);
   // The app's own visibility when it named one. Without it the storage library sends 'default'
   // (nodeDefault), and the node decides from its starting level for an app's upload

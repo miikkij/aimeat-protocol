@@ -201,6 +201,7 @@ const MCP_NOT_A_HOSTED_APP: Record<string, string> = {
   'aimeat_app_space_upload.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
   'aimeat_app_space_delete.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
   'aimeat_app_space_promote.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
+  'aimeat_app_space_adopt.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
   'aimeat_app_space_usage.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
   'aimeat_app_space_rows_append.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
   'aimeat_app_space_rows_read.app_id': 'An app by its stable id (app_<uuidv7>), no name to resolve.',
