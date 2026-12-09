@@ -7,7 +7,7 @@
  *
  *   - a `join` on a step with fewer than two predecessors, a `count` outside 1 to the number of them, a
  *     `count` without mode count, a `rest` on mode all;
- *   - a `for_each` on a step that is no agent or ai step; an `as` that is no variable name or that a run
+ *   - a `for_each` on a step that is no agent, ai or sub-workflow step; an `as` that is no variable name or that a run
  *     variable already has; not exactly one of `from_key` and `from_var`; a `from_var` that is not declared;
  *     an undeclared variable in `from_key`; a `max` outside 1..FANOUT_MAX_BRANCHES; the same join rules
  *     over the branches, with `max` as the number of them; a success signal that names neither `{<as>}` nor
@@ -21,6 +21,8 @@
  * @structure branchVarNames · withBranchVars · fanoutErrors
  * @usage errors.push(...fanoutErrors(input, declaredRunVars, resolved, collectSignalKeys));
  * @version-history
+ *   v1.2.0 -- 2026-12-09 -- A sub-workflow step may fan out: one child run per item, and a value of its vars names the
+ *     branch's variable (landing L5).
  *   v1.1.0 -- 2026-12-08 -- The dispatch cap counts each step's retries (1 + retry.max) (security review of L4, F3).
  *   v1.0.0 -- 2026-12-08 -- Initial (workflow pipelines plan, landing L4).
  */
@@ -78,7 +80,7 @@ export function fanoutErrors(
     const fe = step.for_each;
     if (!fe) continue;
     const kind = step.action?.kind ?? 'agent';
-    if (kind !== 'agent' && kind !== 'ai') errors.push(`${at}: for_each runs an agent step or an ai step once per item, not a ${kind} step`);
+    if (kind !== 'agent' && kind !== 'ai' && kind !== 'workflow') errors.push(`${at}: for_each runs an agent step or an ai step once per item (or a sub-workflow step, one child run per item), not a ${kind} step`);
     if (!FANOUT_VAR_RE.test(fe.as)) errors.push(`${at}: for_each.as is a variable name (a letter, then letters, digits and _), not "${fe.as}"`);
     else for (const v of [fe.as, `${fe.as}_index`]) if (declaredRunVars.has(v)) errors.push(`${at}: for_each.as gives the variable {${v}}, which the run already has; choose another name`);
     if (!!fe.from_key === !!fe.from_var) errors.push(`${at}: for_each reads its list from exactly one of from_key (a record) and from_var (a run variable holding a JSON list)`);
@@ -89,7 +91,11 @@ export function fanoutErrors(
     const r = byId.get(step.id);
     if (!r || !FANOUT_VAR_RE.test(fe.as)) continue;
     const mine = [fe.as, `${fe.as}_index`];
-    if (!refsOf(keysOf(r.success_signal)).some(v => mine.includes(v))) {
+    // A sub-workflow step's branch is a child run of its own: its item reaches the child through the step's vars.
+    const childVars = step.action?.kind === 'workflow' ? Object.values(step.action.vars ?? {}) : null;
+    if (childVars && !refsOf(childVars).some(v => mine.includes(v))) {
+      errors.push(`${at}: each branch starts the sub-workflow with its own item, so a value of the step's vars names {${fe.as}} or {${fe.as}_index}`);
+    } else if (!childVars && !refsOf(keysOf(r.success_signal)).some(v => mine.includes(v))) {
       errors.push(`${at}: each branch needs its own output, so the step's success_signal (or an ai step's result_to_key) names {${fe.as}} or {${fe.as}_index}`);
     }
     if (refsOf([...keysOf(r.when), ...keysOf(r.required_to_function)]).some(v => mine.includes(v))) {

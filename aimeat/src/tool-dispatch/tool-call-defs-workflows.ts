@@ -8,6 +8,8 @@
  * @structure workflowTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { workflowTools } from './tool-call-defs-workflows.js';
  * @version-history
+ *   2026-12-09 -- aimeat_workflow_compare and aimeat_workflow_fork, proxies over GET /v1/workflows/:id/steps/:stepId/compare
+ *     and POST /v1/workflows/:id/fork (landing L5).
  *   2026-12-08 -- aimeat_workflow_save's description names a step's `join` and `for_each` (landing L4).
  *   2026-12-08 -- aimeat_workflow_save's description names `loops` (workflow pipelines plan, landing L3).
  *   2026-12-08 -- aimeat_workflow_run_log, a proxy over GET /v1/workflows/:id/runs/:runId/log (limit, offset).
@@ -219,6 +221,36 @@ export const workflowTools: ConnectCliToolDefinition[] = [
             const offset = optionalNumber(input, 'offset');
             const page = [...(limit !== undefined ? [`limit=${encodeURIComponent(String(limit))}`] : []), ...(offset !== undefined ? [`offset=${encodeURIComponent(String(offset))}`] : [])];
             return client.get(`/v1/workflows/${wfId(input)}/runs/${encodeURIComponent(requiredString(input, 'run_id'))}/log${query(input, page)}`);
+        },
+    },
+    {
+        // → GET /v1/workflows/:id/steps/:stepId/compare (?version=N)
+        name: 'aimeat_workflow_compare',
+        description: 'Compare a sub-workflow step\'s bound version with another version of the workflow it runs (the version published now by default): the contract diff and the steps it would break.',
+        input: {
+            id: { type: 'string', required: true, description: 'The workflow that holds the sub-workflow step.' },
+            step_id: { type: 'string', required: true, description: 'The sub-workflow step.' },
+            version: { type: 'number', description: 'The version of the child to compare with.' },
+            ...WORKSPACE_INPUT,
+        },
+        handler: ({ client }, input) => {
+            const version = optionalNumber(input, 'version');
+            return client.get(`/v1/workflows/${wfId(input)}/steps/${encodeURIComponent(requiredString(input, 'step_id'))}/compare${query(input, version === undefined ? [] : [`version=${encodeURIComponent(String(version))}`])}`);
+        },
+    },
+    {
+        // → POST /v1/workflows/:id/fork { new_id, version? }
+        name: 'aimeat_workflow_fork',
+        description: 'Copy a version of a workflow into a new workflow of your own (a workspace workflow into a draft of the same workspace).',
+        input: {
+            id: { type: 'string', required: true, description: 'The workflow to copy.' },
+            new_id: { type: 'string', required: true, description: 'The id of the copy.' },
+            version: { type: 'number', description: 'The version to copy; the current one when left out.' },
+            ...WORKSPACE_INPUT,
+        },
+        handler: ({ client }, input) => {
+            const version = optionalNumber(input, 'version');
+            return client.post(`/v1/workflows/${wfId(input)}/fork${query(input)}`, { new_id: requiredString(input, 'new_id'), ...(version !== undefined ? { version } : {}) });
         },
     },
     {

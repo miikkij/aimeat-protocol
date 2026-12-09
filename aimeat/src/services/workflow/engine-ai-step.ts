@@ -7,6 +7,8 @@
  * @structure dispatchAiStep(deps, ownerGhii, run, step, action, onPushTerminal)
  * @usage  imported by engine-steps.ts dispatchStep() for `action.kind === 'ai'`
  * @version-history
+ *   2026-12-09 — In a run whose cost cap is never passed the call is sent with the output limit its upper bound
+ *     counted (WorkflowRunStep.boundTokens, call-bound.ts); JSON_RETRIES is exported for that bound (review of L5).
  *   v1.0.0 — 2026-08-28 — A step that only turns text into text needed an agent, because there was
  *     no other kind of step. That cost a round trip through another repository and a fleet restart
  *     for every change to a sentence of prompt.
@@ -102,10 +104,13 @@ import { callIdOf } from './run-cost.js';
  * NO TOKEN CAP is passed. This project forbids one (scripts/check-no-max-tokens.ts): a cap
  * truncates a long generation silently, and a long generation is the whole point of this step.
  * `uncapped: true` makes the completion service honour that against the owner's own preference too.
+ * The one exception: in a run whose cost cap is never passed (a paid loop or fan-out, a tree of
+ * sub-workflows) the call is sent with the output limit its upper bound counted, which is the model's
+ * own catalogue limit, so the cap holds without cutting what the model could write (call-bound.ts).
  */
 const JSON_RE = /\{[\s\S]*\}|\[[\s\S]*\]/;
 /** A JSON step that got prose is asked again this many times before it is red. Same bound as the transport's empty-answer retry. */
-const JSON_RETRIES = 2;
+export const JSON_RETRIES = 2;
 export function dispatchAiStep(
   deps: StepDeps, ownerGhii: string, run: WorkflowRun, step: WorkflowStep,
   action: Extract<NonNullable<WorkflowStep['action']>, { kind: 'ai' }>,
@@ -126,6 +131,8 @@ function dispatchAiStepNow(
   // The attempt this call is made for. What the call holds of the run's cost cap goes when it answers.
   // Its call id: the attempt, past the calls of a round before still open (run-cost.ts callIdOf).
   const attempt = callIdOf(run.steps[stepId]);
+  // The output limit the step's upper bound counted, in a run whose cap is never passed (call-bound.ts).
+  const boundTokens = run.steps[stepId]?.boundTokens;
   // What this step's model calls cost, as the node recorded each: the run's cost cap adds it up. A
   // JSON retry is a second call, and a step that fails after the provider answered has still spent.
   let spentUsd = 0;
@@ -292,6 +299,8 @@ function dispatchAiStepNow(
         ...(action.provider ? { provider: action.provider } : {}),
         ...(action.role ? { role: action.role } : {}),
         uncapped: true,
+        // In a run whose cap is never passed the call is sent with the output limit its upper bound counted (call-bound.ts).
+        ...(boundTokens ? { maxTokens: boundTokens } : {}),
         appId, ...await who(),
       });
       addSpend(answer.usage?.costUsd);

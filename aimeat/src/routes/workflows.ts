@@ -25,10 +25,15 @@
  *   - GET    /v1/workflows/:id/runs             list runs
  *   - GET    /v1/workflows/:id/runs/:runId      one run
  *   - GET    /v1/workflows/:id/runs/:runId/log  the run's log, its hash chain checked
+ *   - GET    /v1/workflows/:id/steps/:stepId/compare  a sub-workflow step's bound version against another
+ *   - POST   /v1/workflows/:id/fork             copy a version into a new workflow of the caller
  * @usage
  *   import { workflowsRouter } from './routes/workflows.js';
  *   app.use(workflowsRouter(config, storage));
  * @version-history
+ *   2026-12-09 — Sub-workflow steps (landing L5): PUT answers a sub-workflow refusal with its own status and code
+ *     (CONTRACT_BROKEN 409 with the diff, SUBFLOW_*, COST_CAP_REQUIRED) and a saved one answers `subflows` and `tree`;
+ *     GET /:id/steps/:stepId/compare and POST /:id/fork (services/workflow/subflow-ops.ts).
  *   2026-12-08 — Cost guards (landing L4b): PUT answers 400 COST_CAP_REQUIRED or COST_CONFIRMATION_REQUIRED with
  *     details.cost, and a saved paid loop or fan-out answers `cost` and `tasks` beside the definition. A run of
  *     a paid loop or fan-out with no cap answers 400 COST_CAP_REQUIRED.
@@ -123,6 +128,8 @@ import { teamWorkflowRoutes, teamTargetOf } from './workflows/team.js';
 import { resolveTeamKey } from '../services/workflow/team-data.js';
 import { presentMemory } from '../services/classification/present-memory.js';
 import { readRunLog } from '../services/workflow/run-log-export.js';
+import { compareSubflowStep, forkWorkflow } from '../services/workflow/subflow-ops.js';
+import { WorkflowForkSchema } from '../models/workflow-subflow.js';
 
 /** The largest record a waiting question carries with it; a larger one is named and opened where it lives. */
 const ABOUT_MAX_CHARS = 8000;
@@ -272,6 +279,11 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
       res.status(400).json(error(config.nodeId, result.costRefusal.code, result.errors?.[0] ?? 'The workflow\'s cost guard refused the save.', undefined, { errors: result.errors, cost: result.costRefusal.cost }));
       return;
     }
+    // A sub-workflow step refused (subflow-validation.ts): its own status and code, CONTRACT_BROKEN with the diff.
+    if (result.refusal) {
+      res.status(result.refusal.status).json(error(config.nodeId, result.refusal.code, result.refusal.message, undefined, { errors: result.errors, ...(result.refusal.details ?? {}) }));
+      return;
+    }
     if (!result.ok) {
       res.status(400).json(error(config.nodeId, 'WORKFLOW_INVALID', 'This workflow has something wrong in it and was not saved. The details below say which step.', undefined, { errors: result.errors }));
       return;
@@ -301,6 +313,8 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
       ...(result.warnings?.length ? { warnings: result.warnings } : {}),
       // A paid loop or fan-out: its price; repeated agent steps: the most tasks a run gives (cost-estimate.ts).
       ...(result.cost ? { cost: result.cost } : {}), ...(result.tasks ? { tasks: result.tasks } : {}),
+      // Sub-workflow steps: each one's bound version, contract and price, and the whole tree's (subflow-validation.ts).
+      ...(result.subflows ? { subflows: result.subflows, tree: result.tree } : {}),
     }, [
       { description: 'View the blueprint', method: 'GET', url: `/v1/workflows/${id}/blueprint` },
     ]));
@@ -612,6 +626,40 @@ export function workflowsRouter(config: AimeatConfig, storage: Storage, schedule
       return;
     }
     res.json(success(config.nodeId, buildBlueprint(def, v.resolved)));
+  });
+
+  // GET /v1/workflows/:id/steps/:stepId/compare?version=N — a sub-workflow step's bound version against another version
+  // of its child (the version published now by default): the contract diff and what in this workflow would break.
+  // Read-only; moving the step is a save that names the version (services/workflow/subflow-ops.ts).
+  router.get('/v1/workflows/:id/steps/:stepId/compare', requireAuth(), requireScope('workflow:read'), async (req: Request, res: Response) => {
+    if (!(await team.enter(req, res, team.whereOf(req), 'read'))) return;
+    const raw = req.query.version;
+    const version = raw === undefined ? undefined : typeof raw === 'string' && /^\d+$/.test(raw) && Number(raw) > 0 ? Number(raw) : NaN;
+    if (Number.isNaN(version)) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'version is a whole number from 1.')); return; }
+    const out = await compareSubflowStep({ storage, config }, callerContextOf(req, config.nodeId, storage), { holderGhii: ownerGhiiOf(req), id: idOf(req) }, req.params.stepId as string, version);
+    if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message, undefined, out.details)); return; }
+    res.json(success(config.nodeId, out.data, [
+      { description: 'Move the step to this version: save the workflow with it in the step\'s action', method: 'PUT', url: at(req) },
+    ]));
+  });
+
+  // POST /v1/workflows/:id/fork { new_id, version? } — copy a version of a workflow into a new workflow of the caller:
+  // a personal one into the caller's own workflows, a workspace one into a draft of the same workspace (subflow-ops.ts).
+  router.post('/v1/workflows/:id/fork', requireAuth(), requireLocalSession(), requireScope('workflow:write'), validateBody(WorkflowForkSchema, config.nodeId), async (req: Request, res: Response) => {
+    if (!(await team.enter(req, res, team.whereOf(req), 'read'))) return;
+    const newId = req.body.new_id as string;
+    const version = req.body.version as number | undefined;
+    const t = teamTargetOf(req);
+    const out = await forkWorkflow({ storage, config }, callerContextOf(req, config.nodeId, storage), callerOf(req),
+      { holderGhii: ownerGhiiOf(req), id: idOf(req), name: req.params.id as string, ...(t ? { where: t.where } : {}) }, newId, version);
+    if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message, undefined, out.details)); return; }
+    const { save, ...data } = out.data;
+    // A personal copy is a save like any other: its trigger is synced (a workspace draft runs nothing until it is published).
+    if (save?.def) await syncWorkflowTriggers(storage, scheduler, config.nodeId, save.def, ownerGhiiOf(req), resolveIdentity(req.auth!, config.nodeId));
+    emitChange('workflows');
+    res.json(success(config.nodeId, data, [
+      { description: 'Read the copy', method: 'GET', url: t ? `/v1/workflows/${newId}?${team.query(t.where)}` : `/v1/workflows/${newId}` },
+    ]));
   });
 
   // GET /v1/workflows/:id/runs — the runs, newest first. A signals-only check is not a run and is

@@ -14,6 +14,9 @@
  *   publishTeamWorkflow · stepDoersOf · readTeamWorkflow · listTeamWorkflows · deleteTeamWorkflow
  * @usage import { saveTeamDraft, publishTeamWorkflow } from './team-store.js';
  * @version-history
+ *   v1.3.0 -- 2026-12-09 -- The draft save checks the sub-workflow steps (subflow-validation.ts: the child, its bound version,
+ *     the contract, the tree) and answers `subflows` and `tree`; mayRunIn is the workspace rule a child's workspace asks of
+ *     the saver, at the draft save and at the publish (landing L5).
  *   v1.2.0 -- 2026-12-08 -- The draft save and the publish ask the cost guards before anything is written (cost-save.ts:
  *     COST_CAP_REQUIRED, COST_CONFIRMATION_REQUIRED, with details.cost), and the draft save answers `cost` and `tasks` (L4b).
  *     The draft keeps the confirmed structure; the installed copy's confirmation holds for a save that sends none.
@@ -38,8 +41,9 @@ import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import {
   WorkflowDefInputSchema, WORKFLOW_ID_RE,
-  type WorkflowDef, type WorkflowDefInput, type WorkflowScope,
+  type WorkflowDef, type WorkflowDefInput, type WorkflowScope, type ResolvedStepSignals,
 } from '../../models/workflow-schemas.js';
+import { checkSubflowsAtSave, hasSubflows, type SubflowSaveView, type SubflowTreeView } from './subflow-validation.js';
 import { validateWorkflow, saveWorkflow, getWorkflow, deleteWorkflow, listRuns } from './store.js';
 import type { WorkflowCaller } from './step-authority.js';
 import { costGuardAtSave } from './cost-save.js';
@@ -165,13 +169,16 @@ const idRefusal = (id: string): TeamRefusal | null => (
  */
 export async function saveTeamDraft(
   deps: TeamDeps, who: CallerContext, where: TeamWhere, id: string, body: unknown,
-): Promise<TeamResult<{ id: string; draft_version: number; installed_version: number | null; cost?: CostView; tasks?: TasksView }>> {
+): Promise<TeamResult<{ id: string; draft_version: number; installed_version: number | null; cost?: CostView; tasks?: TasksView; subflows?: SubflowSaveView[]; tree?: SubflowTreeView }>> {
   const badId = idRefusal(id); if (badId) return badId;
   const stood = await teamStanding(deps, who, where); if (!stood.ok) return stood;
   const got = inputOf(body);
   if ('errors' in got) return refuse(400, 'INVALID_INPUT', got.errors.join('; '), { errors: got.errors });
   const v = await validateWorkflow(deps.storage, deps.config, who.owner, got.input, where);
   if (!v.ok) return refuse(400, 'INVALID_INPUT', v.errors.join('; '), { errors: v.errors });
+  // Sub-workflow steps: bound to a version (written into the draft), run by a saver who may run them (subflow-validation.ts).
+  const sub = hasSubflows(got.input) ? await teamSubflowCheck(deps, who, where, id, got.input, v.resolved ?? []) : null;
+  if (sub && !sub.ok) return refuse(sub.status, sub.code, sub.message, sub.details);
   // A paid loop or fan-out needs maxCostUsd, and past 20 runs of a paid step a confirmed price (cost-save.ts).
   const installed = await getWorkflow(deps.storage, who.ownerGhii, installedIdOf(where.organism, where.ws, id));
   const guard = await costGuardAtSave(deps, who.ownerGhii, installedIdOf(where.organism, where.ws, id), got.input, v.resolved, installed?.cost_confirmation);
@@ -188,7 +195,29 @@ export async function saveTeamDraft(
   return { ok: true, data: {
     id, draft_version: Number(out.data.version ?? 0), installed_version: entry?.version ?? null,
     ...(guard.cost ? { cost: guard.cost } : {}), ...(guard.tasks ? { tasks: guard.tasks } : {}),
+    ...(sub?.ok ? { subflows: sub.subflows, tree: sub.tree } : {}),
   } };
+}
+
+/**
+ * The workspace rule a sub-workflow of another (or the same) workspace asks of the saver: what a manual run of
+ * it there asks, the workspace's read rule and its write rule (routes/workflows/team.ts `enter` 'write').
+ */
+export const mayRunIn = (deps: TeamDeps, who: CallerContext) => async (where: TeamWhere): Promise<TeamRefusal | null> => {
+  const stood = await teamStanding(deps, who, where);
+  if (!stood.ok) return stood;
+  return mayWriteWorkspace(deps, who, where);
+};
+
+/** A draft's sub-workflow steps, checked as a save checks them; the bound versions the draft holds count as the earlier ones. */
+async function teamSubflowCheck(deps: TeamDeps, who: CallerContext, where: TeamWhere, id: string, input: WorkflowDefInput, resolved: ResolvedStepSignals[]) {
+  const rec = await readTeamRecord(deps.storage, where, id);
+  const prior = (rec.draft ?? rec.latest)?.value as WorkflowDef | undefined;
+  return checkSubflowsAtSave({ ...deps, validate: (n, d, w) => validateWorkflow(deps.storage, deps.config, n, d, w) }, {
+    at: { holderGhii: who.ownerGhii, where }, id, input, resolved, prior: prior?.steps ? prior : null,
+    caller: { roles: [...who.roles], scopes: [...who.scopes], principal: who.principal }, mayRun: mayRunIn(deps, who),
+    acceptBreaks: input.accept_contract_change === true,
+  });
 }
 
 /**
@@ -259,9 +288,10 @@ export async function publishTeamWorkflow(
   if (own && !own.scope) {
     return refuse(409, 'ID_TAKEN', `You hold a personal workflow with the id "${installedId}", which this workspace workflow installs under. Rename or delete that one.`);
   }
-  const saved = await saveWorkflow(storage, config, who.ownerGhii, who.owner, installedId, candidate.input, who.principal, caller, { scope });
+  const saved = await saveWorkflow(storage, config, who.ownerGhii, who.owner, installedId, candidate.input, who.principal, caller, { scope, mayRun: mayRunIn(deps, who) });
   if (!saved.ok || !saved.def) {
     if (saved.denied) return refuse(403, 'SCOPE_DENIED', saved.denied.message, { needed: saved.denied.needed });
+    if (saved.refusal) return refuse(saved.refusal.status, saved.refusal.code, saved.refusal.message, saved.refusal.details);
     return refuse(400, 'INVALID_INPUT', (saved.errors ?? []).join('; '), { errors: saved.errors ?? [] });
   }
   // A new holder: the earlier member's installed copy stops running. Its runs stay in that

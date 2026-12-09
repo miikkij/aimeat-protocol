@@ -23,6 +23,7 @@
  *   const missing = missingStepScopes(def, caller, 'full');
  *   if (missing.length > 0) return stepScopeRefusal(missing);   // 403 SCOPE_DENIED, the words named
  * @version-history
+ *   v1.7.0 — 2026-12-09 — A sub-workflow step costs workflow:write, the word that starts a workflow (landing L5).
  *   v1.6.0 — 2026-12-05 — A step's `when` reads owner records like its other signals, so it costs the same permissions.
  *   v1.5.1 — 2026-11-15 — The SCOPE_DENIED message says "its own endpoint", not "its own door".
  *   v1.5.0 — 2026-10-20 — A step that reads owner records costs memory:read-as-owner too, for every
@@ -51,7 +52,7 @@ import { isOwnerInPerson } from '../../utils/gaii.js';
 import type { WorkflowStep, Signal, WorkflowSaver } from '../../models/workflow-schemas.js';
 
 /** Every kind of step. A step with no `action` is an agent step. */
-export type StepKind = 'agent' | 'human-input' | 'ai' | 'extension' | 'datapackage' | 'export-out' | 'trigger-geai';
+export type StepKind = 'agent' | 'human-input' | 'ai' | 'extension' | 'datapackage' | 'export-out' | 'trigger-geai' | 'workflow';
 
 /**
  * The rules a workflow is saved under, kept on it as `authority`. 1, or absent, is a definition saved
@@ -83,6 +84,9 @@ export const STEP_KIND_SCOPES: Readonly<Record<StepKind, readonly string[]>> = {
     'export-out': ['memory:read', 'work:request'],
     // A connected app's capability, invoked: POST /v1/capabilities/:id/invoke.
     'trigger-geai': ['work:request'],
+    // Another workflow, started: POST /v1/workflows/:id/run. Its own steps cost their own words on top
+    // (subflow-validation.ts asks them of the child's definition at save, engine-child.ts at the start).
+    workflow: ['workflow:write'],
 };
 
 /**

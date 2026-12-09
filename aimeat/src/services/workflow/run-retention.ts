@@ -22,6 +22,7 @@
  * @usage  void foldRuns(storage, ownerGhii, run.workflowId, { auto: true });   // engine, when a run ends
  *         const r = await foldRuns(storage, ownerGhii, id, { auto: false });    // the owner's own request
  * @version-history
+ *   v1.3.1 — 2026-12-09 — A summary line's cost is the run's own spend, its sub-workflows' left to their own lines (L5).
  *   v1.3.0 — 2026-12-08 — sweepExpiredLogs: the engine's start and its watchdog (at most hourly) remove every
  *     kept log whose time is up, whether or not its workflow runs again (security review of L2, F4).
  *   v1.2.0 — 2026-12-08 — A workflow with `log_retention_days` keeps a folded or dropped run's log until that many
@@ -34,7 +35,7 @@
 import type { Storage } from '../../storage/interface.js';
 import type { WorkflowRun } from '../../models/workflow-schemas.js';
 import { updateRecord } from '../record-cas.js';
-import { spentUsd } from './run-cost.js';
+import { ownSpentUsd as spentUsd } from './run-cost.js';
 import { listStoredRuns, deleteRun, keepLogOnly, dropExpiredLogs, dropExpiredLogsEverywhere } from './run-store.js';
 import { logger } from '../../utils/logger.js';
 

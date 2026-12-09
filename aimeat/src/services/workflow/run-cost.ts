@@ -69,6 +69,13 @@
  *   // after the pass: if (stopWhenNoRoomComes(run, [...waiting], now)) stopped = true;
  *   // when a call answers: aiCallAnswered(run.steps[stepId], attempt, costUsd);
  * @version-history
+ *   v1.9.0 — 2026-12-09 — A run in a tree of sub-workflows (WorkflowRun.treeCost, engine-child.ts): spentUsd counts what
+ *     the rest of the tree spent and holds, and runCapUsd is the lower of the run's own cap moved up by that amount and
+ *     the root's cap, so a child's call that does not fit the root's cap does not start (landing L5). ownSpentUsd and
+ *     ownCapUsd are the run's own, for its summary and its row. aiCallOpen counts a call another run of the tree holds
+ *     (treeCost.heldElsewhereUsd), so a run waits for room that comes back instead of stopping (security review of L5).
+ *     A step with no known price holds its call's upper bound (WorkflowRunStep.upperBoundUsd, call-bound.ts): no probe
+ *     branch and no start alone past the cap for it.
  *   v1.8.0 — 2026-12-08 — The cap in force is runCapUsd: the definition's cap plus what the run's holder added when
  *     the run paused at it (cost guards, landing L4b; cost-guards.ts). pastCallUsd, the estimate pinCostEstimates
  *     reads, is exported for the save's price (cost-estimate.ts), moved out of pinCostEstimates unchanged. In a run of
@@ -136,16 +143,34 @@ export function capUsd(def: Pick<WorkflowDef, 'maxCostUsd'>): number | null {
  * The cap in force for a run: the workflow's cap plus what the run's holder added when the run paused at
  * it (cost-guards.ts). Null when the workflow sets none.
  */
-export function runCapUsd(run: Pick<WorkflowRun, 'defSnapshot' | 'costGuard'>): number | null {
+export function runCapUsd(run: Pick<WorkflowRun, 'defSnapshot' | 'costGuard'> & Partial<Pick<WorkflowRun, 'treeCost'>>): number | null {
+  const own = ownCapUsd(run);
+  // A run in a tree of sub-workflows (engine-child.ts treeCostOf): its spend counts the rest of the tree, so its
+  // own cap moves up by that much, and the root's cap bounds the tree. A run outside a tree has no treeCost.
+  const tree = run.treeCost;
+  if (!tree) return own;
+  const mine = own === null ? null : own + amount(tree.extraUsd);
+  if (tree.capUsd === null || tree.capUsd === undefined) return mine;
+  return mine === null ? tree.capUsd : Math.min(mine, tree.capUsd);
+}
+
+/** The run's own cap: the workflow's cap plus what its holder added at the cap; the tree left out. */
+export function ownCapUsd(run: Pick<WorkflowRun, 'defSnapshot' | 'costGuard'>): number | null {
   const cap = capUsd(run.defSnapshot);
   return cap === null ? null : cap + amount(run.costGuard?.raisedUsd);
 }
 
 /**
  * What the run has spent on the owner's AI, in US dollars: what its steps recorded as their own model
- * calls, and what the node's model cost judging the run's `llm` signals.
+ * calls, and what the node's model cost judging the run's `llm` signals. A run in a tree of sub-workflows
+ * counts what the rest of its tree spent and holds as well (treeCost), so its admission sees the tree.
  */
-export function spentUsd(run: Pick<WorkflowRun, 'steps' | 'signalCostUsd'>): number {
+export function spentUsd(run: Pick<WorkflowRun, 'steps' | 'signalCostUsd'> & Partial<Pick<WorkflowRun, 'treeCost'>>): number {
+  return ownSpentUsd(run) + amount(run.treeCost?.extraUsd);
+}
+
+/** What the run itself spent, its tree left out: a run's summary and its row report this. */
+export function ownSpentUsd(run: Pick<WorkflowRun, 'steps' | 'signalCostUsd'>): number {
   let sum = amount(run.signalCostUsd);
   for (const rs of Object.values(run.steps)) sum += amount(rs.costUsd);
   return sum;
@@ -165,7 +190,9 @@ export function reservedUsd(run: Pick<WorkflowRun, 'steps'>): number {
  * Has the run a model call started, not yet answered, that holds part of the cap? Its answer can give
  * room back. A call marked open that holds nothing does not count.
  */
-export function aiCallOpen(run: Pick<WorkflowRun, 'steps'>): boolean {
+export function aiCallOpen(run: Pick<WorkflowRun, 'steps'> & Partial<Pick<WorkflowRun, 'treeCost'>>): boolean {
+  // In a tree of sub-workflows a call another run holds gives room back too when it answers (tree-ledger.ts).
+  if (amount(run.treeCost?.heldElsewhereUsd) > 0) return true;
   return Object.values(run.steps).some(rs => (rs.openCalls ?? []).some(call => amount(call.reservedUsd) > 0));
 }
 
@@ -254,7 +281,9 @@ function strictCap(run: Pick<WorkflowRun, 'defSnapshot' | 'resolved'>): boolean 
  */
 function perCallUsd(rs: WorkflowRunStep | undefined, strict: boolean, repeat: boolean): number {
   const est = amount(rs?.estimateUsd); const seen = amount(rs?.attemptMaxUsd);
-  return repeat ? Math.max(est, seen) : est || (strict ? seen : 0);
+  const known = repeat ? Math.max(est, seen) : est || (strict ? seen : 0);
+  // No price known yet: the upper bound of the call (call-bound.ts), where one was pinned.
+  return known || amount(rs?.upperBoundUsd);
 }
 
 /** What ai step `stepId` is expected to cost: perCallUsd, else an equal share of the unheld cap. */
@@ -288,7 +317,8 @@ export function admitAiStep(run: WorkflowRun, stepId: string): 'start' | 'wait' 
   if (rs.branches?.length) return admitBranches(run, stepId, cap, spent, held, neverAlone);
   const expected = expectedUsd(run, stepId, cap, spent, held, strict, neverAlone);
   const fits = spent + held < cap && spent + held + expected <= cap + EPSILON_USD;
-  const alone = !neverAlone && expected > cap && !aiCallOpen(run) && spent < cap;
+  // A call held at its upper bound (call-bound.ts) never starts alone past the cap: the bound is what it may cost.
+  const alone = !neverAlone && !(amount(rs.upperBoundUsd) > 0) && expected > cap && !aiCallOpen(run) && spent < cap;
   if (!fits && !alone) return 'wait';
   rs.openCalls = [...(rs.openCalls ?? []), { attempt: callIdOf(rs), reservedUsd: expected }];
   return 'start';
@@ -312,14 +342,15 @@ function admitBranches(run: WorkflowRun, stepId: string, cap: number, spent: num
   const id = callIdOf(rs);
   const pending = (rs.branches ?? []).filter(b => b.state === 'pending' && !(rs.openCalls ?? []).some(c => c.attempt === id && c.branch === b.index));
   if (!pending.length) return 'start';
-  const probe = neverAlone && !(amount(rs.attemptMaxUsd) > 0);
+  // With an upper bound (call-bound.ts) every branch holds it, and no probe is needed to learn the price.
+  const probe = neverAlone && !(amount(rs.attemptMaxUsd) > 0) && !(amount(rs.upperBoundUsd) > 0);
   // A probe is open: the rest wait for what it really costs.
   if (probe && (rs.openCalls ?? []).some(c => c.branch !== undefined)) return 'wait';
-  const per = (neverAlone ? perCallUsd(rs, true, true) : amount(rs.estimateUsd) || amount(rs.attemptMaxUsd)) || expectedUsd(run, stepId, cap, spent, held);
+  const per = (neverAlone ? perCallUsd(rs, true, true) : amount(rs.estimateUsd) || amount(rs.attemptMaxUsd) || amount(rs.upperBoundUsd)) || expectedUsd(run, stepId, cap, spent, held);
   const admitted: number[] = [];
   let room = cap - spent - held;
   if (spent + held < cap) for (const b of pending) { if (per > room + EPSILON_USD || (probe && admitted.length)) break; admitted.push(b.index); room -= per; }
-  if (!admitted.length && !neverAlone && per > cap && !aiCallOpen(run) && spent < cap) admitted.push(pending[0]!.index);
+  if (!admitted.length && !neverAlone && !(amount(rs.upperBoundUsd) > 0) && per > cap && !aiCallOpen(run) && spent < cap) admitted.push(pending[0]!.index);
   if (!admitted.length) return 'wait';
   rs.openCalls = [...(rs.openCalls ?? []), ...admitted.map(branch => ({ attempt: id, reservedUsd: per, branch }))];
   return 'start';

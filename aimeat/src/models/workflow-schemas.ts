@@ -103,6 +103,9 @@
  *     WorkflowDef.cost_confirmation, WorkflowRun.costGuard and .reportedCostUsd, WorkflowRunStep.reportedCostUsd,
  *     the human question's `cost` (the run waits at its cap) and `noProgress`, and the log mark's `cost`;
  *     WorkflowDef.on_cost_limit and .on_no_progress (stop and exit-loop by default; `ask` to wait for a person).
+ *   v1.29.0 — 2026-12-09 — Workflow pipelines plan, landing L5 (models/workflow-subflow.ts): the step action
+ *     `workflow` (run another workflow at a bound version), WorkflowRunStep.child, WorkflowRun.parent and .treeCost,
+ *     and the save's `accept_contract_change`.
  */
 import { z } from 'zod';
 import { WorkflowCostConfirmationSchema, ON_COST_LIMIT, ON_NO_PROGRESS, type WorkflowCostConfirmation, type WorkflowRunCostGuard, type WorkflowCostHold } from './workflow-cost.js';
@@ -112,6 +115,7 @@ import { type WorkflowAiStepAction } from './workflow-ai-step.js';
 import { StepDoerSchema, type StepDoer } from './workflow-doer.js';
 import { WorkflowStepActionSchema } from './workflow-step-action-schema.js';
 import { WorkflowJoinSchema, WorkflowForEachSchema, type WorkflowJoin, type WorkflowForEach, type WorkflowRunBranch } from './workflow-fanout.js';
+import type { WorkflowChildAction, WorkflowChildRef, WorkflowRunParent, WorkflowRunTreeCost, WorkflowTreeLedger } from './workflow-subflow.js';
 
 // ── Localized string ─────────────────────────────────────────────────────────
 // A plain string, or a { locale: text } map (e.g. { en_US: "…", fi_FI: "…" }).
@@ -126,6 +130,7 @@ export { SignalSchema };
 export type { DeterministicSignal, LlmSignal, Signal } from './workflow-signals.js';
 export type { WorkflowLoop, WorkflowRunLoop } from './workflow-loop.js';
 export type { WorkflowJoin, WorkflowForEach, WorkflowRunBranch } from './workflow-fanout.js';
+export type { WorkflowChildAction, WorkflowChildRef, WorkflowRunParent, WorkflowRunTreeCost, WorkflowTreeLedger } from './workflow-subflow.js';
 
 // ── Descriptor + run-record types (Zod for WorkflowDef added in Phase 3) ───────
 // Stored in owner memory: workflows.def.<id> (descriptor), workflows.run.<id>.<runId> (run).
@@ -156,6 +161,8 @@ export type WorkflowStepAction =
   /** Run a prompt on the OWNER'S OWN MODEL, in the node, and write the answer to a key; by `op`,
    *  make a picture or a transcript instead. Declared in workflow-ai-step.ts. */
   | WorkflowAiStepAction
+  /** Run another workflow, at the version the step is bound to, as this step (workflow-subflow.ts). */
+  | WorkflowChildAction
   | { kind: 'export-out'; geai: string; capability?: string; from: string }
   | { kind: 'trigger-geai'; geai: string; capability: string; input?: Record<string, unknown> }
   // human-input: park the run (StepState 'waiting-human') until the owner answers via
@@ -372,7 +379,11 @@ export interface WorkflowRunJournalMark {
 }
 
 /** Why a step failed: a code a caller can test, a short message with no secrets or prompt text, when, and the attempt. */
-export interface WorkflowStepFailure { code: string; message: string; at: string; attempt?: number }
+export interface WorkflowStepFailure {
+  code: string; message: string; at: string; attempt?: number;
+  /** A sub-workflow step's failure: the child run it names (an id the message's redaction would cut). */
+  childRun?: string;
+}
 
 /**
  * What a run's log (services/workflow/run-log.ts) has said so far: the last line's number and hash, the
@@ -380,7 +391,7 @@ export interface WorkflowStepFailure { code: string; message: string; at: string
  */
 export interface WorkflowRunLogMark {
   seq: number; hash: string; status: string; reruns: number;
-  steps: Record<string, { state: string; attempt: number; tasks?: string; asked?: string; answered?: string; escalated?: string; waiting?: string; branches?: string }>;
+  steps: Record<string, { state: string; attempt: number; tasks?: string; asked?: string; answered?: string; escalated?: string; waiting?: string; branches?: string; children?: string }>;
   /** Each loop's round and status as the log last said them. */
   loops?: Record<string, { round: number; status: string }>;
   /** The cost guards as the log last said them: the 80 % notice given, and how many raises of the cap. */
@@ -670,6 +681,14 @@ export interface WorkflowRunStep {
   skipReason?: string;
   /** Why the step failed, or why its last attempt failed when it runs again (services/workflow/step-outcome.ts). */
   failure?: WorkflowStepFailure;
+  /** A sub-workflow step: the child run of its current attempt (services/workflow/engine-child.ts). */
+  child?: WorkflowChildRef;
+  /**
+   * In a run whose cap is never passed (a paid loop or fan-out, or a tree of sub-workflows): the most the step's next
+   * attempt can cost while no price of it is known, and the output tokens its calls are sent with (call-bound.ts).
+   */
+  upperBoundUsd?: number;
+  boundTokens?: number;
   /** The model that answered: from the node's own call (an ai step), or as the agent reported it (an agent step). */
   model?: { model?: string; provider?: string; source: 'call' | 'reported' };
   /** The AI provenance record of the step's output, when its call minted one. */
@@ -769,6 +788,12 @@ export interface WorkflowRun {
   logged?: WorkflowRunLogMark;
   /** Each loop of the definition: its round and status (services/workflow/engine-loops.ts). */
   loops?: Record<string, WorkflowRunLoop>;
+  /** A child run: the run and step that started it, and its tree's root (services/workflow/engine-child.ts). */
+  parent?: WorkflowRunParent;
+  /** A run in a tree of sub-workflows: what the rest of the tree spent and holds, and the root's cap (run-cost.ts). */
+  treeCost?: WorkflowRunTreeCost;
+  /** The root run of a tree: the tree's spend record, written only by tree-ledger.ts with compare-and-set. */
+  treeLedger?: WorkflowTreeLedger;
   startedAt: string;
   endedAt?: string;
 }
@@ -854,6 +879,11 @@ export const WorkflowDefInputSchema = z.object({
   owner: z.string().min(1).max(100).regex(/^[a-z0-9][a-z0-9_.-]*$/i, 'owner is an account name').optional(),
   /** Accepted and ignored until its removal in 4.0.0; the save warns. See WorkflowDef.costCapMorsels. */
   costCapMorsels: z.number().int().nonnegative().nullable().optional(),
+  /**
+   * Save the definition although a sub-workflow step moved to a version whose contract breaks a step of it
+   * (subflow-validation.ts, CONTRACT_BROKEN). An act of the save, never kept on the definition.
+   */
+  accept_contract_change: z.boolean().optional(),
 });
 
 export type WorkflowDefInput = z.infer<typeof WorkflowDefInputSchema>;

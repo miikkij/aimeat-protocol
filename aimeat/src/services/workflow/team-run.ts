@@ -13,6 +13,7 @@
  * @structure journalRun · runRowOf · mirrorRunRow
  * @usage import { journalRun, mirrorRunRow } from './team-run.js';
  * @version-history
+ *   v1.3.1 -- 2026-12-09 -- A run row's cost is the run's own spend, its sub-workflows' left to their own rows (L5).
  *   v1.3.0 -- 2026-12-05 -- mirrorRunRow writes through the engine's own path into the run row space (RowCaller.runMirror), so a run held by a named owner who is no manager has its row too.
  *   v1.2.0 -- 2026-12-05 -- runRowOf: a step put to a group carries `group` (its id).
  *   v1.1.0 -- 2026-12-05 -- The run carries the mark of what its event lines have said (run.journaled), so a save compares against it and reads no stored copy; every line comes from journalRun in the order of the steps.
@@ -25,7 +26,7 @@ import { appendRows } from '../workspace-rows/row-service.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { pushRunEvent } from './team-doer.js';
-import { spentUsd } from './run-cost.js';
+import { ownSpentUsd as spentUsd } from './run-cost.js';
 
 /** The row space of a workspace's workflow runs (team-store.ts declares it with the record space). */
 const RUNS_SPACE = 'workflow-run';

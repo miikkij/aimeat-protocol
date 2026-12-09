@@ -9,14 +9,19 @@
  * @structure BlueprintNode · BlueprintLoop · Blueprint · buildBlueprint
  * @usage import { buildBlueprint } from '../services/workflow/blueprint.js';
  * @version-history
+ *   v1.3.0 -- 2026-12-09 -- A sub-workflow step's node names its child (`workflow`: id, version, ws), and the signal-key
+ *     helper is read from signal-keys.ts, so contract.ts can build on this file without an import cycle (landing L5).
  *   v1.2.0 -- 2026-12-08 -- A node shows its step's `join` (any or count) and its fan-out as `forEach` (landing L4).
  *   v1.1.0 -- 2026-12-08 -- `loops`: each loop's id, kind, first and last step, max and the steps of its
  *     block (workflow pipelines plan, landing L3). Absent when the workflow has no loop.
  *   v1.0.0 -- 2026-12-08 -- Moved from store.ts, unchanged.
  */
-import { collectSignalKeys, type ResolvedStep } from './store.js';
+import { collectSignalKeys } from './signal-keys.js';
 import { loopBlocks } from './loop-validation.js';
-import type { WorkflowDef } from '../../models/workflow-schemas.js';
+import type { WorkflowDef, ResolvedStepSignals } from '../../models/workflow-schemas.js';
+
+/** The resolved signals of a step, as store.ts validateWorkflow resolves them (its ResolvedStep has this shape). */
+type ResolvedStep = Pick<ResolvedStepSignals, 'stepId' | 'agents' | 'offerId' | 'success_signal' | 'required_to_function' | 'when' | 'deliverableKey'>;
 
 export interface BlueprintNode {
   stepId: string;
@@ -28,6 +33,8 @@ export interface BlueprintNode {
   join?: { mode: string; count?: number; rest?: string };
   /** A fan-out step: where its list comes from, its branch variable, the most branches and its join over them. */
   forEach?: { from_key?: string; from_var?: string; path?: string; as: string; max: number; join?: { mode: string; count?: number; rest?: string } };
+  /** A sub-workflow step: the workflow it runs, the version it is bound to, and its workspace when it names another. */
+  workflow?: { id: string; version?: number; ws?: string; organism?: string };
 }
 /** A loop of the workflow and the steps of the block it repeats, in definition order. */
 export interface BlueprintLoop { id: string; kind: 'for' | 'while'; first: string; last: string; max: number; count?: number | string; block: string[] }
@@ -57,6 +64,10 @@ export function buildBlueprint(def: WorkflowDef, resolved: ResolvedStep[]): Blue
       writes: [...writes],
       ...(step.join && step.join.mode !== 'all' ? { join: step.join } : {}),
       ...(step.for_each ? { forEach: step.for_each } : {}),
+      ...(step.action?.kind === 'workflow' ? { workflow: {
+        id: step.action.workflow, ...(step.action.version !== undefined ? { version: step.action.version } : {}),
+        ...(step.action.ws ? { ws: step.action.ws } : {}), ...(step.action.organism ? { organism: step.action.organism } : {}),
+      } } : {}),
     };
   });
   const edges: Array<{ from: string; to: string }> = [];

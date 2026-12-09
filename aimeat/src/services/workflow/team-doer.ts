@@ -12,6 +12,7 @@
  * @structure teamScopeOf · doerOwnerOf · doerStanding · holdForDoer · roleHolders · teamLink · tellWaitingDoer · askees · mayAnswer · pushRunEvent
  * @usage import { holdForDoer, askees } from './team-doer.js';
  * @version-history
+ *   v1.2.0 -- 2026-12-09 -- holdForDoer holds no sub-workflow step: the workflow it runs names its own doers (L5).
  *   v1.1.1 -- 2026-12-05 -- findGroupNow takes { storage, config }: a group linked to a directory group reads its members there.
  *   v1.1.0 -- 2026-12-05 -- A question may be put to a group: its askees are the group's members who are active
  *     and read the workspace, and a group with none waits for reason `group-empty`. The notice that a step
@@ -80,7 +81,8 @@ export async function doerStanding(deps: Deps, scope: WorkflowScope, step: Workf
  */
 export async function holdForDoer(deps: Deps, run: WorkflowRun, step: WorkflowStep, nowIso: string): Promise<null | { first: boolean; reason: WaitReason; owner?: string; group?: string }> {
   const scope = run.defSnapshot.scope;
-  if (!scope) return null;
+  // A sub-workflow step has no doer of its own: the workflow it runs names its doers (engine-child.ts).
+  if (!scope || step.action?.kind === 'workflow') return null;
   const rs = run.steps[step.id];
   const st = await doerStanding(deps, scope, step);
   if (st.ok) {

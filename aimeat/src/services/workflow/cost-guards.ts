@@ -32,6 +32,9 @@
  * @usage
  *   const capped = await atCostCap(deps, ownerGhii, run, waiting, now);   // 'stopped' | 'paused' | null
  * @version-history
+ *   v1.2.0 -- 2026-12-09 -- admitJudgeCall holds a judge call of a run in a tree of sub-workflows against the root's
+ *     record of the tree's spend (tree-ledger.ts treeJudgeHold) and answers its key; one that does not fit follows
+ *     on_cost_limit (security review of L5).
  *   v1.1.0 -- 2026-12-08 -- At the cap the run stops by default (stopAtCap); the pause and question only with
  *     on_cost_limit 'ask' (decision "Kulusuojat eivät pysäytä ajoa odottamaan ihmistä oletuksena").
  *   v1.0.0 -- 2026-12-08 -- Initial (workflow pipelines plan, landing L4b).
@@ -45,8 +48,9 @@ import { capUsd, runCapUsd, spentUsd, reservedUsd, usd, noRoomComes, stopWhenNoR
 import { listStoredRuns, saveRun } from './run-store.js';
 import { emitChange } from '../event-bus.js';
 import { paidSteps, paidRepetitions } from './cost-paid.js';
-import { ownerChatModel, priceOfCall } from './cost-estimate.js';
+import { ownerChatModel, priceOfCall, outputLimitOf } from './cost-estimate.js';
 import { limitAskees } from './limit-askees.js';
+import { treeJudgeHold } from './tree-ledger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { tellAskees } from './team-doer.js';
 import { notify } from '../notify.js';
@@ -281,20 +285,38 @@ function judgedStep(run: WorkflowRun, ask: string): string | undefined {
  * run follows on_cost_limit on the step whose check this is (stop by default, the question with 'ask'), and the
  * caller applies no verdict (judgeHeld).
  */
-export async function admitJudgeCall(deps: Deps, holderGhii: string, run: WorkflowRun, ask: string, text: string): Promise<{ go: true } | { go: false; reason: string }> {
+export async function admitJudgeCall(deps: Deps, holderGhii: string, run: WorkflowRun, ask: string, text: string): Promise<{ go: true; treeKey?: string; maxTokens?: number } | { go: false; reason: string }> {
   const cap = runCapUsd(run);
-  if (cap === null || !hasPaidRepetition(run)) return { go: true };
-  const spent = spentUsd(run); const held = reservedUsd(run);
-  let expected = run.costGuard?.judgeMaxUsd ?? 0;
-  if (!(expected > 0)) {
-    const model = await ownerChatModel(deps.storage, deps.config, holderGhii);
-    expected = (model ? priceOfCall(model, undefined, ask.length + text.length + 60, 200) : null) ?? 0;
+  // The judge's model and its catalogue output limit, which the call is sent with where it is held at its bound.
+  const model = cap !== null ? await ownerChatModel(deps.storage, deps.config, holderGhii) : undefined;
+  const limit = outputLimitOf(model);
+  const expectedOf = async (): Promise<number> => {
+    let expected = run.costGuard?.judgeMaxUsd ?? 0;
+    if (!(expected > 0)) {
+      // The upper bound of the call: its whole prompt and the model's own output limit (call-bound.ts). No price, or no
+      // output limit: no bound, and the call goes alone as before.
+      expected = (model && limit !== undefined ? priceOfCall(model, undefined, ask.length + text.length + 120, limit) : null) ?? 0;
+    }
+    return expected;
+  };
+  if (cap !== null && hasPaidRepetition(run)) {
+    const spent = spentUsd(run); const held = reservedUsd(run);
+    const expected = await expectedOf();
+    const fits = expected > 0 ? spent + held + expected <= cap + 1e-9 : spent + held < cap;
+    if (!fits) {
+      await followCostLimit(deps, holderGhii, run, { stepId: judgedStep(run, ask) ?? 'check', capUsd: cap, spentUsd: spent, ...(expected > 0 ? { neededUsd: expected } : {}) }, new Date().toISOString());
+      return { go: false, reason: `the judge call would pass this run's spending limit (${usd(cap)})` };
+    }
   }
-  const fits = expected > 0 ? spent + held + expected <= cap + 1e-9 : spent + held < cap;
-  if (fits) return { go: true };
-  const now = new Date().toISOString();
-  await followCostLimit(deps, holderGhii, run, { stepId: judgedStep(run, ask) ?? 'check', capUsd: cap, spentUsd: spent, ...(expected > 0 ? { neededUsd: expected } : {}) }, now);
-  return { go: false, reason: `the judge call would pass this run's spending limit (${usd(cap)})` };
+  // In a tree of sub-workflows the judge call is held against the root's record of the tree's spend as an ai call
+  // is (tree-ledger.ts), whatever this run's own cap; one that does not fit follows on_cost_limit (security review of L5).
+  const bounded = (cap !== null && hasPaidRepetition(run)) ? limit : undefined;
+  const tree = await treeJudgeHold(deps.storage, holderGhii, run, await expectedOf());
+  if (!tree) return { go: true, ...(bounded ? { maxTokens: bounded } : {}) };
+  if ('key' in tree) return { go: true, treeKey: tree.key, ...(limit ? { maxTokens: limit } : {}) };
+  const l = tree.refused;
+  await followCostLimit(deps, holderGhii, run, { stepId: judgedStep(run, ask) ?? 'check', capUsd: l.capUsd ?? 0, spentUsd: l.spentUsd }, new Date().toISOString());
+  return { go: false, reason: `the judge call would pass the spending limit of this run and its sub-workflows (${usd(l.capUsd ?? 0)})` };
 }
 
 /** Keep the dearest judge call of a paid repetition's run; the next judge call is held at that price. */

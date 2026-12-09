@@ -6,6 +6,8 @@
  *   human-input ask delivery, step-failure + finish notifications, agent-offline heads-up, and
  *   fresh-mode output clearing. Extracted from engine.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.23.0 — 2026-12-09 — StepDeps.startChild, and dispatchStep starts a sub-workflow step's child run through it (L5);
+ *     StepDeps.again and .treeAdmit for a fan-out's later child runs and a tree's spend record (security review of L5).
  *   v1.22.0 — 2026-12-08 — OnPushTerminal carries the branch of a fan-out step's answer, and dispatchStep takes the
  *     branch an agent task is for and names it in the task's scope (`workflow-branch`; workflow pipelines plan, L4).
  *   v1.21.0 — 2026-12-08 — Every answer names its call by run-cost.ts callIdOf, so a call of a loop's earlier
@@ -137,6 +139,12 @@ export interface StepDeps {
   webhookDispatcher?: WebhookDispatcher;
   pushService?: PushService;
   emailService?: EmailService;
+  /** A sub-workflow step's start (engine-child.ts startChild, bound by the engine): the child run of the step or of one branch. */
+  startChild?: (ownerGhii: string, run: WorkflowRun, step: WorkflowStep, branch?: number) => Promise<void>;
+  /** Another pass of this run soon, outside the one under way (a fan-out's next child runs; engine.ts). */
+  again?: (ownerGhii: string, run: WorkflowRun) => void;
+  /** The admission of a paid step: its upper bound, the run's own cap, its tree's record; true when it waits (call-bound.ts). */
+  admitPaid?: (ownerGhii: string, run: WorkflowRun, step: WorkflowStep) => Promise<boolean>;
 }
 
 /** Callback into the engine's non-task terminal path for ecosystem action steps. `costUsd` is what the
@@ -178,6 +186,12 @@ export async function dispatchStep(deps: StepDeps, ownerGhii: string, run: Workf
   // it reads an owner-namespace key and calls the same publish the REST route calls.
   if (step.action?.kind === 'datapackage') {
     dispatchDataPackageStep(deps, ownerGhii, run, step, step.action, onAnswer);
+    return [];
+  }
+  // A sub-workflow step starts a child run here; the step ends when the child does (engine-child.ts).
+  if (step.action?.kind === 'workflow') {
+    if (!deps.startChild) throw new Error(`step "${step.id}": this engine cannot start a sub-workflow`);
+    await deps.startChild(ownerGhii, run, step, branch);
     return [];
   }
   // Ecosystem action steps push to / invoke a GEAI over the tunnel; completion arrives via the

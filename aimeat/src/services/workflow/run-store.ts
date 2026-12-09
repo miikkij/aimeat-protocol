@@ -43,6 +43,9 @@
  *   const run = await readRun(storage, ownerGhii, workflowId, runId);
  *   await saveRun(storage, ownerGhii, run);
  * @version-history
+ *   v1.4.1 — 2026-12-09 — saveRun keeps the tree's spend record the row holds (WorkflowRun.treeLedger), which only
+ *     tree-ledger.ts writes, with compare-and-set (security review of L5, finding 2).
+ *   v1.4.0 — 2026-12-09 — A child run's row fills parent_run_id and parent_step from WorkflowRun.parent (landing L5).
  *   v1.3.0 — 2026-12-08 — A memory record stands for a run only when its value names its key's run id and
  *     workflow and no other holder's row has that run id (memoryRunIsOwn): readStoredRun, readRunHead and
  *     listStoredRuns (security review of L2, F1). A row kept for its log has status LOG_ONLY and `endedAt` the
@@ -83,8 +86,8 @@ export function hasRunTable(storage: Storage): boolean {
 }
 
 /**
- * The row of a run: the run record whole, and the columns the lists read copied out of it. No run is
- * started by another run's step yet, so the parent columns are empty.
+ * The row of a run: the run record whole, and the columns the lists read copied out of it. A child run of a
+ * sub-workflow step names its parent run and step in the parent columns (WorkflowRun.parent).
  */
 export function runRow(ownerGhii: string, run: WorkflowRun, version: number, createdAt: string, updatedAt: string): WorkflowRunRow {
   const scope = run.defSnapshot?.scope;
@@ -92,7 +95,7 @@ export function runRow(ownerGhii: string, run: WorkflowRun, version: number, cre
     runId: run.runId, ownerGhii, workflowId: run.workflowId,
     defVersion: typeof run.defVersion === 'number' ? run.defVersion : null,
     organismId: scope?.organism ?? null, ws: scope?.ws ?? null,
-    parentRunId: null, parentStep: null,
+    parentRunId: run.parent?.runId ?? null, parentStep: run.parent?.stepId ?? null,
     mode: run.mode, status: run.status, startedAt: run.startedAt ?? '', endedAt: run.endedAt ?? null,
     version, value: run as unknown as Record<string, unknown>, createdAt, updatedAt,
   };
@@ -181,6 +184,9 @@ export async function saveRun(storage: Storage, ownerGhii: string, run: Workflow
   for (let i = 0; i < SAVE_TRIES; i++) {
     const row = await storage.getWorkflowRun(ownerGhii, run.runId);
     if (row) {
+      // A tree's spend record on its root is written only by tree-ledger.ts: the save keeps the one the row holds.
+      const ledger = (row.value as unknown as WorkflowRun).treeLedger;
+      if (ledger) run.treeLedger = ledger; else delete run.treeLedger;
       if (await storage.putWorkflowRun(runRow(ownerGhii, run, row.version + 1, row.createdAt, now), row.version)) return row.version + 1;
       continue;
     }

@@ -19,6 +19,12 @@
  *   - the blueprint (buildBlueprint) is blueprint.ts
  * @usage import { saveWorkflow, getWorkflow } from '../workflow/store.js';
  * @version-history
+ *   2026-12-09 — Sub-workflow steps (workflow pipelines plan, L5): validateWorkflow holds a sub-workflow step's vars to
+ *     the declared variables; saveWorkflow asks subflow-validation.ts before it writes (`refusal`: the child, its bound
+ *     version, CONTRACT_BROKEN, the saver's right to run it, the tree's cycles and depth, COST_CAP_REQUIRED), writes the
+ *     bound versions and answers `subflows` and `tree`; `opts.mayRun` is the workspace rule for a workspace child.
+ *     collectSignalKeys and collectVarRefs moved to signal-keys.ts unchanged and are re-exported. deleteWorkflow with its
+ *     runs cancels the runs in flight first, and with them their sub-workflow runs (security review of L5, finding 6).
  *   2026-12-08 — Cost guards (workflow pipelines plan, L4b): saveWorkflow asks cost-save.ts before it writes (a paid loop
  *     or fan-out needs maxCostUsd, past 20 runs of a paid step a confirmed structure: `costRefusal`), keeps the
  *     confirmation with its structure, on_cost_limit and on_no_progress, and answers the price (`cost`) and the
@@ -126,6 +132,8 @@ import { loopErrors, loopVarNames } from './loop-validation.js';
 import { fanoutErrors, withBranchVars } from './fanout-validation.js';
 import { costGuardAtSave } from './cost-save.js';
 import type { CostView, TasksView } from './cost-estimate.js';
+import { nodeContext } from '../node/context.js';
+import { checkSubflowsAtSave, hasSubflows, type SubflowRefusal, type SubflowSaveArgs, type SubflowSaveView, type SubflowTreeView } from './subflow-validation.js';
 import {
   WorkflowDefInputSchema, WORKFLOW_ID_RE,
   type WorkflowDef, type WorkflowDefInput, type WorkflowStep, type WorkflowRun, type WorkflowScope, type Signal,
@@ -142,31 +150,9 @@ export const BUILTIN_VARS = ['run', 'date'] as const;
 
 // ── pure validation helpers (exported for unit tests) ──────────────────────────
 
-/** Collect the raw key / key_glob templates referenced anywhere in a signal tree. */
-export function collectSignalKeys(signal: Signal | 'none' | undefined): string[] {
-  if (!signal || signal === 'none') return [];
-  const out: string[] = [];
-  const walk = (s: Signal): void => {
-    if ('all' in s) { s.all.forEach(walk); return; }
-    if ('any' in s) { s.any.forEach(walk); return; }
-    if ('when' in s) { walk(s.when); walk(s.then); return; }
-    if ('kind' in s) {
-      if (s.key) out.push(s.key);
-      if (s.key_glob) out.push(s.key_glob);
-    }
-  };
-  walk(signal);
-  return out;
-}
-
-/** Extract the {var} names referenced across a list of key templates. */
-export function collectVarRefs(keyTemplates: string[]): Set<string> {
-  const refs = new Set<string>();
-  for (const tmpl of keyTemplates) {
-    for (const m of tmpl.matchAll(/\{([a-zA-Z0-9_]+)\}/g)) refs.add(m[1]);
-  }
-  return refs;
-}
+// collectSignalKeys and collectVarRefs live in signal-keys.ts (moved unchanged, landing L5) and are re-exported here.
+import { collectSignalKeys, collectVarRefs } from './signal-keys.js';
+export { collectSignalKeys, collectVarRefs };
 
 /** `after` ids that don't name an existing step. */
 export function missingAfterRefs(steps: Pick<WorkflowStep, 'id' | 'after'>[]): string[] {
@@ -513,6 +499,10 @@ export async function validateWorkflow(
           }
         }
       }
+      // A sub-workflow step hands its child variables templated with this run's (subflow-validation.ts checks the rest).
+      if (a.kind === 'workflow') {
+        for (const v of collectVarRefs(Object.values(a.vars ?? {}))) if (!declaredVars.has(v)) errors.push(`step "${step.id}": vars references undeclared var "{${v}}"`);
+      }
       // Both kinds that name a key where their output lands get the same default gate: the key is
       // non-empty. An explicit success_signal on the step still wins — a producer that wants to
       // assert the SHAPE of what it wrote (json_field, json_schema, count_nonempty) says so.
@@ -618,6 +608,10 @@ export interface SaveResult {
   costRefusal?: { code: 'COST_CAP_REQUIRED' | 'COST_CONFIRMATION_REQUIRED'; cost: CostView };
   /** Saved: the price of a paid loop or fan-out, and the agent tasks repeated agent steps may give (cost-estimate.ts). */
   cost?: CostView; tasks?: TasksView;
+  /** Not saved: a sub-workflow step was refused (subflow-validation.ts), with the status and code the doors answer. */
+  refusal?: SubflowRefusal;
+  /** Saved: each sub-workflow step's bound version, contract and price, and what the whole tree may do. */
+  subflows?: SubflowSaveView[]; tree?: SubflowTreeView;
 }
 
 /**
@@ -640,7 +634,7 @@ export async function saveWorkflow(
   storage: Storage, config: AimeatConfig, ownerGhii: string, ownerName: string,
   id: string, body: unknown, createdBy: string, caller?: WorkflowCaller,
   /** `expectedVersion`: the version the caller read. Given, a save over another version is refused (0 = it must not exist yet). */
-  opts: { expectedVersion?: number; scope?: WorkflowScope } = {},
+  opts: { expectedVersion?: number; scope?: WorkflowScope; mayRun?: SubflowSaveArgs['mayRun'] } = {},
 ): Promise<SaveResult> {
   if (!WORKFLOW_ID_RE.test(id)) return { ok: false, errors: [`invalid workflow id "${id}" — use a lowercase slug`] };
 
@@ -687,6 +681,12 @@ export async function saveWorkflow(
   // the structure the stored definition confirmed holds for a save that sends none.
   const existing = await storage.getMemory(ownerGhii, defKey(id));
   const prior = existing?.value as WorkflowDef | undefined;
+  // Sub-workflow steps: the child, its bound version (written into `input`), its contract, the saver's right to run it, the tree (subflow-validation.ts).
+  const sub = hasSubflows(input) ? await checkSubflowsAtSave({ storage, config, validate: (n, d, w) => validateWorkflow(storage, config, n, d, w) }, {
+    at: { holderGhii: ownerGhii, ...(opts.scope ? { where: { organism: opts.scope.organism, ws: opts.scope.ws } } : {}) },
+    id: opts.scope?.id ?? id, input, resolved: v.resolved ?? [], prior, caller, mayRun: opts.mayRun, acceptBreaks: input.accept_contract_change === true,
+  }) : null;
+  if (sub && !sub.ok) return { ok: false, errors: [sub.message], refusal: sub };
   const guard = await costGuardAtSave({ storage, config }, ownerGhii, id, input, v.resolved, prior?.cost_confirmation);
   if (!guard.ok) return { ok: false, errors: [guard.message], costRefusal: { code: guard.code, cost: guard.cost } };
 
@@ -774,6 +774,7 @@ export async function saveWorkflow(
   return {
     ok: true, def, version: record.version, ...(setsCostCapMorsels ? { warnings: [COST_CAP_MORSELS_WARNING] } : {}),
     ...(guard.cost ? { cost: guard.cost } : {}), ...(guard.tasks ? { tasks: guard.tasks } : {}),
+    ...(sub?.ok ? { subflows: sub.subflows, tree: sub.tree } : {}),
   };
 }
 
@@ -794,6 +795,9 @@ export async function deleteWorkflow(storage: Storage, ownerGhii: string, id: st
   if (!existing) return false;
   await storage.deleteMemory(ownerGhii, defKey(id));
   if (opts?.withRuns) {
+    // A run in flight is cancelled first, which cancels the sub-workflow runs it started (engine-child.ts): deleted
+    // as it was, they would run on outside their root's cost cap (security review of L5, finding 6).
+    await nodeContext().workflow?.cancelOpenRuns(ownerGhii, id);
     // The runs, wherever each is: the run table, or a memory key not moved yet (run-store.ts).
     await deleteRunsOf(storage, ownerGhii, id);
     // The summary lines of the runs folded earlier are the same history and go with it.

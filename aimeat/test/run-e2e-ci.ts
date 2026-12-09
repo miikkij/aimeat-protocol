@@ -20,6 +20,7 @@
  *     principal, on both sides, with promote, the key limit and the delete.
  *   2026-12-08 -- e2e-app-identity.ts joins the list (not the guard tier): an app's stable id at publish,
  *     kept by a new version, gone with the app.
+ *   2026-12-09 -- e2e-workflow-subflows.ts joins the list (not the guard tier): sub-workflow steps (workflow pipelines plan, L5).
  *   2026-12-08 -- e2e-workflow-cost-guards.ts joins the list (not the guard tier): the cost guards on a workflow's paid
  *     loops and fan-outs (workflow pipelines plan, L4b). Fake model on 28915.
  *   2026-12-08 -- e2e-workflow-fanout.ts joins the list (not the guard tier): workflow joins and fan-out over a list
@@ -2313,6 +2314,10 @@ const ALL_SUITES = [
     // The cost guards on paid loops and fan-outs: the cap required, the confirmed price past 20 runs, 80 %, the
     // pause at the cap, no progress, an agent loop's tasks and reported cost (workflow pipelines plan, L4b). Fake model on 28915.
     'test/e2e-workflow-cost-guards.ts',
+    // Sub-workflow steps: the bound version, the contract diff and CONTRACT_BROKEN, compare and fork, a cycle and a sixth
+    // level refused, a workspace child in another workspace, the cancel and the cost cap over the tree, a restart while a
+    // parent waits (workflow pipelines plan, L5). Fake model on 28931, its own node on 28932.
+    'test/e2e-workflow-subflows.ts',
     // An organism's groups follow the groups an identity provider's directory pushes over SCIM, in three modes.
     'test/e2e-organism-directory-groups.ts',
     // The sandbox demos (pnpm sandbox --demo) run against this node twice: what each promises, and nothing added the second time.

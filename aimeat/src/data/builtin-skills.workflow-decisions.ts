@@ -25,6 +25,7 @@
  * @structure WORKFLOW_DECISIONS_SKILL_ENTRY
  * @usage import { WORKFLOW_DECISIONS_SKILL_ENTRY } from './builtin-skills.workflow-decisions.js';
  * @version-history
+ *   2026-12-09 — A question inside a sub-workflow belongs to the child run and is answered under its ids (landing L5).
  *   2026-12-08 — Section 7: the question at a run's spending limit (raise for this run, or stop) and a loop's
  *     no-progress question (continue, stop), asked only when the definition says `ask`; by default the run stops at
  *     the limit and the loop ends (cost guards, workflow pipelines plan, landing L4b).
@@ -66,7 +67,9 @@ the run goes on from there. Nothing is published, sent or bought on a guess.
 
 A workflow is a definition of steps saved with \`aimeat_workflow_save\` (the building and scheduling
 are in the skill \`set-up-content-pipeline\`). One kind of step, \`action.kind: "human-input"\`, asks a
-question and puts the run on hold until it has an answer.
+question and puts the run on hold until it has an answer. A question inside a sub-workflow (a step with
+\`action.kind: "workflow"\`) belongs to the child run that step started: it is listed and answered under
+the child workflow's id and run id, and the parent goes on when the child run ends.
 
 ## 1. Put a decision step into a workflow
 

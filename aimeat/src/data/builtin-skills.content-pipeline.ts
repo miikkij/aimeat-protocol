@@ -11,6 +11,7 @@
  * @structure CONTENT_PIPELINE_SKILL_ENTRY
  * @usage import { CONTENT_PIPELINE_SKILL_ENTRY } from './builtin-skills.content-pipeline.js';
  * @version-history
+ *   v1.6.0 -- 2026-12-09 -- A pipeline built from smaller ones: the sub-workflow step, its bound version, compare and fork (L5).
  *   v1.5.0 -- 2026-12-08 -- The cost guards of a loop or for_each that calls AI: maxCostUsd required, the price on the
  *     save and the preflight, the confirmed price past 20 runs, 80 % and the pause at the limit, an agent's
  *     reported cost (workflow pipelines plan, landing L4b).
@@ -101,6 +102,16 @@ answers for it. An agent step or an ai step given to another member waits (\`wai
 that member allows it with \`aimeat_workflow_consent_set\`. Extension, datapackage and the other
 step kinds that run on one account's own installs stay in a personal workflow.
 
+A big pipeline is built from smaller ones: a step with \`action: { kind: "workflow", workflow: "<id>",
+vars: { ... } }\` runs another workflow and waits for it (a sub-workflow step, which names no doer).
+A personal workflow runs your own workflows; a workspace workflow runs a published workflow of its
+own workspace, or of another workspace of the same organism (\`ws\`), whose own doers do its steps.
+The save binds the step to the version published then and answers it in \`subflows\`; a newer
+version runs only after a save that names it, and \`aimeat_workflow_compare\` shows first which of
+your steps it would break. \`aimeat_workflow_fork\` copies a workflow when the team needs one that
+does not change under it. One \`maxCostUsd\` on the top workflow covers the runs it starts. One run of
+the whole tree makes at most 10 000 child runs and step dispatches; a larger tree is refused at save.
+
 ## Principles
 - Show the owner the workflow definition BEFORE saving; \`aimeat_workflow_save\` is a write.
   Every save keeps the version it replaced: \`aimeat_workflow_versions\` says what each save changed,
@@ -115,7 +126,11 @@ step kinds that run on one account's own installs stay in a personal workflow.
 - When steps call the owner's own model (\`action.kind: "ai"\`), set \`maxCostUsd\` on the
   definition: an ai step then starts only when what one attempt is expected to cost fits in what
   is left, so a run that goes wrong stops at a known cost, and says so on the run. A step expected
-  to cost more than the whole limit still runs once, alone. A loop or a \`for_each\` that calls AI
+  to cost more than the whole limit still runs once, alone, except in a loop, a \`for_each\` or a tree
+  of sub-workflows: there a call whose price is not known yet sets aside the most it can cost (its
+  prompt and records, and the output limit it is then sent with, at the model's price) and does not
+  start when that does not fit; only a model this node has no price or no output limit for goes
+  alone, with no output limit, and the price note says so. A loop or a \`for_each\` that calls AI
   (an ai step, or an \`llm\` check) is refused without \`maxCostUsd\` (\`COST_CAP_REQUIRED\`). The save
   answer and \`aimeat_workflow_preflight\` show its price (\`cost\`: per round, worst case, rounds the
   limit covers, the basis, or null with a note when nothing gives a price); show it to the owner.

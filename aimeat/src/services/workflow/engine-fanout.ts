@@ -30,6 +30,9 @@
  *   branchTaskEnded · sweepBranches
  * @usage if (step.for_each) await prepareBranches(...);   // engine.ts tick, then dispatchBranches
  * @version-history
+ *   v1.3.0 -- 2026-12-09 -- Security review of L5: a sub-workflow step's fan-out starts at most CHILD_STARTS_PER_PASS child
+ *     runs a pass and asks for another pass for the rest (dispatchWaitingBranches starts them); an ai fan-out is staged
+ *     under its tree's cap as under its own (runCapUsd), and its calls are held in the tree's spend record (treeAdmit).
  *   v1.2.0 -- 2026-12-08 -- A branch whose check's judge call did not fit the cap gets no verdict (cost-guards.ts
  *     judgeHeld; security review of L4b, F2).
  *   v1.1.0 -- 2026-12-08 -- Security review of L4: under a cost cap an ai fan-out starts only the branches whose call
@@ -51,7 +54,8 @@ import { collectSignalKeys, reservedStepKeys, reservedStepKeyErrors, type Resolv
 import { setFailure, checkFailure, noteAnswer, cleanFailureMessage, failureOf, type AnswerInfo, type StepFailureInput } from './step-outcome.js';
 import { dispatchStep, onStepFail, type StepDeps, type OnPushTerminal } from './engine-steps.js';
 import { dispatchAiStep } from './engine-ai-step.js';
-import { markCallOpen, branchCallOpen, callIdOf, staleCall, capUsd, admitAiStep } from './run-cost.js';
+import { markCallOpen, branchCallOpen, callIdOf, staleCall, runCapUsd, admitAiStep } from './run-cost.js';
+import { CHILD_STARTS_PER_PASS } from '../../models/workflow-subflow.js';
 import { judgeHeld } from './cost-guards.js';
 import { writeResultFailure, type ResultWrite } from './engine-answer.js';
 import { agentStepReport, agentTaskFailure } from './agent-step-report.js';
@@ -181,10 +185,13 @@ export async function dispatchBranches(deps: StepDeps, ownerGhii: string, run: W
   const rs = run.steps[step.id]!;
   const now = new Date().toISOString();
   const br = branchResolved(step, r);
-  // Under a cost cap an ai step's branch starts only once admitAiStep gave its call a hold (run-cost.ts).
-  const staged = step.action?.kind === 'ai' && capUsd(run.defSnapshot) !== null;
+  // Under a cost cap (its own, or its tree's) an ai step's branch starts only once admitAiStep gave its call a hold (run-cost.ts).
+  const staged = step.action?.kind === 'ai' && runCapUsd(run) !== null;
+  // A sub-workflow step starts at most CHILD_STARTS_PER_PASS child runs in one pass, and asks for another pass for the rest.
+  let starts = step.action?.kind === 'workflow' ? CHILD_STARTS_PER_PASS : Infinity;
   for (const b of rs.branches ?? []) {
     if (b.state !== 'pending' || (staged && !branchCallOpen(rs, b.index))) continue;
+    if (starts-- <= 0) { deps.again?.(ownerGhii, run); break; }
     const view = branchRunView(run, step, b.index);
     const onBranch: OnPushTerminal = (o, w, rid, s, ok, cost, call, write, info) => onPushTerminal(o, w, rid, s, ok, cost, call, write, info, b.index);
     if (step.action?.kind === 'ai') {
@@ -211,11 +218,19 @@ export async function dispatchWaitingBranches(
   may: (step: WorkflowStep) => Promise<boolean>,
 ): Promise<{ dispatched: boolean; waiting: string[] }> {
   const out = { dispatched: false, waiting: [] as string[] };
-  if (capUsd(run.defSnapshot) === null) return out;
+  // A fan-out sub-workflow step whose next child runs wait for this pass (CHILD_STARTS_PER_PASS in dispatchBranches).
+  for (const step of run.defSnapshot.steps) {
+    const rs = run.steps[step.id];
+    if (!step.for_each || step.action?.kind !== 'workflow' || rs?.state !== 'dispatched' || !rs.branches?.some(b => b.state === 'pending')) continue;
+    if (!(await may(step))) return out;
+    await dispatchBranches(deps, ownerGhii, run, step, resolved.get(step.id), onPushTerminal);
+    out.dispatched = true;
+  }
+  if (runCapUsd(run) === null) return out;
   for (const step of run.defSnapshot.steps) {
     const rs = run.steps[step.id];
     if (!step.for_each || step.action?.kind !== 'ai' || rs?.state !== 'dispatched' || !rs.branches?.some(b => b.state === 'pending')) continue;
-    if (admitAiStep(run, step.id) === 'wait') { out.waiting.push(step.id); continue; }
+    if (deps.admitPaid ? await deps.admitPaid(ownerGhii, run, step) : admitAiStep(run, step.id) === 'wait') { out.waiting.push(step.id); continue; }
     if (!(await may(step))) return out;
     const before = rs.branches.filter(b => b.state === 'dispatched').length;
     await dispatchBranches(deps, ownerGhii, run, step, resolved.get(step.id), onPushTerminal);

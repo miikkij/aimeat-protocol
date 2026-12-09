@@ -8,6 +8,8 @@
  * @structure ResumeDeps · resumeRuns(deps)
  * @usage await resumeRuns({ storage, nodeId, readActiveRuns, withLock, persist, onTaskTerminal });
  * @version-history
+ *   v1.4.0 -- 2026-12-09 -- A run with a sub-workflow step settles a child that ended while the node was down (L5);
+ *     a run whose calls ended with the process gives their holds in its tree's spend record back (tree-ledger.ts).
  *   v1.3.0 -- 2026-12-08 -- A fan-out step's ended tasks are each handed to onTaskTerminal, one branch each (L4).
  *   v1.2.0 -- 2026-12-08 -- A run is read through run-store.ts readRun (the run table, or a memory key not
  *     moved yet).
@@ -21,6 +23,7 @@ import { isTerminalTaskStatus } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { readRun } from './run-store.js';
 import { clearOpenCalls } from './run-cost.js';
+import { treeRelease } from './tree-ledger.js';
 import type { WorkflowRun } from '../../models/workflow-schemas.js';
 
 /**
@@ -38,6 +41,8 @@ export interface ResumeDeps {
   /** Whether another node process runs beside this one (services/process-lease.ts). Its model calls
    *  are open for real, so their marks stay; the watchdog ends such a step by its answer or its timeout. */
   othersAlive?: () => Promise<boolean>;
+  /** A run with sub-workflow steps: settle a child that ended while the node was down, under the run's lock (engine-child.ts). */
+  settleChildren?: (ownerGhii: string, workflowId: string, runId: string) => Promise<void>;
 }
 
 /** The body of WorkflowEngine.resumeInflight; its doc comment in engine.ts says what it does and why. */
@@ -51,9 +56,12 @@ export async function resumeRuns(deps: ResumeDeps): Promise<void> {
       if (clearCalls) await deps.withLock(a.runId, async () => {
         const held = await readRun(deps.storage, a.ownerGhii, a.workflowId, a.runId);
         if (held && clearOpenCalls(held)) await deps.persist(a.ownerGhii, held);
+        // Its calls ended with the process, so its holds in its tree's spend record go back too (tree-ledger.ts).
+        if (held) await treeRelease(deps.storage, a.ownerGhii, held);
       });
       const run = await readRun(deps.storage, a.ownerGhii, a.workflowId, a.runId);
       if (!run) continue;
+      if (run.defSnapshot.steps.some(s => s.action?.kind === 'workflow')) await deps.settleChildren?.(a.ownerGhii, a.workflowId, a.runId);
       for (const [, rs] of Object.entries(run.steps)) {
         if (rs.state !== 'dispatched') continue;
         for (const tid of rs.taskIds ?? []) {

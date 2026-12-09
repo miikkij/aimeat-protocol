@@ -35,6 +35,9 @@
  *   appendRunLog(deps, holderGhii, run)
  * @usage await appendRunLog({ storage, config }, ownerGhii, run);   // engine.ts persist, before saveRun
  * @version-history
+ *   v1.6.0 — 2026-12-09 — A sub-workflow step's child runs are logged (run-log-children.ts): child-started with the child
+ *     run's id, workflow, version and workspace, and child-ended with its status; the first event names the bound
+ *     versions of the run's sub-workflows (`subflows`) and a child run's parent (`parent_run`, `parent_step`) (L5).
  *   v1.5.0 — 2026-12-08 — Cost guards (landing L4b): cost-warning and cost-cap-raised are read from run.costGuard (in
  *     the mark as `cost`), cost-cap-reached from a step put on hold at the cap (`human.cost`), no-progress from a
  *     loop asking after a round with no progress; a step's produced or failed event carries `reported_cost_usd`,
@@ -74,13 +77,19 @@ import { isKeyPattern } from './signal-eval.js';
 import { runIdHeldByAnother } from './run-store.js';
 import { loopBlocks, stepRound } from './loop-validation.js';
 import { branchMark, branchEvents } from './run-log-branches.js';
+import { childMark, childEvents } from './run-log-children.js';
+
+/** A run's sub-workflow steps with the workflow and the version each is bound to, for the run's first event. */
+const subflowsOf = (run: WorkflowRun): Array<Record<string, unknown>> => (run.defSnapshot?.steps ?? []).flatMap(s => (s.action?.kind === 'workflow'
+  ? [{ step: s.id, workflow: s.action.workflow, version: s.action.version ?? null, ...(s.action.ws ? { ws: s.action.ws } : {}) }] : []));
 import { branchRunView } from '../../models/workflow-fanout.js';
 
 export type RunLogKind =
   | 'run-started' | 'step-dispatched' | 'step-produced' | 'step-failed' | 'step-skipped' | 'step-not-taken'
   | 'step-waiting-doer' | 'question-asked' | 'question-escalated' | 'question-answered' | 'rerun' | 'run-ended' | 'run-cancelled'
   | 'loop-round-started' | 'loop-ended' | 'loop-limit-reached' | 'log-full'
-  | 'cost-warning' | 'cost-cap-reached' | 'cost-cap-raised' | 'no-progress';
+  | 'cost-warning' | 'cost-cap-reached' | 'cost-cap-raised' | 'no-progress'
+  | 'child-started' | 'child-ended';
 
 /** The most characters one event's detail keeps; a larger detail is replaced by a note that it was cut. */
 export const DETAIL_MAX = 2000;
@@ -128,6 +137,7 @@ export function logMarkOf(run: WorkflowRun, seq: number, hash: string): Workflow
       ...(s.human?.escalatedAt ? { escalated: s.human.escalatedAt } : {}),
       ...(s.waitingDoer?.reason ? { waiting: s.waitingDoer.reason } : {}),
       ...(branchMark(s) ? { branches: branchMark(s) } : {}),
+      ...(childMark(s) ? { children: childMark(s) } : {}),
     }])),
     ...(run.loops ? { loops: Object.fromEntries(Object.entries(run.loops).map(([id, l]) => [id, { round: l.round, status: l.status }])) } : {}),
     ...(run.costGuard ? { cost: { warned: !!run.costGuard.warnedAt, raises: run.costGuard.raises?.length ?? 0 } } : {}),
@@ -205,6 +215,9 @@ export function deriveRunEvents(prev: WorkflowRunLogMark | undefined, run: Workf
       detail: {
         workflow: run.workflowId, mode: run.mode, ...(typeof run.defVersion === 'number' ? { defVersion: run.defVersion } : {}),
         ...(scope ? { organism: scope.organism, ws: scope.ws, workspace_workflow: scope.id, version: scope.version } : {}),
+        // The versions of the sub-workflows this run is bound to, and the run that started this one.
+        ...(subflowsOf(run).length ? { subflows: subflowsOf(run) } : {}),
+        ...(run.parent ? { parent_run: run.parent.runId, parent_step: run.parent.stepId } : {}),
       },
     });
   }
@@ -261,6 +274,8 @@ export function deriveRunEvents(prev: WorkflowRunLogMark | undefined, run: Workf
       out.push({ ...base(e.kind, step.id, e.kind === 'step-dispatched' || e.kind === 'step-skipped' ? 'engine' : stepActor(run, step, rs, nodeId, holderGhii), behalf),
         at: e.at, detail: e.detail, branch: e.branch, ...(e.fingerprint ? { fingerprint: true } : {}) });
     }
+    // A sub-workflow step's child runs: each started and ended, named by its run id; its own log is its own (run-log-children.ts).
+    for (const e of childEvents(was?.children, rs, now)) out.push({ ...base(e.kind, step.id, 'engine', behalf), at: e.at, detail: e.detail, ...(e.branch !== undefined ? { branch: e.branch } : {}) });
     if (!stateChanged) continue;
     const actor = stepActor(run, step, rs, nodeId, holderGhii);
     const cost = {

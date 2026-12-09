@@ -11,6 +11,9 @@
  * @usage import { registerWorkflowTools } from './workflows.js';
  *   registerWorkflowTools(mcp, storage, config, () => agentGaii, scopes, caller);
  * @version-history
+ *   2026-12-09 — Sub-workflow steps (landing L5): aimeat_workflow_save answers a sub-workflow refusal by its code and a
+ *     saved one with `subflows` and `tree`; aimeat_workflow_compare and aimeat_workflow_fork call what their REST routes
+ *     call (services/workflow/subflow-ops.ts).
  *   2026-12-08 — Cost guards (landing L4b): aimeat_workflow_save answers COST_CAP_REQUIRED and COST_CONFIRMATION_REQUIRED
  *     with the price, and a saved paid loop or fan-out with `cost` and `tasks`; the preflight carries both;
  *     aimeat_workflow_run answers COST_CAP_REQUIRED for a paid loop or fan-out with no cap.
@@ -86,6 +89,7 @@ import { foldRuns, readRunSummary, RETENTION } from '../services/workflow/run-re
 import { computeHealth } from '../services/workflow/health.js';
 import { preflightWorkflow } from '../services/workflow/preflight.js';
 import { readRunLog } from '../services/workflow/run-log-export.js';
+import { compareSubflowStep, forkWorkflow } from '../services/workflow/subflow-ops.js';
 import { toolError, type ToolErrorResult } from './tool-error.js';
 import { workflowTeamTools } from './workflows-team.js';
 import type { TeamTarget } from '../services/workflow/team-ops.js';
@@ -215,6 +219,8 @@ export function registerWorkflowTools(
       emitChange('workflows');
       // A paid loop or fan-out without maxCostUsd, or without the confirmed price: the code, the reason and the price (cost-save.ts).
       if (result.costRefusal) return toolError(result.costRefusal.code, `${result.errors?.[0] ?? ''}\ncost: ${JSON.stringify(result.costRefusal.cost)}`);
+      // A sub-workflow step refused (subflow-validation.ts): its code, and CONTRACT_BROKEN's diff.
+      if (result.refusal) return toolError(result.refusal.code, `${result.refusal.message}${result.refusal.details ? `\ndetails: ${JSON.stringify(result.refusal.details)}` : ''}`);
       if (!result.ok) return err(`Validation failed:\n- ${(result.errors ?? []).join('\n- ')}`);
       await afterSave(a.id, result.def!);
       // `warnings`: saved, and something in the definition did nothing (costCapMorsels), said where
@@ -223,6 +229,7 @@ export function registerWorkflowTools(
         saved: true, id: a.id, version: result.version, trigger: result.def!.trigger.kind, steps: result.def!.steps.length,
         ...(result.warnings?.length ? { warnings: result.warnings } : {}),
         ...(result.cost ? { cost: result.cost } : {}), ...(result.tasks ? { tasks: result.tasks } : {}),
+        ...(result.subflows ? { subflows: result.subflows, tree: result.tree } : {}),
       });
     },
   );
@@ -292,6 +299,29 @@ export function registerWorkflowTools(
     });
     if (!log) return toolError('NOT_FOUND', `Run "${str(a.run_id)}" not found, or its log is no longer kept.`);
     return text(log);
+  });
+
+  // ── aimeat_workflow_compare — GET /v1/workflows/:id/steps/:stepId/compare ──
+  tool('aimeat_workflow_compare', async (a) => {
+    const s = await subjectOf(a, str(a.id), 'read');
+    if (failed(s)) return s;
+    const out = await compareSubflowStep({ storage, config }, caller(), { holderGhii: s.ghii, id: s.id }, str(a.step_id), typeof a.version === 'number' ? a.version : undefined);
+    return out.ok ? text(out.data) : toolError(out.code, out.message);
+  });
+
+  // ── aimeat_workflow_fork — POST /v1/workflows/:id/fork ──
+  tool('aimeat_workflow_fork', async (a) => {
+    const s = await subjectOf(a, str(a.id), 'read');
+    if (failed(s)) return s;
+    if (a.version !== undefined && !(typeof a.version === 'number' && Number.isSafeInteger(a.version) && a.version > 0)) return toolError('INVALID_INPUT', 'version is a whole number from 1.');
+    const out = await forkWorkflow({ storage, config }, caller(), stepCaller(),
+      { holderGhii: s.ghii, id: s.id, name: str(a.id), ...(s.team ? { where: s.team.where } : {}) }, str(a.new_id), typeof a.version === 'number' ? a.version : undefined);
+    if (!out.ok) return toolError(out.code, out.message);
+    const { save, ...data } = out.data;
+    // A personal copy is a save like any other: its trigger is synced, as on the REST route.
+    if (save?.def) await afterSave(data.id, save.def);
+    emitChange('workflows');
+    return text(data);
   });
 
   // ── aimeat_workflow_versions — GET /v1/workflows/:id/versions ──

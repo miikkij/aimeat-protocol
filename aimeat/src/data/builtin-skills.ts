@@ -11,6 +11,8 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-09 -- diagnose-a-workflow, step 1: a sub-workflow step's child run, its CHILD_* failures and the compare
+ *     tool (workflow pipelines plan, landing L5).
  *   2026-12-08 -- diagnose-a-workflow, step 6: a run with a paid loop or fan-out stops at its spending limit (or asks),
  *     costGuard, the cost events of the run log, no progress, the reported cost, the first-branch probe, the judge
  *     held against the limit and callModel (landing L4b and its security review).
@@ -714,6 +716,17 @@ metadata:
    such as \`SCHEMA_VALIDATION_FAILED\`). Everything that happened in the
    run, in order, with who acted, the model and the output's fingerprint, is \`aimeat_workflow_run_log\`;
    its \`chain.ok\` false means an event was changed after it was written.
+   **A sub-workflow step** (action \`kind: "workflow"\`) waits for a run of another workflow: the step's
+   \`child\` names that run (\`runId\`, the workflow, its \`version\` and \`ws\`), and the log has
+   \`child-started\` and \`child-ended\`. Read the child run with the child's own id (and its \`ws\`): its
+   steps say why it ended. The step fails \`CHILD_<STATUS>\` (\`CHILD_PARTIAL\`, \`CHILD_CANCELLED\`,
+   \`CHILD_STOPPED\`) with \`failure.childRun\`, \`CHILD_DENIED\` when whoever started the run may not run
+   the child's workspace, and \`CHILD_NOT_STARTED\` when the child or its bound version is gone. The step
+   runs the version its save bound; \`aimeat_workflow_compare\` shows what a newer version would change.
+   A child of another workspace gives the parent only its status, not its reason: read the child run in
+   its own workspace. A child the parent no longer waits for (a join that went on without it, a cancel)
+   ends \`cancelled\`. A run that waits at the cost cap of a tree waits for another run's call to answer;
+   the top run's \`treeLedger\` says what the whole tree spent and holds.
 2. **Dry-run the signals:** \`aimeat_workflow_run\` with \`mode: "signals-only"\` — evaluates each
    step's signals against current memory WITHOUT dispatching work. A step whose signal never
    becomes true is usually the stall point.
@@ -784,8 +797,12 @@ metadata:
    when the owner was told at 80 % and each raise, and the run log has \`cost-warning\` and
    \`cost-cap-raised\`. A loop that ended with \`endReason: "no-progress"\` (log \`no-progress\`)
    produced the same output twice in its AI steps; with \`on_no_progress: "ask"\` it asks instead
-   (\`human.noProgress\`). In such a run a fan-out of AI steps starts one branch first, to learn what
-   a call costs, and a worded check waits its turn under the limit like an AI call; a step's
+   (\`human.noProgress\`). In such a run a call whose price is not known yet holds its upper bound
+   (\`upperBoundUsd\`: its prompt and records and the output limit it is sent with, \`boundTokens\`, at the
+   model's own catalogue output limit) and does not start when that does not fit; only a model this
+   node has no price or no output limit for gets no bound (and no output limit), and a fan-out on it
+   starts one branch first, to learn what a call costs. A worded check waits its turn
+   under the limit like an AI call; a step's
    \`callModel\` is the model its call resolved to, and only past runs on that model set an estimate. \`reportedCostUsd\` is what
    the agents reported their work cost: as reported, never counted against the limit. Status \`refused\`
    means the trigger did not start the run: the agent or app that saved the workflow

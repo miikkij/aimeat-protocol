@@ -16,10 +16,12 @@
  *   SETTLED_SKIPS · branchVars · branchRunView · joinNeed
  * @usage import { WorkflowForEachSchema, branchVars } from './workflow-fanout.js';
  * @version-history
+ *   v1.1.0 -- 2026-12-09 -- A sub-workflow step fans out too: a branch keeps its child run (`child`, landing L5).
  *   v1.0.0 -- 2026-12-08 -- Initial (workflow pipelines plan, landing L4).
  */
 import { z } from 'zod';
 import type { WorkflowRun, WorkflowStep } from './workflow-schemas.js';
+import type { WorkflowChildRef } from './workflow-subflow.js';
 
 /** The most branches one fan-out may have; a longer list fails the step with LIST_TOO_LONG and dispatches nothing. */
 export const FANOUT_MAX_BRANCHES = 100;
@@ -75,6 +77,8 @@ export interface WorkflowRunBranch {
   endedAt?: string;
   failure?: { code: string; message: string; at: string };
   skipReason?: string;
+  /** A sub-workflow step's branch: its child run (services/workflow/engine-child.ts). */
+  child?: WorkflowChildRef;
 }
 
 /**

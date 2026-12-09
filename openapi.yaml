@@ -7807,7 +7807,33 @@ components:
             else's capability, API keys and quota.
           required: [kind]
           properties:
-            kind: { type: string, enum: [agent, export-out, trigger-geai, human-input, extension, datapackage, ai] }
+            kind: { type: string, enum: [agent, export-out, trigger-geai, human-input, extension, datapackage, ai, workflow] }
+            workflow:
+              type: string
+              maxLength: 100
+              description: >-
+                workflow: the workflow this step runs as a child run, and whose end decides the step (green when
+                it ends done; otherwise output-red with the failure code CHILD_<STATUS> naming the child run). A
+                personal workflow runs the owner's own personal workflows; a workspace workflow runs a published
+                workflow of its own workspace, or of the workspace `ws` names in the same organism, which runs
+                there with that workspace's rights and its doers' consent. A cycle (A runs B runs A) and more
+                than 5 levels of sub-workflows are refused at save.
+            version:
+              type: integer
+              minimum: 1
+              description: >-
+                workflow: the version of the child the step is bound to (a personal workflow's version, a
+                workspace workflow's published version). Left out, the save binds it to the version the stored
+                definition had, else to the version published now, writes it into the definition and answers it
+                in `subflows`. A newer version of the child changes nothing until a save names it; that save
+                answers `contract_diff` and refuses 409 CONTRACT_BROKEN when a step would lose a record it reads
+                or a variable no longer fits, unless the body says `accept_contract_change: true`.
+            ws: { type: string, description: 'workflow: another workspace of the same organism that holds the child (a workspace workflow only). Absent: its own workspace.' }
+            organism: { type: string, description: 'workflow: the organism, which must be the parent''s own; another one is refused 400 SUBFLOW_OTHER_ORGANISM.' }
+            vars:
+              type: object
+              additionalProperties: { type: string, maxLength: 1000 }
+              description: 'workflow: the child''s variables (at most 30), each templated with the parent''s variables. Every variable the child declares with no default is required.'
             prompt: { type: string, maxLength: 20000, description: 'ai: the prompt itself, templated with the run''s vars. Use prompt_key instead when the wording should be changeable without editing the workflow.' }
             prompt_key:
               type: string
@@ -8308,6 +8334,11 @@ components:
             store and is not money, so it cannot cap a spend. Until 4.0.0 a save that sets it still
             succeeds, does not keep it, and answers with `warnings` naming maxCostUsd and with the
             Deprecation headers. From node 4.0.0 a save that sets it is refused (400 WORKFLOW_INVALID).
+        accept_contract_change:
+          type: boolean
+          description: >-
+            Save although a sub-workflow step moved to a version whose contract breaks a step of this
+            workflow (otherwise 409 CONTRACT_BROKEN). An act of this save; it is not kept on the definition.
     WorkflowLoop:
       type: object
       required: [id, kind, first, last, max]
@@ -8440,6 +8471,26 @@ components:
               max: { type: integer }
               count: { oneOf: [{ type: integer }, { type: string }] }
               block: { type: array, items: { type: string } }
+    WorkflowChildRef:
+      type: object
+      description: >-
+        A child run a sub-workflow step started: its run id (empty when none started, with `failure` saying why),
+        the member whose engine holds it (`holderGhii`) and the id it is held under (`workflowId`), the workflow
+        as the step names it and the version it runs, its workspace, and once the parent learned it ended, its
+        `status` and `endedAt`. Its own run and log are read by its own workflow's rules.
+      properties:
+        runId: { type: string }
+        holderGhii: { type: string }
+        workflowId: { type: string }
+        workflow: { type: string }
+        version: { type: integer }
+        organism: { type: string }
+        ws: { type: string }
+        call: { type: integer }
+        startedAt: { type: string, format: date-time }
+        status: { type: string }
+        endedAt: { type: string, format: date-time }
+        failure: { type: object, properties: { code: { type: string }, message: { type: string } } }
     WorkflowRun:
       type: object
       properties:
@@ -8522,6 +8573,29 @@ components:
           description: What the run's agents reported their work cost (`cost_usd` on task completion), in US dollars, as reported. The node did not measure it and never counts it toward maxCostUsd.
         mode: { type: string, enum: [full-live, full-sandbox, signals-only] }
         vars: { type: object, additionalProperties: { type: string } }
+        parent:
+          type: object
+          description: >-
+            A child run of a sub-workflow step: the run and step that started it (`runId`, `workflowId`,
+            `stepId`, `branch` for a fan-out's branch), how deep it is (`depth`, 1 for a child of the top
+            run), and the top run of its tree (`root`), whose maxCostUsd covers the whole tree.
+        treeCost:
+          type: object
+          description: >-
+            A run in a tree of sub-workflows: what the rest of the tree had spent and held on AI when the run's
+            engine pass began (`extraUsd`), counted toward this run's cap, and the top run's cap (`capUsd`).
+          properties:
+            extraUsd: { type: number }
+            capUsd: { type: number, nullable: true }
+            heldElsewhereUsd: { type: number, description: 'What the tree''s other runs hold for calls under way; while it is above 0 the run waits for room rather than stopping.' }
+            at: { type: string, format: date-time }
+        treeLedger:
+          type: object
+          description: >-
+            On the top run of a tree of sub-workflows with a cost cap: the one record of the tree's spend, written
+            only with compare-and-set, against which every AI call in the tree is set aside before it starts:
+            `capUsd`, `spentUsd`, `heldUsd`, `holds` (per call), `maxCallUsd` (the dearest call so far, which each
+            later call holds at least; until one answered, one call goes alone), and `waiters` (runs waiting for room).
         loops:
           type: object
           description: >-
@@ -8595,6 +8669,10 @@ components:
                         code: { type: string }
                         message: { type: string }
                         at: { type: string, format: date-time }
+                    child: { $ref: '#/components/schemas/WorkflowChildRef' }
+              child: { $ref: '#/components/schemas/WorkflowChildRef' }
+              upperBoundUsd: { type: number, description: 'In a run whose cap is never passed (a paid loop or fan-out, a tree of sub-workflows): the most the next attempt of this ai step can cost while no price of it is known, held in its place. Its prompt and records at four characters a token plus its output limit, at the model''s price; absent when the model has no price or no output limit on this node, and then its first call goes alone.' }
+              boundTokens: { type: integer, description: 'The output tokens this step''s calls are sent with in such a run: the model''s own catalogue output limit, which cuts nothing it could write. Absent when the catalogue names none: such a call is sent with no output limit.' }
               failure:
                 type: object
                 description: >-
@@ -8602,7 +8680,9 @@ components:
                   (INPUT_MISSING, OUTPUT_MISSING, TASK_FAILED, TASK_DECLINED, TIMED_OUT, AGENT_OFFLINE,
                   AI_STEP_FAILED, EXTENSION_STEP_FAILED, DATAPACKAGE_STEP_FAILED, ECOSYSTEM_STEP_FAILED,
                   RESULT_NOT_WRITTEN, REFUSED, AGENT_MODEL_REQUIRED, JOIN_UNREACHABLE, LIST_TOO_LONG,
-                  LIST_NOT_FOUND, LIST_NOT_ARRAY, LIST_ITEM_TOO_LARGE, BRANCH_KEY_REFUSED, or the code of a refused write such
+                  LIST_NOT_FOUND, LIST_NOT_ARRAY, LIST_ITEM_TOO_LARGE, BRANCH_KEY_REFUSED, for a sub-workflow step
+                  CHILD_<STATUS> (CHILD_PARTIAL, CHILD_CANCELLED, CHILD_STOPPED, CHILD_REFUSED), CHILD_NOT_STARTED,
+                  CHILD_DENIED or CHILD_GONE with the child run's id in `childRun`, or the code of a refused write such
                   as SCHEMA_VALIDATION_FAILED), a message of at most 500 characters with no secret or
                   prompt text, when, and the attempt. Gone once the step produces. A caller that does
                   not read the owner's records as the owner gets the message withheld.
@@ -8611,6 +8691,7 @@ components:
                   message: { type: string }
                   at: { type: string, format: date-time }
                   attempt: { type: integer }
+                  childRun: { type: string, description: 'A sub-workflow step: the child run the failure names.' }
               model:
                 type: object
                 description: The model that answered the step's work, from the node's own call (`call`) or as its agent reported it (`reported`).
@@ -76853,10 +76934,38 @@ paths:
                               warnings: { type: array, items: { type: string }, description: 'Present only when something in the body did nothing.' }
                               cost: { $ref: '#/components/schemas/WorkflowCostView' }
                               tasks: { $ref: '#/components/schemas/WorkflowTasksView' }
+                              subflows:
+                                type: array
+                                description: >-
+                                  Present when the workflow has sub-workflow steps: per step `{ step, workflow, version,
+                                  latest_version, bound_now, ws?, organism?, contract, contract_diff?, cost }`. `contract`
+                                  is what the child needs and produces (`vars` with `required`, `reads`, `writes`), derived
+                                  from its definition; `contract_diff` (when this save moved the step to another version)
+                                  is `{ from_version, to_version, vars_added, vars_removed, vars_now_required, reads_added,
+                                  reads_removed, writes_added, writes_removed, breaks }`; `cost` is `{ paid,
+                                  paid_in_repetition, max_paid_calls, max_agent_tasks, worst_case_usd, runs_per_run }`.
+                                items: { type: object }
+                              tree:
+                                type: object
+                                description: 'With `subflows`: what one run of the whole tree may do, `{ max_paid_calls, max_agent_tasks, worst_case_usd, paid }`.'
+        '409':
+          description: >-
+            `VERSION_CONFLICT` (see expected_version), or `CONTRACT_BROKEN`: a sub-workflow step moved to a
+            version whose contract breaks a step of this workflow; `error.details.subflows[].contract_diff.breaks`
+            names each step and the record or variable. Save again with `accept_contract_change: true` to keep it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '400':
           description: >
             Validation failed (error.details.errors[] lists the problems). Among them: a scheduled
             trigger given a new cron that runs more often than `schedules.min_interval_seconds` allows.
+            A sub-workflow step answers SUBFLOW_NOT_FOUND, SUBFLOW_INVALID, SUBFLOW_OTHER_ORGANISM,
+            SUBFLOW_VERSION_NOT_FOUND, SUBFLOW_VARS or SUBFLOW_TREE (a cycle, more than 5 levels, or more than
+            10 000 child runs and step dispatches for one run of the whole tree, with `error.details.size` and `max`), and
+            COST_CAP_REQUIRED (with `error.details.tree`) when its child spends AI in a loop or a fan-out, or
+            the workflow repeats a paid child, and there is no maxCostUsd. A saver who may not run the child
+            (its steps' permissions, or its workspace's rule) is answered 403.
             A paid loop or fan-out answers COST_CAP_REQUIRED without maxCostUsd, and
             COST_CONFIRMATION_REQUIRED when a paid step may run more than 20 times and no confirmation
             holds for the definition's structure (asked once; a new price from past runs asks nothing,
@@ -76875,7 +76984,8 @@ paths:
       summary: Delete a workflow definition
       description: >
         Asks workflow:write and a session of this node, as saving one does: a visitor
-        from another node is refused 403 FORBIDDEN.
+        from another node is refused 403 FORBIDDEN. With `with_runs=true` a run in flight is
+        cancelled first, which cancels the sub-workflow runs it started, and then the runs are deleted.
       tags: [Workflows]
       security:
         - BearerAuth: []
@@ -77206,7 +77316,10 @@ paths:
         loop-limit-reached and loop-ended with `detail.loop`, no-progress when a loop's paid round
         repeated the round before (the loop ended, or with on_no_progress ask it asks), for the cost guards
         cost-warning (80 % of the cap), cost-cap-reached (the run stopped at its cap, `detail.stopped`, or
-        with on_cost_limit ask paused there) and cost-cap-raised (`detail.added_usd`), and log-full, the last of 20 000 events,
+        with on_cost_limit ask paused there) and cost-cap-raised (`detail.added_usd`), for a sub-workflow step
+        child-started (`detail.child_run`, `workflow`, `version`, `ws`) and child-ended (`detail.status`); the child
+        run's own log is read by its own workflow's rules, and the first event names the bound versions of the
+        run's sub-workflows (`detail.subflows`) and a child run's `parent_run`, and log-full, the last of 20 000 events,
         after which the run ends `stopped`; a step's produced or failed event carries `detail.reported_cost_usd`
         when its agents reported a cost): `round` (the innermost loop's round for
         a step's event, the loop's own for a loop event, 0 outside loops), when, who acted (a full identity, or
@@ -77372,6 +77485,112 @@ paths:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '409':
           description: Run not found or already finished
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+  /v1/workflows/{id}/steps/{stepId}/compare:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+      - name: stepId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: compareWorkflowSubflowStep
+      summary: Compare a sub-workflow step's bound version with another version of its child
+      description: >-
+        Read-only. `data` is `{ step, workflow, ws?, bound_version, version, latest_version, contract,
+        contract_diff }`: the child's contract at `version` (the version published now when left out), and
+        what changed from the bound version (`vars_added`, `vars_removed`, `vars_now_required`, `reads_added`,
+        `reads_removed`, `writes_added`, `writes_removed`) with `breaks`, each step of this workflow that would
+        read a record the new version no longer writes, or a variable that no longer fits. Moving the step is a
+        save that names the version in the step's action. With `organism` and `ws` the workflow is that
+        workspace's; a child in another workspace is compared only for a caller who reads that workspace.
+        Requires `workflow:read`. 400 NOT_A_SUBFLOW_STEP when the step runs no sub-workflow.
+      tags: [Workflows]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: version
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1 }
+          description: The version of the child to compare with; the version published now when left out.
+        - { name: organism, in: query, required: false, schema: { type: string }, description: 'With ws: a workspace workflow.' }
+        - { name: ws, in: query, required: false, schema: { type: string }, description: 'With organism: a workspace workflow.' }
+      responses:
+        '200':
+          description: The comparison
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '400':
+          description: Not a sub-workflow step, or a version that is no whole number
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: The workflow, the step, the child or its version is not there
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+  /v1/workflows/{id}/fork:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: forkWorkflow
+      summary: Copy a version of a workflow into a new workflow of the caller
+      description: >-
+        Copies `version` (the current one when left out) of the workflow into a new workflow `new_id`: a
+        personal workflow into the caller's own workflows (a save like any other, held to every check, its
+        trigger synced), a workspace workflow (`organism` and `ws`) into a draft of the same workspace, which a
+        manager publishes. The copy is a workflow of its own from then on; a sub-workflow step can be bound to
+        it. `data` is `{ id, forked_from: { id, version, ws? }, version | draft_version }`. 409 ID_TAKEN when
+        `new_id` exists. Requires `workflow:write`.
+      tags: [Workflows]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: organism, in: query, required: false, schema: { type: string }, description: 'With ws: a workspace workflow.' }
+        - { name: ws, in: query, required: false, schema: { type: string }, description: 'With organism: a workspace workflow.' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [new_id]
+              properties:
+                new_id: { type: string, description: 'The id of the copy, a lowercase slug.' }
+                version: { type: integer, minimum: 1, description: 'The version to copy; the current one when left out.' }
+      responses:
+        '200':
+          description: The copy
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '400':
+          description: An invalid id or version, or the copy does not pass the save's checks
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: The workflow or the version is not there
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '409':
+          description: ID_TAKEN
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }

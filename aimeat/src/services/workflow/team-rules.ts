@@ -11,6 +11,7 @@
  * @structure teamWhereOf · wsKeyRoot · teamStepErrors · teamKeyErrors · personalStepErrors · consentKindOf · stepFingerprint · doerNeedsConsent
  * @usage import { teamStepErrors, stepFingerprint } from './team-rules.js';
  * @version-history
+ *   v1.4.0 -- 2026-12-09 -- A workspace workflow may hold a sub-workflow step, which names no doer (landing L5).
  *   v1.3.0 -- 2026-12-08 -- stepFingerprint covers a step's for_each: a fan-out added or changed asks the member again (L4).
  *   v1.2.0 -- 2026-12-05 -- A group (by.group) is the doer of a question only; an agent step or an ai step that
  *     names one is refused, an escalation to the group already asked is refused, and a personal workflow names no owner.
@@ -61,8 +62,13 @@ export function teamStepErrors(input: WorkflowDefInput, where: TeamWhere): strin
   for (const step of input.steps) {
     const kind = kindOf(step);
     const at = `step "${step.id}"`;
+    // A sub-workflow step runs another workspace workflow, whose own steps name their doers (landing L5).
+    if (kind === 'workflow') {
+      if (step.by) errors.push(`${at}: a sub-workflow step names no doer: the steps of the workflow it runs name their own`);
+      continue;
+    }
     if (kind !== 'agent' && kind !== 'ai' && kind !== 'human-input') {
-      errors.push(`${at}: a workspace workflow's step is an agent step, an ai step or a question to a person; a ${kind} step runs on one account's own installs and belongs in a personal workflow`);
+      errors.push(`${at}: a workspace workflow's step is an agent step, an ai step, a question to a person or a sub-workflow step; a ${kind} step runs on one account's own installs and belongs in a personal workflow`);
       continue;
     }
     // A group answers a question only: an agent step and an ai step act in one member's name, on that

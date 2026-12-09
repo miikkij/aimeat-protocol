@@ -168,6 +168,14 @@
  *     (refuseUncappedStart: COST_CAP_REQUIRED by hand, one refused run for a trigger). Security review of L4b: a
  *     run's estimates in a paid repetition read only past runs on the model asked for (F1); after every check, a
  *     judge call that did not fit the cap leaves no verdict (judgeHeld, F2); a raise is told to the paying members (F4).
+ *   2026-12-09 — Sub-workflow steps (workflow pipelines plan, landing L5; engine-child.ts): the step services start a
+ *     child run (startChild), startRun takes `child` (the bound version's definition runs, the run names its parent, and
+ *     it does not wait for another run of its workflow), every pass reads its tree's cost (treeCostOf), a saved run tells
+ *     its parent when it ended and cancels its open children when it ended (afterPersist, onChildEnded), and the start
+ *     after a restart settles children that ended meanwhile. rerunStep and cancelRun moved to engine-ops.ts unchanged.
+ *     Security review of L5: a paid call in a tree is held in the root's spend record (tree-ledger.ts treeAdmit,
+ *     treeAnswered) and the runs that waited for room are passed again (later); a child's first pass is its own,
+ *     after the parent's; a child nothing waits for is cancelled after the save (orphanChildren); cancelOpenRuns.
  */
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
@@ -204,7 +212,7 @@ import { agentStepReport, agentTaskFailure } from './agent-step-report.js';
 import { appendRunLog } from './run-log.js';
 import { validateHumanAnswer, applyHumanAnswer } from './engine-human.js';
 import {
-  spendsAi, capUsd, admitAiStep, pinCostEstimates, aiCallAnswered, aiCallOpen, callIdOf, staleCall,
+  spendsAi, capUsd, pinCostEstimates, aiCallAnswered, aiCallOpen, callIdOf, staleCall,
 } from './run-cost.js';
 import { atCostCap, watchCost, answerCostCap, refuseUncappedStart, judgeHeld, tellRaised } from './cost-guards.js';
 import { repeatedStepModels } from './cost-estimate.js';
@@ -219,7 +227,7 @@ import { RunLock } from './engine-lock.js';
 import { claimedSweep, otherProcessAlive } from '../process-lease.js';
 import { aiCallerForStart } from './ai-caller.js';
 import type {
-  WorkflowDef, WorkflowRun, WorkflowRunStep,
+  WorkflowDef, WorkflowRun, WorkflowRunStep, WorkflowRunParent,
 } from '../../models/workflow-schemas.js';
 
 export { isAgentReachable } from './engine-reachability.js';
@@ -235,15 +243,16 @@ export { HUMAN_TIMEOUT_MIN_DEFAULT } from './engine-human.js';
 // The readiness rules live in engine-readiness.ts. Imported for use here AND re-exported, because
 // they are this module's published surface: routes import the timeout, tests the decision helpers.
 import { computeReadySteps, runOutcome, failDownstream, pruneNotTaken } from './engine-readiness.js';
-import { resetForRerun, type RerunReset, type RerunRefusal } from './engine-rerun.js';
+import type { RerunReset } from './engine-rerun.js';
+import { rerunRunStep, cancelOneRun, type RunOpsDeps, type RerunDenied } from './engine-ops.js';
+import { startChild, settleChildren, afterPersist, orphanChildren } from './engine-child.js';
+import { treeCostOf, treeAnswered, type RootRef } from './tree-ledger.js';
+import { admitPaid } from './call-bound.js';
 import { foldRuns, sweepExpiredLogs } from './run-retention.js';
 import { readWorkflow } from './def-versions.js';
 
-/** What rerunStep answers when it did not continue the run: the reset's own refusal, or one of the engine's. */
-export type RerunDenied = RerunRefusal
-  | { ok: false; code: 'NOT_FOUND'; message: string }
-  | { ok: false; code: 'SCOPE_DENIED'; message: string; needed: string[] }
-  | { ok: false; code: 'RUN_IN_FLIGHT'; message: string; runId: string };
+/** What rerunStep answers when it did not continue the run: engine-ops.ts, where rerunStep's body moved. */
+export type { RerunDenied } from './engine-ops.js';
 export { computeReadySteps, runOutcome } from './engine-readiness.js';
 
 // StartRunOpts and StartRunResult live in engine-types.ts (moved 2026-10-13, max-file-lines).
@@ -278,8 +287,27 @@ export class WorkflowEngine {
       storage: this.storage, config: this.config,
       webhookDispatcher: this.webhookDispatcher,
       pushService: this.pushService, emailService: this.emailService,
+      // A sub-workflow step's child run (engine-child.ts); a start that failed is settled after this pass, as an ended child is.
+      startChild: (o, r, s, b) => startChild({ ...this.stepDeps(), startRun: (ho, hn, w, opts) => this.startRun(ho, hn, w, opts),
+        childEnded: p => { setImmediate(() => { this.onChildEnded(p).catch(err => logger.warn('workflow: a child that did not start was not settled', { error: String(err) })); }); } }, o, r, s, b),
+      // Another pass of a run soon, outside this one (a fan-out's next children), and the tree's hold of new paid calls.
+      again: (o, r) => this.later([{ holderGhii: o, workflowId: r.workflowId, runId: r.runId }]),
+      admitPaid: (o, r, s) => admitPaid(this.costDeps(), o, r, s),
     };
   }
+
+  /** A pass of each run soon, each under its own lock, outside the pass that asked (a child's first, a tree's waiters). */
+  private later(runs: RootRef[]): void {
+    for (const t of runs) {
+      setImmediate(() => {
+        this.withLock(t.runId, async () => { const r = await readRun(this.storage, t.holderGhii, t.workflowId, t.runId); if (r && (r.status === 'running' || r.status === 'waiting-step')) await this.tick(t.holderGhii, r); })
+          .catch(err => logger.warn('workflow: a later pass failed', { runId: t.runId, error: String(err) }));
+      });
+    }
+  }
+
+  /** What a saved run asks of the engine (engine-child.ts afterPersist): tell a parent, cancel a child. */
+  private readonly childHooks = { onChildEnded: (p: WorkflowRunParent) => this.onChildEnded(p), cancelRun: (o: string, w: string, r: string) => this.cancelRun(o, w, r) };
 
   /** What the loops need (engine-loops.ts): `flush` writes the run's log and event lines so far, before a loop changes the run. */
   private loopDeps(ownerGhii: string, run: WorkflowRun): LoopDeps {
@@ -331,7 +359,8 @@ export class WorkflowEngine {
 
   // ── start a run ──────────────────────────────────────────────────────────────
   async startRun(ownerGhii: string, ownerName: string, workflowId: string, opts: StartRunOpts): Promise<StartRunResult> {
-    const stored = await readWorkflow(this.storage, ownerGhii, workflowId);
+    // A sub-workflow step's child runs the version its step is bound to, not the stored one (engine-child.ts).
+    const stored = opts.child ? { def: opts.child.def, version: opts.child.version } : await readWorkflow(this.storage, ownerGhii, workflowId);
     if (!stored) return { error: [`workflow "${workflowId}" not found`] };
     const def = stored.def;
 
@@ -374,7 +403,7 @@ export class WorkflowEngine {
     // saying the keys distinguish runs (a case reference in vars, the built-in {run}); the
     // validator refuses it beside `fresh`, which wipes the produced keys at start and would take the
     // other run's work with it. signals-only is read-only and never overlaps anything.
-    if (opts.mode === 'full-live' && !def.parallel && !opts.eachEvent) {
+    if (opts.mode === 'full-live' && !def.parallel && !opts.eachEvent && !opts.child) {
       const active = await readActiveRuns(this.storage, this.config.nodeId);
       const inFlight = active.find(a => a.workflowId === workflowId && a.ownerGhii === ownerGhii);
       if (inFlight) {
@@ -408,7 +437,7 @@ export class WorkflowEngine {
       // Asked again before every dispatch (dispatch-authority.ts): the starter, or the trigger's saver.
       principal: runPrincipalAtStart(def, opts.caller, ownerGhii),
       ...(def.scope && opts.startedBy ? { startedBy: opts.startedBy } : {}),
-      ...(loops.loops ? { loops: loops.loops } : {}),
+      ...(loops.loops ? { loops: loops.loops } : {}), ...(opts.child ? { parent: opts.child.parent } : {}),
     };
 
     if (opts.mode === 'signals-only') {
@@ -424,7 +453,8 @@ export class WorkflowEngine {
         // fresh mode: wipe the workflow's prior-run output ONCE, before any step dispatches, so an
         // idempotent skip-existing crew regenerates it (parallel shared-namespace steps can't clobber).
         if (run.defSnapshot.fresh) await clearRunOutputs(this.stepDeps(), ownerGhii, run);
-        await this.tick(ownerGhii, run);
+        // A child's first pass is its own, after its parent's: a parent's pass starts children, it never runs them (L5).
+        if (opts.child) this.later([{ holderGhii: ownerGhii, workflowId, runId }]); else await this.tick(ownerGhii, run);
       });
     }
     return { runId, skipped: false };
@@ -447,6 +477,7 @@ export class WorkflowEngine {
     const resolved = this.resolvedMap(run);
     const now = new Date().toISOString();
     const ctx = buildEvalCtx(this.storage, this.config, ownerGhii, run);
+    run.treeCost = await treeCostOf(this.storage, ownerGhii, run); // a tree of sub-workflows: the root's cap covers it (run-cost.ts)
     let dispatchedAny = false;
     let mutated = false;
     let stopped = false;
@@ -543,7 +574,7 @@ export class WorkflowEngine {
         // An ai step spends the owner's AI. Under maxCostUsd it starts only when what it is expected to
         // cost fits beside what the run has spent and what its open model calls hold; otherwise it
         // stays pending, and after the pass the run stops if no call is open (run-cost.ts).
-        if (spendsAi(step) && admitAiStep(run, step.id) === 'wait') { waiting.add(step.id); continue; }
+        if (spendsAi(step) && await admitPaid(this.costDeps(), ownerGhii, run, step)) { waiting.add(step.id); continue; } // bound, own cap, tree (call-bound.ts)
         // A deactivated account's run dispatches nothing and stays as it is (dispatch-authority.ts waits).
         if (await gate.waits()) { paused = true; break; }
         // Gone, or short of a word this step costs, and the step is not dispatched: the run ends refused.
@@ -722,53 +753,30 @@ export class WorkflowEngine {
     return fireEcosystemEvent(this.triggerDeps(), app, on, version, ownerGhii, data);
   }
 
-  /**
-   * Cancel an in-flight run: mark its still-open steps skipped, set the run `cancelled`, and drop it
-   * from the active-run index so the watchdog stops touching it. Already-dispatched agent tasks are
-   * left alone — if one later finishes, onTaskTerminal finds the step no longer `dispatched` and
-   * no-ops (no resurrection). Returns false if the run is unknown or already terminal.
-   */
-  /**
-   * Continue a `partial` run from the step that failed, in the same run and under the same cost cap
-   * (engine-rerun.ts). The caller answers for the steps that run from here on, as the starter of a
-   * run does, and a workflow that does not allow overlap is not continued beside its live run.
-   */
+  /** Continue a `partial` run from the step that failed (engine-ops.ts rerunRunStep, moved there unchanged). */
   async rerunStep(ownerGhii: string, workflowId: string, runId: string, stepId: string, caller: WorkflowCaller, by: string): Promise<RerunReset | RerunDenied> {
-    return this.withLock(runId, async () => {
-      const run = await readRun(this.storage, ownerGhii, workflowId, runId);
-      if (!run) return { ok: false, code: 'NOT_FOUND', message: 'Run not found' };
-      const missing = missingStepScopes(run.defSnapshot, caller, 'full');
-      if (missing.length > 0) { const r = stepScopeRefusal(missing); return { ok: false, code: 'SCOPE_DENIED', message: r.message, needed: r.needed }; }
-      if (run.mode === 'full-live' && !run.defSnapshot.parallel) {
-        const other = (await readActiveRuns(this.storage, this.config.nodeId)).find(a => a.workflowId === workflowId && a.ownerGhii === ownerGhii && a.runId !== runId);
-        if (other) return { ok: false, code: 'RUN_IN_FLIGHT', message: 'Another run of this workflow is in flight. Wait for it, or cancel it, then continue this one.', runId: other.runId };
-      }
-      const r = resetForRerun(run, stepId, new Date().toISOString(), by);
-      if (!r.ok) return r;
-      run.principal = runPrincipalAtStart(run.defSnapshot, caller, ownerGhii);
-      run.aiCaller = await aiCallerForStart(this.storage, run.defSnapshot, caller);
-      await this.persist(ownerGhii, run);
-      await this.tick(ownerGhii, run);
-      logger.info(`workflow ${workflowId} run ${runId} continued from step ${stepId} by ${by}`);
-      return r;
-    });
+    return rerunRunStep(this.opsDeps(), ownerGhii, workflowId, runId, stepId, caller, by);
   }
 
+  /** Cancel an in-flight run (engine-ops.ts cancelOneRun); its open sub-workflow runs are cancelled with it (persist). */
   async cancelRun(ownerGhii: string, workflowId: string, runId: string): Promise<boolean> {
-    return this.withLock(runId, async () => {
-      const run = await readRun(this.storage, ownerGhii, workflowId, runId);
-      if (!run) return false;
-      if (run.status !== 'running' && run.status !== 'waiting-step') return false;
-      const now = new Date().toISOString();
-      for (const rs of Object.values(run.steps)) {
-        if (rs.state === 'pending' || rs.state === 'dispatched' || rs.state === 'waiting-human') { rs.state = 'skipped'; rs.endedAt = now; }
-      }
-      run.status = 'cancelled';
-      run.endedAt = now;
-      await this.persist(ownerGhii, run);
-      emitChange('workflows');
-      logger.info(`workflow ${workflowId} run ${runId} cancelled by owner`);
-      return true;
+    return cancelOneRun(this.opsDeps(), ownerGhii, workflowId, runId);
+  }
+
+  private opsDeps(): RunOpsDeps {
+    return { storage: this.storage, config: this.config, withLock: (id, fn) => this.withLock(id, fn), persist: (o, r) => this.persist(o, r), tick: (o, r) => this.tick(o, r), readActiveRuns };
+  }
+
+  /** Cancel every live run of one workflow of this holder, and so the runs they started (store.ts deleteWorkflow with its runs). */
+  async cancelOpenRuns(ownerGhii: string, workflowId: string): Promise<void> {
+    for (const e of await readActiveRuns(this.storage, this.config.nodeId)) if (e.ownerGhii === ownerGhii && e.workflowId === workflowId) await this.cancelRun(ownerGhii, workflowId, e.runId);
+  }
+
+  /** A child run of a sub-workflow step ended (engine-child.ts afterPersist): its parent settles it and goes on. */
+  async onChildEnded(p: WorkflowRunParent): Promise<void> {
+    await this.withLock(p.runId, async () => {
+      const run = await readRun(this.storage, p.holderGhii, p.workflowId, p.runId);
+      if (run && await settleChildren(this.fanDeps(p.holderGhii, run))) await this.tick(p.holderGhii, run);
     });
   }
 
@@ -788,6 +796,7 @@ export class WorkflowEngine {
       persist: (o, r) => this.persist(o, r), onTaskTerminal: (t, s) => this.onTaskTerminal(t, s),
       // The open calls ended with the stopped process only when no other process runs: another one's are live.
       othersAlive: () => otherProcessAlive(this.storage, this.config),
+      settleChildren: (o, w, id) => this.withLock(id, async () => { const r = await readRun(this.storage, o, w, id); if (r && await settleChildren(this.fanDeps(o, r))) await this.tick(o, r); }),
     });
   }
 
@@ -826,6 +835,7 @@ export class WorkflowEngine {
         // retry, the watchdog finding its output first): the owner paid for it, and the cap and the next
         // run's estimate count it. Only now does the hold it carried go (run-cost.ts aiCallAnswered).
         const answered = aiCallAnswered(rs, call, costUsd, branch);
+        this.later(await treeAnswered(this.storage, ownerGhii, run, stepId, call, branch, costUsd)); // the tree's hold back; who waited goes on
         // A fan-out step's branch answered: its own write, its own check, then the step's join (engine-fanout.ts).
         if (branch !== undefined) {
           const moved = await branchAnswered(this.fanDeps(ownerGhii, run), stepId, branch, { ok, call, write, info }, `workflow ${workflowId} run ${runId}: step "${stepId}"`);
@@ -947,6 +957,7 @@ export class WorkflowEngine {
     await onRunFinished(this.stepDeps(), ownerGhii, run);
     // A workspace workflow's run: what changed since the last save becomes event lines (team-run.ts).
     journalRun(run.journaled, run);
+    const orphans = orphanChildren(run); // child runs nothing waits for any more: marked now, cancelled after the save (engine-child.ts)
     // Every run's log: what changed since the last save becomes hash-chained events (run-log.ts); never throws.
     await appendRunLog({ storage: this.storage, config: this.config }, ownerGhii, run);
     // Where the run is: its row in the run table, or the memory key of a run not moved yet (run-store.ts).
@@ -962,5 +973,6 @@ export class WorkflowEngine {
     }
     // A live run that just ended: what waited for it (`coalesce`) starts one more run.
     if (run.mode === 'full-live' && run.status !== 'running' && run.status !== 'waiting-step') startWaiting(this.triggerDeps(), ownerGhii, run.workflowId);
+    afterPersist(this.childHooks, run, orphans); // an ended child tells its parent; the orphans are cancelled (engine-child.ts)
   }
 }

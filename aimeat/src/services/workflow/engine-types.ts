@@ -7,6 +7,7 @@
  * @structure StartRunOpts · StartRunResult
  * @usage import type { StartRunOpts, StartRunResult } from './engine.js';
  * @version-history
+ *   v1.3.0 -- 2026-12-09 -- StartRunOpts.child: a sub-workflow step's child run, its bound definition and its parent (L5).
  *   v1.2.0 -- 2026-12-08 -- StartRunResult's error takes `code` (COST_CAP_REQUIRED: a paid loop or fan-out with no cap; L4b).
  *   v1.1.0 -- 2026-12-05 -- StartRunOpts.startedBy: the member who started a workspace workflow's run by hand.
  *   v1.0.1 -- 2026-10-25 -- StartRunResult: an empty `runId` with `refused` is a deactivated account's skipped trigger start (secaudit2026oct22).
@@ -14,6 +15,7 @@
  */
 import type { WorkflowCaller } from './step-authority.js';
 import type { WorkflowEvent } from './workflow-event.js';
+import type { WorkflowDef, WorkflowRunParent } from '../../models/workflow-schemas.js';
 
 export interface StartRunOpts {
   // full-sandbox dispatches like full-live but namespaces every key under `wf-test.<runId>.` so a
@@ -31,6 +33,12 @@ export interface StartRunOpts {
   eachEvent?: boolean;
   /** A workspace workflow's run started by hand: the account name of the member who started it. */
   startedBy?: string;
+  /**
+   * A child run a sub-workflow step starts (engine-child.ts): the definition of the version the step is bound
+   * to, which runs in place of the stored one, and the run and step that started it. A child run is part of
+   * its parent's run, so it does not wait for another run of its workflow in flight.
+   */
+  child?: { def: WorkflowDef; version: number; parent: WorkflowRunParent };
 }
 
 /**

@@ -3738,6 +3738,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Run observations pass reader.show (withheldFor); definitions are the owner's own configuration. 2026-12-05: one more read of the definition, to save on the version just read."
     },
+    "src/services/workflow/subflow-validation.ts": {
+      "reads": {
+        "listMemoryHistory": 1
+      },
+      "why": "Written 2026-12-09 (workflow pipelines plan, L5), the node's own read: the kept earlier versions of an installed workspace workflow's definition (workflows.def.<id>), the workspace's own configuration, read to find the published version a sub-workflow step is bound to. No content of a record."
+    },
     "src/services/workflow/run-log.ts": {
       "reads": {
         "getOwnerScopeMemory": 1

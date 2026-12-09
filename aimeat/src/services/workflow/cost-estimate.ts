@@ -49,7 +49,19 @@ export const ANSWER_TOKENS = 1000;
 /** The most content characters the llm judge sends with its question (eval-context.ts makeLlmJudge). */
 export const JUDGE_CONTENT_CHARS = 20_000;
 /** The answer tokens a judge call is assumed to take: a short JSON verdict. */
-const JUDGE_ANSWER_TOKENS = 200;
+export const JUDGE_ANSWER_TOKENS = 200;
+
+/**
+ * Said with the price of a definition one of whose models has no price, or no output limit in the catalogue, on this
+ * node: a call with no known price holds its upper bound (call-bound.ts), and only such a model goes alone, so its first
+ * call may pass the cap. outputLimitOf answers the catalogue's limit; undefined when it names none.
+ */
+export function outputLimitOf(model: string | undefined): number | undefined {
+  const id = (model ?? '').toLowerCase();
+  const out = catalogModels().find(m => m.id.toLowerCase() === id)?.limits?.output;
+  return typeof out === 'number' && out > 0 ? out : undefined;
+}
+export const NO_PRICE_NOTE = 'This model has no price or no output limit on this node, so the first call may pass the cap by its own cost.';
 
 export type CostBasis = 'past-runs' | 'model-price' | 'none';
 
@@ -176,9 +188,16 @@ export async function costViewOf(
   const N = maxPaidCalls(paid);
   const confirm = needsConfirmation(paid).length > 0;
   const lacking = rows.filter(r => r.per_call_usd === null).map(r => `"${r.step}"`);
+  // Priced, and with no output limit in the catalogue: the first call cannot be held at an upper bound (call-bound.ts).
+  const unbounded = paid.some(p => {
+    const a = def.steps.find(s => s.id === p.id)?.action;
+    const ai = a?.kind === 'ai' ? a : undefined;
+    return (p.ai && (ai?.op ?? 'text') === 'text' && outputLimitOf(ai?.model ?? chatModel) === undefined) || (p.llmLeaves > 0 && outputLimitOf(chatModel) === undefined);
+  });
+  if (!missing && unbounded) notes.add(NO_PRICE_NOTE);
   const note = [
     missing
-      ? `No estimate: nothing gives a price for ${lacking.join(', ')} (no finished run of this workflow ran it, and the node has no price for its model). A run may make up to ${N} paid calls; maxCostUsd stops it at the cap.`
+      ? `No estimate: nothing gives a price for ${lacking.join(', ')} (no finished run of this workflow ran it, and the node has no price for its model). A run may make up to ${N} paid calls; maxCostUsd stops it at the cap. ${NO_PRICE_NOTE}`
       : basis === 'past-runs' ? 'Estimated from the most one call cost in the last ten finished runs.'
         : `Estimated from the model's price: about four characters a token and ${ANSWER_TOKENS} answer tokens per ai call; a judge call counts its question and up to ${JUDGE_CONTENT_CHARS} characters of content.`,
     ...notes,

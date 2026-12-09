@@ -15,6 +15,8 @@
  * @structure preflightWorkflow
  * @usage const p = await preflightWorkflow({ storage, config, engine }, ownerGhii, ownerName, id, vars, caller);
  * @version-history
+ *   v1.5.0 — 2026-12-09 — `subflows` and `tree`: each sub-workflow step's bound version and price, and the whole tree's
+ *     most paid calls, agent tasks and worst case (subflow-validation.ts; landing L5).
  *   v1.4.0 — 2026-12-08 — `cost`, the price of a paid loop or fan-out, and `tasks`, the most agent tasks repeated agent
  *     steps give (cost-estimate.ts; cost guards, landing L4b).
  *   v1.3.0 — 2026-12-08 — `maxBranches` (the largest fan-out), and per step `maxBranches` and `join`; a fan-out step's
@@ -41,6 +43,8 @@ import { aiCallerForStart } from './ai-caller.js';
 import { missingStepScopes, stepScopeRefusal, type WorkflowCaller } from './step-authority.js';
 import { maxRounds } from './loop-validation.js';
 import { costViewOf, tasksViewOf, type CostView, type TasksView } from './cost-estimate.js';
+import { logger } from '../../utils/logger.js';
+import { checkSubflowsAtSave, hasSubflows, type SubflowSaveView, type SubflowTreeView } from './subflow-validation.js';
 
 export interface PreflightStep {
   id: string;
@@ -77,6 +81,10 @@ export interface Preflight {
   cost?: CostView;
   /** Agent steps in a loop or fan-out: the most tasks one run may give. */
   tasks?: TasksView;
+  /** Sub-workflow steps: each child's bound version, the version published now and its price (subflow-validation.ts). */
+  subflows?: Array<Omit<SubflowSaveView, 'contract' | 'contract_diff'>>;
+  /** With subflows: what one run of the whole tree may do, its most paid calls, agent tasks and worst case. */
+  tree?: SubflowTreeView;
 }
 
 /**
@@ -163,6 +171,15 @@ export async function preflightWorkflow(
   // A paid loop or fan-out: its price; repeated agent steps: the most tasks a run gives (cost-estimate.ts).
   const cost = await costViewOf({ storage, config }, ownerGhii, def, v.resolved, runs);
   const tasks = tasksViewOf(def);
+  // Sub-workflow steps: each child's bound version and price, and what the whole tree may do (subflow-validation.ts).
+  // Asked as a save asks it, on a copy, with no right asked: the preflight changes nothing and starts nothing.
+  const sub = hasSubflows(def) ? await checkSubflowsAtSave({ storage, config, validate: (n, d, w) => validateWorkflow(storage, config, n, d, w) }, {
+    at: { holderGhii: ownerGhii, ...(def.scope ? { where: { organism: def.scope.organism, ws: def.scope.ws } } : {}) },
+    id: def.scope?.id ?? workflowId, input: structuredClone(def), resolved: v.resolved, prior: def, acceptBreaks: true, mayRun: async () => null,
+  }).catch((err: unknown) => {
+    logger.warn(`workflow "${workflowId}": the preflight could not read its sub-workflows`, { error: String(err) });
+    return null;
+  }) : null;
   return {
     ok: true,
     preflight: {
@@ -179,6 +196,7 @@ export async function preflightWorkflow(
       maxRounds: maxRounds(def),
       maxBranches: Math.max(1, ...def.steps.map(s => s.for_each?.max ?? 1)),
       ...(cost ? { cost } : {}), ...(tasks ? { tasks } : {}),
+      ...(sub?.ok ? { subflows: sub.subflows.map(({ contract: _c, contract_diff: _d, ...rest }) => rest), tree: sub.tree } : {}),
     },
   };
 }

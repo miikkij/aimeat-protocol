@@ -9,6 +9,8 @@
  * @structure sweepSteps
  * @usage const changed = await sweepSteps(this.stepDeps(), ownerGhii, run, this.resolvedMap(run), ctx);
  * @version-history
+ *   v1.3.0 -- 2026-12-09 -- A sub-workflow step is decided by its child run, never by its output: the pass settles the
+ *     children that ended (engine-child.ts settleChildren) and leaves the step otherwise as it is (L5).
  *   v1.2.0 -- 2026-12-08 -- The question at the cost cap (human.cost, cost-guards.ts) has no timeout either (L4b); a
  *     re-check whose judge call did not fit the cap applies no verdict (judgeHeld; security review of L4b, F2).
  *   v1.1.0 -- 2026-12-08 -- A fan-out step's branches are swept by engine-fanout.ts sweepBranches (L4).
@@ -30,6 +32,7 @@ import { setFailure, checkFailure } from './step-outcome.js';
 import { onStepFail, type StepDeps } from './engine-steps.js';
 import { sweepBranches } from './engine-fanout.js';
 import { judgeHeld } from './cost-guards.js';
+import { settleChildren } from './engine-child.js';
 
 /** One watchdog pass over a run's steps. Returns whether a step changed; the caller saves and ticks. */
 export async function sweepSteps(
@@ -38,10 +41,13 @@ export async function sweepSteps(
   const now = Date.now();
   const nowIso = new Date().toISOString();
   const ownerName = localAccountName(ownerGhii);
-  let changed = false;
+  // A sub-workflow step whose child ended while nobody was told (a restart, a lost notice) is settled first.
+  let changed = await settleChildren({ ...deps, ownerGhii, run: r, resolved, ctx });
 
   for (const step of r.defSnapshot.steps) {
     const rs = r.steps[step.id];
+    // A sub-workflow step waits for its child run: only the child's end decides it (engine-child.ts).
+    if (step.action?.kind === 'workflow' && rs.state === 'dispatched') continue;
 
     // waiting-human: no progress tracking, no offline logic — just the on_timeout policy once
     // timeout_min (default 24h for human steps) has elapsed since the question was asked.
