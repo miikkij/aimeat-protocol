@@ -396,12 +396,12 @@
       "digest": "sha256:6839ace0349a5f3559aee029"
     },
     "node:manage-my-agents": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-10",
       "watches": [
         "aimeat/src/mcp/core.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts"
       ],
-      "digest": "sha256:de654b55442b975cefe99942"
+      "digest": "sha256:b237d814d523caff909d55fb"
     },
     "node:manage-my-profile-data": {
       "reviewedOn": "2026-11-09",
@@ -902,7 +902,7 @@
     },
     "node:manage-my-agents": {
       "aimeat/src/mcp/core.ts": "71096ea147e3dcfc",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "b2c6705981e152a4"
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "bad26726e13bb944"
     },
     "node:manage-my-profile-data": {
       "aimeat/src/routes/memory/shared.ts": "de90c22e1cf64e0a"
