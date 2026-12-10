@@ -25,6 +25,7 @@
  * @structure twoStepSetupAnswer() · twoStepSetupRedirect() · registerLoginTwoStepRoutes(router, config, storage)
  * @usage registerLoginTwoStepRoutes(router, config, storage);
  * @version-history
+ *   2026-12-10 — The rate limit reads its setting (rate_limits.sign_in; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   v1.0.0 — 2026-11-02 — Initial (IT review: an operator can require two-step sign-in).
  */
 import type { Router, Request, Response } from 'express';
@@ -32,6 +33,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, GHIIRecord } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
+import { usageLimitOptions } from '../../config/usage-limits.js';
 import { emitChange } from '../../services/event-bus.js';
 import { recordAccountEvent } from '../../services/account/events.js';
 import { setupTotp, generateBackupCodes, totpConfigOf, TotpEncryptionUnavailableError } from '../../services/totp.js';
@@ -62,7 +64,7 @@ export async function twoStepSetupRedirect(storage: Storage, config: AimeatConfi
 }
 
 export function registerLoginTwoStepRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
-  const limit = rateLimit({ max: 20, windowMs: 10 * 60 * 1000, keyBy: 'ip' });
+  const limit = rateLimit(usageLimitOptions(config, 'signIn', { keyBy: 'ip' }));
   const totpConfig = totpConfigOf(config);
 
   /** The ticket and its account, or the answer already sent. */

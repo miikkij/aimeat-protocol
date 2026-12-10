@@ -15,6 +15,9 @@
  *   - loadConfig() (function)
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
+ *   2026-12-10 — Thirteen AIMEAT_RL_* usage limits (config/usage-limits.ts): emailed invitations, email
+ *     lookups, mail and message sends, invitation codes, contact handles, company routes, invitation
+ *     acceptance, sign-in, sign-in links, account recovery and workspace writes. Defaults unchanged.
  *   2026-12-08 — AIMEAT_APP_SPACE_ORGANISM_QUOTA_MB (10 240): what an organism's apps hold together.
  *   2026-12-08 — AIMEAT_APP_CUSTODY_ACCOUNT (empty), AIMEAT_APP_TRANSFER_OFFER_DAYS (14), AIMEAT_APP_LEGAL_RECORDS (keep): moving an app.
  *   2026-12-08 — AIMEAT_APP_SPACE_MAX_ROWS (100 000), AIMEAT_APP_SPACE_ROWS_PER_MINUTE (30): the rows of an app space.
@@ -146,6 +149,7 @@ import { accountSecurityDefaults } from './config/types-account-security.js';
 import { mcpCapabilityUseApprovalFrom } from './config/types-agent-access.js';
 import { seoDefaults } from './config/site-presence.js';
 import { runtimeConfigFromEnv, siteKvFromEnv } from './config/runtime.js';
+import { usageLimitSettingsFromEnv, usageLimitTiersFrom } from './config/usage-limits.js';
 import { extensionLoadDefaults } from './config/extension-load.js';
 import { loadFileSource } from './services/config/loader.js';
 import { DEFAULT_PACKAGE_REPOSITORY } from './config/types-packages.js';
@@ -258,6 +262,9 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
   // HOUR, not a second, and its default is deliberately small — a person's inbox is the thing
   // being protected. Raised only where a test needs to make more calls than a human ever would.
   const rlRegistrationInvites = Math.max(1, parseInt(process.env.AIMEAT_RL_REGISTRATION_INVITES ?? '5', 10));
+  // The usage limits that were numbers in code until 2026-12-10 (config/usage-limits.ts): the settings
+  // go on the config, and their tiers into rateLimits below.
+  const usageLimitSettings = usageLimitSettingsFromEnv(process.env);
   // The home's monetising room. OFF unless an operator has checked that walking in lands somewhere.
   const homeRoomMonetise = process.env.AIMEAT_HOME_ROOM_MONETISE === 'true';
   const inactivityNudge = process.env.AIMEAT_INACTIVITY_NUDGE === 'true';
@@ -320,6 +327,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     ...pagesDefaults(),
     ...helpDefaults(),
     ...runtimeConfigFromEnv(),
+    ...usageLimitSettings,
     ...nodeLimitsDefaults(),
     ...fileStoreDefaults(),
     nodeId: process.env.AIMEAT_NODE_ID ?? 'aimeat-local-001-dev',
@@ -847,6 +855,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
       authChallenge: { windowMs: 1_000, max: rlAuthChallenge },
       registrationInvites: { windowMs: 3_600_000, max: rlRegistrationInvites },
       openrouter: { windowMs: 60_000, max: parseInt(process.env.AIMEAT_RL_OPENROUTER ?? '30', 10) },
+      ...usageLimitTiersFrom(usageLimitSettings),
       roleMultipliers: { operator: 10, owner: 2, agent: 1, anonymous: 0.5 },
     },
   };

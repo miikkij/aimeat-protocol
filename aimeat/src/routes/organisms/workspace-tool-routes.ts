@@ -16,6 +16,7 @@
  * @structure registerOrganismWorkspaceToolRoutes(router, config, storage)
  * @usage registerOrganismWorkspaceToolRoutes(router, config, storage) in routes/organisms.ts
  * @version-history
+ *   2026-12-10 — The rate limit reads its setting (rate_limits.workspace_writes; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   2026-11-24 — GET .../workspace/index takes ?bounded=true, ?limit, ?cursor and ?q: the bounded
  *     read aimeat_workspace_read answers with, one page of the index per space and a batch-open that
  *     stops at the size of one tool answer.
@@ -35,6 +36,7 @@ import type { Storage } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
+import { usageLimitOptions } from '../../config/usage-limits.js';
 import { callerOf } from '../../middleware/caller.js';
 import { readerFor } from '../../services/classification/reader.js';
 import {
@@ -107,7 +109,7 @@ export function registerOrganismWorkspaceToolRoutes(
      *  memory:write, the word aimeat_workspace_write asks on the node's MCP and the word POST /v1/memory
      *  asked when the connector wrote drafts through it; publishing a draft asks organism:write. */
     router.post('/v1/organisms/:id/workspace/drafts',
-        requireAuth(), requireScope('memory:write'), rateLimit({ windowMs: 60_000, max: 120 }),
+        requireAuth(), requireScope('memory:write'), rateLimit(usageLimitOptions(config, 'workspaceWrites')),
         async (req: Request, res: Response) => {
             const caller = opsCallerOf(req);
             if (!caller) { visitorRefusal(res); return; }

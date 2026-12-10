@@ -15,6 +15,7 @@
  * @structure registerOrganismWorkspacePageRoutes(router, config, storage, H)
  * @usage registerOrganismWorkspacePageRoutes(router, config, storage, H) in routes/organisms.ts
  * @version-history
+ *   2026-12-10 — The rate limit reads its setting (rate_limits.workspace_writes; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   v1.0.1 — 2026-10-24 — The member's page gate asks canReadWorkspaceRecords instead of the manifest
  *     alone, so a workspace creator removed from the organism gets no member frame token
  *     (secaudit2026oct22, canReadWsManifest no-membership-gate).
@@ -26,6 +27,7 @@ import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
+import { usageLimitOptions } from '../../config/usage-limits.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { findWorkspaceRecord } from '../../services/workspace/write.js';
 import { readerFor } from '../../services/classification/reader.js';
@@ -65,7 +67,7 @@ export function registerOrganismWorkspacePageRoutes(router: Router, config: Aime
     /** The frame address of one HTML page. `version` is "latest" (the default) or "draft". */
     router.post('/v1/organisms/:id/workspace/documents/:space/:docId/frame',
         requireAuth(), requireScope('organism:read'),
-        rateLimit({ windowMs: 60_000, max: 240 }),
+        rateLimit(usageLimitOptions(config, 'workspaceWrites', { factor: 2 })),
         async (req: Request, res: Response) => {
             const role = req.body?.version === 'draft' ? 'draft' : 'latest';
             const page = await memberPage(req, res, role);
@@ -87,7 +89,7 @@ export function registerOrganismWorkspacePageRoutes(router: Router, config: Aime
     /** Record that a member opened this page today. */
     router.post('/v1/organisms/:id/workspace/documents/:space/:docId/opened',
         requireAuth(), requireScope('organism:read'),
-        rateLimit({ windowMs: 60_000, max: 240 }),
+        rateLimit(usageLimitOptions(config, 'workspaceWrites', { factor: 2 })),
         async (req: Request, res: Response) => {
             const page = await memberPage(req, res, 'latest');
             if (!page) return;

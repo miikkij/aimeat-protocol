@@ -16,6 +16,7 @@
  * @structure companyVerificationRouter
  * @usage app.use(companyVerificationRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-10 — The rate limit reads its setting (rate_limits.company_register, rate_limits.companies; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   v1.0.1 — 2026-12-06 — Moved from src/routes/company-verification.ts into the company domain folder;
  *     nothing else changed.
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-lompakko-rekisteritarkistus-ja-nimenkirjoittajat).
@@ -27,6 +28,7 @@ import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
+import { usageLimitOptions } from '../../config/usage-limits.js';
 import { callerOf } from '../../middleware/caller.js';
 import { emitChange } from '../../services/event-bus.js';
 import { CompanyError, requireOwnCompany } from '../../services/company/company-service.js';
@@ -60,9 +62,9 @@ export function companyVerificationRouter(config: AimeatConfig, storage: Storage
   // A check calls two public registers: the service counts ten per owner in ten minutes for REST and
   // MCP together and says so in words (checks.ts); this is the outer bound per caller. A proposal
   // costs a model call, and a statement signs a record that stays.
-  const lookupLimit = rateLimit({ windowMs: 10 * 60_000, max: 30 });
-  const proposalLimit = rateLimit({ windowMs: 10 * 60_000, max: 20 });
-  const statementLimit = rateLimit({ windowMs: 10 * 60_000, max: 10 });
+  const lookupLimit = rateLimit(usageLimitOptions(config, 'companyRegister', { factor: 3 }));
+  const proposalLimit = rateLimit(usageLimitOptions(config, 'companies', { factor: 2 }));
+  const statementLimit = rateLimit(usageLimitOptions(config, 'companies'));
 
   const sendErr = (res: Response, e: unknown): void => {
     if (e instanceof CompanyError) { res.status(e.statusCode).json(error(config.nodeId, e.code, e.message)); return; }

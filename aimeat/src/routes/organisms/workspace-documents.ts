@@ -16,6 +16,7 @@
  * @structure registerOrganismWorkspaceDocumentRoutes(router, config, storage)
  * @usage registerOrganismWorkspaceDocumentRoutes(router, config, storage) in routes/organisms.ts
  * @version-history
+ *   2026-12-10 — The rate limit reads its setting (rate_limits.workspace_writes; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   v1.1.1 — 2026-10-20 — The caller's principal is resolveIdentity's answer, the same value the MCP
  *     tools pass, not the token's `sub`.
  *   v1.1.0 — 2026-10-13 — The caller carries the session's scopes, which the fenced-space rule reads
@@ -29,6 +30,7 @@ import type { Storage } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
+import { usageLimitOptions } from '../../config/usage-limits.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import {
     appendToDocument, replaceDocumentSection, WorkspaceDocError, type DocEditCaller, type DocEditResult,
@@ -89,7 +91,7 @@ export function registerOrganismWorkspaceDocumentRoutes(
     /** Add markdown to the end of the document, or to the end of one named section. */
     router.post('/v1/organisms/:id/workspace/documents/:space/:docId/append',
         requireAuth(), requireScope('memory:write'),
-        rateLimit({ windowMs: 60_000, max: 120 }),
+        rateLimit(usageLimitOptions(config, 'workspaceWrites')),
         async (req: Request, res: Response) => {
             const ws = wsOf(req);
             if (!needWs(res, ws)) return;
@@ -110,7 +112,7 @@ export function registerOrganismWorkspaceDocumentRoutes(
     /** Replace one heading and its body; every other byte of the document stays as it was. */
     router.post('/v1/organisms/:id/workspace/documents/:space/:docId/section',
         requireAuth(), requireScope('memory:write'),
-        rateLimit({ windowMs: 60_000, max: 120 }),
+        rateLimit(usageLimitOptions(config, 'workspaceWrites')),
         async (req: Request, res: Response) => {
             const ws = wsOf(req);
             if (!needWs(res, ws)) return;

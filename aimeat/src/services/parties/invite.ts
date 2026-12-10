@@ -33,6 +33,7 @@
  * @structure INVITE_TTL_DAYS · inviteLinkOf · sendShareLink · shareAndSend · previewInvite · redeemInvite
  * @usage const out = await sendShareLink(ctx, 'matti', { share, email, locale });
  * @version-history
+ *   v1.3.2 — 2026-12-10 — The refusal's details name the mail send limit the node runs (rate_limits.mail_send).
  *   v1.3.1 — 2026-11-28 — The invite refuses c.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.3.0 — 2026-11-08 — A link of a deactivated account answers 403 ACCOUNT_DISABLED, in the preview and
  *     the redeem, until the account is reactivated (secaudit2026nov08 round 14, older item O3).
@@ -54,7 +55,7 @@ import type { CallerContext } from '../caller-context.js';
 import { UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
 import { nodeContext } from '../node/context.js';
-import { takeMailSendOnNode, MAIL_SEND_LIMIT } from '../account/limits.js';
+import { takeMailSendOnNode, mailSendLimit } from '../account/limits.js';
 import { sendMail, type AccountTurnTaken } from '../mail-gate.js';
 import { logger } from '../../utils/logger.js';
 import { EMAIL_RE } from '../datapackage/share-notices.js';
@@ -168,7 +169,7 @@ export async function sendShareLink(
             return {
                 ok: false, status: 429, code: turn.code,
                 message: `${turn.message} No new link was made and nothing was sent; a link sent earlier for this share keeps working.`,
-                details: { retry_after_sec: turn.retryAfterSec, limit: MAIL_SEND_LIMIT.max, window_sec: MAIL_SEND_LIMIT.windowMs / 1000 },
+                details: { retry_after_sec: turn.retryAfterSec, limit: mailSendLimit().max, window_sec: mailSendLimit().windowMs / 1000 },
             };
         }
     }

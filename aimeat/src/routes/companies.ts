@@ -13,6 +13,7 @@
  * @structure zod schemas · sendErr mapper · companiesRouter
  * @usage app.use(companiesRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-10 — The rate limit reads its setting (rate_limits.companies; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   2026-12-06 — Deleting a company also removes its own sending identity, its page and the record of
  *     who may change that page, which stayed behind under the deleted company's id.
  *   2026-12-05 — GET/PUT/DELETE /v1/companies/:id/einvoice-account: the company's own account at the e-invoice
@@ -55,6 +56,7 @@ import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireScope, requireRole } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { rateLimit } from '../middleware/rate-limit.js';
+import { usageLimitOptions } from '../config/usage-limits.js';
 import { emitChange } from '../services/event-bus.js';
 import {
   CompanyError, createCompany, updateCompany, deleteCompany,
@@ -250,7 +252,7 @@ export function companiesRouter(config: AimeatConfig, storage: Storage): Router 
     };
   };
   // Claiming names is the amplification surface here (a squatter would want volume).
-  const createLimit = rateLimit({ windowMs: 10 * 60 * 1000, max: 10 });
+  const createLimit = rateLimit(usageLimitOptions(config, 'companies'));
 
   // Is this address free? Advisory — the create call is what actually arbitrates.
   router.get('/v1/companies/available', requireAuth(), requireScope('company:read'), async (req, res) => {
@@ -446,7 +448,7 @@ export function companiesRouter(config: AimeatConfig, storage: Storage): Router 
    * company's own address. `answers` is a network-level fact (something responded); it is not a
    * content check, and a URL the guard refuses reads as not answering, which is true for us.
    */
-  const checkLimit = rateLimit({ windowMs: 60 * 1000, max: 20 });
+  const checkLimit = rateLimit(usageLimitOptions(config, 'companies', { factor: 2, windowMs: 60 * 1000 }));
   router.get('/v1/companies/:id/front-page/check', requireAuth(), requireScope('company:read'), checkLimit, async (req, res) => {
     try {
       const company = await requireOwnCompany(storage, resolve(req), req.params.id as string);

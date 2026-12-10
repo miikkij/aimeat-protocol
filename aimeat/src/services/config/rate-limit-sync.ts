@@ -10,16 +10,18 @@
  *   limit saved as 1 per second, twelve requests at once all answered 200). Every writer of a
  *   setting calls it now, and middleware/rate-limit.ts reads the tier on each request.
  *
- *   It imports nothing: the config is read by its shape, because config.ts reaches config-schema.ts
- *   and importing the config type here would close an import cycle (config-schema-morsels.ts says
- *   the same).
+ *   The config is read by its shape, because config.ts reaches config-schema.ts and importing the
+ *   config type here would close an import cycle (config-schema-morsels.ts says the same). The one
+ *   import, config/usage-limits.ts, imports nothing.
  * @structure RATE_LIMIT_KEYS · syncRateLimitTiers(config)
  * @usage syncRateLimitTiers(config);   // after any write of a config field
  * @version-history
+ *   v1.2.0 — 2026-12-10 — The thirteen usage limit settings (config/usage-limits.ts USAGE_LIMIT_SETTINGS).
  *   v1.1.0 — 2026-10-25 — rlRegistrationInvites and rlOpenrouter, which got Config-tab rows.
  *   v1.0.0 — 2026-10-11 — Moved from config-overrides.ts (the list and the loop) so the live write
  *     paths can call it.
  */
+import { USAGE_LIMIT_SETTINGS } from '../../config/usage-limits.js';
 
 /** Each rate-limit setting (its config key) and the limiter tier of `config.rateLimits` it sets. */
 export const RATE_LIMIT_KEYS: ReadonlyArray<{ key: string; tier: string }> = [
@@ -38,6 +40,8 @@ export const RATE_LIMIT_KEYS: ReadonlyArray<{ key: string; tier: string }> = [
   { key: 'rlAuthChallenge', tier: 'authChallenge' },
   { key: 'rlRegistrationInvites', tier: 'registrationInvites' },
   { key: 'rlOpenrouter', tier: 'openrouter' },
+  // The usage limits that were numbers in code until 2026-12-10 (config/usage-limits.ts).
+  ...USAGE_LIMIT_SETTINGS.map(({ key, tier }) => ({ key, tier })),
 ];
 
 /**

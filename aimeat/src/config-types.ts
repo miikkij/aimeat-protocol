@@ -7,6 +7,8 @@
  *   Extracted from config.ts to satisfy max-file-lines; config.ts re-exports
  *   every symbol so no consumer import changes.
  * @version-history
+ *   2026-12-10 — Thirteen usage limit tiers in RateLimitsConfig and their rl* settings (UsageLimitSettings,
+ *     config/usage-limits.ts).
  *   2026-12-08 — appSpaceOrganismQuotaMb: what an organism's apps hold together.
  *   2026-12-08 — AppTransferConfig mixed in (config/app-transfer.ts): moving an app, custody, legal records.
  *   2026-12-08 — appSpaceMaxRows, appSpaceRowsPerMinute: the rows of an app space.
@@ -106,7 +108,9 @@ export interface RoleMultipliers {
   anonymous: number;
 }
 
-export interface RateLimitsConfig {
+// UsageLimitTiers: the usage limits that were numbers in code until 2026-12-10, optional so a fixture
+// without them still types (config/usage-limits.ts reads the default in their place).
+export interface RateLimitsConfig extends UsageLimitTiers {
   global: RateLimitTier;
   auth: RateLimitTier;
   work: RateLimitTier;
@@ -166,12 +170,13 @@ import type { PagesConfig } from './config/pages.js';
 import type { HelpConfig } from './config/help.js';
 import type { ContentClassConfig } from './config/content-class.js';
 import type { RuntimeConfig } from './config/runtime.js';
+import type { UsageLimitSettings, UsageLimitTiers } from './config/usage-limits.js';
 import type { ExtensionLoadConfig } from './config/extension-load.js';
 import type { NodeLimitsConfig } from './config/node-limits.js';
 import type { FileStoreConfig } from './config/file-store.js';
 import type { DataspaceConfig } from './config/dataspace.js';
 
-export interface AimeatConfig extends AiCapabilityConfig, SecurityDoorConfig, SealedConfig, SitePresenceConfig, SocialLoginConfig, ConnectionsConfig, McpProxyConfig, EnterpriseSsoConfig, AccountSecurityConfig, CapabilitiesConfig, ThemesConfig, PackagesConfig, ClassificationConfig, UpdateCheckConfig, AppAuditConfig, AppTransferConfig, AgentAccessConfig, VisibilityConfig, TurnConfig, DocsignConfig, AppDomainsConfig, PagesConfig, HelpConfig, ContentClassConfig, RuntimeConfig, ExtensionLoadConfig, NodeLimitsConfig, FileStoreConfig, DataspaceConfig, SmtpConfig, CompanyPublicConfig {
+export interface AimeatConfig extends AiCapabilityConfig, SecurityDoorConfig, SealedConfig, SitePresenceConfig, SocialLoginConfig, ConnectionsConfig, McpProxyConfig, EnterpriseSsoConfig, AccountSecurityConfig, CapabilitiesConfig, ThemesConfig, PackagesConfig, ClassificationConfig, UpdateCheckConfig, AppAuditConfig, AppTransferConfig, AgentAccessConfig, VisibilityConfig, TurnConfig, DocsignConfig, AppDomainsConfig, PagesConfig, HelpConfig, ContentClassConfig, RuntimeConfig, UsageLimitSettings, ExtensionLoadConfig, NodeLimitsConfig, FileStoreConfig, DataspaceConfig, SmtpConfig, CompanyPublicConfig {
   port: number;
   baseUrl: string;
   /**

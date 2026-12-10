@@ -32,6 +32,7 @@
  *   ghii, back, link?) · registerLoginLinkSecondFactorRoute(router, config, storage)
  * @usage registerLoginLinkSecondFactorRoute(router, config, storage);
  * @version-history
+ *   2026-12-10 — The rate limit reads its setting (rate_limits.sign_in; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   2026-11-08 — A code key's first sign-in answers the sign-in details screen as `redirect`
  *     (secaudit2026nov08 round 14).
  *   2026-10-24 — The SECOND_FACTOR_EXPIRED message says to sign in again, which fits every way the step
@@ -55,6 +56,7 @@ import { checkSecondFactor } from '../../services/password-check.js';
 import { success, error } from '../../middleware/envelope.js';
 import { keepErrorMessage } from '../../middleware/internal-error-text.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
+import { usageLimitOptions } from '../../config/usage-limits.js';
 import { logger } from '../../utils/logger.js';
 
 /** The httpOnly cookie that carries the raw ticket between the open route and this one. */
@@ -153,7 +155,7 @@ export async function startLinkSecondFactor(
 }
 
 export function registerLoginLinkSecondFactorRoute(router: Router, config: AimeatConfig, storage: Storage): void {
-    router.post('/v1/ghii/magic-link/second-factor', rateLimit({ max: 20, windowMs: 10 * 60 * 1000, keyBy: 'ip' }), async (req, res) => {
+    router.post('/v1/ghii/magic-link/second-factor', rateLimit(usageLimitOptions(config, 'signIn', { keyBy: 'ip' })), async (req, res) => {
         res.set('Cache-Control', 'no-store');
         // One sentence for every way the code step starts: a sign-in link, or a first Google, Entra,
         // Casdoor or SAML sign-in. Signing in again starts a new step from any of them.

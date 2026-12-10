@@ -25,6 +25,7 @@
  * @structure inviteAcceptRouter(config, storage, deps): the two public routes
  * @usage app.use(inviteAcceptRouter(config, storage, { findWsEntry }));
  * @version-history
+ *   2026-12-10 — The rate limit reads its setting (rate_limits.invite_accept; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   2026-12-02 — The accept takes `request_code: true`, which mails a code to the invited address and makes
  *     nothing, and then `code` in place of a password: the account is made with the address verified and
  *     no password (services/invitation/code.ts; decision-an-emailed-invitation-is-accepted-with-a-code-to-the-invited).
@@ -89,6 +90,7 @@ import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { fromNodeMachine } from '../auth/loopback-pass.js';
 import { optionalAuth, isOwnerPrincipal } from '../auth/middleware.js';
 import { rateLimit } from '../middleware/rate-limit.js';
+import { usageLimitOptions } from '../config/usage-limits.js';
 import { validateOwnerName } from '../utils/gaii.js';
 import { emitChange } from '../services/event-bus.js';
 import { notify } from '../services/notify.js';
@@ -157,7 +159,7 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
   /* GET /v1/invitations/:token — PUBLIC: invite details for the accept page (token carried in the URL).
    * optionalAuth so a signed-in visitor gets a `viewer` verdict (does MY verified email match the
    * invited address?) and the accept page can warn BEFORE the button instead of after a 403. */
-  router.get('/v1/invitations/:token', optionalAuth(), rateLimit({ max: 30, windowMs: 60_000 }), async (req, res) => {
+  router.get('/v1/invitations/:token', optionalAuth(), rateLimit(usageLimitOptions(config, 'inviteAccept', { factor: 3, windowMs: 60_000 })), async (req, res) => {
     const token = req.params.token as string;
     const inv = await invitationFor(token, req);
     if (!inv || inv.status === 'cancelled' || !TOKEN_TYPES.has(inv.type)) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Invitation not found')); return; }
@@ -244,7 +246,7 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
   }
 
   /* POST /v1/invitations/:token/accept — PUBLIC: register (or use current session) + join org + workspaces */
-  router.post('/v1/invitations/:token/accept', optionalAuth(), rateLimit({ max: 10, windowMs: 10 * 60 * 1000 }), async (req, res) => {
+  router.post('/v1/invitations/:token/accept', optionalAuth(), rateLimit(usageLimitOptions(config, 'inviteAccept')), async (req, res) => {
     const token = req.params.token as string;
     const live = await liveInvitation(token, req);
     if (!live.ok) { res.status(live.status).json(error(config.nodeId, live.code, live.message)); return; }

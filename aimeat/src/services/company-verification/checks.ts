@@ -14,11 +14,13 @@
  *   ONLY THE COMPANY'S OWNER. requireOwnCompany answers an absent company and another owner's
  *   company the same way (404), as every other company route does.
  *
- *   THE LIMIT. One owner starts at most LOOKUPS_PER_WINDOW checks in WINDOW_MS, counted here so the
- *   REST route and the MCP tool share it. The registers are public services with limits of their own.
+ *   THE LIMIT. One owner starts at most rate_limits.company_register checks (10 by default; the
+ *   operator sets it, config/usage-limits.ts) in ten minutes, counted here so the REST route and the
+ *   MCP tool share it. The registers are public services with limits of their own.
  * @structure readFields · confirmedSignatories · withCompanyLock · verifyCompany · namesMatch
  * @usage const view = await verifyCompany({ storage, config }, ownerGhii, companyId);
  * @version-history
+ *   v1.1.0 — 2026-12-10 — The number of checks is a setting (rate_limits.company_register), read on every check.
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-lompakko-rekisteritarkistus-ja-nimenkirjoittajat).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -30,25 +32,25 @@ import type {
 import { CompanyError, requireOwnCompany } from '../company/company-service.js';
 import { finnishBusinessId, euVatNumber } from '../../utils/business-id.js';
 import { lookupBusinessId, lookupVatNumber, type RegisterAnswer } from './registers.js';
+import { usageLimitOf } from '../../config/usage-limits.js';
 
 export interface VerificationDeps { storage: Storage; config: AimeatConfig }
 
-const WINDOW_MS = 10 * 60_000;
-const LOOKUPS_PER_WINDOW = 10;
 // process-local: each process counts its own register checks; with two processes an owner gets up to twice the count in a window.
 const started = new Map<string, number[]>();
 
 /** Count one check for this owner, or refuse it when the window is full. */
-function countLookup(ownerGhii: string): void {
+function countLookup(config: AimeatConfig, ownerGhii: string): void {
+  const { windowMs, max } = usageLimitOf(config, 'companyRegister');
   const now = Date.now();
-  const recent = (started.get(ownerGhii) ?? []).filter(t => now - t < WINDOW_MS);
-  if (recent.length >= LOOKUPS_PER_WINDOW) {
-    const wait = Math.ceil((WINDOW_MS - (now - (recent[0] as number))) / 60_000);
-    throw new CompanyError('RATE_LIMITED', 429, `The registers were asked ${LOOKUPS_PER_WINDOW} times in the last ten minutes for your companies. Try again in about ${wait} minutes.`);
+  const recent = (started.get(ownerGhii) ?? []).filter(t => now - t < windowMs);
+  if (recent.length >= max) {
+    const wait = Math.ceil((windowMs - (now - (recent[0] as number))) / 60_000);
+    throw new CompanyError('RATE_LIMITED', 429, `The registers were asked ${max} times in the last ten minutes for your companies. Try again in about ${wait} minutes. The node's operator sets this number (rate_limits.company_register).`);
   }
   recent.push(now);
   started.set(ownerGhii, recent);
-  if (started.size > 5000) for (const [k, v] of started) if (!v.some(t => now - t < WINDOW_MS)) started.delete(k);
+  if (started.size > 5000) for (const [k, v] of started) if (!v.some(t => now - t < windowMs)) started.delete(k);
 }
 
 /** The two columns of a company, each empty when nothing was written yet. */
@@ -143,7 +145,7 @@ export async function verifyCompany(deps: VerificationDeps, ownerGhii: string, c
   if (!company.businessId?.trim() && !company.vatId?.trim()) {
     throw new CompanyError('NOTHING_TO_CHECK', 409, 'This company has no business id and no VAT number yet. Add one of them to the company, then check it.');
   }
-  countLookup(ownerGhii);
+  countLookup(deps.config, ownerGhii);
   const before = (await readFields(deps.storage, companyId)).verification ?? {};
   const now = new Date().toISOString();
   // The two registers are asked side by side; neither waits for the other.

@@ -19,6 +19,7 @@
  * @structure registerOrganismWorkspaceRowRoutes(router, config, storage)
  * @usage registerOrganismWorkspaceRowRoutes(router, config, storage) in routes/organisms.ts
  * @version-history
+ *   2026-12-10 — The rate limit reads its setting (rate_limits.workspace_writes; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   2026-11-07 — A refusal carries the service's `details`: an append or a restore refused by the
  *     space's JSON Schema answers 422 SCHEMA_VALIDATION_FAILED with the violations of each row
  *     (services/workspace-rows/row-schema.ts; developer ruling 2026-11-07).
@@ -41,6 +42,7 @@ import { success, error } from '../../middleware/envelope.js';
 // requireScope stays on the two DELETE routes: an app never removes rows, whatever the space says.
 import { requireAuth, requireScope, requireAnyScope } from '../../auth/middleware.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
+import { usageLimitOptions } from '../../config/usage-limits.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { readerFor } from '../../services/classification/reader.js';
 import {
@@ -98,7 +100,7 @@ export function registerOrganismWorkspaceRowRoutes(
   // (services/workspace-rows/row-service.ts, authorizeApp).
   router.post('/v1/organisms/:id/workspace/rows/:space',
     requireAuth(), requireAnyScope('organism:write', 'organism:rows'),
-    rateLimit({ windowMs: 60_000, max: 120 }),
+    rateLimit(usageLimitOptions(config, 'workspaceWrites')),
     async (req: Request, res: Response) => {
       const ws = wsOf(req);
       if (!needWs(res, ws)) return;
@@ -260,7 +262,7 @@ export function registerOrganismWorkspaceRowRoutes(
   /** Put one kept revision back as the row's content; the content it replaces is kept in turn. */
   router.post('/v1/organisms/:id/workspace/rows/:space/:rowId/revisions/:revisionId/restore',
     requireAuth(), requireScope('organism:write', 'memory:purge'),
-    rateLimit({ windowMs: 60_000, max: 60 }),
+    rateLimit(usageLimitOptions(config, 'workspaceWrites', { factor: 0.5 })),
     async (req: Request, res: Response) => {
       const ws = wsOf(req);
       if (!needWs(res, ws)) return;

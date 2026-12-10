@@ -31,16 +31,19 @@
  *   if (!turn.ok) return refuse(turn);
  *   await sendDirectMessage(ctx, { senderGhii, recipientGhii, body, sendLimit: turn });
  * @version-history
+ *   v1.1.0 — 2026-12-10 — The number is a setting (rate_limits.message_send; config/usage-limits.ts), read on
+ *     every send; 30 a minute stays the default.
  *   v1.0.0 — 2026-09-24 — Initial (security audit A5-3). The limit sat on POST /v1/messages and
  *     POST /v1/messages/broadcast only, keyed by the principal, and the aimeat_dm_* tools, which
  *     never pass those routes, sent without one.
  */
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { rateBuckets } from '../rate-buckets.js';
+import { USAGE_LIMIT_DEFAULTS, usageLimit } from '../../config/usage-limits.js';
 
-/** Sends one account may make in one window, every send door together. The number the outbound send
- *  door has always used (routes/outbound.ts). */
-export const MESSAGE_SEND_LIMIT = { windowMs: 60_000, max: 30 } as const;
+/** Sends one account may make in one window, every send route together: the default of
+ *  rate_limits.message_send (AIMEAT_RL_MESSAGE_SEND). */
+export const MESSAGE_SEND_LIMIT = USAGE_LIMIT_DEFAULTS.messageSend;
 
 /** A send counted against its account. A door that took one hands it to the send service, which then
  *  does not count the same send again. */
@@ -72,15 +75,16 @@ const take = rateBuckets(MESSAGE_SEND_LIMIT.windowMs);
 /** Count one send against the account behind `senderGhii`: an agent, an app and the owner are one. */
 export function takeSendTurn(senderGhii: string): SendTurn | SendLimitRefusal {
   const account = ownerGhiiOf(senderGhii);
-  const counted = take(account, MESSAGE_SEND_LIMIT.max);
+  const { max } = usageLimit('messageSend');
+  const counted = take(account, max);
   if (counted.ok) return { ok: true, account };
   return {
     ok: false,
     code: 'RATE_LIMITED',
     retryAfterSec: counted.retryAfterSec,
-    message: `This account has sent ${MESSAGE_SEND_LIMIT.max} messages in the last minute, which is `
+    message: `This account has sent ${max} messages in the last minute, which is `
       + `the most one account may send. Try again in ${counted.retryAfterSec} seconds. A broadcast `
-      + 'counts as one message, however many people it reaches.',
+      + 'counts as one message, however many people it reaches. The operator of this node sets this number (rate_limits.message_send).',
   };
 }
 

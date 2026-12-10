@@ -11,6 +11,7 @@
  *   shared service handles consumed by route mounting.
  * @usage const services = await initializeServices(config, storage);
  * @version-history
+ *   2026-12-10 — useUsageLimits(config.rateLimits): the per-account limiters read this node's usage limit settings.
  *   2026-12-04 — The daily package-peer-cleanup also writes every package grant again from the AIMEAT groups.
  *     The daily package-upstream-check tells the operators about the private packages the default
  *     repository serves this AIMEAT, and runs with federation off when a default repository is set.
@@ -182,6 +183,7 @@ import { writeMemoryRecord } from '../services/memory/write.js';
 import { AiJobService } from '../services/ai-jobs/index.js';
 import { createEmailService } from '../services/email.js';
 import { provideNodeService } from '../services/node/context.js';
+import { useUsageLimits } from '../config/usage-limits.js';
 import { enqueueCatalogueSync } from '../services/catalogue-sync.js';
 import { initializeNode } from '../auth/node-keys.js';
 import { logger } from '../utils/logger.js';
@@ -231,6 +233,9 @@ export async function initializeServices(
   config: AimeatConfig,
   storage: Storage,
 ): Promise<ServiceInitResult> {
+  // The usage limits the per-account limiters read without a config in hand (config/usage-limits.ts):
+  // the tiers of this node's config, which a saved setting changes in place.
+  useUsageLimits(config.rateLimits);
   // Maintenance mode: read at boot, set by the operator's switch, and re-read from storage so a stop
   // the CLI or another process made reaches this one (services/maintenance-cache.ts).
   const maintenance = await loadMaintenanceCache(storage);

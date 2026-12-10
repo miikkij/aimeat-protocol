@@ -16,6 +16,7 @@
  * @structure registerKeyCredentialsScreenRoute(router, config, storage)
  * @usage registerKeyCredentialsScreenRoute(router, config, storage) from routes/ghii.ts
  * @version-history
+ *   2026-12-10 — The rate limit reads its setting (rate_limits.sign_in; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   v1.0.1 — 2026-12-03 — The refusal names the Access and security page; "Account security" is no page.
  *   v1.0.0 — 2026-11-08 — Initial (secaudit2026nov08 round 14,
  *     key-credentials:rotation-gated-on-login-count-not-pending-invitation).
@@ -27,9 +28,10 @@ import { requireAuth, requireOwnerPrincipal } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { takeOwedKeyCredentials } from '../../services/key-credentials.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
+import { usageLimitOptions } from '../../config/usage-limits.js';
 
 export function registerKeyCredentialsScreenRoute(router: Router, config: AimeatConfig, storage: Storage): void {
-    router.post('/v1/ghii/key-credentials', rateLimit({ max: 20, windowMs: 10 * 60 * 1000 }), requireAuth(), requireOwnerPrincipal(), async (req, res) => {
+    router.post('/v1/ghii/key-credentials', rateLimit(usageLimitOptions(config, 'signIn')), requireAuth(), requireOwnerPrincipal(), async (req, res) => {
         res.set('Cache-Control', 'no-store');
         res.set('Pragma', 'no-cache');
         const owner = req.auth!.owner as string;

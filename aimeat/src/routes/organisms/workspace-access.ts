@@ -6,6 +6,7 @@
  *   email invitations, provisioned-code ("key") invitations, and the PUBLIC invitation token flow.
  *   Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-10 — The rate limit reads its setting (rate_limits.invite_code; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   2026-12-05 — An access request to a workspace whose creator is no account any more (erased, or
  *     left the organism) is sent to the organism's owners and admins.
  *   2026-11-19 — eraseOwner takes the config: the erasure removes each app as the owner's delete does.
@@ -103,6 +104,7 @@ import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { fromNodeMachine } from '../../auth/loopback-pass.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
+import { usageLimitOptions } from '../../config/usage-limits.js';
 import { resolveIdentity, isSameOwner, validateOwnerName, localAccountName } from '../../utils/gaii.js';
 import { authorizeRead } from '../../services/access-guard.js';
 import { emitChange } from '../../services/event-bus.js';
@@ -580,7 +582,7 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
    * code (its password) + a localized message + landing_url. */
 
   /* POST /v1/organisms/:id/invitations/code — mint a key (provisions an account, emails the code). */
-  router.post('/v1/organisms/:id/invitations/code', ...codeInviteGuards, rateLimit({ max: 30, windowMs: 10 * 60 * 1000 }), async (req, res) => {
+  router.post('/v1/organisms/:id/invitations/code', ...codeInviteGuards, rateLimit(usageLimitOptions(config, 'inviteCode')), async (req, res) => {
     const id = req.params.id as string;
     const inviter = req.auth!.owner as string;
     const gate = await requireOrgMember(req, res, id);

@@ -25,6 +25,7 @@
  * @structure registerOrganismWorkspaceSpaceExtensionRoutes(router, config, storage)
  * @usage registerOrganismWorkspaceSpaceExtensionRoutes(router, config, storage) in routes/organisms.ts
  * @version-history
+ *   2026-12-10 — The rate limit reads its setting (rate_limits.workspace_writes; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   v1.0.0 — 2026-10-13 — Initial.
  */
 import type { Router, Request, Response } from 'express';
@@ -33,6 +34,7 @@ import type { Storage } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
+import { usageLimitOptions } from '../../config/usage-limits.js';
 import { callerOf } from '../../middleware/caller.js';
 import { nameSpaceExtensions } from '../../services/workspace/space-extensions.js';
 import { isRefusal } from '../../services/workspace/change-core.js';
@@ -44,7 +46,7 @@ export function registerOrganismWorkspaceSpaceExtensionRoutes(
 
     /** Add 1 to 5 extensions of the caller's own account to one space's list. Body: { add: [...] }. */
     router.post('/v1/organisms/:id/workspace/spaces/:space/extensions',
-        requireAuth(), requireScope('organism:write'), rateLimit({ windowMs: 60_000, max: 60 }),
+        requireAuth(), requireScope('organism:write'), rateLimit(usageLimitOptions(config, 'workspaceWrites', { factor: 0.5 })),
         async (req: Request, res: Response) => {
             const ws = typeof req.query.ws === 'string' ? req.query.ws.trim() : '';
             if (!ws) {

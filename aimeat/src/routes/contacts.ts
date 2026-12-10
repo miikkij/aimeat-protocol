@@ -15,6 +15,7 @@
  *   gate); POST /v1/contacts/resolve (email → GHII exact match, or invite fallback signal).
  * @usage app.use(contactsRouter(config, storage))
  * @version-history
+ *   2026-12-10 — The rate limit reads its setting (rate_limits.email_lookup, rate_limits.contact_handles; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   2026-11-05 — PATCH /v1/contacts/:contactId admits the owner's agent holding messages:send, as
  *     DELETE does, and acts on the owner's address book (codebase analysis 2026-11-03, decision 13a
  *     of 2026-11-05: where two verbs of one path check differently, the looser side decides).
@@ -71,6 +72,7 @@ import type { OutboundContactLink } from '../models/outbound-schemas.js';
 import { success, error } from '../middleware/envelope.js';
 import { requireAuth, requireRole, requireScope, requireLocalSession } from '../auth/middleware.js';
 import { rateLimit } from '../middleware/rate-limit.js';
+import { usageLimitOptions } from '../config/usage-limits.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { callerOf } from '../middleware/caller.js';
 import {
@@ -180,7 +182,7 @@ export function contactsRouter(config: AimeatConfig, storage: Storage): Router {
    * agents and keeps an app grant and an ecosystem app out; requireScope then waves the owner in
    * person through and holds an agent to the word. A visitor from another node stays out
    * (requireLocalSession). ── */
-  router.post('/v1/contacts/invite', requireAuth(), requireLocalSession(), requireRole('agent'), requireScope('messages:send'), rateLimit({ max: 20, windowMs: 10 * 60 * 1000 }), async (req, res) => {
+  router.post('/v1/contacts/invite', requireAuth(), requireLocalSession(), requireRole('agent'), requireScope('messages:send'), rateLimit(usageLimitOptions(config, 'emailLookup')), async (req, res) => {
     const b = (req.body ?? {}) as Record<string, unknown>;
     try {
       const { invitation, acceptUrl, emailSent } = await createContactInvitation(storage, config, {
@@ -271,7 +273,7 @@ export function contactsRouter(config: AimeatConfig, storage: Storage): Router {
    * contact is re-read from this owner's own address book, so a handle cannot be minted for a
    * contact they do not have. What comes back is a handle plus the little the app is allowed to
    * know — never the address. ── */
-  router.post('/v1/contacts/handles', requireAuth(), requireLocalSession(), requireRole('owner'), rateLimit({ max: 60, windowMs: 10 * 60 * 1000 }), async (req, res) => {
+  router.post('/v1/contacts/handles', requireAuth(), requireLocalSession(), requireRole('owner'), rateLimit(usageLimitOptions(config, 'contactHandles')), async (req, res) => {
     const ownerGhii = resolve(req);
     const contactId = String((req.body ?? {}).contact_id ?? '');
     const appOrigin = String((req.body ?? {}).app_origin ?? '');

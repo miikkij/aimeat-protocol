@@ -7,6 +7,8 @@
  *   rows where they stood, so the Config tab lists them in the same order.
  * @structure RATE_LIMIT_CONFIG_FIELDS
  * @version-history
+ *   v1.2.0 — 2026-12-10 — The thirteen usage limits that were numbers in code (config/usage-limits.ts):
+ *     invitations, lookups, sends, company routes, sign-in and workspace writes.
  *   v1.1.0 — 2026-10-25 — rate_limits.registration_invites and rate_limits.openrouter, which the loader
  *     read with no row (check:config-coverage backlog).
  *   v1.0.0 — 2026-10-11 — Moved from config-schema.ts, unchanged.
@@ -14,10 +16,13 @@
 // Typed by the keys alone, not AimeatConfig: config.ts reaches config-schema.ts, so importing the
 // config type here would close an import cycle (config-schema-morsels.ts says the same).
 import type { ConfigFieldShape } from './field-def.js';
+import { USAGE_LIMIT_SETTINGS, type UsageLimitSettingKey } from '../../config/usage-limits.js';
 
 type RateLimitKey = 'rlGlobal' | 'rlAuth' | 'rlWork' | 'rlMemory' | 'rlBoards' | 'rlOwners' | 'rlGhii'
   | 'rlFlags' | 'rlAppeals' | 'rlAdminSetup' | 'rlFederation' | 'rlCatalogue' | 'rlAuthChallenge'
-  | 'rlRegistrationInvites' | 'rlOpenrouter';
+  | 'rlRegistrationInvites' | 'rlOpenrouter' | UsageLimitSettingKey;
+
+const wholeAtLeastOne = (v: unknown): boolean => typeof v === 'number' && Number.isInteger(v) && v >= 1;
 
 export const RATE_LIMIT_CONFIG_FIELDS: ConfigFieldShape<RateLimitKey>[] = [
   // ── Rate Limits (mutable, per-endpoint with global fallback) ──
@@ -37,4 +42,10 @@ export const RATE_LIMIT_CONFIG_FIELDS: ConfigFieldShape<RateLimitKey>[] = [
   // Windows other than one second: an hour for the invitation emails, a minute for the OpenRouter proxy.
   { key: 'rlRegistrationInvites', dotPath: 'rate_limits.registration_invites', envVar: 'AIMEAT_RL_REGISTRATION_INVITES', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'Invitation emails an hour from the open registration endpoint (default 5). It sends mail to an address a stranger types, so keep it small', range: '1-1000' },
   { key: 'rlOpenrouter', dotPath: 'rate_limits.openrouter', envVar: 'AIMEAT_RL_OPENROUTER', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'Requests a minute to the OpenRouter proxy (default 30)', range: '1-10000' },
+  // The usage limits that were numbers in code until 2026-12-10, each in its own window
+  // (config/usage-limits.ts says which); a saved value takes effect on the next request.
+  ...USAGE_LIMIT_SETTINGS.map((s): ConfigFieldShape<RateLimitKey> => ({
+    key: s.key, dotPath: s.dotPath, envVar: s.envVar, type: 'number', validate: wholeAtLeastOne,
+    immutable: false, description: s.description, range: '1-100000',
+  })),
 ];

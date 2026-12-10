@@ -6,6 +6,7 @@
  *   POST /v1/ghii/verify-email, POST /v1/ghii/magic-link, GET /v1/ghii/magic-link/verify. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-10 — The rate limit reads its setting (rate_limits.sign_in_link; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   2026-11-08 — An app agent key verify-email or the magic link hands out before a code key's first
  *     sign-in is recorded, and that sign-in ends it (key-credentials.ts notePreSignInAgentKey;
  *     secaudit2026nov08b round 15).
@@ -112,6 +113,7 @@ import { applyAppInvitesForVerifiedEmail } from '../../services/app/member-invit
 import { sendHeldKeyCredentials, keyCredentialsPending, notePreSignInAgentKey } from '../../services/key-credentials.js';
 import { loginTarpit } from '../../middleware/login-tarpit.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
+import { usageLimitOptions } from '../../config/usage-limits.js';
 import { sixDigitCode } from '../../utils/one-time-code.js';
 import { registrationRefusal, createAccountRows, createdAccountIsOperator, ownerRegistrationRefusal, announceOwnerRegistered, SetupCodeRefusedError } from '../../services/owner/provisioning.js';
 import { agentListingTags } from '../../services/content-defaults.js';
@@ -590,7 +592,7 @@ export function registerWebVerifyRoutes(
     // POST /v1/ghii/magic-link — Request magic link login (no auth)
     // Sending a sign-in link is sending mail on request. Unlimited, it is a way to use this node
     // to post at somebody else's address.
-    router.post('/v1/ghii/magic-link', rateLimit({ max: 5, windowMs: 10 * 60 * 1000, keyBy: 'ip' }), async (req, res) => {
+    router.post('/v1/ghii/magic-link', rateLimit(usageLimitOptions(config, 'signInLink', { keyBy: 'ip' })), async (req, res) => {
         const { email, redirect, lang } = req.body ?? {};
         // The page's language, for the mail (v27 P1). Anything this node has no strings for is ignored.
         const locale = (LOCALES as readonly string[]).includes(lang) ? lang as Locale : undefined;

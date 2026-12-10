@@ -6,6 +6,7 @@
  *   POST /v1/ghii/email/verify, /email/confirm, /password/reset-request, /password/reset,
  *   /password/change, /account/recover. Extracted from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-10 — The rate limit reads its setting (rate_limits.account_recovery; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   2026-12-02 — /password/reset-request and /password/reset take an email address in `username` as the
  *     sign-in does (services/recovery-address.ts resetAccountName). An address in the field was read as
  *     a name, matched nothing, and the answer still said a code was sent.
@@ -75,6 +76,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { hashPassword } from '../../services/password.js';
 import { checkPassword } from '../../services/password-check.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
+import { usageLimitOptions } from '../../config/usage-limits.js';
 import { isValidEmail } from '../../utils/email-validator.js';
 import { logger } from '../../utils/logger.js';
 import { appendMailLog } from '../../services/notifications/settings.js';
@@ -295,7 +297,7 @@ export function registerRecoveryRoutes(
     // The three unauthenticated routes here count requests per client address (keyBy 'ip'). Without
     // it the limiter keyed on the token's identity, so every identity a caller held had its own
     // bucket, and with anonymous mode on every caller shared one (QA audit F02a-02).
-    router.post('/v1/ghii/password/reset-request', rateLimit({ max: 3, windowMs: 10 * 60 * 1000, keyBy: 'ip' }), async (req, res) => {
+    router.post('/v1/ghii/password/reset-request', rateLimit(usageLimitOptions(config, 'accountRecovery', { keyBy: 'ip' })), async (req, res) => {
         const rawUsername = (req.body ?? {}).username;
 
         // Password sign-in off (services/sign-in-policy.ts): no reset code is mailed, because the
@@ -390,7 +392,7 @@ export function registerRecoveryRoutes(
     });
 
     // POST /v1/ghii/password/reset — Reset password with code (NO auth)
-    router.post('/v1/ghii/password/reset', rateLimit({ max: 3, windowMs: 10 * 60 * 1000, keyBy: 'ip' }), async (req, res) => {
+    router.post('/v1/ghii/password/reset', rateLimit(usageLimitOptions(config, 'accountRecovery', { keyBy: 'ip' })), async (req, res) => {
         const { username: rawUsername, code, newPassword } = req.body ?? {};
 
         // Password sign-in off: no password is set (services/sign-in-policy.ts).
@@ -589,7 +591,7 @@ export function registerRecoveryRoutes(
     });
 
     // POST /v1/ghii/account/recover — Send username to verified email (NO auth)
-    router.post('/v1/ghii/account/recover', rateLimit({ max: 3, windowMs: 10 * 60 * 1000, keyBy: 'ip' }), async (req, res) => {
+    router.post('/v1/ghii/account/recover', rateLimit(usageLimitOptions(config, 'accountRecovery', { keyBy: 'ip' })), async (req, res) => {
         const { email } = req.body ?? {};
 
         if (email && typeof email === 'string') {

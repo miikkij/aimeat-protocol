@@ -17,6 +17,7 @@
  * @structure registerOrganismWorkspaceMemberChangeRoutes(router, config, storage)
  * @usage registerOrganismWorkspaceMemberChangeRoutes(router, config, storage) in routes/organisms.ts
  * @version-history
+ *   2026-12-10 — The rate limit reads its setting (rate_limits.workspace_writes; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   v1.0.1 — 2026-10-13 — The caller carries the session's scopes, which the fenced-space rule reads
  *     when a change writes the manifest (services/fenced-space.ts, ruled 2026-10-13).
  *   v1.0.0 — 2026-09-25 — Initial: the member change doors (workspace actions for plain members).
@@ -27,6 +28,7 @@ import type { Storage } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
+import { usageLimitOptions } from '../../config/usage-limits.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import {
     addWorkspaceSpaces, setWorkspaceSections, isRefusal, type ChangeCaller, type ChangeRefusal,
@@ -64,7 +66,7 @@ export function registerOrganismWorkspaceMemberChangeRoutes(
 
     /** Add one or more spaces. Body: { spaces: { name, namespace, mode } | [...], schemas? }. */
     router.post('/v1/organisms/:id/workspace/spaces',
-        requireAuth(), requireScope('organism:write'), rateLimit({ windowMs: 60_000, max: 60 }),
+        requireAuth(), requireScope('organism:write'), rateLimit(usageLimitOptions(config, 'workspaceWrites', { factor: 0.5 })),
         async (req: Request, res: Response) => {
             const ws = wsOf(req);
             if (!needWs(res, ws)) return;
@@ -80,7 +82,7 @@ export function registerOrganismWorkspaceMemberChangeRoutes(
 
     /** Replace one document space's section index. Body: { sections: [{ id, name, parentId, documents, color? }] }. */
     router.put('/v1/organisms/:id/workspace/sections/:space',
-        requireAuth(), requireScope('organism:write'), rateLimit({ windowMs: 60_000, max: 120 }),
+        requireAuth(), requireScope('organism:write'), rateLimit(usageLimitOptions(config, 'workspaceWrites')),
         async (req: Request, res: Response) => {
             const ws = wsOf(req);
             if (!needWs(res, ws)) return;
@@ -107,7 +109,7 @@ export function registerOrganismWorkspaceMemberChangeRoutes(
 
     /** Approve or decline one suggestion. Body: { decision: 'approve' | 'decline', note? }. */
     router.post('/v1/organisms/:id/workspace/suggestions/:sid',
-        requireAuth(), requireScope('organism:write'), rateLimit({ windowMs: 60_000, max: 120 }),
+        requireAuth(), requireScope('organism:write'), rateLimit(usageLimitOptions(config, 'workspaceWrites')),
         async (req: Request, res: Response) => {
             const orgId = req.params.id as string;
             const body = req.body ?? {};

@@ -27,6 +27,7 @@
  *   the account's first sign-in, and the person got "this link has already been used". Scanners
  *   fetch; they do not post a form, so the spend waits for the person's press.
  * @version-history
+ *   2026-12-10 — The rate limit reads its setting (rate_limits.sign_in; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   v1.6.0 — 2026-12-01 — The GET checks the link and hands it to the front page's sign-in dialog;
  *     POST /v1/ghii/magic-link/open, a form post from that page, spends it and signs in. A POST
  *     from another origin is refused.
@@ -54,11 +55,12 @@ import { startLinkSecondFactor, registerLoginLinkSecondFactorRoute } from './log
 import { twoStepCovers } from '../../services/sign-in-policy.js';
 import { twoStepSetupRedirect } from './login-two-step.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
+import { usageLimitOptions } from '../../config/usage-limits.js';
 import { logger } from '../../utils/logger.js';
 import { MagicLinkOpenPressSchema, validateBody } from '../../models/schemas.js';
 
 export function registerLoginLinkOpenRoute(router: Router, config: AimeatConfig, storage: Storage): void {
-    const limit = rateLimit({ max: 20, windowMs: 10 * 60 * 1000, keyBy: 'ip' });
+    const limit = rateLimit(usageLimitOptions(config, 'signIn', { keyBy: 'ip' }));
     const failTo = (res: Response, code: string) => res.redirect(`${config.baseUrl}/?auth_error=${encodeURIComponent(code)}`);
 
     // The address in the mail. It checks the link and spends nothing: a mail scanner fetches every

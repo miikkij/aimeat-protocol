@@ -28,7 +28,7 @@
  *   one node allow each limit once, not N times (codebase analysis 2026-11-03, high-availability
  *   report section 2d).
  * @structure AccountLimitRefusal · AccountLimiter · accountLimiter(kind, limit, sentence) ·
- *   MAIL_SEND_LIMIT · INVITE_EMAIL_LIMIT · takeMailSend · takeMailSendOnNode ·
+ *   MAIL_SEND_LIMIT · INVITE_EMAIL_LIMIT · mailSendLimit · inviteEmailLimit · takeMailSend · takeMailSendOnNode ·
  *   takeInviteEmail · takeInviteEmailOnNode · AiCallLimitMark · AI_CALL_DEFAULT_LIMIT · takeAiCall ·
  *   takeAiCallOnNode · requireAiCallTurn · requireAiCallTurnOnNode · retryAfterOf
  * @usage
@@ -36,6 +36,9 @@
  *   if (!turn.ok) return refuse(429, turn.code, turn.message);
  *   await requireAiCallTurnOnNode(config, gaii, opts.limit);   // throws AiCompletionError RATE_LIMITED 429
  * @version-history
+ *   v1.3.0 — 2026-12-10 — The mail send and emailed-invitation limits are settings
+ *     (rate_limits.mail_send, rate_limits.invite_email; config/usage-limits.ts), read on every call.
+ *     MAIL_SEND_LIMIT and INVITE_EMAIL_LIMIT are their defaults.
  *   v1.2.0 — 2026-11-04 — The `OnNode` forms count in the node's storage, and the services call them
  *     (codebase analysis 2026-11-03, HA stage 2).
  *   v1.1.1 — 2026-10-06 — The header names the extension start as counted (secaudit 2026-10 follow-up, A5).
@@ -47,6 +50,7 @@ import { ownerGhiiOf } from '../../utils/gaii.js';
 import { rateTakeOf, type RateTake } from '../rate-buckets.js';
 import { AiCompletionError } from '../ai/errors.js';
 import { windowCounter } from '../ephemeral-claims.js';
+import { USAGE_LIMIT_DEFAULTS, usageLimit } from '../../config/usage-limits.js';
 
 /** The answer when the account has used its allowance for this window. */
 export interface AccountLimitRefusal {
@@ -77,24 +81,28 @@ export interface AccountLimiter {
 
 export function accountLimiter(
   kind: string,
-  limit: { windowMs: number; max: number },
+  limitOrRead: { windowMs: number; max: number } | (() => { windowMs: number; max: number }),
   sentence: (max: number, retryAfterSec: number) => string,
 ): AccountLimiter {
   const counter = windowCounter(kind);
-  const keyOf = (account: string): string => `${limit.windowMs}:${limit.max}:${account}`;
+  // Read on every call, so a limit the operator saves takes effect on the next one.
+  const read = typeof limitOrRead === 'function' ? limitOrRead : () => limitOrRead;
+  const keyOf = (account: string, limit: { windowMs: number; max: number }): string => `${limit.windowMs}:${limit.max}:${account}`;
   // A window ends when now passes its end (rate-buckets.ts): staleBefore now.
-  const answer = (account: string, c: { count: number; expiresAt: number }, now: number): AccountTurn =>
-    turnOf(account, rateTakeOf(c.count, c.expiresAt, limit.max, now), limit.max, sentence);
+  const answer = (account: string, c: { count: number; expiresAt: number }, now: number, max: number): AccountTurn =>
+    turnOf(account, rateTakeOf(c.count, c.expiresAt, max, now), max, sentence);
   const onNode = async (principal: string): Promise<AccountTurn> => {
     const account = ownerGhiiOf(principal);
+    const limit = read();
     const now = Date.now();
-    return answer(account, await counter.bump(keyOf(account), { windowMs: limit.windowMs, now, staleBefore: now }), now);
+    return answer(account, await counter.bump(keyOf(account, limit), { windowMs: limit.windowMs, now, staleBefore: now }), now, limit.max);
   };
   return Object.assign(onNode, {
     here(principal: string): AccountTurn {
       const account = ownerGhiiOf(principal);
+      const limit = read();
       const now = Date.now();
-      return answer(account, counter.here.bump(keyOf(account), { windowMs: limit.windowMs, now, staleBefore: now }), now);
+      return answer(account, counter.here.bump(keyOf(account, limit), { windowMs: limit.windowMs, now, staleBefore: now }), now, limit.max);
     },
   });
 }
@@ -104,20 +112,26 @@ function turnOf(account: string, counted: RateTake, max: number, sentence: (max:
   return { ok: false, code: 'RATE_LIMITED', retryAfterSec: counted.retryAfterSec, message: sentence(max, counted.retryAfterSec) };
 }
 
-/** Mail sent out through a connected account or the node's own sender: the number POST
- *  /v1/outbound/send always had, now per account and on every surface. */
-export const MAIL_SEND_LIMIT = { windowMs: 60_000, max: 30 } as const;
+/** Mail sent out through a connected account or the node's own sender: the default of
+ *  rate_limits.mail_send (AIMEAT_RL_MAIL_SEND), per account and on every surface. */
+export const MAIL_SEND_LIMIT = USAGE_LIMIT_DEFAULTS.mailSend;
 
-/** Invitations sent by email into an organism: the number POST /v1/organisms/:id/invitations/email had. */
-export const INVITE_EMAIL_LIMIT = { windowMs: 10 * 60_000, max: 20 } as const;
+/** Invitations sent by email (an organism's, an app member list's): the default of
+ *  rate_limits.invite_email (AIMEAT_RL_INVITE_EMAIL). */
+export const INVITE_EMAIL_LIMIT = USAGE_LIMIT_DEFAULTS.inviteEmail;
+
+/** The mail send limit the node runs now: the operator's number, or the default. */
+export const mailSendLimit = (): { windowMs: number; max: number } => usageLimit('mailSend');
+/** The emailed-invitation limit the node runs now. */
+export const inviteEmailLimit = (): { windowMs: number; max: number } => usageLimit('inviteEmail');
 
 const mailSentence = (max: number, s: number): string =>
-  `This account has sent ${max} emails in the last minute, which is the most one account may send. Try again in ${s} seconds.`;
+  `This account has sent ${max} emails in the last minute, which is the most one account may send. Try again in ${s} seconds. The node's operator sets this number (rate_limits.mail_send).`;
 const inviteSentence = (max: number, s: number): string =>
-  `This account has sent ${max} email invitations in the last ten minutes, which is the most one account may send. Try again in ${s} seconds.`;
+  `This account has sent ${max} email invitations in the last ten minutes, which is the most one account may send. Try again in ${s} seconds. The node's operator sets this number (rate_limits.invite_email).`;
 
-const mailLimiter = accountLimiter('limit:mail-send', MAIL_SEND_LIMIT, mailSentence);
-const inviteLimiter = accountLimiter('limit:invite-email', INVITE_EMAIL_LIMIT, inviteSentence);
+const mailLimiter = accountLimiter('limit:mail-send', mailSendLimit, mailSentence);
+const inviteLimiter = accountLimiter('limit:invite-email', inviteEmailLimit, inviteSentence);
 
 /** One mail sent, counted in this process only. The services count with takeMailSendOnNode. */
 export const takeMailSend = (principal: string): AccountTurn => mailLimiter.here(principal);
