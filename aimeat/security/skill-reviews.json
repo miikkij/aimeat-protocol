@@ -170,7 +170,7 @@
       "note": "It names the recommended models; the rest is how to talk, which no file decides."
     },
     "node:aimeat-ask-someone-who-knows": {
-      "reviewedOn": "2026-11-22",
+      "reviewedOn": "2026-12-10",
       "watches": [
         "aimeat/src/services/help/questions.ts",
         "aimeat/src/services/help/respond.ts",
@@ -178,7 +178,7 @@
         "aimeat/src/services/help/participants.ts",
         "aimeat/src/services/help/report.ts"
       ],
-      "digest": "sha256:de15259c05f66c2ecc1064a5",
+      "digest": "sha256:5f4efc34a5666fca5d524099",
       "note": "The order an AI follows (find, show, ask), the AI level the node enforces on an answer, the close with thanks and keep, the owner's choices an AI may only lower, and the operator's report tools are decided in these five files."
     },
     "node:aimeat-guided-journey": {
@@ -1160,7 +1160,7 @@
       "aimeat/src/services/help/questions.ts": "48bd731a5654dfa6",
       "aimeat/src/services/help/respond.ts": "81a6d1f4c7c1f5d3",
       "aimeat/src/services/help/close.ts": "a99dba60abb4f220",
-      "aimeat/src/services/help/participants.ts": "e94ae8de0df7413c",
+      "aimeat/src/services/help/participants.ts": "57ad699a6aeaecd7",
       "aimeat/src/services/help/report.ts": "cf9d739e7771cd37"
     },
     "project:security-audit": {
