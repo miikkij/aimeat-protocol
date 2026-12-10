@@ -2,7 +2,7 @@
   "about": "When each page of docs/it-adoption/ was last read against the code it describes, and which files that code is. pnpm check:it-adoption fails when a watched file changes after the review, so whoever changed the code re-reads the page an organisation's IT signs off against. The watches are the few files where a change most likely changes what IT is told; that a named setting or MCP tool still exists is checked separately on every page. Re-stamp after reading with: pnpm check:it-adoption --record <page>. Reasoning: aimeat/scripts/check-it-adoption.ts.",
   "pages": {
     "00-go-live-checklist.md": {
-      "reviewedOn": "2026-12-09",
+      "reviewedOn": "2026-12-10",
       "watches": [
         "aimeat/src/routes/setup.ts",
         "aimeat/src/services/setup-code.ts",
@@ -13,7 +13,7 @@
         "aimeat/src/services/sign-in-policy.ts",
         "aimeat/src/routes/admin/setup-register.ts"
       ],
-      "digest": "sha256:66ef98cd4e2b0eafa7cac54e"
+      "digest": "sha256:204809a44dff349b292eb9fd"
     },
     "01-overview.md": {
       "reviewedOn": "2026-11-15",
@@ -348,7 +348,7 @@
       "aimeat/src/services/config/schema-seo.ts": "aacb857884b0a833",
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
       "aimeat/src/services/sign-in-policy.ts": "abdf689f004d2cac",
-      "aimeat/src/routes/admin/setup-register.ts": "52430d6b781e21a3"
+      "aimeat/src/routes/admin/setup-register.ts": "b3207b3434012c63"
     },
     "01-overview.md": {
       ".github/SECURITY.md": "3298fcc91e6ba5ee",

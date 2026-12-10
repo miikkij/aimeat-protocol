@@ -1005,8 +1005,6 @@ console.log('\nAdmin Translations (MSM keys)');
 // The MSM label this asserts is `msmManagement`, which is what the sidebar renders. It used to
 // name `msmLabel`, a second spelling no surface ever read: it was pinned here the day the keys were
 // added and nothing noticed when the interface settled on the other one. 2026-09-12.
-// On 2026-12-10 the menu's groups became groups by task: MSM sits under Apps and extensions, and the
-// old Services and Integrations groups are gone, so the keys asserted are the menu's present ones.
 await test('GET /v1/admin/translations?lang=en → has navEssentials, msmManagement, navApps', async () => {
     const { status, body } = await json('/v1/admin/translations?lang=en', authed());
     assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);

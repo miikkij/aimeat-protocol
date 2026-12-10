@@ -89,7 +89,7 @@
 .operator-menu-group--toggle.is-closed .operator-menu-chevron { transform: rotate(-90deg); }
 .operator-menu-group--toggle .operator-menu-count { letter-spacing: 0; }
 .operator-menu-group--toggle:hover .operator-menu-group-name { text-decoration: underline; text-underline-offset: 3px; }
-.operator-menu-group--toggle:focus-visible { outline: 2px solid var(--sun); outline-offset: -2px; }
+.operator-menu-group--toggle:focus-visible { outline: var(--shape-frame) solid var(--sun); outline-offset: -2px; }
 .operator-menu-item {
   display: flex;
   align-items: center;
