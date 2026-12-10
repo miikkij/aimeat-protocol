@@ -18,7 +18,7 @@
       "digest": "sha256:220bd2222aaf24ea92151614"
     },
     "2. Accounts and sign-in": {
-      "reviewedOn": "2026-12-06",
+      "reviewedOn": "2026-12-10",
       "watches": [
         "aimeat/src/services/sign-in-policy.ts",
         "aimeat/src/services/external-login.ts",
@@ -41,7 +41,7 @@
         "aimeat/src/services/adult-assurance.ts",
         "aimeat/src/services/vc-issuer.ts"
       ],
-      "digest": "sha256:fa5072c32bff9289b661a5b0"
+      "digest": "sha256:fdd5b00e665ad6f4f3b95f1a"
     },
     "3. Agents and machine identity": {
       "reviewedOn": "2026-12-06",
@@ -107,7 +107,7 @@
       "digest": "sha256:96cb5470a947f83a699c10a7"
     },
     "6. Organisms, workspaces and knowledge": {
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-10",
       "watches": [
         "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts",
         "aimeat/src/tool-catalog/definitions/workspace-spaces.ts",
@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:d0de9b001d8f9d01264b1da5"
+      "digest": "sha256:c787c1abab03e4b245ddc79a"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-08",
@@ -253,7 +253,7 @@
         "aimeat/src/services/message/broadcast.ts",
         "aimeat/src/tool-catalog/definitions/broadcast-summary.ts"
       ],
-      "digest": "sha256:4ea2c55038aea76c1330e427"
+      "digest": "sha256:d64b078699568c1a6a57e323"
     },
     "13. Notifications, boards and live updates": {
       "reviewedOn": "2026-12-09",
@@ -296,7 +296,7 @@
       "digest": "sha256:93ecce0d66e70c46f07d400f"
     },
     "15. Bookkeeping and business": {
-      "reviewedOn": "2026-12-06",
+      "reviewedOn": "2026-12-10",
       "watches": [
         "aimeat/src/routes/finance-ledger.ts",
         "aimeat/src/tool-catalog/definitions/companies.ts",
@@ -311,7 +311,7 @@
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/mcp/finance.ts"
       ],
-      "digest": "sha256:1a83a6ccc26b76709e839f4e"
+      "digest": "sha256:324c12e4ff7fbf9e065bedc9"
     },
     "16. Public presence and discovery": {
       "reviewedOn": "2026-12-05",
@@ -869,9 +869,9 @@
       "aimeat/src/services/sso/overview.ts": "f976ff6775d1f0f2",
       "aimeat/src/services/sso/scim-agents.ts": "2f807974bdb00125",
       "aimeat/src/services/sso/scim-groups.ts": "de12f81f7b04c136",
-      "aimeat/src/routes/ghii/login-link-open.ts": "baf597a28a222e32",
-      "aimeat/src/routes/ghii/login-link-second-factor.ts": "3d5ec4f392a1e2de",
-      "aimeat/src/routes/ghii/login-two-step.ts": "6f891b378570d7b8",
+      "aimeat/src/routes/ghii/login-link-open.ts": "07cd2151edf8fb5e",
+      "aimeat/src/routes/ghii/login-link-second-factor.ts": "08fb53518d168536",
+      "aimeat/src/routes/ghii/login-two-step.ts": "41757a32d0a04029",
       "aimeat/src/routes/registration-invites.ts": "11d85b14b7549139",
       "aimeat/src/routes/verification.ts": "d6ae6de4d52373de",
       "aimeat/src/routes/passkeys.ts": "2fd468bfd1baa71f",
@@ -965,7 +965,7 @@
       "aimeat/src/services/organism-join-requests/access-targets.ts": "e65a66f0ad193e20",
       "aimeat/src/services/organism-join-requests/requests.ts": "f3e492962906414a",
       "aimeat/src/routes/organisms/membership.ts": "adf438585852f2e6",
-      "aimeat/src/routes/organisms/workspace-rows.ts": "ec6c1658044e21ff",
+      "aimeat/src/routes/organisms/workspace-rows.ts": "18f4d61b9bef92a9",
       "aimeat/src/routes/organisms/intake.ts": "2591762b0da6cdca",
       "aimeat/src/routes/organisms/workspace-transfer.ts": "9588ccf21edbdb23",
       "aimeat/src/routes/organisms/teams.ts": "7052f6bc409893ce",
@@ -1144,7 +1144,7 @@
       "aimeat/src/tool-catalog/definitions/dm-reactions.ts": "7aed76c7b8c2db88",
       "aimeat/src/tool-catalog/definitions/connections.ts": "0de58649911cf7c6",
       "aimeat/src/routes/message-groups.ts": "8bf4582c36c9c34e",
-      "aimeat/src/routes/contacts.ts": "d5c8fe2930bf31d8",
+      "aimeat/src/routes/contacts.ts": "de5b62dc26e676ca",
       "aimeat/src/routes/connections.ts": "bed9376e4ed7948b",
       "aimeat/src/services/mailbox.ts": "31e9c3987f3dff3b",
       "aimeat/src/services/refinery/definition-ask.ts": "53b8b6449a3ffb4e",
@@ -1210,7 +1210,7 @@
       "aimeat/src/tool-catalog/definitions/companies.ts": "410a235b11584512",
       "aimeat/src/routes/csm.ts": "50e027af290213ea",
       "aimeat/src/routes/finance.ts": "6992ed88852f7cba",
-      "aimeat/src/routes/companies.ts": "d1b045adc56af944",
+      "aimeat/src/routes/companies.ts": "8b8708865b665129",
       "aimeat/src/routes/dataproducts.ts": "2ce11cca5df59748",
       "aimeat/src/routes/catalogue-dcat.ts": "dba739a5b9104483",
       "aimeat/src/routes/odata.ts": "adb0ec05fc647d8f",

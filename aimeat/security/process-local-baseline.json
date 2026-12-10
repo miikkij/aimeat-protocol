@@ -1,6 +1,10 @@
 {
   "note": "Process-local state and timers in aimeat/src (scripts/check-process-local.ts). Seeded 2026-11-04 from the code of that day (codebase analysis 2026-11-03, HA stage 1). Each entry is a count per file, kind and name, and the reason it is per process; DEBT means known, not judged yet. A count may only fall: a new one needs a `// process-local: <what breaks with a second process>` marker and an entry here with that reason, and a fallen count is lowered here.",
   "entries": {
+    "src/config/usage-limits.ts :: let :: registered": {
+      "count": 1,
+      "reason": "The usage limit tiers of the node this process runs, registered at boot from its config. Every process registers its own config's tiers, and a saved setting reaches each process as every other setting does; the counts the limiters keep are their own entries."
+    },
     "src/services/agent/lifecycle-events.ts :: let :: last": {
       "count": 1,
       "reason": "The last agent event this process sent, for the status line on the security settings. A second process answers from its own sends; the events themselves all reach the monitoring."

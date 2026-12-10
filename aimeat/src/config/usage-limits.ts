@@ -129,8 +129,9 @@ export function usageLimitTiersFrom(settings: UsageLimitSettings): Required<Usag
 /** The usage limit tiers of `config.rateLimits`. Optional, so a fixture without them still types. */
 export type UsageLimitTiers = { [K in UsageLimitName]?: RateLimitTier };
 
-// process-local: the tiers of the node this process runs. A second boot in one process (the multi-node
-// E2E suites) registers its own, as the node context does with its services.
+// The tiers of the node this process runs. A second boot in one process (the multi-node E2E suites)
+// registers its own, as the node context does with its services.
+// process-local: nothing breaks; each process registers its own config's tiers at boot, and a saved setting reaches every process the way every other setting does.
 let registered: UsageLimitTiers | null = null;
 
 /** Register the running node's tiers. Called once at boot with `config.rateLimits`; null forgets them. */
