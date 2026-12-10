@@ -129,8 +129,11 @@ await test('ANONYMISATION: a register typed anonymised names the gap; the agent 
 
 await test('FRIA: a high-risk AI use asks for the fundamental rights answer; "no" with its reason closes it, "yes" asks for the assessment', async () => {
     // The register of AI uses is the operator's: a person who is not the operator reads and writes none.
-    expectRefusal(await call('GET', '/v1/admin/compliance/questionnaire', alice.token), 403, 'ACCESS_DENIED');
-    expectRefusal(await call('PUT', '/v1/admin/compliance/usecases', alice.token, { usecases: [] }), 403, 'ACCESS_DENIED');
+    // Written as assert so scripts/lib/route-refusals.ts ties each refusal to its route.
+    const notOpRead = await call('GET', '/v1/admin/compliance/questionnaire', alice.token);
+    assert(notOpRead.status === 403 && notOpRead.body?.error?.code === 'ACCESS_DENIED', `DENIAL: not the operator reads no question set: ${notOpRead.status} ${JSON.stringify(notOpRead.body?.error)}`);
+    const notOpWrite = await call('PUT', '/v1/admin/compliance/usecases', alice.token, { usecases: [] });
+    assert(notOpWrite.status === 403 && notOpWrite.body?.error?.code === 'ACCESS_DENIED', `DENIAL: not the operator writes no AI uses: ${notOpWrite.status} ${JSON.stringify(notOpWrite.body?.error)}`);
     const qs = await call('GET', '/v1/admin/compliance/questionnaire', op.token);
     assert(qs.status === 200, `questionnaire: ${qs.status}`);
     const answers: Record<string, unknown> = {};
