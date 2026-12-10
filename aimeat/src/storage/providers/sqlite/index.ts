@@ -15,6 +15,9 @@
  *   held by `pnpm check:storage-file-parity`.
  * @usage new SqliteStorage(dbPath) — dbPath may be ':memory:' or a file path.
  * @version-history
+ *   2026-12-10 — Every write transaction begins IMMEDIATE: storage.transaction() and the default call
+ *     of db.transaction(fn). A DEFERRED one failed with "database is locked" when another connection
+ *     committed between its first read and its first write (nightly sweep, e2e-production-size).
  *   2026-12-08 — appSpaceStatsMethods bound (what an app's own space holds; schema-app-space-reads.ts).
  *   2026-12-08 — appOrganismMethods bound (an organism's app; schema-app-organism.ts).
  *   2026-12-08 — appMoveMethods bound (moving an app; schema-app-moves.ts).
@@ -192,6 +195,15 @@ export class SqliteStorage {
     this.db = new Database(dbPath);
     this.db.pragma('journal_mode = WAL');
     this.db.pragma('busy_timeout = 5000');
+    // A write transaction takes the write lock when it begins. better-sqlite3's db.transaction(fn)
+    // begins DEFERRED by default: the first read fixes a WAL snapshot, and when another connection on
+    // the same file commits before the first write, SQLite refuses that write at once with "database
+    // is locked" (SQLITE_BUSY_SNAPSHOT), without the busy_timeout wait. IMMEDIATE waits for the lock
+    // instead. With one connection nothing changes; a nested call is still a savepoint (better-sqlite3
+    // checks inTransaction for every mode). .deferred() stays available on the returned function.
+    // Proved by test/unit/sqlite-write-transaction-lock.test.ts.
+    const makeTransaction = this.db.transaction.bind(this.db);
+    this.db.transaction = ((fn: Parameters<typeof makeTransaction>[0]) => makeTransaction(fn).immediate) as typeof this.db.transaction;
     this.db.pragma('foreign_keys = ON');
     initializeSchema(this.db);
     applyMemoryQueryIndexes(this.db);
@@ -222,7 +234,8 @@ export class SqliteStorage {
     if (this.insideTransaction) return fn();
     const run = async (): Promise<T> => {
       this.txDepth = 1;
-      this.db.exec('BEGIN');
+      // IMMEDIATE: the write lock is taken here, not at the first write (see the constructor).
+      this.db.exec('BEGIN IMMEDIATE');
       try {
         const out = await txContext.run(this, fn);
         this.db.exec('COMMIT');

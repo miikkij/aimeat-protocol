@@ -8,6 +8,8 @@
  * @structure memoryMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryMethods) in ../index.ts
  * @version-history
+ *   2026-12-10 — bulkSetMemory, bulkDeleteMemory and bulkBinMemory begin IMMEDIATE (the reason is in
+ *     ../index.ts, the constructor).
  *   2026-12-08 — writtenByApp written through on every write and read back (schema-columns-memory.ts).
  *   2026-11-09 — listMemory, listMemoryMeta, listMemoryForOwners and listMemoryMetaForOwners test a
  *     wanted tag in SQL (repos/memory.ts tagsSql), as the PostgreSQL provider does, so a row without it
@@ -616,7 +618,7 @@ export const memoryMethods = {
       for (const r of records) out.push(await this.setMemory(r));
       return out;
     }
-    this.db.exec('BEGIN');
+    this.db.exec('BEGIN IMMEDIATE');
     try {
       for (const r of records) out.push(await this.setMemory(r));
       this.db.exec('COMMIT');
@@ -658,7 +660,7 @@ export const memoryMethods = {
       for (const r of refs) removed += stmt.run(r.ownerGaii, r.key).changes;
       return removed;
     }
-    this.db.exec('BEGIN');
+    this.db.exec('BEGIN IMMEDIATE');
     try {
       for (const r of refs) removed += stmt.run(r.ownerGaii, r.key).changes;
       this.db.exec('COMMIT');
@@ -678,7 +680,7 @@ export const memoryMethods = {
     const at = new Date().toISOString();
     const run = (): number => refs.reduce((n, r) => n + stmt.run(at, deletedBy ?? null, r.ownerGaii, r.key).changes, 0);
     if (this.insideTransaction) return run();
-    this.db.exec('BEGIN');
+    this.db.exec('BEGIN IMMEDIATE');
     try {
       const binned = run();
       this.db.exec('COMMIT');
