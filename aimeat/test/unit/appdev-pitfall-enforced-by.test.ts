@@ -12,6 +12,10 @@
  *   catch, and the publish finding did not say that it was the same entry. Now the entry names its
  *   check, the overview lists it under `enforced`, and the finding carries the entry's id and url.
  * @version-history
+ *   v1.2.1 — 2026-12-10 — The recheck test measures each entry against getSoftwareVersion() instead of
+ *     naming 4.3.1 as fresh, which the 4.6.0 bump made false; naming the reader also puts this file
+ *     in release:bump's VERSION_READERS. The count is held to every curated entry, not to the capped
+ *     page, which at 4.6.0 no longer shows them all.
  *   v1.2.0 — 2026-12-03 — ENFORCED names app-name-is-its-address (services/app/new-app-name.ts).
  *   v1.0.0 — 2026-11-21 — Initial (pitfall round B3).
  *   v1.1.0 — 2026-11-26 — ENFORCED names all 28 enforced entries (six were missing), with
@@ -27,6 +31,7 @@ import { lintAppArtifact } from '../../src/services/app/artifact-lint.js';
 import { gridTrackFindings, lintAppHtmlForMobile } from '../../src/utils/app-mobile-lint.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { buildAppdevOverview } from '../../src/services/appdev/overview.js';
+import { getSoftwareVersion } from '../../src/utils/version.js';
 
 /** The curated entries a publish check enforces, and the check: `<module>:<function>`. */
 const ENFORCED: Record<string, string> = {
@@ -204,12 +209,22 @@ describe('the research overview lists an enforced entry apart', () => {
     const storage = new SqliteStorage(':memory:');
     const out = await buildAppdevOverview(storage as never, config, reader, { sections: ['pitfalls_curated'] });
     const cur = out.pitfalls_curated as { items: Array<{ id: string; verifiedVersion: string | null; needs_recheck?: true }>; needs_recheck?: number };
-    const old = cur.items.filter(i => i.verifiedVersion === '4.0.3');
-    const fresh = cur.items.filter(i => i.verifiedVersion === '4.3.1');
+    // Measured against the version the node runs, never a fixed one: at 4.6.0 the entries verified at
+    // 4.3.1, which this test once named as fresh, trail by three minor versions and are rightly marked.
+    const [nodeMajor, nodeMinor] = getSoftwareVersion().split('.').map(Number);
+    const trails = (v: string): boolean => {
+      const [major, minor] = v.split('.').map(Number);
+      return major !== nodeMajor ? major < nodeMajor : nodeMinor - minor > 2;
+    };
+    const stamped = cur.items.filter(i => i.verifiedVersion);
+    const old = stamped.filter(i => trails(i.verifiedVersion!));
+    const fresh = stamped.filter(i => !trails(i.verifiedVersion!));
     expect(old.length).toBeGreaterThan(0);
-    for (const i of old) expect(i.needs_recheck, i.id).toBe(true);
-    for (const i of fresh) expect(i.needs_recheck, i.id).toBeUndefined();
-    expect(cur.needs_recheck).toBe(cur.items.filter(i => i.needs_recheck).length);
+    for (const i of old) expect(i.needs_recheck, `${i.id} ${i.verifiedVersion}`).toBe(true);
+    for (const i of fresh) expect(i.needs_recheck, `${i.id} ${i.verifiedVersion}`).toBeUndefined();
+    // The count covers every curated entry the builder reads, also those past the listed page.
+    const allStale = getAppdevPitfalls().filter(p => !p.enforcedBy && p.verifiedVersion && trails(p.verifiedVersion));
+    expect(cur.needs_recheck).toBe(allStale.length);
   });
 
   it('narrowed to an area, lists only that area\'s enforced entries', async () => {
