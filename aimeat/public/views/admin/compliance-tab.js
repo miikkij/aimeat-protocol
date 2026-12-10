@@ -31,6 +31,8 @@
  *     door and the empty state's slab reach it), save, draft, keep, the CSV
  * @usage Registered in views/admin.js NAV_GROUPS; rendered with the shared admin tab props.
  * @version-history
+ *   v3.11.0 — 2026-12-10 — Section 01's row for the fundamental rights impact assessment of a high-risk
+ *     AI use (EU AI Act art. 27), with its clause in the verdict's line.
  *   v3.10.0 — 2026-12-05 — Section 14, the AI Act status as obligation, evidence and gap
  *     (compliance-tab.ai-act.js; services/compliance/ai-act-status.ts), which also prints alone.
  *   v3.10.0 — 2026-12-05 — Section 15, the privacy proof: what this installation can state
@@ -162,6 +164,8 @@ export function gapsLine(g, registerEmpty) {
   if (aiApps.length > 0) parts.push(aiApps.length === 1 ? C('line.aiAppsOne') : C('line.aiApps', { n: num(aiApps.length) }));
   if (g.apps.length > 0) parts.push(g.apps.length === 1 ? C('line.appsOne') : C('line.apps', { n: num(g.apps.length) }));
   if (g.usecases.length > 0) parts.push(g.usecases.length === 1 ? C('line.unansweredOne') : C('line.unanswered', { n: num(g.usecases.length) }));
+  const frias = g.frias || [];
+  if (frias.length > 0) parts.push(frias.length === 1 ? C('line.friaOne') : C('line.fria', { n: num(frias.length) }));
   if (g.unlabelled > 0) parts.push(g.unlabelled === 1 ? C('line.unlabelledOne') : C('line.unlabelled', { n: num(g.unlabelled) }));
   const fonts = g.fonts || [];
   if (fonts.length > 0) parts.push(fonts.length === 1 ? C('line.fontsOne') : C('line.fonts', { n: num(fonts.length) }));
@@ -193,6 +197,10 @@ function NeedsALook({ report, g, stats, questions, drafting, onDraft, onAnswer, 
     : html`${g.apps.map((a, i) => html`${i > 0 ? ', ' : ''}${code(a.app)} (${a.inRegister ? C('gap.appIn') : C('gap.appOut')})`)} ${g.apps.length === 1 ? C('gap.appsWhyOne') : C('gap.appsWhy')}`;
   const ucWhy = g.usecases.length === 0 ? C('gap.unansweredClear')
     : g.usecases.map((u, i) => html`${i > 0 ? ' ' : ''}${code(u.id)} ${C('gap.unansweredWhy', { n: num(u.unanswered.length), total: num(questions.length) })}`);
+  // A high-risk use's fundamental rights impact assessment (EU AI Act art. 27): its answer goes into a DPIA.
+  const frias = g.frias || [];
+  const friaWhy = frias.length === 0 ? C('gap.friaClear')
+    : html`${frias.map((f, i) => html`${i > 0 ? ', ' : ''}${code(f.title)} (${tOr('admin.compliance.paper.gapKind.' + f.kind, f.kind)})`)}. ${C('gap.friaWhy')}`;
   const unlWhy = g.unlabelled === 0
     ? C('gap.unlabelledClear', { labelled: num(tr.labelled ?? 0), unlabelled: num(tr.unlabelled ?? 0) })
     : C('gap.unlabelledWhy', { n: num(g.unlabelled) });
@@ -223,6 +231,7 @@ function NeedsALook({ report, g, stats, questions, drafting, onDraft, onAnswer, 
           { key: 'apps', name: C('gapAppGap'), why: appsWhy, end: g.apps.length === 0 ? clear : door(C('toApps'), toApps) },
           { key: 'unclassified', name: C('gapUnclassified'), why: ucWhy,
             end: g.usecases.length === 0 ? clear : door(C('answer'), () => onAnswer(g.usecases[0].id)) },
+          { key: 'fria', name: C('gapFria'), why: friaWhy, end: frias.length === 0 ? clear : door(C('toPaste'), () => go('adm-cmp-10')) },
           { key: 'unlabelled', name: C('gapUnlabelled'), why: unlWhy, end: g.unlabelled === 0 ? clear : door(C('toApps'), toApps) },
           { key: 'fonts', name: C('gapFonts'), why: fontsWhy, end: fonts.length === 0 ? clear : door(C('toFonts'), toFonts) },
           // What the records of processing leave open (section 08) and the drafts nobody reviewed
@@ -562,7 +571,8 @@ export default function ComplianceTab(props) {
         <${RecordsGapsSection} gaps=${report.processing?.gaps} />
         <${RecordsSection} processing=${report.processing} registers=${registers} nodeId=${scope.node_id} onOpen=${setBrowse} />
         <${RecordsPromptSection} nodeId=${scope.node_id} />
-        ${browse ? html`<${RecordsBrowser} target=${browse} gaps=${report.processing?.gaps} onClose=${() => setBrowse(null)}
+        ${browse ? html`<${RecordsBrowser} target=${browse} usecases=${usecases} onClose=${() => setBrowse(null)}
+          gaps=${[...(report.processing?.gaps || []), ...(report.gaps || []).filter(g => String(g.kind).startsWith('fria-'))]}
           onPrint=${(regs, title) => setPrintOnly({ registers: regs, title })}
           onChanged=${() => load(days)} />` : null}
         <${AgreementsSection} num="11" onMessage=${(kind, text) => (kind === 'error' ? showError(text) : showSuccess(text))} />

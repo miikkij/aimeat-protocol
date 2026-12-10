@@ -17,6 +17,8 @@
  * @structure placeWord() · placeHref() · placeQuery() · gapsOf() · itemRow() · ItemDetail() · itemPrompt()
  * @usage imported by compliance-tab.browse.js
  * @version-history
+ *   v1.1.0 — 2026-12-10 — The transfer impact assessments (`tias`) and the anonymisation assessments
+ *     (`anonymisations`), and a DPIA's fundamental rights section (`fria`, EU AI Act art. 27).
  *   v1.0.0 — 2026-10-24 — Initial (plan doc-mvlftkh9zmc9, C7.7).
  */
 import { h } from 'preact';
@@ -60,7 +62,10 @@ export function placeQuery(place) {
 }
 
 /** The evidence key that names an entry of each kind in a gap. */
-const EVIDENCE_KEY = { registers: 'register', requests: 'request', breaches: 'breach', dpias: 'dpia', processors: 'processor', frameworks: 'framework' };
+const EVIDENCE_KEY = {
+  registers: 'register', requests: 'request', breaches: 'breach', dpias: 'dpia', tias: 'tia', anonymisations: 'anonymisation',
+  processors: 'processor', frameworks: 'framework',
+};
 
 /** The gaps of one entry: the same place, and the entry named by its kind's own key. */
 export function gapsOf(kind, id, place, gaps) {
@@ -68,7 +73,9 @@ export function gapsOf(kind, id, place, gaps) {
   return (gaps || []).filter((g) => {
     const ev = g.evidence || {};
     if (ev[key] !== id) return false;
-    if (kind === 'registers' && ev.dpia) return false;
+    // A gap of an assessment names its register or processor too; it is the assessment's.
+    if (kind === 'registers' && (ev.dpia || ev.tia || ev.anonymisation)) return false;
+    if (kind === 'processors' && ev.tia) return false;
     if ((ev.scope || 'node') !== place.scope) return false;
     if (place.scope === 'organism') return ev.organism_id === place.organism_id;
     if (place.scope === 'app') return ev.owner === place.owner && ev.app === place.app;
@@ -86,7 +93,12 @@ export function itemName(kind, item, ctx = {}) {
   if (kind === 'requests') return item.subject;
   if (kind === 'processors') return item.name;
   if (kind === 'frameworks') return W('framework', item.id);
-  if (kind === 'dpias') return item.registerId ? O('dpiaOf', { register: ctx.registerTitle || item.registerId }) : item.id;
+  if (kind === 'dpias') {
+    if (item.registerId) return O('dpiaOf', { register: ctx.registerTitle || item.registerId });
+    return item.usecaseId ? O('friaOf', { usecase: ctx.usecaseTitle || item.usecaseId }) : item.id;
+  }
+  if (kind === 'tias') return O('tiaOf', { country: item.country });
+  if (kind === 'anonymisations') return O('anonymisationOf', { register: ctx.registerTitle || item.registerId });
   return item.title || item.id;
 }
 
@@ -115,7 +127,12 @@ export function itemRow(kind, item, place, gaps, ctx = {}) {
     return { name: item.title, why: [O('found', { at: day(item.discoveredAt) }), item.riskToPeople ? O('risk.' + item.riskToPeople) : O('risk.unknown')].join(' · '), value: O('status.' + item.status) };
   }
   if (kind === 'dpias') {
-    return { name: itemName(kind, item, ctx), why: item.residualRisk ? O('residual.' + item.residualRisk) : '', value: item.completedAt ? O('completed', { at: day(item.completedAt) }) : O('notCompleted') };
+    const why = [item.residualRisk ? O('residual.' + item.residualRisk) : '', item.fria ? O('fria.' + item.fria.applies) : ''].filter(Boolean).join(' · ');
+    return { name: itemName(kind, item, ctx), why, value: item.completedAt ? O('completed', { at: day(item.completedAt) }) : O('notCompleted') };
+  }
+  if (kind === 'tias' || kind === 'anonymisations') {
+    const why = [kind === 'tias' ? O('transfer.' + item.basis) : '', item.conclusion ? O('conclusion.' + item.conclusion) : O('conclusion.none')].filter(Boolean).join(' · ');
+    return { name: itemName(kind, item, ctx), why, value: item.completedAt ? O('completed', { at: day(item.completedAt) }) : O('notCompleted') };
   }
   if (kind === 'processors') {
     return { name: item.name, why: [O('service.' + item.service), item.country || O('countryUnknown')].join(' · '), value: item.agreement ? O('agreement.' + item.agreement.status) : item.dpaSignedAt ? O('dpaSigned', { at: day(item.dpaSignedAt) }) : O('noAgreement') };
@@ -166,10 +183,48 @@ function detailRows(kind, item, ctx) {
     ].filter(r => r.v);
   }
   if (kind === 'dpias') {
+    const f = item.fria;
     return [
       { k: F('register'), v: ctx.registerTitle || item.registerId },
       { k: F('residual'), v: item.residualRisk ? O('residual.' + item.residualRisk) : '' },
       { k: F('priorConsultation'), v: item.priorConsultation ? O('yes') : '' },
+      { k: F('completed'), v: item.registerId ? day(item.completedAt) || O('notYet') : '' },
+      { k: F('reviewed'), v: item.registerId ? day(item.reviewedAt) || O('notYet') : '' },
+      // The fundamental rights section of a high-risk AI use (EU AI Act art. 27).
+      { k: F('usecase'), v: ctx.usecaseTitle || item.usecaseId },
+      { k: F('fria'), v: f ? O('fria.' + f.applies) : '' },
+      { k: F('friaWhyNot'), v: f?.applies === 'no' ? f.notRequiredReason : '' },
+      { k: F('deployer'), v: f?.deployer ? O('deployer.' + f.deployer) : '' },
+      { k: F('friaCompleted'), v: f?.applies === 'yes' ? day(f.completedAt) || O('notYet') : '' },
+      { k: F('friaAuthority'), v: f?.applies === 'yes' ? day(f.authorityNotifiedAt) || O('notYet') : '' },
+    ].filter(r => r.v);
+  }
+  if (kind === 'tias') {
+    const m = item.measures || {};
+    return [
+      { k: F('register'), v: item.registerId ? ctx.registerTitle || item.registerId : '' },
+      { k: F('processor'), v: item.processorId },
+      { k: F('country'), v: item.country },
+      { k: F('recipient'), v: item.recipient },
+      { k: F('transferBasis'), v: O('transfer.' + item.basis) },
+      { k: F('categories'), v: list(item.dataCategories) },
+      { k: F('laws'), v: item.laws },
+      { k: F('measures'), v: [m.technical, m.contractual, m.organisational].filter(Boolean).join(' ') },
+      { k: F('conclusion'), v: item.conclusion ? O('conclusion.' + item.conclusion) : O('conclusion.none') },
+      { k: F('completed'), v: day(item.completedAt) || O('notYet') },
+      { k: F('reviewed'), v: day(item.reviewedAt) || O('notYet') },
+    ].filter(r => r.v);
+  }
+  if (kind === 'anonymisations') {
+    const risk = (r) => (r ? O('level.' + r.level) + (r.reason ? ` · ${r.reason}` : '') : O('unansweredOne'));
+    return [
+      { k: F('register'), v: ctx.registerTitle || item.registerId },
+      { k: F('method'), v: item.method },
+      { k: F('otherData'), v: item.otherData },
+      { k: F('singlingOut'), v: risk(item.singlingOut) },
+      { k: F('linkability'), v: risk(item.linkability) },
+      { k: F('inference'), v: risk(item.inference) },
+      { k: F('conclusion'), v: item.conclusion ? O('conclusion.' + item.conclusion) : O('conclusion.none') },
       { k: F('completed'), v: day(item.completedAt) || O('notYet') },
       { k: F('reviewed'), v: day(item.reviewedAt) || O('notYet') },
     ].filter(r => r.v);
@@ -215,6 +270,12 @@ function LawQuestions({ item, answers, sources, catalog }) {
   }))} />`;
 }
 
+/** One entry of each kind as the prompt names it, in English like every prompt here. */
+const KIND_WORD = {
+  registers: 'register', requests: 'request', breaches: 'breach', processors: 'processor',
+  dpias: 'impact assessment', tias: 'transfer impact assessment', anonymisations: 'anonymisation assessment',
+};
+
 /**
  * The paste that hands one entry to the person's own AI: read it, ask what changed, change only
  * what they confirm, one entry at a time. English, as every prompt here.
@@ -223,7 +284,7 @@ export function itemPrompt(kind, item, place, mayWrite = true, ctx = {}) {
   const where = place.scope === 'node' ? 'scope: "node"'
     : place.scope === 'organism' ? `scope: "organism", organism_id: "${place.organism_id}"`
       : `scope: "app", app: "${place.app}", app_owner: "${place.owner}"`;
-  const what = kind === 'frameworks' ? `the answers for the framework "${item.id}"` : `the ${kind.replace(/s$/, '')} "${itemName(kind, item, ctx)}" (id ${item.id})`;
+  const what = kind === 'frameworks' ? `the answers for the framework "${item.id}"` : `the ${KIND_WORD[kind] || kind} "${itemName(kind, item, ctx)}" (id ${item.id})`;
   // A place the reader does not keep: the AI reads and explains, and writes nothing.
   if (!mayWrite) {
     return `On the AIMEAT node at ${getNodeUrl()} I run the installation, and I read ${what} in ${place.name} (${place.scope}). Someone else keeps it: ${place.scope === 'organism' ? 'the shared place\'s creator or an admin' : 'the app\'s owner'}.
@@ -279,9 +340,16 @@ export function ItemDetail({ kind, item, place, mayWrite, gaps, ctx, busy, onPat
       ? html`<${Action} small soft disabled=${!can} onClick=${() => onPatch({ status: 'closed' }, O('doneClosed'))}>${O('close')}<//>`
       : html`<${Action} small soft disabled=${!can} onClick=${() => onPatch({ status: 'open' }, O('doneReopened'))}>${O('reopen')}<//>`);
   }
-  if (kind === 'dpias') {
+  if ((kind === 'dpias' && item.registerId) || kind === 'tias' || kind === 'anonymisations') {
     actions.push(html`<${Action} small disabled=${!can} onClick=${() => onPatch({ reviewedAt: 'now' }, O('doneReviewed'))}>${O('markReviewed')}<//>`);
     if (!item.completedAt) actions.push(html`<${Action} small soft disabled=${!can} onClick=${() => onPatch({ completedAt: 'now' }, O('doneCompleted'))}>${O('markCompleted')}<//>`);
+  }
+  // The fundamental rights section is set whole; "now" in its date fields is the node's clock.
+  const f = kind === 'dpias' ? item.fria : null;
+  if (f?.applies === 'yes' && !f.completedAt) {
+    actions.push(html`<${Action} small disabled=${!can} onClick=${() => onPatch({ fria: { ...f, completedAt: 'now' } }, O('doneCompleted'))}>${O('markCompleted')}<//>`);
+  } else if (f?.applies === 'yes' && !f.authorityNotifiedAt) {
+    actions.push(html`<${Action} small disabled=${!can} onClick=${() => onPatch({ fria: { ...f, authorityNotifiedAt: 'now' } }, O('doneAuthority'))}>${O('markAuthority')}<//>`);
   }
   const prompt = itemPrompt(kind, item, place, mayWrite, ctx);
   return html`
@@ -289,7 +357,7 @@ export function ItemDetail({ kind, item, place, mayWrite, gaps, ctx, busy, onPat
     ${kind === 'frameworks' ? html`<${LawQuestions} item=${item} answers=${ctx.answers} sources=${ctx.sources} catalog=${ctx.catalog} />` : null}
     <${SubHeading} part="apart">${O('openTitle')}<//>
     ${open.length
-      ? html`<${Readings} rows=${open.map((g, i) => ({ key: g.kind + i, name: tOr(`admin.compliance.records.kind.${g.kind}`, g.kind), last: i === open.length - 1 }))} />`
+      ? html`<${Readings} rows=${open.map((g, i) => ({ key: g.kind + i, name: tOr(`admin.compliance.records.kind.${g.kind}`, tOr(`admin.compliance.paper.gapKind.${g.kind}`, g.kind)), last: i === open.length - 1 }))} />`
       : html`<${Note} kind="quiet">${O('gapsNone')}<//>`}
     ${actions.length ? html`<${Actions}>${actions}<//>` : null}
     ${message /* the answer to a press, under the press, so it is in view wherever the body scrolled */}

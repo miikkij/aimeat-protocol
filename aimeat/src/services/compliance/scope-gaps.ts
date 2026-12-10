@@ -19,6 +19,10 @@
  *   const gaps = await scopeGaps({ storage, config }, { kind: 'organism', organismId });
  *   const all = await nodeWideScopeGaps({ storage, config });
  * @version-history
+ *   v1.5.0 — 2026-12-10 — A transfer on SCC or BCR with no transfer impact assessment, a register typed
+ *     anonymised with no anonymisation assessment, and what each stored assessment leaves open
+ *     (assessment-gaps.ts); a processor's transfer at the node. A DPIA with no register holds only the
+ *     fundamental rights section of an AI use and gets no DPIA gap.
  *   v1.4.2 — 2026-12-03 — The not-accredited gap names EU accreditation (the EU pack).
  *   v1.4.1 — 2026-11-20 — The data-map id comes from services/app/app-ref.ts (appDataMapId) instead
  *     of a regex of this file's own; no change in behaviour.
@@ -62,6 +66,9 @@ import { appLiaReading, restsOnLegitimateInterests, trialState } from './lia-nee
 import type { ComplianceTrial } from './lia-schemas.js';
 import { liasForRead } from './lia-write.js';
 import { appDataMapId } from '../app/app-ref.js';
+import {
+  anonymisationGaps, processorTransferGaps, transferAssessmentGaps, type AssessmentGapKind,
+} from './assessment-gaps.js';
 
 export type ScopeGapKind =
   | 'register-without-legal-basis' | 'register-without-special-basis' | 'register-without-retention'
@@ -75,7 +82,9 @@ export type ScopeGapKind =
   | 'processor-not-itar-eligible' | 'classification-pack-not-accredited'
   // The balancing test of a register that rests on legitimate interests, and an app's trial (lia-need.ts).
   | 'lia-missing' | 'lia-incomplete' | 'lia-reopened' | 'lia-review-overdue' | 'lia-not-suitable'
-  | 'legitimate-interests-special-category' | 'app-trial-expired';
+  | 'legitimate-interests-special-category' | 'app-trial-expired'
+  // A transfer's impact assessment and an anonymised register's assessment (assessment-gaps.ts).
+  | AssessmentGapKind;
 
 export interface ScopeGap {
   kind: ScopeGapKind;
@@ -133,6 +142,8 @@ function registerGaps(scope: ComplianceScope, regs: ComplianceRegister[], dpias:
     }
   }
   for (const d of dpias) {
+    // An entry with no register holds only the fundamental rights section of an AI use (report.ts friaGaps).
+    if (!d.registerId) continue;
     const ev = { ...at, dpia: d.id, register: d.registerId };
     if (!d.completedAt) out.push({ kind: 'dpia-incomplete', detail: `The impact assessment "${d.id}" is not marked complete.`, evidence: ev });
     const age = monthsAgo(d.reviewedAt ?? d.completedAt, now);
@@ -181,12 +192,15 @@ function breachGaps(scope: ComplianceScope, items: ComplianceBreach[], now: numb
 export async function scopeGaps(deps: Deps, scope: ComplianceScope, opts: { now?: number } = {}): Promise<ScopeGap[]> {
   const { storage, config } = deps;
   const now = opts.now ?? Date.now();
-  const [regs, dpias, reqs, breaches] = await Promise.all([
+  const [regs, dpias, reqs, breaches, tias, anonymisations] = await Promise.all([
     readDoc(storage, config.nodeId, 'registers', scope), readDoc(storage, config.nodeId, 'dpias', scope),
     readDoc(storage, config.nodeId, 'requests', scope), readDoc(storage, config.nodeId, 'breaches', scope),
+    readDoc(storage, config.nodeId, 'tias', scope), readDoc(storage, config.nodeId, 'anonymisations', scope),
   ]);
   const out: ScopeGap[] = [
     ...registerGaps(scope, regs.items, dpias.items, now),
+    ...transferAssessmentGaps(scopeName(scope), regs.items, tias.items, now),
+    ...anonymisationGaps(scopeName(scope), regs.items, anonymisations.items, now),
     ...requestGaps(scope, reqs.items, now),
     ...breachGaps(scope, breaches.items, now),
   ];
@@ -328,8 +342,13 @@ async function balancingTestGaps(deps: Deps, scope: Extract<ComplianceScope, { k
 export async function nodeOnlyGaps(deps: Deps, opts: { domainsInUse?: Set<string>; hipaaApplies?: boolean } = {}): Promise<ScopeGap[]> {
   const { storage, config } = deps;
   const out: ScopeGap[] = [];
-  const stored = await readDoc(storage, config.nodeId, 'processors', { kind: 'node' });
-  for (const p of processorsView(derivedProcessors(config), stored.items)) {
+  const [stored, tias] = await Promise.all([
+    readDoc(storage, config.nodeId, 'processors', { kind: 'node' }),
+    readDoc(storage, config.nodeId, 'tias', { kind: 'node' }),
+  ]);
+  const processors = processorsView(derivedProcessors(config), stored.items);
+  out.push(...processorTransferGaps(processors, tias.items, country => inEea(country) === false));
+  for (const p of processors) {
     const ev = { scope: 'node', processor: p.id, name: p.name };
     if (!p.dpaSignedAt) out.push({ kind: 'processor-without-dpa', detail: `No data processing agreement is recorded with ${p.name} (GDPR art. 28).`, evidence: ev });
     const eea = inEea(p.country);
@@ -356,7 +375,7 @@ export async function nodeWideScopeGaps(deps: Deps, opts: { now?: number } = {})
   const { storage, config } = deps;
   const scopes = new Map<string, ComplianceScope>([['node', { kind: 'node' }]]);
   const domainsInUse = new Set<string>();
-  for (const kind of ['registers', 'requests', 'breaches', 'dpias', 'frameworks'] as const) {
+  for (const kind of ['registers', 'requests', 'breaches', 'dpias', 'tias', 'anonymisations', 'frameworks'] as const) {
     for (const { scope, doc } of await listDocs(storage, config.nodeId, kind)) {
       const id = scope.kind === 'node' ? 'node' : scope.kind === 'organism' ? `org:${scope.organismId}` : `app:${scope.ownerName}/${appSlug(scope.app)}`;
       // An app's documents are keyed by its slug; a listed app below replaces this entry with its

@@ -20,6 +20,8 @@
  * @usage
  *   const out = await writeDocOp(deps, caller, 'registers', { scope: 'organism', organism_id }, body, { dryRun });
  * @version-history
+ *   2026-12-10 — A PATCH's "now" in a date field one level down is the node's clock too, so a DPIA's
+ *     fria section can be marked done or notified in place.
  *   2026-11-20 — The app scope's refusal names the app without `.html`, which is now enough.
  *   2026-11-19 — An organism's register draft carries `org-kyc` when the organism declared itself an
  *     anti-money-laundering obliged entity (organismRegisterDraft reads its `aml` document).
@@ -227,11 +229,15 @@ export async function patchItemOp(
   const scope = scopeFrom(input, caller);
   const a = await allowed(deps, caller, kind, scope, 'write');
   const now = new Date().toISOString();
+  // "now" in a date field is the node's clock, also one level down: a DPIA's fria section is set whole.
+  const stampNow = (k: string, v: unknown, depth = 0): unknown => (v === 'now' && k.endsWith('At') ? now
+    : depth === 0 && v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([kk, vv]) => [kk, stampNow(kk, vv, 1)])) : v);
   const change = (item: Record<string, unknown>): Record<string, unknown> => {
     const next: Record<string, unknown> = { ...item };
     for (const [k, v] of Object.entries(set as Record<string, unknown>)) {
       if (v === null) delete next[k];
-      else next[k] = v === 'now' && k.endsWith('At') ? now : v;
+      else next[k] = stampNow(k, v);
     }
     if (kind === 'requests' && (next.status === 'done' || next.status === 'refused') && !next.closedAt) next.closedAt = now;
     if (kind === 'requests' && next.status === 'open') delete next.closedAt;

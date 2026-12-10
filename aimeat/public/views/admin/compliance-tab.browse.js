@@ -16,6 +16,8 @@
  * @structure RecordsBrowser({ target, gaps, onClose, onPrint, onChanged })
  * @usage <${RecordsBrowser} target=${{ kind: 'registers' }} gaps=${report.processing.gaps} ... />
  * @version-history
+ *   v1.2.0 — 2026-12-10 — The transfer impact assessments and the anonymisation assessments open here,
+ *     each with its register's title.
  *   v1.1.0 — 2026-10-26 — A place the node answers with a draft (`draft: true`) says so above its
  *     entries and in an opened entry.
  *   v1.0.0 — 2026-10-24 — Initial (plan doc-mvlftkh9zmc9, C7.7).
@@ -41,7 +43,12 @@ const R = (key, params) => t('admin.compliance.records.' + key, params);
 const O = (key, params) => t('admin.compliance.records.open.' + key, params);
 
 /** The dialog's title for each kind, in the records section's own words. */
-const TITLE = { registers: 'registers', requests: 'requests', breaches: 'breaches', dpias: 'dpias', processors: 'processors' };
+const TITLE = {
+  registers: 'registers', requests: 'requests', breaches: 'breaches', dpias: 'dpias', tias: 'tias',
+  anonymisations: 'anonymisations', processors: 'processors',
+};
+/** The kinds whose entries name a register by id, which the dialog shows by its title. */
+const NAMES_A_REGISTER = new Set(['dpias', 'tias', 'anonymisations']);
 const titleOf = (kind) => (TITLE[kind] ? R(TITLE[kind]) : O('lawsTitle'));
 
 /** A place's key in the dialog's state. */
@@ -54,7 +61,7 @@ const entriesOf = (kind, p) => (kind === 'frameworks' ? (p.verdicts || []) : (p.
  * The dialog. `target` is { kind, item?, domain? }: `item` opens one entry of the installation
  * directly (a law row of section 09), `domain` keeps the registers that name a regulated domain.
  */
-export function RecordsBrowser({ target, gaps, onClose, onPrint, onChanged }) {
+export function RecordsBrowser({ target, gaps, usecases, onClose, onPrint, onChanged }) {
   const kind = target?.kind;
   // The dialog is the browser's top layer, so its messages show inside it, not on the page behind.
   const [toastMsg, showError, showSuccess, clearToast] = useToast();
@@ -72,7 +79,7 @@ export function RecordsBrowser({ target, gaps, onClose, onPrint, onChanged }) {
       setPlaces(r?.data?.places || []);
       setFailed(false);
       if (kind === 'frameworks') setCatalog((await apiGet('/v1/compliance/catalog'))?.data || null);
-      if (kind === 'dpias') setRegistersAll((await apiGet('/v1/compliance/docs/registers?scope=all'))?.data?.places || []);
+      if (NAMES_A_REGISTER.has(kind)) setRegistersAll((await apiGet('/v1/compliance/docs/registers?scope=all'))?.data?.places || []);
     } catch (e) {
       setFailed(true);
       swallowed('compliance-browse: load', e);
@@ -114,7 +121,12 @@ export function RecordsBrowser({ target, gaps, onClose, onPrint, onChanged }) {
   };
   // A shared place a register names, by its name where this dialog knows it.
   const orgName = (id) => (places || []).find(p => p.place.organism_id === id)?.place.name;
-  const ctxOf = (place, it) => ({ registerTitle: kind === 'dpias' ? registerTitle(place, it.registerId) : undefined, orgName });
+  // A DPIA's fundamental rights section names an AI use by its id; the register of AI uses has its title.
+  const usecaseTitle = (id) => (id ? (usecases || []).find(u => u.id === id)?.title : undefined);
+  const ctxOf = (place, it) => ({
+    registerTitle: NAMES_A_REGISTER.has(kind) && it.registerId ? registerTitle(place, it.registerId) : undefined,
+    usecaseTitle: kind === 'dpias' ? usecaseTitle(it.usecaseId) : undefined, orgName,
+  });
 
   const body = failed ? html`<${Note} kind="quiet">${O('loadFailed')}<//>`
     : places === null ? html`<${Note} kind="quiet">${O('loading')}<//>`

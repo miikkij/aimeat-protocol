@@ -28678,9 +28678,24 @@ paths:
       - name: kind
         in: path
         required: true
-        schema: { type: string, enum: [registers, processors, requests, breaches, dpias, frameworks, intermediation, aml, lias, trial, contact] }
+        schema: { type: string, enum: [registers, processors, requests, breaches, dpias, tias, anonymisations, frameworks, intermediation, aml, lias, trial, contact] }
         description: >-
-          `aml` (node and organism) holds an anti-money-laundering obliged entity's declaration, an
+          `tias` (node, organism and app) holds the transfer impact assessments of transfers outside
+          the EU and the EEA on standard contractual clauses or binding corporate rules, an item
+          `{ id, registerId? | processorId?, country, basis: scc | bcr | derogation | other, recipient?,
+          dataCategories?, purpose?, onwardTransfers?, laws?, practice?, measures? { technical?,
+          contractual?, organisational? }, conclusion?: adequate | adequate-with-measures | not-adequate,
+          completedAt?, reviewedAt?, reviewEveryMonths? }`; one of registerId and processorId is
+          required. `anonymisations` (node, organism and app) holds the assessment of a register typed
+          anonymised, an item `{ id, registerId, source?, method?, recipients?, otherData?,
+          singlingOut?, linkability?, inference? (each { level: low | medium | high, reason? }),
+          conclusion?: anonymous | not-anonymous, completedAt?, reviewedAt?, reviewEveryMonths? }`. A
+          `dpias` item may name the AI use case it covers (`usecaseId`) and carry `fria`, the
+          fundamental rights impact assessment of EU AI Act art. 27 `{ applies: yes | no,
+          notRequiredReason?, deployer?: public-body | public-service | credit-scoring |
+          life-health-insurance, process?, period?, affectedGroups?, harms?, humanOversight?, measures?,
+          authorityNotifiedAt?, completedAt? }`; its `registerId` may be empty when it holds only that
+          section. `aml` (node and organism) holds an anti-money-laundering obliged entity's declaration, an
           item `{ id, type: declaration, legalName, businessId, sector, complianceOfficer,
           complianceManager?, deputy?, supervisorRegisteredAt?, supervisorRef?, fiuRegisteredAt?,
           riskAssessmentAt?, riskAssessmentRef?, scope }`, and reviews of the report's aml findings
@@ -28734,7 +28749,8 @@ paths:
       description: >
         The records of processing (`registers`, GDPR art. 30), the processors (`processors`, node
         only), the data subject requests (`requests`), the personal data breaches (`breaches`), the
-        impact assessments (`dpias`) and the framework answers (`frameworks`, node and organism). Who
+        impact assessments (`dpias`), the transfer impact assessments (`tias`), the anonymisation
+        assessments (`anonymisations`) and the framework answers (`frameworks`, node and organism). Who
         reads: the node's, the operator; an organism's, its active members and the operator; an
         app's, its owner and the operator. Anyone else gets 404. Something acting for a person needs
         `compliance:read`. `processors` comes merged with what the configuration names (the AI
@@ -28809,7 +28825,7 @@ paths:
       - name: kind
         in: path
         required: true
-        schema: { type: string, enum: [registers, processors, requests, breaches, dpias, lias] }
+        schema: { type: string, enum: [registers, processors, requests, breaches, dpias, tias, anonymisations, lias] }
       - name: id
         in: path
         required: true

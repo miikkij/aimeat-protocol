@@ -6040,7 +6040,9 @@
         "sep": ", ",
         "last": " ja ",
         "fonts": "lisätyistä fonteista {n} on ilman lisenssitietoa",
-        "fontsOne": "yksi lisätty fontti on ilman lisenssitietoa"
+        "fontsOne": "yksi lisätty fontti on ilman lisenssitietoa",
+        "fria": "{n} suuririskistä tekoälyn käyttöä odottaa perusoikeusvastausta",
+        "friaOne": "yksi suuririskinen tekoälyn käyttö odottaa perusoikeusvastausta"
       },
       "under": {
         "filled": "{entries} merkintää · {questions} kysymystä · vastauksia: tekoälyltä {ai}, sinulta {human}, kirjatusta {evidence}",
@@ -6080,6 +6082,7 @@
       },
       "gapAppGap": "Sovellus kertoo tuottavansa sisältöä, ja tarkistus löysi puutteen",
       "gapUnclassified": "Kysymyksiä yhä vastaamatta",
+      "gapFria": "Suuririskisen tekoälyn käytön perusoikeudet",
       "gapUnlabelled": "Julkaistu ilman merkintää",
       "gap": {
         "undocumentedWhy": "{n} mallia on kutsuttu tällä jaksolla eikä yksikään merkintä nimeä niitä:",
@@ -6102,7 +6105,9 @@
         "unlabelledClear": "Ei yhtään tällä jaksolla. {labelled} julkisessa kohteessa on merkintä, {unlabelled} on ilman.",
         "fontsWhy": "on lisätty ilman lisenssiä tai tekijänoikeuden haltijaa, joten kukaan ei voi sanoa, että ne on hankittu laillisesti.",
         "fontsClear": "Jokaisella tälle palvelimelle lisätyllä fontilla on lisenssi ja tekijänoikeuden haltija.",
-        "fontsWhyOne": "on lisätty ilman lisenssiä tai tekijänoikeuden haltijaa, joten kukaan ei voi sanoa, että se on hankittu laillisesti."
+        "fontsWhyOne": "on lisätty ilman lisenssiä tai tekijänoikeuden haltijaa, joten kukaan ei voi sanoa, että se on hankittu laillisesti.",
+        "friaWhy": "EU:n tekoälyasetus velvoittaa julkisen toimijan, julkista palvelua tuottavan yksityisen toimijan sekä luottokelpoisuutta arvioivan tai henki- ja sairausvakuutuksia hinnoittelevan toimijan arvioimaan vaikutukset perusoikeuksiin, ennen kuin suuririskinen järjestelmä otetaan käyttöön (27 artikla, 2.12.2027 alkaen). Tekoälysi kirjaa vastauksen vaikutustenarviointiin kohdan 10 kehotteella.",
+        "friaClear": "Mikään suuririskinen tekoälyn käyttö ei odota perusoikeusvastausta."
       },
       "clear": "puhdas",
       "toApps": "Sovelluksiin",
@@ -6277,7 +6282,10 @@
           "app-declares-generation-with-gap": "Sovellus tuottaa sisältöä, eikä julkaisutarkistus löytänyt merkintää",
           "unclassified-usecase": "Merkinnältä puuttuu vastauksia, joten sillä ei ole luokkaa",
           "unlabelled-public-content": "Julkaistu ilman tekoälymerkintää",
-          "font-licence-unknown": "Fontti ilman lisenssitietoa"
+          "font-licence-unknown": "Fontti ilman lisenssitietoa",
+          "fria-unanswered": "Suuririskinen tekoälyn käyttö, jonka perusoikeusarvioinnista ei ole vastausta",
+          "fria-incomplete": "Perusoikeusvaikutusten arviointi on kesken",
+          "fria-authority-not-notified": "Perusoikeusvaikutusten arvioinnista ei ole ilmoitettu viranomaiselle"
         },
         "measuresWhat": "Tekoälyn käyttö jaksolla",
         "recordsNone": "Yhtään käsittelyselostetta ei ole vielä tallennettu. Asennuksella on {drafts} luonnosta valmiina tarkistettavaksi.",
@@ -6511,7 +6519,7 @@
         "owner-register-is-the-operators": "Kirjaukset siitä mihin tekoälyä käytetään pitää tämän asennuksen ylläpitäjä, et sinä. Alla näkyvät ne merkinnät, jotka koskevat sinun tiliäsi. Jos jotain sinun toimintaasi puuttuu, se on keskustelu hänen kanssaan eikä asia jonka voit korjata täältä.",
         "owner-provenance-off": "Kirjaus on kytketty pois tästä asennuksesta, mikä ei ole sinun asetuksesi. Mitään ei kirjattu, joten jokainen yllä oleva luku on nolla siitä syystä eikä siksi ettet olisi tehnyt mitään.",
         "shares-open-only": "Työtilan sivu, joka on jaettu avoimella linkillä, lasketaan tässä julkiseksi. Salasanan taakse tai vain kirjautuneille jaettua sivua ei lasketa: sen lukijat eivät ole suurta yleisöä, joten sivulle ei tarvita tekoälymerkintää eikä sitä lasketa julkiseksi.",
-        "registers-are-statements": "Selosteet, vaikutustenarvioinnit ja vastaukset säädösten kysymyksiin ovat sitä, mitä ylläpitäjä, yhteisten paikkojen ylläpitäjät ja sovellusten omistajat kirjoittivat. Ne verrataan täällä siihen, mitä tämä asennus kirjaa (datakartat, luokitukset, määräajat). Todellisuuteen niitä ei voi verrata.",
+        "registers-are-statements": "Selosteet, vaikutustenarvioinnit, siirtovaikutusten ja anonymisoinnin arvioinnit sekä vastaukset säädösten kysymyksiin ovat sitä, mitä ylläpitäjä, yhteisten paikkojen ylläpitäjät ja sovellusten omistajat kirjoittivat. Ne verrataan täällä siihen, mitä tämä asennus kirjaa (datakartat, luokitukset, määräajat). Todellisuuteen niitä ei voi verrata.",
         "external-ai-claim-unverified": "Agentti, joka ilmoittaa paikallisen mallin, lukee sisältöä, jonka luokitus estää ulkoisen mallin. Tämä asennus kirjaa ilmoituksen mutta ei voi tarkistaa sitä. Mallin, jonka nimi alkaa local:, oletetaan toimivan tällä koneella.",
         "not-accredited": "TL-, EU- ja NATO-luokat merkitsevät, tunnistavat ja rajoittavat luokiteltua sisältöä. Ne eivät tee tästä asennuksesta hyväksyttyä järjestelmää (Katakri, Traficomin hyväksyntä, EU- tai NATO-akkreditointi).",
         "app-scan-listed-only": "Raportti lukee niiden sovellusten datakartat, jotka luettelo näyttää, sekä jokaisen sovelluksen, jolla on rekisteri. Sovellus, joka ei ole listalla tai on piilotettu, luetaan vain, jos sillä on rekisteri.",
@@ -6704,6 +6712,11 @@
         "breachesWhy": "Avoinna {open}.",
         "dpias": "Vaikutustenarvioinnit",
         "dpiasWhy": "Rekisteri, jossa on terveystietoja, biometrisiä tietoja tai muita erityisiä tietoja, tarvitsee arvioinnin.",
+        "dpiasFria": "Perusoikeusvastauksia suuririskisille tekoälyn käytöille: {n}. Arviointi tarvitaan {applies} käytössä.",
+        "tias": "Siirtovaikutusten arvioinnit",
+        "tiasWhy": "Siirto EU:n ulkopuolelle vakiosopimuslausekkeilla tai yritystä koskevilla sitovilla säännöillä tarvitsee arvioinnin. Suoja ei riitä: {notAdequate}.",
+        "anonymisations": "Anonymisoinnin arvioinnit",
+        "anonymisationsWhy": "Anonymisoiduksi merkitty rekisteri tarvitsee arvioinnin. Ihmiset voi yhä tunnistaa: {notAnonymous}.",
         "lias": "Tasapainotestit",
         "liasWhy": "Rekisteri, jonka peruste on oikeutettu etu ja jonka tiedot näkee muukin kuin käyttäjä, tarvitsee testin. Hyväksyttyjä: {approved}.",
         "processors": "Käsittelijät",
@@ -6831,7 +6844,15 @@
           "lia-review-overdue": "Tasapainotestin tarkistus on myöhässä",
           "lia-not-suitable": "Tasapainotestin mukaan oikeutettu etu ei sovellu",
           "legitimate-interests-special-category": "Oikeutettu etu ei riitä erityisten henkilötietojen käsittelyyn",
-          "app-trial-expired": "Kokeilu on päättynyt, eikä jatkosta ole päätetty"
+          "app-trial-expired": "Kokeilu on päättynyt, eikä jatkosta ole päätetty",
+          "tia-missing": "Siirtovaikutusten arviointi puuttuu",
+          "tia-incomplete": "Siirtovaikutusten arviointi on kesken",
+          "tia-review-overdue": "Siirtovaikutusten arviointi on tarkistettava",
+          "tia-not-adequate": "Siirron suoja ei riitä",
+          "anonymisation-missing": "Anonymisoinnin arviointi puuttuu",
+          "anonymisation-incomplete": "Anonymisoinnin arviointi on kesken",
+          "anonymisation-review-overdue": "Anonymisoinnin arviointi on tarkistettava",
+          "anonymisation-not-anonymous": "Anonymisoiduksi merkitystä aineistosta voi tunnistaa ihmisiä"
         },
         "csv": "Rekisterit CSV-tiedostona",
         "months": "{n} kuukautta",
@@ -6891,7 +6912,9 @@
             "registers": "Kaikki rekisterit, joita tämä asennus, sen yhteiset paikat ja sen sovellukset pitävät. Avaa rekisteri, niin näet, mitä se kertoo, mitä siitä puuttuu ja mitä voit tehdä.",
             "requests": "Ihmisten pyynnöt nähdä, korjata, siirtää tai poistaa tietonsa. Jokaiseen pyyntöön vastataan kuukauden kuluessa sen saapumisesta.",
             "breaches": "Tietoturvaloukkaukset. Valvontaviranomaiselle ilmoitetaan 72 tunnin kuluessa, kun loukkaus aiheuttaa riskin ihmisille.",
-            "dpias": "Vaikutustenarvioinnit. Rekisteri, jossa on terveystietoja, biometrisiä tietoja tai muita erityisiä tietoja, tarvitsee arvioinnin.",
+            "dpias": "Vaikutustenarvioinnit. Rekisteri, jossa on terveystietoja, biometrisiä tietoja tai muita erityisiä tietoja, tarvitsee arvioinnin. Suuririskinen tekoälyn käyttö kirjaa tänne myös perusoikeusvaikutusten arvioinnin.",
+            "tias": "Siirtovaikutusten arvioinnit. Kun tietoja siirretään EU:n ulkopuolelle vakiosopimuslausekkeilla tai yritystä koskevilla sitovilla säännöillä, siirto tarvitsee arvioinnin: antaako kohdemaan laki näiden sääntöjen suojata tietoja?",
+            "anonymisations": "Anonymisoinnin arvioinnit. Rekisteri, joka on merkitty anonymisoiduksi, tarvitsee arvioinnin: voiko tiedoista yhä tunnistaa jonkun?",
             "processors": "Kuka käsittelee tietoja tämän asennuksen puolesta: asetuksissa nimetyt tekoälypalvelut, sähköposti ja palvelin, ja mitä olet kustakin kirjannut.",
             "frameworks": "Jokainen säädös kysyy muutaman kysymyksen. Vastaukset ratkaisevat, koskeeko säädös sinua ja mitä se vaatii. Kun kysymykseen ei ole vastattu, säädöksen tilanne jää auki."
           },
@@ -7002,6 +7025,7 @@
             "dpf": "EU:n ja Yhdysvaltain tietosuojakehys",
             "bcr": "Yritystä koskevat sitovat säännöt",
             "derogation": "Poikkeus (49 artikla)",
+            "other": "Muu",
             "none": "Ei mitään"
           },
           "agreement": {
@@ -7044,7 +7068,48 @@
             "hipaaBaa": "HIPAA-sopimus (business associate agreement)",
             "itar": "Saa käsitellä vientivalvottuja tietoja",
             "derived": "Nimetty asetuksissa",
-            "type": "Tyyppi"
+            "type": "Tyyppi",
+            "processor": "Käsittelijä",
+            "recipient": "Kuka tiedot vastaanottaa",
+            "laws": "Kohdemaan laki viranomaisten pääsystä tietoihin",
+            "conclusion": "Johtopäätös",
+            "method": "Miten tiedot anonymisoitiin",
+            "otherData": "Tiedot, joihin aineiston voi yhdistää",
+            "singlingOut": "Voiko yhden henkilön erottaa joukosta",
+            "linkability": "Voiko saman henkilön tietoja yhdistää toisiinsa",
+            "inference": "Voiko henkilöstä päätellä tietoja",
+            "usecase": "Tekoälyn käyttö",
+            "fria": "Perusoikeusvaikutusten arviointi",
+            "friaWhyNot": "Miksi arviointia ei tarvita",
+            "deployer": "Kuka järjestelmää käyttää",
+            "friaCompleted": "Perusoikeusarviointi tehty",
+            "friaAuthority": "Ilmoitettu markkinavalvontaviranomaiselle"
+          },
+          "tiaOf": "Siirto maahan {country}",
+          "anonymisationOf": "Rekisterin {register} anonymisointi",
+          "friaOf": "Käytön {usecase} perusoikeudet",
+          "fria": {
+            "yes": "Perusoikeusarviointi tarvitaan",
+            "no": "Perusoikeusarviointia ei tarvita"
+          },
+          "deployer": {
+            "public-body": "Julkinen toimija",
+            "public-service": "Yksityinen toimija, joka tuottaa julkista palvelua",
+            "credit-scoring": "Luottokelpoisuuden arviointi",
+            "life-health-insurance": "Henki- tai sairausvakuutuksen hinnoittelu"
+          },
+          "conclusion": {
+            "adequate": "Suoja riittää",
+            "adequate-with-measures": "Suoja riittää lisätoimilla",
+            "not-adequate": "Suoja ei riitä",
+            "anonymous": "Ketään ei voi tunnistaa",
+            "not-anonymous": "Ihmiset voi yhä tunnistaa",
+            "none": "Ei vielä johtopäätöstä"
+          },
+          "level": {
+            "low": "Pieni riski",
+            "medium": "Kohtalainen riski",
+            "high": "Suuri riski"
           },
           "domainsTitle": "Rekisterit, joissa on säänneltyä tietoa",
           "workspaceIn": "työtila {ws} paikassa {place}",

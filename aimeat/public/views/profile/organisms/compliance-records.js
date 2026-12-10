@@ -19,6 +19,8 @@
  * @structure recordsGaps() · gapNames() · buildOrganismRecordsPrompt() · OrganismRecords({ org, canEdit, num, first })
  * @usage imported by views/profile/organisms/home-settings.js and views/admin/compliance-tab.records.js
  * @version-history
+ *   v1.2.0 — 2026-12-10 — A transfer impact assessment's and an anonymisation assessment's gaps are read
+ *     after the balancing tests'.
  *   v1.1.2 — 2026-12-03 — A security class pack's gap is named by the pack's word (TL, EU, NATO), not its id.
  *   v1.1.1 — 2026-11-28 — The prompt copies under common.copyForAi, the one name of a prompt copy;
  *     organisms.records.copy had the same words.
@@ -46,6 +48,7 @@ const KIND_ORDER = [
   'breach-notification-overdue', 'breach-hipaa-overdue', 'breach-subjects-not-notified', 'request-overdue',
   'register-without-legal-basis', 'register-without-special-basis', 'legitimate-interests-special-category',
   'dpia-missing', 'dpia-needs-prior-consultation', 'lia-missing', 'lia-reopened', 'lia-not-suitable', 'lia-incomplete',
+  'tia-not-adequate', 'tia-missing', 'anonymisation-not-anonymous', 'anonymisation-missing',
   'domain-label-below-floor', 'app-personal-data-without-register', 'app-register-without-privacy-notice',
   'transfer-without-basis', 'processor-without-dpa', 'processor-without-baa', 'processor-not-itar-eligible',
   'classification-pack-not-accredited',

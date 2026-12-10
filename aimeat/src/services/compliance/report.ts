@@ -37,6 +37,9 @@
  * @version-history
  *   v1.10.0 — 2026-12-05 — `ai_act`, section 14 of the page: the AI Act status of the whole node as
  *     obligation, evidence and gap (ai-act-status.ts), in the node-wide ring only.
+ *   v1.10.0 — 2026-12-10 — Gap kinds fria-unanswered, fria-incomplete and fria-authority-not-notified: a
+ *     use case of class high whose fundamental rights impact assessment (a DPIA's `fria` section) is
+ *     unanswered, open, or not notified (EU AI Act art. 27, assessment-gaps.ts).
  *   v1.9.0 — 2026-11-26 — The node-wide report reads every app's data map, compliance documents and
  *     registration record ahead in batches (report-reads.ts): the single reads followed the number
  *     of apps, about ten an app.
@@ -83,6 +86,8 @@ import { buildDataIntermediationSection, type DataIntermediationSection } from '
 import { buildAmlSection, type AmlSection } from '../aml/report.js';
 import { buildRegulatedAiSection, type RegulatedAiSection } from './regulated-ai-report.js';
 import { buildNodeAiActStatus, type AiActStatus } from './ai-act-status.js';
+import { listDocs, type ComplianceScope } from './docs.js';
+import { friaGaps, type FriaGapKind } from './assessment-gaps.js';
 
 /** How far back the rollup's hot window reaches before rows move to the archive. */
 const USAGE_HOT_WINDOW_DAYS = 90;
@@ -118,7 +123,9 @@ export interface ComplianceGap {
     | 'unlabelled-public-content'
     | 'app-declares-generation-with-gap'
     | 'app-uses-ai-not-in-register'
-    | 'font-licence-unknown';
+    | 'font-licence-unknown'
+    // A high-risk use's fundamental rights impact assessment (EU AI Act art. 27, assessment-gaps.ts).
+    | FriaGapKind;
   /** One sentence a person can act on, without needing the vocabulary of this file. */
   detail: string;
   /** What in the data says so — a model id, a filename, a count. Never a guess. */
@@ -540,7 +547,14 @@ export async function buildComplianceReport(
   // Section 14, regulated data domains and outside AI models: both rings, the owner's own marks in a slice.
   const regulatedAi = await buildRegulatedAiSection({ storage, config }, { from: window.from, to: window.to, ...(owner ? { ownerGhii: owner } : {}) });
 
-  const gaps = [...findGaps(usecases, usage, transparency), ...appGaps, ...fontGaps];
+  // A high-risk use asks whether its fundamental rights impact assessment applies (EU AI Act art. 27).
+  // The section sits in a DPIA of any scope, so every scope's DPIAs are read.
+  const where = (s: ComplianceScope): Record<string, string> => (s.kind === 'node' ? { scope: 'node' }
+    : s.kind === 'organism' ? { scope: 'organism', organism_id: s.organismId } : { scope: 'app', owner: s.ownerName, app: s.app });
+  const dpias = usecases.some(uc => uc.risk.class === 'high')
+    ? (await listDocs(reads, config.nodeId, 'dpias')).flatMap(d => d.doc.items.map(item => ({ at: where(d.scope), item })))
+    : [];
+  const gaps = [...findGaps(usecases, usage, transparency), ...friaGaps(usecases, dpias), ...appGaps, ...fontGaps];
   // The AI Act status of the whole node, from the parts above and the onboarding records (ai-act-status.ts).
   const aiAct = owner ? null : await buildNodeAiActStatus({ storage, config }, { usecases, gaps, transparency, reads });
 

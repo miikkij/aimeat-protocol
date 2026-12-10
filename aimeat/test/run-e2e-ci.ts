@@ -161,6 +161,7 @@
  *     node. `--results-out=<file>` writes every result as JSON for the job that merges the shards, and
  *     AIMEAT_E2E_NO_ANNOTATIONS leaves the GitHub annotations to that job. e2e-llm-proxy is deleted.
  *     run-e2e-plan.ts is on NOT_SUITES, so the summary no longer reports it as a file that ran nowhere.
+ *   2026-12-10 -- e2e-compliance-assessments.ts joins the list (not the guard tier): the transfer impact, anonymisation and fundamental rights assessments.
  *   2026-11-14 -- e2e-mcp-admin-usage-reports.ts joins the list (not the guard tier): aimeat_admin_usage reads the node usage reports GET /v1/admin/usage/summary reads.
  *   2026-11-14 -- e2e-help.ts joins the list (not the guard tier): Ask someone who knows.
  *   2026-11-14 -- e2e-secret-shares.ts joins the list (not the guard tier): secret shares and secret requests (wish-holvi-salaisuuksien-talletus-jako-ja-nouto-ihmisille-ja-agen).
@@ -1494,6 +1495,9 @@ const ALL_SUITES = [
     // The balancing test of an app (legitimate interests): the rule, the draft filled from the app, an
     // agent's draft approved by the owner in person, the files, the trial mark, and who may do what.
     'test/e2e-compliance-lia.ts',
+    // The transfer impact assessment, the anonymisation assessment and the fundamental rights section
+    // of a DPIA: the gaps each one closes, who may write them, REST and MCP.
+    'test/e2e-compliance-assessments.ts',
     // Agent goals: open work two agents race for, the chain and its limit, a reaction, a person's step,
     // asking a result again, pause, and the refusals (session cc-jouni-goals).
     'test/e2e-goals.ts',

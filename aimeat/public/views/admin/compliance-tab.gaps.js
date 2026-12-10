@@ -20,6 +20,8 @@
  * @usage imported by compliance-tab.js and compliance-tab.register.js; tested by
  *   test/unit/compliance-gaps.test.ts
  * @version-history
+ *   v1.5.0 — 2026-12-10 — The fundamental rights impact assessment of a high-risk AI use (EU AI Act
+ *     art. 27): fria-unanswered, fria-incomplete and fria-authority-not-notified, grouped as `frias`.
  *   v1.4.0 — 2026-10-29 — askedQuestions and questionsFor: an entry is asked only the questions whose
  *     `askedWhen` its answers meet, and answersOf counts those (outside an Annex III area, three).
  *   v1.3.0 — 2026-10-28 — An answer marked `maker` (the app's maker answered it in the data map) is
@@ -32,15 +34,21 @@
  *   v1.0.0 — 2026-09-05 — Initial (the Compliance page in the poster face).
  */
 
-/** The six kinds the node serves, in the order the page's rows have. */
+/** The kinds the node serves, in the order the page's rows have. */
 export const GAP_KINDS = [
   'undocumented-ai-activity',
   'app-uses-ai-not-in-register',
   'app-declares-generation-with-gap',
   'unclassified-usecase',
+  'fria-unanswered',
+  'fria-incomplete',
+  'fria-authority-not-notified',
   'unlabelled-public-content',
   'font-licence-unknown',
 ];
+
+/** The three kinds of a high-risk use's fundamental rights impact assessment (EU AI Act art. 27). */
+const FRIA_KINDS = new Set(['fria-unanswered', 'fria-incomplete', 'fria-authority-not-notified']);
 
 /** The classes, worst first; `unclassified` leads because it means nobody has looked. */
 export const CLASS_ORDER = ['unclassified', 'prohibited', 'high', 'limited', 'minimal'];
@@ -56,13 +64,17 @@ const classOf = (u) => (u && u.risk && u.risk.class) || 'unclassified';
  * @param {Array<{kind: string, detail?: string, evidence?: object}>|undefined} gaps
  * @returns {{ total: number, models: string[], aiApps: Array<{app: string, annex3: string|null, reason: string|null}>,
  *   apps: Array<{app: string, inRegister: boolean}>, usecases: Array<{id: string, unanswered: string[]}>,
- *   unlabelled: number, fonts: string[], other: object[] }}
+ *   frias: Array<{kind: string, id: string, title: string}>, unlabelled: number, fonts: string[], other: object[] }}
  */
 export function groupGaps(gaps) {
-  const g = { total: 0, models: [], aiApps: [], apps: [], usecases: [], unlabelled: 0, fonts: [], other: [] };
+  const g = { total: 0, models: [], aiApps: [], apps: [], usecases: [], frias: [], unlabelled: 0, fonts: [], other: [] };
   for (const gap of gaps || []) {
     g.total++;
     const ev = gap.evidence || {};
+    if (FRIA_KINDS.has(gap.kind)) {
+      g.frias.push({ kind: gap.kind, id: String(ev.usecase_id || ''), title: String(ev.title || ev.usecase_id || gap.detail || '') });
+      continue;
+    }
     switch (gap.kind) {
       case 'undocumented-ai-activity':
         g.models.push(String(ev.model || gap.detail || ''));

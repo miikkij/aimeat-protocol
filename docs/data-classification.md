@@ -179,7 +179,9 @@ an app's by its owner. The operator reads all of them; an organism's members rea
 | `processors` | the contract, country, transfer basis, HIPAA BAA and ITAR eligibility the operator adds to each processor; the node lists the AI providers whose prompts leave the machine, mail and hosting itself | node |
 | `requests` | data subject requests with their one-month deadline; an account export and an erasure log themselves | node, organism, app |
 | `breaches` | personal data breaches with the 72-hour clock (GDPR) and the 60-day one (HIPAA) | node, organism, app |
-| `dpias` | data protection impact assessments (art. 35) | node, organism, app |
+| `dpias` | data protection impact assessments (art. 35); an item may name an AI use case (`usecaseId`) and carry its fundamental rights impact assessment (`fria`, EU AI Act art. 27) | node, organism, app |
+| `tias` | transfer impact assessments of transfers outside the EU and the EEA on standard contractual clauses or binding corporate rules (chapter V) | node, organism, app |
+| `anonymisations` | anonymisation assessments of registers typed anonymised: singling out, linkability and inference rated (recital 26) | node, organism, app |
 | `lias` | balancing tests: the legitimate interests assessment (art. 6(1)(f)) of a register that names that basis, drafted from the app and approved by its owner or their agent; `AIMEAT_COMPLIANCE_BALANCING_TEST` (`required`, `optional` default, `off`) decides whether a missing one is a gap | app |
 | `trial` | an app's trial mark, with its end date; a shared trial with no regulated data is asked no balancing test | app |
 | `contact` | an organism's privacy contact, who hears when a balancing test of an app shared with it is approved | organism |

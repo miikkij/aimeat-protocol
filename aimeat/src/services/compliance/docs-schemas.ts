@@ -17,6 +17,10 @@
  *   BreachSchema · DpiaSchema · FrameworkAnswersSchema · DOC_SCHEMAS · the inferred types
  * @usage const parsed = DOC_SCHEMAS.registers.safeParse(body);
  * @version-history
+ *   v1.8.0 — 2026-12-10 — Two documents from assessment-schemas.ts: the transfer impact assessments
+ *     (`tias`) and the anonymisation assessments (`anonymisations`). A DPIA may name the AI use case it
+ *     covers (`usecaseId`) and carry the fundamental rights section of EU AI Act art. 27 (`fria`); an
+ *     entry with no `registerId` holds only that section.
  *   v1.7.0 — 2026-11-21 — A register's `aiMode` (notify, protect, drop, local, block): what an outside AI
  *     model gets of its containers' content, when stricter than the operator's (feature audit item 1.3).
  *   v1.6.0 — 2026-11-19 — The document `aml` (Regulation (EU) 2024/1624): an obliged entity's declaration
@@ -42,9 +46,12 @@ import { INPUT_LIMITS } from '../../models/input-limits.js';
 import {
   ContactSchema, LiaSchema, TrialSchema, type ComplianceContact, type ComplianceLia, type ComplianceTrial,
 } from './lia-schemas.js';
+import {
+  AnonymisationSchema, FriaSchema, TiaSchema, type ComplianceAnonymisation, type ComplianceTia,
+} from './assessment-schemas.js';
 
 /** The documents, in the order the surfaces list them. */
-export const COMPLIANCE_DOC_KINDS = ['registers', 'processors', 'requests', 'breaches', 'dpias', 'frameworks', 'intermediation', 'aml', 'lias', 'trial', 'contact'] as const;
+export const COMPLIANCE_DOC_KINDS = ['registers', 'processors', 'requests', 'breaches', 'dpias', 'tias', 'anonymisations', 'frameworks', 'intermediation', 'aml', 'lias', 'trial', 'contact'] as const;
 export type ComplianceDocKind = typeof COMPLIANCE_DOC_KINDS[number];
 
 /** The kinds that are one object and no list of entries: nothing in them is changed entry by entry. */
@@ -181,9 +188,15 @@ export const BreachSchema = z.object({
   ...stamp,
 });
 
-/** C5.2: one data protection impact assessment (GDPR art. 35). */
+/**
+ * C5.2: one data protection impact assessment (GDPR art. 35). `fria` is its fundamental rights
+ * section for a high-risk AI use (assessment-schemas.ts), and `usecaseId` the AI use case it covers.
+ * An entry whose registerId is empty holds only that section: the DPIA gaps skip it.
+ */
 export const DpiaSchema = z.object({
   id, registerId: z.string().max(120),
+  usecaseId: z.string().max(120).optional(),
+  fria: FriaSchema.optional(),
   description: text(4000).optional(),
   necessity: text(4000).optional(),
   risks: text(4000).optional(),
@@ -303,6 +316,8 @@ export const DOC_SCHEMAS = {
   requests: listDoc(RequestSchema, 2000),
   breaches: listDoc(BreachSchema, 500),
   dpias: listDoc(DpiaSchema, 500),
+  tias: listDoc(TiaSchema, 500),
+  anonymisations: listDoc(AnonymisationSchema, 500),
   frameworks: FrameworkAnswersSchema,
   intermediation: listDoc(IntermediationItemSchema, 500),
   aml: listDoc(AmlItemSchema, 500),
@@ -330,6 +345,8 @@ export interface ComplianceDocs {
   requests: { items: ComplianceRequest[] };
   breaches: { items: ComplianceBreach[] };
   dpias: { items: ComplianceDpia[] };
+  tias: { items: ComplianceTia[] };
+  anonymisations: { items: ComplianceAnonymisation[] };
   frameworks: ComplianceFrameworkAnswers;
   intermediation: { items: IntermediationItem[] };
   aml: { items: AmlItem[] };

@@ -26,6 +26,7 @@
  *   const reads = await reportReads(storage, config, { docs: true, parties: true });
  *   const overview = await appsOverview({ storage: reads, config });
  * @version-history
+ *   v1.1.0 — 2026-12-10 — The gap scan's transfer impact and anonymisation assessments are read ahead too.
  *   v1.0.0 — 2026-11-26 — Initial.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -44,11 +45,11 @@ const APP_SCAN = 1000;
 const KEY_CHUNK = 500;
 
 /** The documents the gap scan reads of every app (scope-gaps.ts scopeGaps). */
-const APP_DOC_KINDS = ['registers', 'dpias', 'requests', 'breaches'] as const;
+const APP_DOC_KINDS = ['registers', 'dpias', 'requests', 'breaches', 'tias', 'anonymisations'] as const;
 
 /** What to read ahead beside every app's data map. */
 export interface ReadAhead {
-  /** The four compliance documents of every app. */
+  /** The compliance documents the gap scan reads of every app (APP_DOC_KINDS). */
   docs?: boolean;
   /** Every app's registration record and its count of registered people. */
   parties?: boolean;

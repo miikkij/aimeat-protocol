@@ -8,7 +8,8 @@
  *
  *   THREE SCOPES (decisions 10.1, 10.6, 10.10). The node's own documents, an organism's (its creator
  *   or admins keep them) and an app's (its owner keeps them). Which documents a scope has:
- *     registers, requests, breaches, dpias   node, organism, app
+ *     registers, requests, breaches, dpias,
+ *     tias, anonymisations                  node, organism, app
  *     frameworks                            node, organism
  *     processors                            node (the node is what sends data to them)
  *
@@ -32,6 +33,7 @@
  *   const doc = await readDoc(storage, nodeId, 'registers', { kind: 'organism', organismId });
  *   await writeDoc(storage, nodeId, 'registers', scope, { items }, 'alice@node');
  * @version-history
+ *   v1.5.0 — 2026-12-10 — The documents `tias` and `anonymisations`, at every scope (assessment-schemas.ts).
  *   v1.0.0 — 2026-10-23 — Initial (plan doc-mvlftkh9zmc9, C1.2, C4.3, C5, C6).
  *   v1.1.0 — 2026-10-24 — patchDocItem(): one entry changed in place, the rest untouched (C7.7).
  *   v1.2.0 — 2026-11-01 — The document `intermediation`, at the node and organism scopes (plan
@@ -61,6 +63,10 @@ export const SCOPES_OF: Record<ComplianceDocKind, ReadonlyArray<ComplianceScope[
   requests: ['node', 'organism', 'app'],
   breaches: ['node', 'organism', 'app'],
   dpias: ['node', 'organism', 'app'],
+  // A scope's own transfers and anonymised registers are assessed where they are kept
+  // (assessment-schemas.ts); a processor's transfer at the node, which sends data to it.
+  tias: ['node', 'organism', 'app'],
+  anonymisations: ['node', 'organism', 'app'],
   frameworks: ['node', 'organism'],
   processors: ['node'],
   // The node's provider (mode node), or an organism that runs its own marketplace (mode owners).

@@ -19,6 +19,8 @@
  * @structure RecordsGapsSection · RecordsSection · recordsCsv() · buildRecordsPrompt() · RecordsPromptSection
  * @usage imported by compliance-tab.js
  * @version-history
+ *   v1.5.0 — 2026-12-10 — The rows "Transfer impact assessments" and "Anonymisation assessments", and the
+ *     impact assessments row counts the fundamental rights answers of high-risk AI uses.
  *   v1.4.0 — 2026-11-13 — The row "Balancing tests": how many are written and how many a person approved.
  *   v1.3.0 — 2026-10-26 — Every row of section 08 opens its gaps, each with the app or place it
  *     names and a way to it; the registers row counts the node's drafts with the stored ones.
@@ -128,7 +130,8 @@ export function RecordsSection({ processing, registers, nodeId, onOpen }) {
   const opener = (target) => (onOpen && target
     ? html`<${Action} small soft onClick=${() => onOpen(target)}>${R('open.open')}<//>` : null);
   const OPENS = { registers: { kind: 'registers' }, domains: { kind: 'registers', domain: true }, requests: { kind: 'requests' },
-    breaches: { kind: 'breaches' }, dpias: { kind: 'dpias' }, processors: { kind: 'processors' } };
+    breaches: { kind: 'breaches' }, dpias: { kind: 'dpias' }, tias: { kind: 'tias' }, anonymisations: { kind: 'anonymisations' },
+    processors: { kind: 'processors' } };
   const row = (key, name, why, value, last) => ({ key, name, why, value, last, mark: opener(OPENS[key]) });
   const fw = p.frameworks || [];
   // Keyed by law and class: NIS2's "important" (an entity) is not the CRA's (a product).
@@ -149,7 +152,10 @@ export function RecordsSection({ processing, registers, nodeId, onOpen }) {
             row('domains', R('domains'), domains.length ? domains.map(([d, n]) => `${W('domain', d)} ${num(n)}`).join(' · ') : R('domainsNone'), num(domains.length)),
             row('requests', R('requests'), R('requestsWhy', { open: num(p.requests?.open ?? 0) }), num(p.requests?.total ?? 0)),
             row('breaches', R('breaches'), R('breachesWhy', { open: num(p.breaches?.open ?? 0) }), num(p.breaches?.total ?? 0)),
-            row('dpias', R('dpias'), R('dpiasWhy'), num(p.dpias ?? 0)),
+            row('dpias', R('dpias'), [R('dpiasWhy'), p.frias?.total ? R('dpiasFria', { n: num(p.frias.total), applies: num(p.frias.applies) }) : '']
+              .filter(Boolean).join(' '), num((p.dpias ?? 0) + (p.frias?.total ?? 0))),
+            row('tias', R('tias'), R('tiasWhy', { notAdequate: num(p.tias?.notAdequate ?? 0) }), num(p.tias?.total ?? 0)),
+            row('anonymisations', R('anonymisations'), R('anonymisationsWhy', { notAnonymous: num(p.anonymisations?.notAnonymous ?? 0) }), num(p.anonymisations?.total ?? 0)),
             row('lias', R('lias'), R('liasWhy', { approved: num(p.lias?.approved ?? 0) }), num(p.lias?.total ?? 0)),
             row('processors', R('processors'), transfers.length
               ? R('processorsWhy', { n: num(transfers.length) }) : R('processorsNone'), num((p.processors || []).length)),
@@ -198,6 +204,9 @@ Ask me for each processor's contract date, country and transfer basis. Do not gu
 
 == 4. The frameworks ==
 For each framework in the catalog, answer only what I can confirm. An unanswered question leaves the framework unclassified, which is honest; a guessed "no" is not.
+
+== 4b. The assessments the gaps ask for ==
+A transfer outside the EU on standard contractual clauses or binding corporate rules needs a transfer impact assessment (part "tias"). A register typed anonymised needs an anonymisation assessment (part "anonymisations"). A high-risk AI use needs an answer on the fundamental rights impact assessment of EU AI Act art. 27 (a "dpias" item with usecaseId and fria). The write tool's description gives each shape. Ask me for the facts, the risk levels and the conclusions; never decide one for me.
 
 == 5. Show me before you store ==
 Write each document with dry_run: true first:

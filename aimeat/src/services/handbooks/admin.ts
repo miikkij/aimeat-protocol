@@ -6,6 +6,7 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   v1.52.0 -- 2026-12-10 -- Records of processing: the parts tias and anonymisations, and a DPIA's fria section.
  *   v1.51.1 -- 2026-12-08 -- workflow_run_move_left: which kept key still works, and no memory route writes or restores
  *     a `workflows.` key (security review of L2).
  *   v1.51.0 -- 2026-12-08 -- The incident workflow_run_move_left and its two decisions, delete and keep.
@@ -378,7 +379,11 @@ lists the data domains, the frameworks with their questions and the packs. \`par
 gives the node's own registers as a draft; read it with the operator and save it with
 \`aimeat_compliance_register_write\` (\`part: "registers"\`, \`value: { items }\`, \`dry_run\` first).
 The same tools keep \`processors\` (add the contract date, country and transfer basis to each),
-\`requests\`, \`breaches\`, \`dpias\` and \`frameworks\`, and \`part: "gaps"\` says what is open. Pass
+\`requests\`, \`breaches\`, \`dpias\`, \`tias\` (a transfer impact assessment for each transfer on
+standard contractual clauses or binding corporate rules), \`anonymisations\` (for each register typed
+anonymised) and \`frameworks\`, and \`part: "gaps"\` says what is open. A high-risk AI use needs a
+\`dpias\` item with \`usecaseId\` and \`fria\`: whether EU AI Act art. 27 applies, which the person
+answers. Pass
 \`scope: "organism"\` and \`organism_id\`, or \`scope: "app"\`, \`app\` and \`app_owner\`, to read an
 organism's or an app's; you read every one and write only the node's. \`scope: "all"\` reads one
 part across every place at once, each place named. To change one entry (a register reviewed, a

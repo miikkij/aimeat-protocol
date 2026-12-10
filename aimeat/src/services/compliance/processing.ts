@@ -13,6 +13,8 @@
  * @structure ProcessingSummary · PROCESSING_LIMITS · buildProcessingSummary()
  * @usage const p = await buildProcessingSummary({ storage, config });   // { summary, gaps, limits }
  * @version-history
+ *   v1.4.0 — 2026-12-10 — `tias`, `anonymisations` and `frias` (the DPIAs with a fundamental rights
+ *     section); `dpias` counts only the entries that name a register.
  *   v1.3.1 — 2026-11-19 — The draft count has an `organism` column: an anti-money-laundering obliged
  *     organism's customer due diligence register is a draft (register-drafts.ts).
  *   v1.3.0 — 2026-11-13 — `lias` (the balancing tests written and approved) and `trials` (the apps
@@ -49,6 +51,12 @@ export interface ProcessingSummary {
   requests: { open: number; total: number };
   breaches: { open: number; total: number };
   dpias: number;
+  /** The DPIAs that carry a fundamental rights section (EU AI Act art. 27), and how many of them say it applies. */
+  frias: { total: number; applies: number };
+  /** The transfer impact assessments, and how many concluded the protection is not adequate. */
+  tias: { total: number; notAdequate: number };
+  /** The anonymisation assessments, and how many concluded the data is not anonymous. */
+  anonymisations: { total: number; notAnonymous: number };
   /** The balancing tests (legitimate interests) of every app: how many are written, and how many of them a person approved. */
   lias: { total: number; approved: number };
   /** The apps marked as a trial that is running or has ended with no decision. */
@@ -66,7 +74,7 @@ export interface ProcessingSummary {
 export const PROCESSING_LIMITS = [
   {
     code: 'registers-are-statements',
-    text: 'The records of processing, the impact assessments and the framework answers are what the operator, an organism\'s admins and app owners wrote. The node checks them against its own records (data maps, labels, deadlines) and cannot check them against the world.',
+    text: 'The records of processing, the impact, transfer and anonymisation assessments and the framework answers are what the operator, an organism\'s admins and app owners wrote. The node checks them against its own records (data maps, labels, deadlines) and cannot check them against the world.',
   },
   {
     code: 'external-ai-claim-unverified',
@@ -87,10 +95,11 @@ export async function buildProcessingSummary(deps: { storage: Storage; config: A
   summary: ProcessingSummary; gaps: ScopeGap[]; limits: typeof PROCESSING_LIMITS;
 }> {
   const { storage, config } = deps;
-  const [regDocs, reqDocs, breachDocs, dpiaDocs, liaDocs, trialDocs, storedProcessors, nodeFw, policy] = await Promise.all([
+  const [regDocs, reqDocs, breachDocs, dpiaDocs, liaDocs, trialDocs, tiaDocs, anonDocs, storedProcessors, nodeFw, policy] = await Promise.all([
     listDocs(storage, config.nodeId, 'registers'), listDocs(storage, config.nodeId, 'requests'),
     listDocs(storage, config.nodeId, 'breaches'), listDocs(storage, config.nodeId, 'dpias'),
     listDocs(storage, config.nodeId, 'lias'), listDocs(storage, config.nodeId, 'trial'),
+    listDocs(storage, config.nodeId, 'tias'), listDocs(storage, config.nodeId, 'anonymisations'),
     readDoc(storage, config.nodeId, 'processors', { kind: 'node' }),
     readDoc(storage, config.nodeId, 'frameworks', { kind: 'node' }),
     readNodePolicy(storage, config.nodeId),
@@ -116,6 +125,9 @@ export async function buildProcessingSummary(deps: { storage: Storage; config: A
   const requests = reqDocs.flatMap(d => d.doc.items);
   const breaches = breachDocs.flatMap(d => d.doc.items);
   const lias = liaDocs.flatMap(d => d.doc.items);
+  const frias = dpiaDocs.flatMap(d => d.doc.items).filter(x => x.fria);
+  const tias = tiaDocs.flatMap(d => d.doc.items);
+  const anons = anonDocs.flatMap(d => d.doc.items);
   const at = Date.now();
   const trialStates = trialDocs.map(d => trialState(d.doc, at));
   const processors = processorsView(derivedProcessors(config), storedProcessors.items);
@@ -125,7 +137,11 @@ export async function buildProcessingSummary(deps: { storage: Storage; config: A
       registers: { total, personal, by_scope: byScope, drafts }, domains,
       requests: { open: requests.filter(r => r.status === 'open').length, total: requests.length },
       breaches: { open: breaches.filter(b => b.status === 'open').length, total: breaches.length },
-      dpias: dpiaDocs.reduce((n, d) => n + d.doc.items.length, 0),
+      // A DPIA entry with no register holds only an AI use's fundamental rights section: not a DPIA.
+      dpias: dpiaDocs.reduce((n, d) => n + d.doc.items.filter(x => x.registerId).length, 0),
+      frias: { total: frias.length, applies: frias.filter(x => x.fria!.applies === 'yes').length },
+      tias: { total: tias.length, notAdequate: tias.filter(x => x.conclusion === 'not-adequate').length },
+      anonymisations: { total: anons.length, notAnonymous: anons.filter(x => x.conclusion === 'not-anonymous').length },
       lias: { total: lias.length, approved: lias.filter(l => l.status === 'approved').length },
       trials: { active: trialStates.filter(s => s === 'active').length, expired: trialStates.filter(s => s === 'expired').length },
       frameworks: frameworkVerdicts(nodeFw, 'node'),

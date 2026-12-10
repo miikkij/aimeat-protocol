@@ -24,6 +24,8 @@
  * @structure ComplianceMatter · AppCompliance · appCompliance() · ownAppsCompliance() · compliancePrompt()
  * @usage const view = await appCompliance({ storage, config }, record);
  * @version-history
+ *   v1.1.0 — 2026-12-10 — A transfer impact assessment's and an anonymisation assessment's gaps count
+ *     under the impact assessment; the fix names their parts.
  *   v1.0.0 — 2026-12-02 — Initial.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -88,13 +90,17 @@ const GAP_MATTER: Partial<Record<ScopeGapKind, ComplianceMatterId>> = {
   'legitimate-interests-special-category': 'balancing_test', 'app-trial-expired': 'balancing_test',
   'dpia-missing': 'impact_assessment', 'dpia-incomplete': 'impact_assessment', 'dpia-overdue': 'impact_assessment',
   'dpia-needs-prior-consultation': 'impact_assessment',
+  'tia-missing': 'impact_assessment', 'tia-incomplete': 'impact_assessment', 'tia-review-overdue': 'impact_assessment',
+  'tia-not-adequate': 'impact_assessment', 'anonymisation-missing': 'impact_assessment',
+  'anonymisation-incomplete': 'impact_assessment', 'anonymisation-review-overdue': 'impact_assessment',
+  'anonymisation-not-anonymous': 'impact_assessment',
   'request-overdue': 'requests', 'breach-risk-unassessed': 'requests', 'breach-notification-overdue': 'requests',
   'breach-subjects-not-notified': 'requests', 'breach-hipaa-overdue': 'requests',
 };
 
 /** Gaps that are a review date passed or a word to correct, not a duty left undone. */
 const SHOULD_GAPS = new Set<ScopeGapKind>([
-  'register-review-overdue', 'lia-review-overdue', 'dpia-overdue', 'domain-label-below-floor',
+  'register-review-overdue', 'lia-review-overdue', 'dpia-overdue', 'tia-review-overdue', 'anonymisation-review-overdue', 'domain-label-below-floor',
   'app-data-map-unreadable', 'app-personal-data-domain-unstated', 'register-unknown-domain',
 ]);
 
@@ -117,7 +123,7 @@ const FIX: Record<ComplianceMatterId, string> = {
   personal_data: 'Read the data map (aimeat_datamap_get) and correct the rows named: say for each whether it holds personal data, who reads it and where it is kept, in the words aimeat_handbook_get { tier: "build-app/data-map" } lists, and the regulated domain where one applies. Write the whole map back with aimeat_datamap_set.',
   register: 'The app keeps personal data that others can read, so it needs a record of processing (GDPR art. 30). Read the draft the node makes from the data map with aimeat_compliance_register_read { part: "registers_draft", scope: "app", app: "{app}" }, and the stored one with part "registers". Fill what is missing (purpose, legal basis, retention), show it to me, and on my yes save it with aimeat_compliance_register_write { part: "registers", scope: "app", app: "{app}" }. These two tools need the permission compliance:read and compliance:write; if you lack one, tell me.',
   balancing_test: 'The app rests on legitimate interests, so it needs a balancing test. Read the draft with aimeat_compliance_register_read { part: "lia_draft", scope: "app", app: "{app}" }, ask me the questions it leaves open, never answer one for me, and save my answers with aimeat_compliance_register_write { part: "lias" }. A trial that ended needs my word: it goes into use, or it is closed.',
-  impact_assessment: 'The app\'s data needs an impact assessment (GDPR art. 35). Read the stored ones with aimeat_compliance_register_read { part: "dpias", scope: "app", app: "{app}" }, tell me what is missing, and help me write it; save it with aimeat_compliance_register_write { part: "dpias" } on my yes.',
+  impact_assessment: 'The app\'s data needs an impact assessment (GDPR art. 35). Read the stored ones with aimeat_compliance_register_read { part: "dpias", scope: "app", app: "{app}" }, tell me what is missing, and help me write it; save it with aimeat_compliance_register_write { part: "dpias" } on my yes. When the gaps name a transfer impact assessment or an anonymisation assessment instead, the parts are "tias" and "anonymisations" in the same way; ask me for the facts, the risk levels and the conclusion, and never decide them for me.',
   requests: 'A request from a person or a data breach is past its deadline. Read them with aimeat_compliance_register_read { part: "requests" } and { part: "breaches" } (scope "app", app "{app}"), tell me what each needs now, and record what I did with aimeat_compliance_register_write and item_id.',
   ai_label: 'The app makes content with AI and does not show the reader an AI label where that content appears (EU AI Act art. 50). Add AIMEAT.ai.disclose where the output appears, keep <meta name="aimeat-ai"> true to what the app makes, and publish it again with aimeat_app_publish; the publish answer says whether the label is found.',
   ai_unknown: 'The server has no record of whether the app uses AI. Read the source. If the app makes text, pictures, audio or video with AI, add <meta name="aimeat-ai" content="generates=text; discloses=yes; public-interest=no"> to its head with the kinds it makes, and show the AI label where that output appears (AIMEAT.ai.disclose). Then publish it again with aimeat_app_publish.',

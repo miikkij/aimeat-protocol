@@ -4974,7 +4974,9 @@
         "sep": ", ",
         "last": " y ",
         "fonts": "{n} fuentes añadidas no tienen datos de licencia",
-        "fontsOne": "una fuente añadida no tiene datos de licencia"
+        "fontsOne": "una fuente añadida no tiene datos de licencia",
+        "fria": "{n} usos de IA de alto riesgo esperan una respuesta sobre derechos fundamentales",
+        "friaOne": "un uso de IA de alto riesgo espera una respuesta sobre derechos fundamentales"
       },
       "under": {
         "filled": "{entries} entradas · {questions} preguntas · respuestas: {ai} de la IA, {human} tuyas, {evidence} del registro",
@@ -5014,6 +5016,7 @@
       },
       "gapAppGap": "La aplicación dice que genera contenido, y la revisión encontró una falta",
       "gapUnclassified": "Quedan preguntas sin responder",
+      "gapFria": "Derechos fundamentales de los usos de IA de alto riesgo",
       "gapUnlabelled": "Publicado sin etiqueta",
       "gap": {
         "undocumentedWhy": "{n} modelos se llamaron en este periodo y ninguna entrada los nombra:",
@@ -5036,7 +5039,9 @@
         "unlabelledClear": "Ninguno en este periodo. {labelled} elementos públicos llevan etiqueta, {unlabelled} no.",
         "fontsWhy": "se añadieron sin licencia o sin titular de los derechos, así que nadie puede decir que se obtuvieron legalmente.",
         "fontsClear": "Cada fuente añadida en este servidor indica su licencia y el titular de los derechos.",
-        "fontsWhyOne": "se añadió sin licencia o sin titular de los derechos, así que nadie puede decir que se obtuvo legalmente."
+        "fontsWhyOne": "se añadió sin licencia o sin titular de los derechos, así que nadie puede decir que se obtuvo legalmente.",
+        "friaWhy": "El Reglamento de IA de la UE pide a un organismo público, a una entidad privada que presta un servicio público y a quien evalúa la solvencia o fija precios de seguros de vida o de salud que evalúe el impacto en los derechos fundamentales antes del primer uso de un sistema de alto riesgo (art. 27, desde el 2 de diciembre de 2027). Tu IA escribe la respuesta en una evaluación de impacto con la instrucción de la sección 10.",
+        "friaClear": "Ningún uso de IA de alto riesgo espera una respuesta sobre derechos fundamentales."
       },
       "clear": "limpio",
       "toApps": "A Aplicaciones",
@@ -5211,7 +5216,10 @@
           "app-declares-generation-with-gap": "Una aplicación genera contenido y la comprobación de publicación no encontró etiqueta",
           "unclassified-usecase": "Una entrada tiene preguntas sin responder y por eso no tiene clase",
           "unlabelled-public-content": "Publicado sin etiqueta de IA",
-          "font-licence-unknown": "Una fuente sin datos de licencia"
+          "font-licence-unknown": "Una fuente sin datos de licencia",
+          "fria-unanswered": "Un uso de IA de alto riesgo sin respuesta sobre derechos fundamentales",
+          "fria-incomplete": "Una evaluación de impacto relativa a los derechos fundamentales no está terminada",
+          "fria-authority-not-notified": "No se ha notificado a la autoridad una evaluación de impacto relativa a los derechos fundamentales"
         },
         "measuresWhat": "Uso de IA en el periodo",
         "recordsNone": "Todavía no hay ningún registro de actividades de tratamiento guardado. La instalación tiene {drafts} borradores listos para revisar.",
@@ -5445,7 +5453,7 @@
         "owner-register-is-the-operators": "El registro de para qué se usa la IA lo mantiene quien administra esta instalación, no tú. Abajo están las entradas que nombran tu cuenta. Si falta algo tuyo, eso es una conversación con esa persona y no algo que puedas arreglar aquí.",
         "owner-provenance-off": "El registro está desactivado en esta instalación, y eso no lo configuraste tú. No se registró nada, así que cada cifra de arriba es cero por eso y no porque no hayas hecho nada.",
         "shares-open-only": "Aquí cuenta como pública una página de un espacio de trabajo compartida con un enlace abierto. Una página compartida con contraseña o solo con cuentas que iniciaron sesión no cuenta: quienes la leen no son el público en general, así que no necesita la etiqueta de IA y no se cuenta como pública.",
-        "registers-are-statements": "Los registros de actividades de tratamiento, las evaluaciones de impacto y las respuestas sobre normas son lo que escribieron el operador, los administradores de los lugares compartidos y los dueños de las aplicaciones. Aquí se contrastan con lo que registra esta instalación (mapas de datos, clasificaciones, plazos). No se pueden contrastar con la realidad.",
+        "registers-are-statements": "Los registros de actividades de tratamiento, las evaluaciones de impacto, de las transferencias y de la anonimización, y las respuestas sobre normas son lo que escribieron el operador, los administradores de los lugares compartidos y los dueños de las aplicaciones. Aquí se contrastan con lo que registra esta instalación (mapas de datos, clasificaciones, plazos). No se pueden contrastar con la realidad.",
         "external-ai-claim-unverified": "Un agente que declara un modelo local lee contenido cuya clasificación rechaza un modelo externo. Esta instalación anota esa declaración y no puede comprobarla. Se da por hecho que un modelo cuyo nombre empieza por local: funciona en esta máquina.",
         "not-accredited": "Las clases TL, UE y OTAN marcan, reconocen y restringen el contenido clasificado. No convierten esta instalación en un sistema acreditado (Katakri, aprobación de Traficom, acreditación de la UE o de la OTAN).",
         "app-scan-listed-only": "El informe lee los mapas de datos de las aplicaciones que muestra el catálogo y de toda aplicación con un registro. Una aplicación no listada u oculta solo se lee cuando tiene un registro.",
@@ -5638,6 +5646,11 @@
         "breachesWhy": "{open} abiertas.",
         "dpias": "Evaluaciones de impacto",
         "dpiasWhy": "Un registro con datos de salud, biométricos u otros datos especiales necesita una.",
+        "dpiasFria": "Respuestas sobre derechos fundamentales para usos de IA de alto riesgo: {n}. La evaluación se aplica en {applies}.",
+        "tias": "Evaluaciones de impacto de las transferencias",
+        "tiasWhy": "Los datos que salen de la UE con cláusulas contractuales tipo o normas corporativas vinculantes necesitan una. Protección insuficiente: {notAdequate}.",
+        "anonymisations": "Evaluaciones de la anonimización",
+        "anonymisationsWhy": "Un registro marcado como anonimizado necesita una. Todavía identifican a personas: {notAnonymous}.",
         "lias": "Pruebas de ponderación",
         "liasWhy": "Un registro basado en el interés legítimo, con datos que otras personas pueden ver, necesita una. Aprobadas: {approved}.",
         "processors": "Encargados del tratamiento",
@@ -5765,7 +5778,15 @@
           "lia-review-overdue": "Una prueba de ponderación con la revisión vencida",
           "lia-not-suitable": "Una prueba de ponderación concluyó que el interés legítimo no es adecuado",
           "legitimate-interests-special-category": "Interés legítimo indicado para datos de categorías especiales",
-          "app-trial-expired": "Un período de prueba terminó sin decisión"
+          "app-trial-expired": "Un período de prueba terminó sin decisión",
+          "tia-missing": "Falta una evaluación de impacto de la transferencia",
+          "tia-incomplete": "Una evaluación de impacto de la transferencia no está terminada",
+          "tia-review-overdue": "Una evaluación de impacto de la transferencia debe revisarse",
+          "tia-not-adequate": "Una transferencia sin protección suficiente",
+          "anonymisation-missing": "Falta una evaluación de la anonimización",
+          "anonymisation-incomplete": "Una evaluación de la anonimización no está terminada",
+          "anonymisation-review-overdue": "Una evaluación de la anonimización debe revisarse",
+          "anonymisation-not-anonymous": "Datos marcados como anonimizados todavía identifican a personas"
         },
         "csv": "Registros en CSV",
         "months": "{n} meses",
@@ -5825,7 +5846,9 @@
             "registers": "Todos los registros que guardan esta instalación, sus lugares compartidos y sus aplicaciones. Abre uno para ver lo que dice, lo que deja pendiente y lo que puedes hacer.",
             "requests": "Las solicitudes de las personas para ver, corregir, llevarse o eliminar sus datos. Cada una vence un mes después de su llegada.",
             "breaches": "Violaciones de datos. Se informa a la autoridad de control en 72 horas cuando hay un riesgo para las personas.",
-            "dpias": "Evaluaciones de impacto. Un registro con datos de salud, biométricos u otros datos especiales necesita una.",
+            "dpias": "Evaluaciones de impacto. Un registro con datos de salud, biométricos u otros datos especiales necesita una. Un uso de IA de alto riesgo anota aquí también su evaluación de derechos fundamentales.",
+            "tias": "Evaluaciones de impacto de las transferencias. Los datos que salen de la UE con cláusulas contractuales tipo o normas corporativas vinculantes necesitan una: ¿permite la ley del destino que esas normas protejan los datos?",
+            "anonymisations": "Evaluaciones de la anonimización. Un registro marcado como anonimizado necesita una: ¿se puede todavía identificar a alguien con los datos?",
             "processors": "Quién trata datos para esta instalación: los proveedores de IA, el correo y el alojamiento que nombra la configuración, y lo que anotaste de cada uno.",
             "frameworks": "Cada ley hace unas pocas preguntas. Las respuestas deciden si se aplica y qué te pide. Una pregunta sin responder deja la ley pendiente."
           },
@@ -5936,6 +5959,7 @@
             "dpf": "Marco de Privacidad de Datos UE-EE. UU.",
             "bcr": "Normas corporativas vinculantes",
             "derogation": "Excepción (art. 49)",
+            "other": "Otra",
             "none": "Ninguna"
           },
           "agreement": {
@@ -5978,7 +6002,48 @@
             "hipaaBaa": "Contrato HIPAA (business associate agreement)",
             "itar": "Puede tratar datos sujetos a control de exportaciones",
             "derived": "Nombrado en la configuración",
-            "type": "Tipo"
+            "type": "Tipo",
+            "processor": "Encargado del tratamiento",
+            "recipient": "Quién recibe los datos",
+            "laws": "La ley del destino sobre el acceso de las autoridades",
+            "conclusion": "Conclusión",
+            "method": "Cómo se anonimizaron",
+            "otherData": "Datos con los que se podrían combinar",
+            "singlingOut": "¿Se puede singularizar a una persona?",
+            "linkability": "¿Se pueden vincular registros de una misma persona?",
+            "inference": "¿Se pueden inferir datos de una persona?",
+            "usecase": "Uso de IA",
+            "fria": "Evaluación de impacto relativa a los derechos fundamentales",
+            "friaWhyNot": "Por qué no se aplica",
+            "deployer": "Quién usa el sistema",
+            "friaCompleted": "Evaluación de derechos fundamentales hecha",
+            "friaAuthority": "Notificada a la autoridad de vigilancia del mercado"
+          },
+          "tiaOf": "Transferencia a {country}",
+          "anonymisationOf": "Anonimización de {register}",
+          "friaOf": "Derechos fundamentales de {usecase}",
+          "fria": {
+            "yes": "La evaluación de derechos fundamentales se aplica",
+            "no": "La evaluación de derechos fundamentales no se aplica"
+          },
+          "deployer": {
+            "public-body": "Un organismo público",
+            "public-service": "Una entidad privada que presta un servicio público",
+            "credit-scoring": "Evaluación de la solvencia",
+            "life-health-insurance": "Fijación de precios de seguros de vida o de salud"
+          },
+          "conclusion": {
+            "adequate": "La protección es suficiente",
+            "adequate-with-measures": "La protección es suficiente con medidas adicionales",
+            "not-adequate": "La protección no es suficiente",
+            "anonymous": "No se puede identificar a nadie",
+            "not-anonymous": "Todavía se puede identificar a personas",
+            "none": "Sin conclusión todavía"
+          },
+          "level": {
+            "low": "Riesgo bajo",
+            "medium": "Riesgo medio",
+            "high": "Riesgo alto"
           },
           "domainsTitle": "Registros con datos regulados",
           "workspaceIn": "espacio de trabajo {ws} en {place}",
