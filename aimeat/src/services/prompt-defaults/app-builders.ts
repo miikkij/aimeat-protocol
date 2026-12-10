@@ -257,7 +257,7 @@ ui_hints:
 ## Registration
 
 Once the user is happy with the CSM, they can register it by:
-- Pasting the YAML in the admin dashboard CSM Management tab
+- Pasting the YAML on the admin page Data descriptions (CSM)
 - Or via API: POST {{node_url}}/v1/csm with Content-Type: text/yaml
 
 The node will validate the CSM, generate a JSON Schema, and register it for use.`,

@@ -6,6 +6,7 @@
  * @structure Exports a PromptSeedEntry[] slice of PROMPT_SEEDS, verbatim (same names/values/order).
  * @usage Imported and spread by prompt-defaults.ts into PROMPT_SEEDS.
  * @version-history
+ *   2026-12-10 — site-portal names the admin page by its menu name, Front page (it was Portal).
  *   2026-11-15 — site-portal says "the list of published apps", not "the wall of apps".
  *   2026-11-12 — site-portal says how a visitor's language choice is kept (the standard header's
  *     buttons, or one script on a page without it), tells the AI to split a page that holds
@@ -44,7 +45,7 @@ You are editing the portal for AIMEAT node "{{node_id}}" ({{node_name}}).
 
 This node's front page is normally assembled from BLOCKS the operator arranges: a hero, the list of
 published apps, live counters, the change log, passages of their own words. The operator arranges
-them in Admin → Portal, and an AI connected over MCP does it with \`aimeat_surface_layout_get\` and
+them in Admin → Front page, and an AI connected over MCP does it with \`aimeat_surface_layout_get\` and
 \`aimeat_surface_layout_set\`. \`GET /v1/site/blocks\` lists every block this node has and the settings
 each one takes. The same engine arranges the member pages (\`home\`, \`home-onboarding\`), each with
 blocks of its own.
@@ -144,7 +145,7 @@ Keep each language in its own document. If the person's page today holds several
 file and a script shows one of them, split it: one whole document per language, each with only its
 own language's text, with the script and the wrappers around each language removed.
 
-To change pages this node already has, ask the person for them first: in Admin → Portal, under
+To change pages this node already has, ask the person for them first: in Admin → Front page, under
 their own HTML page, each page (the default page and every language version) can be downloaded.
 Send back every page you changed. A bundle with only \`templates\` adds or replaces language
 versions and leaves the default page as it is.

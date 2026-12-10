@@ -1005,24 +1005,26 @@ console.log('\nAdmin Translations (MSM keys)');
 // The MSM label this asserts is `msmManagement`, which is what the sidebar renders. It used to
 // name `msmLabel`, a second spelling no surface ever read: it was pinned here the day the keys were
 // added and nothing noticed when the interface settled on the other one. 2026-09-12.
-await test('GET /v1/admin/translations?lang=en → has navServices, msmManagement, navIntegrations', async () => {
+// On 2026-12-10 the menu's groups became groups by task: MSM sits under Apps and extensions, and the
+// old Services and Integrations groups are gone, so the keys asserted are the menu's present ones.
+await test('GET /v1/admin/translations?lang=en → has navEssentials, msmManagement, navApps', async () => {
     const { status, body } = await json('/v1/admin/translations?lang=en', authed());
     assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
     assert(body.ok === true, 'ok');
     assert(typeof body.data.translations === 'object', 'has translations');
-    assert(typeof body.data.translations.navServices === 'string', 'has navServices');
+    assert(typeof body.data.translations.navEssentials === 'string', 'has navEssentials');
     assert(typeof body.data.translations.msmManagement === 'string', 'has msmManagement');
-    assert(typeof body.data.translations.navIntegrations === 'string', 'has navIntegrations');
+    assert(typeof body.data.translations.navApps === 'string', 'has navApps');
 });
 
-await test('GET /v1/admin/translations?lang=fi → navServices equals "Palvelut"', async () => {
+await test('GET /v1/admin/translations?lang=fi → navEssentials equals "Tärkeimmät"', async () => {
     const { status, body } = await json('/v1/admin/translations?lang=fi', authed());
     assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
     assert(body.ok === true, 'ok');
     assert(typeof body.data.translations === 'object', 'has translations');
     assert(
-        body.data.translations.navServices === 'Palvelut',
-        `expected navServices = 'Palvelut', got '${body.data.translations.navServices}'`,
+        body.data.translations.navEssentials === 'Tärkeimmät',
+        `expected navEssentials = 'Tärkeimmät', got '${body.data.translations.navEssentials}'`,
     );
 });
 

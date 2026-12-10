@@ -6,6 +6,7 @@
  *   that forgets the index fail, and a section anchor that was renamed fail, instead of a search that
  *   quietly stops finding a place.
  * @version-history
+ *   v1.1.0 -- 2026-12-10 -- listAll(): the A to Z list of the empty find, in the language's alphabet.
  *   v1.0.1 -- 2026-11-30 -- The SIDEBAR_GROUPS reader takes an item with fields after its label (`mark`):
  *     its setup no longer matched the source, so it read every group as empty and went red.
  *   v1.0.0 -- 2026-10-14 -- Initial (wish-pikahaku-settings-controls-ja-admin-sivuille).
@@ -13,7 +14,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { findInMenu, foldText, cutLabel } from '../../public/js/menu-find.js';
+import { findInMenu, foldText, cutLabel, listAll } from '../../public/js/menu-find.js';
 import { placesPiece, placesPieceIds, placesParts } from '../../src/services/places.js';
 
 const ROOT = join(__dirname, '..', '..');
@@ -173,6 +174,26 @@ describe('the menu find', () => {
         const none = findInMenu(MENU, 'vpn');
         expect(none.rows).toEqual([]);
         expect(none.best).toBe(-1);
+    });
+});
+
+describe('the A to Z list of the empty find', () => {
+    it('lists every place of every group by name under its first letter, with nothing chosen', () => {
+        const all = listAll(MENU, 'en');
+        expect(all.rows.map(r => r.label)).toEqual(['Agent status', 'Agents', 'Connect your AI', 'Wallet']);
+        expect(all.groups.map(g => g.title)).toEqual(['A', 'C', 'W']);
+        expect(all.rows.map(r => r.index)).toEqual([0, 1, 2, 3]);
+        expect(all.best).toBe(-1);
+        expect(all.places).toBe(4);
+        expect(all.rows.every(r => r.kind === 'place' && r.section === null)).toBe(true);
+    });
+
+    it('orders by the language\'s alphabet: in Finnish Ä comes after Z', () => {
+        const fi = [{ key: 'g', title: 'Ryhmä', items: [
+            { id: 'a', label: 'Älykkäät' }, { id: 'b', label: 'Yleiskatsaus' }, { id: 'c', label: 'asetukset' },
+        ] }];
+        expect(listAll(fi, 'fi').rows.map(r => r.label)).toEqual(['asetukset', 'Yleiskatsaus', 'Älykkäät']);
+        expect(listAll(fi, 'fi').groups.map(g => g.title)).toEqual(['A', 'Y', 'Ä']);
     });
 });
 

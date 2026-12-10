@@ -6,6 +6,11 @@
  * @structure Single `loadAll` fetches all dashboard data; tabs render slices of it. SSE
  *            live-updates trigger a debounced, silent background refresh.
  * @version-history
+ *   v1.24.0 — 2026-12-10 — The operator menu in ten groups by task, Essentials first (Overview, Config,
+ *     Security, Compliance, Front page, Accounts and operators); the old Node group of 23 pages is
+ *     gone (wish-operator-menu-grouped-by-task-essentials-first). A group closes on a press of its
+ *     name and stays closed on the next visit, and the empty menu find lists every page A to Z.
+ *     The page ids, and so every saved `?tab=` link, are unchanged.
  *   v1.23.1 — 2026-12-06 — A link from another page keeps its target's parameter (Config's `q`, Themes'
  *     `view=fonts`); only a press in the menu or the menu find opens a page with its `?tab=` alone.
  *   v1.23.0 — 2026-12-05 — A press on a menu item shows that page at its start, also when it is the
@@ -155,75 +160,83 @@ const TAB_ALIASES = { services: 'extensions' };
 // start: Config opens searched on `q`, Themes & Styles on its fonts tab with `view=fonts`.
 const LINK_TARGETS = { config: ['q'], themes: ['view'] };
 
+// The groups follow what the operator came to do, the pages opened most first (Jouni, 2026-12-10):
+// Essentials at the top, then people, reach from the internet, communication, knowledge and work,
+// apps and extensions, observing, operating the machine, federation and the look. A page's `id` is
+// its `?tab=` word and never changes with its group, so a saved link still opens it.
 const NAV_GROUPS = [
-  { key: 'dashboard.navNode', items: [
+  { key: 'dashboard.navEssentials', items: [
     { id: 'overview',     key: 'dashboard.overview',   component: OverviewTab },
-    { id: 'economy',      key: 'dashboard.economy',    component: EconomyTab },
     { id: 'config',       key: 'dashboard.config',     component: ConfigTab },
     { id: 'security',     key: 'admin.security.title',  component: SecurityTab },
-    { id: 'internet-openings', key: 'admin.internetOpenings.title', component: InternetOpeningsTab },
-    { id: 'app-domains',  key: 'admin.appDomains.title', component: AppDomainsTab },
-    { id: 'receivers',    key: 'receivers.admin.title', component: ReceiversAdminTab },
     { id: 'compliance',   key: 'admin.compliance.title', component: ComplianceTab },
-    { id: 'aml',          key: 'admin.aml.title',       component: AmlAdminTab },
-    { id: 'help',         key: 'admin.help.title',      component: HelpAdminTab },
-    { id: 'cors',         key: 'dashboard.cors',       component: CorsTab },
-    { id: 'maintenance',  key: 'dashboard.maintenance',component: MaintenanceTab },
-    { id: 'hooks',        key: 'dashboard.hooks',      component: HooksTab },
     { id: 'portal',       key: 'dashboard.portal',     component: PortalTab },
-    { id: 'discovery',    key: 'dashboard.seo.tab',    component: DiscoveryTab },
-    { id: 'subdomains',   key: 'admin.subdomains.title', component: SubdomainsAdminTab },
-    { id: 'stats',        key: 'dashboard.stats',      component: StatsTab },
-    { id: 'database',     key: 'dashboard.database',   component: DatabaseTab },
-    { id: 'file-stores',  key: 'admin.fileStores.title', component: FileStoresTab },
-    { id: 'metrics',      key: 'dashboard.metrics',    component: MetricsTab },
-    { id: 'usage',        key: 'dashboard.usage',      component: UsageTab },
-    { id: 'value',        key: 'dashboard.valueTab',   component: ValueTab },
-    { id: 'prompts',      key: 'dashboard.promptsTab', component: PromptsTab },
+    { id: 'owners',       key: 'dashboard.owners',     component: OwnersTab,  count: 'owners' },
   ]},
-  { key: 'dashboard.navIdentity', items: [
-    { id: 'owners',  key: 'dashboard.owners',  component: OwnersTab,  count: 'owners' },
+  { key: 'dashboard.navPeople', items: [
     { id: 'agents',  key: 'dashboard.agents',  component: AgentsTab,  count: 'agents' },
     { id: 'ghii',    key: 'dashboard.ghii',    component: GhiiTab,    count: 'ghii' },
     { id: 'agent-integration', key: 'admin.tabs.agentIntegration', component: AgentIntegrationAdminTab },
-    { id: 'org-ownership', key: 'admin.tabs.orgOwnership', component: OrganismOwnershipTab },
     { id: 'sso', key: 'dashboard.ssoTab', component: SsoTab },
-  ]},
-  { key: 'dashboard.navData', items: [
-    { id: 'actions',       key: 'dashboard.actions',       component: ActionsTab,        count: 'actions' },
-    { id: 'boards',        key: 'dashboard.boards',        component: BoardsTab,         count: 'boards' },
-    { id: 'chatInstances', key: 'dashboard.chatInstances', component: ChatInstancesTab,  count: 'chatInstances' },
-    { id: 'realtime',      key: 'dashboard.realtime',      component: RealtimeTab,       count: 'rooms' },
-    { id: 'work',          key: 'dashboard.work',          component: WorkTab,           count: 'work' },
-    { id: 'messages',      key: 'admin.messages.title',    component: MessagesAdminTab },
-    { id: 'memory-admin',  key: 'dashboard.memoryAdmin',   component: MemoryAdminTab },
-    { id: 'agent-tasks',  key: 'dashboard.agentTasksTab', component: AgentTasksAdminTab },
+    { id: 'org-ownership', key: 'admin.tabs.orgOwnership', component: OrganismOwnershipTab },
     { id: 'sharing-groups', key: 'dashboard.sharingGroupsTab', component: SharingGroupsAdminTab },
-    { id: 'capabilities', key: 'capabilities.adminTitle', component: CapabilitiesAdminTab },
-    { id: 'apps',         key: 'admin.apps.title',        component: AppsAdminTab },
-    { id: 'cultivar',     key: 'admin.cultivar.title',    component: CultivarTab, help: 'concept.cultivar' },
+    { id: 'aml',          key: 'admin.aml.title',       component: AmlAdminTab },
   ]},
-  { key: 'dashboard.navInfrastructure', items: [
+  { key: 'dashboard.navReach', items: [
+    { id: 'internet-openings', key: 'admin.internetOpenings.title', component: InternetOpeningsTab },
+    { id: 'app-domains',  key: 'admin.appDomains.title', component: AppDomainsTab },
+    { id: 'subdomains',   key: 'admin.subdomains.title', component: SubdomainsAdminTab },
+    { id: 'cors',         key: 'dashboard.cors',       component: CorsTab },
+    { id: 'discovery',    key: 'dashboard.seo.tab',    component: DiscoveryTab },
+    { id: 'receivers',    key: 'receivers.admin.title', component: ReceiversAdminTab },
+  ]},
+  { key: 'dashboard.navCommunication', items: [
     { id: 'email',  key: 'dashboard.email',  component: EmailTab },
     { id: 'push',   key: 'dashboard.push',   component: PushTab },
-    { id: 'consul',    key: 'dashboard.consul',    component: ConsulTab },
-    { id: 'scheduler', key: 'dashboard.scheduler', component: SchedulerTab },
+    { id: 'messages',      key: 'admin.messages.title',    component: MessagesAdminTab },
+    { id: 'help',         key: 'admin.help.title',      component: HelpAdminTab },
+    { id: 'chatInstances', key: 'dashboard.chatInstances', component: ChatInstancesTab,  count: 'chatInstances' },
+    { id: 'boards',        key: 'dashboard.boards',        component: BoardsTab,         count: 'boards' },
+    { id: 'realtime',      key: 'dashboard.realtime',      component: RealtimeTab,       count: 'rooms' },
   ]},
-  { key: 'dashboard.navServices', items: [
-    { id: 'directory',   key: 'dashboard.directory',      component: DirectoryTab },
+  { key: 'dashboard.navKnowledge', items: [
+    { id: 'memory-admin',  key: 'dashboard.memoryAdmin',   component: MemoryAdminTab },
+    { id: 'knowledge',   key: 'knowledge.operator.tabLabel', component: KnowledgeAdminTab },
+    { id: 'work',          key: 'dashboard.work',          component: WorkTab,           count: 'work' },
+    { id: 'agent-tasks',  key: 'dashboard.agentTasksTab', component: AgentTasksAdminTab },
+    { id: 'actions',       key: 'dashboard.actions',       component: ActionsTab,        count: 'actions' },
+    { id: 'capabilities', key: 'capabilities.adminTitle', component: CapabilitiesAdminTab },
+  ]},
+  { key: 'dashboard.navApps', items: [
+    { id: 'apps',         key: 'admin.apps.title',        component: AppsAdminTab },
+    { id: 'packages',    key: 'dashboard.packagesTab',      component: PackagesAdminTab },
+    { id: 'skills',      key: 'dashboard.skills.tabLabel',  component: SkillsAdminTab },
     { id: 'extensions',  key: 'dashboard.extensionsTab',  component: ExtensionsTab },
     { id: 'cortex',      key: 'dashboard.cortexTab',      component: CortexTab },
+    { id: 'cultivar',     key: 'admin.cultivar.title',    component: CultivarTab, help: 'concept.cultivar' },
     { id: 'csm',         key: 'dashboard.csmManagement',  component: CsmTab },
-    { id: 'knowledge',   key: 'knowledge.operator.tabLabel', component: KnowledgeAdminTab },
-    { id: 'skills',      key: 'dashboard.skills.tabLabel',  component: SkillsAdminTab },
-    { id: 'packages',    key: 'dashboard.packagesTab',      component: PackagesAdminTab },
-  ]},
-  { key: 'dashboard.navIntegrations', items: [
     { id: 'msm', key: 'dashboard.msmManagement', component: MsmTab, count: 'msm' },
+    { id: 'prompts',      key: 'dashboard.promptsTab', component: PromptsTab },
+  ]},
+  { key: 'dashboard.navObserve', items: [
+    { id: 'stats',        key: 'dashboard.stats',      component: StatsTab },
+    { id: 'usage',        key: 'dashboard.usage',      component: UsageTab },
+    { id: 'value',        key: 'dashboard.valueTab',   component: ValueTab },
+    { id: 'economy',      key: 'dashboard.economy',    component: EconomyTab },
+    { id: 'metrics',      key: 'dashboard.metrics',    component: MetricsTab },
+  ]},
+  { key: 'dashboard.navOperations', items: [
+    { id: 'maintenance',  key: 'dashboard.maintenance',component: MaintenanceTab },
+    { id: 'database',     key: 'dashboard.database',   component: DatabaseTab },
+    { id: 'file-stores',  key: 'admin.fileStores.title', component: FileStoresTab },
+    { id: 'scheduler', key: 'dashboard.scheduler', component: SchedulerTab },
+    { id: 'hooks',        key: 'dashboard.hooks',      component: HooksTab },
+    { id: 'consul',    key: 'dashboard.consul',    component: ConsulTab },
   ]},
   { key: 'dashboard.navFederation', items: [
     { id: 'federation', key: 'dashboard.federation', component: FederationTab, count: 'peers' },
     { id: 'genesis',    key: 'dashboard.genesis',    component: GenesisTab,    count: 'genesis' },
+    { id: 'directory',   key: 'dashboard.directory',      component: DirectoryTab },
   ]},
   // The look of the node's own interface: the design lab shows and decides the parts' looks, Themes &
   // Styles manages the themes the pages wear (two views, Jouni 2026-09-23).
@@ -581,6 +594,7 @@ export default function Admin({ navigate, locale }) {
   };
   const find = (items) => html`
     <${MenuFind} tone="operator" label=${t('menuFind.labelAdmin')} placeholder=${t('menuFind.placeholderAdmin')}
+      alphabet=${t('menuFind.azTitle')}
       groups=${findGroups} other=${findOther} otherTitle=${t('menuFind.otherSettings')} onOpen=${openFound}
       onContentSearch=${(words) => window.dispatchEvent(new CustomEvent('aimeat-command-palette', { detail: { q: words } }))}>
       ${items}
@@ -589,7 +603,8 @@ export default function Admin({ navigate, locale }) {
   return html`
     <${OperatorFrame}
       menu=${html`<${OperatorMenu} title=${t('dashboard.operatorMenu')} nodeId=${data?.dash?.node_id || ''}
-        groups=${menuGroups} active=${activePage} onPick=${(id) => switchPage(id, { fromMenu: true })} find=${find} />`}
+        groups=${menuGroups} active=${activePage} onPick=${(id) => switchPage(id, { fromMenu: true })} find=${find}
+        closable="aimeat.admin.menu.closed" />`}
       title=${activeItem.help
         ? html`${t(pageInfo.key)} <${HelpTip} term=${activeItem.help} label=${t(pageInfo.key)} />`
         : t(pageInfo.key)}

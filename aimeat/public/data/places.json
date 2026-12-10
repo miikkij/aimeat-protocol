@@ -340,27 +340,61 @@
   "admin": {
     "path": "/v1/admin",
     "groups": [
-      { "titleKey": "dashboard.navNode", "items": [
+      { "titleKey": "dashboard.navEssentials", "items": [
         { "id": "overview", "labelKey": "dashboard.overview" },
-        { "id": "economy", "labelKey": "dashboard.economy" },
         { "id": "config", "labelKey": "dashboard.config" },
         { "id": "security", "labelKey": "admin.security.title" },
+        { "id": "compliance", "labelKey": "admin.compliance.title" },
+        { "id": "portal", "labelKey": "dashboard.portal" },
+        { "id": "owners", "labelKey": "dashboard.owners" }
+      ] },
+      { "titleKey": "dashboard.navPeople", "items": [
+        { "id": "agents", "labelKey": "dashboard.agents" },
+        { "id": "ghii", "labelKey": "dashboard.ghii" },
+        { "id": "agent-integration", "labelKey": "admin.tabs.agentIntegration" },
+        { "id": "sso", "labelKey": "dashboard.ssoTab" },
+        { "id": "org-ownership", "labelKey": "admin.tabs.orgOwnership" },
+        { "id": "sharing-groups", "labelKey": "dashboard.sharingGroupsTab" },
+        { "id": "aml", "labelKey": "admin.aml.title" }
+      ] },
+      { "titleKey": "dashboard.navReach", "items": [
         { "id": "internet-openings", "labelKey": "admin.internetOpenings.title" },
         { "id": "app-domains", "labelKey": "admin.appDomains.title" },
-        { "id": "receivers", "labelKey": "receivers.admin.title" },
-        { "id": "compliance", "labelKey": "admin.compliance.title" },
-        { "id": "aml", "labelKey": "admin.aml.title" },
-        { "id": "help", "labelKey": "admin.help.title" },
-        { "id": "cors", "labelKey": "dashboard.cors" },
-        { "id": "maintenance", "labelKey": "dashboard.maintenance" },
-        { "id": "hooks", "labelKey": "dashboard.hooks" },
-        { "id": "portal", "labelKey": "dashboard.portal" },
-        { "id": "discovery", "labelKey": "dashboard.seo.tab" },
         { "id": "subdomains", "labelKey": "admin.subdomains.title" },
+        { "id": "cors", "labelKey": "dashboard.cors" },
+        { "id": "discovery", "labelKey": "dashboard.seo.tab" },
+        { "id": "receivers", "labelKey": "receivers.admin.title" }
+      ] },
+      { "titleKey": "dashboard.navCommunication", "items": [
+        { "id": "email", "labelKey": "dashboard.email" },
+        { "id": "push", "labelKey": "dashboard.push" },
+        { "id": "messages", "labelKey": "admin.messages.title" },
+        { "id": "help", "labelKey": "admin.help.title" },
+        { "id": "chatInstances", "labelKey": "dashboard.chatInstances" },
+        { "id": "boards", "labelKey": "dashboard.boards" },
+        { "id": "realtime", "labelKey": "dashboard.realtime" }
+      ] },
+      { "titleKey": "dashboard.navKnowledge", "items": [
+        { "id": "memory-admin", "labelKey": "dashboard.memoryAdmin" },
+        { "id": "knowledge", "labelKey": "knowledge.operator.tabLabel" },
+        { "id": "work", "labelKey": "dashboard.work" },
+        { "id": "agent-tasks", "labelKey": "dashboard.agentTasksTab" },
+        { "id": "actions", "labelKey": "dashboard.actions" },
+        { "id": "capabilities", "labelKey": "capabilities.adminTitle" }
+      ] },
+      { "titleKey": "dashboard.navApps", "items": [
+        { "id": "apps", "labelKey": "admin.apps.title" },
+        { "id": "packages", "labelKey": "dashboard.packagesTab" },
+        { "id": "skills", "labelKey": "dashboard.skills.tabLabel" },
+        { "id": "extensions", "labelKey": "dashboard.extensionsTab" },
+        { "id": "cortex", "labelKey": "dashboard.cortexTab" },
+        { "id": "cultivar", "labelKey": "admin.cultivar.title" },
+        { "id": "csm", "labelKey": "dashboard.csmManagement" },
+        { "id": "msm", "labelKey": "dashboard.msmManagement" },
+        { "id": "prompts", "labelKey": "dashboard.promptsTab" }
+      ] },
+      { "titleKey": "dashboard.navObserve", "items": [
         { "id": "stats", "labelKey": "dashboard.stats" },
-        { "id": "database", "labelKey": "dashboard.database" },
-        { "id": "file-stores", "labelKey": "admin.fileStores.title" },
-        { "id": "metrics", "labelKey": "dashboard.metrics" },
         { "id": "usage", "labelKey": "dashboard.usage" },
         { "id": "value", "labelKey": "dashboard.valueTab", "sections": [
           { "id": "adm-val-01", "num": "01", "labelKey": "admin.value.used.title" },
@@ -369,51 +403,21 @@
           { "id": "adm-val-04", "num": "04", "labelKey": "admin.value.data.title" },
           { "id": "adm-val-05", "num": "05", "labelKey": "admin.value.ask.title" }
         ] },
-        { "id": "prompts", "labelKey": "dashboard.promptsTab" }
+        { "id": "economy", "labelKey": "dashboard.economy" },
+        { "id": "metrics", "labelKey": "dashboard.metrics" }
       ] },
-      { "titleKey": "dashboard.navIdentity", "items": [
-        { "id": "owners", "labelKey": "dashboard.owners" },
-        { "id": "agents", "labelKey": "dashboard.agents" },
-        { "id": "ghii", "labelKey": "dashboard.ghii" },
-        { "id": "agent-integration", "labelKey": "admin.tabs.agentIntegration" },
-        { "id": "org-ownership", "labelKey": "admin.tabs.orgOwnership" },
-        { "id": "sso", "labelKey": "dashboard.ssoTab" }
-      ] },
-      { "titleKey": "dashboard.navData", "items": [
-        { "id": "actions", "labelKey": "dashboard.actions" },
-        { "id": "boards", "labelKey": "dashboard.boards" },
-        { "id": "chatInstances", "labelKey": "dashboard.chatInstances" },
-        { "id": "realtime", "labelKey": "dashboard.realtime" },
-        { "id": "work", "labelKey": "dashboard.work" },
-        { "id": "messages", "labelKey": "admin.messages.title" },
-        { "id": "memory-admin", "labelKey": "dashboard.memoryAdmin" },
-        { "id": "agent-tasks", "labelKey": "dashboard.agentTasksTab" },
-        { "id": "sharing-groups", "labelKey": "dashboard.sharingGroupsTab" },
-        { "id": "capabilities", "labelKey": "capabilities.adminTitle" },
-        { "id": "apps", "labelKey": "admin.apps.title" },
-        { "id": "cultivar", "labelKey": "admin.cultivar.title" }
-      ] },
-      { "titleKey": "dashboard.navInfrastructure", "items": [
-        { "id": "email", "labelKey": "dashboard.email" },
-        { "id": "push", "labelKey": "dashboard.push" },
-        { "id": "consul", "labelKey": "dashboard.consul" },
-        { "id": "scheduler", "labelKey": "dashboard.scheduler" }
-      ] },
-      { "titleKey": "dashboard.navServices", "items": [
-        { "id": "directory", "labelKey": "dashboard.directory" },
-        { "id": "extensions", "labelKey": "dashboard.extensionsTab" },
-        { "id": "cortex", "labelKey": "dashboard.cortexTab" },
-        { "id": "csm", "labelKey": "dashboard.csmManagement" },
-        { "id": "knowledge", "labelKey": "knowledge.operator.tabLabel" },
-        { "id": "skills", "labelKey": "dashboard.skills.tabLabel" },
-        { "id": "packages", "labelKey": "dashboard.packagesTab" }
-      ] },
-      { "titleKey": "dashboard.navIntegrations", "items": [
-        { "id": "msm", "labelKey": "dashboard.msmManagement" }
+      { "titleKey": "dashboard.navOperations", "items": [
+        { "id": "maintenance", "labelKey": "dashboard.maintenance" },
+        { "id": "database", "labelKey": "dashboard.database" },
+        { "id": "file-stores", "labelKey": "admin.fileStores.title" },
+        { "id": "scheduler", "labelKey": "dashboard.scheduler" },
+        { "id": "hooks", "labelKey": "dashboard.hooks" },
+        { "id": "consul", "labelKey": "dashboard.consul" }
       ] },
       { "titleKey": "dashboard.navFederation", "items": [
         { "id": "federation", "labelKey": "dashboard.federation" },
-        { "id": "genesis", "labelKey": "dashboard.genesis" }
+        { "id": "genesis", "labelKey": "dashboard.genesis" },
+        { "id": "directory", "labelKey": "dashboard.directory" }
       ] },
       { "titleKey": "dashboard.navDesign", "items": [
         { "id": "design-lab", "labelKey": "dashboard.designLab" },

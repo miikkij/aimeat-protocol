@@ -11,8 +11,11 @@
  *   field moves into the find. With nothing found it says so and offers the content search.
  *   The matching is js/menu-find.js; the look is css/components/menu-find.css; the catalogue entry is
  *   `menu-find` (design: claude.ai/artifact/ExfoqqeSCQuguJVRdcfWuA, approved by Jouni 2026-10-14).
- * @structure MenuFind({ tone, label, placeholder, groups, other, otherTitle, hiddenNote, onOpen, onWake, onContentSearch, onSearchStart, busyNote, initialQuery, children })
- *   (`initialQuery`: words already in the field when it appears, for the design lab's demos;
+ * @structure MenuFind({ tone, label, placeholder, groups, other, otherTitle, hiddenNote, onOpen, onWake, onContentSearch, onSearchStart, busyNote, initialQuery, alphabet, children })
+ *   (`alphabet`: the words that head the A to Z list; with it, the empty field lists every place of
+ *   `groups` A to Z under its first letter while the person is in it, and the groups come back when
+ *   they leave it or open a place;
+ *   `initialQuery`: words already in the field when it appears, for the design lab's demos;
  *   `onSearchStart`: called at the first letter of each search, so the page can read what it searches
  *   besides its menu; `busyNote`: the words while that reading runs; a group's `more` rows are counted
  *   under it)
@@ -21,6 +24,8 @@
  *   In a menu drawn as a column of marks (SideMenuWidth) the find is the search mark: pressing it
  *   opens the menu to its full width with the field focused, and the / key does the same.
  * @version-history
+ *   v1.3.0 — 2026-12-10 — `alphabet`: the empty field lists every place A to Z while the person is in
+ *     it (the operator menu; wish-operator-menu-grouped-by-task-essentials-first). Additive.
  *   v1.2.0 — 2026-11-30 — The column of marks: the find is the search mark that widens the menu.
  *   v1.1.3 — 2026-11-14 — The field is marked data-find, so js/find-field-guard.js keeps the
  *     browser's own autofill out of it too (the field is type="text" for its look).
@@ -38,8 +43,8 @@
 import { h } from 'preact';
 import { useState, useEffect, useRef, useMemo, useContext } from 'preact/hooks';
 import htm from 'htm';
-import { t } from '/js/i18n.js';
-import { findInMenu } from '/js/menu-find.js';
+import { t, getLocale } from '/js/i18n.js';
+import { findInMenu, listAll } from '/js/menu-find.js';
 import { typedByPerson } from '/components/Field.js';
 import { SideMenuWidth } from '/components/SideMenu.js';
 import { Tooltip } from '/components/Tooltip.js';
@@ -82,11 +87,13 @@ const glass = html`<svg class="menu-find-glass" viewBox="0 0 16 16" width="16" h
  *   groups: import('/js/menu-find.js').FindGroup[], other?: import('/js/menu-find.js').FindGroup[], otherTitle?: string,
  *   hiddenNote?: string, onOpen: (row: import('/js/menu-find.js').FindRow, words: string) => void, onWake?: () => void,
  *   onContentSearch?: (words: string) => void, onSearchStart?: () => void, busyNote?: string,
- *   initialQuery?: string, children?: any }} props
+ *   initialQuery?: string, alphabet?: string, children?: any }} props
  */
-export function MenuFind({ tone = 'settings', label, placeholder, groups, other, otherTitle, hiddenNote, onOpen, onWake, onContentSearch, onSearchStart, busyNote, initialQuery = '', children }) {
+export function MenuFind({ tone = 'settings', label, placeholder, groups, other, otherTitle, hiddenNote, onOpen, onWake, onContentSearch, onSearchStart, busyNote, initialQuery = '', alphabet, children }) {
   const [q, setQ] = useState(initialQuery);
   const [sel, setSel] = useState(-1);
+  // `alphabet`: while the person is in the empty field, every place A to Z instead of the groups.
+  const [inField, setInField] = useState(false);
   const inputRef = useRef(/** @type {HTMLInputElement|null} */ (null));
   const listRef = useRef(/** @type {HTMLDivElement|null} */ (null));
   const headRef = useRef(/** @type {HTMLDivElement|null} */ (null));
@@ -99,11 +106,14 @@ export function MenuFind({ tone = 'settings', label, placeholder, groups, other,
   useEffect(() => { if (!marks && wantFocus.current) { wantFocus.current = false; inputRef.current?.focus(); } }, [marks]);
   const widenToFind = () => { wantFocus.current = true; widen?.(); };
 
-  const found = useMemo(() => findInMenu(groups, q, { other, otherTitle }), [groups, other, otherTitle, q]);
+  const listing = !!alphabet && inField && !q.trim();
+  const searched = useMemo(() => findInMenu(groups, q, { other, otherTitle }), [groups, other, otherTitle, q]);
+  const sorted = useMemo(() => (listing ? listAll(groups, getLocale()) : null), [listing, groups]);
+  const found = sorted || searched;
   const chosen = sel >= 0 && sel < found.rows.length ? sel : found.best;
 
-  // New words, a new choice: the best fit.
-  useEffect(() => { setSel(-1); }, [found.query]);
+  // New words, a new choice: the best fit. The A to Z list starts with nothing chosen.
+  useEffect(() => { setSel(-1); }, [found.query, listing]);
   // The first letter of a search: the page may now read what it searches besides its menu.
   const searching0 = !!found.query;
   useEffect(() => { if (searching0) onSearchStart?.(); }, [searching0]);   // eslint-disable-line react-hooks/exhaustive-deps -- once per search, not per render of the page's callback
@@ -146,7 +156,8 @@ export function MenuFind({ tone = 'settings', label, placeholder, groups, other,
     keepInView(listRef.current?.querySelector('.menu-find-row.is-sel'), headRef.current);
   }, [chosen, found.query]);
 
-  const open = (row) => { if (row) onOpen(row, q.trim()); };
+  // A page opened from the A to Z list closes the list: the menu shows its groups again.
+  const open = (row) => { if (!row) return; if (listing) inputRef.current?.blur(); onOpen(row, q.trim()); };
   const clear = () => { setQ(''); inputRef.current?.focus(); };
   const onKeyDown = (e) => {
     if (e.isComposing) return;
@@ -156,7 +167,7 @@ export function MenuFind({ tone = 'settings', label, placeholder, groups, other,
     else if (e.key === 'Escape') { e.preventDefault(); if (q) setQ(''); else inputRef.current?.blur(); }
   };
 
-  const searching = !!found.query;
+  const searching = !!found.query || listing;
   const n = found.places;
   const s = found.sections;
   const count = [
@@ -172,7 +183,10 @@ export function MenuFind({ tone = 'settings', label, placeholder, groups, other,
     return html`
       ${/* The pointer chooses a row only when it moves: a list that scrolls under a resting pointer
             (↓ at the foot of the menu) must not take the keyboard's choice away. */''}
+      ${/* In the A to Z list a press keeps the focus in the field until the click opens the row; a
+            blur first would close the list under the pointer. */''}
       <button type="button" key=${r.key} class=${cls} aria-current=${isSel ? 'true' : undefined}
+        onMouseDown=${listing ? (e) => e.preventDefault() : undefined}
         onMouseMove=${() => { if (!isSel) setSel(r.index); }} onClick=${() => open(r)}>
         ${r.num ? html`<span class="menu-find-num">${r.num}</span>` : null}
         <span class="menu-find-words">
@@ -203,12 +217,16 @@ export function MenuFind({ tone = 'settings', label, placeholder, groups, other,
           <input id=${id} ref=${inputRef} class="menu-find-input" type="text" value=${q} placeholder=${placeholder}
             autocomplete="off" data-find data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other"
             spellcheck=${false} aria-describedby=${searching ? `${id}-count` : undefined}
-            onInput=${(e) => { if (typedByPerson(e, q)) setQ(e.currentTarget.value); }} onKeyDown=${onKeyDown} />
+            onInput=${(e) => { if (typedByPerson(e, q)) setQ(e.currentTarget.value); }} onKeyDown=${onKeyDown}
+            onFocus=${alphabet ? () => setInField(true) : undefined} onBlur=${alphabet ? () => setInField(false) : undefined} />
           ${q
             ? html`<button type="button" class="poster-icon poster-icon--small menu-find-clear" aria-label=${t('menuFind.clear')} onClick=${clear}>✗</button>`
             : html`<kbd class="poster-chip menu-find-key" title=${t('menuFind.slashHint')}>/</kbd>`}
         </div>
-        ${searching && found.rows.length ? html`
+        ${listing && found.rows.length ? html`
+          <div class="menu-find-count" id=${`${id}-count`} aria-live="polite">
+            <b>${alphabet}</b>. ${t('menuFind.azKeys')}
+          </div>` : searching && found.rows.length ? html`
           <div class="menu-find-count" id=${`${id}-count`} aria-live="polite">
             <b>${count}</b>. ${t('menuFind.keys')}${found.hidden && hiddenNote ? ` ${hiddenNote}` : ''}${busyNote ? ` ${busyNote}` : ''}
           </div>` : null}

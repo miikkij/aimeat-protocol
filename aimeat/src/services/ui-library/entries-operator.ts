@@ -9,6 +9,8 @@
  * @structure OPERATOR_ENTRIES
  * @usage import { OPERATOR_ENTRIES } from './entries-operator.js';
  * @version-history
+ *   v1.4.0 — 2026-12-10 — operator-menu: `find` and `closable` in its shape, and the closable group
+ *     variant; menu-find: `alphabet`.
  *   v1.3.2 — 2026-11-15 — ask-page's summary says "other choices"; count-bars counts per endpoint, not per door.
  *   v1.3.1 — 2026-11-15 — ask-page names its `or` + `ways` "other choices", not "other ways in".
  *   v1.3.0 — 2026-10-16 — menu-find: onSearchStart, busyNote and a group's byScore/max (the person's
@@ -63,7 +65,7 @@ export const OPERATOR_ENTRIES: UiEntryWritten[] = [
         summary: 'The side menu of the admin pages: a dark ink ground in both modes, the heading "Operator menu" in small capitals, the node id in grey typewriter letters, the groups under a small capital word in the sun colour, each item in bold paper letters with its count in grey typewriter at the right, and the chosen item on the sun. On a phone the menu is not drawn, as on main.',
         module: '/components/OperatorMenu.js', sheet: '/css/components/operator-menu.css',
         data: {
-            shape: 'OperatorMenu({ title, nodeId, groups, active, onPick, label })',
+            shape: 'OperatorMenu({ title, nodeId, groups, active, onPick, label, find, closable })',
             fields: {
                 title: 'the heading at the top ("Operator menu")',
                 nodeId: 'the node\'s id under the heading',
@@ -71,11 +73,14 @@ export const OPERATOR_ENTRIES: UiEntryWritten[] = [
                 active: 'the chosen item\'s id; it sits on the sun and says aria-current',
                 onPick: 'onPick(id): an item was chosen',
                 label: 'the navigation\'s name for a screen reader (the title by default)',
+                find: '(items) => markup: the menu find under the node id, given the groups to show while nothing is typed',
+                closable: 'a localStorage key: a group\'s name becomes a button that closes and opens it, the closed groups are kept under the key, and a closed group still shows its chosen item',
             },
         },
         useFor: ['The left menu of the admin pages, the one place that tells at a glance that this is the operator\'s side.'],
         variants: [
             { name: 'chosen', class: 'operator-menu-item--active', prop: 'active', when: 'the item of the page that is open' },
+            { name: 'closable group', class: 'operator-menu-group--toggle', prop: 'closable', when: 'a long menu: the operator closes the groups they do not use, and the menu remembers it (2026-12-10)' },
         ],
         themeHooks: { selector: '.operator-menu', hooks: [
             { name: '--operator-menu-ground', kind: 'colour', default: '#1A1A2E', what: 'the menu\'s ground, the poster ink in both modes' },
@@ -187,7 +192,7 @@ export const OPERATOR_ENTRIES: UiEntryWritten[] = [
         summary: 'The find field at the top of a side menu, and the narrowed menu under it. At rest it is the field (a small coral label, a glass, one heavy underline that turns coral while you are in it, and the / key as a chip) with the whole menu under it. Typing narrows the menu to the places whose name, other words or group match, in the menu\'s own order: the matched part underlined in coral, a place found by another word with that word in grey typewriter letters under it, the sections inside a page under their page with their number, the other side\'s places last under an ink slab, and the best fit chosen on the sun with ↩. ↑ and ↓ move the choice, Enter opens it, Escape clears; the / key anywhere outside a field moves into it. With nothing found it says so in a dashed coral aside and offers the content search.',
         module: '/components/MenuFind.js', sheet: '/css/components/menu-find.css',
         data: {
-            shape: 'MenuFind({ tone, label, placeholder, groups, other, otherTitle, hiddenNote, onOpen, onWake, onContentSearch, onSearchStart, busyNote, initialQuery, children })',
+            shape: 'MenuFind({ tone, label, placeholder, groups, other, otherTitle, hiddenNote, onOpen, onWake, onContentSearch, onSearchStart, busyNote, initialQuery, alphabet, children })',
             fields: {
                 tone: 'settings (the paper side menu, default) | operator (the admin menu\'s ink)',
                 label: 'the small coral label over the field', placeholder: 'the field\'s grey words (two short examples)',
@@ -199,6 +204,7 @@ export const OPERATOR_ENTRIES: UiEntryWritten[] = [
                 onWake: 'called before the / key moves into the field (a phone opens the drawer the menu is in)',
                 onContentSearch: 'onContentSearch(words): the person asked to search the content when no place matched',
                 initialQuery: 'words already in the field when it appears (the design lab\'s demos)',
+                alphabet: 'the words heading the A to Z list: with it, the empty field lists every place of `groups` A to Z under its first letter while the person is in it (the operator menu)',
                 onSearchStart: 'called at the first letter of each search: the page reads what it searches besides its menu (the person\'s own agents, apps, shared places…)',
                 busyNote: 'the words while that reading runs, in the count line',
                 'groups[].byScore / max': 'a group of many things of one kind ("Yours") orders its rows by fit and shows at most `max`, the rest counted on one quiet line',

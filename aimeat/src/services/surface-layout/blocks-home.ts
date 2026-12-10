@@ -336,7 +336,7 @@ export const HOME_BLOCKS: readonly SurfaceBlockDef[] = [
         // page's store block), and deliberately absent from both built-in homes, against the
         // registry's usual rule: a node that sells something is not automatically a demo, and the
         // operator of a real installation must never find its members being told to buy elsewhere.
-        // The operator of the demo adds it in Admin > Portal.
+        // The operator of the demo adds it in Admin > Front page.
         id: 'home.own-aimeat',
         surfaces: ['home', 'home-onboarding'],
         presence: { kind: 'config', configKey: 'storeEnabled' },

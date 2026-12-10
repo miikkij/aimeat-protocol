@@ -29,6 +29,8 @@
  * @structure SETTINGS_TABS · ADMIN_GROUPS · LINES · inLocale · pickApps · clickZig · Projector
  * @usage import { Projector } from './landing-v2-projector.js';
  * @version-history
+ *   v0.9.0 — 2026-12-10 — The admin word cloud follows the operator menu's new groups by task
+ *     (Essentials first); the same pages as before, so the same slides and screenshots.
  *   v0.8.0 — 2026-11-28 — The app slides show only apps this node has: a show.json entry naming an
  *     app the node lacks is left out (landing-v2-cards.js appsPresent, the prompt cards' check), and
  *     the listing is the cards' one read through apiGet instead of a second plain fetch. The menu
@@ -87,34 +89,38 @@ const SETTINGS_TABS = [
  * @type {[string, [string, string][]][]}
  */
 const ADMIN_GROUPS = [
-  ['dashboard.navNode', [
-    ['overview', 'dashboard.overview'], ['economy', 'dashboard.economy'], ['config', 'dashboard.config'],
-    ['security', 'admin.security.title'], ['compliance', 'admin.compliance.title'], ['cors', 'dashboard.cors'],
-    ['maintenance', 'dashboard.maintenance'], ['hooks', 'dashboard.hooks'], ['portal', 'dashboard.portal'],
-    ['discovery', 'dashboard.seo.tab'], ['subdomains', 'admin.subdomains.title'], ['stats', 'dashboard.stats'],
-    ['database', 'dashboard.database'], ['metrics', 'dashboard.metrics'], ['usage', 'dashboard.usage'],
-    ['prompts', 'dashboard.promptsTab'],
+  ['dashboard.navEssentials', [
+    ['overview', 'dashboard.overview'], ['config', 'dashboard.config'], ['security', 'admin.security.title'],
+    ['compliance', 'admin.compliance.title'], ['portal', 'dashboard.portal'], ['owners', 'dashboard.owners'],
   ]],
-  ['dashboard.navIdentity', [
-    ['owners', 'dashboard.owners'], ['agents', 'dashboard.agents'], ['ghii', 'dashboard.ghii'],
-    ['agent-integration', 'admin.tabs.agentIntegration'], ['org-ownership', 'admin.tabs.orgOwnership'], ['sso', 'dashboard.ssoTab'],
+  ['dashboard.navPeople', [
+    ['agents', 'dashboard.agents'], ['ghii', 'dashboard.ghii'], ['agent-integration', 'admin.tabs.agentIntegration'],
+    ['sso', 'dashboard.ssoTab'], ['org-ownership', 'admin.tabs.orgOwnership'], ['sharing-groups', 'dashboard.sharingGroupsTab'],
   ]],
-  ['dashboard.navData', [
-    ['actions', 'dashboard.actions'], ['boards', 'dashboard.boards'], ['chatInstances', 'dashboard.chatInstances'],
-    ['realtime', 'dashboard.realtime'], ['work', 'dashboard.work'], ['messages', 'admin.messages.title'],
-    ['memory-admin', 'dashboard.memoryAdmin'], ['agent-tasks', 'dashboard.agentTasksTab'], ['sharing-groups', 'dashboard.sharingGroupsTab'],
-    ['capabilities', 'capabilities.adminTitle'], ['apps', 'admin.apps.title'],
+  ['dashboard.navReach', [
+    ['subdomains', 'admin.subdomains.title'], ['cors', 'dashboard.cors'], ['discovery', 'dashboard.seo.tab'],
   ]],
-  ['dashboard.navInfrastructure', [
-    ['email', 'dashboard.email'], ['push', 'dashboard.push'], ['consul', 'dashboard.consul'], ['scheduler', 'dashboard.scheduler'],
+  ['dashboard.navCommunication', [
+    ['email', 'dashboard.email'], ['push', 'dashboard.push'], ['messages', 'admin.messages.title'],
+    ['chatInstances', 'dashboard.chatInstances'], ['boards', 'dashboard.boards'], ['realtime', 'dashboard.realtime'],
   ]],
-  ['dashboard.navServices', [
-    ['directory', 'dashboard.directory'], ['extensions', 'dashboard.extensionsTab'], ['cortex', 'dashboard.cortexTab'],
-    ['csm', 'dashboard.csmManagement'], ['knowledge', 'knowledge.operator.tabLabel'], ['skills', 'dashboard.skills.tabLabel'],
-    ['packages', 'dashboard.packagesTab'],
+  ['dashboard.navKnowledge', [
+    ['memory-admin', 'dashboard.memoryAdmin'], ['knowledge', 'knowledge.operator.tabLabel'], ['work', 'dashboard.work'],
+    ['agent-tasks', 'dashboard.agentTasksTab'], ['actions', 'dashboard.actions'], ['capabilities', 'capabilities.adminTitle'],
   ]],
-  ['dashboard.navIntegrations', [['msm', 'dashboard.msmManagement']]],
-  ['dashboard.navFederation', [['federation', 'dashboard.federation'], ['genesis', 'dashboard.genesis']]],
+  ['dashboard.navApps', [
+    ['apps', 'admin.apps.title'], ['packages', 'dashboard.packagesTab'], ['skills', 'dashboard.skills.tabLabel'],
+    ['extensions', 'dashboard.extensionsTab'], ['cortex', 'dashboard.cortexTab'], ['csm', 'dashboard.csmManagement'],
+    ['msm', 'dashboard.msmManagement'], ['prompts', 'dashboard.promptsTab'],
+  ]],
+  ['dashboard.navObserve', [
+    ['stats', 'dashboard.stats'], ['usage', 'dashboard.usage'], ['economy', 'dashboard.economy'], ['metrics', 'dashboard.metrics'],
+  ]],
+  ['dashboard.navOperations', [
+    ['maintenance', 'dashboard.maintenance'], ['database', 'dashboard.database'], ['scheduler', 'dashboard.scheduler'],
+    ['hooks', 'dashboard.hooks'], ['consul', 'dashboard.consul'],
+  ]],
+  ['dashboard.navFederation', [['federation', 'dashboard.federation'], ['genesis', 'dashboard.genesis'], ['directory', 'dashboard.directory']]],
   ['dashboard.navDesign', [['design-lab', 'dashboard.designLab'], ['themes', 'dashboard.themes']]],
 ];
 

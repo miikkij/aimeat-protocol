@@ -9,10 +9,14 @@
  *   chosen first. A letter matches its plain form too ("nakyma" finds "näkymä"), and the part that
  *   matched is returned so the row can underline it. Pure: no DOM, no fetch, no translation; the
  *   page gives every word already in the person's language.
- * @structure foldText(s) · cutLabel(label, query) · findInMenu(groups, query, { other, otherTitle })
+ * @structure foldText(s) · cutLabel(label, query) · findInMenu(groups, query, { other, otherTitle }) ·
+ *   listAll(groups, locale)
  * @usage const found = findInMenu(groups, 'agent', { other, otherTitle: 'On the operator side' });
  *        found.groups[0].rows[0].cut → { before: '', hit: 'Agent', after: 's' }
+ *        listAll(groups, 'fi').groups[0] → { title: 'A', rows: [...] }
  * @version-history
+ *   v1.2.0 — 2026-12-10 — listAll(): every place A to Z under its first letter, for the empty find
+ *     (wish-operator-menu-grouped-by-task-essentials-first).
  *   v1.1.0 — 2026-10-16 — A group may order its rows by fit (`byScore`) and show at most `max` of
  *     them, counting the rest (`more`): the person's own things are many of one kind.
  *   v1.0.0 — 2026-10-14 — Initial (wish-pikahaku-settings-controls-ja-admin-sivuille).
@@ -139,5 +143,33 @@ export function findInMenu(groups, words, opts = {}) {
 
   for (const g of out.groups) for (const r of g.rows) { r.index = out.rows.length; out.rows.push(r); }
   out.rows.forEach((r, i) => { if (out.best < 0 || r.score > out.rows[out.best].score) out.best = i; });
+  return out;
+}
+
+/**
+ * Every place of the menu in alphabetical order, under its first letter, for a person who looks for
+ * a page by its name rather than by its group. The shape is findInMenu's, so the same rows and keys
+ * serve it; nothing is chosen until ↓ is pressed (`best` -1). The other side's places are not in it.
+ * @param {FindGroup[]} groups the menu's own groups
+ * @param {string} [locale] the language whose alphabet orders the names (Finnish puts Ä after Z)
+ * @returns {ReturnType<typeof findInMenu>}
+ */
+export function listAll(groups, locale) {
+  const out = { query: '', groups: [], rows: [], best: -1, places: 0, sections: 0, hidden: 0 };
+  const order = new Intl.Collator(locale || undefined, { sensitivity: 'base', numeric: true });
+  /** @type {Array<{ place: FindPlace, group: FindGroup }>} */
+  const all = [];
+  for (const group of groups || []) for (const place of group.items || []) all.push({ place, group });
+  all.sort((a, b) => order.compare(String(a.place.label), String(b.place.label)));
+  for (const { place, group } of all) {
+    const letter = [...String(place.label || '?')][0].toLocaleUpperCase(locale || undefined);
+    let g = out.groups[out.groups.length - 1];
+    if (!g || g.key !== `az:${letter}`) { g = { key: `az:${letter}`, title: letter, other: false, rows: [], more: 0 }; out.groups.push(g); }
+    out.places++;
+    if (place.hidden) out.hidden++;
+    g.rows.push({ key: `az:${group.key}:${place.id}`, kind: 'place', place, section: null, group, other: false, label: place.label,
+      cut: null, via: '', num: '', tail: place.tail || '', score: 0, index: -1, more: 0 });
+  }
+  for (const g of out.groups) for (const r of g.rows) { r.index = out.rows.length; out.rows.push(r); }
   return out;
 }

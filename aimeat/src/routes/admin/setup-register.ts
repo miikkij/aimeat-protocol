@@ -72,7 +72,7 @@ export function registerSetupRegisterRoute(router: Router, deps: SetupRegisterDe
             res.status(410).json(error(config.nodeId, 'SETUP_CLOSED',
                 'This node already has an operator, so setup registration is closed. '
                 + 'The new person creates an ordinary account (POST /v1/ghii), and an operator grants it the operator role '
-                + 'on the admin Owners page (/v1/admin?tab=owners, Grant operator) or with POST /v1/admin/roles/grant.'));
+                + 'on the admin page Accounts and operators (/v1/admin?tab=owners, Grant operator) or with POST /v1/admin/roles/grant.'));
             return;
         }
 
