@@ -29,6 +29,8 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-10 — A write of `home.welcome` tells the writer's owner's home page to read its state
+ *     again (services/home/welcome.ts).
  *   2026-12-08 — A write through an app grant marks the record with the app's stable id (writtenByApp).
  *   2026-12-03 — An organism key's write meets the organism's and the workspace's agent policy
  *     (services/organism/agent-policy.ts).
@@ -181,6 +183,7 @@ import { mediaKindOfValue } from '../../models/ai-provenance-schemas.js';
 import { memoryContentBytes } from '../../utils/memory-content.js';
 import { isAnonymousGaii } from '../../utils/visibility-words.js';
 import { emitChange, emitRecordChange } from '../event-bus.js';
+import { WELCOME_KEY } from '../home/welcome.js';
 import { enqueueMemoryReplication } from './replication.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../resource-events.js';
 import { emitMemoryWritten } from '../event-bus.js';
@@ -761,6 +764,10 @@ export async function afterMemoryWrite(
     // Organism content lives under organism.{id}.*; the organism views listen on 'organisms' only,
     // rather than on the global 'memory' firehose of every agent's every write.
     if (key.startsWith('organism.')) emitChange('organisms');
+    // The new account's welcome (services/home/welcome.ts) leaves the open home page the moment an
+    // AI of the person acknowledges it: the home state listens on 'home', and only the writer's
+    // owner hears it.
+    if (key === WELCOME_KEY) emitChange('home', gaii);
 
     // A write to an owner key may start a workflow. The engine matches the owner-GHII namespace, so
     // an agent-namespace write does not fire owner-keyed triggers.

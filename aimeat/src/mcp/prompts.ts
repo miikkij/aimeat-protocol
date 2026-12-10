@@ -10,6 +10,8 @@
  *   import { registerPromptsTools } from './prompts.js';
  *   registerPromptsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-10 — The handbook carries a new account's welcome while it is open: what to tell the
+ *     person, then the `home.welcome` record that ends it (services/home/welcome.ts).
  *   2026-11-19 — tier "build-app" and "build-app/<id>" answer with the Atelier part or platform
  *     section the Classic id now has (classic-retired.ts); the Classic specification is retired.
  *   2026-11-19 — The Atelier part with the Design Book's map names the reader, so a genre grown out of
@@ -81,6 +83,7 @@ import { contextIndexLine } from '../services/context/index-line.js';
 import { teamIndexLine } from '../services/team/index-line.js';
 import { skillsBySituation } from '../services/skills-by-situation.js';
 import { journeyHandbookFor } from '../services/journey-state.js';
+import { welcomeHandbookFor } from '../services/home/welcome.js';
 import { substituteVariables } from '../services/prompts/variables.js';
 import { handbookFill } from '../services/prompts/handbook-fill.js';
 import { CLASSIC_RETIRED_NOTICE, retiredPieceId } from '../services/builder/classic-retired.js';
@@ -152,6 +155,9 @@ export function registerPromptsTools(
                 // Where the person stands on their path, while it is not walked: it names the
                 // guided-journey skill, so an AI that read only this page still finds it.
                 const journey = await journeyHandbookFor(storage, config, ownerName);
+                // A new account's welcome, while no AI of theirs has acknowledged it: tell the
+                // person where things are, then write the record that ends it (home/welcome.ts).
+                const welcome = await welcomeHandbookFor(storage, config, ownerName);
                 // The person's contexts, the same lines the handshake carried, for a client that
                 // cut the instructions before them. Only to a session that can open them.
                 const session = caller?.();
@@ -161,7 +167,7 @@ export function registerPromptsTools(
                     : null;
                 // The teams the person is in, the same lines the handshake carried.
                 const teams = session && session.has('memory:read') ? await teamIndexLine(storage, ownerName) : null;
-                const text = [handbookForRole(which), skills, journey, contexts, teams, guidance].filter(Boolean).join('\n\n');
+                const text = [handbookForRole(which), skills, welcome, journey, contexts, teams, guidance].filter(Boolean).join('\n\n');
                 return { content: [{ type: 'text' as const, text }] };
             }
             const tierKey = tier;

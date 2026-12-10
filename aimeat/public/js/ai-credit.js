@@ -15,9 +15,12 @@
  *   as a euro, which is how the keys before 2026-10-31 were made. Only on a node the store sold
  *   (site.js customerNode()); elsewhere the allowance stays in dollars, as the node's own key
  *   reports it.
- * @structure eurPerUsd() · aiCredit(status) · chatWorks(status) · creditEur(usd) · topupHref()
+ * @structure eurPerUsd() · aiCredit(status) · chatWorks(status) · chatStart(status) · creditEur(usd) · topupHref()
  * @usage const credit = aiCredit(chatStatus); // { eur, state } or null
  * @version-history
+ *   v1.6.0 — 2026-12-10 — chatStart(status): what the node's own chat offers a new person on any node
+ *     (the operator pays, an allowance with its amount, their own key, or nothing left), for the home's
+ *     welcome (views/home/welcome.js).
  *   v1.5.0 — 2026-11-01 — chatWorks(status): the Home's steps that go through the chat are open while
  *     the place's chat answers, before an outside AI is connected (commercial's crew52 check).
  *   v1.4.0 — 2026-11-01 — messagesFor removed: the credit is shown in euros only, never as messages
@@ -78,6 +81,28 @@ export function aiCredit(status) {
  */
 export function chatWorks(status) {
   return !!status && status.enabled !== false && !!status.pays;
+}
+
+/**
+ * What the node's own chat offers a person who is starting, on any node: who pays for a turn and,
+ * when the operator's allowance pays, how much is left. Null when the chat is off or has no agent,
+ * so a page says nothing about a chat the person cannot use. On a node the store sold the amount is
+ * in euros (creditEur), elsewhere in the dollars the node's key reports.
+ * @param {any} status the data of GET /v1/chat/status
+ * @returns {{ kind: 'credit', amount: number, currency: 'EUR'|'USD' } | { kind: 'operator'|'own'|'empty' } | null}
+ */
+export function chatStart(status) {
+  if (!status || status.enabled === false || status.state === 'no_agent') return null;
+  if (status.pays === 'node') return { kind: 'operator' };
+  if (status.pays === 'own') return { kind: 'own' };
+  if (status.pays === 'allowance') {
+    const usd = Number(status.allowance_remaining_usd ?? 0) || 0;
+    const eur = creditEur(usd);
+    const amount = eur ?? usd;
+    return amount < 0.005 ? { kind: 'empty' } : { kind: 'credit', amount, currency: eur === null ? 'USD' : 'EUR' };
+  }
+  // No payer: the gate would refuse a turn, a spent allowance included.
+  return { kind: 'empty' };
 }
 
 /**

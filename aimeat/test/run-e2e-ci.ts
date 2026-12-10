@@ -1286,6 +1286,8 @@ const ALL_SUITES = [
     'test/e2e-remake-home.ts',
     // The seven stages of the person's path, and their own words written by their AI.
     'test/e2e-home-journey.ts',
+    // A new account's welcome, open until an AI of the person acknowledges it.
+    'test/e2e-home-welcome.ts',
     // The organism starting shapes on REST and MCP, and the project template through the workspace route.
     'test/e2e-organism-shapes.ts',
     // A package's "what you get" sheet, its questions for an installer, and its agents as proposals.

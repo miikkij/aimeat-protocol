@@ -20017,6 +20017,21 @@
       "boughtPackage": "Compraste AIMEAT {plan} con el paquete {package}.",
       "settings": "Ajustes"
     },
+    "welcomeBand": {
+      "home": "Esta página es tu inicio. Aquí ves lo que hicieron tu IA y tus agentes, y lo que te espera.",
+      "topBar": "En el menú superior están {messages} y {apps}. En Mensajes está lo que personas e IA te escriben. En Aplicaciones están las aplicaciones que tú y tu IA crean aquí.",
+      "connect": "Empieza conectando tu propia IA, por ejemplo Claude, ChatGPT o Grok. Después trabaja aquí para ti.",
+      "connected": "Tu IA está conectada y puede trabajar aquí para ti.",
+      "chatCredit": "También puedes empezar ya en el Chat del menú superior. Quien gestiona este servidor te dio saldo de IA para usarlo: {amount}.",
+      "chatOperator": "También puedes empezar ya en el Chat del menú superior. Quien gestiona este servidor paga su uso.",
+      "chatOwn": "También puedes usar el Chat del menú superior. Funciona con tu propia clave de IA.",
+      "chatEmpty": "El Chat del menú superior no tiene saldo de IA ahora, así que empieza con tu propia IA.",
+      "openChat": "Abrir el chat",
+      "ack": "Este mensaje se queda aquí hasta que tu IA lo confirme. Cuando conectes tu IA, te dirá lo que puede hacer aquí por ti y después quitará este mensaje.",
+      "ackConnected": "Copia este prompt a tu IA. Tu IA te dice lo que puede hacer aquí por ti y después quita este mensaje.",
+      "ackChat": "El Chat puede hacer lo mismo: cópiale este prompt.",
+      "promptLabel": "Prompt para tu IA"
+    },
     "wishTask": {
       "title": "Lo que quieres que se haga",
       "lead": "Escribiste esto en la página de inicio. Tu propia IA lo hace por ti cuando le das el mensaje de esta tarjeta. Nada empieza antes.",

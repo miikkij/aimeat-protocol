@@ -129,6 +129,15 @@
      "plain": "What a setting means, for your AI The explanations the pages show behind the question mark next to a setting, readable by your AI: a list of the settings by area, then one setting in full, with what it does, its range, what a lower and a higher value give, examples and when to change it, in English, Finnish and Spanish. Ask your AI what a setting does or which value to pick, and it answers in your language with the same words the page uses. aimeat_handbook_get { tier: \"settings\" }, /v1/prompts/settings/sections"
     },
     {
+     "slug": "g-1-a-welcome-on-your-first-home",
+     "cells": [
+      "<strong>A welcome on your first home</strong>",
+      "A new account's home opens with a welcome: this page is your home, Messages and Apps are in the top menu, and you start by connecting your own AI or, while the operator gives the node's own chat an AI allowance, in Chat right away, with the amount left. It has no close button: it stays until your AI acknowledges it. A connected AI is asked to do that in its handbook, after it has told you the same things; an AI that is already connected gets a prompt to copy from the welcome, and Chat takes the same prompt. Limits: only accounts younger than 30 days see it, so an account that used the node before never does.",
+      "Home · <code>GET /v1/home/state</code> (<code>state.welcome</code>) · <code>aimeat_handbook_get</code> · <code>aimeat_memory_write</code> with key <code>home.welcome</code>"
+     ],
+     "plain": "A welcome on your first home A new account's home opens with a welcome: this page is your home, Messages and Apps are in the top menu, and you start by connecting your own AI or, while the operator gives the node's own chat an AI allowance, in Chat right away, with the amount left. It has no close button: it stays until your AI acknowledges it. A connected AI is asked to do that in its handbook, after it has told you the same things; an AI that is already connected gets a prompt to copy from the welcome, and Chat takes the same prompt. Limits: only accounts younger than 30 days see it, so an account that used the node before never does. Home · GET /v1/home/state (state.welcome) · aimeat_handbook_get · aimeat_memory_write with key home.welcome"
+    },
+    {
      "slug": "g-1-your-path-from-your-ai-to-what-others-use",
      "cells": [
       "<strong>Your path, from your AI to what others use</strong>",
@@ -5910,6 +5919,6 @@
  "outro": "AIMEAT Feature List. The node version and the day of the review are in the line under the title. The contract is <code>openapi.yaml</code>; the specification is AIMEAT Core 2026-12 (since 2026-12-03; Core 2026-11 from node 4.0.0, RFC v4.0 Core and Platform before it), and the Platform reference describes what the node builds on it; later changes are at <a href=\"/v1/changelog\">the change log</a>.",
  "counts": {
   "groups": 24,
-  "rows": 613
+  "rows": 614
  }
 }

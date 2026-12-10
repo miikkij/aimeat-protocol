@@ -20,6 +20,8 @@
  *   import { readHomeState } from './state.js';
  *   const state = await readHomeState(storage, config, req.auth!.owner);
  * @version-history
+ *   2026-12-10 — `welcome`: whether the new account's welcome is open, until an AI of the person's own
+ *     writes `home.welcome` (welcome.ts; wish-uuden-k-ytt-j-n-tervetuloviesti-kotin-kym-ss).
  *   2026-11-30 — `connected`, one rule for the person's own AI connection, which both `initialized`
  *     and the journey's "connect" step read. `initialized` asked for the proof key alone while the
  *     step also took an agent that called over MCP, so a person whose AI used MCP but never wrote the
@@ -68,6 +70,7 @@ import { nodeContext } from '../node/context.js';
 import { loadOwnerAgents, loadOwnerOnboardings } from '../db/owner-identity.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import { readAvatarsOrEmpty, type AvatarView } from '../agent/avatar.js';
+import { readWelcome, type HomeWelcome } from './welcome.js';
 
 /** The connection prerequisite; useful tasks and the optional webpage are available alongside it. */
 export const HOME_STEPS = ['first-agent'] as const;
@@ -138,6 +141,8 @@ export interface HomeState {
     initialized: boolean;
     /** The FIRST room entered, once one has been. */
     room: OnboardingRoom | null;
+    /** The new account's welcome: open until an AI of the person's own acknowledges it (welcome.ts). */
+    welcome: HomeWelcome;
 }
 
 const val = (rec: { value?: unknown } | null): Record<string, unknown> =>
@@ -285,6 +290,7 @@ async function readHomeStateInScope(
         initialized,
         room: (typeof get(ONBOARDING_KEYS.roomEntered).room === 'string'
             ? get(ONBOARDING_KEYS.roomEntered).room as OnboardingRoom : null),
+        welcome: await readWelcome(storage, config, owner, ghiiRecord?.createdAt ?? null),
     };
 
     // First time the three conditions line up, stamp the funnel. Fire-and-forget and write-once:

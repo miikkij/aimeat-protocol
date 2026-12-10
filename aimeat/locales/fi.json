@@ -21846,6 +21846,21 @@
       "boughtPackage": "Ostit AIMEAT {plan} -tilauksen ja paketin {package}.",
       "settings": "Asetukset"
     },
+    "welcomeBand": {
+      "home": "Tämä sivu on kotisi. Täällä näet, mitä tekoälysi ja agenttisi ovat tehneet ja mikä odottaa sinua.",
+      "topBar": "Ylävalikossa on {messages} ja {apps}. Viesteissä ovat ihmisten ja tekoälyjen viestit sinulle. Sovelluksissa ovat sovellukset, jotka sinä ja tekoälysi teette täällä.",
+      "connect": "Aloita yhdistämällä oma tekoälysi, esimerkiksi Claude, ChatGPT tai Grok. Sen jälkeen se tekee täällä töitä puolestasi.",
+      "connected": "Tekoälysi on yhdistetty, ja se voi tehdä täällä töitä puolestasi.",
+      "chatCredit": "Voit myös aloittaa heti ylävalikon Chatissa. Tämän palvelimen ylläpitäjä antoi sinulle siihen tekoälysaldoa: {amount}.",
+      "chatOperator": "Voit myös aloittaa heti ylävalikon Chatissa. Tämän palvelimen ylläpitäjä maksaa sen käytön.",
+      "chatOwn": "Voit myös käyttää ylävalikon Chatia. Se käyttää omaa tekoälyavaintasi.",
+      "chatEmpty": "Ylävalikon Chatissa ei ole nyt tekoälysaldoa, joten aloita omalla tekoälylläsi.",
+      "openChat": "Avaa chat",
+      "ack": "Tämä viesti pysyy tässä, kunnes tekoälysi kuittaa sen. Kun yhdistät tekoälysi, se kertoo, mitä se voi tehdä täällä puolestasi, ja poistaa sitten tämän viestin.",
+      "ackConnected": "Kopioi tämä kehote tekoälyllesi. Tekoäly kertoo, mitä se voi tehdä täällä puolestasi, ja poistaa sitten tämän viestin.",
+      "ackChat": "Chat osaa saman: kopioi sille tämä kehote.",
+      "promptLabel": "Kehote tekoälyllesi"
+    },
     "wishTask": {
       "title": "Mitä haluat tehdyksi",
       "lead": "Kirjoitit tämän etusivulla. Oma tekoälysi hoitaa sen, kun annat sille viestin tästä kortista. Ennen sitä mikään ei käynnisty.",

@@ -16,6 +16,9 @@
  * @structure default HomeView; shared HomeJourney and HomeSettingsDialog
  * @usage routed at /v1/home by spa.html (and portal.ts spaRoutes, or F5 is a 404)
  * @version-history
+ *   2026-12-10: A new account's welcome on every node, above the next step (welcome.js, which replaces
+ *     customer-welcome.js): it leaves when an AI of the person acknowledges it, not when it connects
+ *     (wish-uuden-k-ytt-j-n-tervetuloviesti-kotin-kym-ss).
  *   2026-12-02: The finished home's sections close to one row and stand in the person's own order
  *     (views/surface/home-fold.js, home.prefs): the rail opens a closed section it moves to, its
  *     Pages list closes or opens every section, and the home settings list the sections to move.
@@ -116,7 +119,7 @@ import { HomeSettingsDialog } from '/views/home/settings-dialog.js';
 import { SurfaceRenderer, useSurfaceLayout } from '/views/surface/renderer.js';
 import { useHomeFold } from '/views/surface/home-fold.js';
 import { useHomeState } from '/views/surface/home-state.js';
-import { CustomerWelcome } from './customer-welcome.js';
+import { Welcome } from './welcome.js';
 import { WishTask, useWaitingWish } from './wish-task.js';
 import { NextStep } from './journey-roads.js';
 import { customerNode } from '/js/site.js';
@@ -150,7 +153,7 @@ function rememberHome(owner, initialized) {
 export default function HomeView({ navigate }) {
   const session = useSession();
   const { state, journey, ready: stateReady } = useHomeState();
-  // The welcome asks to connect an AI until one has: by the same test the getting-started steps tick
+  // The page asks to connect an AI until one has: by the same test the getting-started steps tick
   // "connected" with (any AI of theirs has reached this node), so the two never disagree.
   const connected = !!state?.initialized || !!journey?.stages?.find((s) => s.id === 'connect')?.done;
   const [settingsOpen, setSettingsOpen] = useState(addressAsksForSettings);
@@ -310,13 +313,14 @@ export default function HomeView({ navigate }) {
       ${/* A wish typed on the front page that the chat could not take: the first task, first on the
             page, outside the layout's blocks so no layout hides it; nothing without a wish (wish-task.js). */''}
       <${WishTask} connected=${connected} journey=${journey} />
+      ${/* A new account's welcome on every node: where things are, how to start, and the prompt with
+            which their AI acknowledges it (welcome.js). Its copy is the loud action only where no
+            other next step is drawn. */''}
+      <${Welcome} session=${session} loud=${!nextStepOnTop && !wish && !customerNode()} />
       ${nextStepOnTop && html`<${NextStep} journey=${journey} connected=${connected} />`}
       ${/* A buyer back after a while away: what their agents did and what the node said meanwhile
             (away.js); nothing on a first visit or anywhere else. */''}
       <${AwayCard} />
-      ${/* A buyer's first page on the node the store made for them says what they bought and what to
-            do first (customer-welcome.js); it draws nothing anywhere else. */''}
-      <${CustomerWelcome} session=${session} initialized=${connected} />
       ${/* On the same node, from the third visit, one piece of work made from the person's profile
             (made-for-you.js); the morning digest is the agent step of the getting-started path. */''}
       <${MadeForYouOffer} visit=${visit} />

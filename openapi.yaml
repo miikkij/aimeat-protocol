@@ -20907,6 +20907,18 @@ paths:
                               helloMcp: { type: boolean }
                               initialized: { type: boolean }
                               room: { type: string, enum: [create, organise, monetise, company, messages], nullable: true }
+                              welcome:
+                                type: object
+                                description: >-
+                                  A new account's welcome on its home (accounts younger than 30 days).
+                                  It stays open until an AI of the person writes the memory record
+                                  `home.welcome` with `{"acknowledged": true}` in its own namespace;
+                                  the handbook (aimeat_handbook_get) asks a connected AI to do that
+                                  while it is open.
+                                properties:
+                                  open: { type: boolean }
+                                  acknowledgedAt: { type: string, nullable: true }
+                                  acknowledgedBy: { type: string, nullable: true, description: The identity that wrote the record. }
                           journey:
                             type: object
                             description: >-

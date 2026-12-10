@@ -21079,6 +21079,21 @@
       "boughtPackage": "You bought AIMEAT {plan} with the package {package}.",
       "settings": "Settings"
     },
+    "welcomeBand": {
+      "home": "This page is your home. Here you see what your AI and your agents have done, and what waits for you.",
+      "topBar": "In the top menu, {messages} has what people and AIs write to you, and {apps} has the apps that you and your AI make here.",
+      "connect": "Start by connecting your own AI, for example Claude, ChatGPT or Grok. Then it works for you here.",
+      "connected": "Your AI is connected and can work for you here.",
+      "chatCredit": "You can also start now in Chat in the top menu. The operator of this server gave you AI allowance for it: {amount}.",
+      "chatOperator": "You can also start now in Chat in the top menu. The operator of this server pays for it.",
+      "chatOwn": "You can also use Chat in the top menu. It runs on your own AI key.",
+      "chatEmpty": "Chat in the top menu has no AI allowance now, so start with your own AI.",
+      "openChat": "Open the chat",
+      "ack": "This message stays here until your AI acknowledges it. When you connect your AI, it tells you what it can do for you here, and then it removes this message.",
+      "ackConnected": "Copy this prompt to your AI. Your AI tells you what it can do for you here, and then it removes this message.",
+      "ackChat": "Chat can do the same: copy this prompt to it.",
+      "promptLabel": "Prompt for your AI"
+    },
     "wishTask": {
       "title": "What you want done",
       "lead": "You wrote this on the front page. Your own AI does it for you once you give it the message from this card. Nothing starts before that.",
