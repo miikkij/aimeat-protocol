@@ -2479,6 +2479,12 @@
       },
       "why": "Written 2026-10-25, the node's own read: the opening records of apps opened to the internet on a closed node and the list of trusted openers, both under system@<node> (the scan keeps only that owner's rows). They hold app names, reasons and dates, read to decide what the content-access gate passes and to list it for the operators. No content of anyone's is shown from here."
     },
+    "src/services/home/welcome.ts": {
+      "reads": {
+        "getOwnerScopeMemory": 1
+      },
+      "why": "Reviewed 2026-12-10, the node's own read: home.welcome, the acknowledgement of the account's own welcome, read to decide whether the same account's home and AI handbook show the welcome; only its flag and time are used, and no content goes to a model or another principal."
+    },
     "src/services/invitations.ts": {
       "reads": {
         "listAllMemory": 1
