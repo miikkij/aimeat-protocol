@@ -4,6 +4,22 @@
     {
       "date": "2026-12-10",
       "kind": "feature",
+      "id": "2026-12-10-usage-limits-you-can-set",
+      "highlight": false,
+      "audience": ["operator"],
+      "title": { "en": "Usage limits you can set", "fi": "Käyttörajat asetuksiksi" },
+      "body": {
+        "en": "Invitations, email lookups, sign-in and workspace writes had fixed limits. The operator now sets each one on the Config page or through their AI, and the new number takes effect at once.",
+        "fi": "Kutsujen, osoitehakujen, kirjautumisen ja työtilojen kirjoitusten rajat olivat kiinteitä. Ylläpitäjä asettaa nyt jokaisen rajan Config-sivulla tai tekoälynsä kautta, ja uusi luku tulee voimaan heti."
+      },
+      "summary": {
+        "en": "Set the limits on invitations, lookups, sign-in and workspace writes to fit how your people work.",
+        "fi": "Aseta kutsujen, osoitehakujen, kirjautumisen ja kirjoitusten rajat sen mukaan, miten ihmisesi työskentelevät."
+      }
+    },
+    {
+      "date": "2026-12-10",
+      "kind": "feature",
       "id": "2026-12-10-one-key-for-everyone-who-uses-your-extension",
       "highlight": false,
       "audience": ["user", "developer"],
