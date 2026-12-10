@@ -25,6 +25,9 @@
  * @structure HomeWorker · WatchedSpace · HomeAgentsView · readHomeAgents(deps, owner, limit, only?)
  * @usage const view = await readHomeAgents({ config, storage }, owner, 5);
  * @version-history
+ *   v1.6.0 — 2026-12-10 — `connected`: the person's agents that are not workers, with the link to
+ *     their card in Settings & Controls; `isWorker` and `agentPageHref` exported so the Overview
+ *     links an agent to the page that shows it (wish-overview-open-opens-a-connected-agent-s-page).
  *   v1.5.0 — 2026-10-19 — `avatar` on a worker (services/agent-avatar.ts), one batched read for the
  *     listed workers. Proposals carry none: they are not agents yet.
  *   v1.4.0 — 2026-10-12 — `when` can be `records`, and a worker carries `watches`: the workspace
@@ -104,13 +107,32 @@ export interface HomeAgentsView {
   workers: HomeWorker[];
   /** How many workers the person has in all; `workers` holds the most recently active of them. */
   worker_total: number;
+  /**
+   * The person's other agents: the ones they connected from their own AI, most recently seen
+   * first, as many as `limit`. The home's agent page does not show them; `href` is their card in
+   * Settings & Controls.
+   */
+  connected: Array<{ name: string; display_name: string; client: string | null; last_seen: string | null; href: string }>;
+  /** How many such agents the person has in all. */
+  connected_total: number;
   connectors: Array<{
     id: string; name: string | null; online: boolean; last_seen: string;
     run_modes: string[] | null; features: string[] | null; agents: number; waiting: number;
   }>;
 }
 
-const isWorker = (a: AgentRecord) => a.name !== CHAT_AGENT_NAME && (a.identityVersion === 2 || !!a.runMode);
+/** Whether the home's agent page shows this agent: one the node made and a connector runs. */
+export const isWorker = (a: AgentRecord) => a.name !== CHAT_AGENT_NAME && (a.identityVersion === 2 || !!a.runMode);
+
+/**
+ * The page a link to one agent opens: the home's agent page for a worker, else the agent's card in
+ * Settings & Controls. The home's page lists workers only, so a connected agent sent there reads
+ * "No such agent".
+ */
+export function agentPageHref(a: AgentRecord): string {
+  const name = encodeURIComponent(a.name);
+  return isWorker(a) ? `/v1/home?agent=${name}` : `/v1/profile?tab=agents&agent=${name}`;
+}
 
 /** Whether a crew definition wakes on what people write, read from its published document. */
 function listensToPeople(doc: Record<string, unknown> | undefined): boolean {
@@ -180,6 +202,8 @@ async function readHomeAgentsNow(
     : [...all].sort((x, y) => Number(waits(y)) - Number(waits(x)) || stamp(y) - stamp(x)).slice(0, limit);
   const avatars = await readAvatarsOrEmpty(storage, shown.map(a => a.gaii), logger.warn.bind(logger), 'readHomeAgents');
 
+  const others = agents.filter(a => a.name !== CHAT_AGENT_NAME && !isWorker(a) && (!only || a.name === only));
+
   const zone = nodeTimeZone();
   const workers: HomeWorker[] = [];
   for (const a of shown) {
@@ -230,6 +254,14 @@ async function readHomeAgentsNow(
     })),
     workers,
     worker_total: all.length,
+    connected: others
+      .sort((x, y) => (Date.parse(y.lastSeen) || 0) - (Date.parse(x.lastSeen) || 0))
+      .slice(0, only ? undefined : limit)
+      .map(a => ({
+        name: a.name, display_name: a.displayName ?? a.name, client: a.mcpClient ?? a.platform ?? null,
+        last_seen: a.lastSeen || null, href: agentPageHref(a),
+      })),
+    connected_total: others.length,
     connectors: connectors.map(c => ({
       id: c.id, name: c.name, online: c.online, last_seen: c.last_seen,
       run_modes: c.run_modes, features: c.features, agents: c.agents.length, waiting: c.waiting.length,

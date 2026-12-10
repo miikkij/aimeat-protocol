@@ -21161,6 +21161,8 @@
       "workingLabel": "At work",
       "all": "All agents →",
       "allN": "All agents ({n}) →",
+      "connectedLabel": "From your own AI",
+      "seen": "last seen {when}",
       "machinesLabel": "Where your agents run",
       "ownServer": "Your own server",
       "concierge": "Your assistant",

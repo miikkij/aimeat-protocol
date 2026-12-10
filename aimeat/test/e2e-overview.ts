@@ -149,6 +149,27 @@ const overview = (tok: string, q = '') => json(`/v1/overview${q}`, { headers: au
         assert(v.edges.some((e: any) => e.from === scribe.parent && e.to === 'agent:scribe' && e.kind === 'runs'), 'no runs line');
     });
 
+    // FAILED FIRST: every agent card linked to /v1/home?agent=<name>, and the home's agent page lists
+    // only the agents the node runs, so a connected agent's Open said "No such agent"
+    // (wish-overview-open-opens-a-connected-agent-s-page).
+    await test('a connected agent\'s card opens its card in Settings & Controls, and the home lists it under connected', async () => {
+        const v = (await overview(a.token)).body.data;
+        const scribe = v.items.find((i: any) => i.id === 'agent:scribe');
+        assert(scribe.href === '/v1/profile?tab=agents&agent=scribe', `href ${scribe.href}`);
+        const home = await json('/v1/home/agents?limit=20', { headers: authA });
+        assert(home.status === 200, `home agents ${home.status}: ${JSON.stringify(home.body?.error)}`);
+        const names = (home.body.data.workers as any[]).map(w => w.name);
+        assert(!names.includes('scribe'), `scribe is a worker: ${names.join(', ')}`);
+        const listed = (home.body.data.connected as any[]).find(c => c.name === 'scribe');
+        assert(listed && listed.href === '/v1/profile?tab=agents&agent=scribe', `connected ${JSON.stringify(home.body.data.connected)}`);
+        assert(home.body.data.connected_total === 3, `connected_total ${home.body.data.connected_total}`);
+        const one = await json('/v1/home/agents?agent=looker', { headers: authA });
+        const only = (one.body.data.connected as any[]).map(c => c.name);
+        assert(only.length === 1 && only[0] === 'looker', `?agent= connected ${only.join(', ')}`);
+        const other = await json('/v1/home/agents?limit=20', { headers: auth(b.token) });
+        assert(!(other.body.data.connected as any[]).some(c => c.name === 'scribe'), 'B saw A\'s agent');
+    });
+
     // FAILED FIRST: before storage.listKeyActivity the overview had no writes per workspace at all.
     await test('an agent\'s writes into a workspace are counted, and draw its line to that workspace', async () => {
         const v = (await overview(a.token)).body.data;

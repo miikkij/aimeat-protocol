@@ -21928,6 +21928,8 @@
       "workingLabel": "Töissä",
       "all": "Kaikki agentit →",
       "allN": "Kaikki agentit ({n}) →",
+      "connectedLabel": "Omasta tekoälystäsi",
+      "seen": "nähty viimeksi {when}",
       "machinesLabel": "Missä agentit toimivat",
       "ownServer": "Oma palvelimesi",
       "concierge": "Avustajasi",

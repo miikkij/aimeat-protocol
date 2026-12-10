@@ -30,6 +30,10 @@
  * @structure readOverview · trimOverview · OverviewCaller
  * @usage const view = await readOverview({ config, storage }, caller, '7d');
  * @version-history
+ *   v1.0.1 — 2026-12-10 — An agent's card, and an offer from an agent, open the page that shows that
+ *     agent (agentPageHref): a connected agent's card in Settings & Controls, since the home's agent
+ *     page lists only the agents the node runs and said "No such agent" for the rest
+ *     (wish-overview-open-opens-a-connected-agent-s-page).
  *   v1.0.0 — 2026-10-31 — Initial (wish-kokonaiskuva-koneet-agentit-sovellukset-tieto-ja-tarjoukset-).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -41,6 +45,7 @@ import { resolveAppUrls } from '../app/urls.js';
 import { logger } from '../../utils/logger.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
+import { agentPageHref } from '../home/agents.js';
 import {
   RANGE_HOURS, QUIET_DAYS,
   type OverviewRange, type OverviewItem, type OverviewEdge, type OverviewView, type OverviewLane,
@@ -149,7 +154,7 @@ async function readOverviewNow(
     items.push({
       id: `agent:${a.name}`, lane: 'agents', kind: 'agent', name: a.displayName ?? a.name, parent,
       use: calls, unit: 'calls', last_at: last, quiet_days: quietDays(last, nowMs, a.createdAt),
-      href: `/v1/home?agent=${encodeURIComponent(a.name)}`, tasks_done: doneIn(c),
+      href: agentPageHref(a), tasks_done: doneIn(c),
     });
     const g = groupUse.get(parent) ?? { use: 0, agents: 0, last: null, online: false };
     g.use += calls; g.agents += 1; g.last = newer(g.last, last);
@@ -249,12 +254,17 @@ async function readOverviewNow(
   }
 
   // ── Offerings ─────────────────────────────────────────────────────────────────────────────
+  const agentByName = new Map(agents.map(a => [a.name, a]));
+  const offerHref = (source: string): string => {
+    const a = agentByName.get(source);
+    return a ? agentPageHref(a) : `/v1/profile?tab=agents&agent=${encodeURIComponent(source)}`;
+  };
   for (const o of offerings) {
     const id = o.kind === 'app-tools' ? `tools:${o.source}` : `offer:${o.source}/${o.offerId}`;
     items.push({
       id, lane: 'offerings', kind: o.kind, name: o.name, parent: null,
       use: o.calls, unit: 'calls', last_at: null, quiet_days: null,
-      href: o.kind === 'app-tools' ? '/v1/profile?tab=offers' : `/v1/home?agent=${encodeURIComponent(o.source)}`,
+      href: o.kind === 'app-tools' ? '/v1/profile?tab=offers' : offerHref(o.source),
       tools: o.tools, free_tools: o.freeTools, priced_tools: o.pricedTools,
       capability: o.capability, exchange: o.exchange, contracts: o.contracts,
     });

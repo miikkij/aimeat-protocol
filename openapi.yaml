@@ -20467,7 +20467,8 @@ paths:
         agents that do work, and the owner's machines.
 
         A worker is an agent a connector runs: a key-and-card agent, or one with a run mode. A chat
-        AI the person connected is left out, and so is the node's own chat agent. `workers` holds
+        AI the person connected is listed under `connected` instead, and the node's own chat agent
+        is left out. `workers` holds
         the most recently active ones, with an agent that still waits for a machine first, and
         `worker_total` says how many there are in all.
 
@@ -20597,6 +20598,18 @@ paths:
                                     workspace_name: { type: string }
                                     since: { type: string, format: date-time }
                           worker_total: { type: integer }
+                          connected:
+                            type: array
+                            description: The account's agents that are not workers, such as an AI the person connected from their own client, most recently seen first, as many as `limit` (with `agent`, that agent alone). The home's agent page does not show them.
+                            items:
+                              type: object
+                              properties:
+                                name: { type: string }
+                                display_name: { type: string }
+                                client: { type: string, nullable: true, description: The program it connected through, as it named itself. }
+                                last_seen: { type: string, format: date-time, nullable: true }
+                                href: { type: string, description: "The page that shows the agent: its card in Settings & Controls." }
+                          connected_total: { type: integer, description: How many such agents the account has in all. }
                           connectors:
                             type: array
                             items:

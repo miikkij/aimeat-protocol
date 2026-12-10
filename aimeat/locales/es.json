@@ -20099,6 +20099,8 @@
       "workingLabel": "Trabajando",
       "all": "Todos los agentes →",
       "allN": "Todos los agentes ({n}) →",
+      "connectedLabel": "Desde tu propia IA",
+      "seen": "visto por última vez {when}",
       "machinesLabel": "Dónde trabajan tus agentes",
       "ownServer": "Tu propio servidor",
       "concierge": "Tu asistente",

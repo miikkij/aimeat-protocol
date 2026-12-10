@@ -23,6 +23,9 @@
  * @structure default AgentView({ navigate })
  * @usage routed at /v1/home?agent=<name> by spa.html (optional started=running|waiting|made)
  * @version-history
+ *   v1.9.1 — 2026-12-10 — An agent the person connected from their own AI is not shown here, so the
+ *     page opens its card in Settings & Controls in place of "No such agent"
+ *     (wish-overview-open-opens-a-connected-agent-s-page).
  *   v1.9.0 — 2026-10-31 — "Show in the overview": the Overview page opened on this agent (views/home/overview.js).
  *   v1.8.0 — 2026-10-25 — "Open work it takes": the agent's skills (its tags), which decide the goal
  *     work it may take, with the question mark that explains open work (session cc-jouni-goals).
@@ -137,6 +140,14 @@ export default function AgentView({ navigate }) {
     return () => window.removeEventListener('aimeat-live-update', handler);
   }, [session, name]);
 
+  // An agent this page does not show (one the person connected from their own AI, which is not a
+  // worker of GET /v1/home/agents) has its page in Settings & Controls: a link from anywhere opens
+  // that, in place of "No such agent". Replace, so Back does not return here and go on again.
+  const connected = !!home && !!record && !(home.workers ?? []).length;
+  useEffect(() => {
+    if (connected) navigate(`/v1/profile?tab=agents&agent=${encodeURIComponent(name)}`, true);
+  }, [connected, name, navigate]);
+
   const goHome = useCallback((e) => { e?.preventDefault?.(); navigate(HOME); }, [navigate]);
   const back = html`<${BackLink} href=${HOME} onClick=${goHome}>↩ ${tr('home.history.back', 'Back to your home')}<//>`;
 
@@ -148,7 +159,7 @@ export default function AgentView({ navigate }) {
       <//>`;
   }
   if (loadError && !home) return html`<${PageFrame} width="narrow">${back}<${ErrorNote} text=${loadError} /><//>`;
-  if (!home) return html`<${PageFrame} width="narrow" loading=${true}><${Spinner} /><//>`;
+  if (!home || connected) return html`<${PageFrame} width="narrow" loading=${true}><${Spinner} /><//>`;
 
   const worker = (home.workers ?? [])[0] ?? null;
   if (!worker || !record) {

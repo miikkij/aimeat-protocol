@@ -22,6 +22,10 @@
  *   stateWords(worker)
  * @usage html`<${AgentsBand} data=${homeAgents} navigate=${ctx.navigate} />`
  * @version-history
+ *   2026-12-10 — The row "From your own AI" lists the agents the person connected from their own AI
+ *     (GET /v1/home/agents `connected`), each opening its card in Settings & Controls. The band
+ *     listed only the agents the node runs, so a person whose agents are all connected saw none
+ *     (wish-overview-open-opens-a-connected-agent-s-page).
  *   2026-10-31 — Each proposal under "Waiting for you" has Approve and Decline on its row; its name
  *     opens its own page. The rows were links only, with nothing to press (v31 K49).
  *   2026-10-31 — The computers row is "Where your agents run"; on a node the store sold, the place's
@@ -131,6 +135,17 @@ function workerLine(w) {
   };
 }
 
+/**
+ * One agent the person connected from their own AI, as a line: its name, the program it came
+ * through, and when it was last seen. The line opens its card in Settings & Controls (`href`).
+ */
+function connectedLine(a) {
+  const parts = [];
+  if (a.client) parts.push(a.client);
+  if (a.last_seen) parts.push(tr('home.agents.seen', 'last seen {when}').replace('{when}', ago(a.last_seen)));
+  return { id: a.name, name: a.display_name || a.name, text: parts.join(' · '), href: a.href };
+}
+
 /** A principal id as the word a person recognises: 'claude#alice@node' reads 'claude'. */
 function handleOf(id) {
   const beforeAt = String(id ?? '').split('@')[0];
@@ -162,6 +177,7 @@ export function AgentsBand({ data, navigate }) {
   }
   const proposals = data.proposals ?? [];
   const workers = data.workers ?? [];
+  const connected = data.connected ?? [];
   const machines = data.connectors ?? [];
   const more = (data.worker_total ?? workers.length) - workers.length;
 
@@ -222,6 +238,14 @@ export function AgentsBand({ data, navigate }) {
               ${more > 0
                 ? tr('home.agents.allN', 'All agents ({n}) →').replace('{n}', String(data.worker_total))
                 : tr('home.agents.all', 'All agents →')}
+            <//>`} />
+        <//>`}
+
+      ${connected.length > 0 && html`
+        <${NamedRow} stack label=${tr('home.agents.connectedLabel', 'From your own AI')}>
+          <${LineList} rows=${connected.map(connectedLine)}
+            more=${(data.connected_total ?? connected.length) > connected.length && html`<${Action} tone="more" href="/v1/profile?tab=agents">
+              ${tr('home.agents.all', 'All agents →')}
             <//>`} />
         <//>`}
 
