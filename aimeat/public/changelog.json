@@ -4,6 +4,22 @@
     {
       "date": "2026-12-10",
       "kind": "feature",
+      "id": "2026-12-10-a-welcome-on-your-first-home",
+      "highlight": false,
+      "audience": ["user"],
+      "title": { "en": "A welcome on your first home", "fi": "Tervetuloviesti uuteen kotiin" },
+      "body": {
+        "en": "A new account's home now says where your home, Messages, Apps and Chat are, and how to start. It stays until your AI acknowledges it.",
+        "fi": "Uuden tilin kodissa kerrotaan nyt, missä koti, Viestit, Sovellukset ja Chat ovat ja miten pääset alkuun. Viesti pysyy, kunnes tekoälysi kuittaa sen."
+      },
+      "summary": {
+        "en": "A new account's home says where things are and how to start, until your AI acknowledges it.",
+        "fi": "Uuden tilin koti kertoo, missä asiat ovat ja miten pääset alkuun, kunnes tekoälysi kuittaa viestin."
+      }
+    },
+    {
+      "date": "2026-12-10",
+      "kind": "feature",
       "id": "2026-12-10-transfer-impact-anonymisation-and-fundamental-rights-assessments",
       "highlight": false,
       "audience": ["operator", "user"],
