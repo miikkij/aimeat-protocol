@@ -22,15 +22,15 @@
  *   THE RECEIVER runs on 127.0.0.1, which the runner admits with AIMEAT_ALLOW_PRIVATE_EGRESS=true,
  *   on E2E_SHARED_SECRET_PORT (28676 by default).
  * @version-history
- *   v1.0.0 — 2026-12-10 — Initial.
+ *   v1.0.0 — 2026-12-10 — Initial, on the shared harness (test/helpers/harness.ts).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=extension-shared-secret
 
 import { createServer, type Server } from 'node:http';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const RECEIVER_PORT = parseInt(process.env.E2E_SHARED_SECRET_PORT ?? '28676', 10);
 const RECEIVER_HOST = '127.0.0.1';
@@ -38,19 +38,6 @@ const RECEIVER = `http://${RECEIVER_HOST}:${RECEIVER_PORT}`;
 const RECEIVER_BOUND = `${RECEIVER_HOST}:${RECEIVER_PORT}`;
 const STAMP = Date.now().toString(36);
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 async function setupOwner(label: string) {
@@ -154,21 +141,18 @@ await test('1. the installer installs an extension and stores the company key fo
 
 await test('2. an agent of the installer holding ext:write but not secrets:manage is refused', async () => {
     const agent = await makeAgent(BASE, installer, ['ext:write', 'ext:invoke']);
-    const r = await share(EXT, agent.token, [KEY]);
-    assert(r.status === 403 && r.body?.error?.code === 'SECRETS_MANAGE_REQUIRED', `agent: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    expectRefusal(await share(EXT, agent.token, [KEY]), 403, 'SECRETS_MANAGE_REQUIRED');
 });
 
 await test("3. the operator, who may manage the installer's extension, may not share the installer's secrets", async () => {
-    const r = await share(EXT, operator.token, [KEY]);
-    assert(r.status === 403 && r.body?.error?.code === 'NOT_THE_INSTALLER', `operator: ${r.status} ${JSON.stringify(r.body?.error)}`);
-    const other = await share(EXT, colleague.token, [KEY]);
-    assert(other.status === 404, `another account: ${other.status} ${JSON.stringify(other.body?.error)}`);
+    expectRefusal(await share(EXT, operator.token, [KEY]), 403, 'NOT_THE_INSTALLER');
+    expectRefusal(await share(EXT, colleague.token, [KEY]), 404, 'NOT_FOUND');
 });
 
 await test('4. a secret not stored, or stored with no host, is refused and nothing changes', async () => {
     await storeSecret(installer.token, 'SSV_NO_HOST', 'zz-no-host-zz');
     const r = await share(EXT, installer.token, [KEY, 'SSV_NEVER_SET', 'SSV_NO_HOST']);
-    assert(r.status === 400 && r.body?.error?.code === 'SECRET_NOT_READY', `refusal: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    expectRefusal(r, 400, 'SECRET_NOT_READY');
     assert(String(r.body?.error?.message).includes('SSV_NEVER_SET') && String(r.body?.error?.message).includes('SSV_NO_HOST'), 'the refusal does not name both');
     const d = await json(`/v1/extensions/${EXT}`, { headers: auth(installer.token) });
     assert(JSON.stringify(d.body?.data?.shared_vault_secrets ?? d.body?.data?.extension?.shared_vault_secrets) === '[]', `changed: ${JSON.stringify(d.body?.data)}`);
@@ -258,6 +242,4 @@ await test('12. an empty list stops it: the colleague is refused as unknown agai
 });
 
 await stopReceiver();
-
-console.log(`\n=== Extension shared secret: ${passed} passed, ${failed} failed ===\n`);
-if (failed > 0) process.exit(1);
+finish();

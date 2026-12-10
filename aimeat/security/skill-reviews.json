@@ -484,7 +484,7 @@
       "digest": "sha256:f39d9bc4b28e91b69c7acf43"
     },
     "node:aimeat-extension-builder": {
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-10",
       "watches": [
         "aimeat/src/services/builder/extension-prompt.ts",
         "aimeat/src/services/extension/ctx-contract.ts",
@@ -494,7 +494,7 @@
         "aimeat/src/routes/extensions/instances.ts",
         "aimeat/src/services/extension/schedules.ts"
       ],
-      "digest": "sha256:c20fb7fb41a3b594b379b658"
+      "digest": "sha256:eaafaf60d7407d98d46e63ac"
     },
     "node:aimeat-workspace-contracts": {
       "reviewedOn": "2026-12-08",
@@ -737,12 +737,12 @@
       "note": "The locale loop it teaches, and the commit-msg hook whose limits it states (the limits themselves are in check-commit-msg.ts, which its eval grader within-hook-limits also mirrors)."
     },
     "project:security-audit": {
-      "reviewedOn": "2026-12-09",
+      "reviewedOn": "2026-12-10",
       "watches": [
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:9b82ab1715543d6bd862c487",
+      "digest": "sha256:2547b865ab297408bcd750e6",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -754,12 +754,12 @@
       "note": "It checks pages on the session's sandbox node; its viewports follow skill aimeat-frontend-verify."
     },
     "agent:gatekeeper": {
-      "reviewedOn": "2026-12-09",
+      "reviewedOn": "2026-12-10",
       "watches": [
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:9b82ab1715543d6bd862c487",
+      "digest": "sha256:2547b865ab297408bcd750e6",
       "note": "It runs pnpm gate and names the tiers and the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1049,7 +1049,7 @@
       "aimeat/src/services/extension/ctx-contract.ts": "5d04111ae70a07f8",
       "aimeat/src/services/extension/manifest.ts": "c0ef403cc2bf9af0",
       "aimeat/src/services/extension-access/paywall.ts": "891677781af794e9",
-      "aimeat/src/routes/extensions/crud.ts": "30c93a3c42900569",
+      "aimeat/src/routes/extensions/crud.ts": "38df83359da61e15",
       "aimeat/src/routes/extensions/instances.ts": "605862fb1d9f8a42",
       "aimeat/src/services/extension/schedules.ts": "94948c01d41b79b4"
     },
@@ -1165,14 +1165,14 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "9159252f8de9e463"
+      "aimeat/test/run-e2e-ci.ts": "8d735714015e4a73"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "4a9dcd85e9615499"
     },
     "agent:gatekeeper": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "9159252f8de9e463"
+      "aimeat/test/run-e2e-ci.ts": "8d735714015e4a73"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"

@@ -151,7 +151,7 @@
       "digest": "sha256:05e794adb8006eb8fc94e581"
     },
     "8. Automation: schedules, workflows and extensions": {
-      "reviewedOn": "2026-12-09",
+      "reviewedOn": "2026-12-10",
       "watches": [
         "aimeat/src/services/hooks.ts",
         "aimeat/src/mcp/agent-schedules.ts",
@@ -169,7 +169,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:e6f6931e3b1c92b7d07b0406"
+      "digest": "sha256:5138428601648832a280bf0f"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-03",
@@ -1046,7 +1046,7 @@
       "aimeat/src/services/schedule/run-limit.ts": "2b44c8c159d741d9",
       "aimeat/src/services/schedule/types.ts": "f90eef7c590ee88f",
       "aimeat/src/services/schedule/write.ts": "e964d8ddc942e30d",
-      "aimeat/src/tool-catalog/definitions/extensions-cortex.ts": "3b6cd7021503976c",
+      "aimeat/src/tool-catalog/definitions/extensions-cortex.ts": "f0cbe143717e655a",
       "aimeat/src/routes/schedules.ts": "445717db006e0f07",
       "aimeat/src/routes/workflows.ts": "5d560995d34d2817",
       "aimeat/src/routes/cortex.ts": "05d7830ff08fc276",
