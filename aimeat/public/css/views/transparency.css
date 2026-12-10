@@ -26,6 +26,8 @@
  *     document once it has loaded (the view measures it; the min-height holds until then)
  * @usage preloaded from spa.html; classes emitted by /views/transparency.js and /views/provenance-open.js
  * @version-history
+ *   v1.2.1 — 2026-12-10 — The page is a centred column again: .tp no longer sets max-width: 100%,
+ *     which replaced the 1280 px limit of .ld and spread the page over a wide window.
  *   v1.2.0 — 2026-11-28 — The 360 px fit: the page, its sections and code blocks stay within the
  *     screen, and long words and addresses in headings, text and links wrap.
  *   v1.1.0 — 2026-11-05 — .tp-record and .tp-record-frame for /views/provenance-open.js.
@@ -33,8 +35,11 @@
  */
 
 /* At 360 px nothing may set the page wider than the screen: a long word or address wraps, and a
-   code block scrolls inside its own box at the width of its section. */
-.tp, .tp-section, .tp-limits { min-width: 0; max-width: 100%; box-sizing: border-box; }
+   code block scrolls inside its own box at the width of its section. The wrapper takes no
+   max-width here: this sheet loads after landing.css, so a max-width on .tp replaces the 1280 px
+   centred column of .ld and the page spreads over the whole window. */
+.tp { min-width: 0; }
+.tp-section, .tp-limits { min-width: 0; max-width: 100%; box-sizing: border-box; }
 .tp .ld-h1, .tp-h2, .tp-p, .tp-limits-list li, .tp-seeit, .tp-links a { overflow-wrap: anywhere; }
 
 .tp-record { width: 100%; }
