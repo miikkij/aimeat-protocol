@@ -26,8 +26,10 @@
  *     document once it has loaded (the view measures it; the min-height holds until then)
  * @usage preloaded from spa.html; classes emitted by /views/transparency.js and /views/provenance-open.js
  * @version-history
- *   v1.2.1 — 2026-12-10 — The page is a centred column again: .tp no longer sets max-width: 100%,
- *     which replaced the 1280 px limit of .ld and spread the page over a wide window.
+ *   v1.3.0 — 2026-12-10 — One centred reading column. .tp no longer sets max-width: 100%, which
+ *     replaced the 1280 px limit of .ld and spread the page over a wide window; .ld.tp is 64ch
+ *     wide, and text, boxes and code blocks all fill it, so they share one right edge instead of
+ *     62ch text beside full-width boxes.
  *   v1.2.0 — 2026-11-28 — The 360 px fit: the page, its sections and code blocks stay within the
  *     screen, and long words and addresses in headings, text and links wrap.
  *   v1.1.0 — 2026-11-05 — .tp-record and .tp-record-frame for /views/provenance-open.js.
@@ -35,10 +37,20 @@
  */
 
 /* At 360 px nothing may set the page wider than the screen: a long word or address wraps, and a
-   code block scrolls inside its own box at the width of its section. The wrapper takes no
-   max-width here: this sheet loads after landing.css, so a max-width on .tp replaces the 1280 px
-   centred column of .ld and the page spreads over the whole window. */
+   code block scrolls inside its own box at the width of its section. */
 .tp { min-width: 0; }
+
+/* THE PAGE IS ONE READING COLUMN. The column sets the line length, so the text, the limits box,
+   the facts, the code blocks and the buttons all end at the same right edge. Before this, 62ch
+   text sat in the left half of a 1280 px column whose boxes ran its full width, and the right half
+   of the page was empty. Two classes, so it wins over .ld on its own; a bare .tp max-width of
+   100% (v1.2.0) replaced the .ld limit and spread the page over the whole window. */
+.ld.tp { max-width: 64ch; }
+/* The headline takes two lines in the column. Balanced lines break between words; unbalanced,
+   the browser filled the first line and broke the title inside "AI-generated". At the line
+   height of .ld-h1 (1.04) the dots of a capital Ä or Ö on the second line touch the first line,
+   which the Finnish title shows. */
+.tp .ld-h1 { text-wrap: balance; line-height: 1.16; }
 .tp-section, .tp-limits { min-width: 0; max-width: 100%; box-sizing: border-box; }
 .tp .ld-h1, .tp-h2, .tp-p, .tp-limits-list li, .tp-seeit, .tp-links a { overflow-wrap: anywhere; }
 
@@ -48,16 +60,16 @@
 .tp-hero { padding-bottom: var(--sp-4, 16px); }
 /* The intro reads as body text, so it starts where every section below it starts. Centred under a
    centred H1 it sat inset from the headings and looked like a caption. */
-.tp-hero .ld-hero-sub { max-width: 62ch; margin: 0; text-align: left; }
+.tp-hero .ld-hero-sub { max-width: none; margin: 0; text-align: left; }
 
 /* "Somewhere to see one" — one sentence under the limits, pointing at something on this node that
    actually carries a label. Quiet: it is evidence, not a call to action. */
-.tp-seeit { margin: var(--sp-4, 16px) 0 0; max-width: 62ch; line-height: 1.6; color: var(--text-dim); font-size: var(--text-sm); }
+.tp-seeit { margin: var(--sp-4, 16px) 0 0; line-height: 1.6; color: var(--text-dim); font-size: var(--text-sm); }
 .tp-seeit a { color: var(--accent); font-weight: 600; }
 
 .tp-section { margin: var(--sp-8, 32px) 0; }
 .tp-h2 { font-size: var(--text-xl); font-weight: 700; margin: 0 0 var(--sp-3, 12px); color: var(--text); }
-.tp-p { margin: 0 0 var(--sp-3, 12px); max-width: 62ch; line-height: 1.6; color: var(--text); }
+.tp-p { margin: 0 0 var(--sp-3, 12px); line-height: 1.6; color: var(--text); }
 .tp-note { color: var(--text-dim); font-size: var(--text-sm); }
 .tp-muted { color: var(--text-dim); }
 
@@ -73,7 +85,7 @@
 .tp-limits-title { font-size: var(--text-lg); font-weight: 700; margin: 0 0 var(--sp-2, 8px); color: var(--text); }
 .tp-limits-lead { margin: 0 0 var(--sp-3, 12px); color: var(--text-dim); font-size: var(--text-sm); }
 .tp-limits-list { margin: 0; padding-left: 1.15rem; }
-.tp-limits-list li { margin: 0 0 var(--sp-3, 12px); line-height: 1.6; color: var(--text); max-width: 62ch; }
+.tp-limits-list li { margin: 0 0 var(--sp-3, 12px); line-height: 1.6; color: var(--text); }
 .tp-limits-list li:last-child { margin-bottom: 0; }
 
 /* Operator + supervisory authority, straight off /v1/ai-transparency. Two columns on a wide
