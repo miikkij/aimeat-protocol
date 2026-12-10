@@ -166,6 +166,8 @@
   "../.claude/skills/aimeat-writing/SKILL.md::door::cc406b2def30": "The rule names the word in order to forbid it, or records when it was replaced.",
   "../.claude/skills/aimeat-writing/SKILL.md::door::a4e18f421301": "The rule names the word in order to forbid it, or records when it was replaced.",
   "../.claude/skills/security-audit/ATTACK-CLASSES.md::way in::a189a8130650": "An attacker's assumption quoted as an idiom (\"we validated it on the way in\").",
+  "../.claude/skills/security-audit/FRAMEWORK-DEFAULTS.md::door::c16be3c8f545": "Cloudflare's upstream text, kept byte-identical in the vendored skill (UPSTREAM.md); a Worker's \"front door\" is its public entry route.",
+  "../.claude/skills/security-audit/WEB-PROTOCOL-AND-AUTH.md::door::4b2a4d6e328f": "Cloudflare's upstream text, kept byte-identical in the vendored skill (UPSTREAM.md); \"every door to the same identity\" means every sign-in route.",
   "../CLAUDE.md::door::789a5b266102": "The rule names the word in order to forbid it, or records when it was replaced.",
   "../docs/AIMEAT-Feature-List.md::door::a25c8f6cf068": "A real icon: signing out is drawn as a door icon.",
   "../docs/coding-guidelines/code-style.md::door::f4b2419c39f1": "The rule names the word in order to forbid it, or records when it was replaced.",

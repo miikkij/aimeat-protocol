@@ -1,7 +1,7 @@
 # AIMEAT purpose guard for the security-audit skill
 
-A local companion to Cloudflare's skill (see `UPSTREAM.md`). Every hunter, verifier, critic and fix
-agent in an AIMEAT audit reads this file next to its own brief. It exists because the October 2026
+A local companion to Cloudflare's skill (see `UPSTREAM.md`). Every reviewer, hunter, verifier, critic
+and fix agent in an AIMEAT audit reads this file next to its own brief. It exists because the October 2026
 audit's second wave fixed 21 confirmed holes and, in the same change, removed more than a dozen
 designed uses; the suites stayed green because no test covered those uses, and the developer found
 the loss himself. The record is that audit's `BEHAVIOUR-CHANGES-wave2.md` in the Security register
@@ -76,9 +76,9 @@ one of them is wrong even when it closes the hole.
    and the control it names exists. Where the owner should decide, give the one-press approval
    (`services/permission-ask.ts`, `services/secret/approvals.ts`) instead of an error.
 
-## For hunters and verifiers
+## For reviewers, hunters and verifiers
 
-- A candidate's `intended_behavior` says what the path is FOR, not only what it must prevent.
+- A finding's or candidate's `intended_behavior` says what the path is FOR, not only what it must prevent.
 - `remediation.strategy` names the legitimate users of the refused path (the served libraries, the
   bundled extensions and cortexes, the SPA, the CrewAI package, the apps in `C:/dev/apps`, the docs
   and prompts above, anonymous mode) and how each keeps working. "Refuse X" alone is not a
