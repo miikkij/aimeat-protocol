@@ -5,6 +5,7 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-10 — App config: a key every user shares can stay in the installer's vault (shared_vault_secrets).
  *   2026-12-09 — aimeat_app_space_adopt: an older app's files and asset manifest moved into its space.
  *   2026-12-09 — AIMEAT.appSpace.onChange: an app hears a key or a file of its space change.
  *   2026-12-08 — The space part by part (aimeat_app_space_usage by_part) and every organism's apps (aimeat_app_organism list).
@@ -321,6 +322,9 @@ which is where an app sends its person to buy; the older \`/v1/profile?tab=packa
 secret: everyone who opens the app can read them) and reads them with \`AIMEAT.data.appConfig()\`. The owner
 changes them with \`aimeat_app_manage\` action \`config_set\`; \`config_get\` reads them with what is still
 missing. An API key belongs in an extension's \`type: secret\` config, which a package install fills too.
+A key every user of the app shares (a company key) can instead stay in the installer's own vault: stored
+once with its host, and named with \`aimeat_extension_config_set { name, shared_vault_secrets: ["NAME"] }\`,
+so \`{{secret:NAME}}\` takes it for every caller, only to that host, and no script holds the value.
 An app that keeps its records in an organism workspace declares it in
 \`<script type="application/json" id="aimeat-workspace">\` ({ "workspaces": [{ contract, name, manifest,
 schemas }] }); publish refuses one that provisioning would not take. Installed from a set, the app reads

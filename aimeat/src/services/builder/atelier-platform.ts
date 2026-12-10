@@ -24,6 +24,7 @@
  *   atelierPlatformIds() · ATELIER_PLATFORM_PART_LINE
  * @usage const piece = atelierPlatformPiece('group', config.baseUrl);   // null for an unknown id
  * @version-history
+ *   v1.10.0 — 2026-12-10 — `server-side`: one key for everyone who uses the page stays in the installer's store (shared_vault_secrets).
  *   v1.9.0 — 2026-12-08 — `row-spaces` is read for a large register too, and `server-side` sends data
  *     volume to the row spaces and aimeat_appdev_overview's `stores_first` before any service.
  *   v1.8.0 — 2026-12-04 — The section `cultivar` (atelier-cultivar.ts): taking a newer version of a
@@ -148,7 +149,9 @@ export const SERVER_SIDE_SECTION = '## Server-side work: an extension, and when 
   + 'A rule that must hold whatever the browser sends: only the author deletes an entry, one vote per person, a price nobody else changes. '
   + 'Work that runs while nobody has the page open: a fetch every morning, a reminder. Each of these is a server extension: a small sandboxed program the node runs, '
   + 'which keeps its own data in `ext:<name>`, calls outside services with `ctx.fetch`, and names a key in an outbound header as `{{secret:NAME}}`, which the node fills '
-  + 'from the signed-in person\'s secret store. The page never holds the key and never asks for one: it tells the person the name and the host to store it for.\n\n'
+  + 'from the signed-in person\'s secret store. The page never holds the key and never asks for one: it tells the person the name and the host to store it for. '
+  + 'When one key serves everyone who uses the page (a company\'s API key), the person who installed the extension stores it once in their own store with its host and names it for the extension '
+  + '(`aimeat_extension_config_set { name, shared_vault_secrets: ["NAME"] }`, or the Extensions page): then every user\'s call goes out with it, only to that host, and the other users are asked for nothing.\n\n'
   + 'The page does not call the extension\'s address itself. It calls the cortex library that wraps the extension, or the kit block that already does, and the cortex calls the extension. '
   + 'Before you write one, look for one: `aimeat_appdev_overview` lists the person\'s extensions, `aimeat_extension_list` what is installed, and the exchange what somebody already offers. '
   + 'Build it with skill `node:aimeat-extension-builder` (`aimeat_skill_get`), which covers the manifest, the scripts, the install and the checks; over MCP the skill is the specification. '

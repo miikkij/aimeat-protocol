@@ -214,7 +214,12 @@ Six rules, and each one closes a way the value could leak back:
 - **Header values only.** A placeholder in the URL, the body, or a header NAME is left exactly as it
   arrived. Substituting into any of those would put the value where the script or the far end can
   read it back as data.
-- **The CALLER's vault, then the extension's own `secrets` config, then a refusal.** The vault is per
+- **The CALLER's vault, then the installer's shared secret, then the extension's own `secrets` config,
+  then a refusal.** The installer's shared secret is a secret of the installer's own vault that the
+  installer named for this extension (`shared_vault_secrets`, set in person or with
+  `secrets:manage`; `src/services/extension/shared-vault-secrets.ts`): it serves every caller who
+  holds no secret of that name, and only toward the host it is already bound to, so one company key
+  needs no copy in anyone else's vault and is never typed into a chat. The vault is per
   owner GHII, so the owner at a screen, their agent and their granted app all reach one vault; a
   `secrets` field in the manifest is the operator's shared fallback for a key everyone on the node
   should be able to use, and the person's own entry always wins. A name in neither refuses with

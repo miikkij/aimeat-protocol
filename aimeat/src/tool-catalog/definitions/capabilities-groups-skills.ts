@@ -5,6 +5,7 @@
  * @description Capabilities, catalogue directories, consent, flags, sharing groups, chat instances, knowledge packages and skills registry tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-10 — aimeat_secret_set says a secret stored with a host can serve everyone who calls the owner's extension (shared_vault_secrets).
  *   2026-12-04 — aimeat_skill_publish, aimeat_skill_update and aimeat_skill_delete ask skills:write (memory:write
  *     still covers it); link and unlink stay memory:write.
  *   2026-11-27 — aimeat_app_template_propose takes `recipe` (models/template-recipe.ts TemplateRecipeSchema)
@@ -328,7 +329,7 @@ export const capabilitiesGroupsSkillsTools = [
     },
     {
         name: 'aimeat_secret_set',
-        description: "Store a key or password in your owner's vault under a name, or replace what is there (same call either way — replacing keeps the date it was first stored). The value goes in and comes out of nothing: no tool, route or export returns it. What it is FOR is naming it in an outbound header as {{secret:NAME}} — an extension writes the placeholder, the node fills in the value when it sends the request, and the script and the document that contain the placeholder never hold the key. Name: letters, digits, underscore and hyphen, up to 64. Value: up to 4 kB. Needs secrets:manage, which no wildcard includes.",
+        description: "Store a key or password in your owner's vault under a name, or replace what is there (same call either way — replacing keeps the date it was first stored). The value goes in and comes out of nothing: no tool, route or export returns it. What it is FOR is naming it in an outbound header as {{secret:NAME}} — an extension writes the placeholder, the node fills in the value when it sends the request, and the script and the document that contain the placeholder never hold the key. Stored with a host, it can also serve everyone who calls an extension your owner installed (one company key for all colleagues): name it with aimeat_extension_config_set { name, shared_vault_secrets }. Name: letters, digits, underscore and hyphen, up to 64. Value: up to 4 kB. Needs secrets:manage, which no wildcard includes.",
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Store a Secret', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

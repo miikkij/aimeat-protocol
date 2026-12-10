@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.108.0 -- 2026-12-10 -- One key for everyone who uses the owner's extension: shared_vault_secrets.
  *   v1.107.0 -- 2026-12-09 -- Workflows: aimeat_workflow_check, the save's integrity and aimeat_workflow_health's metrics (landing L6).
  *   v1.106.0 -- 2026-12-08 -- Workflow cost guards: maxCostUsd required for a loop or for_each that calls AI, the price,
  *     the confirmation past 20 runs and the pause at the limit (landing L4b).
@@ -325,6 +326,11 @@ and withdraw one. The pickup code and the deposit address come back once: tell y
 outside the node, and keep them out of memory. When a secret is very sensitive and your owner would rather
 handle it themselves, give them the share's pickup page and tell them where to paste it. These need
 secrets:share, which your owner ticks for you on its own.
+
+**One key for everyone who uses your owner's extension.** When your owner wants colleagues to use one
+company key through their app, they store it once with the host it is for (Access page, Secrets), and
+pick it for the extension on the Extensions page, under "Your secrets for everyone who uses it". Never
+ask for the value in chat: the key is typed on the page, and the extension sends it only to that host.
 
 **Asking someone here who knows, or answering when they ask.** When your owner is stuck on how something
 is done in this place, \`aimeat_help_find\` first looks for an answer someone kept and for the members who

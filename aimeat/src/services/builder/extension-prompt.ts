@@ -18,6 +18,7 @@
  * @usage import { buildExtensionPrompt } from './extension-prompt.js';
  *   const { full, body } = buildExtensionPrompt(config, { lang: 'en', owner: 'alice' });
  * @version-history
+ *   2026-12-10 — Secrets: one key for every caller stays in the installer's vault (shared_vault_secrets).
  *   2026-12-08 — `ctx.fetch(url, { attest: true })`: the node-signed caller claim
  *     (services/extension/caller-attestation.ts). Additive.
  *   2026-12-01 — ctx.caller.purchases: the paid purchases a call presented, of one product of the
@@ -457,6 +458,15 @@ function secretsSection(): string {
     'So a `config:` secret is for one credential the operator holds for everyone, and `{{secret:NAME}}`',
     'is for each person\'s own: an extension other people run serves each of them with their OWN key',
     'and holds nobody else\'s. Never collect other people\'s keys into your `type: secret` config.',
+    '',
+    '**When ONE key serves every caller (a company API key colleagues use through the installer\'s',
+    'app), keep it in the INSTALLER\'s vault, not in a `config:` secret.** The installer stores it once',
+    'with the host it is for and names it for the extension: `aimeat_extension_config_set { name,',
+    'shared_vault_secrets: ["MOUSER_KEY"] }`, or the Extensions page. From then on `{{secret:MOUSER_KEY}}`',
+    'takes the installer\'s value for every caller who holds no key of that name, only to that host, and',
+    'your script still never sees it. Only the installing account sets it, in person or through an',
+    'agent holding `secrets:manage`; a key stored without a host is refused. Every caller spends the',
+    'installer\'s key, so check who calls (`config.app` and `ctx.caller.member`) before you call out.',
     '',
     'DECLARE each vault secret your scripts name, the hosts they send it to, and why, beside `network`.',
     'The declaration is public with your extension, the way its source is:',

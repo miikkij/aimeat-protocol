@@ -14,6 +14,7 @@
  *   import { buildAppdevOverview } from './overview.js';
  *   const overview = await buildAppdevOverview(storage, config, readerFor({ storage, config }, req.auth), { model, sections });
  * @version-history
+ *   2026-12-10 — secrets_note: one key for every user, the installer's own (shared_vault_secrets).
  *   2026-11-26 — A curated entry verified more than two minor versions before the node carries
  *     needs_recheck: true, and pitfalls_curated counts them (the learned entries' rule, kb-quality.ts).
  *   2026-11-21 — pitfalls_curated.enforced names each enforced entry (id, title, enforced_by), narrowed
@@ -147,7 +148,7 @@ export async function buildAppdevOverview(
     const view: OwnerScopeViewer = opts.view ?? { principal: callerGaii, readsAll: false };
     const out: Record<string, unknown> = {
         scope_note: 'App development ON AIMEAT only. Flow: research (this) → frame (the level, the genre or shell, the platform sections the app needs, packs, iam?) → propose to the user → build → publish + report learnings.',
-        secrets_note: 'A key for an outside service is never held by an app or typed into one. The call is made in an extension whose header names it as {{secret:NAME}}; the node fills it from the signed-in person\'s vault when the request is sent, and a missing name fails as SECRET_UNKNOWN naming it. The person stores it FOR THE HOST the extension calls ("store NAME for host api.example.com") on their Access page (Secrets section) or via an agent holding secrets:manage (aimeat_secret_set { name, value, host }); aimeat_secret_list shows names, addresses and who used them, never a value. The extension declares the name and host in its manifest\'s uses_secrets, so a first use to that host binds by itself; any other first use is refused with SECRET_HOST and names a page where the owner allows it with one press.',
+        secrets_note: 'A key for an outside service is never held by an app or typed into one. The call is made in an extension whose header names it as {{secret:NAME}}; the node fills it from the signed-in person\'s vault when the request is sent, and a missing name fails as SECRET_UNKNOWN naming it. The person stores it FOR THE HOST the extension calls ("store NAME for host api.example.com") on their Access page (Secrets section) or via an agent holding secrets:manage (aimeat_secret_set { name, value, host }); aimeat_secret_list shows names, addresses and who used them, never a value. The extension declares the name and host in its manifest\'s uses_secrets, so a first use to that host binds by itself; any other first use is refused with SECRET_HOST and names a page where the owner allows it with one press. ONE KEY FOR EVERY USER (a company key): the extension\'s installer stores it once in their own vault with its host and names it with aimeat_extension_config_set { name, shared_vault_secrets: ["NAME"] } (or the Extensions page); then {{secret:NAME}} takes the installer\'s value for every caller who holds no key of that name, only to that host. Every caller spends that key, so the extension checks who calls (config.app, ctx.caller.member).',
         ...(model ? { model } : {}),
     };
 

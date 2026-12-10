@@ -15,6 +15,7 @@
  * @usage import { buildAppPrompt } from './app-prompt.js';
  *   const { full, body } = buildAppPrompt(config, { lang: 'en', mode: 'new', idea: '...' });
  * @version-history
+ *   2026-12-10 — One key for everyone who uses the app: the owner's own, named with shared_vault_secrets.
  *   2026-12-08 — Data Storage says a register of more records than memory keys hold is rows, and the
  *     row-space section covers a large register, names the row limit settings (the numbers come from
  *     aimeat_appdev_overview: the Atelier path builds this text without the config) and says that a rowId
@@ -474,6 +475,7 @@ function composeAppPrompt(
   body += 'Always handle isAvailable()===false and catch errors; never hardcode an API key in the app.\n\n';
   body += buildDecideSection(nodeUrl);
   body += "**Any OTHER key the app needs — a weather service, a payment provider, a mail relay — is never asked for, held or sent by the app.** The browser cannot keep a secret, so the call that needs it runs in a server extension, and the extension names the key in an outbound header as `{{secret:NAME}}`: the node fills it from the SIGNED-IN PERSON's own secret store on the way out, and neither the app, the extension's script nor any record ever holds the value. What the app does is tell the person the NAME and the HOST it goes to: \"store your OpenWeather key as `OPENWEATHER_KEY` for host `api.openweathermap.org` on your Access page, Secrets section, or ask your AI to store it\" (an agent stores it with `aimeat_secret_set { name, value, host }` once the owner has ticked `secrets:manage` for it), and the extension declares the same name and host in its manifest's `uses_secrets`. A first use the node refuses names a page where the owner allows it with one press. A call made before the key is stored fails by name (`SECRET_UNKNOWN`, naming the header and the secret), so show that name in the UI rather than a generic error, and never offer a text field for the key itself. The secret store is per person: two people using the same app reach the same service with their own keys, with nothing to configure in the app.\n\n";
+  body += "**When one key serves everyone who uses the app (a company's API key), nobody else is asked for it.** The app's owner, who installed the extension, stores the key once in their own secret store with its host and names it for the extension (`aimeat_extension_config_set { name, shared_vault_secrets: [\"NAME\"] }`, or the Extensions page). From then on every user's call goes out with the owner's key, only to that host, and a user who stored a key of the same name uses their own. Every user then spends the owner's key, so the extension checks who calls before it calls out.\n\n";
 
   // NOTIFICATIONS. The route and the SDK call have existed since July; no builder was told, so no
   // app used them. Two sentences here are what turns "a report is ready" into a push on the person's

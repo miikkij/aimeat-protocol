@@ -494,7 +494,7 @@
         "aimeat/src/routes/extensions/instances.ts",
         "aimeat/src/services/extension/schedules.ts"
       ],
-      "digest": "sha256:eaafaf60d7407d98d46e63ac"
+      "digest": "sha256:57589a20616dcb77bd39a6fc"
     },
     "node:aimeat-workspace-contracts": {
       "reviewedOn": "2026-12-08",
@@ -641,7 +641,7 @@
       "digest": "sha256:5f84635cf49c82aff27fe8ca"
     },
     "project:aimeat-app-building": {
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-10",
       "watches": [
         "aimeat/src/services/builder/app-layers.ts",
         "aimeat/src/routes/app-templates.ts",
@@ -653,7 +653,7 @@
         "aimeat/src/services/app/agent-deploy.ts",
         "aimeat/src/services/builder/data-map-step.ts"
       ],
-      "digest": "sha256:c6da134ac4554662330b9c48",
+      "digest": "sha256:717dd6229b17c885362fc8f7",
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
@@ -671,14 +671,14 @@
       "note": "The repo copy is the source of node:aimeat-design-language; security/design-language-publish.json and pnpm check:design-language-publish say whether the node holds this text."
     },
     "project:aimeat-frontend-verify": {
-      "reviewedOn": "2026-12-09",
+      "reviewedOn": "2026-12-10",
       "watches": [
         "aimeat/scripts/sandbox.ts",
         "aimeat/scripts/sandbox-machines.ts",
         "aimeat/scripts/ui-compare.ts",
         "aimeat/src/services/builder/app-prompt.ts"
       ],
-      "digest": "sha256:1010c6b4bdfc505edc03908d",
+      "digest": "sha256:825db2da6f1dfcaa2a3164ce",
       "note": "It sends the check to the sandbox node and to ui:compare; its measuring gate is served to app builders in build-app-prompt.ts and the two are kept in step."
     },
     "project:aimeat-imagery": {
@@ -691,13 +691,13 @@
       "note": "The script for repo and marketing pictures, and the node tool an app's pictures come from instead."
     },
     "project:aimeat-library-authoring": {
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-10",
       "watches": [
         "aimeat/scripts/build-sdk-libs.ts",
         ".githooks/pre-commit",
         "aimeat/src/services/builder/extension-prompt.ts"
       ],
-      "digest": "sha256:185876de09f5441837ba7031"
+      "digest": "sha256:5b080b3b70cf5579e046d4d7"
     },
     "project:aimeat-organism-records": {
       "reviewedOn": "2026-11-23",
@@ -946,7 +946,7 @@
       "aimeat/src/services/builder/app-layers.ts": "cd660abae0242bce",
       "aimeat/src/routes/app-templates.ts": "0a8ffcc61866cb38",
       "aimeat/src/services/builder/atelier-prompt.ts": "b59c947f7969da5f",
-      "aimeat/src/services/builder/app-prompt.ts": "e3719ca0ecbf9092",
+      "aimeat/src/services/builder/app-prompt.ts": "b9514b8e1ecf1f13",
       "aimeat/src/services/app/publish.ts": "7b62be2a7bd530cc",
       "aimeat/src/services/app/bundled-crews.ts": "54f54991ef832487",
       "aimeat/src/services/app/agent-propose.ts": "7cd196a896f8bde1",
@@ -966,7 +966,7 @@
       "aimeat/scripts/sandbox.ts": "4a9dcd85e9615499",
       "aimeat/scripts/sandbox-machines.ts": "86278db6896cce02",
       "aimeat/scripts/ui-compare.ts": "5db1f174d56d40f5",
-      "aimeat/src/services/builder/app-prompt.ts": "e3719ca0ecbf9092"
+      "aimeat/src/services/builder/app-prompt.ts": "b9514b8e1ecf1f13"
     },
     "project:aimeat-imagery": {
       "scripts/gen_image.py": "e2435908849b31d3",
@@ -975,7 +975,7 @@
     "project:aimeat-library-authoring": {
       "aimeat/scripts/build-sdk-libs.ts": "89ff6b2cbc60e7bd",
       ".githooks/pre-commit": "1c185b3481bd051a",
-      "aimeat/src/services/builder/extension-prompt.ts": "66baa94e44090b11"
+      "aimeat/src/services/builder/extension-prompt.ts": "6c81a9766059e94b"
     },
     "project:aimeat-organism-records": {
       "aimeat/src/services/exchange/odps.ts": "d3f4b8365c760ab0",
@@ -1045,7 +1045,7 @@
       "aimeat/src/services/agent/task-rules.ts": "7d71da3211ee4cbd"
     },
     "node:aimeat-extension-builder": {
-      "aimeat/src/services/builder/extension-prompt.ts": "66baa94e44090b11",
+      "aimeat/src/services/builder/extension-prompt.ts": "6c81a9766059e94b",
       "aimeat/src/services/extension/ctx-contract.ts": "5d04111ae70a07f8",
       "aimeat/src/services/extension/manifest.ts": "c0ef403cc2bf9af0",
       "aimeat/src/services/extension-access/paywall.ts": "891677781af794e9",

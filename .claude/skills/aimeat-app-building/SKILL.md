@@ -191,6 +191,8 @@ lib, not the app**; the fix then reaches every app instead of one.
 An app never asks for, stores or sends an API key: the browser cannot keep a secret. The call that
 needs one is made from an extension, and the extension writes the key into an outbound header by name,
 `{{secret:NAME}}`. The node fills it from the **signed-in person's own vault** on the way out (then
+from a secret of the installer's own vault that the installer named for the extension with
+`shared_vault_secrets`, which is how one company key serves every user, only to its bound host; then
 from the extension's operator-level `type: secret` config, then fails as `SECRET_UNKNOWN` naming
 the header and the secret, with nothing sent). No script, record, log or tool ever reads a stored
 value back. What the app owes the person is the NAME and where it goes: their Access page, section
