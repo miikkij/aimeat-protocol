@@ -4,6 +4,22 @@
     {
       "date": "2026-12-10",
       "kind": "feature",
+      "id": "2026-12-10-transfer-impact-anonymisation-and-fundamental-rights-assessments",
+      "highlight": false,
+      "audience": ["operator", "user"],
+      "title": { "en": "Transfer impact, anonymisation and fundamental rights assessments", "fi": "Siirtovaikutusten, anonymisoinnin ja perusoikeusvaikutusten arvioinnit" },
+      "body": {
+        "en": "Your records of processing now hold the three assessments EU law asks for beside the impact assessment: the transfer impact assessment of data sent outside the EU on standard contractual clauses, the evidence that anonymised data identifies nobody, and the fundamental rights impact assessment of a high-risk AI use. Your AI writes them with you, and the Compliance page shows what is missing.",
+        "fi": "Selosteisiin voi nyt kirjata kolme arviointia, joita EU:n laki edellyttää vaikutustenarvioinnin rinnalla: siirtovaikutusten arvioinnin, kun tietoja siirretään EU:n ulkopuolelle vakiosopimuslausekkeilla, näytön siitä, ettei anonymisoiduista tiedoista voi tunnistaa ketään, ja suuririskisen tekoälyn käytön perusoikeusvaikutusten arvioinnin. Tekoälysi kirjoittaa ne kanssasi, ja Compliance-sivu näyttää, mitä puuttuu."
+      },
+      "summary": {
+        "en": "Record the transfer, anonymisation and fundamental rights assessments EU law asks for, with your AI.",
+        "fi": "Kirjaa tekoälysi kanssa siirtovaikutusten, anonymisoinnin ja perusoikeusvaikutusten arvioinnit."
+      }
+    },
+    {
+      "date": "2026-12-10",
+      "kind": "feature",
       "id": "2026-12-10-usage-limits-you-can-set",
       "highlight": false,
       "audience": ["operator"],
