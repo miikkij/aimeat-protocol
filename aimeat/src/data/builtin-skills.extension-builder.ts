@@ -27,6 +27,8 @@
  * @structure EXTENSION_BUILDER_SKILL_ENTRY
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
+ *   2026-12-10 — Section 9: one key for every caller, the installer's own vault secret named with
+ *     shared_vault_secrets (services/extension/shared-vault-secrets.ts).
  *   2026-12-08 — Section 11: the extension calls the service with `attest: true`, the node-signed
  *     caller claim (services/extension/caller-attestation.ts), instead of an `x-person` header the
  *     script writes, which nothing proves.
@@ -354,6 +356,18 @@ Every action can have two values, and they do different jobs:
   This is how an extension other people call serves each of them with their OWN key (bring your
   own key): every caller keeps the credential in their own vault, and the extension holds nobody
   else's. Do not put other people's keys in the extension's \`type: secret\` config.
+- **One key for every caller** (a company API key that colleagues use through the installer's app):
+  the installer stores it once in their own vault WITH the host it is for (Access page, Secrets, or
+  \`aimeat_secret_set { name, value, host }\`), and names it for the extension:
+  \`aimeat_extension_config_set { name, shared_vault_secrets: ["MOUSER_KEY"] }\` (or
+  \`PATCH /v1/extensions/{name}/config\`, or the Extensions page). From then on \`{{secret:MOUSER_KEY}}\`
+  takes the installer's value for every caller who holds no secret of that name, only to that host;
+  the value never passes through the chat, the script or an answer. Only the installing account
+  decides, in person or through an agent holding \`secrets:manage\`; a secret with no host is
+  refused (\`SECRET_NOT_READY\`); storing the value again clears its host and stops the shared use
+  until the host is set again; \`[]\` stops it. Every caller spends the installer's key, so gate the
+  action on who calls (\`config.app\` and \`ctx.caller.member\`). Prefer this to a \`type: secret\`
+  config field for a shared key: the script never holds the value, and the key is typed on a page.
   Where the secret may go is the caller's decision, not the script's. A vault secret that has a host
   goes through any extension the caller runs, to that host only; any other address is refused with
   \`SECRET_HOST\`. A secret with no host yet is never sent through an extension another account

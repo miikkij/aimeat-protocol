@@ -9164,6 +9164,16 @@
   "extpage.readerInstaller": "Quien escribió el código",
   "extpage.toastReaderOwner": "{name} ahora lee tus archivos con tus propios permisos cuando se ejecuta sola.",
   "extpage.toastReaderInstaller": "{name} ahora lee solo lo que puede leer quien escribió el código.",
+  "extpage.sharedSecrets": "Tus secretos para todos los que la usan",
+  "extpage.sharedSecretsNone": "Ninguno. Cada persona que la usa necesita un secreto propio.",
+  "extpage.sharedSecretsSub": "Cuando quien usa la extensión no tiene un secreto con ese nombre, la extensión usa el tuyo y lo envía solo a la dirección para la que lo guardaste. Esa persona nunca ve el valor.",
+  "extpage.sharedSecretsPick": "Elige uno de tus secretos",
+  "extpage.sharedSecretsAdd": "Usarlo para todos",
+  "extpage.sharedSecretsStop": "Dejar de usar: {secret}",
+  "extpage.sharedSecretsNoVault": "Todavía no tienes ningún secreto con dirección.",
+  "extpage.sharedSecretsToAccess": "Guarda uno en la página Acceso y seguridad",
+  "extpage.toastSharedOn": "{name} ahora usa {secret} para todos los que la usan.",
+  "extpage.toastSharedOff": "{name} ya no usa {secret} para otras personas.",
   "extpage.instances": "Instancias",
   "extpage.instancesSub": "Una instancia es la misma extensión con su propia configuración, por ejemplo una por cuenta.",
   "extpage.instancesNone": "Todavía ninguna.",
@@ -33997,6 +34007,15 @@
       }
     },
     "extension": {
+      "shared_vault_secrets": {
+        "title": "Tus secretos para todos los que usan una extensión",
+        "short": "Un secreto tuyo, como la clave de API de tu empresa, que la extensión usa para todos los que la llaman. Va solo a la dirección para la que lo guardaste.",
+        "what": "Normalmente una extensión usa el secreto de quien la llama: cada persona trae su propia clave. Aquí tú, que instalaste la extensión, dejas que use uno de tus secretos para todos. Guardas el secreto una vez en la página Acceso y seguridad, con la dirección para la que es, y lo eliges aquí. Cuando un colega usa tu aplicación, la extensión envía tu secreto a esa dirección. Nadie ve el valor: ni el colega, ni el código de la extensión, ni una IA. Quien tiene un secreto propio con el mismo nombre usa el suyo. Si guardas el secreto de nuevo, su dirección se borra y la extensión deja de usarlo hasta que vuelvas a poner la dirección.",
+        "ex1": "Tu empresa tiene una clave de API para un distribuidor de componentes. La guardas una vez y todos los que usan tu aplicación de piezas buscan con ella. \"¿Qué extensiones mías usan la clave de la empresa?\"",
+        "ex2": "Un colega deja el equipo. Guardas una clave nueva y pones su dirección, y la antigua deja de funcionar en todas partes a la vez. \"Cambia la clave del distribuidor en todas las aplicaciones que la usan.\"",
+        "tipLabel": "Antes de usarlo para todos",
+        "tip": "Todos los que pueden llamar a la extensión usan tu clave y su cuota. Deja que la extensión atienda solo a las personas de tu aplicación, por ejemplo comprobando que quien llama es miembro de la aplicación. Si cada persona debe usar su propia clave, deja esto vacío."
+      },
       "unattended_reader": {
         "title": "Cuando una extensión se ejecuta sola",
         "short": "Con los permisos de quién lee la extensión tus archivos cuando no hay nadie presente. De forma predeterminada, con los tuyos.",
@@ -38735,6 +38754,8 @@
   "extpage.refusal.ENCRYPTION_NOT_CONFIGURED": "Este servidor no tiene clave de cifrado, así que no puede guardar los ajustes secretos de la extensión. Quienes lo gestionan deben configurarla primero.",
   "extpage.refusal.EXTENSION_INACTIVE": "La extensión está detenida. Actívala primero.",
   "extpage.refusal.NETWORK_ERROR": "El servidor no respondió. Comprueba tu conexión y vuelve a intentarlo.",
+  "extpage.refusal.SECRET_NOT_READY": "Guarda el secreto en la página Acceso y seguridad con la dirección para la que es y vuelve a intentarlo.",
+  "extpage.refusal.NOT_THE_INSTALLER": "Solo la cuenta que instaló esta extensión puede dejar que use sus propios secretos para todos.",
   "capspage.stripAll": "entradas que un agente encuentra",
   "capspage.stripAllSub": "{n} se pueden llamar aquí",
   "capspage.stripOwn": "tuyas",

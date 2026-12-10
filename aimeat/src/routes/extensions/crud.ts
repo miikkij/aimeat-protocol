@@ -6,6 +6,8 @@
  *   inspect, action-script get/patch, uninstall (DELETE), activate/deactivate. Extracted from
  *   src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-10 — The list and the detail answer shared_vault_secrets: the installer's own secrets the
+ *     extension uses for every caller, by name (services/extension/shared-vault-secrets.ts).
  *   2026-12-01 — PUT /v1/extensions/:name answers config_kept and config_dropped: the owner's own
  *     config values the update kept (services/extension/owner-config.ts).
  *   2026-11-21 — GET /v1/extensions/:name?full=true also answers `manifest` (YAML) and `scripts`, which
@@ -87,6 +89,7 @@ import { carriedConfigAnswer } from '../../services/extension/owner-config.js';
 import { ExtensionInstallSchema, validateBody } from '../../models/schemas.js';
 import { getExtSecretKeys, maskSecretFields } from '../../services/extension/secrets.js';
 import { usesSecretsOf } from '../../services/extension/secret-uses.js';
+import { sharedVaultNames } from '../../services/extension/shared-vault-secrets.js';
 import { withoutFirstUseKeep } from '../../services/extension/first-use-keep.js';
 import { dependencyIndex, visibleAppRefs, usedBySummary } from '../../services/dependency-map.js';
 import {
@@ -163,6 +166,8 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
           workspace: workspaceDeclarationOf(ext),
           // Which of the caller's vault secrets the scripts send where, and why: public, like the source.
           uses_secrets: usesSecretsOf(ext.config),
+          // The installer's own secrets the extension uses for every caller, by name (shared-vault-secrets.ts).
+          shared_vault_secrets: sharedVaultNames(ext.config),
           installedAt: ext.installedAt,
           activatedAt: ext.activatedAt,
         })),
@@ -432,6 +437,8 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
           workspace: workspaceDeclarationOf(ext),
           // Which of the caller's vault secrets the scripts send where, and why: public, like the source.
           uses_secrets: usesSecretsOf(ext.config),
+          // The installer's own secrets the extension uses for every caller, by name (shared-vault-secrets.ts).
+          shared_vault_secrets: sharedVaultNames(ext.config),
           // The kept versions, newest first; `/v1/ext/<name>@<version>/<action>` runs one of them.
           versions: (await listVersions(storage, 'extension', name)).map(v => ({ version: v.version, created_at: v.createdAt })),
           // Never return secret config values (or the internal __secretKeys marker) — masked instead.

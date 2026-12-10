@@ -373,3 +373,8 @@ newest at the top.
   Finnish and Spanish portals use (*sovellusrekisteröinti*, *vuokraaja*, *registro de aplicación*,
   *inquilino*). A token stays *token* in Finnish, so *tunniste* keeps meaning an identifier. No cold
   reader has read them yet.
+- **2026-12-10**: an installer's vault secret that their extension uses for everyone who calls it, in
+  `terms-compliance-and-security.md`: *your secrets for everyone who uses it; use it for everyone*,
+  *salaisuutesi kaikille käyttäjille; käytä kaikille*, *tus secretos para todos los que la usan;
+  usarlo para todos*. Never *shared secret* / *jaettu salaisuus*, which the secret share already
+  holds. No cold reader has read them yet.

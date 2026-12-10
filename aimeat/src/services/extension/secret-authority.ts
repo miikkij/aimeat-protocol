@@ -49,6 +49,8 @@
  *   const vaultOwner = vaultOwnerForCall(deps.caller);
  *   resolveSecretForHeaders({ ..., ownerGhii: vaultOwner, firstUse: () => decideFirstUse({ ... }) });
  * @version-history
+ *   2026-12-10 — secretRefusalText words the refusal of an installer's shared secret sent to another
+ *     host: the installer sets that host, not the caller (services/extension/shared-vault-secrets.ts).
  *   2026-10-25 — decideFirstUse reads the owner's "Ask me before my secret is sent to a new address
  *     for the first time" (services/secret-host-ask-setting.ts, on unless switched off). On: code an
  *     agent without secrets:manage wrote and a host field such an agent set ask the owner, as below.
@@ -98,6 +100,7 @@ import { keepsPreAuditFirstUse } from './first-use-keep.js';
 import { namesUnvettedHost, HOST_FIELDS_UNVETTED_KEY } from './network-hosts.js';
 import { secretHostAskOn } from '../secret/host-ask-setting.js';
 import { askOperatorsAboutSharedHost, sharedFirstUseMessage } from '../shared-secret-ask.js';
+import { installerSharedHostMessage } from './shared-vault-secrets.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
 
 /** The installer a node-provided extension is recorded under (BUILTIN_EXTENSION_OWNER). */
@@ -179,6 +182,11 @@ export async function secretRefusalText(
     refusal: SecretResolutionRefusal,
 ): Promise<string> {
     if (refusal.reason === 'unknown') return `SECRET_UNKNOWN: ${secretUnknownMessage(refusal.headerName, refusal.secretName)}`;
+    if (refusal.installerShared) {
+        // The installer's shared secret: its host is the installer's to set, never the caller's.
+        return `SECRET_HOST: ${installerSharedHostMessage(refusal.headerName, refusal.secretName, refusal.boundTo, refusal.host,
+            deps.extension?.name ?? deps.extName, deps.extension?.owner ?? 'the installer')}`;
+    }
     if (!refusal.firstUse) {
         return `SECRET_HOST: ${secretHostMessage(refusal.headerName, refusal.secretName, refusal.boundTo, refusal.host)}`;
     }

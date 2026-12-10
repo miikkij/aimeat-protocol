@@ -10,6 +10,7 @@
  * @structure x · day · kindOf · attentionOf · refusalText · cronWords · appName · appUrlOf · crumb · pageLinks · goTab
  * @usage import { x, day, kindOf, cronWords, crumb, pageLinks } from './frame.js';
  * @version-history
+ *   2026-12-10 — refusalText words SECRET_NOT_READY and NOT_THE_INSTALLER (an own extension's secrets for everyone).
  *   v1.2.0 — 2026-11-27 — attentionOf: an own extension that is stopped while a published app calls it,
  *     or whose last scheduled run failed, from the list and the scheduler's jobs the page already
  *     reads. refusalText: a refusal said by its code in the page's words; a code the page has no words
@@ -54,7 +55,8 @@ export function attentionOf(ext, jobs) {
 }
 
 /** The refusals the page says in its own words; any other code shows the server's sentence. */
-const REFUSALS = new Set(['NOT_FOUND', 'FORBIDDEN', 'ALREADY_EXISTS', 'ENCRYPTION_NOT_CONFIGURED', 'EXTENSION_INACTIVE', 'NETWORK_ERROR']);
+const REFUSALS = new Set(['NOT_FOUND', 'FORBIDDEN', 'ALREADY_EXISTS', 'ENCRYPTION_NOT_CONFIGURED', 'EXTENSION_INACTIVE', 'NETWORK_ERROR',
+  'SECRET_NOT_READY', 'NOT_THE_INSTALLER']);
 
 /**
  * A refusal in the reader's words, chosen by its code. INSUFFICIENT_ROLE keeps the server's sentence

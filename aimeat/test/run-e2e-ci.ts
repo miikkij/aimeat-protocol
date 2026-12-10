@@ -766,6 +766,9 @@ const ALL_SUITES = [
     // The old uses of a vault secret work again (declared uses_secrets), the holes stay closed, and the
     // owner allows a refused first use with one press. Receiver on 127.0.0.1:28675 (E2E_SECRETS_APPROVALS_PORT).
     'test/e2e-secrets-approvals.ts',
+    // An installer's own vault secret that their extension uses for everyone who calls it. Receiver on
+    // 127.0.0.1:28676 (E2E_SHARED_SECRET_PORT).
+    'test/e2e-extension-shared-secret.ts',
     'test/e2e-apps.ts',
     // An app listed to the community: signed-in members and their agents see it, the anonymous
     // catalogue does not.

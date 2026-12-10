@@ -12,6 +12,7 @@
  * @structure extensionsCortexTools[] — concatenated into organismsWorkspacesAppsTools
  * @usage import { extensionsCortexTools } from './extensions-cortex.js';
  * @version-history
+ *   2026-12-10 — aimeat_extension_config_set takes shared_vault_secrets: the owner's own vault secrets the extension uses for every caller.
  *   2026-11-21 — aimeat_extension_get with include_source names `manifest` and `scripts`, which install it again.
  *   2026-11-21 — aimeat_extension_invoke says an action marked `decision: person` answers an approval request.
  *   2026-11-20 — aimeat_iam_define's `app_id` is "owner/name" without `.html` (services/app/app-ref.ts).
@@ -128,7 +129,7 @@ export const extensionsCortexTools = [
     },
     {
         name: 'aimeat_extension_config_set',
-        description: 'Change config values of an installed extension in place: no new version, no reinstall, its memory and status untouched. Give only the fields to change; the answer lists what changed and the extension\'s config, secrets masked. A field the manifest does not declare is refused, and a secret field is stored encrypted. A HOST FIELD (one the manifest names in network.host_fields, e.g. WAZUH_HOST) takes one hostname or IPv4 address with an optional :port, never a scheme, path, wildcard or list; its value is a host the extension may reach from its next run on, and the answer\'s network_hosts lists every host it reaches now. Use it when your owner\'s service moved to a new address. Only the installing owner (or an operator) may change it. emailPolicy "unrestricted" (the extension may email any address) is the operator\'s to give: unless you hold operator:admin, setting it asks this node\'s operators instead, the answer has approval_request (awaiting_operator), and you hear their answer as a message with that request id.',
+        description: 'Change config values of an installed extension in place: no new version, no reinstall, its memory and status untouched. Give only the fields to change; the answer lists what changed and the extension\'s config, secrets masked. A field the manifest does not declare is refused, and a secret field is stored encrypted. A HOST FIELD (one the manifest names in network.host_fields, e.g. WAZUH_HOST) takes one hostname or IPv4 address with an optional :port, never a scheme, path, wildcard or list; its value is a host the extension may reach from its next run on, and the answer\'s network_hosts lists every host it reaches now. Use it when your owner\'s service moved to a new address. Only the installing owner (or an operator) may change it. emailPolicy "unrestricted" (the extension may email any address) is the operator\'s to give: unless you hold operator:admin, setting it asks this node\'s operators instead, the answer has approval_request (awaiting_operator), and you hear their answer as a message with that request id. ONE KEY FOR EVERY CALLER: pass shared_vault_secrets instead of config, a list of secret names from your owner\'s own vault (each stored with the host it is for, on the Access page or with aimeat_secret_set), and the extension fills {{secret:NAME}} with your owner\'s value for every caller who has no value of that name in their own vault, to that host only. The value never passes through you. Only the account that installed the extension can do it, in person or through an agent that holds secrets:manage; an empty list stops sharing. Every caller then spends your owner\'s key, so the extension should check who calls (ctx.caller.member for the app it serves).',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Set Extension Config', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -136,7 +137,8 @@ export const extensionsCortexTools = [
         surfaces: ['appdev'],
         input: {
             name: { type: 'string', required: true, description: 'Extension name.' },
-            config: { type: 'object', required: true, description: 'The fields to change: { "<field>": value }, e.g. { "WAZUH_HOST": "wazuh.example.com:9200" }. A value is a string, a number or a boolean; an empty string clears a host field.', zod: z.record(z.string(), z.union([z.string().max(INPUT_LIMITS.text), z.number(), z.boolean()])) },
+            config: { type: 'object', required: false, description: 'The fields to change: { "<field>": value }, e.g. { "WAZUH_HOST": "wazuh.example.com:9200" }. A value is a string, a number or a boolean; an empty string clears a host field. Give this or shared_vault_secrets, not both.', zod: z.record(z.string(), z.union([z.string().max(INPUT_LIMITS.text), z.number(), z.boolean()])) },
+            shared_vault_secrets: { type: 'array', required: false, description: 'Secret names from your owner\'s own vault that this extension uses for every caller, e.g. ["MOUSER_KEY"]. Replaces the list; [] stops sharing. Each must already be stored with a host.', zod: z.array(z.string().max(64)).max(20) },
         },
     },
     {

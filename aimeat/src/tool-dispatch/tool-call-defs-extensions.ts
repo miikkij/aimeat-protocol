@@ -14,12 +14,13 @@
  * @structure extensionTools
  * @usage import { extensionTools } from './tool-call-defs-extensions.js'; // spread in index.ts
  * @version-history
+ *   2026-12-10 -- aimeat_extension_config_set takes shared_vault_secrets in place of config.
  *   v1.0.0 -- 2026-10-20 -- Extracted from tool-call-defs-apps.ts (max-file-lines), plus
  *     aimeat_extension_unattended_reader (Jouni, 2026-10-20, on secaudit 2026-10
  *     extension-system-run:files-read-as-owner-ghii).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { requiredString, optionalString, optionalBoolean, optionalRecord } from './tool-call-helpers.js';
+import { requiredString, optionalString, optionalBoolean, optionalRecord, optionalArray } from './tool-call-helpers.js';
 import { installExtensionOverHttp, extensionDetailPath } from './extension-install.js';
 
 export const extensionTools: ConnectCliToolDefinition[] = [
@@ -85,11 +86,14 @@ export const extensionTools: ConnectCliToolDefinition[] = [
         description: 'Change config values of an installed extension in place.',
         input: {
             name: { type: 'string', required: true, description: 'Extension name.' },
-            config: { type: 'object', required: true, description: 'The fields to change: { "<field>": value }.' },
+            config: { type: 'object', required: false, description: 'The fields to change: { "<field>": value }. Give this or shared_vault_secrets.' },
+            shared_vault_secrets: { type: 'array', required: false, description: 'Secret names from your owner\'s own vault the extension uses for every caller; [] stops sharing.' },
         },
-        handler: ({ client }, input) => client.patch(`/v1/extensions/${encodeURIComponent(requiredString(input, 'name'))}/config`, {
-            config: optionalRecord(input, 'config'),
-        }),
+        handler: ({ client }, input) => {
+            const shared = optionalArray(input, 'shared_vault_secrets');
+            return client.patch(`/v1/extensions/${encodeURIComponent(requiredString(input, 'name'))}/config`,
+                shared !== undefined ? { shared_vault_secrets: shared } : { config: optionalRecord(input, 'config') });
+        },
     },
     {
         // READ ONLY, and there is no set entry beside it on purpose: the write takes

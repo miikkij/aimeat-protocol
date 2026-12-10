@@ -28,6 +28,8 @@
  *   const ctx = buildExtensionCtx({ config, storage, extMemoryOwner, caller, extConfig, log, files });
  *   await executeExtensionAction(script, ctx, …);
  * @version-history
+ *   2026-12-10 — ctx.fetch fills `{{secret:NAME}}` from the installer's vault for a name the installer
+ *     shares for every caller, to its bound host only (services/extension/shared-vault-secrets.ts).
  *   2026-12-08 — ctx.fetch takes `attest: true` and sends the node-signed caller claim
  *     (services/extension/caller-attestation.ts); a script's own AIMEAT-Caller header is refused.
  *   2026-11-09 — deps.changed becomes ctx.changed (services/extension-live/changed.ts).
@@ -156,6 +158,7 @@ import { decodeBody, fetchResponseType, readBodyBytes } from './fetch-decode.js'
 import { parseGAII, localAccountName } from '../../utils/gaii.js';
 import { resolveSecretForHeaders, secretPlaceholderNames } from '../owner/secrets.js';
 import { vaultOwnerForCall, decideFirstUse, decideSharedFirstUse, secretRefusalText } from './secret-authority.js';
+import { installerSharedFor } from './shared-vault-secrets.js';
 import { scrubBytes, scrubFormsOf, scrubResponse } from './fetch-scrub.js';
 import { logger } from '../../utils/logger.js';
 import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
@@ -416,6 +419,7 @@ async function resolveOutboundSecrets(
     // another account's extension, because that script chose the address (secaudit 2026-10, v58 as
     // amended 2026-10-21). decideFirstUse answers the second.
     const vaultOwner = vaultOwnerForCall(deps.caller);
+    const installerShared = installerSharedFor(deps.config, deps.extension, deps.extConfig, vaultOwner);
 
     const resolved = await resolveSecretForHeaders({
         storage: deps.storage,
@@ -436,6 +440,9 @@ async function resolveOutboundSecrets(
         }),
         // The approvals the owner gave on a secret name this extension and the account that installed it.
         ...(deps.extension ? { approvedFor: { extension: deps.extension.name, installer: deps.extension.owner } } : {}),
+        // The installer's own secrets this extension uses for every caller, to their bound host only
+        // (services/extension/shared-vault-secrets.ts).
+        ...(installerShared ? { installerShared } : {}),
         extConfig: deps.extConfig,
         extName,
         headers,

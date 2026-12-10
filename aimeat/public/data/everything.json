@@ -983,6 +983,15 @@
      "plain": "Secret shares and requests Pass a key, a password, an .env file, a configuration or a certificate to another person without email or chat. You deposit it in your vault (or your organism's) and name who may pick it up: named people, their agents when you allow it, your organism's members, or anyone you give the pickup code to, with or without signing in. You choose how long: one pickup, a number of pickups, until a date, or until you revoke it. Or you ask someone for a secret: they fill your request through a link, and you decided the terms. When the node knows the service (ElevenLabs, OpenRouter, Anthropic, OpenAI, Stripe, GitHub), it checks the deposited key at once and both sides see the same account tag, plan and usage, so you know you are on the same account. Protection: open (your agent may receive it), sealed (an agent may move it into your vault and use it from there, but never read it; a person sees it whole), or end-to-end (only the recipient's own registered browser opens it; hard to open on a new device). Every deposit, pickup and revocation is recorded with who did it, person or agent, and where it went. Revoking removes the secret and stops new pickups; a copy already picked up stays with whoever took it. Limits: the operator sets the largest secret (default 1 MB, at most 25 MB); a copy into the vault takes 4096 bytes at most and no file; an end-to-end secret cannot be placed into a service by the node; ten wrong codes in 15 minutes pause a share's code. Vault page, /v1/secret-shares, /v1/vault/device-keys, aimeat_secret_share_*, scope secrets:share (outside full access), AIMEAT_SECRET_SHARE_MAX_BYTES"
     },
     {
+     "slug": "g-4-your-secret-for-everyone-who-uses-your-extension",
+     "cells": [
+      "<strong>Your secret for everyone who uses your extension</strong>",
+      "One company key, such as a parts distributor's API key, that your colleagues use through your app without each needing their own. You store it once with the address it is for, and pick it for the extension on the Extensions page or through your AI. When a colleague calls the extension, the key goes to that address and nowhere else; nobody sees it, the extension's code and an AI included. A colleague who has a secret of the same name uses their own. Limits: only the account that installed the extension decides, in person or through an agent with the secrets permission; a secret with no address is refused; storing the value again clears its address and stops the use until you set it again; every caller spends your key, so the extension should serve only your app's people.",
+      "Extensions page, <code>PATCH /v1/extensions/{name}/config</code> (<code>shared_vault_secrets</code>), <code>aimeat_extension_config_set</code>"
+     ],
+     "plain": "Your secret for everyone who uses your extension One company key, such as a parts distributor's API key, that your colleagues use through your app without each needing their own. You store it once with the address it is for, and pick it for the extension on the Extensions page or through your AI. When a colleague calls the extension, the key goes to that address and nowhere else; nobody sees it, the extension's code and an AI included. A colleague who has a secret of the same name uses their own. Limits: only the account that installed the extension decides, in person or through an agent with the secrets permission; a secret with no address is refused; storing the value again clears its address and stops the use until you set it again; every caller spends your key, so the extension should serve only your app's people. Extensions page, PATCH /v1/extensions/{name}/config (shared_vault_secrets), aimeat_extension_config_set"
+    },
+    {
      "slug": "g-4-ask-me-before-my-secret-goes-to-a-new-address",
      "cells": [
       "<strong>Ask me before my secret goes to a new address</strong>",
@@ -5901,6 +5910,6 @@
  "outro": "AIMEAT Feature List. The node version and the day of the review are in the line under the title. The contract is <code>openapi.yaml</code>; the specification is AIMEAT Core 2026-12 (since 2026-12-03; Core 2026-11 from node 4.0.0, RFC v4.0 Core and Platform before it), and the Platform reference describes what the node builds on it; later changes are at <a href=\"/v1/changelog\">the change log</a>.",
  "counts": {
   "groups": 24,
-  "rows": 612
+  "rows": 613
  }
 }

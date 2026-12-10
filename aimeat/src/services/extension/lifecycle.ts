@@ -39,6 +39,7 @@
  *     { existing, ownerName, actor, isOperator });
  *   if (!out.ok) return refuse(out.code, out.message);
  * @version-history
+ *   2026-12-10 — An in-place update keeps the installer's shared vault secrets (carrySharedVaultSecrets).
  *   v1.13.0 — 2026-12-01 — An in-place update keeps the plain config values the owner set and names
  *     them in the outcome (configKept, configDropped; services/extension/owner-config.ts).
  *   v1.12.0 — 2026-10-29 — writeExtensionRecord refuses a new name that starts with aimeat- to anyone
@@ -90,6 +91,7 @@ import { logger } from '../../utils/logger.js';
 import { snapshotExtensionVersion, forgetVersions, keptVersionRefusal, extensionCodeOf } from '../component/versions.js';
 import { managedChangeRefusal } from '../packages/install/package-managed.js';
 import { carryHostFieldValues } from './network-hosts.js';
+import { carrySharedVaultSecrets } from './shared-vault-secrets.js';
 import { carryFirstUseKeep } from './first-use-keep.js';
 import { carryOwnerConfig, OWNER_SET_KEY } from './owner-config.js';
 import { releaseBareName, settleReclaimed } from '../component/address.js';
@@ -222,6 +224,9 @@ export async function writeExtensionRecord(
     // A host field (manifest network.host_fields) is the owner's answer for this install: the new
     // build takes the host the install holds, before the no-op comparison below sees it.
     record.config = carryHostFieldValues(record.config, existing.config);
+    // The installer's shared vault secrets are the installer's decision, not the code's: an update keeps
+    // them (services/extension/shared-vault-secrets.ts). Each still goes only to its bound host.
+    record.config = carrySharedVaultSecrets(record.config, existing.config);
     // Byte-identical code keeps the old-code first-use mark; a changed script drops it
     // (services/extension/first-use-keep.ts).
     record.config = carryFirstUseKeep(record.config, record.actions, existing);

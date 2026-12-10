@@ -13,6 +13,8 @@
  * @structure ExtensionsTab
  * @usage <ExtensionsTab session={session} showToast={showToast} />
  * @version-history
+ *   v2.3.0 — 2026-12-10 — An own extension's secrets for everyone who uses it: the person's vault is read
+ *     when an own extension opens (vault), a picker per extension (sharedPick), and setShared sends the list.
  *   v2.2.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v2.2.0 — 2026-11-27 — Usability pass: the cortexes and "A new extension or cortex" are folds
  *     whose open state lives here (cxOpen, newOpen); "Add from files" and the menu find open the fold
@@ -59,6 +61,10 @@ export default function ExtensionsTab({ session, showToast }) {
   const [instances, setInstances] = useState({});
   // Per extension name: the answer of /v1/extensions/:name/unattended-reader, or null while it loads.
   const [readers, setReaders] = useState({});
+  // The person's own vault (names and addresses, never a value), read when an own extension opens,
+  // and per extension the secret chosen in its "for everyone" picker.
+  const [vault, setVault] = useState(null);
+  const [sharedPick, setSharedPickState] = useState({});
   const [busy, setBusy] = useState(null);
   const [extFilter, setExtFilterState] = useState({ who: 'mine', state: '', kind: '', instances: false });
   const [cxFilter, setCxFilterState] = useState({ who: 'mine', part: '', pub: false });
@@ -109,6 +115,11 @@ export default function ExtensionsTab({ session, showToast }) {
     v8Ext.getUnattendedReader(ext.name)
       .then((r) => { if (r) setReaders((m) => ({ ...m, [ext.name]: r })); })
       .catch((e) => swallowed('extensions: unattended reader', e));
+    // The person's own vault, for the secrets an own extension may use for everyone: names and
+    // addresses only. Read again with every own detail, so a secret stored a moment ago is offered.
+    if (ext.installedBy === sess?.owner) {
+      v8Ext.listOwnSecrets().then(setVault).catch((e) => swallowed('extensions: own secrets', e));
+    }
   };
   const loadCortexDetail = async (cx) => {
     const d = await cortexService.getExtensionDetail(cx.name);
@@ -162,6 +173,20 @@ export default function ExtensionsTab({ session, showToast }) {
       const fresh = await v8Ext.getUnattendedReader(ext.name);
       if (fresh) setReaders((m) => ({ ...m, [ext.name]: fresh }));
       showToast?.(x(authority === 'installer' ? 'toastReaderInstaller' : 'toastReaderOwner', { name: ext.name }));
+    } catch (e) { fail(e); } finally { setBusy(null); }
+  };
+
+  /**
+   * The installer's own secrets this extension uses for everyone who calls it. The whole list is
+   * sent; the detail and the vault are read again, so the row says what the server holds.
+   */
+  const setShared = async (ext, names, secret, on) => {
+    setBusy('shared:' + ext.name);
+    try {
+      await v8Ext.setSharedVaultSecrets(ext.name, names);
+      if (on) setSharedPickState((m) => ({ ...m, [ext.name]: '' }));
+      await loadExtDetail(ext);
+      showToast?.(x(on ? 'toastSharedOn' : 'toastSharedOff', { name: ext.name, secret }));
     } catch (e) { fail(e); } finally { setBusy(null); }
   };
 
@@ -265,6 +290,7 @@ export default function ExtensionsTab({ session, showToast }) {
     session: sess, nodeUrl: getNodeUrl(), showToast, ConfirmUI,
     extensions, cortexes, extPrompt, cortexPrompt, jobs,
     expanded, details, instances, readers, busy, test, newInstanceId, form, shown, cxOpen, newOpen,
+    vault, sharedPick, setSharedPick: (ext, name) => setSharedPickState((m) => ({ ...m, [ext.name]: name })), setShared,
     toggleCxOpen: () => setCxOpen((o) => !o), toggleNewOpen: () => setNewOpen((o) => !o),
     extFilter, cxFilter, extQuery, cxQuery, extShown, cxShown,
     setExtFilter: (patch) => { setExtFilterState((f) => ({ ...f, ...patch })); setExtShown(20); },

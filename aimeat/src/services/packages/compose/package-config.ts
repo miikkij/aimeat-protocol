@@ -21,6 +21,8 @@
  *   const plan = planPackageConfig(pkg.components, plannedComponents, input.config, { config, owner });
  *   if (!plan.ok) return plan;
  * @version-history
+ *   2026-12-10 — mergeExtensionConfig keeps the installer's shared vault secrets; a package's given
+ *     values cannot set them (services/extension/shared-vault-secrets.ts).
  *   2026-12-03 — extensionPartsOf: the one parse of an extension component's content, which the dry run
  *     (package-validate.ts) reads too.
  *   2026-12-03 — A setting value `{ "$app": "<component id>" }` names an app of the same package, in the
@@ -41,6 +43,7 @@ import { extensionPartsOf } from '../../extension/component-content.js';
 import { getExtSecretKeys, prepareSecretConfigForWrite, stripClientEncryptedValues } from '../../extension/secrets.js';
 import { getEncryptionKey } from '../../encryption.js';
 import { hostFieldsOf, parseHostFieldValue, type NetworkHostField } from '../../extension/network-hosts.js';
+import { carrySharedVaultSecrets } from '../../extension/shared-vault-secrets.js';
 
 /** Config keys the extension builder keeps beside the declared fields; never a caller's to set. */
 const EXTENSION_RESERVED_KEY = /^__|^\$/;
@@ -222,7 +225,9 @@ export function mergeExtensionConfig(
         .filter(([k]) => !EXTENSION_RESERVED_KEY.test(k) && k in built));
     // What the installer typed is a value, never a ciphertext: only this node mints those.
     const { config: cleanGiven } = stripClientEncryptedValues(given);
-    const merged = { ...built, ...carried, ...(cleanGiven ?? {}) };
+    // The installer's shared vault secrets are their decision, kept across a package update
+    // (services/extension/shared-vault-secrets.ts); a package's values cannot set them.
+    const merged = carrySharedVaultSecrets({ ...built, ...carried, ...(cleanGiven ?? {}) }, previous);
     return prepareSecretConfigForWrite(merged, previous, getEncryptionKey(nodeConfig), { extension: extensionName });
 }
 

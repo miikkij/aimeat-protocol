@@ -11,9 +11,11 @@
  *   row: name and version, what it gives an app, its API, who loads it. Opened: the script tag
  *   pinned to the current version, the API surface, the prompt, the parts, visibility, versions.
  *   Made of the component kit: the rows pass data and never a class.
- * @structure extRow · codeByRow · unattendedRow · extOpen · cortexRow · cortexOpen
+ * @structure extRow · codeByRow · unattendedRow · sharedRow · extOpen · cortexRow · cortexOpen
  * @usage import { extRow, cortexRow } from './rows.js';
  * @version-history
+ *   v2.3.0 -- 2026-12-10 -- An opened own extension shows the person's secrets it uses for everyone who
+ *     calls it, with a picker of their secrets that have an address and a stop per secret (sharedRow).
  *   v2.2.0 -- 2026-11-27 -- An own extension that needs the person (frame.js attentionOf) has the warn
  *     rail and its reason as the coral line under its name. An instance's state is said in the page's
  *     words (instanceWord), the raw value only for one the page has no word for.
@@ -62,6 +64,7 @@ import { Box } from '/components/Box.js';
 import { Choice } from '/components/Choice.js';
 import { HelpLabel } from '/components/HelpTip.js';
 import { TextField, TextArea } from '/components/TextField.js';
+import { Select } from '/components/Select.js';
 import { x, day, when, kindOf, attentionOf, cronWords, appName, appUrlOf } from './frame.js';
 
 /** A copy inside a fact's grey line: the coral link that says it copied. */
@@ -168,6 +171,37 @@ function unattendedRow(ctx, ext, view) {
   };
 }
 
+/**
+ * The person's own secrets this extension uses for everyone who calls it: the names it uses, a
+ * picker of their secrets that have an address, and a stop per name. Only on an own extension; the
+ * server refuses anyone but the installing account in person. A secret without an address is not
+ * offered, because the server would refuse it: it would have nowhere it may go.
+ */
+function sharedRow(ctx, ext, d) {
+  const shared = Array.isArray(d.shared_vault_secrets) ? d.shared_vault_secrets : [];
+  const busy = ctx.busy === 'shared:' + ext.name;
+  const offer = (ctx.vault || []).filter((s) => (s.hosts || []).length && !shared.includes(s.name));
+  const pick = ctx.sharedPick[ext.name] || '';
+  const stops = shared.map((n) => html`<${Action} small soft key=${'stop-' + n} disabled=${busy}
+    onClick=${() => ctx.setShared(ext, shared.filter((m) => m !== n), n, false)}>${x('sharedSecretsStop', { secret: n })}<//>`);
+  let add = null;
+  if (ctx.vault && offer.length) {
+    add = html`<${Select} fit ariaLabel=${x('sharedSecretsPick')} placeholder=${x('sharedSecretsPick')} value=${pick}
+        onChange=${(v) => ctx.setSharedPick(ext, v)} options=${offer.map((s) => [s.name, `${s.name} → ${s.hosts.join(', ')}`])} />
+      <${Action} small disabled=${busy || !pick} onClick=${() => ctx.setShared(ext, [...shared, pick], pick, true)}>${x('sharedSecretsAdd')}<//>`;
+  } else if (ctx.vault) {
+    add = html`<${Note} kind="state">${x('sharedSecretsNoVault')}<//>
+      <${Action} small tone="link" href="/v1/profile?tab=access">${x('sharedSecretsToAccess')} →<//>`;
+  }
+  return {
+    key: 'shared',
+    k: html`<${HelpLabel} term="extension.shared_vault_secrets" label=${x('sharedSecrets')}>${x('sharedSecrets')}<//>`,
+    v: shared.length ? html`<${Marks}>${shared.map((n) => html`<${Mark} key=${n}>${n}<//>`)}<//>` : x('sharedSecretsNone'),
+    sub: x('sharedSecretsSub'),
+    actions: html`${add}${stops}`,
+  };
+}
+
 function extOpen(ctx, ext, own) {
   const d = ctx.details['ext:' + ext.name];
   if (!d || d.error) return waitPanel(d);
@@ -211,6 +245,7 @@ function extOpen(ctx, ext, own) {
         { k: x('memoryArea'), v: `ext:${ext.name}`, mono: true, sub: x('memoryAreaSub') },
         reader && codeByRow(reader),
         reader && unattendedRow(ctx, ext, reader),
+        own && sharedRow(ctx, ext, d),
         ext.instances?.supported
           ? {
             k: x('instances'),

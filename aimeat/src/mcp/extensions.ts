@@ -11,6 +11,8 @@
  *   import { registerExtensionsTools } from './extensions.js';
  *   registerExtensionsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller, getToken);
  * @version-history
+ *   2026-12-10 — aimeat_extension_config_set takes shared_vault_secrets (services/extension/shared-vault-secrets.ts);
+ *     aimeat_extension_get answers it.
  *   2026-12-01 — aimeat_extension_install answers config_kept and config_dropped on an update: the
  *     owner's own config values it kept (services/extension/owner-config.ts).
  *   2026-11-21 — aimeat_extension_get with include_source also answers `manifest` (YAML) and `scripts`,
@@ -135,6 +137,7 @@ import { defineAppIam } from '../services/iam/define-app-iam.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { setExtensionConfig, mayChooseSecretHost } from '../services/extension/config-set.js';
+import { setSharedVaultSecrets, sharedVaultNames } from '../services/extension/shared-vault-secrets.js';
 import { requesterOf } from '../services/publish-requests/ask.js';
 import {
     askOperatorsForEmailPolicy, manifestAsksUnrestrictedEmail, grantsUnrestrictedEmail, type EmailPolicyAsk,
@@ -585,12 +588,22 @@ export function registerExtensionsTools(
             inputSchema: zodShapeFor('aimeat_extension_config_set'),
             annotations: annotationsFor('aimeat_extension_config_set'),
         },
-        async ({ name: address, config: values }) => {
+        async ({ name: address, config: values, shared_vault_secrets: sharedNames }) => {
             const caller = resolveCaller();
             const ext = await findExtension(storage, address, caller.owner, 'manage');
             const name = ext?.name ?? address;
             if (!ext || !(await canManageExtensionAs(storage, config, caller, ext.installedBy, { action: 'update', subject: name }))) {
                 return { ...toolError('NOT_FOUND', `Extension "${name}" not found`) };
+            }
+            // The owner's own vault secrets this extension uses for every caller (PATCH .../config, shared_vault_secrets).
+            if (sharedNames !== undefined) {
+                if (values !== undefined) return { ...toolError('INVALID_INPUT', 'Send config and shared_vault_secrets in two calls.') };
+                const who = sessionCaller();
+                const shared = await setSharedVaultSecrets({ storage, config }, ext, sharedNames, {
+                    principal: who.principal, accountGhii: who.ownerGhii, mayChooseSecretHosts: mayChooseSecretHost(who.principalView),
+                });
+                if (!shared.ok) return { ...toolError(shared.code, shared.message) };
+                return { content: [{ type: 'text' as const, text: JSON.stringify({ name, shared_vault_secrets: shared.shared }) }] };
             }
             const out = await setExtensionConfig({ storage, config }, ext, values, {
                 isOperator: await isOperatorCaller(storage, caller),
@@ -781,6 +794,8 @@ export function registerExtensionsTools(
                         installed_by_principal: ext.installedByPrincipal ?? null,
                         // Which vault secrets the scripts send where, and why (services/extension/secret-uses.ts).
                         uses_secrets: usesSecretsOf(ext.config),
+                        // The installer's own secrets the extension uses for every caller, by name.
+                        shared_vault_secrets: sharedVaultNames(ext.config),
                         installed_at: ext.installedAt,
                         activated_at: ext.activatedAt,
                         used_by: await usedByFor(name),

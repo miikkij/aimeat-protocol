@@ -67192,6 +67192,17 @@ paths:
         and the answer includes `approval_request` (status awaiting_operator), 202 when nothing else in
         the body changed. The asker hears the answer either way. Any other emailPolicy value narrows
         and is set at once. MCP: aimeat_extension_config_set.
+
+        ONE KEY FOR EVERY CALLER: send `shared_vault_secrets` (a list of names) instead of `config`.
+        Each name is a secret in the installer's own vault, already stored with a host; from then on
+        `{{secret:NAME}}` in this extension's ctx.fetch takes the installer's value for every caller
+        who has no value of that name in their own vault, and sends it only to that host. The value
+        never leaves the node's secret store. Only the account that installed the extension sets it,
+        in person or through a principal holding secrets:manage (403 NOT_THE_INSTALLER,
+        403 SECRETS_MANAGE_REQUIRED); a name not stored, or stored with no host, is refused
+        (400 SECRET_NOT_READY) and nothing changes. The list replaces the previous one; an empty list
+        stops sharing. An update of the extension keeps it, and GET /v1/extensions/{name} names it as
+        `shared_vault_secrets`. The answer is `{ name, shared_vault_secrets }`.
       tags: [Extensions]
       security:
         - BearerAuth: []
@@ -67203,13 +67214,18 @@ paths:
           application/json:
             schema:
               type: object
-              required: [config]
+              description: 'Exactly one of config and shared_vault_secrets.'
               properties:
                 config:
                   type: object
                   description: 'The fields to change, e.g. { "WAZUH_HOST": "wazuh.example.com:9200" }.'
                   additionalProperties:
                     oneOf: [{ type: string }, { type: number }, { type: boolean }]
+                shared_vault_secrets:
+                  type: array
+                  maxItems: 20
+                  description: 'Names of the installer''s own vault secrets the extension uses for every caller, e.g. ["MOUSER_KEY"]. [] stops sharing.'
+                  items: { type: string, pattern: '^[A-Za-z0-9_-]{1,64}$' }
       responses:
         '200':
           description: >-

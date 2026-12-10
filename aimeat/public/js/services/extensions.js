@@ -18,6 +18,8 @@
  *     when it runs with nobody present
  * @usage import { listV8Extensions, activateV8Extension } from '/js/services/extensions.js';
  * @version-history
+ *   2026-12-10 — setSharedVaultSecrets and listOwnSecrets: the installer's own secrets an extension
+ *     uses for everyone who calls it (PATCH /v1/extensions/:name/config shared_vault_secrets).
  *   v1.1.0 — 2026-10-20 — getUnattendedReader and setUnattendedReader: the account holder's choice of
  *     whose permissions an unattended run reads files with (/v1/extensions/:name/unattended-reader).
  *   v1.0.0 — 2026-03-14 — Initial V8 extension API service
@@ -92,6 +94,21 @@ export async function getUnattendedReader(name) {
 export async function setUnattendedReader(name, authority) {
   const resp = await apiPatch(`/v1/extensions/${encodeURIComponent(name)}/unattended-reader`, { authority });
   return readerView(resp?.data);
+}
+
+/**
+ * The installer's own vault secrets the extension uses for everyone who calls it: the whole list,
+ * [] to stop. The server refuses anyone but the installing account in person or with secrets:manage.
+ */
+export async function setSharedVaultSecrets(name, names) {
+  const resp = await apiPatch(`/v1/extensions/${encodeURIComponent(name)}/config`, { shared_vault_secrets: names });
+  return resp?.data?.shared_vault_secrets || [];
+}
+
+/** The person's own vault: names and the address each may go to, never a value (GET /v1/secrets). */
+export async function listOwnSecrets() {
+  const resp = await apiGet('/v1/secrets');
+  return Array.isArray(resp?.data?.secrets) ? resp.data.secrets : [];
 }
 
 export async function executeAction(name, actionId, input = {}, instanceId = null) {

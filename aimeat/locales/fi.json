@@ -10392,6 +10392,16 @@
   "extpage.readerInstaller": "Koodin kirjoittaja",
   "extpage.toastReaderOwner": "{name} lukee nyt tiedostojasi sinun oikeuksillasi, kun se toimii yksin.",
   "extpage.toastReaderInstaller": "{name} lukee nyt vain sen, minkä koodin kirjoittaja saa lukea.",
+  "extpage.sharedSecrets": "Salaisuutesi kaikille käyttäjille",
+  "extpage.sharedSecretsNone": "Ei yhtään. Jokainen käyttäjä tarvitsee oman salaisuuden.",
+  "extpage.sharedSecretsSub": "Kun käyttäjällä ei ole samannimistä salaisuutta, laajennus käyttää sinun salaisuuttasi. Se lähettää salaisuuden vain osoitteeseen, jolle tallensit sen. Käyttäjä ei näe arvoa.",
+  "extpage.sharedSecretsPick": "Valitse salaisuutesi",
+  "extpage.sharedSecretsAdd": "Käytä kaikille",
+  "extpage.sharedSecretsStop": "Lopeta: {secret}",
+  "extpage.sharedSecretsNoVault": "Sinulla ei vielä ole salaisuutta, jolla on osoite.",
+  "extpage.sharedSecretsToAccess": "Tallenna salaisuus Pääsy ja turvallisuus -sivulla",
+  "extpage.toastSharedOn": "{name} käyttää nyt salaisuutta {secret} kaikille käyttäjille.",
+  "extpage.toastSharedOff": "{name} ei enää käytä salaisuutta {secret} muille käyttäjille.",
   "extpage.instances": "Instanssit",
   "extpage.instancesSub": "Instanssi on sama laajennus omilla asetuksillaan, esimerkiksi yksi kutakin tiliä kohti.",
   "extpage.instancesNone": "Ei vielä yhtään.",
@@ -36203,6 +36213,15 @@
       }
     },
     "extension": {
+      "shared_vault_secrets": {
+        "title": "Salaisuutesi kaikille laajennuksen käyttäjille",
+        "short": "Oma salaisuutesi, esimerkiksi yrityksesi API-avain, jota laajennus käyttää kaikille kutsujille. Se menee vain osoitteeseen, jolle tallensit sen.",
+        "what": "Yleensä laajennus käyttää kutsujan omaa salaisuutta: jokainen tuo oman avaimensa. Tässä sinä, laajennuksen asentaja, annat sen käyttää yhtä omaa salaisuuttasi kaikille. Tallennat salaisuuden kerran Pääsy ja turvallisuus -sivulla ja annat sille osoitteen. Sitten valitset sen tässä. Kun kollega käyttää sovellustasi, laajennus lähettää salaisuutesi siihen osoitteeseen. Kukaan ei näe arvoa: ei kollega, ei laajennuksen koodi eikä tekoäly. Jos käyttäjällä on samanniminen oma salaisuus, laajennus käyttää sitä. Jos tallennat salaisuuden uudelleen, sen osoite tyhjenee, ja laajennus lakkaa käyttämästä sitä, kunnes annat osoitteen taas.",
+        "ex1": "Yritykselläsi on yksi API-avain komponenttitoimittajalle. Tallennat sen kerran, ja jokainen osasovelluksesi käyttäjä hakee sillä. \"Mitkä laajennukseni käyttävät yrityksen avainta?\"",
+        "ex2": "Kollega lähtee tiimistä. Tallennat uuden avaimen ja annat sille osoitteen, ja vanha avain lakkaa toimimasta kaikkialla kerralla. \"Vaihda toimittajan avain kaikkiin sovelluksiin, jotka käyttävät sitä.\"",
+        "tipLabel": "Ennen kuin annat sen kaikille",
+        "tip": "Jokainen, joka voi kutsua laajennusta, käyttää avaintasi ja sen kiintiötä. Anna laajennuksen palvella vain sovelluksesi ihmisiä, esimerkiksi tarkistamalla, että kutsuja on sovelluksen jäsen. Jos jokaisen pitää käyttää omaa avaintaan, jätä tämä tyhjäksi."
+      },
       "unattended_reader": {
         "title": "Kun laajennus toimii yksin",
         "short": "Kenen oikeuksilla laajennus lukee tiedostojasi silloin, kun kukaan ei ole paikalla. Oletuksena sinun oikeuksillasi.",
@@ -40947,6 +40966,8 @@
   "extpage.refusal.ENCRYPTION_NOT_CONFIGURED": "Tällä palvelimella ei ole salausavainta, joten se ei voi säilyttää laajennuksen salaisia asetuksia. Palvelimen ylläpitäjien pitää ensin asettaa se.",
   "extpage.refusal.EXTENSION_INACTIVE": "Laajennus on pysäytetty. Ota se ensin käyttöön.",
   "extpage.refusal.NETWORK_ERROR": "Palvelin ei vastannut. Tarkista yhteytesi ja yritä uudelleen.",
+  "extpage.refusal.SECRET_NOT_READY": "Tallenna salaisuus Pääsy ja turvallisuus -sivulla ja anna sille osoite, johon se lähetetään. Yritä sitten uudelleen.",
+  "extpage.refusal.NOT_THE_INSTALLER": "Vain laajennuksen asentanut tili voi antaa sen käyttää omia salaisuuksiaan kaikille.",
   "capspage.stripAll": "merkintää, jotka agentti löytää",
   "capspage.stripAllSub": "{n} kutsuttavissa täällä",
   "capspage.stripOwn": "omaasi",

@@ -27,6 +27,11 @@
  *   readable — but the person's own vault wins, because a credential belonging to the human should
  *   never be shadowed by one the operator set for everyone.
  *
+ *   THE INSTALLER'S SHARED SECRET comes between the two. An extension's installer may name secrets
+ *   of their own vault that the extension uses for every caller (services/extension/
+ *   shared-vault-secrets.ts). It is read here too, so this function stays the one reader of a
+ *   vault value, and it goes only to a host the installer already bound it to.
+ *
  * @structure
  *   - SECRET_NAME_RE / SECRET_MAX_BYTES / USED_BY_WINDOW_DAYS — the rules, as values
  *   - SecretSummary / listOwnerSecrets / putOwnerSecret / deleteOwnerSecret — the vault's doors
@@ -36,6 +41,9 @@
  *   const r = await putOwnerSecret(storage, config, ownerGhii, name, value);
  *   if (!r.ok) res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-10 — resolveSecretForHeaders reads a secret the extension's installer shares for every
+ *     caller (`installerShared`), after the caller's vault and before the shared map, only to a host
+ *     it is already bound to (wish-laajennus-k-ytt-asentajan-holvin-avainta-kaikkien-kutsujien-).
  *   2026-11-05 — A shared value's binding row named under the other data key of the ring is found and
  *     kept (otherRingKeys), so making a second data key current binds nothing anew (codebase analysis
  *     2026-11-03, decision 4a of 2026-11-05).
@@ -426,7 +434,9 @@ export function extensionConfigSecrets(extConfig: Record<string, unknown> | unde
  */
 export type SecretResolutionRefusal =
   | { ok: false; reason: 'unknown'; headerName: string; secretName: string }
-  | { ok: false; reason: 'host'; headerName: string; secretName: string; boundTo: string[]; host: string; firstUse?: { by: string; foreign?: ForeignExtension; shared?: true } };
+  | { ok: false; reason: 'host'; headerName: string; secretName: string; boundTo: string[]; host: string; firstUse?: { by: string; foreign?: ForeignExtension; shared?: true };
+    /** The secret was the installer's shared one (services/extension/shared-vault-secrets.ts). */
+    installerShared?: true };
 
 /** The extension another account installed, named in a refused first use (secaudit 2026-10, v58). */
 export type ForeignExtension = { extension: string; installer: string };
@@ -493,8 +503,9 @@ export function secretUnknownMessage(headerName: string, secretName: string): st
 }
 
 /**
- * Resolve every `{{secret:NAME}}` in these header values: the CALLER's owner vault first, the
- * extension's own config second, a refusal third.
+ * Resolve every `{{secret:NAME}}` in these header values: the CALLER's owner vault first, a secret
+ * the extension's installer shares from their own vault second (`installerShared`), the
+ * extension's own config third, a refusal last.
  *
  * Reads nothing when no placeholder is present, so an ordinary fetch costs no query.
  *
@@ -550,6 +561,13 @@ export async function resolveSecretForHeaders(deps: {
   sharedFirstUse?: (secretName: string, host: string) => Promise<FirstUseDecision>;
   /** The extension and the account that installed it, for the approvals the owner gave on a secret. */
   approvedFor?: { extension: string; installer: string };
+  /**
+   * The installer's vault secrets this extension uses for every caller
+   * (services/extension/shared-vault-secrets.ts installerSharedFor). Read after the caller's own
+   * vault and before the extension's shared map, and sent only to a host the installer's secret is
+   * already bound to: no caller's first use binds it.
+   */
+  installerShared?: { ownerGhii: string; extension: string; names: ReadonlySet<string> };
   /** The extension's manifest config, secrets already decrypted by the road that built the context. */
   extConfig: Record<string, unknown> | undefined;
   /** Which extension is asking, for the usedBy stamp. */
@@ -566,6 +584,8 @@ export async function resolveSecretForHeaders(deps: {
   const fallback = extensionConfigSecrets(extConfig);
   const resolved = new Map<string, string>();
   const fromVault: string[] = [];
+  // The names filled from the installer's vault, stamped as used under the installer's own secret.
+  const fromInstaller: string[] = [];
   // The vault secrets no host is bound to yet. They are bound to this one only at the end, once
   // every name has resolved: a binding is a write, and a call refused by a later name would leave
   // the secret bound to a host that received nothing, refusing the owner's real host from then on.
@@ -613,6 +633,28 @@ export async function resolveSecretForHeaders(deps: {
         }
         if (!bound.length) toBind.push(name);
         resolved.set(name, plain); fromVault.push(name); continue;
+      }
+    }
+    // THE INSTALLER'S SHARED SECRET. Only a name the installer shares for this extension, only to a
+    // host the installer already bound it to; a secret with no host is not sent and binds nothing,
+    // because no caller chooses where the installer's key goes.
+    const shared = deps.installerShared;
+    if (shared && key && shared.names.has(name)) {
+      const record = await storage.getSecret(shared.ownerGhii, name);
+      let plain = '';
+      try {
+        plain = record ? decrypt(record.ciphertext, key) : '';
+      } catch (err) {
+        logger.warn('secrets: the installer\'s shared value could not be opened with this node key', {
+          name, owner: shared.ownerGhii, extension: shared.extension, error: String(err),
+        });
+      }
+      if (record && plain) {
+        const bound = record.hosts ?? [];
+        if (!host || !bound.includes(host)) {
+          return { ok: false, reason: 'host', headerName: headerNaming(headers, name), secretName: name, boundTo: bound, host, installerShared: true };
+        }
+        resolved.set(name, plain); fromInstaller.push(name); continue;
       }
     }
     const alt = fallback[name];
@@ -708,6 +750,15 @@ export async function resolveSecretForHeaders(deps: {
     const at = new Date().toISOString();
     for (const name of fromVault) {
       void storage.noteSecretUse(ownerGhii, name, extName, at).catch(err => {
+        logger.warn('secrets: the use stamp was not written', { name, extension: extName, error: String(err) });
+      });
+    }
+  }
+  // The installer sees on their own secret which extension used it, as for their own calls.
+  if (fromInstaller.length && deps.installerShared) {
+    const at = new Date().toISOString();
+    for (const name of fromInstaller) {
+      void storage.noteSecretUse(deps.installerShared.ownerGhii, name, extName, at).catch(err => {
         logger.warn('secrets: the use stamp was not written', { name, extension: extName, error: String(err) });
       });
     }
