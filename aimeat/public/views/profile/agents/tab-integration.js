@@ -6,6 +6,11 @@
  *   during onboarding or production status (readiness, connection, platform, identity,
  *   what came after onboarding, and how to attach the agent elsewhere) after completion.
  * @version-history
+ *   v1.27.1 -- 2026-12-10 -- The agent prompt asks first how the agent reaches AIMEAT: over MCP it
+ *     downloads nothing and confirms the step with version "local"; over REST it uses the access_token
+ *     device authorization gave it. The prompt told every agent to sign a challenge with a private key,
+ *     which an agent connected over MCP does not hold, so it stopped. The copied curl commands carry the
+ *     token header the bundle route requires.
  *   v1.27.0 -- 2026-12-03 -- Update tells the agent to install the current skill bundle (POST
  *     .../skill-bundle/update, which did not exist until now) and says what happened: the message was
  *     sent, its webhook was called, or why it was not sent. It showed the button's label and hid a 404.
@@ -218,33 +223,44 @@ export default function TabIntegration({ agent, onboarding, showToast, agentName
 
   // Copy payloads (the Action's and the Loud's `copy` own the copy + copied-state).
   const skillBundleUrl = `${location.origin}${getSkillBundleUrl(agentName)}`;
-  const curlText = `curl -o skill-bundle.zip ${skillBundleUrl}`;
+  // The bundle route takes a signed-in session (GET /v1/agents/:name/skill-bundle, requireAuth), so a
+  // copied command carries the token header; without it the node answers 401.
+  const curlText = `curl -H "Authorization: Bearer <your-token>" -o skill-bundle.zip ${skillBundleUrl}`;
   const installPlatform = onboarding?.platformName || onboarding?.detectedPlatform || '';
   const installCmdText = (installPlatform.toLowerCase().includes('hermes') || installPlatform.toLowerCase().includes('openclaw'))
     ? `hermes skills install ${skillBundleUrl}`
-    : `curl -o skill-bundle.zip ${skillBundleUrl} && unzip skill-bundle.zip`;
-  const agentPromptText = `Download and install your skill bundle from AIMEAT.
+    : `${curlText} && unzip skill-bundle.zip`;
+  // Two ways in, because an agent connected over MCP (device authorization in its client) holds no
+  // token it can use and no private key: it downloads nothing and confirms the step with version
+  // "local". Only an agent calling the REST API with its own token fetches the ZIP.
+  const agentPromptText = `Install your AIMEAT skill bundle, or confirm that you need none.
 
-Your skill bundle URL: ${skillBundleUrl}
+First check how you reach AIMEAT.
 
-Steps:
-1. Authenticate with your agent token: POST ${location.origin}/v1/auth/token
-   Sign the challenge with your private key to get a JWT.
+A. Through MCP (AIMEAT tools such as aimeat_handbook_get are in your tool list):
+   You download nothing. Your tools and your operating handbook come through the MCP connection.
+   1. Call aimeat_handbook_get and read it.
+   2. Call aimeat_onboarding_confirm_skill_installed with { "platform": "<your runtime>", "version": "local" }.
 
-2. Download the skill bundle ZIP:
-   GET ${skillBundleUrl}
-   Header: Authorization: Bearer <your-jwt>
-   Save the response as a ZIP file.
+B. Through the REST API, with the access_token that device authorization gave you:
+   1. Download the skill bundle ZIP:
+      GET ${skillBundleUrl}
+      Header: Authorization: Bearer <your access_token>
+      Save the response as a ZIP file. The X-Bundle-Version response header is its version.
+      If the token has expired and you kept the privateKey from device authorization, get a new one:
+      sign your GAII + the current ISO timestamp with the key and POST ${location.origin}/v1/auth/token
+      with { "gaii": "...", "timestamp": "...", "signature": "<base64>" }.
+      If you have neither a valid token nor the key, use way A or ask your owner to connect you again.
+   2. Extract the ZIP. It contains:
+      - SKILL.md -- your operating instructions, directives, and API reference
+      - Reference documents for task lifecycle, messaging, telemetry protocols
+      - Platform-specific scripts (if applicable)
+   3. Read SKILL.md first -- it has your personalized directives, rules, and all the API endpoints you need.
+   4. Confirm the step: POST ${location.origin}/v1/agents/${agentName}/onboarding/step/install_skill
+      with { "platform": "<your runtime>", "version": "<the X-Bundle-Version value>" }.
 
-3. Extract the ZIP. It contains:
-   - SKILL.md -- your operating instructions, directives, and API reference
-   - Reference documents for task lifecycle, messaging, telemetry protocols
-   - Platform-specific scripts (if applicable)
-
-4. Read SKILL.md first -- it has your personalized directives, rules, and all the API endpoints you need.
-
-If you already have a JWT token, you can do this in one step:
-curl -H "Authorization: Bearer <jwt>" -o skill-bundle.zip "${skillBundleUrl}" && unzip skill-bundle.zip && cat */SKILL.md`;
+With a valid token, steps B1 to B3 in one line:
+curl -H "Authorization: Bearer <your access_token>" -o skill-bundle.zip "${skillBundleUrl}" && unzip skill-bundle.zip && cat */SKILL.md`;
 
   function handleEditWebhook(e) {
     e.stopPropagation();

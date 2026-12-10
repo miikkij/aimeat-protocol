@@ -5,6 +5,7 @@
  * @description Handbook/onboarding, agent self-management (capabilities, activity, telemetry, tags, mode), owner-agent messaging, and federated direct-message (DM) tool definitions, plus aimeat_agents_list.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-10 — aimeat_onboarding_confirm_skill_installed's description: an agent connected over MCP downloads no bundle and confirms with version "local".
  *   2026-11-25 — aimeat_home_waiting: what waits for the person, every kind in one answer (GET /v1/home/waiting), on all three surfaces, and a start tool of the node's chat.
  *   2026-12-05 — aimeat_usage_report: report value names time_saved and the person's default minutes per kind of result.
  *   2026-11-20 — aimeat_usage_report: report value, what the person's AI made and what happened to it.
@@ -146,7 +147,7 @@ export const agentMessagingTools = [
     },
     {
         name: 'aimeat_onboarding_confirm_skill_installed',
-        description: 'Complete the "install skill" onboarding step by confirming the local AIMEAT skill bundle is available, passing the platform and bundle version (use "local" when no version is shown). Marks the step passed. One of the steps surfaced by aimeat_onboarding_status.',
+        description: 'Complete the "install skill" onboarding step by confirming the local AIMEAT skill bundle is available, passing the platform and bundle version (use "local" when no version is shown). An agent connected over MCP downloads no bundle, because its tools and handbook come through the connection: it confirms with version "local". Marks the step passed. One of the steps surfaced by aimeat_onboarding_status.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Confirm Skill Installed', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

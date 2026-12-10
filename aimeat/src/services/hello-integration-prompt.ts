@@ -17,6 +17,10 @@
  * @usage
  *   import { buildAgentOnboardingInstruction } from '../services/hello-integration-prompt.js';
  * @version-history
+ *   v1.2.0 — 2026-12-10 — Step 4 says an agent with no downloaded bundle confirms the step with version
+ *     "local": an agent connected over MCP has no key to sign a challenge with and needs no ZIP, and
+ *     "after confirming the local skill bundle is available" sent one to look for a bundle it could not
+ *     fetch. The rest of the text is unchanged.
  *   v1.1.0 — 2026-10-19 — Step 13 gains one bullet: an agent without an avatar writes agent.avatar
  *     (services/agent-avatar.ts). Additive; the rest of the text is unchanged.
  *   v1.0.0 — 2026-09-18 — Moved verbatim from src/cli/connect/onboarding-prompt.ts (its v1.2.0).
@@ -59,7 +63,7 @@ Complete Hello Integration in this order:
 1. Call aimeat_handbook_get and read the operating handbook.
 2. Call aimeat_onboarding_status and follow its step_guide / per-step howTo and next-step hints.
 3. Call aimeat_onboarding_identify_platform with your runtime/platform name.
-4. Call aimeat_onboarding_confirm_skill_installed after confirming the local skill bundle is available.
+4. Call aimeat_onboarding_confirm_skill_installed with your runtime name and the bundle version. If you downloaded no skill bundle, pass version "local": over MCP there is nothing to download, because your tools and the handbook come through the connection. Do not try to fetch the bundle with a signed challenge.
 5. Call aimeat_agent_capabilities_report with your useful capabilities.
 6. Call aimeat_onboarding_confirm_directives_read after reading the handbook/directives.
 7. Call aimeat_message_send with a short Hello Integration test message.

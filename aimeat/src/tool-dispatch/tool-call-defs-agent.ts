@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Onboarding, agent, message, DM and task connect-call tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-10 -- aimeat_onboarding_confirm_skill_installed's description: an agent connected over MCP confirms with version "local".
  *   2026-12-08 -- aimeat_task_complete forwards cost_usd, what the agent reports the work cost (landing L4b).
  *   2026-12-08 -- aimeat_task_complete forwards model and provider, the model the agent reports it ran on.
  *   2026-11-27 -- aimeat_task_event's details say what names the changed item: { key } on memory_write,
@@ -130,7 +131,7 @@ export const agentTools: ConnectCliToolDefinition[] = [
     },
     {
         name: 'aimeat_onboarding_confirm_skill_installed',
-        description: 'Confirm the local skill bundle is available for Hello Integration.',
+        description: 'Confirm the local skill bundle is available for Hello Integration. An agent connected over MCP downloads no bundle and confirms with version "local".',
         input: {
             platform: { type: 'string', required: true, description: 'Runtime/platform using the bundle.' },
             version: { type: 'string', required: true, description: 'Bundle version, or local when no version is shown.' },
