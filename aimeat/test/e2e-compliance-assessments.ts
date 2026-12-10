@@ -22,29 +22,19 @@
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
+import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now();
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
 type Body = Record<string, any>;
-async function call(method: 'GET' | 'PUT' | 'PATCH' | 'POST', path: string, token?: string, body?: unknown): Promise<{ status: number; body: Body }> {
-    const res = await fetch(BASE + path, {
+const call = (method: 'GET' | 'PUT' | 'PATCH' | 'POST', path: string, token?: string, body?: unknown): Promise<{ status: number; body: Body }> =>
+    json<Body>(path, {
         method,
-        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         signal: AbortSignal.timeout(90_000),
     });
-    const text = await res.text();
-    return { status: res.status, body: (res.headers.get('content-type') ?? '').includes('json') ? JSON.parse(text) as Body : { _raw: text } };
-}
 const q = (o: Record<string, string>) => new URLSearchParams(o).toString();
 const kindsOf = (b: Body): string[] => ((b?.data?.gaps ?? []) as Body[]).map(g => g.kind as string);
 const now = () => new Date().toISOString();
@@ -90,18 +80,18 @@ await test('TIA: a transfer on SCC with no assessment is a gap; adequacy is not'
 
 await test('TIA: one that names neither register nor processor is refused, and nothing is stored', async () => {
     const bad = await call('PUT', `/v1/compliance/docs/tias?${q(ORG())}`, alice.token, { items: [{ ...TIA, registerId: undefined }] });
-    assert(bad.status === 400, `DENIAL: no register or processor: ${bad.status} ${JSON.stringify(bad.body?.error)}`);
+    expectRefusal(bad, 400, 'VALIDATION_ERROR');
     const basis = await call('PUT', `/v1/compliance/docs/tias?${q(ORG())}`, alice.token, { items: [{ ...TIA, basis: 'adequacy' }] });
-    assert(basis.status === 400, `DENIAL: adequacy is no TIA basis: ${basis.status}`);
+    expectRefusal(basis, 400, 'VALIDATION_ERROR');
     const read = await call('GET', `/v1/compliance/docs/tias?${q(ORG())}`, alice.token);
     assert(read.status === 200 && read.body.data.items.length === 0, `POSITIVE CONTROL, nothing stored: ${JSON.stringify(read.body?.data)}`);
 });
 
 await test('TIA: a member and a stranger write none; the creator\'s closes the gap and opens its own until marked done', async () => {
     const member = await call('PUT', `/v1/compliance/docs/tias?${q(ORG())}`, bob.token, { items: [TIA] });
-    assert(member.status === 403, `DENIAL: a member writes no TIA: ${member.status}`);
+    expectRefusal(member, 403, 'NOT_ALLOWED');
     const stranger = await call('PUT', `/v1/compliance/docs/tias?${q(ORG())}`, carol.token, { items: [TIA] });
-    assert(stranger.status === 404, `DENIAL: a stranger does not see the organism: ${stranger.status}`);
+    expectRefusal(stranger, 404, 'NOT_FOUND');
     const w = await call('PUT', `/v1/compliance/docs/tias?${q(ORG())}`, alice.token, { items: [TIA] });
     assert(w.status === 200, `write: ${w.status} ${JSON.stringify(w.body?.error)}`);
     const g1 = kindsOf((await call('GET', `/v1/compliance/gaps?${q(ORG())}`, alice.token)).body);
@@ -138,6 +128,9 @@ await test('ANONYMISATION: a register typed anonymised names the gap; the agent 
 });
 
 await test('FRIA: a high-risk AI use asks for the fundamental rights answer; "no" with its reason closes it, "yes" asks for the assessment', async () => {
+    // The register of AI uses is the operator's: a person who is not the operator reads and writes none.
+    expectRefusal(await call('GET', '/v1/admin/compliance/questionnaire', alice.token), 403, 'ACCESS_DENIED');
+    expectRefusal(await call('PUT', '/v1/admin/compliance/usecases', alice.token, { usecases: [] }), 403, 'ACCESS_DENIED');
     const qs = await call('GET', '/v1/admin/compliance/questionnaire', op.token);
     assert(qs.status === 200, `questionnaire: ${qs.status}`);
     const answers: Record<string, unknown> = {};
@@ -169,9 +162,9 @@ await test('FRIA: a high-risk AI use asks for the fundamental rights answer; "no
     const r4 = await call('GET', '/v1/admin/compliance/report', op.token);
     assert(kindsOf(r4.body).includes('fria-authority-not-notified') && !kindsOf(r4.body).includes('fria-incomplete'), `after done: ${kindsOf(r4.body)}`);
     const bad = await call('PUT', '/v1/compliance/docs/dpias?scope=node', op.token, { items: [{ id: 'x', registerId: '', fria: { deployer: 'public-body' } }] });
-    assert(bad.status === 400, `DENIAL: an FRIA without its answer: ${bad.status}`);
+    expectRefusal(bad, 400, 'VALIDATION_ERROR');
     const member = await call('PUT', '/v1/compliance/docs/dpias?scope=node', alice.token, { items: [] });
-    assert(member.status === 403, `DENIAL: a person who is not the operator writes no node DPIA: ${member.status}`);
+    expectRefusal(member, 403, 'NOT_ALLOWED');
 });
 
 await test('REPORT: processing counts the TIAs, the anonymisation assessments and the FRIAs', async () => {
@@ -184,5 +177,4 @@ await test('REPORT: processing counts the TIAs, the anonymisation assessments an
     assert(clear.status === 200, `clean up usecases: ${clear.status}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed\n`);
-process.exit(failed ? 1 : 0);
+finish();

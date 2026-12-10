@@ -556,7 +556,7 @@
   "test/e2e-app-silent.ts": {
    "ownHarness": 1,
    "mcpOauth": 1,
-   "lines": 877
+   "lines": 876
   },
   "test/e2e-app-store-license.ts": {
    "ownHarness": 1,

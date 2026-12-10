@@ -9,6 +9,8 @@
  *   compliance-gaps.test.ts; this is the page's fold over what that computation serves.
  * @usage cd aimeat && pnpm exec vitest run test/unit/compliance-tab-gaps.test.ts
  * @version-history
+ *   v1.4.0 — 2026-12-10 — The group carries `frias` (by design: the fundamental rights gaps of
+ *     high-risk uses), and a test of their grouping.
  *   v1.3.0 — 2026-10-28 — The counts carry `maker` (setup, by design), and an answer the app's maker
  *     gave is counted as the maker's.
  *   v1.2.0 — 2026-10-28 — The sixth kind, app-uses-ai-not-in-register; a proposed answer is counted
@@ -58,7 +60,19 @@ describe('groupGaps', () => {
     expect(g.other).toHaveLength(1);
   });
   it('is empty and total 0 without gaps', () => {
-    expect(groupGaps(undefined)).toEqual({ total: 0, models: [], aiApps: [], apps: [], usecases: [], unlabelled: 0, fonts: [], other: [] });
+    expect(groupGaps(undefined)).toEqual({ total: 0, models: [], aiApps: [], apps: [], usecases: [], frias: [], unlabelled: 0, fonts: [], other: [] });
+  });
+  it('groups the fundamental rights gaps of high-risk uses by use, with the title', () => {
+    const g = groupGaps([
+      { kind: 'fria-unanswered', evidence: { usecase_id: 'uc-hire', title: 'CV screening' } },
+      { kind: 'fria-authority-not-notified', evidence: { usecase_id: 'uc-credit', title: 'Credit scoring', dpia: 'fria-credit' } },
+    ]);
+    expect(g.total).toBe(2);
+    expect(g.other).toEqual([]);
+    expect(g.frias).toEqual([
+      { kind: 'fria-unanswered', id: 'uc-hire', title: 'CV screening' },
+      { kind: 'fria-authority-not-notified', id: 'uc-credit', title: 'Credit scoring' },
+    ]);
   });
   it('groups the apps that use AI and no entry names, the high-risk candidates first', () => {
     const g = groupGaps([
