@@ -20606,7 +20606,7 @@ paths:
                               properties:
                                 name: { type: string }
                                 display_name: { type: string }
-                                client: { type: string, nullable: true, description: The program it connected through, as it named itself. }
+                                client: { type: string, nullable: true, description: "The program it connected through, as it named itself." }
                                 last_seen: { type: string, format: date-time, nullable: true }
                                 href: { type: string, description: "The page that shows the agent: its card in Settings & Controls." }
                           connected_total: { type: integer, description: How many such agents the account has in all. }
