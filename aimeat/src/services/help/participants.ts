@@ -11,9 +11,10 @@
  *   (`knowsAbout`, `skills`). The interview's private answers (`journey.state`) are never read here
  *   (Jouni, 2026-11-14).
  * @structure effectiveParticipant · participationRefusal · getParticipation · setParticipation ·
- *   suggestTopics · topicsFromCardHtml
+ *   suggestTopics · jsonLdBlocks · topicsFromCardHtml
  * @version-history
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
+ *   v1.0.1 — 2026-12-10 — The JSON-LD blocks of a card are found in one linear pass (F-e0259d0b43).
  */
 import type { HelpParticipantRecord, HelpAiMode, HelpAudience, HelpStatus } from '../../storage/types/help.js';
 import type { CallerContext } from '../caller-context.js';
@@ -154,10 +155,34 @@ export async function suggestTopics(deps: HelpDeps, ownerOrGhii: string): Promis
   }
 }
 
+/**
+ * The bodies of the page's `<script type="application/ld+json">` blocks, found in one pass. The member
+ * writes the page, so its time must grow linearly with the page: a single regular expression over the
+ * whole page backtracked cubically on many unclosed `<script` tags and held the node's main thread
+ * for minutes (unit review 2026-12-10, F-e0259d0b43). Each search here starts where the last ended.
+ */
+function jsonLdBlocks(html: string): string[] {
+  const blocks: string[] = [];
+  const open = /<script\b/gi;
+  const close = /<\/script\s*>/gi;
+  for (let m = open.exec(html); m; m = open.exec(html)) {
+    const tagEnd = html.indexOf('>', open.lastIndex);
+    if (tagEnd < 0) break; // no tag after this one can close either
+    const tag = html.slice(m.index, tagEnd + 1);
+    open.lastIndex = tagEnd + 1;
+    if (!/\btype\s*=\s*["']application\/ld\+json["']/i.test(tag)) continue;
+    close.lastIndex = tagEnd + 1;
+    const end = close.exec(html);
+    if (!end) break; // an unclosed block, and nothing after it can close
+    blocks.push(html.slice(tagEnd + 1, end.index));
+    open.lastIndex = close.lastIndex;
+  }
+  return blocks;
+}
+
 /** The `knowsAbout` and `skills` the JSON-LD blocks of a business card name, as plain topics. */
 export function topicsFromCardHtml(html: string): string[] {
   const found: string[] = [];
-  const blocks = html.match(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi) ?? [];
   const collect = (v: unknown, depth: number): void => {
     if (depth > 6 || v === null || v === undefined) return;
     if (Array.isArray(v)) { for (const x of v) collect(x, depth + 1); return; }
@@ -172,8 +197,7 @@ export function topicsFromCardHtml(html: string): string[] {
       } else if (typeof val === 'object') collect(val, depth + 1);
     }
   };
-  for (const block of blocks) {
-    const body = block.replace(/^<script[^>]*>/i, '').replace(/<\/script>$/i, '');
+  for (const body of jsonLdBlocks(html)) {
     let parsed: unknown;
     try { parsed = JSON.parse(body); } catch (err) {
       // A JSON-LD block that does not parse names no topics; the card itself stays as the member made it.
