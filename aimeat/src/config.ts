@@ -20,6 +20,7 @@
  *     acceptance, sign-in, sign-in links, account recovery and workspace writes. Defaults unchanged.
  *   2026-12-08 — AIMEAT_APP_SPACE_ORGANISM_QUOTA_MB (10 240): what an organism's apps hold together.
  *   2026-12-08 — AIMEAT_APP_CUSTODY_ACCOUNT (empty), AIMEAT_APP_TRANSFER_OFFER_DAYS (14), AIMEAT_APP_LEGAL_RECORDS (keep): moving an app.
+ *   2026-12-11 — supportUpstreamDefaults(): AIMEAT_SUPPORT_UPSTREAM_URL, _NODE_ID, _PUBLIC_KEY and _INVITE (default none).
  *   2026-12-08 — AIMEAT_APP_SPACE_MAX_ROWS (100 000), AIMEAT_APP_SPACE_ROWS_PER_MINUTE (30): the rows of an app space.
  *   2026-12-08 — AIMEAT_APP_SPACE_QUOTA_MB (2048), AIMEAT_APP_SPACE_MAX_KEYS (10 000), AIMEAT_APP_SPACE_OWNER_QUOTA_MB (10 240): an app's own space.
  *   2026-12-05 — loadCompanyPublicConfig(): AIMEAT_COMPANY_PUBLIC, _BOOKING, _BOOKING_HOLD_MINUTES, _BOOKING_CONTACT_DAYS (both switches off by default).
@@ -145,6 +146,7 @@ import { smtpDefaults } from './config/smtp.js';
 import { updateCheckDefaults } from './config/update-check.js';
 import { themesDefaults } from './config/themes.js';
 import { federationDefaults } from './config/federation.js';
+import { supportUpstreamDefaults } from './config/support-upstream.js';
 import { accountSecurityDefaults } from './config/types-account-security.js';
 import { mcpCapabilityUseApprovalFrom } from './config/types-agent-access.js';
 import { seoDefaults } from './config/site-presence.js';
@@ -382,6 +384,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     burnRate: parseFloat(process.env.AIMEAT_BURN_RATE ?? '0.10'),
     extendedFeaturesEnabled: process.env.AIMEAT_EXTENDED_FEATURES !== 'false',
     ...federationDefaults(),
+    ...supportUpstreamDefaults(),
     memoryQuotaMb: parseInt(process.env.AIMEAT_MEMORY_QUOTA_MB ?? '10', 10),
     memoryMaxValueSizeKb: parseInt(process.env.AIMEAT_MEMORY_MAX_VALUE_SIZE_KB ?? '1024', 10),
     memoryMaxKeysPerAgent: parseInt(process.env.AIMEAT_MEMORY_MAX_KEYS ?? '1000', 10),

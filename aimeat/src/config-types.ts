@@ -7,6 +7,7 @@
  *   Extracted from config.ts to satisfy max-file-lines; config.ts re-exports
  *   every symbol so no consumer import changes.
  * @version-history
+ *   2026-12-11 — SupportUpstreamConfig: the node that answers this node's support (config/support-upstream.ts).
  *   2026-12-10 — Thirteen usage limit tiers in RateLimitsConfig and their rl* settings (UsageLimitSettings,
  *     config/usage-limits.ts).
  *   2026-12-08 — appSpaceOrganismQuotaMb: what an organism's apps hold together.
@@ -175,8 +176,9 @@ import type { ExtensionLoadConfig } from './config/extension-load.js';
 import type { NodeLimitsConfig } from './config/node-limits.js';
 import type { FileStoreConfig } from './config/file-store.js';
 import type { DataspaceConfig } from './config/dataspace.js';
+import type { SupportUpstreamConfig } from './config/support-upstream.js';
 
-export interface AimeatConfig extends AiCapabilityConfig, SecurityDoorConfig, SealedConfig, SitePresenceConfig, SocialLoginConfig, ConnectionsConfig, McpProxyConfig, EnterpriseSsoConfig, AccountSecurityConfig, CapabilitiesConfig, ThemesConfig, PackagesConfig, ClassificationConfig, UpdateCheckConfig, AppAuditConfig, AppTransferConfig, AgentAccessConfig, VisibilityConfig, TurnConfig, DocsignConfig, AppDomainsConfig, PagesConfig, HelpConfig, ContentClassConfig, RuntimeConfig, UsageLimitSettings, ExtensionLoadConfig, NodeLimitsConfig, FileStoreConfig, DataspaceConfig, SmtpConfig, CompanyPublicConfig {
+export interface AimeatConfig extends SupportUpstreamConfig, AiCapabilityConfig, SecurityDoorConfig, SealedConfig, SitePresenceConfig, SocialLoginConfig, ConnectionsConfig, McpProxyConfig, EnterpriseSsoConfig, AccountSecurityConfig, CapabilitiesConfig, ThemesConfig, PackagesConfig, ClassificationConfig, UpdateCheckConfig, AppAuditConfig, AppTransferConfig, AgentAccessConfig, VisibilityConfig, TurnConfig, DocsignConfig, AppDomainsConfig, PagesConfig, HelpConfig, ContentClassConfig, RuntimeConfig, UsageLimitSettings, ExtensionLoadConfig, NodeLimitsConfig, FileStoreConfig, DataspaceConfig, SmtpConfig, CompanyPublicConfig {
   port: number;
   baseUrl: string;
   /**

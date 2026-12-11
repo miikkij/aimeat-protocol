@@ -1176,6 +1176,9 @@ const ALL_SUITES = [
     // exchange roster, signed service summary, resolve), and the package repository doors' refusals.
     'test/e2e-federation-peer-limits.ts',
     'test/federation-support.ts',
+    // The support link made from the settings at start: linked, refused for another key, waiting on an
+    // invite made for another node, the buyer's switch-off kept over a restart, absent without settings.
+    'test/federation-support-upstream.ts',
     'test/e2e-federation-policy.ts',
     'test/e2e-federation-relay-claim.ts',
     'test/e2e-federation-nodeinfo.ts',

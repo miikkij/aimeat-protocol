@@ -11,6 +11,7 @@
  *   shared service handles consumed by route mounting.
  * @usage const services = await initializeServices(config, storage);
  * @version-history
+ *   2026-12-11 — startSupportUpstreamLink(): the support upstream the settings name is linked at start, not awaited.
  *   2026-12-10 — useUsageLimits(config.rateLimits): the per-account limiters read this node's usage limit settings.
  *   2026-12-04 — The daily package-peer-cleanup also writes every package grant again from the AIMEAT groups.
  *     The daily package-upstream-check tells the operators about the private packages the default
@@ -512,6 +513,11 @@ export async function initializeServices(
   // none changed (services/federation/orphan-approvals.ts). Reads the registry loaded just above.
   await flagOrphanPeerApprovalsOnce(storage, config, peers.keys())
     .catch(err => logger.error('Failed to look for approved peering requests without a peer; the next boot tries again', { error: String(err) }));
+  // The node that answers this node's support, linked from the settings with no operator step; not
+  // awaited, because a start never waits on another node (services/federation/support-upstream.ts).
+  void import('../services/federation/support-upstream.js')
+    .then(({ startSupportUpstreamLink }) => startSupportUpstreamLink({ config, storage, peers }))
+    .catch(err => logger.error('The support upstream link did not start; the next boot tries again', { error: String(err) }));
 
   // The daily package update check needs the peers, so its handler is registered here rather than
   // with the other core handlers above (services/packages/peer/package-upstream-refresh.ts).

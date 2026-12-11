@@ -21,17 +21,28 @@
  * @usage
  *   const conversationId = await boundConversationId(storage, { requested, senderGhii, recipientGhii, recipientMailbox, senderReadsOwnerMailbox });
  * @version-history
+ *   v1.1.0 — 2026-12-11 — A reply from another node keeps the ticket id a person on this node opened
+ *     with that node's support address (`support@<node>`): the person's own row is addressed to it, so
+ *     the reply had gone to the pair thread and the answer sat apart from the question.
  *   v1.0.0 — 2026-10-27 — Initial (secaudit2026oct26).
  */
 import type { Storage } from '../../storage/interface.js';
 import { conversationIdFor, deliveryTargetFor } from '../../utils/messaging.js';
+import { parseGaiiLoose } from '../../utils/gaii.js';
+import { SUPPORT_LOCAL_PART } from './alias.js';
 
 type ThreadStorage = Pick<Storage, 'listConversation' | 'listAgentDmThread'>;
 
-/** True when some row of `mailbox` under `id` names nobody of the account `account` (a person and their agents). */
-async function holdsThreadWithout(storage: ThreadStorage, mailbox: string, id: string, account: string): Promise<boolean> {
+/**
+ * True when some row of `mailbox` under `id` names nobody of the account `account` (a person and their
+ * agents). `alsoTheirs` is an address that stands for the sender as well: for a message from another
+ * node, that node's support address, because a support ticket's rows on this side are addressed to
+ * `support@<that node>` and the operator answering there is the sender of the reply.
+ */
+async function holdsThreadWithout(storage: ThreadStorage, mailbox: string, id: string, account: string, alsoTheirs?: string): Promise<boolean> {
   const { messages } = await storage.listConversation(mailbox, id, { page: 1, perPage: 200 });
-  return messages.some(m => deliveryTargetFor(m.senderGhii) !== account && deliveryTargetFor(m.recipientGhii) !== account);
+  const theirs = (ghii: string) => deliveryTargetFor(ghii) === account || (!!alsoTheirs && ghii.toLowerCase() === alsoTheirs);
+  return messages.some(m => !theirs(m.senderGhii) && !theirs(m.recipientGhii));
 }
 
 /** True when `mailbox` holds any row under `id`. */
@@ -78,5 +89,10 @@ export async function boundInboundConversationId(storage: ThreadStorage, input: 
 }): Promise<string> {
   const pair = conversationIdFor(input.senderGhii, input.recipientGhii);
   if (input.requested === pair) return input.requested;
-  return (await holdsThreadWithout(storage, input.recipientMailbox, input.requested, deliveryTargetFor(input.senderGhii))) ? pair : input.requested;
+  // A reply from the node that answers this node's support lands in the ticket the person opened with
+  // `support@<that node>` (services/message/alias.ts). Only that node's own support address counts,
+  // and a ticket's id is a random one, not a hash anyone can compute.
+  const senderNode = parseGaiiLoose(input.senderGhii).node;
+  const supportOfSender = senderNode ? `${SUPPORT_LOCAL_PART}@${senderNode}`.toLowerCase() : undefined;
+  return (await holdsThreadWithout(storage, input.recipientMailbox, input.requested, deliveryTargetFor(input.senderGhii), supportOfSender)) ? pair : input.requested;
 }

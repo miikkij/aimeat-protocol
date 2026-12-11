@@ -12,6 +12,8 @@
  *   (federation.ts). A node id that is only a waiting package registration is deleted as that.
  * @structure settleReplicas() · PeerRemoveResult · removePeer()
  * @version-history
+ *   v1.4.0 — 2026-12-11 — Removing the support upstream the settings name is remembered as the
+ *     operator's switch-off, so the next start does not link it again (support-upstream.ts).
  *   v1.3.0 — 2026-10-27 — An emergency removal settles the peer's replicas: those of the peer's own
  *     people are deleted (`removed_replicas`), and one the peer saved home for a person or agent of
  *     this node becomes an expiring copy as on the grace path (`expiring_replicas`). Until then the
@@ -42,6 +44,7 @@ import { deleteRemoteTemplates } from './remote-templates.js';
 import { peerKeyCache } from './helpers.js';
 import { forgetPeer, readPendingPeer, deletePendingPeer } from '../peer/origin.js';
 import { parseGaiiLoose } from '../../utils/gaii.js';
+import { noteSupportUpstreamChoice } from './support-upstream.js';
 
 /** Replicas read per listing call while de-peering converts them, and the paging loop's stop. */
 const REPLICA_PAGE_SIZE = 200;
@@ -123,6 +126,10 @@ export async function removePeer(
         }
         return { ok: false, status: 404, code: 'NOT_FOUND', message: `Peer not found: ${nodeId}` };
     }
+
+    // Removing the support upstream the settings name is the operator switching it off: the next
+    // start does not link it again (services/federation/support-upstream.ts).
+    await noteSupportUpstreamChoice(storage, config, nodeId, false);
 
     if (emergency) {
         // ── Emergency de-peering: immediate disconnect ──

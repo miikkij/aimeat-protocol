@@ -5,6 +5,8 @@
  * @description Peering-request admin decisions + peer lifecycle routes (approve/reject/delete requests,
  *   activate, heartbeat, presence, peer list/add/update, visiting→member promotion). Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-11 — support_upstream on the peer the settings name as the support upstream is remembered
+ *     as the operator's choice, so the next start does not switch it back on (support-upstream.ts).
  *   2026-12-03 — The heartbeat and the presence message take the peer's ML-DSA-65 request signature:
  *     pinned from the first, required once pinned (services/federation/pq-peer.ts). An operator's
  *     change of a peer's key drops its ML-DSA-65 pin.
@@ -96,6 +98,7 @@ import { peerUrlRefusal } from '../../services/peer/url-policy.js';
 import { sweepExpiredPeeringRequests, peeringRequestExpired, expiredRequestMessage } from '../../services/peering-request-expiry.js';
 import { pqPeerRefusal } from '../../services/federation/pq-peer.js';
 import type { PqSignedRequest } from '../../auth/pq-request.js';
+import { noteSupportUpstreamChoice } from '../../services/federation/support-upstream.js';
 
 export function registerPeersRoutes(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
     // GET /v1/admin/peering/requests — list pending peering requests (operator)
@@ -668,6 +671,9 @@ export function registerPeersRoutes(router: Router, config: AimeatConfig, storag
         Object.assign(peer, next);
         await storage.saveFederationPeer(peer);
         if (ceiling) await writePeerSettlementCeiling(storage, nodeId, ceiling.value, req.auth?.owner ?? 'operator');
+        // The operator's own choice about the upstream the settings name holds over a restart
+        // (services/federation/support-upstream.ts): off is never switched back on at start.
+        if (typeof support_upstream === 'boolean') await noteSupportUpstreamChoice(storage, config, nodeId, support_upstream);
 
         res.json(success(config.nodeId, {
             node_id: nodeId,

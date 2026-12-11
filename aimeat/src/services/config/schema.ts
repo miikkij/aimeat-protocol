@@ -17,6 +17,8 @@
  *   2026-12-08 — apps.custody_account, apps.transfer_offer_days, apps.legal_records: moving an app.
  *   2026-12-08 — quota.app_space_max_rows, quota.app_space_rows_per_minute: the rows of an app space.
  *   2026-12-08 — quota.app_space_mb, quota.app_space_max_keys, quota.app_space_owner_mb: an app's own space.
+ *   2026-12-11 — The support upstream rows (schema-support-upstream.ts) after the federation rows:
+ *     federation.support_upstream_url, _node_id, _public_key and _invite (applied at restart).
  *   2026-12-05 — The company public rows (schema-company-public.ts) after the MCP gateway rows:
  *     features.company_public, features.company_booking and the two numbers of a booking.
  *   2026-12-05 — mcp.enterprise_managed_auth (schema-enterprise-managed-auth.ts) after the SSO rows.
@@ -187,6 +189,7 @@ import { MORSEL_CONFIG_FIELDS } from './schema-morsels.js';
 import { RATE_LIMIT_CONFIG_FIELDS } from './schema-rate-limits.js';
 import { CONNECT_CLIENT_CONFIG_FIELDS } from './schema-connections.js';
 import { MCP_GATEWAY_CONFIG_FIELDS } from './schema-mcp-gateway.js';
+import { SUPPORT_UPSTREAM_CONFIG_FIELDS } from './schema-support-upstream.js';
 import { COMPANY_PUBLIC_CONFIG_FIELDS } from './schema-company-public.js';
 import { ENTERPRISE_MANAGED_AUTH_FIELD } from './schema-enterprise-managed-auth.js';
 import { APPROVED_CLIENTS_CONFIG_FIELDS } from './schema-approved-clients.js';
@@ -441,6 +444,8 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   { key: 'federationOpenJoin', dotPath: 'federation.open_join', envVar: 'AIMEAT_FEDERATION_OPEN_JOIN', type: 'boolean', validate: () => true, immutable: false, description: 'Open join: a signed introduce self-admits as a low-trust visiting peer (no manual approval)' },
   { key: 'federationBookListed', dotPath: 'federation.book_listed', envVar: 'AIMEAT_FEDERATION_BOOK_LISTED', type: 'boolean', validate: () => true, immutable: false, description: 'List this node (operators + resources) in the federation directory; off = privacy opt-out' },
   { key: 'federationAudienceRequired', dotPath: 'federation.audience_required', envVar: 'AIMEAT_FEDERATION_AUDIENCE_REQUIRED', type: 'boolean', validate: REMOVAL_SWITCHES.audienceRequired, immutable: false, description: 'Refuse a message from another node that does not name this node as the one it is for. Off: a node on an older version, which names none, is still accepted; a message that names another node is refused either way. On by default from 3.27.0; the older message format, without the audience proof, is removed in 4.0.0, from which this is on whatever it is set to' },
+  // The node that answers this node's support: schema-support-upstream.ts.
+  ...SUPPORT_UPSTREAM_CONFIG_FIELDS,
 
   // ── Security limits (mutable) ──
   { key: 'screenshotEgress', dotPath: 'security.screenshot_egress', envVar: 'AIMEAT_SCREENSHOT_EGRESS', type: 'string', validate: v => typeof v === 'string', immutable: true, description: 'Exact addresses (scheme, host, port) of your own private servers that a page the node renders (a screenshot, a Design Book bench) may reach, comma separated. Empty: public addresses and the node\'s own only', range: 'http://intranet.local:8080,http://192.168.1.20:3000' },
