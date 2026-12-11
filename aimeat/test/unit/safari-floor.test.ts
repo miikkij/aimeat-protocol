@@ -18,6 +18,9 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/safari-floor.test.ts
  * @version-history
  *   v1.0.0 — 2026-12-02 — Initial.
+ *   v1.1.0 — 2026-12-11 — A text colour made with color-mix() (Safari 16.2) sits in an @supports block
+ *     after a plain colour. FIRST FAIL: against main 3073a5e30 it names menu-find.css:123 (the admin
+ *     menu find's section rows, which showed no words on Safari 15.6) and landing-showroom.css:145.
  */
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -70,6 +73,40 @@ describe('served browser code runs on Safari 15.4', () => {
             found.push(`${relative(ROOT, file).replace(/\\/g, '/')}:${i + 1} ${what}`);
           }
         });
+      }
+    }
+    expect(found).toEqual([]);
+  });
+
+  // A text colour made with color-mix() (Safari 16.2). With var() inside, Safari 15 accepts the
+  // declaration and drops it only when the colour is computed, so no earlier fallback line wins: the
+  // text inherits whatever colour is around it. The admin menu find's section rows went dark on the
+  // dark menu and showed no words (Safari 15.6, 2026-12-11). Such a colour sits in an
+  // `@supports (color: color-mix(...))` block, after a plain colour outside it.
+  it('gives every text colour made with color-mix() a plain colour for Safari before 16.2', () => {
+    const found: string[] = [];
+    const cssFiles = (dir: string, out: string[] = []): string[] => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const p = join(dir, e.name);
+        if (e.isDirectory()) { if (!SKIP_DIR.test(e.name)) cssFiles(p, out); }
+        else if (e.name.endsWith('.css')) out.push(p);
+      }
+      return out;
+    };
+    for (const file of cssFiles(join(ROOT, 'public'))) {
+      const css = readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
+      const blocks: boolean[] = [];   // per open brace: is it an @supports block that names color-mix
+      let prelude = '';
+      for (let i = 0; i < css.length; i++) {
+        const ch = css[i];
+        if (ch === '{') { blocks.push(/@supports[^{]*color-mix/.test(prelude)); prelude = ''; continue; }
+        if (ch === '}') { blocks.pop(); prelude = ''; continue; }
+        if (ch === ';') { prelude = ''; continue; }
+        prelude += ch;
+        const m = /(?:^|[\s;{])color\s*:\s*[^;{}]*color-mix\($/.exec(prelude);
+        if (m && !blocks.includes(true)) {
+          found.push(`${relative(ROOT, file).replace(/\\/g, '/')}:${css.slice(0, i).split('\n').length}`);
+        }
       }
     }
     expect(found).toEqual([]);

@@ -13,6 +13,8 @@
  *   quiet words. Every corner, frame and chosen ground reads the shape tokens.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.0.1 — 2026-12-11 — A section row on the admin menu keeps its words on Safari before 16.2: the
+ *     plain menu colour, and the color-mix() shade only where @supports says it is understood.
  *   v1.0.0 — 2026-10-14 — Initial (wish-pikahaku-settings-controls-ja-admin-sivuille; design
  *     claude.ai/artifact/ExfoqqeSCQuguJVRdcfWuA, approved by Jouni 2026-10-14).
  */
@@ -120,7 +122,13 @@
 .menu-find--operator .menu-find-row.is-sel { padding: 6px 18px; background: var(--shape-chosen-ground); color: var(--on-sun); font-weight: 700; }
 .menu-find--operator .menu-find-row--section,
 .menu-find--operator .menu-find-row--section.is-sel { padding-left: 30px; font-size: .76rem; font-weight: 500; }
-.menu-find--operator .menu-find-row--section:not(.is-sel) { color: color-mix(in srgb, var(--menu-find-ink) 80%, var(--menu-find-dim)); }
+/* Safari before 16.2 has no color-mix(): with var() inside, the declaration fails only when the colour
+   is computed, the row then inherited a dark colour on the dark menu, and the words were gone. The
+   plain colour comes first; the mix only where it is understood. */
+.menu-find--operator .menu-find-row--section:not(.is-sel) { color: var(--menu-find-ink); }
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+  .menu-find--operator .menu-find-row--section:not(.is-sel) { color: color-mix(in srgb, var(--menu-find-ink) 80%, var(--menu-find-dim)); }
+}
 .menu-find--operator .menu-find-num { color: var(--sun); }
 .menu-find--operator .menu-find-hit { text-decoration-color: var(--sun); }
 .menu-find--operator :is(.menu-find-via, .menu-find-tail) { color: var(--menu-find-dim); }
