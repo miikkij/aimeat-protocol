@@ -2573,6 +2573,8 @@ export interface Session {
   refreshTokenHash: string | null;
   revoked: Generated<boolean>;
   sessionId: string;
+  /** Migration 0160: the newer refresh token a same-browser recovery skipped. */
+  skippedTokenHash: string | null;
   userAgent: string | null;
 }
 

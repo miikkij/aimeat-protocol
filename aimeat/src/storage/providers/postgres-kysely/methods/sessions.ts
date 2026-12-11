@@ -6,6 +6,8 @@
  *   owner refresh-token sessions (rotating hashes, idle+absolute windows), and revocation. Translated
  *   1:1 from the Prisma implementation. Backs POST /v1/auth/token and the owner refresh flow.
  * @version-history
+ *   v1.3.0 — 2026-12-12 — skippedTokenHash (migration 0160): read, matched by getSessionByRefreshHash,
+ *     written by rotateSessionRefresh only when given (same-browser recovery, services/owner/session.ts).
  *   v1.2.0 — 2026-09-09 — pruneExpiredSessions deleted: no caller.
  *   v1.1.0 — 2026-08-13 — revokeSessionsByGaii, matching the SQLite provider.
  *   v1.0.0 — 2026-07-15 — Phase 5: session domain on Postgres+Kysely.
@@ -26,6 +28,7 @@ function mapSession(s: Selectable<Session>): SessionRecord {
     prevValidUntil: iso(s.prevValidUntil), lastUsedAt: iso(s.lastUsedAt),
     idleExpiresAt: iso(s.idleExpiresAt), absoluteExpiresAt: iso(s.absoluteExpiresAt),
     deviceLabel: s.deviceLabel ?? null, userAgent: s.userAgent ?? null,
+    skippedTokenHash: s.skippedTokenHash ?? null,
   };
 }
 
@@ -58,18 +61,21 @@ export const sessionMethods = {
 
   async getSessionByRefreshHash(this: PostgresKyselyStorage, tokenHash: string): Promise<SessionRecord | null> {
     const s = await this.db.selectFrom('Session').selectAll()
-      .where(eb => eb.or([eb('refreshTokenHash', '=', tokenHash), eb('prevTokenHash', '=', tokenHash)])).executeTakeFirst();
+      .where(eb => eb.or([
+        eb('refreshTokenHash', '=', tokenHash), eb('prevTokenHash', '=', tokenHash), eb('skippedTokenHash', '=', tokenHash),
+      ])).limit(1).executeTakeFirst();
     return s ? mapSession(s) : null;
   },
 
   async rotateSessionRefresh(this: PostgresKyselyStorage, sessionId: string, update: {
     refreshTokenHash: string; prevTokenHash: string | null; prevValidUntil: string | null;
-    idleExpiresAt: string; expiresAt: string; lastUsedAt: string;
+    idleExpiresAt: string; expiresAt: string; lastUsedAt: string; skippedTokenHash?: string;
   }): Promise<void> {
     await this.db.updateTable('Session').set({
       refreshTokenHash: update.refreshTokenHash, prevTokenHash: update.prevTokenHash,
       prevValidUntil: update.prevValidUntil ? new Date(update.prevValidUntil) : null,
       idleExpiresAt: new Date(update.idleExpiresAt), expiresAt: new Date(update.expiresAt), lastUsedAt: new Date(update.lastUsedAt),
+      ...(update.skippedTokenHash ? { skippedTokenHash: update.skippedTokenHash } : {}),
     }).where('sessionId', '=', sessionId).execute();
   },
 

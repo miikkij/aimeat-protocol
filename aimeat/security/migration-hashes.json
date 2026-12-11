@@ -160,6 +160,7 @@
     "0156_app_rows.sql": "5817c3029a38091281470c302d124edfb87c849316c331f4fd563b028801febc",
     "0157_app_moves.sql": "97b64afd168cda69d271e335bcad47b965e2ecbfceafa1bba15b287579a78b90",
     "0158_app_organism.sql": "38e9196fdcf035d740d5ceac56268d974c547ff1a32d911ab70c4d40d7b9b60b",
-    "0159_app_space_reads.sql": "9b3a44eebe462db75924936d4f0f2d1d9cd864fac54e0f9fc2c61c1b9708b041"
+    "0159_app_space_reads.sql": "9b3a44eebe462db75924936d4f0f2d1d9cd864fac54e0f9fc2c61c1b9708b041",
+    "0160_session_skipped_token.sql": "88059484679aa509a677aaaf0b8897e3723fe8e970a599a27e0cd0759b7d7508"
   }
 }

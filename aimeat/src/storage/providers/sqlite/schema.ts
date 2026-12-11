@@ -180,8 +180,11 @@ export function initializeSchema(db: Database.Database): void {
   safeAddColumn('sessions', 'absoluteExpiresAt', 'TEXT');
   safeAddColumn('sessions', 'deviceLabel', 'TEXT');
   safeAddColumn('sessions', 'userAgent', 'TEXT');
+  // The newer token a same-browser recovery skipped (services/owner/session.ts; postgres 0160).
+  safeAddColumn('sessions', 'skippedTokenHash', 'TEXT');
   db.exec('CREATE INDEX IF NOT EXISTS idx_sessions_refreshTokenHash ON sessions(refreshTokenHash)');
   db.exec('CREATE INDEX IF NOT EXISTS idx_sessions_prevTokenHash ON sessions(prevTokenHash)');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_sessions_skippedTokenHash ON sessions(skippedTokenHash)');
 
   // Direct-message subject threads — add to existing tables (no index needed: threads are grouped by
   // the already-indexed conversationId; subject is only stored + displayed). Fresh DBs get it inline.

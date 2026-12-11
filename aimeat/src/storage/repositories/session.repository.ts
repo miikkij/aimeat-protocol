@@ -8,6 +8,8 @@
  * @structure SessionRecord shape; SessionRepository interface (create/list/rotate/revoke).
  * @usage Implemented by each storage provider (SQLite, PostgreSQL) and composed into the Storage interface.
  * @version-history
+ * v1.4.0 - 2026-12-12 - skippedTokenHash: the newer token a same-browser recovery skipped. The lookup
+ *   finds a session by it, and a rotation writes it only when given (services/owner/session.ts).
  * v1.3.0 - 2026-09-09 - pruneExpiredSessions deleted: no caller.
  * v1.2.0 - 2026-08-13 - Add revokeSessionsByGaii: end one principal's sessions without touching its
  *   siblings', which is what deleting an agent needs.
@@ -35,6 +37,7 @@ export interface SessionRecord {
   absoluteExpiresAt?: string | null;  // ISO; hard cap, never extended
   deviceLabel?: string | null;        // human-readable label for the session list
   userAgent?: string | null;          // raw User-Agent at login (soft signal)
+  skippedTokenHash?: string | null;   // SHA-256 of the newer token a same-browser recovery skipped; reuse if seen
 }
 
 export interface SessionRepository {
@@ -61,10 +64,13 @@ export interface SessionRepository {
 
   listActiveSessions(owner: string): Promise<SessionRecord[]>;
 
-  /** Look up a session whose CURRENT or PREVIOUS refresh-token hash matches. */
+  /** Look up a session whose CURRENT, PREVIOUS or SKIPPED refresh-token hash matches. */
   getSessionByRefreshHash(tokenHash: string): Promise<SessionRecord | null>;
 
-  /** Rotate a session's refresh token and slide the idle window. */
+  /**
+   * Rotate a session's refresh token and slide the idle window. `skippedTokenHash`, when given, is
+   * written too (a same-browser recovery); left out, the stored value stays.
+   */
   rotateSessionRefresh(sessionId: string, update: {
     refreshTokenHash: string;
     prevTokenHash: string | null;
@@ -72,6 +78,7 @@ export interface SessionRepository {
     idleExpiresAt: string;
     expiresAt: string;
     lastUsedAt: string;
+    skippedTokenHash?: string;
   }): Promise<void>;
 
   revokeSession(sessionId: string): Promise<boolean>;

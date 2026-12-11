@@ -14,9 +14,9 @@
  * @version-history
  *   2026-12-12 — Same-browser recovery: a refresh token past its grace window, from the browser the
  *     session signed in with (same User-Agent), whose newer token was never used, rotates instead of
- *     ending the session; the newer token becomes the previous one with no grace, and a second recovery
- *     before a normal refresh is refused as reuse (sameBrowserMayRecover). The app-grant bridge still
- *     refuses it. A browser that lost the refresh answer stayed signed out with a theft alarm.
+ *     ending the session, once per session (sameBrowserMayRecover). The skipped newer token is kept as
+ *     skippedTokenHash (migration 0160) and is reuse whenever it comes back. The app-grant bridge still
+ *     refuses the recovery. A browser that lost the refresh answer stayed signed out with a theft alarm.
  *   2026-11-08 — establishOwnerSession decides a code key's first sign-in for every sign-in road: the
  *     key stops being the password, and the new details go in the answer or wait for the session's
  *     screen (secaudit2026nov08 round 14, key-credentials:rotation-gated-on-login-count-not-pending-invitation).
@@ -418,6 +418,9 @@ async function checkSessionHolds(
   const idle = session.idleExpiresAt ? Date.parse(session.idleExpiresAt) : 0;
   const absolute = session.absoluteExpiresAt ? Date.parse(session.absoluteExpiresAt) : 0;
   if ((idle && now >= idle) || (absolute && now >= absolute)) return { ok: false, session, reason: 'expired' };
+  // The newer token a same-browser recovery skipped: whoever presents it, at any later time and after
+  // any number of rotations, holds a copy the session's browser does not.
+  if (session.skippedTokenHash && presentedHash === session.skippedTokenHash) return { ok: false, session, reason: 'reused' };
   // Reuse detection: the presented token matched the PREVIOUS hash. Past the grace window that is a
   // replay, which the refresh treats as theft and ends the whole session.
   if (session.prevTokenHash && presentedHash === session.prevTokenHash) {
@@ -438,21 +441,18 @@ async function checkSessionHolds(
  *   newer token rotates again and the presented token then matches neither hash.
  * - The User-Agent is the one the session signed in with. A browser that updated itself since fails
  *   this and is refused as before.
- * - The current token did not come from a recovery itself. Without this test, two holders with the same
- *   User-Agent could take turns recovering and never be detected. A recovery rotation writes
- *   prevValidUntil earlier than lastUsedAt, which a normal rotation never does (its grace is 0 or more,
- *   schema-access.ts refreshGraceMs), so that order marks the current token as recovered until its own
- *   normal refresh.
+ * - The session has had no recovery yet. Once per session: the recovery writes the newer token's hash
+ *   as skippedTokenHash, and it stays for the rest of the session.
  *
- * The recovery keeps the theft detection one step later: the never-used newer token becomes the
- * previous token with no grace, so whoever holds it ends the session as 'reused' on its next refresh.
+ * The recovery moves the theft detection later and keeps it: the skipped token presented at any later
+ * time is reuse (checkSessionHolds), so whoever holds it ends the session, however many rotations the
+ * other holder made in between. One slot was not enough: with the skipped token kept as the previous
+ * token, the other holder's next rotation overwrote it, and the session went on for that holder while
+ * the browser holding the skipped token was signed out with no alarm (change-prover, 2026-12-12).
  */
 function sameBrowserMayRecover(session: SessionRecord, userAgent: string | undefined): boolean {
   if (!userAgent || !session.userAgent || session.userAgent !== userAgent) return false;
-  const prevUntil = session.prevValidUntil ? Date.parse(session.prevValidUntil) : NaN;
-  const lastUsed = session.lastUsedAt ? Date.parse(session.lastUsedAt) : NaN;
-  if (!Number.isFinite(prevUntil) || !Number.isFinite(lastUsed)) return false;
-  return prevUntil >= lastUsed;
+  return !session.skippedTokenHash && !!session.refreshTokenHash;
 }
 
 export type RefreshResult =
@@ -534,9 +534,9 @@ export async function refreshOwnerSession(
   }
 
   // Normal path: presented token == current. Rotate one-time-use and slide the idle window.
-  // A same-browser recovery (sameBrowserMayRecover) rotates the same way, but the never-used newer
-  // token becomes the previous token with no grace: prevValidUntil one millisecond before lastUsedAt,
-  // which also marks the new token as recovered until its own normal refresh.
+  // A same-browser recovery (sameBrowserMayRecover) rotates too, from the token the browser presented:
+  // that token is the previous one, with the normal grace for the browser's other tabs that carry it,
+  // and the never-used newer token is kept as skippedTokenHash for the rest of the session.
   if (check.recovery) {
     logger.info('owner-session: a refresh token past its grace window came back from the signed-in browser; the session continues', {
       account: `${session.owner}@${config.nodeId}`, session: session.sessionId.slice(0, 8), ip: req.ip ?? '',
@@ -548,11 +548,12 @@ export async function refreshOwnerSession(
   const newIdle = new Date(absolute ? Math.min(now + config.refreshIdleDays * DAY_MS, absolute) : now + config.refreshIdleDays * DAY_MS).toISOString();
   await storage.rotateSessionRefresh(session.sessionId, {
     refreshTokenHash: hashToken(newRawToken),
-    prevTokenHash: session.refreshTokenHash ?? null,
-    prevValidUntil: new Date(check.recovery ? now - 1 : now + config.refreshGraceMs).toISOString(),
+    prevTokenHash: check.recovery ? presentedHash : session.refreshTokenHash ?? null,
+    prevValidUntil: new Date(now + config.refreshGraceMs).toISOString(),
     idleExpiresAt: newIdle,
     expiresAt: newIdle,
     lastUsedAt: new Date(now).toISOString(),
+    ...(check.recovery && session.refreshTokenHash ? { skippedTokenHash: session.refreshTokenHash } : {}),
   });
   setRefreshCookie(req, res, config, newRawToken);
 

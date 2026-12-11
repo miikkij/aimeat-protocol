@@ -8,6 +8,8 @@
  * @structure sessionMethods
  * @usage Object.assign(SqliteStorage.prototype, sessionMethods) in ../index.ts
  * @version-history
+ *   v1.1.0 — 2026-12-12 — skippedTokenHash: read, matched by getSessionByRefreshHash, written by
+ *     rotateSessionRefresh only when given (same-browser recovery, services/owner/session.ts).
  *   v1.0.0 — 2026-10-05 — 10 methods (mapSessionRow, createSession, createOwnerSession, …) moved here from
  *     extensions-notify.ts so the file mirrors postgres-kysely/methods/sessions.ts (secaudit 2026-10, M8).
  */
@@ -35,6 +37,7 @@ export const sessionMethods = {
       absoluteExpiresAt: (row.absoluteExpiresAt as string | null) ?? null,
       deviceLabel: (row.deviceLabel as string | null) ?? null,
       userAgent: (row.userAgent as string | null) ?? null,
+      skippedTokenHash: (row.skippedTokenHash as string | null) ?? null,
     };
   },
 
@@ -71,21 +74,22 @@ export const sessionMethods = {
 
   async getSessionByRefreshHash(this: SqliteStorage, tokenHash: string): Promise<import('../../../../storage/repositories/session.repository.js').SessionRecord | null> {
     const row = this.db.prepare(
-      'SELECT * FROM sessions WHERE refreshTokenHash = ? OR prevTokenHash = ? LIMIT 1'
-    ).get(tokenHash, tokenHash) as Record<string, unknown> | undefined;
+      'SELECT * FROM sessions WHERE refreshTokenHash = ? OR prevTokenHash = ? OR skippedTokenHash = ? LIMIT 1'
+    ).get(tokenHash, tokenHash, tokenHash) as Record<string, unknown> | undefined;
     return row ? this.mapSessionRow(row) : null;
   },
 
   async rotateSessionRefresh(this: SqliteStorage, sessionId: string, update: {
     refreshTokenHash: string; prevTokenHash: string | null; prevValidUntil: string | null;
-    idleExpiresAt: string; expiresAt: string; lastUsedAt: string;
+    idleExpiresAt: string; expiresAt: string; lastUsedAt: string; skippedTokenHash?: string;
   }): Promise<void> {
     this.db.prepare(
       `UPDATE sessions SET refreshTokenHash = ?, prevTokenHash = ?, prevValidUntil = ?,
-         idleExpiresAt = ?, expiresAt = ?, lastUsedAt = ? WHERE sessionId = ?`
+         idleExpiresAt = ?, expiresAt = ?, lastUsedAt = ?, skippedTokenHash = COALESCE(?, skippedTokenHash)
+       WHERE sessionId = ?`
     ).run(
       update.refreshTokenHash, update.prevTokenHash, update.prevValidUntil,
-      update.idleExpiresAt, update.expiresAt, update.lastUsedAt, sessionId,
+      update.idleExpiresAt, update.expiresAt, update.lastUsedAt, update.skippedTokenHash ?? null, sessionId,
     );
   },
 

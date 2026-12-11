@@ -8,8 +8,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-session-refresh
  * @version-history
  *   2026-12-12 — Phase 3: the reuse replay comes from another User-Agent; the same browser past its
- *     grace recovers once, the never-used newer token then ends the session as reuse, and a normal
- *     refresh after a recovery allows the next one.
+ *     grace recovers once per session, the skipped newer token ends the session as reuse even after
+ *     the other holder renewed, and a second lost answer is reuse.
  *   2026-10-25 — Phase 8: an https request gets __Host-aimeat_rt (Path=/, Secure), a planted aimeat_rt
  *     does not replace it, an old-name session moves on refresh, and two aimeat_rt are read as none
  *     (secaudit2026oct22, refresh-cookie-unprefixed-first-match).
@@ -203,7 +203,7 @@ async function main() {
         assert(kinds.includes('session_token_reused'), `no session_token_reused on the record; kinds: ${kinds.join(', ')}`);
     });
 
-    await test('the same browser past grace recovers once, and the old token does not recover twice', async () => {
+    await test('the same browser past grace recovers, and the session goes on renewing', async () => {
         const fresh = await login(username, password);
         const rotated = await call('/v1/auth/refresh', { cookie: fresh.rt, csrf: true });
         assert(rotated.status === 200 && !!rotated.rt, 'rotate should succeed');
@@ -213,37 +213,54 @@ async function main() {
         const back = await call('/v1/auth/refresh', { cookie: fresh.rt, csrf: true });
         assert(back.status === 200 && back.data?.ok, `same-browser recovery should succeed, got ${back.status} ${back.data?.error?.code}`);
         assert(!!back.rt && back.rt !== fresh.rt && back.rt !== lostRt, 'recovery should set a new cookie');
-        // The old token is now two generations old: it does not recover a second time.
-        const twice = await call('/v1/auth/refresh', { cookie: fresh.rt, csrf: true });
-        assert(twice.status === 401, `the old token should not recover twice, got ${twice.status}`);
+        // Another tab of the same browser still carries the presented token: it gets the normal grace.
+        const tab = await call('/v1/auth/refresh', { cookie: fresh.rt, csrf: true });
+        assert(tab.status === 200, `a sibling tab inside the grace window should succeed, got ${tab.status} ${tab.data?.error?.code}`);
+        const next = await call('/v1/auth/refresh', { cookie: back.rt!, csrf: true });
+        assert(next.status === 200 && !!next.rt, `the recovered session should renew normally, got ${next.status}`);
     });
 
-    await test('after a recovery, whoever holds the never-used newer token ends the session as reuse', async () => {
+    await test('after a recovery, whoever holds the skipped newer token ends the session as reuse', async () => {
         const fresh = await login(username, password);
         const rotated = await call('/v1/auth/refresh', { cookie: fresh.rt, csrf: true });
         const copyRt = rotated.rt!; // a copy in someone else's hands
         await sleep(1800);
         const back = await call('/v1/auth/refresh', { cookie: fresh.rt, csrf: true });
         assert(back.status === 200 && !!back.rt, `recovery should succeed, got ${back.status}`);
-        // The never-used newer token is now the previous token with no grace, and the current token is
-        // marked as recovered: presented from the same browser, it is reuse, not a second recovery.
         const copy = await call('/v1/auth/refresh', { cookie: copyRt, csrf: true });
-        assert(copy.status === 401 && copy.data?.error?.code === 'SESSION_REVOKED', `the newer token should be reuse, got ${copy.status} ${copy.data?.error?.code}`);
+        assert(copy.status === 401 && copy.data?.error?.code === 'SESSION_REVOKED', `the skipped token should be reuse, got ${copy.status} ${copy.data?.error?.code}`);
         const after = await call('/v1/auth/refresh', { cookie: back.rt!, csrf: true });
         assert(after.status === 401, `the recovered token should be dead after the reuse, got ${after.status}`);
     });
 
-    await test('a normal refresh after a recovery lets the next lost answer recover again', async () => {
+    await test('a copy that recovers and renews at once still loses the session when the owner comes back', async () => {
+        // The attack the change-prover proved on the first version of the recovery (2026-12-12): the
+        // copy's normal renewal overwrote the one previous-token slot, and the owner's token became unknown.
+        const fresh = await login(username, password);       // fresh.rt is the attacker's copy
+        const owner = await call('/v1/auth/refresh', { cookie: fresh.rt, csrf: true }); // the owner's browser renews
+        assert(owner.status === 200 && !!owner.rt, 'the owner renewal should succeed');
+        await sleep(1800);
+        const rec = await call('/v1/auth/refresh', { cookie: fresh.rt, csrf: true });   // the copy recovers
+        assert(rec.status === 200 && !!rec.rt, `recovery should succeed, got ${rec.status}`);
+        const again = await call('/v1/auth/refresh', { cookie: rec.rt!, csrf: true });  // and renews at once
+        assert(again.status === 200 && !!again.rt, `renewal after recovery should succeed, got ${again.status}`);
+        const back = await call('/v1/auth/refresh', { cookie: owner.rt!, csrf: true }); // the owner comes back
+        assert(back.status === 401 && back.data?.error?.code === 'SESSION_REVOKED', `the owner's token should end the session as reuse, got ${back.status} ${back.data?.error?.code}`);
+        const thief = await call('/v1/auth/refresh', { cookie: again.rt!, csrf: true });
+        assert(thief.status === 401, `the copy's session should be dead, got ${thief.status}`);
+    });
+
+    await test('a second lost answer in the same session is reuse, not a second recovery', async () => {
         const fresh = await login(username, password);
         const r1 = await call('/v1/auth/refresh', { cookie: fresh.rt, csrf: true });
         await sleep(1800);
         const back = await call('/v1/auth/refresh', { cookie: fresh.rt, csrf: true }); // recovery
         assert(back.status === 200 && !!back.rt && r1.status === 200, 'recovery should succeed');
-        const normal = await call('/v1/auth/refresh', { cookie: back.rt!, csrf: true }); // normal rotation
+        const normal = await call('/v1/auth/refresh', { cookie: back.rt!, csrf: true }); // its answer is lost too
         assert(normal.status === 200 && !!normal.rt, `normal refresh after recovery failed: ${normal.status}`);
-        await sleep(1800); // the answer of `normal` is lost; the browser still holds back.rt
+        await sleep(1800);
         const again = await call('/v1/auth/refresh', { cookie: back.rt!, csrf: true });
-        assert(again.status === 200 && again.data?.ok, `a later lost answer should recover, got ${again.status} ${again.data?.error?.code}`);
+        assert(again.status === 401 && again.data?.error?.code === 'SESSION_REVOKED', `a second recovery should be refused as reuse, got ${again.status} ${again.data?.error?.code}`);
     });
 
     await test('two-generations-old token is rejected', async () => {

@@ -5,7 +5,7 @@
  *   bridge's own copy checked revocation and expiry only; these are the cases it let through.
  * @version-history
  *   2026-12-12 — The same-browser recovery of a previous token past its grace window, and the cases
- *     it refuses (another User-Agent, a recovered current token, the bridge).
+ *     it refuses (another User-Agent, a second recovery, the skipped token later, the bridge).
  *   2026-11-02 — The required two-step policy, which the check reads when the config is passed
  *     (secaudit2026nov02d round 13).
  *   v1.0.0 — 2026-10-05 — Initial.
@@ -110,9 +110,18 @@ describe('checkRefreshSession: the same-browser recovery of a previous token pas
             .toMatchObject({ ok: false, reason: 'reused' });
     });
 
-    it('refuses as reuse when the current token came from a recovery itself', async () => {
-        const recovered = { ...rotated, prevValidUntil: iso(NOW - 3_600_001) };
+    it('refuses as reuse a second recovery in the same session', async () => {
+        const recovered = { ...rotated, skippedTokenHash: 'skipped' };
         expect(await checkRefreshSession(storageWith(recovered, owner), 'previous', NOW, undefined, { userAgent: UA }))
+            .toMatchObject({ ok: false, reason: 'reused' });
+    });
+
+    it('refuses the skipped token as reuse, after any number of rotations and from any browser', async () => {
+        // The other holder rotated twice since the recovery: the skipped token is neither current nor previous.
+        const later = { ...rotated, refreshTokenHash: 'rt3', prevTokenHash: 'rt2', prevValidUntil: iso(NOW + 5000), skippedTokenHash: 'skipped' };
+        expect(await checkRefreshSession(storageWith(later, owner), 'skipped', NOW, undefined, { userAgent: UA }))
+            .toMatchObject({ ok: false, reason: 'reused' });
+        expect(await checkRefreshSession(storageWith(later, owner), 'skipped', NOW))
             .toMatchObject({ ok: false, reason: 'reused' });
     });
 

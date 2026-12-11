@@ -110,7 +110,8 @@ export function applySchemaTables2(db: Database.Database): void {
       idleExpiresAt     TEXT,
       absoluteExpiresAt TEXT,
       deviceLabel       TEXT,
-      userAgent         TEXT
+      userAgent         TEXT,
+      skippedTokenHash  TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_sessions_owner ON sessions(owner);
     CREATE INDEX IF NOT EXISTS idx_sessions_gaii ON sessions(gaii);
