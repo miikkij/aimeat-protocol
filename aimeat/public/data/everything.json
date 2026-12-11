@@ -456,10 +456,10 @@
      "slug": "g-1-help-from-the-operators",
      "cells": [
       "<strong>Help from the operators</strong>",
-      "Write to <code>support@operators</code> and everyone who runs the node gets it in one thread. Your AI uses the same address when it gets stuck.",
-      "<code>aimeat_dm_send</code>"
+      "Write to <code>support@operators</code> and everyone who runs the node gets it in one thread. Your AI uses the same address when it gets stuck. On a node a provider made for you, the provider's people answer instead: the node links to the provider's support server when it starts, with no step on either side, and their answer comes to your Messages in the thread you opened. Only messages cross that link. You switch it off on your own node's Federation page, and it stays off.",
+      "<code>aimeat_dm_send</code>, settings <code>AIMEAT_SUPPORT_UPSTREAM_URL</code>, <code>_NODE_ID</code>, <code>_PUBLIC_KEY</code>, <code>_INVITE</code>, <code>PUT /v1/federation/peers/{nodeId}</code> (<code>support_upstream</code>)"
      ],
-     "plain": "Help from the operators Write to support@operators and everyone who runs the node gets it in one thread. Your AI uses the same address when it gets stuck. aimeat_dm_send"
+     "plain": "Help from the operators Write to support@operators and everyone who runs the node gets it in one thread. Your AI uses the same address when it gets stuck. On a node a provider made for you, the provider's people answer instead: the node links to the provider's support server when it starts, with no step on either side, and their answer comes to your Messages in the thread you opened. Only messages cross that link. You switch it off on your own node's Federation page, and it stays off. aimeat_dm_send, settings AIMEAT_SUPPORT_UPSTREAM_URL, _NODE_ID, _PUBLIC_KEY, _INVITE, PUT /v1/federation/peers/{nodeId} (support_upstream)"
     }
    ]
   },

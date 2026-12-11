@@ -30,7 +30,7 @@
  *
  *   The state record lives under a system identity no person holds, as the link invites do
  *   (services/link-invites.ts), and is written on its version (record-cas.ts).
- * @structure SUPPORT_UPSTREAM_GAII · SupportUpstreamState · readSupportUpstreamState() ·
+ * @structure SUPPORT_UPSTREAM_GAII · SupportUpstreamState · supportUpstreamNamed() · readSupportUpstreamState() ·
  *   linkSupportUpstream() · startSupportUpstreamLink() · noteSupportUpstreamChoice()
  * @usage
  *   startSupportUpstreamLink({ config, storage, peers });            // server-bootstrap, not awaited
@@ -41,7 +41,6 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../federation.js';
-import { supportUpstreamNamed } from '../../config/support-upstream.js';
 import { readNodeCard } from '../node/card.js';
 import { sign } from '../../auth/keypair.js';
 import { audienceProof } from '../signed-node-request.js';
@@ -82,6 +81,14 @@ export type SupportUpstreamOutcome =
   | { status: 'unreachable'; detail: string };
 
 type Deps = { config: AimeatConfig; storage: Storage; peers: Map<string, PeerInfo> };
+
+/** The upstream the settings name, or null when one of the three is missing. */
+export function supportUpstreamNamed(config: Pick<AimeatConfig, 'supportUpstreamUrl' | 'supportUpstreamNodeId' | 'supportUpstreamPublicKey'>): { url: string; nodeId: string; publicKey: string } | null {
+  const url = (config.supportUpstreamUrl ?? '').trim().replace(/\/+$/, '');
+  const nodeId = (config.supportUpstreamNodeId ?? '').trim();
+  const publicKey = (config.supportUpstreamPublicKey ?? '').trim();
+  return url && nodeId && publicKey ? { url, nodeId, publicKey } : null;
+}
 
 function parseState(v: unknown): SupportUpstreamState | null {
   if (!v || typeof v !== 'object') return null;

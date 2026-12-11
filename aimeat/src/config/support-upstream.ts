@@ -16,7 +16,7 @@
  *   on the upstream, with this node's id). Without one, or with one already used, the introduction
  *   waits on the upstream until its operator allows it. It is a secret, shown on the Config page as
  *   set or not set only.
- * @structure SupportUpstreamConfig · supportUpstreamDefaults() · supportUpstreamNamed(config)
+ * @structure SupportUpstreamConfig · supportUpstreamDefaults()
  * @usage import { supportUpstreamDefaults } from './config/support-upstream.js';
  * @version-history
  *   v1.0.0 — 2026-12-11 — Initial (wish-myyty-paikka-k-ynnistyy-tukiyhteys-valmiina-ja-yl-palkissa-o).
@@ -41,12 +41,4 @@ export function supportUpstreamDefaults(): SupportUpstreamConfig {
     supportUpstreamPublicKey: (process.env.AIMEAT_SUPPORT_UPSTREAM_PUBLIC_KEY ?? '').trim(),
     supportUpstreamInvite: (process.env.AIMEAT_SUPPORT_UPSTREAM_INVITE ?? '').trim(),
   };
-}
-
-/** The upstream the settings name, or null when one of the three is missing. */
-export function supportUpstreamNamed(config: SupportUpstreamConfig): { url: string; nodeId: string; publicKey: string } | null {
-  const url = (config.supportUpstreamUrl ?? '').trim().replace(/\/+$/, '');
-  const nodeId = (config.supportUpstreamNodeId ?? '').trim();
-  const publicKey = (config.supportUpstreamPublicKey ?? '').trim();
-  return url && nodeId && publicKey ? { url, nodeId, publicKey } : null;
 }
