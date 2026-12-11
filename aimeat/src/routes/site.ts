@@ -217,7 +217,7 @@ export function siteRouter(config: AimeatConfig, storage: Storage, siteService?:
     const headerNavAnswer = async () => ({ status: 200, body: success(config.nodeId, {
         ...(await site.getHeaderNav()),
         features: {},
-        support: await supportKind(storage, config),
+        support: supportKind(config),
     }, [
         { description: 'Update header navigation (operator)', method: 'PUT', url: '/v1/site/header-nav' },
     ]) });

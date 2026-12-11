@@ -30,14 +30,15 @@
  *
  *   The state record lives under a system identity no person holds, as the link invites do
  *   (services/link-invites.ts), and is written on its version (record-cas.ts).
- * @structure SUPPORT_UPSTREAM_GAII · SupportUpstreamState · supportUpstreamNamed() · supportKind() · supportIsSelf() · readSupportUpstreamState() ·
+ * @structure SUPPORT_UPSTREAM_GAII · SupportUpstreamState · supportUpstreamNamed() · supportKind() · registerSupportPeers() · supportIsSelf() · readSupportUpstreamState() ·
  *   linkSupportUpstream() · startSupportUpstreamLink() · noteSupportUpstreamChoice()
  * @usage
  *   startSupportUpstreamLink({ config, storage, peers });            // server-bootstrap, not awaited
  *   await noteSupportUpstreamChoice(storage, config, nodeId, false); // the operator switched it off
  * @version-history
  *   v1.2.0 — 2026-12-11 — The support node may be this node itself (supportIsSelf; `local`, nothing is
- *     linked), and supportKind answers null while the operator has Support switched off.
+ *     linked), and supportKind answers null while the operator has Support switched off. supportKind
+ *     reads the live peer registry (registerSupportPeers) instead of the whole peer table.
  *   v1.1.0 — 2026-12-11 — supportKind(): how a person here reaches support, for the header bar.
  *   v1.0.0 — 2026-12-11 — Initial (wish-myyty-paikka-k-ynnistyy-tukiyhteys-valmiina-ja-yl-palkissa-o).
  */
@@ -52,7 +53,8 @@ import { validateOutboundUrl } from '../../utils/url-validator.js';
 import { deriveTierFlags } from './tiers.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
-import { resolveSupportRoute } from '../message/alias.js';
+import { resolveSupportRoute, type SupportRoutablePeer } from '../message/alias.js';
+import { PerNode } from '../../auth/node-auth.js';
 import { logger } from '../../utils/logger.js';
 
 /** The system identity the state record lives under. Not an owner: no person holds it. */
@@ -110,13 +112,28 @@ function parseState(v: unknown): SupportUpstreamState | null {
  * names a contact with an email address (site.contacts), null when none of these or when the operator
  * switched Support off (support.enabled).
  */
-export async function supportKind(
-  storage: Storage, config: Pick<AimeatConfig, 'siteLinks' | 'nodeId' | 'supportEnabled' | 'supportUpstreamNodeId'>,
-): Promise<'upstream' | 'local' | 'mail' | null> {
+export function supportKind(
+  config: Pick<AimeatConfig, 'siteLinks' | 'nodeId' | 'supportEnabled' | 'supportUpstreamNodeId'>,
+): 'upstream' | 'local' | 'mail' | null {
   if (config.supportEnabled === false) return null;
-  if (resolveSupportRoute(await storage.listFederationPeers()).kind === 'upstream') return 'upstream';
+  // The live peer registry, as the send path reads it (services/message/alias.ts); a node that filed
+  // none (a test or a tool without the federation services) has no support node.
+  const peers = supportPeers.get();
+  if (peers && resolveSupportRoute(peers.values()).kind === 'upstream') return 'upstream';
   if (supportIsSelf(config)) return 'local';
   return (config.siteLinks?.contacts ?? []).some(c => typeof c?.email === 'string' && c.email.trim()) ? 'mail' : null;
+}
+
+/** The live peer registry of each node this process serves; `none`, so a node that filed no registry
+ *  is not answered with another node's. */
+const supportPeers = new PerNode<ReadonlyMap<string, SupportRoutablePeer>>('none');
+
+/**
+ * File a node's live peer registry (server-bootstrap/service-init.ts, once per node at boot). The map
+ * itself is held, not a copy, so a link made or switched off is seen at once.
+ */
+export function registerSupportPeers(peers: ReadonlyMap<string, SupportRoutablePeer>, nodeId?: string): void {
+  supportPeers.set(peers, nodeId);
 }
 
 /** The settings name this node itself as its support node: support stays with its own operators. */

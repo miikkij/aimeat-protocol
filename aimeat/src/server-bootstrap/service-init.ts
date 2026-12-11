@@ -516,7 +516,11 @@ export async function initializeServices(
   // The node that answers this node's support, linked from the settings with no operator step; not
   // awaited, because a start never waits on another node (services/federation/support-upstream.ts).
   void import('../services/federation/support-upstream.js')
-    .then(({ startSupportUpstreamLink }) => startSupportUpstreamLink({ config, storage, peers }))
+    .then(({ startSupportUpstreamLink, registerSupportPeers }) => {
+      // The header bar's Support item reads the live registry, not the table (supportKind).
+      registerSupportPeers(peers, config.nodeId);
+      return startSupportUpstreamLink({ config, storage, peers });
+    })
     .catch(err => logger.error('The support upstream link did not start; the next boot tries again', { error: String(err) }));
 
   // The daily package update check needs the peers, so its handler is registered here rather than
