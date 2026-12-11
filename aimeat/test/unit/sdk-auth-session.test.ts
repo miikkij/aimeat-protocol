@@ -17,6 +17,10 @@
  *     too, so a page's own auth.login() and the pill's can overlap. They share one restore.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-auth-session.test.ts
  * @version-history
+ *   v1.3.0 — 2026-12-11 — A renewal with no answer about the session (a 502 page, a 429, a thrown fetch)
+ *     keeps the stored session; the node's refusal still ends it. The two keep cases failed on
+ *     session.js v1.10.1, which removed the stored session on every failure; the refusal case passed
+ *     there and guards that behaviour.
  *   v1.2.0 — 2026-11-21 — login() inside a click with nothing to restore names signIn() in the
  *     console once and still answers null (login-is-silent-only). Seen red on session.js v1.9.1.
  *   v1.1.1 — 2026-11-14 — Imports auth.js (session.js with the sign-in dialog registered); the import path is the only change.
@@ -42,6 +46,8 @@ const store = new Map<string, string>();
 const winListeners: Record<string, Array<(e: any) => void>> = {};
 const opened: string[] = [];
 let bridgeAnswer: any = null;
+/** When set, POST /v1/auth/refresh answers with this (or throws, for no answer at all). */
+let refreshAnswer: null | (() => any) = null;
 type Call = { url: string; init: any };
 const calls: Call[] = [];
 
@@ -118,6 +124,7 @@ beforeAll(async () => {
   g.fetch = async (url: string, init: any) => {
     calls.push({ url: String(url), init });
     await new Promise(r => setTimeout(r, 5));
+    if (refreshAnswer && String(url).endsWith('/v1/auth/refresh')) return refreshAnswer();
     const body = String(url).endsWith('/v1/auth/refresh')
       ? { ok: true, data: { token: jwt(3600) } }
       : String(url).endsWith('/v1/ghii/login')
@@ -244,6 +251,57 @@ describe('auth.login() restoring a stored session', () => {
       off('login', count);
       await auth.logout();
     }
+  });
+});
+
+describe('a stored session whose renewal fails (refresh-failure.js)', () => {
+  /** Restore with the refresh answering `answer`; what the restore gave, what was heard, what stays stored. */
+  async function restoreWith(answer: () => any, tokenSeconds = 3600) {
+    store.set('aimeat_session', JSON.stringify({ owner: 'alice', ghii: 'alice@n1', jwt: jwt(tokenSeconds) }));
+    const heard: string[] = [];
+    const onLogin = () => { heard.push('login'); };
+    const onExpired = () => { heard.push('expired'); };
+    on('login', onLogin);
+    on('expired', onExpired);
+    refreshAnswer = answer;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const s = await auth.login();
+      return { session: s, heard, stored: store.has('aimeat_session') };
+    } finally {
+      refreshAnswer = null;
+      warn.mockRestore();
+      off('login', onLogin);
+      off('expired', onExpired);
+    }
+  }
+  const json = (status: number, body: any) => () => ({ ok: status < 400, status, json: async () => body });
+  const notJson = (status: number) => () => ({ ok: false, status, json: async () => { throw new SyntaxError('Unexpected token <'); } });
+
+  it('keeps the session through a deploy\'s 502 page, a rate limit and no answer at all', async () => {
+    for (const answer of [notJson(502), json(429, { ok: false, error: { code: 'RATE_LIMITED', message: 'Too many' } }),
+      () => { throw new TypeError('Load failed'); }]) {
+      const r = await restoreWith(answer);
+      expect(r.session).not.toBeNull();
+      expect(r.heard).toEqual(['login']);
+      expect(r.stored).toBe(true);
+      await auth.logout();
+    }
+  });
+
+  it('boots signed out without removing the stored session when its token has expired and the node gives no answer', async () => {
+    const r = await restoreWith(notJson(503), -60);
+    expect(r.session).toBeNull();
+    expect(r.heard).toEqual([]);
+    expect(r.stored).toBe(true);
+    store.delete('aimeat_session');
+  });
+
+  it('ends the session when the node refuses it', async () => {
+    const r = await restoreWith(json(401, { ok: false, error: { code: 'SESSION_REVOKED', message: 'Session has been revoked' } }));
+    expect(r.session).toBeNull();
+    expect(r.heard).toEqual(['expired']);
+    expect(r.stored).toBe(false);
   });
 });
 

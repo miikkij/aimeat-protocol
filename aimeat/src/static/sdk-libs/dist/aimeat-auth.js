@@ -902,6 +902,30 @@
     });
   }
 
+  // src/static/sdk-libs/auth/generated-password.js
+  function generatedPassword() {
+    const bytes = crypto.getRandomValues(new Uint8Array(18));
+    let random = "";
+    for (const b of bytes) random += String.fromCharCode(b);
+    return "Aa1-" + btoa(random).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  // src/static/sdk-libs/auth/refresh-failure.js
+  var RENEW_RETRY_MS = 3e4;
+  function refreshFailure(resp, body, unreadable) {
+    var message = body && body.error && body.error.message || "Session refresh failed" + (unreadable ? " (HTTP " + resp.status + ", the answer was not JSON)" : "");
+    var err = (
+      /** @type {Error & { status: number, code: string }} */
+      unreadable ? new Error(message, { cause: unreadable }) : new Error(message)
+    );
+    err.status = resp.status;
+    err.code = body && body.error && typeof body.error.code === "string" ? body.error.code : "";
+    return err;
+  }
+  function sessionRefused(err) {
+    return !!err && (err.status === 401 || err.status === 403) && typeof err.code === "string" && err.code !== "";
+  }
+
   // src/static/sdk-libs/auth/session.js
   var currentSession = null;
   var refreshTimer = null;
@@ -1006,13 +1030,13 @@
     });
     return _appOriginLoginInFlight;
   }
-  function scheduleAutoRefresh(session) {
+  function scheduleAutoRefresh(session, soonMs) {
     if (refreshTimer) clearTimeout(refreshTimer);
     if (!session?.jwt) return;
     const payload = parseJwt(session.jwt);
     if (!payload || !payload.exp) return;
     const msUntilExpiry = payload.exp * 1e3 - Date.now();
-    const refreshIn = Math.max(msUntilExpiry - 5 * 60 * 1e3, 1e4);
+    const refreshIn = soonMs || Math.max(msUntilExpiry - 5 * 60 * 1e3, 1e4);
     refreshTimer = setTimeout(async () => {
       try {
         await session.refresh();
@@ -1020,6 +1044,10 @@
         scheduleAutoRefresh(session);
       } catch (e) {
         console.warn("[aimeat-auth] Auto-refresh failed:", e.message);
+        if (!sessionRefused(e) && !isExpired(session.jwt)) {
+          scheduleAutoRefresh(session, RENEW_RETRY_MS);
+          return;
+        }
         emit("expired", { reason: "refresh_failed", error: e.message });
       }
     }, refreshIn);
@@ -1136,12 +1164,7 @@
             } catch (e) {
               unreadable = e;
             }
-            if (!resp.ok || !data2 || data2.ok === false) {
-              throw new Error(
-                data2?.error?.message || "Session refresh failed" + (unreadable ? " (HTTP " + resp.status + ", the answer was not JSON)" : ""),
-                unreadable ? { cause: unreadable } : void 0
-              );
-            }
+            if (!resp.ok || !data2 || data2.ok === false) throw refreshFailure(resp, data2, unreadable);
             session.jwt = data2.data.token;
             session.roles = (parseJwt(session.jwt) || {}).roles || session.roles || [];
             var freshClaims = parseJwt(session.jwt) || {};
@@ -1187,12 +1210,6 @@
       focusRefreshInFlight = null;
     });
   }
-  function generatedPassword() {
-    const bytes = crypto.getRandomValues(new Uint8Array(18));
-    let random = "";
-    for (const b of bytes) random += String.fromCharCode(b);
-    return "Aa1-" + btoa(random).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  }
   async function sessionFromLogin(data) {
     const d = data.data;
     let ownerCryptoKey = null;
@@ -1234,9 +1251,18 @@
       try {
         await session.refresh();
       } catch (e) {
+        const msg = e && /** @type {Error} */
+        e.message;
+        if (!sessionRefused(e)) {
+          console.warn("[aimeat-auth] The session could not be renewed; it is kept:", msg);
+          if (isExpired(session.jwt)) return null;
+          currentSession = session;
+          scheduleAutoRefresh(session, RENEW_RETRY_MS);
+          emit("login", session, { restored: true });
+          return session;
+        }
         remove("session");
-        emit("expired", { reason: "refresh_failed", error: e && /** @type {Error} */
-        e.message });
+        emit("expired", { reason: "refresh_failed", error: msg });
         return null;
       }
     }

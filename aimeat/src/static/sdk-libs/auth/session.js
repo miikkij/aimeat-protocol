@@ -14,6 +14,9 @@
  *   scheduleAutoRefresh/createSession · refreshOnFocus · the `auth` object.
  * @usage import { auth, api, isAppOrigin, restoreSessionFromAppOrigin } from './session.js';
  * @version-history
+ *   v1.11.0 — 2026-12-11 — A renewal that got no answer about the session (the network, a 5xx, a 429)
+ *     keeps the stored session and asks again in 30 s; only the node's refusal ends it
+ *     (refresh-failure.js). generatedPassword moved to generated-password.js (800-line ceiling).
  *   2026-11-28 — Comments only: getSession and mountLoginButton name their types (AuthSession and
  *     MountLoginOptions, on-login.js). mountLoginButton's JSDoc said onLogin runs on a restore; it
  *     does not. The text is served as the library reference (tools/build-lib-reference.ts).
@@ -79,6 +82,8 @@ import { onLoginWhileOpen } from './on-login.js';
 import { parentAuth } from './app-frame.js';
 import { hasSessionHint } from './session-hint.js';
 import { forgetLastIdentity, offlineIdentity } from './last-identity.js';
+import { generatedPassword } from './generated-password.js';
+import { refreshFailure, sessionRefused, RENEW_RETRY_MS } from './refresh-failure.js';
 
 // The app-origin helpers moved to ./app-origin.js on 2026-09-04 (pure extraction, 800-line ceiling).
 // Re-exported from here because pill.js and the SDK's consumers import them from './session.js'.
@@ -212,7 +217,8 @@ export function restoreSessionFromAppOrigin(interactive, prompt) {
   return _appOriginLoginInFlight;
 }
 
-export function scheduleAutoRefresh(session) {
+/** Renew the session 5 minutes before its token expires, or in `soonMs` when given (a retry). */
+export function scheduleAutoRefresh(session, soonMs) {
   if (refreshTimer) clearTimeout(refreshTimer);
   if (!session?.jwt) return;
   // parseJwt answers null for a token it cannot decode, and such a token has nothing to schedule.
@@ -220,7 +226,7 @@ export function scheduleAutoRefresh(session) {
   if (!payload || !payload.exp) return;
   // Refresh 5 minutes before expiry (or immediately if less than 5 min left)
   const msUntilExpiry = (payload.exp * 1000) - Date.now();
-  const refreshIn = Math.max(msUntilExpiry - 5 * 60 * 1000, 10_000); // min 10s
+  const refreshIn = soonMs || Math.max(msUntilExpiry - 5 * 60 * 1000, 10_000); // min 10s
   refreshTimer = setTimeout(async () => {
     try {
       await session.refresh();
@@ -228,6 +234,8 @@ export function scheduleAutoRefresh(session) {
       scheduleAutoRefresh(session); // Schedule next refresh
     } catch (e) {
       console.warn('[aimeat-auth] Auto-refresh failed:', e.message);
+      // No answer about the session, and its token still valid: ask again (refresh-failure.js).
+      if (!sessionRefused(e) && !isExpired(session.jwt)) { scheduleAutoRefresh(session, RENEW_RETRY_MS); return; }
       emit('expired', { reason: 'refresh_failed', error: e.message });
     }
   }, refreshIn);
@@ -361,11 +369,7 @@ export function createSession(data) {
         // An answer with no JSON body (a proxy's error page) is a failed refresh; the throw below
         // says so and carries the parse error as its cause.
         try { data2 = await resp.json(); } catch (e) { unreadable = e; }
-        if (!resp.ok || !data2 || data2.ok === false) {
-          throw new Error(data2?.error?.message
-            || ('Session refresh failed' + (unreadable ? ' (HTTP ' + resp.status + ', the answer was not JSON)' : '')),
-          unreadable ? { cause: unreadable } : undefined);
-        }
+        if (!resp.ok || !data2 || data2.ok === false) throw refreshFailure(resp, data2, unreadable);
         session.jwt = data2.data.token;
         session.roles = (parseJwt(session.jwt) || {}).roles || session.roles || [];
         // The refreshed token is AUTHORITATIVE for identity. If it is for a different owner than the
@@ -412,19 +416,6 @@ export function refreshOnFocus() {
       if (wasExpired) emit('expired', { reason: 'refresh_failed', error: e.message });
     })
     .finally(() => { focusRefreshInFlight = null; });
-}
-
-/**
- * A password for an account registered without one: 144 random bits, plus one upper-case letter,
- * one lower-case letter and one digit so the node's strength rule (utils/password-validation.ts)
- * accepts it whatever the random part holds.
- * @returns {string}
- */
-function generatedPassword() {
-  const bytes = crypto.getRandomValues(new Uint8Array(18));
-  let random = '';
-  for (const b of bytes) random += String.fromCharCode(b);
-  return 'Aa1-' + btoa(random).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 /**
@@ -498,9 +489,21 @@ async function restoreStoredSession(username) {
     try {
       await session.refresh();
     } catch (e) {
+      const msg = e && /** @type {Error} */ (e).message;
+      // No answer about the session (a deploy's 502, a rate limit, the network): the stored session
+      // stays. With a token still valid the page is signed in and the renewal is asked again; without
+      // one it boots signed out, and the next load tries again (refresh-failure.js).
+      if (!sessionRefused(e)) {
+        console.warn('[aimeat-auth] The session could not be renewed; it is kept:', msg);
+        if (isExpired(session.jwt)) return null;
+        currentSession = session;
+        scheduleAutoRefresh(session, RENEW_RETRY_MS);
+        emit('login', session, { restored: true });
+        return session;
+      }
       remove('session');
       // The same reason the auto-refresh gives, so a listener can tell why the session ended.
-      emit('expired', { reason: 'refresh_failed', error: e && /** @type {Error} */ (e).message });
+      emit('expired', { reason: 'refresh_failed', error: msg });
       return null;
     }
   }
