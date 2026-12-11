@@ -19,6 +19,10 @@
  *   offeringStats (reputation) · offeringConsumers (provider data-lineage)
  * @usage import { putOffering, listOfferings, matchOfferings, putNeed, listOpenNeeds, putBid } from './market.js';
  * @version-history
+ *   2026-12-11 — An offering, a need or a bid id is read from the row created first among those written
+ *     for their own holder (firstWritten), and lists hold one row per id; putPublic keeps a row's
+ *     creation time across rewrites. Another account's row under the same id stood in for the seller's
+ *     listing and took a requester's need (secaudit2026dec11, exchange first copy).
  *   2026-11-15 — acceptBid asks the team approval gate before it mints (services/team/action-gate.ts, T7).
  *   2026-11-01 — A datapackage offering carries its `freshness` (plan D6).
  *   2026-11-01 — A fourth kind, `datapackage` (a data package sold as a metered feed, priced from its
@@ -444,9 +448,41 @@ const offeringOf = (rec: { ownerGaii: string; value: unknown }): Offering | null
   return v && v.offeringId && writtenFor(rec, v.providerGhii, v.providerOwner) ? v : null;
 };
 
+/** A stored row with the fields the choice between copies reads. */
+type MarketRow = { key: string; ownerGaii: string; value: unknown; createdAt?: string | Date };
+
+/**
+ * The row that counts for one offering, need or bid id. Any account can store a row under someone
+ * else's id in its own namespace and name itself as the party (writtenFor holds for it), so the first
+ * such row in store order could stand for the id: the listing page showed another provider and price
+ * under a seller's id, and a need's requester lost their own need to a copy (secaudit2026dec11,
+ * exchange first copy). An id is made by the service when the record is first written, and a copy can
+ * only be made after the id is seen, so of the rows written for their own holder whose value names the
+ * id of their key, the one created first counts. putPublic keeps a row's creation time across its
+ * rewrites, and the memory routes set it on the server, so it cannot be dated back.
+ */
+function firstWritten(rows: readonly MarketRow[], idOf: (rec: MarketRow) => string | null): MarketRow[] {
+  const byKey = new Map<string, MarketRow>();
+  const made = (r: MarketRow): string => (r.createdAt instanceof Date ? r.createdAt.toISOString() : String(r.createdAt ?? ''));
+  for (const r of rows) {
+    const id = idOf(r);
+    if (!id || !r.key.endsWith(`.${id}`)) continue;
+    const was = byKey.get(r.key);
+    if (!was || made(r) < made(was) || (made(r) === made(was) && r.ownerGaii < was.ownerGaii)) byKey.set(r.key, r);
+  }
+  return [...byKey.values()];
+}
+const offeringIdOf = (r: MarketRow): string | null => offeringOf(r)?.offeringId ?? null;
+const needIdOf = (r: MarketRow): string | null => needOf(r)?.needId ?? null;
+const bidIdOf = (r: MarketRow): string | null => bidOf(r)?.bidId ?? null;
+
 async function putPublic(storage: Storage, ownerGhii: string, key: string, value: unknown, tag: string): Promise<void> {
   const now = new Date().toISOString();
-  await storage.setMemory({ key, ownerGaii: ownerGhii, value, visibility: 'public', tags: [tag], ttlHours: null, version: 1, createdAt: now, updatedAt: now });
+  // The row keeps the time it was first written: which copy of an id counts is the first written
+  // (firstWritten), so a re-listing must not make the seller's own row look newer than a copy.
+  const was = await storage.getMemoryMeta(ownerGhii, key);
+  const createdAt = was?.createdAt ? new Date(was.createdAt).toISOString() : now;
+  await storage.setMemory({ key, ownerGaii: ownerGhii, value, visibility: 'public', tags: [tag], ttlHours: null, version: 1, createdAt, updatedAt: now });
 }
 
 // ── OFFERING ────────────────────────────────────────────────────────────────
@@ -471,7 +507,7 @@ export async function getOfferingWithMeta(
   storage: Storage, id: string,
 ): Promise<{ offering: Offering; aiProvenanceId?: string } | null> {
   const { items } = await storage.listAllMemory({ prefix: OFFERING_PREFIX + id, limit: 200 });
-  const rec = items.find(r => r.key === OFFERING_PREFIX + id && offeringOf(r));
+  const rec = firstWritten(items.filter(r => r.key === OFFERING_PREFIX + id), offeringIdOf)[0] as (typeof items)[number] | undefined;
   if (!rec) return null;
   return {
     offering: rec.value as Offering,
@@ -480,12 +516,12 @@ export async function getOfferingWithMeta(
 }
 export async function listOfferings(storage: Storage): Promise<Offering[]> {
   const { items } = await storage.listAllMemory({ prefix: OFFERING_PREFIX, limit: 5000 });
-  return items.map(offeringOf).filter((v): v is Offering => !!v && v.state === 'listed');
+  return firstWritten(items, offeringIdOf).map(offeringOf).filter((v): v is Offering => !!v && v.state === 'listed');
 }
 /** Every offering including delisted ones — the reconcile needs to revive a listing rather than duplicate it. */
 export async function listAllOfferings(storage: Storage): Promise<Offering[]> {
   const { items } = await storage.listAllMemory({ prefix: OFFERING_PREFIX, limit: 5000 });
-  return items.map(offeringOf).filter((v): v is Offering => !!v);
+  return firstWritten(items, offeringIdOf).map(offeringOf).filter((v): v is Offering => !!v);
 }
 export async function deleteOffering(storage: Storage, id: string): Promise<boolean> {
   const o = await getOffering(storage, id);
@@ -544,7 +580,7 @@ export async function putNeed(storage: Storage, n: Need): Promise<Need> {
 }
 export async function getNeed(storage: Storage, id: string): Promise<Need | null> {
   const { items } = await storage.listAllMemory({ prefix: NEED_PREFIX + id, limit: 200 });
-  const rec = items.find(r => r.key === NEED_PREFIX + id && needOf(r));
+  const rec = firstWritten(items.filter(r => r.key === NEED_PREFIX + id), needIdOf)[0];
   return rec ? (rec.value as Need) : null;
 }
 const needOf = (rec: { ownerGaii: string; value: unknown }): Need | null => {
@@ -553,7 +589,7 @@ const needOf = (rec: { ownerGaii: string; value: unknown }): Need | null => {
 };
 export async function listNeeds(storage: Storage, opts?: { openOnly?: boolean; owner?: string }): Promise<Need[]> {
   const { items } = await storage.listAllMemory({ prefix: NEED_PREFIX, limit: 5000 });
-  return items.map(needOf).filter((v): v is Need =>
+  return firstWritten(items, needIdOf).map(needOf).filter((v): v is Need =>
     !!v &&
     (!opts?.openOnly || v.state === 'open') &&
     (!opts?.owner || v.requesterOwner === opts.owner));
@@ -568,10 +604,11 @@ export async function putBid(storage: Storage, b: Bid): Promise<Bid> {
 }
 export async function listBids(storage: Storage, needId: string): Promise<Bid[]> {
   const { items } = await storage.listAllMemory({ prefix: bidPrefix(needId), limit: 2000 });
-  return items.map(bidOf).filter((v): v is Bid => !!v);
+  return firstWritten(items, bidIdOf).map(bidOf).filter((v): v is Bid => !!v);
 }
 export async function getBid(storage: Storage, needId: string, bidId: string): Promise<Bid | null> {
-  const rec = (await storage.listAllMemory({ prefix: bidPrefix(needId) + bidId, limit: 200 })).items.find(r => r.key === bidPrefix(needId) + bidId && bidOf(r));
+  const key = bidPrefix(needId) + bidId;
+  const rec = firstWritten((await storage.listAllMemory({ prefix: key, limit: 200 })).items.filter(r => r.key === key), bidIdOf)[0];
   return rec ? (rec.value as Bid) : null;
 }
 const bidOf = (rec: { ownerGaii: string; value: unknown }): Bid | null => {

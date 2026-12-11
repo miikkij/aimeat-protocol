@@ -1131,6 +1131,8 @@ const ALL_SUITES = [
     'test/e2e-pacing-two-values.ts',
     'test/e2e-exchange.ts',
     'test/e2e-exchange-projection.ts',
+    // Which copy of a need or an offering counts when another account stores one under the same id.
+    'test/e2e-exchange-copies.ts',
     // The MCP half of EXCHANGE (act-on-exchange tools). It existed unregistered, so nothing was
     // guarding the metered app-tool call an MCP client makes — which is how a stale session token
     // silently broke every one of them.

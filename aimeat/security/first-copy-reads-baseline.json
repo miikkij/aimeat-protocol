@@ -2,7 +2,7 @@
   "note": "Files in src/ that list one key across every holder (listAllMemory) and take the first row whose key matches (check:first-copy-reads, scripts/check-first-copy-reads.ts). Seeded 2026-12-11, every hit read by hand. Each entry is \"Safe: <why one holder decides here>\" or \"DEBT: <site>; reason in <non-public record>\". A new hit fails the gate; a count that falls must be lowered here. The list only shrinks.",
   "files": {
     "src/services/appdev/kb.ts": { "count": 1, "why": "Safe: the rows come from the caller's own identity set (listOwnerScopeMemory), never another account's." },
-    "src/services/exchange/market.ts": { "count": 3, "why": "DEBT: an offering, a need or a bid read by id from the first holder whose row names itself as the party; reason in the Security register (AIMEAT SECURITY), finding f-secaudit2026dec11-exchange-first-copy." },
+    "src/services/exchange/market.ts": { "count": 3, "why": "Safe: the [0] takes the one row firstWritten keeps for the id, the first created among the rows written for their own holder (fixed 2026-12-11, finding f-secaudit2026dec11-exchange-first-copy)." },
     "src/services/invitations.ts": { "count": 1, "why": "Safe: the match also requires the row's holder to be the departing account the key names (withdrawAccessRequest)." },
     "src/services/organism/comments.ts": { "count": 1, "why": "Safe: a comment key carries its own random id under meta.comments, which only the comment route and an organism creator or admin write; the delete then checks the row's writer." },
     "src/services/tracked-response.ts": { "count": 1, "why": "Safe: the match also requires the holder to be the contract's own account (isSameOwner)." },
