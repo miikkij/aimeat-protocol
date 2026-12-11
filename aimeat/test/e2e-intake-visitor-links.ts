@@ -99,14 +99,15 @@ async function main() {
     });
 
     await test('1. baseline: bob, a member with access, cannot read alice\'s private files', async () => {
-        for (const k of [KEY1, KEY2, KEY3]) assert(await readFile(bob.token, alice.ghii, k) === 403, `bob read ${k} before anything linked it`);
+        for (const k of [KEY1, KEY2, KEY3]) { const s = await readFile(bob.token, alice.ghii, k); assert(s === 403, `bob read ${k} before anything linked it: ${s}`); }
     });
 
     await test('2. a visitor\'s link to alice\'s private file in a submission leaves the file private (F-6c30a43fe7)', async () => {
         const r = await submit('contact', { nimi: 'Visitor', viesti: `Katso ${BASE}${pubPath(alice.ghii, KEY1)}` });
         assert(r.status === 200 && r.body.ok === true, `submit: ${r.status} ${JSON.stringify(r.body.error)}`);
         assert(await visibilityOf(alice.token, KEY1) === 'private', `the file's visibility changed to ${await visibilityOf(alice.token, KEY1)}`);
-        assert(await readFile(bob.token, alice.ghii, KEY1) === 403, 'bob reads alice\'s private file after a visitor linked it');
+        const s = await readFile(bob.token, alice.ghii, KEY1);
+        assert(s === 403, `bob reads alice's private file after a visitor linked it: ${s}`);
         const lead = (await leads()).find(l => String(l.viesti ?? '').includes(KEY1));
         assert(lead && lead._writtenBy === alice.ghii, `the submission is stored in alice's name: ${lead?._writtenBy}`);
     });
@@ -115,7 +116,8 @@ async function main() {
         const r = await json(`/v1/intake/${org}/${ws}/chat/thread`, { method: 'POST', body: JSON.stringify({ text: `Tässä ${pubPath(alice.ghii, KEY2)}` }) });
         assert(r.status === 200 && r.body.ok === true, `turn: ${r.status} ${JSON.stringify(r.body.error)}`);
         assert(await visibilityOf(alice.token, KEY2) === 'private', `the file's visibility changed to ${await visibilityOf(alice.token, KEY2)}`);
-        assert(await readFile(bob.token, alice.ghii, KEY2) === 403, 'bob reads alice\'s private file after a visitor linked it in a turn');
+        const s = await readFile(bob.token, alice.ghii, KEY2);
+        assert(s === 403, `bob reads alice's private file after a visitor linked it in a turn: ${s}`);
     });
 
     await test('4. use kept: alice\'s own publish of a record that links her file still opens it to the members', async () => {
