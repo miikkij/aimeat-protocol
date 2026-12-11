@@ -58,7 +58,7 @@
       "digest": "sha256:cd9f8379e507b44c76867c64"
     },
     "node:aimeat-app-agents": {
-      "reviewedOn": "2026-11-26",
+      "reviewedOn": "2026-12-11",
       "watches": [
         "aimeat/src/models/crew-def-schemas.ts",
         "aimeat/src/services/app/bundled-crews.ts",
@@ -67,7 +67,7 @@
         "aimeat/src/services/app-agents/app-agent-link.ts",
         "aimeat/src/data/crew-runtime-scopes.ts"
       ],
-      "digest": "sha256:5429859019b0b749694e49f6"
+      "digest": "sha256:0a809152d48baaeb0860f8e1"
     },
     "node:agent-avatar": {
       "reviewedOn": "2026-11-22",
@@ -641,7 +641,7 @@
       "digest": "sha256:5f84635cf49c82aff27fe8ca"
     },
     "project:aimeat-app-building": {
-      "reviewedOn": "2026-12-10",
+      "reviewedOn": "2026-12-11",
       "watches": [
         "aimeat/src/services/builder/app-layers.ts",
         "aimeat/src/routes/app-templates.ts",
@@ -653,7 +653,7 @@
         "aimeat/src/services/app/agent-deploy.ts",
         "aimeat/src/services/builder/data-map-step.ts"
       ],
-      "digest": "sha256:717dd6229b17c885362fc8f7",
+      "digest": "sha256:db6c3ff347fa01ee056ad05d",
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
@@ -948,7 +948,7 @@
       "aimeat/src/services/builder/atelier-prompt.ts": "b59c947f7969da5f",
       "aimeat/src/services/builder/app-prompt.ts": "b9514b8e1ecf1f13",
       "aimeat/src/services/app/publish.ts": "7b62be2a7bd530cc",
-      "aimeat/src/services/app/bundled-crews.ts": "54f54991ef832487",
+      "aimeat/src/services/app/bundled-crews.ts": "7dddf09cd6774b68",
       "aimeat/src/services/app/agent-propose.ts": "7cd196a896f8bde1",
       "aimeat/src/services/app/agent-deploy.ts": "51d9c51950e79205",
       "aimeat/src/services/builder/data-map-step.ts": "481b3d008d189fcd"
@@ -1137,7 +1137,7 @@
     },
     "node:aimeat-app-agents": {
       "aimeat/src/models/crew-def-schemas.ts": "d0eb1d777a146bf8",
-      "aimeat/src/services/app/bundled-crews.ts": "54f54991ef832487",
+      "aimeat/src/services/app/bundled-crews.ts": "7dddf09cd6774b68",
       "aimeat/src/services/app/agent-propose.ts": "7cd196a896f8bde1",
       "aimeat/src/services/app/agent-deploy.ts": "51d9c51950e79205",
       "aimeat/src/services/app-agents/app-agent-link.ts": "94ca2ec0bc9457d7",
