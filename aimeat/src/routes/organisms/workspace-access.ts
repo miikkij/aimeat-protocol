@@ -6,6 +6,8 @@
  *   email invitations, provisioned-code ("key") invitations, and the PUBLIC invitation token flow.
  *   Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-11 — A code key's mail button goes to landing_url only when that is an address of the node
+ *     or one of its apps, else to the node's own address (unit review 2026-12-10, F-e078e63c11).
  *   2026-12-10 — The rate limit reads its setting (rate_limits.invite_code; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   2026-12-05 — An access request to a workspace whose creator is no account any more (erased, or
  *     left the organism) is sent to the organism's owners and admins.
@@ -122,7 +124,8 @@ import { memoryTarget } from '../../services/classification/labels.js';
 import { decideAccessRequest, requestStatus } from '../../services/workspace/access-decision.js';
 import { listWorkspaceAccessRequests } from '../../services/organism-read/workspace-access-requests.js';
 import { pendingEmailInvitationsFor } from '../../services/organism-read/manager.js';
-import { createEmailInvitation, cancelEmailInvitation, invitePublic, hashInviteToken, inviteEmailHash, normalizeOrgRole, normalizeWorkspaceGrants, applyInvitationWorkspaceGrants, membershipAfterGrant, InvitationError, INVITE_CODE_QUOTA_PER_MEMBER, INVITE_DEFAULT_EXPIRY_DAYS, INVITE_MAX_EXPIRY_DAYS } from '../../services/invitations.js';
+import { servedDomain } from '../../services/app-domains/registry.js';
+import { createEmailInvitation, cancelEmailInvitation, invitePublic, resolveInvitationReturnTarget, hashInviteToken, inviteEmailHash, normalizeOrgRole, normalizeWorkspaceGrants, applyInvitationWorkspaceGrants, membershipAfterGrant, InvitationError, INVITE_CODE_QUOTA_PER_MEMBER, INVITE_DEFAULT_EXPIRY_DAYS, INVITE_MAX_EXPIRY_DAYS } from '../../services/invitations.js';
 import type { InvitationRecord, InvitationWorkspaceGrant } from '../../storage/repositories/invitation.repository.js';
 import type { OrganismHelpers } from './shared.js';
 import { eraseOwner } from '../../services/owner/erasure.js';
@@ -134,6 +137,21 @@ import { accountMadeBy } from '../../services/key-credentials.js';
 
 /** Why the key mail draws on no account count (mail-gate.ts third-party). */
 const KEY_MAIL_BOUND = 'Only an owner of the organism mints a key, under the route\'s rate limit (30 in ten minutes); the mail contains the key it made.';
+
+/**
+ * Where a code key's mail may send its reader: an emailed invitation's return address (the node or an
+ * app's subdomain), or an app's own domain the node serves now (services/app-domains/registry.ts),
+ * over https. null for anything else.
+ */
+function keyLandingTarget(raw: unknown, config: AimeatConfig): string | null {
+  const target = resolveInvitationReturnTarget(raw, config);
+  if (target) return target;
+  if (typeof raw !== 'string' || !URL.canParse(raw.trim())) return null;
+  const url = new URL(raw.trim());
+  // A page on the node's own origin, scheme and port included, whatever host form the node runs on.
+  if (URL.canParse(config.baseUrl) && url.origin === new URL(config.baseUrl).origin) return url.toString();
+  return url.protocol === 'https:' && servedDomain(url.hostname.toLowerCase()) ? url.toString() : null;
+}
 
 export function registerOrganismWorkspaceAccessRoutes(router: Router, config: AimeatConfig, storage: Storage, H: OrganismHelpers): void {
   const {
@@ -624,6 +642,12 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
       res.status(409).json(error(config.nodeId, 'EMAIL_TAKEN', 'That email already belongs to an account on this node.'));
       return;
     }
+    // Where the mail's button goes: the node itself or one of its apps (keyLandingTarget). Any other
+    // address gives way to the node's own, as the address an omitted landing_url gets: the mail comes
+    // from the node and carries its name and a real key, so a button to a page of the minter's
+    // choosing was the node's own phishing mail (unit review 2026-12-10, F-e078e63c11). The key is
+    // still made, so no caller that names its own page loses the key.
+    const landingUrl = keyLandingTarget(landing_url, config) ?? config.baseUrl;
 
     // Provision the guest account: the code IS the password (hashed → a minted high-entropy credential,
     // so the strength validator is intentionally skipped). The address is NOT verified by the key: the
@@ -707,7 +731,7 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     if (emailSvc?.enabled) {
       emailSent = await sendMail(emailSvc, { kind: 'third-party', to: cleanEmail, count: { uncounted: KEY_MAIL_BOUND } }, { form: 'key-invite', args: {
         code,
-        landingUrl: (typeof landing_url === 'string' && landing_url) ? landing_url : config.baseUrl,
+        landingUrl,
         orgName: organism.name,
         inviterName: inviter,
         message: invitation.message,

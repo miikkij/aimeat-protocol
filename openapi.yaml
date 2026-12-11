@@ -70490,7 +70490,7 @@ paths:
                 display_name: { type: string, description: Optional display name for the provisioned account }
                 locale: { type: string, enum: [en, fi], description: Language of the invitation email }
                 message: { type: string, description: "Caller-composed, already-localized explanation shown in the email" }
-                landing_url: { type: string, description: Where the recipient enters the code (defaults to the node base URL) }
+                landing_url: { type: string, description: "Where the recipient enters the code (defaults to the node base URL). Used when it is an address of this node, an app's subdomain or an app's own domain the node serves; any other address is replaced by the node base URL." }
                 org_role: { type: string, enum: [member, admin], description: 'Organism role granted (default: member).' }
                 workspaces:
                   type: array

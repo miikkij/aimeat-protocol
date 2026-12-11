@@ -9,6 +9,9 @@
  * @structure i18n string table + wrapHtml() layout + per-template builder functions.
  * @usage import { inviteEmailHtml, inviteEmailSubject } from './templates.js';
  * @version-history
+ *   2026-12-11 — Every link address in a template is HTML-escaped, the button's and the fallback line's:
+ *     the key email's landing address came from the key's maker as written, and a quote in it broke
+ *     out of the attribute (unit review 2026-12-10, F-e078e63c11).
  *   2026-12-05 — The Finnish invitation names the two workspace roles "lukija" and "kirjoittaja", the words the pages and the term table use.
  *   2026-11-16 — emailLang reads the locale only when it is a string: a query value can arrive as an
  *     array, and an array's slice is not a language tag (CodeQL type confusion).
@@ -370,11 +373,11 @@ export function magicLinkEmailHtml(loginUrl: string, locale?: string): { html: s
   const html = wrapHtml(t(locale, 'magicLinkHeading'), `
     <p>${t(locale, 'magicLinkBody')}</p>
     <p style="text-align: center;">
-      <a href="${loginUrl}" class="btn">${t(locale, 'magicLinkButton')}</a>
+      <a href="${esc(loginUrl)}" class="btn">${t(locale, 'magicLinkButton')}</a>
     </p>
     <p>${t(locale, 'magicLinkExpiry')}</p>
     <p style="font-size: 13px; color: #999;">${t(locale, 'magicLinkFallback')}</p>
-    <p class="url-fallback">${loginUrl}</p>
+    <p class="url-fallback">${esc(loginUrl)}</p>
     <p style="color: #999; font-size: 13px;">${t(locale, 'magicLinkIgnore')}</p>
   `, locale);
 
@@ -435,11 +438,11 @@ export function inviteEmailHtml(args: InviteEmailArgs, locale?: string): { html:
     ${wsHtml}
     ${messageHtml}
     <p style="text-align: center;">
-      <a href="${args.acceptUrl}" class="btn">${t(locale, 'inviteButton')}</a>
+      <a href="${esc(args.acceptUrl)}" class="btn">${t(locale, 'inviteButton')}</a>
     </p>
     ${expiryHtml}
     <p style="font-size: 13px; color: #999;">${t(locale, 'inviteFallback')}</p>
-    <p class="url-fallback">${args.acceptUrl}</p>
+    <p class="url-fallback">${esc(args.acceptUrl)}</p>
     <p style="color: #999; font-size: 13px;">${t(locale, 'inviteIgnore')}</p>
   `, locale);
 
@@ -491,11 +494,11 @@ export function contactInviteEmail(args: ContactInviteEmailArgs, locale?: string
     <p>${t(locale, 'inviteNewAccount')}</p>
     ${messageHtml}
     <p style="text-align: center;">
-      <a href="${args.acceptUrl}" class="btn">${t(locale, 'inviteButton')}</a>
+      <a href="${esc(args.acceptUrl)}" class="btn">${t(locale, 'inviteButton')}</a>
     </p>
     ${expiryHtml}
     <p style="font-size: 13px; color: #999;">${t(locale, 'inviteFallback')}</p>
-    <p class="url-fallback">${args.acceptUrl}</p>
+    <p class="url-fallback">${esc(args.acceptUrl)}</p>
     <p style="color: #999; font-size: 13px;">${t(locale, 'inviteIgnore')}</p>
   `, locale);
   const text = [
@@ -558,7 +561,7 @@ export function registrationInviteEmail(
   const html = wrapHtml(t(locale, 'regInviteHeading'), `
     <p>${t(locale, 'regInviteLead')}</p>
     <p style="text-align: center;">
-      <a href="${args.acceptUrl}" class="btn">${t(locale, 'regInviteButton')}</a>
+      <a href="${esc(args.acceptUrl)}" class="btn">${t(locale, 'regInviteButton')}</a>
     </p>
     <p style="font-size:13px;color:#999;">${t(locale, 'regInviteNoCode')}</p>
     <p style="font-size:13px;color:#999;">${t(locale, 'regInviteExpiry')} ${esc(args.expiresLabel)}.</p>
@@ -570,9 +573,9 @@ export function registrationInviteEmail(
     <table style="border-collapse:collapse;">${rows(observed)}</table>
 
     <p style="font-size: 13px; color: #999;">${t(locale, 'regInviteFallback')}</p>
-    <p class="url-fallback">${args.acceptUrl}</p>
+    <p class="url-fallback">${esc(args.acceptUrl)}</p>
     <p style="color:#999;font-size:13px;">${t(locale, 'regInviteIgnore')}</p>
-    <p style="color:#999;font-size:13px;">${t(locale, 'regInviteReport')} <a href="${args.reportUrl}">${args.reportUrl}</a></p>
+    <p style="color:#999;font-size:13px;">${t(locale, 'regInviteReport')} <a href="${esc(args.reportUrl)}">${esc(args.reportUrl)}</a></p>
   `, locale);
 
   const text = [
@@ -632,11 +635,11 @@ export function keyInviteEmailHtml(args: KeyInviteEmailArgs, locale?: string): {
     ${codeHtml}
     <p>${t(locale, 'keyInstructions')}</p>
     <p style="text-align: center;">
-      <a href="${args.landingUrl}" class="btn">${t(locale, 'keyButton')}</a>
+      <a href="${esc(args.landingUrl)}" class="btn">${t(locale, 'keyButton')}</a>
     </p>
     ${expiryHtml}
     <p style="font-size: 13px; color: #999;">${t(locale, 'keyFallback')}</p>
-    <p class="url-fallback">${args.landingUrl}</p>
+    <p class="url-fallback">${esc(args.landingUrl)}</p>
     <p style="color: #999; font-size: 13px;">${t(locale, 'keyIgnore')}</p>
   `, locale, { brand: 'AIME<span class="hrt">&#9829;</span>AT', footer: t(locale, 'keyFooter') });
 
@@ -685,10 +688,10 @@ export function keyCredentialsEmailHtml(args: KeyCredentialsEmailArgs, locale?: 
     ${field(t(locale, 'credPwLabel'), args.password)}
     <p>${t(locale, 'credInstructions')}</p>
     <p style="text-align: center;">
-      <a href="${args.loginUrl}" class="btn">${t(locale, 'credButton')}</a>
+      <a href="${esc(args.loginUrl)}" class="btn">${t(locale, 'credButton')}</a>
     </p>
     <p style="font-size: 13px; color: #999;">${t(locale, 'keyFallback')}</p>
-    <p class="url-fallback">${args.loginUrl}</p>
+    <p class="url-fallback">${esc(args.loginUrl)}</p>
     <p style="font-size: 13px; color: #777;">${t(locale, 'credNote')}</p>
     <p style="color: #999; font-size: 13px;">${t(locale, 'credIgnore')}</p>
   `, locale, { brand: 'AIME<span class="hrt">&#9829;</span>AT', footer: t(locale, 'keyFooter') });

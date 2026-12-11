@@ -3,7 +3,22 @@ import {
     verificationEmailHtml,
     magicLinkEmailHtml,
     notificationEmailHtml,
+    keyInviteEmailHtml,
 } from '../../src/services/email/templates.js';
+
+// Unit review 2026-12-10, F-e078e63c11: a link address is escaped where it is printed, so a quote in
+// it cannot close the attribute and add markup to the node's own mail.
+describe('keyInviteEmailHtml escapes its link address', () => {
+    it('a quote and a tag in the landing address are printed as text, in the button and the fallback line', () => {
+        const { html } = keyInviteEmailHtml({ code: 'Key-1234-x', landingUrl: 'https://node.test/a"><b>x</b>', orgName: 'Org', inviterName: 'alice' });
+        expect(html).not.toContain('"><b>x</b>');
+        expect(html).toContain('href="https://node.test/a&quot;&gt;&lt;b&gt;x&lt;/b&gt;"');
+    });
+    it('an ordinary address stays usable, its & written as &amp;', () => {
+        const { html } = keyInviteEmailHtml({ code: 'Key-1234-x', landingUrl: 'https://node.test/welcome?a=1&b=2', orgName: 'Org', inviterName: 'alice' });
+        expect(html).toContain('href="https://node.test/welcome?a=1&amp;b=2"');
+    });
+});
 
 describe('verificationEmailHtml', () => {
     it('produces HTML containing the verification code', () => {

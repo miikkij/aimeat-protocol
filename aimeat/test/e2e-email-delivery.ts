@@ -41,6 +41,8 @@
  *   cd aimeat && pnpm exec node --import tsx test/e2e-email-delivery.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=email-delivery
  * @version-history
+ *   2026-12-11 — An access key's button goes to the node or one of its apps: a foreign landing_url gives
+ *     way to the node's address, and a page of the node is kept (unit review 2026-12-10, F-e078e63c11).
  *   2026-12-06 — An invoice's PDF arrives under the name a download of it gets ("Lasku <n> <buyer>.pdf").
  *   2026-12-01 — The emailed link signs in on the person's press after its GET (helpers/open-sign-in-link.ts).
  *   2026-11-15 — Audit M153: a repeat registration invite for the same address mails nothing more.
@@ -699,6 +701,33 @@ async function run(): Promise<void> {
         assert(mail.text.includes(KEY_CODE), 'the access code must be in the message');
         // The key template is the one that carries the wordmark and its own footer.
         assert(/AIME/.test(mail.raw) && /Sent by AIMEAT/.test(mail.text), `the key template's brand and footer are missing: ${mail.text.slice(-300)}`);
+    });
+
+    // Unit review 2026-12-10, F-e078e63c11: the mail comes from the node, so its button goes to the
+    // node or one of its apps; another address gives way to the node's own and the key is still made.
+    await test("an access key's button never goes to another site: a foreign landing_url gives way to the node's address", async () => {
+        smtp!.clear();
+        const name = `edkeyland${STAMP}`;
+        const mint = await json(`/v1/organisms/${organismId}/invitations/code`, {
+            method: 'POST', headers: bearer(opToken),
+            body: JSON.stringify({ email: `${name}@aimeat.test`, username: name, code: 'KeyLanding7x', landing_url: 'https://login.example.invalid/aimeat"><b>x' }),
+        });
+        assert(mint.status === 201, `the key is still made: ${mint.status} ${short(mint.body)}`);
+        const mail = await smtp!.waitForMail(`${name}@aimeat.test`, /KeyLanding7x/);
+        assert(!/example\.invalid/.test(mail.raw), `the mail carries the foreign address: ${mail.text.slice(0, 400)}`);
+        assert(mail.text.includes(BASE), `the button goes to the node: ${mail.text.slice(0, 400)}`);
+    });
+
+    await test("an access key's button goes to a page of the node itself when landing_url names one", async () => {
+        smtp!.clear();
+        const name = `edkeyown${STAMP}`;
+        const mint = await json(`/v1/organisms/${organismId}/invitations/code`, {
+            method: 'POST', headers: bearer(opToken),
+            body: JSON.stringify({ email: `${name}@aimeat.test`, username: name, code: 'KeyOwnPage7x', landing_url: `${BASE}/welcome?from=key` }),
+        });
+        assert(mint.status === 201, `code mint ${mint.status}: ${short(mint.body)}`);
+        const mail = await smtp!.waitForMail(`${name}@aimeat.test`, /KeyOwnPage7x/);
+        assert(mail.text.includes(`${BASE}/welcome?from=key`), `the node's own page is the button's address: ${mail.text.slice(0, 400)}`);
     });
 
     // Jouni 2026-11-05, decision 14a: the credentials mail is an owner mail and goes to a verified
