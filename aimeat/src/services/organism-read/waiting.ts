@@ -74,13 +74,16 @@ async function admittedOrganisms(deps: Deps, who: WaitingWho): Promise<OrganismR
  * Pending approvals grouped per workspace, with the workspace's name from the registry. A member's
  * suggested change to a workspace the person may not read is not counted, as the approval inbox does
  * not show it (visibleApprovals): its count told what was being changed there (F-354ee6fded).
+ * `filterFor` is that person; null for a list whose approvals were already chosen per decider
+ * (approvalsToDecideFor), where the suggestion's own rule decided.
  */
-async function reviewRows(deps: Deps, who: WaitingWho, orgs: OrganismRecord[], byOrg: Record<string, PendingApprovalRecord[]>): Promise<ReviewRow[]> {
+async function reviewRows(deps: Deps, filterFor: WaitingWho | null, orgs: OrganismRecord[], byOrg: Record<string, PendingApprovalRecord[]>): Promise<ReviewRow[]> {
     const H = createOrganismGate(deps.config, deps.storage);
     const namesByOrg = await H.workspaceNamesByOrg(orgs.filter(o => (byOrg[o.id]?.length)).map(o => o.id));
     const reviews: ReviewRow[] = [];
     for (const org of orgs) {
-        const aps = byOrg[org.id]?.length ? await visibleApprovals(deps, who, org.id, byOrg[org.id]!) : [];
+        const all = byOrg[org.id] ?? [];
+        const aps = filterFor && all.length ? await visibleApprovals(deps, filterFor, org.id, all) : all;
         if (!aps.length) continue;
         const byWs: Record<string, number> = {};
         for (const a of aps) { const w = wsOf(a); byWs[w] = (byWs[w] ?? 0) + 1; }
@@ -162,7 +165,7 @@ export async function approvalsToDecideFor(deps: Deps, who: WaitingWho): Promise
         // A team's approvals are named by the team's own waiting read (services/team/waiting.ts).
         if (kept.length && !(await readTeamRecord(storage, org.id))) mine[org.id] = kept;
     }
-    const rows = await reviewRows(deps, who, waiting, mine);
+    const rows = await reviewRows(deps, null, waiting, mine);
     return rows.map(r => ({
         orgId: r.orgId, orgName: r.orgName, wsId: r.wsId, wsName: r.wsName, n: r.n,
         at: mine[r.orgId]!.filter(a => wsOf(a) === r.wsId).reduce((newest, a) => (a.createdAt > newest ? a.createdAt : newest), ''),

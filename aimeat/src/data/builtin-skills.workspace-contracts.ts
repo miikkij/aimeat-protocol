@@ -30,6 +30,8 @@
  * @structure WORKSPACE_CONTRACTS_SKILL_ENTRY
  * @usage import { WORKSPACE_CONTRACTS_SKILL_ENTRY } from './builtin-skills.workspace-contracts.js';
  * @version-history
+ *   v1.2.1 — 2026-12-11 — Section 10: the workspace's engagement list answers 404 to a caller who may
+ *     not read the workspace, and only the row its owner's account holds counts.
  *   v1.2.0 — 2026-12-08 — Section 11: the workspace's rule `workflow_agent_model` (workflow pipelines plan, L2).
  *   v1.1.9 — 2026-12-06 — Section 5: a lead's stop of the agents' work in one place wakes no agent there and
  *     refuses an agent's write with 409 PLACE_AGENTS_STOPPED (services/connect-tunnel/push.ts placeStopOf,
@@ -306,8 +308,9 @@ An engagement records that one agent serves one contract in one workspace, with 
 - Retiring sets it to \`retired\` and keeps it as history:
   \`POST /v1/organisms/{id}/workspace/engagements/retire\`. The agent's owner and the workspace's
   creator or admin may retire it.
-- Read them by workspace (\`GET /v1/organisms/{id}/workspace/engagements?ws=\`) or by agent
-  (\`GET /v1/agents/{name}/engagements\`, the owner's own agents).
+- Read them by workspace (\`GET /v1/organisms/{id}/workspace/engagements?ws=\`, for a caller who may
+  read the workspace; anyone else gets 404) or by agent (\`GET /v1/agents/{name}/engagements\`, the
+  owner's own agents). Only the engagement its owner's account holds counts.
 
 **The loop obeys them**, which is what makes retiring an off switch:
 

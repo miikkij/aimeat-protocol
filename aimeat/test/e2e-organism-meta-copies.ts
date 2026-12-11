@@ -82,7 +82,9 @@ await test('t04 the lead\'s agent asks to turn the gate off: it waits for a lead
     assert(first.status === 201 && held?.status === 'pending' && held.approval_id, `held: ${first.status} ${JSON.stringify(first.body.data?.teams?.[0]?.changes ?? first.body.error)}`);
     gateApproval = held.approval_id;
     assert((await teamStatus(lead))?.approval_gate === true, 'the gate is still on');
-    const dec = await json(`/v1/organisms/${teamId}/approvals/${gateApproval}`, { method: 'POST', headers: auth(lead.token), body: JSON.stringify({ decision: 'approve' }) });
+    const byAdmin = await json(`/v1/organisms/${teamId}/approvals/${gateApproval}`, { method: 'POST', headers: auth(admin.token), body: JSON.stringify({ decision: 'approve' }) });
+    assert(byAdmin.status === 403, `an admin who is not a lead approves the gate off: ${byAdmin.status}`);
+    const dec =await json(`/v1/organisms/${teamId}/approvals/${gateApproval}`, { method: 'POST', headers: auth(lead.token), body: JSON.stringify({ decision: 'approve' }) });
     assert(dec.status === 200, `approve ${dec.status} ${JSON.stringify(dec.body.error ?? '')}`);
     const again = await ask();
     assert(again.status === 201 && again.body.data.teams[0].changes.approval_gate === false, `after approval: ${JSON.stringify(again.body.data?.teams?.[0]?.changes)}`);

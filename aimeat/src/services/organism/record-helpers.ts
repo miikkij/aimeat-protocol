@@ -12,8 +12,9 @@
  * @usage import { fresherRec, ownerGhiiOf } from './record-helpers.js';
  * @version-history
  *   2026-12-11 — readOrganismMetaCopy takes `writers: 'owners'` for a record only an owner decides (the
- *     team record): an owner's copy, then the organism's own, then an admin's (secaudit2026nov23,
- *     team copies). The default rule is unchanged.
+ *     team record): an owner's copy, then the organism's own, then an admin's, and when only people
+ *     who no longer run the organism hold one, the oldest copy, which the node wrote when the team was
+ *     made (secaudit2026nov23, team copies). The default rule is unchanged.
  *   2026-12-07 — readOrganismMetaCopy takes a copy the organism holds only when no current creator or
  *     admin has a copy: a departed admin's copy, moved there because it counted at the departure,
  *     outranked the managers who remain and decided the publish gate again.
@@ -186,6 +187,7 @@ export async function readOrganismMetaCopy(
     const owners: MemoryRecord[] = [];
     const admins: MemoryRecord[] = [];
     const held: MemoryRecord[] = [];
+    const others: MemoryRecord[] = [];
     const roles = new Map<string, string | null>();
     for (const rec of items) {
         if (rec.key !== key) continue;
@@ -203,6 +205,7 @@ export async function readOrganismMetaCopy(
         const role = roles.get(account);
         if (role === 'creator') owners.push(rec);
         else if (role === 'admin') admins.push(rec);
+        else others.push(rec);
     }
     const newestFirst = (a: MemoryRecord, b: MemoryRecord): number => {
         const at = String(a.updatedAt);
@@ -215,6 +218,14 @@ export async function readOrganismMetaCopy(
     // was since made an admin (secaudit2026nov23, services/team/record.ts:findRecord).
     const ranks = opts.writers === 'owners' ? [owners, held, admins] : [[...owners, ...admins], held];
     for (const rank of ranks) if (rank.length) return rank.sort(newestFirst)[0]!;
+    // A record only an owner decides, whose every copy is held by someone who runs the organism no
+    // longer (written before a departure moved such copies to the organism, 2026-12-05): the OLDEST
+    // copy, which is the one the node wrote when the team was made. A copy stored later, by a member
+    // or by a former admin, never outranks it, and the team is not lost (Jouni, 2026-12-11).
+    if (opts.writers === 'owners' && others.length) {
+        const made = (r: MemoryRecord): string => String(r.createdAt ?? r.updatedAt);
+        return others.sort((a, b) => (made(a) !== made(b) ? (made(a) < made(b) ? -1 : 1) : newestFirst(a, b)))[0]!;
+    }
     return null;
 }
 
