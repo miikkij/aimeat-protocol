@@ -22,6 +22,9 @@
  * @structure GetAppPage({ get, e, loading, refusal, entries, entry, host, onOpen })
  * @usage html`<${GetAppPage} get=${get} e=${e} entries=${entries} entry=${id} host=${host} onOpen=${openEntry} />`
  * @version-history
+ *   2026-12-11 -- A paid repository entry a selling node sells this AIMEAT (`place_sale`): Buy with the
+ *     seller's price, who sells it and on what terms; bought, the install, who bought it and until when the
+ *     updates come, and Renew; the price row is the seller's (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  *   2026-12-06 -- A package that makes a shared place (`places`): the part "The install makes" says the
  *     place, its workspaces and their lists with the example rows, and the install's question says the
  *     same and asks the name of the reader's place (profile/packages/places.js).
@@ -67,7 +70,8 @@ import { useDetailRail } from '/views/appcat/detail-rail.js';
 import { x, categoryWord, partWord, partTab } from '/views/profile/packages/frame.js';
 import { partList } from '/views/profile/packages/rows.js';
 import { pick, nameOf, summaryOf, categoryOf, pictureOf, priceLong, stateWord, offerShort, heldWord, updatesWord, appsOf, appSummary, signOf,
-  versionWhen, hostOf, isInstalled, answerKey, questionTitle, sourceWord } from '/views/appcat/get-state.js';
+  versionWhen, hostOf, isInstalled, answerKey, questionTitle, sourceWord, placeBuyable, placeHeld, placePriceLong, renewalWord } from '/views/appcat/get-state.js';
+import { calendar } from '/js/format.js';
 import { Check } from '/components/Check.js';
 import { sheetRows, appApprovalBlock } from '/views/profile/packages/sheet.js';
 import { appsWithMaps, KeepsSection, BuildersPart, LawPart } from '/views/appcat/get-data.js';
@@ -107,25 +111,54 @@ function actions(get, e, onView) {
   const demo = e.catalog?.demo;
   // A package its author sells to accounts here, not yet this account's: Buy, on the card page or with test money.
   const toBuy = !!e.account_sale && !e.account_sale.owned;
+  // A repository's package a selling node sells this AIMEAT (`place_sale`): Buy at the seller; held, it installs.
+  const ps = e.place_sale;
+  const toBuyHere = placeBuyable(e);
+  const held = placeHeld(e) || !!e.distribution;
   const main = isInstalled(e) && s.update_available
     ? html`<${Loud} large disabled=${!!get.busy} onClick=${() => get.update(e)}>${busy ? x('cat.updating') : x('cat.update')}<//>`
     : isInstalled(e) ? (hasApps(e)
       ? html`<${Loud} large onClick=${() => { onView?.('library'); }}>${x('cat.toYourApps')}<//>`
       : html`<${Loud} large href="/v1/profile?tab=packages">${x('cat.toInstall')}<//>`)
     : toBuy ? html`<${Loud} large disabled=${!!get.busy || !e.account_sale.buyable} onClick=${() => get.buy(e)}>${busy ? x('cat.buying') : x('cat.buyFor', { price: offerShort(e) })}<//>`
-    : e.price ? html`<${Loud} large disabled title=${x('cat.buyLater')}>${x('cat.buy')}<//>`
+    : toBuyHere ? html`<${Loud} large disabled=${!!get.busy} onClick=${() => get.buyHere(e)}>${busy ? x('cat.buying') : x('cat.buyFor', { price: offerShort(e) })}<//>`
+    : e.price && !held ? html`<${Loud} large disabled title=${x(ps ? 'buy.notNow' : 'cat.buyLater')}>${x('cat.buy')}<//>`
     : html`<${Loud} large disabled=${!!get.busy} onClick=${() => get.askInstall(e)}>${busy ? x('installing') : x('install')}<//>`;
   // `apart`: the row stands off the picture's caption above it and the line under it.
   return html`
     <${Actions} apart>
       ${main}
       ${toBuy && get.read?.testMoney ? html`<${Action} disabled=${!!get.busy} onClick=${() => get.buy(e, 'test')}>${x('sale.buyTest')}<//>` : null}
+      ${placeHeld(e) && ps.held.renewable ? html`<${Action} disabled=${!!get.busy} onClick=${() => get.renewHere(e)}>${x('buy.renew', { price: renewalWord(ps) })}<//>` : null}
       ${demo ? html`<${Action} href=${demo} newTab title=${hostOf(demo)}>${x('cat.tryNow')}<//>` : null}
     <//>
-    ${e.price && !toBuy ? html`<${Note} kind="quiet">${x('cat.buyLater')}<//>` : null}
+    ${toBuyHere ? html`<${Note} kind="quiet">${sellerLine(ps)}<//>` : null}
+    ${ps && !held && !toBuyHere ? html`<${Note} kind="quiet">${x('buy.notNow')}<//>` : null}
+    ${placeHeld(e) && updatesOver(ps) ? html`<${Note} kind="quiet">${x('buy.updatesEnded', { date: calendar(ps.held.updates_until.slice(0, 10)) })}<//>` : null}
+    ${e.price && !toBuy && !ps ? html`<${Note} kind="quiet">${x('cat.buyLater')}<//>` : null}
     ${demo ? html`<${Note} kind="quiet">${x('cat.trySub', { host: hostOf(demo) })}<//>` : null}
     ${!isInstalled(e) && !toBuy && hasApps(e) ? approval(get, e) : null}`;
 }
+
+/** The seller's updates for this AIMEAT ended. */
+const updatesOver = (ps) => !!ps?.held?.updates_until && Date.parse(ps.held.updates_until) <= Date.now();
+
+/**
+ * Who sells a package to this AIMEAT and on what terms, next to its Buy button: the company, its
+ * business id, and links to its terms and refund terms, as the seller set them (package-seller-profile.ts).
+ * The purchase is the whole AIMEAT's: once bought, everybody here can install it.
+ */
+function sellerLine(ps) {
+  const s = ps?.seller;
+  if (!s) return null;
+  return html`${x('buy.soldBy', { seller: s.business_id ? `${s.legal_name} (${s.business_id})` : s.legal_name })}
+    ${' '}${x('buy.forEveryone')}
+    ${' '}<${Action} tone="link" href=${s.terms_url} newTab>${x('buy.terms')}<//>
+    ${s.refund_terms_url ? html`${' · '}<${Action} tone="link" href=${s.refund_terms_url} newTab>${x('buy.refundTerms')}<//>` : null}`;
+}
+
+/** Who bought a package for this AIMEAT and when, in words: the account name, never the whole identity. */
+const boughtWord = (b) => x('buy.boughtBy', { who: String(b.by || '').split('@')[0], date: b.at ? calendar(b.at.slice(0, 10)) : '' });
 
 /**
  * The choice to give someone else's apps their permissions at install: with the permissions each app
@@ -334,7 +367,13 @@ function sectionsOf(get, e, entries, host, onOpen, builders) {
           !e.distribution && (e.account_sale
             ? { k: x('cat.priceK'), v: e.account_sale.owned ? x('cat.bought') : x('cat.priceOnce', { price: offerShort(e) }),
               sub: e.account_sale.owned ? x('sale.ownedSub') : e.account_sale.buyable ? x('sale.buySub', { author: e.author }) : x('sale.pausedSub') }
+            // A selling node's offer to this AIMEAT: its own price, which the card page charges.
+            : e.place_sale ? { k: x('cat.priceK'), v: placePriceLong(e.place_sale), sub: e.place_sale.seller ? sellerLine(e.place_sale) : undefined }
             : { k: x('cat.priceK'), v: priceLong(e.price) }),
+          // Bought for this AIMEAT: by whom and when; the row above says until when the updates come,
+          // and this one says it only when the repository's listing has not said it yet.
+          e.place_sale?.bought && { k: x('buy.boughtK'), v: boughtWord(e.place_sale.bought),
+            sub: !e.distribution && e.place_sale.held?.updates_until ? updatesWord({ distribution: { updates_until: e.place_sale.held.updates_until } }) : undefined },
           pick(c.setup) && { k: x('cat.setupK'), v: pick(c.setup) },
           pick(c.support) && { k: x('cat.supportK'), v: pick(c.support) },
           // The same for every entry, and the same sentence on the Packages page: an update replaces the parts
@@ -350,7 +389,7 @@ function sectionsOf(get, e, entries, host, onOpen, builders) {
                 ? x('cat.hereNewerAt', { have: versionWhen(s.local_source_version), now: versionWhen(e.version) }) : x('cat.hereNewer'))
               : isInstalled(e) ? (s.local_source_version ? x('cat.hereInstalledAt', { have: versionWhen(s.local_source_version) }) : x('cat.hereInstalled'))
               : x('cat.hereNot'),
-            sub: isInstalled(e) ? undefined : e.price ? x('cat.hereNotPaid') : x('cat.hereNotSub'),
+            sub: isInstalled(e) ? undefined : e.price && !placeHeld(e) && !e.distribution ? x('cat.hereNotPaid') : x('cat.hereNotSub'),
           },
           s.instance_id && {
             // The same choice an installed package's row makes: updates come by themselves, or wait for you.

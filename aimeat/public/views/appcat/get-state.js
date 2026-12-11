@@ -16,7 +16,13 @@
  *   one, the page shows the fields and the next press sends them as `config` (per part, or per package
  *   group for a package that carries an install bundle). UPDATE pulls again and then runs
  *   POST /v1/instances/{id}/update; AUTO-UPDATE is PATCH /v1/instances/{id} { auto_update }.
- *   A paid entry has no install here yet: it is bought from its seller (phase 2 adds buying).
+ *   BUY (app catalogue B5): a repository entry a selling node sells this AIMEAT carries `place_sale`
+ *   (the seller's price, renewal and details, and who here bought it). The press is POST
+ *   /v1/package-catalogue/buy: the answer is the seller's card page, and the person comes back to the
+ *   entry with `aimeat_checkout` (`pp_…`) and `stripe_session`, which POST /v1/package-catalogue/buy/complete
+ *   finishes (the seller's webhook does it when nobody comes back). A seller that runs test money (a
+ *   test node) is paid with it at once. Paid, the install's own dialog opens by itself (`installNext`),
+ *   with the package's questions as for a free install. RENEW is the same press with act renew.
  *   A package that uses a part another package installs, when the reader has that package installed
  *   more than once, is refused with 409 DEPENDENCY_CHOICE_NEEDED and its `choices`; the page asks which
  *   install (get-page.js ChoiceDialog) and sends the answer as `dependency_instances`.
@@ -27,6 +33,9 @@
  *   · categoryOf · appsOf · appSummary · signOf · pictureOf(e, n) · priceShort(p) · priceLong(p) · stateWord(e) · answerKey · questionTitle
  * @usage const get = useGetApps({ active: view === 'get', me: cat.me, say: notice });
  * @version-history
+ *   2026-12-11 -- Buy a paid repository entry for this AIMEAT from its seller (buyHere, renewHere,
+ *     placeSale, placeBuyable, placeHeld, placeShort, placePriceLong, renewalWord); after the payment the
+ *     install's dialog opens by itself (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  *   2026-12-06 -- A package that makes a shared place (`places` on the entry): the install sends the name
  *     the reader typed in its question as `organism_names`, and the answer names the place it made
  *     (placeNames, setPlaceName; profile/packages/places.js).
@@ -47,7 +56,7 @@
 import { useState, useEffect, useCallback } from 'preact/hooks';
 import { getLocale } from '/js/i18n.js';
 import { money as fmtMoney, date as fmtDate, calendar } from '/js/format.js';
-import { api, apiGet } from '/js/api.js';
+import { api, apiGet, apiPost } from '/js/api.js';
 import { onLiveUpdate } from '/lib/live-updates.js';
 import { swallowed } from '/js/swallowed.js';
 import { refusalCode, refusalMessage } from '/js/refusal-words.js';
@@ -151,8 +160,28 @@ export function saleShort(e) {
   if (s.owned) return x('cat.bought');
   return s.price ? moneyWord(s.price) : x('cat.paid');
 }
+/** The seller's offer to this AIMEAT for a paid repository entry (`place_sale`, app catalogue B5), or null. */
+export const placeSale = (e) => e?.place_sale || null;
+/** This AIMEAT holds the package it bought (the seller says until when the updates come). */
+export const placeHeld = (e) => !!e?.place_sale?.held;
+/** It can be bought here now: on sale, not held yet, and the seller has said who it is. */
+export const placeBuyable = (e) => {
+  const p = e?.place_sale;
+  return !!p && p.state === 'on_sale' && !p.held && !!p.seller;
+};
+/** What renewing the updates costs, in words: "6,00 € a month". */
+export const renewalWord = (p) => (p?.renewal ? `${moneyWord(p.renewal)} ${periodWord(p.renewal.period_days)}` : '');
+/** The seller's price in a few words, or "Bought" once this AIMEAT holds it. */
+export function placeShort(e) {
+  const p = e?.place_sale;
+  if (!p) return null;
+  if (p.held) return x('cat.bought');
+  return p.price ? moneyWord(p.price) : null;
+}
+/** The seller's price in full: once, the updates that come with it, and what keeps them coming. */
+export const placePriceLong = (p) => priceLong({ once: p.price, updates_days: p.updates_included_days || 0, renewal: p.renewal });
 /** The short line under a name: the price of a public entry, where a private one comes from. */
-export const offerShort = (e) => heldWord(e) || saleShort(e) || priceShort(e.price);
+export const offerShort = (e) => heldWord(e) || saleShort(e) || placeShort(e) || priceShort(e.price);
 /**
  * Where an entry comes from, in a few words: this AIMEAT's own (as it came with it, or its author's
  * name) or the server this AIMEAT gets its apps from.
@@ -225,6 +254,8 @@ export function useGetApps({ active, me, say }) {
   }, []);
   const [query, setQuery] = useState('');
   const [category, setCategoryState] = useState('');
+  // The group whose install dialog opens by itself once the catalogue is read again after its purchase.
+  const [installNext, setInstallNext] = useState(null);
 
   const fail = (e, fallback) => say(refusalMessage(e, fallback || x('cat.failed')), 'error');
   /**
@@ -406,12 +437,59 @@ export function useGetApps({ active, me, say }) {
     if (q.get('cancelled')) { say(x('sale.cancelledToast')); clean(); return; }
     const stripeSession = q.get('stripe_session');
     if (!stripeSession) { clean(); return; }
+    // A place's purchase at the seller (`pp_…`): finished through this node, which asks the seller.
+    const group = q.get('entry');
+    if (id.startsWith('pp_') && group) {
+      apiPost('/v1/package-catalogue/buy/complete', { group_id: group, purchase: id, stripe_session: stripeSession })
+        .then((r) => { if (r?.ok) { say(x('buy.paidToast')); setInstallNext(group); } else fail(r); load(true); })
+        .catch((err) => fail(err))
+        .finally(clean);
+      return;
+    }
     pkgService.completeCheckout(id, { handler: 'com.stripe.checkout', instrument: stripeSession })
       .then((r) => { if (r?.ok) say(x('sale.paidToast')); else fail(r); load(); })
       .catch((err) => fail(err))
       .finally(clean);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the card page sent the person back
   }, [active, me]);
+
+  /**
+   * Buy (or renew) a paid repository entry for this AIMEAT from the node that sells it: its card page,
+   * or, on a seller that runs test money, that money at once. The node and the seller decide everything.
+   */
+  const buyHere = async (e, act = 'buy') => {
+    const name = nameOf(e);
+    setBusy(e.group_id);
+    try {
+      const r = await apiPost('/v1/package-catalogue/buy', { group_id: e.group_id, act });
+      const d = r?.data;
+      if (!r?.ok || !d?.purchase) { fail(r); return; }
+      if (d.test_money) {
+        const done = await apiPost('/v1/package-catalogue/buy/complete', { group_id: e.group_id, purchase: d.purchase, test_money: true });
+        if (!done?.ok) { fail(done); return; }
+        say(x(act === 'renew' ? 'buy.renewedTestToast' : 'buy.paidTestToast', { name }));
+        if (act === 'buy') setInstallNext(e.group_id);
+        load(true);
+        return;
+      }
+      if (!d.url) { fail(r); return; }
+      location.assign(d.url);
+    } catch (err) { fail(err); } finally { setBusy(null); }
+  };
+  const renewHere = (e) => buyHere(e, 'renew');
+  // Paid: the install's own dialog opens by itself, with the package's questions, once the catalogue
+  // says this AIMEAT holds it. The read from before the payment does not say so yet, so the wait goes
+  // on until a read that does; installed already, nothing opens.
+  useEffect(() => {
+    if (!installNext || !read?.entries) return;
+    const e = read.entries.find((x2) => x2.group_id === installNext);
+    if (!e) return;
+    if (isInstalled(e)) { setInstallNext(null); return; }
+    if (!placeHeld(e) && !e.distribution) return;
+    setInstallNext(null);
+    askInstall(e);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per read after a purchase
+  }, [read, installNext]);
 
   const setAutoUpdate = async (e, on) => {
     const name = nameOf(e);
@@ -427,7 +505,7 @@ export function useGetApps({ active, me, say }) {
   return {
     read, busy, asks, answers, query, category, asking, choosing, grantApps, sheets, confirming, placeNames,
     setPlaceName: (group, v) => setPlaceNames((m) => ({ ...m, [group]: v })),
-    refresh, install, askInstall, cancelInstall, confirmInstall, update, cancelUpdate, confirmUpdate, setAutoUpdate, setQuery, choose, cancelChoice, confirmChoice, buy, loadSheet,
+    refresh, install, askInstall, cancelInstall, confirmInstall, update, cancelUpdate, confirmUpdate, setAutoUpdate, setQuery, choose, cancelChoice, confirmChoice, buy, buyHere, renewHere, loadSheet,
     setGrantApps: (group, on) => setGrantApps((m) => ({ ...m, [group]: on })),
     setCategory: (c) => setCategoryState((cur) => (cur === c ? '' : c)),
     setAnswer: (group, q, value) => setAnswers((m) => ({ ...m, [group]: { ...(m[group] || {}), [answerKey(q)]: value } })),
