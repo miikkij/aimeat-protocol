@@ -3,6 +3,42 @@
   "entries": [
     {
       "date": "2026-12-11",
+      "kind": "security",
+      "id": "2026-12-11-a-refused-read-looks-the-same-as-a-missing-record",
+      "highlight": false,
+      "audience": ["user", "developer"],
+      "title": { "en": "A refused read looks the same as a missing record", "fi": "Torjuttu luku näyttää samalta kuin puuttuva tietue" },
+      "body": {
+        "en": "When someone may not read your private record or file, the node now answers as if the key did not exist. Before, a refusal and a missing key gave different answers, so anybody could find out which keys you hold.",
+        "fi": "Kun joku ei saa lukea yksityistä tietuettasi tai tiedostoasi, node vastaa nyt kuin avainta ei olisi. Ennen torjunta ja puuttuva avain saivat eri vastauksen, joten kuka tahansa pystyi selvittämään, mitä avaimia sinulla on."
+      },
+      "summary": {
+        "en": "Nobody learns from a refusal whether you hold a record under a given name.",
+        "fi": "Kukaan ei saa torjunnasta tietää, onko sinulla tietue tietyllä nimellä."
+      },
+      "impact": {
+        "en": "Your use does not change. An app or agent that got 403 for someone else's private record now gets 404.",
+        "fi": "Käyttösi ei muutu. Appi tai agentti, joka sai toisen ihmisen yksityisestä tietueesta vastauksen 403, saa nyt 404."
+      }
+    },
+    {
+      "date": "2026-12-11",
+      "kind": "feature",
+      "id": "2026-12-11-pick-people-by-name-when-you-add-or-invite",
+      "highlight": false,
+      "audience": ["user", "developer"],
+      "title": { "en": "Pick people by name when you add or invite", "fi": "Valitse ihmiset nimellä, kun lisäät tai kutsut" },
+      "body": {
+        "en": "Apps built with the component kit list the organism's members and your address book by name as soon as you open the field. Typing narrows the list by name, account or email. When nobody matches, the app offers an email invitation.",
+        "fi": "Komponenttikitillä tehdyt apit näyttävät organismin jäsenet ja osoitekirjasi nimeltä heti, kun avaat kentän. Kirjoittaminen rajaa listaa nimen, tunnuksen tai sähköpostin mukaan. Jos kukaan ei vastaa hakua, appi tarjoaa kutsun sähköpostilla."
+      },
+      "summary": {
+        "en": "Adding or inviting someone in an app lists the people you know by name before you type.",
+        "fi": "Kun lisäät tai kutsut jonkun appissa, näet tuntemasi ihmiset nimeltä jo ennen kuin kirjoitat."
+      }
+    },
+    {
+      "date": "2026-12-11",
       "kind": "feature",
       "id": "2026-12-11-public-pages-update-themselves",
       "highlight": false,
