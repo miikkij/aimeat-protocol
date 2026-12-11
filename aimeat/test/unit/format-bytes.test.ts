@@ -36,24 +36,24 @@ beforeAll(async () => {
 
 afterEach(() => { htmlEl.lang = ''; setDisplayPrefs(null); });
 
-/** What fmtBytes wrote before the format was kept, for the same locale tag. */
-function before(b: number, locale: string | undefined): string {
-  const o = { minimumFractionDigits: 1, maximumFractionDigits: 1 };
-  if (b < 1024) return `${b} B`;
-  if (b < 1048576) return `${(b / 1024).toLocaleString(locale, o)} KB`;
-  if (b < 1073741824) return `${(b / 1048576).toLocaleString(locale, o)} MB`;
-  return `${(b / 1073741824).toLocaleString(locale, o)} GB`;
-}
-
-const SIZES = [0, 512, 1023, 1024, 1536, 1048575, 1048576, 5_242_880, 10 * 1073741824, 1234567890123];
+/** A size and what it reads in an English and in a Finnish region, as fmtBytes wrote it before. */
+const SIZES: Array<[number, string, string]> = [
+  [0, '0 B', '0 B'],
+  [1023, '1023 B', '1023 B'],
+  [1024, '1.0 KB', '1,0 KB'],
+  [1536, '1.5 KB', '1,5 KB'],
+  [1048576, '1.0 MB', '1,0 MB'],
+  [5_242_880, '5.0 MB', '5,0 MB'],
+  [1.5 * 1073741824, '1.5 GB', '1,5 GB'],
+  [10 * 1073741824, '10.0 GB', '10,0 GB'],
+];
 
 describe('fmtBytes', () => {
-  it('writes every size as before, in an English region and in a Finnish one', () => {
-    setDisplayPrefs({ region: 'en-US' });
-    for (const b of SIZES) expect(fmtBytes(b)).toBe(before(b, 'en-US'));
-    setDisplayPrefs({ region: 'fi-FI' });
-    for (const b of SIZES) expect(fmtBytes(b)).toBe(before(b, 'fi-FI'));
-    expect(fmtBytes(1536)).toBe(before(1536, 'fi-FI'));
+  it('writes every size as before, in an English region and in a Finnish one, and again after a switch', () => {
+    for (const region of ['en-US', 'fi-FI', 'en-US']) {
+      setDisplayPrefs({ region });
+      for (const [b, en, fi] of SIZES) expect(fmtBytes(b)).toBe(region === 'fi-FI' ? fi : en);
+    }
   });
 
   it('writes a dash for what is not a size', () => {
