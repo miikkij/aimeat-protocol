@@ -20,22 +20,9 @@
  *   v1.0.0 -- 2026-12-11 -- Initial (unit review 2026-12-10, round Forms).
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
+import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now() % 100000;
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: unknown) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as Record<string, unknown> : { _raw: await res.text() };
-    return { status: res.status, body: body as { ok?: boolean; data?: any; error?: { code?: string; message?: string } } };
-}
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const pubPath = (owner: string, key: string) => `/v1/pub/${encodeURIComponent(owner)}/${key.split('/').map(encodeURIComponent).join('/')}`;
 const readFile = async (token: string, owner: string, key: string) => (await fetch(`${BASE}${pubPath(owner, key)}`, { headers: auth(token) })).status;
@@ -174,18 +161,15 @@ async function main() {
     await test('7. an archived workspace\'s form takes nothing and answers 404; brought back, it takes submissions again', async () => {
         const a = await json(`/v1/organisms/${org}/archive`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ level: 'workspace', ws }) });
         assert(a.status === 200, `archive: ${a.status} ${JSON.stringify(a.body.error)}`);
-        const r = await submit('contact', { nimi: `archived-${stamp}` });
-        assert(r.status === 404, `an archived workspace took a submission: ${r.status}`);
-        const t = await json(`/v1/intake/${org}/${ws}/chat/thread`, { method: 'POST', body: JSON.stringify({ text: 'hello?' }) });
-        assert(t.status === 404, `an archived workspace took a turn: ${t.status}`);
+        expectRefusal(await submit('contact', { nimi: `archived-${stamp}` }), 404, 'NOT_FOUND');
+        expectRefusal(await json(`/v1/intake/${org}/${ws}/chat/thread`, { method: 'POST', body: JSON.stringify({ text: 'hello?' }) }), 404, 'NOT_FOUND');
         const u = await json(`/v1/organisms/${org}/unarchive`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ level: 'workspace', ws }) });
         assert(u.status === 200, `unarchive: ${u.status} ${JSON.stringify(u.body.error)}`);
         const again = await submit('contact', { nimi: `back-${stamp}` });
         assert(again.status === 200 && again.body.ok === true, `the form did not come back: ${again.status} ${JSON.stringify(again.body.error)}`);
     });
 
-    console.log(`\n${passed} passed, ${failed} failed`);
-    if (failed > 0) process.exit(1);
+    finish();
 }
 
 main().catch(err => { console.error(err); process.exit(1); });
