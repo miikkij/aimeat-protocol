@@ -16,6 +16,8 @@
  *     a script that is never closed (the browser runs it to the end of the page).
  * @usage cd aimeat && pnpm exec vitest run test/unit/html-script-blocks-linear.test.ts
  * @version-history
+ *   2026-12-11 — The obfuscator's ceiling is 1500 ms: its own capped obfuscations crossed 500 ms on a
+ *     loaded machine (CEILING_MS).
  *   2026-12-11 — Initial (secaudit2026nov23 round 1, node load).
  */
 import { describe, it, expect } from 'vitest';
@@ -53,14 +55,22 @@ const READERS: Array<[string, (html: string) => unknown]> = [
   ['site validateTemplate', (html) => { try { validateTemplate(`<!DOCTYPE html>${html}`); } catch { /* a refusal is an answer */ } }],
 ];
 
+/**
+ * The obfuscator also runs its MAX_OBFUSCATED_BLOCKS obfuscations on the page of closed tags, about
+ * 200 ms on an idle machine, and it crossed 500 ms beside a parallel check run. Its own ceiling still
+ * sits far under the 4 to 8 s the quadratic reading took.
+ */
+const CEILING_MS: Record<string, number> = { obfuscateInlineScripts: 1500 };
+
 describe('script block readers run in linear time on a hostile page (secaudit2026nov23 round 1)', () => {
   for (const [name, read] of READERS) {
-    it(`${name} answers every hostile page in under 500 ms`, () => {
+    const ceiling = CEILING_MS[name] ?? 500;
+    it(`${name} answers every hostile page in under ${ceiling} ms`, () => {
       for (const [shape, html] of Object.entries(HOSTILE)) {
         const start = performance.now();
         try { read(html); } catch { /* the time is what this measures */ }
         const ms = performance.now() - start;
-        expect(ms, `${name} on ${shape}`).toBeLessThan(500);
+        expect(ms, `${name} on ${shape}`).toBeLessThan(ceiling);
       }
     });
   }
