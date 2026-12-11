@@ -11,7 +11,7 @@
  *   of the key as services/workspace/record-key.ts spaceRowAt reads it).
  *
  *   WHY. A visitor's stream carried the public counters only, so a page open without an account (the
- *   Experience Center, any public showroom built on workspace records) could not hear that its records
+ *   Experience Center, any public catalogue built on workspace records) could not hear that its records
  *   changed, and kept showing the old text until a reload. The project rule is that live data arrives
  *   as an event, never by polling, and that a visitor the stream cannot reach gets a ticket for what
  *   that visitor may read (wish-experience-center-markdown-ilman-varavastausta-ja-avoin-sivu).

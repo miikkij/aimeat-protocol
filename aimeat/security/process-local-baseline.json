@@ -1941,6 +1941,10 @@
       "count": 1,
       "reason": "A sanctions list read from storage, by version: a second process reads its own copy of the same version."
     },
+    "src/services/live/public-workspace-hearing.ts :: map :: known": {
+      "count": 1,
+      "reason": "A workspace's share and spaces, read from storage and trusted 30 s: each process reads its own copy for its own streams, so a share closed on one process is heard as closed by every process within the same 30 s."
+    },
     "src/services/live/node-totals.ts :: let :: watcher": {
       "count": 1,
       "reason": "nothing; each process keeps its own watcher, and a second start in the same process is a no-op"

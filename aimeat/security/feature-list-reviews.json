@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:d295f87fd129940ca737fa67"
+      "digest": "sha256:fd246c9da8a9c895c7e22059"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-10",
@@ -256,7 +256,7 @@
       "digest": "sha256:d64b078699568c1a6a57e323"
     },
     "13. Notifications, boards and live updates": {
-      "reviewedOn": "2026-12-09",
+      "reviewedOn": "2026-12-11",
       "watches": [
         "aimeat/src/tool-catalog/definitions/boards.ts",
         "aimeat/src/routes/sse.ts",
@@ -275,7 +275,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:a63b9aa076d779ff9bf0dfb5"
+      "digest": "sha256:4496eb22283a723102df045a"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2026-12-01",
@@ -1123,7 +1123,7 @@
       "aimeat/src/data/library-packs/sdk-validate.ts": "f5d19d902b3f8c86",
       "aimeat/src/data/library-packs/sdk-webhook.ts": "e8cd8123c3d9d65a",
       "aimeat/src/data/library-packs/sdk-workflows.ts": "dc115c7a8cb4c58a",
-      "aimeat/src/data/library-packs/sdk.ts": "1214c17b574ddc91",
+      "aimeat/src/data/library-packs/sdk.ts": "903a771ac8c7f95d",
       "aimeat/src/data/library-packs/translations.ts": "6cc2d2562515c967",
       "aimeat/src/data/library-packs/types.ts": "e9a3a4616aabd40e",
       "aimeat/src/data/library-packs/vendored-creative.ts": "708790eda16e86a5",
@@ -1159,7 +1159,7 @@
     },
     "13. Notifications, boards and live updates": {
       "aimeat/src/tool-catalog/definitions/boards.ts": "6e8dc2c250567e77",
-      "aimeat/src/routes/sse.ts": "a8b5cd4138817cf8",
+      "aimeat/src/routes/sse.ts": "90d7004ffa52e670",
       "aimeat/src/routes/public-events.ts": "bd514bff5b83336d",
       "aimeat/src/routes/boards.ts": "0cfddea6507fe8e6",
       "aimeat/src/services/boards/board-list.ts": "2a0f8abc1c7df8a5",

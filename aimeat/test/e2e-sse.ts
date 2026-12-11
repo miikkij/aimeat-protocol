@@ -531,7 +531,7 @@ async function main() {
         });
 
         console.log('\nPhase 9: A visitor\'s stream follows a public workspace\'s published records');
-        // A page open without an account (the Experience Center, a public showroom on workspace
+        // A page open without an account (the Experience Center, a public catalogue on workspace
         // records) could not hear that its records changed: a visitor's stream carried the public
         // counters only, so it showed old text until a reload. A ticket may now name public
         // workspaces; the stream hears the workspace's domain for a published record or page the
