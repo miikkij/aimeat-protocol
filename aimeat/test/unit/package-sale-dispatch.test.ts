@@ -7,6 +7,7 @@
  *   branch per tool; the branches it cannot hold open at the same time are measured here.
  * @usage pnpm test -- package-sale-dispatch
  * @version-history
+ *   2026-12-11 — aimeat_package_buy catalogue_buy, catalogue_renew and catalogue_complete (app catalogue B5).
  *   v1.0.0 — 2026-10-02 — Initial (package sale design, phase 3).
  */
 import { describe, it, expect } from 'vitest';
@@ -92,5 +93,21 @@ describe('aimeat_package_buy on the CLI dispatch', () => {
         expect(sent).toEqual([{ method: 'PUT', path: '/v1/package-sales/subscriptions/auto-renew', body: {
             repository: 'repo-1', group_id: 'kit::alice', node_id: 'n2', auto_renew: false,
         } }]);
+    });
+});
+
+describe('aimeat_package_buy from Get apps on the CLI dispatch', () => {
+    it('catalogue_buy and catalogue_renew post the group and the act', async () => {
+        expect(await run('aimeat_package_buy', { action: 'catalogue_buy', group_id: 'kit::alice' }))
+            .toEqual([{ method: 'POST', path: '/v1/package-catalogue/buy', body: { group_id: 'kit::alice', act: 'buy' } }]);
+        expect(await run('aimeat_package_buy', { action: 'catalogue_renew', group_id: 'kit::alice' }))
+            .toEqual([{ method: 'POST', path: '/v1/package-catalogue/buy', body: { group_id: 'kit::alice', act: 'renew' } }]);
+    });
+
+    it('catalogue_complete posts the purchase with the card page session or test money', async () => {
+        expect(await run('aimeat_package_buy', { action: 'catalogue_complete', group_id: 'kit::alice', purchase: 'pp_1', stripe_session: 'cs_test_1' }))
+            .toEqual([{ method: 'POST', path: '/v1/package-catalogue/buy/complete', body: { group_id: 'kit::alice', purchase: 'pp_1', stripe_session: 'cs_test_1' } }]);
+        expect(await run('aimeat_package_buy', { action: 'catalogue_complete', group_id: 'kit::alice', purchase: 'pp_1', test_money: true }))
+            .toEqual([{ method: 'POST', path: '/v1/package-catalogue/buy/complete', body: { group_id: 'kit::alice', purchase: 'pp_1', test_money: true } }]);
     });
 });

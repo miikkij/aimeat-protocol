@@ -26,6 +26,8 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2026-12-11 — aimeat_package_buy's purchase, stripe_session and test_money ride only on catalogue_complete
+ *     (measured in package-sale-dispatch.test.ts).
  *   2026-12-08 — aimeat_app_space_usage is probed with by_part, which sends `side`; aimeat_app_organism's
  *     per-action parameters are measured in app-organism-cli-dispatch.test.ts, now that "list" needs no organism.
  *   2026-12-06 — The branch's tools: aimeat_mandate is probed on a whole "prepare", aimeat_privacy_proof on
@@ -366,6 +368,12 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
     aimeat_privacy_proof: {
         id: "Conditional, not dropped: it names the proof of action='read' (GET /v1/privacy-proof/:id), and the probe holds action "
             + "'preview', where from, to and in_name_of ride. Measured in test/unit/nextgen-dispatch.test.ts.",
+    },
+    aimeat_package_buy: {
+        purchase: "Conditional, not dropped: it rides only on action='catalogue_complete', in the body of POST "
+            + "/v1/package-catalogue/buy/complete, and the probe holds `action` at 'renew'. Measured in test/unit/package-sale-dispatch.test.ts.",
+        stripe_session: 'Same condition (action catalogue_complete) and the same test.',
+        test_money: 'Same condition (action catalogue_complete) and the same test.',
     },
     aimeat_compliance_report: {
         organism_id: "Conditional, not dropped: it rides only on approvals_export 'start' (the export of one organism), in the body "
