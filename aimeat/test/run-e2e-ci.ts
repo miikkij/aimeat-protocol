@@ -12,6 +12,9 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-11 -- e2e-intake-visitor-links.ts joins the list (not the guard tier): a public form's visitor
+ *     cannot open the form owner's files, and a form whose owner may no longer write stores in the
+ *     organism's name (unit review 2026-12-10).
  *   2026-12-09 -- e2e-app-space-live-export.ts joins the list (not the guard tier): a key's and a file's live
  *     event, and the app spaces in the data export.
  *   2026-12-09 -- e2e-app-space-adopt.ts joins the list (not the guard tier): the adopt tool's plan, copy and release.
@@ -1624,6 +1627,9 @@ const ALL_SUITES = [
     // A form writes its submissions as the identity that stored its config, never as an account
     // the config value names.
     'test/e2e-intake-form-owner.ts',
+    // A visitor's link does not open the form owner's files; a form whose owner may no longer write
+    // stores in the organism's name; an archived workspace's form takes nothing.
+    'test/e2e-intake-visitor-links.ts',
     // A conversation through an intake form: a visitor's token opens one conversation and no
     // other, and the node's caps refuse before a write.
     'test/e2e-intake-thread.ts',

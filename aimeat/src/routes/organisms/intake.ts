@@ -19,6 +19,11 @@
  *   GET    /v1/intake/:org/:ws/:formId   (PUBLIC)                 — public descriptor (title+fields), for any renderer
  *   POST   /v1/intake/:org/:ws/:formId   (PUBLIC, no-auth, rate-limited) — submit → one validated record
  * @version-history
+ *   2026-12-11 — A submission is stored under the form's owner only while the owner may still write
+ *     the space, else under the organism itself, and an archived workspace's form takes nothing
+ *     (services/intake/form-writer.ts; F-97f573096d). The submission no longer opens the files its text
+ *     links to the workspace (publishDraftsBatch bindLinkedFiles: false; F-6c30a43fe7). Unit review
+ *     2026-12-10.
  *   2026-11-21 — A submission gets its content risk marks at the intake point (content/risk-intake.ts).
  *   2026-11-08 — A form writes its submissions as the identity that stored its config record, not as
  *     the `ownerGhii` the config value names (services/intake/form-owner.ts): a manager's plain memory
@@ -90,6 +95,7 @@ import type { OrganismHelpers } from './shared.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { agentBarred, agentBarredMessage } from '../../services/organism/agent-access.js';
 import { formConfigOfRecord } from '../../services/intake/form-owner.js';
+import { formWriterOf } from '../../services/intake/form-writer.js';
 import { contentRiskAfterWrite } from '../../services/content/risk-intake.js';
 
 /** Server-trusted intake-form config, stored at organism.{org}.w.{ws}.meta.intake.{formId}. */
@@ -383,6 +389,12 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
           400, { thread_url: `/v1/intake/${org}/${ws}/${formId}/thread` }));
         return;
       }
+      // Whose name the submission is stored under, decided now (services/intake/form-writer.ts): the
+      // form's owner while they may still write the space, else the organism itself, and nothing
+      // into an archived workspace, which answers as a form that is not there.
+      const writer = await formWriterOf({ storage, config }, org, ws, cfg.namespace, cfg.ownerGhii);
+      if (!writer.ok) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Form not found')); return; }
+      const publisher = writer.publisher;
       const body = (req.body ?? {}) as Record<string, unknown>;
 
       // Honeypot: a filled hidden field is a bot → accept silently but write nothing.
@@ -400,7 +412,7 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
       // for THAT identity (services/fenced-space.ts): a form stored under an agent's identity,
       // from before the definition refused it, writes nothing into a space that names extensions.
       // A form a person defined returns from the rule before the manifest is read.
-      const fenced = await fencedFormRefusal({ storage, config }, cfg.ownerGhii, undefined, org, ws, cfg.namespace);
+      const fenced = await fencedFormRefusal({ storage, config }, publisher, undefined, org, ws, cfg.namespace);
       // The visitor is told that the form takes nothing, in words that name neither the space nor
       // the extension: an extension's name holds the account name of whoever installed it.
       if (fenced) { res.status(fenced.status).json(error(config.nodeId, fenced.code, FENCED_FORM_PUBLIC_MESSAGE)); return; }
@@ -457,7 +469,7 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
       if (mode === 'draft') {
         try {
           await storage.setMemory({
-            key: `organism.${org}.w.${ws}.${cfg.namespace}.${id}.draft`, ownerGaii: cfg.ownerGhii,
+            key: `organism.${org}.w.${ws}.${cfg.namespace}.${id}.draft`, ownerGaii: publisher,
             value: record, visibility: 'owner', tags: ['public-intake'], ttlHours: null,
             version: 1, createdAt: now, updatedAt: now,
           } as MemoryRecord);
@@ -471,7 +483,9 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
         // and its own refusal is worded for a member, so the anonymous caller gets the public one.
         let out: Awaited<ReturnType<typeof publishDraftsBatch>>;
         try {
-          out = await publishDraftsBatch(org, ws, cfg.namespace, [id], cfg.ownerGhii, undefined, { [id]: { value: record, visibility: 'owner' } });
+          // bindLinkedFiles: false — the value is a visitor's text, so a link in it must not open the
+          // publisher's files to the workspace (unit review 2026-12-10, F-6c30a43fe7).
+          out = await publishDraftsBatch(org, ws, cfg.namespace, [id], publisher, undefined, { [id]: { value: record, visibility: 'owner' } }, { bindLinkedFiles: false });
         } catch (err) {
           await giveSlotBack();
           throw err;
@@ -497,7 +511,7 @@ export function registerOrganismIntakeRoutes(router: Router, config: AimeatConfi
       // A visitor's submission is content from outside: its risk marks are written beside it, as a
       // draft under the form owner or as the workspace's published document.
       contentRiskAfterWrite({ storage, config },
-        { kind: 'memory', owner: cfg.ownerGhii, key: `organism.${org}.w.${ws}.${cfg.namespace}.${id}.${mode === 'draft' ? 'draft' : 'latest'}` },
+        { kind: 'memory', owner: publisher, key: `organism.${org}.w.${ws}.${cfg.namespace}.${id}.${mode === 'draft' ? 'draft' : 'latest'}` },
         { point: 'intake' });
       // Write-only: return only the new id. NEVER any other record.
       res.json(success(config.nodeId, { ok: true, id, mode }));

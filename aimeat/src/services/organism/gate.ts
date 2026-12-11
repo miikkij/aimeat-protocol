@@ -11,6 +11,8 @@
  * @structure createOrganismGate(config, storage) · OrganismGate · BatchPublishItemResult
  * @usage const H = createOrganismGate(config, storage); await H.writeDecision(organismId, by, summary, refs);
  * @version-history
+ *   2026-12-11 — publishDraftsBatch takes `bindLinkedFiles: false`: a public form's submission no
+ *     longer opens the files a visitor's text links (unit review 2026-12-10, X-7e6a6818e3, F-6c30a43fe7).
  *   2026-12-06 — canReadWsManifest reads a grant where it is filed (access-guard.ts grantOwnerOf): under
  *     the organism when it holds the workspace, also when the creator's own manifest copy counts.
  *   2026-12-06 — reopenRefusal counts the bare key as a published state and reads what
@@ -424,7 +426,11 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     directValues?: Record<string, { value: unknown; visibility?: MemoryRecord['visibility']; aiProvenanceId?: string }>,
     // createOnly: refuse an id that already has a .latest (an import that must not overwrite).
     // dryRun: decide every record exactly as a real run would, then write nothing and emit nothing.
-    opts?: { createOnly?: boolean; dryRun?: boolean },
+    // bindLinkedFiles: false leaves the files a value links as they are. A public form passes it,
+    // because the value is a visitor's text and the publisher is the form's owner: binding opened the
+    // owner's private files to the workspace on a stranger's word (unit review 2026-12-10,
+    // X-7e6a6818e3, F-6c30a43fe7). Default true: a member's own publish opens what they link.
+    opts?: { createOnly?: boolean; dryRun?: boolean; bindLinkedFiles?: boolean },
   ): Promise<{ results: BatchPublishItemResult[]; refusal?: UndeclaredSpaceRefusal }> => {
     const wsRoot = ws ? `organism.${organismId}.w.${ws}` : `organism.${organismId}`;
     const ownerGhii = ownerGhiiOf(publisher);
@@ -588,7 +594,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // Past every refusal and the write: the published documents' images may now be scoped to the
     // members who can read them. A record the batch refused opens nothing.
     const batchWriter = { principal: publisher, ownerName: localAccountName(ownerGhii), ownerGhii };
-    if (ws) for (const v of toScope) {
+    if (ws && opts?.bindLinkedFiles !== false) for (const v of toScope) {
       await scopeDocImagesToWorkspace(storage, config, v, batchWriter, `${organismId}/${ws}`);
       await scopeRecordFilesToWorkspace(storage, v, batchWriter, `${organismId}/${ws}`);
     }

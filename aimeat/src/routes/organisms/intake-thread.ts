@@ -26,6 +26,10 @@
  *   POST /v1/intake/:org/:ws/:formId/thread/read    (PUBLIC) the conversation the token opens
  *   POST /v1/intake/:org/:ws/:formId/thread/forget  (PUBLIC) delete it: all three records, every version
  * @version-history
+ *   2026-12-11 — A turn no longer opens the files its text links to the workspace (publishDraftsBatch
+ *     bindLinkedFiles: false; X-7e6a6818e3), and it is stored under the form's owner only while the
+ *     owner may still write the space, else under the organism itself, with nothing taken into an
+ *     archived workspace (services/intake/form-writer.ts; F-97f573096d). Unit review 2026-12-10.
  *   2026-11-05 — thread/read and thread/forget declare the 'intake-visitor' credential strategy
  *     (src/auth/credential-strategies.ts), which verifies the visitor's token with the same reads and
  *     the same 404; the form and record readers moved to services/intake/visitor-thread.ts unchanged
@@ -48,6 +52,7 @@ import { readPublishSpace } from '../../services/workspace/write-items.js';
 import { readThreadForm as readThreadFormOf, latestThreadRecord, type ThreadForm } from '../../services/intake/visitor-thread.js';
 import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
 import { fencedFormRefusal, FENCED_FORM_PUBLIC_MESSAGE } from '../../services/fenced-space.js';
+import { formWriterOf } from '../../services/intake/form-writer.js';
 import { takeDailySlot } from '../../services/intake/daily-count.js';
 import { emitChange } from '../../services/event-bus.js';
 import { logger } from '../../utils/logger.js';
@@ -96,6 +101,12 @@ export function registerOrganismIntakeThreadRoutes(router: Router, config: Aimea
       const { org, ws, formId } = params(req);
       const cfg = await readThreadForm(org, ws, formId);
       if (!cfg) { refuse(res, 404, 'NOT_FOUND', 'Form not found'); return; }
+      // Whose name the turn is stored under, decided now (services/intake/form-writer.ts): the form's
+      // owner while they may still write the space, else the organism itself; an archived workspace's
+      // form takes nothing and answers as a form that is not there.
+      const writer = await formWriterOf({ storage, config }, org, ws, cfg.namespace, cfg.ownerGhii);
+      if (!writer.ok) { refuse(res, 404, 'NOT_FOUND', 'Form not found'); return; }
+      const publisher = writer.publisher;
       const body = (req.body ?? {}) as Record<string, unknown>;
       // Honeypot: a filled hidden field is a bot. It is answered as a start and nothing is written.
       if (cfg.honeypotField && String(body[cfg.honeypotField] ?? '').trim() !== '') {
@@ -113,7 +124,7 @@ export function registerOrganismIntakeThreadRoutes(router: Router, config: Aimea
         if (undeclared) { res.status(undeclared.status).json(error(config.nodeId, undeclared.code, undeclared.message, undeclared.status, undeclared.details)); return; }
         // The turn and its signal are written as the identity the form stores, so the fenced-space
         // rule is asked for that identity (services/fenced-space.ts), as the ordinary submit asks it.
-        const fenced = await fencedFormRefusal({ storage, config }, cfg.ownerGhii, undefined, org, ws, namespace);
+        const fenced = await fencedFormRefusal({ storage, config }, publisher, undefined, org, ws, namespace);
         // In words that name neither the space nor the extension, as the ordinary submit answers.
         if (fenced) { refuse(res, fenced.status, fenced.code, FENCED_FORM_PUBLIC_MESSAGE); return; }
       }
@@ -166,8 +177,10 @@ export function registerOrganismIntakeThreadRoutes(router: Router, config: Aimea
         const wakes = handler === 'agent'
           && await takeDailySlot(storage, config.nodeId, { org, ws, formId: `${formId}.turns` }, cfg.thread.maxAgentTurnsPerDay);
         const record = { id: threadId, form_id: formId, started_at: startedAt, updated_at: at, turns, signalled_turn: wakes ? turn : signalledTurn };
-        const out = await publishDraftsBatch(org, ws, cfg.namespace, [threadId], cfg.ownerGhii, { [threadId]: expectedVersion },
-          { [threadId]: { value: record, visibility: 'owner' } });
+        // bindLinkedFiles: false — the turns are a visitor's text, so a link in them must not open the
+        // publisher's files to the workspace (unit review 2026-12-10, X-7e6a6818e3).
+        const out = await publishDraftsBatch(org, ws, cfg.namespace, [threadId], publisher, { [threadId]: expectedVersion },
+          { [threadId]: { value: record, visibility: 'owner' } }, { bindLinkedFiles: false });
         const result = out.results[0];
         if (out.refusal || !result?.ok) {
           const conflict = result?.code === 'VERSION_CONFLICT' || result?.code === 'EXISTS';
@@ -177,8 +190,8 @@ export function registerOrganismIntakeThreadRoutes(router: Router, config: Aimea
           return;
         }
         if (wakes) {
-          const signal = await publishDraftsBatch(org, ws, cfg.thread.signalNamespace, [threadId], cfg.ownerGhii, undefined,
-            { [threadId]: { value: { id: threadId, thread: threadId, turn, at }, visibility: 'owner' } });
+          const signal = await publishDraftsBatch(org, ws, cfg.thread.signalNamespace, [threadId], publisher, undefined,
+            { [threadId]: { value: { id: threadId, thread: threadId, turn, at }, visibility: 'owner' } }, { bindLinkedFiles: false });
           if (signal.refusal || !signal.results[0]?.ok) {
             // The message is stored and no agent was woken: the owner's list shows it as waiting.
             logger.warn('Intake thread: the signal was not stored, so no agent is woken for this turn', {
