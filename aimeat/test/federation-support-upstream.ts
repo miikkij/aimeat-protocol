@@ -20,19 +20,21 @@
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=federation-support-upstream
 
 import * as ed from '@noble/ed25519';
-import { createHash, randomBytes } from 'node:crypto';
-import { createServer } from '../src/server.js';
-import { loadConfig, type AimeatConfig } from '../src/config.js';
+import { createHash } from 'node:crypto';
+import type { AimeatConfig } from '../src/config.js';
 import type { Server } from 'node:http';
 import { setupOperator as registerOperator, ownerSignIn, registerOwner } from './helpers/owner-login.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
+import { bootNode, remintAfterLaterBoot } from './helpers/boot-node.js';
 import { test, assert, json, expectRefusal, finish } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 type Json = (p: string, o?: RequestInit) => Promise<{ status: number; body: any }>;
+/** How a node is started: its port and id, its own database, and its settings. A restart starts the same spec. */
+interface NodeSpec { port: number; nodeId: string; db: Partial<AimeatConfig>; settings: Partial<AimeatConfig> }
 interface NodeState {
-    server: Server; scheduler: { stop(): void }; baseUrl: string; nodeId: string; port: number; config: AimeatConfig;
+    server: Server; scheduler: { stop(): void }; baseUrl: string; nodeId: string; port: number; config: AimeatConfig; spec: NodeSpec;
     ownerName: string; ownerGhii: string; ownerToken: string; json: Json;
 }
 type Upstream = Partial<Pick<AimeatConfig, 'supportUpstreamUrl' | 'supportUpstreamNodeId' | 'supportUpstreamPublicKey' | 'supportUpstreamInvite'>>;
@@ -42,46 +44,28 @@ const makeJson = (baseUrl: string): Json => (path, opts = {}) => json(`${baseUrl
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
-/** A node's config on its own database (a file or PostgreSQL, so a restart finds the same data). */
-async function nodeConfig(port: number, nodeId: string, upstream: Upstream): Promise<AimeatConfig> {
-    process.env.AIMEAT_PORT = String(port);
-    process.env.AIMEAT_DEV_MODE = 'true';
-    process.env.AIMEAT_TEST_MODE = 'true';
-    process.env.AIMEAT_ADMIN_PASSWORD = randomBytes(16).toString('base64url');
-    process.env.AIMEAT_NODE_ID = nodeId;
-    process.env.AIMEAT_BASE_URL = `http://127.0.0.1:${port}`;
-    const { config } = loadConfig({});
-    Object.assign(config, {
-        port, nodeId, baseUrl: `http://127.0.0.1:${port}`, devMode: true, testMode: true,
-        adminPassword: process.env.AIMEAT_ADMIN_PASSWORD,
-        supportUpstreamUrl: '', supportUpstreamNodeId: '', supportUpstreamPublicKey: '', supportUpstreamInvite: '',
-        ...upstream,
-    });
-    Object.assign(config, (await ownNodeDb(`supup-${port}`)).config);
-    return config;
+/** A node on its own database (a file or PostgreSQL, so a restart finds the same data). */
+async function nodeConfig(port: number, nodeId: string, upstream: Upstream): Promise<NodeSpec> {
+    return {
+        port, nodeId, db: (await ownNodeDb(`supup-${port}`)).config,
+        settings: { supportUpstreamUrl: '', supportUpstreamNodeId: '', supportUpstreamPublicKey: '', supportUpstreamInvite: '', ...upstream },
+    };
 }
 
-const started: NodeState[] = [];
+/** The node each id runs as now; a restart replaces it. */
+const live = new Map<string, NodeState>();
 
-/**
- * Start a node. The token signing key is one per process (auth/jwt.ts initNodeKeys), so every start
- * ends the tokens minted before it: each operator already signed in signs in again.
- */
-async function start(config: AimeatConfig): Promise<NodeState> {
-    const { app, scheduler } = await createServer(config);
-    const server = await new Promise<Server>(resolve => { const s = app.listen(config.port, '127.0.0.1', () => resolve(s)); });
+/** Start a node through test/helpers/boot-node.ts, on the spec's own database and settings. */
+async function start(spec: NodeSpec): Promise<NodeState> {
+    const booted = await bootNode({
+        port: spec.port, nodeId: spec.nodeId, dbTag: `supup-${spec.port}-boot`,
+        configure: c => { Object.assign(c, spec.db, spec.settings); },
+    });
     const node: NodeState = {
-        server, scheduler, baseUrl: config.baseUrl, nodeId: config.nodeId, port: config.port, config,
-        ownerName: '', ownerGhii: '', ownerToken: '', json: makeJson(config.baseUrl),
+        server: booted.server, scheduler: booted.scheduler, baseUrl: booted.baseUrl, nodeId: spec.nodeId, port: spec.port,
+        config: booted.config, spec, ownerName: '', ownerGhii: '', ownerToken: '', json: makeJson(booted.baseUrl),
     };
-    for (let i = started.length - 1; i >= 0; i--) if (started[i].nodeId === config.nodeId) started.splice(i, 1);
-    started.push(node);
-    for (const other of started) {
-        if (!other.ownerName || other === node) continue;
-        const tok = await ownerSignIn(other.baseUrl, other.ownerName);
-        assert(tok.body.ok === true, `sign in on ${other.nodeId}: ${JSON.stringify(tok.body.error)}`);
-        other.ownerToken = tok.body.data.token;
-    }
+    live.set(spec.nodeId, node);
     return node;
 }
 
@@ -90,11 +74,19 @@ async function stop(node: NodeState): Promise<void> {
     await new Promise<void>(resolve => node.server.close(() => resolve()));
 }
 
+/** The node's operator account, signed in again after every later boot (the signing key is one per process). */
 async function withOperator(node: NodeState, name: string): Promise<void> {
     const op = await registerOperator(node.baseUrl, node.config.adminPassword!, name);
     node.ownerName = name;
     node.ownerGhii = `${name}@${node.nodeId}`;
     node.ownerToken = op.token;
+    const id = node.nodeId;
+    remintAfterLaterBoot(async () => {
+        const now = live.get(id);
+        if (!now?.ownerName) return;
+        const tok = await ownerSignIn(now.baseUrl, now.ownerName);
+        if (tok.body.ok) now.ownerToken = tok.body.data.token;
+    });
 }
 
 async function peersOf(node: NodeState): Promise<any[]> {
@@ -125,7 +117,7 @@ async function publishedKey(peerUrl: string): Promise<string> {
 async function restart(node: NodeState, change: Partial<AimeatConfig> = {}): Promise<NodeState> {
     const { ownerName, ownerGhii } = node;
     await stop(node);
-    const next = await start({ ...node.config, ...change });
+    const next = await start({ ...node.spec, settings: { ...node.spec.settings, ...change } });
     // The account is in the node's database; this is a sign-in, not a second setup.
     const tok = await ownerSignIn(next.baseUrl, ownerName);
     assert(tok.body.ok === true, `sign in after the restart: ${JSON.stringify(tok.body.error)}`);

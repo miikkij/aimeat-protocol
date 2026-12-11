@@ -7,6 +7,7 @@
  *   start (support-upstream.ts noteSupportUpstreamChoice, peer-remove.ts v1.4.0).
  *   A plain local run without DATABASE_URL checks SQLite only.
  * @version-history
+ *   v1.0.1 — 2026-12-11 — requirePostgresWhenAsked: CI's PostgreSQL job fails it without a URL, as every two-provider file.
  *   v1.0.0 — 2026-12-11 — Initial.
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -41,6 +42,9 @@ import type { AimeatConfig } from '../../src/config.js';
 import type { PeerInfo } from '../../src/services/federation.js';
 import { linkSupportUpstream, readSupportUpstreamState, SUPPORT_UPSTREAM_GAII } from '../../src/services/federation/support-upstream.js';
 import { removePeer } from '../../src/services/federation/peer-remove.js';
+import { requirePostgresWhenAsked } from './postgres-arm.js';
+
+requirePostgresWhenAsked('support-upstream-switch-off-race');
 
 const SQLITE_PATH = `./test/.support-upstream-race-${process.pid}.db`;
 const PG_URL = process.env.DATABASE_URL ?? '';
