@@ -25,13 +25,14 @@
  *
  *   SIGNED IN. The sweep signs in through the node's own dialog once per device and engine, so six
  *   sessions, because a session's refresh cookie is rotated on every page load and cannot be
- *   shared between two browsers (see signIn). The account comes from AIMEAT_SWEEP_USER and
- *   AIMEAT_SWEEP_PASSWORD, or from the sandbox's first owner with --sandbox. It only opens pages:
- *   it presses nothing.
+ *   shared between two browsers (see signIn). The account comes from SAFARI_SWEEP_USER and
+ *   SAFARI_SWEEP_PASSWORD, or from the sandbox's first owner with --sandbox. It only opens pages:
+ *   it presses nothing. The names have no AIMEAT_ prefix: those are the node's own settings, and
+ *   the node warns at start about one it does not know.
  * @structure args · devices · page lists · settle · signIn · visit · pixelDiff · verdict · report · main
  * @usage
  *   cd aimeat && pnpm safari:sweep                         # public pages of https://aimeat.io
- *   AIMEAT_SWEEP_USER=... AIMEAT_SWEEP_PASSWORD=... pnpm safari:sweep --signed-in
+ *   SAFARI_SWEEP_USER=... SAFARI_SWEEP_PASSWORD=... pnpm safari:sweep --signed-in
  *   pnpm safari:sweep --sandbox --signed-in                # the sandbox node, its first owner
  *   Options: --base <url> --devices mac,iphone,ipad --only <text> --out <dir> --diff 0.3 --locale fi-FI
  *   Git Bash turns an argument that starts with / into a Windows path: --only profile, not /v1/profile.
@@ -188,9 +189,9 @@ async function settle(page: Page, lastActivity: () => number, maxMs = 20000): Pr
 
 function credentials(): { user: string; password: string } {
   if (sandbox) return { user: sandbox.owners[0].name, password: sandbox.owners[0].password };
-  const user = process.env.AIMEAT_SWEEP_USER ?? '';
-  const password = process.env.AIMEAT_SWEEP_PASSWORD ?? '';
-  if (!user || !password) throw new Error('--signed-in needs AIMEAT_SWEEP_USER and AIMEAT_SWEEP_PASSWORD, or --sandbox');
+  const user = process.env.SAFARI_SWEEP_USER ?? '';
+  const password = process.env.SAFARI_SWEEP_PASSWORD ?? '';
+  if (!user || !password) throw new Error('--signed-in needs SAFARI_SWEEP_USER and SAFARI_SWEEP_PASSWORD, or --sandbox');
   return { user, password };
 }
 
