@@ -29,6 +29,9 @@
  *     { owner: req.auth!.owner, principal: req.auth!.sub, ownerInPerson }, name);
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message));
  * @version-history
+ *   v1.4.0 — 2026-12-11 — What the agent wrote into an organism's workspaces stays with the workspace:
+ *     its rows there, a public form's config among them, become the organism's before the delete
+ *     (services/workspace/place-held.ts placeKeepsRemovedAgentContent; wish of 2026-12-11).
  *   v1.3.0 — 2026-11-29 — The agent's open questions leave the person's bell: every button that calls
  *     its address goes (services/notifications/agent-gone.ts;
  *     wish-agentin-poisto-merkitsee-sen-avoimet-lupakysymykset-vastatui).
@@ -57,6 +60,7 @@ import { nodeContext } from '../node/context.js';
 import { emitChange } from '../event-bus.js';
 import { noteAgentRemoved } from '../operator-services/agent-removed.js';
 import { requiredAgentRefusal } from '../operator-services/required.js';
+import { placeKeepsRemovedAgentContent } from '../workspace/place-held.js';
 import { logger } from '../../utils/logger.js';
 
 export interface AgentRemoveDeps {
@@ -157,6 +161,10 @@ export async function removeAgent(
     const standing = await standingWorkOf(storage, ownerGhiiOf(agent.gaii), agent.gaii);
     // The receivers it made are the owner's and keep working; the answer and a notice say so (ruling 3, 2026-11-08).
     const receiversKept = await receiversMadeBy(storage, ownerGhiiOf(agent.gaii), agent.gaii);
+    // What it wrote into an organism's workspaces stays with the workspace: a public form it made, a
+    // draft, a document, and the files those reference, become the organism's before its memory is
+    // deleted (services/workspace/place-held.ts), as a departing member's do.
+    await placeKeepsRemovedAgentContent({ storage, config: deps.config }, agent.gaii);
 
     const deleted = await storage.deleteAgent(agent.gaii);
     if (!deleted) {

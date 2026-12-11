@@ -34,10 +34,14 @@
  *   and the registry entry's creator takes a pseudonym, so the member who returns holds no creator's
  *   rights through a workspace the organism now holds.
  * @structure Departing · departingIdentities · placeKeyOf · scrubIdentities · movePlaceContent ·
- *   placeKeepsDepartedContent · scrubPlaceWriter · countPlaceContent · managesPlaceHeld
+ *   placeKeepsDepartedContent · placeKeepsRemovedAgentContent · scrubPlaceWriter · countPlaceContent ·
+ *   managesPlaceHeld
  * @usage await movePlaceContent({ storage, config }, who, { pseudonym });   // inside the erasure's transaction
  *   await movePlaceContent({ storage, config }, who, { organismIds: [organism.id] });   // a departure
+ *   await placeKeepsRemovedAgentContent({ storage, config }, agent.gaii);   // before an agent is deleted
  * @version-history
+ *   v1.2.0 — 2026-12-11 — placeKeepsRemovedAgentContent: a deleted agent's rows in an organism's key
+ *     space (a public form's config among them) become the organism's, as a departing member's do.
  *   v1.1.2 — 2026-12-06 — scrubPlaceWriter reads the writer-tagged rows in pages of 500; the departing
  *     account's agents come through loadOwnerAgents.
  *   v1.1.1 — 2026-12-06 — scrubPlaceWriter finds the rows by their writer tags in one statement
@@ -382,6 +386,19 @@ async function moveInOrganism(
 export async function placeKeepsDepartedContent(deps: Deps, organismId: string, account: string): Promise<PlaceMoveResult> {
   const who = await departingIdentities(deps.storage, deps.config.nodeId, account);
   return movePlaceContent(deps, who, { organismIds: [organismId], only: true });
+}
+
+/**
+ * An agent is deleted and its owner lives on: what the agent holds in any organism's key space (a
+ * form's config, a draft, a document it wrote, the files those reference) becomes that organism's,
+ * as a departing member's does. Without it the delete took those rows with the agent's memory, and a
+ * workspace's public form stopped answering the day its agent was removed (wish of 2026-12-11). The
+ * agent alone is the departing party: its identity is the only one whose rows move, and as its name
+ * it carries its GAII, which no registry entry or grant names, so the owner's own workspaces,
+ * registrations and grants stay as they are. Called before the agent's memory is deleted.
+ */
+export async function placeKeepsRemovedAgentContent(deps: Deps, agentGaii: string): Promise<PlaceMoveResult> {
+  return movePlaceContent(deps, { name: agentGaii, ghii: agentGaii, identities: [agentGaii] });
 }
 
 /**

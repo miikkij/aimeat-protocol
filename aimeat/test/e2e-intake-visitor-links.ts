@@ -14,13 +14,21 @@
  *   opens the files they link. The first owner of the suite's fresh node is its operator, who
  *   deactivates the second. Tests 2, 3 and 6 are red before the change; 7 holds before it too (the
  *   archive hides the form's config), and the form-writer rule keeps it held if that ever changes.
+ *   Test 8 (wish of 2026-12-11): a form and a draft alice's agent made stay with the workspace when
+ *   she deletes the agent (services/workspace/place-held.ts placeKeepsRemovedAgentContent); red
+ *   before that change, when the delete took the form's config with the agent's memory.
  *   Its own suite, because the public submit allows 20 per 15 minutes per address.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=intake-visitor-links
  * @version-history
+ *   v1.1.0 -- 2026-12-11 -- Test 8: an agent's form and draft stay with the workspace at its delete.
  *   v1.0.0 -- 2026-12-11 -- Initial (unit review 2026-12-10, round Forms).
  */
+import * as ed from '@noble/ed25519';
+import { createHash } from 'node:crypto';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
+
+ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const stamp = Date.now() % 100000;
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
@@ -156,6 +164,37 @@ async function main() {
         assert(back.status === 200 && back.body.ok === true, `submit after reactivation: ${back.status} ${JSON.stringify(back.body.error)}`);
         const again = (await bobLeads()).find(l => l.nimi === `back-${stamp}`);
         assert(again && again._writtenBy === bob.ghii, `after reactivation written by ${again?._writtenBy}, not bob`);
+    });
+
+    await test('8. an agent\'s form and draft stay with the workspace when alice deletes the agent (wish of 2026-12-11)', async () => {
+        const agentName = `ivlagent${stamp}`;
+        const ag = await json('/v1/agents', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ name: agentName, owner: alice.name, capabilities: ['storage', 'social'], model: 'gpt-4o' }) });
+        assert(ag.status === 201, `agent: ${ag.status} ${JSON.stringify(ag.body.error)}`);
+        const gaii = ag.body.data.agent.gaii as string;
+        const ts = new Date().toISOString();
+        const sig = Buffer.from(await ed.signAsync(new TextEncoder().encode(gaii + ts), Buffer.from(ag.body.data.private_key, 'base64'))).toString('base64');
+        const tok = await json('/v1/auth/token', { method: 'POST', body: JSON.stringify({ gaii, timestamp: ts, signature: sig }) });
+        assert(tok.status === 200, `agent token: ${tok.status}`);
+        const agentToken = tok.body.data.token as string;
+
+        const f = await define(agentToken, { namespace: 'crm.leads', form_id: 'agentform', allowed_fields: ['nimi'], required_fields: ['nimi'], mode: 'publish', title: 'Agent form' });
+        assert(f.status === 200 && f.body.ok === true, `the agent's form: ${f.status} ${JSON.stringify(f.body.error)}`);
+        const draftId = `agentdraft-${stamp}`;
+        const d = await json(`/v1/organisms/${org}/workspace/drafts`, { method: 'POST', headers: auth(agentToken), body: JSON.stringify({ ws, space: 'lead', id: draftId, value: { id: draftId, nimi: 'Draft by the agent' } }) });
+        assert(d.status === 200, `the agent's draft: ${d.status} ${JSON.stringify(d.body.error)}`);
+        const before = await submit('agentform', { nimi: `agentform-before-${stamp}` });
+        assert(before.status === 200 && before.body.ok === true, `submit while the agent exists: ${before.status} ${JSON.stringify(before.body.error)}`);
+
+        const del = await json(`/v1/agents/${agentName}`, { method: 'DELETE', headers: auth(alice.token) });
+        assert(del.status === 200, `delete the agent: ${del.status} ${JSON.stringify(del.body.error)}`);
+
+        const after = await submit('agentform', { nimi: `agentform-after-${stamp}` });
+        assert(after.status === 200 && after.body.ok === true, `the agent's form stopped working with the agent: ${after.status} ${JSON.stringify(after.body.error)}`);
+        const lead = (await leads()).find(l => l.nimi === `agentform-after-${stamp}`);
+        assert(lead && lead._writtenBy === `organism:${org}`, `the submission after the delete is written by ${lead?._writtenBy}, not the organism`);
+        const r = await json(`/v1/organisms/${org}/workspace?ws=${ws}`, { headers: auth(alice.token) });
+        const draft = ((r.body.data?.drafts?.lead ?? []) as any[]).find(x => x.id === draftId);
+        assert(draft && draft.nimi === 'Draft by the agent', `the agent's draft went with the agent: ${JSON.stringify(r.body.data?.drafts ?? {}).slice(0, 300)}`);
     });
 
     await test('7. an archived workspace\'s form takes nothing and answers 404; brought back, it takes submissions again', async () => {
