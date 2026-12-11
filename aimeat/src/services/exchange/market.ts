@@ -461,20 +461,23 @@ type MarketRow = { key: string; ownerGaii: string; value: unknown; createdAt?: s
  * id of their key, the one created first counts. putPublic keeps a row's creation time across its
  * rewrites, and the memory routes set it on the server, so it cannot be dated back.
  */
-function firstWritten(rows: readonly MarketRow[], idOf: (rec: MarketRow) => string | null): MarketRow[] {
+function firstWritten(rows: readonly MarketRow[], keyOf: (rec: MarketRow) => string | null): MarketRow[] {
   const byKey = new Map<string, MarketRow>();
   const made = (r: MarketRow): string => (r.createdAt instanceof Date ? r.createdAt.toISOString() : String(r.createdAt ?? ''));
   for (const r of rows) {
-    const id = idOf(r);
-    if (!id || !r.key.endsWith(`.${id}`)) continue;
+    // The row's key must be exactly the key its value's id is stored under: a row under a longer
+    // key ending in someone's id (`exchange.need.x.<id>`) was listed as a second row for that id
+    // (change-prover, 2026-12-11).
+    if (keyOf(r) !== r.key) continue;
     const was = byKey.get(r.key);
     if (!was || made(r) < made(was) || (made(r) === made(was) && r.ownerGaii < was.ownerGaii)) byKey.set(r.key, r);
   }
   return [...byKey.values()];
 }
-const offeringIdOf = (r: MarketRow): string | null => offeringOf(r)?.offeringId ?? null;
-const needIdOf = (r: MarketRow): string | null => needOf(r)?.needId ?? null;
-const bidIdOf = (r: MarketRow): string | null => bidOf(r)?.bidId ?? null;
+/** The key a row written for its own holder belongs under, from its value; null when it is not such a row. */
+const offeringKeyOf = (r: MarketRow): string | null => { const o = offeringOf(r); return o ? OFFERING_PREFIX + o.offeringId : null; };
+const needKeyOf = (r: MarketRow): string | null => { const n = needOf(r); return n ? NEED_PREFIX + n.needId : null; };
+const bidKeyOf = (r: MarketRow): string | null => { const b = bidOf(r); return b && b.needId ? bidPrefix(b.needId) + b.bidId : null; };
 
 async function putPublic(storage: Storage, ownerGhii: string, key: string, value: unknown, tag: string): Promise<void> {
   const now = new Date().toISOString();
@@ -507,7 +510,7 @@ export async function getOfferingWithMeta(
   storage: Storage, id: string,
 ): Promise<{ offering: Offering; aiProvenanceId?: string } | null> {
   const { items } = await storage.listAllMemory({ prefix: OFFERING_PREFIX + id, limit: 200 });
-  const rec = firstWritten(items.filter(r => r.key === OFFERING_PREFIX + id), offeringIdOf)[0] as (typeof items)[number] | undefined;
+  const rec = firstWritten(items.filter(r => r.key === OFFERING_PREFIX + id), offeringKeyOf)[0] as (typeof items)[number] | undefined;
   if (!rec) return null;
   return {
     offering: rec.value as Offering,
@@ -516,12 +519,12 @@ export async function getOfferingWithMeta(
 }
 export async function listOfferings(storage: Storage): Promise<Offering[]> {
   const { items } = await storage.listAllMemory({ prefix: OFFERING_PREFIX, limit: 5000 });
-  return firstWritten(items, offeringIdOf).map(offeringOf).filter((v): v is Offering => !!v && v.state === 'listed');
+  return firstWritten(items, offeringKeyOf).map(offeringOf).filter((v): v is Offering => !!v && v.state === 'listed');
 }
 /** Every offering including delisted ones — the reconcile needs to revive a listing rather than duplicate it. */
 export async function listAllOfferings(storage: Storage): Promise<Offering[]> {
   const { items } = await storage.listAllMemory({ prefix: OFFERING_PREFIX, limit: 5000 });
-  return firstWritten(items, offeringIdOf).map(offeringOf).filter((v): v is Offering => !!v);
+  return firstWritten(items, offeringKeyOf).map(offeringOf).filter((v): v is Offering => !!v);
 }
 export async function deleteOffering(storage: Storage, id: string): Promise<boolean> {
   const o = await getOffering(storage, id);
@@ -580,7 +583,7 @@ export async function putNeed(storage: Storage, n: Need): Promise<Need> {
 }
 export async function getNeed(storage: Storage, id: string): Promise<Need | null> {
   const { items } = await storage.listAllMemory({ prefix: NEED_PREFIX + id, limit: 200 });
-  const rec = firstWritten(items.filter(r => r.key === NEED_PREFIX + id), needIdOf)[0];
+  const rec = firstWritten(items.filter(r => r.key === NEED_PREFIX + id), needKeyOf)[0];
   return rec ? (rec.value as Need) : null;
 }
 const needOf = (rec: { ownerGaii: string; value: unknown }): Need | null => {
@@ -589,7 +592,7 @@ const needOf = (rec: { ownerGaii: string; value: unknown }): Need | null => {
 };
 export async function listNeeds(storage: Storage, opts?: { openOnly?: boolean; owner?: string }): Promise<Need[]> {
   const { items } = await storage.listAllMemory({ prefix: NEED_PREFIX, limit: 5000 });
-  return firstWritten(items, needIdOf).map(needOf).filter((v): v is Need =>
+  return firstWritten(items, needKeyOf).map(needOf).filter((v): v is Need =>
     !!v &&
     (!opts?.openOnly || v.state === 'open') &&
     (!opts?.owner || v.requesterOwner === opts.owner));
@@ -604,11 +607,11 @@ export async function putBid(storage: Storage, b: Bid): Promise<Bid> {
 }
 export async function listBids(storage: Storage, needId: string): Promise<Bid[]> {
   const { items } = await storage.listAllMemory({ prefix: bidPrefix(needId), limit: 2000 });
-  return firstWritten(items, bidIdOf).map(bidOf).filter((v): v is Bid => !!v);
+  return firstWritten(items, bidKeyOf).map(bidOf).filter((v): v is Bid => !!v);
 }
 export async function getBid(storage: Storage, needId: string, bidId: string): Promise<Bid | null> {
   const key = bidPrefix(needId) + bidId;
-  const rec = firstWritten((await storage.listAllMemory({ prefix: key, limit: 200 })).items.filter(r => r.key === key), bidIdOf)[0];
+  const rec = firstWritten((await storage.listAllMemory({ prefix: key, limit: 200 })).items.filter(r => r.key === key), bidKeyOf)[0];
   return rec ? (rec.value as Bid) : null;
 }
 const bidOf = (rec: { ownerGaii: string; value: unknown }): Bid | null => {
