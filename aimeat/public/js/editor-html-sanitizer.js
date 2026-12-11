@@ -6,10 +6,10 @@
  *   the Markdown preview and the HTML it converts. A workspace document can hold raw HTML written by
  *   another member or that member's agent, and the editor's Markdown preview writes the sanitized
  *   string into the live page on the apex origin, where the session is kept. The bundled Toast UI
- *   3.2.2 carries DOMPurify 2.3.3, older than the published mutation-XSS fixes, so the editor does
+ *   3.2.3 carries DOMPurify 2.3.3, older than the published mutation-XSS fixes, so the editor does
  *   not use it.
  *
- *   How it works: DOMPurify 3.4.17, vendored at /lib/dompurify@3.4.17/, in an instance of its own,
+ *   How it works: DOMPurify 3.5.1, vendored at /lib/dompurify@3.5.1/, in an instance of its own,
  *   so its hooks reach no other caller of the page's DOMPurify. The allow lists are the ones the
  *   round-10 hand-written sanitizer used: plain HTML elements and attributes, Toast UI's data-*
  *   attributes and aria-*. Foreign content (svg, math), script, style, the raw-text elements and the
@@ -21,12 +21,14 @@
  * @structure sanitizeEditorHtml(html) -> string
  * @usage new Editor({ ..., customHTMLSanitizer: sanitizeEditorHtml })
  * @version-history
+ *   2026-12-11 — DOMPurify 3.5.1 (GHSA-hrxw-jjj6-2g2j and GHSA-qm7q-q8h9-jg8q are fixed there; the 3.4
+ *     line has ended). The hooks and the allow lists are unchanged.
  *   2026-11-01 — DOMPurify 3.4.17 with the same allow lists replaces the hand-written walker
  *     (secaudit2026oct31w2 round 10b; the comparison is test/unit/editor-sanitizer-compare.test.ts).
  *   2026-10-31 — Initial (secaudit2026oct31w2 round 10, toastui:dompurify-2.3.3-member-markdown-wysiwyg).
  */
 // The UMD build sets globalThis.DOMPurify when it runs as a module.
-import '/lib/dompurify@3.4.17/purify.min.js';
+import '/lib/dompurify@3.5.1/purify.min.js';
 
 const KEEP = [
   'a', 'abbr', 'b', 'bdi', 'bdo', 'blockquote', 'br', 'caption', 'center', 'cite', 'code', 'col',
@@ -60,7 +62,7 @@ const CONFIG = {
 
 function makePurifier() {
   const factory = globalThis.DOMPurify;
-  if (typeof factory !== 'function' || factory.version !== '3.4.17') return null;
+  if (typeof factory !== 'function' || factory.version !== '3.5.1') return null;
   const purify = factory(window);
   purify.addHook('uponSanitizeAttribute', (node, data) => {
     const tag = node.localName;

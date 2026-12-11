@@ -10,6 +10,8 @@
  * @structure VENDORED_PACKS: LibraryPack[]
  * @usage Imported by ../library-packs.ts (registry assembly). Do not import directly.
  * @version-history
+ *   2026-12-11 — In place: Tailwind browser 4.3.5, daisyUI 5.8.3, chart.js 4.6.3, pdf.js 6.5.438,
+ *     d3 7.9.2, Mermaid 12.4.1.
  *   2026-11-19 — The Classic track is retired: no tierHint, the demos that were the Classic shells
  *     are shell-atelier, and the styling pack (daisyUI) says it is for a Classic app and for the part
  *     of one kept inside an Atelier section; it has no demo of its own any more.
@@ -70,7 +72,7 @@ export const VENDORED_PACKS: LibraryPack[] = [
       '<script src="{{BASE_URL}}/lib/tailwindcss@4.js"></script>',
     ],
     requires: [],
-    version: 'tailwind 4.3.3 · daisyui 5.7.50 · aimeat-theme 2.1.0',
+    version: 'tailwind 4.3.5 · daisyui 5.8.3 · aimeat-theme 2.1.0',
     majorPin: 'tailwindcss@4 + daisyui@5',
     license: 'MIT',
     sourceUrl: 'https://tailwindcss.com · https://daisyui.com',
@@ -127,6 +129,7 @@ export const VENDORED_PACKS: LibraryPack[] = [
       'the bridge keeps theme-correct; you do not write those yourself, the libs emit them.',
     ].join('\n'),
     changelog: [
+      { version: 'tailwind 4.3.5 · daisyui 5.8.3 · aimeat-theme 2.1.0 · bridge 1.4.0', date: '2026-12-11', summary: 'Tailwind browser 4.3.3 -> 4.3.5 and daisyUI 5.7.50 -> 5.8.3, both in place; no class renamed or removed, no include-line change. daisyUI no longer emits duplicate CSS rules beside Tailwind 4.3.3, and many components stay visible in forced-colours mode (avatar dots, disabled buttons, chat bubbles, progress, radio and toggle outlines, steps, the active tab, tooltips). Small visible changes: an alert without an icon lays out without the icon gap, a tab with any aria-current value other than false gets the active look, a horizontal timeline line ends rounded beside the icon, and reduced motion is honoured by fab, menu arrows and the remaining transitions. avatar online dots and radial-progress rings now print. Tailwind fixes: color-mix() without an interpolation method no longer breaks the compile, and stray <!-- or --> between rules in a <style> is ignored instead of swallowing the next rule.' },
       { version: 'tailwind 4.3.3 · daisyui 5.7.50 · aimeat-theme 2.1.0 · bridge 1.4.0', date: '2026-10-25', summary: 'daisyUI 5.7.22 -> 5.7.50 in place (patches only, no class renamed or removed). One change shows on existing markup: a .btn carrying aria-pressed="true", aria-current or aria-checked now gets the btn-active look, a menu item with aria-current gets menu-active and a dock item dock-active, so a segmented control or a nav that already sets those attributes highlights the chosen item without a class. aria-checked="mixed" on a checkbox looks like :indeterminate. Disabled input, select, textarea and file-input share one disabled look. Fixes: badges and loading spinners no longer shrink inside flex rows, checkbox tick alignment, tooltip font weight, dropdown and toast positions in RTL, nested lists no longer inherit list styles, and progress, rating, timeline, divider and loading stay visible in forced-colours mode. No include-line change.' },
       { version: 'tailwind 4.3.3 · daisyui 5.7.22 · aimeat-theme 2.1.0 · bridge 1.4.0', date: '2026-09-13', summary: 'The hidden attribute hides again. daisyUI component classes (.card, .stats and the rest) set display, which beats the browser\'s own [hidden] rule, so an element carrying hidden stayed on screen until the Tailwind JIT had compiled its preflight, and for good on a page that loads daisyUI without the JIT. The bridge now carries that one rule itself, so it holds from first paint. No include-line change.' },
       { version: 'tailwind 4.3.1 · daisyui 5.5.23 · aimeat-theme 2.1.0 · bridge 1.3.0', date: '2026-07-25', summary: 'FIX a long-standing platform-wide layout bug: the bridge mapped --border to a COLOUR at :root for the cortex aui-* components, while daisyUI 5 uses the same name as a border WIDTH inside calc() on nearly every component — so badge/input paddings computed to 0 and toggles collapsed to slivers on every bridge-loading page since 2026-06-26. The colour is now scoped to aui-* elements (with a --border-w width restore for daisyUI nested inside them); daisyUI components render with their intended geometry again. Owner review round on the default palette: display face is Inter (Space Grotesk stays vendored but no palette uses it by default), secondary is slate steel (#45637A light / #9AB8D0 dark, full AA pairs) replacing the purple, and controls take the crisper 6px field / 4px selector shape.' },
@@ -151,7 +154,7 @@ export const VENDORED_PACKS: LibraryPack[] = [
     url: '/lib/chartjs@4.js',
     include: ['<script src="{{BASE_URL}}/lib/chartjs@4.js"></script>'],
     requires: [],
-    version: '4.6.1',
+    version: '4.6.3',
     majorPin: 'chartjs@4',
     license: 'MIT',
     sourceUrl: 'https://www.chartjs.org',
@@ -167,12 +170,13 @@ export const VENDORED_PACKS: LibraryPack[] = [
       'chart:* memory schema); use this raw pack for custom plugins, annotations or mixed charts.',
     ].join('\n'),
     changelog: [
+      { version: '4.6.3', date: '2026-12-11', summary: 'chart.js 4.6.1 -> 4.6.3 in place, no API change (4.6.2 added two features that 4.6.3 took back out, so neither is here). Fixes: the first tick of a logarithmic scale rounds correctly, ticks repeat the same whole step from each major tick, the labels that fit are counted over the part of the axis the ticks cover, linear ticks stay finite at the ends of the number range, scriptable and indexable bar bases are read per data point, a bar cut off by the chart area is found and pointed at through its visible part, and the tooltip and hover end when the pointer leaves the chart area. Existing charts keep working unchanged.' },
       { version: '4.6.1', date: '2026-10-25', summary: 'chart.js 4.5.1 -> 4.6.1 in place, no API change. Pie, doughnut and polarArea spacing is corrected (slices sit a little differently), a scale title can take a stroke, the canvas is sized in whole pixels, and a filled line no longer extends past the line on an index scale with offset: true and a min/max. Existing charts keep working unchanged.' },
       { version: '4.5.1', date: '2026-06-26', summary: 'Initial vendoring of chart.js 4.5.1 UMD at /lib/chartjs@4.js. The @4 filename is the compatibility contract — minor/patch updates land in place, a future v5 ships as a NEW chartjs@5.js file.' },
     ],
     demoTemplateId: 'shell-atelier',
     interviewTriggers: ['chart', 'graph', 'plot', 'dashboard', 'kaavio', 'diagrammi'],
-    sizeEstimate: '~204KB',
+    sizeEstimate: '~217KB',
     status: 'stable',
     modelTier: 'any',
     proofs: [
@@ -191,7 +195,7 @@ export const VENDORED_PACKS: LibraryPack[] = [
       '<script type="module">import * as pdfjsLib from "{{BASE_URL}}/lib/pdfjs@6/pdf.min.mjs"; pdfjsLib.GlobalWorkerOptions.workerSrc = "/lib/pdfjs@6/pdf.worker.min.mjs"; window.pdfjsLib = pdfjsLib;</script>',
     ],
     requires: [],
-    version: '6.4.299',
+    version: '6.5.438',
     majorPin: 'pdfjs@6',
     license: 'Apache-2.0',
     sourceUrl: 'https://mozilla.github.io/pdf.js/',
@@ -273,10 +277,16 @@ export const VENDORED_PACKS: LibraryPack[] = [
         summary:
           'pdf.js 6.3.289 -> 6.4.299 in place at the same /lib/pdfjs@6/ paths, no API change. Fixes in annotation rendering, font conversion, form handling, pattern rendering and text selection, a text stroke width that came out wrong from a stale cache, and faster parsing. getDocument, getPage and getTextContent behave as before, so text extraction with page numbers needs no edit.',
       },
+      {
+        version: '6.5.438',
+        date: '2026-12-11',
+        summary:
+          'pdf.js 6.4.299 -> 6.5.438 in place at the same /lib/pdfjs@6/ paths, no change to getDocument, getPage or getTextContent. Large images are scaled down without a full-size RGBA buffer (less memory on scanned pages), a document whose page tree has a broken /Kids entry still opens the pages after it, canvas drawing can run in a worker, and fixes in accessibility, annotation editing and rendering, font and image conversion, and scripting.',
+      },
     ],
     demoTemplateId: 'shell-atelier',
     interviewTriggers: ['pdf', 'document', 'asiakirja', 'liite', 'attachment', 'tarjouspyyntö', 'citation', 'sitaatti'],
-    sizeEstimate: '~442KB + 1.2MB worker',
+    sizeEstimate: '~463KB + 1.2MB worker',
     status: 'stable',
     modelTier: 'needs-doc',
     proofs: [],
@@ -489,7 +499,7 @@ export const VENDORED_PACKS: LibraryPack[] = [
     url: '/lib/d3@7.min.js',
     include: ['<script src="{{BASE_URL}}/lib/d3@7.min.js"></script>'],
     requires: [],
-    version: '7.9.0',
+    version: '7.9.2',
     majorPin: 'd3@7.min.js (a future d3 upgrade ships as d3@8, this file never changes)',
     license: 'ISC',
     sourceUrl: 'https://d3js.org',
@@ -508,6 +518,7 @@ export const VENDORED_PACKS: LibraryPack[] = [
     ].join('\n'),
     changelog: [
       { version: '7.9.0', date: '2026-08-30', summary: 'Initial vendoring: d3 7.9.0 UMD at /lib/d3@7.min.js (~273 kB), approved in the component-expansion round. Role: the app builder\'s free tool for visualisations beyond the Atelier chart family; the kit itself does not load it.' },
+      { version: '7.9.2', date: '2026-12-11', summary: 'd3 7.9.0 -> 7.9.2 in place at /lib/d3@7.min.js, same window.d3 and the same modules; the changes are in packaging and dependencies (7.9.2 also takes back a d3-delaunay change to collinear points that 7.9.1 had made). Nothing for an app to edit.' },
     ],
     interviewTriggers: ['d3', 'custom chart', 'force graph', 'network physics', 'projection', 'visualisointi'],
     sizeEstimate: '~273KB',
@@ -523,7 +534,7 @@ export const VENDORED_PACKS: LibraryPack[] = [
     url: '/lib/mermaid@12/mermaid.min.js',
     include: ['<script src="{{BASE_URL}}/lib/mermaid@12/mermaid.min.js"></script>'],
     requires: [],
-    version: '12.2.0',
+    version: '12.4.1',
     majorPin: 'mermaid@12/ (a future Mermaid 13 ships as mermaid@13/; /lib/mermaid/ stays v11 for the apps that name it)',
     license: 'MIT',
     sourceUrl: 'https://mermaid.js.org',
@@ -552,10 +563,11 @@ export const VENDORED_PACKS: LibraryPack[] = [
       { version: '11.15.0', date: '2026-07-17', summary: 'Promoted to stable: AEB-3 run aeb3-mermaid-001 (diagram notebook task) — treatment passed 5/5 vs control 4/5 (control missed theme-following) at flat token cost, using the documented initialize/render idioms.' },
     { version: '11.17.2', date: '2026-08-31', summary: 'SECURITY: 11.15.0 carried five advisories — prototype pollution through the configuration API and through architecture diagrams, CSS injection reaching elements beside the diagram, and denial of service in XY and radar charts (GHSA-3rrr-jr9j-h3q3, GHSA-c4c3-pg64-4m4v, GHSA-6x64-9x62-f2gx, GHSA-2v8p-3f2j-5mp7, GHSA-rhh3-jpg6-66xh). Updated in place at the same /lib/mermaid/mermaid.min.js path; window.mermaid and the initialize/render idioms are unchanged. It matters most when the diagram text comes from somewhere other than the app author.' },
       { version: '12.2.0', date: '2026-10-25', summary: 'MAJOR, as a NEW path: Mermaid 12.2.0 at /lib/mermaid@12/mermaid.min.js, and the include line now names it. /lib/mermaid/mermaid.min.js stays v11.17.2 unchanged, so an app that already names it keeps rendering exactly as before. window.mermaid and the initialize/render idioms are the same. What a diagram looks like changes: ELK is bundled and lays out flowchart, state, class and ER diagrams by default (layout: "dagre" keeps the v11 arrangement), and the default look is new (look: "classic" keeps the v11 shapes). v12 needs ES2024, so Safari 17.4 or newer. flowchart.defaultRenderer is ignored. AIMEAT.md.renderRich() and the portal render ```mermaid fences with v12 from this date. The file is 5.5 MB against 3.6 MB, because ELK is inlined; it is still loaded only when a diagram is on screen.' },
+      { version: '12.4.1', date: '2026-12-11', summary: 'Mermaid 12.2.0 -> 12.4.1 in place at /lib/mermaid@12/mermaid.min.js; window.mermaid and the initialize/render idioms are unchanged. A state, flowchart, ER or class diagram whose container sits inside itself, or whose class shares its namespace\'s name, no longer hangs the page. New: layout: "layered" (beta) for flowchart, class, state, ER, requirement and mindmap diagrams; a grid layout with row and column placement; BPMN element shapes; open-arrow and hollow-circle edge markers; a flowchart edge can take a step number (e1@{ step: 1 }) and a dot travels the edges in step order (flowchart.stepDuration sets the pace; hidden under prefers-reduced-motion); the agentflow keyword (agentflow-beta still works). The file is 5.8 MB.' },
     ],
     demoTemplateId: 'comp-mermaid-diagram',
     interviewTriggers: ['diagram', 'flowchart', 'sequence', 'gantt', 'mindmap', 'kaavio', 'vuokaavio'],
-    sizeEstimate: '~5.5MB',
+    sizeEstimate: '~5.8MB',
     status: 'stable',
     modelTier: 'any',
   },

@@ -9,8 +9,8 @@
  *     lightbox  one picture at full size, opened out of the card that was pressed and closed
  *               back into it
  *
- *   THE LIBRARY IS THE POLISH, NEVER THE MECHANISM. Motion 13 is served by this node
- *   (/lib/motion@13.min.js, MIT) and is fetched once, lazily, the way the map fetches Leaflet.
+ *   THE LIBRARY IS THE POLISH, NEVER THE MECHANISM. Motion 15 is served by this node
+ *   (/lib/motion@15.min.js, MIT) and is fetched once, lazily, the way the map fetches Leaflet.
  *   Until it lands — and whenever the viewer asks for less motion — both parts render, answer
  *   every control and report every pick with no travel at all: the strip is a scroll-snap
  *   scroller the browser already knows how to move, and the picture simply appears. Nothing here
@@ -25,6 +25,7 @@
  *     { id: 'a', title: 'Harbour', sub: 'May', image: '/files/harbour.jpg' } ] },
  *     onPick(item) { AIMEAT.atelier.lightbox({ items, from: document.activeElement }); } });
  * @version-history
+ *   v0.74.1 — 2026-12-11 — Loads Motion 15 (/lib/motion@15.min.js); Motion.animate keeps its v13 form.
  *   v0.59.0 — 2026-09-29 — The lightbox wears the app's look (wearLook): it sits on the body,
  *     outside the frame that carries the look's tokens.
  *   v0.44.0 — 2026-09-02 — Initial (wish-atelier-motion-libraries-and-parts, stage 3).
@@ -48,7 +49,7 @@ function ensureMotion() {
   if (motionPromise) return motionPromise;
   motionPromise = new Promise(function (ok, fail) {
     const s = document.createElement('script');
-    s.src = NODE_URL + '/lib/motion@13.min.js';
+    s.src = NODE_URL + '/lib/motion@15.min.js';
     s.onload = function () { ok(loaded()); };
     s.onerror = function () { motionPromise = null; fail(new Error('motion failed to load')); };
     document.head.appendChild(s);

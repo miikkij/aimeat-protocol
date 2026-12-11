@@ -1,7 +1,7 @@
 swagger-ui
 Copyright 2020-2021 SmartBear Software Inc.
 
-The notices below are the ones swagger-ui-dist 5.34.1 ships as swagger-ui-bundle.js.LICENSE.txt, for the third-party code bundled into swagger-ui-bundle.js:
+The notices below are the ones swagger-ui-dist 5.36.0 ships as swagger-ui-bundle.js.LICENSE.txt, for the third-party code bundled into swagger-ui-bundle.js:
 
 /*!
 	Copyright (c) 2018 Jed Watson.

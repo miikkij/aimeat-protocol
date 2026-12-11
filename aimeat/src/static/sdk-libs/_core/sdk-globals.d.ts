@@ -10,6 +10,7 @@
  *   casts, and is shared by every lib (e.g. audio also needs webkitAudioContext).
  * @usage Picked up by tsconfig.sdk.json (its include globs the sdk-libs .d.ts files). No runtime effect.
  * @version-history
+ *   v1.6.1 — 2026-12-11 — The Atelier parts lazy-load Motion 15 and anime 5 (comment only).
  *   v1.6.0 — 2026-11-14 — __AIMEAT_HEADER_CFG__: what the served header needs from the node for its bar.
  *   v1.6.0 — 2026-11-28 — __AIMEAT_AUTH_CFG__.operatorContact: the address the password reset step names.
  *   v1.5.0 — 2026-11-11 — __AIMEAT_AUTH_CFG__.signInTexts: the operator's sign-in dialog texts per language.
@@ -65,7 +66,7 @@ interface Window {
   /* eslint-disable @typescript-eslint/no-explicit-any */
   /** three-world@1 vendored bundle, lazy-loaded by atelier/scene3d.js — untyped external lib. */
   THREE?: any;
-  /** The vendored animation packs, when a part has lazy-loaded them: /lib/motion@13, anime@4, lenis@1. */
+  /** The vendored animation packs, when a part has lazy-loaded them: /lib/motion@15, anime@5, lenis@1. */
   Motion?: any;
   anime?: any;
   Lenis?: any;

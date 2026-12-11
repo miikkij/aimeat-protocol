@@ -13,6 +13,13 @@
  *   renderToString/renderRich; rich CDN loaders; live memory embeds; attach('md', …).
  * @usage <script src="/v1/libs/aimeat-markdown.js"></script>  AIMEAT.md.render(md, '#out')
  * @version-history
+ *   v1.2.5 — 2026-12-11 — The rich pipeline loads markdown-it 14.3.3 instead of 14.1.0, which had six
+ *     advisories in which crafted markdown takes quadratic time and holds the reader's tab
+ *     (GHSA-gfr2-rv44-r23c, GHSA-r7fv-28h4-cvq7, GHSA-253c-mchw-3w2r for linkify, which is on here,
+ *     GHSA-6v5v-wf23-fmfq, GHSA-38c4-r59v-3vqw, GHSA-vfgh-jcmw-g37q); highlight.js 11.12.0, which
+ *     bounds a backtracking regular expression in the C and C++ grammars; and DOMPurify 3.5.1
+ *     (GHSA-hrxw-jjj6-2g2j, GHSA-qm7q-q8h9-jg8q, neither reachable without SAFE_FOR_TEMPLATES). Each
+ *     sha384 is the npm tarball's file and equals what jsDelivr serves.
  *   v1.2.4 — 2026-11-01 — The rich pipeline loads DOMPurify 3.4.17 instead of 3.4.12, which has five
  *     published advisories (GHSA-55q2-fjhq-7xh7, GHSA-6688-9rhm-gjv2, GHSA-c6gr-qvv4-5v3f,
  *     GHSA-cg2g-xh64-v4q7, GHSA-mrv2-3pqr-j5jr); the sha384 is the tarball's dist/purify.min.js and
@@ -316,19 +323,20 @@ function ensureRich() {
   if (window.markdownit && window.DOMPurify) return Promise.resolve();
   if (_richP) return _richP;
   // Exact versions, never a range: a range loads whatever the newest release in it is on the day a
-  // visitor opens the app, into the app's origin (secaudit2026oct26). DOMPurify is 3.4.17, the
-  // release that fixes the five advisories 3.4.12 (the one Mermaid 12 bundles) has.
-  _richP = loadScript('https://cdn.jsdelivr.net/npm/markdown-it@14.1.0/dist/markdown-it.min.js',
-    'sha384-wLhprpjsmjc/XYIcF+LpMxd8yS1gss6jhevOp6F6zhiIoFK6AmHtm4bGKtehTani').then(function () {
+  // visitor opens the app, into the app's origin (secaudit2026oct26). markdown-it is 14.3.3, the
+  // first release with none of the quadratic-time advisories; DOMPurify is 3.5.1, the release after
+  // the end of the 3.4 line.
+  _richP = loadScript('https://cdn.jsdelivr.net/npm/markdown-it@14.3.3/dist/markdown-it.min.js',
+    'sha384-LBg3cu/4PwcPBsol9jWL9Urcnre7UF0sm8zsSI3GeaqIeBt8Pb/EFybhfnkqzEF8').then(function () {
     return Promise.all([
       loadScript('https://cdn.jsdelivr.net/npm/markdown-it-task-lists@2.1.1/dist/markdown-it-task-lists.min.js',
         'sha384-FKY5Inm02LmR+QgGl8g9DxuTQ+UuOo3tWGSVd7ZmWSPl9DyYsmi7kE3tTjC3ZEow').catch(function () {}),
       loadScript('https://cdn.jsdelivr.net/npm/markdown-it-footnote@4.0.0/dist/markdown-it-footnote.min.js',
         'sha384-7mE/Iobn0ulfWG/11wQHPJLIV11r3mVxTdSnuNIL71f/DM1wFjtMREh+nxliUVdY').catch(function () {}),
-      loadScript('https://cdn.jsdelivr.net/npm/dompurify@3.4.17/dist/purify.min.js',
-        'sha384-P0JNneQf81HOl9VwNXK76cQ9VMD6Nfsnepxb0cCOg8+UzEdzgPHAPV4wVQrvYQSx'),
-      loadScript('https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js',
-        'sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU').catch(function () {}),
+      loadScript('https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js',
+        'sha384-0wW2WsM7JTc/TTsxe+kNSzU+dvZH64ADzDeTAofsegjyZ0zHFqR13c2PNlRYidAV'),
+      loadScript('https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.12.0/highlight.min.js',
+        'sha384-wjfDDhOPPdjtva8vWBhWeVprSpmxisEu5aYT3q1JyACqXpdKpo3PWZTMVq24MBix').catch(function () {}),
     ]);
   }).catch(function (e) { _richP = null; throw e; });
   return _richP;

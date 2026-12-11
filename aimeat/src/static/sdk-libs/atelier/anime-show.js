@@ -14,7 +14,7 @@
  *                 piece an app uses to choreograph a hero instead of chaining setTimeout.
  *     orbit       items ride an SVG path once, spread along it, each holding the path's angle.
  *
- *   anime@4 is vendored on this node (/lib/anime@4.min.js, MIT) and lazy-loaded, one shared load
+ *   anime@5 is vendored on this node (/lib/anime@5.min.js, MIT) and lazy-loaded, one shared load
  *   for whoever asks first. Nothing here needs it to be CORRECT: before the script lands, after
  *   it fails to land, and whenever the viewer asks for less motion, every part shows its END
  *   state (the plain headline, the whole drawing, the grid at rest, the hero where it belongs,
@@ -38,6 +38,8 @@
  *   ], { autoplay: false });
  *   AIMEAT.atelier.orbit(host, { path: 'M10 50 C 10 20...', items: 4, duration: 6000 });
  * @version-history
+ *   v0.74.1 — 2026-12-11 — Loads anime 5 (/lib/anime@5.min.js). animate, stagger, createTimeline,
+ *     text.split and svg.createDrawable / createMotionPath keep their v4 form.
  *   v0.45.1 — 2026-09-02 — textReveal's classes are .ak-textreveal*: .ak-reveal already belongs
  *     to the disclosure component (content.css), whose flex column stacked every word on its
  *     own line. Lines are split only when asked (lines: false otherwise).
@@ -51,7 +53,7 @@ import { inView } from './motion.js';
 /** `window` has no declared `anime`; one cast here beats a cast at every call site. */
 const W = /** @type {any} */ (window);
 
-/** One shared load of anime@4, whoever asks first. */
+/** One shared load of anime@5, whoever asks first. */
 let animePromise = null;
 /** Set once the node would not serve the script: stop asking, the parts stand without it. */
 let animeOff = false;
@@ -62,7 +64,7 @@ const LATE = 400;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /**
- * Load anime@4 from this node, once.
+ * Load anime@5 from this node, once.
  * @returns {Promise<any>}
  */
 function ensureAnime() {
@@ -70,7 +72,7 @@ function ensureAnime() {
   if (animePromise) return animePromise;
   animePromise = new Promise(function (ok, fail) {
     const s = document.createElement('script');
-    s.src = NODE_URL + '/lib/anime@4.min.js';
+    s.src = NODE_URL + '/lib/anime@5.min.js';
     s.onload = function () { ok(W.anime); };
     s.onerror = function () { animePromise = null; fail(new Error('anime failed to load')); };
     document.head.appendChild(s);

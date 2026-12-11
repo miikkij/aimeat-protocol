@@ -14,8 +14,8 @@
  *                 glow under the pointer, a squash or a dip under the finger, over one element
  *                 or every button and card under a root
  *
- *   THE LIBRARY IS THE POLISH, NEVER THE MECHANISM. Motion 13 is served by this node
- *   (/lib/motion@13.min.js, MIT) and fetched once, lazily, exactly as motion-parts.js fetches it.
+ *   THE LIBRARY IS THE POLISH, NEVER THE MECHANISM. Motion 15 is served by this node
+ *   (/lib/motion@15.min.js, MIT) and fetched once, lazily, exactly as motion-parts.js fetches it.
  *   Until it lands, the kit's own primitives carry every travel here (`spring`, `flipFrom`,
  *   `drag` from motion.js and flow-parts.js) and the stylesheet carries the rest, so a layout
  *   still rearranges, a card still leaves and a button still answers with no vendored script on
@@ -36,6 +36,8 @@
  *
  *   AIMEAT.atelier.micro(page, { selector: '.ak-btn, .ak-card', hover: 'lift', press: 'squash' });
  * @version-history
+ *   v0.74.1 — 2026-12-11 — Loads Motion 15 (/lib/motion@15.min.js); animate, hover and press keep
+ *     their v13 form.
  *   2026-11-28 — Comment only: swipeStack's JSDoc says the rules are in the stylesheet.
  *   v0.46.0 — 2026-09-02 — Initial: the Motion show module (layoutMove, swipeStack, micro).
  */
@@ -59,7 +61,7 @@ function ensureMotion() {
   if (motionPromise) return motionPromise;
   motionPromise = new Promise(function (ok, fail) {
     const s = document.createElement('script');
-    s.src = NODE_URL + '/lib/motion@13.min.js';
+    s.src = NODE_URL + '/lib/motion@15.min.js';
     s.onload = function () { ok(loaded()); };
     s.onerror = function () { motionPromise = null; fail(new Error('motion failed to load')); };
     document.head.appendChild(s);

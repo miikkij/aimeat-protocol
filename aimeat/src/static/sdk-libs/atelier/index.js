@@ -57,6 +57,8 @@
  *   <script src="/v1/libs/aimeat-atelier.js"></script>
  *   const a = AIMEAT.atelier.app({ title: 'Errands', onReady(session) { render(a); } });
  * @version-history
+ *   v0.74.1 — 2026-12-11 — The motion parts load Motion 15 (/lib/motion@15.min.js) and anime.js 5
+ *     (/lib/anime@5.min.js) instead of Motion 13 and anime.js 4; the calls they make keep their form.
  *   v0.74.0 — 2026-12-11 — personPicker (person-picker.js): the one field that adds a person, listing
  *     the organism's members and the address book by name before anything is typed. workspaceTeam's
  *     invite tab and members' add field use it.

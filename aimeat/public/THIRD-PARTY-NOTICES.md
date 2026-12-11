@@ -63,33 +63,35 @@ tarball is. "Installed by the operator" means AIMEAT does not ship the file at a
 
 | Component | Version | Licence | Copyright | How it gets there | Obligation |
 |---|---|---|---|---|---|
-| [@tailwindcss/browser](https://tailwindcss.com) | 4.3.3 | MIT | Copyright (c) Tailwind Labs, Inc. | served by the node | notice only |
-| [daisyUI](https://daisyui.com) | 5.7.50 | MIT | Copyright (c) 2020 Pouya Saadeghi | served by the node | notice only |
-| [Chart.js](https://www.chartjs.org) | 4.6.1 | MIT | Copyright (c) 2014-2024 Chart.js Contributors | served by the node | notice only |
-| [D3](https://d3js.org) | 7.9.0 | ISC | Copyright 2010-2023 Mike Bostock | served by the node | notice only |
+| [@tailwindcss/browser](https://tailwindcss.com) | 4.3.5 | MIT | Copyright (c) Tailwind Labs, Inc. | served by the node | notice only |
+| [daisyUI](https://daisyui.com) | 5.8.3 | MIT | Copyright (c) 2020 Pouya Saadeghi | served by the node | notice only |
+| [Chart.js](https://www.chartjs.org) | 4.6.3 | MIT | Copyright (c) 2014-2024 Chart.js Contributors | served by the node | notice only |
+| [D3](https://d3js.org) | 7.9.2 | ISC | Copyright 2010-2026 Mike Bostock | served by the node | notice only |
 | [Mermaid](https://mermaid.js.org) | 11.17.2 | MIT | Copyright (c) 2014 - 2022 Knut Sveidqvist | served by the node | notice only |
-| [Mermaid](https://mermaid.js.org) | 12.2.0 | MIT | Copyright (c) 2014 - 2022 Knut Sveidqvist | served by the node | notice only |
+| [Mermaid](https://mermaid.js.org) | 12.4.1 | MIT | Copyright (c) 2014 - 2022 Knut Sveidqvist | served by the node | notice only |
 | [three.js](https://threejs.org) | 0.128.0 (r128) | MIT | Copyright © 2010-2026 three.js authors | served by the node | notice only |
 | [three.js + example addons (OrbitControls, Sky, RGBELoader, GLTFLoader, RoomEnvironment, BufferGeometryUtils, SkeletonUtils)](https://threejs.org) | 0.185.1 (r185) | MIT | Copyright © 2010-2026 three.js authors | served by the node | notice only |
 | [Leaflet](https://leafletjs.com) | 1.9.4 | BSD-2-Clause | Copyright (c) 2010-2023, Volodymyr Agafonkin; Copyright (c) 2010-2011, CloudMade | served by the node | notice only |
-| [Proj4js](https://github.com/proj4js/proj4js) | 2.22.0 | MIT | Copyright (c) 2014, Mike Adair, Richard Greenwood, Didier Richard, Stephen Irons, Olivier Terral and Calvin Metcalf | served by the node | notice only |
+| [Proj4js](https://github.com/proj4js/proj4js) | 2.23.0 | MIT | Copyright (c) 2014, Mike Adair, Richard Greenwood, Didier Richard, Stephen Irons, Olivier Terral and Calvin Metcalf | served by the node | notice only |
 | [Proj4Leaflet](https://github.com/kartena/Proj4Leaflet) | 1.0.2 | BSD-2-Clause | Copyright (c) 2012, Kartena AB | served by the node | notice only |
 | [Motion](https://motion.dev) | 13.5.1 | MIT | Copyright (c) 2024 Motion B.V. (https://motion.dev) | served by the node | notice only |
+| [Motion](https://motion.dev) | 15.0.2 | MIT | Copyright (c) 2024 Motion B.V. (https://motion.dev) | served by the node | notice only |
 | [anime.js](https://animejs.com) | 4.5.0 | MIT | Copyright (c) 2025 Julian Garnier | served by the node | notice only |
-| [Lenis](https://lenis.darkroom.engineering) | 1.3.27 | MIT | Copyright (c) 2024 darkroom.engineering | served by the node | notice only |
+| [anime.js](https://animejs.com) | 5.0.1 | MIT | Copyright (c) 2025 Julian Garnier | served by the node | notice only |
+| [Lenis](https://lenis.darkroom.engineering) | 1.3.30 | MIT | Copyright (c) 2024 darkroom.engineering | served by the node | notice only |
 | [p5.js](https://p5js.org) | 1.11.13 | LGPL-2.1-only | Copyright (c) The Processing Foundation and the p5.js contributors | served by the node | **see below** |
 | [p5.js](https://p5js.org) | 2.3.4 | LGPL-2.1-only | Copyright (c) The Processing Foundation and the p5.js contributors | served by the node | **see below** |
-| [PixiJS](https://pixijs.com) | 8.22.0 | MIT | Copyright (c) 2013-2023 Mathew Groves, Chad Engler | served by the node | notice only |
+| [PixiJS](https://pixijs.com) | 8.23.0 | MIT | Copyright (c) 2013-2023 Mathew Groves, Chad Engler | served by the node | notice only |
 | [Phaser](https://phaser.io) | 3.90.0 | MIT | Copyright (c) 2024 Richard Davey, Phaser Studio Inc. | served by the node | notice only |
 | [Phaser](https://phaser.io) | 4.2.1 | MIT | Copyright (c) 2024 Richard Davey, Phaser Studio Inc. | served by the node | notice only |
 | [Drawflow](https://github.com/jerosoler/Drawflow) | 0.0.60 | MIT | Copyright (c) 2020 Jero Soler | served by the node | notice only |
-| [PDF.js (pdfjs-dist)](https://mozilla.github.io/pdf.js/) | 6.4.299 | Apache-2.0 | Copyright 2024 Mozilla Foundation | served by the node | notice only |
-| [hls.js](https://github.com/video-dev/hls.js) | 1.7.3 | Apache-2.0 | Copyright (c) 2017 Dailymotion (http://www.dailymotion.com) | served by the node | notice only |
+| [PDF.js (pdfjs-dist)](https://mozilla.github.io/pdf.js/) | 6.5.438 | Apache-2.0 | Copyright 2024 Mozilla Foundation | served by the node | notice only |
+| [hls.js](https://github.com/video-dev/hls.js) | 1.7.5 | Apache-2.0 | Copyright (c) 2017 Dailymotion (http://www.dailymotion.com) | served by the node | notice only |
 | [DuckDB-Wasm](https://duckdb.org) | 1.32.0 | MIT | Copyright 2018-2025 Stichting DuckDB Foundation | served by the node | notice only |
 | [Apache Arrow (JS)](https://arrow.apache.org) | 17.0.0 | Apache-2.0 | Copyright 2016-2026 The Apache Software Foundation | served by the node | notice only |
-| [TOAST UI Editor](https://ui.toast.com/tui-editor) | 3.2.2 | MIT | Copyright (c) 2020 NHN Cloud Corp. | served by the node | notice only |
-| [Swagger UI (swagger-ui-dist)](https://github.com/swagger-api/swagger-ui) | 5.34.1 | Apache-2.0 | Copyright 2020-2021 SmartBear Software Inc. | served by the node | notice only |
-| [DOMPurify](https://github.com/cure53/DOMPurify) | 3.4.17 | (MPL-2.0 OR Apache-2.0) | Copyright (c) Cure53 and other contributors | served by the node | notice only |
+| [TOAST UI Editor](https://ui.toast.com/tui-editor) | 3.2.3 | MIT | Copyright (c) 2020 NHN Cloud Corp. | served by the node | notice only |
+| [Swagger UI (swagger-ui-dist)](https://github.com/swagger-api/swagger-ui) | 5.36.0 | Apache-2.0 | Copyright 2020-2021 SmartBear Software Inc. | served by the node | notice only |
+| [DOMPurify](https://github.com/cure53/DOMPurify) | 3.5.1 | (MPL-2.0 OR Apache-2.0) | Copyright (c) Cure53 and other contributors | served by the node | notice only |
 | [@ffmpeg/core (ffmpeg 5.1.4 compiled to WebAssembly)](https://ffmpeg.org) | 0.12.6 | GPL-2.0-or-later | Copyright (c) 2000-2022 the FFmpeg developers | installed by the operator | **see below** |
 | [@ffmpeg/core (ffmpeg 5.1.4 compiled to WebAssembly)](https://ffmpeg.org) | 0.12.10 | GPL-2.0-or-later | Copyright (c) 2000-2022 the FFmpeg developers | installed by the operator | **see below** |
 | [world-atlas (Natural Earth 110m country shapes)](https://github.com/topojson/world-atlas) | 2.0.2 | ISC | Copyright 2013-2019 Michael Bostock; the underlying Natural Earth data is in the public domain | served by the node | notice only |
@@ -2627,7 +2629,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### anime.js 4.5.0
+### anime.js 4.5.0, anime.js 5.0.1
 
 ```text
 The MIT License
@@ -2655,7 +2657,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Apache Arrow (JS) 17.0.0, Swagger UI (swagger-ui-dist) 5.34.1, @a2a-js/sdk 1.3.0, @opentelemetry/api 1.10.0, @owf/identity-common 0.9.0, @prometheus-io/client 0.16.1, @sd-jwt/core 0.25.1, @trustnxt/c2pa-ts 0.14.1, b4a 1.9.1, bare-buffer 3.7.4, bare-events 2.10.3, bare-fs 4.8.8, bare-path 3.1.3, bare-stream 2.13.4, bare-url 2.7.0, events-universal 1.0.1, schema-dts-lib 1.1.0, schema-dts 2.1.0, text-decoder 1.2.7
+### Apache Arrow (JS) 17.0.0, Swagger UI (swagger-ui-dist) 5.36.0, @a2a-js/sdk 1.3.0, @opentelemetry/api 1.10.0, @owf/identity-common 0.9.0, @prometheus-io/client 0.16.1, @sd-jwt/core 0.25.1, @trustnxt/c2pa-ts 0.14.1, b4a 1.9.1, bare-buffer 3.7.4, bare-events 2.10.3, bare-fs 4.8.8, bare-path 3.1.3, bare-stream 2.13.4, bare-url 2.7.0, events-universal 1.0.1, schema-dts-lib 1.1.0, schema-dts 2.1.0, text-decoder 1.2.7
 
 ```text
 Apache License
@@ -3547,7 +3549,7 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Chart.js 4.6.1
+### Chart.js 4.6.3
 
 ```text
 The MIT License (MIT)
@@ -4218,10 +4220,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### D3 7.9.0
+### D3 7.9.2
 
 ```text
-Copyright 2010-2023 Mike Bostock
+Copyright 2010-2026 Mike Bostock
 
 Permission to use, copy, modify, and/or distribute this software for any purpose
 with or without fee is hereby granted, provided that the above copyright notice
@@ -4236,7 +4238,7 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 ```
 
-### daisyUI 5.7.50
+### daisyUI 5.8.3
 
 ```text
 MIT License
@@ -4492,10 +4494,10 @@ THE SOFTWARE.
 ```
 ```
 
-### DOMPurify 3.4.17
+### DOMPurify 3.5.1
 
 ```text
-DOMPurify 3.4.17
+DOMPurify 3.5.1
 Copyright (c) Cure53 and other contributors
 
 DOMPurify is free software; you can redistribute it and/or modify it under the terms of either
@@ -6928,7 +6930,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### hls.js 1.7.3
+### hls.js 1.7.5
 
 ```text
 Copyright (c) 2017 Dailymotion (http://www.dailymotion.com)
@@ -8235,7 +8237,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### Lenis 1.3.27
+### Lenis 1.3.30
 
 ```text
 The MIT License
@@ -8555,7 +8557,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### Mermaid 11.17.2, Mermaid 12.2.0
+### Mermaid 11.17.2, Mermaid 12.4.1
 
 ```text
 The MIT License (MIT)
@@ -8762,7 +8764,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### Motion 13.5.1
+### Motion 13.5.1, Motion 15.0.2
 
 ```text
 The MIT License (MIT)
@@ -9723,7 +9725,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### PDF.js (pdfjs-dist) 6.4.299
+### PDF.js (pdfjs-dist) 6.5.438
 
 ```text
 Apache License
@@ -10066,7 +10068,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### PixiJS 8.22.0
+### PixiJS 8.23.0
 
 ```text
 The MIT License
@@ -10514,7 +10516,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### Proj4js 2.22.0
+### Proj4js 2.23.0
 
 ```text
 ## Proj4js -- Javascript reprojection library. 
@@ -11665,7 +11667,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### @tailwindcss/browser 4.3.3
+### @tailwindcss/browser 4.3.5
 
 ```text
 MIT License
@@ -11836,7 +11838,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### TOAST UI Editor 3.2.2
+### TOAST UI Editor 3.2.3
 
 ```text
 MIT License
@@ -12674,13 +12676,13 @@ its NOTICE file:
   (c) Copyright [2014-2015] Hewlett-Packard Development Company, L.P
 ```
 
-### Swagger UI (swagger-ui-dist) 5.34.1
+### Swagger UI (swagger-ui-dist) 5.36.0
 
 ```text
 swagger-ui
 Copyright 2020-2021 SmartBear Software Inc.
 
-The notices below are the ones swagger-ui-dist 5.34.1 ships as swagger-ui-bundle.js.LICENSE.txt, for the third-party code bundled into swagger-ui-bundle.js:
+The notices below are the ones swagger-ui-dist 5.36.0 ships as swagger-ui-bundle.js.LICENSE.txt, for the third-party code bundled into swagger-ui-bundle.js:
 
 /*!
 	Copyright (c) 2018 Jed Watson.

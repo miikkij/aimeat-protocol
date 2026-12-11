@@ -11,6 +11,7 @@
  * @version-history
  *   v1.0.0 — 2026-10-09 — Initial: hls.js 1.7.3 vendored under /lib/hls@1/ for published apps
  *     that play a live stream in the browser (wish-tv-opas-ilmaisstreameille-ja-oma-tv-kalenteri).
+ *   v1.1.0 — 2026-12-11 — hls.js 1.7.5 in place.
  */
 import type { LibraryPack } from './types.js';
 
@@ -24,7 +25,7 @@ export const MEDIA_PACKS: LibraryPack[] = [
     url: '/lib/hls@1/hls.min.js',
     include: ['<script src="{{BASE_URL}}/lib/hls@1/hls.min.js"></script>'],
     requires: [],
-    version: '1.7.3',
+    version: '1.7.5',
     majorPin: 'hls@1/ (a future hls.js 2 ships as hls@2/, this directory never changes)',
     license: 'Apache-2.0',
     sourceUrl: 'https://github.com/video-dev/hls.js',
@@ -63,9 +64,10 @@ export const MEDIA_PACKS: LibraryPack[] = [
     ].join('\n'),
     changelog: [
       { version: '1.7.3', date: '2026-10-09', summary: 'Initial vendoring: dist/hls.min.js under /lib/hls@1/. First consumer: the TV guide app (in-browser playback of free HLS streams beside Open in VLC).' },
+      { version: '1.7.5', date: '2026-12-11', summary: 'hls.js 1.7.3 -> 1.7.5 in place at /lib/hls@1/hls.min.js, same API; the recipe above is unchanged. Subtitles keep loading after one subtitle segment fails (a 1.7.0 regression). Live and low-latency fixes: no main-thread hang on a large discontinuity sequence, playback resumes after the origin restarts, paused seeks into a hole complete. fMP4 seeks no longer stall when audio starts before video. On WebKit MediaSource.duration is set before the first segment, so it no longer stays Infinity. CEA-608 captions now put a space where a style code sits between words.' },
     ],
     interviewTriggers: ['hls', 'm3u8', 'stream', 'striimi', 'live tv', 'iptv', 'video player', 'soitin', 'suoratoisto', 'radio stream'],
-    sizeEstimate: '~605KB',
+    sizeEstimate: '~610KB',
     status: 'preview',   // policy: new packs start preview; flip stable with an AEB result
     modelTier: 'any',
   },

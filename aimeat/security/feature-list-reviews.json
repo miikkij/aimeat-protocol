@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:fd246c9da8a9c895c7e22059"
+      "digest": "sha256:2779b9f82a0f108eb0bdf6ad"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-10",
@@ -1124,13 +1124,13 @@
       "aimeat/src/data/library-packs/sdk-webhook.ts": "e8cd8123c3d9d65a",
       "aimeat/src/data/library-packs/sdk-workflows.ts": "dc115c7a8cb4c58a",
       "aimeat/src/data/library-packs/sdk.ts": "903a771ac8c7f95d",
-      "aimeat/src/data/library-packs/translations.ts": "6cc2d2562515c967",
+      "aimeat/src/data/library-packs/translations.ts": "ae680fa0f16d1aae",
       "aimeat/src/data/library-packs/types.ts": "e9a3a4616aabd40e",
-      "aimeat/src/data/library-packs/vendored-creative.ts": "708790eda16e86a5",
-      "aimeat/src/data/library-packs/vendored-maps.ts": "a3a3af4e0fb2c409",
-      "aimeat/src/data/library-packs/vendored-media.ts": "74a41e912fa4331f",
-      "aimeat/src/data/library-packs/vendored-motion.ts": "87703b54531c8c86",
-      "aimeat/src/data/library-packs/vendored.ts": "677b5ca00909cbab",
+      "aimeat/src/data/library-packs/vendored-creative.ts": "b3e753062ad1f2a8",
+      "aimeat/src/data/library-packs/vendored-maps.ts": "2f095deb037c6de9",
+      "aimeat/src/data/library-packs/vendored-media.ts": "28ceec528cc4b6e4",
+      "aimeat/src/data/library-packs/vendored-motion.ts": "47b1418f6c0b0108",
+      "aimeat/src/data/library-packs/vendored.ts": "2e981cb05c8a9991",
       "aimeat/src/tool-catalog/definitions/designbook.ts": "a749a4a99ff66fbe",
       "aimeat/src/services/design-book/grown-genre.ts": "2c90599723ca8b18",
       "aimeat/src/services/design-book/kit-defaults.ts": "65653540823c7163",

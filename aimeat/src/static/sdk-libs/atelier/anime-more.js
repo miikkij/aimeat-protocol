@@ -13,7 +13,7 @@
  *     scrub      a declared choreography whose clock is the scrollbar. Scroll down and the beats
  *                play; scroll back and they un-play.
  *
- *   anime@4 is vendored on this node (/lib/anime@4.min.js, MIT) and lazy-loaded, one shared load
+ *   anime@5 is vendored on this node (/lib/anime@5.min.js, MIT) and lazy-loaded, one shared load
  *   for whoever asks first — the loader idiom is anime-show.js's, kept local here because that
  *   file exports its parts and not its plumbing. Nothing here needs the library to be CORRECT:
  *   before the script lands, after it fails to land, and whenever the viewer asks for less
@@ -36,6 +36,8 @@
  *     { targets: chipB, props: { y: [40, 0], opacity: [0, 1] }, at: '<<+=200' },
  *   ], { container: well, enter: 'top bottom', leave: 'bottom top' });
  * @version-history
+ *   v0.74.1 — 2026-12-11 — Loads anime 5 (/lib/anime@5.min.js). The calls used here (svg.morphTo,
+ *     createDraggable, createTimeline, onScroll with sync: true, utils.random) keep their v4 form.
  *   v0.46.0 — 2026-09-02 — Initial: morph, draggable, burst and scrub.
  */
 import { el, resolve, reducedMotion } from './dom.js';
@@ -45,7 +47,7 @@ import { drag } from './motion.js';
 /** `window` has no declared `anime`; one cast here beats a cast at every call site. */
 const W = /** @type {any} */ (window);
 
-/** One shared load of anime@4, whoever asks first. */
+/** One shared load of anime@5, whoever asks first. */
 let animePromise = null;
 /** Set once the node would not serve the script: stop asking, the parts stand without it. */
 let animeOff = false;
@@ -54,7 +56,7 @@ let animeOff = false;
 const LATE = 400;
 
 /**
- * Load anime@4 from this node, once. The idiom is anime-show.js's, copied rather than shared
+ * Load anime@5 from this node, once. The idiom is anime-show.js's, copied rather than shared
  * because the loader is that file's private plumbing and a second module may not reach into it.
  * @returns {Promise<any>}
  */
@@ -63,7 +65,7 @@ function ensureAnime() {
   if (animePromise) return animePromise;
   animePromise = new Promise(function (ok, fail) {
     const s = document.createElement('script');
-    s.src = NODE_URL + '/lib/anime@4.min.js';
+    s.src = NODE_URL + '/lib/anime@5.min.js';
     s.onload = function () { ok(W.anime); };
     s.onerror = function () { animePromise = null; fail(new Error('anime failed to load')); };
     document.head.appendChild(s);

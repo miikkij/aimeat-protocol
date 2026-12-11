@@ -12,6 +12,7 @@
  *   the library sources names one exact version.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-libs-cdn-pins.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-11 — DOMPurify is loaded at 3.5.0 or newer, markdown-it at 14.3.3 or newer.
  *   v1.1.0 — 2026-11-01 — DOMPurify is loaded at 3.4.17 or newer (secaudit2026oct31w2 round 10b).
  *   v1.0.0 — 2026-10-27 — Initial (secaudit2026oct26).
  */
@@ -67,15 +68,25 @@ describe('the served libraries load third-party scripts by exact version', () =>
     expect(floating.map(r => `${r.file}: ${r.url}`)).toEqual([]);
   });
 
+  /** The references to one npm package that name a version below `floor` (x.y.z). */
+  function below(pkg: string, floor: string): string[] {
+    const n = (v: string) => { const [a, b, c] = v.split(/[.-]/).map(Number); return a! * 1e6 + b! * 1e3 + c!; };
+    const refs = cdnRefs().filter(r => r.url.endsWith(`/${pkg}@${r.version}`));
+    expect(refs.length).toBeGreaterThan(0);
+    return refs.filter(r => n(r.version ?? '0.0.0') < n(floor)).map(r => `${r.file}: ${r.url}`);
+  }
+
   // secaudit2026oct31w2 round 10b: DOMPurify 3.4.12 has five published advisories that 3.4.17 fixes
-  // (GHSA-55q2-fjhq-7xh7, GHSA-6688-9rhm-gjv2, GHSA-c6gr-qvv4-5v3f, GHSA-cg2g-xh64-v4q7, GHSA-mrv2-3pqr-j5jr).
-  it('DOMPurify is loaded at 3.4.17 or newer', () => {
-    const purify = cdnRefs().filter(r => r.url.includes('/dompurify'));
-    expect(purify.length).toBeGreaterThan(0);
-    const older = purify.filter(r => {
-      const [a, b, c] = (r.version ?? '0.0.0').split(/[.-]/).map(Number);
-      return a! * 1e6 + b! * 1e3 + c! < 3 * 1e6 + 4 * 1e3 + 17;
-    });
-    expect(older.map(r => `${r.file}: ${r.url}`)).toEqual([]);
+  // (GHSA-55q2-fjhq-7xh7, GHSA-6688-9rhm-gjv2, GHSA-c6gr-qvv4-5v3f, GHSA-cg2g-xh64-v4q7, GHSA-mrv2-3pqr-j5jr),
+  // and every release before 3.5.0 has GHSA-hrxw-jjj6-2g2j and GHSA-qm7q-q8h9-jg8q (2026-12-03).
+  it('DOMPurify is loaded at 3.5.0 or newer', () => {
+    expect(below('dompurify', '3.5.0')).toEqual([]);
+  });
+
+  // markdown-it before 14.3.3 takes quadratic time on crafted input and holds the reader's tab
+  // (GHSA-gfr2-rv44-r23c, GHSA-r7fv-28h4-cvq7, GHSA-253c-mchw-3w2r, GHSA-6v5v-wf23-fmfq,
+  // GHSA-38c4-r59v-3vqw, GHSA-vfgh-jcmw-g37q).
+  it('markdown-it is loaded at 14.3.3 or newer', () => {
+    expect(below('markdown-it', '14.3.3')).toEqual([]);
   });
 });

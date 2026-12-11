@@ -1,4 +1,4 @@
-DOMPurify 3.4.17
+DOMPurify 3.5.1
 Copyright (c) Cure53 and other contributors
 
 DOMPurify is free software; you can redistribute it and/or modify it under the terms of either

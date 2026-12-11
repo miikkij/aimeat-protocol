@@ -26099,7 +26099,7 @@ Known schemas:
     if (animePromise) return animePromise;
     animePromise = new Promise(function(ok, fail) {
       const s = document.createElement("script");
-      s.src = NODE_URL + "/lib/anime@4.min.js";
+      s.src = NODE_URL + "/lib/anime@5.min.js";
       s.onload = function() {
         ok(W4.anime);
       };
@@ -26512,7 +26512,7 @@ Known schemas:
     if (motionPromise) return motionPromise;
     motionPromise = new Promise(function(ok, fail) {
       const s = document.createElement("script");
-      s.src = NODE_URL + "/lib/motion@13.min.js";
+      s.src = NODE_URL + "/lib/motion@15.min.js";
       s.onload = function() {
         ok(loaded());
       };
@@ -34663,7 +34663,7 @@ Known schemas:
     if (animePromise2) return animePromise2;
     animePromise2 = new Promise(function(ok, fail) {
       const s = document.createElement("script");
-      s.src = NODE_URL + "/lib/anime@4.min.js";
+      s.src = NODE_URL + "/lib/anime@5.min.js";
       s.onload = function() {
         ok(W5.anime);
       };
@@ -35252,7 +35252,7 @@ Known schemas:
     if (animePromise3) return animePromise3;
     animePromise3 = new Promise(function(ok, fail) {
       const s = document.createElement("script");
-      s.src = NODE_URL + "/lib/anime@4.min.js";
+      s.src = NODE_URL + "/lib/anime@5.min.js";
       s.onload = function() {
         ok(W6.anime);
       };
@@ -35813,7 +35813,7 @@ Known schemas:
     if (motionPromise2) return motionPromise2;
     motionPromise2 = new Promise(function(ok, fail) {
       const s = document.createElement("script");
-      s.src = NODE_URL + "/lib/motion@13.min.js";
+      s.src = NODE_URL + "/lib/motion@15.min.js";
       s.onload = function() {
         ok(loaded2());
       };

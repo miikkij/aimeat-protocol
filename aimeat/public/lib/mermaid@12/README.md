@@ -1,7 +1,7 @@
 # Vendored Mermaid 12
 
-`mermaid.min.js` is the single-file UMD build of Mermaid v12.2.0 (MIT), byte-identical to
-`https://cdn.jsdelivr.net/npm/mermaid@12.2.0/dist/mermaid.min.js`. It sets `window.mermaid`.
+`mermaid.min.js` is the single-file UMD build of Mermaid v12.4.1 (MIT), byte-identical to
+`https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.min.js`. It sets `window.mermaid`.
 Served locally (no CDN), lazy-loaded by `aimeat-markdown` (`src/static/sdk-libs/markdown/`) and the
 portal's `public/components/Mermaid.js` when a diagram is on screen.
 
@@ -10,7 +10,7 @@ What 12 changed against 11, and what it means here:
 - **ELK is bundled and is the default layout** for flowchart, state, class, ER, requirement and
   use-case diagrams. Diagrams re-lay out. `mermaid.initialize({ layout: 'dagre' })` or a diagram's
   own `config: { layout: dagre }` keeps the v11 layout. The IIFE inlines ELK, so this file is
-  5.5 MB against v11's 3.6 MB.
+  5.8 MB (12.4.1) against v11's 3.6 MB.
 - **A new default look.** AIMEAT passes its own `theme` (`neutral`, or `dark` in the dark theme),
   so the node's screens keep their colours. `look: 'classic'` brings back the v11 shapes.
 - **ES2024, Safari 17.4 and newer.** An older Safari cannot run this file.

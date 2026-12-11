@@ -26,7 +26,7 @@
       "preact": ["./public/types/vendored-libs.d.ts"],
       "preact/hooks": ["./public/types/vendored-libs.d.ts"],
       "htm": ["./public/types/vendored-libs.d.ts"],
-      "/lib/dompurify@3.4.17/purify.min.js": ["./public/types/dompurify-umd.d.ts"],
+      "/lib/dompurify@3.5.1/purify.min.js": ["./public/types/dompurify-umd.d.ts"],
       "/*": ["./public/*"]
     },
     "types": []

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The motion half of the vendored packs: motion (the vanilla core under Framer
- *   Motion), anime (anime.js v4) and lenis (smooth scroll). Its own file rather than more
+ *   Motion), anime (anime.js v5) and lenis (smooth scroll). Its own file rather than more
  *   entries in vendored.ts, which is already 655 lines and would break the 800-line rule.
  *   vendored.ts spreads this array into VENDORED_PACKS, so every consumer sees one list.
  *   All three are modelTier 'frontier': each pins a version whose API broke against the one
@@ -15,6 +15,8 @@
  *     /lib/ for published apps and the Atelier kit (wish-atelier-motion-libraries-and-parts).
  *   v1.1.0 — 2026-09-03 — showcaseUrl on motion, anime and lenis: their Design Book sections.
  *   v1.2.0 — 2026-10-25 — motion 13.5.1 and lenis 1.3.27, both in place.
+ *   v1.3.0 — 2026-12-11 — motion 15.0.2 and anime.js 5.0.1 as new files (motion@15, anime@5) that
+ *     the packs now include; motion@13 and anime@4 stay for the apps that name them. lenis 1.3.30 in place.
  */
 import type { LibraryPack } from '../library-packs.js';
 
@@ -25,17 +27,17 @@ export const MOTION_PACKS: LibraryPack[] = [
     kind: 'vendored',
     category: 'ui',
     title: 'Motion (animation, scroll and gestures)',
-    description: 'Motion 13 (window.Motion) self-hosted: the vanilla-JavaScript core that Framer Motion is built on. Springs, keyframes, scroll-linked progress, enter-on-view and pointer gestures on plain DOM elements, no framework and no build step.',
-    url: '/lib/motion@13.min.js',
-    include: ['<script src="{{BASE_URL}}/lib/motion@13.min.js"></script>'],
+    description: 'Motion 15 (window.Motion) self-hosted: the vanilla-JavaScript core that Framer Motion is built on. Springs, keyframes, scroll-linked progress, enter-on-view and pointer gestures on plain DOM elements, no framework and no build step.',
+    url: '/lib/motion@15.min.js',
+    include: ['<script src="{{BASE_URL}}/lib/motion@15.min.js"></script>'],
     requires: [],
-    version: '13.5.1',
-    majorPin: 'motion@13 (a future Motion 14 ships as motion@14.min.js, this file never changes)',
+    version: '15.0.2',
+    majorPin: 'motion@15 (motion@13.min.js stays for the apps that name it; a future Motion 16 ships as motion@16.min.js, this file never changes)',
     license: 'MIT',
     sourceUrl: 'https://motion.dev',
-    apiSurface: 'window.Motion (Motion.animate, Motion.scroll, Motion.inView, Motion.stagger, Motion.spring, Motion.press, Motion.hover)',
+    apiSurface: 'window.Motion (Motion.animate, Motion.scroll, Motion.inView, Motion.stagger, Motion.spring, Motion.press, Motion.hover; also Motion.drag, Motion.pinch, Motion.animateLayout)',
     aiDoc: [
-      'Motion 13 as the window.Motion global (UMD, self-hosted, never load motion from a CDN).',
+      'Motion 15 as the window.Motion global (UMD, self-hosted, never load motion from a CDN).',
       'Everything is on that one object. There is no import, no React and no <motion.div> here:',
       'this is the vanilla core, and it animates DOM elements you already have.',
       '',
@@ -72,32 +74,33 @@ export const MOTION_PACKS: LibraryPack[] = [
     changelog: [
       { version: '13.1.1', date: '2026-09-02', summary: 'Initial vendoring of motion 13.1.1 UMD at /lib/motion@13.min.js. The vanilla core of Framer Motion, so apps get springs, scroll-linked progress and enter-on-view without a framework. The @13 filename is the compatibility contract: a future Motion 14 ships as a NEW motion@14.min.js file and this one is never touched again.' },
       { version: '13.5.1', date: '2026-10-25', summary: 'motion 13.1.1 -> 13.5.1 in place at /lib/motion@13.min.js. Nothing is removed from window.Motion and sixteen names are added; the seven documented here (animate, scroll, inView, stagger, spring, press, hover) behave as before. New: animate.addEffect for a custom animated value, a negative spring bounce that undershoots instead of overshooting, and a smaller, faster animate and scroll. Motion 14 (drag, animateLayout, grid stagger) is not on this node; it would ship as motion@14.min.js.' },
+      { version: '15.0.2', date: '2026-12-11', summary: 'MAJOR, as a NEW file: Motion 15.0.2 at /lib/motion@15.min.js, and the pack now includes it, so a new app gets Motion 15. /lib/motion@13.min.js stays byte for byte for the apps that name it. The seven documented calls (animate, scroll, inView, stagger, spring, press, hover) keep their form, so code written for 13 runs unchanged. Added on window.Motion: drag, pinch and animateLayout. Removed are only internal names no app should call. The file grows from about 141 kB to 202 kB. The Atelier kit\'s motion parts load this file too.' },
     ],
     interviewTriggers: ['liike', 'animaatio', 'animation', 'motion', 'spring', 'jousi', 'scroll', 'vieritys', 'parallax', 'transition', 'siirtymä'],
-    sizeEstimate: '~141KB',
+    sizeEstimate: '~202KB',
     status: 'preview',
     modelTier: 'frontier',
-    apiCaveat: 'This is the VANILLA global Motion 13, not framer-motion and not React: no imports, no <motion.div>, no useAnimate. Call Motion.animate(el, keyframes, options), and springs are options ({ type: "spring", stiffness, damping }), not an easing string. The Motion One v10 `animate(el, {...}, { easing: "ease-out" })` form a model may remember is gone; the option is `ease`.',
+    apiCaveat: 'This is the VANILLA global Motion 15, not framer-motion and not React: no imports, no <motion.div>, no useAnimate. Call Motion.animate(el, keyframes, options), and springs are options ({ type: "spring", stiffness, damping }), not an easing string. The Motion One v10 `animate(el, {...}, { easing: "ease-out" })` form a model may remember is gone; the option is `ease`.',
   },
   {
     id: 'anime',
     showcaseUrl: 'https://design-book.apps.aimeat.io/',
     kind: 'vendored',
     category: 'ui',
-    title: 'anime.js 4 (timelines and sequenced animation)',
-    description: 'anime.js v4 (window.anime) self-hosted: the timeline library for animation that has to be choreographed rather than triggered. Sequenced steps with relative positions, staggered grids, SVG line drawing, draggables and utility functions for values and selectors.',
-    url: '/lib/anime@4.min.js',
-    include: ['<script src="{{BASE_URL}}/lib/anime@4.min.js"></script>'],
+    title: 'anime.js 5 (timelines and sequenced animation)',
+    description: 'anime.js v5 (window.anime) self-hosted: the timeline library for animation that has to be choreographed rather than triggered. Sequenced steps with relative positions, staggered grids, SVG line drawing, draggables and utility functions for values and selectors.',
+    url: '/lib/anime@5.min.js',
+    include: ['<script src="{{BASE_URL}}/lib/anime@5.min.js"></script>'],
     requires: [],
-    version: '4.5.0',
-    majorPin: 'anime@4 (a future anime 5 ships as anime@5.min.js, this file never changes)',
+    version: '5.0.1',
+    majorPin: 'anime@5 (anime@4.min.js stays for the apps that name it; a future anime 6 ships as anime@6.min.js, this file never changes)',
     license: 'MIT',
     sourceUrl: 'https://animejs.com',
     apiSurface: 'window.anime (NAMESPACE: anime.animate, anime.createTimeline, anime.stagger, anime.utils, anime.createTimer, anime.createDraggable, anime.svg, anime.eases)',
     aiDoc: [
-      'anime.js v4 as the window.anime global (UMD, self-hosted, never load anime from a CDN).',
+      'anime.js v5 as the window.anime global (UMD, self-hosted, never load anime from a CDN).',
       '',
-      'READ THIS FIRST: in v4 `anime` is a NAMESPACE, not a function. anime({ targets: ... }) throws',
+      'READ THIS FIRST: since v4 `anime` is a NAMESPACE, not a function. anime({ targets: ... }) throws',
       '"anime is not a function". Every v3 example on the internet is the wrong API.',
       '',
       'THE ONE WORKING RECIPE:',
@@ -129,18 +132,30 @@ export const MOTION_PACKS: LibraryPack[] = [
       '.reverse(), .seek(ms), .complete(), plus onBegin / onUpdate / onComplete callbacks in the',
       'parameters. Keep the handle and pause it when the element goes away.',
       '',
+      'v5 DIFFERENCES that bite code written for v4:',
+      '- duration is READ ONLY on an animation, a timer and a timeline: to change it, call',
+      '  .stretch(ms). Assigning .duration does nothing.',
+      '- A new animate() on the same property also replaces one that is scheduled to start later',
+      '  (a delayed one), so the last call wins.',
+      '- A timeline child applies its `from` values when it is added: with autoplay: false the',
+      '  elements already stand at their start state, without .init().',
+      '- await animation.then(cb) resolves with what cb returns, and rejects when cb throws.',
+      '- anime.utils.random accepts { min, max, decimals, seed } as well as (min, max).',
+      '- anime.utils.get returns colours as rgba(), not as #hex.',
+      '',
       'WHICH OF THE TWO: reach for the motion pack when the animation follows scroll, a gesture or a',
       'spring; reach for this one when several things have to happen in a set order.',
       'Respect prefers-reduced-motion by calling anime.utils.set to the end state instead.',
     ].join('\n'),
     changelog: [
       { version: '4.5.0', date: '2026-09-02', summary: 'Initial vendoring of animejs 4.5.0 UMD at /lib/anime@4.min.js. v4 is a full rewrite: window.anime is a namespace (anime.animate, anime.createTimeline, anime.stagger, anime.utils) and the v3 anime({ targets }) callable is gone, so the pack doc contains the v4 idioms. The @4 filename is the compatibility contract: a future v5 ships as a NEW anime@5.min.js file.' },
+      { version: '5.0.1', date: '2026-12-11', summary: 'MAJOR, as a NEW file: anime.js 5.0.1 at /lib/anime@5.min.js, and the pack now includes it, so a new app gets v5. /lib/anime@4.min.js stays byte for byte for the apps that name it. Nothing is removed from window.anime; parseColor, stretchAnimation, refreshTweens and version are added. What changes for v4 code: duration is read only (use .stretch(ms)), a new animation also replaces a delayed one on the same property, timeline children apply their from values when added, .then() resolves with the callback\'s result, utils.get returns rgba() colours. Playback is 1.2 to 3 times faster for transforms and timelines. The Atelier kit\'s anime parts load this file too.' },
     ],
     interviewTriggers: ['animaatio', 'animation', 'timeline', 'aikajana', 'stagger', 'porrastus', 'sequence', 'liike', 'svg', 'carousel', 'karuselli'],
-    sizeEstimate: '~115KB',
+    sizeEstimate: '~128KB',
     status: 'preview',
     modelTier: 'frontier',
-    apiCaveat: 'anime v4: `anime` is a NAMESPACE, not a function. anime({ targets, translateX }) throws "anime is not a function" — write anime.animate(targets, { x, duration, ease }), anime.createTimeline().add(target, params, position), anime.stagger(), anime.utils.*. Easing is `ease` with unprefixed names ("outQuad"), not `easing: "easeOutQuad"`.',
+    apiCaveat: 'anime v5 (same namespace API as v4): `anime` is a NAMESPACE, not a function. `.duration` is read only, use .stretch(ms). anime({ targets, translateX }) throws "anime is not a function" — write anime.animate(targets, { x, duration, ease }), anime.createTimeline().add(target, params, position), anime.stagger(), anime.utils.*. Easing is `ease` with unprefixed names ("outQuad"), not `easing: "easeOutQuad"`.',
   },
   {
     id: 'lenis',
@@ -155,7 +170,7 @@ export const MOTION_PACKS: LibraryPack[] = [
       '<script src="{{BASE_URL}}/lib/lenis@1.min.js"></script>',
     ],
     requires: [],
-    version: '1.3.27',
+    version: '1.3.30',
     majorPin: 'lenis@1 (a future Lenis 2 ships as lenis@2.min.js + lenis@2.css, these files never change)',
     license: 'MIT',
     sourceUrl: 'https://lenis.darkroom.engineering',
@@ -202,6 +217,7 @@ export const MOTION_PACKS: LibraryPack[] = [
     changelog: [
       { version: '1.3.26', date: '2026-09-02', summary: 'Initial vendoring of lenis 1.3.26 at /lib/lenis@1.min.js plus the required /lib/lenis@1.css. The @1 filenames are the compatibility contract: a future Lenis 2 ships as new files beside these. The one thing to know against older examples is that 1.x has autoRaf, so the hand-written requestAnimationFrame loop is not only unnecessary but harmful.' },
       { version: '1.3.27', date: '2026-10-25', summary: 'lenis 1.3.26 -> 1.3.27 in place, same files and options. destroy() now removes the lenis class from <html> for good (it used to come back), and scrollTo() accepts an SVG element as its target.' },
+      { version: '1.3.30', date: '2026-12-11', summary: 'lenis 1.3.27 -> 1.3.30 in place, same files and options; lenis@1.css is unchanged. With autoRaf the frame loop now stops while nothing moves, so a resting page costs no frames. lock() and unlock() hold gestures for as long as needed, reset() is public (stop a glide before your own code scrolls the page), a locked scrollTo gives way to a touch pan already under way, wheel steps smaller than a pixel add up instead of being lost, isScrolling and the lenis-scrolling class always return to false, and allowNestedScroll: "smooth" smooth-scrolls nested scrollers (Lenis.get(element) returns their instance).' },
     ],
     interviewTriggers: ['scroll', 'vieritys', 'smooth scroll', 'pehmeä vieritys', 'parallax', 'liike', 'motion', 'storytelling', 'landing'],
     sizeEstimate: '~18KB + 1KB CSS',

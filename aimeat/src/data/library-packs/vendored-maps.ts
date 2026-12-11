@@ -13,6 +13,7 @@
  *   v1.0.0 — 2026-10-25 — Initial: proj4 2.22.0 under /lib/proj4@2/ and Proj4Leaflet 1.0.2 under
  *     /lib/proj4leaflet@1/. First consumer: jussil/riistakartta.html, which drew MML's maps in
  *     EPSG:3067 with both loaded from a CDN (support thread fad37516, 2026-10-24).
+ *   v1.1.0 — 2026-12-11 — proj4 2.23.0 in place.
  */
 import type { LibraryPack } from './types.js';
 
@@ -31,7 +32,7 @@ export const MAP_PACKS: LibraryPack[] = [
     requires: ['leaflet'],
     version: '1.0.2',
     majorPin: 'proj4@2/ and proj4leaflet@1/ (a future major ships beside them as proj4@3/ or proj4leaflet@2/; these directories never change)',
-    license: 'MIT (proj4 2.22.0) + BSD-2-Clause (Proj4Leaflet 1.0.2)',
+    license: 'MIT (proj4 2.23.0) + BSD-2-Clause (Proj4Leaflet 1.0.2)',
     sourceUrl: 'https://github.com/kartena/Proj4Leaflet',
     apiSurface: 'window.proj4 (proj4(from, to, [x, y]), proj4.defs) and L.Proj (L.Proj.CRS, L.Proj.geoJson)',
     aiDoc: [
@@ -59,9 +60,10 @@ export const MAP_PACKS: LibraryPack[] = [
     ].join('\n'),
     changelog: [
       { version: '1.0.2', date: '2026-10-25', summary: 'Initial vendoring: proj4 2.22.0 (dist/proj4.js) under /lib/proj4@2/ and Proj4Leaflet 1.0.2 (src/proj4leaflet.js) under /lib/proj4leaflet@1/, both as published on npm (the repository stores Proj4Leaflet with LF line endings, upstream has CRLF; nothing else differs). First consumer: a hunting-area map drawing MML\'s maps in EPSG:3067.' },
+      { version: '1.0.2', date: '2026-12-11', summary: 'proj4 2.22.0 -> 2.23.0 in place at /lib/proj4@2/proj4.js; Proj4Leaflet is unchanged. Datum shifts now come from PROJ\'s EPSG database and reach more systems (a geographic CRS without towgs84, a non-Greenwich prime meridian), so a conversion through such a system can give a slightly different, more accurate result. EPSG:3067 with the definition in this doc gives the same coordinates to 0.1 mm. New projections: Laborde (labrd), Colombia Urban (col_urban), modified Krovak (mod_krovak).' },
     ],
     interviewTriggers: ['epsg:3067', 'tm35fin', 'etrs-tm35fin', 'proj4', 'projection', 'projektio', 'maanmittauslaitos', 'mml', 'peruskartta', 'kapsi'],
-    sizeEstimate: '~137KB',
+    sizeEstimate: '~143KB',
     status: 'preview',   // policy: new packs start preview; flip stable with an AEB result
     modelTier: 'any',
   },

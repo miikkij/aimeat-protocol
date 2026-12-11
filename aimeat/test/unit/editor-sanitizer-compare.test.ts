@@ -26,6 +26,8 @@
  *   installed Google Chrome) and is skipped, with a line saying so, on a machine that has neither.
  * @usage cd aimeat && EDITOR_COMPARE_OUT=<file> pnpm exec vitest run test/unit/editor-sanitizer-compare.test.ts
  * @version-history
+ *   2026-12-11 — The editors load DOMPurify 3.5.1 from /lib/dompurify@3.5.1/ and Toast UI is 3.2.3;
+ *     the vectors and the assertions are unchanged.
  *   2026-11-01 — Initial (secaudit2026oct31w2 round 10b).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -208,7 +210,7 @@ async function medianMs(page: Page, fn: string): Promise<number> {
   }, fn);
 }
 
-describe.skipIf(!browser)('own sanitizer and DOMPurify 3.4.17, in a real browser with Toast UI 3.2.2', () => {
+describe.skipIf(!browser)('own sanitizer and DOMPurify 3.5.1, in a real browser with Toast UI 3.2.3', () => {
   let page: Page;
   const table: Record<Sanitizer, { ran: number; handlers: number; badUrls: number; foreign: number; notAllowed: number; failed: string[] }> = {
     own: { ran: 0, handlers: 0, badUrls: 0, foreign: 0, notAllowed: 0, failed: [] },
@@ -225,7 +227,7 @@ describe.skipIf(!browser)('own sanitizer and DOMPurify 3.4.17, in a real browser
       if (p === '/fixtures/editor-html-sanitizer-walker.js') {
         return route.fulfill({ contentType: 'text/javascript', body: readFileSync(join(FIXTURES, 'editor-sanitizer/editor-html-sanitizer-walker.js')) });
       }
-      if (!/^\/(lib\/toastui|lib\/dompurify@3\.4\.17|js)\/[\w.@-]+$/.test(p)) return route.fulfill({ status: 404, body: '' });
+      if (!/^\/(lib\/toastui|lib\/dompurify@3\.5\.1|js)\/[\w.@-]+$/.test(p)) return route.fulfill({ status: 404, body: '' });
       return route.fulfill({ contentType: p.endsWith('.css') ? 'text/css' : 'text/javascript', body: readFileSync(join(PUBLIC, p)) });
     });
     await page.goto(`${ORIGIN}/`);
@@ -251,8 +253,8 @@ describe.skipIf(!browser)('own sanitizer and DOMPurify 3.4.17, in a real browser
     await browser?.close();
   }, 30_000);
 
-  it('loads DOMPurify 3.4.17 from the vendored file', async () => {
-    expect(await page.evaluate('window.__purifyVersion')).toBe('3.4.17');
+  it('loads DOMPurify 3.5.1 from the vendored file', async () => {
+    expect(await page.evaluate('window.__purifyVersion')).toBe('3.5.1');
   });
 
   for (const s of ['own', 'dompurify'] as Sanitizer[]) {

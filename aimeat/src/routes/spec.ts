@@ -11,6 +11,7 @@
  *   - GET /v1/specs/:name: a public record contract as text/markdown; GET /docs/specs/:name redirects there
  *
  * @version-history
+ *   v1.6.1 — 2026-12-11 — Swagger UI 5.36.0 (/lib/swagger-ui-dist@5.36.0/).
  *   v1.6.0 — 2026-11-09 — /v1/docs and its markdown: the canonical address comes from canonicalPageUrl (data/public-pages.ts): the main node's for a page this node repeats (seo.primary_node_url, TARGET-094).
  *   v1.5.0 — 2026-11-01 — /v1/docs loads Swagger UI 5.34.1 from the node's own /lib/ instead of
  *     unpkg.com by the range @5 with no integrity, and its CSP names no outside host
@@ -40,7 +41,7 @@ import { findContractDoc, PUBLIC_CONTRACTS } from '../services/contract-docs.js'
 import { error } from '../middleware/envelope.js';
 
 /** The vendored Swagger UI (public/lib/VENDORED.md). A new version is a new directory. */
-const SWAGGER_UI = '/lib/swagger-ui-dist@5.34.1';
+const SWAGGER_UI = '/lib/swagger-ui-dist@5.36.0';
 
 export function specRouter(config: AimeatConfig): Router {
   const router = Router();

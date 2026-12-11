@@ -12,7 +12,7 @@
  *                 yearly prices a segmented month/year control appears, and switching it ROLLS
  *                 the figures to their new value; the cards themselves stay mounted.
  *
- *   anime@4 is vendored on this node (/lib/anime@4.min.js, MIT) and lazy-loaded, one shared load
+ *   anime@5 is vendored on this node (/lib/anime@5.min.js, MIT) and lazy-loaded, one shared load
  *   for whoever asks first. Nothing here depends on it for correctness: before the script lands,
  *   after it fails to land, and whenever the viewer asks for less motion, both parts render the
  *   same picture and every control does the same thing — the library only adds the travel.
@@ -33,6 +33,7 @@
  *   or per plan `priceMicros` / `priceYearlyMicros`. Currency 'morsels' shows the amount as pacing
  *   ("pacing 40 morsels"): a morsel is never a price.
  * @version-history
+ *   v0.74.1 — 2026-12-11 — Loads anime 5 (/lib/anime@5.min.js); animate and stagger keep their v4 form.
  *   v0.66.2 — 2026-10-11 — priceTable shows a 'morsels' amount as pacing, never as a price
  *     (decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa).
  *   v0.62.2 — 2026-10-01 — priceTable keeps a plain price's cents: 4.90 showed as "€5". A whole price
@@ -56,13 +57,13 @@ import { isMorsels, speaksMicros, hasAmount, readAmount, roundMicros, fractionDi
 /** `window` has no declared `anime`; one cast here beats a cast at every call site. */
 const W = /** @type {any} */ (window);
 
-/** One shared load of anime@4, whoever asks first. */
+/** One shared load of anime@5, whoever asks first. */
 let animePromise = null;
 /** Set once the node would not serve the script: stop asking, the parts stand without it. */
 let animeOff = false;
 
 /**
- * Load anime@4 from this node, once.
+ * Load anime@5 from this node, once.
  * @returns {Promise<any>}
  */
 function ensureAnime() {
@@ -70,7 +71,7 @@ function ensureAnime() {
   if (animePromise) return animePromise;
   animePromise = new Promise(function (ok, fail) {
     const s = document.createElement('script');
-    s.src = NODE_URL + '/lib/anime@4.min.js';
+    s.src = NODE_URL + '/lib/anime@5.min.js';
     s.onload = function () { ok(W.anime); };
     s.onerror = function () { animePromise = null; fail(new Error('anime failed to load')); };
     document.head.appendChild(s);

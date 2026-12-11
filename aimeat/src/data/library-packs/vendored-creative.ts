@@ -9,6 +9,9 @@
  * @structure CREATIVE_PACKS: LibraryPack[]
  * @usage Imported by ./vendored.ts only. Do not import directly.
  * @version-history
+ *   v1.4.0 — 2026-12-11 — pixi.js 8.23.0 in place. phaser4 stays at 4.2.1 until 4.3.1; p5v2 stays at
+ *     2.3.4, because 2.4.0 fetches its message translations from the page origin and from jsDelivr
+ *     on every load.
  *   v1.3.1 — 2026-12-08 — phaser and phaser4 aiDocs: a leaderboard reads with discover(), real art and
  *     game data are files in the aimeat-assets manifest.
  *   v1.3.0 — 2026-10-25 — p5 2.3.4 and pixi.js 8.22.0, both in place.
@@ -183,8 +186,7 @@ export const CREATIVE_PACKS: LibraryPack[] = [
     ].join('\n'),
     changelog: [
       { version: '2.3.2', date: '2026-08-31', summary: 'Initial vendoring of p5 2.3.2 at /lib/p5@2.min.js, BESIDE p5@1.min.js rather than over it: the @1 file is the compatibility contract for every sketch already published and is never touched again. Preview until a demo template and an AEB run exist for it. The one breaking change to know is that preload() is gone and asset loading is awaited inside an async setup().' },
-      { version: '2.3.4', date: '2026-10-25', summary: 'p5 2.3.2 -> 2.3.4 in place at /lib/p5@2.min.js, same API. 2.3.3 adds a ceiling on the total pixels of a GIF that loadImage decodes (p5.MAX_GIF_PIXELS), so an oversized or hostile GIF is refused instead of freezing the tab, and fixes quaternion multiplication. 2.3.4 gives a clearer error message when a sketch still defines preload(), and corrects p5.VERSION and the type declarations.' },
-    ],
+      { version: '2.3.4', date: '2026-10-25', summary: 'p5 2.3.2 -> 2.3.4 in place at /lib/p5@2.min.js, same API. 2.3.3 adds a ceiling on the total pixels of a GIF that loadImage decodes (p5.MAX_GIF_PIXELS), so an oversized or hostile GIF is refused instead of freezing the tab, and fixes quaternion multiplication. 2.3.4 gives a clearer error message when a sketch still defines preload(), and corrects p5.VERSION and the type declarations.' },    ],
     interviewTriggers: ['generative', 'creative', 'sketch', 'animation', 'particles', 'taide', 'animaatio'],
     sizeEstimate: '~1MB',
     status: 'preview',
@@ -203,7 +205,7 @@ export const CREATIVE_PACKS: LibraryPack[] = [
       '<script src="{{BASE_URL}}/lib/pixi-unsafe-eval@8.min.js"></script>',
     ],
     requires: [],
-    version: '8.22.0',
+    version: '8.23.0',
     majorPin: 'pixi@8',
     license: 'MIT',
     sourceUrl: 'https://pixijs.com',
@@ -229,10 +231,11 @@ export const CREATIVE_PACKS: LibraryPack[] = [
       { version: '8.20.1', date: '2026-07-16', summary: 'Initial vendoring of pixi.js 8.19.0 at /lib/pixi@8.min.js. v8 has a breaking API vs the v7 most examples show (async app.init, app.canvas, Graphics chain, Assets.load) — the pack doc carries the v8 idioms. A future v9 ships as a NEW pixi@9.min.js.' },
       { version: '8.20.1', date: '2026-07-17', summary: 'ADDED REQUIRED include: /lib/pixi-unsafe-eval@8.min.js (load after pixi). AEB-3 run aeb3-pixi-001 found PixiJS v8 cannot start under the published-app CSP (no unsafe-eval) without this companion — existing apps that load only pixi@8.min.js show a startup error and should add the second script tag.' },
       { version: '8.22.0', date: '2026-10-25', summary: 'pixi.js 8.20.1 -> 8.22.0 in place, both files. Two behaviour changes an existing app may notice. Pressing Tab on a fresh page now activates the accessibility layer, as the documented default always said; an app that does not want that passes accessibilityOptions: { activateOnTab: false } to app.init. Matrix.decompose(), setFromMatrix(), reparentChild() and replaceChild() now turn a mirrored matrix into a rotation and a negative scale instead of a skew. New: a federated contextmenu event on containers (sprite.on("contextmenu", e => e.preventDefault())), and accessibleText on buttons. The v8 idioms in this doc are unchanged.' },
+      { version: '8.23.0', date: '2026-12-11', summary: 'pixi.js 8.22.0 -> 8.23.0 in place, both files. One behaviour change: an interactive ancestor of the object under the pointer (an interactive app.stage, for example) now receives globalpointermove, globalmousemove and globaltouchmove ONCE per move instead of twice; code that counted the calls sees half as many. New: PIXI.SmoothGraphics, a Graphics with the same drawing API whose edges and thin lines are anti-aliased in the shader without MSAA, and PIXI.DashLineShader for dashed strokes on it (smooth.context.customShader = new PIXI.DashLineShader({ dash: 10, gap: 5 })). Many WebGL and WebGPU fixes (buffer and index updates, render-target depth, Safari MSAA). The v8 idioms in this doc are unchanged.' },
     ],
     demoTemplateId: 'comp-pixi-stage',
     interviewTriggers: ['sprite', 'particle', 'webgl', '2d render', 'renderöinti'],
-    sizeEstimate: '~780KB',
+    sizeEstimate: '~890KB',
     status: 'preview',
     modelTier: 'frontier',
     apiCaveat: 'PixiJS v8, NOT the v7 most examples show: async `await app.init()` + `app.canvas` (not app.view); Graphics chains `new PIXI.Graphics().rect(x,y,w,h).fill(color)` — `beginFill()/drawRect()/fillRect()/lineStyle()` are REMOVED. Load pixi-unsafe-eval@8 AFTER pixi. Fetch the ai_doc before coding.',

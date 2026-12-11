@@ -363,8 +363,8 @@
     if (window.markdownit && window.DOMPurify) return Promise.resolve();
     if (_richP) return _richP;
     _richP = loadScript(
-      "https://cdn.jsdelivr.net/npm/markdown-it@14.1.0/dist/markdown-it.min.js",
-      "sha384-wLhprpjsmjc/XYIcF+LpMxd8yS1gss6jhevOp6F6zhiIoFK6AmHtm4bGKtehTani"
+      "https://cdn.jsdelivr.net/npm/markdown-it@14.3.3/dist/markdown-it.min.js",
+      "sha384-LBg3cu/4PwcPBsol9jWL9Urcnre7UF0sm8zsSI3GeaqIeBt8Pb/EFybhfnkqzEF8"
     ).then(function() {
       return Promise.all([
         loadScript(
@@ -378,12 +378,12 @@
         ).catch(function() {
         }),
         loadScript(
-          "https://cdn.jsdelivr.net/npm/dompurify@3.4.17/dist/purify.min.js",
-          "sha384-P0JNneQf81HOl9VwNXK76cQ9VMD6Nfsnepxb0cCOg8+UzEdzgPHAPV4wVQrvYQSx"
+          "https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js",
+          "sha384-0wW2WsM7JTc/TTsxe+kNSzU+dvZH64ADzDeTAofsegjyZ0zHFqR13c2PNlRYidAV"
         ),
         loadScript(
-          "https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.11.1/highlight.min.js",
-          "sha384-RH2xi4eIQ/gjtbs9fUXM68sLSi99C7ZWBRX1vDrVv6GQXRibxXLbwO2NGZB74MbU"
+          "https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.12.0/highlight.min.js",
+          "sha384-wjfDDhOPPdjtva8vWBhWeVprSpmxisEu5aYT3q1JyACqXpdKpo3PWZTMVq24MBix"
         ).catch(function() {
         })
       ]);

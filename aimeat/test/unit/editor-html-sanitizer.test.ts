@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The Toast UI editor sanitizes HTML with public/js/editor-html-sanitizer.js, not with
- *   the DOMPurify 2.3.3 bundled in Toast UI 3.2.2. In a real browser: raw HTML another member wrote
+ *   the DOMPurify 2.3.3 bundled in Toast UI 3.2.3. In a real browser: raw HTML another member wrote
  *   reaches the Markdown preview with no foreign content (svg, math), no style or script, no event
  *   handler and no javascript: link, and an ordinary document (headings, emphasis, links, a stored
  *   image, a pasted data: image, a table, a task list) previews and converts to WYSIWYG and back to
@@ -14,6 +14,7 @@
  *   installed Google Chrome) and is skipped, with a line saying so, on a machine that has neither.
  * @usage cd aimeat && pnpm exec vitest run test/unit/editor-html-sanitizer.test.ts
  * @version-history
+ *   2026-12-11 — The test page serves /lib/dompurify@3.5.1/ and Toast UI 3.2.3; no assertion changed.
  *   2026-11-01 — The test page also serves /lib/dompurify@3.4.17/, which the sanitizer module now
  *     imports; no assertion changed (secaudit2026oct31w2 round 10b).
  *   2026-10-31 — Initial (secaudit2026oct31w2 round 10).
@@ -77,7 +78,7 @@ async function preview(page: Page, markdown: string) {
   }, markdown);
 }
 
-describe.skipIf(!browser)('in a real browser, with Toast UI 3.2.2', () => {
+describe.skipIf(!browser)('in a real browser, with Toast UI 3.2.3', () => {
   let page: Page;
   beforeAll(async () => {
     page = await browser!.newPage();
@@ -85,7 +86,7 @@ describe.skipIf(!browser)('in a real browser, with Toast UI 3.2.2', () => {
       const p = new URL(route.request().url()).pathname;
       if (p === '/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><head></head><body><div id="ed"></div></body></html>' });
       // The sanitizer module imports the vendored DOMPurify (secaudit2026oct31w2 round 10b).
-      if (!/^\/(lib\/toastui|lib\/dompurify@3\.4\.17|js)\/[\w.@-]+$/.test(p)) return route.fulfill({ status: 404, body: '' });
+      if (!/^\/(lib\/toastui|lib\/dompurify@3\.5\.1|js)\/[\w.@-]+$/.test(p)) return route.fulfill({ status: 404, body: '' });
       return route.fulfill({ contentType: p.endsWith('.css') ? 'text/css' : 'text/javascript', body: readFileSync(join(PUBLIC, p)) });
     });
     await page.goto(`${ORIGIN}/`);
