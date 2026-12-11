@@ -81,7 +81,8 @@
     { id: "chat", path: "/v1/chat", key: "nav.chat", fallback: "Chat" },
     { id: "apps", path: "/v1/appcat", key: "nav.apps", fallback: "Apps" },
     { id: "profile", path: "/v1/profile", key: "nav.profile", fallback: "Settings & Controls", cls: "profile-link visible" },
-    { id: "admin", path: "/v1/admin", key: "nav.admin", fallback: "Admin", operator: true }
+    { id: "admin", path: "/v1/admin", key: "nav.admin", fallback: "Admin", operator: true },
+    { id: "support", path: "/v1/support", key: "nav.support", fallback: "Support", support: true }
   ];
   function brandPath(signedIn) {
     return signedIn ? "/v1/home" : "/v1/portal";
@@ -116,6 +117,7 @@
     }
     for (const link of SIGNED_IN_LINKS) {
       if (link.operator && s.customerNode) continue;
+      if (link.support && !(navConfig && navConfig.support)) continue;
       out.push({
         id: link.id,
         href: link.path,

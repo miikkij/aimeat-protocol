@@ -19,6 +19,8 @@
  * @structure ChatUnavailable({ status }) · ChatAiSettings({ status, onChanged })
  * @usage html`<${ChatUnavailable} status=${status} />` · html`<${ChatAiSettings} status=${status} onChanged=${reload} />`
  * @version-history
+ *   v1.2.0 — 2026-12-11 — On a node whose support another node answers, "Write to support" opens the
+ *     Support form (views/support.js) in place of "Write to the operator".
  *   v1.1.0 — 2026-11-28 — Connecting the person's own AI is common.connectAiCta and goes to their connect
  *     settings (/v1/profile?tab=mcp), since the chat page is for a signed-in person; "Write to the
  *     operator" takes the same quiet style as "Technical details" beside it.
@@ -27,10 +29,11 @@
  *   v1.0.0 — 2026-11-07 — Initial (Jouni, 2026-11-07).
  */
 import { h } from 'preact';
-import { useState } from 'preact/hooks';
+import { useState, useEffect } from 'preact/hooks';
 import htm from 'htm';
 import { t } from '/js/i18n.js';
-import { apiPut, apiDelete } from '/js/api.js';
+import { apiGet, apiPut, apiDelete } from '/js/api.js';
+import { swallowed } from '/js/swallowed.js';
 import { ConversationCap } from '/components/ConversationFrame.js';
 import { Action, Loud, Actions } from '/components/Action.js';
 import { Note } from '/components/Note.js';
@@ -54,6 +57,17 @@ const operatorAddress = (status) => status?.operator_contact || 'support@operato
  */
 export function ChatUnavailable({ status }) {
     const [showTech, setShowTech] = useState(false);
+    // On a node whose support another node answers (GET /v1/site/header-nav support: upstream), the
+    // link goes to the Support form, as the header bar's Support item does: this server's operator
+    // is then often the person reading this.
+    const [upstream, setUpstream] = useState(false);
+    useEffect(() => {
+        let off = false;
+        apiGet('/v1/site/header-nav')
+            .then((d) => { if (!off) setUpstream(d?.data?.support === 'upstream'); })
+            .catch((e) => swallowed('chat: header-nav', e));
+        return () => { off = true; };
+    }, []);
     // Only the operator changes these two: no chat agent set up, or one that does not start.
     const down = status?.state === 'agent_down';
     const noAgent = status?.state === 'no_agent' || down;
@@ -82,7 +96,9 @@ export function ChatUnavailable({ status }) {
             ${/* One loud action: connecting the person's own AI (or, with no AI to pay, their key).
                   Writing to the operator and the technical details are the quiet ways beside it, both
                   in the one quiet style (usability review 2026-11-28: three link styles in one row). */''}
-            <${Action} small tone="quiet" href=${inboxLinkHref(operatorAddress(status), subject)}>${tr('chat.ai.askOperator', 'Write to the operator')} →<//>
+            ${upstream
+                ? html`<${Action} small tone="quiet" href=${`/v1/support?subject=${encodeURIComponent(subject)}`}>${tr('chat.ai.askSupport', 'Write to support')} →<//>`
+                : html`<${Action} small tone="quiet" href=${inboxLinkHref(operatorAddress(status), subject)}>${tr('chat.ai.askOperator', 'Write to the operator')} →<//>`}
             ${technical && html`
                 <${Action} small tone="quiet" aria-expanded=${showTech ? 'true' : 'false'} onClick=${() => setShowTech((v) => !v)}>
                     ${showTech ? tr('chat.ai.hideTechnical', 'Hide technical details') : tr('chat.ai.showTechnical', 'Technical details')}

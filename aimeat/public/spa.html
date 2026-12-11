@@ -1107,6 +1107,7 @@
       "/views/app-open.js": "/views/app-open.js",
       "/views/app-join.js": "/views/app-join.js",
       "/views/appcat.js": "/views/appcat.js",
+      "/views/support.js": "/views/support.js",
       "/views/booking-confirm.js": "/views/booking-confirm.js",
       "/views/build-story.js": "/views/build-story.js",
       "/views/business.js": "/views/business.js",
@@ -1372,6 +1373,8 @@
       // in routes/portal.ts too.
       '/v1/appcat/structure': () => import('/views/appcat/structure.js'),
       '/v1/help':       () => import('/views/help.js'),
+      // The Support form the bar's Support item opens (views/support.js). In data/spa-page-paths.ts too.
+      '/v1/support':    () => import('/views/support.js'),
       '/v1/publicknowledgeviewer': () => import('/views/public-knowledge-viewer.js'),
       '/v1/publicworkspaceviewer': () => import('/views/public-workspace-viewer.js'),
       // The design lab's preview page: one interface part in a frame, drawn with no header or footer.
@@ -1910,7 +1913,8 @@
             if (cancelled || !d?.ok || !d.data) return;
             const stored = Array.isArray(d.data.order) ? d.data.order : PUBLIC_NAV_LINKS.map(l => l.id);
             const hidden = Array.isArray(d.data.hidden) ? d.data.hidden : [];
-            setNavConfig({ order: mergeNavOrder(stored), hidden });
+            // support: how a person here reaches support (upstream, mail or null), for the Support link.
+            setNavConfig({ order: mergeNavOrder(stored), hidden, support: d.data.support || null });
             setFeatures(d.data.features || {});
           })
           .catch(e => console.warn('Header nav fetch failed:', e.message));
@@ -2074,6 +2078,12 @@
                 ${session.roles && session.roles.includes('operator') && !customerNode() && html`
                   <a href="/v1/admin" class="topnav-aside ${currentPath === '/v1/admin' ? 'active' : ''}"
                     onClick=${(e) => { handleNav(e, '/v1/admin'); setMenuOpen(false); }}>${t('nav.admin')}</a>
+                `}
+                ${/* Support, when the node has a way to it: a support server, or a contact address
+                      (GET /v1/site/header-nav support; views/support.js). */''}
+                ${navConfig.support && html`
+                  <a href="/v1/support" class="topnav-aside ${currentPath === '/v1/support' ? 'active' : ''}"
+                    onClick=${(e) => { handleNav(e, '/v1/support'); setMenuOpen(false); }}>${t('nav.support') || 'Support'}</a>
                 `}
                 ${publicLinks('topnav-aside')}
               `}

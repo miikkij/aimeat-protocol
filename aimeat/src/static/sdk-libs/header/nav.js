@@ -14,6 +14,8 @@
  *   headerLinks(site, navConfig) · linkShown(link, session)
  * @usage import { headerLinks, linkShown, brandPath, signInTarget } from './nav.js';
  * @version-history
+ *   v1.2.0 — 2026-12-11 — Support, after Admin, for a signed-in person on a node with a support server or
+ *     a contact address (navConfig.support), opening the Support page /v1/support.
  *   v1.1.0 — 2026-11-15 — signInTarget: a sign-in on the node's front page goes to the home. The
  *     operator's template at / draws this bar, and its sign-in had left the person on the front page.
  *   v1.0.0 — 2026-11-14 — Initial: the shell's signed-in links (Home, Messages, Agents, Chat, Apps,
@@ -36,8 +38,10 @@ export const PUBLIC_LINKS = [
 
 /**
  * Where a signed-in person goes, in the shell's order. `operator` is shown to an operator only.
+ * `support` is shown only when the node has a way to support (GET /v1/site/header-nav `support`: a
+ * support server or a contact address).
  * nav.chat has no entry in the locale files: the shell shows "Chat" in every language too.
- * @type {ReadonlyArray<{ id: string, path: string, key: string, fallback: string, operator?: boolean, cls?: string }>}
+ * @type {ReadonlyArray<{ id: string, path: string, key: string, fallback: string, operator?: boolean, support?: boolean, cls?: string }>}
  */
 export const SIGNED_IN_LINKS = [
   { id: 'home', path: '/v1/home', key: 'nav.home', fallback: 'Home' },
@@ -47,6 +51,7 @@ export const SIGNED_IN_LINKS = [
   { id: 'apps', path: '/v1/appcat', key: 'nav.apps', fallback: 'Apps' },
   { id: 'profile', path: '/v1/profile', key: 'nav.profile', fallback: 'Settings & Controls', cls: 'profile-link visible' },
   { id: 'admin', path: '/v1/admin', key: 'nav.admin', fallback: 'Admin', operator: true },
+  { id: 'support', path: '/v1/support', key: 'nav.support', fallback: 'Support', support: true },
 ];
 
 /**
@@ -87,7 +92,8 @@ export function signInTarget(origin, pathname) {
  *
  * @param {{ learn?: string, customerNode?: boolean, signedInOnly?: boolean } | null | undefined} site
  *   what the node says about itself (window.__AIMEAT_HEADER_CFG__)
- * @param {{ order?: unknown, hidden?: unknown } | null | undefined} navConfig the operator's arrangement
+ * @param {{ order?: unknown, hidden?: unknown, support?: unknown } | null | undefined} navConfig the
+ *   operator's arrangement, and how a person here reaches support (GET /v1/site/header-nav)
  * @returns {Array<{ id: string, href: string, key: string, fallback: string, show: 'anon'|'auth'|'operator'|'always', external: boolean, cls: string }>}
  */
 export function headerLinks(site, navConfig) {
@@ -117,6 +123,7 @@ export function headerLinks(site, navConfig) {
   }
   for (const link of SIGNED_IN_LINKS) {
     if (link.operator && s.customerNode) continue;
+    if (link.support && !(navConfig && navConfig.support)) continue;
     out.push({
       id: link.id, href: link.path, key: link.key, fallback: link.fallback,
       show: link.operator ? 'operator' : 'auth', external: false, cls: link.cls || '',

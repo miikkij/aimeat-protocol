@@ -16,6 +16,7 @@
  * @structure SPA_PAGE_PATHS
  * @usage import { SPA_PAGE_PATHS } from '../data/spa-page-paths.js';
  * @version-history
+ *   v1.7.0 — 2026-12-11 — /v1/support, the Support form the header bar's Support item opens (views/support.js).
  *   v1.6.0 — 2026-12-05 — /v1/sign-link, the page a mailed acceptance link opens (views/sign-link.js).
  *   v1.5.0 — 2026-12-05 — /v1/booking-confirm, the page a booker's mailed link opens (NextGen 2026-12 #7).
  *   v1.5.0 — 2026-11-27 — /v1/app-join, an app's membership page (views/app-join.js).
@@ -96,6 +97,7 @@ export const SPA_PAGE_PATHS: readonly string[] = [
   '/v1/provenance-open', // An AI label's "how this was made" record, read with the session on a signed-in-only node (SPA, ?id=; middleware/content-access-gate.ts)
   '/v1/file-open', // A file link a new tab opened with no session: the file read with the session (SPA, ?path=; middleware/file-open-redirect.ts)
   '/v1/booking-confirm', // A booker with no account confirms a booking from the mailed link (SPA, ?token=; services/company-public/booking-mail.ts)
+  '/v1/support', // The Support form the header bar's Support item opens (SPA, ?subject=; views/support.js)
   '/v1/attestation-open', // A signed record a person opened by its address: the record, or a privacy proof's document, and whether the signature holds (SPA, ?id=; routes/attestations.ts)
   // The public dataset page /v1/dataset/{owner}/{name} is parameterized, so routes/portal.ts serves it
   // with its own head and the content access gate names it with a pattern of its own.

@@ -66272,6 +66272,15 @@ paths:
                               features:
                                 type: object
                                 description: Node feature flags the SPA shell uses to gate optional surfaces.
+                              support:
+                                type: string
+                                nullable: true
+                                enum: [upstream, mail, null]
+                                description: |
+                                  How a person here reaches support, for the header bar's Support item:
+                                  `upstream` when support@operators goes to the node that answers this
+                                  node's support (AIMEAT_SUPPORT_UPSTREAM_URL), `mail` when the node names a
+                                  contact with an email address (site.contacts), null when neither.
     put:
       operationId: setSiteHeaderNav
       summary: Update header navigation config

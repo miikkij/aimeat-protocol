@@ -30,12 +30,13 @@
  *
  *   The state record lives under a system identity no person holds, as the link invites do
  *   (services/link-invites.ts), and is written on its version (record-cas.ts).
- * @structure SUPPORT_UPSTREAM_GAII · SupportUpstreamState · supportUpstreamNamed() · readSupportUpstreamState() ·
+ * @structure SUPPORT_UPSTREAM_GAII · SupportUpstreamState · supportUpstreamNamed() · supportKind() · readSupportUpstreamState() ·
  *   linkSupportUpstream() · startSupportUpstreamLink() · noteSupportUpstreamChoice()
  * @usage
  *   startSupportUpstreamLink({ config, storage, peers });            // server-bootstrap, not awaited
  *   await noteSupportUpstreamChoice(storage, config, nodeId, false); // the operator switched it off
  * @version-history
+ *   v1.1.0 — 2026-12-11 — supportKind(): how a person here reaches support, for the header bar.
  *   v1.0.0 — 2026-12-11 — Initial (wish-myyty-paikka-k-ynnistyy-tukiyhteys-valmiina-ja-yl-palkissa-o).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -49,6 +50,7 @@ import { validateOutboundUrl } from '../../utils/url-validator.js';
 import { deriveTierFlags } from './tiers.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
+import { resolveSupportRoute } from '../message/alias.js';
 import { logger } from '../../utils/logger.js';
 
 /** The system identity the state record lives under. Not an owner: no person holds it. */
@@ -95,6 +97,17 @@ function parseState(v: unknown): SupportUpstreamState | null {
   const s = v as Partial<SupportUpstreamState>;
   if (typeof s.nodeId !== 'string' || !['linked', 'waiting', 'declined', 'refused'].includes(String(s.status))) return null;
   return s as SupportUpstreamState;
+}
+
+/**
+ * How a person here reaches support, for the header bar's Support item and the chat's link:
+ * `upstream` when support@operators goes to the node that answers this node's support (the same rule
+ * the send path asks, resolveSupportRoute, on the stored rows), `mail` when the node names a contact
+ * with an email address (site.contacts), null when neither.
+ */
+export async function supportKind(storage: Storage, config: Pick<AimeatConfig, 'siteLinks'>): Promise<'upstream' | 'mail' | null> {
+  if (resolveSupportRoute(await storage.listFederationPeers()).kind === 'upstream') return 'upstream';
+  return (config.siteLinks?.contacts ?? []).some(c => typeof c?.email === 'string' && c.email.trim()) ? 'mail' : null;
 }
 
 /** The stored state, or null when start never ran with the settings. */

@@ -7,6 +7,7 @@
  *              the operator-authored portal template).
  * @usage Mounted in server.ts via siteRouter(config, storage).
  * @version-history
+ *   2026-12-11 — GET /v1/site/header-nav says `support`: upstream, mail or null, for the bar's Support item.
  *   2026-12-02 — GET /v1/site/header-nav is a part of GET /v1/shell (routes/shell/shell.ts); same answer.
  *   v1.10.0 — 2026-11-19 — GET, POST and DELETE /v1/site/template run services/site/template-ops.ts,
  *            the code the MCP tool aimeat_site_template runs, on the node's one SiteService
@@ -46,6 +47,7 @@ import { isReservedSurfaceKey } from '../services/surface-layout/keys.js';
 import { safeFetch } from '../utils/url-validator.js';
 import { logger } from '../utils/logger.js';
 import { registerShellPart, sendAnswer } from './shell/shell.js';
+import { supportKind } from '../services/federation/support-upstream.js';
 
 /** The store's price record, held for five minutes so the front page never waits on the store. */
 const STORE_TIERS_TTL_MS = 5 * 60 * 1000;
@@ -210,9 +212,12 @@ export function siteRouter(config: AimeatConfig, storage: Storage, siteService?:
     // plus a `features` map of node-level feature flags the SPA shell needs to gate optional
     // surfaces (e.g. the Secretary nav link + the company Secretary subtab). Node capabilities are
     // already public via the federation descriptor, so exposing these booleans here is consistent.
+    // `support`: how a person here reaches support, for the bar's Support item (upstream, mail or null;
+    // services/federation/support-upstream.ts supportKind). Only the kind, never the support node's id.
     const headerNavAnswer = async () => ({ status: 200, body: success(config.nodeId, {
         ...(await site.getHeaderNav()),
         features: {},
+        support: await supportKind(storage, config),
     }, [
         { description: 'Update header navigation (operator)', method: 'PUT', url: '/v1/site/header-nav' },
     ]) });

@@ -170,6 +170,9 @@ await test('U1. C started with the settings is V\'s contact peer with support on
     assert(onC.support_upstream === true, 'support upstream on, on C');
     const onV = (await peersOf(V)).find(p => p.node_id === C.nodeId);
     assert(onV?.status === 'active' && onV.tier === 'contact', `C on V: ${JSON.stringify(onV ?? null)}`);
+    // The header bar's Support item reads this: C's support goes to V.
+    const nav = await C.json('/v1/site/header-nav');
+    assert(nav.body.data?.support === 'upstream', `C's bar offers Support to V: ${JSON.stringify(nav.body.data?.support)}`);
 });
 
 await test('U2. Nothing but messages crosses the link, on either side', async () => {
@@ -301,6 +304,8 @@ await test('U10. E without the settings links nothing and keeps support local, a
     await withOperator(E, `supupe${ts}`);
     await wait(1000);
     assert((await peersOf(E)).length === 0, 'E has no peer');
+    const nav = await E.json('/v1/site/header-nav');
+    assert(nav.body.data?.support !== 'upstream', `E's bar offers no support server: ${JSON.stringify(nav.body.data?.support)}`);
     const r = await sendSupport(E, E.ownerToken, 'Help', 'Local');
     assert(r.status === 201 && !r.body.data.addressed_to, `support is local on E: ${JSON.stringify(r.body.data)}`);
 });

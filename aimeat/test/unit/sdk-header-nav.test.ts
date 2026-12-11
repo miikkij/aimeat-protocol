@@ -10,6 +10,7 @@
  *   added to the shell's bar, removed from it or sent elsewhere fails here until nav.js follows.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-header-nav.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-11 — Support: after Admin, for a session, when GET /v1/site/header-nav names a way to support.
  *   v1.1.0 — 2026-11-15 — signInTarget: a sign-in on the node's front page goes to the home.
  *   v1.0.0 — 2026-11-14 — Initial. The signed-in comparison fails on the library as it was (three
  *     links against the shell's seven, and /app-catalog.html against /v1/appcat).
@@ -95,6 +96,14 @@ describe('who sees which link', () => {
     const site = { customerNode: true, learn: 'https://learn.example' };
     expect(seenBy(site, null, null)).toEqual(['help']);
     expect(seenBy(site, null, operator)).toEqual(['help', 'home', 'messages', 'agents', 'chat', 'apps', 'profile']);
+  });
+
+  it('Support, after Admin, only for a session and only when the node has a way to support', () => {
+    expect(seenBy({}, { support: 'upstream' }, null)).toEqual(['howItWorks', 'business', 'help']);
+    expect(seenBy({}, { support: 'upstream' }, user)).toEqual(['help', 'home', 'messages', 'agents', 'chat', 'apps', 'profile', 'support']);
+    expect(seenBy({}, { support: 'mail' }, operator)).toEqual(['help', 'home', 'messages', 'agents', 'chat', 'apps', 'profile', 'admin', 'support']);
+    expect(seenBy({}, { support: null }, user)).toEqual(['help', 'home', 'messages', 'agents', 'chat', 'apps', 'profile']);
+    expect(headerLinks({}, { support: 'mail' }).find((l: { id: string }) => l.id === 'support').href).toBe('/v1/support');
   });
 
   it('a signed-in-only node: no link without a session', () => {
