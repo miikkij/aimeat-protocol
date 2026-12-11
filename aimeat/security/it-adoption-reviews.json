@@ -47,9 +47,10 @@
         "aimeat/src/services/visibility/analytics-tags.ts",
         "aimeat/src/config/visibility.ts",
         "aimeat/src/services/packages/catalogue/default-repository.ts",
-        "aimeat/src/services/job-seeding.ts"
+        "aimeat/src/services/job-seeding.ts",
+        "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:42b5dfaa42b581d304c0d513"
+      "digest": "sha256:59dd6ed3675a6b93a8fe5d33"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
@@ -114,9 +115,12 @@
         "aimeat/src/storage/erased-account-records.ts",
         "aimeat/src/services/privacy-proof/proof.ts",
         "aimeat/src/services/app-space/unused-sweep.ts",
-        "aimeat/src/services/app-space/touch.ts"
+        "aimeat/src/services/app-space/touch.ts",
+        "aimeat/src/services/packages/catalogue/place-buy.ts",
+        "aimeat/src/services/packages/sale/package-place-purchase.ts",
+        "aimeat/src/services/packages/sale/package-seller-profile.ts"
       ],
-      "digest": "sha256:c44c9c47f044c8b326bb691b"
+      "digest": "sha256:9a5db588dbb59ae0f9b11b18"
     },
     "06-ai-and-models.md": {
       "reviewedOn": "2026-12-06",
@@ -261,7 +265,7 @@
         "aimeat/src/services/packages/catalogue/default-repository.ts",
         "aimeat/src/services/job-seeding.ts"
       ],
-      "digest": "sha256:d8ed09f73556a876145d4e62"
+      "digest": "sha256:a6e243e251206d9d1c583fc3"
     },
     "17-exit-plan.md": {
       "reviewedOn": "2026-12-11",
@@ -301,9 +305,10 @@
         "aimeat/src/services/ai-jobs/reclaim.ts",
         "aimeat/src/services/workflow/engine-lock.ts",
         "aimeat/src/services/ephemeral-claims.ts",
-        "aimeat/src/services/agent/stop-state.ts"
+        "aimeat/src/services/agent/stop-state.ts",
+        "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:6ca3b18449a8193a743e13f6"
+      "digest": "sha256:a1ca893efb21022ac5930a46"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",
@@ -394,8 +399,9 @@
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
       "aimeat/src/services/visibility/analytics-tags.ts": "bb3ece7c0f7292e7",
       "aimeat/src/config/visibility.ts": "43c069405c3d7a85",
-      "aimeat/src/services/packages/catalogue/default-repository.ts": "0ab366717be3652f",
-      "aimeat/src/services/job-seeding.ts": "c25bb6253e8bb032"
+      "aimeat/src/services/packages/catalogue/default-repository.ts": "fd44745d016131dd",
+      "aimeat/src/services/job-seeding.ts": "c25bb6253e8bb032",
+      "aimeat/src/services/packages/catalogue/place-buy.ts": "a2b6e605e35a0cb1"
     },
     "03-shared-responsibility.md": {
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
@@ -455,7 +461,10 @@
       "aimeat/src/storage/erased-account-records.ts": "84f36824823655b0",
       "aimeat/src/services/privacy-proof/proof.ts": "8b640f22f2db47ae",
       "aimeat/src/services/app-space/unused-sweep.ts": "29513ed78e780021",
-      "aimeat/src/services/app-space/touch.ts": "2be26852d5c8345f"
+      "aimeat/src/services/app-space/touch.ts": "2be26852d5c8345f",
+      "aimeat/src/services/packages/catalogue/place-buy.ts": "a2b6e605e35a0cb1",
+      "aimeat/src/services/packages/sale/package-place-purchase.ts": "615f4562decb51ee",
+      "aimeat/src/services/packages/sale/package-seller-profile.ts": "c290a6e9870f49d3"
     },
     "06-ai-and-models.md": {
       "aimeat/src/services/ai/adapters/audio.ts": "254929d4cb5beacc",
@@ -568,7 +577,7 @@
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
       "aimeat/src/services/visibility/analytics-tags.ts": "bb3ece7c0f7292e7",
       "aimeat/src/config/visibility.ts": "43c069405c3d7a85",
-      "aimeat/src/services/packages/catalogue/default-repository.ts": "0ab366717be3652f",
+      "aimeat/src/services/packages/catalogue/default-repository.ts": "fd44745d016131dd",
       "aimeat/src/services/job-seeding.ts": "c25bb6253e8bb032"
     },
     "17-exit-plan.md": {
@@ -616,7 +625,7 @@
       "aimeat/src/config/private-host.ts": "a29cc0391a3a29f0",
       "docs/operations/federation.md": "8d9d10cda890ab60",
       "docs/coding-guidelines/environment-configs.md": "d7565d3feca0db58",
-      "aimeat/security/process-local-baseline.json": "b315e31dbddeb150",
+      "aimeat/security/process-local-baseline.json": "6c637153b837646f",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/maintenance-cache.ts": "404838b62fc539a8",
       "aimeat/src/server-bootstrap/drain.ts": "742832ec688b9b52",
@@ -627,7 +636,8 @@
       "aimeat/src/services/ai-jobs/reclaim.ts": "46edaddf7925f44c",
       "aimeat/src/services/workflow/engine-lock.ts": "51637ef3a2de157d",
       "aimeat/src/services/ephemeral-claims.ts": "74d9857f74a11e6c",
-      "aimeat/src/services/agent/stop-state.ts": "2a28f58d26512ab6"
+      "aimeat/src/services/agent/stop-state.ts": "2a28f58d26512ab6",
+      "aimeat/src/services/packages/catalogue/place-buy.ts": "a2b6e605e35a0cb1"
     }
   }
 }

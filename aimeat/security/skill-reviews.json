@@ -13,7 +13,7 @@
       "digest": "sha256:5b1a5e869c5900f789faeb9a"
     },
     "node:aimeat-package-fill": {
-      "reviewedOn": "2026-12-07",
+      "reviewedOn": "2026-12-11",
       "watches": [
         "aimeat/src/services/install/set-view.ts",
         "aimeat/src/services/install/set-examples.ts",
@@ -21,7 +21,7 @@
         "aimeat/src/tool-catalog/definitions/packages.ts",
         "aimeat/src/tool-catalog/definitions/workspace-spaces.ts"
       ],
-      "digest": "sha256:0ad07e1c8d0a842dd3580c92"
+      "digest": "sha256:66e0fa7f22a488193e7bb0a7"
     },
     "node:aimeat-ai-onboarding": {
       "reviewedOn": "2026-12-11",
@@ -742,7 +742,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:e506b0a5a2db7e414e9baebe",
+      "digest": "sha256:9301069725bbfc2acbd42333",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -769,7 +769,7 @@
         "aimeat/scripts/lib/ready-train.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:f33547e50261ade0a183269e",
+      "digest": "sha256:2efec545ad25a48214cadc7b",
       "note": "It is the step-2 runner: pnpm check:fast once, vitest --changed and the suites the change reaches on the claimed port; never pnpm gate, pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1175,7 +1175,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "49db0f00437e5553"
+      "aimeat/test/run-e2e-ci.ts": "5999ea4af6f98d2c"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "4a9dcd85e9615499"
@@ -1183,7 +1183,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "bfab8a02cb686f71",
       "aimeat/scripts/lib/ready-train.ts": "e56dcb611953e335",
-      "aimeat/test/run-e2e-ci.ts": "49db0f00437e5553"
+      "aimeat/test/run-e2e-ci.ts": "5999ea4af6f98d2c"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
@@ -1241,7 +1241,7 @@
       "aimeat/src/services/install/set-view.ts": "acb84d42db3e482a",
       "aimeat/src/services/install/set-examples.ts": "172b48d4d8a69b5b",
       "aimeat/src/services/install/set-remove.ts": "b2167436c65894f8",
-      "aimeat/src/tool-catalog/definitions/packages.ts": "dcc41a63f8eb2ab0",
+      "aimeat/src/tool-catalog/definitions/packages.ts": "4e31a42bc805e0b4",
       "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "56d1206ca672b86d"
     },
     "node:aimeat-ai-onboarding": {
