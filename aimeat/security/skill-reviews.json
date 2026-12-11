@@ -256,14 +256,14 @@
       "note": "The skill points at the build specification rather than repeating it, so it watches the doors to the specification and not the specification's text."
     },
     "node:aimeat-app-builder-atelier": {
-      "reviewedOn": "2026-12-04",
+      "reviewedOn": "2026-12-11",
       "watches": [
         "aimeat/src/services/builder/atelier-prompt.ts",
         "aimeat/src/services/builder/atelier-layers.ts",
         "aimeat/src/static/sdk-libs/atelier/describe-data.js",
         "aimeat/src/services/design-book/component.ts"
       ],
-      "digest": "sha256:cb5a13dd57bf60a256653a6e"
+      "digest": "sha256:f25a9c049c9a0671cc70ad70"
     },
     "node:aimeat-phaser": {
       "reviewedOn": "2026-12-08",
@@ -830,7 +830,7 @@
     "node:aimeat-app-builder-atelier": {
       "aimeat/src/services/builder/atelier-prompt.ts": "b59c947f7969da5f",
       "aimeat/src/services/builder/atelier-layers.ts": "888885707e227f7b",
-      "aimeat/src/static/sdk-libs/atelier/describe-data.js": "68c0e5a7e6d5edc9",
+      "aimeat/src/static/sdk-libs/atelier/describe-data.js": "d1645cb0f991b2e0",
       "aimeat/src/services/design-book/component.ts": "12d4355f129e437f"
     },
     "node:aimeat-phaser": {
