@@ -15,6 +15,9 @@
  *   Self-spawns its own node (the shared runner keeps the node open).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-browser
  * @version-history
+ *   v1.4.0 — 2026-12-11 — The open page's address on a node without app origins: the apex inline read
+ *     with the grant opens the app in a tab with no session, inline and in the frame; a forged grant or
+ *     the grant on another app's address goes to the open page, and an API caller keeps the 401.
  *   v1.3.0 — 2026-12-07 — An OAuth MCP server's redirect back reaches /v1/mcp-servers/callback, which
  *     answers for itself; the other MCP server routes still refuse a stranger (review backtest P14-F1).
  *   v1.2.0 — 2026-11-23 — A file link: a browser goes to /v1/file-open, which reads the file with the
@@ -200,6 +203,36 @@ async function main() {
             // node it asks again at the sign-in.
             const webmcp = (await browser('/v1/libs/aimeat-webmcp.js', '*/*')).body;
             assert(/auth\.on\(["']login["']/.test(webmcp), 'aimeat-webmcp.js does not list the app tools again at the sign-in');
+        });
+
+        // Without app origins, the open route answers the apex inline address with the grant, and the open
+        // page sends the tab there with no session. Until 2026-12-11 the gate sent it back to the open
+        // page, which asked for a new grant, and the app never opened.
+        let openUrl = '';
+        await test('a node without app origins opens the app: the open route hands the apex address with a grant, and the tab gets the app on it', async () => {
+            const open = await fetch(`${BASE}/v1/apps/${owner}/browser-audit.html/open`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: '{}' });
+            openUrl = (((await open.json()) as any)?.data?.url as string) ?? '';
+            assert(open.status === 200 && openUrl.startsWith(`${BASE}/v1/apps/${owner}/browser-audit.html?mode=inline&access=`), `open ${open.status} ${openUrl}`);
+            const u = new URL(openUrl);
+            const tab = await fetch(`${BASE}${u.pathname}${u.search}`, { redirect: 'manual', headers: { Accept: PAGE_ACCEPT, 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document' } });
+            const body = await tab.text();
+            assert(tab.status === 200 && body.includes(APP_NAME), `the tab with the grant: ${tab.status} ${tab.headers.get('location')} ${body.slice(0, 120)}`);
+            // The isolated frame asks for the bytes on the same address with mode=frame, the grant kept.
+            u.searchParams.set('mode', 'frame');
+            const frame = await browser(`${u.pathname}${u.search}`);
+            assert(frame.status === 200 && frame.body.includes(APP_NAME), `the frame with the grant: ${frame.status}`);
+        });
+
+        await test('FAILURE: a forged grant, or the grant on another app\'s address, opens nothing: the browser goes to the open page and an API caller gets the 401', async () => {
+            const want = (file: string) => `/v1/app-open?app=${encodeURIComponent(`${owner}/${file}`)}`;
+            const forged = await fetch(`${BASE}/v1/apps/${owner}/browser-audit.html?mode=inline&access=forged`, { redirect: 'manual', headers: { Accept: PAGE_ACCEPT } });
+            const forgedBody = await forged.text();
+            assert(forged.status === 302 && forged.headers.get('location') === want('browser-audit.html') && !forgedBody.includes(APP_NAME), `forged grant: ${forged.status} ${forged.headers.get('location')}`);
+            const access = new URL(openUrl).searchParams.get('access') ?? '';
+            const elsewhere = await fetch(`${BASE}/v1/apps/${owner}/another-app.html?mode=inline&access=${encodeURIComponent(access)}`, { redirect: 'manual', headers: { Accept: PAGE_ACCEPT } });
+            assert(elsewhere.status === 302 && elsewhere.headers.get('location') === want('another-app.html'), `the grant on another app: ${elsewhere.status} ${elsewhere.headers.get('location')}`);
+            assert(refusedByGate(await browser(`/v1/apps/${owner}/browser-audit.html?mode=inline&access=forged`, 'application/json')), 'an API caller with a forged grant passed the gate');
+            assert(refusedByGate(await browser(`/v1/apps/${owner}/browser-audit.html/versions?access=${encodeURIComponent(access)}`, 'application/json')), 'the grant opened a sub-route');
         });
 
         await test('FAILURE: carrying the session gets a person past the gate, never past the route: another account is refused an app opened to one organism', async () => {

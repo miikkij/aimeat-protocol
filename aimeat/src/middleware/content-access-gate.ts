@@ -42,9 +42,12 @@
  *   THE WATCHED EXCEPTION. An app opened to the internet (services/internet-opening/) is served to
  *   everyone with the forms it declares, on an operator's approval or by an owner the node lets open
  *   on their own; who opened it, why and until when is recorded and listed for the operators.
- * @structure OPEN_ROUTES · isOpenRoute() · openedAppRead() · contentAccessGate(config)
+ * @structure OPEN_ROUTES · isOpenRoute() · openedAppRead() · grantedAppRead() · contentAccessGate(config)
  * @usage app.use(contentAccessGate(config));   // after optionalAuth, CORS and appOriginSignIn
  * @version-history
+ *   v1.6.0 — 2026-12-11 — The apex app read whose `?access=` grant verifies for that app passes to the
+ *     route (grantedAppRead). On a node without app origins the open page sends the browser to that
+ *     address, and the redirect to the open page made it loop, so no app opened there.
  *   v1.5.1 — 2026-12-07 — GET /v1/mcp-servers/callback is open, for the reason v1.3.0 opened the
  *     connections callback: an OAuth MCP server's redirect carries no session, so on a signed-in-only
  *     node it answered 401 and no OAuth MCP server could be connected (review backtest P14-F1).
@@ -113,6 +116,7 @@ import { SPA_PAGE_PATHS } from '../data/spa-page-paths.js';
 import { localAccountName } from '../utils/gaii.js';
 import { prefersHtmlPage } from '../services/markdown-negotiation.js';
 import { fileOpenRedirect } from './file-open-redirect.js';
+import { appAccessGranted } from '../services/app/access-token.js';
 import type { Storage } from '../storage/interface.js';
 import {
   anyOpenings, isAppOpenToInternet, isOpenedIntakeRoute, isTargetOpenToInternet,
@@ -323,6 +327,25 @@ function appOpenRedirect(method: string, path: string, accept: string | undefine
   return `/v1/app-open?app=${encodeURIComponent(`${m[1]}/${m[2]}`)}`;
 }
 
+/**
+ * The apex app read carrying an opening grant (`?access=`) that this node signed for exactly the app
+ * the address names, still inside its lifetime and from a session that has not ended. On a node
+ * without app origins, POST /v1/apps/:owner/:filename/open answers this address, and the open page
+ * sends the browser there; the tab carries no session, only the grant. Before 2026-12-11 the redirect
+ * above took it back to the open page, which asked for a new grant, and no app opened on such a
+ * node. The grant is verified here, not only seen: a forged, expired or other app's grant gets the
+ * redirect or the 401 as before. The route verifies it again (routes/apps/read.ts signInGateRefused).
+ * The isolated frame's own request (`?mode=frame`) keeps the query and so the grant (static/app-frame.js).
+ */
+async function grantedAppRead(req: Request): Promise<boolean> {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+  const access = req.query.access;
+  if (typeof access !== 'string' || access === '') return false;
+  const m = APEX_APP_READ.exec(req.path);
+  if (!m || (m[1] === 'ui' && m[2] === 'catalogue')) return false;
+  return appAccessGranted(access, localAccountName(m[1]), m[2]);
+}
+
 /** GET /v1/provenance/:id, the record a visible AI label's "how this was made" link names. */
 const PROVENANCE_READ = /^\/v1\/provenance\/([\w-]+)$/;
 
@@ -392,6 +415,8 @@ export function contentAccessGate(
     // The apex read of an app opened to the internet: the route serves it as on an open node
     // (routes/apps/read.ts asks appAudience, which answers anyone for it).
     if (openedAppRead(req.method, req.path)) return next();
+    // The apex app read with a grant POST .../open handed out: the route serves it on that grant.
+    if (await grantedAppRead(req)) return next();
     const openPage = appOpenRedirect(req.method, req.path, req.headers.accept) ?? provenanceOpenRedirect(req)
       ?? fileOpenRedirect(req);
     if (openPage) {
