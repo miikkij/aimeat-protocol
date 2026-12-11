@@ -61,6 +61,10 @@
       "count": 1,
       "reason": "Each stylesheet run's hash by its files' size and mtime, so an unchanged run is not re-read. A per-process cache of the map above; a second process fills its own."
     },
+    "src/server-bootstrap/locale-parts.ts :: map :: cache": {
+      "count": 1,
+      "reason": "Nothing breaks with a second process: the two parts of each locale file, computed from the file on disk and recomputed when its mtime or size changes. Every process computes the same parts from the same file."
+    },
     "src/server-bootstrap/boot-seed-lock.ts :: map :: pendingSeeds": {
       "count": 1,
       "reason": "Which of this process's boot seeders are still running, for GET /v1/build `seeds`. A probe asks one process about its own boot; a second process seeds and answers for itself, so nothing breaks."

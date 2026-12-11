@@ -67,6 +67,7 @@ export function splitLocale(file: Record<string, unknown>): { first: string; res
 }
 
 interface Parts { mtimeMs: number; size: number; first: string; rest: string }
+// process-local: nothing breaks; each process computes the same parts from the same file on disk.
 const cache = new Map<string, Parts>();
 
 /** A locale file name: a language tag and .json, nothing that could leave the directory. */
