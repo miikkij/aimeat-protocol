@@ -8,7 +8,7 @@
  *   and almost every gate resolves the caller's owner and asks about that owner's membership. That
  *   is the right default for a team's own area, and the wrong one for an area that brings in outside
  *   people: an owner with 29 agents brings all 29 into a customer's space, and the member list shows
- *   every one of them to the customer (reported by omnituinen, 2026-09-28).
+ *   every one of them to the customer (reported from an organisation node, 2026-09-28).
  *
  *   With agentAccess 'listed', only the agents on `agentGaiis` are admitted, and every other agent is
  *   treated as a non-member. The rule is subtractive only: it never gives an agent a right its owner

@@ -45,7 +45,7 @@
  *     (AI_MEDIA_KINDS), `mediaType` (IANA) and the declarer's `resemblesReal`, and method
  *     `transcribed`. All additive within v1. Every record had been worded as text, so a speech clip
  *     read "This text was written by AI", and the deep-fake rule never ran because no record could
- *     say it was a picture or a sound (reported by originalmiskate.com, 2026-10-08).
+ *     say it was a picture or a sound (reported from an organisation node, 2026-10-08).
  *   v1.3.0 — 2026-08-02 — AI_DISCLOSURE_REASONS gains `art50_4_precautionary`: labelled because
  *     nobody established whether the limb applies, as distinct from `policy` (the law exempted
  *     it and the operator labelled anyway). Additive within v1, which the versioning promise above

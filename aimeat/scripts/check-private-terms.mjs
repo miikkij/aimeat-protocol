@@ -33,10 +33,13 @@
  * @version-history
  *   v1.0.0 — 2026-11-04 — Initial.
  *   v1.1.0 -- 2026-11-15 -- A missing list refuses any agent session, not only Claude Code's.
+ *   v1.2.0 -- 2026-12-11 -- build keeps the node's address and id, full names, account names and
+ *     extra terms on the list even when the tree holds them, and exits 1 naming each as a leak. It
+ *     used to leave every term the tree held out, so leaks already in the tree could never be refused.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { addedLines, compileTerms, deriveTerms, findHits, parseTerms } from './lib/private-terms.mjs';
+import { addedLines, compileTerms, deriveTerms, findHits, parseTerms, strictTerms } from './lib/private-terms.mjs';
 import { isAgentSession } from './lib/session-env.mjs';
 
 const args = process.argv.slice(2);
@@ -106,11 +109,21 @@ if (mode === '--where') {
     try { treeLines = git(['grep', '-I', '-h', '-i', '-F', '-f', '-', 'HEAD'], terms.map(t => t.replace(/\*$/, '')).join('\n')).split(/\r?\n/); } catch { /* no line matched */ }
     const lower = treeLines.map(l => l.toLowerCase());
     const inTree = new Set(compileTerms(terms).filter(c => lower.some((l, i) => l.includes(c.needle) && c.re.test(treeLines[i]))).map(c => c.term));
-    const kept = terms.filter(t => !inTree.has(t));
+    // A node's address, a full name, an account name or a hand-written extra term is never ordinary
+    // vocabulary: it stays on the list, and the tree holding it is a leak to take out.
+    const strict = new Set(strictTerms(input).map(t => t.toLowerCase()));
+    const leaked = [...inTree].filter(t => strict.has(t.toLowerCase()));
+    const kept = terms.filter(t => !inTree.has(t) || strict.has(t.toLowerCase()));
     const path = listPath();
     writeFileSync(path, `# Organisation node terms this public repository refuses (scripts/check-private-terms.mjs).\n# Built ${new Date().toISOString()}. Never commit this file.\n${kept.join('\n')}\n`);
     console.log(`[private-terms] ${kept.length} terms written to ${path}`);
-    if (inTree.size) console.log(`[private-terms] left out, already in the public tree: ${[...inTree].join(', ')}`);
+    const vocabulary = [...inTree].filter(t => !strict.has(t.toLowerCase()));
+    if (vocabulary.length) console.log(`[private-terms] left out as ordinary words, already in the public tree: ${vocabulary.join(', ')}`);
+    if (leaked.length) {
+        console.error(`[private-terms] LEAK: the public tree holds ${leaked.length} term(s) that name the organisation node, kept on the list: ${leaked.join(', ')}`);
+        console.error('Take each out of the tree in general words (CLAUDE.md, "This repository is public"); find them with: git grep -n -i -F -e "<term>"');
+        process.exitCode = 1;
+    }
 } else {
     console.error('usage: check-private-terms.mjs --commit <msgfile> | --push <remote> | build <node-lists.json> | --where');
     process.exit(2);

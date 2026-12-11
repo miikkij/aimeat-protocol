@@ -7,7 +7,7 @@
  *
  *   - An app published before the step that declares its own aimeat-scopes without storage:read and
  *     reads /v1/pub gets the word: from a string literal, and from the path written escaped in a
- *     regex (the originalmiskate.com case, OM Koti). Its live grants get it, an allowance it already
+ *     regex (the case reported from an app on an organisation node). Its live grants get it, an allowance it already
  *     has keeps its words, and only storage:read is given.
  *   - Nothing for: an app on the default set (it has storage:read), an app that declares it, an app
  *     whose owner removed it, an app that only mentions the path in prose, an app published after.
@@ -72,13 +72,13 @@ beforeAll(async () => {
     const k = await generateKeyPair();
     await storage.createOwner({ name: OWNER, displayName: OWNER, publicKey: k.publicKey, roles: ['owner'], createdAt: past } as never);
 
-    // OM Koti's shape: the path only in the pattern that finds an image address in a document.
-    await publish('omkoti.html', signsIn(String.raw`const IMG = /\/v1\/pub\/([^/]+)\/(.+)/; doc.replace(IMG, blobUrl);`));
+    // The reported app's shape: the path only in the pattern that finds an image address in a document.
+    await publish('photos.html', signsIn(String.raw`const IMG = /\/v1\/pub\/([^/]+)\/(.+)/; doc.replace(IMG, blobUrl);`));
     await writeAppScopeAllowance(storage, {
-        spec: APP_SCOPE_ALLOWANCE_SPEC, appId: `${OWNER}/omkoti.html`, words: ['agent:read'], removed: [],
+        spec: APP_SCOPE_ALLOWANCE_SPEC, appId: `${OWNER}/photos.html`, words: ['agent:read'], removed: [],
         evidence: [{ word: 'agent:read', source: 'app', evidence: 'AIMEAT.agents.list(' }], at: past,
     });
-    await grant('g-omkoti', 'omkoti.html', ['memory:read', 'memory:write', 'ext:invoke', 'agent:read']);
+    await grant('g-photos', 'photos.html', ['memory:read', 'memory:write', 'ext:invoke', 'agent:read']);
     // A literal path, and an undeclared extension call this step does not give.
     await publish('literal.html', signsIn("session.fetch('/v1/pub/' + gaii + '/' + key); session.fetch('/v1/ext/x/y');", '<meta name="aimeat-scopes" content="memory:read">'));
     await publish('defaults.html', signsIn("session.fetch('/v1/pub/' + gaii + '/' + key)", ''));
@@ -105,14 +105,14 @@ describe('storage:read for apps that read /v1/pub', () => {
         expect(r.ran).toBe(true);
         expect(r.apps.map(a => [a.appId, a.words]).sort()).toEqual([
             [`${OWNER}/literal.html`, ['storage:read']],
-            [`${OWNER}/omkoti.html`, ['storage:read']],
+            [`${OWNER}/photos.html`, ['storage:read']],
         ]);
 
-        const om = await allowance('omkoti.html');
-        expect(om!.words).toEqual(['agent:read', 'storage:read']);
-        expect(om!.evidence.map(e => e.word)).toEqual(['agent:read', 'storage:read']);
-        expect(om!.evidence[1].evidence).toContain(String.raw`\/v1\/pub\/`);
-        expect((await storage.getAppGrant('g-omkoti'))!.scopes).toEqual(['memory:read', 'memory:write', 'ext:invoke', 'agent:read', 'storage:read']);
+        const photos = await allowance('photos.html');
+        expect(photos!.words).toEqual(['agent:read', 'storage:read']);
+        expect(photos!.evidence.map(e => e.word)).toEqual(['agent:read', 'storage:read']);
+        expect(photos!.evidence[1].evidence).toContain(String.raw`\/v1\/pub\/`);
+        expect((await storage.getAppGrant('g-photos'))!.scopes).toEqual(['memory:read', 'memory:write', 'ext:invoke', 'agent:read', 'storage:read']);
 
         expect((await allowance('literal.html'))!.words).toEqual(['storage:read']);
         expect((await allowance('removed.html'))!.words).toEqual([]);
@@ -124,11 +124,11 @@ describe('storage:read for apps that read /v1/pub', () => {
         expect(kept).toHaveLength(1);
         expect(kept[0].subject).toBe(APP_STORAGE_READ_KEEP_KEY);
         expect(kept[0].data.words).toBe('storage:read');
-        const log = await readAppAudit(storage, GHII, 'omkoti.html');
+        const log = await readAppAudit(storage, GHII, 'photos.html');
         expect(log.some(e => e.action === 'scope_allowance.kept' && String(e.detail?.reason).includes('/v1/pub'))).toBe(true);
         const { items } = await listSecurityIncidents(storage, config);
         const incident = items.find(i => i.type === 'scope_words_kept');
-        expect(incident!.detail).toContain(`${OWNER}/omkoti.html`);
+        expect(incident!.detail).toContain(`${OWNER}/photos.html`);
     });
 
     it('runs once', async () => {

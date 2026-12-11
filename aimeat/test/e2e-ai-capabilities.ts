@@ -414,7 +414,7 @@ const toolJson = (r: any) => JSON.parse(String(r?.result?.content?.[0]?.text ?? 
         `unknown voice: ${wrongVoice.status} ${JSON.stringify(wrongVoice.body?.error)}`);
       assert(stub.requestsFor('speech').length === heard, 'the provider heard nothing');
 
-      // A1: the omnituinen case, mp3 the model does not make, is a refusal that names pcm.
+      // A1: the reported case, mp3 the model does not make, is a refusal that names pcm.
       stub.queue('speech', providerStatus(400, '{"error":{"message":"Provider returned error","metadata":{"raw":"{\\"error\\":{\\"message\\":\\"Unsupported response_format: mp3\\"}}"}}}'));
       const mp3 = await speak({ response_format: 'mp3' });
       assert(mp3.status === 422 && mp3.body.error?.code === 'PROVIDER_REJECTED' && /Unsupported response_format: mp3/.test(mp3.body.error.details?.provider_message ?? '')

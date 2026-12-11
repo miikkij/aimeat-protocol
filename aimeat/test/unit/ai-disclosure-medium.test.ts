@@ -3,7 +3,7 @@
  * @description The label's words follow the record's medium, and the disclosure a reader is served
  *   is decided for the item as it is served.
  *
- *   Reported by originalmiskate.com on 2026-10-08: a public speech clip's record read "This text was
+ *   Reported from an organisation node on 2026-10-08: a public speech clip's record read "This text was
  *   written by AI", because no record could say it was audio, and a record minted while its item
  *   was private kept "no label owed" after the item went public. buildDisclosure() picks the words
  *   by medium (services/ai/disclosure-served.ts disclosureWording) and servedDisclosure()

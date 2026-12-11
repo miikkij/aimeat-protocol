@@ -11,7 +11,7 @@
  *   build copies it to dist/openapi.yaml (scripts/copy-dist-assets.mjs). Each reader used to look only
  *   relative to the working directory, which holds in a repo checkout and in no packaged install, so
  *   every packaged node answered /v1/spec with 404 while its own Link header advertised the address
- *   (reported from originalmiskate.com on 3.18.0, 2026-09-28).
+ *   (reported from an organisation node on 3.18.0, 2026-09-28).
  * @structure findOpenApiFile() → the first existing candidate path, or null
  * @usage import { findOpenApiFile } from '../services/openapi-file.js';
  * @version-history

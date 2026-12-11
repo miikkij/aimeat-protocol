@@ -158,7 +158,7 @@ describe('the served bytes with a named reviewer', () => {
   });
 });
 
-// Reported by the originalmiskate.com node on 2026-09-25: a reviewed board deck on a node with the
+// Reported from an organisation node on 2026-09-25: a reviewed board deck on a node with the
 // default STRICT policy still read "AI-generated", and the catalogue had promised the label would
 // come off. Strict keeps the label on a public app on purpose (the developer's ruling, 2026-09-26);
 // what was wrong was its words, and that the re-decision took every app for a public one.

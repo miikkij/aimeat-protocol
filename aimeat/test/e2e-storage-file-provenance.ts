@@ -5,7 +5,7 @@
  * @description A stored file carries its AI-provenance record, end to end, on the shared runner node
  *   with a local OpenAI-compatible peer standing in for the provider (no paid call, no key).
  *
- *   THE REPORTED FLOW (omnituinen, 2026-10-08). POST /v1/ai/speak?json=1 stores the clip privately
+ *   THE REPORTED FLOW (reported from an organisation node, 2026-10-08). POST /v1/ai/speak?json=1 stores the clip privately
  *   with the record the node minted for its bytes; PATCH /v1/storage/ai-speech/<uuid>.mp3/visibility
  *   makes it public in place; an anonymous GET /v1/pub then carries AI-Disclosure and Link
  *   rel="ai-provenance", and the record answers anonymously at /v1/provenance/:id and by the SHA-256

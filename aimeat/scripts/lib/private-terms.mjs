@@ -16,6 +16,10 @@
  *   does not match inside it. A term ending in `*` matches as a word prefix, for a name that is
  *   inflected. `#` starts a comment line.
  * @version-history
+ *   v1.1.0 — 2026-12-11 — strictTerms: the terms build keeps even when the public tree holds them.
+ *     Before, build left out every term the tree already held, so a node's address and a person's
+ *     account name that had leaked into comments were dropped from the list as "vocabulary" and the
+ *     hooks could never refuse them again.
  *   v1.0.0 — 2026-11-04 — Initial.
  */
 
@@ -109,6 +113,27 @@ export function deriveTerms(input) {
     }
     for (const a of input.apps ?? []) { add(a.name); add(String(a.filename ?? '').replace(/\.html$/, '')); }
     for (const o of input.organisms ?? []) add(o);
+    for (const e of input.extra ?? []) add(e);
+    return parseTerms(out.join('\n'));
+}
+
+/**
+ * The terms of `input` that are never ordinary vocabulary, so `build` keeps them on the list even
+ * when the public tree already holds them, and names each such term as a leak: the node's address
+ * and id, a person's full name (two or more words) and account name, and every `extra` term the
+ * builder wrote by hand. A single name part, an app name or an organism name can be an ordinary
+ * word here ("Koti"), and stays left out when the tree holds it.
+ * @param {Parameters<typeof deriveTerms>[0]} input
+ */
+export function strictTerms(input) {
+    const out = [];
+    const add = (s) => { const t = String(s ?? '').trim(); if (t.replace(/\*$/, '').length >= 4) out.push(t); };
+    add(input.host);
+    add(input.nodeId);
+    for (const p of input.people ?? []) {
+        if (/\s/.test(String(p.name ?? '').trim())) add(p.name);
+        add(String(p.id ?? '').split('@')[0]);
+    }
     for (const e of input.extra ?? []) add(e);
     return parseTerms(out.join('\n'));
 }

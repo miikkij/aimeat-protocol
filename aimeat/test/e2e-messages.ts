@@ -357,7 +357,7 @@ await test('16. Replying to an agent GAII delivers to the owner (thread keeps th
     const agentGaii = agent.gaii;
     const send = await json('/v1/messages', {
         method: 'POST', headers: { Authorization: `Bearer ${alice.token}` },
-        body: JSON.stringify({ to: agentGaii, body: 'Done — homma hoidettu, omnituinen-agent!' }),
+        body: JSON.stringify({ to: agentGaii, body: 'Done — homma hoidettu, bob-agent!' }),
     });
     assert(send.status === 201, `agent send should be 201, got ${send.status}: ${JSON.stringify(send.body)}`);
     assert(send.body.data.message.recipientGhii === agentGaii, `thread keeps the agent GAII, got ${send.body.data.message.recipientGhii}`);

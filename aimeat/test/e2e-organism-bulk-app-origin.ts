@@ -131,7 +131,7 @@ await test('APP deleteRecords (batch) succeeds — the regression: app-origin mu
     assert(chk.body.data.value === null, 'a1 record removed');
 });
 
-// The same defect on the comment endpoints (reported by omnituinen, 2026-09-29): POST /comments took
+// The same defect on the comment endpoints (reported from an organisation node, 2026-09-29): POST /comments took
 // organism:write and let the app write a comment, DELETE took requireRole('agent') and answered
 // 'Role "agent" required', so an app's admin view could not remove a wrong comment or a test trace.
 const commentsQ = `ws=${WS}&space=task&instance_id=c1`;

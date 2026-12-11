@@ -134,7 +134,7 @@ await test('8. Deleting a missing comment returns 404', async () => {
     assert(r.status === 404, `expected 404, got ${r.status}`);
 });
 
-// Admin moderation (reported by omnituinen, 2026-09-29: the organism's admin needs to remove wrong
+// Admin moderation (reported from an organisation node, 2026-09-29: the organism's admin needs to remove wrong
 // comments and test traces). C is an ordinary member who can read and comment in the workspace.
 let C: Awaited<ReturnType<typeof setupOwner>>;
 const thread = async () => ((await json(`/v1/organisms/${orgId}/comments?ws=${WS}&space=task&instance_id=t1`, { headers: auth(A.token) })).body.data.comments || []) as Array<{ id: string; author: string }>;

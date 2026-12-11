@@ -11,7 +11,7 @@
  *   (services/rest-scope-keep-working-migration.ts) took its words only from requireRestScope gates
  *   and MCP tools, so no app kept storage:read. An app whose aimeat-scopes names other words and not
  *   storage:read got 403 SCOPE_DENIED on every workspace image, with nothing to say so. Found on
- *   originalmiskate.com on 2026-10-20 (OM Koti, 55 refusals in a day).
+ *   an organisation node on 2026-10-20 (one app, 55 refusals in a day).
  *
  *   WHICH APPS. The same reading as the keep-working step (services/app/scope-needs.ts): a string
  *   literal that starts with /v1/pub, or the path written escaped in a regex, which is how an app that

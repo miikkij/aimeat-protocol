@@ -34,7 +34,7 @@
  *     a refusal the error message, the answers Loud and Action. css/views/invite-accept.css is gone.
  *   v1.3.1 — 2026-09-28 — No escHtml() on text: preact escapes every text child and attribute itself,
  *     so the page showed `&quot;` and `&amp;` in the organism's name, description, workspace names and
- *     the invitation message (reported from a live invitation on originalmiskate.com).
+ *     the invitation message (reported from a live invitation on an organisation node).
  *   v1.4.0 — 2026-10-01 — An APP invitation (kind 'app'): the box names the app and the role, and
  *     "no free place" (status app_waiting) is shown on the page instead of leaving it.
  *   v1.4.1 — 2026-10-05 — Comments only: the account made here keeps the invited address unverified

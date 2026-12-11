@@ -57,7 +57,7 @@
  *     the rule that found it, so the once-only step for it (services/app-on-done-keep-migration.ts)
  *     gives the word for that call and no other.
  *   v1.1.0 — 2026-10-20 — A GET /v1/pub call needs storage:read, also when the path is only in a regex
- *     (S3-03 gated it on 2026-10-16 after the keep-working step was written; found on originalmiskate.com).
+ *     (S3-03 gated it on 2026-10-16 after the keep-working step was written; found on an organisation node).
  *   v1.0.2 — 2026-10-17 — A realtime room made with createRoom() or a POST to /v1/realtime/rooms needs social:write (pitfall-list round).
  *   v1.0.1 — 2026-10-15 — cortexLibRefs bounds the cortex name and the file path in its pattern
  *     (CodeQL js/polynomial-redos).

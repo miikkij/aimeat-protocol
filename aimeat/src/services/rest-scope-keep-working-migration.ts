@@ -73,7 +73,7 @@
  *     took effect on the node (once-only-step.ts keptBefore), so a late rerun keeps no principal or
  *     app made meanwhile.
  *   v1.3.0 — 2026-10-20 — storage:read joins the list: S3-03 (2026-10-16) checks it inline on GET /v1/pub,
- *     which the test's scan did not read, so no app kept it (found on originalmiskate.com). tellAppOwners
+ *     which the test's scan did not read, so no app kept it (found on an organisation node). tellAppOwners
  *     is exported for the storage:read step and takes the record it reports.
  *   v1.3.0 — 2026-10-29 — The result names the halves this process ran (`halves`): of two processes
  *     starting together one may claim the principals' half and the other the apps' half, so `ran` is true

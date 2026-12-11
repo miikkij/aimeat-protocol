@@ -6,10 +6,11 @@
  *   The names in these tests are invented. The point of the module is that real ones never appear
  *   in this repository, so a test of it cannot quote one.
  * @version-history
+ *   v1.1.0 — 2026-12-11 — strictTerms: what build keeps on the list even when the tree holds it.
  *   v1.0.0 — 2026-11-04 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { addedLines, compileTerms, deriveTerms, findHits, parseTerms } from '../../scripts/lib/private-terms.mjs';
+import { addedLines, compileTerms, deriveTerms, findHits, parseTerms, strictTerms } from '../../scripts/lib/private-terms.mjs';
 
 const hitsIn = (terms: string[], ...texts: string[]) =>
     findHits(texts.map(text => ({ where: 'f', text })), compileTerms(terms)).map(h => h.term);
@@ -50,5 +51,17 @@ describe('private terms', () => {
         });
         expect(terms).toEqual(expect.arrayContaining(['north.example.io', 'north-fi-001-genesis', 'Mira Harjula', 'Mira', 'Harjula', 'mira-harjula', 'albo', 'Crewboard', 'crew-board', 'North Sales']));
         expect(terms).not.toContain('Al');
+    });
+
+    it('a node\'s address, id, full names, account names and extra terms are strict; a name part, an app and an organism are not', () => {
+        const strict = strictTerms({
+            host: 'north.example.io', nodeId: 'north-fi-001-genesis',
+            people: [{ name: 'Mira Harjula', id: 'mira-harjula@north-fi-001-genesis' }, { name: 'Koti', id: 'koti@x' }],
+            apps: [{ name: 'Crewboard', filename: 'crew-board.html' }],
+            organisms: ['North Sales'],
+            extra: ['Vesilin*'],
+        });
+        expect(strict).toEqual(expect.arrayContaining(['north.example.io', 'north-fi-001-genesis', 'Mira Harjula', 'mira-harjula', 'koti', 'Vesilin*']));
+        for (const vocabulary of ['Mira', 'Harjula', 'Crewboard', 'crew-board', 'North Sales']) expect(strict).not.toContain(vocabulary);
     });
 });

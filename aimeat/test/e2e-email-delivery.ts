@@ -522,7 +522,7 @@ async function run(): Promise<void> {
 
     await test('an organism email invitation is written in the language the inviter asks for', async () => {
         // An address with no account had no language, so the email was always English although the
-        // Finnish template existed (reported by omnituinen, 2026-09-29).
+        // Finnish template existed (reported from an organisation node, 2026-09-29).
         const fiEmail = `edinvfi${STAMP}@aimeat.test`;
         smtp!.clear();
         const invite = await json(`/v1/organisms/${organismId}/invitations/email`, {

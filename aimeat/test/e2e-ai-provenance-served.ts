@@ -1,7 +1,7 @@
 /**
  * @file e2e-ai-provenance-served.ts
  * @description The disclosure a reader is served is decided for the item as it is served, and its
- *   words follow the record's medium. Reported by originalmiskate.com on 2026-10-08: a public speech
+ *   words follow the record's medium. Reported from an organisation node on 2026-10-08: a public speech
  *   clip's record read "This text was written by AI", and a record minted while its item was private
  *   kept `required: false` after the item went public.
  *

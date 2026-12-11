@@ -17,7 +17,7 @@
  *     (PUT /v1/ai/providers/:id and PUT /v1/ai/routing) instead of PUT /v1/openrouter/settings, which
  *     node 4.0.0 removes (the 4.0.0 sweep). What the suite asserts is unchanged.
  *   v1.1.0 - 2026-10-08 - aiprov plan, workstream A: a provider's 400 is 422 PROVIDER_REJECTED with its
- *     reason (it asserted 502 until then, the hole the omnituinen report found), mp3 refused with a pcm
+ *     reason (it asserted 502 until then, the hole the report from an organisation node found), mp3 refused with a pcm
  *     hint on REST and MCP, 429 with the provider's Retry-After, a redacted reason, a moderation 403
  *     as CONTENT_REFUSED, the audio block on start, done and json=1, key_source on the reply frames.
  *   v1.0.0 - 2026-09-19 - Voice pipeline API integration contract.
@@ -89,7 +89,7 @@ const peer = createServer(async (req, res) => {
     lastSpeechModel = input.model; lastSpeechVoice = input.voice;
     if (input.voice === 'error') { res.writeHead(400, { 'Content-Type': 'application/json' }); res.end('{"error":"bad voice"}'); return; }
     if (input.voice === 'refused-key') { res.writeHead(401, { 'Content-Type': 'application/json' }); res.end('{"error":{"message":"User not found."}}'); return; }
-    // The omnituinen case (2026-10-08): a model that does not make mp3 refuses every mp3 call.
+    // The reported case (2026-10-08): a model that does not make mp3 refuses every mp3 call.
     if (input.response_format === 'mp3') { res.writeHead(400, { 'Content-Type': 'application/json' }); res.end('{"error":{"message":"Response format mp3 is not supported for this model.","code":400}}'); return; }
     if (input.voice === 'busy') { res.writeHead(429, { 'Content-Type': 'application/json', 'Retry-After': '7' }); res.end('{"error":{"message":"Too many requests."}}'); return; }
     if (input.voice === 'leaky') { res.writeHead(400, { 'Content-Type': 'application/json' }); res.end('{"error":{"message":"Invalid key sk-or-v1-0123456789abcdef0123456789abcdef in this request."}}'); return; }
@@ -248,7 +248,7 @@ try {
     assert(cut.text.includes('"type":"error"') && !cut.text.includes('"type":"done"'), cut.text);
     assert(cut.text.includes('"code":"PROVIDER_ERROR"'), `a stream the provider broke off is the provider's failure: ${cut.text}`);
   });
-  await test('A1: the omnituinen case, mp3 the model does not make, is 422 PROVIDER_REJECTED with the reason and a pcm hint, on REST and MCP', async () => {
+  await test('A1: the reported case, mp3 the model does not make, is 422 PROVIDER_REJECTED with the reason and a pcm hint, on REST and MCP', async () => {
     const before = providerCalls;
     for (const path of ['/v1/ai/speak', '/v1/ai/speak?json=1']) {
       const r = await call(path, { ...speech, response_format: 'mp3' }, alice.token);

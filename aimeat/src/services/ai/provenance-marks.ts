@@ -73,8 +73,8 @@
  *     attribution badge's pill. It stays in the top layer: the regulation requires it.
  *   v1.7.0 — 2026-09-26 — reviewedForLabel() takes the app's real visibility (`publiclyReadable`,
  *     default true) instead of assuming public, and under a strict node policy the chip names the
- *     reviewer and shows the AI-involvement icon instead of "AI-generated". Reported by the
- *     originalmiskate.com node on 2026-09-25: a reviewed board deck still read "AI-generated".
+ *     reviewer and shows the AI-involvement icon instead of "AI-generated". Reported from an
+ *     organisation node on 2026-09-25: a reviewed board deck still read "AI-generated".
  *   v1.6.0 — 2026-08-29 — aiDisclosureParts takes `reviewedBy`: with a named reviewer the visible
  *     label is decided again under editorial responsibility (reviewedForLabel); the machine marks
  *     stay as minted, and the interaction and deep-fake reasons are left untouched. The reviewer

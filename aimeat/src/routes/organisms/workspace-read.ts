@@ -65,8 +65,8 @@
  *     read), and GET /structure/history passes the current record and its versions through the reader.
  *   v1.12.0 — 2026-09-30 — DELETE /comments/:commentId takes organism:write, as POST does, instead of
  *     role 'agent', which refused an app grant; its checks move to deleteComment() in
- *     services/organism-comments.ts, which adds the workspace read gate POST has. Reported by
- *     omnituinen, 2026-09-29.
+ *     services/organism-comments.ts, which adds the workspace read gate POST has. Reported from
+ *     an organisation node, 2026-09-29.
  *   v1.8.0 — 2026-09-25 — The workspace read carries `rules` (how the workspace takes a member's
  *     change) and `sections` (each document space's section index, the copy that counts) to a caller
  *     who can read the workspace.

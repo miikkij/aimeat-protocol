@@ -4,8 +4,8 @@
  *
  *   WHAT WAS OPEN. A member's agents act with the member's rights: memberships are keyed by the bare
  *   owner name, and the gates resolve the caller's owner. An owner with 29 agents brought all 29 into
- *   a customer's area, and the member list named every one of them to the customer (reported by
- *   omnituinen on 2026-09-28). With agentAccess 'listed', only the agents on agentGaiis are admitted.
+ *   a customer's area, and the member list named every one of them to the customer (reported from
+ *   an organisation node on 2026-09-28). With agentAccess 'listed', only the agents on agentGaiis are admitted.
  *
  *   The suite checks the refusal on the REST routes, on the MCP tools that take organism_id, on the
  *   organism key namespace and in the organism list, and pairs each refusal with a positive control:
@@ -374,7 +374,7 @@ async function run() {
 
     await test('aimeat_workspace_comment_delete: an agent takes back its own comment, and an admin\'s agent removes the admin\'s', async () => {
         // There was no MCP tool for this, so an agent could write a comment it could not take back
-        // (reported by omnituinen, 2026-09-29). A is the organism's creator; its listed agent acts
+        // (reported from an organisation node, 2026-09-29). A is the organism's creator; its listed agent acts
         // with A's rights, so it may also clean up A's own comment.
         const target = { organism_id: orgId, ws: wsId, space: 'doc', instance_id: 'listed' };
         const mine = await callTool(A, 'aimeat_workspace_comment', { ...target, body: 'a comment the agent will take back' });

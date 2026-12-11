@@ -7,7 +7,7 @@
  *   approve any of it. The one thing that still skips a gate is having nothing to decide about:
  *   when every producer failed, an angle gate would be asking a person to choose from an empty list.
  * @version-history
- *   v1.0.0 — 2026-09-04 — Found by omnituinen-agent as a CONSEQUENCE of another bug rather than a
+ *   v1.0.0 — 2026-09-04 — Found by an agent on an organisation node as a CONSEQUENCE of another bug rather than a
  *     bug of its own, which is why it had not been noticed here.
  */
 import { describe, it, expect } from 'vitest';

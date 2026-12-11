@@ -329,7 +329,7 @@ await test('A page an AI drafted carries its provenance record; the named review
     assert(reviewed.text.includes('<meta name="aimeat-reviewed-by" content="Maija Meikäläinen">'), 'the reviewer named in the page head');
     assert(reviewed.text.includes('<meta name="author" content="Maija Meikäläinen">'), 'and as the author tag');
     // Under strict the chip stays, and since 2026-09-26 it says who reviewed the page instead of
-    // "AI-generated" (the report from originalmiskate.com, 2026-09-25).
+    // "AI-generated" (reported from an organisation node, 2026-09-25).
     assert(reviewed.text.includes('id="aimeat-ai-label"'), 'strict keeps the chip on a public page');
     assert(reviewed.text.includes('<b>AI-drafted, reviewed by Maija Meik&#228;l&#228;inen.</b>'), 'the chip names the reviewer');
     assert(!reviewed.text.includes('<b>AI-generated</b>'), 'and no longer says AI-generated');

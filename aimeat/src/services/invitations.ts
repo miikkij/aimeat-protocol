@@ -55,8 +55,8 @@
  *   2026-09-30 — The invitation email is written in the language the inviter asks for (`locale`),
  *     else the recipient's account language, else the inviter's own; before, an address with no
  *     account always got English although the Finnish and Spanish templates existed. It names the
- *     inviter by display name, as the in-app notice does, not by account name. Reported by
- *     omnituinen, 2026-09-29.
+ *     inviter by display name, as the in-app notice does, not by account name. Reported from
+ *     an organisation node, 2026-09-29.
  *   2026-09-28 — The invitation email carries each workspace's name; it showed the id (ws-...).
  *   v1.8.1 — 2026-09-26 — A workspace creator's and a departing member's account names come from localAccountName (utils/gaii.ts), which keeps an identity of another node whole, so it never names the local namesake (secaudit 2026-09, F-1).
  *   v1.8.0 — 2026-08-25 — Withdraw and edit find a pending invitation through

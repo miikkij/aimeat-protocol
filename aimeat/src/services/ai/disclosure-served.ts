@@ -24,7 +24,7 @@
  *   v1.0.2 — 2026-11-05 — Moved unchanged from src/services/ai-disclosure-served.ts to src/services/ai/disclosure-served.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.0.1 — 2026-10-08 — A reviewed app (code) keeps "AI-drafted, reviewed by X" (Jouni, 2026-09-26).
  *   v1.0.0 — 2026-10-08 — Wording by medium (image, audio, video, app, data, transcript), and the
- *     serve-time surface. Reported by originalmiskate.com: a public speech clip read "This text was
+ *     serve-time surface. Reported from an organisation node: a public speech clip read "This text was
  *     written by AI", and a record made public after mint kept `required: false`.
  */
 import type { AiProvenance, AiDisclosureReason, AiMediaKind } from '../../models/ai-provenance-schemas.js';

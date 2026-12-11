@@ -22,8 +22,8 @@ checkout. When it is absent, say so and ask, rather than rebuilding the tools fr
 
 `aimeat/scripts/demo-video/README.md` documents the manifest step types for the performer;
 `genimages/videos/mainos/README.md` is the worked example of an ad cut from generated clips;
-`genimages/videos/pitch2026/cut.json` is the worked example of a stills cut (the Maria01 pitch
-video, ten scenes, 2:56).
+`genimages/videos/pitch2026/cut.json` is the worked example of a stills cut (a pitch video, ten
+scenes, 2:56).
 
 ## Before the first capture
 
@@ -61,7 +61,7 @@ video, ten scenes, 2:56).
 3. **Full-page screenshots are the raw material for scrolls** (`fullPage: true`); the cutter
    pans them at a constant 280 px/s. Viewport screenshots become slow push-ins.
 4. **What may not appear:** a real company's model in ARCHIMATE's model list (open the
-   Verso Medical example instead), any organism or company that is not Jouni's own in a
+   app's own invented example instead), any organism or company that is not Jouni's own in a
    selector list (AIMEAT Pages lists some), CADENCE with real customer rows, and admin pages that list people's names or e-mails (use compliance,
    statistics and federation). SUUNTA's competitor matrix is shown only when Jouni says so for
    that video.
