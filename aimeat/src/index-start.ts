@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description `aimeat start` / `serve` runtime: asset self-heal, server listen + banner, WebSocket upgrade routing (personal tunnel / connector tunnel / realtime P2P + echat), and graceful shutdown. Extracted from index.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-11 — The echat upgrade admits an account of this node by its credential (a single-use
+ *     ticket from the /v1/echat page) whatever echat.anonymous says; without one it is refused with
+ *     401 SIGN_IN_REQUIRED, not a bare 403, where anonymous chat is off or the node is signed-in-only.
  *   2026-12-06 — The listen callback starts the queued background start steps (server-bootstrap/after-listen.ts).
  *   2026-12-04 — The realtime upgrade admits a connection without a credential to a room its creator
  *     opened to visitors, while realtime.visitor_rooms is on, counted per address
@@ -475,13 +478,25 @@ export async function runStart(config: AimeatConfig, sources: ConfigSources, pkg
             socket.destroy();
             return;
           }
-          // A node that shows its content to its own accounts only lets no anonymous visitor in.
-          if (!config.echatAnonymous || signedInOnly(config)) {
-            socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
-            socket.destroy();
+          // An account of this node joins with its own credential (the page's single-use ticket), whatever
+          // echat.anonymous says. Without one, the socket is let in only where anonymous chat is on and
+          // the node is not signed-in-only. A credential that fails is refused; it never falls back.
+          let auth: Awaited<ReturnType<typeof authenticateUpgrade>>;
+          try {
+            auth = await authenticateUpgrade(request, url, 'realtime', config.wsQueryToken);
+          } catch (err) {
+            logger.warn('index-start: echat credential check failed', { error: String(err) });
+            refuseUpgrade(socket, 401, 'AUTH_REQUIRED', 'The sign-in could not be checked. Sign in again.');
             return;
           }
-          // Rate limit anonymous echat connections per visitor: the address Express would give req.ip
+          if (auth.outcome === 'refused') { refuseUpgrade(socket, auth.status, auth.code, auth.message); return; }
+          const account = auth.outcome === 'verified' && isNodeAccount(auth.payload);
+          if (!account && (!config.echatAnonymous || signedInOnly(config))) {
+            refuseUpgrade(socket, 401, 'SIGN_IN_REQUIRED',
+              'Encrypted chat on this node needs a sign-in to an account of this node. Sign in, and connect again.');
+            return;
+          }
+          // Rate limit echat connections, signed in or not, per visitor: the address Express would give req.ip
           // (its trust-proxy rule), IPv6 by its /64. The socket address alone is the proxy's for every
           // visitor behind the documented same-host proxy (secaudit2026oct26).
           const clientKey = upgradeClientKey(request, app.get('trust proxy fn') as Parameters<typeof upgradeClientKey>[1]);

@@ -12,8 +12,8 @@
  *     Express, so it read the socket address, which behind the documented same-host proxy is the
  *     proxy's for every visitor. It now applies the Express app's own trust-proxy rule, as req.ip
  *     does, and folds IPv6 to its /64 as the HTTP limiters do.
- *   - EchatDoor: the room an anonymous echat upgrade joins. Visitors hold at most
- *     realtime.echat_max_rooms rooms together (0 is no separate limit), inside realtime.max_rooms,
+ *   - EchatDoor: the room an echat upgrade joins, signed in or anonymous. Echat rooms are at most
+ *     realtime.echat_max_rooms together (0 is no separate limit), inside realtime.max_rooms,
  *     so they cannot take every room the node's apps use; and a room made for an upgrade whose
  *     handshake then failed is closed when its socket closes, instead of waiting an hour for the
  *     idle reaper.
@@ -27,6 +27,8 @@
  *   const { room, settle } = await echatDoor.open(roomName);
  *   if (!visitorMayJoin(realtimeManager.getRoom(roomId), config, signedInOnly(config))) refuse401();
  * @version-history
+ *   2026-12-11 — EchatDoor serves the signed-in echat upgrade too (index-start.ts); its room limit
+ *     counts every echat room. Comments only.
  *   2026-12-04 — visitorMayJoin: a room its creator opened to visitors admits a connection without a
  *     credential (wish-reaaliaikahuoneen-luoja-saa-avata-huoneen-kirjautumattomille).
  *   2026-10-27 — Initial (secaudit2026oct26: realtimeWss:no-maxPayload, echat-rate-key-socket-address,
@@ -84,7 +86,7 @@ export function visitorMayJoin(
   return room !== null && room.openToVisitors === true && config.realtimeVisitorRooms === true && !signedInOnlyNode;
 }
 
-/** The room an anonymous echat upgrade joins, with the visitors' room limit and the unjoined-room cleanup. */
+/** The room an echat upgrade joins, signed in or anonymous, with the echat room limit and the unjoined-room cleanup. */
 export class EchatDoor {
   /** Upgrades between the room lookup and the end of their handshake, per room id. */
   private pending = new Map<string, number>();
@@ -95,8 +97,8 @@ export class EchatDoor {
   ) { }
 
   /**
-   * The room named `name`, made when there is none. Throws ROOM_LIMIT_REACHED when visitors already
-   * hold realtime.echat_max_rooms rooms (and, from createRoom, when the node holds realtime.max_rooms),
+   * The room named `name`, made when there is none. Throws ROOM_LIMIT_REACHED when there already are
+   * realtime.echat_max_rooms echat rooms (and, from createRoom, when the node holds realtime.max_rooms),
    * and INVALID_ROOM_NAME as getOrCreateRoomByName does. `settle` is called once the handshake has
    * ended either way, and again harmlessly: a room nobody joined is then closed.
    */

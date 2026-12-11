@@ -16,6 +16,8 @@
  * @usage
  *   if (!keepYjsSnapshot(room, msg.docId, msg.update, config.realtimeMaxDocsPerRoom)) sendError(...);
  * @version-history
+ *   2026-12-11 — ECHAT_ANONYMOUS_CREATOR is the creator of every echat room, also one a signed-in
+ *     account opened (index-start.ts); the value is unchanged.
  *   2026-10-27 — Initial (secaudit2026oct26). saveYjsSnapshots moved from realtime-manager.ts
  *     saveAllYjsSnapshots, with the echat room left out.
  */
@@ -24,7 +26,11 @@ import type { RealtimeRoom } from './types.js';
 import { logger } from '../../utils/logger.js';
 import { errorFields } from '../../utils/error-fields.js';
 
-/** The creator an anonymous echat room is made under (index-start.ts, the echat upgrade). */
+/**
+ * The creator every echat room is made under (index-start.ts, the echat upgrade), whether the
+ * socket that made it was signed in or anonymous: a room is shared by its name, so it names no
+ * account and keeps no document state.
+ */
 export const ECHAT_ANONYMOUS_CREATOR = 'echat-anonymous';
 
 /**

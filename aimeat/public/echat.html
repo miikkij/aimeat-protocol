@@ -4,6 +4,19 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>AIMEAT Encrypted Chat</title>
+  <!--
+    The encrypted chat page, served at /v1/echat (routes/portal.ts).
+    version-history
+      2026-12-11 - A person signed in to this node joins with their own sign-in (a single-use
+        WebSocket ticket from POST /v1/ws/ticket), so the page works where anonymous chat
+        (echat.anonymous) is off. The page says which mode the node is in: the route writes it into
+        the aimeat-echat-mode meta tag. The room-name pattern is valid in the browser's v-mode, the
+        name is checked before connecting, a dropped connection reconnects again, and Leave stops it.
+        The room list is set before the key is derived, and history and chat lines wait for the key,
+        so a rename and the history are no longer lost while PBKDF2 runs.
+  -->
+  <!-- The route replaces this value: "anonymous" when the node lets people in without a sign-in. -->
+  <meta name="aimeat-echat-mode" content="signed-in">
   <!-- Import map polyfill for Safari before 16.4 (no import maps): see the same block in spa.html. -->
   <script>
     if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'))) {
@@ -22,6 +35,9 @@
     }
   }
   </script>
+  <!-- The node's sign-in: restores a stored session and opens the sign-in dialog. Deferred, so it
+       runs before the module script below, which comes later in the document. -->
+  <script src="/v1/libs/aimeat-auth.js" defer></script>
   <style>
     :root {
       --bg: #0a0a0f;
@@ -47,6 +63,10 @@
     .join-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 2rem; width: 100%; max-width: 420px; }
     .join-card h1 { font-size: 1.4rem; margin-bottom: 0.25rem; }
     .join-card p { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 1.5rem; }
+    .mode { border: 1px solid var(--border); border-radius: var(--radius); padding: 0.6rem 0.8rem; margin-bottom: 1.25rem; font-size: 0.85rem; line-height: 1.4; }
+    .mode strong { display: block; margin-bottom: 0.15rem; }
+    .mode span { color: var(--text-muted); }
+    .mode .who { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.5rem; color: var(--text); }
     .field { margin-bottom: 1rem; }
     .field label { display: block; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.3rem; text-transform: uppercase; letter-spacing: 0.05em; }
     .field input { width: 100%; padding: 0.6rem 0.8rem; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); font-size: 0.95rem; outline: none; }
@@ -54,13 +74,15 @@
     .btn-primary { width: 100%; padding: 0.7rem; background: var(--accent); color: #fff; border: none; border-radius: var(--radius); font-size: 0.95rem; cursor: pointer; font-weight: 500; }
     .btn-primary:hover { background: var(--accent-hover); }
     .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-    .error-msg { color: var(--danger); font-size: 0.85rem; margin-top: 0.5rem; }
+    .btn-small { padding: 0.3rem 0.7rem; background: transparent; border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); cursor: pointer; font-size: 0.8rem; }
+    .btn-small:hover { border-color: var(--accent); }
+    .error-msg { color: var(--danger); font-size: 0.85rem; margin: 0.5rem 0; }
 
     /* Chat screen */
     .chat-container { display: flex; flex-direction: column; height: 100vh; }
     .chat-header { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem; background: var(--surface); border-bottom: 1px solid var(--border); }
     .chat-header .room-name { font-weight: 600; flex: 1; }
-    .chat-header .lock { color: var(--success); font-size: 0.85rem; }
+    .chat-header .lock { color: var(--success); display: inline-flex; }
     .chat-header .count { color: var(--text-muted); font-size: 0.85rem; }
     .btn-leave { padding: 0.35rem 0.75rem; background: transparent; border: 1px solid var(--border); border-radius: var(--radius); color: var(--text-muted); cursor: pointer; font-size: 0.8rem; }
     .btn-leave:hover { border-color: var(--danger); color: var(--danger); }
@@ -105,6 +127,48 @@ import { INPUT_LIMITS } from '/js/input-limits.js';
 
 const html = htm.bind(h);
 
+// ── Mode and sign-in ──
+
+/** "anonymous": anyone with the room name and passphrase joins. "signed-in": an account of this node only. */
+const MODE = document.querySelector('meta[name="aimeat-echat-mode"]')?.getAttribute('content') === 'anonymous'
+  ? 'anonymous' : 'signed-in';
+
+/** The room names the node accepts (index-start.ts, getOrCreateRoomByName): letters, digits, hyphens. */
+const ROOM_NAME = /^[a-zA-Z0-9-]{1,64}$/;
+// The input's pattern attribute is compiled with the v flag, where a hyphen in a class must be escaped.
+const ROOM_PATTERN = '[a-zA-Z0-9\\-]+';
+
+/** The node's sign-in library (/v1/libs/aimeat-auth.js), or null when it did not load. */
+function authLib() {
+  return (window.AIMEAT && window.AIMEAT.auth) || null;
+}
+
+/** The signed-in session, or null. A session without a jwt is no session. */
+function currentSession() {
+  const s = authLib()?.getSession?.();
+  return s && s.jwt ? s : null;
+}
+
+/**
+ * The WebSocket address for `room`. A signed-in person gets a single-use ticket first (a browser
+ * WebSocket cannot send an Authorization header); without a session the address has no credential.
+ */
+async function socketUrl(room) {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  let url = `${proto}//${location.host}/v1/realtime/ws?echat=1&room=${encodeURIComponent(room)}`;
+  const session = currentSession();
+  if (session) {
+    const answer = await session.fetch('/v1/ws/ticket', { method: 'POST', body: JSON.stringify({ socket: 'realtime' }) });
+    if (!answer || !answer.ok || !answer.data?.ticket) {
+      const err = new Error(answer?.error?.message || 'The sign-in could not open a connection.');
+      err.code = 'TICKET';
+      throw err;
+    }
+    url += `&ticket=${encodeURIComponent(answer.data.ticket)}`;
+  }
+  return url;
+}
+
 // ── Crypto module ──
 
 const Crypto = {
@@ -148,6 +212,12 @@ const Crypto = {
   }
 };
 
+const LockIcon = () => html`
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+    stroke-linecap="round" stroke-linejoin="round" aria-label="Encrypted" role="img">
+    <rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" />
+  </svg>`;
+
 // ── App component ──
 
 function App() {
@@ -157,12 +227,13 @@ function App() {
   const [passphrase, setPassphrase] = useState('');
   const [error, setError] = useState('');
   const [connecting, setConnecting] = useState(false);
+  const [session, setSession] = useState(() => currentSession());
+  const [authReady, setAuthReady] = useState(false);
 
   // Chat state
   const [messages, setMessages] = useState([]);
   const [participants, setParticipants] = useState([]);
   const [input, setInput] = useState('');
-  const [myName, setMyName] = useState('');
   const myNameRef = useRef('');
 
   const wsRef = useRef(null);
@@ -170,6 +241,26 @@ function App() {
   const msgListRef = useRef(null);
   const reconnectRef = useRef(null);
   const roomMetaRef = useRef(null);
+  // True from Join until Leave: a closed socket reconnects only while the person is in a room.
+  const inRoomRef = useRef(false);
+  const joinedRef = useRef(false);
+  const historyRef = useRef(false);
+
+  // Restore a stored sign-in, and follow sign-in and sign-out from here on.
+  useEffect(() => {
+    const auth = authLib();
+    if (!auth) { setAuthReady(true); return; }
+    auth.on?.('login', () => setSession(currentSession()));
+    auth.on?.('logout', () => setSession(null));
+    Promise.resolve(auth.login?.())
+      .catch(() => null)
+      .then(() => { setSession(currentSession()); setAuthReady(true); });
+  }, []);
+
+  // A signed-in person's name fills an empty display name.
+  useEffect(() => {
+    if (session && !displayName) setDisplayName(session.displayName || session.owner || '');
+  }, [session]);
 
   // Auto-scroll messages
   useEffect(() => {
@@ -187,29 +278,36 @@ function App() {
       const msg = JSON.parse(event.data);
 
       switch (msg.type) {
-        case 'room-meta':
+        case 'room-meta': {
           roomMetaRef.current = msg;
-          // Derive key now that we have salt components
-          const salt = `${msg.room}:${msg.nodeId}:${msg.createdAt}`;
-          keyRef.current = await Crypto.deriveKey(passphrase, salt);
+          // The list first: the rename that follows our set-name must find our generated name in it.
           if (msg.participants) {
             setParticipants(msg.participants.map(n => ({ name: n })));
           }
+          // The key is a promise: history and chat lines that arrive while it is derived wait for it.
+          const salt = `${msg.room}:${msg.nodeId}:${msg.createdAt}`;
+          keyRef.current = Crypto.deriveKey(passphrase, salt);
           break;
+        }
 
         case 'joined':
           // Server confirmed join — transition to chat
+          joinedRef.current = true;
           setScreen('chat');
           setConnecting(false);
+          setError('');
           addSystemMessage('Connected to room');
           break;
 
-        case 'history':
-          if (!keyRef.current || !msg.messages) break;
+        case 'history': {
+          // A reconnect gets the history again; the messages are already on the screen.
+          if (!keyRef.current || !msg.messages || historyRef.current) break;
+          historyRef.current = true;
+          const key = await keyRef.current;
           const historyMsgs = [];
           for (const m of msg.messages) {
             try {
-              const text = await Crypto.decrypt(keyRef.current, m.payload);
+              const text = await Crypto.decrypt(key, m.payload);
               historyMsgs.push({ type: 'chat', sender: m.sender, text, ts: m.ts, mine: false });
             } catch {
               historyMsgs.push({ type: 'decrypt-fail', sender: m.sender, ts: m.ts });
@@ -217,11 +315,12 @@ function App() {
           }
           setMessages(prev => [...historyMsgs, ...prev]);
           break;
+        }
 
         case 'chat':
           if (!keyRef.current) break;
           try {
-            const text = await Crypto.decrypt(keyRef.current, msg.payload);
+            const text = await Crypto.decrypt(await keyRef.current, msg.payload);
             const isMine = msg.sender === myNameRef.current;
             setMessages(prev => [...prev, { type: 'chat', sender: msg.sender, text, ts: msg.ts, mine: isMine }]);
           } catch {
@@ -244,15 +343,13 @@ function App() {
           break;
 
         case 'peer-joined':
-          // Already handled by participant event
-          break;
-
         case 'peer-left':
           // Already handled by participant event
           break;
 
         case 'error':
-          setError(msg.message || 'Server error');
+          if (joinedRef.current) addSystemMessage(msg.message || 'Server error');
+          else setError(msg.message || 'Server error');
           break;
       }
     } catch (e) {
@@ -260,68 +357,92 @@ function App() {
     }
   }, [passphrase, addSystemMessage]);
 
+  /** Open one socket to `room` as `name`. Rejects when the address could not be made (the ticket). */
+  const openSocket = useCallback(async (room, name, onFail) => {
+    const ws = new WebSocket(await socketUrl(room));
+    wsRef.current = ws;
+    ws.onopen = () => ws.send(JSON.stringify({ type: 'set-name', name }));
+    ws.onmessage = handleWsMessage;
+    ws.onerror = () => {};
+    ws.onclose = () => {
+      if (wsRef.current !== ws) return;
+      wsRef.current = null;
+      onFail();
+    };
+    return ws;
+  }, [handleWsMessage]);
+
   const connect = useCallback(async () => {
     setError('');
-    if (!roomName.trim() || !passphrase.trim() || !displayName.trim()) {
-      setError('All fields are required');
+    const room = roomName.trim();
+    const name = displayName.trim();
+    if (!room || !passphrase.trim() || !name) {
+      setError('All fields are required.');
+      return;
+    }
+    if (!ROOM_NAME.test(room)) {
+      setError('A room name has letters a-z, digits and hyphens only, at most 64 characters.');
+      return;
+    }
+    if (MODE === 'signed-in' && !currentSession()) {
+      setError('Sign in first: this node lets only its own accounts into encrypted chat.');
       return;
     }
 
     setConnecting(true);
-    const name = displayName.trim();
-    setMyName(name);
     myNameRef.current = name;
+    inRoomRef.current = true;
+    joinedRef.current = false;
+    historyRef.current = false;
 
-    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${proto}//${location.host}/v1/realtime/ws?echat=1&room=${encodeURIComponent(roomName.trim())}`;
-
-    const ws = new WebSocket(wsUrl);
-    wsRef.current = ws;
-
-    ws.onopen = () => {
-      // Send display name as first message
-      ws.send(JSON.stringify({ type: 'set-name', name }));
-    };
-
-    ws.onmessage = handleWsMessage;
-
-    ws.onerror = () => {
-      setError('Connection failed');
-      setConnecting(false);
-    };
-
-    ws.onclose = (event) => {
-      if (screen === 'chat' || connecting) {
-        addSystemMessage('Disconnected. Reconnecting...');
-        // Exponential backoff reconnect
-        let delay = 1000;
-        const tryReconnect = () => {
-          if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) return;
-          const newWs = new WebSocket(wsUrl);
-          wsRef.current = newWs;
-          newWs.onopen = () => {
-            newWs.send(JSON.stringify({ type: 'set-name', name }));
-            addSystemMessage('Reconnected');
-          };
-          newWs.onmessage = handleWsMessage;
-          newWs.onerror = () => {};
-          newWs.onclose = () => {
-            delay = Math.min(delay * 2, 30000);
-            reconnectRef.current = setTimeout(tryReconnect, delay);
-          };
-        };
-        reconnectRef.current = setTimeout(tryReconnect, delay);
+    let delay = 1000;
+    const onFail = () => {
+      if (!inRoomRef.current) return;
+      if (!joinedRef.current) {
+        // Refused before the room opened: the browser does not show why, so say what can cause it.
+        inRoomRef.current = false;
+        setConnecting(false);
+        setError(MODE === 'signed-in' || currentSession()
+          ? 'The node did not let this connection in. Sign in again, or wait a minute and try again.'
+          : 'The node did not let this connection in. Wait a minute and try again.');
+        return;
       }
+      addSystemMessage('Disconnected. Reconnecting...');
+      const retry = () => {
+        if (!inRoomRef.current) return;
+        openSocket(room, name, onFail).catch(() => {
+          delay = Math.min(delay * 2, 30000);
+          reconnectRef.current = setTimeout(retry, delay);
+        });
+      };
+      reconnectRef.current = setTimeout(retry, delay);
+      delay = Math.min(delay * 2, 30000);
     };
-  }, [roomName, displayName, passphrase, handleWsMessage, screen, connecting, addSystemMessage]);
+
+    try {
+      await openSocket(room, name, onFail);
+    } catch (e) {
+      inRoomRef.current = false;
+      setConnecting(false);
+      setError(e && e.code === 'TICKET' ? `${e.message} Sign in again.` : 'Could not connect.');
+    }
+  }, [roomName, displayName, passphrase, openSocket, addSystemMessage]);
+
+  const signIn = useCallback(async () => {
+    const auth = authLib();
+    if (!auth?.signIn) { setError('Sign-in is not available on this page. Reload the page.'); return; }
+    setError('');
+    await auth.signIn();
+    setSession(currentSession());
+  }, []);
 
   const sendMessage = useCallback(async () => {
     if (!input.trim() || !keyRef.current || !wsRef.current) return;
     try {
-      const encrypted = await Crypto.encrypt(keyRef.current, input.trim());
+      const encrypted = await Crypto.encrypt(await keyRef.current, input.trim());
       wsRef.current.send(JSON.stringify({
         type: 'chat',
-        room: roomName,
+        room: roomName.trim(),
         payload: encrypted,
       }));
       setInput('');
@@ -331,9 +452,12 @@ function App() {
   }, [input, roomName]);
 
   const leave = useCallback(() => {
+    inRoomRef.current = false;
+    joinedRef.current = false;
     if (reconnectRef.current) clearTimeout(reconnectRef.current);
-    if (wsRef.current) wsRef.current.close();
+    const ws = wsRef.current;
     wsRef.current = null;
+    if (ws) ws.close();
     keyRef.current = null;
     roomMetaRef.current = null;
     setScreen('join');
@@ -351,36 +475,50 @@ function App() {
 
   // ── Join screen ──
   if (screen === 'join') {
+    const who = session ? (session.displayName || session.owner || '') : '';
+    const mustSignIn = MODE === 'signed-in' && !session;
     return html`
       <div class="join-container">
         <div class="join-card">
           <h1>Encrypted Chat</h1>
           <p>End-to-end encrypted messaging. Keys never leave your browser.</p>
 
+          <div class="mode" data-mode=${MODE}>
+            ${MODE === 'anonymous'
+              ? html`<strong>Open to everyone</strong><span>Anyone with the room name and the passphrase can join. No sign-in is needed.</span>`
+              : html`<strong>Sign-in required</strong><span>Only people signed in to an account of this node can join.</span>`}
+            ${!authReady ? null : session
+              ? html`<div class="who"><span>Signed in as ${who}</span></div>`
+              : html`<div class="who"><span>${MODE === 'anonymous' ? 'Not signed in.' : 'You are not signed in.'}</span>
+                  <button class="btn-small" onClick=${signIn}>Sign in</button></div>`}
+          </div>
+
+          <form onSubmit=${e => { e.preventDefault(); connect(); }}>
           <div class="field">
-            <label>Room Name</label>
-            <input type="text" placeholder="e.g. lunch-plan" value=${roomName}
+            <label for="echat-room">Room Name</label>
+            <input id="echat-room" type="text" placeholder="e.g. lunch-plan" value=${roomName}
               onInput=${e => setRoomName(e.target.value)} maxlength="64"
-              pattern="[a-zA-Z0-9-]+" />
+              pattern=${ROOM_PATTERN} title="Letters a-z, digits and hyphens only" />
           </div>
 
           <div class="field">
-            <label>Display Name</label>
-            <input type="text" placeholder="e.g. Alice" value=${displayName}
+            <label for="echat-name">Display Name</label>
+            <input id="echat-name" type="text" placeholder="e.g. Alice" value=${displayName}
               onInput=${e => setDisplayName(e.target.value)} maxlength="32" />
           </div>
 
           <div class="field">
-            <label>Passphrase</label>
-            <input type="password" placeholder="Shared secret (e.g. testadminpw123)" value=${passphrase}
-              onInput=${e => setPassphrase(e.target.value)} maxlength="256" />
+            <label for="echat-pass">Passphrase</label>
+            <input id="echat-pass" type="password" placeholder="A secret you share with the others" value=${passphrase}
+              onInput=${e => setPassphrase(e.target.value)} maxlength="256" autocomplete="off" />
           </div>
 
-          ${error ? html`<div class="error-msg">${error}</div>` : null}
+          ${error ? html`<div class="error-msg" role="alert">${error}</div>` : null}
 
-          <button class="btn-primary" onClick=${connect} disabled=${connecting}>
+          <button type="submit" class="btn-primary" disabled=${connecting || mustSignIn}>
             ${connecting ? 'Connecting...' : 'Join Room'}
           </button>
+          </form>
         </div>
       </div>
     `;
@@ -390,8 +528,8 @@ function App() {
   return html`
     <div class="chat-container">
       <div class="chat-header">
-        <span class="lock">${'\u{1F512}'}</span>
-        <span class="room-name">${roomName}</span>
+        <span class="lock"><${LockIcon} /></span>
+        <span class="room-name">${roomName.trim()}</span>
         <span class="count">${participants.length} online</span>
         <button class="btn-leave" onClick=${leave}>Leave</button>
       </div>

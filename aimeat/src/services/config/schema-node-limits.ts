@@ -9,6 +9,8 @@
  * @structure NODE_LIMITS_CONFIG_FIELDS
  * @usage import { NODE_LIMITS_CONFIG_FIELDS } from './schema-node-limits.js';
  * @version-history
+ *   2026-12-11 — realtime.echat_max_rooms counts every echat room: an account of the node now joins
+ *     one with its sign-in, into a room made the same way as an anonymous one.
  *   2026-12-11 — mcp.listen_streams_per_principal, mcp.listen_streams_per_owner and
  *     mcp.listen_streams_total (secaudit2026nov23 round 1).
  *   2026-12-04 — realtime.visitor_rooms and realtime.visitor_joins_per_minute.
@@ -66,7 +68,7 @@ export const NODE_LIMITS_CONFIG_FIELDS: ConfigFieldShape<keyof NodeLimitsConfig>
     description: 'The most peers one identity lookup asks when the identity names no server this node knows. An identity that names a peer you know asks only that peer, or none. 0 = no limit',
     range: '0-100000' },
   { key: 'realtimeEchatMaxRooms', dotPath: 'realtime.echat_max_rooms', envVar: 'AIMEAT_REALTIME_ECHAT_MAX_ROOMS', type: 'number', validate: wholeOrOff, immutable: false,
-    description: 'The most rooms anonymous echat visitors hold open together, inside realtime.max_rooms, so visitors without an account cannot take every room your apps use. 0 = no separate limit',
+    description: 'The most encrypted chat (echat) rooms open together, signed in or anonymous, inside realtime.max_rooms, so chat rooms cannot take every room your apps use. 0 = no separate limit',
     range: '0-10000' },
   { key: 'realtimeMaxDocsPerRoom', dotPath: 'realtime.max_docs_per_room', envVar: 'AIMEAT_REALTIME_MAX_DOCS_PER_ROOM', type: 'number', validate: wholeOrOff, immutable: false,
     description: 'The most shared documents one realtime room keeps the latest state of, for players who join later. A document past it is still sent to the room. 0 = no limit',

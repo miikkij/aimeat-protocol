@@ -14,6 +14,8 @@
  *     - SPA routes — /v1/profile, /v1/app-store, etc.
  * @usage import { portalRouter } from '../routes/portal.js';
  * @version-history
+ *   2026-12-11 — /v1/echat writes the node's chat mode ("anonymous" or "signed-in") into the page's
+ *     aimeat-echat-mode meta tag, by the rule the echat upgrade applies.
  *   2026-11-22 — /v1/app-store answers every caller as before 2026-11-21 again (one head, the
  *     content-access gate first); the SPA moves a person on (spa.html CLIENT_REDIRECTS).
  *   2026-11-21 — A person's browser opening /v1/app-store goes to /v1/appcat?view=community (302); a
@@ -151,6 +153,7 @@ import { aiRegionNotice } from '../services/privacy-ai-region.js';
 import { operatorPlaceVars } from '../services/operator/place.js';
 import { renderPolicyNotSetPage } from './portal-policy-not-set.js';
 import { bootSeedsState } from '../server-bootstrap/boot-seed-lock.js';
+import { signedInOnly } from '../config/visibility.js';
 
 /**
  * Returns a Record<placeholder, value> for the templated static pages
@@ -795,6 +798,10 @@ export function portalRouter(config: AimeatConfig, storage: Storage): Router {
     const htmlPath = resolvePublicFile('echat.html');
     if (htmlPath) {
       let html = readFileSync(htmlPath, 'utf-8');
+      // The page says which mode the node is in, by the same rule the echat upgrade applies
+      // (index-start.ts): anonymous only while echat.anonymous is on and the node is not signed-in-only.
+      const mode = config.echatAnonymous && !signedInOnly(config) ? 'anonymous' : 'signed-in';
+      html = html.replace('<meta name="aimeat-echat-mode" content="signed-in">', `<meta name="aimeat-echat-mode" content="${mode}">`);
       const nonce = res.locals.cspNonce as string || '';
       if (nonce) {
         html = html.replace(/<script(?=[ >])/g, `<script nonce="${nonce}"`);

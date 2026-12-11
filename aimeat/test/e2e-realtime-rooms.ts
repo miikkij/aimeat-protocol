@@ -21,6 +21,9 @@
  *   9 the idle reaper.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-realtime-rooms
  * @version-history
+ *   2026-12-11 — Phase 5: with echat.anonymous off, an echat upgrade without a credential is 401
+ *     SIGN_IN_REQUIRED (was a bare 403), a signed-in owner joins by its realtime ticket, a forged or
+ *     wrong-socket ticket is 401, and GET /v1/echat names the mode ("signed-in" or "anonymous").
  *   2026-11-15 — The federated room's peer is registered with a generated Ed25519 key instead of 32
  *     random bytes, which are a curve point only about half the time: a peer key must be one since
  *     audit 2026-11 L056. No assertion changed.
@@ -858,9 +861,43 @@ console.log('\nPhase 5 — echat');
 
 const echatRoom = `rt-echat-${Date.now().toString(36)}`;
 
-await test('echat — refused while the flag is off, before the rate limiter is even consulted', async () => {
-    const status = await upgradeStatus(`echat=1&room=${echatRoom}`);
-    assert(status === 403, `expected 403 while echat.anonymous is false, got ${status}`);
+/** The mode GET /v1/echat writes into the page: "anonymous" or "signed-in". */
+async function echatPageMode(): Promise<string> {
+    const res = await fetch(`${BASE}/v1/echat`);
+    const page = await res.text();
+    const mode = /<meta name="aimeat-echat-mode" content="([a-z-]+)">/.exec(page)?.[1] ?? '';
+    assert(res.status === 200 && mode !== '', `the page names its mode: ${res.status} ${mode}`);
+    return mode;
+}
+
+await test('echat — refused without a sign-in while the flag is off (401 SIGN_IN_REQUIRED), before the rate limiter is even consulted', async () => {
+    const answer = await upgradeAnswer(`echat=1&room=${echatRoom}`);
+    assert(answer.status === 401, `expected 401 while echat.anonymous is false, got ${answer.status}`);
+    assert(answer.code === 'SIGN_IN_REQUIRED', `code: ${answer.code}`);
+    assert(await echatPageMode() === 'signed-in', 'the page says a sign-in is required');
+});
+
+await test('echat — a signed-in account joins by its ticket while the flag is off', async () => {
+    const ticket = (await mintTicket('realtime', authA())).body.data.ticket as string;
+    const sock = await Sock.open(`echat=1&room=${echatRoom}-signed&ticket=${encodeURIComponent(ticket)}`);
+    try {
+        const joined = await sock.waitFor('joined');
+        const meta = await sock.waitFor('room-meta');
+        assert(meta.room === `${echatRoom}-signed`, `the room keeps its name: ${meta.room}`);
+        const detail = await json(`/v1/realtime/rooms/${joined.roomId}`);
+        assert(detail.body.data.app_type === 'echat', `app_type: ${detail.body.data.app_type}`);
+        assert(detail.body.data.created_by === 'echat-anonymous', `an echat room names no account: ${detail.body.data.created_by}`);
+    } finally {
+        sock.close();
+    }
+});
+
+await test('echat — a ticket that was never minted, or one for another socket, is refused (401), not let in', async () => {
+    const forged = await upgradeAnswer(`echat=1&room=${echatRoom}&ticket=${'a'.repeat(43)}`);
+    assert(forged.status === 401, `a forged ticket must be 401, got ${forged.status}`);
+    const tunnel = (await mintTicket('personal-tunnel', authA())).body.data.ticket as string;
+    const wrong = await upgradeAnswer(`echat=1&room=${echatRoom}&ticket=${encodeURIComponent(tunnel)}`);
+    assert(wrong.status === 401 && wrong.code === 'TICKET_WRONG_SOCKET', `a personal-tunnel ticket: ${wrong.status} ${wrong.code}`);
 });
 
 await test('PUT /v1/admin/config — a non-operator cannot open the anonymous door', async () => {
@@ -871,11 +908,12 @@ await test('PUT /v1/admin/config — a non-operator cannot open the anonymous do
     });
     assert(status === 403, `owner B flipping echat.anonymous must be 403, got ${status}`);
     const still = await upgradeStatus(`echat=1&room=${echatRoom}`);
-    assert(still === 403, `the door must still be shut, got ${still}`);
+    assert(still === 401, `anonymous echat must still be shut, got ${still}`);
 });
 
 await test('echat — with the flag on, an anonymous socket joins a room named by the URL', async () => {
     await setConfig('echat.anonymous', true);
+    assert(await echatPageMode() === 'anonymous', 'the page says anyone can join');
     const one = await Sock.open(`echat=1&room=${echatRoom}`);
     const joined = await one.waitFor('joined');
     chatRoomId = joined.roomId;
@@ -972,7 +1010,8 @@ await test('echat — the eleventh upgrade from one address in a minute is refus
 await test('echat — closing the flag shuts the door again', async () => {
     await setConfig('echat.anonymous', false);
     const status = await upgradeStatus(`echat=1&room=${echatRoom}`);
-    assert(status === 403, `expected 403 after closing the flag, got ${status}`);
+    assert(status === 401, `expected 401 after closing the flag, got ${status}`);
+    assert(await echatPageMode() === 'signed-in', 'the page says a sign-in is required again');
 });
 
 // ─── Phase 7: Federated discovery ───

@@ -12,6 +12,7 @@
  *   - CONFIG_FIELDS: the exhaustive field list grouped by domain (node, morsel policy, auth, features, work, quotas, federation, ...)
  *
  * @version-history
+ *   2026-12-11 — echat.anonymous says that an account of the node joins with its sign-in either way.
  *   2026-12-08 — quota.app_space_organism_mb: what an organism's apps hold together.
  *   2026-12-08 — apps.custody_account, apps.transfer_offer_days, apps.legal_records: moving an app.
  *   2026-12-08 — quota.app_space_max_rows, quota.app_space_rows_per_minute: the rows of an app space.
@@ -417,7 +418,7 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   // ── Match Notifications (Phase 1.6, mutable) ──
 
   // ── Encrypted Chat (mutable) ──
-  { key: 'echatAnonymous', dotPath: 'echat.anonymous', envVar: 'AIMEAT_ECHAT_ANONYMOUS', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'Allow anonymous encrypted chat WebSocket connections' },
+  { key: 'echatAnonymous', dotPath: 'echat.anonymous', envVar: 'AIMEAT_ECHAT_ANONYMOUS', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'Allow anonymous encrypted chat WebSocket connections. An account of this node joins with its sign-in either way' },
 
   // ── Node (immutable, additional) ──
   { key: 'baseUrl', dotPath: 'node.base_url', envVar: 'AIMEAT_BASE_URL', type: 'string', validate: v => typeof v === 'string' && (v as string).length > 0, immutable: true, description: 'Public base URL of this node' },
