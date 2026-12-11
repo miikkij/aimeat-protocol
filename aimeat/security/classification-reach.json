@@ -3146,9 +3146,28 @@
       },
       "why": "Reviewed 2026-10-31, the node's own read: the account sale records in the package-account-sales system namespace, listed for the packages on sale, a buyer's own purchases and a refund by charge id. Commercial records, not anybody's content."
     },
+    "src/services/packages/catalogue/place-buy.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-11 (app catalogue B5), the node's own read: this node's record of a package it bought at its seller, in the package-place-buys system namespace no principal addresses. Commercial records, not anybody's content."
+    },
+    "src/services/packages/sale/package-place-purchase.ts": {
+      "reads": {
+        "getMemory": 2,
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-12-11 (app catalogue B5), the node's own read: a place's purchase record in the package-place-purchase system namespace no principal addresses, read to complete it and swept after 30 days. Commercial records, not anybody's content."
+    },
+    "src/services/packages/sale/package-seller-profile.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-11 (app catalogue B5), the node's own read: who this node sells as, in the package-sales system namespace, written by the operator. Not anybody's content."
+    },
     "src/services/packages/sale/package-erasure.ts": {
       "reads": {
-        "listMemory": 1,
+        "listMemory": 2,
         "getMemory": 4
       },
       "why": "Reviewed 2026-11-27 (secaudit2026nov26), the node's own read: the account erasure finds the package sale records that name the erased person, in the package-account-sales, package-entitlements and package-sales system namespaces that no principal addresses, and pseudonymises or deletes them. Nothing is shown or authorised from the read."

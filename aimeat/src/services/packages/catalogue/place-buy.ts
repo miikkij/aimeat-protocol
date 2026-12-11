@@ -94,7 +94,7 @@ export async function placeOffers(deps: Deps, repository: string, entries: Array
         const key = `${repository}|${seller.node_id}|${groups.sort().join(',')}`;
         const hit = offers.get(key);
         if (hit && !opts.fresh && Date.now() - hit.at < OFFERS_TTL_MS) { Object.assign(out, hit.rows); continue; }
-        const answer = await ask(deps, seller, '/v1/package-sales/place/offers', { repository, group_ids: groups.slice(0, 20) });
+        const answer = await ask(deps, seller, '/v1/federation/package-place/offers', { repository, group_ids: groups.slice(0, 20) });
         if (!answer.ok) continue;
         const rows: Record<string, Record<string, unknown>> = {};
         for (const r of (answer.data.offers as Array<Record<string, unknown>> | undefined) ?? []) {
@@ -127,7 +127,7 @@ export async function openBuy(
 ): Promise<{ ok: true; purchase: string; url: string | null; test_money: boolean; seller: string } | Fail> {
     const seller = sellerOf(entry);
     if (!seller) return { ok: false, status: 409, code: 'NOT_SOLD_HERE', message: 'No node sells this package to this AIMEAT.' };
-    const out = await ask(deps, seller, '/v1/package-sales/place/purchases', {
+    const out = await ask(deps, seller, '/v1/federation/package-place/purchases', {
         repository, group_id: entry.group_id, act: a.act, by: a.by, return_url: a.returnUrl, auto_renew: a.autoRenew === true,
     });
     if (!out.ok) return out;
@@ -149,7 +149,7 @@ export async function completeBuy(
     const rec = await placeBuyOf(deps.storage, groupId);
     if (!rec || rec.purchase !== purchase) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'This AIMEAT opened no such purchase of this package.' };
     // The seller was linked as a peer when the purchase was opened, so it is named by its node id.
-    const out = await ask(deps, rec.seller, `/v1/package-sales/place/purchases/${encodeURIComponent(purchase)}/complete`,
+    const out = await ask(deps, rec.seller, `/v1/federation/package-place/purchases/${encodeURIComponent(purchase)}/complete`,
         payment.testInstrument ? { handler: TEST_MONEY_HANDLER_ID, instrument: payment.testInstrument } : { stripe_session: payment.stripeSession ?? '' });
     if (!out.ok) return out;
     const result = (out.data.result ?? {}) as { updates_until?: string | null };

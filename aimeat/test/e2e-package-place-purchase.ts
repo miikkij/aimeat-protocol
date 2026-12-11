@@ -20,12 +20,14 @@
  *   - Phase 7: when the updates ended, a newer version is not offered and the install keeps working
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-place-purchase
  * @version-history
+ *   2026-12-11 — The shared harness (test, assert, expectRefusal, finish); an agent without commerce:buy and a
+ *     non-operator's read of the seller details are refused; the place's routes are under /v1/federation/package-place/.
  *   v1.0.0 — 2026-12-11 — Initial (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  */
 import { randomBytes } from 'node:crypto';
 import { createServer } from '../src/server.js';
 import { loadConfig } from '../src/config.js';
-import { generateKeyPair } from '../src/auth/keypair.js';
+import { generateKeyPair, sign } from '../src/auth/keypair.js';
 import type { AimeatConfig } from '../src/config.js';
 import type { Server } from 'node:http';
 import type { Storage } from '../src/storage/interface.js';
@@ -36,14 +38,7 @@ import { PLACE_PURCHASE_PURPOSE } from '../src/services/packages/sale/package-pl
 import { forgetCatalogue } from '../src/services/packages/catalogue/default-repository.js';
 import { ownerSignIn, setupOperator } from './helpers/owner-login.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
-
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
+import { test, assert, expectRefusal, finish } from './helpers/harness.js';
 
 interface NodeState {
     server: Server; config: AimeatConfig; storage: Storage; baseUrl: string; nodeId: string; adminPw: string;
@@ -89,6 +84,19 @@ async function signUp(node: NodeState, name: string): Promise<string> {
 }
 
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+/** An agent of `owner` with the scopes given, and its token. */
+async function registerAgent(node: NodeState, ownerToken: string, owner: string, name: string, scopes: string[]): Promise<string> {
+    const reg = await node.json('/v1/agents', {
+        method: 'POST', headers: auth(ownerToken), body: JSON.stringify({ name, owner, capabilities: ['memory'], mode: 'interactive', scopes }),
+    });
+    assert(reg.status === 201, `agent ${name}: ${reg.status} ${JSON.stringify(reg.body)}`);
+    const gaii = reg.body.data.agent.gaii as string;
+    const at = new Date().toISOString();
+    const tok = await node.json('/v1/auth/token', { method: 'POST', body: JSON.stringify({ gaii, timestamp: at, signature: await sign(reg.body.data.private_key, gaii + at) }) });
+    assert(tok.body.ok === true, `agent token ${name}: ${JSON.stringify(tok.body.error)}`);
+    return tok.body.data.token as string;
+}
 
 async function peer(from: NodeState, fromToken: string, to: NodeState): Promise<void> {
     const key = (await to.json('/.well-known/aimeat')).body.data?.public_key;
@@ -149,11 +157,11 @@ const completeOnP = (body: Record<string, unknown>) => P.json('/v1/package-catal
 console.log('Setup');
 
 await test('Boot R, S and P; R and S are peers; R sells a private package with catalogue fields; S prices and reviews it', async () => {
-    // 28761-28763: no other suite names them.
-    R = await bootNode(28761, `aimeat-test-001-placerepo${ts}`, true);
-    S = await bootNode(28762, `aimeat-test-001-placeshop${ts}`, false);
+    // 28791-28793: no other suite names them.
+    R = await bootNode(28791, `aimeat-test-001-placerepo${ts}`, true);
+    S = await bootNode(28792, `aimeat-test-001-placeshop${ts}`, false);
     const rKey = (await R.json('/.well-known/aimeat')).body.data.public_key as string;
-    P = await bootNode(28763, `aimeat-test-001-place${ts}`, false, {
+    P = await bootNode(28793, `aimeat-test-001-place${ts}`, false, {
         packageRepositoryUrl: R.baseUrl, packageRepositoryNodeId: R.nodeId, packageRepositoryPublicKey: rKey,
     } as Partial<AimeatConfig>);
     vendorToken = (await setupOperator(R.baseUrl, R.adminPw, vendor)).token;
@@ -199,7 +207,7 @@ await test('R names S a seller; S prices and reviews both; R lists them with S a
         `entry: ${JSON.stringify(e)}`);
     // The listing only: the content is still served to a granted node alone.
     const exp = await R.json(`/v1/packages/${encodeURIComponent(kit)}/export`);
-    assert(exp.status !== 200, `the content of a private package is not served to anyone: ${exp.status}`);
+    assert(exp.status === 404 || exp.status === 401 || exp.status === 403, `the content of a private package is not served to anyone: ${exp.status}`);
 });
 
 console.log('\nPhase 2 — P shows S\'s price; no sale before the seller\'s details');
@@ -209,15 +217,17 @@ await test('P\'s Get apps shows S\'s price and renewal; with no seller details, 
     assert(!!e?.place_sale && e.place_sale.state === 'on_sale' && e.place_sale.price.amount === 25_000_000 && e.place_sale.renewal.period_days === 30
         && e.place_sale.seller === null && e.place_sale.bought === null, `place_sale: ${JSON.stringify(e?.place_sale)}`);
     const r = await buyOnP({ group_id: kit });
-    assert(r.status === 409 && r.body.error?.code === 'SELLER_DETAILS_MISSING', `expected SELLER_DETAILS_MISSING: ${r.status} ${JSON.stringify(r.body)}`);
+    expectRefusal(r, 409, 'SELLER_DETAILS_MISSING');
 });
 
 await test('Only S\'s operator sets the seller details; P then shows them', async () => {
     const bobOnS = await signUp(S, `notops${ts}`);
     const denied = await S.json('/v1/package-sales/seller-profile', { method: 'PUT', headers: auth(bobOnS), body: JSON.stringify(PROFILE) });
-    assert(denied.status === 403, `a non-operator: ${denied.status}`);
+    assert(denied.status === 403, `a non-operator sets the seller details: ${denied.status}`);
+    const peek = await S.json('/v1/package-sales/seller-profile', { headers: auth(bobOnS) });
+    assert(peek.status === 403, `a non-operator reads the seller details: ${peek.status}`);
     const bad = await S.json('/v1/package-sales/seller-profile', { method: 'PUT', headers: auth(opsToken), body: JSON.stringify({ ...PROFILE, terms_url: 'http://example.org/terms' }) });
-    assert(bad.status === 400, `an http terms address: ${bad.status} ${JSON.stringify(bad.body)}`);
+    expectRefusal(bad, 400);
     const set = await S.json('/v1/package-sales/seller-profile', { method: 'PUT', headers: auth(opsToken), body: JSON.stringify(PROFILE) });
     assert(set.status === 200 && set.body.data.profile.legal_name === PROFILE.legal_name, `set: ${set.status} ${JSON.stringify(set.body)}`);
     const e = (await getApps()).find(p => p.group_id === kit);
@@ -252,7 +262,13 @@ await test('P\'s Get apps says bought, by Bob, with the update date; a second pu
     assert(e.place_sale.bought?.by === `${bob}@${P.nodeId}` && typeof e.place_sale.held?.updates_until === 'string' && e.distribution?.source === 'bought',
         `entry: ${JSON.stringify({ place_sale: e.place_sale, distribution: e.distribution })}`);
     const second = await buyOnP({ group_id: kit });
-    assert(second.status === 409 && second.body.error?.code === 'ALREADY_HELD', `second: ${second.status} ${JSON.stringify(second.body)}`);
+    expectRefusal(second, 409, 'ALREADY_HELD');
+    // An agent of Bob's without commerce:buy neither buys nor finishes a purchase.
+    const reader = await registerAgent(P, bobToken, bob, 'reader', ['memory:read']);
+    const agentBuys = await P.json('/v1/package-catalogue/buy', { method: 'POST', headers: auth(reader), body: JSON.stringify({ group_id: kit, act: 'renew' }) });
+    assert(agentBuys.status === 403, `an agent without commerce:buy buys: ${agentBuys.status} ${JSON.stringify(agentBuys.body).slice(0, 200)}`);
+    const agentFinishes = await P.json('/v1/package-catalogue/buy/complete', { method: 'POST', headers: auth(reader), body: JSON.stringify({ group_id: kit, purchase, test_money: true }) });
+    assert(agentFinishes.status === 403, `an agent without commerce:buy finishes a purchase: ${agentFinishes.status}`);
 });
 
 console.log('\nPhase 4 — Install');
@@ -281,20 +297,21 @@ await test('A purchase for a node whose card does not match is refused by R afte
         const headers = await signedSaleHeaders(signer, { nodeId: fakeId } as AimeatConfig, S.nodeId, 'POST', path, full, PLACE_PURCHASE_PURPOSE);
         return S.json(path, { method: 'POST', headers, body: JSON.stringify(full) });
     };
-    const open = await send('/v1/package-sales/place/purchases', { repository: R.nodeId, group_id: desk, act: 'buy', return_url: `${P.baseUrl}/v1/appcat`, by: 'mallory' });
+    const open = await send('/v1/federation/package-place/purchases', { repository: R.nodeId, group_id: desk, act: 'buy', return_url: `${P.baseUrl}/v1/appcat`, by: 'mallory' });
     assert(open.status === 201 && open.body.data.test_money === true, `open: ${open.status} ${JSON.stringify(open.body)}`);
     const card = `card-forged-${ts}`;
-    const done = await send(`/v1/package-sales/place/purchases/${open.body.data.purchase}/complete`, { handler: 'test.money', instrument: card });
-    assert(done.status === 502 && done.body.error?.code === 'FULFILLMENT_FAILED' && /refunded/.test(done.body.error.message), `complete: ${done.status} ${JSON.stringify(done.body)}`);
+    const done = await send(`/v1/federation/package-place/purchases/${open.body.data.purchase}/complete`, { handler: 'test.money', instrument: card });
+    expectRefusal(done, 502, 'FULFILLMENT_FAILED');
+    assert(/refunded/.test(done.body.error.message), `the refusal says the payment was refunded: ${done.body.error.message}`);
     const books = await booksOnS(card);
     assert(books.charged === 25_000_000 && books.refunded === 25_000_000, `S's books: ${JSON.stringify(books)}`);
     assert(!(await grantsOn(desk)).some(g => g.nodeId === fakeId), 'R granted the forged node');
     // A return address on another site is refused before anything opens.
-    const elsewhere = await send('/v1/package-sales/place/purchases', { repository: R.nodeId, group_id: desk, act: 'buy', return_url: 'https://elsewhere.example/', by: 'mallory' });
-    assert(elsewhere.status === 400, `return_url elsewhere: ${elsewhere.status} ${JSON.stringify(elsewhere.body)}`);
+    const elsewhere = await send('/v1/federation/package-place/purchases', { repository: R.nodeId, group_id: desk, act: 'buy', return_url: 'https://elsewhere.example/', by: 'mallory' });
+    expectRefusal(elsewhere, 400);
     // An unsigned request is refused.
-    const unsigned = await S.json('/v1/package-sales/place/offers', { method: 'POST', body: JSON.stringify({ node_id: fakeId, repository: R.nodeId, group_ids: [desk] }) });
-    assert(unsigned.status === 401, `unsigned: ${unsigned.status}`);
+    const unsigned = await S.json('/v1/federation/package-place/offers', { method: 'POST', body: JSON.stringify({ node_id: fakeId, repository: R.nodeId, group_ids: [desk] }) });
+    expectRefusal(unsigned, 401);
 });
 
 console.log('\nPhase 6 — Renewal');
@@ -348,7 +365,5 @@ await test('With the updates ended, a newer version is not offered, and the inst
 console.log('\nCleanup');
 // Close and exit without awaiting: the nodes fetched each other over keep-alive (see e2e-federation-packages.ts).
 try { R!.server.close(); S!.server.close(); P!.server.close(); } catch { /* the process is going away regardless */ }
-
-console.log(`\n📊 Results: ${passed} passed, ${failed} failed`);
 await new Promise<void>(r => process.stdout.write('', r));
-process.exit(failed > 0 ? 1 : 0);
+finish();

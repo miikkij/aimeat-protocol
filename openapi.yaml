@@ -74316,7 +74316,7 @@ paths:
           description: PAYMENT_MISMATCH, PRICE_CHANGED, PURCHASE_EXPIRED
         '502':
           description: FULFILLMENT_FAILED (the payment was refunded, or the seller was told to refund it)
-  /v1/package-sales/place/offers:
+  /v1/federation/package-place/offers:
     post:
       operationId: packagePlaceOffers
       summary: What this selling node sells a place, at which price
@@ -74349,7 +74349,7 @@ paths:
                 $ref: '#/components/schemas/AimeatEnvelope'
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-  /v1/package-sales/place/purchases:
+  /v1/federation/package-place/purchases:
     post:
       operationId: packagePlacePurchaseOpen
       summary: A place opens a purchase of a package for its own node
@@ -74389,7 +74389,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
-  /v1/package-sales/place/purchases/{id}/complete:
+  /v1/federation/package-place/purchases/{id}/complete:
     post:
       operationId: packagePlacePurchaseComplete
       summary: The place's purchase is paid; grant it

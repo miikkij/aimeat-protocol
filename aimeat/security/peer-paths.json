@@ -219,6 +219,10 @@
       "count": 1,
       "why": "This node's operator signs a sale and sends it to an active repository peer whose card was checked when it was linked."
     },
+    "src/services/packages/catalogue/catalogue-listing.ts": {
+      "count": 4,
+      "why": "sellersOf, for the public catalogue: an author's named seller is listed with its url and key only when it is an active peer with both, which addSeller registered after the seller's own card answered with that id and key. A place that reads the listing links the seller again by the same card check before it signs anything to it (package-sale-client.ts saleRequest), so the listing is a pointer and never the proof (2026-12-11)."
+    },
     "src/services/presence.ts": {
       "count": 2,
       "why": "Presence goes to active, non-private peers, with validateOutboundUrl first."

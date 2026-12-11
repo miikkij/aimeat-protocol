@@ -38,6 +38,15 @@ import { catalogueListing } from '../../services/packages/catalogue/catalogue-li
 import { catalogueFor } from '../../services/packages/catalogue/default-repository.js';
 import { cataloguePicture } from '../../services/packages/catalogue/catalogue-pictures.js';
 import { buyFromCatalogue, finishCatalogueBuy } from '../../services/packages/catalogue/catalogue-buy.js';
+import { validateBody } from '../../models/schemas.js';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
+import { z } from 'zod';
+
+const CatalogueBuySchema = z.object({ group_id: z.string().min(1).max(300), act: z.enum(['buy', 'renew']).optional(), auto_renew: z.boolean().optional() });
+const CatalogueBuyCompleteSchema = z.object({
+  group_id: z.string().min(1).max(300), purchase: z.string().min(1).max(INPUT_LIMITS.id),
+  stripe_session: z.string().max(INPUT_LIMITS.id).optional(), test_money: z.boolean().optional(),
+});
 import { testMoneyHandlerActive } from '../../utils/test-money-guard.js';
 
 export function packageCatalogueRouter(config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo> = new Map()): Router {
@@ -83,7 +92,7 @@ export function packageCatalogueRouter(config: AimeatConfig, storage: Storage, p
   // The answer is the seller's card page; the person comes back to the entry's page, which finishes it,
   // and the seller's webhook finishes it when nobody comes back. Any account here may buy (plan decision
   // 2); an agent with commerce:buy opens it and gives the person the page.
-  router.post('/v1/package-catalogue/buy', requireAuth(), requireScope('commerce:buy'), async (req, res) => {
+  router.post('/v1/package-catalogue/buy', requireAuth(), requireScope('commerce:buy'), validateBody(CatalogueBuySchema, config.nodeId), async (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const act = body.act === 'renew' ? 'renew' : body.act === undefined || body.act === 'buy' ? 'buy' : null;
     if (!act) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'act is buy or renew.')); return; }
@@ -98,7 +107,7 @@ export function packageCatalogueRouter(config: AimeatConfig, storage: Storage, p
     ]));
   });
 
-  router.post('/v1/package-catalogue/buy/complete', requireAuth(), requireScope('commerce:buy'), async (req, res) => {
+  router.post('/v1/package-catalogue/buy/complete', requireAuth(), requireScope('commerce:buy'), validateBody(CatalogueBuyCompleteSchema, config.nodeId), async (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const out = await finishCatalogueBuy({ storage, config, peers }, `${req.auth!.owner}@${config.nodeId}`, {
       groupId: typeof body.group_id === 'string' ? body.group_id : '', purchase: typeof body.purchase === 'string' ? body.purchase : '',

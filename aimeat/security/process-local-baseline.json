@@ -1993,6 +1993,14 @@
       "count": 1,
       "reason": "The repository's signed listing of the private packages it serves this node, kept five minutes. A second process reads it once more and gets the same rows; which of them the operators were told about is one record in storage, so each notice goes out once."
     },
+    "src/services/packages/catalogue/place-buy.ts :: map :: offers": {
+      "count": 1,
+      "reason": "The selling node's prices for the paid entries of Get apps, kept five minutes. A second process asks the seller once more and gets the same prices; a purchase reads the price again at the seller, so nothing is charged from this copy."
+    },
+    "src/services/packages/sale/package-place-purchase.ts :: let :: bootPeers": {
+      "count": 1,
+      "reason": "The federation peers map this process holds, set once at boot so the Stripe webhook can carry out a place's purchase without a request in hand. Every process sets its own at boot from the same stored peers, so a second process carries out the purchase the same way."
+    },
     "src/services/packages/catalogue/catalogue-pictures.ts :: map :: kept": {
       "count": 1,
       "reason": "The catalogue's screenshots, kept a day (64 MB at most). A second process fetches a picture once more and gets the same bytes."

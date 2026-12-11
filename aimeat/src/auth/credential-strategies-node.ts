@@ -174,7 +174,7 @@ export interface PackageClaimant { nodeId: string; publicKey: string }
 /**
  * A node signing with the key its body names: a claim code redeemed at a repository (was the start of
  * POST /v1/federation/package-claims/:groupId), or, with `anyNode`, a place's package purchase at a
- * selling node (routes/package-place-purchases.ts), which needs no repository role.
+ * selling node (routes/packages/place-purchases.ts), which needs no repository role.
  */
 export const packageClaimant = ({ config, purpose, anyNode }: { config: AimeatConfig; purpose: string; anyNode?: boolean }) => async (req: Request, res: Response): Promise<Verdict<PackageClaimant>> => {
     if (!anyNode && !config.packageRepository) return send(res, config, NOT_A_REPOSITORY);

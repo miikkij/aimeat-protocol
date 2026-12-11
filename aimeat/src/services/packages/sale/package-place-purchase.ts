@@ -89,8 +89,9 @@ const parse = (v: unknown): PlacePurchase | null => {
     return p && typeof p.id === 'string' && typeof p.groupId === 'string' && p.node && typeof p.node.node_id === 'string' ? p : null;
 };
 
-// process-wide: the webhook completes a purchase without a request in hand, so the peers it grants
-// through are set once at boot (server-bootstrap/commerce-rails.ts), as the package resolver's are.
+// process-local: the webhook completes a purchase without a request in hand, so the peers it grants
+// through are set once at boot (server-bootstrap/commerce-rails.ts), as the package resolver's are;
+// each process sets its own from the same stored peers.
 let bootPeers: Map<string, PeerInfo> = new Map();
 export function setPlacePurchasePeers(peers: Map<string, PeerInfo>): void { bootPeers = peers; }
 
