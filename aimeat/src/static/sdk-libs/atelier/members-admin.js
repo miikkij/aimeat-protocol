@@ -26,6 +26,9 @@
  *   AIMEAT.atelier.members({ target: '#members', app: 'me/club.html', roles: { member: ['use'], admin: ['use', 'manage'] } });
  *   AIMEAT.atelier.members({ target, app, roles, variant: 'table', columns: (m) => m.role === 'admin' ? 'keys' : '', actions: [{ label: 'Message', run: (m) => open(m) }] });
  * @version-history
+ *   v0.74.0 — 2026-12-11 — The add field is personPicker: the address book by name before anything
+ *     is typed, without the people who hold a role; it replaces the typeahead that waited for two
+ *     typed letters.
  *   v0.61.0 — 2026-10-01 — Initial: the members screen moved here from members.js and rebuilt on
  *     Jouni's review: tabs, display names, add from the address book or by email with invitations,
  *     confirm on a raise, history, the plan, managers, extension points, list and table variants.
@@ -35,6 +38,7 @@ import { tm } from './members-i18n.js';
 import {
   wantsSample, sampleBadge, watch, ask, ready, refusal, day, power, roleSelect, person,
 } from './members-shared.js';
+import { personPicker } from './person-picker.js';
 
 // ── The sample ───────────────────────────────────────────────────────────────────────────────
 
@@ -353,14 +357,16 @@ export function members(spec) {
 
     // ── Adding somebody: the address book, an account name, or an email address ──
     function addPanel() {
-      const input = /** @type {HTMLInputElement} */ (el('input', {
-        type: 'text', class: 'ak-input ak-mem__name', placeholder: tm('members.addPlaceholder'),
-        'aria-label': tm('members.addPlaceholder'), disabled: sample ? true : null, autocomplete: 'off',
-      }));
-      if (failure && typed) input.value = typed;
+      // The address book by name before anything is typed, without the people who already hold a
+      // role (person-picker.js reads iam.people; the app's token needs contacts:read).
+      const picker = personPicker({
+        sample: sample, disabled: sample, value: failure && typed ? typed : '',
+        placeholder: tm('members.addPlaceholder'),
+        exclude: roster.map(function (m) { return m.owner; }),
+      });
+      const input = picker.input;
       const roleSel = roles.length > 1 ? roleSelect(roles, oneClick, tm('members.role')) : null;
       if (roleSel) roleSel.disabled = sample;
-      const suggest = el('ul', { class: 'ak-mem__suggest', 'data-ak-part': 'suggest', hidden: true, role: 'listbox' });
       const go = button(tm('members.approve'), 'primary', sample ? noop : function () {
         const value = input.value.trim();
         typed = value;
@@ -378,33 +384,12 @@ export function members(spec) {
         }
       }, sample);
       if (EMAIL_RE.test(input.value.trim())) go.textContent = tm('members.invite');
-      let timer = 0;
       input.addEventListener('input', function () {
         go.textContent = EMAIL_RE.test(input.value.trim()) ? tm('members.invite') : tm('members.approve');
-        clearTimeout(timer);
-        const q = input.value.trim();
-        if (sample || q.length < 2 || EMAIL_RE.test(q)) { suggest.hidden = true; return; }
-        timer = window.setTimeout(function () {
-          iam.people(q).then(function (people) {
-            clear(suggest);
-            const found = Array.isArray(people) ? people.slice(0, 6) : [];
-            suggest.hidden = !found.length;
-            found.forEach(function (p) {
-              suggest.appendChild(el('li', { role: 'option' }, [el('button', { type: 'button', class: 'ak-mem__pick', on: {
-                click: function () {
-                  input.value = p.account || p.email || '';
-                  go.textContent = EMAIL_RE.test(input.value) ? tm('members.invite') : tm('members.approve');
-                  suggest.hidden = true;
-                  input.focus();
-                },
-              } }, [person(p.account || p.email || '', p.displayName), p.account ? null : el('span', { class: 'ak-mem__meta' }, tm('members.noAccount'))].filter(Boolean))]));
-            });
-          }, function () { suggest.hidden = true; });
-        }, 250);
       });
       return el('div', { class: 'ak-mem__group', 'data-ak-part': 'add' }, [
         el('h4', { class: 'ak-mem__group-title' }, tm('members.add')),
-        el('div', { class: 'ak-mem__add' }, [el('div', { class: 'ak-mem__field' }, [input, suggest]), roleSel, go].filter(Boolean)),
+        el('div', { class: 'ak-mem__add' }, [picker.el, roleSel, go].filter(Boolean)),
         el('p', { class: 'ak-mem__hint' }, tm('members.addHint')),
       ]);
     }

@@ -13,6 +13,8 @@
  * @structure nodeMe · nodeState · nodeAssign · nodeRevoke · nodeRequest
  * @usage AIMEAT.iam.init({ app: 'alice/app.html' })
  * @version-history
+ *   v1.3.1 — 2026-12-11 — nodePeople keeps the address book's people without an account: the node
+ *     answers them as kind 'mail', which the filter did not name, so they never reached a picker.
  *   v1.3.0 — 2026-11-01 — nodeMe carries `kind` and `identity`: a person registered to the app answers
  *     kind 'party' (WP9d).
  *   v1.2.3 — 2026-10-02 — nodeRequest's refusal carries the node's `code` and `details`, so a block
@@ -209,8 +211,10 @@ export async function nodePeople(call, q) {
   const d = await un(call('/v1/contacts' + (q ? '?q=' + encodeURIComponent(q) : '')));
   if (d && d.ok === false) return d;
   const rows = (d && d.contacts) || [];
+  // A person the node has (ghii) and a person written down by email without an account (mail, the
+  // node's own kind for them, services/contacts.ts); agents and apps are not people to add.
   const people = rows
-    .filter(function (r) { return r && (r.kind === 'owner' || r.kind === 'person' || r.kind === 'ghii'); })
+    .filter(function (r) { return r && (r.kind === 'owner' || r.kind === 'person' || r.kind === 'ghii' || r.kind === 'mail'); })
     .map(function (r) {
       const id = String(r.contact_id || '');
       // An account here is name@node; a saved person without one has only what the owner wrote.

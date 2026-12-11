@@ -300,6 +300,15 @@ export const PARTS = {
     fork: "Build a list of buttons in a positioned box; you give up the growing entrance, the travelling highlight, the pick blink and the keyboard model.",
     file: "menu.js",
   },
+  "personPicker": {
+    parts: ["field","input","suggest","group","pick","invite","note","more"],
+    slots: ["people(q)","exclude()","onPick(person)","onInput(text)"],
+    variants: [],
+    tokens: [],
+    use: ["pick","search"],
+    fork: "Copying it out means calling AIMEAT.organism.people() and AIMEAT.iam.people() yourself, listing them before anything is typed, matching name, account and email, and offering the email invitation when nobody matches.",
+    file: "person-picker.js",
+  },
   "popover": {
     parts: ["root","body"],
     slots: [],

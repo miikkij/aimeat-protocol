@@ -18,9 +18,9 @@
     return window.AIMEAT;
   }
   function attach(key, value) {
-    const ns = namespace();
-    ns[key] = value;
-    return ns;
+    const ns2 = namespace();
+    ns2[key] = value;
+    return ns2;
   }
 
   // src/static/sdk-libs/atelier/added-faces.js
@@ -1820,11 +1820,11 @@
       if (next === current) return;
       current = next;
       try {
-        const ns = (
+        const ns2 = (
           /** @type {any} */
           window.AIMEAT
         );
-        if (ns && ns.auth && typeof ns.auth.setLang === "function") ns.auth.setLang(next);
+        if (ns2 && ns2.auth && typeof ns2.auth.setLang === "function") ns2.auth.setLang(next);
         else writeLang(next);
       } catch {
       }
@@ -5195,12 +5195,12 @@
 
   // src/static/sdk-libs/_core/format.js
   function fmt() {
-    const ns = typeof window !== "undefined" ? window.AIMEAT : null;
-    return ns && ns.fmt ? ns.fmt : null;
+    const ns2 = typeof window !== "undefined" ? window.AIMEAT : null;
+    return ns2 && ns2.fmt ? ns2.fmt : null;
   }
   function person() {
-    const ns = typeof window !== "undefined" ? window.AIMEAT : null;
-    const auth = ns && ns.auth;
+    const ns2 = typeof window !== "undefined" ? window.AIMEAT : null;
+    const auth = ns2 && ns2.auth;
     const p = auth && typeof auth.displayPrefs === "function" ? auth.displayPrefs() : null;
     return { region: p && p.region || null, timezone: p && p.timezone || null };
   }
@@ -5621,13 +5621,13 @@
   }
   var STAR_PATH = "M8 1.3l2 4.1 4.6.7-3.3 3.2.8 4.5L8 11.7l-4.1 2.1.8-4.5L1.4 6.1 6 5.4z";
   function starRow() {
-    const ns = "http://www.w3.org/2000/svg";
-    const node = document.createElementNS(ns, "svg");
+    const ns2 = "http://www.w3.org/2000/svg";
+    const node = document.createElementNS(ns2, "svg");
     node.setAttribute("viewBox", "0 0 84 16");
     node.setAttribute("aria-hidden", "true");
     node.setAttribute("class", "ak-rating__stars");
     for (let i = 0; i < 5; i++) {
-      const star2 = document.createElementNS(ns, "path");
+      const star2 = document.createElementNS(ns2, "path");
       star2.setAttribute("d", STAR_PATH);
       star2.setAttribute("transform", `translate(${i * 17} 0)`);
       node.appendChild(star2);
@@ -8581,11 +8581,11 @@
     const live = spec.live;
     if (!live || typeof live !== "object") return function() {
     };
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT
     );
-    if (!ns || !ns.live || typeof ns.live.subscribe !== "function") return function() {
+    if (!ns2 || !ns2.live || typeof ns2.live.subscribe !== "function") return function() {
     };
     const offs = [];
     for (const name of Object.keys(live)) {
@@ -8597,7 +8597,7 @@
         continue;
       }
       const minIntervalMs = Math.max(Number(conf.minIntervalMs) || LIVE_DEFAULT_INTERVAL_MS, LIVE_MIN_INTERVAL_MS);
-      offs.push(ns.live.subscribe(domains, function() {
+      offs.push(ns2.live.subscribe(domains, function() {
         refresh(name);
       }, {
         keyPrefix: conf.keyPrefix,
@@ -9815,8 +9815,8 @@
     return readTourBlock(doc2).length > 0;
   }
   function compassIcon() {
-    const ns = "http://www.w3.org/2000/svg";
-    const svg6 = document.createElementNS(ns, "svg");
+    const ns2 = "http://www.w3.org/2000/svg";
+    const svg6 = document.createElementNS(ns2, "svg");
     [
       ["viewBox", "0 0 24 24"],
       ["width", "18"],
@@ -9830,11 +9830,11 @@
     ].forEach(function(a) {
       svg6.setAttribute(a[0], a[1]);
     });
-    const ring2 = document.createElementNS(ns, "circle");
+    const ring2 = document.createElementNS(ns2, "circle");
     ring2.setAttribute("cx", "12");
     ring2.setAttribute("cy", "12");
     ring2.setAttribute("r", "9");
-    const needle = document.createElementNS(ns, "path");
+    const needle = document.createElementNS(ns2, "path");
     needle.setAttribute("d", "M15.5 8.5l-2 5-5 2 2-5z");
     svg6.appendChild(ring2);
     svg6.appendChild(needle);
@@ -10144,15 +10144,15 @@
     }
     function renderPanel(panel, into) {
       if (!panel || !Array.isArray(panel.blocks) || panel.blocks.length === 0 || panel.blocks.length > PANEL_BLOCKS_MAX) return;
-      const ns = (
+      const ns2 = (
         /** @type {any} */
         window.AIMEAT
       );
-      if (!ns || !ns.atelier || typeof ns.atelier.mosaic !== "function") return;
+      if (!ns2 || !ns2.atelier || typeof ns2.atelier.mosaic !== "function") return;
       const host = el("div", { class: "ak-aide__panel" });
       into.appendChild(host);
       try {
-        const handle2 = ns.atelier.mosaic({ target: host, layout: { v: 1, blocks: panel.blocks }, sources: s.sources || {} });
+        const handle2 = ns2.atelier.mosaic({ target: host, layout: { v: 1, blocks: panel.blocks }, sources: s.sources || {} });
         root.addEventListener("ak-destroy", function() {
           handle2.destroy();
         }, { once: true });
@@ -14087,11 +14087,11 @@ Known schemas:
   ]);
   function lang(wanted) {
     let l = wanted;
-    const ns = typeof window !== "undefined" ? (
+    const ns2 = typeof window !== "undefined" ? (
       /** @type {any} */
       window.AIMEAT
     ) : null;
-    if (!l && ns && ns.auth && typeof ns.auth.getLang === "function") l = ns.auth.getLang();
+    if (!l && ns2 && ns2.auth && typeof ns2.auth.getLang === "function") l = ns2.auth.getLang();
     if (!l && typeof document !== "undefined") l = document.documentElement.lang;
     if (!l && typeof navigator !== "undefined") l = navigator.language;
     const short = String(l || "en").slice(0, 2).toLowerCase();
@@ -14453,11 +14453,11 @@ Known schemas:
     "x-same-as"
   ];
   function modelControl(field, id, describedBy) {
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT
     );
-    const lib = ns && ns.ai && typeof ns.ai.models === "function" ? ns.ai : null;
+    const lib = ns2 && ns2.ai && typeof ns2.ai.models === "function" ? ns2.ai : null;
     const current2 = field.value != null ? String(field.value) : "";
     if (!lib) {
       const text = (
@@ -15162,11 +15162,11 @@ Known schemas:
     { occurredAt: "2026-08-29T16:12:00Z", body: { kind: "other", detail: "published v1 (ai-generated, declared)", actor: "kim@node" } }
   ];
   function apiBase() {
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT
     );
-    if (ns && ns.auth && ns.auth.nodeUrl) return String(ns.auth.nodeUrl).replace(/\/+$/, "");
+    if (ns2 && ns2.auth && ns2.auth.nodeUrl) return String(ns2.auth.nodeUrl).replace(/\/+$/, "");
     return APEX_URL;
   }
   function selfRef(spec) {
@@ -15390,18 +15390,18 @@ Known schemas:
         renderRows(SAMPLE_AUDIT_ROWS, true);
         return;
       }
-      const ns = (
+      const ns2 = (
         /** @type {any} */
         window.AIMEAT
       );
-      if (!ns || !ns.rows) {
+      if (!ns2 || !ns2.rows) {
         head();
         emptyState({ target: root, tone: "quiet", title: tc("audit.loadFailed"), hint: "aimeat-rows.js" });
         return;
       }
       head();
       const wait = skeleton({ target: root, rows: 3 });
-      ns.rows.read(spec.org, spec.ws, spec.space, { limit: 200, order: "desc", where: spec.where }).then(
+      ns2.rows.read(spec.org, spec.ws, spec.space, { limit: 200, order: "desc", where: spec.where }).then(
         function(out) {
           wait.destroy();
           renderRows(out && out.rows || []);
@@ -15418,13 +15418,13 @@ Known schemas:
     } };
   }
   function recordEvent(ev) {
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT
     );
-    if (!ns || !ns.rows) return Promise.reject(new Error("aimeat-rows.js is not loaded"));
+    if (!ns2 || !ns2.rows) return Promise.reject(new Error("aimeat-rows.js is not loaded"));
     const at3 = ev.occurredAt || (/* @__PURE__ */ new Date()).toISOString();
-    return ns.rows.append(
+    return ns2.rows.append(
       ev.org,
       ev.ws,
       ev.space,
@@ -15454,11 +15454,11 @@ Known schemas:
       ],
       onSubmit(values) {
         if (sample) throw { field: names.message, message: tc("sample.formNote") };
-        const ns = (
+        const ns2 = (
           /** @type {any} */
           window.AIMEAT
         );
-        if (!ns || !ns.intake) throw { field: names.message, message: tc("feedback.failed") };
+        if (!ns2 || !ns2.intake) throw { field: names.message, message: tc("feedback.failed") };
         if (!String(values[names.message] || "").trim()) throw { field: names.message, message: tc("feedback.messageRequired") };
         const hp = (
           /** @type {HTMLInputElement|null} */
@@ -15466,7 +15466,7 @@ Known schemas:
         );
         const payload = { ...values };
         payload.company_url = hp ? hp.value : "";
-        return ns.intake.submit(spec.org, spec.ws, spec.formId, payload).then(function() {
+        return ns2.intake.submit(spec.org, spec.ws, spec.formId, payload).then(function() {
           f2.setValues({ [names.topic]: "", [names.message]: "", [names.contact]: "" });
           done.hidden = false;
         }, function(err) {
@@ -15644,6 +15644,13 @@ Known schemas:
       "members.inviteSent": "Invitation sent to {email}.",
       "members.addedFound": "{who} is now a member.",
       "members.noAccount": "no account yet",
+      "picker.members": "Members of this organism",
+      "picker.contacts": "From your address book",
+      "picker.inviteEmail": "Invite {email} by email",
+      "picker.none": "Nobody matches {q}. Type their email address to invite them.",
+      "picker.empty": "Nobody to suggest yet. Type an account name or an email address.",
+      "picker.more": "{n} more. Type part of a name to narrow the list.",
+      "picker.loading": "Looking up people",
       "members.search": "Search by name",
       "members.more": "Show {n} more",
       "members.raise": "Make {who} {role}?",
@@ -15767,6 +15774,13 @@ Known schemas:
       "members.inviteSent": "Kutsu lähti osoitteeseen {email}.",
       "members.addedFound": "{who} on nyt jäsen.",
       "members.noAccount": "ei vielä tiliä",
+      "picker.members": "Tämän organismin jäsenet",
+      "picker.contacts": "Osoitekirjastasi",
+      "picker.inviteEmail": "Kutsu {email} sähköpostilla",
+      "picker.none": "Kukaan ei vastaa hakua {q}. Kirjoita sähköpostiosoite, niin voit kutsua hänet.",
+      "picker.empty": "Ehdotettavia ihmisiä ei vielä ole. Kirjoita tilinimi tai sähköpostiosoite.",
+      "picker.more": "Lisäksi {n}. Kirjoita osa nimestä, niin lista tarkentuu.",
+      "picker.loading": "Haen ihmisiä",
       "members.search": "Hae nimellä",
       "members.more": "Näytä {n} lisää",
       "members.raise": "Annetaanko käyttäjälle {who} rooli {role}?",
@@ -15890,6 +15904,13 @@ Known schemas:
       "members.inviteSent": "La invitación se envió a {email}.",
       "members.addedFound": "{who} ahora es miembro.",
       "members.noAccount": "todavía sin cuenta",
+      "picker.members": "Miembros de este organismo",
+      "picker.contacts": "De tu libreta de direcciones",
+      "picker.inviteEmail": "Invitar a {email} por correo",
+      "picker.none": "Nadie coincide con {q}. Escribe su dirección de correo para invitarle.",
+      "picker.empty": "Todavía no hay a quién sugerir. Escribe un nombre de cuenta o una dirección de correo.",
+      "picker.more": "{n} más. Escribe parte de un nombre para acotar la lista.",
+      "picker.loading": "Buscando personas",
       "members.search": "Buscar por nombre",
       "members.more": "Mostrar {n} más",
       "members.raise": "¿Darle a {who} el rol {role}?",
@@ -15983,11 +16004,11 @@ Known schemas:
 
   // src/static/sdk-libs/atelier/members-shared.js
   function appSession() {
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT
     );
-    const auth = ns && ns.auth;
+    const auth = ns2 && ns2.auth;
     if (auth && typeof auth.isAppOrigin === "function") {
       try {
         if (auth.isAppOrigin()) return true;
@@ -16053,11 +16074,11 @@ Known schemas:
     return Promise.resolve(window.confirm(spec.title));
   }
   function iamOf() {
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT
     );
-    return ns && ns.iam ? ns.iam : null;
+    return ns2 && ns2.iam ? ns2.iam : null;
   }
   async function ready(spec) {
     const iam = iamOf();
@@ -16135,8 +16156,298 @@ Known schemas:
     ]);
   }
 
+  // src/static/sdk-libs/atelier/person-picker.js
+  var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  var SHOWN = 8;
+  var SAMPLE = [
+    { account: "robin", displayName: "Robin Aho", source: "member" },
+    { account: "sam", displayName: "Sam Koski", source: "member" },
+    { account: null, displayName: "Pia Lind", email: "pia@example.com", source: "contact" }
+  ];
+  function fold(s) {
+    return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  }
+  function ns() {
+    return (
+      /** @type {any} */
+      window.AIMEAT || {}
+    );
+  }
+  function personPicker(spec) {
+    const s = spec || {};
+    const listId = uid("ak-pp");
+    const input = (
+      /** @type {HTMLInputElement} */
+      el("input", {
+        type: "text",
+        class: "ak-input ak-mem__name",
+        "data-ak-part": "input",
+        autocomplete: "off",
+        placeholder: s.placeholder || tm("members.addPlaceholder"),
+        "aria-label": s.label || s.placeholder || tm("members.addPlaceholder"),
+        role: "combobox",
+        "aria-autocomplete": "list",
+        "aria-expanded": "false",
+        "aria-controls": listId,
+        disabled: s.disabled ? true : null
+      })
+    );
+    if (s.value) input.value = s.value;
+    const list3 = el("ul", { id: listId, class: "ak-mem__suggest ak-pp__list", "data-ak-part": "suggest", role: "listbox", hidden: true });
+    const root = el("div", { class: "ak-mem__field ak-pp", "data-ak-part": "field" }, [input, list3]);
+    if (s.target) resolve(s.target).appendChild(root);
+    let known3 = null;
+    let loading = null;
+    let active = -1;
+    let options = [];
+    let alive = true;
+    let picking = false;
+    function excluded() {
+      const raw = typeof s.exclude === "function" ? s.exclude() : s.exclude;
+      return new Set((Array.isArray(raw) ? raw : []).map(fold));
+    }
+    async function gather() {
+      if (s.sample) return SAMPLE.slice();
+      const out = [];
+      const seen = /* @__PURE__ */ new Set();
+      const add = function(rows, source) {
+        (Array.isArray(rows) ? rows : []).forEach(function(r) {
+          if (!r) return;
+          const account = r.account ? String(r.account) : null;
+          const email = r.email ? String(r.email) : null;
+          const id = fold(account || email);
+          if (!id || seen.has(id)) return;
+          seen.add(id);
+          out.push({ account, displayName: r.displayName || r.display_name || null, email, source });
+        });
+      };
+      const lib = ns();
+      const reads = [];
+      if (Array.isArray(s.people)) add(s.people, "given");
+      if (s.org && lib.organism && typeof lib.organism.people === "function") {
+        reads.push(Promise.resolve().then(function() {
+          return lib.organism.people(s.org);
+        }).then(function(rows) {
+          return ["member", rows];
+        }, function() {
+          return ["member", []];
+        }));
+      }
+      if (typeof s.people !== "function" && !Array.isArray(s.people) && lib.iam && typeof lib.iam.people === "function") {
+        reads.push(Promise.resolve().then(function() {
+          return lib.iam.people();
+        }).then(function(rows) {
+          return ["contact", rows];
+        }, function() {
+          return ["contact", []];
+        }));
+      }
+      const done = await Promise.all(reads);
+      done.sort(function(a, b) {
+        return (a[0] === "member" ? 0 : 1) - (b[0] === "member" ? 0 : 1);
+      });
+      done.forEach(function(d) {
+        add(d[1], d[0]);
+      });
+      return out;
+    }
+    async function candidates(q) {
+      if (!known3) {
+        if (!loading) loading = gather().then(function(rows2) {
+          known3 = rows2;
+        }, function() {
+          known3 = [];
+        });
+        await loading;
+      }
+      let rows = (
+        /** @type {any[]} */
+        known3 || []
+      );
+      if (typeof s.people === "function") {
+        try {
+          const more = await s.people(q);
+          const have = new Set(rows.map(function(r) {
+            return fold(r.account || r.email);
+          }));
+          rows = rows.concat((Array.isArray(more) ? more : []).filter(function(r) {
+            return r && !have.has(fold(r.account || r.email));
+          }).map(function(r) {
+            return { account: r.account || null, displayName: r.displayName || null, email: r.email || null, source: "given" };
+          }));
+        } catch (e) {
+          console.warn("personPicker: people(q) failed", e);
+        }
+      }
+      return rows;
+    }
+    function matches(rows, q) {
+      const out = excluded();
+      const f2 = fold(q.trim());
+      return rows.filter(function(r) {
+        if (out.has(fold(r.account)) || out.has(fold(r.email))) return false;
+        if (!f2) return true;
+        return [r.displayName, r.account, r.email].some(function(v) {
+          return v && fold(v).indexOf(f2) >= 0;
+        });
+      });
+    }
+    function setOpen(on2) {
+      list3.hidden = !on2;
+      input.setAttribute("aria-expanded", on2 ? "true" : "false");
+      if (!on2) {
+        active = -1;
+        input.removeAttribute("aria-activedescendant");
+      }
+    }
+    function mark(i) {
+      options.forEach(function(o, n) {
+        o.node.classList.toggle("is-active", n === i);
+        o.node.setAttribute("aria-selected", n === i ? "true" : "false");
+      });
+      active = i;
+      if (i >= 0 && options[i]) {
+        input.setAttribute("aria-activedescendant", options[i].node.id);
+        if (typeof options[i].node.scrollIntoView === "function") options[i].node.scrollIntoView({ block: "nearest" });
+      } else input.removeAttribute("aria-activedescendant");
+    }
+    function pick(p) {
+      input.value = p.account || p.email || "";
+      picking = true;
+      try {
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      } finally {
+        picking = false;
+      }
+      setOpen(false);
+      input.focus();
+      if (typeof s.onPick === "function") s.onPick(p);
+    }
+    function option(content, run, part) {
+      const node = el("li", { id: uid("ak-pp-o"), role: "option", "aria-selected": "false", class: "ak-mem__pick ak-pp__pick", "data-ak-part": part, on: {
+        // A press on a row must not take the focus out of the field before the click picks it.
+        mousedown: function(e) {
+          e.preventDefault();
+        },
+        click: function() {
+          run();
+        }
+      } }, content);
+      options.push({ node, run });
+      return node;
+    }
+    let drawing2 = 0;
+    async function draw() {
+      const mine = ++drawing2;
+      const q = input.value;
+      if (!known3 && !s.sample) {
+        clear(list3);
+        options = [];
+        list3.appendChild(el("li", { class: "ak-pp__note", "data-ak-part": "note", role: "presentation" }, tm("picker.loading")));
+        setOpen(true);
+      }
+      const rows = matches(await candidates(q), q);
+      if (mine !== drawing2 || !alive) return;
+      if (document.activeElement !== input) {
+        setOpen(false);
+        return;
+      }
+      clear(list3);
+      options = [];
+      const typed = q.trim();
+      const shown = rows.slice(0, SHOWN);
+      let lastSource = "";
+      shown.forEach(function(r) {
+        if (r.source !== lastSource && (r.source === "member" || r.source === "contact")) {
+          list3.appendChild(el(
+            "li",
+            { class: "ak-pp__group", "data-ak-part": "group", role: "presentation" },
+            tm(r.source === "member" ? "picker.members" : "picker.contacts")
+          ));
+        }
+        lastSource = r.source;
+        list3.appendChild(option([
+          person2(r.account || r.email || "", r.displayName, r.account ? null : r.email),
+          r.account ? null : el("span", { class: "ak-mem__meta" }, tm("members.noAccount"))
+        ].filter(Boolean), function() {
+          pick(r);
+        }, "pick"));
+      });
+      if (rows.length > SHOWN) {
+        list3.appendChild(el("li", { class: "ak-pp__note", "data-ak-part": "more", role: "presentation" }, tm("picker.more", { n: rows.length - SHOWN })));
+      }
+      const exact = rows.some(function(r) {
+        return fold(r.email) === fold(typed) || fold(r.account) === fold(typed);
+      });
+      if (s.invite !== false && EMAIL_RE.test(typed) && !exact) {
+        list3.appendChild(option(tm("picker.inviteEmail", { email: typed }), function() {
+          pick({ account: null, displayName: null, email: typed, source: "typed", invite: true });
+        }, "invite"));
+      } else if (!rows.length) {
+        list3.appendChild(el(
+          "li",
+          { class: "ak-pp__note", "data-ak-part": "note", role: "presentation" },
+          typed ? tm("picker.none", { q: typed }) : tm("picker.empty")
+        ));
+      }
+      setOpen(list3.children.length > 0);
+      if (typed && options.length) mark(0);
+    }
+    function open() {
+      if (!input.disabled) draw();
+    }
+    input.addEventListener("focus", open);
+    input.addEventListener("click", function() {
+      if (list3.hidden) open();
+    });
+    input.addEventListener("input", function() {
+      if (typeof s.onInput === "function") s.onInput(input.value);
+      if (!picking) draw();
+    });
+    input.addEventListener("blur", function() {
+      setOpen(false);
+    });
+    input.addEventListener("keydown", function(e) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (list3.hidden) {
+          open();
+          return;
+        }
+        if (!options.length) return;
+        const step = e.key === "ArrowDown" ? 1 : -1;
+        mark((active + step + options.length) % options.length);
+      } else if (e.key === "Enter" && !list3.hidden && active >= 0 && options[active]) {
+        e.preventDefault();
+        options[active].run();
+      } else if (e.key === "Escape" && !list3.hidden) {
+        e.preventDefault();
+        setOpen(false);
+      }
+    });
+    return {
+      el: root,
+      input,
+      value: function() {
+        return input.value.trim();
+      },
+      set: function(v) {
+        input.value = v || "";
+      },
+      refresh: function() {
+        known3 = null;
+        loading = null;
+        return document.activeElement === input ? draw() : Promise.resolve();
+      },
+      destroy: function() {
+        alive = false;
+        if (root.parentNode) root.parentNode.removeChild(root);
+      }
+    };
+  }
+
   // src/static/sdk-libs/atelier/members-admin.js
-  var SAMPLE = {
+  var SAMPLE2 = {
     roles: { member: ["use"], admin: ["use", "manage"] },
     requests: [{ owner: "kim", displayName: "Kim Laine", email: "kim.laine@example.com", note: "I run the bakery next door and order every week.", at: "2026-09-29T08:12:00Z" }],
     seen: { alex: { visits: 3, lastSeen: "2026-09-30T17:40:00Z", displayName: "Alex Berg", email: null } },
@@ -16151,7 +16462,7 @@ Known schemas:
     ],
     plan: { access: "members-free", rosterVisibility: "owner", manageRoles: ["admin"], seats: {}, terms: {}, roles: {} }
   };
-  var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  var EMAIL_RE2 = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   function members(spec) {
     const sample = wantsSample2(spec);
     const variant = spec.variant === "table" ? "table" : spec.variant === "dense" ? "dense" : "list";
@@ -16216,10 +16527,10 @@ Known schemas:
     async function render() {
       clear(root);
       let iam = null;
-      let st = SAMPLE;
+      let st = SAMPLE2;
       let me = { isOwner: true, canManage: true };
-      let auditRows = SAMPLE.audit;
-      let plan2 = SAMPLE.plan;
+      let auditRows = SAMPLE2.audit;
+      let plan2 = SAMPLE2.plan;
       root.appendChild(el(
         "h3",
         { class: "ak-mem__title", "data-ak-part": "title" },
@@ -16514,27 +16825,24 @@ Known schemas:
         return host;
       }
       function addPanel() {
-        const input = (
-          /** @type {HTMLInputElement} */
-          el("input", {
-            type: "text",
-            class: "ak-input ak-mem__name",
-            placeholder: tm("members.addPlaceholder"),
-            "aria-label": tm("members.addPlaceholder"),
-            disabled: sample ? true : null,
-            autocomplete: "off"
+        const picker = personPicker({
+          sample,
+          disabled: sample,
+          value: failure && typed ? typed : "",
+          placeholder: tm("members.addPlaceholder"),
+          exclude: roster.map(function(m) {
+            return m.owner;
           })
-        );
-        if (failure && typed) input.value = typed;
+        });
+        const input = picker.input;
         const roleSel2 = roles.length > 1 ? roleSelect(roles, oneClick, tm("members.role")) : null;
         if (roleSel2) roleSel2.disabled = sample;
-        const suggest = el("ul", { class: "ak-mem__suggest", "data-ak-part": "suggest", hidden: true, role: "listbox" });
         const go = button2(tm("members.approve"), "primary", sample ? noop : function() {
           const value = input.value.trim();
           typed = value;
           if (!value) return;
           const role = roleSel2 ? roleSel2.value : oneClick;
-          if (EMAIL_RE.test(value)) {
+          if (EMAIL_RE2.test(value)) {
             act(function() {
               return iam.invite(value, role);
             }, function(r) {
@@ -16549,39 +16857,13 @@ Known schemas:
             });
           }
         }, sample);
-        if (EMAIL_RE.test(input.value.trim())) go.textContent = tm("members.invite");
-        let timer = 0;
+        if (EMAIL_RE2.test(input.value.trim())) go.textContent = tm("members.invite");
         input.addEventListener("input", function() {
-          go.textContent = EMAIL_RE.test(input.value.trim()) ? tm("members.invite") : tm("members.approve");
-          clearTimeout(timer);
-          const q = input.value.trim();
-          if (sample || q.length < 2 || EMAIL_RE.test(q)) {
-            suggest.hidden = true;
-            return;
-          }
-          timer = window.setTimeout(function() {
-            iam.people(q).then(function(people) {
-              clear(suggest);
-              const found = Array.isArray(people) ? people.slice(0, 6) : [];
-              suggest.hidden = !found.length;
-              found.forEach(function(p) {
-                suggest.appendChild(el("li", { role: "option" }, [el("button", { type: "button", class: "ak-mem__pick", on: {
-                  click: function() {
-                    input.value = p.account || p.email || "";
-                    go.textContent = EMAIL_RE.test(input.value) ? tm("members.invite") : tm("members.approve");
-                    suggest.hidden = true;
-                    input.focus();
-                  }
-                } }, [person2(p.account || p.email || "", p.displayName), p.account ? null : el("span", { class: "ak-mem__meta" }, tm("members.noAccount"))].filter(Boolean))]));
-              });
-            }, function() {
-              suggest.hidden = true;
-            });
-          }, 250);
+          go.textContent = EMAIL_RE2.test(input.value.trim()) ? tm("members.invite") : tm("members.approve");
         });
         return el("div", { class: "ak-mem__group", "data-ak-part": "add" }, [
           el("h4", { class: "ak-mem__group-title" }, tm("members.add")),
-          el("div", { class: "ak-mem__add" }, [el("div", { class: "ak-mem__field" }, [input, suggest]), roleSel2, go].filter(Boolean)),
+          el("div", { class: "ak-mem__add" }, [picker.el, roleSel2, go].filter(Boolean)),
           el("p", { class: "ak-mem__hint" }, tm("members.addHint"))
         ]);
       }
@@ -17006,8 +17288,8 @@ Known schemas:
       "team.raiseYes": "Allow writing",
       "team.confirmRemove": "Remove {who} from this workspace?",
       "team.confirmRemoveText": "They can no longer read or write here. You can add them again later.",
-      "team.invitePlaceholder": "Account name or email",
-      "team.inviteHint": "An account name gets the role at once. An email address gets an invitation to the organism, with this role in this workspace.",
+      "team.invitePlaceholder": "Name, account or email",
+      "team.inviteHint": "Pick a person from the list, or type an account name: they get the role at once. An email address gets an invitation to the organism, with this role in this workspace.",
       "team.add": "Add",
       "team.invite": "Invite",
       "team.granted": "{who} is now a {role}.",
@@ -17095,8 +17377,8 @@ Known schemas:
       "team.raiseYes": "Salli kirjoittaminen",
       "team.confirmRemove": "Poistetaanko {who} tästä työtilasta?",
       "team.confirmRemoveText": "Hän ei voi enää lukea eikä kirjoittaa täällä. Voit lisätä hänet myöhemmin uudelleen.",
-      "team.invitePlaceholder": "Tilinimi tai sähköposti",
-      "team.inviteHint": "Tilinimi saa roolin heti. Sähköpostiosoite saa kutsun organismiin, ja kutsussa on tämä rooli tähän työtilaan.",
+      "team.invitePlaceholder": "Nimi, tilinimi tai sähköposti",
+      "team.inviteHint": "Valitse ihminen listasta tai kirjoita tilinimi: hän saa roolin heti. Sähköpostiosoite saa kutsun organismiin, ja kutsussa on tämä rooli tähän työtilaan.",
       "team.add": "Lisää",
       "team.invite": "Kutsu",
       "team.granted": "{who} on nyt {role}.",
@@ -17184,8 +17466,8 @@ Known schemas:
       "team.raiseYes": "Permitir escribir",
       "team.confirmRemove": "¿Quitar a {who} de este espacio de trabajo?",
       "team.confirmRemoveText": "Ya no podrá leer ni escribir aquí. Puedes volver a agregar a esa persona más tarde.",
-      "team.invitePlaceholder": "Nombre de cuenta o correo",
-      "team.inviteHint": "Un nombre de cuenta recibe el rol de inmediato. Una dirección de correo recibe una invitación al organismo, con este rol en este espacio de trabajo.",
+      "team.invitePlaceholder": "Nombre, cuenta o correo",
+      "team.inviteHint": "Elige a una persona de la lista o escribe un nombre de cuenta: recibe el rol de inmediato. Una dirección de correo recibe una invitación al organismo, con este rol en este espacio de trabajo.",
       "team.add": "Agregar",
       "team.invite": "Invitar",
       "team.granted": "{who} ahora es {role}.",
@@ -17354,11 +17636,11 @@ Known schemas:
     }
     async function recall() {
       if (PICKERS.has(spec.app)) return;
-      const ns = (
+      const ns2 = (
         /** @type {any} */
         window.AIMEAT
       );
-      const o = ns && ns.organism;
+      const o = ns2 && ns2.organism;
       if (!o || typeof o.recall !== "function") return;
       try {
         const c = await o.recall(spec.app, { verify: true });
@@ -17399,7 +17681,7 @@ Known schemas:
   }
 
   // src/static/sdk-libs/atelier/workspace-team.js
-  var SAMPLE2 = {
+  var SAMPLE3 = {
     members: [
       { account: "robin", displayName: "Robin Aho", role: "creator", since: "2026-06-02T09:00:00Z" },
       { account: "sam", displayName: "Sam Koski", role: "contributor", since: "2026-07-01T09:00:00Z" },
@@ -17411,7 +17693,7 @@ Known schemas:
   };
   var SAMPLE_INVITATION = { id: "inv-sample", email: "pia@example.com", role: "viewer", expiresAt: "2026-10-16T09:00:00Z" };
   var ROLES = ["viewer", "contributor"];
-  var EMAIL_RE2 = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  var EMAIL_RE3 = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   function targetsOf(spec) {
     let raw = spec && spec.inviteInto;
     if (typeof raw === "string") {
@@ -17434,19 +17716,19 @@ Known schemas:
     return out.length ? out : null;
   }
   function orgLib() {
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT
     );
-    const o = ns && ns.organism;
+    const o = ns2 && ns2.organism;
     return o && typeof o.access === "function" && typeof o.grant === "function" && typeof o.revoke === "function" && typeof o.decide === "function" ? o : null;
   }
   function signedIn() {
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT
     );
-    const auth = ns && ns.auth;
+    const auth = ns2 && ns2.auth;
     if (!auth || typeof auth.getSession !== "function") return false;
     try {
       return !!auth.getSession();
@@ -17555,7 +17837,7 @@ Known schemas:
       ));
       root.appendChild(el("p", { class: "ak-mem__intro", "data-ak-part": "intro" }, sample ? tw2("sample.note") : tw2("team.intro")));
       const lib = sample ? null : orgLib();
-      let data = SAMPLE2;
+      let data = SAMPLE3;
       let open = sample ? { list: [Object.assign({ workspaces: [{ ws: spec.ws || "", role: SAMPLE_INVITATION.role }] }, SAMPLE_INVITATION)], refused: "" } : null;
       if (!sample) {
         if (!lib) {
@@ -17724,28 +18006,27 @@ Known schemas:
         ]);
       }
       function inviteTab() {
-        const input = (
-          /** @type {HTMLInputElement} */
-          el("input", {
-            type: "text",
-            class: "ak-input ak-mem__name",
-            placeholder: tw2("team.invitePlaceholder"),
-            "aria-label": tw2("team.invitePlaceholder"),
-            disabled: sample ? true : null,
-            autocomplete: "off"
+        const picker = personPicker({
+          org: spec.org,
+          sample,
+          disabled: sample,
+          value: typed,
+          placeholder: tw2("team.invitePlaceholder"),
+          exclude: people.map(function(m) {
+            return m.account;
           })
-        );
-        if (typed) input.value = typed;
-        if (targets) return inviteIntoTab(input);
+        });
+        const input = picker.input;
+        if (targets) return inviteIntoTab(picker);
         const sel = roleSel(typedRole);
         sel.disabled = sample;
-        const go = button2(EMAIL_RE2.test(typed) ? tw2("team.invite") : tw2("team.add"), "primary", sample ? noop : function() {
+        const go = button2(EMAIL_RE3.test(typed) ? tw2("team.invite") : tw2("team.add"), "primary", sample ? noop : function() {
           const value = input.value.trim();
           const role = sel.value;
           typed = value;
           typedRole = role;
           if (!value) return;
-          if (EMAIL_RE2.test(value)) {
+          if (EMAIL_RE3.test(value)) {
             act(function() {
               if (typeof lib.inviteByEmail !== "function") throw new Error(tw2("noLib"));
               return lib.inviteByEmail(spec.org, value, { ws: spec.ws, role });
@@ -17763,14 +18044,15 @@ Known schemas:
           }
         }, sample);
         input.addEventListener("input", function() {
-          go.textContent = EMAIL_RE2.test(input.value.trim()) ? tw2("team.invite") : tw2("team.add");
+          go.textContent = EMAIL_RE3.test(input.value.trim()) ? tw2("team.invite") : tw2("team.add");
         });
         return el("div", { class: "ak-mem__group", "data-ak-part": "invite" }, [
-          el("div", { class: "ak-mem__add" }, [el("div", { class: "ak-mem__field" }, [input]), sel, go]),
+          el("div", { class: "ak-mem__add" }, [picker.el, sel, go]),
           el("p", { class: "ak-mem__hint" }, tw2("team.inviteHint"))
         ]);
       }
-      function inviteIntoTab(input) {
+      function inviteIntoTab(picker) {
+        const input = picker.input;
         const rows = (targets || []).map(function(t2) {
           const box = (
             /** @type {HTMLInputElement} */
@@ -17796,7 +18078,7 @@ Known schemas:
             el("span", { class: "ak-mem__acts", "data-ak-part": "acts" }, [sel])
           ]);
         });
-        const go = button2(EMAIL_RE2.test(typed) ? tw2("team.invite") : tw2("team.add"), "primary", sample ? noop : function() {
+        const go = button2(EMAIL_RE3.test(typed) ? tw2("team.invite") : tw2("team.add"), "primary", sample ? noop : function() {
           const value = input.value.trim();
           typed = value;
           if (!value) return;
@@ -17811,7 +18093,7 @@ Known schemas:
             render();
             return;
           }
-          if (EMAIL_RE2.test(value)) {
+          if (EMAIL_RE3.test(value)) {
             act(function() {
               if (typeof lib.inviteByEmail !== "function") throw new Error(tw2("noLib"));
               return lib.inviteByEmail(spec.org, value, { workspaces: into });
@@ -17834,10 +18116,10 @@ Known schemas:
         }, sample);
         go.setAttribute("data-ak-part", "inviteGo");
         input.addEventListener("input", function() {
-          go.textContent = EMAIL_RE2.test(input.value.trim()) ? tw2("team.invite") : tw2("team.add");
+          go.textContent = EMAIL_RE3.test(input.value.trim()) ? tw2("team.invite") : tw2("team.add");
         });
         return el("div", { class: "ak-mem__group", "data-ak-part": "invite" }, [
-          el("div", { class: "ak-mem__add" }, [el("div", { class: "ak-mem__field" }, [input]), go]),
+          el("div", { class: "ak-mem__add" }, [picker.el, go]),
           el("h4", { class: "ak-mem__group-title", "data-ak-part": "targetsTitle" }, tw2("team.inviteInto")),
           el("ul", { class: "ak-mem__rows", "data-ak-part": "targets" }, rows),
           el("p", { class: "ak-mem__hint", "data-ak-part": "hint" }, tw2("team.inviteIntoHint"))
@@ -17910,19 +18192,19 @@ Known schemas:
     mode: "records"
   }];
   function orgLib2() {
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT
     );
-    const o = ns && ns.organism;
+    const o = ns2 && ns2.organism;
     return o && typeof o.organisms === "function" && typeof o.findOrCreateWorkspace === "function" && typeof o.remember === "function" && typeof o.recall === "function" ? o : null;
   }
   function identity() {
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT
     );
-    const auth = ns && ns.auth;
+    const auth = ns2 && ns2.auth;
     if (!auth || typeof auth.getSession !== "function") return "";
     try {
       const s = auth.getSession();
@@ -18905,18 +19187,18 @@ Known schemas:
   var HONEYPOT = "company_url";
   var FORM_ID_RE = /^[a-z0-9][a-z0-9-]{1,63}$/;
   function intakeOf() {
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT
     );
-    return ns && ns.intake ? ns.intake : null;
+    return ns2 && ns2.intake ? ns2.intake : null;
   }
   function signedOut() {
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT
     );
-    const auth = ns && ns.auth;
+    const auth = ns2 && ns2.auth;
     return !!(auth && typeof auth.getSession === "function" && !auth.getSession());
   }
   function linkedFormId() {
@@ -19706,7 +19988,7 @@ Known schemas:
   // src/static/sdk-libs/atelier/connections.js
   var CAPS = ["readMail", "sendMail", "publishPost", "publishVideo", "readMetrics", "readItems"];
   var NEEDS = ["readMail", "sendMail", "publish"];
-  var SAMPLE3 = {
+  var SAMPLE4 = {
     accounts: [
       { id: "s1", provider: "google-mail-send", mode: "personal", accountLabel: "robin@example.com", status: "active" },
       { id: "s2", provider: "mastodon", mode: "personal", accountLabel: "@robin@mastodon.social", status: "needs_reauth" },
@@ -19720,18 +20002,18 @@ Known schemas:
     ]
   };
   function connectOf() {
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT
     );
-    return ns && ns.connect ? ns.connect : null;
+    return ns2 && ns2.connect ? ns2.connect : null;
   }
   function signedOut2() {
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT
     );
-    const auth = ns && ns.auth;
+    const auth = ns2 && ns2.auth;
     return !!(auth && typeof auth.getSession === "function" && !auth.getSession());
   }
   function scopeRefused(e) {
@@ -19859,8 +20141,8 @@ Known schemas:
       const caps = /* @__PURE__ */ new Map();
       let unlisted = false;
       if (sample) {
-        accounts = SAMPLE3.accounts;
-        providers = SAMPLE3.providers;
+        accounts = SAMPLE4.accounts;
+        providers = SAMPLE4.providers;
         providers.forEach(function(p) {
           caps.set(p.id, sampleCaps(p));
         });
@@ -20275,19 +20557,19 @@ Known schemas:
   // src/static/sdk-libs/atelier/workflow-input.js
   var NOT_WAITING = "WORKFLOW_STEP_NOT_WAITING";
   function workflowsOf() {
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT
     );
-    const wf = ns && ns.workflows;
+    const wf = ns2 && ns2.workflows;
     return wf && typeof wf.pendingInputs === "function" && typeof wf.answer === "function" ? wf : null;
   }
   function signedOut3() {
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT
     );
-    const auth = ns && ns.auth;
+    const auth = ns2 && ns2.auth;
     return !!(auth && typeof auth.getSession === "function" && !auth.getSession());
   }
   function listOf(r) {
@@ -21668,18 +21950,18 @@ Known schemas:
 
   // src/static/sdk-libs/atelier/ai-task.js
   function aiOf() {
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT
     );
-    return ns && ns.ai ? ns.ai : null;
+    return ns2 && ns2.ai ? ns2.ai : null;
   }
   function authOf() {
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT
     );
-    return ns && ns.auth ? ns.auth : null;
+    return ns2 && ns2.auth ? ns2.auth : null;
   }
   function signedOut4() {
     const auth = authOf();
@@ -21765,11 +22047,11 @@ Known schemas:
     }
   }
   function drawText(text, host, mode, cls) {
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT
     );
-    const md = ns && ns.md;
+    const md = ns2 && ns2.md;
     if (mode !== "text" && md && typeof md.render === "function") {
       try {
         md.render(text, host);
@@ -22916,11 +23198,11 @@ Known schemas:
 
   // src/static/sdk-libs/atelier/doc.js
   function mdOf() {
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT
     );
-    return ns && ns.md && typeof ns.md.render === "function" ? ns.md : null;
+    return ns2 && ns2.md && typeof ns2.md.render === "function" ? ns2.md : null;
   }
   function blank(v) {
     return v == null || String(v).trim() === "";
@@ -23189,7 +23471,7 @@ Known schemas:
 
   // src/static/sdk-libs/atelier/decision.js
   var MAX_ROUNDS = 5;
-  var SAMPLE4 = {
+  var SAMPLE5 = {
     decision_id: "sample",
     model: "jev-1",
     cached: false,
@@ -23205,18 +23487,18 @@ Known schemas:
   };
   var SAMPLE_THRESHOLDS = { urgent: 0.8, topic: 0.7 };
   function decideOf() {
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT
     );
-    return ns && ns.decide && typeof ns.decide.ask === "function" ? ns.decide : null;
+    return ns2 && ns2.decide && typeof ns2.decide.ask === "function" ? ns2.decide : null;
   }
   function signedOut5() {
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT
     );
-    const auth = ns && ns.auth;
+    const auth = ns2 && ns2.auth;
     return !!(auth && typeof auth.getSession === "function" && !auth.getSession());
   }
   function settingsHref(lib) {
@@ -23606,7 +23888,7 @@ Known schemas:
       if (sample) {
         root.setAttribute("data-ak-state", "sample");
         body.appendChild(fine("intro", td("decision.sampleNote")));
-        result = result || Object.assign({}, SAMPLE4);
+        result = result || Object.assign({}, SAMPLE5);
         drawAnswered();
         return;
       }
@@ -23786,7 +24068,7 @@ Known schemas:
         if (qs != null) questions = qs;
         if (more && Array.isArray(more.names)) names = more.names;
         if (sample) {
-          result = Object.assign({}, SAMPLE4);
+          result = Object.assign({}, SAMPLE5);
           await draw();
           return result;
         }
@@ -24267,12 +24549,12 @@ Known schemas:
       }
     }
     function ownWays(kind, key) {
-      const ns = (
+      const ns2 = (
         /** @type {any} */
         window.AIMEAT
       );
       if (kind === "signIn") {
-        const auth = ns && ns.auth;
+        const auth = ns2 && ns2.auth;
         return auth && typeof auth.signIn === "function" ? [{ label: tmo("ask.signIn.way"), run: function() {
           return auth.signIn();
         }, direct: true }] : [];
@@ -24807,8 +25089,8 @@ Known schemas:
 
   // src/static/sdk-libs/atelier/dropzone-upload.js
   function storageLib() {
-    const ns = typeof window !== "undefined" ? window.AIMEAT : null;
-    const lib = ns && ns.storage;
+    const ns2 = typeof window !== "undefined" ? window.AIMEAT : null;
+    const lib = ns2 && ns2.storage;
     return lib && typeof lib.upload === "function" ? lib : null;
   }
   function uploader(o) {
@@ -27544,11 +27826,11 @@ Known schemas:
        * @returns {Promise<string>}
        */
       async exposeActions() {
-        const ns = (
+        const ns2 = (
           /** @type {any} */
           window.AIMEAT
         );
-        if (!ns || !ns.webmcp || typeof ns.webmcp.register !== "function") return "none";
+        if (!ns2 || !ns2.webmcp || typeof ns2.webmcp.register !== "function") return "none";
         const tools = (spec.actions || []).map(function(a) {
           const properties = {};
           const params = a.params || {};
@@ -27566,7 +27848,7 @@ Known schemas:
           };
         });
         if (!tools.length) return "none";
-        return ns.webmcp.register(tools);
+        return ns2.webmcp.register(tools);
       },
       /**
        * The viewer's overlay: set (or clear with null) and re-render. The APP owns loading and
@@ -28232,11 +28514,11 @@ Known schemas:
     let pollTimer = null;
     let graceTimer = null;
     function auth() {
-      const ns = (
+      const ns2 = (
         /** @type {any} */
         window.AIMEAT
       );
-      return ns && ns.auth ? ns.auth : null;
+      return ns2 && ns2.auth ? ns2.auth : null;
     }
     function tryBoot() {
       if (booted) return;
@@ -30678,11 +30960,11 @@ Known schemas:
 
   // src/static/sdk-libs/atelier/agentic.js
   function agentsNs() {
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT
     );
-    return ns && ns.agents && typeof ns.agents.createTask === "function" ? ns.agents : null;
+    return ns2 && ns2.agents && typeof ns2.agents.createTask === "function" ? ns2.agents : null;
   }
   function delegate(spec) {
     const status = el("span", { class: "ak-delegate__status", "aria-live": "polite" });
@@ -31054,11 +31336,11 @@ Known schemas:
     });
     applyVariant(root, spec, VARIANTS2);
     if (spec.target) resolve(spec.target).appendChild(root);
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT
     );
-    const vpLib = ns && ns.viewport && typeof ns.viewport.create === "function" ? ns.viewport : null;
+    const vpLib = ns2 && ns2.viewport && typeof ns2.viewport.create === "function" ? ns2.viewport : null;
     const shown = /* @__PURE__ */ new Map();
     const ringEls = /* @__PURE__ */ new Map();
     let rings = sample ? sampleRings() : spec.rings || [];
@@ -32793,7 +33075,7 @@ Known schemas:
       resolve(spec.root)
     );
     const adapters = spec.adapters || {};
-    const ns = (
+    const ns2 = (
       /** @type {any} */
       window.AIMEAT || {}
     );
@@ -32887,7 +33169,7 @@ Known schemas:
     function signedIn2() {
       if (spec.signedIn) return !!spec.signedIn();
       try {
-        const s = ns.auth && ns.auth.getSession && ns.auth.getSession();
+        const s = ns2.auth && ns2.auth.getSession && ns2.auth.getSession();
         return !!(s && s.jwt);
       } catch {
         return false;
@@ -32938,7 +33220,7 @@ Known schemas:
             return;
           }
           const reader = adapters.read || function(g, k) {
-            return ns.data && ns.data.getPublic ? ns.data.getPublic(g, k) : Promise.reject(new Error(tb("verbs.notHere")));
+            return ns2.data && ns2.data.getPublic ? ns2.data.getPublic(g, k) : Promise.reject(new Error(tb("verbs.notHere")));
           };
           const got = await reader(where.gaii, where.key);
           const val = pick(got, attr(elm, "pick"));
@@ -32986,7 +33268,7 @@ Known schemas:
           const body = Object.assign({}, input, { at: (/* @__PURE__ */ new Date()).toISOString() });
           const key = where + "." + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
           const saver = adapters.save || function(k, b) {
-            return ns.data && ns.data.set ? ns.data.set(k, b) : Promise.reject(new Error(tb("verbs.notHere")));
+            return ns2.data && ns2.data.set ? ns2.data.set(k, b) : Promise.reject(new Error(tb("verbs.notHere")));
           };
           await saver(key, body);
           say(out, tb("verbs.saved"));
@@ -33006,8 +33288,8 @@ Known schemas:
           const lang2 = (spec.lang || document.documentElement.lang || "en").slice(0, 2);
           const prompt2 = ask3 + (vals ? "\n\n" + vals : "") + "\n\nAnswer in " + (lang2 === "fi" ? "Finnish" : lang2 === "es" ? "Spanish" : "English") + ", plainly, with no preamble. Just the answer.";
           const asker = adapters.ai || async function(p) {
-            if (!ns.ai || !ns.ai.complete) throw new Error(tb("verbs.notHere"));
-            const a = await ns.ai.complete({ prompt: p });
+            if (!ns2.ai || !ns2.ai.complete) throw new Error(tb("verbs.notHere"));
+            const a = await ns2.ai.complete({ prompt: p });
             return a && (a.text || a.content || a.output) || String(a || "");
           };
           show(out, await asker(prompt2));
@@ -36078,11 +36360,11 @@ Known schemas:
     let seq2 = 0;
     const started2 = Date.now();
     function authOf2() {
-      const ns = (
+      const ns2 = (
         /** @type {any} */
         window.AIMEAT
       );
-      return ns && ns.auth ? ns.auth : null;
+      return ns2 && ns2.auth ? ns2.auth : null;
     }
     function setState(next) {
       if (state === next) return;
@@ -36542,6 +36824,15 @@ Known schemas:
       fork: "Build a list of buttons in a positioned box; you give up the growing entrance, the travelling highlight, the pick blink and the keyboard model.",
       file: "menu.js"
     },
+    "personPicker": {
+      parts: ["field", "input", "suggest", "group", "pick", "invite", "note", "more"],
+      slots: ["people(q)", "exclude()", "onPick(person)", "onInput(text)"],
+      variants: [],
+      tokens: [],
+      use: ["pick", "search"],
+      fork: "Copying it out means calling AIMEAT.organism.people() and AIMEAT.iam.people() yourself, listing them before anything is typed, matching name, account and email, and offering the email invitation when nobody matches.",
+      file: "person-picker.js"
+    },
     "popover": {
       parts: ["root", "body"],
       slots: [],
@@ -36821,7 +37112,7 @@ Known schemas:
      * match the newest entry in the /lib/aimeat-atelier.css version history; e2e-libs.ts fails
      * when the two drift, because a version string that never moves is worse than none.
      */
-    version: "0.73.1",
+    version: "0.74.0",
     /**
      * WHAT YOU MAY CHANGE IN THIS COMPONENT WITHOUT FORKING IT. Answers with the component's
      * named parts (every one carries `data-ak-part`, so an app's own CSS reaches it), the slots
@@ -36916,13 +37207,13 @@ Known schemas:
      * @returns {boolean}
      */
     readAloud(target) {
-      const ns = (
+      const ns2 = (
         /** @type {any} */
         window.AIMEAT
       );
-      if (!ns || !ns.speech || typeof ns.speech.say !== "function") return false;
+      if (!ns2 || !ns2.speech || typeof ns2.speech.say !== "function") return false;
       const text = target instanceof Element ? target.textContent || "" : String(target);
-      if (text.trim()) ns.speech.say(text.trim());
+      if (text.trim()) ns2.speech.say(text.trim());
       return true;
     },
     // ── Content ──
@@ -36971,6 +37262,8 @@ Known schemas:
     // ── An organism's workspace for the app: its people, and the first-run choice of where it lives ──
     workspaceTeam,
     workspacePicker,
+    // ── The one field that adds a person: the organism's members and the address book by name ──
+    personPicker,
     // ── The board family: frames on an infinite plane over AIMEAT.viewport (board.js), the request
     //    panel that is a terminal (request-panel.js), the shelf of pieces (shelf.js), and the card
     //    verbs a control declares instead of a script (verbs.js) ──

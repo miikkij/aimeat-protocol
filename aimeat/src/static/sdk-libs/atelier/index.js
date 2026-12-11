@@ -57,6 +57,9 @@
  *   <script src="/v1/libs/aimeat-atelier.js"></script>
  *   const a = AIMEAT.atelier.app({ title: 'Errands', onReady(session) { render(a); } });
  * @version-history
+ *   v0.74.0 — 2026-12-11 — personPicker (person-picker.js): the one field that adds a person, listing
+ *     the organism's members and the address book by name before anything is typed. workspaceTeam's
+ *     invite tab and members' add field use it.
  *   v0.73.1 — 2026-12-03 — While the sign-in card shows, the bottom navigation is hidden, and on a
  *     window narrower than 1024px or lower than 701px the card stands at the top of the page, above
  *     the node's cookie notice (shell.css). No component changes.
@@ -487,6 +490,7 @@ import {
 } from './commercial.js';
 import { members, joinRequest, accessState } from './members.js';
 import { workspaceTeam } from './workspace-team.js';
+import { personPicker } from './person-picker.js';
 import { workspacePicker } from './workspace-picker.js';
 import { board } from './board.js';
 import { handbook } from './handbook.js';
@@ -538,7 +542,7 @@ const atelier = {
    * match the newest entry in the /lib/aimeat-atelier.css version history; e2e-libs.ts fails
    * when the two drift, because a version string that never moves is worse than none.
    */
-  version: '0.73.1',
+  version: '0.74.0',
 
   /**
    * WHAT YOU MAY CHANGE IN THIS COMPONENT WITHOUT FORKING IT. Answers with the component's
@@ -635,6 +639,9 @@ const atelier = {
 
   // ── An organism's workspace for the app: its people, and the first-run choice of where it lives ──
   workspaceTeam, workspacePicker,
+
+  // ── The one field that adds a person: the organism's members and the address book by name ──
+  personPicker,
 
   // ── The board family: frames on an infinite plane over AIMEAT.viewport (board.js), the request
   //    panel that is a terminal (request-panel.js), the shelf of pieces (shelf.js), and the card

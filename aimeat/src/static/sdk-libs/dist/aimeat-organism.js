@@ -271,10 +271,38 @@
         var res = await h.authFetch(orgPath(orgId) + "/invitations/email/" + encodeURIComponent(invId) + "/cancel", post({}));
         if (!res || res.ok === false) throw h.fail(res, "Failed to cancel the invitation");
         return res.data !== void 0 ? res.data : res;
+      },
+      /**
+       * The organism's active members by name, for a person picker: GET /v1/organisms/:id/members.
+       * An account on this node is given by its bare name, as members() gives it; one on another node
+       * keeps its GHII. The node lists only what the caller may see: a member of a private organism
+       * reads it, and below the organism's roster setting the list shrinks to its owners and admins
+       * and the caller. Names are read for the first PEOPLE_NAMED rows; a row past them is found by its
+       * account name only.
+       * @param {string} orgId
+       * @param {{ names?: boolean }} [opts]
+       * @returns {Promise<Array<{ account: string, displayName?: string, role: string|null }>>}
+       */
+      async people(orgId, opts) {
+        var res = await h.authFetch(orgPath(orgId) + "/members");
+        if (!res || res.ok === false) throw h.fail(res, "Failed to list the members");
+        var d = res.data !== void 0 ? res.data : res;
+        var node = nodeOf(h.getSession());
+        var suffix = node ? "@" + node : "";
+        var rows = (d && d.members || []).filter(function(m) {
+          return m && m.ghii && (!m.status || m.status === "active");
+        }).map(function(m) {
+          var g = String(m.ghii);
+          var account = suffix && g.slice(-suffix.length) === suffix ? g.slice(0, -suffix.length) : g;
+          return { account, role: m.role || null };
+        });
+        if (!opts || opts.names !== false) await displayNames(h, rows.slice(0, PEOPLE_NAMED));
+        return rows;
       }
     };
     return api;
   }
+  var PEOPLE_NAMED = 200;
   function invitationRow(i) {
     return {
       id: i.id,

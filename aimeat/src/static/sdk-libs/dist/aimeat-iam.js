@@ -1166,7 +1166,7 @@
     if (d && d.ok === false) return d;
     const rows = d && d.contacts || [];
     const people = rows.filter(function(r) {
-      return r && (r.kind === "owner" || r.kind === "person" || r.kind === "ghii");
+      return r && (r.kind === "owner" || r.kind === "person" || r.kind === "ghii" || r.kind === "mail");
     }).map(function(r) {
       const id = String(r.contact_id || "");
       const account = id.indexOf("@") > 0 && id.indexOf("#") === -1 ? id.slice(0, id.lastIndexOf("@")) : null;

@@ -7,14 +7,18 @@
  *   workspace-access/decision, invitations/email), so three apps that wrote this list by hand
  *   (cadence, lahetin, experience-center) can call it instead. The open email invitations are
  *   listed and cancelled here too. A refusal throws the node's own message through the `fail` the
- *   caller passes in.
+ *   caller passes in. people(orgId) lists the organism's own members by name, for the kit's person
+ *   picker (GET /v1/organisms/:id/members).
  * @structure workspaceMembers(h) → { access, members, requests, grant, revoke, decide, inviteByEmail,
- *   invitations, cancelInvitation }; displayNames() resolves account names through the public
+ *   invitations, cancelInvitation, people }; displayNames() resolves account names through the public
  *   profile route, cached per page; invitationRow() shapes one invitation.
  * @usage Object.assign(organism, workspaceMembers({ authFetch, fail, getSession }));
  *   const team = await AIMEAT.organism.members(orgId, wsId);
  *   const open = await AIMEAT.organism.invitations(orgId, { ws: [wsA, wsB] });
+ *   const everyone = await AIMEAT.organism.people(orgId);
  * @version-history
+ *   v1.2.0 — 2026-12-11 — people(orgId): the organism's active members by name, for the kit's
+ *     personPicker.
  *   v1.1.0 — 2026-10-02 — invitations(orgId, { ws? }) and cancelInvitation(orgId, invId), over GET
  *     /invitations/email and POST /invitations/email/:invId/cancel (the Experience Center list).
  *   v1.0.0 — 2026-10-01 — Initial (IAM plan Phase D block 2).
@@ -313,9 +317,40 @@ export function workspaceMembers(h) {
       if (!res || res.ok === false) throw h.fail(res, 'Failed to cancel the invitation');
       return res.data !== undefined ? res.data : res;
     },
+
+    /**
+     * The organism's active members by name, for a person picker: GET /v1/organisms/:id/members.
+     * An account on this node is given by its bare name, as members() gives it; one on another node
+     * keeps its GHII. The node lists only what the caller may see: a member of a private organism
+     * reads it, and below the organism's roster setting the list shrinks to its owners and admins
+     * and the caller. Names are read for the first PEOPLE_NAMED rows; a row past them is found by its
+     * account name only.
+     * @param {string} orgId
+     * @param {{ names?: boolean }} [opts]
+     * @returns {Promise<Array<{ account: string, displayName?: string, role: string|null }>>}
+     */
+    async people(orgId, opts) {
+      var res = await h.authFetch(orgPath(orgId) + '/members');
+      if (!res || res.ok === false) throw h.fail(res, 'Failed to list the members');
+      var d = res.data !== undefined ? res.data : res;
+      var node = nodeOf(h.getSession());
+      var suffix = node ? '@' + node : '';
+      var rows = ((d && d.members) || [])
+        .filter(function (m) { return m && m.ghii && (!m.status || m.status === 'active'); })
+        .map(function (m) {
+          var g = String(m.ghii);
+          var account = suffix && g.slice(-suffix.length) === suffix ? g.slice(0, -suffix.length) : g;
+          return { account: account, role: m.role || null };
+        });
+      if (!opts || opts.names !== false) await displayNames(h, rows.slice(0, PEOPLE_NAMED));
+      return rows;
+    },
   };
   return api;
 }
+
+/** How many organism members people() reads a display name for: one profile read each. */
+var PEOPLE_NAMED = 200;
 
 /**
  * One open email invitation into an organism.

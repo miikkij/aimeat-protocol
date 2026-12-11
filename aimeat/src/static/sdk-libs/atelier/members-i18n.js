@@ -8,6 +8,8 @@
  *   import { tm } from './members-i18n.js';
  *   tm('members.title');
  * @version-history
+ *   v0.74.0 — 2026-12-11 — The person picker's words (picker.*): the list's two headings, the email
+ *     invitation row, and the notes for nobody found, nobody to suggest, more rows and loading.
  *   v0.62.0 — 2026-10-02 — The node's refusal codes in words (refuse.<CODE>), so a Finnish or a
  *     Spanish page no longer prints the node's English sentence: REASK_TOO_SOON with its date,
  *     SEATS_FULL, TOO_MANY_INVITES, RATE_LIMITED with its wait, FORBIDDEN (ACCESS_DENIED shares it),
@@ -73,6 +75,13 @@ const STRINGS = {
     'members.inviteSent': 'Invitation sent to {email}.',
     'members.addedFound': '{who} is now a member.',
     'members.noAccount': 'no account yet',
+    'picker.members': 'Members of this organism',
+    'picker.contacts': 'From your address book',
+    'picker.inviteEmail': 'Invite {email} by email',
+    'picker.none': 'Nobody matches {q}. Type their email address to invite them.',
+    'picker.empty': 'Nobody to suggest yet. Type an account name or an email address.',
+    'picker.more': '{n} more. Type part of a name to narrow the list.',
+    'picker.loading': 'Looking up people',
     'members.search': 'Search by name',
     'members.more': 'Show {n} more',
     'members.raise': 'Make {who} {role}?',
@@ -196,6 +205,13 @@ const STRINGS = {
     'members.inviteSent': 'Kutsu lähti osoitteeseen {email}.',
     'members.addedFound': '{who} on nyt jäsen.',
     'members.noAccount': 'ei vielä tiliä',
+    'picker.members': 'Tämän organismin jäsenet',
+    'picker.contacts': 'Osoitekirjastasi',
+    'picker.inviteEmail': 'Kutsu {email} sähköpostilla',
+    'picker.none': 'Kukaan ei vastaa hakua {q}. Kirjoita sähköpostiosoite, niin voit kutsua hänet.',
+    'picker.empty': 'Ehdotettavia ihmisiä ei vielä ole. Kirjoita tilinimi tai sähköpostiosoite.',
+    'picker.more': 'Lisäksi {n}. Kirjoita osa nimestä, niin lista tarkentuu.',
+    'picker.loading': 'Haen ihmisiä',
     'members.search': 'Hae nimellä',
     'members.more': 'Näytä {n} lisää',
     'members.raise': 'Annetaanko käyttäjälle {who} rooli {role}?',
@@ -319,6 +335,13 @@ const STRINGS = {
     'members.inviteSent': 'La invitación se envió a {email}.',
     'members.addedFound': '{who} ahora es miembro.',
     'members.noAccount': 'todavía sin cuenta',
+    'picker.members': 'Miembros de este organismo',
+    'picker.contacts': 'De tu libreta de direcciones',
+    'picker.inviteEmail': 'Invitar a {email} por correo',
+    'picker.none': 'Nadie coincide con {q}. Escribe su dirección de correo para invitarle.',
+    'picker.empty': 'Todavía no hay a quién sugerir. Escribe un nombre de cuenta o una dirección de correo.',
+    'picker.more': '{n} más. Escribe parte de un nombre para acotar la lista.',
+    'picker.loading': 'Buscando personas',
     'members.search': 'Buscar por nombre',
     'members.more': 'Mostrar {n} más',
     'members.raise': '¿Darle a {who} el rol {role}?',

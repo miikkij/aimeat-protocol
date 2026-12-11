@@ -8,6 +8,8 @@
  * @structure .ak-mem (shared) · tabs · faces · rows and the person cell · add and suggestions ·
  *   table · plan · the ask · a members-only area · variants list, table, dense
  * @version-history
+ *   v0.74.0 — 2026-12-11 — The person picker: the list scrolls inside itself, its headings and notes,
+ *     and the row the keyboard is on.
  *   v0.61.0 — 2026-10-01 — Initial (wish-library-blocks-in-the-kit-and-the-design-book-iam-members-fi);
  *     rebuilt on review: a readable width, tabs, faces, the person cell, suggestions, the table, the plan.
  */
@@ -149,6 +151,23 @@
   cursor: pointer;
 }
 .ak-mem__pick:hover, .ak-mem__pick:focus-visible { background: color-mix(in oklab, var(--ak-accent) 12%, var(--ak-surface)); outline: none; }
+
+/* ── The person picker (atelier/person-picker.js): the list opens under the field before anything is
+   typed, so it scrolls inside itself instead of pushing the page; the row the keyboard is on is
+   marked like a hovered one. */
+.ak-pp__list { max-height: min(22rem, 60vh); overflow-y: auto; }
+.ak-mem__pick.is-active { background: color-mix(in oklab, var(--ak-accent) 12%, var(--ak-surface)); }
+/* The note beside a person ("no account yet") keeps to its own width and moves under the name on a
+   narrow list, so the email address is never broken in the middle to make room for it. */
+.ak-pp__pick { flex-wrap: wrap; }
+.ak-pp__pick .ak-mem__meta { flex: 0 0 auto; margin-left: auto; }
+.ak-pp__group {
+  padding: 8px 8px 4px;
+  font-size: var(--ak-text-fine, 0.85rem);
+  font-weight: 700;
+  color: var(--ak-ink-dim);
+}
+.ak-pp__note { padding: 8px; font-size: var(--ak-text-fine, 0.85rem); color: var(--ak-ink-dim); }
 .ak-mem__note { flex: 1 1 100%; }
 .ak-mem__status { margin: 8px 0 0; font-size: var(--ak-text-fine, 0.85rem); color: var(--ak-ink); }
 .ak-mem__status:empty { display: none; }

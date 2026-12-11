@@ -4,6 +4,7 @@
  *   owner's screen and what its buttons send, a non-owner, the join form's states, and a
  *   members-only area for a member and a stranger.
  * @version-history
+ *   v1.0.1 - 2026-12-11 - The address-book case focuses the add field first: it is the person picker now.
  *   v1.0.0 - 2026-10-01 - Initial (wish-library-blocks-in-the-kit-and-the-design-book-iam-members-fi).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -173,6 +174,8 @@ describe('members, the review round', () => {
     tab(host, 'Members').dispatchEvent({ type: 'click', bubbles: true });
     await settle();
     const input = all(part(host, 'add')[0]).find((n) => n.tagName === 'INPUT');
+    // The add field is the kit's person picker: it lists people for the field that has the focus.
+    input.focus();
     input.value = 'pi';
     input.dispatchEvent({ type: 'input', bubbles: true });
     await new Promise((r) => setTimeout(r, 300));

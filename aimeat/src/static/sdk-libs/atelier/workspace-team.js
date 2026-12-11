@@ -5,6 +5,8 @@
  *   the people who hold a role (change it, or remove them), an invite field that takes an
  *   account name (the role is granted at once) or an email address (an invitation into the
  *   organism with this role in this workspace), and the open email invitations, each with Cancel.
+ *   The invite field is the kit's personPicker: it lists the organism's members and the caller's
+ *   address book by name before anything is typed, without the people who already hold a role.
  *   The workspace's creator is shown first, marked, and cannot be removed. A raise from viewer to
  *   contributor asks first; a lowering does not. A refused action shows the node's own sentence at
  *   the top and keeps what was typed.
@@ -42,6 +44,8 @@
  *   AIMEAT.atelier.workspaceTeam({ target, org, ws, variant: 'table', actions: [{ label: 'Message', run: (m) => open(m.account) }] });
  *   AIMEAT.atelier.workspaceTeam({ target, org, ws: b12, inviteInto: [{ ws: b12, label: 'B1–B2' }, { ws: b34, label: 'B3–B4', checked: false }] });
  * @version-history
+ *   v0.74.0 — 2026-12-11 — The invite field is personPicker: the organism's members and the address
+ *     book by name, so nobody has to guess an account name that is already on the node.
  *   v0.64.0 — 2026-11-09 — An account name that is not yet a member of the organism: the node's
  *     grant now invites it, and the notice says so (outsideNotice) where it said "is now a viewer".
  *   v0.63.0 — 2026-10-02 — inviteInto: one invitation into several workspaces; the Invitations tab
@@ -53,6 +57,7 @@ import { el, clear, resolve, enter } from './dom.js';
 import { tw } from './workspace-i18n.js';
 import { isPlaceholder, sampleBadge, watch, ask, refusal, day, person } from './members-shared.js';
 import { followsWorkspace, followWorkspace } from './workspace-choice.js';
+import { personPicker } from './person-picker.js';
 
 const SAMPLE = {
   members: [
@@ -349,12 +354,15 @@ export function workspaceTeam(spec) {
     }
 
     function inviteTab() {
-      const input = /** @type {HTMLInputElement} */ (el('input', {
-        type: 'text', class: 'ak-input ak-mem__name', placeholder: tw('team.invitePlaceholder'),
-        'aria-label': tw('team.invitePlaceholder'), disabled: sample ? true : null, autocomplete: 'off',
-      }));
-      if (typed) input.value = typed;
-      if (targets) return inviteIntoTab(input);
+      // The field lists the organism's members and the caller's address book by name before anything
+      // is typed; the people who already hold a role here are left out (person-picker.js).
+      const picker = personPicker({
+        org: spec.org, sample: sample, disabled: sample, value: typed,
+        placeholder: tw('team.invitePlaceholder'),
+        exclude: people.map(function (m) { return m.account; }),
+      });
+      const input = picker.input;
+      if (targets) return inviteIntoTab(picker);
       const sel = roleSel(typedRole);
       sel.disabled = sample;
       const go = button(EMAIL_RE.test(typed) ? tw('team.invite') : tw('team.add'), 'primary', sample ? noop : function () {
@@ -383,7 +391,7 @@ export function workspaceTeam(spec) {
         go.textContent = EMAIL_RE.test(input.value.trim()) ? tw('team.invite') : tw('team.add');
       });
       return el('div', { class: 'ak-mem__group', 'data-ak-part': 'invite' }, [
-        el('div', { class: 'ak-mem__add' }, [el('div', { class: 'ak-mem__field' }, [input]), sel, go]),
+        el('div', { class: 'ak-mem__add' }, [picker.el, sel, go]),
         el('p', { class: 'ak-mem__hint' }, tw('team.inviteHint')),
       ]);
     }
@@ -392,9 +400,10 @@ export function workspaceTeam(spec) {
      * The invite tab with spec.inviteInto: one field, then a tick and a role per workspace. An email
      * address gets one invitation with a role in each ticked workspace; an account name gets each
      * ticked role at once, one grant per workspace.
-     * @param {HTMLInputElement} input
+     * @param {ReturnType<typeof personPicker>} picker
      */
-    function inviteIntoTab(input) {
+    function inviteIntoTab(picker) {
+      const input = picker.input;
       const rows = (targets || []).map(function (t) {
         const box = /** @type {HTMLInputElement} */ (el('input', {
           type: 'checkbox', class: 'ak-check', 'data-ak-part': 'targetOn', disabled: sample ? true : null,
@@ -449,7 +458,7 @@ export function workspaceTeam(spec) {
         go.textContent = EMAIL_RE.test(input.value.trim()) ? tw('team.invite') : tw('team.add');
       });
       return el('div', { class: 'ak-mem__group', 'data-ak-part': 'invite' }, [
-        el('div', { class: 'ak-mem__add' }, [el('div', { class: 'ak-mem__field' }, [input]), go]),
+        el('div', { class: 'ak-mem__add' }, [picker.el, go]),
         el('h4', { class: 'ak-mem__group-title', 'data-ak-part': 'targetsTitle' }, tw('team.inviteInto')),
         el('ul', { class: 'ak-mem__rows', 'data-ak-part': 'targets' }, rows),
         el('p', { class: 'ak-mem__hint', 'data-ak-part': 'hint' }, tw('team.inviteIntoHint')),

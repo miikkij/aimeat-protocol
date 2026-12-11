@@ -13,6 +13,8 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-organism.js"></script>
  *   const ws = await AIMEAT.organism.read(orgId, wsId); ws.spaces[0].items[0].value
  * @version-history
+ *   v1.7.0 — 2026-12-11 — people(orgId) from members.js: the organism's active members by name, for
+ *     the kit's personPicker.
  *   v1.6.0 — 2026-10-13 — nameExtensions(orgId, wsId, space, entries) over
  *     POST /v1/organisms/:id/workspace/spaces/:space/extensions: an app names its own extension on a
  *     space of a workspace it built earlier. The list of a space that names extensions is otherwise

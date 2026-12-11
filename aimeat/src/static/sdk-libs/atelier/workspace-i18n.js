@@ -10,6 +10,7 @@
  *   import { tw } from './workspace-i18n.js';
  *   tw('team.title');
  * @version-history
+ *   v0.74.0 — 2026-12-11 — team.invitePlaceholder and team.inviteHint name the person picker's list.
  *   v0.64.0 — 2026-11-09 — team.grantedInvited, grantedPending, grantedNeedsAdmin, grantedRefused:
  *     what the team says when an added account is not yet a member of the organism.
  *   v0.63.0 — 2026-10-02 — The team's Invitations tab and invitation into several workspaces; the
@@ -52,8 +53,8 @@ const STRINGS = {
     'team.raiseYes': 'Allow writing',
     'team.confirmRemove': 'Remove {who} from this workspace?',
     'team.confirmRemoveText': 'They can no longer read or write here. You can add them again later.',
-    'team.invitePlaceholder': 'Account name or email',
-    'team.inviteHint': 'An account name gets the role at once. An email address gets an invitation to the organism, with this role in this workspace.',
+    'team.invitePlaceholder': 'Name, account or email',
+    'team.inviteHint': 'Pick a person from the list, or type an account name: they get the role at once. An email address gets an invitation to the organism, with this role in this workspace.',
     'team.add': 'Add',
     'team.invite': 'Invite',
     'team.granted': '{who} is now a {role}.',
@@ -141,8 +142,8 @@ const STRINGS = {
     'team.raiseYes': 'Salli kirjoittaminen',
     'team.confirmRemove': 'Poistetaanko {who} tästä työtilasta?',
     'team.confirmRemoveText': 'Hän ei voi enää lukea eikä kirjoittaa täällä. Voit lisätä hänet myöhemmin uudelleen.',
-    'team.invitePlaceholder': 'Tilinimi tai sähköposti',
-    'team.inviteHint': 'Tilinimi saa roolin heti. Sähköpostiosoite saa kutsun organismiin, ja kutsussa on tämä rooli tähän työtilaan.',
+    'team.invitePlaceholder': 'Nimi, tilinimi tai sähköposti',
+    'team.inviteHint': 'Valitse ihminen listasta tai kirjoita tilinimi: hän saa roolin heti. Sähköpostiosoite saa kutsun organismiin, ja kutsussa on tämä rooli tähän työtilaan.',
     'team.add': 'Lisää',
     'team.invite': 'Kutsu',
     'team.granted': '{who} on nyt {role}.',
@@ -230,8 +231,8 @@ const STRINGS = {
     'team.raiseYes': 'Permitir escribir',
     'team.confirmRemove': '¿Quitar a {who} de este espacio de trabajo?',
     'team.confirmRemoveText': 'Ya no podrá leer ni escribir aquí. Puedes volver a agregar a esa persona más tarde.',
-    'team.invitePlaceholder': 'Nombre de cuenta o correo',
-    'team.inviteHint': 'Un nombre de cuenta recibe el rol de inmediato. Una dirección de correo recibe una invitación al organismo, con este rol en este espacio de trabajo.',
+    'team.invitePlaceholder': 'Nombre, cuenta o correo',
+    'team.inviteHint': 'Elige a una persona de la lista o escribe un nombre de cuenta: recibe el rol de inmediato. Una dirección de correo recibe una invitación al organismo, con este rol en este espacio de trabajo.',
     'team.add': 'Agregar',
     'team.invite': 'Invitar',
     'team.granted': '{who} ahora es {role}.',
