@@ -12,6 +12,11 @@
  *   refreshOwnerSession() for rotation.
  * @usage import { establishOwnerSession, refreshOwnerSession, clearRefreshCookie } from './session.js'
  * @version-history
+ *   2026-12-12 — Same-browser recovery: a refresh token past its grace window, from the browser the
+ *     session signed in with (same User-Agent), whose newer token was never used, rotates instead of
+ *     ending the session; the newer token becomes the previous one with no grace, and a second recovery
+ *     before a normal refresh is refused as reuse (sameBrowserMayRecover). The app-grant bridge still
+ *     refuses it. A browser that lost the refresh answer stayed signed out with a theft alarm.
  *   2026-11-08 — establishOwnerSession decides a code key's first sign-in for every sign-in road: the
  *     key stops being the password, and the new details go in the answer or wait for the session's
  *     screen (secaudit2026nov08 round 14, key-credentials:rotation-gated-on-login-count-not-pending-invitation).
@@ -346,7 +351,12 @@ export type RefreshSessionRefusal = 'unknown' | 'revoked' | 'account-disabled' |
 /** The config the sign-in policy test of checkRefreshSession reads. */
 type SessionPolicy = Pick<AimeatConfig, 'twoStepRequired' | 'passwordSignIn' | 'nodeId'>;
 
-type RefreshSessionCheck ={ ok: true; session: SessionRecord; previous: boolean } | { ok: false; session: SessionRecord | null; reason: RefreshSessionRefusal };
+type RefreshSessionCheck =
+  | { ok: true; session: SessionRecord; previous: boolean; recovery?: boolean }
+  | { ok: false; session: SessionRecord | null; reason: RefreshSessionRefusal };
+
+/** The browser a refresh came from, for the same-browser recovery (sameBrowserMayRecover). */
+export interface RefreshRecoveryAsk { userAgent: string | undefined }
 
 /**
  * Whether the refresh session behind a presented token holds, read-only: the one check the refresh
@@ -361,12 +371,16 @@ type RefreshSessionCheck ={ ok: true; session: SessionRecord; previous: boolean 
  * it, so the bridge mints no app grant from a session the refresh ends (secaudit2026nov02d round 13).
  *
  * `previous` is true when the token is the one just rotated away, inside the grace window.
+ *
+ * With `recovery` (only the refresh passes it, because only the refresh rotates), a previous token past
+ * its grace window holds with `recovery: true` when sameBrowserMayRecover says so; the bridge, which
+ * does not rotate, still refuses it as 'reused'.
  */
 export async function checkRefreshSession(
   storage: Storage, presentedHash: string, now = Date.now(),
-  policy?: SessionPolicy,
+  policy?: SessionPolicy, recovery?: RefreshRecoveryAsk,
 ): Promise<RefreshSessionCheck> {
-  const check = await checkSessionHolds(storage, presentedHash, now);
+  const check = await checkSessionHolds(storage, presentedHash, now, recovery);
   if (check.ok && policy && await twoStepEndsSession(storage, policy, check.session)) {
     return { ok: false, session: check.session, reason: 'two-step-setup-required' };
   }
@@ -387,7 +401,9 @@ async function twoStepEndsSession(
 }
 
 /** The session tests of checkRefreshSession that need no config. */
-async function checkSessionHolds(storage: Storage, presentedHash: string, now: number): Promise<RefreshSessionCheck> {
+async function checkSessionHolds(
+  storage: Storage, presentedHash: string, now: number, recovery?: RefreshRecoveryAsk,
+): Promise<RefreshSessionCheck> {
   const session = await storage.getSessionByRefreshHash(presentedHash);
   if (!session) return { ok: false, session: null, reason: 'unknown' };
   if (session.revoked) return { ok: false, session, reason: 'revoked' };
@@ -406,10 +422,37 @@ async function checkSessionHolds(storage: Storage, presentedHash: string, now: n
   // replay, which the refresh treats as theft and ends the whole session.
   if (session.prevTokenHash && presentedHash === session.prevTokenHash) {
     const graceUntil = session.prevValidUntil ? Date.parse(session.prevValidUntil) : 0;
-    if (!(graceUntil && now < graceUntil)) return { ok: false, session, reason: 'reused' };
-    return { ok: true, session, previous: true };
+    if (graceUntil && now < graceUntil) return { ok: true, session, previous: true };
+    if (recovery && sameBrowserMayRecover(session, recovery.userAgent)) return { ok: true, session, previous: false, recovery: true };
+    return { ok: false, session, reason: 'reused' };
   }
   return { ok: true, session, previous: false };
+}
+
+/**
+ * Whether a previous token presented past its grace window is the signed-in browser that lost the
+ * answer of its last refresh (the tab closed or the network dropped while the new cookie was on its
+ * way), rather than a copy in someone else's hands. Three tests, all needed:
+ *
+ * - The newer token was never used: true whenever this code path runs, because a refresh with the
+ *   newer token rotates again and the presented token then matches neither hash.
+ * - The User-Agent is the one the session signed in with. A browser that updated itself since fails
+ *   this and is refused as before.
+ * - The current token did not come from a recovery itself. Without this test, two holders with the same
+ *   User-Agent could take turns recovering and never be detected. A recovery rotation writes
+ *   prevValidUntil earlier than lastUsedAt, which a normal rotation never does (its grace is 0 or more,
+ *   schema-access.ts refreshGraceMs), so that order marks the current token as recovered until its own
+ *   normal refresh.
+ *
+ * The recovery keeps the theft detection one step later: the never-used newer token becomes the
+ * previous token with no grace, so whoever holds it ends the session as 'reused' on its next refresh.
+ */
+function sameBrowserMayRecover(session: SessionRecord, userAgent: string | undefined): boolean {
+  if (!userAgent || !session.userAgent || session.userAgent !== userAgent) return false;
+  const prevUntil = session.prevValidUntil ? Date.parse(session.prevValidUntil) : NaN;
+  const lastUsed = session.lastUsedAt ? Date.parse(session.lastUsedAt) : NaN;
+  if (!Number.isFinite(prevUntil) || !Number.isFinite(lastUsed)) return false;
+  return prevUntil >= lastUsed;
 }
 
 export type RefreshResult =
@@ -444,7 +487,8 @@ export async function refreshOwnerSession(
 
   const presentedHash = hashToken(rawToken);
   const now = Date.now();
-  const check = await checkRefreshSession(storage, presentedHash, now, config);
+  const userAgent = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined;
+  const check = await checkRefreshSession(storage, presentedHash, now, config, { userAgent });
   if (!check.ok) {
     // A refusal that names a session ends it (the cookie's row), except one already revoked.
     if (check.session && check.reason !== 'revoked') await storage.revokeSession(check.session.sessionId);
@@ -490,6 +534,14 @@ export async function refreshOwnerSession(
   }
 
   // Normal path: presented token == current. Rotate one-time-use and slide the idle window.
+  // A same-browser recovery (sameBrowserMayRecover) rotates the same way, but the never-used newer
+  // token becomes the previous token with no grace: prevValidUntil one millisecond before lastUsedAt,
+  // which also marks the new token as recovered until its own normal refresh.
+  if (check.recovery) {
+    logger.info('owner-session: a refresh token past its grace window came back from the signed-in browser; the session continues', {
+      account: `${session.owner}@${config.nodeId}`, session: session.sessionId.slice(0, 8), ip: req.ip ?? '',
+    });
+  }
   const roles = await freshOwnerRoles(storage, session.owner);
   const displayName = await freshOwnerDisplayName(storage, session.owner);
   const newRawToken = newRefreshToken(req);
@@ -497,7 +549,7 @@ export async function refreshOwnerSession(
   await storage.rotateSessionRefresh(session.sessionId, {
     refreshTokenHash: hashToken(newRawToken),
     prevTokenHash: session.refreshTokenHash ?? null,
-    prevValidUntil: new Date(now + config.refreshGraceMs).toISOString(),
+    prevValidUntil: new Date(check.recovery ? now - 1 : now + config.refreshGraceMs).toISOString(),
     idleExpiresAt: newIdle,
     expiresAt: newIdle,
     lastUsedAt: new Date(now).toISOString(),

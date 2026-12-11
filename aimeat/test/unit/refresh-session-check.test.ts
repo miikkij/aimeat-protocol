@@ -4,6 +4,8 @@
  *   session that the refresh and the app-grant silent bridge share (secaudit 2026-10, AUTH-1). The
  *   bridge's own copy checked revocation and expiry only; these are the cases it let through.
  * @version-history
+ *   2026-12-12 — The same-browser recovery of a previous token past its grace window, and the cases
+ *     it refuses (another User-Agent, a recovered current token, the bridge).
  *   2026-11-02 — The required two-step policy, which the check reads when the config is passed
  *     (secaudit2026nov02d round 13).
  *   v1.0.0 — 2026-10-05 — Initial.
@@ -83,5 +85,46 @@ describe('checkRefreshSession with the required two-step policy (secaudit2026nov
         expect(await checkRefreshSession(storageWithAccount(passwordOnly, [{ id: 'pk' }]), 'current', NOW, policy('everyone'))).toMatchObject({ ok: true });
         expect(await checkRefreshSession(storageWithAccount(passwordOnly), 'current', NOW, policy('operators'))).toMatchObject({ ok: true });
         expect(await checkRefreshSession(storageWithAccount(passwordOnly), 'current', NOW, policy('off'))).toMatchObject({ ok: true });
+    });
+});
+
+describe('checkRefreshSession: the same-browser recovery of a previous token past its grace', () => {
+    const UA = 'Mozilla/5.0 (Macintosh) Safari/605.1.15';
+    // Rotated an hour ago with a 60 s grace: the previous token is long past it.
+    const rotated = {
+        ...baseSession, userAgent: UA, prevTokenHash: 'previous',
+        lastUsedAt: iso(NOW - 3_600_000), prevValidUntil: iso(NOW - 3_540_000),
+    };
+
+    it('holds as a recovery for the browser the session signed in with', async () => {
+        expect(await checkRefreshSession(storageWith(rotated, owner), 'previous', NOW, undefined, { userAgent: UA }))
+            .toMatchObject({ ok: true, previous: false, recovery: true });
+    });
+
+    it('refuses as reuse for another User-Agent, for no User-Agent, and for a session that kept none', async () => {
+        expect(await checkRefreshSession(storageWith(rotated, owner), 'previous', NOW, undefined, { userAgent: 'curl/8.0' }))
+            .toMatchObject({ ok: false, reason: 'reused' });
+        expect(await checkRefreshSession(storageWith(rotated, owner), 'previous', NOW, undefined, { userAgent: undefined }))
+            .toMatchObject({ ok: false, reason: 'reused' });
+        expect(await checkRefreshSession(storageWith({ ...rotated, userAgent: null }, owner), 'previous', NOW, undefined, { userAgent: UA }))
+            .toMatchObject({ ok: false, reason: 'reused' });
+    });
+
+    it('refuses as reuse when the current token came from a recovery itself', async () => {
+        const recovered = { ...rotated, prevValidUntil: iso(NOW - 3_600_001) };
+        expect(await checkRefreshSession(storageWith(recovered, owner), 'previous', NOW, undefined, { userAgent: UA }))
+            .toMatchObject({ ok: false, reason: 'reused' });
+    });
+
+    it('refuses as reuse when the caller does not ask for the recovery (the app-grant bridge)', async () => {
+        expect(await checkRefreshSession(storageWith(rotated, owner), 'previous', NOW))
+            .toMatchObject({ ok: false, reason: 'reused' });
+    });
+
+    it('still refuses a revoked or expired session from the same browser', async () => {
+        expect(await checkRefreshSession(storageWith({ ...rotated, revoked: true }, owner), 'previous', NOW, undefined, { userAgent: UA }))
+            .toMatchObject({ ok: false, reason: 'revoked' });
+        expect(await checkRefreshSession(storageWith({ ...rotated, idleExpiresAt: iso(NOW - 1) }, owner), 'previous', NOW, undefined, { userAgent: UA }))
+            .toMatchObject({ ok: false, reason: 'expired' });
     });
 });
