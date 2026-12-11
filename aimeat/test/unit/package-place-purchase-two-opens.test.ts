@@ -10,6 +10,7 @@
  *      is refunded and does not grant the place a second time (openapi: 409 ALREADY_HELD); the first one
  *      finished again answers `already`.
  * @version-history
+ *   v1.1.1 — 2026-12-11 — Each node takes a port the system gives, not a fixed one (check:unit-ports).
  *   v1.1.0 — 2026-12-11 — Case 2 in the order the fix makes: the second purchase is refused and refunded.
  *   v1.0.0 — 2026-12-11 — Initial (change-prover run on the B5 change).
  */
@@ -37,7 +38,10 @@ const makeJson = (baseUrl: string) => async (path: string, opts: RequestInit = {
     return { status: res.status, body: ct.includes('json') ? await res.json() as any : { _raw: await res.text() } };
 };
 
-async function bootNode(port: number, nodeId: string, repository: boolean, extra: Partial<AimeatConfig> = {}): Promise<NodeState> {
+async function bootNode(_unused: number, nodeId: string, repository: boolean, extra: Partial<AimeatConfig> = {}): Promise<NodeState> {
+    // The node listens on a port the system gives (check:unit-ports); its address is written into the
+    // config once the port is known, before anything reads it.
+    let port = 0;
     const adminPw = randomBytes(16).toString('base64url');
     Object.assign(process.env, {
         AIMEAT_PORT: String(port), AIMEAT_DEV_MODE: 'true', AIMEAT_TEST_MODE: 'true', AIMEAT_ADMIN_PASSWORD: adminPw,
@@ -46,11 +50,13 @@ async function bootNode(port: number, nodeId: string, repository: boolean, extra
     const { config } = loadConfig({});
     Object.assign(config, {
         port, nodeId, baseUrl: `http://127.0.0.1:${port}`, devMode: true, testMode: true, adminPassword: adminPw,
-        ...(await ownNodeDb(String(port), { memory: true })).config, packagesEnabled: true, packageFederationEnabled: true, packageCreateRole: 'owner',
+        ...(await ownNodeDb(nodeId, { memory: true })).config, packagesEnabled: true, packageFederationEnabled: true, packageCreateRole: 'owner',
         packageRepository: repository, testMoneyHandler: true,
     }, extra);
     const { app, storage } = await createServer(config);
-    const server = await new Promise<Server>((resolve) => { const s = app.listen(port, '127.0.0.1', () => resolve(s)); });
+    const server = await new Promise<Server>((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+    port = (server.address() as { port: number }).port;
+    Object.assign(config, { port, baseUrl: `http://127.0.0.1:${port}` });
     return { server, config, storage, baseUrl: `http://127.0.0.1:${port}`, nodeId, adminPw, json: makeJson(`http://127.0.0.1:${port}`) };
 }
 
