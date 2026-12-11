@@ -19,6 +19,8 @@
  * @usage
  *   await decideAccessRequest({ storage, config }, { orgId, ws, wsName, creator, requester, decision: 'approve', role, decidedBy });
  * @version-history
+ *   2026-12-11 — recordRequestDecision decides the requester's own row, not another account's copy of
+ *     the request key.
  *   2026-11-10 — An approval opens the workspace it is for (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   v1.0.0 — 2026-09-25 — Moved from routes/organisms/workspace-access.ts, and the MCP decide path
  *     calls it.
@@ -26,6 +28,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { grantWorkspaceRole, revokeWorkspaceRole, type WsRole } from './roles.js';
+import { localAccountName } from '../../utils/gaii.js';
 import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
 import { organismLink } from '../notifications/links.js';
@@ -56,8 +59,9 @@ export async function recordRequestDecision(
     status: 'approved' | 'denied' | 'withdrawn', decidedBy: string,
 ): Promise<boolean> {
     const key = `organism.${orgId}.w.${ws}.access.request.${requester}`;
-    const { items } = await storage.listAllMemory({ prefix: key, limit: 5 });
-    const rec = items.find(r => r.key === key);
+    const { items } = await storage.listAllMemory({ prefix: key, limit: 20 });
+    // The request is the requester's own row: another account's copy of the key is not decided.
+    const rec = items.find(r => r.key === key && localAccountName(r.ownerGaii) === requester);
     if (!rec) return false;
     const now = new Date().toISOString();
     await storage.setMemory({

@@ -16,6 +16,8 @@
  * @structure TeamStatus · teamStatusFor · listTeamsOf
  * @usage const teams = await teamStatusFor(storage, config, ownerName, locale, orgId);
  * @version-history
+ *   v1.6.1 — 2026-12-11 — The team context is the freshest copy the reader may see, as a workspace read
+ *     shows a document, not the first copy the store returned.
  *   v1.6.0 — 2026-12-05 — `ai_onboarding.tool_names_kept` and `tools_answered`; a lead sees each member's named AI tools when the team keeps them.
  *   v1.5.0 — 2026-11-15 — `ai_onboarding`: who went through the team's AI onboarding (T11).
  *   v1.4.0 — 2026-11-15 — `approval_gate` (T7).
@@ -101,9 +103,12 @@ export async function listTeamsOf(storage: Storage, owner: string, limit = MAX_T
 /** The team context the reader may see: it passes the caller's classification reader, as any content does. */
 async function contextOf(storage: Storage, reader: ContentReader, orgId: string, team: TeamRecord): Promise<TeamStatus['context']> {
     const key = teamContextKey(orgId, team.workspaces.shared);
-    const { items } = await storage.listAllMemory({ prefix: key, limit: 5 });
-    const found = items.find(r => r.key === key);
-    const [rec] = found ? await reader.show([found], r => memoryTarget(r.ownerGaii, r.key)) : [];
+    const { items } = await storage.listAllMemory({ prefix: key, limit: 20 });
+    // The context is a document of the shared workspace, and a workspace read shows the freshest copy
+    // of a document the reader may see (routes/organisms/workspace-read.ts, fresherRec): the same here,
+    // not the first copy the store returned.
+    const shown = await reader.show(items.filter(r => r.key === key), r => memoryTarget(r.ownerGaii, r.key));
+    const rec = shown.reduce<(typeof shown)[number] | undefined>((best, r) => (!best || String(r.updatedAt) > String(best.updatedAt) ? r : best), undefined);
     if (!rec || !rec.value || typeof rec.value !== 'object') return null;
     const v = rec.value as { summary?: unknown; core?: unknown };
     return { key, summary: typeof v.summary === 'string' ? v.summary : '', core: typeof v.core === 'string' ? v.core : '', updated_at: rec.updatedAt ?? null };

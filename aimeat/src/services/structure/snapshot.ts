@@ -12,15 +12,21 @@
  * @structure
  *   - updateOrganismStructure(storage, config, orgId, { event?, actor? }) — record a snapshot iff changed
  *   - structureKey(orgId) — the trackable memory key
+ *   - readStructureRecord(storage, orgId) — the copy that counts
+ *   - diffSummary(prev, next) — the change line between two fingerprints (history-view.ts too)
  * @usage
  *   import { updateOrganismStructure } from './snapshot.js';
  *   void updateOrganismStructure(storage, config, orgId, { event: 'workspace created', actor }).catch(()=>{});
  * @version-history
  *   v1.0.0 — 2026-06-22 — Initial: structural fingerprint as a trackable key (Osa D2), timeline via D1.
  *   v1.1.0 — 2026-09-29 — The graph is collected with a system classification reader (TARGET-082).
+ *   v1.2.0 — 2026-12-11 — The previous snapshot is the copy that counts (readStructureRecord), not the
+ *     first copy the store returned; diffSummary is exported for the reader's view of the timeline
+ *     (history-view.ts, F-dffed8c1b9).
  */
-import type { Storage } from '../../storage/interface.js';
+import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
+import { readOrganismMetaCopy } from '../organism/record-helpers.js';
 import { collectOrganismGraph, type OrganismGraph } from './graph.js';
 import { stableStringify } from '../../utils/stable-json.js';
 import { logger } from '../../utils/logger.js';
@@ -28,6 +34,11 @@ import { systemReader } from '../classification/reader.js';
 
 export function structureKey(orgId: string): string {
   return `organism.${orgId}.meta.structure`;
+}
+
+/** The structure record that counts (readOrganismMetaCopy: a current creator's or admin's copy, else the organism's own). */
+export async function readStructureRecord(storage: Storage, orgId: string): Promise<MemoryRecord | null> {
+  return readOrganismMetaCopy(storage, orgId, 'meta.structure');
 }
 
 interface SpaceFingerprint { name: string; mode: string; count: number }
@@ -60,7 +71,7 @@ function fingerprint(graph: OrganismGraph): StructureFingerprint {
 }
 
 /** A short human diff between two fingerprints, for the history row's event label. */
-function diffSummary(prev: StructureFingerprint | null, next: StructureFingerprint): string {
+export function diffSummary(prev: StructureFingerprint | null, next: StructureFingerprint): string {
   if (!prev) return 'initial snapshot';
   const parts: string[] = [];
   const prevWs = new Map(prev.workspaces.map(w => [w.id, w]));
@@ -125,8 +136,9 @@ async function updateOrganismStructureInner(
   const fp = fingerprint(graph);
 
   const key = structureKey(orgId);
-  const { items } = await storage.listAllMemory({ prefix: key, limit: 5 });
-  const prev = items.find(r => r.key === key) ?? null;
+  // The copy that counts, not the first the store returned: that could be held by someone no longer
+  // running the organism, who then received every later snapshot in their own memory.
+  const prev = await readStructureRecord(storage, orgId);
   const prevFp = (prev?.value && typeof prev.value === 'object')
     ? ((prev.value as { fingerprint?: StructureFingerprint }).fingerprint ?? null)
     : null;

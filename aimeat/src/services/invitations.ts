@@ -21,6 +21,8 @@
  *   const membership = await createNameInvitation(storage, config, { organism, inviterGhii, inviteeRaw, role, workspaces });
  *   await revokeDepartedMemberAccess(storage, config, { organism, departing });
  * @version-history
+ *   2026-12-11 — A departing member's access request is withdrawn on their own row, not on another
+ *     account's copy of the request key.
  *   2026-11-15 — The accepted and member-added notices open the shared place (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   2026-11-14 — notify() passes i18n so the notification is written in its recipient's language
  *     (notiftext.organism_invitation, organism_invitation_cancelled, organism_invitation_accepted,
@@ -486,8 +488,9 @@ export async function applyInvitationWorkspaceGrants(
  */
 async function withdrawAccessRequest(storage: Storage, orgId: string, ws: string, departing: string): Promise<void> {
   const key = `organism.${orgId}.w.${ws}.access.request.${departing}`;
-  const { items } = await storage.listAllMemory({ prefix: key, limit: 5 });
-  const rec = items.find(r => r.key === key);
+  const { items } = await storage.listAllMemory({ prefix: key, limit: 20 });
+  // The departing member's own row, not another account's copy of the key.
+  const rec = items.find(r => r.key === key && localAccountName(r.ownerGaii) === departing);
   if (!rec) return;
   const status = (rec.value as { status?: string } | null)?.status;
   if (status === 'denied' || status === 'withdrawn') return;

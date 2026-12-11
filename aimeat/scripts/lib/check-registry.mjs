@@ -27,6 +27,7 @@
  *  - 2026-11-04: check:family-index, the classification index exports no file that reaches a module importing the family back (codebase analysis 2026-11-03, item D-g).
  *  - 2026-11-04: check:process-local, module-level runtime state and timers as a shrink-only list (codebase analysis 2026-11-03, HA stage 1).
  *  - 2026-11-04: check:verb-parity, the writing verbs of one route path name the same guards or the difference is listed (codebase analysis 2026-11-03, B4).
+ *  - 2026-12-11: check:first-copy-reads, a key listed across holders is read from the copy that counts, not the first row (security/first-copy-reads-baseline.json).
  *  - 2026-11-01: check:it-adoption, every page of the IT adoption package was read against the code it describes, and the settings and tools it names exist.
  *  - 2026-11-01: check:datapackage-pointer-reads, a data package's audience is read from the service's record, not from latest.json (secaudit2026oct31w2).
  *  - 2026-10-27: check:string-bounds (every Zod string bounded, zero allowed) and check:write-validation (writing routes read their body through a schema; seeded ratchet).
@@ -167,6 +168,9 @@ export const FAST_CHECKS = [
     // Wish wish-tarkistus-ei-atomiselle-kirjoitukselle-uudessa-koodissa (2026-10-18): the version
     // condition existed and new code wrote without it, sixteen times, most on money routes.
     { script: 'check:atomic-writes', label: 'No code reads a record and writes the same key back without a version condition, beyond the listed ones; the list only shrinks', slow: true },
+    // Round "Tiimin tietuekopiot ja poistetun pääsy" (2026-12-11): eleven readers took the first copy of
+    // a key several identities hold, after the readers of the copy that counts existed.
+    { script: 'check:first-copy-reads', label: 'No code takes the first holder\'s copy of a key listed across holders, beyond the listed ones; the list only shrinks' },
     { script: 'check:storage-parity', label: 'Owner-scoped tables are in both deletion cascades' },
     // Secaudit 2026-10, M8: claimScheduledFire lived in postgres-kysely/methods/schedules.ts and in
     // sqlite/methods/federation-oauth.ts, so a fix in one provider could not find its twin.

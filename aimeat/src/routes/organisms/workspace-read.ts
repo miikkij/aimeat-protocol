@@ -6,6 +6,9 @@
  *   OKF overviews, structure graphs, dangling-refs scan, structure timeline, content search, and the
  *   comments/threads endpoints. Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-11 — GET /:id/structure/history reads the structure record that counts, and shows a
+ *     workspace the caller may not read by its id and name only, with change lines that do not count
+ *     inside it (services/structure/history-view.ts, F-dffed8c1b9).
  *   2026-12-08 — `rules` carries workflow_agent_model beside member_changes (services/workspace/meta.ts).
  *   2026-12-05 — `_writtenBy` of a copy the organism holds itself is the writer its tag names
  *     (recordWriter): a member who left, or the erasure pseudonym of an erased account.
@@ -102,7 +105,9 @@ import { commentWorkspace, deleteCommentIn } from '../../services/organism-read/
 import { buildOrganismOverview, buildWorkspaceOverview, listWorkspaces, collectWorkspaceSummary } from '../../services/structure/overview.js';
 import { buildInstructionBlocks } from '../../services/hello-mcp.js';
 import { collectOrganismGraph, collectWorkspaceGraph } from '../../services/structure/graph.js';
-import { updateOrganismStructure } from '../../services/structure/snapshot.js';
+import { updateOrganismStructure, structureKey, readStructureRecord } from '../../services/structure/snapshot.js';
+import { structureTimelineFor } from '../../services/structure/history-view.js';
+import { canReadWorkspace as canReadWorkspaceOf, isOrgManager } from '../../services/access-guard.js';
 import { loadServedProvenanceMany } from '../../services/ai/provenance-marks.js';
 import { provenanceForWrite, ProvenanceScopeError } from '../../services/ai/provenance.js';
 import { parseDeclaredProvenanceInput } from '../../services/ai/provenance-input.js';
@@ -524,16 +529,24 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
     await updateOrganismStructure(storage, config, id, { event: 'viewed', actor: resolveIdentity(req.auth!, config.nodeId) }).catch(err => { logger.warn('GET /v1/organisms/:id/structure/history: best-effort', { error: String(err) }); });
 
     const creatorGhii = organism.creatorGhii.includes('@') ? organism.creatorGhii : `${organism.creatorGhii}@${config.nodeId}`;
-    const key = `organism.${id}.meta.structure`;
-    const stored = (await storage.listAllMemory({ prefix: key, limit: 5 })).items.find(r => r.key === key) ?? null;
+    const key = structureKey(id);
+    const stored = await readStructureRecord(storage, id);
     const owner = stored?.ownerGaii ?? creatorGhii;
     // The structure record and its earlier versions are content: both pass the caller's
     // classification reader (TARGET-082 review), the versions under the record's own label.
     const reader = readerFor({ storage, config }, req.auth);
     const curRec = stored ? (await reader.show([stored], r => memoryTarget(r.ownerGaii, r.key)))[0] ?? null : null;
-    const history = await reader.show(await storage.listMemoryHistory(owner, key, { limit: 500 }), () => memoryTarget(owner, key));
+    const shownHistory = await reader.show(await storage.listMemoryHistory(owner, key, { limit: 500 }), () => memoryTarget(owner, key));
+    // A workspace the caller may not read keeps its name and loses its spaces, counts and change
+    // lines, as on the overview and the graph (F-dffed8c1b9).
+    const callerGaii = resolveIdentity(req.auth!, config.nodeId);
+    const manager = !!ownerName && await isOrgManager(storage, id, ownerName);
+    const canRead = async (ws: string): Promise<boolean> => manager || canReadWorkspaceOf(storage, config, organism, callerSub, ownerName, callerGaii, ws);
+    const [currentView, ...history] = await structureTimelineFor(
+      [...(curRec ? [{ value: curRec.value }] : [{ value: null }]), ...shownHistory], canRead,
+    );
     const current = curRec
-      ? { version: curRec.version, value: curRec.value, recordedAt: curRec.updatedAt }
+      ? { version: curRec.version, value: currentView?.value ?? curRec.value, recordedAt: curRec.updatedAt }
       : null;
     res.json(success(config.nodeId, { current, history }));
   });

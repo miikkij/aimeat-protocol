@@ -98,10 +98,15 @@ function parse(v: unknown): LiteracyRecord {
     };
 }
 
+/**
+ * The onboarding record the members themselves wrote: the copy under the team record's holder, which
+ * is where recordTeamOnboarding and keepToolAnswer write. It was the highest version of any copy, so
+ * an admin could store one that marked the whole team as onboarded (secaudit2026nov23, team copies).
+ */
 async function readRecord(storage: Storage, orgId: string): Promise<LiteracyRecord> {
-    const { items } = await storage.listAllMemory({ prefix: literacyKey(orgId), limit: 5 });
-    const rec = items.filter(r => r.key === literacyKey(orgId)).sort((a, b) => b.version - a.version)[0];
-    return parse(rec?.value);
+    const team = await readTeamRecordWithVersion(storage, orgId);
+    if (!team) return parse(null);
+    return parse((await storage.getMemory(team.ownerGaii, literacyKey(orgId)))?.value);
 }
 
 /** Every onboarding line of the team, oldest first. */

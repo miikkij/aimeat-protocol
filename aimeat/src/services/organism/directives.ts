@@ -25,6 +25,9 @@
  * @structure DIRECTIVE_REL · ANSWER_PREFIX · REVIEW_DAYS · RULE · parseDirective · directivesFor ·
  *   directiveFields · directiveSummary
  * @version-history
+ *   v1.1.0 — 2026-12-11 — The organism's directive falls back to the copy the organism holds, and a
+ *     workspace's directive counts only while its writer is an active member or the organism holds it
+ *     (secaudit2026nov23, item 9).
  *   v1.0.0 — 2026-11-20 — Initial (wish-ai-n-hy-ty-n-kyy-kulu-hy-ty-ja-k-yt-n-rytmi, brief §8).
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
@@ -32,6 +35,7 @@ import type { AimeatConfig } from '../../config.js';
 import { isOrgManager } from '../access-guard.js';
 import { readWorkspaceMetaRecord } from '../workspace/meta-read.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { isOrganismNamespace } from './own-namespace.js';
 
 export const DIRECTIVE_REL = 'meta.directive';
 export const ANSWER_PREFIX = 'directive.answer.';
@@ -65,14 +69,34 @@ export function parseDirective(value: unknown): Pick<Directive, 'text' | 'ask' |
   return { text: v.text.trim().slice(0, TEXT_MAX), ask, ...(suggest ? { suggest } : {}) };
 }
 
-/** The organism-level directive: the newest copy written by a current creator or admin, never a member's. */
+/**
+ * The organism-level directive: the newest copy written by a current creator or admin, never a
+ * member's, and the copy the organism holds when no such copy exists (it took over the copy that
+ * counted when its writer left or lost the role, services/workspace/place-held.ts).
+ */
 async function organismDirectiveRecord(storage: Storage, orgId: string): Promise<MemoryRecord | null> {
   const key = `organism.${orgId}.${DIRECTIVE_REL}`;
   const { items } = await storage.listAllMemory({ prefix: key, limit: 20 });
   const copies = items.filter(r => r.key === key && !r.ownerGaii.includes('#'))
     .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
-  for (const r of copies) if (await isOrgManager(storage, orgId, localAccountName(r.ownerGaii))) return r;
-  return null;
+  for (const r of copies) {
+    if (isOrganismNamespace(r.ownerGaii, orgId)) continue;
+    if (await isOrgManager(storage, orgId, localAccountName(r.ownerGaii))) return r;
+  }
+  return copies.find(r => isOrganismNamespace(r.ownerGaii, orgId)) ?? null;
+}
+
+/**
+ * The workspace's own directive: the copy that counts (readWorkspaceMetaRecord), when its writer is
+ * an active member of the organism now or the organism itself. A directive steers every member's AI,
+ * so one whose writer was removed before the organism took over what departing members held no
+ * longer does (secaudit2026nov23, item 9).
+ */
+async function workspaceDirectiveRecord(storage: Storage, orgId: string, ws: string, nodeId: string): Promise<MemoryRecord | null> {
+  const rec = await readWorkspaceMetaRecord(storage, orgId, ws, DIRECTIVE_REL, nodeId);
+  if (!rec || isOrganismNamespace(rec.ownerGaii, orgId)) return rec;
+  const m = await storage.getMembership(orgId, localAccountName(rec.ownerGaii));
+  return m && m.status === 'active' ? rec : null;
 }
 
 function directiveOf(rec: MemoryRecord | null, level: Directive['level'], ws?: string): Directive | null {
@@ -90,7 +114,7 @@ export async function directivesFor(
 ): Promise<{ rule: string; items: Directive[]; answer_key: string; your_answer: Record<string, unknown> | null } | null> {
   const { storage, config } = deps;
   const items = [directiveOf(await organismDirectiveRecord(storage, orgId), 'organism')];
-  if (ws) items.push(directiveOf(await readWorkspaceMetaRecord(storage, orgId, ws, DIRECTIVE_REL, config.nodeId), 'workspace', ws));
+  if (ws) items.push(directiveOf(await workspaceDirectiveRecord(storage, orgId, ws, config.nodeId), 'workspace', ws));
   const shown = items.filter((d): d is Directive => !!d);
   if (!shown.length) return null;
   // The answer is kept per level the person was asked at: the workspace's when a workspace has its own.

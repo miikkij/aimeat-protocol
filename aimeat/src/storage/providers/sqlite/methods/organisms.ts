@@ -8,6 +8,8 @@
  * @structure organismMethods
  * @usage Object.assign(SqliteStorage.prototype, organismMethods) in ../index.ts
  * @version-history
+ *   v1.6.0 — 2026-12-11 — changeOrganismAdmins: one name in or out of the admins list in one
+ *     transaction (secaudit unitreview 2026-12-10, F-b0c9c9fdcd).
  *   v1.5.0 — 2026-11-29 — organisms.joinApps (migration 0139): a JSON array in a TEXT column, read by
  *     storage/join-request-via.ts parseJoinApps.
  *   v1.4.0 — 2026-11-26 — listJoinRequestsForOrgs: join requests for many organisms in one query.
@@ -150,6 +152,24 @@ export const organismMethods = {
       updated.archived ? 1 : 0, updated.archivedAt ?? null, updated.archivedBy ?? null, id,
     );
     return updated;
+  },
+
+  /**
+   * Add or remove one name in the organism's admins list. The read and the write run in one
+   * synchronous transaction with nothing awaited between them, so two changes at the same moment both
+   * land, as the PostgreSQL twin's single statement does (secaudit unitreview 2026-12-10, F-b0c9c9fdcd).
+   */
+  async changeOrganismAdmins(this: SqliteStorage, id: string, change: { add?: string; remove?: string }): Promise<string[] | null> {
+    const txn = this.db.transaction((): string[] | null => {
+      const row = this.db.prepare('SELECT admins FROM organisms WHERE id = ?').get(id) as { admins: string | null } | undefined;
+      if (!row) return null;
+      let list = (JSON.parse(row.admins || '[]') as string[]);
+      if (change.remove !== undefined) list = list.filter(a => a !== change.remove);
+      if (change.add !== undefined) list = [...list.filter(a => a !== change.add), change.add];
+      this.db.prepare('UPDATE organisms SET admins = ?, updatedAt = ? WHERE id = ?').run(JSON.stringify(list), new Date().toISOString(), id);
+      return list;
+    });
+    return txn();
   },
 
   async deleteOrganism(this: SqliteStorage, id: string): Promise<boolean> {

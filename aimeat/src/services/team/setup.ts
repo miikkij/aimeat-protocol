@@ -30,6 +30,8 @@
  *   const parsed = parseTeamSetup(req.body, callerLocale);
  *   const out = await planOrApplyTeams({ storage, config }, caller, parsed, dryRun);
  * @version-history
+ *   v1.4.1 — 2026-12-11 — The caller carries `inPerson`: `approval_gate: false` from an agent or an app
+ *     waits for a lead's approval (changes.ts).
  *   v1.4.0 — 2026-12-05 — `ai_tool_names`: off for a new team; a lead turns it on (onboarding.ts).
  *   v1.3.0 — 2026-11-15 — `approval_gate`: on for a new team; a lead turns it off or on again (T7).
  *   v1.2.0 — 2026-11-14 — The team type (`type`, T18): its spaces in the shared workspace, its line in the skill.
@@ -180,7 +182,8 @@ export interface TeamOutcome {
     changes?: TeamChanges;
 }
 
-interface Caller { owner: string; principal: string; locale: string | null }
+/** Who sets the team up. `inPerson`: the account holder with their own hands, not an agent or an app. */
+interface Caller { owner: string; principal: string; locale: string | null; inPerson: boolean }
 type Deps = { storage: Storage; config: AimeatConfig };
 
 /** What a person comes to in a team that exists or is planned (read only). */

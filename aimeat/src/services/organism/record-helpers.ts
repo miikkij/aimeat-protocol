@@ -8,9 +8,12 @@
  *   2026-08-11 when that file passed the 800-line limit; the bodies are byte-identical, and
  *   routes/organisms/shared.ts re-exports the public ones for the organism route groups.
  * @structure canWriteNamespaceRule · roleSatisfies · fresherRec · ownerGhiiOf · collapseKeyTo · reopenRefusalOf ·
- *   revertRecordToDraft · readOrganismConfig · readOrganismMetaValue · readOrganismMetaCopy
+ *   revertRecordToDraft · readOrganismConfig · readOrganismMetaValue · readOrganismMetaCopy · MetaCopyOptions
  * @usage import { fresherRec, ownerGhiiOf } from './record-helpers.js';
  * @version-history
+ *   2026-12-11 — readOrganismMetaCopy takes `writers: 'owners'` for a record only an owner decides (the
+ *     team record): an owner's copy, then the organism's own, then an admin's (secaudit2026nov23,
+ *     team copies). The default rule is unchanged.
  *   2026-12-07 — readOrganismMetaCopy takes a copy the organism holds only when no current creator or
  *     admin has a copy: a departed admin's copy, moved there because it counted at the departure,
  *     outranked the managers who remain and decided the publish gate again.
@@ -176,27 +179,30 @@ export async function readOrganismMetaValue(
  * charge that was not.
  */
 export async function readOrganismMetaCopy(
-    storage: Storage, organismId: string, rel: string,
+    storage: Storage, organismId: string, rel: string, opts: MetaCopyOptions = {},
 ): Promise<MemoryRecord | null> {
     const key = `organism.${organismId}.${rel}`;
     const { items } = await storage.listAllMemory({ prefix: key, limit: ORGANISM_CONFIG_COPIES });
-    const managers: MemoryRecord[] = [];
+    const owners: MemoryRecord[] = [];
+    const admins: MemoryRecord[] = [];
     const held: MemoryRecord[] = [];
-    const roles = new Map<string, boolean>();
+    const roles = new Map<string, string | null>();
     for (const rec of items) {
         if (rec.key !== key) continue;
         // A copy the organism holds itself counts only when no current creator or admin has a copy:
-        // it is held there when the creator or admin whose copy counted was erased or left
-        // (services/workspace/place-held.ts), and a removed admin's copy must not outrank the
+        // it is held there when the creator or admin whose copy counted was erased, left or lost the
+        // role (services/workspace/place-held.ts), and a removed admin's copy must not outrank the
         // managers who remain (secaudit2026oct22, readOrganismConfig:first-copy-any-owner).
         if (isOrganismNamespace(rec.ownerGaii, organismId)) { held.push(rec); continue; }
         const account = localAccountOf(rec.ownerGaii);
         if (!account) continue;
         if (!roles.has(account)) {
             const m = await storage.getMembership(organismId, account);
-            roles.set(account, !!m && m.status === 'active' && (m.role === 'creator' || m.role === 'admin'));
+            roles.set(account, m && m.status === 'active' ? m.role : null);
         }
-        if (roles.get(account)) managers.push(rec);
+        const role = roles.get(account);
+        if (role === 'creator') owners.push(rec);
+        else if (role === 'admin') admins.push(rec);
     }
     const newestFirst = (a: MemoryRecord, b: MemoryRecord): number => {
         const at = String(a.updatedAt);
@@ -204,9 +210,20 @@ export async function readOrganismMetaCopy(
         if (at !== bt) return at > bt ? -1 : 1;
         return a.ownerGaii < b.ownerGaii ? -1 : a.ownerGaii > b.ownerGaii ? 1 : 0;
     };
-    if (managers.length) return managers.sort(newestFirst)[0]!;
-    return held.sort(newestFirst)[0] ?? null;
+    // A record only an owner decides (the team record): an owner's copy, then the organism's own, and
+    // an admin's copy only when neither exists, which is a team written before this rule whose owner
+    // was since made an admin (secaudit2026nov23, services/team/record.ts:findRecord).
+    const ranks = opts.writers === 'owners' ? [owners, held, admins] : [[...owners, ...admins], held];
+    for (const rank of ranks) if (rank.length) return rank.sort(newestFirst)[0]!;
+    return null;
 }
+
+/**
+ * Whose copy of an organism-level meta record counts. `managers` (the default): a creator's or an
+ * admin's, newest first. `owners`: a record that only an owner of the organism may decide, such as
+ * the team record, which names who becomes an owner when they accept.
+ */
+export interface MetaCopyOptions { writers?: 'managers' | 'owners' }
 
 /** How many copies of an organism's meta.config are read: one per creator, admin or their agent. */
 const ORGANISM_CONFIG_COPIES = 100;

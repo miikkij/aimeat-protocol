@@ -69713,6 +69713,10 @@ paths:
                           anything but the person in person, and a send or a payment by an agent whose
                           workplace is in the team, answers 403 TEAM_APPROVAL_REQUIRED and files an
                           approval a lead decides; the same call then runs. Only a lead changes it.
+                          Turning it off from anything but a lead in person (an agent, an app) waits
+                          too: the answer's `changes.approval_gate_held` names the `team:gate-off`
+                          approval, the gate stays on, and the same call turns it off after a lead
+                          approved it.
                       ai_tool_names:
                         type: boolean
                         description: >-

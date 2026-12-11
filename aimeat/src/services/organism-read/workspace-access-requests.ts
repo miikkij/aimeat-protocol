@@ -10,12 +10,16 @@
  * @structure listWorkspaceAccessRequests
  * @usage const items = await listWorkspaceAccessRequests(storage, orgId, ws);
  * @version-history
+ *   v1.1.0 — 2026-12-11 — A request is the row its requester holds (`access.request.<account>` under
+ *     that account): another account's copy of someone's request key is not listed.
  *   v1.0.0 — 2026-11-13 — Initial (structure programme unit 2).
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
+import { localAccountName } from '../../utils/gaii.js';
 
-/** Every access request record filed on the workspace, up to 1000. */
+/** Every access request record filed on the workspace, up to 1000, each held by its requester. */
 export async function listWorkspaceAccessRequests(storage: Storage, orgId: string, ws: string): Promise<MemoryRecord[]> {
-    const { items } = await storage.listAllMemory({ prefix: `organism.${orgId}.w.${ws}.access.request.`, limit: 1000 });
-    return items;
+    const prefix = `organism.${orgId}.w.${ws}.access.request.`;
+    const { items } = await storage.listAllMemory({ prefix, limit: 1000 });
+    return items.filter(r => localAccountName(r.ownerGaii) === r.key.slice(prefix.length));
 }

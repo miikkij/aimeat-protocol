@@ -14,6 +14,9 @@
  * @structure TeamChanges · parseDependsOn · untilKeyOf · applyTeamChanges
  * @usage out.changes = await applyTeamChanges(deps, caller, organism, teamInput, dryRun);
  * @version-history
+ *   v1.3.0 — 2026-12-11 — `approval_gate: false` from anything but a lead in person waits for a lead's
+ *     approval (`approval_gate_held`, approval action `team:gate-off`) and runs when the same call is
+ *     made after it; a lead in person turns it off at once (secaudit2026nov23, team copies, item 7).
  *   v1.2.0 — 2026-12-05 — `ai_tool_names`: a lead asks the onboarding record to keep which AI tools each member named;
  *     switching it off removes the names kept so far.
  *   v1.1.0 — 2026-11-15 — `approval_gate` turns the team's approval gate on or off (T7).
@@ -24,21 +27,45 @@ import type { AimeatConfig } from '../../config.js';
 import { organismOwners, removeOrganismOwner } from '../organism/ownership.js';
 import { removeOrganismMember, MemberRemoveError } from '../organism/member-remove.js';
 import { cancelEmailInvitation, cancelNameInvitation, InvitationError, inviteEmailHash } from '../invitations.js';
-import { readTeamRecordWithVersion, writeTeamRecord } from './record.js';
+import { readTeamRecordWithVersion, writeTeamRecord, teamGateOn } from './record.js';
+import { teamGateOffGate } from './action-gate.js';
 import { dropKeptToolNames } from './onboarding.js';
 /** The parts of a setup's person and team this file reads (services/team/setup.ts PersonInput, TeamInput). */
 interface PersonInput { email: string | null; account: string | null; who: string }
 interface TeamInput { remove: PersonInput[]; endsOn: string | null | undefined; dependsOn: { organism_id: string; what: string }[] | undefined; approvalGate?: boolean | undefined; aiToolNames?: boolean | undefined }
 
 type Deps = { storage: Storage; config: AimeatConfig };
-interface Caller { owner: string; principal: string; locale: string | null }
+interface Caller { owner: string; principal: string; locale: string | null; inPerson: boolean }
 
 export interface TeamChanges {
     removed: { who: string; result: 'remove' | 'removed' | 'invitation_cancelled' | 'not_member' | 'last_lead' | 'refused'; reason?: string }[];
     ends_on?: string | null;
     depends_on?: { organism_id: string; what: string }[];
     approval_gate?: boolean;
+    /**
+     * Turning the gate off, asked by anything but a lead in person: it waits for a lead's approval
+     * (`pending`), was declined, or, in a dry run, would wait. The gate stays on until a lead approves
+     * and the same call is made again.
+     */
+    approval_gate_held?: { status: 'pending' | 'rejected' | 'would_wait'; approval_id?: string; decide_url?: string; message: string };
     ai_tool_names?: boolean;
+}
+
+/**
+ * Whether turning the team's gate off has to wait for a lead. The gate holds what an AI deletes, sends
+ * or pays until a lead approves, so an agent that could turn it off with the lead's own permission
+ * made the approval mean nothing (secaudit2026nov23, team copies, item 7). A lead in person turns it
+ * off at once; anything else files a `team:gate-off` approval through the gate itself and runs on the
+ * same call after a lead approves it. Turning it on never waits.
+ */
+async function gateOffHold(deps: Deps, caller: Caller, organism: OrganismRecord, dryRun: boolean): Promise<TeamChanges['approval_gate_held'] | null> {
+    if (caller.inPerson) return null;
+    const read = await readTeamRecordWithVersion(deps.storage, organism.id);
+    if (!read || !teamGateOn(read.team)) return null;
+    if (dryRun) return { status: 'would_wait', message: 'Turning the approval gate off waits for a lead of the team to approve it.' };
+    const held = await teamGateOffGate(deps, caller.principal, organism.id);
+    if (!held) return null;
+    return { status: held.details.status, approval_id: held.details.approval_id, decide_url: held.details.decide_url, message: held.message };
 }
 
 /** `depends_on` as the setup takes it: [{ organism_id, what }]. Answers the first thing wrong with it. */
@@ -111,10 +138,19 @@ export async function applyTeamChanges(deps: Deps, caller: Caller, organism: Org
     if (t.approvalGate !== undefined) changes.approval_gate = t.approvalGate;
     if (t.aiToolNames !== undefined) changes.ai_tool_names = t.aiToolNames;
     if (!organism) return changes;
+    let approvalGate = t.approvalGate;
+    if (approvalGate === false) {
+        const held = await gateOffHold(deps, caller, organism, dryRun);
+        if (held) {
+            changes.approval_gate_held = held;
+            delete changes.approval_gate;
+            approvalGate = undefined;
+        }
+    }
     for (const p of t.remove) changes.removed.push(await removeOne(deps, caller, (await storage.getOrganism(organism.id)) ?? organism, p, dryRun));
     if (dryRun) return changes;
     const gone = new Set(t.remove.filter((_, i) => ['removed', 'invitation_cancelled'].includes(changes.removed[i].result)).map(untilKeyOf));
-    if (t.endsOn === undefined && t.dependsOn === undefined && t.approvalGate === undefined && t.aiToolNames === undefined && !gone.size) return changes;
+    if (t.endsOn === undefined && t.dependsOn === undefined && approvalGate === undefined && t.aiToolNames === undefined && !gone.size) return changes;
     for (let attempt = 0; attempt < 3; attempt++) {
         const read = await readTeamRecordWithVersion(storage, organism.id);
         if (!read) break;
@@ -124,7 +160,7 @@ export async function applyTeamChanges(deps: Deps, caller: Caller, organism: Org
             ...read.team, until,
             ...(t.endsOn !== undefined ? { endsOn: t.endsOn ?? undefined } : {}),
             ...(t.dependsOn !== undefined ? { dependsOn: t.dependsOn } : {}),
-            ...(t.approvalGate !== undefined ? { approvalGate: t.approvalGate } : {}),
+            ...(approvalGate !== undefined ? { approvalGate } : {}),
             ...(t.aiToolNames !== undefined ? { aiToolNames: t.aiToolNames } : {}),
         };
         if (await writeTeamRecord(storage, config, organism.id, team, read, read.team.createdBy)) {

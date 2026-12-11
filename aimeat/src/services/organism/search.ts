@@ -27,12 +27,15 @@
  *     whose id holds a dot names its whole id (secaudit2026oct31w2 round 10b, dotted record ids).
  *   2026-11-08 -- An access request or a skill file under the workspace root is no hit, whatever space a
  *     manifest declares over it (secaudit2026nov08 round 14).
+ *   2026-12-11 -- Workspace names come from the registry copy that counts (workspaceRegistrations), not
+ *     the first copy the store returned (F-52703ee65b).
  */
 import type { ArchiveFilter, Storage, MemoryRecord, OrganismRecord } from '../../storage/interface.js';
 import { withoutFlagHiddenMemory } from '../moderation-flags.js';
 import type { AimeatConfig } from '../../config.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { workspaceMetaReader } from '../workspace/meta.js';
+import { workspaceRegistrations } from '../workspace/meta-read.js';
 import { decideWorkspaceRead } from '../workspace/access.js';
 import { memoryTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
@@ -74,15 +77,11 @@ export async function searchOrganismContent(
   const id = organism.id;
   const needle = q.toLowerCase();
 
-  // Workspace registry (owner-agnostic prefix scan) — for names + the onlyWs filter.
-  const regKey = `organism.${id}.meta.workspaces`;
-  const regScan = await storage.listAllMemory({ prefix: regKey, limit: 50 });
+  // Workspace names from the registry copy that counts (workspaceRegistrations): the first copy in
+  // store order could be a demoted admin's, whose old name then stood in the hits (F-52703ee65b).
   const wsName = new Map<string, string>();
-  for (const rec of regScan.items) {
-    if (rec.key !== regKey) continue;
-    for (const w of ((rec.value as { workspaces?: Array<{ id: string; name?: string }> } | undefined)?.workspaces ?? [])) {
-      if (w?.id && w.name && !wsName.has(w.id)) wsName.set(w.id, w.name);
-    }
+  for (const [wsId, { entry }] of await workspaceRegistrations(storage, id, { nodeId: config.nodeId })) {
+    if (entry.name) wsName.set(wsId, entry.name);
   }
 
   // Indexed full-text candidates, scoped to the organism (or one workspace).

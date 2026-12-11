@@ -18,6 +18,9 @@
  *   const team = await readTeamRecord(storage, orgId);
  *   const name = team ? teamDisplayName(team, 'en', organism.name) : organism.name;
  * @version-history
+ *   v1.3.1 — 2026-12-11 — The team record is read from an owner's copy, then the organism's own, and an
+ *     admin's only when neither exists; it was the first copy the store returned, whoever wrote it
+ *     (secaudit2026nov23, team copies).
  *   v1.3.0 — 2026-12-05 — aiToolNames: the onboarding record keeps which AI tools each member named (onboarding.ts).
  *   v1.2.0 — 2026-11-15 — approvalGate and teamGateOn: the lead's approval for an AI's delete, send or payment (T7).
  *   v1.1.0 — 2026-11-14 — The record keeps each workspace's name and the description in every
@@ -28,6 +31,7 @@
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { TEAM_CONTEXT_ID, TEAM_CONTEXT_SPACE, TEAM_KIT, TEAM_LANGS, TEAM_WS, type TeamLang } from '../../data/team-kit.js';
+import { readOrganismMetaCopy } from '../organism/record-helpers.js';
 
 export const TEAM_RECORD_TYPE = 'aimeat.team/v1';
 
@@ -84,9 +88,13 @@ export function teamContextKey(orgId: string, sharedWs: string): string {
     return `organism.${orgId}.w.${sharedWs}.${TEAM_CONTEXT_SPACE}.${TEAM_CONTEXT_ID}`;
 }
 
-async function findRecord(storage: Storage, key: string): Promise<MemoryRecord | null> {
-    const { items } = await storage.listAllMemory({ prefix: key, limit: 5 });
-    return items.find(r => r.key === key) ?? null;
+/**
+ * The copy of the team record that counts. Any admin may store a copy of an organism's meta key, so
+ * the first copy the store returned could be an admin's, which named who becomes an owner on
+ * accepting: only an owner's copy, or the organism's own, decides (readOrganismMetaCopy `owners`).
+ */
+async function findRecord(storage: Storage, orgId: string): Promise<MemoryRecord | null> {
+    return readOrganismMetaCopy(storage, orgId, 'meta.team', { writers: 'owners' });
 }
 
 function asTeam(value: unknown): TeamRecord | null {
@@ -98,7 +106,7 @@ function asTeam(value: unknown): TeamRecord | null {
 
 /** The team record of an organism with its version, or null when the organism is not a team. */
 export async function readTeamRecordWithVersion(storage: Storage, orgId: string): Promise<{ team: TeamRecord; version: number; ownerGaii: string } | null> {
-    const rec = await findRecord(storage, teamRecordKey(orgId));
+    const rec = await findRecord(storage, orgId);
     const team = rec ? asTeam(rec.value) : null;
     return rec && team ? { team, version: rec.version ?? 1, ownerGaii: rec.ownerGaii } : null;
 }

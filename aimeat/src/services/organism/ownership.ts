@@ -30,6 +30,9 @@
  *   if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
  *
  * @version-history
+ *   v2.2.0 — 2026-12-11 — removeOrganismOwner hands the organism-level meta records the owner's copy
+ *     decides (the team record, the README, the gates) to the organism before the role changes, so an
+ *     owner change keeps them (services/workspace/place-held.ts placeKeepsDemotedMeta).
  *   v2.1.0 — 2026-11-15 — The ownership notices open the shared place (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   v2.0.1 — 2026-11-14 — notify() passes i18n so the notification is written in its recipient's
  *     language (notiftext.organism_owner_added*, organism_owner_removed_you*).
@@ -42,6 +45,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import { notify } from '../notify.js';
 import { organismLink } from '../notifications/links.js';
+import { placeKeepsDemotedMeta } from '../workspace/place-held.js';
 
 /**
  * Everyone who holds this organism. Falls back to the deprecated single field for a record written
@@ -188,6 +192,9 @@ export async function removeOrganismOwner(
 
   const next = owners.filter(o => o !== name);
   const membership = await storage.getMembership(organism.id, name);
+  // What this owner's copy decides for the organism (the team record first of all, which only an
+  // owner's copy decides) stays the organism's, before the role changes (place-held.ts).
+  await placeKeepsDemotedMeta({ storage, config }, organism.id, name, 'admin');
   await storage.transaction(async () => {
     if (membership) await storage.updateMembership(membership.id, { role: 'admin' });
     await storage.updateOrganism(organism.id, {

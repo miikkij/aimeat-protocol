@@ -23,12 +23,17 @@
  *   file a second approval. An approval unused for seven days lapses, and a declined one is told back.
  *
  *   A lead turns the gate off or on with aimeat_team_setup `approval_gate` (TeamRecord.approvalGate).
+ *   Turning it off, asked by anything but a lead in person, is held by the gate itself
+ *   (`team:gate-off`, teamGateOffGate).
  * @structure TEAM_GATE_ACTIONS · TeamGateCaller · TeamGateRefusal · isTeamGateAction ·
- *   teamDeleteGate · teamAgentGate · deleteTargetOf
+ *   teamDeleteGate · teamAgentGate · teamGateOffGate · deleteTargetOf
  * @usage
  *   const held = await teamDeleteGate(deps, { principal, roles }, keys);
  *   if (held) → answer held.status with held.code, held.message and held.details
  * @version-history
+ *   v1.3.0 — 2026-12-11 — teamGateOffGate and the action `team:gate-off`: an agent the gate holds no
+ *     longer turns it off with its lead's permission; a lead approves the change first
+ *     (secaudit2026nov23, team copies, item 7).
  *   v1.2.0 — 2026-12-07 — A delete's approval (the team's and the agent policy's) stores what it
  *     removes as `arguments.target` (deleteTargetOf: the whole workspace, one item or the items), and
  *     the team's approval names the workspace in `arguments.ws`, so the approval inbox describes the
@@ -49,10 +54,10 @@ import { agentActHold, type HeldTarget } from '../organism/agent-policy.js';
 import { readTeamRecord, teamGateOn, teamDisplayName } from './record.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
-export type TeamGateKind = 'delete' | 'send' | 'pay';
+export type TeamGateKind = 'delete' | 'send' | 'pay' | 'gate-off';
 
-export const TEAM_GATE_ACTIONS: Record<TeamGateKind, string> = { delete: 'team:delete', send: 'team:send', pay: 'team:pay' };
-// process-local: nothing; a constant set of three action names, the same in every process.
+export const TEAM_GATE_ACTIONS: Record<TeamGateKind, string> = { delete: 'team:delete', send: 'team:send', pay: 'team:pay', 'gate-off': 'team:gate-off' };
+// process-local: nothing; a constant set of four action names, the same in every process.
 const ACTIONS = new Set(Object.values(TEAM_GATE_ACTIONS));
 /** An approval this gate filed: it is approved or declined as asked, never edited. */
 export function isTeamGateAction(action: string): boolean { return ACTIONS.has(action); }
@@ -205,4 +210,13 @@ export async function teamAgentGate(deps: Deps, principal: string, kind: 'send' 
     return agentActHold(deps, { principal }, {
         orgId: workplace.organismId, wsId: workplace.workspaceId || null, act: kind, parts, summary,
     });
+}
+
+/**
+ * Turning the team's gate off, asked by anything but a lead in person (services/team/changes.ts):
+ * held like the acts the gate holds, so the agent the gate holds cannot turn it off with its lead's
+ * own permission. Null when the gate is off already or a lead approved this caller's ask.
+ */
+export async function teamGateOffGate(deps: Deps, principal: string, orgId: string): Promise<TeamGateRefusal | null> {
+    return gateIn(deps, principal, orgId, 'gate-off', { approval_gate: false }, 'turn the team approval gate off');
 }

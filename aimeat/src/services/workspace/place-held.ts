@@ -34,12 +34,18 @@
  *   and the registry entry's creator takes a pseudonym, so the member who returns holds no creator's
  *   rights through a workspace the organism now holds.
  * @structure Departing · departingIdentities · placeKeyOf · scrubIdentities · movePlaceContent ·
- *   placeKeepsDepartedContent · placeKeepsRemovedAgentContent · scrubPlaceWriter · countPlaceContent ·
- *   managesPlaceHeld
+ *   reassignToOrganism · organismMetaCounts · placeKeepsDemotedMeta · placeKeepsDepartedContent ·
+ *   placeKeepsRemovedAgentContent · scrubPlaceWriter · countPlaceContent · managesPlaceHeld
  * @usage await movePlaceContent({ storage, config }, who, { pseudonym });   // inside the erasure's transaction
  *   await movePlaceContent({ storage, config }, who, { organismIds: [organism.id] });   // a departure
  *   await placeKeepsRemovedAgentContent({ storage, config }, agent.gaii);   // before an agent is deleted
+ *   await placeKeepsDemotedMeta({ storage, config }, organism.id, account, 'member');   // before a role is lowered
  * @version-history
+ *   v1.3.0 — 2026-12-11 — placeKeepsDemotedMeta: an owner made an admin, or an admin made a member,
+ *     hands the organism-level meta records whose counting copy they hold to the organism, so a role
+ *     change does not lose the team, the README or the gates. Which organism-level copy counts is read
+ *     by the readers' own rule (organismMetaCounts): the team record by an owner's copy first, its
+ *     onboarding record where the team record is held (secaudit2026nov23, team copies).
  *   v1.2.0 — 2026-12-11 — placeKeepsRemovedAgentContent: a deleted agent's rows in an organism's key
  *     space (a public form's config among them) become the organism's, as a departing member's do.
  *   v1.1.2 — 2026-12-06 — scrubPlaceWriter reads the writer-tagged rows in pages of 500; the departing
@@ -56,8 +62,9 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord, ConsentRecord } from '../../storage/interface.js';
 import type { MemoryMetaRow } from '../../storage/repositories/memory.repository.js';
 import { erasedPartyPseudonym } from '../../storage/erased-party.js';
-import { localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import { readOrganismMetaCopy } from '../organism/record-helpers.js';
+import { readTeamRecordWithVersion } from '../team/record.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import {
@@ -235,28 +242,14 @@ async function moveInOrganism(
   // 1. Which copies count, read before anything changes.
   const regs = await workspaceRegistrations(storage, orgId, { nodeId: config.nodeId });
   const reader = workspaceMetaReader(storage, orgId, config.nodeId);
-  const managerNow = new Map<string, boolean>();
-  const isManagerNow = async (identity: string): Promise<boolean> => {
-    if (isOrganismNamespace(identity, orgId)) return true;
-    const account = localAccountOf(identity);
-    if (!account) return false;
-    if (!managerNow.has(account)) {
-      const m = await storage.getMembership(orgId, account);
-      managerNow.set(account, !!m && m.status === 'active' && (m.role === 'creator' || m.role === 'admin'));
-    }
-    return managerNow.get(account)!;
-  };
   const counts = async (row: HeldRow): Promise<boolean> => {
     if (!isCompetingMeta(row.place)) return true;
-    const { items } = await storage.listAllMemory({ prefix: row.meta.key, limit: 100, archived: 'include' });
-    const copies = items.filter(c => c.key === row.meta.key);
     if (row.place.ws !== null) {
+      const { items } = await storage.listAllMemory({ prefix: row.meta.key, limit: 100, archived: 'include' });
+      const copies = items.filter(c => c.key === row.meta.key);
       return (await reader.pick(row.place.ws, row.place.rel, copies))?.ownerGaii === row.identity;
     }
-    // An organism-level meta record: the newest copy a creator or admin of now holds (readOrganismMetaValue).
-    let best: MemoryRecord | null = null;
-    for (const c of copies) if (await isManagerNow(c.ownerGaii) && (!best || fresher(c, best))) best = c;
-    return best?.ownerGaii === row.identity;
+    return organismMetaCounts(storage, orgId, row.place.rel, row.identity);
   };
   const moving: HeldRow[] = [];
   for (const row of rows) {
@@ -333,14 +326,9 @@ async function moveInOrganism(
   for (const identity of who.identities) {
     const mine = moving.filter(r => r.identity === identity);
     if (!mine.length) continue;
-    const moved = new Set(await storage.reassignMemoryOwner(identity, ns, mine.map(r => r.meta.key)));
+    const moved = await reassignToOrganism(storage, identity, ns, mine.map(r => r.meta));
     for (const row of mine) {
-      if (!moved.has(row.meta.key)) {
-        const held = await storage.getMemoryMeta(ns, row.meta.key);
-        if (!held || !fresher(row.meta, held)) continue;
-        await storage.bulkDeleteMemory([{ ownerGaii: ns, key: row.meta.key }]);
-        if (!(await storage.reassignMemoryOwner(identity, ns, [row.meta.key])).length) continue;
-      }
+      if (!moved.has(row.meta.key)) continue;
       movedRows++;
       movedKeys.push({ key: row.meta.key, identity, place: row.place });
     }
@@ -377,6 +365,68 @@ async function moveInOrganism(
     });
   }
   return { workspaces: adopt.length, rows: movedRows, grants, files };
+}
+
+/**
+ * Move one identity's rows to the organism's namespace. A key the organism holds already keeps the
+ * fresher copy. Answers the keys that moved.
+ */
+async function reassignToOrganism(storage: Storage, identity: string, ns: string, rows: readonly MemoryMetaRow[]): Promise<Set<string>> {
+  const moved = new Set(await storage.reassignMemoryOwner(identity, ns, rows.map(r => r.key)));
+  for (const row of rows) {
+    if (moved.has(row.key)) continue;
+    const held = await storage.getMemoryMeta(ns, row.key);
+    if (!held || !fresher(row, held)) continue;
+    await storage.bulkDeleteMemory([{ ownerGaii: ns, key: row.key }]);
+    if ((await storage.reassignMemoryOwner(identity, ns, [row.key])).length) moved.add(row.key);
+  }
+  return moved;
+}
+
+/**
+ * Whether `identity`'s copy of an organism-level meta record is the one its reader takes: the team
+ * record by an owner's copy first (services/team/record.ts), its onboarding record where the team
+ * record is held (services/team/onboarding.ts), every other one by readOrganismMetaCopy's default.
+ */
+async function organismMetaCounts(storage: Storage, orgId: string, rel: string, identity: string): Promise<boolean> {
+  if (rel === 'meta.ai-literacy') return (await readTeamRecordWithVersion(storage, orgId))?.ownerGaii === identity;
+  const writers = rel === 'meta.team' ? 'owners' : 'managers';
+  return (await readOrganismMetaCopy(storage, orgId, rel, { writers }))?.ownerGaii === identity;
+}
+
+/**
+ * A creator or an admin of an organism loses that role and stays a member (an owner made an admin, an
+ * admin made a member): the organism-level meta records whose counting copy they hold (the team
+ * record, the README, the config with the gates, the manifest) become the organism's. The readers
+ * take a copy only from a current creator or admin, or from the organism, so without this the
+ * organism lost its team, its README or its gates the moment the writer's role went, and an owner
+ * change meant losing what the previous owner had set (Jouni, 2026-12-11). Workspace records and the
+ * workspace registry stay: a member keeps the workspaces they made. Only a copy that counts now and
+ * would stop counting under `newRole` moves: an owner made an admin still decides the README and the
+ * gates as an admin, and moving those would put another admin's older copy in charge; the team
+ * record and its onboarding record, which only an owner's copy decides, move. Called BEFORE the role
+ * changes, because which copy counts is read from the roles as they are. Answers how many records
+ * moved.
+ */
+export async function placeKeepsDemotedMeta(deps: Deps, organismId: string, account: string, newRole: 'admin' | 'member'): Promise<number> {
+  const { storage, config } = deps;
+  const who = await departingIdentities(storage, config.nodeId, account);
+  const ns = organismNamespace(organismId);
+  const regKey = registryKeyOf(organismId);
+  const ownerOnly = (rel: string): boolean => rel === 'meta.team' || rel === 'meta.ai-literacy';
+  let moved = 0;
+  for (const identity of who.identities) {
+    const counting: MemoryMetaRow[] = [];
+    for (const meta of await storage.listMemoryMeta(identity, { prefix: `organism.${organismId}.meta.`, archived: 'include' })) {
+      const place = placeKeyOf(meta.key);
+      if (!place || place.ws !== null || meta.key === regKey || !isCompetingMeta(place)) continue;
+      if (newRole === 'admin' && !ownerOnly(place.rel)) continue;
+      if (await organismMetaCounts(storage, organismId, place.rel, identity)) counting.push(meta);
+    }
+    if (counting.length) moved += (await reassignToOrganism(storage, identity, ns, counting)).size;
+  }
+  if (moved) logger.info('place-held: an organism took over the meta records of a member whose role was lowered', { organism: organismId, rows: moved });
+  return moved;
 }
 
 /**

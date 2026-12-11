@@ -7,6 +7,8 @@
  *   from the Prisma implementation against the same tables. deleteOrganism cascades to memberships /
  *   join-requests / reputation / board rows / all `organism.{id}.*` memory + versions + schema locks.
  * @version-history
+ *   v1.12.0 — 2026-12-11 — changeOrganismAdmins: one name in or out of the admins list in one
+ *     statement (secaudit unitreview 2026-12-10, F-b0c9c9fdcd).
  *   v1.11.0 — 2026-11-29 — Organism.joinApps (migration 0139): a JSON array in a TEXT column, read by
  *     storage/join-request-via.ts parseJoinApps.
  *   v1.10.0 — 2026-11-12 — Organism.accessRequests and JoinRequest.via (migration 0129): read and
@@ -27,7 +29,7 @@
  *     in one organismId-IN query.
  *   v1.0.0 — 2026-07-15 — Phase 5: organism governance on Postgres+Kysely.
  */
-import type { Selectable } from 'kysely';
+import { sql, type Selectable } from 'kysely';
 import type {
   ArchiveFilter, JoinRequestRecord, OrganismMembershipRecord, OrganismRecord,
   OrganismReputationRecord, PendingApprovalRecord,
@@ -141,6 +143,22 @@ export const organismMethods = {
       const rows = await this.db.updateTable('Organism').set(data as never).where('id', '=', id).returningAll().execute();
       return rows[0] ? toOrg(rows[0]) : null;
     } catch (err) { throw dbError('updateOrganism', err); }
+  },
+  /**
+   * Add or remove one name in the organism's admins list in ONE statement, so two changes at the same
+   * moment both land. A read, a change and a write of the whole list let the later write put back the
+   * list it had read, and a demoted admin stayed on it (secaudit unitreview 2026-12-10, F-b0c9c9fdcd).
+   * Answers the list after the change, null when there is no such organism.
+   */
+  async changeOrganismAdmins(this: PostgresKyselyStorage, id: string, change: { add?: string; remove?: string }): Promise<string[] | null> {
+    try {
+      let list = sql<string[]>`coalesce(admins, '{}'::text[])`;
+      if (change.remove !== undefined) list = sql<string[]>`array_remove(${list}, ${change.remove}::text)`;
+      if (change.add !== undefined) list = sql<string[]>`array_append(array_remove(${list}, ${change.add}::text), ${change.add}::text)`;
+      const rows = await this.db.updateTable('Organism').set({ admins: list, updatedAt: new Date() } as never)
+        .where('id', '=', id).returning('admins').execute();
+      return rows[0] ? (rows[0].admins ?? []) : null;
+    } catch (err) { throw dbError('changeOrganismAdmins', err); }
   },
   /**
    * The whole cascade in ONE transaction, with no step allowed to fail on its own, and true only when

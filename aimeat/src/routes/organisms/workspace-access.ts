@@ -6,6 +6,9 @@
  *   email invitations, provisioned-code ("key") invitations, and the PUBLIC invitation token flow.
  *   Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-11 — GET /:id/workspaces and GET /:id/workspace-access?all=1 take each workspace and its
+ *     creator from workspaceRegistrations, the copy that counts, not the first registry copy in store
+ *     order, which named a demoted admin the creator (secaudit2026nov23, item 8).
  *   2026-12-11 — A code key's mail takes a turn of the account's emailed-invitation allowance
  *     (rate_limits.invite_email), refused with 429 before the account is made (F-30ce4964ae).
  *   2026-12-11 — A code key's mail button goes to landing_url only when that is an address of the node
@@ -121,6 +124,7 @@ import { isOrganismOwner, organismOwners } from '../../services/organism/ownersh
 import { countWorkspaceInstances, latestWorkspaceEvent, aggregateParticipants } from '../../services/workspace/enrichment.js';
 import { isOrgManager } from '../../services/workspace/access.js';
 import { workspaceMetaReader } from '../../services/workspace/meta.js';
+import { workspaceRegistrations } from '../../services/workspace/meta-read.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { memoryTarget } from '../../services/classification/labels.js';
 import { decideAccessRequest, requestStatus } from '../../services/workspace/access-decision.js';
@@ -155,7 +159,7 @@ function keyLandingTarget(raw: unknown, config: AimeatConfig): string | null {
 
 export function registerOrganismWorkspaceAccessRoutes(router: Router, config: AimeatConfig, storage: Storage, H: OrganismHelpers): void {
   const {
-    memberRole, wsRegPrefix, bareOwner, canReadWsManifest, readWsManifests, findWsEntry, ensureConsent,
+    memberRole, bareOwner, canReadWsManifest, readWsManifests, findWsEntry, ensureConsent,
     memberRolesForWs, setWorkspaceRole, revokeWorkspaceRole,
     requireWsManager, requireOrgAdmin, refuseOrgAdmin, requireMember, requireOrgMember, codeInviteGuards,
   } = H;
@@ -195,18 +199,14 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     // without a per-workspace canReadWs probe (resolved once, not per row).
     const manager = await isOrgManager(storage, id, ownerName);
     // `include` so an archived organism's registry (cascade-archived with it) still lists workspaces.
-    const { items } = await storage.listAllMemory({ prefix: wsRegPrefix(id), limit: 1000, archived: 'include' });
+    // Each workspace from the registry copy that counts (workspaceRegistrations): the first copy in
+    // store order named a demoted admin the creator, who then saw it as theirs (secaudit2026nov23, item 8).
+    const regs = await workspaceRegistrations(storage, id, { nodeId: config.nodeId });
     const seen = new Map<string, { id: string; name: string; created_by: string; created_at?: string; access: 'owner' | 'granted' | 'none'; archived: boolean }>();
-    for (const rec of items) {
-      if (rec.key !== wsRegPrefix(id)) continue;
-      const list = (rec.value as { workspaces?: Array<{ id: string; name?: string; createdBy?: string; createdAt?: string; archived?: boolean }> } | null)?.workspaces ?? [];
-      for (const w of list) {
-        if (!w.id || seen.has(w.id)) continue;
-        const createdBy = w.createdBy ?? bareOwner(rec.ownerGaii);
-        // access resolved in a second pass: owner rows are known now; the rest need a manifest probe,
-        // batched into ONE cross-owner read below instead of one canReadWs scan per workspace.
-        seen.set(w.id, { id: w.id, name: w.name ?? w.id, created_by: createdBy, created_at: w.createdAt, access: createdBy === ownerName ? 'owner' : 'none', archived: w.archived === true });
-      }
+    for (const [wsId, { entry: w, creator: createdBy }] of regs) {
+      // access resolved in a second pass: owner rows are known now; the rest need a manifest probe,
+      // batched into ONE cross-owner read below instead of one canReadWs scan per workspace.
+      seen.set(wsId, { id: wsId, name: w.name ?? wsId, created_by: createdBy, created_at: w.createdAt, access: createdBy === ownerName ? 'owner' : 'none', archived: w.archived === true });
     }
     // Non-owner workspaces: a manager reads all (→ 'granted'); everyone else gets a real read-authz probe.
     // Batch the probes' manifest reads into ONE key-IN query, then decide each from its pre-fetched
@@ -368,17 +368,12 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     if (!ws && (req.query.all === '1' || req.query.all === 'true')) {
       const ownerName = req.auth!.owner as string;
       const manager = role === 'creator' || role === 'admin';
-      const reg = await storage.listAllMemory({ prefix: wsRegPrefix(id), limit: 1000 });
+      // The creator of each workspace from the registry copy that counts, as findWsEntry decides it
+      // for one workspace (secaudit2026nov23, item 8).
+      const regs = await workspaceRegistrations(storage, id, { archived: 'exclude', nodeId: config.nodeId });
       const manageable: Array<{ id: string; name: string; createdBy: string }> = [];
-      const seenWs = new Set<string>();
-      for (const rec of reg.items) {
-        if (rec.key !== wsRegPrefix(id)) continue;
-        for (const w of ((rec.value as { workspaces?: Array<{ id?: string; name?: string; createdBy?: string }> } | null)?.workspaces ?? [])) {
-          if (!w.id || seenWs.has(w.id)) continue;
-          seenWs.add(w.id);
-          const createdBy = w.createdBy ?? bareOwner(rec.ownerGaii);
-          if (manager || createdBy === ownerName) manageable.push({ id: w.id, name: w.name ?? w.id, createdBy });
-        }
+      for (const [wsId, { entry: w, creator: createdBy }] of regs) {
+        if (manager || createdBy === ownerName) manageable.push({ id: wsId, name: w.name ?? wsId, createdBy });
       }
       const workspaces = await Promise.all(manageable.map(async (w) => {
         // Grants are OWNED by each workspace's creator — resolve roles via that creator, not the caller.

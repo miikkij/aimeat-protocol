@@ -11,6 +11,8 @@
  *   const out = await teamSetupForCaller({ storage, config }, caller, req.body);
  *   if (!out.ok) → out.status, out.code, out.message
  * @version-history
+ *   v1.1.1 — 2026-12-11 — The setup learns whether the caller is the person in person, which decides
+ *     whether turning the approval gate off waits for a lead (changes.ts).
  *   v1.1.0 — 2026-11-14 — teamWaitingForCaller: what waits for the person across their teams (T6).
  *   v1.0.0 — 2026-11-14 — Initial (wish-tiimipaketti-viisi-syyt-valita-aimeat-nopeasti-k-ytt-n).
  */
@@ -40,7 +42,7 @@ export async function teamSetupForCaller(deps: Deps, caller: CallerContext, body
     if (!dryRun && parsed.teams.some(t => t.leads.length || t.members.length) && !caller.has('organism:invite')) {
         return { ok: false, status: 403, code: 'SCOPE_DENIED', message: 'Inviting people to a team needs the organism:invite permission' };
     }
-    const teams = await planOrApplyTeams(deps, { owner: caller.owner, principal: caller.principal, locale }, parsed.teams, dryRun);
+    const teams = await planOrApplyTeams(deps, { owner: caller.owner, principal: caller.principal, locale, inPerson: caller.inPerson }, parsed.teams, dryRun);
     if (!dryRun) emitChange('organisms');
     return { ok: true, dryRun, teams };
 }

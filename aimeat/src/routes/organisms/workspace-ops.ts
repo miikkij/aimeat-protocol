@@ -7,6 +7,10 @@
  *   export/import, workspace wipe, and archive/unarchive. Extracted from src/routes/organisms.ts to
  *   satisfy max-file-lines.
  * @version-history
+ *   2026-12-11 — GET /workspace/participants and GET /workspace/engagements answer 404 to a member who
+ *     may not read the workspace, as GET /workspace/records does (F-c0e2f94177); the participants
+ *     comment says what the route returns. GET /agents/activity takes each workspace and its creator
+ *     from workspaceRegistrations (secaudit2026nov23, item 8).
  *   2026-12-08 — PUT /workspace takes `workflow_agent_model` ('required' | 'optional'), the workspace's rule for
  *     whether an agent completing a step of its workflows must report its model (workflow pipelines plan, L2).
  *   2026-12-07 — The empty workspace's registry entry is held by its maker, as a provisioned one is
@@ -133,6 +137,7 @@ import { callerOf } from '../../middleware/caller.js';
 import { workspaceCallerOf, deleteRecordsBatchOp } from '../../services/workspace/tool-ops.js';
 import { updateOrganismStructure } from '../../services/structure/snapshot.js';
 import { isOrgManager, canReadWorkspaceRecords } from '../../services/workspace/access.js';
+import { workspaceRegistrations } from '../../services/workspace/meta-read.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { memoryTarget } from '../../services/classification/labels.js';
 import { workspaceTarget } from '../../services/classification/containers.js';
@@ -147,7 +152,7 @@ import { appRefCtxFor, normalizeAppRefInput } from '../../services/app/app-ref-i
 
 export function registerOrganismWorkspaceOpsRoutes(router: Router, config: AimeatConfig, storage: Storage, H: OrganismHelpers): void {
   const {
-    memberRole, toAgentGaii, findWsEntry, bareOwner, wsRegPrefix, canReadWsManifest, readWsManifests,
+    memberRole, toAgentGaii, findWsEntry, bareOwner, canReadWsManifest, readWsManifests,
     readShareMeta, collectPublicDocs, collectPublicRecords, collectWsRecords, shareGateDenied, docsToMarkdown, redactShare, archiveHandler, readWsManifestValue,
   } = H;
 
@@ -214,6 +219,9 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
     if (!organism) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found')); return; }
     if (!(await memberRole(req, organism, id))) { res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Not an active member of this organism')); return; }
     if (!ws) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'ws is required')); return; }
+    // Membership does not open a workspace: what it is committed to is for those who may read it, and
+    // anyone else gets the answer of a workspace that does not exist (F-c0e2f94177).
+    if (!(await canReadWorkspaceRecords(storage, config, organism, req.auth!.sub, req.auth!.owner, resolveIdentity(req.auth!, config.nodeId), ws))) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Not found')); return; }
     const engagements = await listEngagementsByWorkspace(storage, id, ws);
     res.json(success(config.nodeId, { ws, engagements }));
   });
@@ -265,18 +273,12 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
     const ownerName = req.auth!.owner as string;
     // An org manager (creator/admin) can read every workspace → skip the per-ws probe.
     const manager = await isOrgManager(storage, id, ownerName);
-    // Registry → readable workspaces + names.
-    const reg = await storage.listAllMemory({ prefix: wsRegPrefix(id), limit: 1000 });
+    // Registry → readable workspaces + names, each from the registry copy that counts: the first copy
+    // in store order could name a demoted admin the creator, who then skipped the read probe
+    // (secaudit2026nov23, item 8).
+    const regs = await workspaceRegistrations(storage, id, { archived: 'exclude', nodeId: config.nodeId });
     const candidates: Array<{ id: string; name: string; createdBy: string }> = [];
-    const seenWs = new Set<string>();
-    for (const rec of reg.items) {
-      if (rec.key !== wsRegPrefix(id)) continue;
-      for (const w of ((rec.value as { workspaces?: Array<{ id?: string; name?: string; createdBy?: string }> } | null)?.workspaces ?? [])) {
-        if (!w.id || seenWs.has(w.id)) continue;
-        seenWs.add(w.id);
-        candidates.push({ id: w.id, name: w.name ?? w.id, createdBy: w.createdBy ?? bareOwner(rec.ownerGaii) });
-      }
-    }
+    for (const [wsId, { entry: w, creator }] of regs) candidates.push({ id: wsId, name: w.name ?? wsId, createdBy: creator });
     // Readable workspaces: own + (manager ? all : per-ws read-authz). Batch the non-owner probes' manifest
     // reads into ONE cross-owner key-IN query, then decide each from its pre-fetched manifest (identical
     // semantics to per-ws canReadWs).
@@ -330,9 +332,9 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
 
   /* ── GET /v1/organisms/:id/workspace/participants?ws= — who takes part in this workspace, derived
    * from the records' ownerGaii traces (humans + their agents leave their identity on what they write)
-   * plus organism membership. Builds a node → owner → agents hierarchy. Agent NAMES are revealed only
-   * for the CALLER's own agents; every other owner's agents come back anonymized (name: null), so the
-   * caller sees their own agents named and everyone else's only as ghost boxes + counts. ── */
+   * plus organism membership. Builds a node → owner → agents hierarchy with every agent's name and
+   * its trace count; `isOwn` marks the caller's own. Only a caller who may read the workspace gets it
+   * (canReadWorkspaceRecords), so the names reach no one the records themselves do not. ── */
   router.get('/v1/organisms/:id/workspace/participants', requireAuth(), requireScope('organism:read'), async (req, res) => {
     const id = req.params.id as string;
     const ws = typeof req.query.ws === 'string' ? req.query.ws : undefined;
@@ -340,6 +342,9 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
     if (!organism) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found')); return; }
     if (!(await memberRole(req, organism, id))) { res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Not an active member of this organism')); return; }
     if (!ws) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'ws is required')); return; }
+    // Who works in a workspace is as much its content as what they write: only those who may read
+    // it see it (F-c0e2f94177).
+    if (!(await canReadWorkspaceRecords(storage, config, organism, req.auth!.sub, req.auth!.owner, resolveIdentity(req.auth!, config.nodeId), ws))) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Not found')); return; }
     const viewerOwner = req.auth!.owner as string;
     const root = `organism.${id}.w.${ws}`;
     const { items } = await storage.listAllMemory({ prefix: `${root}.`, limit: 10000 });

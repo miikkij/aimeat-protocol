@@ -7,6 +7,10 @@
  *   invite-time role + workspace grants, pending-invite edit/cancel), DIRECT member add, and agent
  *   attach/detach. Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-11 — POST and DELETE /:id/admins change the admins list by one name in one statement
+ *     (storage changeOrganismAdmins), in the transaction of the membership's role, so a promotion and a
+ *     demotion at the same moment both land (F-b0c9c9fdcd). A demotion first hands the organism-level
+ *     meta records the admin's copy decides to the organism (placeKeepsDemotedMeta).
  *   2026-12-07 — POST /:id/invitations/accept answers 200 already_member for an active member, who was
  *     told 404 NO_INVITATION when an old invitation notice was accepted after a direct add.
  *   2026-11-14 — Each member's agents on GET /v1/organisms/:id/members carry `mcp_last_seen`, so the
@@ -90,6 +94,7 @@ import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { readAvatarsOrEmpty } from '../../services/agent/avatar.js';
 import { readJoinRequests, decideJoinRequest } from '../../services/organism-join-requests/requests.js';
 import { logger } from '../../utils/logger.js';
+import { placeKeepsDemotedMeta } from '../../services/workspace/place-held.js';
 
 export function registerOrganismMembershipRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
   /* ── GET /v1/organisms/:id/members — List members ── */
@@ -221,10 +226,11 @@ export function registerOrganismMembershipRoutes(router: Router, config: AimeatC
       return;
     }
 
-    await storage.updateMembership(membership.id, { role: 'admin' });
-    await storage.updateOrganism(id, {
-      admins: [...organism.admins, target_ghii],
-      updatedAt: new Date().toISOString(),
+    // The admins list changes by one name in one statement: a whole list read before the call and
+    // written after it put back a demotion made at the same moment (F-b0c9c9fdcd).
+    await storage.transaction(async () => {
+      await storage.updateMembership(membership.id, { role: 'admin' });
+      await storage.changeOrganismAdmins(id, { add: target_ghii });
     });
 
     res.json(success(config.nodeId, { promoted: target_ghii, role: 'admin' }));
@@ -259,10 +265,12 @@ export function registerOrganismMembershipRoutes(router: Router, config: AimeatC
       return;
     }
 
-    await storage.updateMembership(membership.id, { role: 'member' });
-    await storage.updateOrganism(id, {
-      admins: organism.admins.filter(a => a !== targetGhii),
-      updatedAt: new Date().toISOString(),
+    // What the admin set for the organism (its README, its gates) stays the organism's, before the
+    // role goes: the readers take a copy only from a current creator or admin (place-held.ts).
+    await placeKeepsDemotedMeta({ storage, config }, id, targetGhii, 'member');
+    await storage.transaction(async () => {
+      await storage.updateMembership(membership.id, { role: 'member' });
+      await storage.changeOrganismAdmins(id, { remove: targetGhii });
     });
 
     res.json(success(config.nodeId, { demoted: targetGhii, role: 'member' }));

@@ -29,6 +29,8 @@
  *   const refs = await listVersionRefs(storage, base);
  *   const n = maxVersionOf(refs) + 1;
  * @version-history
+ *   2026-12-11 — compactWorkspaceVersions reads the manifest copy that counts when the key has more
+ *     than one copy (workspaceMetaReader), not the first one the store returned.
  *   2026-11-04 — No value scan or per-key delete for a storage without listMemoryKeysByPrefix or
  *     bulkDeleteMemory: both are required on Storage (codebase analysis 2026-11-03, item D-e).
  *   2026-11-01 — compactWorkspaceVersions finds a record's space as the declared namespace the
@@ -45,6 +47,8 @@ import type { AimeatConfig } from '../../config.js';
 import { parseWorkspaceRecordKey } from '../write-guards.js';
 import { declaredNamespaceOf } from './record-key.js';
 import { logger } from '../../utils/logger.js';
+import { currentNodeId } from '../../utils/gaii.js';
+import { workspaceMetaReader } from './meta-read.js';
 
 /** The address of one `.version.N` history row — no value loaded. */
 export interface VersionRef {
@@ -180,7 +184,7 @@ export interface CompactionResult {
  */
 export async function compactWorkspaceVersions(
   storage: Storage,
-  config: Pick<AimeatConfig, 'workspaceMaxVersions'>,
+  config: Pick<AimeatConfig, 'workspaceMaxVersions'> & Partial<Pick<AimeatConfig, 'nodeId'>>,
   opts?: { organismId?: string },
 ): Promise<CompactionResult> {
   const prefix = opts?.organismId ? `organism.${opts.organismId}.` : 'organism.';
@@ -199,7 +203,14 @@ export async function compactWorkspaceVersions(
     try {
       const mkey = `organism.${orgId}.w.${ws}.meta.manifest`;
       const { items } = await storage.listAllMemory({ prefix: mkey, limit: 10 });
-      man = (items.find(r => r.key === mkey)?.value as Manifest | undefined) ?? null;
+      const copies = items.filter(r => r.key === mkey);
+      // More than one copy: the one that counts decides the retention window (workspaceMetaReader),
+      // never the first the store returned, which could be a member's copy declaring its own rules.
+      const nodeId = config.nodeId ?? currentNodeId();
+      const counting = copies.length > 1 && nodeId
+        ? await workspaceMetaReader(storage, orgId, nodeId).pick(ws, 'meta.manifest', copies)
+        : copies[0] ?? null;
+      man = (counting?.value as Manifest | undefined) ?? null;
     } catch (err) {
       // Caching the null is deliberate (see above: unreadable == skip this workspace), but the read
       // failure itself must be visible — otherwise a transient error is indistinguishable from a

@@ -35,6 +35,8 @@
  * @usage
  *   const r = await decideSuggestion({ storage, config }, caller, { orgId, id, decision: 'approve' });
  * @version-history
+ *   2026-12-11 — visibleApprovals takes any caller with a principal and an owner: the list of what
+ *     waits in a person's organisms filters with it too (organism-read/waiting.ts, F-354ee6fded).
  *   2026-11-15 — The deciders' notice carries the workspace id, so it opens that workspace (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   2026-11-10 — listSuggestions lets an active member's attached agent list as its owner does
  *     (attachedAsParticipant takes the membership).
@@ -297,7 +299,7 @@ export async function listSuggestions(
  * approval passes through as it was.
  */
 export async function visibleApprovals(
-    deps: ChangeDeps, caller: ChangeCaller, orgId: string, approvals: PendingApprovalRecord[],
+    deps: ChangeDeps, caller: Pick<ChangeCaller, 'principal' | 'owner'>, orgId: string, approvals: PendingApprovalRecord[],
 ): Promise<PendingApprovalRecord[]> {
     const organism = await deps.storage.getOrganism(orgId);
     if (!organism) return [];

@@ -18,6 +18,8 @@
  *     workspace, for the record push (Jouni, 2026-10-12, on a retired agent whose worker still
  *     started for every record).
  *   v1.0.1 — 2026-09-26 — The agent's owner comes from localAccountName (utils/gaii.ts), which keeps an identity of another node whole, so it never names the local namesake (secaudit 2026-09, F-1).
+ *   v1.2.0 — 2026-12-11 — Every read keeps only the row held by the account its key names
+ *     (heldByItsOwner): another account's copy of the key could retire someone else's agent.
  */
 import type { Storage } from '../../storage/interface.js';
 import { parseGaiiLoose, localAccountName } from '../../utils/gaii.js';
@@ -61,21 +63,33 @@ function ownerNameOf(agentGaii: string, fallbackOwner: string): { owner: string;
   return { owner: agentGaii.includes('@') ? localAccountName(agentGaii) : fallbackOwner, agentName: p.agent || agentGaii };
 }
 
+/**
+ * Whether a stored engagement is held by the account its key and its value name. The key lies in no
+ * one's own key space, so any account can store a row under another person's engagement key; such a
+ * row could mark that person's agent retired, and the node then stopped sending it the workspace's
+ * records (services/connect-tunnel/push.ts). Only the owner's own row, or its agent's, is read.
+ */
+function heldByItsOwner(r: { key: string; ownerGaii: string; value: unknown }): boolean {
+  const owner = r.key.split('.')[3];
+  const v = r.value as Partial<WorkspaceEngagement> | null;
+  return !!owner && localAccountName(r.ownerGaii) === owner && (!v?.owner || v.owner === owner);
+}
+
 /** Read one engagement by its coordinates, or null. */
 export async function readEngagement(
   storage: Storage, orgId: string, ws: string, agentGaii: string, contract: string, fallbackOwner = '',
 ): Promise<WorkspaceEngagement | null> {
   const { owner, agentName } = ownerNameOf(agentGaii, fallbackOwner);
   const key = engagementKey(orgId, ws, owner, agentName, sanitizeContract(contract));
-  const { items } = await storage.listAllMemory({ prefix: key, limit: 2 });
-  const rec = items.find(r => r.key === key);
+  const { items } = await storage.listAllMemory({ prefix: key, limit: 20 });
+  const rec = items.find(r => r.key === key && heldByItsOwner(r));
   return rec ? (rec.value as WorkspaceEngagement) : null;
 }
 
-/** Every engagement declared in one workspace (active + retired). */
+/** Every engagement declared in one workspace (active + retired), each from its owner's own row. */
 export async function listByWorkspace(storage: Storage, orgId: string, ws: string): Promise<WorkspaceEngagement[]> {
   const { items } = await storage.listAllMemory({ prefix: wsPrefix(orgId, ws), limit: 2000 });
-  return items.map(r => r.value as WorkspaceEngagement).filter(v => v && v.agent);
+  return items.filter(heldByItsOwner).map(r => r.value as WorkspaceEngagement).filter(v => v && v.agent);
 }
 
 /**
@@ -96,6 +110,7 @@ export function retiredFromWorkspace(engagements: readonly WorkspaceEngagement[]
 export async function listByAgent(storage: Storage, owner: string, agentName: string): Promise<WorkspaceEngagement[]> {
   const { items } = await storage.listAllMemory({ prefix: 'wsengage.', limit: 5000 });
   return items
+    .filter(heldByItsOwner)
     .map(r => r.value as WorkspaceEngagement)
     .filter(v => v && v.owner === owner && v.agentName === agentName);
 }

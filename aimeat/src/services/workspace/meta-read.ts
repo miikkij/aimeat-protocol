@@ -22,6 +22,10 @@
  * @usage
  *   const rec = await readWorkspaceMetaRecord(storage, orgId, wsId, 'meta.manifest', config.nodeId);
  * @version-history
+ *   v1.4.0 — 2026-12-11 — In a workspace the organism holds, a current organism creator's or admin's
+ *     own copy of a meta record counts beside the organism's, the newest of them: a manager could not
+ *     replace a meta record the organism took over, such as a departed creator's directive
+ *     (secaudit2026nov23, item 9).
  *   v1.3.0 — 2026-12-05 — The organism's own registration counts before every account's, and an
  *     organism-held copy of a meta record counts when no account's copy does: a workspace whose
  *     creator was erased or left is held by the organism (services/workspace/place-held.ts).
@@ -59,7 +63,7 @@ export function isRowBackedSpace(ot: { backing?: unknown }): boolean {
 export type WorkspaceManifest = { objectTypes?: Array<Record<string, unknown>> } & Record<string, unknown>;
 
 /** One entry in the organism's workspace registry (`organism.{id}.meta.workspaces`). */
-export interface WorkspaceRegistryEntry { id: string; name?: string; createdBy?: string }
+export interface WorkspaceRegistryEntry { id: string; name?: string; createdBy?: string; createdAt?: string; archived?: boolean }
 
 /** Where a workspace is registered, and who the registry names as its creator. */
 export interface WorkspaceRegistration {
@@ -165,6 +169,20 @@ export async function findWorkspaceRegistration(
   return (await workspaceRegistrations(storage, orgId, opts)).get(wsId) ?? null;
 }
 
+/** Whether a local copy's writer is an organism creator or admin now; `roles` caches the lookups. */
+async function localRoleOf(
+  storage: Storage, orgId: string, rec: MemoryRecord, roles: Map<string, string | null>,
+): Promise<'manager' | 'other'> {
+  if (isOrganismNamespace(rec.ownerGaii, orgId)) return 'other';
+  const name = bareOwnerOf(rec.ownerGaii);
+  if (!roles.has(name)) {
+    const m = await storage.getMembership(orgId, name);
+    roles.set(name, m && m.status === 'active' ? m.role : null);
+  }
+  const role = roles.get(name);
+  return role === 'creator' || role === 'admin' ? 'manager' : 'other';
+}
+
 /**
  * Which copy of a workspace meta record counts, when the key is stored under several identities.
  *
@@ -186,23 +204,22 @@ export async function pickWorkspaceMetaCopy(
   const local = copies.filter(r => nodeOf(r.ownerGaii) === nodeId);
   const creators = registration ? local.filter(r => bareOwnerOf(r.ownerGaii) === registration.creator) : [];
   // A workspace the organism holds itself: the organism's copy counts, and beside it a copy the
-  // workspace's creator stored under their own name (the namespace rule lets the creator write the
-  // meta namespace through the memory write), the newest of them.
+  // workspace's creator or a current organism creator or admin stored under their own name (the
+  // namespace rule lets them write the meta namespace through the memory write), the newest of them.
+  // The organism runs such a workspace through its managers, so a manager's own copy of a meta record
+  // (a workspace directive among them) replaces the one the organism took over; it counted for nothing
+  // while the organism held one (secaudit2026nov23, item 9).
   if (registration && isOrganismNamespace(registration.record.ownerGaii, orgId)) {
     const held = [...copies.filter(r => isOrganismNamespace(r.ownerGaii, orgId)), ...creators];
+    for (const rec of local) {
+      if (creators.includes(rec)) continue;
+      if (await localRoleOf(storage, orgId, rec, roles) === 'manager') held.push(rec);
+    }
     if (held.length) return held.sort(freshestFirst)[0];
   }
   if (creators.length) return creators.sort(freshestFirst)[0];
   const managers: MemoryRecord[] = [];
-  for (const rec of local) {
-    const name = bareOwnerOf(rec.ownerGaii);
-    if (!roles.has(name)) {
-      const m = await storage.getMembership(orgId, name);
-      roles.set(name, m && m.status === 'active' ? m.role : null);
-    }
-    const role = roles.get(name);
-    if (role === 'creator' || role === 'admin') managers.push(rec);
-  }
+  for (const rec of local) if (await localRoleOf(storage, orgId, rec, roles) === 'manager') managers.push(rec);
   if (managers.length) return managers.sort(freshestFirst)[0]!;
   // No account's copy counts. A copy the organism holds does: only the node writes that namespace,
   // and it holds a meta record there when the account whose copy counted was erased or left.

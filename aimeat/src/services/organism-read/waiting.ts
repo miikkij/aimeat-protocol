@@ -30,6 +30,8 @@
  *   joinRequestsToReviewFor
  * @usage const items = await organismWaitingFor({ storage, config }, { owner, principal });
  * @version-history
+ *   v1.1.1 — 2026-12-11 — A member's suggested change to a workspace the person may not read is not
+ *     counted, as the approval inbox does not show it (visibleApprovals, F-354ee6fded).
  *   v1.1.0 — 2026-12-03 — An act the agent policy held is listed for the agent's own person as well
  *     as for an organism creator or admin (services/organism/agent-policy.ts).
  *   v1.0.0 — 2026-11-26 — Initial: the read of GET /v1/organisms/waiting moved out of
@@ -45,6 +47,7 @@ import { roleSatisfies } from '../organism/record-helpers.js';
 import { openJoinRequests } from '../organism-join-requests/requests.js';
 import { isMemberChangeAction, ownerNameOf } from '../workspace/suggestion-notices.js';
 import { findWorkspaceRegistration } from '../workspace/meta.js';
+import { visibleApprovals } from '../workspace/suggestions.js';
 import { readTeamRecord } from '../team/record.js';
 import { isAgentPolicyAction, mayDecideAgentAct } from '../organism/agent-policy.js';
 
@@ -67,13 +70,17 @@ async function admittedOrganisms(deps: Deps, who: WaitingWho): Promise<OrganismR
     return organismsAdmitting(await deps.storage.listOrganisms({ member: who.owner }), who.principal);
 }
 
-/** Pending approvals grouped per workspace, with the workspace's name from the registry. */
-async function reviewRows(deps: Deps, orgs: OrganismRecord[], byOrg: Record<string, PendingApprovalRecord[]>): Promise<ReviewRow[]> {
+/**
+ * Pending approvals grouped per workspace, with the workspace's name from the registry. A member's
+ * suggested change to a workspace the person may not read is not counted, as the approval inbox does
+ * not show it (visibleApprovals): its count told what was being changed there (F-354ee6fded).
+ */
+async function reviewRows(deps: Deps, who: WaitingWho, orgs: OrganismRecord[], byOrg: Record<string, PendingApprovalRecord[]>): Promise<ReviewRow[]> {
     const H = createOrganismGate(deps.config, deps.storage);
     const namesByOrg = await H.workspaceNamesByOrg(orgs.filter(o => (byOrg[o.id]?.length)).map(o => o.id));
     const reviews: ReviewRow[] = [];
     for (const org of orgs) {
-        const aps = byOrg[org.id] ?? [];
+        const aps = byOrg[org.id]?.length ? await visibleApprovals(deps, who, org.id, byOrg[org.id]!) : [];
         if (!aps.length) continue;
         const byWs: Record<string, number> = {};
         for (const a of aps) { const w = wsOf(a); byWs[w] = (byWs[w] ?? 0) + 1; }
@@ -99,7 +106,7 @@ export async function organismWaitingFor(deps: Deps, who: WaitingWho): Promise<A
     const orgs = await admittedOrganisms(deps, who);
     // Pending approvals for EVERY member org in one batched read, then the ws-name registry lookup
     // for just the orgs that have approvals in one batched cross-owner read.
-    const reviews = await reviewRows(deps, orgs, await storage.listPendingApprovalsForOrgs(orgs.map(o => o.id), { status: 'pending' }));
+    const reviews = await reviewRows(deps, who, orgs, await storage.listPendingApprovalsForOrgs(orgs.map(o => o.id), { status: 'pending' }));
     // Join requests only for orgs the caller manages (creator/admin), per org (typically few managed).
     const joinRequests: JoinRow[] = [];
     await Promise.all(managedBy(orgs, who.owner).map(async (org) => {
@@ -155,7 +162,7 @@ export async function approvalsToDecideFor(deps: Deps, who: WaitingWho): Promise
         // A team's approvals are named by the team's own waiting read (services/team/waiting.ts).
         if (kept.length && !(await readTeamRecord(storage, org.id))) mine[org.id] = kept;
     }
-    const rows = await reviewRows(deps, waiting, mine);
+    const rows = await reviewRows(deps, who, waiting, mine);
     return rows.map(r => ({
         orgId: r.orgId, orgName: r.orgName, wsId: r.wsId, wsName: r.wsName, n: r.n,
         at: mine[r.orgId]!.filter(a => wsOf(a) === r.wsId).reduce((newest, a) => (a.createdAt > newest ? a.createdAt : newest), ''),

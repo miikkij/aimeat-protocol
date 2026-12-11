@@ -11,6 +11,8 @@
  *   - PendingApproval methods: create/get/list/update plus listOverduePendingApprovals
  *
  * @version-history
+ *   2026-12-11 — changeOrganismAdmins: one name in or out of the admins list atomically (secaudit
+ *     unitreview 2026-12-10, F-b0c9c9fdcd).
  *   2026-11-26 — listJoinRequestsForOrgs: the join requests of many organisms in one query (the list
  *     of what waits for a person asks for every organism the person runs).
  *   2026-11-09 — organismNames: many organisms' names in one query (the Data Wallet read 51 whole
@@ -31,6 +33,8 @@ export interface OrganismRepository {
   organismNames(ids: readonly string[]): Promise<Record<string, string>>;
   listOrganisms(opts?: { type?: string; city?: string; interest?: string; visibility?: string; member?: string; page?: number; perPage?: number; archived?: ArchiveFilter }): Promise<OrganismRecord[]>;
   updateOrganism(id: string, updates: Partial<OrganismRecord>): Promise<OrganismRecord | null>;
+  /** One name in (`add`) or out (`remove`) of the admins list, atomically; the list after it, or null. */
+  changeOrganismAdmins(id: string, change: { add?: string; remove?: string }): Promise<string[] | null>;
   deleteOrganism(id: string): Promise<boolean>;
   createMembership(record: OrganismMembershipRecord): Promise<OrganismMembershipRecord>;
   getMembership(organismId: string, ghii: string): Promise<OrganismMembershipRecord | null>;
