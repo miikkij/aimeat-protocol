@@ -35,6 +35,8 @@
  *   morsels(625)                 → "625 morsels" — never a currency symbol
  *   priceAndPacing(offer, t)     → "Free · pacing 5 morsels" / "1,00 € · pacing 5 morsels"
  * @version-history
+ *   v2.13.1 — 2026-12-11 — fmtBytes() keeps one number format per locale instead of building one
+ *     on every call (about 60 times faster for the 880 calls of one draw of the admin Applications page).
  *   v2.13.0 — 2026-12-08 — fmtBytes() writes a size from 1 GB up in GB, so an organisation's
  *     ceiling of 10 GB no longer reads "10,240.0 MB".
  *   v2.12.2 — 2026-12-06 — duration() in Finnish writes the unit apart from its number ("23 min",
@@ -591,10 +593,22 @@ export function fmtUp(s) {
 }
 
 /** Format a byte count as B / KB / MB, with the reader's own decimal mark. */
+/** One-decimal number formats per locale tag: toLocaleString() with options built a new format on
+ *  every call, about a millisecond each, and the admin Applications page calls fmtBytes twice for
+ *  each of its 440 rows on every draw. */
+const oneDecimal = new Map();
+function oneDecimalOf(locale) {
+  const key = locale || '';
+  let f = oneDecimal.get(key);
+  if (!f) { f = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }); oneDecimal.set(key, f); }
+  return f;
+}
+
 export function fmtBytes(b) {
   if (typeof b !== 'number' || !Number.isFinite(b)) return '—';
   if (b < 1024) return b + ' B';
-  if (b < 1048576) return (b / 1024).toLocaleString(tag(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' KB';
-  if (b < 1073741824) return (b / 1048576).toLocaleString(tag(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' MB';
-  return (b / 1073741824).toLocaleString(tag(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' GB';
+  const f = oneDecimalOf(tag());
+  if (b < 1048576) return f.format(b / 1024) + ' KB';
+  if (b < 1073741824) return f.format(b / 1048576) + ' MB';
+  return f.format(b / 1073741824) + ' GB';
 }
