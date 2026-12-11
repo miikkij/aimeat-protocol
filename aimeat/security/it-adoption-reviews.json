@@ -25,7 +25,7 @@
       "digest": "sha256:c62aee7cd720b2be37df70a6"
     },
     "02-architecture.md": {
-      "reviewedOn": "2026-12-09",
+      "reviewedOn": "2026-12-11",
       "watches": [
         "aimeat/src/storage/storage-factory.ts",
         "aimeat/deploy/aimeat.service",
@@ -43,7 +43,7 @@
         "aimeat/src/services/company-verification/registers.ts",
         "aimeat/src/services/mandate/check.ts"
       ],
-      "digest": "sha256:2483c10d732c6eb49c7dc328"
+      "digest": "sha256:8a8b7d5b1d8d123a0ce5c644"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
@@ -228,12 +228,12 @@
       "digest": "sha256:b86babfdca24620322799422"
     },
     "15-operations-runbook.md": {
-      "reviewedOn": "2026-12-09",
+      "reviewedOn": "2026-12-11",
       "watches": [
         "docs/operations/production-deployment.md",
         "aimeat/deploy/aimeat.service"
       ],
-      "digest": "sha256:084ba9e9e9be09f4a1711101"
+      "digest": "sha256:77c6ae46bc5ec76540d42074"
     },
     "16-known-limitations.md": {
       "reviewedOn": "2026-12-05",
@@ -360,7 +360,7 @@
       "aimeat/deploy/aimeat.service": "e43be11816ba9577",
       "aimeat/Dockerfile": "fccac1355ab5d76d",
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
-      "docs/operations/production-deployment.md": "970b40af1e6c6e83",
+      "docs/operations/production-deployment.md": "226b995858a1f747",
       "aimeat/src/services/connections/providers-files.ts": "da32d7a599fad1c0",
       "aimeat/src/services/connections/providers-calendar.ts": "e792e25e21899bfb",
       "aimeat/src/server-bootstrap/drain.ts": "742832ec688b9b52",
@@ -525,7 +525,7 @@
       "aimeat/src/services/config/strictness.ts": "6e3518f9a2629778"
     },
     "15-operations-runbook.md": {
-      "docs/operations/production-deployment.md": "970b40af1e6c6e83",
+      "docs/operations/production-deployment.md": "226b995858a1f747",
       "aimeat/deploy/aimeat.service": "e43be11816ba9577"
     },
     "16-known-limitations.md": {
