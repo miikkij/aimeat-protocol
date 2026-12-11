@@ -12,14 +12,13 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 type FakeNode = { kind: string; out: FakeNode[]; [k: string]: any };
 let nodes: FakeNode[] = [];
-let ctxRef: any = null;
 
 function param() {
     return { value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {}, setTargetAtTime() {} };
 }
 function node(kind: string): FakeNode {
     const n: FakeNode = {
-        kind, out: [], type: '', buffer: null, curve: null, loop: false, context: ctxRef,
+        kind, out: [], type: '', buffer: null, curve: null, loop: false,
         frequency: param(), detune: param(), gain: param(), Q: param(), playbackRate: param(), delayTime: param(),
         threshold: param(), knee: param(), ratio: param(), attack: param(), release: param(),
         // Web Audio: disconnect() drops every output, disconnect(node) only that one.
@@ -35,7 +34,7 @@ class FakeAudioContext {
     currentTime = 10;
     sampleRate = 44100;
     destination: FakeNode;
-    constructor() { ctxRef = this; this.destination = node('destination'); }
+    constructor() { this.destination = node('destination'); }
     createOscillator() { return node('oscillator'); }
     createGain() { const g = node('gain'); g.gain.value = 1; return g; }
     createBiquadFilter() { return node('filter'); }
