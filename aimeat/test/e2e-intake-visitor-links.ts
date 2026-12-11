@@ -132,6 +132,11 @@ async function main() {
         assert(await readFile(bob.token, alice.ghii, KEY3) === 200, 'bob does not read the file alice linked herself');
     });
 
+    await test('9. refused: bob, a member who neither made alice\'s workspace nor administers the organism, cannot define a form on it', async () => {
+        const r = await define(bob.token, { namespace: 'crm.leads', form_id: 'bobs-on-alice', allowed_fields: ['nimi'], mode: 'publish' });
+        expectRefusal(r, 403, 'ACCESS_DENIED');
+    });
+
     // Bob's own workspace and form, for the owner who may no longer write.
     let bobWs = '';
     const bobSubmit = (fields: Record<string, unknown>) =>
