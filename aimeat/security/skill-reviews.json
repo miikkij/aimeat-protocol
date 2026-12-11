@@ -24,7 +24,7 @@
       "digest": "sha256:0ad07e1c8d0a842dd3580c92"
     },
     "node:aimeat-ai-onboarding": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-11",
       "watches": [
         "aimeat/src/services/ai-literacy/personal.ts",
         "aimeat/src/services/team/onboarding.ts",
@@ -32,7 +32,7 @@
         "aimeat/src/tool-catalog/definitions/teams.ts",
         "aimeat/src/routes/organisms/teams.ts"
       ],
-      "digest": "sha256:62bfb4c9ede28a3369383d8c"
+      "digest": "sha256:44fa2f2970a38096a4ca6da7"
     },
     "node:aimeat-quote-to-payment": {
       "reviewedOn": "2026-12-07",
@@ -506,7 +506,7 @@
         "aimeat/src/services/agent/profile-write.ts",
         "aimeat/src/services/agent/task-rules.ts"
       ],
-      "digest": "sha256:9e6a0e2164333945c22c37ad"
+      "digest": "sha256:b6e59b35db1ab99678e65b99"
     },
     "node:aimeat-html-page": {
       "reviewedOn": "2026-12-11",
@@ -711,11 +711,11 @@
       "note": "Most of it is about records on the node and Lifecycle Central; the code it makes claims about is the ODPS descriptor and its completeness list (which fields a validator reports missing), the known-gaps rule, and the decision_record call it shares with agent note-writer. Its frontmatter also carries a review-by date."
     },
     "project:aimeat-pages-links": {
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-11",
       "watches": [
         "aimeat/src/routes/organisms/workspace-ops.ts"
       ],
-      "digest": "sha256:c0f29e9d48a42c97cd157045"
+      "digest": "sha256:67dd7aa966db35b562a8173e"
     },
     "project:aimeat-video": {
       "reviewedOn": "2026-12-03",
@@ -742,7 +742,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:b4dcc8addd53d2a44b0c2624",
+      "digest": "sha256:9937ec1edd39128104707cdc",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -768,7 +768,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:b4dcc8addd53d2a44b0c2624",
+      "digest": "sha256:9937ec1edd39128104707cdc",
       "note": "It runs pnpm gate and names the tiers and the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -993,7 +993,7 @@
       ".claude/agents/note-writer.md": "65f8efe63a7a0b33"
     },
     "project:aimeat-pages-links": {
-      "aimeat/src/routes/organisms/workspace-ops.ts": "3ca414412b88957f"
+      "aimeat/src/routes/organisms/workspace-ops.ts": "4b4fb8fd3f24fea2"
     },
     "project:aimeat-video": {
       "assets/video/youtube-metadata.md": "6922dbbbe218e6d0"
@@ -1048,8 +1048,8 @@
     "node:aimeat-workspace-contracts": {
       "aimeat/src/services/connect-tunnel/push.ts": "6e1c8d3649fc33da",
       "aimeat/src/cli/connect/mcp/local-server.ts": "08faddbcbf3f5498",
-      "aimeat/src/routes/organisms/workspace-ops.ts": "3ca414412b88957f",
-      "aimeat/src/routes/organisms/workspace-access.ts": "a8a5c05ae67b5ffd",
+      "aimeat/src/routes/organisms/workspace-ops.ts": "4b4fb8fd3f24fea2",
+      "aimeat/src/routes/organisms/workspace-access.ts": "26badcd4bb265860",
       "aimeat/src/services/agent/profile-write.ts": "b8edc82af3d42d1a",
       "aimeat/src/services/agent/task-rules.ts": "7d71da3211ee4cbd"
     },
@@ -1174,14 +1174,14 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "e7357fd41caf83f2"
+      "aimeat/test/run-e2e-ci.ts": "51a6d9234d4bdf95"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "4a9dcd85e9615499"
     },
     "agent:gatekeeper": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "e7357fd41caf83f2"
+      "aimeat/test/run-e2e-ci.ts": "51a6d9234d4bdf95"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
@@ -1244,9 +1244,9 @@
     },
     "node:aimeat-ai-onboarding": {
       "aimeat/src/services/ai-literacy/personal.ts": "0722c57cc4b07559",
-      "aimeat/src/services/team/onboarding.ts": "38efe1b3ba54a6df",
-      "aimeat/src/services/team/status.ts": "bf47bf82e98f27f5",
-      "aimeat/src/tool-catalog/definitions/teams.ts": "31fa354a3a964e78",
+      "aimeat/src/services/team/onboarding.ts": "6da146ff39860b19",
+      "aimeat/src/services/team/status.ts": "973f8981f1f21227",
+      "aimeat/src/tool-catalog/definitions/teams.ts": "a502f4e6d0cae4c3",
       "aimeat/src/routes/organisms/teams.ts": "7052f6bc409893ce"
     },
     "node:aimeat-quote-to-payment": {
