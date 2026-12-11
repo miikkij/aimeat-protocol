@@ -39,14 +39,30 @@ const OFFERS_TTL_MS = 5 * 60_000;
 type Deps = { storage: Storage; config: AimeatConfig; peers: Map<string, PeerInfo> };
 type Fail = { ok: false; status: number; code: string; message: string };
 
+/** One purchase this node opened at the seller and has not finished yet. */
+export interface OpenPurchase { by: string; at: string; act: 'buy' | 'renew' }
+
 export interface PlaceBuy {
     group_id: string;
     seller: string;
-    /** The person here who pressed Buy, and when; the last purchase opened. */
+    /** The person here who pressed Buy last, and when, and that purchase. */
     opened_by: string; opened_at: string; purchase: string; act: 'buy' | 'renew';
+    /**
+     * Every purchase opened and not finished, by its id: two people (or two tabs) may open one before
+     * either pays, and each must be able to finish its own. A day old, it is dropped (a card page lives
+     * less than a day).
+     */
+    open?: Record<string, OpenPurchase>;
     /** The person whose payment was carried out, and when. */
     bought_by?: string; bought_at?: string;
     updates_until?: string | null;
+}
+
+const OPEN_KEEP_MS = 24 * 3_600_000;
+/** The open purchases still within their day, with `add` among them. */
+function openWith(cur: PlaceBuy | null, add?: [string, OpenPurchase], now = Date.now()): Record<string, OpenPurchase> {
+    const kept = Object.entries(cur?.open ?? {}).filter(([, o]) => now - Date.parse(o.at) < OPEN_KEEP_MS);
+    return Object.fromEntries(add ? [...kept, add] : kept);
 }
 
 /** The node a place buys this entry from: the first seller the repository names. */
@@ -132,8 +148,10 @@ export async function openBuy(
     });
     if (!out.ok) return out;
     const purchase = String(out.data.purchase ?? '');
+    const at = new Date().toISOString();
     await keep(deps.storage, entry.group_id, cur => ({
-        ...(cur ?? {}), group_id: entry.group_id, seller: seller.node_id, opened_by: a.by, opened_at: new Date().toISOString(), purchase, act: a.act,
+        ...(cur ?? {}), group_id: entry.group_id, seller: seller.node_id, opened_by: a.by, opened_at: at, purchase, act: a.act,
+        open: openWith(cur, [purchase, { by: a.by, at, act: a.act }]),
     }));
     return { ok: true, purchase, url: typeof out.data.url === 'string' ? out.data.url : null, test_money: out.data.test_money === true, seller: seller.node_id };
 }
@@ -147,14 +165,19 @@ export async function completeBuy(
     deps: Deps, groupId: string, purchase: string, payment: { stripeSession?: string; testInstrument?: string }, by: string,
 ): Promise<{ ok: true; already: boolean; updates_until: string | null } | Fail> {
     const rec = await placeBuyOf(deps.storage, groupId);
-    if (!rec || rec.purchase !== purchase) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'This AIMEAT opened no such purchase of this package.' };
+    const opened = rec?.open?.[purchase] ?? (rec && rec.purchase === purchase ? { by: rec.opened_by, at: rec.opened_at, act: rec.act } : null);
+    if (!rec || !opened) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'This AIMEAT opened no such purchase of this package.' };
     // The seller was linked as a peer when the purchase was opened, so it is named by its node id.
     const out = await ask(deps, rec.seller, `/v1/federation/package-place/purchases/${encodeURIComponent(purchase)}/complete`,
         payment.testInstrument ? { handler: TEST_MONEY_HANDLER_ID, instrument: payment.testInstrument } : { stripe_session: payment.stripeSession ?? '' });
     if (!out.ok) return out;
     const result = (out.data.result ?? {}) as { updates_until?: string | null };
+    // The person who paid is the one who opened this purchase; whoever finishes it (the page they came
+    // back to, or their AI) is named only when the purchase was opened before this record kept openers.
+    // Written on the record's version, so a purchase opened meanwhile stays open. A finished one stays
+    // listed for its day too, so finishing it again (a second tab, a reload) answers `already` at the seller.
     await keep(deps.storage, groupId, cur => ({
-        ...(cur ?? rec), bought_by: by, bought_at: new Date().toISOString(), updates_until: result.updates_until ?? null,
+        ...(cur ?? rec), bought_by: opened.by || by, bought_at: new Date().toISOString(), updates_until: result.updates_until ?? null, open: openWith(cur),
     }));
     // The seller's prices are asked again; the caller forgets the repository's listing too
     // (default-repository.ts forgetCatalogue), which imports this file.

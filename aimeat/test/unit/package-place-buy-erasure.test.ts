@@ -7,6 +7,7 @@
  *   person who opened or paid it takes the erasure's pseudonym; another person's purchase is not
  *   touched (services/packages/sale/package-erasure.ts).
  * @version-history
+ *   v1.1.0 — 2026-12-11 — An open purchase the erased person opened takes the pseudonym too; another person's stays.
  *   v1.0.0 — 2026-12-11 — Initial (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -42,7 +43,8 @@ async function put(groupId: string, buy: Omit<PlaceBuy, 'group_id'>): Promise<vo
 describe('an erasure and this AIMEAT\'s purchases from Get apps', () => {
     it('gives the erased buyer the pseudonym and keeps the purchase; another person\'s stays as it was', async () => {
         const base = { seller: 'aimeat-test-001-shop', opened_at: '2026-12-11T10:00:00.000Z', purchase: 'pp_0123456789abcdef01234567', act: 'buy' as const, updates_until: '2027-01-10T10:00:00.000Z' };
-        await put('kit::vendor', { ...base, opened_by: 'alice@aimeat-test-001-place', bought_by: 'alice@aimeat-test-001-place', bought_at: '2026-12-11T10:01:00.000Z' });
+        await put('kit::vendor', { ...base, opened_by: 'alice@aimeat-test-001-place', bought_by: 'alice@aimeat-test-001-place', bought_at: '2026-12-11T10:01:00.000Z',
+            open: { pp_0123456789abcdef01234567: { by: 'alice@aimeat-test-001-place', at: base.opened_at, act: 'buy' }, pp_aaaaaaaaaaaaaaaaaaaaaaaa: { by: 'carol@aimeat-test-001-place', at: base.opened_at, act: 'buy' } } });
         await put('desk::vendor', { ...base, opened_by: 'carol@aimeat-test-001-place' });
         const out = await erasePackageRecordsOf(storage, { name: 'alice', identities: ['alice@aimeat-test-001-place'] }, 'erased:abc123');
         expect(out.placeBuys).toBe(1);
@@ -50,6 +52,8 @@ describe('an erasure and this AIMEAT\'s purchases from Get apps', () => {
         expect(kit?.opened_by).toBe('erased:abc123');
         expect(kit?.bought_by).toBe('erased:abc123');
         expect(kit?.updates_until).toBe(base.updates_until);
+        expect(kit?.open?.pp_0123456789abcdef01234567?.by).toBe('erased:abc123');
+        expect(kit?.open?.pp_aaaaaaaaaaaaaaaaaaaaaaaa?.by).toBe('carol@aimeat-test-001-place');
         const desk = await placeBuyOf(storage, 'desk::vendor');
         expect(desk?.opened_by).toBe('carol@aimeat-test-001-place');
     });

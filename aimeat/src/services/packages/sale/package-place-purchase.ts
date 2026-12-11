@@ -34,6 +34,9 @@
  * @structure NS_PLACE_PURCHASE · PLACE_PURCHASE_PURPOSE · PlaceNode · placeBuyer · isPlacePurchaseId ·
  *   setPlacePurchasePeers · placeOffers · openPlacePurchase · completePlacePurchase · sweepPlacePurchases
  * @version-history
+ *   v1.0.1 — 2026-12-11 — Of two purchases a place opened before either was paid, the second carried out
+ *     is refunded with 409 ALREADY_HELD instead of charged and granted again: the node's holder is claimed
+ *     before the grant (change-prover finding, wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  *   v1.0.0 — 2026-12-11 — Initial (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  */
 import { randomUUID } from 'node:crypto';
@@ -52,7 +55,7 @@ import { commerceFeePercent } from '../../marketplace-fee.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { logger } from '../../../utils/logger.js';
 import { priceSale, carryOutSale, readOfferAsSeller, type Deps } from './package-sale-checkout.js';
-import { catalogueEntry, nodeHolder, subscriptionFor } from './package-sale-catalogue.js';
+import { catalogueEntry, nodeHolder, subscriptionFor, claimNodeHolder, releaseNodeHolder } from './package-sale-catalogue.js';
 import { readSellerProfile, sellerProfileReady, type SellerProfile } from './package-seller-profile.js';
 
 export const NS_PLACE_PURCHASE = 'package-place-purchase';
@@ -272,6 +275,26 @@ export async function completePlacePurchase(
         const now = parse((await storage.getMemory(NS_PLACE_PURCHASE, keyOf(id)))?.value);
         return { status: 'delivered', already: true, result: now?.result ?? null };
     }
+    // A purchase is the place's licence: of two purchases opened before either was paid, the first
+    // carried out holds the node, and the other is refunded, never granted again. The holder is
+    // claimed here, on the record's version, so two completions at the same moment grant once.
+    let heldHere = false;
+    if (line.act === 'buy') {
+        const held = await claimNodeHolder(storage, p.repository, p.groupId, p.node.node_id, p.buyer);
+        if (!held.claimed) {
+            const refund = await refundCollected({ config, storage }, handler, { buyerGhii: buyerRef, amount: p.amount, trackingCode: collected.trackingCode, seller });
+            if (refund.outcome !== 'refunded' && refund.outcome !== 'nothing_captured') {
+                await recordUndeliveredPayment({ config, storage }, {
+                    session: { id: p.id, buyerGhii: buyerRef, sellerGhii: priced.sellerGhii, total: p.amount, currency: p.currency, items: [{ title: p.title }] } as unknown as CheckoutSessionRecord,
+                    trackingCode: collected.trackingCode, rail: handler.id, refund, reason: 'the place holds this package already',
+                });
+            }
+            const failure = `This place holds the package already, so ${refund.outcome === 'refunded' ? 'this payment was refunded' : 'the seller was told to refund this payment'}. Renew it to get the updates again.`;
+            await updateRecord(storage, NS_PLACE_PURCHASE, keyOf(id), parse, cur => (cur ? { ...cur, status: 'failed' as const, failure } : UNCHANGED), { tag: 'package-sale' });
+            throw new CommerceError('ALREADY_HELD', 409, failure);
+        }
+        heldHere = true;
+    }
     let result: Record<string, unknown>;
     try {
         result = await carryOutSale(deps, {
@@ -281,6 +304,8 @@ export async function completePlacePurchase(
             payment: { handler: handler.id, ...(collected.saved ? { saved: collected.saved } : {}) },
         });
     } catch (err) {
+        // The node was claimed for this purchase above; the grant failed, so another purchase may hold it.
+        if (heldHere) await releaseNodeHolder(storage, p.repository, p.groupId, p.node.node_id, p.buyer);
         // Paid and not carried out: the payment goes back, or the seller holds it as undelivered.
         const refund = await refundCollected({ config, storage }, handler, { buyerGhii: buyerRef, amount: p.amount, trackingCode: collected.trackingCode, seller });
         if (refund.outcome !== 'refunded' && refund.outcome !== 'nothing_captured') {

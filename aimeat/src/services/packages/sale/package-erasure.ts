@@ -117,10 +117,14 @@ export async function erasePackageRecordsOf(
   // node's and stays; who opened and who paid take the pseudonym.
   for (const row of await storage.listMemory(NS_PLACE_BUYS, { prefix: 'buys.' })) {
     const v = row.value as PlaceBuy | undefined;
-    if (!v || !(mine.has(v.opened_by) || (v.bought_by !== undefined && mine.has(v.bought_by)))) continue;
+    const opens = Object.values(v?.open ?? {}).some(o => mine.has(o.by));
+    if (!v || !(mine.has(v.opened_by) || opens || (v.bought_by !== undefined && mine.has(v.bought_by)))) continue;
     await updateRecord<PlaceBuy | null>(storage, NS_PLACE_BUYS, row.key, x => (x && typeof (x as PlaceBuy).group_id === 'string' ? x as PlaceBuy : null), cur => {
       if (!cur) return UNCHANGED;
-      return { ...cur, opened_by: swap(cur.opened_by)!, ...(cur.bought_by !== undefined ? { bought_by: swap(cur.bought_by) } : {}) };
+      return {
+        ...cur, opened_by: swap(cur.opened_by)!, ...(cur.bought_by !== undefined ? { bought_by: swap(cur.bought_by) } : {}),
+        ...(cur.open ? { open: Object.fromEntries(Object.entries(cur.open).map(([id, o]) => [id, { ...o, by: swap(o.by)! }])) } : {}),
+      };
     }, { tag: 'package-place-buy' });
     out.placeBuys++;
   }
