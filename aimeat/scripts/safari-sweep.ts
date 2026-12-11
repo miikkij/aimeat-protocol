@@ -15,22 +15,26 @@
  *
  *   WHAT IT CANNOT SEE. Playwright's WebKit is the current engine (27.x), not the Safari of an old
  *   iOS, and it runs on this machine, not on Apple's frameworks: fonts, video codecs and the iOS
- *   keyboard differ. An old Safari is held by safari-floor.test.ts and by a real device.
+ *   keyboard differ, and Web Push does not work in it (see WEBKIT_PUSH_STUB). An old Safari is held
+ *   by safari-floor.test.ts and by a real device.
  *
  *   PAGES. The public pages are the node's own sitemap.xml plus the public SPA views the sitemap
  *   does not list. Signed in, every Settings & Controls page (the TABS of views/profile.js), every
  *   admin page (views/admin.js, for an operator) and the home's pages. The lists are read from
  *   the files, so a new page is in the sweep without an edit here.
  *
- *   SIGNED IN. The sweep signs in through the node's own dialog, once per engine, and reuses that
- *   session for every device. The account comes from AIMEAT_SWEEP_USER and AIMEAT_SWEEP_PASSWORD,
- *   or from the sandbox's first owner with --sandbox. It only opens pages: it presses nothing.
+ *   SIGNED IN. The sweep signs in through the node's own dialog once per device and engine, so six
+ *   sessions, because a session's refresh cookie is rotated on every page load and cannot be
+ *   shared between two browsers (see signIn). The account comes from AIMEAT_SWEEP_USER and
+ *   AIMEAT_SWEEP_PASSWORD, or from the sandbox's first owner with --sandbox. It only opens pages:
+ *   it presses nothing.
  * @structure args · devices · page lists · settle · signIn · visit · pixelDiff · verdict · report · main
  * @usage
  *   cd aimeat && pnpm safari:sweep                         # public pages of https://aimeat.io
  *   AIMEAT_SWEEP_USER=... AIMEAT_SWEEP_PASSWORD=... pnpm safari:sweep --signed-in
  *   pnpm safari:sweep --sandbox --signed-in                # the sandbox node, its first owner
- *   Options: --base <url> --devices mac,iphone,ipad --only <text> --out <dir> --diff 0.12
+ *   Options: --base <url> --devices mac,iphone,ipad --only <text> --out <dir> --diff 0.3 --locale fi-FI
+ *   Git Bash turns an argument that starts with / into a Windows path: --only profile, not /v1/profile.
  *   Exit 1 when a page fails in WebKit and not in Chromium. The report is <out>/index.html.
  * @version-history
  *   v1.0.0 — 2026-12-11 — Initial.
@@ -52,7 +56,9 @@ const sandbox = flag('sandbox') ? JSON.parse(readFileSync(join(AIMEAT, '.sandbox
 const BASE = (arg('base') || sandbox?.baseUrl || 'https://aimeat.io').replace(/\/$/, '');
 const SIGNED_IN = flag('signed-in');
 const ONLY = arg('only');
-const DIFF_LIMIT = Number(arg('diff', '0.12'));
+/** Above this share of differing pixels a page is named for a look. Font widths alone move a line
+ *  break and everything under it: on 2026-12-11 most pages that looked the same differed 5–30 %. */
+const DIFF_LIMIT = Number(arg('diff', '0.3'));
 const STAMP = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const OUT = resolve(arg('out') || join(AIMEAT, 'test-results', 'safari-sweep', STAMP));
 /** A screenshot stops at this many CSS pixels: a long page is judged by its top. */
@@ -70,6 +76,21 @@ const DEVICES: Device[] = [
   { id: 'iphone', label: 'iPhone 15', options: { ...pwDevices['iPhone 15'], locale: LOCALE } },
   { id: 'ipad', label: 'iPad Pro 11', options: { ...pwDevices['iPad Pro 11'], locale: LOCALE } },
 ];
+/**
+ * Playwright's WebKit on Windows freezes the whole page in PushManager.getSubscription(): the
+ * promise never settles and the page's main thread stops answering, so even a screenshot waits
+ * forever (measured 2026-12-11; Chromium answers "no subscription" at once, and Safari supports Web
+ * Push since 16). The Notifications page asks it on open, so WebKit pages get the answer Safari gives
+ * a browser that never subscribed. Added to WebKit contexts only.
+ */
+const WEBKIT_PUSH_STUB = `if (window.PushManager) PushManager.prototype.getSubscription = function () { return Promise.resolve(null); };`;
+
+async function newContext(browser: Browser, options: Parameters<Browser['newContext']>[0]): Promise<BrowserContext> {
+  const context = await browser.newContext(options);
+  if (browser.browserType().name() === 'webkit') await context.addInitScript(WEBKIT_PUSH_STUB);
+  return context;
+}
+
 const wanted = arg('devices') ? arg('devices').split(',') : DEVICES.map(d => d.id);
 const RUN_DEVICES = DEVICES.filter(d => wanted.includes(d.id));
 
@@ -95,11 +116,14 @@ async function sitemapPages(): Promise<string[]> {
     .filter(p => !/[?&]lang=es\b/.test(p));
 }
 
-/** The tab ids a view file registers, in its own order: `{ id: '<tab>'` at the start of an entry. */
-function tabIds(file: string): string[] {
+/** The page ids a view file registers in its list `anchor` (profile.js TABS, admin.js NAV_GROUPS),
+ *  in its own order: `{ id: '<tab>'` at the start of an entry. Throws when the anchor is gone, so a
+ *  renamed list stops the sweep instead of leaving its pages out. */
+function tabIds(file: string, anchor: string): string[] {
   const src = readFileSync(join(AIMEAT, 'public', 'views', file), 'utf8');
-  const block = src.slice(src.indexOf('const TABS'));
-  return [...new Set([...block.matchAll(/^\s*\{ id: '([a-z0-9-]+)'/gm)].map(m => m[1]))];
+  const at = src.indexOf(anchor);
+  if (at < 0) throw new Error(`views/${file} has no "${anchor}": the sweep reads its pages from there`);
+  return [...new Set([...src.slice(at).matchAll(/^\s*\{ id: '([A-Za-z0-9-]+)'/gm)].map(m => m[1]))];
 }
 
 async function pageList(): Promise<{ path: string; signedIn: boolean }[]> {
@@ -107,8 +131,8 @@ async function pageList(): Promise<{ path: string; signedIn: boolean }[]> {
   const list = pub.map(path => ({ path, signedIn: false }));
   if (SIGNED_IN) {
     const priv = [...HOME_PAGES, ...SIGNED_IN_EXTRA,
-      ...tabIds('profile.js').filter(t => !SKIP_TABS.has(t)).map(t => `/v1/profile?tab=${t}`),
-      ...tabIds('admin.js').map(t => `/v1/admin?tab=${t}`)];
+      ...tabIds('profile.js', 'const TABS').filter(t => !SKIP_TABS.has(t)).map(t => `/v1/profile?tab=${t}`),
+      ...tabIds('admin.js', 'const NAV_GROUPS').map(t => `/v1/admin?tab=${t}`)];
     // The front page looks different signed in, so it is judged both ways.
     list.push(...['/', ...priv].map(path => ({ path, signedIn: true })));
   }
@@ -123,13 +147,22 @@ async function pageList(): Promise<{ path: string; signedIn: boolean }[]> {
 // three devices side by side load the machine, so the first run judged the app catalogue blank
 // while its spinner still turned.
 
+/**
+ * The time of the last request event, or now while a request is still open. A request that is open
+ * counts as activity: the first signed-in runs took a page whose session renewal was still waiting
+ * for its answer as quiet, closed it, and the renewal's new refresh cookie never reached the browser;
+ * the node then read the old cookie as reuse a minute later and ended the session.
+ */
 function trackRequests(page: Page): () => number {
   let last = Date.now();
-  const touch = (r: { resourceType(): string }) => { if (r.resourceType() !== 'eventsource') last = Date.now(); };
-  page.on('request', touch);
-  page.on('requestfinished', touch);
-  page.on('requestfailed', touch);
-  return () => last;
+  const open = new Set<object>();
+  // The live stream (GET /v1/events, lib/live-updates.js) stays open for the page's life.
+  const counts = (r: { resourceType(): string; url(): string }) => r.resourceType() !== 'eventsource' && !/\/v1\/events\?/.test(r.url());
+  page.on('request', r => { if (counts(r)) { open.add(r); last = Date.now(); } });
+  const done = (r: { resourceType(): string; url(): string }) => { if (counts(r)) { open.delete(r); last = Date.now(); } };
+  page.on('requestfinished', done);
+  page.on('requestfailed', done);
+  return () => (open.size ? Date.now() : last);
 }
 
 /** The loading marks the views draw while they wait (the spinner, the poster's loading line). */
@@ -161,10 +194,16 @@ function credentials(): { user: string; password: string } {
   return { user, password };
 }
 
-/** Sign in through the node's own dialog and return the browser's storage, to reuse per device. */
-async function signIn(browser: Browser, engine: string): Promise<Awaited<ReturnType<BrowserContext['storageState']>>> {
+/**
+ * Sign in through the node's own dialog in a context of its own and return that context, which then
+ * opens the device's signed-in pages. Every device and engine signs in separately: every page load
+ * renews the session with its refresh cookie, which is rotated on each use, so contexts that shared
+ * one sign-in's cookie used a rotated-away copy, the node read it as reuse and ended the session,
+ * and the pages after it showed the sign-in page (2026-12-11, 34 pages on the first signed-in run).
+ */
+async function signIn(browser: Browser, engine: string, options: Parameters<Browser['newContext']>[0]): Promise<BrowserContext> {
   const { user, password } = credentials();
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const context = await newContext(browser, options);
   const page = await context.newPage();
   const last = trackRequests(page);
   await page.goto(`${BASE}/v1/home`, { waitUntil: 'domcontentloaded' });
@@ -176,9 +215,8 @@ async function signIn(browser: Browser, engine: string): Promise<Awaited<ReturnT
   const ok = await page.waitForFunction(() => !!localStorage.getItem('aimeat_session'), null, { timeout: 20000 }).then(() => true, () => false);
   if (!ok) throw new Error(`sign-in failed in ${engine}: the dialog did not store a session`);
   await settle(page, last);
-  const state = await context.storageState();
-  await context.close();
-  return state;
+  await page.close();
+  return context;
 }
 
 // ── Visit ────────────────────────────────────────────────────────────────────────────────────
@@ -186,6 +224,8 @@ async function signIn(browser: Browser, engine: string): Promise<Awaited<ReturnT
 interface Visit {
   status: number; finalPath: string; errors: string[]; consoleErrors: string[]; failed: string[];
   textLength: number; overflowX: number; viewportWidth: number; shot: string; loadMs: number;
+  /** The page held a session when it was judged (the auth lib's stored session). */
+  session: boolean;
 }
 
 /** WebKit's own notices that are not a fault of the page. The viewport meta names
@@ -198,8 +238,28 @@ const WEBKIT_NOTICES = [/Viewport argument key "interactive-widget" not recogniz
 /** One error message without the parts that differ between engines and runs (addresses, hashes). */
 const norm = (s: string) => s.replace(/https?:\/\/\S+/g, '<url>').replace(/\?v=[\w-]+/g, '').replace(/\d+/g, 'N').slice(0, 160);
 
+/** A visit has this long in all. A page that stops answering (on 2026-12-11 WebKit hung on the
+ *  Notifications page) is recorded as a failure, and the sweep goes on with the next page. */
+const VISIT_LIMIT_MS = 90000;
+
 async function visit(context: BrowserContext, path: string, shotFile: string): Promise<Visit> {
   const page = await context.newPage();
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<Visit>((done) => {
+    timer = setTimeout(() => {
+      void page.close({ runBeforeUnload: false }).catch(() => {});
+      done({ status: 0, finalPath: path, errors: [`the page did not answer within ${VISIT_LIMIT_MS / 1000} s`], consoleErrors: [], failed: [],
+        textLength: 0, overflowX: 0, viewportWidth: 0, shot: shotFile, loadMs: VISIT_LIMIT_MS, session: false });
+    }, VISIT_LIMIT_MS);
+  });
+  try {
+    return await Promise.race([visitPage(page, path, shotFile), limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function visitPage(page: Page, path: string, shotFile: string): Promise<Visit> {
   const errors: string[] = [];
   const consoleErrors: string[] = [];
   const failed: string[] = [];
@@ -208,12 +268,17 @@ async function visit(context: BrowserContext, path: string, shotFile: string): P
     if (!WEBKIT_NOTICES.some(re => re.test(text))) errors.push(text.slice(0, 300));
   });
   page.on('console', m => {
-    if (m.type() === 'error' && !WEBKIT_NOTICES.some(re => re.test(m.text()))) consoleErrors.push(m.text().slice(0, 300));
+    // "Failed to load resource" is the HTTP answer the response listener below records with its
+    // address; the console words it per engine ("410 ()" in WebKit, "410 (Gone)" in Chromium).
+    if (m.type() === 'error' && !/^Failed to load resource/.test(m.text()) && !WEBKIT_NOTICES.some(re => re.test(m.text()))) consoleErrors.push(m.text().slice(0, 300));
   });
   page.on('requestfailed', r => {
     const err = r.failure()?.errorText ?? '';
     // A navigation away cancels what the page had open; that is not a failure of the page.
     if (r.url().startsWith(BASE) && !/abort|cancel/i.test(err)) failed.push(`${r.resourceType()} ${r.url().slice(BASE.length)} ${err}`);
+  });
+  page.on('response', r => {
+    if (r.url().startsWith(BASE) && r.status() >= 400) failed.push(`HTTP ${r.status()} ${r.request().method()} ${r.url().slice(BASE.length).split('?')[0]}`);
   });
   const last = trackRequests(page);
   const t0 = Date.now();
@@ -226,17 +291,18 @@ async function visit(context: BrowserContext, path: string, shotFile: string): P
       text: (document.body?.innerText ?? '').replace(/\s+/g, ' ').trim().length,
       scrollWidth: doc.scrollWidth, innerWidth: window.innerWidth, height: doc.scrollHeight,
       path: location.pathname + location.search,
+      session: !!localStorage.getItem('aimeat_session'),
     };
-  }).catch(() => ({ text: 0, scrollWidth: 0, innerWidth: 0, height: 0, path: path }));
+  }).catch(() => ({ text: 0, scrollWidth: 0, innerWidth: 0, height: 0, path: path, session: false }));
   const height = Math.min(Math.max(m.height, 1), MAX_SHOT_HEIGHT);
   // The device's own width, not innerWidth: Chromium's phone mode widens the layout viewport to fit
   // a too-wide page (innerWidth 521 on a 393 px phone), which hides the overflow it is asked about.
   const width = page.viewportSize()?.width ?? m.innerWidth;
   await page.screenshot({ path: shotFile, scale: 'css', fullPage: true, clip: { x: 0, y: 0, width: Math.max(width, 1), height } })
     .catch(() => page.screenshot({ path: shotFile, scale: 'css' }).catch(() => {}));
-  await page.close();
+  await page.close().catch(() => {});   // closed already when the visit ran past its limit
   return {
-    status: resp?.status() ?? 0, finalPath: m.path, errors, consoleErrors, failed, textLength: m.text,
+    status: resp?.status() ?? 0, finalPath: m.path, errors, consoleErrors, failed, textLength: m.text, session: m.session,
     overflowX: Math.max(0, Math.max(m.scrollWidth, m.innerWidth) - width), viewportWidth: width, shot: shotFile, loadMs,
   };
 }
@@ -277,8 +343,13 @@ async function pixelDiff(page: Page, a: string, b: string, out: string): Promise
 type Level = 'ok' | 'warn' | 'fail';
 interface Row { path: string; signedIn: boolean; device: string; wk: Visit; cr: Visit; diff: number; level: Level; reasons: string[] }
 
-function verdict(wk: Visit, cr: Visit, diff: number): { level: Level; reasons: string[] } {
+function verdict(wk: Visit, cr: Visit, diff: number, signedIn: boolean): { level: Level; reasons: string[] } {
   const fails: string[] = []; const warns: string[] = [];
+  // A signed-in page is compared only while both engines hold their session. Chromium losing it is
+  // the reference gone (on 2026-12-11 a deploy answered one renewal with 502 and the iPad's Chromium
+  // stayed signed out), so the page is not judged; WebKit losing it is a finding.
+  if (signedIn && !cr.session) return { level: 'warn', reasons: ['not compared: Chromium had lost its session on this page'] };
+  if (signedIn && !wk.session) fails.push('WebKit had lost its session on this page');
   const crErr = new Set([...cr.errors, ...cr.consoleErrors].map(norm));
   if (wk.status >= 400 && cr.status < 400) fails.push(`WebKit got HTTP ${wk.status}, Chromium ${cr.status}`);
   else if (wk.status >= 400) warns.push(`HTTP ${wk.status} in both engines`);
@@ -291,7 +362,9 @@ function verdict(wk: Visit, cr: Visit, diff: number): { level: Level; reasons: s
   if (consoleOnlyWk.length) warns.push(`console error only in WebKit: ${consoleOnlyWk[0]}`);
   if (wk.overflowX > 2 && cr.overflowX <= 2) warns.push(`wider than the screen in WebKit only, by ${wk.overflowX} px`);
   else if (wk.overflowX > 2) warns.push(`wider than the screen in both engines, by ${wk.overflowX} px`);
-  if (wk.failed.length) warns.push(`${wk.failed.length} request(s) failed in WebKit: ${wk.failed[0]}`);
+  const crFailed = new Set(cr.failed.map(norm));
+  const failedOnlyWk = wk.failed.filter(f => !crFailed.has(norm(f)));
+  if (failedOnlyWk.length) warns.push(`${failedOnlyWk.length} request(s) failed in WebKit only: ${failedOnlyWk.join('; ').slice(0, 300)}`);
   if (diff > DIFF_LIMIT) warns.push(`${(diff * 100).toFixed(1)} % of the picture differs from Chromium`);
   return { level: fails.length ? 'fail' : warns.length ? 'warn' : 'ok', reasons: [...fails, ...warns] };
 }
@@ -331,7 +404,6 @@ async function main(): Promise<void> {
   console.log(`Safari sweep of ${BASE}: ${pages.length} pages × ${RUN_DEVICES.map(d => d.id).join(', ')}${SIGNED_IN ? ', signed in too' : ''}`);
   const wkBrowser = await webkit.launch();
   const crBrowser = await chromium.launch();
-  const states = SIGNED_IN ? { wk: await signIn(wkBrowser, 'WebKit'), cr: await signIn(crBrowser, 'Chromium') } : null;
   // tsx compiles the functions sent into a page with a __name() helper the page does not have
   // (as in ui-compare.ts); without this every comparison throws.
   const diffContext = await crBrowser.newContext();
@@ -341,11 +413,12 @@ async function main(): Promise<void> {
   const rows: Row[] = [];
 
   // One worker per device, each with a WebKit and a Chromium context for the signed-out pages and
-  // two more for the signed-in ones, so the devices run side by side.
+  // two more, each signed in on its own, for the signed-in ones, so the devices run side by side.
   await Promise.all(RUN_DEVICES.map(async (device) => {
-    const ctx = async (b: Browser, state?: unknown) => b.newContext({ ...device.options, ...(state ? { storageState: state as never } : {}) });
-    const out = { wk: await ctx(wkBrowser), cr: await ctx(crBrowser) };
-    const inn = states ? { wk: await ctx(wkBrowser, states.wk), cr: await ctx(crBrowser, states.cr) } : null;
+    const out = { wk: await newContext(wkBrowser, device.options), cr: await newContext(crBrowser, device.options) };
+    const inn = SIGNED_IN
+      ? { wk: await signIn(wkBrowser, `WebKit ${device.id}`, device.options), cr: await signIn(crBrowser, `Chromium ${device.id}`, device.options) }
+      : null;
     for (const p of pages) {
       const c = p.signedIn ? inn! : out;
       const base = join(OUT, 'shots', `${p.signedIn ? 'in' : 'out'}${p.path.replace(/[^a-z0-9]+/gi, '_')}-${device.id}`);
@@ -354,14 +427,14 @@ async function main(): Promise<void> {
         .catch((e) => { console.error(`picture comparison failed for ${p.path}: ${String(e).slice(0, 200)}`); return 1; });
       let wk = first;
       let diff = await compare(wk);
-      let { level, reasons } = verdict(wk, cr, diff);
+      let { level, reasons } = verdict(wk, cr, diff, p.signedIn);
       // A failure is visited once more in WebKit alone. Under the load of six browsers a page has
       // been caught mid-paint (a blank picture over text that was there); one that passes the second
       // time is named as unsteady, not broken, and keeps the first visit's finding in the report.
       if (level === 'fail') {
         const again = await visit(c.wk, p.path, `${base}-webkit.png`);
         const diff2 = await compare(again);
-        const second = verdict(again, cr, diff2);
+        const second = verdict(again, cr, diff2, p.signedIn);
         if (second.level !== 'fail') {
           wk = again; diff = diff2;
           level = 'warn';
