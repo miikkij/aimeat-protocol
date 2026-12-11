@@ -753,6 +753,15 @@
       "digest": "sha256:47899da5aff9d5064844f448",
       "note": "It checks pages on the session's sandbox node; its viewports follow skill aimeat-frontend-verify."
     },
+    "agent:change-prover": {
+      "reviewedOn": "2026-12-11",
+      "watches": [
+        "aimeat/scripts/sandbox.ts",
+        "aimeat/test/unit/publish-history-retention.test.ts"
+      ],
+      "digest": "sha256:a492ed2be9b9a70fb8b15b38",
+      "note": "It restarts the session's sandbox with --stop and a plain run, reads .sandbox.json, and names the retention test as the way a unit test reaches both backends."
+    },
     "agent:gatekeeper": {
       "reviewedOn": "2026-12-11",
       "watches": [
@@ -1255,6 +1264,10 @@
       "aimeat/src/services/app-space/quota.ts": "ed75804b7a1e85fd",
       "aimeat/src/tool-catalog/definitions/app-space.ts": "f701092ab1542cf1",
       "aimeat/src/static/sdk-libs/app-space/index.js": "4e67604a6dbe9626"
+    },
+    "agent:change-prover": {
+      "aimeat/scripts/sandbox.ts": "4a9dcd85e9615499",
+      "aimeat/test/unit/publish-history-retention.test.ts": "180987fed9a6b3c7"
     }
   }
 }
