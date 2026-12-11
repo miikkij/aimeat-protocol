@@ -70471,6 +70471,9 @@ paths:
         an owner, an org admin included, is refused (403) and nothing is provisioned. Requires the
         organism:invite scope, so it works from an H-2 app-origin session (role app). Each workspace
         grant needs the workspace's creator or an org creator/admin (403 otherwise). Rate-limited.
+        On a node that sends mail, the key's mail takes a turn of the account's emailed-invitation
+        allowance (rate_limits.invite_email, shared by the owner and their agents): past it the key is
+        refused with 429 RATE_LIMITED before any account is made.
       tags: [Organisms]
       security:
         - BearerAuth: []

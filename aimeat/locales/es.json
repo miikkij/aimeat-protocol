@@ -18985,7 +18985,7 @@
     "cfg_rate_limits_openrouter": "Proxy de OpenRouter por minuto",
     "cfgDesc_rate_limits_openrouter": "Solicitudes por minuto al proxy de OpenRouter de este servidor (predeterminado 30).",
     "cfg_rate_limits_invite_email": "Invitaciones por correo en 10 minutos",
-    "cfgDesc_rate_limits_invite_email": "Invitaciones que una cuenta puede enviar por correo en 10 minutos: las de un organismo y las de la lista de miembros de una app, juntas. La persona y sus agentes comparten el recuento (predeterminado 20).",
+    "cfgDesc_rate_limits_invite_email": "Invitaciones que una cuenta puede enviar por correo en 10 minutos: las de un organismo, las de la lista de miembros de una app y los correos de las claves de acceso, juntos. La persona y sus agentes comparten el recuento (predeterminado 20).",
     "cfg_rate_limits_email_lookup": "Búsquedas de correo en 10 minutos",
     "cfgDesc_rate_limits_email_lookup": "Direcciones de correo que una cuenta puede buscar en 10 minutos. Guardar a una persona por su correo e invitar a un contacto también cuentan, porque cada uno dice si la dirección tiene cuenta aquí (predeterminado 20).",
     "cfg_rate_limits_mail_send": "Correos enviados por minuto",

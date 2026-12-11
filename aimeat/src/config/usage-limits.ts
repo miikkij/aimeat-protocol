@@ -31,6 +31,7 @@
  *   router.post('/v1/ghii/magic-link', rateLimit(usageLimitOptions(config, 'signInLink', { keyBy: 'ip' })), …);
  *   const { max, windowMs } = usageLimit('emailLookup');
  * @version-history
+ *   v1.0.1 — 2026-12-11 — rate_limits.invite_email counts an access key's mail too (F-30ce4964ae).
  *   v1.0.0 — 2026-12-10 — Initial: thirteen limits move from code into settings, defaults unchanged.
  */
 // The tier's shape, written here rather than imported: config-types.ts names these tiers in
@@ -39,7 +40,7 @@ interface RateLimitTier { windowMs: number; max: number }
 
 /** Each usage limit's window and its default number, the one the code had before it became a setting. */
 export const USAGE_LIMIT_DEFAULTS = {
-  /** Invitations sent by email (an organism's, an app's member list), per account. */
+  /** Invitations sent by email (an organism's, an app's member list, an access key's mail), per account. */
   inviteEmail: { windowMs: 10 * 60_000, max: 20 },
   /** Email addresses looked up, saved as a contact or invited as a contact, per account. */
   emailLookup: { windowMs: 10 * 60_000, max: 20 },
@@ -76,7 +77,7 @@ export type UsageLimitName = keyof typeof USAGE_LIMIT_DEFAULTS;
  */
 export const USAGE_LIMIT_SETTINGS = [
   { key: 'rlInviteEmail', tier: 'inviteEmail', envVar: 'AIMEAT_RL_INVITE_EMAIL', dotPath: 'rate_limits.invite_email',
-    description: 'Invitations one account may send by email in 10 minutes: an organism\'s and an app member list\'s together. The person and their agents share the count (default 20)' },
+    description: 'Invitations one account may send by email in 10 minutes: an organism\'s, an app member list\'s and the access keys\' mails together. The person and their agents share the count (default 20)' },
   { key: 'rlEmailLookup', tier: 'emailLookup', envVar: 'AIMEAT_RL_EMAIL_LOOKUP', dotPath: 'rate_limits.email_lookup',
     description: 'Email addresses one account may look up in 10 minutes. Saving a person by email and inviting a contact count too, because each answers whether the address has an account here (default 20)' },
   { key: 'rlMailSend', tier: 'mailSend', envVar: 'AIMEAT_RL_MAIL_SEND', dotPath: 'rate_limits.mail_send',

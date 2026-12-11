@@ -6,6 +6,8 @@
  *   email invitations, provisioned-code ("key") invitations, and the PUBLIC invitation token flow.
  *   Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-11 — A code key's mail takes a turn of the account's emailed-invitation allowance
+ *     (rate_limits.invite_email), refused with 429 before the account is made (F-30ce4964ae).
  *   2026-12-11 — A code key's mail button goes to landing_url only when that is an address of the node
  *     or one of its apps, else to the node's own address (unit review 2026-12-10, F-e078e63c11).
  *   2026-12-10 — The rate limit reads its setting (rate_limits.invite_code; config/usage-limits.ts), so the operator can change it; the default is unchanged.
@@ -133,10 +135,8 @@ import { isValidEmail } from '../../utils/email-validator.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { newPasswordRefusal } from '../../services/sign-in-policy.js';
 import { sendMail } from '../../services/mail-gate.js';
+import { takeInviteEmailOnNode } from '../../services/account/limits.js';
 import { accountMadeBy } from '../../services/key-credentials.js';
-
-/** Why the key mail draws on no account count (mail-gate.ts third-party). */
-const KEY_MAIL_BOUND = 'Only an owner of the organism mints a key, under the route\'s rate limit (30 in ten minutes); the mail contains the key it made.';
 
 /**
  * Where a code key's mail may send its reader: an emailed invitation's return address (the node or an
@@ -649,6 +649,19 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     // still made, so no caller that names its own page loses the key.
     const landingUrl = keyLandingTarget(landing_url, config) ?? config.baseUrl;
 
+    // The key mail takes a turn of the account's emailed-invitation allowance
+    // (rate_limits.invite_email), the count an email invitation takes: the owner and their agents
+    // share it, and the operator sets the number. The mail goes out in the node's name to an address
+    // the minter chose, and before this one account could send about 4 300 of them a day (unit
+    // review 2026-12-10, F-30ce4964ae). Taken before anything is written, so a refused key leaves no
+    // account behind; a node that sends no mail counts nothing.
+    const emailSvc = nodeContext().email;
+    const mailTurn = emailSvc?.enabled ? await takeInviteEmailOnNode(`${inviter}@${config.nodeId}`) : null;
+    if (mailTurn && !mailTurn.ok) {
+      res.status(429).json(error(config.nodeId, mailTurn.code, mailTurn.message));
+      return;
+    }
+
     // Provision the guest account: the code IS the password (hashed → a minted high-entropy credential,
     // so the strength validator is intentionally skipped). The address is NOT verified by the key: the
     // minter chose it and is handed nothing that proves the recipient reads it, so a key could claim
@@ -726,10 +739,9 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     await storage.createInvitation(invitation);
 
     // Email the code + landing link (best-effort; a disabled transport returns false).
-    const emailSvc = nodeContext().email;
     let emailSent = false;
-    if (emailSvc?.enabled) {
-      emailSent = await sendMail(emailSvc, { kind: 'third-party', to: cleanEmail, count: { uncounted: KEY_MAIL_BOUND } }, { form: 'key-invite', args: {
+    if (emailSvc?.enabled && mailTurn?.ok) {
+      emailSent = await sendMail(emailSvc, { kind: 'third-party', to: cleanEmail, count: { turn: mailTurn } }, { form: 'key-invite', args: {
         code,
         landingUrl,
         orgName: organism.name,

@@ -20045,7 +20045,7 @@
     "cfg_rate_limits_openrouter": "OpenRouter proxy per minute",
     "cfgDesc_rate_limits_openrouter": "Requests a minute to this server's OpenRouter proxy (default 30).",
     "cfg_rate_limits_invite_email": "Email invitations in 10 minutes",
-    "cfgDesc_rate_limits_invite_email": "Invitations one account may send by email in 10 minutes: an organism's and an app member list's together. The person and their agents share the count (default 20).",
+    "cfgDesc_rate_limits_invite_email": "Invitations one account may send by email in 10 minutes: an organism's, an app member list's and the access keys' mails together. The person and their agents share the count (default 20).",
     "cfg_rate_limits_email_lookup": "Email lookups in 10 minutes",
     "cfgDesc_rate_limits_email_lookup": "Email addresses one account may look up in 10 minutes. Saving a person by email and inviting a contact count too, because each answers whether the address has an account here (default 20).",
     "cfg_rate_limits_mail_send": "Emails sent per minute",

@@ -41,6 +41,8 @@
  *   cd aimeat && pnpm exec node --import tsx test/e2e-email-delivery.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=email-delivery
  * @version-history
+ *   2026-12-11 — An access key's mail takes a turn of rate_limits.invite_email: past it the key is
+ *     refused with 429 and no account is made (F-30ce4964ae). The setting changes go through putConfig.
  *   2026-12-11 — An access key's button goes to the node or one of its apps: a foreign landing_url gives
  *     way to the node's address, and a page of the node is kept (unit review 2026-12-10, F-e078e63c11).
  *   2026-12-06 — An invoice's PDF arrives under the name a download of it gets ("Lasku <n> <buyer>.pdf").
@@ -233,6 +235,7 @@ async function run(): Promise<void> {
     await startNode();
 
     let opToken = '';
+    const putConfig = (path: string, value: unknown) => json('/v1/admin/config', { method: 'PUT', headers: bearer(opToken), body: JSON.stringify({ changes: [{ path, value }] }) });
     let opVerificationId = '';
     let recToken = '';
     let organismId = '';
@@ -260,10 +263,7 @@ async function run(): Promise<void> {
         // although the buyer has no password and the store promised none.
         const prelude = async () => (await fetch(`${BASE}/v1/libs/aimeat-auth.js`).then(r => r.text())).slice(0, 2000);
         assert((await prelude()).includes('"linkFirst":false'), 'a node with no purchase plan keeps the password first');
-        const set = (value: string) => json('/v1/admin/config', {
-            method: 'PUT', headers: { ...bearer(opToken), 'Content-Type': 'application/json' },
-            body: JSON.stringify({ changes: [{ path: 'site.purchase_plan', value }] }),
-        });
+        const set = (value: string) => putConfig('site.purchase_plan', value);
         const on = await set('Solo');
         assert(on.status === 200, `setting site.purchase_plan: ${on.status} ${short(on.body)}`);
         try {
@@ -276,10 +276,7 @@ async function run(): Promise<void> {
         // The node's own language travels in the libraries' prelude, which reads it before the
         // browser's (crew32 check: the pill spoke English on a Finnish place). The source was broken.
         assert(!(await prelude()).includes('"defaultLocale"'), 'no node language named, none in the prelude');
-        const lang = (value: string) => json('/v1/admin/config', {
-            method: 'PUT', headers: { ...bearer(opToken), 'Content-Type': 'application/json' },
-            body: JSON.stringify({ changes: [{ path: 'site.default_locale', value }] }),
-        });
+        const lang = (value: string) => putConfig('site.default_locale', value);
         assert((await lang('fi')).status === 200, 'setting site.default_locale');
         try {
             assert((await prelude()).includes('"defaultLocale":"fi"'), 'the prelude names the node\'s language');
@@ -328,10 +325,7 @@ async function run(): Promise<void> {
         assert(!mail.headers['reply-to'], `no Reply-To while email.reply_to is empty: ${mail.headers['reply-to']}`);
         // email.reply_to (Jouni, 2026-10-31 20.14): the owner's reply to an agent's report goes where
         // somebody reads it. The source was broken: the node's sends carried no Reply-To at all.
-        const setReplyTo = (value: string) => json('/v1/admin/config', {
-            method: 'PUT', headers: { ...bearer(opToken), 'Content-Type': 'application/json' },
-            body: JSON.stringify({ changes: [{ path: 'email.reply_to', value }] }),
-        });
+        const setReplyTo = (value: string) => putConfig('email.reply_to', value);
         const badAddr = await setReplyTo('not an address');
         assert(badAddr.status === 400, `an address that does not parse is refused: ${badAddr.status} ${short(badAddr.body)}`);
         const on = await setReplyTo('support@example.org');
@@ -697,6 +691,17 @@ async function run(): Promise<void> {
             const mail = await smtp!.waitForMail(`${name}@aimeat.test`, new RegExp(`Key${name}7x`));
             assert(!/example\.invalid/.test(mail.raw) && mail.text.includes(want), `the button goes to ${want}: ${mail.text.slice(0, 400)}`);
         }
+        // F-30ce4964ae: a key mail takes a turn of the emailed-invitation allowance the operator sets
+        // (rate_limits.invite_email). At 1 the second key is refused before its account is made: the
+        // same name is free for the key made once the setting is back at its default.
+        const allow = (value: number) => putConfig('rate_limits.invite_email', value);
+        const mint = (name: string) => json(`/v1/organisms/${organismId}/invitations/code`, { method: 'POST', headers: bearer(opToken),
+            body: JSON.stringify({ email: `${name}@aimeat.test`, username: name, code: `Key${name}7x` }) });
+        assert((await allow(1)).status === 200, 'setting the allowance');
+        const [first, refused] = [await mint(`edkeyone${STAMP}`), await mint(`edkeyover${STAMP}`)];
+        assert((await allow(20)).status === 200 && (await json('/v1/admin/config/rate_limits.invite_email', { method: 'DELETE', headers: bearer(opToken) })).status === 200, 'the default back');
+        assert(first.status === 201 && refused.status === 429 && refused.body.error?.code === 'RATE_LIMITED', `the key past the allowance is refused: ${first.status} ${refused.status} ${short(refused.body)}`);
+        assert((await mint(`edkeyover${STAMP}`)).status === 201, 'the refused key made no account, and the default allowance takes the key again');
     });
 
     // Jouni 2026-11-05, decision 14a: the credentials mail is an owner mail and goes to a verified

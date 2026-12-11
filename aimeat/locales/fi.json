@@ -20812,7 +20812,7 @@
     "cfg_rate_limits_openrouter": "OpenRouter-välitys minuutissa",
     "cfgDesc_rate_limits_openrouter": "Pyynnöt minuutissa tämän palvelimen OpenRouter-välitykseen (oletus 30).",
     "cfg_rate_limits_invite_email": "Sähköpostikutsut 10 minuutissa",
-    "cfgDesc_rate_limits_invite_email": "Kutsut, jotka yksi tili voi lähettää sähköpostilla 10 minuutissa: organismin ja sovelluksen jäsenlistan kutsut yhteensä. Ihminen ja hänen agenttinsa käyttävät samaa määrää (oletus 20).",
+    "cfgDesc_rate_limits_invite_email": "Kutsut, jotka yksi tili voi lähettää sähköpostilla 10 minuutissa: organismin ja sovelluksen jäsenlistan kutsut sekä käyttöavainten viestit yhteensä. Ihminen ja hänen agenttinsa käyttävät samaa määrää (oletus 20).",
     "cfg_rate_limits_email_lookup": "Osoitehaut 10 minuutissa",
     "cfgDesc_rate_limits_email_lookup": "Sähköpostiosoitteet, jotka yksi tili voi hakea 10 minuutissa. Myös henkilön tallennus sähköpostiosoitteella ja yhteystiedon kutsu lasketaan, koska kumpikin kertoo, onko osoitteella tili tässä palvelimessa (oletus 20).",
     "cfg_rate_limits_mail_send": "Lähtevät sähköpostit minuutissa",
