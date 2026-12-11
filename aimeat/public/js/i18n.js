@@ -6,7 +6,9 @@
  *   nested JSON into dot-notation keys, and exposes t()/tOr() lookup plus locale switching.
  *
  * @structure
- *   - loadTranslations(): fetches en.json as fallback + the active locale, version-cache-busted
+ *   - loadTranslations(): fetches en.json as fallback + the active locale, version-cache-busted;
+ *     with firstPaint, waits only for the first part of each and fetches the rest after
+ *   - stringsComplete(): resolves when the rest of the strings is in
  *   - t(key, vars) / tOr(key, fallbackText, vars): dot-key lookup with {var} interpolation
  *   - tEn(key): a key's English text, whatever the active locale
  *   - tn(key, n, vars): a count in the language's plural form (`<key>_one`, `<key>_other`, …)
@@ -17,6 +19,9 @@
  *   - flatten(): internal — collapses nested translation objects to dot-notation keys
  *
  * @version-history
+ *   v1.6.0 — 2026-12-11 — loadTranslations({ firstPaint }): a public page draws with the first part of
+ *     the files (src/server-bootstrap/locale-parts.ts) and the rest follows; a string asked for
+ *     before the rest arrived draws the page again when it does. stringsComplete() for the router.
  *   v1.1.1 — 2026-12-02 — Bundled, the module's address has no ?v=; the build id then comes from the
  *     shell's window.__B, so the locale files stay cached between builds.
  *   v1.1.0 — 2026-10-31 — The locale files are keyed by the node's build id (from this module's own
@@ -75,34 +80,81 @@ const _v = (() => {
   return typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : Date.now();
 })();
 
-/** Read one locale file, or null when it cannot be read. */
-async function readLocale(tag) {
-  const res = await fetch(`/locales/${tag}.json?v=${_v}`);
+/**
+ * Read one locale file, or one part of it (`first` or `rest`, src/server-bootstrap/locale-parts.ts),
+ * or null when it cannot be read.
+ */
+async function readLocale(tag, part) {
+  const res = await fetch(`/locales/${tag}.json?v=${_v}${part ? `&part=${part}` : ''}`);
   return res.ok ? res.json() : null;
 }
 
-/** Load translations for a locale. */
-export async function loadTranslations(locale) {
-  currentLocale = locale || detectLocale();
-
-  // English is the fallback for every key a language does not carry yet. Both files are asked for at
-  // once: one after the other, the page waited for the sum of the two downloads.
-  const [enData, locData] = await Promise.all([
-    readLocale('en'),
-    currentLocale !== 'en'
-      ? readLocale(currentLocale).catch((err) => { swallowed('i18n: loadTranslations', err); return null; })
+/** English and the page's language, both asked for at once: one after the other, the page waited for the sum. */
+function readBoth(tag, part) {
+  return Promise.all([
+    readLocale('en', part),
+    tag !== 'en'
+      ? readLocale(tag, part).catch((err) => { swallowed('i18n: loadTranslations', err); return null; })
       : Promise.resolve(null),
   ]);
+}
+
+/** The later part while it is on its way (loadTranslations with firstPaint), else null. */
+let laterPart = null;
+/** A string was asked for while the later part was on its way, so the page draws again when it arrives. */
+let askedEarly = false;
+
+/**
+ * Load translations for a locale. English is the fallback for every key a language does not carry yet.
+ *
+ * With `firstPaint`, only the first part of each file is waited for: the strings a public page draws
+ * with, about a tenth of the file. The rest (the signed-in work surfaces) is fetched at once but not
+ * waited for; stringsComplete() resolves when it is in. A whole file is about 900 kB compressed, and
+ * a first visit to a public page on a phone network stayed white for 7 to 15 seconds while English
+ * and the page's language arrived (Safari sweep, 2026-12-11).
+ */
+export async function loadTranslations(locale, { firstPaint = false } = {}) {
+  currentLocale = locale || detectLocale();
+  const tag = currentLocale;
+
+  const [enData, locData] = await readBoth(tag, firstPaint ? 'first' : null);
   if (enData) fallback = flatten(enData);
   translations = locData ? { ...fallback, ...flatten(locData) } : fallback;
+  laterPart = null;
+  askedEarly = false;
+
+  if (firstPaint) {
+    const pending = readBoth(tag, 'rest').then(([enRest, locRest]) => {
+      // A language switch while this was on its way loaded whole files of its own.
+      if (laterPart !== pending) return;
+      const en = enRest ? flatten(enRest) : {};
+      fallback = { ...fallback, ...en };
+      translations = { ...translations, ...en, ...(locRest ? flatten(locRest) : {}) };
+      // A view that drew one of these strings before it arrived showed its key or its English
+      // fallback: the listeners draw the page again (spa.html App).
+      if (askedEarly) for (const fn of listeners) fn(currentLocale);
+    }).catch((err) => { swallowed('i18n: the later part', err); }).finally(() => {
+      if (laterPart === pending) laterPart = null;
+    });
+    laterPart = pending;
+  }
 
   persistLocale(currentLocale);
   document.documentElement.lang = currentLocale;
 }
 
+/** Resolves when every string of the page's language is in: at once, or when the later part arrives. */
+export function stringsComplete() {
+  return laterPart || Promise.resolve();
+}
+
 /** Translate a dot-notation key with optional interpolation. Returns the key itself if not found. */
 export function t(key, vars) {
-  let str = translations[key] ?? fallback[key] ?? key;
+  let str = translations[key] ?? fallback[key];
+  if (str === undefined) {
+    if (laterPart) askedEarly = true;
+    str = key;
+  }
   if (vars && typeof str === 'string') {
     for (const [k, v] of Object.entries(vars)) {
       str = str.replaceAll(`{${k}}`, String(v));

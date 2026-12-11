@@ -1196,7 +1196,7 @@
     import { h, render, Component } from 'preact';
     import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
     import htm from 'htm';
-    import { loadTranslations, t, tPrefix, getLocale, switchLocale, onLocaleChange, applyAccountLocale } from '/js/i18n.js';
+    import { loadTranslations, stringsComplete, t, tPrefix, getLocale, switchLocale, onLocaleChange, applyAccountLocale } from '/js/i18n.js';
     // Side-effect import, and EARLY on purpose: the browser fires `beforeinstallprompt` once,
     // shortly after load, and the module must be listening before views lazy-load.
     import '/js/install-prompt.js';
@@ -1497,8 +1497,18 @@
     const isModuleLoadFailure = (err) =>
       /dynamically imported module|Importing a module script failed|error loading dynamically imported module/i
         .test(String(err?.message || err));
+    // THE PUBLIC PAGES DRAW BEFORE ALL THE STRINGS ARE IN. A locale file is about 900 kB compressed,
+    // and a first visit waited for English and the page's language before anything drew: 7 to 15
+    // seconds of white page on a phone network (Safari sweep, 2026-12-11). On these addresses the
+    // boot waits only for the first part of the strings (js/i18n.js, src/server-bootstrap/
+    // locale-parts.ts); every other view waits until the rest is in before it loads.
+    const FIRST_PAINT_ROUTES = new Set([
+      '/', '/v1/portal', '/v1/how-it-works', '/v1/business', '/v1/changelog', '/v1/how-an-app-builds',
+      '/v1/connect-your-ai', '/v1/glossary', '/v1/transparency', '/v1/everything',
+    ]);
     async function loadView(loader) {
       try {
+        if (!FIRST_PAINT_ROUTES.has(location.pathname)) await stringsComplete();
         const mod = await loader();
         try { sessionStorage.removeItem(VIEW_RELOAD_KEY); } catch (e) { console.warn('[spa] view reload flag:', e.message); }
         return mod;
@@ -1523,6 +1533,7 @@
       const [View, setView] = useState(null);
       const [viewError, setViewError] = useState(null);
       const [locale, setLocale] = useState(getLocale());
+      const [, setStringsTick] = useState(0);
 
       // Navigate to a route
       const navigate = useCallback(async (requested, replace = false) => {
@@ -1662,7 +1673,9 @@
 
       // Listen for locale changes
       useEffect(() => {
-        return onLocaleChange((loc) => setLocale(loc));
+        // The tick draws the page again when the rest of the strings arrives in the same language
+        // (js/i18n.js loadTranslations firstPaint): the locale alone would not change.
+        return onLocaleChange((loc) => { setLocale(loc); setStringsTick((n) => n + 1); });
       }, []);
 
       // On a signed-in-only node the view depends on the session (viewFor): a sign-in in the dialog
@@ -2208,8 +2221,8 @@
           .catch((err) => console.warn('Service worker registration failed:', err.message));
       }
 
-      // Load translations
-      await loadTranslations();
+      // Load translations: on a public page only the first part of them (FIRST_PAINT_ROUTES).
+      await loadTranslations(undefined, { firstPaint: FIRST_PAINT_ROUTES.has(location.pathname) });
 
       // The static agent footer stays English in the markup for readers that run no script; a
       // person sees its words in the page language, and again after a language switch.

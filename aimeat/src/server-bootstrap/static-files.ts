@@ -11,6 +11,9 @@
  *   - setupStaticFiles() -- main entry, applied during server bootstrap
  *   - STATIC_HTML_REDIRECTS -- map of legacy .html paths to canonical /v1/ routes
  * @version-history
+ *   v1.23.0 -- 2026-12-11 -- /locales/<lang>.json?part=first|rest (locale-parts.ts): the SPA draws a
+ *     public page with the first part and fetches the rest after the paint. A request without `part`
+ *     is the whole file, as before.
  *   v1.22.0 -- 2026-12-02 -- GET /css/bundle/<hash>.css serves the shell's joined stylesheets
  *     (utils/stylesheet-bundle.ts), immutable for a year; the build's module bundles under /bundle/
  *     (scripts/bundle-spa.mjs) are kept the same way, and their manifest is read at start.
@@ -107,6 +110,7 @@ import { serveSpa } from '../routes/portal.js';
 import { isCurrentAssetTag, BUILD_ID, PROCESS_BUILD_ID, resolvePublicFile } from '../routes/portal-spa.js';
 import { buildAuthMd } from '../services/auth-md.js';
 import { resolveAssetDir } from './asset-dirs.js';
+import { localePartsHandler } from './locale-parts.js';
 import { appOriginServiceWorker, appOriginOfflineWorker } from '../utils/app-sw-source.js';
 import { appFrameHostScript, appFrameCoreScript } from '../utils/app-frame-assets.js';
 import { pageOriginOf } from '../services/html-page.js';
@@ -516,6 +520,7 @@ export function setupStaticFiles(app: express.Express, config: AimeatConfig): vo
   // restarted; with the old per-load key, every view downloaded both 2 MB files (v27 P7).
   const localeDir = resolveAssetDir('locales', __dirname, process.cwd());
   if (localeDir) {
+    app.use('/locales', localePartsHandler(localeDir));
     app.use('/locales', express.static(localeDir, {
       dotfiles: 'deny',
       etag: true,
