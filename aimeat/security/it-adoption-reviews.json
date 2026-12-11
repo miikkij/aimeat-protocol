@@ -93,7 +93,7 @@
       "digest": "sha256:d6dc04d4d87d7788046219ce"
     },
     "05-data-protection.md": {
-      "reviewedOn": "2026-12-10",
+      "reviewedOn": "2026-12-11",
       "watches": [
         "aimeat/src/services/classification/defaults.ts",
         "aimeat/src/services/classification/levels.ts",
@@ -110,7 +110,7 @@
         "aimeat/src/services/app-space/unused-sweep.ts",
         "aimeat/src/services/app-space/touch.ts"
       ],
-      "digest": "sha256:9e014e03786e4ec135a8ea79"
+      "digest": "sha256:529166feee56f20b69e9af2b"
     },
     "06-ai-and-models.md": {
       "reviewedOn": "2026-12-06",
@@ -426,7 +426,7 @@
       "aimeat/src/services/content/risk-store.ts": "252b4fec38df8c15",
       "aimeat/src/services/content/risk-keys.ts": "2119fb0b93e600bb",
       "aimeat/src/services/content/risk-erasure.ts": "3f43dfe241bd2f3f",
-      "aimeat/src/services/workspace/place-held.ts": "8b85a64a74b85086",
+      "aimeat/src/services/workspace/place-held.ts": "b366af208706eca3",
       "aimeat/src/storage/erased-account-records.ts": "c6c648ea7ce9bd75",
       "aimeat/src/services/privacy-proof/proof.ts": "8b640f22f2db47ae",
       "aimeat/src/services/app-space/unused-sweep.ts": "29513ed78e780021",

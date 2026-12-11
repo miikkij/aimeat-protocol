@@ -87,6 +87,7 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { seedPassword } from './helpers/seed-password.js';
 import { openInBrowser } from './helpers/open-sign-in-link.js';
+import { retryJson } from './helpers/retry-json.js';
 
 const PORT = Number(process.env.E2E_EMAIL_PORT ?? 28294);
 const SMTP_PORT = PORT + 1;
@@ -106,25 +107,7 @@ async function test(name: string, fn: () => Promise<void>): Promise<void> {
 function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const sleep = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms));
 
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-    let res: Response | null = null;
-    for (let attempt = 0; attempt < 5; attempt++) {
-        try {
-            res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-            break;
-        } catch (err) {
-            // Extensions keep mounting for a few seconds after /v1/spec answers, and a connection
-            // made in that window is reset. Retrying beats widening the readiness probe into
-            // something that lies about what is ready.
-            if (attempt === 4) throw err;
-            await sleep(500);
-        }
-    }
-    if (!res) throw new Error('unreachable');
-    const ct = res.headers.get('content-type') ?? '';
-    const body = res.status === 204 ? null : ct.includes('json') ? await res.json() : { _raw: await res.text() };
-    return { status: res.status, body };
-}
+const json = retryJson(BASE);
 const bearer = (t: string): Record<string, string> => ({ Authorization: `Bearer ${t}` });
 /** A client address of its own, so a case does not spend the per-address limit of the cases before it. */
 let clientSeq = 0;
@@ -705,29 +688,15 @@ async function run(): Promise<void> {
 
     // Unit review 2026-12-10, F-e078e63c11: the mail comes from the node, so its button goes to the
     // node or one of its apps; another address gives way to the node's own and the key is still made.
-    await test("an access key's button never goes to another site: a foreign landing_url gives way to the node's address", async () => {
+    await test("an access key's button goes to a page of the node, and a foreign landing_url gives way to the node's address", async () => {
         smtp!.clear();
-        const name = `edkeyland${STAMP}`;
-        const mint = await json(`/v1/organisms/${organismId}/invitations/code`, {
-            method: 'POST', headers: bearer(opToken),
-            body: JSON.stringify({ email: `${name}@aimeat.test`, username: name, code: 'KeyLanding7x', landing_url: 'https://login.example.invalid/aimeat"><b>x' }),
-        });
-        assert(mint.status === 201, `the key is still made: ${mint.status} ${short(mint.body)}`);
-        const mail = await smtp!.waitForMail(`${name}@aimeat.test`, /KeyLanding7x/);
-        assert(!/example\.invalid/.test(mail.raw), `the mail carries the foreign address: ${mail.text.slice(0, 400)}`);
-        assert(mail.text.includes(BASE), `the button goes to the node: ${mail.text.slice(0, 400)}`);
-    });
-
-    await test("an access key's button goes to a page of the node itself when landing_url names one", async () => {
-        smtp!.clear();
-        const name = `edkeyown${STAMP}`;
-        const mint = await json(`/v1/organisms/${organismId}/invitations/code`, {
-            method: 'POST', headers: bearer(opToken),
-            body: JSON.stringify({ email: `${name}@aimeat.test`, username: name, code: 'KeyOwnPage7x', landing_url: `${BASE}/welcome?from=key` }),
-        });
-        assert(mint.status === 201, `code mint ${mint.status}: ${short(mint.body)}`);
-        const mail = await smtp!.waitForMail(`${name}@aimeat.test`, /KeyOwnPage7x/);
-        assert(mail.text.includes(`${BASE}/welcome?from=key`), `the node's own page is the button's address: ${mail.text.slice(0, 400)}`);
+        for (const [name, landing, want] of [[`edkeyland${STAMP}`, 'https://login.example.invalid/aimeat"><b>x', BASE], [`edkeyown${STAMP}`, `${BASE}/welcome?from=key`, `${BASE}/welcome?from=key`]]) {
+            const mint = await json(`/v1/organisms/${organismId}/invitations/code`, { method: 'POST', headers: bearer(opToken),
+                body: JSON.stringify({ email: `${name}@aimeat.test`, username: name, code: `Key${name}7x`, landing_url: landing }) });
+            assert(mint.status === 201, `the key is made either way: ${mint.status} ${short(mint.body)}`);
+            const mail = await smtp!.waitForMail(`${name}@aimeat.test`, new RegExp(`Key${name}7x`));
+            assert(!/example\.invalid/.test(mail.raw) && mail.text.includes(want), `the button goes to ${want}: ${mail.text.slice(0, 400)}`);
+        }
     });
 
     // Jouni 2026-11-05, decision 14a: the credentials mail is an owner mail and goes to a verified
