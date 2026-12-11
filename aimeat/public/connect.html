@@ -88,6 +88,11 @@
   }
   .client-card h3 { margin: 0; font-size: 16px; font-weight: 700; }
   .client-card .subtitle { color: var(--fg-muted); font-size: 13px; margin-top: -4px; }
+  /* A grid item is as wide as its longest line unless it may shrink: the VS Code command and the
+     claude command made the page 171 px wider than a phone. The card shrinks, its code wraps
+     anywhere and its pre block scrolls inside the card. */
+  .client-card { min-width: 0; }
+  .client-card code { overflow-wrap: anywhere; }
   .client-card .steps { font-size: 14px; color: var(--fg); margin: 4px 0 0 0; padding-left: 18px; }
   .client-card .steps li { margin-bottom: 3px; }
   .client-card pre {
