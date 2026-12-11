@@ -16,6 +16,9 @@
  *   - registerNodeSiteService() / nodeSiteService(): the node's one instance, for one cache
  *
  * @version-history
+ *   v1.7.2 — 2026-12-11 — containsMemoryTag finds a memory tag in a script in one pass, in place of
+ *     a regular expression that was quadratic on a script full of `{{memory:` (CodeQL
+ *     js/polynomial-redos, alerts 1873 and 1874).
  *   v1.7.1 — 2026-12-11 — validateTemplate reads the script blocks with utils/html-blocks.ts
  *     scriptElements, in linear time, and a script that is never closed counts as a script: the
  *     browser runs it to the end of the page, and the expression skipped it, so a memory tag in it
@@ -60,6 +63,28 @@ import { logger } from '../utils/logger.js';
 import { scriptElements } from '../utils/html-blocks.js';
 
 const __dirname_site = dirname(fileURLToPath(import.meta.url));
+
+const MEMORY_TAG_OPEN = '{{memory:';
+
+/**
+ * Whether the text holds a memory tag: `{{memory:`, one or more characters that are not `}`, then
+ * `}}`. The same test as /\{\{memory:[^}]+\}\}/, in one pass: that expression restarted at every
+ * `{{memory:` and scanned to the end when no `}` followed, quadratic in a template's script
+ * (CodeQL js/polynomial-redos, alerts 1873 and 1874). The first `}` after an opening is the only
+ * place its tag can end, and it is found once for every opening before it.
+ */
+function containsMemoryTag(text: string): boolean {
+    let brace = -1;
+    for (let at = text.indexOf(MEMORY_TAG_OPEN); at >= 0; at = text.indexOf(MEMORY_TAG_OPEN, at + 1)) {
+        const start = at + MEMORY_TAG_OPEN.length;
+        if (brace < start) {
+            brace = text.indexOf('}', start);
+            if (brace < 0) return false;
+        }
+        if (brace > start && text[brace + 1] === '}') return true;
+    }
+    return false;
+}
 
 /** Resolve path to public/spa.html (works from both src/ and dist/). */
 function resolveSpaHtmlPath(): string {
@@ -643,7 +668,7 @@ export class SiteService {
         // Block script injection via memory tags: <script>...{{memory:*}}...</script>
         // Every script the browser runs, an unclosed last one included, read in one pass.
         for (const { attrs, body } of scriptElements(template, { unclosed: true })) {
-            if (/\{\{memory:[^}]+\}\}/.test(attrs) || /\{\{memory:[^}]+\}\}/.test(body)) {
+            if (containsMemoryTag(attrs) || containsMemoryTag(body)) {
                 throw new SiteError('TEMPLATE_INVALID', 'Template must not contain {{memory:*}} tags inside <script> blocks', 422);
             }
         }

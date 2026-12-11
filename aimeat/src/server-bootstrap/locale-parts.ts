@@ -13,11 +13,14 @@
  *   A request without `part` is the whole file, served by express.static as before.
  * @structure LATER_SEGMENTS · FIRST_PAINT_NAMES · isLaterKey() · splitLocale() · localePartsHandler()
  * @version-history
+ *   v1.0.1 -- 2026-12-11 -- localePartsHandler reads a file from the locale directory's own listing,
+ *     and the request only names which one (CodeQL js/path-injection, alerts 1876 and 1877).
  *   v1.0.0 -- 2026-12-11 -- Initial.
  */
-import { readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Request, Response, NextFunction } from 'express';
+import { logger } from '../utils/logger.js';
 
 /**
  * The first key segments whose strings go to the later part: the signed-in work surfaces. A key's
@@ -79,11 +82,26 @@ const LOCALE_FILE = /^[a-z]{2}(?:-[A-Za-z]{2,4})?\.json$/;
  * version and the part, so a page view costs a 304 while the file is unchanged, as the whole file does.
  */
 export function localePartsHandler(localeDir: string) {
+  // The locale files are listed once, when the handler is made: a request only picks one of them
+  // by name, and the path read is always the listed one, never one built from the request
+  // (CodeQL js/path-injection). A file added later is served whole by express.static until restart.
+  let files: ReadonlyMap<string, string> | undefined;
+  const listed = (): ReadonlyMap<string, string> => {
+    if (!files) {
+      let names: string[] = [];
+      try { names = readdirSync(localeDir); } catch (err) {
+        // The list stays empty: every request passes on to express.static, which answers it.
+        logger.warn('locale directory not listed; locale parts are not served', { dir: localeDir, error: String(err) });
+      }
+      files = new Map(names.filter((n) => LOCALE_FILE.test(n)).map((n) => [n, join(localeDir, n)]));
+    }
+    return files;
+  };
   return (req: Request, res: Response, next: NextFunction): void => {
     const part = req.query.part;
-    const name = req.path.replace(/^\//, '');
-    if ((part !== 'first' && part !== 'rest') || !LOCALE_FILE.test(name)) { next(); return; }
-    const path = join(localeDir, name);
+    if (part !== 'first' && part !== 'rest') { next(); return; }
+    const path = listed().get(req.path.replace(/^\//, ''));
+    if (!path) { next(); return; }
     let stat;
     try { stat = statSync(path); } catch { next(); return; }
     let parts = cache.get(path);

@@ -16,6 +16,8 @@
  *     a script that is never closed (the browser runs it to the end of the page).
  * @usage cd aimeat && pnpm exec vitest run test/unit/html-script-blocks-linear.test.ts
  * @version-history
+ *   2026-12-11 — A script full of `{{memory:` with no closing brace (CodeQL js/polynomial-redos,
+ *     alerts 1873 and 1874), and the site template's memory tag read as before.
  *   2026-12-11 — The obfuscator's ceiling is 1500 ms: its own capped obfuscations crossed 500 ms on a
  *     loaded machine (CEILING_MS).
  *   2026-12-11 — Initial (secaudit2026nov23 round 1, node load).
@@ -37,6 +39,9 @@ const HOSTILE: Record<string, string> = {
   'open tags with no closing tag': '<script>x'.repeat(40_000),
   'typed blocks with no closing tag': '<script type="application/json" id="x">x'.repeat(15_000),
   'closing tags with no >': '<script>x</script x'.repeat(20_000),
+  // CodeQL js/polynomial-redos, alerts 1873 and 1874: /\{\{memory:[^}]+\}\}/ restarted at every
+  // `{{memory:` and scanned to the end of the script when no `}` followed.
+  'memory tags with no closing brace': `<script>${'{{memory:'.repeat(20_000)}</script>`,
 };
 
 const site = new SiteService({ ...loadConfig().config, siteMaxTemplateSizeKb: 4096 } as never, {} as never);
@@ -134,5 +139,12 @@ describe('script block readers still read an ordinary page', () => {
     expect(() => validateTemplate(shell('<p>{{memory:about}}</p><script>var a = 1;</script>'))).not.toThrow();
     expect(() => validateTemplate(shell('<script>var a = "{{memory:about}}";</script>'))).toThrow(/inside <script>/);
     expect(() => validateTemplate(shell('<script>var a = "{{memory:about}}";'))).toThrow(/inside <script>/);
+    // The tag is `{{memory:`, one or more characters that are not `}`, then `}}`, as before.
+    expect(() => validateTemplate(shell('<script>"{{memory:a{b}}"</script>'))).toThrow(/inside <script>/);
+    expect(() => validateTemplate(shell('<script>"{{memory:{{memory:x}}"</script>'))).toThrow(/inside <script>/);
+    expect(() => validateTemplate(shell('<script x="{{memory:about}}"></script>'))).toThrow(/inside <script>/);
+    expect(() => validateTemplate(shell('<script>"{{memory:}}"</script>'))).not.toThrow();
+    expect(() => validateTemplate(shell('<script>"{{memory:a}x}}"</script>'))).not.toThrow();
+    expect(() => validateTemplate(shell('<script>"{{memory:abc"</script>'))).not.toThrow();
   });
 });
