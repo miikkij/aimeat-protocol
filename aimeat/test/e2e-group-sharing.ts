@@ -173,6 +173,18 @@ async function main() {
         assert(gotValue(r), `expected 200 with a value, got ${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data)}`);
     });
 
+    await test('a member\'s agent without memory:read is told the scope it lacks (403), not the 404 a stranger gets', async () => {
+        const ag = await json('/v1/agents', {
+            method: 'POST', headers: { Authorization: `Bearer ${B.ownerToken}` },
+            body: JSON.stringify({ name: `${B.name}noread`, owner: B.name, capabilities: ['memory'], scopes: ['memory:write'] }),
+        });
+        assert(ag.status === 201, `register agent: ${ag.status} ${JSON.stringify(ag.body?.error)}`);
+        const token = await getToken(ag.body.data.agent.gaii as string, ag.body.data.private_key, true);
+        const r = await readForeign(token, A.ghii, BORN);
+        assert(r.status === 403 && r.body?.error?.code === 'SCOPE_DENIED', `expected 403 SCOPE_DENIED, got ${r.status} ${JSON.stringify(r.body?.error)}`);
+        assert(!gotValue(r), 'and it carries no value');
+    });
+
     await test('a non-member is refused, as both principal types', async () => {
         const asAgent = await readForeign(C.agentToken, A.ghii, BORN);
         const asHuman = await readForeign(C.ownerToken, A.ghii, BORN);

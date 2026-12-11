@@ -115,6 +115,12 @@ await test('1. baseline: the agent\'s private upload is closed to the member', a
     assert(await readAs(B.token, agentGaii, KEY1) === 404, 'the member is refused before any record links it');
 });
 
+await test('1b. C, outside the organism, cannot decide who reads the workspace (403)', async () => {
+    const d = await json(`/v1/organisms/${orgId}/workspace-access/decision`, { method: 'POST', headers: auth(C.token), body: JSON.stringify({ ws: WS, requester: B.name, decision: 'deny' }) });
+    assert(d.status === 403 && d.body.error?.code === 'ACCESS_DENIED', `C decided: ${d.status} ${JSON.stringify(d.body.error)}`);
+    assert(await readAs(B.token, agentGaii, KEY1) === 404, 'and nothing changed for the member');
+});
+
 await test('2. the agent writes a draft record linking it: the member reads it, C does not', async () => {
     const w = await writeDraft(agentToken, `rec-${stamp}-1`, `https://example.invalid${pubPath(agentGaii, KEY1)}?v=1`);
     assert(w.status === 200, `draft ${w.status}: ${JSON.stringify(w.body.error)}`);

@@ -2270,8 +2270,7 @@ await test('Consent — ghii: a signed-in owner and agent the consent does not n
     const agent3 = await agentWithToken(owner3.token, { name: 'consent-outsider', owner: owner3Name, capabilities: ['memory'], model: 'test' });
     for (const [who, token] of [['owner3', owner3.token], ['agent3', agent3.token]]) {
         const { status, body } = await json(`/v1/memory/${encodeURIComponent(agentGaii)}/consent-test.ghii.data`, { headers: { Authorization: `Bearer ${token}` } });
-        // 2026-12-11: was 403 CONSENT_DENIED, the existence leak (f-2026-11-26-public-memory-read-private-record-existence).
-        assert(status === 404 && body.error?.code === 'NOT_FOUND', `${who} read a ghii: consent named for owner2: ${status} ${JSON.stringify(body.error ?? body.data)}`);
+        assert(status === 404 && body.error?.code === 'NOT_FOUND', `${who} read a ghii: consent named for owner2: ${status} ${JSON.stringify(body.error ?? body.data)}`); // 404 since f-2026-11-26-public-memory-read-private-record-existence
     }
 });
 

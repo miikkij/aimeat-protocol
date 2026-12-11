@@ -90,7 +90,7 @@
       "digest": "sha256:2c1a8cae8f77a4a92d26a2f2"
     },
     "5. Memory, files and search": {
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-11",
       "watches": [
         "aimeat/src/routes/memory.ts",
         "aimeat/src/routes/memory/history.ts",
@@ -104,7 +104,7 @@
         "aimeat/src/routes/content.ts",
         "aimeat/src/services/open-items.ts"
       ],
-      "digest": "sha256:96cb5470a947f83a699c10a7"
+      "digest": "sha256:576bca24ab9c73d25db9adee"
     },
     "6. Organisms, workspaces and knowledge": {
       "reviewedOn": "2026-12-11",
@@ -950,7 +950,7 @@
       "aimeat/src/routes/memory.ts": "7f04e5dd4346b09f",
       "aimeat/src/routes/memory/history.ts": "2f1601e58a86e606",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
-      "aimeat/src/routes/storage-files.ts": "0373e71695f0013b",
+      "aimeat/src/routes/storage-files.ts": "8b2103ed04fde774",
       "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "f6797de8a77421ac",
       "aimeat/src/services/memory-bin-sweep.ts": "d6e51fe4277e7639",
       "aimeat/src/services/schema-lock-rule.ts": "cdd24287062eb450",

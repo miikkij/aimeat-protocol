@@ -155,6 +155,22 @@ async function main() {
         assert(after.status === 404, `an outsider read the rewritten record: ${shown(after)}`);
     });
 
+    await test('a member\'s agent without memory:read is told the scope it lacks (403); an outsider\'s agent gets the 404 of a missing key', async () => {
+        const key = `mgb.scope.${stamp}`;
+        await bound(key);
+        const ag = await post('/v1/agents', B.token, { name: `mgbnoread${stamp}`, owner: B.name, capabilities: ['memory'], scopes: ['memory:write'] });
+        assert(ag.status === 201, `register agent: ${shown(ag)}`);
+        const gaii = ag.body.data.agent.gaii as string;
+        const timestamp = new Date().toISOString();
+        const signature = Buffer.from(await ed.signAsync(new TextEncoder().encode(gaii + timestamp), Buffer.from(ag.body.data.private_key, 'base64'))).toString('base64');
+        const tok = await json('/v1/auth/token', { method: 'POST', body: JSON.stringify({ gaii, timestamp, signature }) });
+        const path = `/v1/memory/${encodeURIComponent(A.ghii)}/${encodeURIComponent(key)}`;
+        const noWord = await json(path, { headers: as(tok.body.data.token) });
+        assert(noWord.status === 403 && noWord.body.error?.code === 'SCOPE_DENIED', `the member's agent without memory:read: ${shown(noWord)}`);
+        const outsider = await json(path, { headers: as(C.agentToken) });
+        assert(outsider.status === 404 && outsider.body.error?.code === 'NOT_FOUND', `the outsider's agent: ${shown(outsider)}`);
+    });
+
     console.log('\nPUT /v1/memory/{key}');
     await test('8. A private record is not turned into a group record with no group', async () => {
         const key = `mgb.put.${stamp}`;

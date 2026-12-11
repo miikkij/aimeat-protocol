@@ -819,8 +819,7 @@ await test('Federation switch on: an unrelated signed-in account and an anonymou
   // decision, which said allowed through the switch's consent before the fix.
   for (const [who, token] of [['unrelated owner', nonMember.ownerToken], ['anonymous', undefined]] as const) {
     const r = await fedRead('secret', token);
-    // 2026-12-11: was 403 CONSENT_DENIED, the existence leak (f-2026-11-26-public-memory-read-private-record-existence).
-    assert(r.status === 404 && r.body.error?.code === 'NOT_FOUND', `${who}: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+    assert(r.status === 404 && r.body.error?.code === 'NOT_FOUND', `${who}: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`); // 404 since f-2026-11-26-public-memory-read-private-record-existence
     assert(!JSON.stringify(r.body).includes('fedsecret-text'), `${who} got the private text`);
   }
 });

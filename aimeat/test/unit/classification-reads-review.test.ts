@@ -206,7 +206,9 @@ describe('TARGET-082 review: what a read hands out, and in which order it asks',
         await label(ALICE, 'secret.doc', HIDDEN);
         resetClassificationAudit();
         const { status } = await get(`/v1/memory/${encodeURIComponent(ALICE)}/secret.doc`, 'bob-agent');
-        expect(status).toBe(403);
+        // The gate's refusal is the 404 of a missing key (f-2026-11-26-public-memory-read-private-record-existence);
+        // the empty audit below is what shows the gate decided before the classification reader.
+        expect(status).toBe(404);
         expect(pendingClassificationAudit({ scope: ALICE }).filter(r => r.action === 'refused')).toEqual([]);
       });
 
@@ -227,7 +229,7 @@ describe('TARGET-082 review: what a read hands out, and in which order it asks',
         await setLabel(deps(), alice, fileTarget(ALICE, 'secret.txt'), { label: HIDDEN });
         resetClassificationAudit();
         const { status } = await get(`/v1/pub/${encodeURIComponent(ALICE)}/secret.txt`, 'bob-agent');
-        expect(status).toBe(403);
+        expect(status).toBe(404);
         expect(pendingClassificationAudit({ scope: ALICE }).filter(r => r.action === 'refused')).toEqual([]);
       });
 

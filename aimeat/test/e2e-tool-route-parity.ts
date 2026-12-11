@@ -811,8 +811,6 @@ await test('B16 USE KEPT: a key that does not exist is not found on both', async
     assert(tool.isError && tool.text === 'Memory entry not found', `tool: ${tool.text.slice(0, 200)}`);
 });
 
-// 2026-12-11: the route answered 403 CONSENT_DENIED and the tool "not public", which told bob's agent
-// that the record exists (f-2026-11-26-public-memory-read-private-record-existence).
 await test('B16 REFUSED: alice\'s private record answers bob\'s agent on both as a missing key does', async () => {
     const rest = await publicRead(PB_PRIVATE, pbBobAg.token);
     assert(rest.status === 404 && rest.body.error.code === 'NOT_FOUND', `route: ${show(rest)}`);

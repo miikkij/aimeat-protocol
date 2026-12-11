@@ -1776,8 +1776,7 @@ await test('68. A deleted agent takes its grants with it, so an agent re-created
     await json(`/v1/organisms/${orgId}`, { method: 'DELETE', headers: auth(x.token) });
     for (const who of [x, y]) await json(`/v1/owners/${who.name}`, { method: 'DELETE', headers: auth(who.token) });
 
-    // 2026-12-11: was 403; a refused read is the 404 of a missing key (f-2026-11-26-public-memory-read-private-record-existence).
-    assert(afterRead.status === 404, `the new agent read the grantor's record on the old consent: ${afterRead.status} ${JSON.stringify(afterRead.body?.data ?? afterRead.body?.error)}`);
+    assert(afterRead.status === 404, `the new agent read the grantor's record on the old consent (404 since f-2026-11-26-public-memory-read-private-record-existence): ${afterRead.status} ${JSON.stringify(afterRead.body?.data ?? afterRead.body?.error)}`);
     assert(afterOrg.status === 403 && afterOrg.body.error?.code === 'AGENT_NOT_ADMITTED',
         `the new agent was still on the organism's list: ${afterOrg.status} ${afterOrg.body.error?.code}`);
     assert(secondGrant.status === 201 && secondAttach.status === 201,
