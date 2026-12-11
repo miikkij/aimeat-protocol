@@ -15,18 +15,18 @@
  *     S's; P's Get apps says bought, by whom and until when; a second purchase is refused
  *   - Phase 4: P pulls and installs the bought package
  *   - Phase 5: a grant R refuses refunds the payment
+ *   - Phase 5b: two purchases opened on one place: the first buyer finishes his, the second paid one is refunded
  *   - Phase 6: a renewal by hand and an automatic one move the end of updates; no notice is left for
  *     an account S does not have
  *   - Phase 7: when the updates ended, a newer version is not offered and the install keeps working
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-place-purchase
  * @version-history
+ *   2026-12-11 — Nodes boot through helpers/boot-node.ts; phase 5b, two purchases opened on one place before
+ *     either is paid (moved from a unit file the change-prover run wrote).
  *   2026-12-11 — The shared harness (test, assert, expectRefusal, finish); an agent without commerce:buy and a
  *     non-operator's read of the seller details are refused; the place's routes are under /v1/federation/package-place/.
  *   v1.0.0 — 2026-12-11 — Initial (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  */
-import { randomBytes } from 'node:crypto';
-import { createServer } from '../src/server.js';
-import { loadConfig } from '../src/config.js';
 import { generateKeyPair, sign } from '../src/auth/keypair.js';
 import type { AimeatConfig } from '../src/config.js';
 import type { Server } from 'node:http';
@@ -37,7 +37,7 @@ import { signedSaleHeaders } from '../src/services/packages/sale/package-sale-au
 import { PLACE_PURCHASE_PURPOSE } from '../src/services/packages/sale/package-place-purchase.js';
 import { forgetCatalogue } from '../src/services/packages/catalogue/default-repository.js';
 import { ownerSignIn, setupOperator } from './helpers/owner-login.js';
-import { ownNodeDb } from './helpers/own-node-db.js';
+import { bootNode as bootShared } from './helpers/boot-node.js';
 import { test, assert, expectRefusal, finish } from './helpers/harness.js';
 
 interface NodeState {
@@ -54,23 +54,13 @@ function makeJson(baseUrl: string) {
     };
 }
 
+/** A node through the shared helper (helpers/boot-node.ts); every token is minted after the last boot. */
 async function bootNode(port: number, nodeId: string, repository: boolean, extra: Partial<AimeatConfig> = {}): Promise<NodeState> {
-    const adminPw = randomBytes(16).toString('base64url');
-    process.env.AIMEAT_PORT = String(port);
-    process.env.AIMEAT_DEV_MODE = 'true';
-    process.env.AIMEAT_TEST_MODE = 'true';
-    process.env.AIMEAT_ADMIN_PASSWORD = adminPw;
-    process.env.AIMEAT_NODE_ID = nodeId;
-    process.env.AIMEAT_BASE_URL = `http://127.0.0.1:${port}`;
-    const { config } = loadConfig({});
-    Object.assign(config, {
-        port, nodeId, baseUrl: `http://127.0.0.1:${port}`, devMode: true, testMode: true, adminPassword: adminPw,
-        ...(await ownNodeDb(String(port), { memory: true })).config, packagesEnabled: true, packageFederationEnabled: true, packageCreateRole: 'owner',
-        packageRepository: repository, testMoneyHandler: true,
-    }, extra);
-    const { app, storage } = await createServer(config);
-    const server = await new Promise<Server>((resolve) => { const s = app.listen(port, '127.0.0.1', () => resolve(s)); });
-    return { server, config, storage, baseUrl: `http://127.0.0.1:${port}`, nodeId, adminPw, json: makeJson(`http://127.0.0.1:${port}`) };
+    const n = await bootShared({
+        port, nodeId,
+        configure: c => { Object.assign(c, { packagesEnabled: true, packageFederationEnabled: true, packageCreateRole: 'owner', packageRepository: repository, testMoneyHandler: true }, extra); },
+    });
+    return { server: n.server, config: n.config, storage: n.storage, baseUrl: n.baseUrl, nodeId: n.nodeId, adminPw: n.adminPw, json: makeJson(n.baseUrl) };
 }
 
 async function signUp(node: NodeState, name: string): Promise<string> {
@@ -312,6 +302,34 @@ await test('A purchase for a node whose card does not match is refused by R afte
     // An unsigned request is refused.
     const unsigned = await S.json('/v1/federation/package-place/offers', { method: 'POST', body: JSON.stringify({ node_id: fakeId, repository: R.nodeId, group_ids: [desk] }) });
     expectRefusal(unsigned, 401);
+});
+
+console.log('\nPhase 5b — Two purchases opened on one place before either is paid');
+
+await test('Bob and Carol both open a purchase of DESK; Bob finishes his after Carol opened hers; Carol\'s, paid too, is refunded with 409 ALREADY_HELD', async () => {
+    const carolToken = await signUp(P, `carol${ts}`);
+    const a = await buyOnP({ group_id: desk });
+    assert(a.status === 201, `Bob opens: ${a.status} ${JSON.stringify(a.body)}`);
+    const b = await P.json('/v1/package-catalogue/buy', { method: 'POST', headers: auth(carolToken), body: JSON.stringify({ group_id: desk }) });
+    assert(b.status === 201, `Carol opens: ${b.status} ${JSON.stringify(b.body)}`);
+    const first = a.body.data.purchase as string;
+    const second = b.body.data.purchase as string;
+    // The first buyer comes back after the second opened: the place kept both (change-prover finding 1).
+    const done = await completeOnP({ group_id: desk, purchase: first, test_money: true });
+    assert(done.status === 200 && done.body.data.already === false, `Bob finishes: ${done.status} ${JSON.stringify(done.body)}`);
+    // Carol paid hers on her card page; S finishes it, as its Stripe webhook does (change-prover finding 2).
+    const key = await P.storage.getNodeKey();
+    const path = `/v1/federation/package-place/purchases/${second}/complete`;
+    const card = `card-second-${ts}`;
+    const body = { node_id: P.nodeId, url: P.baseUrl, public_key: key!.publicKey, handler: 'test.money', instrument: card };
+    const headers = await signedSaleHeaders(P.storage, P.config, S.nodeId, 'POST', path, body, PLACE_PURCHASE_PURPOSE);
+    const c = await S.json(path, { method: 'POST', headers, body: JSON.stringify(body) });
+    expectRefusal(c, 409, 'ALREADY_HELD');
+    const books = await booksOnS(card);
+    assert(books.charged - books.refunded === 0, `Carol's payment was kept: ${JSON.stringify(books)}`);
+    // Bob's own purchase finished once more charges nothing again.
+    const again = await completeOnP({ group_id: desk, purchase: first, test_money: true });
+    assert(again.status === 200 && again.body.data.already === true, `again: ${again.status} ${JSON.stringify(again.body)}`);
 });
 
 console.log('\nPhase 6 — Renewal');
