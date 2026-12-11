@@ -365,7 +365,9 @@ await test('6b. A consent OPENS a private read of the agent\'s own record, and r
 
     // Before: no consent, no read. Without this the "after" could be a key that was never readable.
     const before = await readIt();
-    assert(before.status === 403, `a stranger read a private key with no consent: ${before.status}`);
+    // 2026-12-11: before and after were 403, the existence leak; now the 404 of a missing key
+    // (f-2026-11-26-public-memory-read-private-record-existence).
+    assert(before.status === 404, `a stranger read a private key with no consent: ${before.status}`);
 
     const granted = await mcpRpc('tools/call', {
         name: 'aimeat_consent_grant',
@@ -385,7 +387,7 @@ await test('6b. A consent OPENS a private read of the agent\'s own record, and r
     assert(JSON.parse(revoked.body.result.content[0].text).revoked === true, 'revoke reported');
 
     const after = await readIt();
-    assert(after.status === 403,
+    assert(after.status === 404,
         `a REVOKED consent still opens the read: ${after.status} ${JSON.stringify(after.body?.data?.value)}`);
 });
 

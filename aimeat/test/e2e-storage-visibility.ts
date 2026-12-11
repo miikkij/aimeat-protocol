@@ -936,13 +936,14 @@ await test('39. Group member (agent-C) downloads the group file → 200', async 
     assert(data === testContent, `data mismatch: got ${data.length} bytes`);
 });
 
-await test('40. Non-member (agent-D) downloads the group file → 403, denial is audited', async () => {
-    // Pre-fix this returned 404 — file.groupId was never threaded into the consent check,
-    // so visibility:'group' resolved to missing_group_id for everyone (members included).
+await test('40. Non-member (agent-D) downloads the group file → 404, denial is audited', async () => {
+    // The answer is the 404 of a missing file since 2026-12-11 (it was 403, which told a non-member
+    // the file exists: f-2026-11-26-public-memory-read-private-record-existence). The audit row below
+    // is what proves the guard decided, not a missing group id.
     const { status } = await json(`/v1/pub/${encodeURIComponent(agentAGaii)}/${encodeURIComponent(groupFileKey)}`, {
         headers: { Authorization: `Bearer ${agentDToken}` },
     });
-    assert(status === 403, `expected 403, got ${status}`);
+    assert(status === 404, `expected 404, got ${status}`);
 
     // The DENIAL is recorded in the file owner's consent-audit log (allowed:false). The audit
     // endpoint merges the not-yet-flushed buffer, so it shows up immediately.

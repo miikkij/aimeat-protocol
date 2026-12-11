@@ -235,10 +235,12 @@ await test('13. Anonymous cannot read the workspace file → 404 (never public)'
     assert(res.status === 404, `anon expected 404, got ${res.status}`);
 });
 
-await test('14. Member B WITHOUT workspace access cannot read the file → 403', async () => {
+// 2026-12-11: the file read refusals in 14 to 17c were 403, the existence leak; now the 404 of a
+// missing file (f-2026-11-26-public-memory-read-private-record-existence).
+await test('14. Member B WITHOUT workspace access cannot read the file → 404', async () => {
     // B's access was revoked in test 8: a member who cannot read the workspace cannot read its files.
     const res = await fetch(pubUrl(), { headers: auth(B.token) });
-    assert(res.status === 403, `revoked member expected 403, got ${res.status}`);
+    assert(res.status === 404, `revoked member expected 404, got ${res.status}`);
 });
 
 await test('15. A re-approves B → B (member WITH access) reads the file → 200', async () => {
@@ -248,10 +250,10 @@ await test('15. A re-approves B → B (member WITH access) reads the file → 20
     assert(res.status === 200, `member with access expected 200, got ${res.status}`);
 });
 
-await test('16. A non-member (fresh owner C) cannot read the workspace file → 403', async () => {
+await test('16. A non-member (fresh owner C) cannot read the workspace file → 404', async () => {
     C = await setupOwner('c');
     const res = await fetch(pubUrl(), { headers: auth(C.token) });
-    assert(res.status === 403, `non-member expected 403, got ${res.status}`);
+    assert(res.status === 404, `non-member expected 404, got ${res.status}`);
 });
 
 await test('17. A file bound to MULTIPLE workspaces is readable via ANY one the caller can read', async () => {
@@ -265,7 +267,7 @@ await test('17. A file bound to MULTIPLE workspaces is readable via ANY one the 
     // C (member of NEITHER) is still denied.
     if (C) {
         const cres = await fetch(`${BASE}/v1/pub/${encodeURIComponent(A_GHII)}/${encodeURIComponent(multiKey)}`, { headers: auth(C.token) });
-        assert(cres.status === 403, `non-member expected 403 on multi-bound file, got ${cres.status}`);
+        assert(cres.status === 404, `non-member expected 404 on multi-bound file, got ${cres.status}`);
     }
 });
 
@@ -289,7 +291,7 @@ await test('17b. A CHUNKED upload bound to the workspace lands bound: member B r
     assert(b.status === 200, `member with access expected 200, got ${b.status}`);
     if (C) {
         const c = await fetch(url, { headers: auth(C.token) });
-        assert(c.status === 403, `non-member expected 403, got ${c.status}`);
+        assert(c.status === 404, `non-member expected 404, got ${c.status}`);
     }
 });
 
@@ -306,7 +308,7 @@ await test('17c. A PRESIGNED file upload carries visibility and workspace_refs i
     assert(b.status === 200, `member with access expected 200, got ${b.status}`);
     if (C) {
         const c = await fetch(url, { headers: auth(C.token) });
-        assert(c.status === 403, `non-member expected 403, got ${c.status}`);
+        assert(c.status === 404, `non-member expected 404, got ${c.status}`);
     }
 });
 

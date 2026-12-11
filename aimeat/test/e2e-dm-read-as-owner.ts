@@ -405,20 +405,21 @@ await test('10b. The agent holding messages:read-as-owner opens a mailbox attach
     // Refusals: no messages:read-as-owner; the owner's other private file; a private file merely placed
     // under a dm/ key; another owner's agent.
     const plain = await fetch(`${BASE}${pubPath(localKey)}`, bearer(storebot.token));
-    assert(plain.status === 403, `an agent without messages:read-as-owner opened the attachment: ${plain.status}`);
+    // 2026-12-11: was 403; a refused read is the 404 of a missing file (f-2026-11-26-public-memory-read-private-record-existence).
+    assert(plain.status === 404, `an agent without messages:read-as-owner opened the attachment: ${plain.status}`);
     const plainMcp = await (await connectMcp(storebot.gaii, storebot.key)).call('aimeat_storage_download', { key: ref });
     assert(!plainMcp.ok, 'an agent without messages:read-as-owner opened the attachment over MCP');
     const other = await upload(alice.token, `notes/secret-${stamp}.txt`, 'not mail');
     assert(other.status === 201 || other.status === 200, `alice's upload: ${other.status}`);
     const otherRead = await fetch(`${BASE}${pubPath(`notes/secret-${stamp}.txt`)}`, bearer(attbot.token));
-    assert(otherRead.status === 403, `the mailbox word opened the owner's other private file: ${otherRead.status}`);
+    assert(otherRead.status === 404, `the mailbox word opened the owner's other private file: ${otherRead.status}`);
     const forgedKey = `dm/${sent.body.data.message.conversationId}/not-a-message/x${stamp}`;
     const forged = await upload(alice.token, forgedKey, 'placed, not received');
     assert(forged.status === 201 || forged.status === 200, `alice's dm/ upload: ${forged.status} ${JSON.stringify(forged.body).slice(0, 200)}`);
     const forgedRead = await fetch(`${BASE}${pubPath(forgedKey)}`, bearer(attbot.token));
-    assert(forgedRead.status === 403, `a file merely placed under a dm/ key opened: ${forgedRead.status}`);
+    assert(forgedRead.status === 404, `a file merely placed under a dm/ key opened: ${forgedRead.status}`);
     const cross = await fetch(`${BASE}${pubPath(localKey)}`, bearer(bobfilebot.token));
-    assert(cross.status === 403, `another owner's agent opened alice's attachment: ${cross.status}`);
+    assert(cross.status === 404, `another owner's agent opened alice's attachment: ${cross.status}`);
 });
 
 await test('11. Unauthenticated is 401 on all four', async () => {

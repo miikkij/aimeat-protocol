@@ -22,6 +22,10 @@
  *   const d = await readStoredRecord({ storage, config }, { auth: req.auth, accessorGaii, hasReadWord }, stored);
  *   if (d.ok) send(d.record); else if (d.refusal === 'miss') miss(); …
  * @version-history
+ *   v1.1.0 — 2026-12-11 — A reader the guard refuses gets 'miss', the answer of a missing record, on
+ *     every branch: CONSENT_DENIED and NOT_ORGANISM_MEMBER told a stranger that a private record exists
+ *     under a known key. The guard now decides before the memory:read word, so a session without the
+ *     word learns nothing either (f-2026-11-26-public-memory-read-private-record-existence).
  *   v1.0.0 — 2026-11-28 — Extracted from routes/memory/public-read.ts (secaudit2026nov26 F7).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -49,12 +53,8 @@ export type RecordReadDecision =
     | { ok: true; record: MemoryRecord }
     /** Answered as absent: the record exists only to readers who may read it. */
     | { ok: false; refusal: 'miss' }
-    /** 403: a signed-in reader without memory:read. */
+    /** 403: a signed-in reader the guard admits, without memory:read. */
     | { ok: false; refusal: 'read_word' }
-    /** 403 NOT_ORGANISM_MEMBER. */
-    | { ok: false; refusal: 'not_organism_member' }
-    /** 403 CONSENT_DENIED with the guard's reason. */
-    | { ok: false; refusal: 'consent'; reason?: string }
     /** 403 CLASSIFIED: an organism's record whose label keeps it inside the organism. */
     | { ok: false; refusal: 'kept_inside'; via: string; label?: string; reason?: string };
 
@@ -88,14 +88,15 @@ export async function readStoredRecord(
         // Members data: any authenticated user of this node, never the anonymous-mode shared identity
         // (global optionalAuth injects a truthy auth with anonymous: true for unauthenticated visitors).
         if (!auth || isAnonymousPrincipal(auth)) return { ok: false, refusal: 'miss' };
-        if (!reader.hasReadWord()) return { ok: false, refusal: 'read_word' };
         // A visitor signed in on another node is not an account of this node (services/audience.ts
-        // isNodeAccount): the guard admits it only through a share or a consent.
+        // isNodeAccount): the guard admits it only through a share or a consent. The guard decides
+        // before the read word, so a reader the guard refuses learns nothing about the record.
         const decision = await authorizeRead(storage, config, {
             ownerGaii: stored.ownerGaii, accessorGaii, resourceKey: key, visibility: 'members',
             accessorFederated: isForeignPrincipal(auth), action: 'read',
         });
         if (!decision.allowed) return { ok: false, refusal: 'miss' };
+        if (!reader.hasReadWord()) return { ok: false, refusal: 'read_word' };
         // Every signed-in account of the node is not every member of the organism (item 1).
         const kept = await keptInside('to every account of this node');
         if (kept) return kept;
@@ -103,19 +104,20 @@ export async function readStoredRecord(
         // One organism's active members and their admitted agents (services/audience.ts, through the
         // shared guard). Anonymous gets what it gets for a members record: a miss.
         if (isAnonymousReader) return { ok: false, refusal: 'miss' };
-        if (!reader.hasReadWord()) return { ok: false, refusal: 'read_word' };
         const decision = await authorizeRead(storage, config, {
             ownerGaii: stored.ownerGaii, accessorGaii, resourceKey: key, visibility: stored.visibility,
             accessorFederated: isForeignPrincipal(auth), action: 'read',
         });
-        if (!decision.allowed) return { ok: false, refusal: 'not_organism_member' };
+        // A reader outside the organism gets the answer of a missing record: a refusal that named the
+        // organism told a stranger the record exists (f-2026-11-26-public-memory-read-private-record-existence).
+        if (!decision.allowed) return { ok: false, refusal: 'miss' };
+        if (!reader.hasReadWord()) return { ok: false, refusal: 'read_word' };
         // A record under another organism's key space still leaves that organism only as its label allows.
         const kept = await keptInside('to the members of an organism');
         if (kept) return kept;
     } else {
         // Non-public data: without the consent layer, absent.
         if (!config.consentEnabled) return { ok: false, refusal: 'miss' };
-        if (!isAnonymousReader && !reader.hasReadWord()) return { ok: false, refusal: 'read_word' };
         // The shared guard decides and audits the attempt. A 'workspace' record names its workspace
         // and the accessor's sub and owner, so a workspace member is recognised; group membership and
         // consent grants are keyed under the resolved identity (accessorGaii).
@@ -124,7 +126,11 @@ export async function readStoredRecord(
             groupId: stored.groupId, workspaceRef: stored.workspaceRef,
             accessorSub: auth?.sub, accessorOwner: auth?.owner as string | undefined, action: 'read',
         });
-        if (!decision.allowed) return { ok: false, refusal: 'consent', reason: decision.reason };
+        // A reader the guard refuses gets the answer of a missing record, byte for byte: 403 for a
+        // record that exists and 404 for one that does not told anybody which keys an account holds
+        // (f-2026-11-26-public-memory-read-private-record-existence). The guard's audit row keeps the reason.
+        if (!decision.allowed) return { ok: false, refusal: 'miss' };
+        if (!isAnonymousReader && !reader.hasReadWord()) return { ok: false, refusal: 'read_word' };
         // A key-space share hands an organism's record to a reader outside the organism only when its
         // classification lets it leave (services/group-shares-classification.ts).
         if (decision.reason === 'group_share') {

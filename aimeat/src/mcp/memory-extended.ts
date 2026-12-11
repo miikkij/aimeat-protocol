@@ -11,6 +11,10 @@
  *   import { registerMemoryExtendedTools } from './memory-extended.js';
  *   registerMemoryExtendedTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-11 — aimeat_memory_read_public answers a record that is not public "Memory entry not found",
+ *     as for a missing key, unless GET /v1/memory/:gaii/:key would admit this agent to it
+ *     (services/memory/record-read.ts readStoredRecord); "not public" told a stranger that the record
+ *     exists (f-2026-11-26-public-memory-read-private-record-existence).
  *   2026-11-21 — aimeat_memory_search gives the risk read each hit's provenance id, so its writer decides
  *     whether the words are checked (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
  *   2026-11-21 — aimeat_memory_search carries each hit's content_risk, read over the whole value, and
@@ -66,6 +70,7 @@ import { agentSessionCaller, type CallerContext } from '../services/caller-conte
 import { riskForRead, withRisk } from '../services/content/risk-read.js';
 import { contentRiskTextOf } from '../services/content/risk-intake.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
+import { readStoredRecord } from '../services/memory/record-read.js';
 
 export function registerMemoryExtendedTools(
     mcp: McpServer,
@@ -188,8 +193,17 @@ export function registerMemoryExtendedTools(
             }
 
             if (record.visibility !== 'public') {
+                // A record this agent could not read on GET /v1/memory/:gaii/:key either answers as a
+                // missing one: "not public" for a record that exists and "not found" for one that does
+                // not told a stranger which keys an account holds
+                // (f-2026-11-26-public-memory-read-private-record-existence). The decision is the
+                // route's own (services/memory/record-read.ts), asked with this session's caller.
+                const routeRead = await readStoredRecord({ storage, config }, {
+                    auth: session.auth, accessorGaii: session.principal, hasReadWord: () => session.has('memory:read'),
+                }, stored!);
+                const knownToReader = routeRead.ok || routeRead.refusal !== 'miss';
                 return {
-                    content: [{ type: 'text' as const, text: 'Access denied: entry is not public' }],
+                    content: [{ type: 'text' as const, text: knownToReader ? 'Access denied: entry is not public' : 'Memory entry not found' }],
                     isError: true,
                 };
             }

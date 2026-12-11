@@ -179,13 +179,15 @@ async function main() {
         const flat = await readForeign(C.ownerToken, A.ghii, `${NARROW}.one`);
         const deep = await readForeign(C.ownerToken, A.ghii, `${NARROW}.one.deeper`);
         assert(gotValue(flat), `one segment is covered: ${flat.status}`);
-        assert(deep.status === 403, `a deeper key is NOT covered by '*', got ${deep.status}`);
+        // 2026-12-11: the read refusals in this suite were 403, the existence leak; now the 404 of a
+        // missing key (f-2026-11-26-public-memory-read-private-record-existence).
+        assert(deep.status === 404, `a deeper key is NOT covered by '*', got ${deep.status}`);
     });
 
     await test('THE PATTERN IS A BOUNDARY: a sibling space is refused', async () => {
         await writePrivate(`${OTHER_SPACE}.day1`, { text: 'not yours' });
         const r = await readForeign(B.ownerToken, A.ghii, `${OTHER_SPACE}.day1`);
-        assert(r.status === 403, `sibling space must be refused, got ${r.status}`);
+        assert(r.status === 404, `sibling space must be refused, got ${r.status}`);
         assert(!gotValue(r), 'and carries no value');
     });
 
@@ -193,7 +195,7 @@ async function main() {
         const asHuman = await readForeign(C.ownerToken, A.ghii, `${SPACE}.day1`);
         const asAgent = await readForeign(C.agentToken, A.ghii, `${SPACE}.day1`);
         const anon = await readForeign(null, A.ghii, `${SPACE}.day1`);
-        assert(asHuman.status === 403 && asAgent.status === 403, `non-member: ${asHuman.status}/${asAgent.status}`);
+        assert(asHuman.status === 404 && asAgent.status === 404, `non-member: ${asHuman.status}/${asAgent.status}`);
         assert(!gotValue(anon), 'anonymous reads nothing');
     });
 
@@ -207,7 +209,8 @@ async function main() {
         });
         assert(add.status === 201, `add read:false member: ${add.status} ${JSON.stringify(add.body)}`);
         const r = await readForeign(D.token, A.ghii, `${SPACE}.day1`);
-        assert(r.status === 403 && r.body?.error?.code === 'CONSENT_DENIED', `read:false member: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        // 2026-12-11: was 403 CONSENT_DENIED, the existence leak (f-2026-11-26-public-memory-read-private-record-existence).
+        assert(r.status === 404 && r.body?.error?.code === 'NOT_FOUND', `read:false member: ${r.status} ${JSON.stringify(r.body?.error)}`);
         const inc = await json('/v1/shares/incoming', { headers: { Authorization: `Bearer ${D.token}` } });
         assert(inc.status === 200 && (inc.body.data.shares as unknown[]).length === 0, `read:false member is offered: ${JSON.stringify(inc.body.data?.shares)}`);
     });
@@ -277,7 +280,7 @@ async function main() {
         const d = await json(`/v1/shares/${share1}`, { method: 'DELETE', headers: { Authorization: `Bearer ${A.ownerToken}` } });
         assert(d.status === 200, `revoke: ${d.status} ${JSON.stringify(d.body)}`);
         const r = await readForeign(B.ownerToken, A.ghii, `${SPACE}.day1`);
-        assert(r.status === 403, `after revoke: expected 403, got ${r.status}`);
+        assert(r.status === 404, `after revoke: expected 404, got ${r.status}`);
     });
 
     await test('the OTHER audience is untouched by that revocation', async () => {
@@ -312,7 +315,7 @@ async function main() {
         });
         assert(past.status === 201, `expired share created: ${past.status} ${JSON.stringify(past.body)}`);
         const r = await readForeign(B.ownerToken, A.ghii, key);
-        assert(r.status === 403, `an expired share still granted the read: ${r.status}`);
+        assert(r.status === 404, `an expired share still granted the read: ${r.status}`);
 
         // It must not be advertised either — the incoming list is how a member learns what they hold.
         const incoming = await json('/v1/shares/incoming', { headers: { Authorization: `Bearer ${B.ownerToken}` } });
@@ -327,7 +330,7 @@ async function main() {
         });
         assert(del.status === 200, `remove member: ${del.status}`);
         const c = await readForeign(C.ownerToken, A.ghii, `${SPACE}.day1`);
-        assert(c.status === 403, `after removal: expected 403, got ${c.status}`);
+        assert(c.status === 404, `after removal: expected 404, got ${c.status}`);
     });
 
     await test('a stranger cannot revoke a share they do not own', async () => {

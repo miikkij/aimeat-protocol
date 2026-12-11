@@ -11,6 +11,10 @@
  *   import { storageFilesRouter } from '../routes/storage-files.js';
  *   app.use(storageFilesRouter(config, storage));
  * @version-history
+ *   v1.20.0 -- 2026-12-11 -- GET /v1/pub/:gaii/{key}: a reader the guard refuses, signed in or not, gets
+ *     the 404 of a missing file instead of 403 CONSENT_DENIED or NOT_ORGANISM_MEMBER, and the
+ *     storage:read word is asked only of a reader the guard admits, so no answer says whether an
+ *     account holds a private file under a key (f-2026-11-26-public-memory-read-private-record-existence).
  *   v1.19.1 -- 2026-12-03 -- Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-23 -- GET /v1/pub sends a browser navigation with no credential to /v1/file-open where it
  *     answered 404, so a file link opened in a new tab reaches a signed-in person on an open node too
@@ -654,15 +658,6 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
         // 'members' = any authenticated node user; authorizeRead trusts the caller to reject the shared
         // anonymous identity, so gate it here — a token-less <img> must not read a members-only file.
         if (file.visibility === 'members' && isAnonymous) { absent(); return; }
-        // A signed-in caller that is not the account holder in person reads a file that is not
-        // public only with storage:read, the word GET /v1/storage/{key} asks. An app grant resolves
-        // to its owner's GHII, so authorizeRead answers `owner` for it, and an app granted one
-        // unrelated word read the owner's private files by key here (QA audit S3-03).
-        if (!isAnonymous && !callerOf(req, config.nodeId, storage).has('storage:read')) {
-            denyScope403(req, res, ['storage:read'],
-                'Reading a file that is not public needs the "storage:read" scope. Ask the owner to grant it, or read only public files.');
-            return;
-        }
         const result = viaMailbox ? { allowed: true, reason: 'mailbox_attachment' } : await authorizeRead(storage, config, {
             ownerGaii: gaii,
             accessorGaii,
@@ -676,16 +671,18 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
             action: 'read',
         });
 
-        if (!result.allowed) {
-            // Authenticated-but-denied → 403 (matches GET /v1/memory/:gaii/:key). Anonymous or
-            // unauthenticated callers keep the 404 existence-hiding convention for file URLs.
-            if (isAnonymous) { absent(); return; }
-            if (result.reason === 'not_organism_member') {
-                res.status(403).json(error(config.nodeId, 'NOT_ORGANISM_MEMBER',
-                    'This file is visible to the active members of one organism, and you are not one of them. Ask its owner to share it with you another way.'));
-                return;
-            }
-            res.status(403).json(error(config.nodeId, 'CONSENT_DENIED', `You have not given permission for this: ${result.reason}. You can change what you share in Settings & Controls > Data Wallet.`));
+        // A reader the guard refuses, signed in or not, gets the answer of a missing file, as on
+        // GET /v1/memory/:gaii/:key: 403 CONSENT_DENIED or NOT_ORGANISM_MEMBER for a file that exists
+        // and 404 for one that does not told a stranger which files an account holds
+        // (f-2026-11-26-public-memory-read-private-record-existence). The guard's audit row keeps the reason.
+        if (!result.allowed) { absent(); return; }
+        // A signed-in caller the guard admits, that is not the account holder in person, reads a file
+        // that is not public only with storage:read, the word GET /v1/storage/{key} asks. An app grant
+        // resolves to its owner's GHII, so authorizeRead answers `owner` for it, and an app granted one
+        // unrelated word read the owner's private files by key here (QA audit S3-03).
+        if (!isAnonymous && !callerOf(req, config.nodeId, storage).has('storage:read')) {
+            denyScope403(req, res, ['storage:read'],
+                'Reading a file that is not public needs the "storage:read" scope. Ask the owner to grant it, or read only public files.');
             return;
         }
         if (await hiddenFromCaller()) { absent(); return; }

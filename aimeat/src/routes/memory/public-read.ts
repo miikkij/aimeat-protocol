@@ -16,6 +16,10 @@
  * @structure registerPublicReadRoute(router, ctx)
  * @usage registerPublicReadRoute(router, ctx);   // from registerKeyRoutes, last
  * @version-history
+ *   v1.2.0 — 2026-12-11 — A reader the access guard refuses gets 404 NOT_FOUND (or the soft 200), the
+ *     answer of a missing key: 403 CONSENT_DENIED and 403 NOT_ORGANISM_MEMBER told anybody that a
+ *     private record exists under a known key (f-2026-11-26-public-memory-read-private-record-existence).
+ *     403 SCOPE_DENIED now goes only to a reader the guard admits.
  *   v1.1.3 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-28 — The read decision (visibility gate, access guard, organism label, classification
  *     reader) moved unchanged to services/memory/record-read.ts, which the knowledge package export asks
@@ -115,13 +119,6 @@ export function registerPublicReadRoute(router: Router, ctx: MemoryRouteCtx): vo
         case 'read_word':
           denyScope403(req, res, ['memory:read'],
             'Reading a record that is not public needs the "memory:read" scope. Ask the owner to grant it, or read only public records.');
-          return;
-        case 'not_organism_member':
-          res.status(403).json(error(config.nodeId, 'NOT_ORGANISM_MEMBER',
-            'This record is visible to the active members of one organism, and you are not one of them. Ask its owner to share it with you another way.'));
-          return;
-        case 'consent':
-          res.status(403).json(error(config.nodeId, 'CONSENT_DENIED', `You have not given permission for this: ${decided.reason}. You can change what you share in Settings & Controls > Data Wallet.`));
           return;
         case 'kept_inside':
           // The plain sentence and the way forward come from the builder; the label and the reader's

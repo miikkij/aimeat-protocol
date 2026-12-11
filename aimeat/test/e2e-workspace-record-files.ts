@@ -10,6 +10,8 @@
  *   file by linking it, nobody opens another person's file, and a public file is never narrowed.
  *   Jouni ruled on 2026-10-30: a file in the workspace may be seen by the workspace's members.
  * @version-history
+ *   v1.2.0 — 2026-12-11 — A refused read is the 404 of a missing file, no longer 403, which told the
+ *     reader the file exists (f-2026-11-26-public-memory-read-private-record-existence).
  *   v1.1.0 — 2026-10-30 — Tests 8 and 9: a document's embedded images follow the same rule. Test 8 is
  *     red before the doc-images change (the agent opened its owner's image).
  *   v1.0.0 — 2026-10-30 — Initial. Tests 2, 4 and 6 are red before the change (403 for the member).
@@ -110,7 +112,7 @@ const KEY1 = `liitteet/${stamp}/eka.zip`;
 await test('1. baseline: the agent\'s private upload is closed to the member', async () => {
     await upload(agentToken, KEY1, 'private');
     assert(await readAs(agentToken, agentGaii, KEY1) === 200, 'the uploader reads its own file');
-    assert(await readAs(B.token, agentGaii, KEY1) === 403, 'the member is refused before any record links it');
+    assert(await readAs(B.token, agentGaii, KEY1) === 404, 'the member is refused before any record links it');
 });
 
 await test('2. the agent writes a draft record linking it: the member reads it, C does not', async () => {
@@ -118,7 +120,7 @@ await test('2. the agent writes a draft record linking it: the member reads it, 
     assert(w.status === 200, `draft ${w.status}: ${JSON.stringify(w.body.error)}`);
     assert(await visibilityOf(agentToken, KEY1) === 'workspace', `bound to the workspace, got ${await visibilityOf(agentToken, KEY1)}`);
     assert(await readAs(B.token, agentGaii, KEY1) === 200, 'a member with access reads the linked file');
-    assert(await readAs(C.token, agentGaii, KEY1) === 403, 'somebody outside the organism is still refused');
+    assert(await readAs(C.token, agentGaii, KEY1) === 404, 'somebody outside the organism is still refused');
 });
 
 const OWNER_KEY = `omat/${stamp}/owner.zip`;
@@ -127,7 +129,7 @@ await test('3. the agent links its OWNER\'s private file: it stays private', asy
     const w = await writeDraft(agentToken, `rec-${stamp}-2`, pubPath(A.ghii, OWNER_KEY));
     assert(w.status === 200, `draft ${w.status}: ${JSON.stringify(w.body.error)}`);
     assert(await visibilityOf(A.token, OWNER_KEY) === 'private', `an agent must not open its owner's file, got ${await visibilityOf(A.token, OWNER_KEY)}`);
-    assert(await readAs(B.token, A.ghii, OWNER_KEY) === 403, 'the member is still refused');
+    assert(await readAs(B.token, A.ghii, OWNER_KEY) === 404, 'the member is still refused');
 });
 
 await test('4. the owner publishes that record: the owner\'s own file opens to the members', async () => {
@@ -135,7 +137,7 @@ await test('4. the owner publishes that record: the owner\'s own file opens to t
     assert(p.status === 200 || p.status === 201, `publish ${p.status}: ${JSON.stringify(p.body.error)}`);
     assert(await visibilityOf(A.token, OWNER_KEY) === 'workspace', `bound by the person's publish, got ${await visibilityOf(A.token, OWNER_KEY)}`);
     assert(await readAs(B.token, A.ghii, OWNER_KEY) === 200, 'the member reads it');
-    assert(await readAs(C.token, A.ghii, OWNER_KEY) === 403, 'C is still refused');
+    assert(await readAs(C.token, A.ghii, OWNER_KEY) === 404, 'C is still refused');
 });
 
 const B_KEY = `b/${stamp}/oma.zip`;
@@ -155,7 +157,7 @@ await test('6. the draft-less batch publish (ctx.workspace.publishRecords) opens
     });
     assert(r.status === 200, `batch publish ${r.status}: ${JSON.stringify(r.body.error)}`);
     assert(await readAs(B.token, agentGaii, KEY2) === 200, 'a member with access reads the linked file');
-    assert(await readAs(C.token, agentGaii, KEY2) === 403, 'C is still refused');
+    assert(await readAs(C.token, agentGaii, KEY2) === 404, 'C is still refused');
 });
 
 const PUB_KEY = `julkiset/${stamp}/auki.zip`;
@@ -179,7 +181,7 @@ await test('8. the agent embeds its OWNER\'s private image in a document: it sta
     const w = await writePage(agentToken, `![kuva](${pubPath(A.ghii, IMG_OWNER_KEY)})`);
     assert(w.status === 200, `page ${w.status}: ${JSON.stringify(w.body.error)}`);
     assert(await visibilityOf(A.token, IMG_OWNER_KEY) === 'private', `an agent must not open its owner's image, got ${await visibilityOf(A.token, IMG_OWNER_KEY)}`);
-    assert(await readAs(B.token, A.ghii, IMG_OWNER_KEY) === 403, 'the member is still refused');
+    assert(await readAs(B.token, A.ghii, IMG_OWNER_KEY) === 404, 'the member is still refused');
 });
 
 await test('9. the agent embeds its OWN private image: the member reads it, C does not', async () => {
@@ -187,7 +189,7 @@ await test('9. the agent embeds its OWN private image: the member reads it, C do
     const w = await writePage(agentToken, `![kuva](${pubPath(agentGaii, IMG_AGENT_KEY)})`);
     assert(w.status === 200, `page ${w.status}: ${JSON.stringify(w.body.error)}`);
     assert(await readAs(B.token, agentGaii, IMG_AGENT_KEY) === 200, 'a member with access reads the embedded image');
-    assert(await readAs(C.token, agentGaii, IMG_AGENT_KEY) === 403, 'C is still refused');
+    assert(await readAs(C.token, agentGaii, IMG_AGENT_KEY) === 404, 'C is still refused');
 });
 
 console.log(`\nWorkspace record files E2E: ${passed} passed, ${failed} failed (${passed + failed} total)\n`);

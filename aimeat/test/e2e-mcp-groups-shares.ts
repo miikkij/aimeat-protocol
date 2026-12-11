@@ -228,7 +228,9 @@ await test('3. Before any share, Bob cannot read Alice\'s private key (403)', as
     const r = await json(`/v1/memory/${encodeURIComponent(alice.ghii)}/${encodeURIComponent(SHARED_KEY)}`, {
         headers: authed(bob.token),
     });
-    assert(r.status === 403, `a private key with no share must be refused, got ${r.status}`);
+    // 2026-12-11: the read refusals here were 403, the existence leak; now the 404 of a missing key
+    // (f-2026-11-26-public-memory-read-private-record-existence).
+    assert(r.status === 404, `a private key with no share must be refused, got ${r.status}`);
 });
 
 console.log('\nPhase 2 — the scope fence decides which tools exist');
@@ -387,7 +389,7 @@ await test('16. …and only that key: a private key outside the pattern is still
     const r = await json(`/v1/memory/${encodeURIComponent(alice.ghii)}/${encodeURIComponent(PRIVATE_KEY)}`, {
         headers: authed(bob.token),
     });
-    assert(r.status === 403, `a key the pattern does not cover must stay shut, got ${r.status}`);
+    assert(r.status === 404, `a key the pattern does not cover must stay shut, got ${r.status}`);
 });
 
 await test('17. aimeat_share_revoke withdraws it, and the same read turns back into a 403', async () => {
@@ -398,7 +400,7 @@ await test('17. aimeat_share_revoke withdraws it, and the same read turns back i
     const r = await json(`/v1/memory/${encodeURIComponent(alice.ghii)}/${encodeURIComponent(SHARED_KEY)}`, {
         headers: authed(bob.token),
     });
-    assert(r.status === 403, `revoking must stop the read at once, got ${r.status}`);
+    assert(r.status === 404, `revoking must stop the read at once, got ${r.status}`);
 
     const rest = await json('/v1/shares', { headers: authed(alice.token) });
     assert(!rest.body.data.shares.some((s: any) => s.id === shareId), 'the revoked share is gone from the owner\'s list');

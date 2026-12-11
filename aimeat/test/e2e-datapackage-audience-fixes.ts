@@ -195,7 +195,8 @@ await test('D0.4d A private file the owner put by hand inside an organism packag
     const up = await call('/v1/storage', { token: A.token, body: { key, data: Buffer.from('hand-placed secret').toString('base64'), mime_type: 'text/plain', visibility: 'private' } });
     assert(up.status === 201, `upload: ${show(up)}`);
     const b = await call(`/v1/pub/${ownerSeg}/${key}`, { token: B.token });
-    assert(b.status === 403 && !b.text.includes('hand-placed secret'), `a member read a file the package did not publish: ${show(b)}`);
+    // 2026-12-11: was 403; a refused read is the 404 of a missing file (f-2026-11-26-public-memory-read-private-record-existence).
+    assert(b.status === 404 && !b.text.includes('hand-placed secret'), `a member read a file the package did not publish: ${show(b)}`);
     await call(`/v1/storage/${key}`, { method: 'DELETE', token: A.token });
 });
 

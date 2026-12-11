@@ -238,7 +238,8 @@ await test('8. A stranger cannot read the private artefact a scheduled run produ
   const key = `ext/${EXT}/${privKey}`;
   const path = `/v1/pub/${encodeURIComponent(owner.gaii)}/${key.split('/').map(encodeURIComponent).join('/')}`;
   const denied = await json(path, { headers: auth(other.token) });
-  assert(denied.status === 403, `a second owner must be refused, got ${denied.status}`);
+  // 2026-12-11: was 403; a refused read is the 404 of a missing file (f-2026-11-26-public-memory-read-private-record-existence).
+  assert(denied.status === 404, `a second owner must be refused, got ${denied.status}`);
   const anon = await json(path);
   assert(anon.status === 404, `and an anonymous reader must not even learn it exists, got ${anon.status}`);
   await json(`/v1/schedules/${privScheduleId}`, { method: 'DELETE', headers: auth(owner.token) });

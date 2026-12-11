@@ -147,10 +147,12 @@ async function main() {
         const outside = () => json(`/v1/memory/${encodeURIComponent(A.ghii)}/${encodeURIComponent(key)}`, { headers: as(C.token) });
         await bound(key);
         const before = await outside();
-        assert(before.status === 403, `an outsider read a bound record: ${shown(before)}`);
+        // 2026-12-11: the read refusals here were 403, the existence leak; now the 404 of a missing key
+        // (f-2026-11-26-public-memory-read-private-record-existence).
+        assert(before.status === 404, `an outsider read a bound record: ${shown(before)}`);
         assert((await post('/v1/memory', A.token, { key, value: { v: 2 }, visibility: 'group' })).status === 200, 'rewrite');
         const after = await outside();
-        assert(after.status === 403, `an outsider read the rewritten record: ${shown(after)}`);
+        assert(after.status === 404, `an outsider read the rewritten record: ${shown(after)}`);
     });
 
     console.log('\nPUT /v1/memory/{key}');
@@ -248,7 +250,7 @@ async function main() {
         const after = await own(key);
         assert(after.body.data.visibility === 'private' && after.body.data.value.v === 1, `stored: ${shown(after)}`);
         const stranger = await memberRead(key);
-        assert(stranger.status === 403, `the group's member read an entry that is private: ${shown(stranger)}`);
+        assert(stranger.status === 404, `the group's member read an entry that is private: ${shown(stranger)}`);
     });
     await test('16. Importing over a bound record keeps the group, and the member keeps reading', async () => {
         const key = `mgb.import.bound.${stamp}`;

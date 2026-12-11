@@ -133,11 +133,18 @@ await test('2b. A\'s own agent reads and lists the organism record with owner_sc
     assert(ar.status === 200 && ar.body.data?.value?.note === 'b for the organism', `A reads B's record ${ar.status} ${JSON.stringify(ar.body).slice(0, 300)}`);
 });
 
-await test('3. C (not a member) and C\'s agent are refused with 403 NOT_ORGANISM_MEMBER', async () => {
+// 2026-12-11: this asserted 403 NOT_ORGANISM_MEMBER, which told a non-member that the record exists;
+// the hole it asserted is closed (f-2026-11-26-public-memory-read-private-record-existence).
+await test('3. C (not a member) and C\'s agent get the 404 of a missing key', async () => {
     const c = await readRec(C.token);
-    assert(c.status === 403 && c.body.error?.code === 'NOT_ORGANISM_MEMBER', `C ${c.status} ${JSON.stringify(c.body)}`);
+    assert(c.status === 404 && c.body.error?.code === 'NOT_FOUND', `C ${c.status} ${JSON.stringify(c.body)}`);
     const ca = await readRec(cAgent.token);
-    assert(ca.status === 403 && ca.body.error?.code === 'NOT_ORGANISM_MEMBER', `C's agent ${ca.status} ${JSON.stringify(ca.body)}`);
+    assert(ca.status === 404 && ca.body.error?.code === 'NOT_FOUND', `C's agent ${ca.status} ${JSON.stringify(ca.body)}`);
+    // The same answer as a key nobody holds, apart from the key the message names.
+    const none = await json(`/v1/memory/${encodeURIComponent(aGhii)}/${encodeURIComponent(`${recKey}.none`)}`, { headers: auth(C.token) });
+    assert(none.status === 404 && none.body.error?.code === c.body.error?.code
+        && String(none.body.error?.message).replace(`${recKey}.none`, recKey) === c.body.error?.message,
+        `missing ${none.status} ${JSON.stringify(none.body)} vs ${JSON.stringify(c.body)}`);
 });
 
 await test('4. Anonymous gets 404, as for a members record', async () => {
@@ -184,11 +191,16 @@ await test('8. B and B\'s agent read the file through /v1/pub (200, the bytes)',
     assert(ba.status === 200, `B's agent ${ba.status} ${JSON.stringify(ba.body)}`);
 });
 
-await test('9. C and C\'s agent get 403 NOT_ORGANISM_MEMBER; anonymous gets 404', async () => {
+// 2026-12-11: this asserted 403 NOT_ORGANISM_MEMBER, which told a non-member that the file exists;
+// the hole it asserted is closed (f-2026-11-26-public-memory-read-private-record-existence).
+await test('9. C, C\'s agent and anonymous get the 404 of a missing file', async () => {
     const c = await readFile(fileKey, C.token);
-    assert(c.status === 403 && c.body.error?.code === 'NOT_ORGANISM_MEMBER', `C ${c.status} ${JSON.stringify(c.body)}`);
+    assert(c.status === 404 && c.body.error?.code === 'NOT_FOUND', `C ${c.status} ${JSON.stringify(c.body)}`);
     const ca = await readFile(fileKey, cAgent.token);
-    assert(ca.status === 403 && ca.body.error?.code === 'NOT_ORGANISM_MEMBER', `C's agent ${ca.status} ${JSON.stringify(ca.body)}`);
+    assert(ca.status === 404 && ca.body.error?.code === 'NOT_FOUND', `C's agent ${ca.status} ${JSON.stringify(ca.body)}`);
+    // The same answer, byte for byte, as a key nobody holds.
+    const none = await readFile(`${fileKey}.none`, C.token);
+    assert(none.status === 404 && JSON.stringify(none.body.error) === JSON.stringify(c.body.error), `missing ${none.status} ${JSON.stringify(none.body)}`);
     const anon = await readFile(fileKey);
     assert(anon.status === 404, `anonymous ${anon.status}`);
 });
@@ -217,29 +229,32 @@ await test('12. A presigned upload to A\'s own organism lands with that visibili
     const b = await readFile(k, B.token);
     assert(b.status === 200, `B ${b.status}`);
     const c = await readFile(k, C.token);
-    assert(c.status === 403, `C ${c.status}`);
+    // 2026-12-11: was 403, the existence leak (f-2026-11-26-public-memory-read-private-record-existence).
+    assert(c.status === 404, `C ${c.status}`);
 });
 
 // ─── PATCH /v1/storage/{key}/visibility ───
 
-await test('13. A private file is refused to B (403); PATCH to the organism admits B', async () => {
+// 2026-12-11: the refusals in 13, 14 and 16 were 403, the existence leak; now the 404 of a missing file
+// (f-2026-11-26-public-memory-read-private-record-existence).
+await test('13. A private file answers B as a missing one (404); PATCH to the organism admits B', async () => {
     const u = await json('/v1/storage', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: patchFileKey, data: content, mime_type: 'text/plain' }) });
     assert(u.status === 201, `upload ${u.status}`);
     const before = await readFile(patchFileKey, B.token);
-    assert(before.status === 403, `B before ${before.status}`);
+    assert(before.status === 404, `B before ${before.status}`);
     const p = await json(`/v1/storage/${patchFileKey}/visibility`, { method: 'PATCH', headers: auth(A.token), body: JSON.stringify({ visibility: `organism:${orgId}` }) });
     assert(p.status === 200 && p.body.data.visibility === `organism:${orgId}`, `PATCH ${p.status} ${JSON.stringify(p.body)}`);
     const after = await readFile(patchFileKey, B.token);
     assert(after.status === 200, `B after ${after.status}`);
     const c = await readFile(patchFileKey, C.token);
-    assert(c.status === 403, `C ${c.status}`);
+    assert(c.status === 404, `C ${c.status}`);
 });
 
 await test('14. PATCH back to private refuses B again; PATCH to members admits C', async () => {
     const p = await json(`/v1/storage/${patchFileKey}/visibility`, { method: 'PATCH', headers: auth(A.token), body: JSON.stringify({ visibility: 'private' }) });
     assert(p.status === 200 && p.body.data.visibility === 'private', `PATCH ${p.status}`);
     const b = await readFile(patchFileKey, B.token);
-    assert(b.status === 403, `B after private ${b.status}`);
+    assert(b.status === 404, `B after private ${b.status}`);
     const m = await json(`/v1/storage/${patchFileKey}/visibility`, { method: 'PATCH', headers: auth(A.token), body: JSON.stringify({ visibility: 'members' }) });
     assert(m.status === 200 && m.body.data.visibility === 'members', `PATCH members ${m.status} ${JSON.stringify(m.body)}`);
     const c = await readFile(patchFileKey, C.token);
@@ -266,9 +281,9 @@ await test('16. B leaves the organism and loses the read of the record and the f
     const l = await json(`/v1/organisms/${orgId}/leave`, { method: 'POST', headers: auth(B.token), body: JSON.stringify({}) });
     assert(l.status === 200, `leave ${l.status} ${JSON.stringify(l.body)}`);
     const r = await readRec(B.token);
-    assert(r.status === 403, `B record after leaving ${r.status}`);
+    assert(r.status === 404, `B record after leaving ${r.status}`);
     const f = await readFile(fileKey, B.token);
-    assert(f.status === 403, `B file after leaving ${f.status}`);
+    assert(f.status === 404, `B file after leaving ${f.status}`);
 });
 
 await test('16b. After B leaves, B\'s own agent no longer reads or lists B\'s organism record with owner_scope', async () => {

@@ -194,11 +194,13 @@ await test('3. ?mode=handle returns a presigned URL that fetches the same bytes'
 // ─── Phase 2: the refusals ───
 console.log('\nPhase 2 — What must stay refused');
 
-await test('4. the PRIVATE copy is refused to the same agent → 403', async () => {
+// 2026-12-11: was 403; a refused read is the 404 of a missing file
+// (f-2026-11-26-public-memory-read-private-record-existence).
+await test('4. the PRIVATE copy is refused to the same agent → 404', async () => {
     const r = await json(`/v1/pub/${encodeURIComponent(ownerGhii)}/${KEY_PRIVATE}`, {
         headers: { Authorization: `Bearer ${agentToken}` },
     });
-    assert(r.status === 403, `expected 403, got ${r.status}`);
+    assert(r.status === 404, `expected 404, got ${r.status}`);
 });
 
 await test('5. a FOREIGN owner\'s agent cannot read the visibility:"owner" file', async () => {

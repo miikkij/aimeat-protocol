@@ -176,15 +176,17 @@ async function main() {
     await test('a non-member is refused, as both principal types', async () => {
         const asAgent = await readForeign(C.agentToken, A.ghii, BORN);
         const asHuman = await readForeign(C.ownerToken, A.ghii, BORN);
-        assert(asAgent.status === 403, `non-member agent: expected 403, got ${asAgent.status}`);
-        assert(asHuman.status === 403, `non-member human: expected 403, got ${asHuman.status}`);
+        // 2026-12-11: 403 here told a non-member the record exists; now the 404 of a missing key
+        // (f-2026-11-26-public-memory-read-private-record-existence).
+        assert(asAgent.status === 404, `non-member agent: expected 404, got ${asAgent.status}`);
+        assert(asHuman.status === 404, `non-member human: expected 404, got ${asHuman.status}`);
         assert(!gotValue(asAgent) && !gotValue(asHuman), 'and neither carries the value');
     });
 
     await test('an anonymous caller is refused', async () => {
         const r = await readForeign(null, A.ghii, BORN);
-        assert(r.status === 403 && r.body?.error?.code === 'CONSENT_DENIED',
-            `anonymous: expected 403 CONSENT_DENIED, got ${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data)}`);
+        assert(r.status === 404 && r.body?.error?.code === 'NOT_FOUND',
+            `anonymous: expected 404 NOT_FOUND, got ${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data)}`);
         assert(!gotValue(r), 'and it carries no value');
     });
 
@@ -204,8 +206,8 @@ async function main() {
         assert(w.status === 201, `write: ${w.status} ${JSON.stringify(w.body?.error)}`);
         for (const [who, token] of [['agent', C.agentToken], ['human', C.ownerToken]] as const) {
             const read = await readForeign(token, A.ghii, NOREAD);
-            assert(read.status === 403 && read.body?.error?.code === 'CONSENT_DENIED',
-                `read:false member ${who}: expected 403 CONSENT_DENIED, got ${read.status} ${JSON.stringify(read.body?.error ?? read.body?.data)}`);
+            assert(read.status === 404 && read.body?.error?.code === 'NOT_FOUND',
+                `read:false member ${who}: expected 404 NOT_FOUND, got ${read.status} ${JSON.stringify(read.body?.error ?? read.body?.data)}`);
         }
     });
 
@@ -268,7 +270,9 @@ async function main() {
         // The defect: the update path never wrote groupId, so the record stayed bound to group 1.
         // The owner saw a 200 and a group name and believed the audience had changed.
         const r = await readForeign(B.agentToken, A.ghii, MOVED);
-        assert(r.status === 403, `expected 403 after the move, got ${r.status}`);
+        // 2026-12-11: 403 here and below was the existence leak; now the 404 of a missing key
+        // (f-2026-11-26-public-memory-read-private-record-existence).
+        assert(r.status === 404, `expected 404 after the move, got ${r.status}`);
         assert(!gotValue(r), 'and the value is not served');
     });
 
@@ -297,8 +301,8 @@ async function main() {
         assert(del.status === 200, `remove member: ${del.status} ${JSON.stringify(del.body)}`);
         const asAgent = await readForeign(B.agentToken, A.ghii, BORN);
         const asHuman = await readForeign(B.ownerToken, A.ghii, BORN);
-        assert(asAgent.status === 403, `removed agent: expected 403, got ${asAgent.status}`);
-        assert(asHuman.status === 403, `removed human: expected 403, got ${asHuman.status}`);
+        assert(asAgent.status === 404, `removed agent: expected 404, got ${asAgent.status}`);
+        assert(asHuman.status === 404, `removed human: expected 404, got ${asHuman.status}`);
     });
 
     // ── 5. A share is a READ share ───────────────────────────────────────────

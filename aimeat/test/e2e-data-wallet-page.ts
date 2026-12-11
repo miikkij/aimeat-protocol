@@ -95,7 +95,9 @@ await test('The owner has a private key, an organism with a named workspace, and
 await test('A guest reading the private key is refused three times, and each refusal is a row', async () => {
   for (let i = 0; i < 3; i++) {
     const r = await json(`/v1/memory/${encodeURIComponent(aGhii())}/probe.dw.secret`, { headers: auth(B.token) });
-    assert(r.status === 403, `guest read ${i + 1}: ${r.status} ${JSON.stringify(r.body.error)}`);
+    // 2026-12-11: was 403; a refused read is the 404 of a missing key, and the guard still writes the
+    // refusal row (f-2026-11-26-public-memory-read-private-record-existence).
+    assert(r.status === 404, `guest read ${i + 1}: ${r.status} ${JSON.stringify(r.body.error)}`);
   }
 });
 

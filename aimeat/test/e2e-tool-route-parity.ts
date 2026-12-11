@@ -811,11 +811,13 @@ await test('B16 USE KEPT: a key that does not exist is not found on both', async
     assert(tool.isError && tool.text === 'Memory entry not found', `tool: ${tool.text.slice(0, 200)}`);
 });
 
-await test('B16 REFUSED: alice\'s private record is refused to bob\'s agent on both (the route with CONSENT_DENIED, the tool as not public)', async () => {
+// 2026-12-11: the route answered 403 CONSENT_DENIED and the tool "not public", which told bob's agent
+// that the record exists (f-2026-11-26-public-memory-read-private-record-existence).
+await test('B16 REFUSED: alice\'s private record answers bob\'s agent on both as a missing key does', async () => {
     const rest = await publicRead(PB_PRIVATE, pbBobAg.token);
-    assert(rest.status === 403 && rest.body.error.code === 'CONSENT_DENIED', `route: ${show(rest)}`);
+    assert(rest.status === 404 && rest.body.error.code === 'NOT_FOUND', `route: ${show(rest)}`);
     const tool = await callTool(pbBobMcp, 'aimeat_memory_read_public', { gaii: pbAlice.ghii, key: PB_PRIVATE });
-    assert(tool.isError && tool.text === 'Access denied: entry is not public', `tool: ${tool.text.slice(0, 200)}`);
+    assert(tool.isError && tool.text === 'Memory entry not found', `tool: ${tool.text.slice(0, 200)}`);
 });
 
 await test('B16 RECORDED DIFFERENCE (by the tool\'s description: only public entries): alice\'s members record, the route gives it to bob\'s agent and the tool refuses it', async () => {

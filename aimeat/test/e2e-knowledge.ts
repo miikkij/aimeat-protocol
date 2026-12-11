@@ -584,11 +584,11 @@ await test('Active member reads owner-1 analysis.solar → 200', async () => {
   assert((body.data?.value as any)?.finding?.includes('solar'), 'got the analysis value');
 });
 
-await test('Non-member reads owner-1 analysis.solar → 403', async () => {
+await test('Non-member reads owner-1 analysis.solar → 404', async () => {
   const { status } = await json(`/v1/memory/${encodeURIComponent(agentGaii)}/${encodeURIComponent(analysisKey)}`, {
     headers: { Authorization: `Bearer ${nonMember.agentToken}` },
   });
-  assert(status === 403, `Expected 403, got ${status}`);
+  assert(status === 404, `Expected 404, got ${status}`); // was 403, the existence leak (f-2026-11-26-public-memory-read-private-record-existence)
 });
 
 await test('Non-member read is audited as a denial; allowed member read is NOT audited', async () => {
@@ -674,12 +674,12 @@ await test('Fellow organism member can read the contributed package manifest →
   assert(status === 200, `Expected 200, got ${status}: ${JSON.stringify(body)}`);
 });
 
-await test('Non-member cannot read the contributed package manifest → 403', async () => {
+await test('Non-member cannot read the contributed package manifest → 404', async () => {
   const key = `packages/${contributedPkgId}/manifest`;
   const { status } = await json(`/v1/memory/${encodeURIComponent(agentGaii)}/${encodeURIComponent(key)}`, {
     headers: { Authorization: `Bearer ${nonMember.agentToken}` },
   });
-  assert(status === 403, `Expected 403, got ${status}`);
+  assert(status === 404, `Expected 404, got ${status}`); // was 403, the existence leak (f-2026-11-26-public-memory-read-private-record-existence)
 });
 
 // ── secaudit2026oct31w2 round 10 (R-f-2026aug-organisms-workspaces-2): the two knowledge organism
@@ -819,7 +819,8 @@ await test('Federation switch on: an unrelated signed-in account and an anonymou
   // decision, which said allowed through the switch's consent before the fix.
   for (const [who, token] of [['unrelated owner', nonMember.ownerToken], ['anonymous', undefined]] as const) {
     const r = await fedRead('secret', token);
-    assert(r.status === 403 && r.body.error?.code === 'CONSENT_DENIED', `${who}: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+    // 2026-12-11: was 403 CONSENT_DENIED, the existence leak (f-2026-11-26-public-memory-read-private-record-existence).
+    assert(r.status === 404 && r.body.error?.code === 'NOT_FOUND', `${who}: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
     assert(!JSON.stringify(r.body).includes('fedsecret-text'), `${who} got the private text`);
   }
 });

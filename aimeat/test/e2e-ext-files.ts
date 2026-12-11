@@ -166,11 +166,13 @@ await test('A read is authorized AS THE CALLER: another owner\'s private file is
   assert(/denied|not permitted|private/i.test(out.message || ''), `and it must say why, got: ${out.message}`);
 });
 
-await test('The other owner is refused the private file on the owner-addressed door as well (403)', async () => {
+await test('The other owner is refused the private file on the owner-addressed door as well (404)', async () => {
   // The address an extension hands on is /v1/pub/<owner>/<key>; a signed-in second principal asking
-  // for it is refused there too, not only inside the sandbox.
+  // for it is refused there too, not only inside the sandbox. The refusal is the 404 of a missing
+  // file since 2026-12-11; 403 told the stranger the file exists
+  // (f-2026-11-26-public-memory-read-private-record-existence).
   const r = await fetch(`${BASE}/v1/pub/${encodeURIComponent(owner.gaii)}/${SOURCE_KEY}`, { headers: auth(other.token) });
-  assert(r.status === 403, `expected 403, got ${r.status}`);
+  assert(r.status === 404, `expected 404, got ${r.status}`);
 });
 
 await test('The same file, made public, IS readable by the other caller', async () => {

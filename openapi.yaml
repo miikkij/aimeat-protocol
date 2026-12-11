@@ -34137,7 +34137,10 @@ paths:
       summary: Read public memory entry
       description: |
         Read a public memory entry by GAII and key. No auth required for public
-        entries. For shared entries, consent is checked. A Design Book part (a key
+        entries. For shared entries, consent is checked. A reader the visibility and consent
+        decision does not admit gets 404 NOT_FOUND (or the soft answer), exactly as for a key that
+        does not exist, so the answer never says whether an account holds a private record under a
+        key. A Design Book part (a key
         starting `atelier.book.part.` under the node's own system identity) is read
         through the Design Book, the one endpoint that reads it: this endpoint answers
         403 DESIGN_BOOK_PART, with or without `soft`, and its `details.door` names
@@ -34152,12 +34155,12 @@ paths:
 
         A record that is not public needs the `memory:read` scope from a signed-in caller that is
         not the account holder in person: an app grant (whose identity is its owner's GHII) or an
-        agent without the scope gets 403 SCOPE_DENIED. Public records need no scope.
+        agent without the scope, which the consent decision admits, gets 403 SCOPE_DENIED. Public
+        records need no scope.
 
         A record with visibility `organism:<organism id>` is read by that organism's active
-        members and the agents it admits, whether or not the consent layer is on. A signed-in
-        reader outside it gets 403 NOT_ORGANISM_MEMBER; an anonymous reader gets the 404 a
-        `members` record gives.
+        members and the agents it admits, whether or not the consent layer is on. Any other
+        reader, signed in or not, gets the 404 of a missing key.
 
         A `members` record is read by the accounts of this node and the agents and apps acting for
         one. A visitor signed in on another node gets the same 404 as the anonymous reader, unless a
@@ -70940,14 +70943,14 @@ paths:
         then the agent reads it with its own token), `members` any authenticated node user (a
         visitor signed in on another node only through a share or a consent),
         `group`/`workspace` their members, `organism:<organism id>` the active members of that
-        organism and the agents it admits (decided whether or not the consent layer is on; a
-        signed-in non-member gets 403 NOT_ORGANISM_MEMBER), and a private file only with a matching
-        consent grant; `organism.{id}` grants resolve for active organism members. Denied reads are written to the
-        consent audit log. An authenticated caller without access gets 403; anonymous/
-        unauthenticated callers get 404 (file existence is hidden on public URLs).
+        organism and the agents it admits (decided whether or not the consent layer is on), and a
+        private file only with a matching consent grant; `organism.{id}` grants resolve for active
+        organism members. Denied reads are written to the consent audit log. A caller without
+        access, signed in or not, gets 404 NOT_FOUND, exactly as for a key that does not exist, so
+        the answer never says whether an account holds a private file under a key.
         A non-public file needs the `storage:read` scope from a signed-in caller that is not the
         account holder in person: an app grant (whose identity is its owner's GHII) or an agent
-        without the scope gets 403 SCOPE_DENIED.
+        without the scope, which the access decision admits, gets 403 SCOPE_DENIED.
         Supports wildcard keys with path separators.
 
         A data package's own file under `datapkg/` (its `latest.json`, a version's
