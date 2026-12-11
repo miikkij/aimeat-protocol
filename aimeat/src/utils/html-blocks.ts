@@ -16,12 +16,16 @@
  *   hide code from these checks by leaving a tag open.
  * @structure
  *   - elementBodies(html, tag, keep?) — the bodies of one element, in document order
+ *   - scriptElements(html, { unclosed? }) — every `<script>` with its attributes, body and position
+ *   - scriptBlockById(html, id, { json? }) — the body of an app's declaration block
  *   - withoutBlockComments(code) — JavaScript with its `/* … *\/` comments blanked
  * @usage
  *   import { elementBodies } from '../utils/html-blocks.js';
  *   const css = elementBodies(html, 'style').join('\n');
  *   const js = elementBodies(html, 'script', attrs => !/\bsrc\s*=/i.test(attrs)).join('\n');
  * @version-history
+ *   v1.1.0 — 2026-12-11 — scriptElements and scriptBlockById, shared by the eight `<script>` readers
+ *     that were quadratic on a page of unclosed tags (secaudit2026nov23 round 1).
  *   v1.0.0 — 2026-09-20 — Initial. Three copies of the same quadratic pattern in two services,
  *     replaced by one scan they share.
  */
@@ -52,6 +56,76 @@ export function elementBodies(html: string, tag: string, keep?: (attrs: string) 
         at = lower.indexOf(open, end + close.length);
     }
     return out;
+}
+
+/** One `<script>` element of a page: where it starts and ends, its raw attribute text and its body. */
+export interface ScriptElement {
+    /** Index of `<script`. */
+    start: number;
+    /** Index just past the closing tag's `>`, or the page's length when the element is never closed. */
+    end: number;
+    /** The raw text between `<script` and the `>` that ends the opening tag. */
+    attrs: string;
+    body: string;
+    /** False for the last element when no closing tag follows it; the browser runs it to the end of the page. */
+    closed: boolean;
+}
+
+/** Whether the character after a tag name ends the name, as the regular expression `\b` decided. */
+const endsName = (ch: string | undefined) => ch === undefined || !/[A-Za-z0-9_]/.test(ch);
+
+/**
+ * Every `<script>` element of the page, in document order, in one pass.
+ *
+ * A script ends where a browser ends it: at `</script` followed by `>`, a space or `/`, up to the
+ * next `>` (`</script >`, `</SCRIPT foo>`), never at `</scripts>`. Reading stops at the first
+ * opening tag with no `>` or no closing tag after it, because the browser reads the rest of the page
+ * as that script; with `unclosed: true` that last element is returned too, with `closed: false`.
+ *
+ * WHY (secaudit2026nov23 round 1, services/app/tour.ts:TOUR_BLO). Eight readers used the lazy
+ * expression `<script…>([\s\S]*?)<\/script>`, which restarts at every opening tag and scans to the
+ * end of the page when no closing tag follows: a 352 kB page of unclosed tags took about 4 seconds
+ * per reader at publish, on the event loop.
+ */
+export function scriptElements(html: string, opts: { unclosed?: boolean } = {}): ScriptElement[] {
+    const out: ScriptElement[] = [];
+    const lower = html.toLowerCase();
+    let from = 0;
+    for (;;) {
+        let at = lower.indexOf('<script', from);
+        while (at !== -1 && !endsName(html[at + 7])) at = lower.indexOf('<script', at + 7);
+        if (at === -1) break;
+        const gt = html.indexOf('>', at + 7);
+        if (gt === -1) {
+            if (opts.unclosed) out.push({ start: at, end: html.length, attrs: html.slice(at + 7), body: '', closed: false });
+            break;
+        }
+        let close = lower.indexOf('</script', gt + 1);
+        while (close !== -1 && !/[\s/>]/.test(html[close + 8] ?? '')) close = lower.indexOf('</script', close + 8);
+        const closeEnd = close === -1 ? -1 : html.indexOf('>', close + 8);
+        if (closeEnd === -1) {
+            if (opts.unclosed) out.push({ start: at, end: html.length, attrs: html.slice(at + 7, gt), body: html.slice(gt + 1), closed: false });
+            break;
+        }
+        out.push({ start: at, end: closeEnd + 1, attrs: html.slice(at + 7, gt), body: html.slice(gt + 1, close), closed: true });
+        from = closeEnd + 1;
+    }
+    return out;
+}
+
+/**
+ * The body of the first closed `<script>` whose opening tag carries `id="<id>"`, and with
+ * `json: true` also `type="application/json"`; undefined when the page has none. This is how an app
+ * declares its tour, config, workspaces, crews, layout and build notes.
+ */
+export function scriptBlockById(html: string, id: string, opts: { json?: boolean } = {}): string | undefined {
+    const idRe = new RegExp(`\\bid\\s*=\\s*["']${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["']`, 'i');
+    for (const el of scriptElements(html)) {
+        if (!idRe.test(el.attrs)) continue;
+        if (opts.json && !/\btype\s*=\s*["']application\/json["']/i.test(el.attrs)) continue;
+        return el.body;
+    }
+    return undefined;
 }
 
 /**

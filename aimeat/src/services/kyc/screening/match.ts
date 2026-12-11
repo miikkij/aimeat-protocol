@@ -21,11 +21,16 @@
  *   SPEED. A list is prepared once (normalised names, sorted tokens, a bitmask of the tokens' first
  *   letters) and the prepared form is cached by source and version in a module-level Map holding at
  *   most PREPARED_CACHE_MAX lists. A name pair is scored only when the two first-letter masks share
- *   at least half of the smaller mask's bits, which skips most of the list before Jaro-Winkler runs.
+ *   at least half of the smaller mask's bits, which skips most of the list before Jaro-Winkler runs,
+ *   and only when the highest score the two names' character counts allow reaches the threshold
+ *   (jwUpperBound, exact: it skips no pair that could be a hit).
  * @structure Subject · Hit · ScreenOptions · LEGAL_FORM_TOKENS · normaliseName · jaroWinkler ·
  *   screen · _clearScreeningCache (test seam)
  * @usage const hits = screen({ kind: 'person', name: 'Ivan Petrovski', birthDate: '1971-04-12' }, [euList, unList]);
  * @version-history
+ *   v1.1.0 — 2026-12-11 — jwUpperBound: a pair whose character counts cannot reach the threshold is
+ *     not scored. A card whose names start with every letter had every listed name scored, seconds per
+ *     save (secaudit2026nov23 round 1, services/kyc/screening/match.ts:screen:p).
  *   v1.0.0 — 2026-11-19 — Initial.
  */
 import type { SanctionsEntry, SanctionsList, SanctionsSource } from './lists.js';
@@ -151,8 +156,43 @@ interface PreparedName {
   /** Bit per first letter of a token: a..z are bits 0..25, a digit bit 26, any other letter bit 27. */
   mask: number;
   bits: number;
+  /** How many of each character `sorted` holds, in HIST_BINS bins (charBin). */
+  hist: Uint16Array;
   /** Whether dropping legal forms changed the name. */
   legalFormDropped: boolean;
+}
+
+/** a..z, 0..9, the space, and one bin for every other character. */
+const HIST_BINS = 38;
+
+/** The histogram bin of one character code of a normalised name. */
+function charBin(c: number): number {
+  if (c >= 97 && c <= 122) return c - 97;
+  if (c >= 48 && c <= 57) return 26 + c - 48;
+  if (c === 32) return 36;
+  return 37;
+}
+
+/**
+ * The highest Jaro-Winkler score the pair could reach, from the two names' character counts alone.
+ *
+ * WHY (secaudit2026nov23 round 1, services/kyc/screening/match.ts:screen:p). A name whose words start
+ * with every letter passes the first-letter prefilter for every listed name, and Jaro-Winkler then
+ * ran on every pair: a card with such a name, 20 aliases and 50 beneficial owners held the event loop
+ * for seconds on each save. The bound is exact, so no hit is lost: Jaro counts at most as many
+ * matching characters m as the two names share (the sum over characters of the smaller count; one bin
+ * for all other characters only raises it), the third Jaro term is at most 1, and the Winkler prefix
+ * adds at most 0.4 of what is left. A pair whose bound is under the threshold cannot score at or above
+ * it.
+ */
+function jwUpperBound(a: PreparedName, b: PreparedName): number {
+  let m = 0;
+  for (let i = 0; i < HIST_BINS; i++) m += Math.min(a.hist[i], b.hist[i]);
+  if (m === 0) return 0;
+  const la = a.sorted.length;
+  const lb = b.sorted.length;
+  const jaro = (Math.min(m, la) / la + Math.min(m, lb) / lb + 1) / 3;
+  return jaro + 0.4 * (1 - jaro);
 }
 
 /** One entry with its names prepared. */
@@ -197,7 +237,10 @@ function prepareName(raw: string, kind: 'person' | 'entity'): PreparedName | nul
   let mask = 0;
   for (const t of tokens) mask |= letterBit(t);
   const legalFormDropped = kind === 'entity' && norm !== normaliseName(raw);
-  return { raw, norm, sorted: tokens.slice().sort().join(' '), mask, bits: popcount(mask), legalFormDropped };
+  const sorted = tokens.slice().sort().join(' ');
+  const hist = new Uint16Array(HIST_BINS);
+  for (let i = 0; i < sorted.length; i++) hist[charBin(sorted.charCodeAt(i))]++;
+  return { raw, norm, sorted, mask, bits: popcount(mask), hist, legalFormDropped };
 }
 
 /** The year part of a YYYY or YYYY-MM-DD date, or '' when it has none. */
@@ -292,6 +335,9 @@ export function screen(subject: Subject, lists: SanctionsList[], opts?: ScreenOp
       for (const s of subjectNames) {
         for (const e of pe.names) {
           if (!prefilter(s, e)) continue;
+          // Exact: a pair under this bound cannot reach the threshold (jwUpperBound). The small
+          // margin keeps a float rounding from skipping a pair that lands on the threshold itself.
+          if (jwUpperBound(s, e) < threshold - 1e-9) continue;
           const r = scorePair(s, e);
           if (!best || r.score > best.score) best = { ...r, s, e };
           if (best.score === 1) break;

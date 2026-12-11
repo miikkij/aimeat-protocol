@@ -16950,6 +16950,9 @@
     "cfg_mcp_legacy_sessions_per_principal": "Sesiones MCP del protocolo antiguo por IA o persona",
     "cfg_mcp_legacy_sessions_per_owner": "Sesiones MCP del protocolo antiguo por persona y sus IA",
     "cfg_mcp_legacy_sessions_total": "Sesiones MCP del protocolo antiguo en total",
+    "cfg_mcp_listen_streams_per_principal": "Conexiones de escucha MCP por IA o persona",
+    "cfg_mcp_listen_streams_per_owner": "Conexiones de escucha MCP por persona y sus IA",
+    "cfg_mcp_listen_streams_total": "Conexiones de escucha MCP en total",
     "cfg_mcp_tool_answer_chars": "Tamaño máximo de la respuesta de una herramienta (caracteres)",
     "cfg_storage_request_statement_ms": "Límite de una consulta a la base de datos al responder (ms)",
     "cfg_storage_export_dir": "Carpeta de las exportaciones de datos",
@@ -17338,6 +17341,9 @@
     "cfgDesc_mcp_legacy_sessions_per_principal": "Cuántas sesiones abiertas del protocolo MCP antiguo puede tener una IA o una persona. Al pasar el límite, una sesión nueva cierra la que lleva más tiempo sin usarse, y esa aplicación vuelve a conectarse sola. 0 significa sin límite.",
     "cfgDesc_mcp_legacy_sessions_per_owner": "Cuántas sesiones abiertas del protocolo MCP antiguo pueden tener en total una persona y todas sus IA. Al pasar el límite, una sesión nueva cierra la suya que lleva más tiempo sin usarse, y esa aplicación vuelve a conectarse sola. 0 significa sin límite.",
     "cfgDesc_mcp_legacy_sessions_total": "Cuántas sesiones abiertas del protocolo MCP antiguo puede tener todo el servidor. Cada una guarda en memoria su propia copia de la lista de herramientas. Al pasar el límite, una sesión nueva cierra la que lleva más tiempo sin usarse entre las de la persona que tiene más sesiones, y esa aplicación vuelve a conectarse sola. 0 significa sin límite.",
+    "cfgDesc_mcp_listen_streams_per_principal": "Cuántas conexiones de escucha del protocolo MCP nuevo puede tener abiertas una IA o una persona. Al pasar el límite, una conexión nueva cierra su conexión más antigua, y esa aplicación abre una nueva sola. 0 significa sin límite.",
+    "cfgDesc_mcp_listen_streams_per_owner": "Cuántas conexiones de escucha del protocolo MCP nuevo pueden tener abiertas juntas una persona y todas sus IA. Al pasar el límite, una conexión nueva cierra su conexión más antigua, y esa aplicación abre una nueva sola. 0 significa sin límite.",
+    "cfgDesc_mcp_listen_streams_total": "Cuántas conexiones de escucha del protocolo MCP nuevo puede tener abiertas todo el servidor. Cada una guarda en memoria su propia copia de la lista de herramientas. Al pasar el límite, una conexión nueva cierra la más antigua de la persona que tiene más conexiones, y esa aplicación abre una nueva sola. 0 significa sin límite.",
     "cfgDesc_mcp_tool_answer_chars": "Cuántos caracteres de texto puede tener una respuesta de una herramienta a una IA. Cuando una IA abre muchos registros de un espacio de trabajo en una sola llamada, el servidor se detiene en este tamaño e indica qué registros quedan por abrir. El informe de uso cuenta las respuestas que lo superan. Cada herramienta también comunica este tamaño al programa de IA, así que Claude Code entrega al modelo una respuesta de este tamaño como texto, hasta 500 000 caracteres. Una conexión abierta conserva el valor con el que empezó. 0 significa sin límite.",
     "cfgDesc_storage_request_statement_ms": "En PostgreSQL, cuánto puede durar una consulta a la base de datos mientras el servidor responde a una página, una aplicación o una IA. Una consulta más larga se detiene y esa petición falla. Las tareas programadas conservan el límite propio de la base de datos, de 120 segundos. El valor por defecto 120000 es ese mismo límite. 0 significa sin límite.",
     "cfgDesc_registration_mode": "Quién puede tener cuenta nueva: open (todos), oauth (primer inicio por un proveedor de identidad, o invitación; sin registro por contraseña), invite (solo invitaciones de miembros), closed (nadie). Las cuentas existentes siempre entran.",
@@ -34764,6 +34770,33 @@
           "low": "Menor: se usa menos memoria; en un servidor con mucho uso, las aplicaciones vuelven a conectarse más a menudo.",
           "high": "Mayor: más sesiones siguen abiertas y pueden usar más memoria.",
           "tip": "Deja el valor por defecto salvo que al servidor le falte memoria. Las aplicaciones que usan el protocolo nuevo (2026) no guardan sesión y no cuentan."
+        },
+        "listen_streams_per_principal": {
+          "title": "Conexiones de escucha MCP por IA o persona",
+          "short": "Cuántas conexiones de escucha del protocolo MCP nuevo puede tener abiertas una IA o una persona. 0 significa sin límite. El valor por defecto es 10.",
+          "what": "Una aplicación de IA que usa el protocolo MCP nuevo (2026) no guarda sesión, pero puede abrir una conexión de escucha: una conexión que sigue abierta para que este servidor le avise cuando cambian sus herramientas o sus datos. Cada conexión abierta guarda una copia de la lista de herramientas en la memoria de este servidor, unos 2,3 MB. Cuando una IA o una persona abre una conexión por encima de este número, el servidor cierra su conexión más antigua. Esa aplicación ve que la conexión terminó y abre una nueva sola, como después de cualquier conexión caída.",
+          "range": "Un número entero, 0 o más. El valor por defecto es 10. 0 significa sin límite.",
+          "low": "Menor: una aplicación que abre muchas conexiones pierde antes las más antiguas y las vuelve a abrir.",
+          "high": "Mayor: una IA o una persona puede tener más conexiones abiertas, y usar más memoria.",
+          "tip": "Deja el valor por defecto. Una aplicación tiene abierta una sola conexión de escucha, así que una IA que funciona bien no llega a 10. Una aplicación que llega suele estar abriendo su conexión una y otra vez."
+        },
+        "listen_streams_per_owner": {
+          "title": "Conexiones de escucha MCP por persona y sus IA",
+          "short": "Cuántas conexiones de escucha del protocolo MCP nuevo pueden tener abiertas juntas una persona y todas sus IA. 0 significa sin límite. El valor por defecto es 30.",
+          "what": "Una persona puede conectar muchas IA, y cada IA que usa el protocolo MCP nuevo (2026) puede tener abierta su propia conexión de escucha con este servidor. Este límite cuenta juntas las conexiones de una persona y de todas sus IA. Cuando abren una conexión por encima de este número, el servidor cierra su conexión más antigua. No se cierran conexiones de otras personas por ello. Esa aplicación ve que la conexión terminó y abre una nueva sola.",
+          "range": "Un número entero, 0 o más. El valor por defecto es 30. 0 significa sin límite.",
+          "low": "Menor: una persona con muchas IA pierde antes sus conexiones más antiguas, y esas aplicaciones las vuelven a abrir.",
+          "high": "Mayor: una persona y sus IA pueden tener más conexiones abiertas, y usar más memoria.",
+          "tip": "Deja el valor por defecto. Súbelo solo para una persona que usa a la vez muchas IA con el protocolo nuevo."
+        },
+        "listen_streams_total": {
+          "title": "Conexiones de escucha MCP en total",
+          "short": "Cuántas conexiones de escucha del protocolo MCP nuevo puede tener abiertas todo el servidor. 0 significa sin límite. El valor por defecto es 500.",
+          "what": "Cada conexión de escucha abierta del protocolo MCP nuevo (2026) guarda una copia de la lista de herramientas en la memoria de este servidor, unos 2,3 MB. Este límite evita que todas juntas llenen la memoria. Cuando una conexión nueva pasa el límite, el servidor cierra la conexión más antigua de la persona que tiene más, así que las muchas conexiones de una persona no cierran las de otras. Esa aplicación ve que la conexión terminó y abre una nueva sola.",
+          "range": "Un número entero, 0 o más. El valor por defecto es 500. 0 significa sin límite.",
+          "low": "Menor: se usa menos memoria; en un servidor con mucho uso, las aplicaciones vuelven a abrir sus conexiones más a menudo.",
+          "high": "Mayor: más conexiones siguen abiertas y pueden usar más memoria.",
+          "tip": "Deja el valor por defecto salvo que al servidor le falte memoria. 500 conexiones usan unos 1,2 GB."
         },
         "tool_answer_chars": {
           "title": "Tamaño máximo de la respuesta de una herramienta (caracteres)",

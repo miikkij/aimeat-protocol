@@ -10,12 +10,16 @@
  *   left untouched; any block that fails to obfuscate is served as-is. Obfuscation must
  *   never break an app. HONEST LIMIT: this raises reverse-engineering cost; it cannot
  *   make client code secret (the browser still runs it).
- * @structure obfuscateInlineScripts(html) — obfuscate inline JS, return the new HTML
+ * @structure MAX_OBFUSCATED_BLOCKS · obfuscateInlineScripts(html) — obfuscate inline JS, return the new HTML
  * @usage utils/app-protect.ts
  * @version-history
+ *   v1.0.1 — 2026-12-11 — The blocks are read by utils/html-blocks.ts scriptElements, in linear time,
+ *     and at most MAX_OBFUSCATED_BLOCKS are obfuscated (secaudit2026nov23 round 1).
  *   v1.0.0 — 2026-07-07 — Initial (Phase 3 copy-protection).
  */
 import JavaScriptObfuscator from 'javascript-obfuscator';
+import { scriptElements } from './html-blocks.js';
+import { logger } from './logger.js';
 
 const OPTIONS = {
   compact: true,
@@ -33,19 +37,39 @@ const OPTIONS = {
 };
 
 /**
- * Obfuscate every inline JS `<script>` block in the HTML. Skips external (src),
+ * The most inline blocks one page gets obfuscated; the blocks after it are served as written. A real
+ * app has a handful; a page of 20 000 one-line scripts held the event loop for 8 seconds on its first
+ * serve, because each block is a separate obfuscator run (secaudit2026nov23 round 1).
+ */
+export const MAX_OBFUSCATED_BLOCKS = 100;
+
+/**
+ * Obfuscate the inline JS `<script>` blocks in the HTML, at most MAX_OBFUSCATED_BLOCKS of them. Skips external (src),
  * ES-module, and non-JS scripts; serves any block that throws unchanged.
  */
 export function obfuscateInlineScripts(html: string): string {
-  return html.replace(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi, (match, attrs: string, code: string) => {
-    if (/\bsrc\s*=/i.test(attrs)) return match;   // external script — nothing inline to obfuscate
+  // One forward scan (utils/html-blocks.ts): the expression this replaces took about 4 s on a
+  // 352 kB page of unclosed tags, at serve time (secaudit2026nov23 round 1).
+  let out = '';
+  let at = 0;
+  let done = 0;
+  for (const { start, end, attrs, body: code } of scriptElements(html)) {
+    const match = html.slice(start, end);
+    out += html.slice(at, start);
+    at = end;
+    if (done >= MAX_OBFUSCATED_BLOCKS) { out += match; continue; }
+    if (/\bsrc\s*=/i.test(attrs)) { out += match; continue; }   // external script — nothing inline to obfuscate
     // Only plain JavaScript blocks; leave module / application/json / text/html templates alone.
-    if (/\btype\s*=/i.test(attrs) && !/\btype\s*=\s*["']?(text\/javascript|application\/javascript)["']?/i.test(attrs)) return match;
-    if (!code.trim()) return match;
+    if (/\btype\s*=/i.test(attrs) && !/\btype\s*=\s*["']?(text\/javascript|application\/javascript)["']?/i.test(attrs)) { out += match; continue; }
+    if (!code.trim()) { out += match; continue; }
+    done += 1;
     try {
-      return `<script${attrs}>${JavaScriptObfuscator.obfuscate(code, OPTIONS).getObfuscatedCode()}</script>`;
-    } catch {
-      return match;   // never break the app
+      out += `<script${attrs}>${JavaScriptObfuscator.obfuscate(code, OPTIONS).getObfuscatedCode()}</script>`;
+    } catch (err) {
+      // A block the obfuscator cannot parse is served as written: obfuscation must never break the app.
+      logger.debug('app-obfuscate: a script block was served unobfuscated', { error: String(err) });
+      out += match;
     }
-  });
+  }
+  return out + html.slice(at);
 }

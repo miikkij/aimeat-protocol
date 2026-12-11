@@ -18538,6 +18538,9 @@
     "cfg_mcp_legacy_sessions_per_principal": "Vanhan MCP-protokollan sessiot tekoälyä tai ihmistä kohden",
     "cfg_mcp_legacy_sessions_per_owner": "Vanhan MCP-protokollan sessiot ihmistä ja hänen tekoälyjään kohden",
     "cfg_mcp_legacy_sessions_total": "Vanhan MCP-protokollan sessiot yhteensä",
+    "cfg_mcp_listen_streams_per_principal": "MCP-kuunteluyhteydet tekoälyä tai ihmistä kohden",
+    "cfg_mcp_listen_streams_per_owner": "MCP-kuunteluyhteydet ihmistä ja hänen tekoälyjään kohden",
+    "cfg_mcp_listen_streams_total": "MCP-kuunteluyhteydet yhteensä",
     "cfg_mcp_tool_answer_chars": "Työkalun vastauksen enimmäiskoko (merkkiä)",
     "cfg_storage_request_statement_ms": "Tietokantakyselyn aikaraja vastattaessa (ms)",
     "cfg_storage_export_dir": "Tietojen vientien kansio",
@@ -18926,6 +18929,9 @@
     "cfgDesc_mcp_legacy_sessions_per_principal": "Montako vanhan MCP-protokollan sessiota yhdellä tekoälyllä tai ihmisellä voi olla auki. Kun raja ylittyy, uusi sessio sulkee heidän pisimpään käyttämättä olleen sessionsa, ja se sovellus yhdistää itse uudelleen. 0 tarkoittaa, että rajaa ei ole.",
     "cfgDesc_mcp_legacy_sessions_per_owner": "Montako vanhan MCP-protokollan sessiota yhdellä ihmisellä ja kaikilla hänen tekoälyillään voi olla yhteensä auki. Kun raja ylittyy, uusi sessio sulkee heidän pisimpään käyttämättä olleen sessionsa, ja se sovellus yhdistää itse uudelleen. 0 tarkoittaa, että rajaa ei ole.",
     "cfgDesc_mcp_legacy_sessions_total": "Montako vanhan MCP-protokollan sessiota koko palvelimella voi olla auki. Jokainen sessio pitää muistissa oman kopion työkalulistasta. Kun raja ylittyy, uusi sessio sulkee pisimpään käyttämättä olleen session sen henkilön sessioista, jolla niitä on eniten, ja se sovellus yhdistää itse uudelleen. 0 tarkoittaa, että rajaa ei ole.",
+    "cfgDesc_mcp_listen_streams_per_principal": "Montako uudemman MCP-protokollan kuunteluyhteyttä yksi tekoäly tai ihminen voi pitää auki. Kun raja ylittyy, uusi yhteys sulkee hänen vanhimman yhteytensä, ja se sovellus avaa itse uuden. 0 tarkoittaa, että rajaa ei ole.",
+    "cfgDesc_mcp_listen_streams_per_owner": "Montako uudemman MCP-protokollan kuunteluyhteyttä yksi ihminen ja kaikki hänen tekoälynsä voivat pitää auki yhteensä. Kun raja ylittyy, uusi yhteys sulkee heidän vanhimman yhteytensä, ja se sovellus avaa itse uuden. 0 tarkoittaa, että rajaa ei ole.",
+    "cfgDesc_mcp_listen_streams_total": "Montako uudemman MCP-protokollan kuunteluyhteyttä koko palvelimella voi olla auki. Jokainen yhteys pitää muistissa oman kopion työkalulistasta. Kun raja ylittyy, uusi yhteys sulkee vanhimman yhteyden sen henkilön yhteyksistä, jolla niitä on eniten, ja se sovellus avaa itse uuden. 0 tarkoittaa, että rajaa ei ole.",
     "cfgDesc_mcp_tool_answer_chars": "Montako merkkiä tekstiä yhdessä työkalun vastauksessa tekoälylle saa olla. Kun tekoäly avaa monta työtilan tietuetta yhdellä kutsulla, palvelin pysähtyy tähän kokoon ja kertoo, mitkä tietueet jäivät avaamatta. Käyttöraportti laskee tätä suuremmat vastaukset. Jokainen työkalu myös ilmoittaa tämän koon tekoälyohjelmalle, joten Claude Code antaa tämän kokoisen vastauksen mallille tekstinä, enintään 500 000 merkkiä. Avoin yhteys pitää arvon, jolla se alkoi. 0 tarkoittaa, että rajaa ei ole.",
     "cfgDesc_storage_request_statement_ms": "PostgreSQL-tietokannassa: kuinka kauan yksi tietokantakysely saa kestää, kun palvelin vastaa sivulle, sovellukselle tai tekoälylle. Pidempi kysely pysäytetään, ja se pyyntö epäonnistuu. Ajastetuilla töillä on tietokannan oma 120 sekunnin raja. Oletus 120000 on sama raja. 0 tarkoittaa, että rajaa ei ole.",
     "cfgDesc_registration_mode": "Kuka saa uuden tilin: open (kaikki), oauth (ensikirjautuminen tunnistautumispalvelun kautta tai kutsulla; salasanalla ei voi rekisteröityä), invite (vain jäsenten kutsut), closed (ei kukaan). Olemassa olevat tilit kirjautuvat aina.",
@@ -36970,6 +36976,33 @@
           "low": "Pienempi: muistia kuluu vähemmän, mutta kiireisellä palvelimella sovellukset yhdistävät uudelleen useammin.",
           "high": "Suurempi: useampi sessio pysyy auki, ja ne voivat viedä enemmän muistia.",
           "tip": "Pidä oletus, ellei palvelimen muisti käy vähiin. Uudempaa protokollaa (2026) käyttävät sovellukset eivät pidä sessiota, joten niitä ei lasketa."
+        },
+        "listen_streams_per_principal": {
+          "title": "MCP-kuunteluyhteydet tekoälyä tai ihmistä kohden",
+          "short": "Montako uudemman MCP-protokollan kuunteluyhteyttä yksi tekoäly tai ihminen voi pitää auki. 0 tarkoittaa, että rajaa ei ole. Oletus on 10.",
+          "what": "Uudempaa MCP-protokollaa (2026) käyttävä tekoälysovellus ei pidä sessiota, mutta se voi avata kuunteluyhteyden. Yhteys pysyy auki, jotta tämä palvelin voi kertoa sovellukselle, kun sen työkalut tai tiedot muuttuvat. Jokainen avoin yhteys pitää palvelimen muistissa kopion työkalulistasta, noin 2,3 Mt. Kun yksi tekoäly tai ihminen avaa yhteyden tämän rajan yli, palvelin sulkee hänen vanhimman yhteytensä. Sovellus huomaa, että yhteys katkesi, ja avaa itse uuden, kuten minkä tahansa katkenneen yhteyden jälkeen.",
+          "range": "Kokonaisluku, 0 tai suurempi. Oletus on 10. 0 tarkoittaa, että rajaa ei ole.",
+          "low": "Pienempi: sovellus, joka avaa monta yhteyttä, menettää vanhimmat yhteytensä aiemmin ja avaa ne uudelleen.",
+          "high": "Suurempi: yksi tekoäly tai ihminen voi pitää auki enemmän yhteyksiä, ja ne vievät enemmän muistia.",
+          "tip": "Pidä oletus. Yksi sovellus pitää auki yhden kuunteluyhteyden, joten toimiva tekoäly ei yllä kymmeneen. Sovellus, joka yltää siihen, avaa yleensä yhteyttään uudelleen silmukassa."
+        },
+        "listen_streams_per_owner": {
+          "title": "MCP-kuunteluyhteydet ihmistä ja hänen tekoälyjään kohden",
+          "short": "Montako uudemman MCP-protokollan kuunteluyhteyttä yksi ihminen ja kaikki hänen tekoälynsä voivat pitää auki yhteensä. 0 tarkoittaa, että rajaa ei ole. Oletus on 30.",
+          "what": "Ihminen voi yhdistää monta tekoälyä, ja jokainen uudempaa MCP-protokollaa (2026) käyttävä tekoäly voi pitää tämän palvelimen kanssa auki oman kuunteluyhteyden. Tämä raja laskee yhden ihmisen ja kaikkien hänen tekoälyjensä yhteydet yhteen. Kun he avaavat yhteyden tämän rajan yli, palvelin sulkee heidän vanhimman yhteytensä. Muiden ihmisten yhteyksiä ei suljeta sen vuoksi. Sovellus huomaa, että yhteys katkesi, ja avaa itse uuden.",
+          "range": "Kokonaisluku, 0 tai suurempi. Oletus on 30. 0 tarkoittaa, että rajaa ei ole.",
+          "low": "Pienempi: ihminen, jolla on monta tekoälyä, menettää vanhimmat yhteytensä aiemmin, ja sovellukset avaavat ne uudelleen.",
+          "high": "Suurempi: yksi ihminen ja hänen tekoälynsä voivat pitää auki enemmän yhteyksiä, ja ne vievät enemmän muistia.",
+          "tip": "Pidä oletus. Nosta sitä vain ihmiselle, jolla on samaan aikaan käytössä suuri joukko uudempaa protokollaa käyttäviä tekoälyjä."
+        },
+        "listen_streams_total": {
+          "title": "MCP-kuunteluyhteydet yhteensä",
+          "short": "Montako uudemman MCP-protokollan kuunteluyhteyttä koko palvelimella voi olla auki. 0 tarkoittaa, että rajaa ei ole. Oletus on 500.",
+          "what": "Jokainen uudemman MCP-protokollan (2026) avoin kuunteluyhteys pitää tämän palvelimen muistissa kopion työkalulistasta, noin 2,3 Mt. Tämä raja estää, että yhteydet yhdessä täyttävät muistin. Kun uusi yhteys ylittää rajan, palvelin sulkee vanhimman yhteyden sen henkilön yhteyksistä, jolla niitä on eniten. Näin yhden henkilön monet yhteydet eivät sulje muiden yhteyksiä. Sovellus huomaa, että yhteys katkesi, ja avaa itse uuden.",
+          "range": "Kokonaisluku, 0 tai suurempi. Oletus on 500. 0 tarkoittaa, että rajaa ei ole.",
+          "low": "Pienempi: muistia kuluu vähemmän, mutta kiireisellä palvelimella sovellukset avaavat yhteytensä uudelleen useammin.",
+          "high": "Suurempi: useampi yhteys pysyy auki, ja ne voivat viedä enemmän muistia.",
+          "tip": "Pidä oletus, ellei palvelimen muisti käy vähiin. 500 yhteyttä vie noin 1,2 Gt muistia."
         },
         "tool_answer_chars": {
           "title": "Työkalun vastauksen enimmäiskoko (merkkiä)",

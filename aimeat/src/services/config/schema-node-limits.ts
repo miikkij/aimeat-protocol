@@ -9,6 +9,8 @@
  * @structure NODE_LIMITS_CONFIG_FIELDS
  * @usage import { NODE_LIMITS_CONFIG_FIELDS } from './schema-node-limits.js';
  * @version-history
+ *   2026-12-11 — mcp.listen_streams_per_principal, mcp.listen_streams_per_owner and
+ *     mcp.listen_streams_total (secaudit2026nov23 round 1).
  *   2026-12-04 — realtime.visitor_rooms and realtime.visitor_joins_per_minute.
  *   2026-11-26 — storage.export_dir, storage.export_keep_days, storage.export_volume_mb and
  *     storage.export_max_disk_gb (wish-owner-data-export-as-a-chosen-parts-background-job).
@@ -97,6 +99,15 @@ export const NODE_LIMITS_CONFIG_FIELDS: ConfigFieldShape<keyof NodeLimitsConfig>
     range: '0-100000' },
   { key: 'mcpLegacySessionsTotal', dotPath: 'mcp.legacy_sessions_total', envVar: 'AIMEAT_MCP_LEGACY_SESSIONS_TOTAL', type: 'number', validate: wholeOrOff, immutable: false,
     description: 'The most open MCP sessions of the older (2025) protocol on the whole node. Each holds its own copy of the tool list in memory. A new session past it closes the least recently used session of the person holding the most sessions, and that client connects again by itself. 0 = no limit',
+    range: '0-1000000' },
+  { key: 'mcpListenStreamsPerPrincipal', dotPath: 'mcp.listen_streams_per_principal', envVar: 'AIMEAT_MCP_LISTEN_STREAMS_PER_PRINCIPAL', type: 'number', validate: wholeOrOff, immutable: false,
+    description: 'The most open change-notification streams of the newer (2026) MCP protocol one AI or person keeps. A new stream past it closes their oldest one, and that client opens a new one by itself. 0 = no limit',
+    range: '0-100000' },
+  { key: 'mcpListenStreamsPerOwner', dotPath: 'mcp.listen_streams_per_owner', envVar: 'AIMEAT_MCP_LISTEN_STREAMS_PER_OWNER', type: 'number', validate: wholeOrOff, immutable: false,
+    description: 'The most open change-notification streams of the newer (2026) MCP protocol one person and all of their AIs keep together. A new stream past it closes their oldest one, and that client opens a new one by itself. 0 = no limit',
+    range: '0-100000' },
+  { key: 'mcpListenStreamsTotal', dotPath: 'mcp.listen_streams_total', envVar: 'AIMEAT_MCP_LISTEN_STREAMS_TOTAL', type: 'number', validate: wholeOrOff, immutable: false,
+    description: 'The most open change-notification streams of the newer (2026) MCP protocol on the whole node. Each holds its own copy of the tool list in memory, about 2.3 MB. A new stream past it closes the oldest stream of the person holding the most, and that client opens a new one by itself. 0 = no limit',
     range: '0-1000000' },
   { key: 'mcpToolAnswerChars', dotPath: 'mcp.tool_answer_chars', envVar: 'AIMEAT_MCP_TOOL_ANSWER_CHARS', type: 'number', validate: v => wholeOrOff(v) && (v as number) <= 10_000_000, immutable: false,
     description: 'Characters of text one tool answer to an AI may hold. Opening many workspace records in one call stops at it and names the ones still to open, the usage report counts the answers over it, and every tool declares it to the AI program, so Claude Code passes an answer of this size to the model as text, up to 500000 characters. A session that is open keeps the value it started with. Lower it when people here use an AI program that cuts a long answer. 0 = no limit',

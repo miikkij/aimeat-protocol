@@ -30,7 +30,8 @@
  *   own principal-scoped list. A resource event is not a broadcast: the SDK's own bus made it one,
  *   and another owner's stream learned when this owner wrote. Every open
  *   listen stream is registered in mcp/session-registry.ts under its agent, so deleting the agent or
- *   rotating its key closes it, as it closes a 2025 session.
+ *   rotating its key closes it, as it closes a 2025 session. Each open stream holds the McpServer its
+ *   request built, so the streams are counted against three caps (mcp/listen-stream-caps.ts).
  *
  *   TASKS. Each server the factory builds gets the MCP Tasks extension (mcp/tasks-extension.ts): a
  *   slow tools/call of a client that declares it answers with a task handle, and the client polls
@@ -44,6 +45,9 @@
  *   const modern = modernEndpoint({ config, storage, run, build });
  *   if (await isModernRequest(req)) return modern.serve(req, res, verified, token, role);
  * @version-history
+ *   v1.4.0 — 2026-12-11 — SECURITY: open listen streams are capped per principal, per owner and on the
+ *     node (mcp.listen_streams_*); one agent's streams had filled the process memory
+ *     (secaudit2026nov23 round 1, mcp/modern-endpoint.ts:serve:listen-stre).
  *   v1.3.0 — 2026-11-29 — The MCP Skills extension on every modern server (wish-skills-over-mcp-noden-skillit-mcp-n-skills-laajennuksena).
  *   v1.2.0 — 2026-11-21 — SECURITY: resource notifications per principal (PrincipalBus). Every listen
  *     stream heard every owner's new keys as resources/list_changed (wish-mcp-kuuntelukanava-kertoo-toisen-omistajan-muistikirjoituste).
@@ -67,6 +71,7 @@ import { installTasksExtension } from './tasks-extension.js';
 import { installSkillsExtension } from './skills-extension.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { PrincipalBus } from './principal-bus.js';
+import { listenStreamCaps } from './listen-stream-caps.js';
 
 /** Whether a POST speaks MCP 2026-07-28: the SDK's own classifier, so the two can never disagree. */
 export async function isModernRequest(req: Request): Promise<boolean> {
@@ -96,6 +101,8 @@ export function modernEndpoint(deps: ModernEndpointDeps) {
     // One bus for every role's handler: each listen stream remembers its principal, and a resource
     // change reaches only that principal's streams (mcp/principal-bus.ts).
     const bus = new PrincipalBus((err: Error) => logger.warn('mcp-modern: a listen stream listener failed', { error: err.message }));
+    // The open listen streams of every role's handler, counted together against the caps.
+    const listenCaps = listenStreamCaps();
 
     /** One strict handler per surface role, made on first use. */
     function handlerFor(role: SurfaceRole | 'all'): McpHttpHandler {
@@ -145,8 +152,16 @@ export function modernEndpoint(deps: ModernEndpointDeps) {
         if (method === 'subscriptions/listen') {
             listenId = `mcp-listen-${randomBytes(12).toString('hex')}`;
             const id = listenId;
-            noteMcpSession(id, verified.sub, () => { if (!res.writableEnded) res.end(); });
-            res.on('close', () => forgetMcpSession(id));
+            const end = () => { if (!res.writableEnded) res.end(); };
+            noteMcpSession(id, verified.sub, end);
+            res.on('close', () => { forgetMcpSession(id); listenCaps.forget(id); });
+            // Counted per principal, per owner and on the node, the oldest past a cap closed
+            // (mcp/listen-stream-caps.ts; secaudit2026nov23 round 1).
+            listenCaps.open(id, verified.sub, verified.owner, end, {
+                perPrincipal: config.mcpListenStreamsPerPrincipal,
+                perOwner: config.mcpListenStreamsPerOwner,
+                total: config.mcpListenStreamsTotal,
+            });
         }
         // An SSE answer must not be buffered by a proxy in front of the node (spec SHOULD).
         res.setHeader('X-Accel-Buffering', 'no');

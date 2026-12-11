@@ -31,19 +31,22 @@
  *   field wins when it is given, the page's block is the declaration when it is not, and with
  *   neither the previous version's agents carry forward as before. A block that cannot be read or
  *   does not validate never refuses the publish; it is named in the publish hints.
- * @structure MAX_CREWS_BYTES · CREWS_BLOCK_RE · parseBundledCrews(html) · decideBundledCrews(input) ·
+ * @structure MAX_CREWS_BYTES · CREWS_BLOCK_ID · parseBundledCrews(html) · decideBundledCrews(input) ·
  *   crewPermissionFindings(agents)
  * @usage
  *   import { parseBundledCrews } from './bundled-crews.js';
  *   const crews = parseBundledCrews(appHtml);   // null when the app declares none
  *   const { agents, findings } = decideBundledCrews({ requested, html });
  * @version-history
+ *   v1.1.1 — 2026-12-11 — The block is found by utils/html-blocks.ts scriptBlockById, in linear time:
+ *     the expression took about 4 s on a 352 kB page of unclosed tags (secaudit2026nov23 round 1).
  *   v1.1.0 — 2026-11-11 — decideBundledCrews(): a publish reads the page's block too, and says when
  *     the block cannot be used or differs from the request. crewPermissionFindings(): a definition
  *     that names tools and asks for no permissions is named in the publish hints.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-070): the carrier that lets a package ship agents.
  */
 import { logger } from '../../utils/logger.js';
+import { scriptBlockById } from '../../utils/html-blocks.js';
 import { validateCortexAgents, crewDefHash } from '../../models/crew-def-schemas.js';
 import type { AppArtifactFinding } from './artifact-lint.js';
 
@@ -64,11 +67,12 @@ const finding = (pitfall: string, message: string): AppArtifactFinding => ({
 const MAX_CREWS_BYTES = 256 * 1024;
 
 /**
- * `<script type="application/json" id="aimeat-crews"> … </script>`, attributes in any order.
- * Scanned over the whole document rather than the head, because this block is content-sized and an
- * author will reasonably put it at the end of the body next to the rest of their JSON.
+ * `<script type="application/json" id="aimeat-crews"> … </script>`, attributes in any order; the
+ * type is not required. Scanned over the whole document rather than the head, because this block is
+ * content-sized and an author will reasonably put it at the end of the body next to the rest of
+ * their JSON. Read with scriptBlockById, in linear time (secaudit2026nov23 round 1).
  */
-const CREWS_BLOCK_RE = /<script\b[^>]*\bid\s*=\s*["']aimeat-crews["'][^>]*>([\s\S]*?)<\/script\s*>/i;
+const CREWS_BLOCK_ID = 'aimeat-crews';
 
 /**
  * The crew-defs an app declares in its own HTML, or null when it declares none or the declaration
@@ -79,10 +83,10 @@ const CREWS_BLOCK_RE = /<script\b[^>]*\bid\s*=\s*["']aimeat-crews["'][^>]*>([\s\
  * definition of the same contract.
  */
 export function parseBundledCrews(html: string): Record<string, unknown>[] | null {
-    const m = CREWS_BLOCK_RE.exec(html);
-    if (!m) return null;
+    const block = scriptBlockById(html, CREWS_BLOCK_ID);
+    if (block === undefined) return null;
 
-    const body = m[1].trim();
+    const body = block.trim();
     if (!body) return null;
     if (Buffer.byteLength(body, 'utf-8') > MAX_CREWS_BYTES) {
         logger.warn('app-bundled-crews: crews block over the size cap — ignored', {
@@ -153,7 +157,7 @@ export function crewPermissionFindings(agents: readonly Record<string, unknown>[
 export function decideBundledCrews(input: {
     requested: Record<string, unknown>[] | undefined; html: string | null;
 }): { agents: Record<string, unknown>[] | undefined; findings: AppArtifactFinding[] } {
-    const hasBlock = input.html !== null && CREWS_BLOCK_RE.test(input.html);
+    const hasBlock = input.html !== null && scriptBlockById(input.html, CREWS_BLOCK_ID) !== undefined;
     const block = hasBlock ? parseBundledCrews(input.html as string) : null;
     const checked = block ? validateCortexAgents(block) : null;
     const hashes = (list: readonly unknown[]) => JSON.stringify(list.map(crewDefHash).sort());

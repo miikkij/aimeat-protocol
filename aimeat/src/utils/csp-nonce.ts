@@ -15,6 +15,8 @@
  *   import { injectCspNonce } from '../utils/csp-nonce.js';
  *   res.type('text/html').send(injectCspNonce(html, res.locals.cspNonce as string | undefined));
  * @version-history
+ *   v1.1.2 — 2026-12-11 — The inline scripts are read by utils/html-blocks.ts scriptElements, in
+ *     linear time (secaudit2026nov23 round 1).
  *   v1.1.1 — 2026-10-30 — A script ends at `</script >` and `</SCRIPT foo>` as in a browser (code
  *     scanning 1774, js/bad-tag-filter).
  *   v1.1.0 — 2026-10-30 — addedScriptHashes() and withScriptHashes(): the Design Book preview of a
@@ -22,6 +24,7 @@
  *   v1.0.0 — 2026-06-04 — Extracted shared helper for portal template serving.
  */
 import { createHash } from 'node:crypto';
+import { scriptElements } from './html-blocks.js';
 
 /**
  * Add `nonce="<nonce>"` to every `<script>`/`<style>` open tag. Returns a new string
@@ -41,12 +44,13 @@ export function injectCspNonce(html: string, nonce: string | undefined): string 
  */
 function inlineScripts(html: string): string[] {
   const out: string[] = [];
-  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script(?:[\s/][^>]*)?>/gi)) {
-    const attrs = m[1] ?? '';
+  // One forward scan (utils/html-blocks.ts): the expression this replaces took about 8 s on a
+  // 352 kB page of unclosed tags, in the serve path (secaudit2026nov23 round 1).
+  for (const { attrs, body } of scriptElements(html)) {
     if (/\bsrc\s*=/i.test(attrs)) continue;
     const type = /\btype\s*=\s*["']?([^"'\s>]+)/i.exec(attrs)?.[1]?.toLowerCase();
     if (type && type !== 'text/javascript' && type !== 'module') continue;
-    out.push(m[2] ?? '');
+    out.push(body);
   }
   return out;
 }

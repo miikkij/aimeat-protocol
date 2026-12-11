@@ -24,9 +24,18 @@
  *   preset's name, scope, recipients, cadence and contents wherever it gives none of its own.
  *   `monthly-benefit` is the person's own report once a month with the time counted as saved; a page
  *   and an AI write `reports.sub.monthly-benefit` { preset: "monthly-benefit" } and nothing else.
- * @structure SUBSCRIPTION_PREFIX · REPORT_PRESETS · ReportSubscription · parseSubscription · isDue ·
- *   windowOf · recipientsOf · buildReport · runReportSubscriptions
+ *
+ *   ONE ACCOUNT'S SHARE OF A RUN. A cron cadence is due at most once an hour (MIN_CRON_GAP_MS), one
+ *   run builds at most MAX_SUBSCRIPTIONS_PER_WRITER of one writer's due subscriptions, and reports
+ *   that read the same thing over the same days are computed once a run (ReportMemo).
+ * @structure SUBSCRIPTION_PREFIX · REPORT_PRESETS · ReportSubscription · parseSubscription ·
+ *   MIN_CRON_GAP_MS · MAX_SUBSCRIPTIONS_PER_WRITER · isDue · windowOf · recipientsOf · ReportMemo ·
+ *   buildReport · runReportSubscriptions
  * @version-history
+ *   v1.3.0 — 2026-12-11 — A cron cadence waits an hour between sends, one writer's due
+ *     subscriptions are built at most MAX_SUBSCRIPTIONS_PER_WRITER a run, and one run computes a
+ *     report once for every subscription that reads it (secaudit2026nov23 round 1,
+ *     reports/subscriptions:per-run-recompute-).
  *   v1.2.0 — 2026-12-05 — Contents `time` (a person's own report says the time counted as saved and
  *     where it comes from, services/value/time-saved.ts) and the preset `monthly-benefit`
  *     (wish-hy-tyraportti-kerran-kuussa-s-stetty-aika-ja-raportti-omista).
@@ -164,12 +173,27 @@ export function parseSubscription(id: string, value: unknown): { ok: true; sub: 
 
 const day = (d: Date): string => d.toISOString().slice(0, 10);
 
+/**
+ * The shortest gap between two sends of a cron cadence. A cron that fires every minute was due on
+ * every run of the job, and its report was built each time (secaudit2026nov23 round 1,
+ * reports/subscriptions:per-run-recompute-). Hourly, daily and weekday crons are due as written.
+ */
+export const MIN_CRON_GAP_MS = 3_600_000;
+
+/**
+ * The most due subscriptions of one writer one run builds. The rest are due on the next run, so a
+ * person with many reports gets them all, a run later; another person's report never waits behind
+ * them (secaudit2026nov23 round 1).
+ */
+export const MAX_SUBSCRIPTIONS_PER_WRITER = 20;
+
 /** Whether a subscription is due at `now` (the burst cadence is decided by buildReport). */
 export function isDue(sub: ReportSubscription, now: Date): boolean {
   if (sub.paused) return false;
   if (sub.cadence === 'burst') return true;
   const sentToday = !!sub.lastSentAt && sub.lastSentAt.slice(0, 10) === day(now);
   if (sub.cadence === 'cron') {
+    if (sub.lastSentAt && now.getTime() - Date.parse(sub.lastSentAt) < MIN_CRON_GAP_MS) return false;
     const from = sub.lastSentAt ? new Date(sub.lastSentAt) : new Date(now.getTime() - 86_400_000);
     const next = new Cron(sub.cron ?? '', { paused: true }).nextRun(from);
     return !!next && next.getTime() <= now.getTime();
@@ -238,11 +262,25 @@ function timeLines(t: TimeSaved): { wording: 'both' | 'goals' | 'kinds' | 'none'
   return { wording: 'both', vars, text: `Time saved: about ${vars.time}. ${vars.goal_time} comes from your goals' baselines and ${vars.kind_time} from your default minutes per kind of result (${source}).` };
 }
 
+/**
+ * One run's computed reports, by what they read: two subscriptions that ask the same report over the
+ * same days share one computation (secaudit2026nov23 round 1).
+ */
+export type ReportMemo = Map<string, Promise<unknown>>;
+
+function once<T>(memo: ReportMemo | undefined, key: string, compute: () => Promise<T>): Promise<T> {
+  if (!memo) return compute();
+  let p = memo.get(key) as Promise<T> | undefined;
+  if (!p) { p = compute(); memo.set(key, p); }
+  return p;
+}
+
 /** The report's figures and its words, or `empty` when nothing happened. `i18nKey` names the notification's wording. */
 export async function buildReport(
-  deps: { storage: Storage; config: AimeatConfig }, writerGhii: string, sub: ReportSubscription, now: Date,
+  deps: { storage: Storage; config: AimeatConfig; memo?: ReportMemo }, writerGhii: string, sub: ReportSubscription, now: Date,
 ): Promise<{ empty: boolean; vars: Record<string, string | number>; text: string; i18nKey: string; burstDay?: string }> {
   const { from, to } = windowOf(sub, now);
+  const memo = deps.memo;
   const parts: string[] = [];
   const vars: Record<string, string | number> = {
     name: sub.name, from, to, made: 0, corrected: 0, rejected: 0, used: 0, writes: 0, burst: '-', measures: '',
@@ -254,7 +292,8 @@ export async function buildReport(
     const scope = sub.scope === 'own' ? { kind: 'own' as const, ownerGhii: writerGhii }
       : sub.scope === 'node' ? { kind: 'node' as const }
         : { kind: 'organism' as const, orgId: sub.orgId!, ...(sub.wsId ? { wsId: sub.wsId } : {}) };
-    const v = await readValueReport(deps, scope, sub.cadence === 'burst' ? { from: day(new Date(now.getTime() - 60 * 86_400_000)), to } : { from, to });
+    const range = sub.cadence === 'burst' ? { from: day(new Date(now.getTime() - 60 * 86_400_000)), to } : { from, to };
+    const v = await once(memo, `value|${JSON.stringify(scope)}|${range.from}|${range.to}`, () => readValueReport(deps, scope, range));
     if (sub.cadence === 'burst') {
       const b = v.rhythm.bursts[0];
       const yesterday = day(new Date(now.getTime() - 86_400_000));
@@ -283,18 +322,20 @@ export async function buildReport(
     }
   }
   if (sub.contents.includes('data') && (sub.scope === 'own' || sub.scope === 'node')) {
-    const d = await readDataReport(deps.storage, deps.config.nodeId, sub.scope === 'own' ? { kind: 'own', ownerGhii: writerGhii } : { kind: 'node' }, { from, to });
+    const dataScope = sub.scope === 'own' ? { kind: 'own' as const, ownerGhii: writerGhii } : { kind: 'node' as const };
+    const d = await once(memo, `data|${JSON.stringify(dataScope)}|${from}|${to}`, () => readDataReport(deps.storage, deps.config.nodeId, dataScope, { from, to }));
     vars.writes = d.total.count;
     if (d.total.count) parts.push(`Data written: ${d.total.count}.`);
   }
   if (sub.contents.includes('rhythm') && sub.scope === 'node') {
-    const r = await readUsageRhythm(deps.storage, { from, to });
+    const r = await once(memo, `rhythm|${from}|${to}`, () => readUsageRhythm(deps.storage, { from, to }));
     const top = r.features.slice(0, 3).map(f => `${f.feature} ${f.calls}`).join(', ');
     if (top) parts.push(`Most used: ${top}.`);
   }
   if (sub.contents.includes('measures') && (sub.scope === 'organism' || sub.scope === 'workspace')) {
     // The writer's own measures of the organism, each counted only where the writer may read.
-    const counted = (await readMeasures(deps, writerGhii, sub.orgId!, { from, to, ...(sub.wsId ? { wsId: sub.wsId } : {}) }))
+    const counted = (await once(memo, `measures|${writerGhii}|${sub.orgId}|${sub.wsId ?? ''}|${from}|${to}`,
+      () => readMeasures(deps, writerGhii, sub.orgId!, { from, to, ...(sub.wsId ? { wsId: sub.wsId } : {}) })))
       .filter(m => !m.problem && m.value !== null);
     if (counted.length) {
       vars.measures = counted.map(m => `${m.name}: ${Math.round(m.value! * 100) / 100}${m.unit ? ` ${m.unit}` : ''}`).join(' · ');
@@ -315,6 +356,9 @@ async function stamp(storage: Storage, rec: MemoryRecord, patch: Partial<ReportS
 export async function runReportSubscriptions(storage: Storage, config: AimeatConfig, now = new Date()): Promise<number> {
   let sent = 0;
   const PAGE = 500;
+  // One run's share per writer, and the reports it has computed (secaudit2026nov23 round 1).
+  const built = new Map<string, number>();
+  const memo: ReportMemo = new Map();
   for (let offset = 0; ; offset += PAGE) {
     const { items } = await storage.listAllMemory({ prefix: SUBSCRIPTION_PREFIX, limit: PAGE, offset });
     for (const rec of items) {
@@ -333,9 +377,13 @@ export async function runReportSubscriptions(storage: Storage, config: AimeatCon
       const sub = parsed.sub;
       try {
         if (!isDue(sub, now)) continue;
+        // Past the writer's share of this run the subscription stays due and is built on the next run.
+        const share = built.get(writerGhii) ?? 0;
+        if (share >= MAX_SUBSCRIPTIONS_PER_WRITER) continue;
         const to = await recipientsOf(storage, config, writerGhii, sub);
         if (!to.ok) { if (sub.lastSkip !== to.reason) await stamp(storage, rec, { lastSkip: to.reason, lastSkipDetail: undefined }); continue; }
-        const report = await buildReport({ storage, config }, writerGhii, sub, now);
+        built.set(writerGhii, share + 1);
+        const report = await buildReport({ storage, config, memo }, writerGhii, sub, now);
         if (report.empty) {
           if (sub.cadence !== 'burst') await stamp(storage, rec, { lastSentAt: now.toISOString(), lastSkip: SKIP.nothing, lastSkipDetail: undefined });
           continue;

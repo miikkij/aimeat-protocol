@@ -34,8 +34,11 @@
  * @structure BuildNotes · NOTE_LIMITS · buildNotesDeclared(html)
  * @usage const notes = buildNotesDeclared(html);
  * @version-history
+ *   v1.0.1 — 2026-12-11 — The block is found by utils/html-blocks.ts scriptBlockById, in linear time:
+ *     the expression took about 4 s on a 352 kB page of unclosed tags (secaudit2026nov23 round 1).
  *   v1.0.0 — 2026-09-20 — Initial (wish-atelierin-ui-kehitys-haltuun-miksi-osa-otettiin-miksi-tehtii).
  */
+import { scriptBlockById } from '../../utils/html-blocks.js';
 
 export interface TookNote { part: string; why: string }
 export interface PassedNote { part: string; why: string }
@@ -59,7 +62,7 @@ const text = (v: unknown, max: number): string => (typeof v === 'string' ? v.rep
  * a sentence for each that did not.
  */
 export function buildNotesDeclared(html: string): { notes: BuildNotes; problems: string[] } | null {
-  const raw = /<script\b[^>]*\bid\s*=\s*["']aimeat-build-notes["'][^>]*>([\s\S]*?)<\/script>/i.exec(html)?.[1];
+  const raw = scriptBlockById(html, 'aimeat-build-notes');
   if (raw === undefined) return null;
   const problems: string[] = [];
   const notes: BuildNotes = { took: [], passed: [], made: [] };

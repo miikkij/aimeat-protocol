@@ -26,6 +26,8 @@
  * @structure bookPartsDeclared(html) · layoutDeclared(html) · recordBookParts(...)
  * @usage const book = await recordBookParts(storage, config, { ownerName, callerGaii, filename, html, provenance });
  * @version-history
+ *   v1.1.1 — 2026-12-11 — The layout block is found by utils/html-blocks.ts scriptBlockById, in linear
+ *     time: the expression took about 4 s on a 352 kB page of unclosed tags (secaudit2026nov23 round 1).
  *   v1.1.0 — 2026-09-20 — The builder's REASONS ride the same publish (#aimeat-build-notes,
  *     app-build-notes.ts → design-book/reasons.ts): what it took, what it passed over and what it
  *     made by hand, each with why. A page that names parts and gives no reasons is asked for them.
@@ -39,6 +41,7 @@ import { DesignBookReasons } from '../design-book/reasons.js';
 import { buildNotesDeclared } from './build-notes.js';
 import { declaredLevel } from './build-level-meta.js';
 import { logger } from '../../utils/logger.js';
+import { scriptBlockById } from '../../utils/html-blocks.js';
 
 const HEAD_BYTES = 8192;
 const MAX_PARTS = 12;
@@ -55,7 +58,7 @@ export function bookPartsDeclared(html: string): string[] {
 
 /** The arrangement the page carries as data, or null; `error` when the block is there and does not parse. */
 export function layoutDeclared(html: string): { layout: unknown } | { error: string } | null {
-  const raw = /<script\b[^>]*\bid\s*=\s*["']aimeat-layout["'][^>]*>([\s\S]*?)<\/script>/i.exec(html)?.[1];
+  const raw = scriptBlockById(html, 'aimeat-layout');
   if (raw === undefined) return null;
   try {
     return { layout: JSON.parse(raw) };

@@ -17,6 +17,8 @@
  * @structure openCustomer · updateCustomer · recordIdentity · screenCustomer · decideHit · approveCustomer ·
  *   reviewCustomer · endCustomer · extendHold · readCustomer · customerAsOf · listCustomers · rescreenAll
  * @version-history
+ *   v1.1.1 — 2026-12-11 — rescreenAll gives other requests a turn between two cards
+ *     (secaudit2026nov23 round 1, services/kyc/screening/match.ts:screen:p).
  *   v1.1.0 — 2026-12-05 — readCustomer answers `register` for a company customer: the register checks
  *     and confirmed signatories of the company on this server with the card's business id (NextGen 2026-12 #17).
  *   v1.0.3 — 2026-11-20 — The update schemas are patchOf() schemas (utils/zod-patch.ts), which carry no
@@ -342,6 +344,9 @@ export async function rescreenAll(deps: KycDeps, orgs: string[]): Promise<Array<
     const settings = await readSettings(deps.storage, deps.config.nodeId, org);
     for (const head of await listHeads(deps.storage, deps.config.nodeId, org)) {
       if (head.status === 'ended') continue;
+      // One card at a time, with a turn for every other request between two cards: a storage read
+      // on SQLite resolves without giving one (secaudit2026nov23 round 1).
+      await new Promise<void>(resolve => setImmediate(resolve));
       const versions = await readVersions(deps.storage, deps.config.nodeId, org, head.id);
       const prev = versions.at(-1);
       if (!prev) continue;

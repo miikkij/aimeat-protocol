@@ -18,6 +18,8 @@
  *   2026-11-26 — exportDir, exportKeepDays, exportVolumeMb, exportMaxDiskGb: the owner data export as a
  *     background job (wish-owner-data-export-as-a-chosen-parts-background-job).
  *   2026-11-25 — mcpToolAnswerChars: the size of one tool answer is a setting, default 250 000.
+ *   2026-12-11 — mcpListenStreamsPerPrincipal, mcpListenStreamsPerOwner and mcpListenStreamsTotal
+ *     (secaudit2026nov23 round 1, mcp/modern-endpoint.ts:serve:listen-stre).
  *   2026-11-08 — mcpLegacySessionsPerOwner (secaudit2026nov08 round 14, mcp-legacy-session-node-cap-evicts-other-owners).
  *   2026-11-04 — dbRequestStatementMs (codebase analysis 2026-11-03, item C8), mcpLegacySessionsPerPrincipal
  *     and mcpLegacySessionsTotal (item C5).
@@ -168,6 +170,25 @@ export interface NodeLimitsConfig {
    */
   mcpLegacySessionsTotal: number;
   /**
+   * The most MCP 2026-07-28 listen streams one principal keeps open (mcp/listen-stream-caps.ts). Each
+   * holds an McpServer, about 2.3 MB. Past it, a new stream closes that principal's oldest one, whose
+   * client opens a new one. AIMEAT_MCP_LISTEN_STREAMS_PER_PRINCIPAL, default 10; 0 is no limit
+   * (secaudit2026nov23 round 1).
+   */
+  mcpListenStreamsPerPrincipal: number;
+  /**
+   * The most MCP 2026-07-28 listen streams one account's principals keep open together. Past it, a new
+   * stream closes that account's oldest one. AIMEAT_MCP_LISTEN_STREAMS_PER_OWNER, default 30; 0 is no
+   * limit (secaudit2026nov23 round 1).
+   */
+  mcpListenStreamsPerOwner: number;
+  /**
+   * The most MCP 2026-07-28 listen streams the process keeps open in all. Past it, a new stream closes
+   * the oldest one of the account holding the most. AIMEAT_MCP_LISTEN_STREAMS_TOTAL, default 500; 0 is
+   * no limit (secaudit2026nov23 round 1).
+   */
+  mcpListenStreamsTotal: number;
+  /**
    * Characters of text one tool answer may hold (models/answer-budget.ts): a batch of records stops
    * at it, the usage report counts the answers over it, and every tool declares it to the client so
    * Claude Code passes an answer of that size to the model as text. AIMEAT_MCP_TOOL_ANSWER_CHARS,
@@ -221,6 +242,9 @@ export function nodeLimitsDefaults(env: NodeJS.ProcessEnv = process.env): NodeLi
     mcpLegacySessionsPerPrincipal: wholeOr(env.AIMEAT_MCP_LEGACY_SESSIONS_PER_PRINCIPAL, 100),
     mcpLegacySessionsPerOwner: wholeOr(env.AIMEAT_MCP_LEGACY_SESSIONS_PER_OWNER, 300),
     mcpLegacySessionsTotal: wholeOr(env.AIMEAT_MCP_LEGACY_SESSIONS_TOTAL, 1000),
+    mcpListenStreamsPerPrincipal: wholeOr(env.AIMEAT_MCP_LISTEN_STREAMS_PER_PRINCIPAL, 10),
+    mcpListenStreamsPerOwner: wholeOr(env.AIMEAT_MCP_LISTEN_STREAMS_PER_OWNER, 30),
+    mcpListenStreamsTotal: wholeOr(env.AIMEAT_MCP_LISTEN_STREAMS_TOTAL, 500),
     mcpToolAnswerChars: wholeOr(env.AIMEAT_MCP_TOOL_ANSWER_CHARS, 250_000),
     exportDir: (env.AIMEAT_EXPORT_DIR ?? '').trim() || './data/exports',
     exportKeepDays: Math.min(90, Math.max(1, wholeOr(env.AIMEAT_EXPORT_KEEP_DAYS, 7))),

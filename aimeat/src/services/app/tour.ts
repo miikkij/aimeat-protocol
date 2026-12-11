@@ -17,8 +17,11 @@
  * @structure AppTourDecl · parseAppTour(html) → null | { tour } | { error } · tourSummary(decl)
  * @usage const parsed = parseAppTour(html); if (parsed && 'tour' in parsed) manifest.tour = parsed.tour;
  * @version-history
+ *   v1.0.1 — 2026-12-11 — The block is found by utils/html-blocks.ts scriptBlockById, in linear time:
+ *     the expression took about 4 s on a 352 kB page of unclosed tags (secaudit2026nov23 round 1).
  *   v1.0.0 — 2026-11-22 — Initial (wish-opastettu-kierros-sovelluksiin-monikielinen-tutorial-ja-oma-).
  */
+import { scriptBlockById } from '../../utils/html-blocks.js';
 
 /** Words in one language, or one string for every language. */
 export type TourWords = string | Record<string, string>;
@@ -44,7 +47,6 @@ export interface AppTourDecl {
     languages: string[];
 }
 
-const TOUR_BLOCK_RE = /<script\b(?=[^>]*\btype\s*=\s*["']application\/json["'])(?=[^>]*\bid\s*=\s*["']aimeat-tour["'])[^>]*>([\s\S]*?)<\/script>/i;
 /** A tour is prose-sized; the ceiling keeps a pathological app from making every publish parse megabytes. */
 const MAX_BLOCK_BYTES = 32 * 1024;
 const MAX_TOURS = 10;
@@ -114,9 +116,9 @@ function step(raw: unknown, where: string, langs: Set<string>): Checked<AppTourS
  * wrong, so publish can refuse with it.
  */
 export function parseAppTour(html: string): { tour: AppTourDecl } | { error: string } | null {
-    const m = TOUR_BLOCK_RE.exec(html);
-    if (!m) return null;
-    const raw = (m[1] ?? '').trim();
+    const block = scriptBlockById(html, 'aimeat-tour', { json: true });
+    if (block === undefined) return null;
+    const raw = block.trim();
     if (Buffer.byteLength(raw, 'utf8') > MAX_BLOCK_BYTES) return { error: `the aimeat-tour block is over ${MAX_BLOCK_BYTES / 1024} kB` };
     let parsed: unknown;
     try { parsed = JSON.parse(raw); } catch (err) {

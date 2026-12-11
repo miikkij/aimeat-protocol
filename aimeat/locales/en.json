@@ -17771,6 +17771,9 @@
     "cfg_mcp_legacy_sessions_per_principal": "Older MCP sessions per AI or person",
     "cfg_mcp_legacy_sessions_per_owner": "Older MCP sessions per person and their AIs",
     "cfg_mcp_legacy_sessions_total": "Older MCP sessions in all",
+    "cfg_mcp_listen_streams_per_principal": "MCP listen streams per AI or person",
+    "cfg_mcp_listen_streams_per_owner": "MCP listen streams per person and their AIs",
+    "cfg_mcp_listen_streams_total": "MCP listen streams in all",
     "cfg_mcp_tool_answer_chars": "Largest tool answer (characters)",
     "cfg_storage_request_statement_ms": "Database query limit while answering (ms)",
     "cfg_storage_export_dir": "Folder for data exports",
@@ -18159,6 +18162,9 @@
     "cfgDesc_mcp_legacy_sessions_per_principal": "How many open sessions of the older MCP protocol one AI or person keeps. A new session past it closes their least recently used one, and that app connects again by itself. 0 means no limit.",
     "cfgDesc_mcp_legacy_sessions_per_owner": "How many open sessions of the older MCP protocol one person and all of their AIs keep together. A new session past it closes their least recently used one, and that app connects again by itself. 0 means no limit.",
     "cfgDesc_mcp_legacy_sessions_total": "How many open sessions of the older MCP protocol the whole server keeps. Each one holds its own copy of the tool list in memory. A new session past it closes the least recently used session of the person who holds the most, and that app connects again by itself. 0 means no limit.",
+    "cfgDesc_mcp_listen_streams_per_principal": "How many listen streams of the newer MCP protocol one AI or person keeps open. A new stream past it closes their oldest one, and that app opens a new one by itself. 0 means no limit.",
+    "cfgDesc_mcp_listen_streams_per_owner": "How many listen streams of the newer MCP protocol one person and all of their AIs keep open together. A new stream past it closes their oldest one, and that app opens a new one by itself. 0 means no limit.",
+    "cfgDesc_mcp_listen_streams_total": "How many listen streams of the newer MCP protocol the whole server keeps open. Each one holds its own copy of the tool list in memory. A new stream past it closes the oldest stream of the person who holds the most, and that app opens a new one by itself. 0 means no limit.",
     "cfgDesc_mcp_tool_answer_chars": "How many characters of text one tool answer to an AI may hold. When an AI opens many workspace records in one call, the server stops at this size and names the records still to open. The usage report counts the answers over it. Every tool also tells the AI program this size, so Claude Code gives an answer of this size to the model as text, up to 500,000 characters. A connection that is open keeps the value it started with. 0 means no limit.",
     "cfgDesc_storage_request_statement_ms": "On PostgreSQL, how long one database query may run while the server answers a page, an app or an AI. A longer query stops and that request fails. Scheduled jobs keep the database's own limit of 120 seconds. The default 120000 is that same limit. 0 means no limit.",
     "cfgDesc_registration_mode": "Who may get a new account: open (everyone), oauth (first sign-in through a configured identity provider, or an invitation; no password registration), invite (member-minted invitations only), closed (nobody). Existing accounts always sign in.",
@@ -36197,6 +36203,33 @@
           "low": "Lower: less memory in use; on a busy server, apps connect again more often.",
           "high": "Higher: more sessions stay open, and they can use more memory.",
           "tip": "Keep the default unless the server runs short of memory. Apps that speak the newer protocol (2026) keep no session and do not count."
+        },
+        "listen_streams_per_principal": {
+          "title": "MCP listen streams per AI or person",
+          "short": "How many listen streams of the newer MCP protocol one AI or person keeps open. 0 means no limit. The default is 10.",
+          "what": "An AI app that speaks the newer MCP protocol (2026) keeps no session, but it can open a listen stream: one connection that stays open so this server can tell the app when its tools or data change. Each open stream holds a copy of the tool list in this server's memory, about 2.3 MB. When one AI or person opens a stream past this number, the server closes their oldest stream. That app sees the connection end and opens a new one by itself, as it does after any dropped connection.",
+          "range": "A whole number, 0 or more. The default is 10. 0 means no limit.",
+          "low": "Lower: an app that opens many streams loses its oldest ones sooner and opens them again.",
+          "high": "Higher: one AI or person can keep more streams, and more memory, in use.",
+          "tip": "Keep the default. One app keeps one listen stream open, so a working AI does not reach 10. An app that reaches it is usually reopening its stream in a loop."
+        },
+        "listen_streams_per_owner": {
+          "title": "MCP listen streams per person and their AIs",
+          "short": "How many listen streams of the newer MCP protocol one person and all of their AIs keep open together. 0 means no limit. The default is 30.",
+          "what": "A person can connect many AIs, and each AI that speaks the newer MCP protocol (2026) can keep its own listen stream open with this server. This limit counts the streams of one person and all of their AIs together. When they open a stream past this number, the server closes their oldest stream. Streams of other people are not closed for it. That app sees the connection end and opens a new one by itself.",
+          "range": "A whole number, 0 or more. The default is 30. 0 means no limit.",
+          "low": "Lower: a person with many AIs loses their oldest streams sooner, and those apps open them again.",
+          "high": "Higher: one person and their AIs can keep more streams, and more memory, in use.",
+          "tip": "Keep the default. Raise it only for a person who runs a large number of AIs on the newer protocol at the same time."
+        },
+        "listen_streams_total": {
+          "title": "MCP listen streams in all",
+          "short": "How many listen streams of the newer MCP protocol the whole server keeps open. 0 means no limit. The default is 500.",
+          "what": "Each open listen stream of the newer MCP protocol (2026) holds a copy of the tool list in this server's memory, about 2.3 MB. This limit keeps all of them together from filling the memory. When a new stream passes it, the server closes the oldest stream of the person who holds the most, so one person's many streams do not push out other people's. That app sees the connection end and opens a new one by itself.",
+          "range": "A whole number, 0 or more. The default is 500. 0 means no limit.",
+          "low": "Lower: less memory in use; on a busy server, apps open their streams again more often.",
+          "high": "Higher: more streams stay open, and they can use more memory.",
+          "tip": "Keep the default unless the server runs short of memory. 500 streams use about 1.2 GB."
         },
         "tool_answer_chars": {
           "title": "Largest tool answer (characters)",

@@ -30,6 +30,8 @@
  *   const parsed = parseAppConfigSchema(html);   // null | { schema } | { error }
  *   const out = await setAppConfig(storage, { callerOwnerGhii, ownerName, filename, values: { currency: 'EUR' } });
  * @version-history
+ *   v1.2.1 — 2026-12-11 — The block is found by utils/html-blocks.ts scriptBlockById, in linear time:
+ *     the expression took about 4 s on a 352 kB page of unclosed tags (secaudit2026nov23 round 1).
  *   v1.2.0 — 2026-10-05 — getAppConfig takes the reader: an operator-hidden app is not found except
  *     for its owner and operators, and an access-coded app's workspace ids need the code, the unlock
  *     token, or the owner (secaudit 2026-10, APP-6).
@@ -42,6 +44,7 @@ import { validateValueAgainstSchema, validateSchemaItself } from '../schema-vali
 import { emitChange } from '../event-bus.js';
 import { readAppWorkspaceLinks, type AppWorkspaceLink } from './workspaces.js';
 import { appAccessGranted } from './access-token.js';
+import { scriptBlockById } from '../../utils/html-blocks.js';
 
 /** The declaration an app makes: a flat JSON Schema object of scalar fields. */
 export interface AppConfigSchema {
@@ -54,7 +57,6 @@ export interface AppConfigSchema {
 
 export type AppConfigValues = Record<string, string | number | boolean>;
 
-const CONFIG_BLOCK_RE = /<script\b(?=[^>]*\btype\s*=\s*["']application\/json["'])(?=[^>]*\bid\s*=\s*["']aimeat-config["'])[^>]*>([\s\S]*?)<\/script>/i;
 /** A declaration is prose-sized; the ceiling keeps a pathological app from making every publish parse megabytes. */
 const MAX_BLOCK_BYTES = 16 * 1024;
 const MAX_FIELDS = 50;
@@ -66,9 +68,9 @@ const KEY_RE = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
  * what is wrong, so publish can refuse with it and an install can say which package part is broken.
  */
 export function parseAppConfigSchema(html: string): { schema: AppConfigSchema } | { error: string } | null {
-    const m = CONFIG_BLOCK_RE.exec(html);
-    if (!m) return null;
-    const raw = (m[1] ?? '').trim();
+    const block = scriptBlockById(html, 'aimeat-config', { json: true });
+    if (block === undefined) return null;
+    const raw = block.trim();
     if (Buffer.byteLength(raw, 'utf8') > MAX_BLOCK_BYTES) {
         return { error: `the aimeat-config block is over ${MAX_BLOCK_BYTES / 1024} kB` };
     }

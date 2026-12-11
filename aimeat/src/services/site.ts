@@ -16,6 +16,10 @@
  *   - registerNodeSiteService() / nodeSiteService(): the node's one instance, for one cache
  *
  * @version-history
+ *   v1.7.1 — 2026-12-11 — validateTemplate reads the script blocks with utils/html-blocks.ts
+ *     scriptElements, in linear time, and a script that is never closed counts as a script: the
+ *     browser runs it to the end of the page, and the expression skipped it, so a memory tag in it
+ *     passed (secaudit2026nov23 round 1).
  *   v1.7.0 — 2026-11-19 — registerNodeSiteService and nodeSiteService: the routes and the MCP tool
  *     aimeat_site_template use one instance, so a page stored from the chat drops the cache GET /
  *     serves from (feature audit 2026-11-19, 4.4 item 5).
@@ -53,6 +57,7 @@ import { extractTags, findUnresolvableTags, resolveTags, type TagDeps } from './
 import { isReservedSurfaceKey } from './surface-layout/keys.js';
 import { documentLanguage, pickTemplateVersion, type TemplateReader, type TemplateVersions } from './site/template-languages.js';
 import { logger } from '../utils/logger.js';
+import { scriptElements } from '../utils/html-blocks.js';
 
 const __dirname_site = dirname(fileURLToPath(import.meta.url));
 
@@ -636,9 +641,9 @@ export class SiteService {
             throw new SiteError('TEMPLATE_INVALID', 'Template must be valid HTML (start with <!DOCTYPE or <html)', 422);
         }
         // Block script injection via memory tags: <script>...{{memory:*}}...</script>
-        const scriptBlocks = template.match(/<script[^>]*>[\s\S]*?<\/script>/gi) ?? [];
-        for (const block of scriptBlocks) {
-            if (/\{\{memory:[^}]+\}\}/.test(block)) {
+        // Every script the browser runs, an unclosed last one included, read in one pass.
+        for (const { attrs, body } of scriptElements(template, { unclosed: true })) {
+            if (/\{\{memory:[^}]+\}\}/.test(attrs) || /\{\{memory:[^}]+\}\}/.test(body)) {
                 throw new SiteError('TEMPLATE_INVALID', 'Template must not contain {{memory:*}} tags inside <script> blocks', 422);
             }
         }

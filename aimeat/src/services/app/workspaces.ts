@@ -25,9 +25,12 @@
  *   - checkAppWorkspaces(storage, declarations) — each manifest and schema as provisioning will take it
  *   - appWorkspacesKey() · readAppWorkspaceLinks() · writeAppWorkspaceLinks() — the installed copy's ids
  * @version-history
+ *   v1.0.1 — 2026-12-11 — The block is found by utils/html-blocks.ts scriptBlockById, in linear time:
+ *     the expression took about 4 s on a 352 kB page of unclosed tags (secaudit2026nov23 round 1).
  *   v1.0.0 — 2026-10-02 — Initial (package sale design, phase 4).
  */
 import type { Storage } from '../../storage/interface.js';
+import { scriptBlockById } from '../../utils/html-blocks.js';
 import { checkWorkspaceManifest } from '../workspace/provision.js';
 import { validateSchemaItself } from '../schema-validator.js';
 import { emitChange } from '../event-bus.js';
@@ -46,7 +49,6 @@ export interface AppWorkspaceDeclaration {
 /** Where one declared contract was made: the organism and the workspace. */
 export interface AppWorkspaceLink { organism_id: string; workspace_id: string; name?: string }
 
-const BLOCK_RE = /<script\b(?=[^>]*\btype\s*=\s*["']application\/json["'])(?=[^>]*\bid\s*=\s*["']aimeat-workspace["'])[^>]*>([\s\S]*?)<\/script>/i;
 /** A manifest with its schemas is larger than a config declaration, and still not megabytes. */
 const MAX_BLOCK_BYTES = 128 * 1024;
 const MAX_WORKSPACES = 10;
@@ -60,9 +62,9 @@ const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
  * what is wrong, so publish can refuse with it.
  */
 export function parseAppWorkspaces(html: string): { workspaces: AppWorkspaceDeclaration[] } | { error: string } | null {
-    const m = BLOCK_RE.exec(html);
-    if (!m) return null;
-    const raw = (m[1] ?? '').trim();
+    const block = scriptBlockById(html, 'aimeat-workspace', { json: true });
+    if (block === undefined) return null;
+    const raw = block.trim();
     if (Buffer.byteLength(raw, 'utf8') > MAX_BLOCK_BYTES) return { error: `the aimeat-workspace block is over ${MAX_BLOCK_BYTES / 1024} kB` };
     let parsed: unknown;
     try { parsed = JSON.parse(raw); } catch (err) {
