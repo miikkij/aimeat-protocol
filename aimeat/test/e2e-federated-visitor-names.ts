@@ -256,7 +256,8 @@ async function run() {
         const path = `/v1/memory/${encodeURIComponent(alice.ghii)}/${key}`;
         for (const [who, token] of [['the visitor named like the owner', visitorToken], ['the control visitor', strangerToken]] as const) {
             const r = await json(path, as(token));
-            assert(r.status === 403 && !JSON.stringify(r.body ?? '').includes(`alice-ownervis-${stamp}`),
+            // 2026-12-11: was 403; a refused read is the 404 of a missing key (f-2026-11-26-public-memory-read-private-record-existence).
+            assert(r.status === 404 && !JSON.stringify(r.body ?? '').includes(`alice-ownervis-${stamp}`),
                 `${who} read the owner's owner-visibility record: ${r.status} ${JSON.stringify(r.body?.data ?? r.body?.error).slice(0, 200)}`);
         }
         // Positive control: an agent of the same owner is who owner visibility is for.
