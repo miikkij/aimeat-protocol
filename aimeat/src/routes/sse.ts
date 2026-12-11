@@ -5,8 +5,8 @@
  * @description Server-Sent Events transport for live UI updates, and the single-use connection
  *   tickets for every connection that cannot send an Authorization header. Exposes
  *   POST /v1/events/ticket (exchange JWT for a single-use connection ticket, optionally for one app),
- *   POST /v1/events/visitor-ticket (the same without an account: the build, the public counters and
- *   one public app),
+ *   POST /v1/events/visitor-ticket (the same without an account: the build, the public counters,
+ *   one public app and the public workspaces it follows),
  *   POST /v1/ws/ticket (the same for one WebSocket endpoint, spent at the upgrade in
  *   auth/ws-upgrade.ts) and GET /v1/events?ticket=... (the event stream). Forwards event-bus
  *   changes to connected clients as a `data:` SSE message, COALESCED to at most
@@ -15,6 +15,11 @@
  * @structure sseRouter(config, storage) -> Router
  * @usage app.use(sseRouter(config, storage)); client: EventSource('/v1/events?ticket=...')
  * @version-history
+ *   2026-12-11 -- A ticket may follow public workspaces (`workspaces: ["<organismId>/<ws>"]`, at most 8),
+ *     on POST /v1/events/ticket and POST /v1/events/visitor-ticket alike: the stream hears the
+ *     workspace's domain when a published record or page of it that its share opens to anyone is
+ *     written or deleted, live and in a catch-up (services/live/public-workspace-hearing.ts). A page
+ *     open without an account kept showing old records until a reload.
  *   2026-12-09 -- A key or a file of an app's own space (`appspace:<appId>/keys:<key>`, `.../files:<path>`)
  *     is told by the same rule as a row space (services/app-space/part-live.ts).
  *   2026-12-08 -- A row space of an app's own space (`appspace:<appId>/<space>`) is told only to the
@@ -94,7 +99,8 @@ import { isSocketKind, issueSocketTicket, SOCKET_KINDS, SOCKET_TICKET_TTL_SECOND
 import { createSingleUseTicketStore } from '../services/single-use-tickets.js';
 import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
-import { onChangeEvent, offChangeEvent, onAppChangeEvent, offAppChangeEvent } from '../services/event-bus.js';
+import { onChangeEvent, offChangeEvent, onAppChangeEvent, offAppChangeEvent, WORKSPACE_DOMAIN_PREFIX } from '../services/event-bus.js';
+import { hearsPublicWorkspaceChange } from '../services/live/public-workspace-hearing.js';
 import type { ChangeEvent, AppChangeEvent } from '../services/event-bus.js';
 import { appStreamTopic, type AppStreamTopic } from '../services/app/news.js';
 import { equalAppId } from '../services/app/record-keys.js';
@@ -149,6 +155,30 @@ interface Ticket {
    * change there goes only to a stream whose holder reads that row space. Frozen at mint time.
    */
   holder?: StreamHolder;
+  /**
+   * The public workspaces this stream follows, as `<organismId>/<ws>` (the ticket body's `workspaces`).
+   * A published record or page of one of them that its share opens to anyone is heard as the
+   * workspace's domain, also by a visitor and past the scope map (services/live/public-workspace-hearing.ts).
+   */
+  workspaces?: string[];
+}
+
+/** How many public workspaces one stream may follow. */
+const MAX_FOLLOWED_WORKSPACES = 8;
+const FOLLOWED_WORKSPACE = /^[A-Za-z0-9_-]{1,128}\/[A-Za-z0-9_-]{1,128}$/;
+
+/**
+ * The ticket body's `workspaces`: a list of `<organismId>/<ws>`, at most MAX_FOLLOWED_WORKSPACES, or
+ * absent. Anything else is refused with the reason, before a ticket is issued.
+ */
+function followedWorkspacesOf(body: unknown): { ok: true; list: string[] } | { ok: false; message: string } {
+  const raw = (body as { workspaces?: unknown } | undefined)?.workspaces;
+  if (raw === undefined) return { ok: true, list: [] };
+  if (!Array.isArray(raw) || raw.some(w => typeof w !== 'string' || !FOLLOWED_WORKSPACE.test(w))) {
+    return { ok: false, message: 'workspaces must be a list of "<organismId>/<ws>" strings' };
+  }
+  if (raw.length > MAX_FOLLOWED_WORKSPACES) return { ok: false, message: `workspaces takes at most ${MAX_FOLLOWED_WORKSPACES} entries` };
+  return { ok: true, list: [...new Set(raw as string[])] };
 }
 
 /**
@@ -213,6 +243,8 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
   // versions, and its draft when the caller builds it): what an open app page listens to.
   router.post('/v1/events/ticket', requireAuth(), async (req, res) => {
     const owner = isOwnerPrincipal(req.auth!);
+    const followed = followedWorkspacesOf(req.body);
+    if (!followed.ok) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', followed.message)); return; }
     const asked = (req.body as { app?: unknown } | undefined)?.app;
     let app: AppStreamTopic | undefined;
     if (asked !== undefined) {
@@ -234,6 +266,7 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
       audience: { sub: req.auth!.sub, owner: req.auth!.owner, anonymous: isAnonymousPrincipal(req.auth), federated: req.auth!.federated },
       holder: holderOf(req, config.nodeId, storage),
       ...(app ? { app } : {}),
+      ...(followed.list.length ? { workspaces: followed.list } : {}),
     }, 30_000);
     res.json(success(config.nodeId, { ticket, expires: 30 }));
   });
@@ -242,6 +275,8 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
   // reloads after the node restarts on new code) and, with `{ app }`, one app's new versions, when
   // anyone may open that app. Never a draft; without `{ app }`, the public domains and no other.
   router.post('/v1/events/visitor-ticket', rateLimit({ windowMs: 60_000, max: 60 }), async (req, res) => {
+    const followed = followedWorkspacesOf(req.body);
+    if (!followed.ok) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', followed.message)); return; }
     const asked = (req.body as { app?: unknown } | undefined)?.app;
     let app: AppStreamTopic | undefined;
     if (asked !== undefined) {
@@ -261,6 +296,8 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
       visitorIp: req.ip || 'unknown',
       holder: { kind: 'visitor', principal: '' },
       ...(app ? { app } : {}),
+      // A public workspace's published records are anyone's to read, so the stream may follow them.
+      ...(followed.list.length ? { workspaces: followed.list } : {}),
     }, 30_000);
     res.set('Cache-Control', 'no-store');
     res.json(success(config.nodeId, { ticket, expires: 30 }));
@@ -453,6 +490,21 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
     //    the streams whose holder reads it (services/app-space/live.ts): its audience decides, not the
     //    scope map, which knows no app.
     const hearsAppSpace = appSpaceHearing(storage, t.holder ?? { kind: 'other', principal: '' });
+    // 6. A PUBLIC WORKSPACE THE STREAM FOLLOWS — a published record or page of it that its share opens
+    //    to anyone is heard as the workspace's domain, by a member and a visitor alike, past the scope
+    //    map: anyone may read it already (services/live/public-workspace-hearing.ts).
+    const followed = new Set(t.workspaces ?? []);
+    const hearsPublic = async (evt: { domain: string; organismId?: string; publishedKey?: string }): Promise<boolean> => {
+      if (!evt.organismId || !evt.publishedKey || followed.size === 0) return false;
+      if (!evt.domain.startsWith(WORKSPACE_DOMAIN_PREFIX)) return false;
+      const wsRef = evt.domain.slice(WORKSPACE_DOMAIN_PREFIX.length);
+      if (!followed.has(wsRef)) return false;
+      const ws = wsRef.slice(wsRef.indexOf('/') + 1);
+      return hearsPublicWorkspaceChange(storage, config, evt.organismId, ws, evt.publishedKey).catch((err: unknown) => {
+        logger.warn('sse: public workspace share unread, the change is not sent to this stream', { workspace: wsRef, error: String(err) });
+        return false;
+      });
+    };
     const handler = (evt: ChangeEvent): void => runAsNode(config.nodeId, () => {
       if (evt.appSpace) {
         const domain = evt.domain;
@@ -464,10 +516,14 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
       // Scope gate: a restricted principal (app grant, agent, eco app) is told only about the
       // domains its granted scopes cover. The payload is just a domain name, but the name plus
       // its timing is metadata the owner never consented to hand this app.
-      if (!filterDomains([evt.domain], t.allow).length) return;
+      if (!filterDomains([evt.domain], t.allow).length) {
+        void hearsPublic(evt).then(ok => { if (ok) runAsNode(config.nodeId, () => queue(evt.domain)); });
+        return;
+      }
       if (evt.organismId) {
         const organismId = evt.organismId;
-        void isMember(organismId).then(member => { if (member) runAsNode(config.nodeId, () => queue(evt.domain)); });
+        void (async () => (await isMember(organismId)) || (await hearsPublic(evt)))()
+          .then(ok => { if (ok) runAsNode(config.nodeId, () => queue(evt.domain)); });
         return;
       }
       queue(evt.domain);
@@ -495,8 +551,11 @@ export function sseRouter(config: AimeatConfig, storage: Storage): Router {
               continue;
             }
             if (e.ownerGaii && localAccountName(e.ownerGaii) !== ownerKey) continue;
-            if (!filterDomains([e.domain], t.allow).length) continue;
-            if (e.organismId && !(await isMember(e.organismId))) continue;
+            if (!filterDomains([e.domain], t.allow).length) {
+              if (await hearsPublic(e)) out.add(e.domain);
+              continue;
+            }
+            if (e.organismId && !(await isMember(e.organismId)) && !(await hearsPublic(e))) continue;
             out.add(e.domain);
           }
           domains = [...out];

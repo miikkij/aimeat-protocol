@@ -19,6 +19,8 @@
  * @structure createChangeJournal({ max, boot }) → { record(evt), position(), since(pos) }
  * @usage const journal = createChangeJournal(); onChangeEvent(journal.record);
  * @version-history
+ *   2026-12-11 — An entry keeps the event's `publishedKey`, so a catch-up tells a stream that follows a
+ *     public workspace what a live frame would (services/live/public-workspace-hearing.ts).
  *   2026-12-08 — An entry keeps the event's `appSpace`, so a catch-up tells an app space's row change
  *     only to a stream that reads it, as a live frame does (services/app-space/live.ts).
  *   2026-11-10 — Initial.
@@ -32,11 +34,13 @@ export interface JournalEntry {
   organismId?: string;
   /** The row space of an app space the change is in (event-bus.ts ChangeEvent.appSpace). */
   appSpace?: { appId: string; side: 'live' | 'draft'; audience: string };
+  /** The published copy the change wrote or deleted (event-bus.ts ChangeEvent.publishedKey). */
+  publishedKey?: string;
 }
 
 export interface ChangeJournal {
   /** Keep one change event. */
-  record(evt: { domain: string; ownerGaii?: string; organismId?: string; appSpace?: JournalEntry['appSpace'] }): void;
+  record(evt: { domain: string; ownerGaii?: string; organismId?: string; appSpace?: JournalEntry['appSpace']; publishedKey?: string }): void;
   /** Where the journal stands now, as `<boot>.<seq>`. */
   position(): string;
   /** The entries after `pos`, oldest first; null when this journal cannot answer for `pos`. */
@@ -52,7 +56,10 @@ export function createChangeJournal(opts: { max?: number; boot?: string } = {}):
   let seq = 0;
   return {
     record(evt) {
-      entries.push({ seq: ++seq, domain: evt.domain, ownerGaii: evt.ownerGaii, organismId: evt.organismId, ...(evt.appSpace ? { appSpace: evt.appSpace } : {}) });
+      entries.push({
+        seq: ++seq, domain: evt.domain, ownerGaii: evt.ownerGaii, organismId: evt.organismId,
+        ...(evt.appSpace ? { appSpace: evt.appSpace } : {}), ...(evt.publishedKey ? { publishedKey: evt.publishedKey } : {}),
+      });
       if (entries.length > max) entries.splice(0, entries.length - max);
     },
     position: () => `${boot}.${seq}`,

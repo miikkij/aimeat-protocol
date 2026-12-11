@@ -10,6 +10,8 @@
  * @usage
  *   const r = await deleteRecordsBatchOp(deps, caller, { organismId, ws, namespace, ids });
  * @version-history
+ *   2026-12-11 — A deleted published copy names its key in the workspace event, so a stream that
+ *     follows the workspace's public share hears that a record it could read is gone.
  *   2026-12-06 — An organism owner or admin, or the workspace's creator, also removes the copies the
  *     organism holds itself, which belong to no member (services/workspace/place-held.ts).
  *   2026-12-06 — The namespace's keys are read before the team approval gate, which asks only about the
@@ -166,7 +168,13 @@ export async function deleteRecordsBatchOp(
     }
     if (removed > 0) {
         emitChange('organisms');
-        if (ws) emitWorkspaceChange(organismId, ws);
+        if (ws) {
+            // A published copy that went names its key, so a stream following the workspace's public
+            // share hears that a record it could read is gone (ChangeEvent.publishedKey).
+            const published = refs.filter(r => r.key.endsWith('.latest')).map(r => r.key);
+            if (published.length) for (const key of published) emitWorkspaceChange(organismId, ws, key);
+            else emitWorkspaceChange(organismId, ws);
+        }
         void updateOrganismStructure(storage, config, organismId, { event: `deleted ${deleted.length} record(s) in ${namespace}`, actor: callerId })
             .catch(err => { logger.warn('deleteRecordsBatchOp: timeline best-effort', { error: String(err) }); });
     }

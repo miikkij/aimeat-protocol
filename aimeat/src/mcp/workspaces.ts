@@ -18,6 +18,9 @@
  *   - _access (request/list/decide) + _member_grant / _member_revoke / _members (creator-managed roles)
  * @usage import { registerWorkspaceTools } from './workspaces.js';
  * @version-history
+ *   2026-12-11 — aimeat_workspace_object_delete tells the workspace's live domain, as the batched REST
+ *     delete does (deleteWorkspaceInstance emits it): an open page of the workspace did not hear the
+ *     delete. A deleted published copy names its key, so a stream following the public share hears it.
  *   2026-12-08 — aimeat_workspace_update takes workflow_agent_model, as PUT /v1/organisms/:id/workspace does.
  *   2026-12-07 — aimeat_workspace_publish takes `note`, the agent's note to the person who approves a
  *     publish that waits (wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
@@ -674,6 +677,7 @@ export function registerWorkspaceTools(
             // The whole instance — the bare key plus `.draft` / `.latest` / every `.version.N`, own
             // and same-owner only — through services/workspace/write.ts, which is the predicate the
             // batched REST delete applies too.
+            // The delete tells the workspace's live domain itself (services/workspace/write.ts).
             const deleted = await deleteWorkspaceInstance(storage, {
                 base, callerGhii: ownerGhii, manager: placeManager,
             });

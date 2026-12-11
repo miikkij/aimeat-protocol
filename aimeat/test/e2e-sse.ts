@@ -11,6 +11,9 @@
  *     3. An app-grant stream does NOT mark the owner present. Only a real owner session may.
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-sse.ts
  * @version-history
+ *   v1.6.0 — 2026-12-11 — Phase 9: a visitor's ticket may follow public workspaces; the stream hears a
+ *     published record of a space the share opens to anyone and its delete, and no draft, no closed space, no share
+ *     behind a password, and nothing on a ticket that names no workspace.
  *   2026-11-15 — Audit M016: the :open comment must arrive within 1 s, inside a 5 s wait.
  *   v1.5.0 — 2026-11-09 — Phase 8: an extension's ctx.changed sends its own domain to named owners,
  *     to principals holding ext:invoke, and to nobody else.
@@ -107,6 +110,18 @@ interface Stream {
 async function openStream(token: string): Promise<Stream> {
     const t = await json('/v1/events/ticket', { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
     assert(t.status === 200 && !!t.body.data.ticket, `ticket: ${t.status} ${JSON.stringify(t.body)}`);
+    return streamOf(t.body.data.ticket as string);
+}
+
+/** A stream opened without an account, on a visitor's ticket with the given body. */
+async function openVisitorStream(body: Record<string, unknown>): Promise<Stream> {
+    const t = await json('/v1/events/visitor-ticket', { method: 'POST', body: JSON.stringify(body) });
+    assert(t.status === 200 && !!t.body.data.ticket, `visitor ticket: ${t.status} ${JSON.stringify(t.body)}`);
+    return streamOf(t.body.data.ticket as string);
+}
+
+async function streamOf(ticket: string): Promise<Stream> {
+    const t = { body: { data: { ticket } } };
     const ctrl = new AbortController();
     const started = Date.now();
     const res = await fetch(`${BASE}/v1/events?ticket=${t.body.data.ticket}`, { signal: ctrl.signal });
@@ -514,6 +529,90 @@ async function main() {
             without.close();
             withWord.close();
         });
+
+        console.log('\nPhase 9: A visitor\'s stream follows a public workspace\'s published records');
+        // A page open without an account (the Experience Center, a public showroom on workspace
+        // records) could not hear that its records changed: a visitor's stream carried the public
+        // counters only, so it showed old text until a reload. A ticket may now name public
+        // workspaces; the stream hears the workspace's domain for a published record or page the
+        // share opens to anyone, and for nothing else (services/live/public-workspace-hearing.ts).
+        const authB = { Authorization: `Bearer ${B.token}` };
+        const publish = async (space: string, id: string, headers = authA) => {
+            const p = await json(`/v1/organisms/${wsOrg}/workspace/records/publish`, { method: 'POST', headers,
+                body: JSON.stringify({ ws: WS, namespace: `shared.${space}`, records: [{ id, value: { id, title: id } }] }) });
+            assert(p.status === 200 && (p.body.data?.results ?? []).every((x: { ok?: boolean }) => x.ok),
+                `publish ${space}/${id}: ${p.status} ${JSON.stringify(p.body).slice(0, 400)}`);
+        };
+        const share = async (body: Record<string, unknown>) => {
+            const s = await json(`/v1/organisms/${wsOrg}/workspace/share?ws=${WS}`, { method: 'PUT', headers: authA, body: JSON.stringify(body) });
+            assert(s.status === 200, `share: ${s.status} ${JSON.stringify(s.body?.error)}`);
+        };
+        let visitor: Stream | null = null;
+        await test('the ticket refuses a workspace list it cannot use', async () => {
+            const bad = await json('/v1/events/visitor-ticket', { method: 'POST', body: JSON.stringify({ workspaces: ['no slash'] }) });
+            assert(bad.status === 400 && bad.body?.error?.code === 'INVALID_INPUT', `malformed: ${bad.status} ${JSON.stringify(bad.body?.error)}`);
+            const many = await json('/v1/events/visitor-ticket', { method: 'POST', body: JSON.stringify({ workspaces: Array.from({ length: 9 }, (_, i) => `o${i}/w${i}`) }) });
+            assert(many.status === 400, `nine workspaces: ${many.status}`);
+            const signedIn = await json('/v1/events/ticket', { method: 'POST', headers: authB, body: JSON.stringify({ workspaces: 'x' }) });
+            assert(signedIn.status === 400, `a signed-in ticket with a bad list: ${signedIn.status}`);
+        });
+
+        await test('a visitor following a public workspace hears a published record of a shared space', async () => {
+            // A second space the share leaves closed, for the next test.
+            const man = { manifestVersion: '1.0', id: wsOrg, name: 'Notes', kind: 'project', status: 'active',
+                objectTypes: [
+                    { name: 'note', schemaRef: 'schema:note@1', namespace: 'shared.note', backing: 'memory', writeRole: 'member', cardinality: 'many', mode: 'records', versioned: true },
+                    { name: 'memo', schemaRef: 'schema:memo@1', namespace: 'shared.memo', backing: 'memory', writeRole: 'member', cardinality: 'many', mode: 'records', versioned: true },
+                ] };
+            const mr = await json('/v1/memory', { method: 'POST', headers: authA, body: JSON.stringify({ key: `organism.${wsOrg}.w.${WS}.meta.manifest`, value: man, visibility: 'private' }) });
+            assert(mr.status === 200 || mr.status === 201, `manifest: ${mr.status} ${JSON.stringify(mr.body?.error)}`);
+            await share({ spaces: { note: true } });
+            visitor = await openVisitorStream({ workspaces: [`${wsOrg}/${WS}`] });
+            await visitor.waitFor(t => t.includes(':open'), 3_000, 'the :open comment on the visitor stream');
+            await publish('note', 'p1');
+            // HOLE: before this change a visitor's stream carried the public counters and nothing else.
+            await visitor.waitFor(t => domainsSeen(t).includes(wsDomain()), 6_000, 'the workspace domain on the visitor stream');
+        });
+
+        await test('the visitor hears no draft and no record of a space the share keeps closed', async () => {
+            assert(!!visitor, 'visitor stream open');
+            await settle();
+            const before = domainsSeen(visitor!.text()).filter(d => d === wsDomain()).length;
+            await writeInWs('d1');            // a draft of the shared space
+            await publish('memo', 'm1');      // a published record of a closed space
+            await settle();
+            const after = domainsSeen(visitor!.text()).filter(d => d === wsDomain()).length;
+            assert(after === before, `the visitor heard ${after - before} change(s) it cannot read`);
+        });
+
+        await test('the visitor hears a published record of the shared space being deleted', async () => {
+            assert(!!visitor, 'visitor stream open');
+            await settle();
+            const before = domainsSeen(visitor!.text()).filter(d => d === wsDomain()).length;
+            const tok = await appToken(ORIGIN, 'memory:delete organism:read', A.rt);
+            const del = await json(`/v1/organisms/${wsOrg}/workspace/records/delete`, { method: 'POST', headers: { Authorization: `Bearer ${tok}` },
+                body: JSON.stringify({ ws: WS, namespace: 'shared.note', ids: ['p1'] }) });
+            assert(del.status === 200, `delete: ${del.status} ${JSON.stringify(del.body).slice(0, 300)}`);
+            await visitor!.waitFor(t => domainsSeen(t).filter(d => d === wsDomain()).length > before, 6_000, 'the workspace domain after the delete');
+        });
+
+        await test('a share behind a password is not followed, and a visitor naming no workspace hears none', async () => {
+            const plain = await openVisitorStream({});
+            await plain.waitFor(t => t.includes(':open'), 3_000, 'the :open comment on the plain visitor stream');
+            await share({ access: 'password', password: 'sse-salasana-1' });
+            await settle();
+            const before = domainsSeen(visitor!.text()).filter(d => d === wsDomain()).length;
+            await publish('note', 'p2');
+            await new Promise(r => setTimeout(r, 31_000));   // the hearing reads the share again after 30 s
+            await publish('note', 'p3');
+            await settle();
+            const after = domainsSeen(visitor!.text()).filter(d => d === wsDomain()).length;
+            // p2 may still be heard on the share read before the change; p3, after the 30 s, may not.
+            assert(after - before <= 1, `the visitor heard ${after - before} changes behind a password`);
+            assert(!domainsSeen(plain.text()).some(d => d.startsWith('workspace:')), `a stream naming no workspace heard: ${JSON.stringify(domainsSeen(plain.text()))}`);
+            plain.close();
+        });
+        visitor?.close();
 
         other?.close();
         mine?.close();

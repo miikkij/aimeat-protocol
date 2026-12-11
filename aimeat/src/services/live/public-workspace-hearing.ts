@@ -1,0 +1,82 @@
+/**
+ * @file src/services/live/public-workspace-hearing.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description Does a stream that follows a workspace's public share hear one change? The SSE
+ *   transport (routes/sse.ts) asks this for a stream whose ticket names the workspace in
+ *   `workspaces`, and for an event whose ChangeEvent.publishedKey names the published copy written or
+ *   deleted. It hears it when the workspace's share is open to anyone with the link (no password, no
+ *   sign-in) and opens that record or page now: the rule GET …/workspace/public/records and the public
+ *   documents read apply (services/workspace/share.ts isDocPublicAt, the space's row read from the end
+ *   of the key as services/workspace/record-key.ts spaceRowAt reads it).
+ *
+ *   WHY. A visitor's stream carried the public counters only, so a page open without an account (the
+ *   Experience Center, any public showroom built on workspace records) could not hear that its records
+ *   changed, and kept showing the old text until a reload. The project rule is that live data arrives
+ *   as an event, never by polling, and that a visitor the stream cannot reach gets a ticket for what
+ *   that visitor may read (wish-experience-center-markdown-ilman-varavastausta-ja-avoin-sivu).
+ *
+ *   WHAT IT TELLS. The domain name `workspace:<organism>/<ws>` and its timing, only for a record the
+ *   visitor can already read, and never for a draft, a version row, a meta record or a closed space,
+ *   because publishedKey is set for a published copy alone (services/event-bus.ts). A record the
+ *   classification reader would keep back from a visitor still makes the domain sound; the visitor's
+ *   read that follows answers what it answered before.
+ *
+ *   COST. The share and the manifest are read once per workspace per HEARING_TTL_MS for the whole
+ *   process, not per stream, so a burst of writes with many visitors open costs two reads.
+ * @structure hearsPublicWorkspaceChange(storage, config, organismId, ws, publishedKey) · HEARING_TTL_MS
+ * @usage if (await hearsPublicWorkspaceChange(storage, config, evt.organismId, ws, evt.publishedKey)) queue(evt.domain);
+ * @version-history
+ *   v1.0.0 — 2026-12-11 — Initial.
+ */
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import type { ResolvedShare } from '../../routes/organisms/share-types.js';
+import { readShareMetaOf, shareIsOpen, isDocPublicAt } from '../workspace/share.js';
+import { readWorkspaceMetaRecord } from '../workspace/meta-read.js';
+import { spacePrefixesOf, spaceRowAt } from '../workspace/record-key.js';
+
+/** How long one workspace's share and manifest are trusted: a share closed is heard within this. */
+export const HEARING_TTL_MS = 30_000;
+
+type SpaceOf = { name: string; nsPrefix: string };
+type Known = { at: number; share: ResolvedShare; spaces: SpaceOf[]; prefixes: string[] };
+
+// process-local: the share and spaces of the workspaces streams follow, kept HEARING_TTL_MS each.
+const known = new Map<string, Known>();
+
+async function readWorkspace(storage: Storage, config: AimeatConfig, organismId: string, ws: string): Promise<Known> {
+  const cacheKey = `${config.nodeId}:${organismId}/${ws}`;
+  const hit = known.get(cacheKey);
+  if (hit && Date.now() - hit.at < HEARING_TTL_MS) return hit;
+  const share = await readShareMetaOf(storage, config, organismId, ws);
+  const manifest = (await readWorkspaceMetaRecord(storage, organismId, ws, 'meta.manifest', config.nodeId))?.value as
+    { objectTypes?: Array<Record<string, unknown>> } | undefined;
+  const objectTypes = manifest?.objectTypes ?? [];
+  const root = `organism.${organismId}.w.${ws}`;
+  const spaces: SpaceOf[] = [];
+  for (const ot of objectTypes) {
+    if (typeof ot.name === 'string' && typeof ot.namespace === 'string') spaces.push({ name: ot.name, nsPrefix: `${root}.${ot.namespace}.` });
+  }
+  const entry: Known = { at: Date.now(), share, spaces, prefixes: spacePrefixesOf(root, objectTypes) };
+  known.set(cacheKey, entry);
+  return entry;
+}
+
+/**
+ * True when a stream following `organismId/ws`'s public share hears the change that wrote or deleted
+ * the published copy at `publishedKey`. False for a key outside that workspace, a share that is not
+ * open to anyone, a space or record the share does not open, and a key that is not a published copy.
+ */
+export async function hearsPublicWorkspaceChange(
+  storage: Storage, config: AimeatConfig, organismId: string, ws: string, publishedKey: string,
+): Promise<boolean> {
+  if (!publishedKey.startsWith(`organism.${organismId}.w.${ws}.`)) return false;
+  const w = await readWorkspace(storage, config, organismId, ws);
+  if (!shareIsOpen(w.share)) return false;
+  for (const s of w.spaces) {
+    const row = spaceRowAt(publishedKey, s.nsPrefix, w.prefixes);
+    if (row) return row.copy === 'latest' && isDocPublicAt(w.share, s.name, row.id);
+  }
+  return false;
+}

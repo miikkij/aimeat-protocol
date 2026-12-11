@@ -64,8 +64,11 @@
  *     told only to the streams that read it (ChangeEvent.appSpace, services/app-space/live.ts).
  *   2026-12-09 — appSpacePartDomain and emitAppSpacePartChange: a key or a file of an app's own space
  *     changed, told only to the streams that read that part, by the same rule (app space phase 5).
+ *   2026-12-11 — ChangeEvent.publishedKey: a workspace change that wrote or deleted a published record
+ *     or page names its key, so a stream following the workspace's public share hears it (routes/sse.ts).
  */
 import { EventEmitter } from 'node:events';
+import { workspaceDocOfKey } from './content/shared-profile-key.js';
 
 const bus = new EventEmitter();
 bus.setMaxListeners(0); // unlimited — each SSE client adds a listener
@@ -150,6 +153,15 @@ export interface ChangeEvent {
    * emitAppSpacePartChange.
    */
   appSpace?: { appId: string; side: 'live' | 'draft'; audience: string };
+  /**
+   * The memory key of the published (`.latest`) workspace record or page this change wrote or
+   * deleted, when it was one. Set with organismId by emitWorkspaceChange. A stream that follows a
+   * public workspace (routes/sse.ts, services/live/public-workspace-hearing.ts) hears the workspace's
+   * domain for it when the workspace's share opens that record to anyone; a draft, a version row or a
+   * closed space never carries this, so only what a visitor can already read tells them anything.
+   * The key never leaves the node: a stream frame carries domain names only.
+   */
+  publishedKey?: string;
 }
 
 export function emitChange(domain: string, ownerGaii?: string): void {
@@ -190,9 +202,12 @@ export function workspaceOfKey(key: string): { organismId: string; ws: string } 
  * memory write anywhere on the node woke every open workspace page, about once a second on a busy node
  * (wish-reaaliaikainen-tapahtuma-kertoo-mink-ty-tilan-tieto-muuttui).
  */
-export function emitWorkspaceChange(organismId: string, ws: string): void {
+export function emitWorkspaceChange(organismId: string, ws: string, publishedKey?: string): void {
   if (!organismId || !ws) return;
-  fire('change', { domain: workspaceDomain(organismId, ws), timestamp: Date.now(), organismId } satisfies ChangeEvent);
+  fire('change', {
+    domain: workspaceDomain(organismId, ws), timestamp: Date.now(), organismId,
+    ...(publishedKey ? { publishedKey } : {}),
+  } satisfies ChangeEvent);
 }
 
 /** Every app space row domain starts with this; the rest is `<appId>/<space>`, or `<appId>~draft/<space>`. */
@@ -410,7 +425,9 @@ export function emitMemoryWritten(ownerGaii: string, key: string, op?: 'created'
   // Every central write path names its key here, so a key inside a workspace tells that workspace's
   // open pages from this one place.
   const inWs = workspaceOfKey(key);
-  if (inWs) emitWorkspaceChange(inWs.organismId, inWs.ws);
+  // A published record or page names its key, so a stream that follows the workspace's public share
+  // hears it too (ChangeEvent.publishedKey).
+  if (inWs) emitWorkspaceChange(inWs.organismId, inWs.ws, workspaceDocOfKey(key) ? key : undefined);
 }
 
 export function onMemoryWrittenEvent(handler: (evt: MemoryWriteEvent) => void): void {

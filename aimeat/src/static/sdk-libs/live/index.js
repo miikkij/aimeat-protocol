@@ -11,7 +11,17 @@
  *   (connect/startShared/_open/ingest/flush/dispatch/reconnect/disconnect/subscribe); attach('live', …).
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-live.js"></script>
  *   const off = AIMEAT.live.subscribe(['agent-tasks','organisms'], (domains) => reload());
+ *   // A public workspace's records, also for a visitor who is not signed in:
+ *   AIMEAT.live.subscribe(['workspace:<organismId>/<ws>'], () => reloadRecords());
  * @version-history
+ *   v1.2.0 — 2026-12-11 — A subscription to `workspace:<organismId>/<ws>` puts that workspace in the
+ *     ticket (`workspaces`, at most 8), and with nobody signed in the stream opens on a visitor's ticket
+ *     (POST /v1/events/visitor-ticket): it then hears when a published record or page the workspace's
+ *     share opens to anyone is written or deleted. A member still hears every change of the workspace.
+ *     Without a session and without a workspace to follow nothing opens, as before. A subscription that
+ *     adds a workspace the open stream was not ticketed for opens the stream again. In a browser with
+ *     several tabs of one origin each tab tells the leading tab its workspaces over the shared channel
+ *     (`follow`; a new leader asks with `follow?`), so the one stream follows what every tab names.
  *   v1.0.0 — 2026-07-19 — Migrated from src/routes/lib-live.ts (SDK-libs migration Phase 1).
  *   v1.1.0 — 2026-07-25 — subscribe() takes a third options argument: { keyPrefix, agent, ownerScope,
  *     minIntervalMs }. On a multi-agent fleet the 'memory' domain fires continuously, so every
@@ -60,7 +70,14 @@ function startShared() {
   var canShare = (typeof BroadcastChannel !== 'undefined') && (typeof navigator !== 'undefined') && navigator.locks;
   if (!canShare) { becomeLeader(); return; }
   bc = new BroadcastChannel('aimeat-live');
-  bc.onmessage = function (ev) { if (ev.data && ev.data.type === 'domains') ingestDomains(ev.data.domains); };
+  bc.onmessage = function (ev) {
+    var m = ev.data;
+    if (!m) return;
+    if (m.type === 'domains') ingestDomains(m.domains);
+    // The leading tab opens the one stream, so it follows the workspaces every tab of the origin names.
+    else if (m.type === 'follow' && isLeader && Array.isArray(m.workspaces)) followFromTab(m.workspaces);
+    else if (m.type === 'follow?' && !isLeader) announceFollowed();
+  };
   leaderAbort = new AbortController();
   var abort = leaderAbort;
   // Aborted while queued (disconnect) is the ordinary refusal. Any other is a page the browser gives
@@ -74,16 +91,97 @@ function startShared() {
   } catch { refused(); }
 }
 
-function becomeLeader() { if (isLeader) return; isLeader = true; _open(); }
-function relay(domains) { if (bc) { try { bc.postMessage({ type: 'domains', domains: domains }); } catch { /* channel closed */ } } }
+function becomeLeader() {
+  if (isLeader) return;
+  isLeader = true;
+  _open();
+  // The other tabs say which workspaces they follow; the stream opens again when that adds one.
+  postToTabs({ type: 'follow?' });
+}
+
+/** A tab that does not lead tells the leading tab the workspaces its own subscribers name. */
+function announceFollowed() {
+  if (!bc || isLeader) return;
+  var mine = ownFollowedWorkspaces();
+  if (mine.length) postToTabs({ type: 'follow', workspaces: mine });
+}
+
+/** The leading tab takes another tab's workspaces and opens the stream again when one is new to it. */
+function followFromTab(list) {
+  var added = false;
+  list.forEach(function (w) { if (typeof w === 'string' && !tabFollowed.has(w)) { tabFollowed.add(w); added = true; } });
+  if (added && es && followedWorkspaces().join(',') !== openedFor) { es.close(); es = null; _open(); }
+}
+/** One message to the origin's other tabs over the shared channel; a closed channel drops it. */
+function postToTabs(msg) { if (bc) { try { bc.postMessage(msg); } catch { /* channel closed */ } } }
+function relay(domains) { postToTabs({ type: 'domains', domains: domains }); }
+
+var WORKSPACE_PREFIX = 'workspace:';
+var MAX_FOLLOWED = 8;                // the node's limit per ticket (routes/sse.ts)
+var openedFor = '';                  // the followed workspaces the open stream was ticketed for
+
+var tabFollowed = new Set();         // workspaces the origin's other tabs follow (leading tab only)
+
+/** The workspaces this tab's subscribers name (`workspace:<organism>/<ws>`), as the ticket takes them. */
+function ownFollowedWorkspaces() {
+  var out = [];
+  for (var i = 0; i < subscribers.length; i++) {
+    var ds = subscribers[i].domains;
+    if (!ds) continue;
+    ds.forEach(function (d) {
+      if (typeof d === 'string' && d.indexOf(WORKSPACE_PREFIX) === 0) {
+        var w = d.slice(WORKSPACE_PREFIX.length);
+        if (out.indexOf(w) < 0) out.push(w);
+      }
+    });
+  }
+  return out;
+}
+
+/** What the stream's ticket follows: this tab's workspaces, then the other tabs', at most MAX_FOLLOWED. */
+function followedWorkspaces() {
+  var out = ownFollowedWorkspaces();
+  tabFollowed.forEach(function (w) { if (out.indexOf(w) < 0) out.push(w); });
+  return out.slice(0, MAX_FOLLOWED);
+}
+
+/** The signed-in session, or null when nobody is signed in or aimeat-auth is not on the page. */
+function signedInSession() {
+  var auth = (typeof window !== 'undefined' && window.AIMEAT && window.AIMEAT.auth) || null;
+  return auth && typeof auth.getSession === 'function' && auth.getSession() ? getSession() : null;
+}
+
+/**
+ * A ticket for the stream: the signed-in one, or, with nobody signed in, a visitor's ticket that
+ * follows the public workspaces the subscribers name. Null when there is nothing to open: no session
+ * and no workspace to follow, as before.
+ */
+async function ticketFor(workspaces) {
+  var session = signedInSession();
+  var body = workspaces.length ? JSON.stringify({ workspaces: workspaces }) : undefined;
+  if (session) {
+    var r = await session.fetch('/v1/events/ticket', body
+      ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body }
+      : { method: 'POST' });
+    return r && r.ok && r.data && r.data.ticket ? r.data.ticket : null;
+  }
+  if (!workspaces.length) return null;
+  var resp = await fetch('/v1/events/visitor-ticket', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, credentials: 'omit',
+  });
+  // A refused ticket is a failure the caller reconnects on, not an empty answer.
+  if (!resp.ok) throw new Error('visitor ticket: HTTP ' + resp.status);
+  var j = await resp.json();
+  return j && j.data && j.data.ticket ? j.data.ticket : null;
+}
 
 async function _open() {
-  var session;
-  try { session = getSession(); } catch { scheduleReconnect(); return; }
   try {
-    var r = await session.fetch('/v1/events/ticket', { method: 'POST' });
-    if (!r || !r.ok || !r.data || !r.data.ticket) { scheduleReconnect(); return; }
-    es = new EventSource('/v1/events?ticket=' + encodeURIComponent(r.data.ticket));
+    var workspaces = followedWorkspaces();
+    openedFor = workspaces.join(',');
+    var ticket = await ticketFor(workspaces);
+    if (!ticket) { scheduleReconnect(); return; }
+    es = new EventSource('/v1/events?ticket=' + encodeURIComponent(ticket));
     es.onopen = function () {
       reconnectDelay = 5000;
       if (everOpened) { ingestDomains(null); relay(null); }   // reconnect catch-up: reconcile all
@@ -152,6 +250,7 @@ function disconnect() {
     if (bc) { try { bc.close(); } catch { /* already closed */ } bc = null; }
     clearTimeout(debounceTimer); clearTimeout(reconnectTimer);
     reconnectDelay = 5000; everOpened = false; pendingDomains = new Set(); hadHiddenUpdate = false;
+    tabFollowed = new Set(); openedFor = '';
   }
 }
 
@@ -269,6 +368,10 @@ function subscribe(domains, fn, opts) {
   var entry = { domains: domains ? new Set(domains) : null, fn: gate };
   subscribers.push(entry);
   connect();
+  // A workspace the stream did not follow yet needs a ticket that names it: the leading tab opens the
+  // stream again, and any other tab tells the leading one.
+  if (isLeader && es && followedWorkspaces().join(',') !== openedFor) { es.close(); es = null; _open(); }
+  else if (!isLeader) announceFollowed();
   return function () {
     active = false;
     clearTimeout(trailingTimer);

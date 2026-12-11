@@ -95731,6 +95731,12 @@ paths:
         draft only when the caller builds the app: its owner, the owner's agents, or a development
         right of any level) and the opening `event: hello`, and no domain frames. An app the caller may
         not follow answers 404, the same as one that does not exist.
+
+        With `workspaces` the stream also follows public workspaces: it sends a named workspace's
+        domain `workspace:<organismId>/<ws>` when a published record or page of it that the
+        workspace's share opens to anyone with the link is written or deleted, whatever the caller's
+        scopes, since anyone may read it. A member of the organism hears every change of the
+        workspace as before.
       security:
         - BearerAuth: []
       requestBody:
@@ -95741,7 +95747,14 @@ paths:
               type: object
               properties:
                 app: { type: string, description: 'The app to follow, as "owner/filename".' }
+                workspaces:
+                  type: array
+                  maxItems: 8
+                  items: { type: string, pattern: '^[A-Za-z0-9_-]{1,128}/[A-Za-z0-9_-]{1,128}$' }
+                  description: 'Public workspaces to follow, each "<organismId>/<ws>". Anything else answers 400 INVALID_INPUT.'
       responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '200':
           description: Connection ticket
           content:
@@ -95772,9 +95785,12 @@ paths:
         that app's new versions as `event: app` frames, when anyone may open the app (no access code,
         no sign-in gate, no pacing amount, not hidden). Never a draft. A stream without `app` sends
         the public domains as `data: {"domains":[...]}` frames and no other: `node-totals`, when a
-        figure of `GET /v1/public/node-totals` changed. A stream for one app sends no domain frame.
-        Open visitor streams are capped per node and per address; over the cap `GET /v1/events`
-        answers 503.
+        figure of `GET /v1/public/node-totals` changed, and with `workspaces`, the domain
+        `workspace:<organismId>/<ws>` of each named workspace when a published record or page of it
+        that the workspace's share opens to anyone with the link (no password, no sign-in) is written
+        or deleted. Never a draft, a version row or a space the share keeps closed. A stream for one
+        app sends no domain frame. Open visitor streams are capped per node and per address; over the
+        cap `GET /v1/events` answers 503.
       requestBody:
         required: false
         content:
@@ -95783,7 +95799,14 @@ paths:
               type: object
               properties:
                 app: { type: string, description: 'The app to follow, as "owner/filename".' }
+                workspaces:
+                  type: array
+                  maxItems: 8
+                  items: { type: string, pattern: '^[A-Za-z0-9_-]{1,128}/[A-Za-z0-9_-]{1,128}$' }
+                  description: 'Public workspaces to follow, each "<organismId>/<ws>". Anything else answers 400 INVALID_INPUT.'
       responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '200':
           description: Connection ticket
           content:

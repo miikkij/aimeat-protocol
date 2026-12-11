@@ -71,7 +71,11 @@
     }
     bc = new BroadcastChannel("aimeat-live");
     bc.onmessage = function(ev) {
-      if (ev.data && ev.data.type === "domains") ingestDomains(ev.data.domains);
+      var m = ev.data;
+      if (!m) return;
+      if (m.type === "domains") ingestDomains(m.domains);
+      else if (m.type === "follow" && isLeader && Array.isArray(m.workspaces)) followFromTab(m.workspaces);
+      else if (m.type === "follow?" && !isLeader) announceFollowed();
     };
     leaderAbort = new AbortController();
     var abort = leaderAbort;
@@ -93,30 +97,95 @@
     if (isLeader) return;
     isLeader = true;
     _open();
+    postToTabs({ type: "follow?" });
   }
-  function relay(domains) {
+  function announceFollowed() {
+    if (!bc || isLeader) return;
+    var mine = ownFollowedWorkspaces();
+    if (mine.length) postToTabs({ type: "follow", workspaces: mine });
+  }
+  function followFromTab(list) {
+    var added = false;
+    list.forEach(function(w) {
+      if (typeof w === "string" && !tabFollowed.has(w)) {
+        tabFollowed.add(w);
+        added = true;
+      }
+    });
+    if (added && es && followedWorkspaces().join(",") !== openedFor) {
+      es.close();
+      es = null;
+      _open();
+    }
+  }
+  function postToTabs(msg) {
     if (bc) {
       try {
-        bc.postMessage({ type: "domains", domains });
+        bc.postMessage(msg);
       } catch {
       }
     }
   }
-  async function _open() {
-    var session;
-    try {
-      session = getSession2();
-    } catch {
-      scheduleReconnect();
-      return;
+  function relay(domains) {
+    postToTabs({ type: "domains", domains });
+  }
+  var WORKSPACE_PREFIX = "workspace:";
+  var MAX_FOLLOWED = 8;
+  var openedFor = "";
+  var tabFollowed = /* @__PURE__ */ new Set();
+  function ownFollowedWorkspaces() {
+    var out = [];
+    for (var i = 0; i < subscribers.length; i++) {
+      var ds = subscribers[i].domains;
+      if (!ds) continue;
+      ds.forEach(function(d) {
+        if (typeof d === "string" && d.indexOf(WORKSPACE_PREFIX) === 0) {
+          var w = d.slice(WORKSPACE_PREFIX.length);
+          if (out.indexOf(w) < 0) out.push(w);
+        }
+      });
     }
+    return out;
+  }
+  function followedWorkspaces() {
+    var out = ownFollowedWorkspaces();
+    tabFollowed.forEach(function(w) {
+      if (out.indexOf(w) < 0) out.push(w);
+    });
+    return out.slice(0, MAX_FOLLOWED);
+  }
+  function signedInSession() {
+    var auth = typeof window !== "undefined" && window.AIMEAT && window.AIMEAT.auth || null;
+    return auth && typeof auth.getSession === "function" && auth.getSession() ? getSession2() : null;
+  }
+  async function ticketFor(workspaces) {
+    var session = signedInSession();
+    var body = workspaces.length ? JSON.stringify({ workspaces }) : void 0;
+    if (session) {
+      var r = await session.fetch("/v1/events/ticket", body ? { method: "POST", headers: { "Content-Type": "application/json" }, body } : { method: "POST" });
+      return r && r.ok && r.data && r.data.ticket ? r.data.ticket : null;
+    }
+    if (!workspaces.length) return null;
+    var resp = await fetch("/v1/events/visitor-ticket", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      credentials: "omit"
+    });
+    if (!resp.ok) throw new Error("visitor ticket: HTTP " + resp.status);
+    var j = await resp.json();
+    return j && j.data && j.data.ticket ? j.data.ticket : null;
+  }
+  async function _open() {
     try {
-      var r = await session.fetch("/v1/events/ticket", { method: "POST" });
-      if (!r || !r.ok || !r.data || !r.data.ticket) {
+      var workspaces = followedWorkspaces();
+      openedFor = workspaces.join(",");
+      var ticket = await ticketFor(workspaces);
+      if (!ticket) {
         scheduleReconnect();
         return;
       }
-      es = new EventSource("/v1/events?ticket=" + encodeURIComponent(r.data.ticket));
+      es = new EventSource("/v1/events?ticket=" + encodeURIComponent(ticket));
       es.onopen = function() {
         reconnectDelay = 5e3;
         if (everOpened) {
@@ -249,6 +318,8 @@
       everOpened = false;
       pendingDomains = /* @__PURE__ */ new Set();
       hadHiddenUpdate = false;
+      tabFollowed = /* @__PURE__ */ new Set();
+      openedFor = "";
     }
   }
   function subscribe(domains, fn, opts) {
@@ -359,6 +430,11 @@
     var entry = { domains: domains ? new Set(domains) : null, fn: gate };
     subscribers.push(entry);
     connect();
+    if (isLeader && es && followedWorkspaces().join(",") !== openedFor) {
+      es.close();
+      es = null;
+      _open();
+    } else if (!isLeader) announceFollowed();
     return function() {
       active = false;
       clearTimeout(trailingTimer);

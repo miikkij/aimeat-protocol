@@ -37,6 +37,8 @@
  *   const prev = await findWorkspaceRecord(storage, key);
  *   await writeWorkspaceRecord({ storage, config }, { key, value, owner: ownerGhii, prev });
  * @version-history
+ *   2026-12-11 — deleteWorkspaceInstance tells the workspace's live domain (emitWorkspaceChange), naming
+ *     the published copy when it went: aimeat_workspace_object_delete told no open page of the workspace.
  *   2026-12-06 — deleteWorkspaceInstance and workspaceInstanceHasRows take `manager`: an organism owner
  *     or admin, or the workspace's creator, also removes the copies the organism holds, which belong to
  *     no account (services/organism/own-namespace.ts); isInstanceRowOf answers for both.
@@ -65,7 +67,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { fresherRec, collapseKeyTo } from '../organism/record-helpers.js';
 import { afterMemoryWrite } from '../memory/write.js';
-import { emitChange } from '../event-bus.js';
+import { emitChange, emitWorkspaceChange, workspaceOfKey } from '../event-bus.js';
 import { isSameOwner } from '../../utils/gaii.js';
 import { classifyAfterWrite } from '../classify-on-write.js';
 import { workspaceDocOfKey, sharedProfilePrefixOf, systemOwnerOf } from '../content/shared-profile-key.js';
@@ -222,10 +224,20 @@ export async function deleteWorkspaceInstance(
     const { base, callerGhii } = args;
     const { items } = await storage.listAllMemory({ prefix: base, limit: 5000 });
     let deleted = 0;
+    let publishedGone = false;
     for (const r of items) {
-        if (isInstanceRowOf(base, callerGhii, r, args.manager === true) && await storage.deleteMemory(r.ownerGaii, r.key)) deleted++;
+        if (isInstanceRowOf(base, callerGhii, r, args.manager === true) && await storage.deleteMemory(r.ownerGaii, r.key)) {
+            deleted++;
+            if (r.key === `${base}.latest`) publishedGone = true;
+        }
     }
-    if (deleted) await dropSharedFingerprint(storage, callerGhii.slice(callerGhii.lastIndexOf('@') + 1), base);
+    if (deleted) {
+        await dropSharedFingerprint(storage, callerGhii.slice(callerGhii.lastIndexOf('@') + 1), base);
+        // The workspace's open pages re-read: its members', and, when the published copy went, a
+        // stream that follows the workspace's public share (ChangeEvent.publishedKey).
+        const inWs = workspaceOfKey(base);
+        if (inWs) emitWorkspaceChange(inWs.organismId, inWs.ws, publishedGone ? `${base}.latest` : undefined);
+    }
     return deleted;
 }
 
