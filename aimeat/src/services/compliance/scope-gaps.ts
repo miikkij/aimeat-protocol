@@ -19,6 +19,8 @@
  *   const gaps = await scopeGaps({ storage, config }, { kind: 'organism', organismId });
  *   const all = await nodeWideScopeGaps({ storage, config });
  * @version-history
+ *   v1.5.1 — 2026-12-11 — The node scope reads its processors, so a processor's TIA gap is named by
+ *     the processor's name, not its id.
  *   v1.5.0 — 2026-12-10 — A transfer on SCC or BCR with no transfer impact assessment, a register typed
  *     anonymised with no anonymisation assessment, and what each stored assessment leaves open
  *     (assessment-gaps.ts); a processor's transfer at the node. A DPIA with no register holds only the
@@ -192,14 +194,18 @@ function breachGaps(scope: ComplianceScope, items: ComplianceBreach[], now: numb
 export async function scopeGaps(deps: Deps, scope: ComplianceScope, opts: { now?: number } = {}): Promise<ScopeGap[]> {
   const { storage, config } = deps;
   const now = opts.now ?? Date.now();
-  const [regs, dpias, reqs, breaches, tias, anonymisations] = await Promise.all([
+  const [regs, dpias, reqs, breaches, tias, anonymisations, processors] = await Promise.all([
     readDoc(storage, config.nodeId, 'registers', scope), readDoc(storage, config.nodeId, 'dpias', scope),
     readDoc(storage, config.nodeId, 'requests', scope), readDoc(storage, config.nodeId, 'breaches', scope),
     readDoc(storage, config.nodeId, 'tias', scope), readDoc(storage, config.nodeId, 'anonymisations', scope),
+    // Processors are the node's only: their names name a processor's TIA in its gaps.
+    scope.kind === 'node' ? readDoc(storage, config.nodeId, 'processors', scope) : null,
   ]);
+  const processorNames = new Map(processors
+    ? processorsView(derivedProcessors(config), processors.items).map(p => [p.id, p.name] as const) : []);
   const out: ScopeGap[] = [
     ...registerGaps(scope, regs.items, dpias.items, now),
-    ...transferAssessmentGaps(scopeName(scope), regs.items, tias.items, now),
+    ...transferAssessmentGaps(scopeName(scope), regs.items, tias.items, now, processorNames),
     ...anonymisationGaps(scopeName(scope), regs.items, anonymisations.items, now),
     ...requestGaps(scope, reqs.items, now),
     ...breachGaps(scope, breaches.items, now),

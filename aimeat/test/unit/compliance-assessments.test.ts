@@ -16,6 +16,7 @@
  *       FRIA without its answer; a DPIA entry with no register holds only the FRIA and gets no DPIA gap.
  * @usage cd aimeat && pnpm exec vitest run test/unit/compliance-assessments.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-11 — An open processor TIA is named by the processor's name, not its id.
  *   v1.0.0 — 2026-12-10 — Initial.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
@@ -75,6 +76,14 @@ describe('transfer impact assessment', () => {
     expect(processorTransferGaps(p, [tia({ registerId: undefined, processorId: 'ai-x' })], outside)).toEqual([]);
     expect(processorTransferGaps([{ ...p[0]!, transferBasis: 'dpf' }], [], outside)).toEqual([]);
     expect(processorTransferGaps([{ ...p[0]!, country: 'FI' }], [], outside)).toEqual([]);
+  });
+
+  it('an open TIA of a processor is named by the processor\'s name, not its id', () => {
+    const open = tia({ registerId: undefined, processorId: 'ai-x', completedAt: undefined });
+    const [gap] = transferAssessmentGaps(AT, [], [open], NOW, new Map([['ai-x', 'Model host']]));
+    expect(gap?.evidence.title).toBe('Model host (US)');
+    // A processor the list no longer names keeps its id, so the gap still says which one.
+    expect(transferAssessmentGaps(AT, [], [open], NOW)[0]?.evidence.title).toBe('ai-x (US)');
   });
 
   it('the schema refuses a TIA that names neither register nor processor, and an unknown basis', () => {
@@ -164,5 +173,13 @@ describe('a scope\'s gaps read the stored assessments', () => {
     }] }, 'alice');
     const after = kinds(await scopeGaps({ storage, config }, scope));
     expect(after.filter(k => k.startsWith('tia-') || k.startsWith('anonymisation-'))).toEqual([]);
+  });
+
+  it('the node scope names an open processor TIA by the processor\'s name', async () => {
+    const node = { kind: 'node' as const };
+    await writeDoc(storage, NODE, 'processors', node, { items: [{ id: 'model-host', name: 'Model host', service: 'ai', country: 'US', transferBasis: 'scc' }] }, 'alice');
+    await writeDoc(storage, NODE, 'tias', node, { items: [tia({ id: 'tia-host', registerId: undefined, processorId: 'model-host', completedAt: undefined })] }, 'alice');
+    const open = (await scopeGaps({ storage, config }, node)).find(g => g.kind === 'tia-incomplete');
+    expect(open?.evidence?.title).toBe('Model host (US)');
   });
 });

@@ -20,6 +20,8 @@
  * @usage
  *   out.push(...transferAssessmentGaps(at, regs, tias, now), ...anonymisationGaps(at, regs, anons, now));
  * @version-history
+ *   v1.0.1 — 2026-12-11 — A processor's TIA gap is named by the processor's name, not its id
+ *     (wish-compliance-a-processor-s-tia-gap-names-the-processor-not-its).
  *   v1.0.0 — 2026-12-10 — Initial (wish-compliance-transfer-impact-assessment-tia-for-transfers-outs,
  *     wish-compliance-anonymisation-assessment-for-anonymised-registers,
  *     wish-compliance-fundamental-rights-impact-assessment-fria-as-part).
@@ -54,11 +56,15 @@ function monthsSince(item: { reviewedAt?: string; completedAt?: string }, now: n
 }
 
 /** The gaps of each stored TIA itself: not complete, due for review, or concluded not adequate. */
-function tiaOwnGaps(at: Record<string, string>, regs: ComplianceRegister[], tias: ComplianceTia[], now: number): AssessmentGap[] {
+function tiaOwnGaps(
+  at: Record<string, string>, regs: ComplianceRegister[], tias: ComplianceTia[], now: number,
+  processorNames: ReadonlyMap<string, string>,
+): AssessmentGap[] {
   const out: AssessmentGap[] = [];
   for (const t of tias) {
-    // `title` is what a page names the gap by: the register's title (or the processor) and the country.
-    const of = (t.registerId && regs.find(r => r.id === t.registerId)?.title) || t.registerId || t.processorId;
+    // `title` is what a page names the gap by: the register's title or the processor's name, and the country.
+    const of = (t.registerId && regs.find(r => r.id === t.registerId)?.title)
+      || (t.processorId && processorNames.get(t.processorId)) || t.registerId || t.processorId;
     const ev = {
       ...at, tia: t.id, title: `${of} (${t.country})`, country: t.country,
       ...(t.registerId ? { register: t.registerId } : {}), ...(t.processorId ? { processor: t.processorId } : {}),
@@ -79,9 +85,13 @@ function tiaOwnGaps(at: Record<string, string>, regs: ComplianceRegister[], tias
   return out;
 }
 
-/** A scope's registers: each transfer on SCC or BCR needs a TIA naming the register and the country. */
+/**
+ * A scope's registers: each transfer on SCC or BCR needs a TIA naming the register and the country.
+ * `processorNames` (node scope: processor id to name) names a processor's TIA in its gaps.
+ */
 export function transferAssessmentGaps(
   at: Record<string, string>, regs: ComplianceRegister[], tias: ComplianceTia[], now: number,
+  processorNames: ReadonlyMap<string, string> = new Map(),
 ): AssessmentGap[] {
   const out: AssessmentGap[] = [];
   for (const r of regs) {
@@ -96,7 +106,7 @@ export function transferAssessmentGaps(
       });
     }
   }
-  return [...out, ...tiaOwnGaps(at, regs, tias, now)];
+  return [...out, ...tiaOwnGaps(at, regs, tias, now, processorNames)];
 }
 
 /**
