@@ -472,10 +472,7 @@ changed after you fetched it says so.
    \`aimeat-auth.js\` and use \`AIMEAT.atelier.members({ target, app, roles })\` for the owner's
    screen, \`joinRequest({ target, app })\` for the visitor's ask and
    \`accessState({ target, app, cap, render })\` around a members-only area; never write a member
-   list, a role select or a join form of your own; a paid role is the plan's \`sale\`, never a checkout of yours. A field
-   that adds a person anywhere else is \`personPicker({ target, org, onPick })\`, which lists the
-   organism's members and the owner's address book by name before anything is typed, never a bare
-   account-name input. The same holds for the other libraries: a
+   list, a role select or a join form of your own; a paid role is the plan's \`sale\`, never a checkout of yours; a field that adds a person anywhere else is \`personPicker({ target, org, onPick })\` (the organism's members and the owner's address book by name before anything is typed), never a bare account-name input. The same holds for the other libraries: a
    workspace's people are \`workspaceTeam({ target, org, ws })\` and the first-run choice of where the
    app keeps its data is \`workspacePicker({ target, app, onReady })\` (both over
    \`aimeat-organism.js\`), a public form is \`intakeForm({ target, org, ws, formId })\` and the
