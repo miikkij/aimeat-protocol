@@ -285,7 +285,7 @@
         "aimeat/src/services/ephemeral-claims.ts",
         "aimeat/src/services/agent/stop-state.ts"
       ],
-      "digest": "sha256:aaf2633f6b118b197724f76d"
+      "digest": "sha256:b9cc3c6d700c04290528a398"
     },
     "README.md": {
       "reviewedOn": "2026-11-04",
@@ -578,7 +578,7 @@
       "aimeat/src/config/private-host.ts": "a29cc0391a3a29f0",
       "docs/operations/federation.md": "20a4413865f94c1e",
       "docs/coding-guidelines/environment-configs.md": "15c681d86fd6391b",
-      "aimeat/security/process-local-baseline.json": "5fe60767de84ab76",
+      "aimeat/security/process-local-baseline.json": "b315e31dbddeb150",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/maintenance-cache.ts": "404838b62fc539a8",
       "aimeat/src/server-bootstrap/drain.ts": "742832ec688b9b52",
