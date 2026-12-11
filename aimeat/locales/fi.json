@@ -18820,7 +18820,7 @@
     "cfgDesc_personal_nodes_enabled": "Henkilökohtaisten ympäristöjen isännöinti käytössä.",
     "cfgDesc_personal_nodes_max_slots": "Henkilökohtaisten paikkojen katto.",
     "cfgDesc_personal_nodes_max_per_owner": "Kuinka monta omaa palvelinta yksi omistaja voi liittää tänne. Näin yhteiset paikat riittävät kaikille. 0 tarkoittaa, että rajaa ei ole. Jo liitetyt palvelimet säilyvät.",
-    "cfgDesc_echat_anonymous": "Päästä salattuun chattiin myös ne, jotka eivät ole kirjautuneet. Tämän noden tilille kirjautunut pääsee sisään aina.",
+    "cfgDesc_echat_anonymous": "Päästä salattuun chattiin myös ne, jotka eivät ole kirjautuneet. Se, jolla on täällä tili, pääsee sisään aina.",
     "cfgDesc_node_base_url": "Tämän instanssin julkinen perusosoite.",
     "cfgDesc_node_dev_mode": "Kehitystila (localhost-webhookit; tunnusten nollaus säilyttää datan).",
     "cfgDesc_node_test_mode": "Testitila (uudelleenrekisteröinti tyhjentää tilin E2E-testien eristykseen).",

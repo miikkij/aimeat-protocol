@@ -18053,7 +18053,7 @@
     "cfgDesc_personal_nodes_enabled": "Personal environment hosting enabled",
     "cfgDesc_personal_nodes_max_slots": "Max personal environment slots",
     "cfgDesc_personal_nodes_max_per_owner": "How many of their own servers one owner may connect here, so the shared slots stay open to everyone. 0 means no limit. Servers that are connected already stay.",
-    "cfgDesc_echat_anonymous": "Let people who are not signed in join the encrypted chat. A person signed in to this node joins either way.",
+    "cfgDesc_echat_anonymous": "Let people who are not signed in join the encrypted chat. A person with an account here joins either way.",
     "cfgDesc_node_base_url": "Public base URL of this instance",
     "cfgDesc_node_dev_mode": "Development mode (localhost webhooks, credential reset preserves data)",
     "cfgDesc_node_test_mode": "Test mode (re-registration wipes account for E2E test isolation)",

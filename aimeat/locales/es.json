@@ -17232,7 +17232,7 @@
     "cfgDesc_personal_nodes_enabled": "Alojamiento de entornos personales activado.",
     "cfgDesc_personal_nodes_max_slots": "Máximo de plazas personales.",
     "cfgDesc_personal_nodes_max_per_owner": "Cuántos servidores propios puede conectar aquí un mismo propietario, para que las plazas compartidas sigan abiertas a todos. 0 significa sin límite. Los servidores ya conectados se mantienen.",
-    "cfgDesc_echat_anonymous": "Deja entrar al chat cifrado también a quien no ha iniciado sesión. Quien ha iniciado sesión en una cuenta de este nodo entra siempre.",
+    "cfgDesc_echat_anonymous": "Deja entrar al chat cifrado también a quien no ha iniciado sesión. Quien tiene una cuenta aquí entra siempre.",
     "cfgDesc_node_base_url": "URL base pública de esta instancia.",
     "cfgDesc_node_dev_mode": "Modo de desarrollo (webhooks en localhost; restablecer credenciales conserva los datos).",
     "cfgDesc_node_test_mode": "Modo de prueba (volver a registrar vacía la cuenta, para aislar los tests E2E).",

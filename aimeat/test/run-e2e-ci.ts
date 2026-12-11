@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-11 -- e2e-realtime-echat-signin.ts joins the list (not the guard tier): encrypted chat for a
+ *     signed-in account while anonymous chat is off.
  *   2026-12-11 -- e2e-intake-visitor-links.ts joins the list (not the guard tier): a public form's visitor
  *     cannot open the form owner's files, and a form whose owner may no longer write stores in the
  *     organism's name (unit review 2026-12-10).
@@ -2366,6 +2368,9 @@ const ALL_SUITES = [
     // The realtime rooms and the WebSocket at /v1/realtime/ws: every route, every message type and
     // every refusal on the upgrade. Nothing had ever opened that socket.
     'test/e2e-realtime-rooms.ts',
+    // Encrypted chat for an account of the node, with anonymous chat off: the ticket path and the mode
+    // the /v1/echat page names.
+    'test/e2e-realtime-echat-signin.ts',
     'test/e2e-public-activity.ts',
     'test/e2e-public-totals.ts',
     'test/e2e-cortex-upload-ownership.ts',
