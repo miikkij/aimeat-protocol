@@ -110,7 +110,7 @@
         "aimeat/src/services/app-space/unused-sweep.ts",
         "aimeat/src/services/app-space/touch.ts"
       ],
-      "digest": "sha256:529166feee56f20b69e9af2b"
+      "digest": "sha256:c4269e5b9e2da685ca8a3603"
     },
     "06-ai-and-models.md": {
       "reviewedOn": "2026-12-06",
@@ -427,7 +427,7 @@
       "aimeat/src/services/content/risk-keys.ts": "2119fb0b93e600bb",
       "aimeat/src/services/content/risk-erasure.ts": "3f43dfe241bd2f3f",
       "aimeat/src/services/workspace/place-held.ts": "b366af208706eca3",
-      "aimeat/src/storage/erased-account-records.ts": "c6c648ea7ce9bd75",
+      "aimeat/src/storage/erased-account-records.ts": "84f36824823655b0",
       "aimeat/src/services/privacy-proof/proof.ts": "8b640f22f2db47ae",
       "aimeat/src/services/app-space/unused-sweep.ts": "29513ed78e780021",
       "aimeat/src/services/app-space/touch.ts": "2be26852d5c8345f"
