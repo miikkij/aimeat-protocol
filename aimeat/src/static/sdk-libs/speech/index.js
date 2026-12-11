@@ -11,6 +11,8 @@
  * @usage <script src="/v1/libs/aimeat-speech.js"></script>
  *   AIMEAT.speech.say('Hello'); await AIMEAT.speech.listen();
  * @version-history
+ *   v1.1.1 - 2026-12-11 - The voice list listener uses onvoiceschanged where speechSynthesis has no
+ *     addEventListener (Safari 15), instead of throwing when the library loads.
  *   v1.1.0 - 2026-09-19 - Wait for cloud audio playback and cancel both playback and provider work.
  *   v1.0.0 — 2026-07-19 — Migrated verbatim from src/routes/lib-speech.ts (SDK-libs migration Phase 0).
  */
@@ -81,7 +83,9 @@ function loadVoices() {
   return _voicesList;
 }
 if (typeof window !== 'undefined' && _supported.tts) {
-  speechSynthesis.addEventListener('voiceschanged', loadVoices);
+  // Safari before 16 has speechSynthesis without EventTarget (no addEventListener).
+  if (typeof speechSynthesis.addEventListener === 'function') speechSynthesis.addEventListener('voiceschanged', loadVoices);
+  else speechSynthesis.onvoiceschanged = loadVoices;
   loadVoices();
 }
 

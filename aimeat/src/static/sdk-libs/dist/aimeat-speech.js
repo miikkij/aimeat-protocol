@@ -264,7 +264,8 @@
     return _voicesList;
   }
   if (typeof window !== "undefined" && _supported.tts) {
-    speechSynthesis.addEventListener("voiceschanged", loadVoices);
+    if (typeof speechSynthesis.addEventListener === "function") speechSynthesis.addEventListener("voiceschanged", loadVoices);
+    else speechSynthesis.onvoiceschanged = loadVoices;
     loadVoices();
   }
   function nativeSay(text, opts) {

@@ -11,6 +11,8 @@
  *   - GET /v1/specs/:name: a public record contract as text/markdown; GET /docs/specs/:name redirects there
  *
  * @version-history
+ *   v1.6.2 — 2026-12-11 — /v1/docs styles its endpoint index and hides its h1 as its class says, and when the Swagger bundle does not load
+ *     (Safari before 16.4 cannot parse its regular expressions) the index stays and says so.
  *   v1.6.1 — 2026-12-11 — Swagger UI 5.36.0 (/lib/swagger-ui-dist@5.36.0/).
  *   v1.6.0 — 2026-11-09 — /v1/docs and its markdown: the canonical address comes from canonicalPageUrl (data/public-pages.ts): the main node's for a page this node repeats (seo.primary_node_url, TARGET-094).
  *   v1.5.0 — 2026-11-01 — /v1/docs loads Swagger UI 5.34.1 from the node's own /lib/ instead of
@@ -131,6 +133,19 @@ export function specRouter(config: AimeatConfig): Router {
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/theme.css">
   <link rel="stylesheet" href="${SWAGGER_UI}/swagger-ui.css" />
+  <style>
+    .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+      clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+    #api-index { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      max-width: 960px; margin: 0 auto; padding: 24px 20px 48px; line-height: 1.5; color: #1b1b1f; }
+    #api-index h2 { font-size: 1.25rem; margin: 2rem 0 0.25rem; }
+    #api-index p { margin: 0 0 0.5rem; color: #4a4b52; }
+    #api-index ul { margin: 0; padding-left: 1.25rem; }
+    #api-index code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.875em;
+      background: #f2f2f5; padding: 1px 4px; border-radius: 3px; }
+    #api-index .api-index-note { padding: 12px 16px; background: #fff8e1; border: 1px solid #e8d48a; border-radius: 6px;
+      color: #1b1b1f; }
+  </style>
   <script type="application/ld+json" nonce="${nonce}">${JSON.stringify({
     '@context': 'https://schema.org', '@type': 'TechArticle',
     headline: title, description: desc, url: `${b}/v1/docs`,
@@ -150,8 +165,24 @@ export function specRouter(config: AimeatConfig): Router {
   </footer>
   <script src="${SWAGGER_UI}/swagger-ui-bundle.js"></script>
   <script nonce="${nonce}">
-    SwaggerUIBundle({ url: '/v1/spec', dom_id: '#swagger-ui', deepLinking: true,
-      onComplete: function () { var i = document.getElementById('api-index'); if (i) i.remove(); } });
+    if (typeof SwaggerUIBundle === 'function') {
+      SwaggerUIBundle({ url: '/v1/spec', dom_id: '#swagger-ui', deepLinking: true,
+        onComplete: function () { var i = document.getElementById('api-index'); if (i) i.remove(); } });
+    } else {
+      // The bundle did not load (Safari before 16.4 cannot parse it): the index stays, and says so.
+      var i = document.getElementById('api-index');
+      if (i) {
+        var note = document.createElement('p');
+        note.className = 'api-index-note';
+        var link = document.createElement('a');
+        link.href = '/v1/spec';
+        link.textContent = '/v1/spec';
+        note.appendChild(document.createTextNode('This browser cannot show the interactive API reference, so here is the list of every endpoint. The full contract is at '));
+        note.appendChild(link);
+        note.appendChild(document.createTextNode('.'));
+        i.insertBefore(note, i.firstChild);
+      }
+    }
   </script>
 </body>
 </html>`);

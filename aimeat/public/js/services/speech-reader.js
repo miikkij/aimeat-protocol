@@ -21,6 +21,8 @@
  * @usage import { speak, stop, subscribeSpeech } from '/js/services/speech-reader.js';
  *   speak('msg-42', textToParagraphs(msg.body));
  * @version-history
+ *   v1.1.1 — 2026-12-11 — The voice list listener uses onvoiceschanged where speechSynthesis has no
+ *     addEventListener (Safari 15), instead of throwing at import.
  *   v1.1.0 — 2026-08-16 — primeSpeech(): one silent utterance inside a user gesture, so automatic
  *     read-aloud is not a no-op on iOS. It refuses without a gesture and refuses SILENTLY, which is
  *     the hardest kind of missing sound to chase.
@@ -77,7 +79,10 @@ function loadVoices() {
 if (isSpeechSupported()) {
   loadVoices();
   // Most browsers populate the voice list asynchronously, well after this module first loads.
-  speechSynthesis.addEventListener('voiceschanged', loadVoices);
+  // Safari before 16 has speechSynthesis without EventTarget: addEventListener is undefined there,
+  // and calling it threw at import, which stopped every page that loads this module.
+  if (typeof speechSynthesis.addEventListener === 'function') speechSynthesis.addEventListener('voiceschanged', loadVoices);
+  else speechSynthesis.onvoiceschanged = loadVoices;
   // Speech keeps playing after a SPA route change or a tab close — cut it off with the page.
   window.addEventListener('pagehide', () => stop());
 }
