@@ -66275,12 +66275,15 @@ paths:
                               support:
                                 type: string
                                 nullable: true
-                                enum: [upstream, mail, null]
+                                enum: [upstream, local, mail, null]
                                 description: |
                                   How a person here reaches support, for the header bar's Support item:
                                   `upstream` when support@operators goes to the node that answers this
-                                  node's support (AIMEAT_SUPPORT_UPSTREAM_URL), `mail` when the node names a
-                                  contact with an email address (site.contacts), null when neither.
+                                  node's support (AIMEAT_SUPPORT_UPSTREAM_URL), `local` when this node is
+                                  its own support node (AIMEAT_SUPPORT_UPSTREAM_NODE_ID is its own id),
+                                  `mail` when the node names a contact with an email address
+                                  (site.contacts), null when none of these or when the operator switched
+                                  Support off (AIMEAT_SUPPORT_ENABLED=false).
     put:
       operationId: setSiteHeaderNav
       summary: Update header navigation config

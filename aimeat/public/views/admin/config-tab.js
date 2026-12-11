@@ -33,6 +33,8 @@
  *   - configLabel / configGroupLabel — a setting's and a group's name, for the admin menu find too
  *   - ConfigTab (default)
  * @version-history
+ *   2026-12-11 -- The `support` section (the Support item's switch and the node that answers this
+ *     node's support) stands in Integrations, after Email and Push.
  *   2026-12-06 -- The `companies` section (checking a company's business ID and VAT ID from the public
  *     registers) stands in Identity and access, beside compliance.
  *   2026-12-01 -- The app_domains section (apps on their owners' own domains) under Integrations.
@@ -177,7 +179,7 @@ const DOMAINS = [
   { id: 'node', groups: ['node', 'operator', 'storage', 'setup', 'consul', 'stats', 'metrics', 'usage', 'features', 'packages'] },
   { id: 'limits', groups: ['quota', 'file_store', 'rate_limits', 'boards', 'extensions', 'realtime', 'schedules'] },
   { id: 'federation', groups: ['federation', 'federation_sync', 'cross_federation', 'personal_nodes', 'connect_tunnel', 'msm'] },
-  { id: 'integrations', groups: ['email', 'push', 'indexing', 'seo', 'cors', 'site', 'themes', 'apps', 'app_domains', 'cookies', 'connections', 'csm', 'visibility', 'geo'] },
+  { id: 'integrations', groups: ['email', 'push', 'support', 'indexing', 'seo', 'cors', 'site', 'themes', 'apps', 'app_domains', 'cookies', 'connections', 'csm', 'visibility', 'geo'] },
 ];
 
 /**

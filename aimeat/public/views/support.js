@@ -6,7 +6,9 @@
  *   message. On a node with a support server (services/federation/support-upstream.ts) it sends to
  *   support@operators, which the node routes to that server, and says the answer comes to Messages.
  *   On a node with only a contact (site.contacts) it opens the person's own email with the message
- *   ready. GET /v1/site/header-nav says which (`support`: upstream, mail or null).
+ *   ready. On a node that is its own support node it sends to support@operators too, which then
+ *   reaches its own operators. GET /v1/site/header-nav says which (`support`: upstream, local, mail
+ *   or null; null also when the operator switched Support off).
  *
  *   A subject in the address (?subject=) fills the field: the chat's link to support opens this page
  *   with one.
@@ -93,14 +95,17 @@ export default function Support() {
     } finally { setBusy(false); }
   };
   const openMail = () => { window.location.href = mailHref(subject.trim(), body.trim()); };
-  const doors = kind === 'upstream'
+  // upstream and local both send to support@operators: the node routes it to the support node, or
+  // to its own operators when it is its own support node.
+  const sends = kind === 'upstream' || kind === 'local';
+  const doors = sends
     ? html`<${Loud} control disabled=${busy || !ready} onClick=${send}>${busy ? t('support.sending') : t('support.send')}<//>`
     : html`<${Loud} control disabled=${!ready} onClick=${openMail}>${t('support.openMail')}<//>`;
 
   return html`
     <${AskPage} tag=${tag} title=${t('support.title')} doors=${doors}>
       <${Stack} gap="medium">
-        <${Note} kind="lead">${kind === 'upstream' ? t('support.leadUpstream') : t('support.leadMail')}<//>
+        <${Note} kind="lead">${sends ? t('support.leadUpstream') : t('support.leadMail')}<//>
         <${TextField} label=${t('support.subject')} value=${subject} onInput=${setSubject} disabled=${busy} />
         <${TextArea} label=${t('support.message')} rows=${6} value=${body} onInput=${setBody} disabled=${busy} />
         ${error ? html`<${Note} kind="message" error>${error}<//>` : null}

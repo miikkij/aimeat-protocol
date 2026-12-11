@@ -4,6 +4,22 @@
     {
       "date": "2026-12-11",
       "kind": "feature",
+      "id": "2026-12-11-support-reaches-the-provider",
+      "highlight": false,
+      "audience": ["user", "operator"],
+      "title": { "en": "Support reaches the provider", "fi": "Myyty paikka tavoittaa tuen" },
+      "body": {
+        "en": "A place links to its support server at start, and Support in the top bar opens a short form. The answer comes to your Messages. The operator switches Support on and off on the Config page.",
+        "fi": "Paikka yhdistää tukeen käynnistyessään, ja yläpalkin Tuki avaa lyhyen lomakkeen. Vastaus tulee Viesteihisi. Ylläpitäjä kytkee Tuen päälle ja pois Config-sivulla."
+      },
+      "summary": {
+        "en": "Support in the top bar opens a short form, and the answer comes to your Messages.",
+        "fi": "Yläpalkin Tuki avaa lyhyen lomakkeen, ja vastaus tulee Viesteihisi."
+      }
+    },
+    {
+      "date": "2026-12-11",
+      "kind": "feature",
       "id": "2026-12-11-apps-get-the-newest-libraries",
       "highlight": false,
       "audience": ["user", "developer"],

@@ -13,6 +13,7 @@
  *   invite V made for it) 28692; D (settings naming V with another key) 28693; F (V's right key and the
  *   invite C already used) 28694; E (no settings) 28695.
  * @version-history
+ *   v1.1.0 — 2026-12-11 — U11 a node named as its own support node, U12 Support switched off.
  *   v1.0.0 — 2026-12-11 — Initial (wish-myyty-paikka-k-ynnistyy-tukiyhteys-valmiina-ja-yl-palkissa-o).
  */
 
@@ -120,16 +121,17 @@ async function publishedKey(peerUrl: string): Promise<string> {
     return body.data!.public_key!;
 }
 
-/** C stopped and started again on the same database and settings; its operator signs in again. */
-async function restartC(): Promise<void> {
-    const { ownerName, ownerGhii } = C;
-    await stop(C);
-    C = await start(C.config);
-    // The account is in C's database; this is a sign-in, not a second setup.
-    const tok = await ownerSignIn(C.baseUrl, ownerName);
+/** A node stopped and started again on the same database, with `change` to its settings; its operator signs in again. */
+async function restart(node: NodeState, change: Partial<AimeatConfig> = {}): Promise<NodeState> {
+    const { ownerName, ownerGhii } = node;
+    await stop(node);
+    const next = await start({ ...node.config, ...change });
+    // The account is in the node's database; this is a sign-in, not a second setup.
+    const tok = await ownerSignIn(next.baseUrl, ownerName);
     assert(tok.body.ok === true, `sign in after the restart: ${JSON.stringify(tok.body.error)}`);
-    Object.assign(C, { ownerName, ownerGhii, ownerToken: tok.body.data.token });
+    return Object.assign(next, { ownerName, ownerGhii, ownerToken: tok.body.data.token });
 }
+async function restartC(): Promise<void> { C = await restart(C); }
 
 async function sendSupport(node: NodeState, token: string, subject: string, body: string) {
     return node.json('/v1/messages', { method: 'POST', headers: auth(token), body: JSON.stringify({ to: 'support@operators', subject, body }) });
@@ -308,6 +310,30 @@ await test('U10. E without the settings links nothing and keeps support local, a
     assert(nav.body.data?.support !== 'upstream', `E's bar offers no support server: ${JSON.stringify(nav.body.data?.support)}`);
     const r = await sendSupport(E, E.ownerToken, 'Help', 'Local');
     assert(r.status === 201 && !r.body.data.addressed_to, `support is local on E: ${JSON.stringify(r.body.data)}`);
+});
+
+console.log('\nPhase 6 — the operator\'s own choices: this node as its support node, and Support off');
+
+await test('U11. E named as its own support node links nothing, and its bar offers the form to its own operators', async () => {
+    E = await restart(E, { supportUpstreamNodeId: E.nodeId });
+    await wait(1000);
+    assert((await peersOf(E)).length === 0, 'E links to nobody');
+    const nav = await E.json('/v1/site/header-nav');
+    assert(nav.body.data?.support === 'local', `E's bar offers Support to its own operators: ${JSON.stringify(nav.body.data?.support)}`);
+    const r = await sendSupport(E, E.ownerToken, 'Help', 'To my own operators');
+    assert(r.status === 201 && !r.body.data.addressed_to, `support is local on E: ${JSON.stringify(r.body.data)}`);
+});
+
+await test('U12. With Support switched off the bar offers nothing, and support@operators still works', async () => {
+    E = await restart(E, { supportEnabled: false });
+    const nav = await E.json('/v1/site/header-nav');
+    assert(nav.body.data?.support === null, `no Support item: ${JSON.stringify(nav.body.data?.support)}`);
+    const r = await sendSupport(E, E.ownerToken, 'Help', 'Still here');
+    assert(r.status === 201, `support@operators still answers: ${r.status} ${JSON.stringify(r.body)}`);
+    // C, linked to V and with Support off, keeps the link and loses only the item.
+    C = await restart(C, { supportEnabled: false });
+    const navC = await C.json('/v1/site/header-nav');
+    assert(navC.body.data?.support === null, `no Support item on C: ${JSON.stringify(navC.body.data?.support)}`);
 });
 
 for (const n of [V!, C!, D!, F!, E!]) if (n) n.server.close();

@@ -30,12 +30,14 @@
  *
  *   The state record lives under a system identity no person holds, as the link invites do
  *   (services/link-invites.ts), and is written on its version (record-cas.ts).
- * @structure SUPPORT_UPSTREAM_GAII · SupportUpstreamState · supportUpstreamNamed() · supportKind() · readSupportUpstreamState() ·
+ * @structure SUPPORT_UPSTREAM_GAII · SupportUpstreamState · supportUpstreamNamed() · supportKind() · supportIsSelf() · readSupportUpstreamState() ·
  *   linkSupportUpstream() · startSupportUpstreamLink() · noteSupportUpstreamChoice()
  * @usage
  *   startSupportUpstreamLink({ config, storage, peers });            // server-bootstrap, not awaited
  *   await noteSupportUpstreamChoice(storage, config, nodeId, false); // the operator switched it off
  * @version-history
+ *   v1.2.0 — 2026-12-11 — The support node may be this node itself (supportIsSelf; `local`, nothing is
+ *     linked), and supportKind answers null while the operator has Support switched off.
  *   v1.1.0 — 2026-12-11 — supportKind(): how a person here reaches support, for the header bar.
  *   v1.0.0 — 2026-12-11 — Initial (wish-myyty-paikka-k-ynnistyy-tukiyhteys-valmiina-ja-yl-palkissa-o).
  */
@@ -76,6 +78,7 @@ export interface SupportUpstreamState {
 
 export type SupportUpstreamOutcome =
   | { status: 'not-configured' }
+  | { status: 'self' }
   | { status: 'declined' }
   | { status: 'linked' }
   | { status: 'waiting'; requestId: string }
@@ -102,12 +105,24 @@ function parseState(v: unknown): SupportUpstreamState | null {
 /**
  * How a person here reaches support, for the header bar's Support item and the chat's link:
  * `upstream` when support@operators goes to the node that answers this node's support (the same rule
- * the send path asks, resolveSupportRoute, on the stored rows), `mail` when the node names a contact
- * with an email address (site.contacts), null when neither.
+ * the send path asks, resolveSupportRoute, on the stored rows), `local` when the settings name this
+ * node as its own support node (support@operators reaches its own operators), `mail` when the node
+ * names a contact with an email address (site.contacts), null when none of these or when the operator
+ * switched Support off (support.enabled).
  */
-export async function supportKind(storage: Storage, config: Pick<AimeatConfig, 'siteLinks'>): Promise<'upstream' | 'mail' | null> {
+export async function supportKind(
+  storage: Storage, config: Pick<AimeatConfig, 'siteLinks' | 'nodeId' | 'supportEnabled' | 'supportUpstreamNodeId'>,
+): Promise<'upstream' | 'local' | 'mail' | null> {
+  if (config.supportEnabled === false) return null;
   if (resolveSupportRoute(await storage.listFederationPeers()).kind === 'upstream') return 'upstream';
+  if (supportIsSelf(config)) return 'local';
   return (config.siteLinks?.contacts ?? []).some(c => typeof c?.email === 'string' && c.email.trim()) ? 'mail' : null;
+}
+
+/** The settings name this node itself as its support node: support stays with its own operators. */
+export function supportIsSelf(config: Pick<AimeatConfig, 'nodeId' | 'supportUpstreamNodeId'>): boolean {
+  const named = (config.supportUpstreamNodeId ?? '').trim();
+  return !!named && named === config.nodeId;
 }
 
 /** The stored state, or null when start never ran with the settings. */
@@ -172,6 +187,8 @@ async function requestStatus(url: string, requestId: string): Promise<'allowed' 
  */
 export async function linkSupportUpstream(deps: Deps): Promise<SupportUpstreamOutcome> {
   const { config, storage, peers } = deps;
+  // This node is its own support node: support stays local, and there is nothing to link.
+  if (supportIsSelf(config)) return { status: 'self' };
   const named = supportUpstreamNamed(config);
   if (!named) return { status: 'not-configured' };
   const refuse = async (detail: string): Promise<SupportUpstreamOutcome> => {
@@ -179,7 +196,6 @@ export async function linkSupportUpstream(deps: Deps): Promise<SupportUpstreamOu
     logger.warn('The support upstream was not linked', { upstream: named.nodeId, detail });
     return { status: 'refused', detail };
   };
-  if (named.nodeId === config.nodeId) return refuse('The settings name this node itself as its support upstream.');
 
   const state = await readSupportUpstreamState(storage);
   if (state?.nodeId === named.nodeId && state.status === 'declined') return { status: 'declined' };

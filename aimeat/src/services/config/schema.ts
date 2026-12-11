@@ -17,8 +17,8 @@
  *   2026-12-08 — apps.custody_account, apps.transfer_offer_days, apps.legal_records: moving an app.
  *   2026-12-08 — quota.app_space_max_rows, quota.app_space_rows_per_minute: the rows of an app space.
  *   2026-12-08 — quota.app_space_mb, quota.app_space_max_keys, quota.app_space_owner_mb: an app's own space.
- *   2026-12-11 — The support upstream rows (schema-support-upstream.ts) after the federation rows:
- *     federation.support_upstream_url, _node_id, _public_key and _invite (applied at restart).
+ *   2026-12-11 — The support rows (schema-support-upstream.ts) after the federation rows, in a section
+ *     of their own: support.enabled, support.upstream_url, _node_id, _public_key and _invite.
  *   2026-12-05 — The company public rows (schema-company-public.ts) after the MCP gateway rows:
  *     features.company_public, features.company_booking and the two numbers of a booking.
  *   2026-12-05 — mcp.enterprise_managed_auth (schema-enterprise-managed-auth.ts) after the SSO rows.
@@ -444,7 +444,7 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   { key: 'federationOpenJoin', dotPath: 'federation.open_join', envVar: 'AIMEAT_FEDERATION_OPEN_JOIN', type: 'boolean', validate: () => true, immutable: false, description: 'Open join: a signed introduce self-admits as a low-trust visiting peer (no manual approval)' },
   { key: 'federationBookListed', dotPath: 'federation.book_listed', envVar: 'AIMEAT_FEDERATION_BOOK_LISTED', type: 'boolean', validate: () => true, immutable: false, description: 'List this node (operators + resources) in the federation directory; off = privacy opt-out' },
   { key: 'federationAudienceRequired', dotPath: 'federation.audience_required', envVar: 'AIMEAT_FEDERATION_AUDIENCE_REQUIRED', type: 'boolean', validate: REMOVAL_SWITCHES.audienceRequired, immutable: false, description: 'Refuse a message from another node that does not name this node as the one it is for. Off: a node on an older version, which names none, is still accepted; a message that names another node is refused either way. On by default from 3.27.0; the older message format, without the audience proof, is removed in 4.0.0, from which this is on whatever it is set to' },
-  // The node that answers this node's support: schema-support-upstream.ts.
+  // How this node offers support, and the node that answers it: schema-support-upstream.ts.
   ...SUPPORT_UPSTREAM_CONFIG_FIELDS,
 
   // ── Security limits (mutable) ──
