@@ -4,6 +4,22 @@
     {
       "date": "2026-12-11",
       "kind": "feature",
+      "id": "2026-12-11-encrypted-chat-sign-in-and-invite-links",
+      "highlight": false,
+      "audience": ["user"],
+      "title": { "en": "Encrypted chat: sign in and invite", "fi": "Salattu chat: kirjautuminen ja kutsulinkit" },
+      "body": {
+        "en": "The encrypted chat at /v1/echat lets in everyone who is signed in here, and says whether a sign-in is needed. In a room, copy an invite link that carries the passphrase, or a link without it and give the passphrase another way. The passphrase in an invite link never reaches the server.",
+        "fi": "Salattu chat osoitteessa /v1/echat päästää sisään jokaisen, joka on kirjautunut tänne, ja kertoo, tarvitaanko kirjautumista. Huoneessa voit kopioida kutsulinkin, jossa salasana on mukana. Voit myös kopioida linkin ilman salasanaa ja antaa salasanan muuta kautta. Kutsulinkin salasana ei koskaan päädy palvelimelle."
+      },
+      "summary": {
+        "en": "Encrypted chat works with your sign-in, and you can copy an invite link to a room.",
+        "fi": "Salattu chat toimii kirjautumalla, ja voit kopioida huoneeseen kutsulinkin."
+      }
+    },
+    {
+      "date": "2026-12-11",
+      "kind": "feature",
       "id": "2026-12-11-support-reaches-the-provider",
       "highlight": false,
       "audience": ["user", "operator"],
