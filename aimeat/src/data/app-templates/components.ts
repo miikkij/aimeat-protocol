@@ -11,6 +11,10 @@
  *   COMP_MERMAID_DIAGRAM · COMP_THREE_SCENE · COMP_P5_SKETCH · COMP_PIXI_STAGE · COMP_PHASER_ARCADE ·
  *   COMP_FLOW_EDITOR · COMP_PAID_ONCE
  * @version-history
+ *   v1.6.1 — 2026-12-11 — COMP_P5_SKETCH is on p5 2 (/lib/p5@2.min.js, an async setup, no
+ *     preload()) and is the p5v2 pack's demo. COMP_THREE_SCENE and COMP_PHASER_ARCADE stay for
+ *     whoever has their id; the template index no longer lists them, because their packs are
+ *     deprecated (app-templates.ts, demonstratesOnlyDeprecated).
  *   v1.6.0 — 2026-12-01 — COMP_PAID_ONCE: one thing sold once to a buyer with no account.
  *   v1.5.2 — 2026-10-25 — COMP_MERMAID_DIAGRAM loads Mermaid 12 from /lib/mermaid@12/.
  *   v1.5.1 — 2026-10-16 — COMP_PRIVATE_STORE, COMP_SETTINGS and COMP_PHASER_ARCADE's saveHighScore
@@ -308,11 +312,15 @@ function mountMap(container, points) {
 // so markers follow the app's theme instead of Leaflet's blue PNG.
 // GeoJSON: L.geoJSON(data, { style: f, onEachFeature: f2 }).addTo(m).`;
 
-export const COMP_P5_SKETCH = `// p5-sketch — an instance-mode p5.js sketch mounted into a container (p5 pack: /lib/p5@1.min.js).
+export const COMP_P5_SKETCH = `// p5-sketch — an instance-mode p5.js 2 sketch mounted into a container (p5v2 pack: /lib/p5@2.min.js).
 // INSTANCE MODE always (global mode pollutes window and collides with AIMEAT libs).
+// p5 2 has NO preload(): an image, a font or a sound is awaited inside an async setup().
 function mountSketch(el, params) {
   return new p5(function (s) {
-    s.setup = function () { s.createCanvas(el.clientWidth, 400).parent(el); s.noStroke(); };
+    s.setup = async function () {
+      s.createCanvas(el.clientWidth, 400).parent(el); s.noStroke();
+      // if (params.image) s.art = await s.loadImage(params.image);   // assets: await here, never preload()
+    };
     s.windowResized = function () { s.resizeCanvas(el.clientWidth, 400); };
     s.draw = function () {
       s.background(getComputedStyle(document.documentElement).getPropertyValue('--bg') || '#fafaf8');

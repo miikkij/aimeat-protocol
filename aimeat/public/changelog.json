@@ -3,6 +3,22 @@
   "entries": [
     {
       "date": "2026-12-11",
+      "kind": "feature",
+      "id": "2026-12-11-apps-get-the-newest-libraries",
+      "highlight": false,
+      "audience": ["user", "developer"],
+      "title": { "en": "Apps get the newest libraries", "fi": "Sovellukset saavat uusimmat kirjastot" },
+      "body": {
+        "en": "Motion 15 and anime.js 5 for new apps, Mermaid 12.4 with new layouts, PixiJS 8.23 with smooth vector shapes, and security fixes in markdown rendering. Existing apps keep working unchanged.",
+        "fi": "Uudet sovellukset saavat Motion 15:n ja anime.js 5:n. Lisäksi tulevat Mermaid 12.4 uusin asetteluin, PixiJS 8.23 pehmeine vektorimuotoineen ja markdownin tietoturvakorjaukset. Nykyiset sovellukset toimivat kuten ennen."
+      },
+      "summary": {
+        "en": "New apps animate with Motion 15 and anime.js 5; markdown rendering gets its security fixes.",
+        "fi": "Uudet sovellukset animoivat Motion 15:llä ja anime.js 5:llä, ja markdown saa tietoturvakorjauksensa."
+      }
+    },
+    {
+      "date": "2026-12-11",
       "kind": "security",
       "id": "2026-12-11-a-refused-read-looks-the-same-as-a-missing-record",
       "highlight": false,

@@ -9,6 +9,8 @@
  * @structure CREATIVE_PACKS: LibraryPack[]
  * @usage Imported by ./vendored.ts only. Do not import directly.
  * @version-history
+ *   v1.4.1 — 2026-12-11 — The deprecated three, p5 and phaser packs name no demo template; p5v2's demo
+ *     is comp-p5-sketch, now on p5 2.
  *   v1.4.0 — 2026-12-11 — pixi.js 8.23.0 in place. phaser4 stays at 4.2.1 until 4.3.1; p5v2 stays at
  *     2.3.4, because 2.4.0 fetches its message translations from the page origin and from jsDelivr
  *     on every load.
@@ -55,8 +57,8 @@ export const CREATIVE_PACKS: LibraryPack[] = [
       { version: 'r128', date: '2026-03-05', summary: 'Initial vendoring of three.js r128 UMD at /lib/three.min.js (the last classic-global era build — later three versions are ESM-only). Promoted to a first-class pack 2026-07-16 — no API change. A future upgrade ships as a NEW file (three@<rev>.module.js), never replaces this one.' },
       { version: 'r128', date: '2026-07-17', summary: 'Promoted preview -> stable: AEB-3 round 5 (mid-tier model, Haiku 4.5) — with three available the pack arm completed materially MORE domain than the no-pack arm, which dropped domain features (roles, demo data, aggregation) to hand-roll a 3D view. Combined-task win (aeb3-round5-midtier-ab.md); three was load-bearing (3D overview rendered).' },
       { version: 'r128', date: '2026-08-31', summary: 'Deprecated in favour of the three-world pack, which is three r185 with the same window.THREE surface plus OrbitControls, Sky and the loaders this one never had. r128 is five and a half years old and three stopped shipping a UMD build long ago, so there is no newer file to put here — the successor is a pack that already exists. NOTHING BREAKS: /lib/three.min.js stays as it is, forever. Never load both in one page.' },
+      { version: 'r128', date: '2026-12-11', summary: 'No demo template any more, and the template index no longer offers comp-three-scene to a new app (it stays readable by its id). The three-world pack\'s comp-three-world-scene is the 3D scene to start from. /lib/three.min.js is unchanged.' },
     ],
-    demoTemplateId: 'comp-three-scene',
     interviewTriggers: ['3d', 'webgl', 'three'],
     sizeEstimate: '~600KB',
     status: 'deprecated',
@@ -139,8 +141,8 @@ export const CREATIVE_PACKS: LibraryPack[] = [
       { version: '1.11.13', date: '2026-07-16', summary: 'Initial vendoring of p5 1.11.13 at /lib/p5@1.min.js. The @1 filename is the compatibility contract — p5 2.x (API changes) would ship as a NEW p5@2.min.js file.' },
       { version: '1.11.13', date: '2026-07-17', summary: 'Promoted preview -> stable: AEB-3 round 5 (mid-tier model, Haiku 4.5) — the pack arm used p5 for the lead-flow particle band and completed more domain than the no-pack arm, which hand-rolled it and dropped domain features. Combined-task win (aeb3-round5-midtier-ab.md); p5 was load-bearing (particle band rendered).' },
       { version: '1.11.13', date: '2026-08-31', summary: 'Deprecated in favour of the p5v2 pack. NOTHING BREAKS: /lib/p5@1.min.js stays exactly as it is, forever, so every sketch already published keeps running. This pack stops being offered for NEW apps, which is the only change.' },
+      { version: '1.11.13', date: '2026-12-11', summary: 'No demo template any more: comp-p5-sketch moved to p5 2 and is the p5v2 pack\'s demo. /lib/p5@1.min.js is unchanged.' },
     ],
-    demoTemplateId: 'comp-p5-sketch',
     interviewTriggers: ['generative', 'creative', 'sketch', 'animation', 'particles', 'taide', 'animaatio'],
     sizeEstimate: '~1MB',
     status: 'deprecated',
@@ -186,7 +188,10 @@ export const CREATIVE_PACKS: LibraryPack[] = [
     ].join('\n'),
     changelog: [
       { version: '2.3.2', date: '2026-08-31', summary: 'Initial vendoring of p5 2.3.2 at /lib/p5@2.min.js, BESIDE p5@1.min.js rather than over it: the @1 file is the compatibility contract for every sketch already published and is never touched again. Preview until a demo template and an AEB run exist for it. The one breaking change to know is that preload() is gone and asset loading is awaited inside an async setup().' },
-      { version: '2.3.4', date: '2026-10-25', summary: 'p5 2.3.2 -> 2.3.4 in place at /lib/p5@2.min.js, same API. 2.3.3 adds a ceiling on the total pixels of a GIF that loadImage decodes (p5.MAX_GIF_PIXELS), so an oversized or hostile GIF is refused instead of freezing the tab, and fixes quaternion multiplication. 2.3.4 gives a clearer error message when a sketch still defines preload(), and corrects p5.VERSION and the type declarations.' },    ],
+      { version: '2.3.4', date: '2026-10-25', summary: 'p5 2.3.2 -> 2.3.4 in place at /lib/p5@2.min.js, same API. 2.3.3 adds a ceiling on the total pixels of a GIF that loadImage decodes (p5.MAX_GIF_PIXELS), so an oversized or hostile GIF is refused instead of freezing the tab, and fixes quaternion multiplication. 2.3.4 gives a clearer error message when a sketch still defines preload(), and corrects p5.VERSION and the type declarations.' },
+      { version: '2.3.4', date: '2026-12-11', summary: 'The comp-p5-sketch component template is this pack\'s demo now, on /lib/p5@2.min.js with an async setup() (it was the p5 1 sketch). The library stays at 2.3.4: 2.4.0 fetches its message translations from the page\'s own origin and from cdn.jsdelivr.net on every load, which sends each visitor\'s address and language to a CDN, so it is not served here.' },
+    ],
+    demoTemplateId: 'comp-p5-sketch',
     interviewTriggers: ['generative', 'creative', 'sketch', 'animation', 'particles', 'taide', 'animaatio'],
     sizeEstimate: '~1MB',
     status: 'preview',
@@ -278,8 +283,8 @@ export const CREATIVE_PACKS: LibraryPack[] = [
     changelog: [
       { version: '3.90.0', date: '2026-07-16', summary: 'Initial vendoring of phaser 3.90.0 at /lib/phaser@3.min.js. The @3 filename is the compatibility contract — Phaser 4 ships as a NEW phaser@4.min.js file.' },
       { version: '3.90.0', date: '2026-08-31', summary: 'Deprecated in favour of the phaser4 pack, exactly as the line above promised. NOTHING BREAKS: /lib/phaser@3.min.js stays as it is, forever, so every game already published keeps running. This pack stops being offered for NEW apps, which is the only change.' },
+      { version: '3.90.0', date: '2026-12-11', summary: 'No demo template any more, and the template index no longer offers comp-phaser-arcade (the Phaser 3 shell) to a new app; it stays readable by its id. A new game starts from shell-phaser-game on the phaser4 pack and aimeat-phaser. /lib/phaser@3.min.js is unchanged.' },
     ],
-    demoTemplateId: 'comp-phaser-arcade',
     skillRef: 'aimeat-game-apps',
     interviewTriggers: ['game', 'peli', 'arcade', 'platformer', 'shooter', 'breakout'],
     sizeEstimate: '~1.2MB',

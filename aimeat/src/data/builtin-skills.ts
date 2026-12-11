@@ -11,6 +11,8 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-11 -- aimeat-game-apps: creative coding is the p5v2 pack (p5.js 2, no preload(), an async
+ *     setup()) with comp-p5-sketch as its start; the old p5 pack is v1 and kept for the sketches that name it.
  *   2026-12-09 -- aimeat-app-space (public): an app's own space, what goes in it, and the adopt flow
  *     (builtin-skills.app-space.ts); aimeat-game-apps: real files go to the app's own space
  *     (aimeat-assets 1.4.0). A new name, so seeding creates it (app space phase 5).
@@ -951,7 +953,7 @@ metadata:
 # Building game & creative-canvas apps
 
 The node self-hosts three engines as library packs — fetch each pack's live doc before
-coding: \`GET /v1/library-packs/phaser4\` (or \`pixi\` / \`p5\`). Never load engines
+coding: \`GET /v1/library-packs/phaser4\` (or \`pixi\` / \`p5v2\`). Never load engines
 from an external CDN; the include line in the pack doc points at this node's /lib/ copy.
 
 ## Pick the right engine
@@ -971,7 +973,9 @@ from an external CDN; the include line in the pack doc points at this node's /li
 - **pixi** — heavy 2D RENDERING without game logic: particles, dashboards with thousands of
   moving sprites, visual effects. You write the loop; no physics/input engine. NOTE v8 API:
   async \`app.init()\`, \`app.canvas\`, Graphics \`shape().fill()\` chain, \`PIXI.Assets.load\`.
-- **p5** — CREATIVE CODING: generative art, sketches, playful interactions. Instance mode only.
+- **p5v2** (p5.js 2) — CREATIVE CODING: generative art, sketches, playful interactions. Instance
+  mode only, and no \`preload()\`: assets are awaited in an async \`setup()\`. The component template
+  \`comp-p5-sketch\` is a working start. The old \`p5\` pack is v1 and stays only for the sketches that name it.
 - Plain drawing (brush/undo/save): the \`aimeat-canvas\` cortex is lighter than any of these.
 
 ## Asset strategy: the code in the page, the content in files

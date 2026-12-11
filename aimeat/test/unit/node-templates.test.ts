@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description The templates the node ships, as the template tools answer for them.
  * @version-history
+ *   v1.1.2 — 2026-12-11 — The index leaves out the templates whose every pack is deprecated; each one
+ *     still answers by its id (the test below reads every shipped template).
  *   v1.1.1 — 2026-11-28 — An answer is held to HARD_PART_CHARS; MAX_PART_CHARS is the recommended size.
  *   v1.1.0 — 2026-11-19 — The shell read is shell-atelier; the retired shell-pure-client answers null.
  *   v1.0.0 — 2026-09-18 — Initial.
@@ -12,7 +14,7 @@ import { describe, it, expect } from 'vitest';
 import {
   nodeTemplateAnswer, nodeTemplateIndex, unknownTemplateMessage, splitAtLines, MAX_TEMPLATE_CONTENT_CHARS,
 } from '../../src/services/node/templates.js';
-import { getAppTemplates } from '../../src/data/app-templates.js';
+import { getAppTemplates, demonstratesOnlyDeprecated } from '../../src/data/app-templates.js';
 import { HARD_PART_CHARS } from '../../src/services/builder/app-layers.js';
 
 describe('node templates', () => {
@@ -32,9 +34,10 @@ describe('node templates', () => {
     expect(nodeTemplateAnswer('shell-pure-client')).toBeNull();
   });
 
-  it('lists every shipped template, short enough to arrive beside the proposals', () => {
+  it('lists every shipped template but the demos of deprecated packs, short enough to arrive beside the proposals', () => {
     const index = nodeTemplateIndex();
-    expect(index.length).toBe(getAppTemplates().length);
+    expect(index.length).toBe(getAppTemplates().filter(t => !demonstratesOnlyDeprecated(t)).length);
+    expect(index.length).toBeLessThan(getAppTemplates().length);
     expect(index.every(t => t.id && t.kind && t.title)).toBe(true);
     expect(JSON.stringify(index, null, 2).length).toBeLessThan(HARD_PART_CHARS / 2);
   });

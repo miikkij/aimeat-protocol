@@ -11,8 +11,12 @@
  *     - app-shell  : a full app skeleton (boot + auth + layout + theme): the Atelier shells.
  *     - component  : a reusable block + its lib deps (future).
  *     - use-case   : composes an app-shell + components (+ optional package) (future).
- * @structure AppTemplate · getAppTemplates() · getAppTemplateIndex()
+ * @structure AppTemplate · getAppTemplates() · demonstratesOnlyDeprecated() · getAppTemplateIndex()
  * @version-history
+ *   v2.2.0 — 2026-12-11 — The index leaves out a template whose every pack is deprecated
+ *     (demonstratesOnlyDeprecated): comp-three-scene (three r128) and comp-phaser-arcade (Phaser 3)
+ *     are no longer offered to a new app and stay readable by their id. comp-p5-sketch is on p5 2
+ *     (pack p5v2).
  *   v2.1.0 — 2026-12-01 — comp-paid-once: one thing sold once to a buyer with no account
  *     (aimeat-commerce products).
  *   v2.0.0 — 2026-11-19 — The Classic track is retired: shell-pure-client, shell-cortex and
@@ -77,6 +81,7 @@ import {
 import { USECASE_REALTIME_SOCIAL, USECASE_MARKETPLACE, USECASE_HOMEPAGE, USECASE_APP_IAM } from './app-templates/use-cases.js';
 import { PROJECT_WORKSTATION } from './app-templates/workstation.js';
 import { GENRE_BODIES, GENRE_INDEX } from './app-templates/genres.js';
+import { getLibraryPack } from './library-packs.js';
 
 export interface AppTemplate {
   /** Stable id, e.g. "shell-atelier". */
@@ -158,7 +163,7 @@ const TEMPLATES: AppTemplate[] = [
   { id: 'comp-three-scene', kind: 'component', title: '3D scene (three.js)', description: 'A themed, resizable WebGL 3D scene on the self-hosted three.js pack (r128 UMD) — lights, camera, animation loop, theme-aware background.', libs: [], packs: ['three'], content: COMP_THREE_SCENE },
   { id: 'comp-three-world-scene', kind: 'component', title: '3D world scene (modern three + addons)', description: 'A modern three.js scene on the self-hosted three-world bundle (r185): OrbitControls, procedural Sky, ACES tone mapping, HDR skybox loading — the pack for beauty-first 3D worlds.', libs: [], packs: ['three-world'], content: COMP_THREE_WORLD_SCENE },
   { id: 'comp-leaflet-map', kind: 'component', title: 'Real map (Leaflet + OpenStreetMap)', description: 'An interactive map of the actual world on the self-hosted Leaflet pack and OpenStreetMap tiles: markers with popups, auto-fit bounds, the required attribution, and the two classic traps (container height, lat/lon order) already handled.', libs: [], packs: ['leaflet'], content: COMP_LEAFLET_MAP },
-  { id: 'comp-p5-sketch', kind: 'component', title: 'p5.js sketch', description: 'An instance-mode p5.js creative-coding sketch (generative art, particles) with parameter persistence and image export via AIMEAT.', libs: [], packs: ['p5'], content: COMP_P5_SKETCH },
+  { id: 'comp-p5-sketch', kind: 'component', title: 'p5.js sketch', description: 'An instance-mode p5.js 2 creative-coding sketch (generative art, particles) with an async setup, parameter persistence and image export via AIMEAT.', libs: [], packs: ['p5v2'], content: COMP_P5_SKETCH },
   { id: 'comp-pixi-stage', kind: 'component', title: 'PixiJS stage', description: 'A PixiJS v8 WebGL stage (async init, app.canvas, v8 Graphics chain) rendering hundreds of animated sprites.', libs: [], packs: ['pixi'], content: COMP_PIXI_STAGE },
   { id: 'comp-phaser-arcade', kind: 'component', title: 'Phaser arcade shell', description: 'A Phaser 3 game shell: generated textures (no asset files), FIT scaling, arcade physics, and an AIMEAT public high-score leaderboard.', libs: ['aimeat-auth', 'aimeat-data'], packs: ['phaser'], content: COMP_PHASER_ARCADE },
   { id: 'comp-flow-editor', kind: 'component', title: 'Flow / mindmap editor', description: 'An editable drag-and-drop flow or mindmap (aimeat-flow cortex): presets, connect, rename-on-dblclick, save/load to flow:* memory.', libs: ['aimeat-auth', 'aimeat-data'], packs: ['aimeat-flow'], content: COMP_FLOW_EDITOR },
@@ -249,13 +254,23 @@ export function genreLight(content: string): 'fixed' | 'follows' {
   return /<meta\b[^>]*name\s*=\s*["']aimeat-light["'][^>]*content\s*=\s*["']follows["']/i.test(content.slice(0, 4096)) ? 'follows' : 'fixed';
 }
 
+/**
+ * Whether every library pack a template demonstrates is deprecated. Such a template is the demo of
+ * a file the node keeps only for the apps that already name it, so the index does not offer it to a
+ * new app; it is still served by its id for whoever has the id.
+ */
+export function demonstratesOnlyDeprecated(t: AppTemplate): boolean {
+  return !!t.packs && t.packs.length > 0 && t.packs.every(id => getLibraryPack(id)?.status === 'deprecated');
+}
+
 export function getAppTemplateIndex(lang?: string): Array<Pick<AppTemplate, 'id' | 'kind' | 'track' | 'title' | 'description' | 'libs' | 'light'>> {
   const tr = (lang && TRANSLATIONS[lang]) || null;
   // The Atelier track first: the genres, then its two shells, then everything else in registry
   // order. A list is read from the top, and until 2026-09-19 this one opened with the Classic
   // shell and ended, thirty rows later, with the genres a build is meant to start from.
   const rank = (t: AppTemplate): number => (t.kind === 'genre' ? 0 : t.id === 'shell-atelier' || t.track === 'atelier' ? 1 : 2);
-  const ordered = TEMPLATES.map((t, i) => ({ t, i })).sort((a, b) => rank(a.t) - rank(b.t) || a.i - b.i).map(x => x.t);
+  const ordered = TEMPLATES.filter(t => !demonstratesOnlyDeprecated(t))
+    .map((t, i) => ({ t, i })).sort((a, b) => rank(a.t) - rank(b.t) || a.i - b.i).map(x => x.t);
   return ordered.map(({ id, kind, track, title, description, libs, content }) => {
     const o = tr && tr[id];
     return { id, kind, track, title: (o && o.title) || title, description: (o && o.description) || description, libs, ...(kind === 'genre' ? { light: genreLight(content) } : {}) };
