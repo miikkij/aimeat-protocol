@@ -7,6 +7,11 @@
   <!--
     The encrypted chat page, served at /v1/echat (routes/portal.ts).
     version-history
+      2026-12-11 - Links to a room: the chat screen copies an invite link (the passphrase in the part
+        after #, which never reaches the server) or a link without the passphrase. A link fills in
+        the join screen and says who invited where; an invite link joins at once when the sign-in the
+        node asks for is there. The fragment is taken off the address bar once read. A join is said
+        under the person's display name, not the generated anon-xxxx name the socket joins with.
       2026-12-11 - A person signed in to this node joins with their own sign-in (a single-use
         WebSocket ticket from POST /v1/ws/ticket), so the page works where anonymous chat
         (echat.anonymous) is off. The page says which mode the node is in: the route writes it into
@@ -80,7 +85,10 @@
 
     /* Chat screen */
     .chat-container { display: flex; flex-direction: column; height: 100vh; }
-    .chat-header { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem; background: var(--surface); border-bottom: 1px solid var(--border); }
+    .chat-header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem; background: var(--surface); border-bottom: 1px solid var(--border); }
+    .btn-copy { padding: 0.35rem 0.75rem; background: transparent; border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); cursor: pointer; font-size: 0.8rem; }
+    .btn-copy:hover { border-color: var(--accent); }
+    .invited { border: 1px solid var(--accent); border-radius: var(--radius); padding: 0.6rem 0.8rem; margin-bottom: 1rem; font-size: 0.85rem; line-height: 1.4; }
     .chat-header .room-name { font-weight: 600; flex: 1; }
     .chat-header .lock { color: var(--success); display: inline-flex; }
     .chat-header .count { color: var(--text-muted); font-size: 0.85rem; }
@@ -137,6 +145,26 @@ const MODE = document.querySelector('meta[name="aimeat-echat-mode"]')?.getAttrib
 const ROOM_NAME = /^[a-zA-Z0-9-]{1,64}$/;
 // The input's pattern attribute is compiled with the v flag, where a hyphen in a class must be escaped.
 const ROOM_PATTERN = '[a-zA-Z0-9\\-]+';
+
+/**
+ * What a link to a room brings: `#room=<name>`, and in an invite link `&key=<passphrase>` as well.
+ * The part after # is never sent to the server, so the passphrase is in no request and no access
+ * log. It is taken off the address bar once read, so it does not stay in the browser history.
+ */
+const LINKED = (() => {
+  const params = new URLSearchParams(location.hash.slice(1));
+  const room = params.get('room') || '';
+  const key = params.get('key') || '';
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  return ROOM_NAME.test(room) ? { room, key } : { room: '', key: '' };
+})();
+
+/** The address of `room`; with `passphrase`, an invite link that opens the room without asking it. */
+function roomLink(room, passphrase) {
+  const params = new URLSearchParams({ room });
+  if (passphrase) params.set('key', passphrase);
+  return `${location.origin}${location.pathname}#${params.toString()}`;
+}
 
 /** The node's sign-in library (/v1/libs/aimeat-auth.js), or null when it did not load. */
 function authLib() {
@@ -222,9 +250,9 @@ const LockIcon = () => html`
 
 function App() {
   const [screen, setScreen] = useState('join'); // 'join' | 'chat'
-  const [roomName, setRoomName] = useState('');
+  const [roomName, setRoomName] = useState(LINKED.room);
   const [displayName, setDisplayName] = useState('');
-  const [passphrase, setPassphrase] = useState('');
+  const [passphrase, setPassphrase] = useState(LINKED.key);
   const [error, setError] = useState('');
   const [connecting, setConnecting] = useState(false);
   const [session, setSession] = useState(() => currentSession());
@@ -330,12 +358,15 @@ function App() {
 
         case 'participant':
           if (msg.action === 'join') {
-            addSystemMessage(`${msg.name} joined`);
+            // A socket joins under a generated anon-xxxx name and sends its display name at once:
+            // the join is said when that name arrives (the rename below), not under the generated one.
+            if (!String(msg.name).startsWith('anon-')) addSystemMessage(`${msg.name} joined`);
             setParticipants(prev => [...prev, { name: msg.name }]);
           } else if (msg.action === 'leave') {
             addSystemMessage(`${msg.name} left`);
             setParticipants(prev => prev.filter(p => p.name !== msg.name));
           } else if (msg.action === 'rename') {
+            if (String(msg.message).startsWith('anon-') && msg.name !== myNameRef.current) addSystemMessage(`${msg.name} joined`);
             setParticipants(prev => prev.map(p =>
               p.name === msg.message ? { ...p, name: msg.name } : p
             ));
@@ -428,6 +459,32 @@ function App() {
     }
   }, [roomName, displayName, passphrase, openSocket, addSystemMessage]);
 
+  // An invite link that carries the passphrase joins at once, when nothing is left to fill in: the
+  // sign-in is there (or the node lets people in without one) and a display name is known.
+  const linkJoinRef = useRef(false);
+  useEffect(() => {
+    if (linkJoinRef.current || !authReady || !LINKED.room || !LINKED.key) return;
+    if (MODE === 'signed-in' && !session) return;
+    if (!displayName.trim()) return;
+    linkJoinRef.current = true;
+    connect();
+  }, [authReady, session, displayName, connect]);
+
+  /** Copy a link to this room; `withKey` makes it an invite link that carries the passphrase. */
+  const copyLink = useCallback(async (withKey) => {
+    const link = roomLink(roomName.trim(), withKey ? passphrase : '');
+    const signInNote = MODE === 'signed-in' ? ' They sign in to an account here before they join.' : '';
+    const what = withKey
+      ? 'Invite link copied. Anyone who has this link can read the room, so send it only to the people you invite.'
+      : 'Link copied. It does not carry the passphrase: give it to the person another way.';
+    try {
+      await navigator.clipboard.writeText(link);
+      addSystemMessage(what + signInNote);
+    } catch {
+      addSystemMessage(`The browser did not let the page copy. Copy the link here: ${link}`);
+    }
+  }, [roomName, passphrase, addSystemMessage]);
+
   const signIn = useCallback(async () => {
     const auth = authLib();
     if (!auth?.signIn) { setError('Sign-in is not available on this page. Reload the page.'); return; }
@@ -483,6 +540,12 @@ function App() {
           <h1>Encrypted Chat</h1>
           <p>End-to-end encrypted messaging. Keys never leave your browser.</p>
 
+          ${LINKED.room ? html`
+            <div class="invited">
+              You are invited to room <strong>${LINKED.room}</strong>.
+              ${LINKED.key ? ' The passphrase came with the link.' : ' Ask the person who invited you for the passphrase.'}
+            </div>` : null}
+
           <div class="mode" data-mode=${MODE}>
             ${MODE === 'anonymous'
               ? html`<strong>Open to everyone</strong><span>Anyone with the room name and the passphrase can join. No sign-in is needed.</span>`
@@ -531,6 +594,10 @@ function App() {
         <span class="lock"><${LockIcon} /></span>
         <span class="room-name">${roomName.trim()}</span>
         <span class="count">${participants.length} online</span>
+        <button class="btn-copy" onClick=${() => copyLink(true)}
+          title="A link that opens this room with the passphrase. Anyone who has it can read the room.">Copy invite link</button>
+        <button class="btn-copy" onClick=${() => copyLink(false)}
+          title="A link to this room without the passphrase. The person types the passphrase you give them.">Copy link without passphrase</button>
         <button class="btn-leave" onClick=${leave}>Leave</button>
       </div>
 
