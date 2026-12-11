@@ -31,6 +31,8 @@
  *     const participant = credentialOf(req, 'dsp-participant');
  *   });
  * @version-history
+ *   2026-12-11 — 'package-claimant' takes `anyNode`: a place's package purchase at a selling node, signed with
+ *     the key its body names, as a claim is (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  *   v1.8.0 — 2026-12-05 — 'docsign-link' (services/docsign/email-link.ts): the one-time link of a signing
  *     request's email party; the request is the route's :id and the token the body's `token`.
  *   v1.8.0 — 2026-12-05 — 'booking-link' (services/company-public/booking-store.ts getPending): the
@@ -121,7 +123,7 @@ export interface StrategyOptions {
     'party-optional': { storage: Storage; config: AimeatConfig };
     'federation-peer': FederationPeerOptions;
     'package-seller': { storage: Storage; config: AimeatConfig; peers: FederationPeerOptions['peers'] };
-    'package-claimant': { config: AimeatConfig; purpose: string };
+    'package-claimant': { config: AimeatConfig; purpose: string; anyNode?: boolean };
     /** The receiver is the route's :owner and :name; the key is the Authorization header's. */
     receiver: { storage: Storage; config: AimeatConfig };
     /** The share is the route's :id; the code is the body's `code` or `code_verifier`. */

@@ -74153,7 +74153,10 @@ paths:
         and, for a package that carries an install
         bundle, includes (the group ids of the packages it installs). No sign-in: the same packages are
         served to anyone by GET /v1/packages/{groupId}/export. A node reads it from the repository its
-        settings name for its Apps view (GET /v1/package-catalogue).
+        settings name for its Apps view (GET /v1/package-catalogue). Also every private published
+        package with catalogue fields whose author's offer is on sale for money and whose author named a
+        selling node: its listing only, with `sellers` [{ node_id, url, public_key }], the nodes a place
+        buys it from (POST /v1/package-catalogue/buy there); its content stays served to granted nodes alone.
       tags: [Packages]
       security: []
       responses:
@@ -74184,7 +74187,12 @@ paths:
         `distribution: { source: bought | distributed, updates_until }`; a failed read of those leaves
         the public catalogue and says why in `private_error`. Kept five minutes; `fresh=true` reads again.
         Install one: POST /v1/federation/packages/pull with repository true, then
-        POST /v1/packages/{local_group_id}/install.
+        POST /v1/packages/{local_group_id}/install. A paid entry a selling node sells this AIMEAT carries
+        `place_sale` (the seller's `state`, `price`, `renewal`, `updates_included_days`, `seller` { legal_name,
+        business_id, address, contact_email, terms_url, refund_terms_url } or null, `held` { updates_until,
+        auto_renew, renewable } when this AIMEAT holds it, and `bought` { by, at } or null); buy it with POST
+        /v1/package-catalogue/buy. A bought package whose updates ended has `state.updates_ended` true, and a
+        newer version is then not an update.
       tags: [Packages]
       security:
         - BearerAuth: []
@@ -74228,6 +74236,254 @@ paths:
           description: NO_REPOSITORY, or NOT_FOUND (no such entry or no such picture)
         '502':
           description: REPOSITORY_UNREACHABLE, REPOSITORY_KEY_MISMATCH, PICTURE_UNREACHABLE, PICTURE_NOT_IMAGE (not a raster picture, by its type or its bytes) or PICTURE_TOO_LARGE
+  /v1/package-catalogue/buy:
+    post:
+      operationId: buyCataloguePackage
+      summary: Buy a paid Get apps package for this AIMEAT from the node that sells it
+      description: >-
+        For an entry of GET /v1/package-catalogue with `place_sale`. This node asks the selling node the
+        repository names, signed with its own key, and answers the seller's card page (`url`) and the
+        purchase id (`pp_…`); the person pays there and comes back to `return_url` (the entry's page in
+        Get apps) with `aimeat_checkout` and `stripe_session`. A seller that runs test money answers
+        `test_money: true` and no page. `act: renew` renews the updates of a package this AIMEAT holds.
+        The licence is this AIMEAT's: any account here may buy, and once bought everybody here installs
+        it. Requires commerce:buy (an owner session passes).
+      tags: [Packages]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [group_id]
+              properties:
+                group_id: { type: string }
+                act: { type: string, enum: [buy, renew] }
+                auto_renew: { type: boolean, description: 'Keep the card for automatic renewals of the updates.' }
+      responses:
+        '201':
+          description: '`data` is `{ purchase, url, test_money, seller, return_url }`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: NOT_FOUND (Get apps lists no such package), NO_RENEWAL
+        '409':
+          description: NOT_SOLD_HERE, ALREADY_HELD, SELLER_DETAILS_MISSING, NEEDS_REVIEW, NOT_FOR_SALE, NOT_SOLD_TO_PLACES
+        '502':
+          description: REPOSITORY_UNREACHABLE (the seller did not answer) or the seller's own refusal
+  /v1/package-catalogue/buy/complete:
+    post:
+      operationId: completeCataloguePackagePurchase
+      summary: Finish a purchase of a Get apps package
+      description: >-
+        When the person came back from the seller's card page (`stripe_session`), or with the seller's
+        test money (`test_money: true`). The seller reads the payment back from Stripe, has the repository
+        grant this AIMEAT, and answers the end of updates; a grant the repository refuses refunds the
+        payment (502 FULFILLMENT_FAILED). Finishing it twice charges once (`already: true`). The seller's
+        webhook finishes it when nobody comes back. Requires commerce:buy.
+      tags: [Packages]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [group_id, purchase]
+              properties:
+                group_id: { type: string }
+                purchase: { type: string }
+                stripe_session: { type: string }
+                test_money: { type: boolean }
+      responses:
+        '200':
+          description: '`data` is `{ already, updates_until }`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: PAYMENT_MISMATCH, PRICE_CHANGED, PURCHASE_EXPIRED
+        '502':
+          description: FULFILLMENT_FAILED (the payment was refunded, or the seller was told to refund it)
+  /v1/package-sales/place/offers:
+    post:
+      operationId: packagePlaceOffers
+      summary: What this selling node sells a place, at which price
+      description: >-
+        Signed by the place with the key its body names (x-source-node, x-timestamp, x-signature,
+        x-audience, x-nonce; purpose package-place-purchase), as a claim is signed. Per asked group (at
+        most 20): `state` (on_sale, paused, not_sold), `price`, `renewal`, `updates_included_days`, `seller`
+        (the seller's details, null until the operator set them) and `held` when the place's node holds it.
+      tags: [Packages]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [node_id, url, public_key, repository, group_ids]
+              properties:
+                node_id: { type: string }
+                url: { type: string }
+                public_key: { type: string }
+                repository: { type: string }
+                group_ids: { type: array, items: { type: string }, maxItems: 20 }
+      responses:
+        '200':
+          description: '`data` is `{ seller_node, offers }`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/package-sales/place/purchases:
+    post:
+      operationId: packagePlacePurchaseOpen
+      summary: A place opens a purchase of a package for its own node
+      description: >-
+        Signed as above. Opens Stripe's card page on the seller of record's own Stripe for this node's
+        price (`url`), or answers `test_money: true` on a node that runs test money. `return_url` is on
+        the place's own origin. Only an offer for money is sold to a place, and only once the seller's
+        details are set (409 SELLER_DETAILS_MISSING); a place that holds the package renews it (`act:
+        renew`) instead of buying it again (409 ALREADY_HELD).
+      tags: [Packages]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [node_id, url, public_key, repository, group_id, return_url]
+              properties:
+                node_id: { type: string }
+                url: { type: string }
+                public_key: { type: string }
+                repository: { type: string }
+                group_id: { type: string }
+                act: { type: string, enum: [buy, renew] }
+                by: { type: string, description: 'Who on the place pressed Buy, for the order.' }
+                return_url: { type: string }
+                auto_renew: { type: boolean }
+      responses:
+        '201':
+          description: '`data` is `{ purchase, url, amount, currency, test_money? }`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /v1/package-sales/place/purchases/{id}/complete:
+    post:
+      operationId: packagePlacePurchaseComplete
+      summary: The place's purchase is paid; grant it
+      description: >-
+        Signed as above, by the place that opened it. The payment is read back from Stripe
+        (`stripe_session`) or taken with the test money rail (`handler: test.money`, `instrument`); the
+        repository then grants the place's node with the author's terms. A grant refused there refunds the
+        payment (502 FULFILLMENT_FAILED). Finished already: `already: true`, nothing charged again.
+      tags: [Packages]
+      security: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [node_id, url, public_key]
+              properties:
+                node_id: { type: string }
+                url: { type: string }
+                public_key: { type: string }
+                stripe_session: { type: string }
+                handler: { type: string }
+                instrument: { type: string }
+      responses:
+        '200':
+          description: '`data` is `{ status, already, result }`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '502':
+          description: FULFILLMENT_FAILED
+  /v1/package-sales/seller-profile:
+    get:
+      operationId: getPackageSellerProfile
+      summary: Who this node sells packages as
+      description: >-
+        The seller details a place's Get apps shows next to Buy: legal_name, business_id, address,
+        contact_email, terms_url, refund_terms_url. `account` is the seller of record (default: the
+        caller). Operator only.
+      tags: [Packages]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: account, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: '`data` is `{ account, profile }` (profile null when none is set).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      operationId: setPackageSellerProfile
+      summary: Set who this node sells packages as
+      description: >-
+        The whole profile; legal_name and terms_url (https) are required, refund_terms_url is https too. A
+        place's purchase is refused until they are set. The node writes no terms of its own. Operator only.
+      tags: [Packages]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [legal_name, terms_url]
+              properties:
+                account: { type: string }
+                legal_name: { type: string, maxLength: 300 }
+                business_id: { type: string, maxLength: 300 }
+                address: { type: string, maxLength: 300 }
+                contact_email: { type: string, maxLength: 300 }
+                terms_url: { type: string, maxLength: 500 }
+                refund_terms_url: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: '`data` is `{ account, profile }`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/package-install-requests:
     get:
       operationId: listPackageInstallRequests

@@ -11,6 +11,7 @@
  *   shared service handles consumed by route mounting.
  * @usage const services = await initializeServices(config, storage);
  * @version-history
+ *   2026-12-11 — The daily package-renewals also clears the places' old purchase records (package-place-purchase.ts).
  *   2026-12-11 — startSupportUpstreamLink(): the support upstream the settings name is linked at start, not awaited.
  *   2026-12-10 — useUsageLimits(config.rateLimits): the per-account limiters read this node's usage limit settings.
  *   2026-12-04 — The daily package-peer-cleanup also writes every package grant again from the AIMEAT groups.
@@ -549,6 +550,10 @@ export async function initializeServices(
     const { runAutoRenewals } = await import('../services/packages/sale/package-renewals.js');
     const outcomes = await runAutoRenewals({ storage, config, peers });
     if (outcomes.length > 0) logger.info(`Package renewals: ${outcomes.filter(o => o.result === 'renewed').length} renewed, ${outcomes.filter(o => o.result === 'failed').length} failed`);
+    // The places' purchases past their day, and finished ones after 30 days (package-place-purchase.ts).
+    const { sweepPlacePurchases } = await import('../services/packages/sale/package-place-purchase.js');
+    const swept = await sweepPlacePurchases(storage).catch(err => { logger.warn('Package renewals: old place purchases were not cleared', { error: String(err) }); return 0; });
+    if (swept > 0) logger.info(`Package place purchases: ${swept} old purchase records cleared`);
   });
 
   // Subscriptions to an extension's plans renewed on the kept card (commerce/subscriptions.ts).

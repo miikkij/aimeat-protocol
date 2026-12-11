@@ -7,6 +7,8 @@
  * @structure registerCommerceRails(config, peers)
  * @usage await registerCommerceRails(config, peers);   // before the commerce routers mount
  * @version-history
+ *   2026-12-11 — The peers a place's package purchase grants through when the webhook completes it
+ *     (services/packages/sale/package-place-purchase.ts setPlacePurchasePeers).
  *   v1.2.0 — 2026-11-27 — The `membership` kind, its subscription source and the paid invitation's
  *     renewal start (commerce/membership-sale.ts).
  *   v1.1.0 — 2026-10-31 — The `package-account` kind: a package its author sells to accounts of this
@@ -26,6 +28,7 @@ import { invoicePaymentHandler } from '../commerce/invoice-handler.js';
 import { testMoneyHandlerActive } from '../utils/test-money-guard.js';
 import { registerSellableResolver, resetSellableResolvers, offerSellableResolver, appToolSellableResolver, extCallSellableResolver, pacingPackSellableResolver } from '../commerce/sellable-resolvers.js';
 import { packageSellableResolver } from '../services/packages/sale/package-sale-checkout.js';
+import { setPlacePurchasePeers } from '../services/packages/sale/package-place-purchase.js';
 import { packageAccountSellableResolver } from '../services/packages/sale/package-account-checkout.js';
 
 export async function registerCommerceRails(config: AimeatConfig, peers: Map<string, PeerInfo>): Promise<void> {
@@ -42,6 +45,7 @@ export async function registerCommerceRails(config: AimeatConfig, peers: Map<str
   registerSellableResolver(appToolSellableResolver());
   registerSellableResolver(extCallSellableResolver());   // priced raw-call money channel (rm-commercial-raw-calls)
   registerSellableResolver(packageSellableResolver(peers));   // a package this node sells, priced from its catalogue
+  setPlacePurchasePeers(peers);   // a place's purchase completed from the webhook grants through the same peers
   registerSellableResolver(packageAccountSellableResolver());   // a package its author sells to accounts of this node
   registerSellableResolver(pacingPackSellableResolver());   // pacing capacity the operator sells for money
   registerSellableResolver(subscriptionSellableResolver());   // one period of an extension's plan (commerce/subscriptions.ts)

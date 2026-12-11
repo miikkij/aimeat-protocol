@@ -24,11 +24,17 @@
  *     node's grant at the repository stays and another buyer may renew it;
  *   - the sale requests (package-sales, `requests`): a waiting request of the person is dropped, and a
  *     settled one names the pseudonym, so the selling node's history stays.
+ *   - this AIMEAT's purchases from Get apps (package-place-buys, `buys.<group>`): who opened and who
+ *     paid take the pseudonym; the purchase is the node's and stays.
  *   The node's grants at a repository (package-entitlements, keyed by group and node) stay: a customer
- *   node keeps the versions it was given.
+ *   node keeps the versions it was given. A selling node's record of a place's purchase names the
+ *   person only as the place gave it, and goes 30 days after it finished (package-place-purchase.ts);
+ *   its order stays under the seller's bookkeeping duty, as a guest order does.
  * @structure PackageErasure · erasePackageRecordsOf(storage, person, pseudonym)
  * @usage const c = await erasePackageRecordsOf(storage, { name, identities: [ghii, ...agentGaiis] }, pseudonym);
  * @version-history
+ *   2026-12-11 — This AIMEAT's purchases from Get apps (`placeBuys`) name the pseudonym for the erased buyer
+ *     (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  *   v1.0.0 — 2026-11-27 — Initial (secaudit2026nov26, package records keyed by a released name).
  */
 import type { Storage } from '../../../storage/interface.js';
@@ -36,8 +42,9 @@ import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { NS_PACKAGE_ACCOUNT_SALES, parseSale, type AccountSale } from './package-account-entitlement.js';
 import { NS_PACKAGE_ENTITLEMENTS } from './package-grant-shards.js';
 import { NS_PACKAGE_SALES, type SaleRequest } from './package-sale-catalogue.js';
+import { NS_PLACE_BUYS, type PlaceBuy } from '../catalogue/place-buy.js';
 
-export interface PackageErasure { sales: number; purchases: number; sellerLists: number; subscriptions: number; holders: number; requests: number }
+export interface PackageErasure { sales: number; purchases: number; sellerLists: number; subscriptions: number; holders: number; requests: number; placeBuys: number }
 
 type Holders = { nodes: Record<string, string> };
 type Requests = { requests: Record<string, SaleRequest> };
@@ -52,7 +59,7 @@ export async function erasePackageRecordsOf(
   storage: Storage, person: { name: string; identities: string[] }, pseudonym: string,
 ): Promise<PackageErasure> {
   const mine = new Set([person.name, ...person.identities]);
-  const out: PackageErasure = { sales: 0, purchases: 0, sellerLists: 0, subscriptions: 0, holders: 0, requests: 0 };
+  const out: PackageErasure = { sales: 0, purchases: 0, sellerLists: 0, subscriptions: 0, holders: 0, requests: 0, placeBuys: 0 };
   const swap = (v: string | undefined): string | undefined => (v !== undefined && mine.has(v) ? pseudonym : v);
 
   // Account sales: the person as the author, and as a buyer on someone else's sale.
@@ -104,6 +111,18 @@ export async function erasePackageRecordsOf(
       }
       return { requests };
     }, { tag: 'package-sales-requests' });
+  }
+
+  // This AIMEAT's purchases from Get apps (package-place-buys, `buys.<group>`): the purchase is the
+  // node's and stays; who opened and who paid take the pseudonym.
+  for (const row of await storage.listMemory(NS_PLACE_BUYS, { prefix: 'buys.' })) {
+    const v = row.value as PlaceBuy | undefined;
+    if (!v || !(mine.has(v.opened_by) || (v.bought_by !== undefined && mine.has(v.bought_by)))) continue;
+    await updateRecord<PlaceBuy | null>(storage, NS_PLACE_BUYS, row.key, x => (x && typeof (x as PlaceBuy).group_id === 'string' ? x as PlaceBuy : null), cur => {
+      if (!cur) return UNCHANGED;
+      return { ...cur, opened_by: swap(cur.opened_by)!, ...(cur.bought_by !== undefined ? { bought_by: swap(cur.bought_by) } : {}) };
+    }, { tag: 'package-place-buy' });
+    out.placeBuys++;
   }
   return out;
 }

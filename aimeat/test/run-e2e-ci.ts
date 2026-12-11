@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-11 -- e2e-package-place-purchase.ts joins the list (not the guard tier): a place buys a paid
+ *     package from Get apps at the store's selling node (app catalogue B5).
  *   2026-12-11 -- e2e-realtime-echat-signin.ts joins the list (not the guard tier): encrypted chat for a
  *     signed-in account while anonymous chat is off.
  *   2026-12-11 -- e2e-intake-visitor-links.ts joins the list (not the guard tier): a public form's visitor
@@ -2038,6 +2040,9 @@ const ALL_SUITES = [
     // A package sold through a selling node's own checkout: the author's offer, the seller's price, a
     // claim code, a grant with the terms, renewal by hand and automatic, a refund, approval requests.
     'test/e2e-package-sale.ts',
+    // A place buys a paid package from Get apps at the store's selling node: the seller's price and details,
+    // the grant on the repository, the install, a refused grant refunded, renewals and the end of updates.
+    'test/e2e-package-place-purchase.ts',
     // An author selling their own package to another account of this node: the price, the listing, the
     // purchase through the checkout, the reads it opens, the agent's limit, the refund and the end of the sale.
     'test/e2e-package-account-sale.ts',

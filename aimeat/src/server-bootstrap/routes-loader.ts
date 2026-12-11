@@ -9,6 +9,7 @@
  *   - mountRoutes(): async entrypoint that registers routers + middleware in the correct order
  *
  * @version-history
+ *   2026-12-11 — packageCatalogueRouter takes the peers: the catalogue names the nodes that sell a package on sale.
  *   2026-12-08 — appOrganismRouter (routes/apps/organism.ts): an organism's app, beside the transfer routes.
  *   2026-12-08 — appTransferRouter (routes/apps/transfer.ts): moving an app to another owner, beside the app space.
  *   2026-12-08 — appSpaceRouter (routes/apps/app-space.ts): an app's own space, before the /v1/apps/:owner/:filename routers.
@@ -819,7 +820,7 @@ export async function mountRoutes(
   flagged.mount({ on: config.packagesEnabled, setting: 'AIMEAT_PACKAGES_ENABLED', feature: 'packages',
     paths: ['/v1/packages', '/v1/instances', '/v1/install-sets', '/v1/package-install-requests', '/v1/package-catalogue'] },
   // The catalogue first: packagesRouter's /v1/packages/:groupId would take "catalogue" for a group id.
-  () => [packageCatalogueRouter(config, storage), packageDistributionRouter(config, storage, peers), packagesRouter(config, storage, peers), instancesRouter(config, storage, scheduler, peers)]);
+  () => [packageCatalogueRouter(config, storage, peers), packageDistributionRouter(config, storage, peers), packagesRouter(config, storage, peers), instancesRouter(config, storage, scheduler, peers)]);
   flagged.mount({ on: config.packagesEnabled && config.templatesEnabled,
     setting: config.packagesEnabled ? 'AIMEAT_TEMPLATES_ENABLED' : 'AIMEAT_PACKAGES_ENABLED', feature: 'package templates',
     paths: ['/v1/templates'] }, () => templatesRouter(config, storage));

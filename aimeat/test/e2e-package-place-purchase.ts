@@ -1,0 +1,354 @@
+/**
+ * @file e2e-package-place-purchase.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description A person on an AIMEAT place buys a paid package from Get apps (app catalogue task B5,
+ *   decision-a-paid-catalogue-package-is-sold-to-every-place-by-the-store). R is the package
+ *   repository, S the store's selling node (test money on), P the place, which names R as its
+ *   repository. The person has an account on P only.
+ * @structure
+ *   - Setup: boot R, S and P; R and S are each other's peers; R publishes a private package with
+ *     catalogue fields and sells it for money; S prices and reviews it
+ *   - Phase 1: R's public catalogue lists the package only once a node sells it, with its seller
+ *   - Phase 2: P's Get apps shows S's price; a purchase is refused until S's seller details are set
+ *   - Phase 3: the purchase with test money: S grants P on R, the card is charged once, the order is
+ *     S's; P's Get apps says bought, by whom and until when; a second purchase is refused
+ *   - Phase 4: P pulls and installs the bought package
+ *   - Phase 5: a grant R refuses refunds the payment
+ *   - Phase 6: a renewal by hand and an automatic one move the end of updates; no notice is left for
+ *     an account S does not have
+ *   - Phase 7: when the updates ended, a newer version is not offered and the install keeps working
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-place-purchase
+ * @version-history
+ *   v1.0.0 — 2026-12-11 — Initial (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
+ */
+import { randomBytes } from 'node:crypto';
+import { createServer } from '../src/server.js';
+import { loadConfig } from '../src/config.js';
+import { generateKeyPair } from '../src/auth/keypair.js';
+import type { AimeatConfig } from '../src/config.js';
+import type { Server } from 'node:http';
+import type { Storage } from '../src/storage/interface.js';
+import type { PeerInfo } from '../src/services/federation.js';
+import { runAutoRenewals } from '../src/services/packages/sale/package-renewals.js';
+import { signedSaleHeaders } from '../src/services/packages/sale/package-sale-auth.js';
+import { PLACE_PURCHASE_PURPOSE } from '../src/services/packages/sale/package-place-purchase.js';
+import { forgetCatalogue } from '../src/services/packages/catalogue/default-repository.js';
+import { ownerSignIn, setupOperator } from './helpers/owner-login.js';
+import { ownNodeDb } from './helpers/own-node-db.js';
+
+let passed = 0;
+let failed = 0;
+async function test(name: string, fn: () => Promise<void>) {
+    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
+    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
+}
+function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
+
+interface NodeState {
+    server: Server; config: AimeatConfig; storage: Storage; baseUrl: string; nodeId: string; adminPw: string;
+    json: (p: string, o?: RequestInit) => Promise<{ status: number; body: any }>;
+}
+
+function makeJson(baseUrl: string) {
+    return async (path: string, opts: RequestInit = {}) => {
+        const res = await fetch(`${baseUrl}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
+        const ct = res.headers.get('content-type') ?? '';
+        const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
+        return { status: res.status, body };
+    };
+}
+
+async function bootNode(port: number, nodeId: string, repository: boolean, extra: Partial<AimeatConfig> = {}): Promise<NodeState> {
+    const adminPw = randomBytes(16).toString('base64url');
+    process.env.AIMEAT_PORT = String(port);
+    process.env.AIMEAT_DEV_MODE = 'true';
+    process.env.AIMEAT_TEST_MODE = 'true';
+    process.env.AIMEAT_ADMIN_PASSWORD = adminPw;
+    process.env.AIMEAT_NODE_ID = nodeId;
+    process.env.AIMEAT_BASE_URL = `http://127.0.0.1:${port}`;
+    const { config } = loadConfig({});
+    Object.assign(config, {
+        port, nodeId, baseUrl: `http://127.0.0.1:${port}`, devMode: true, testMode: true, adminPassword: adminPw,
+        ...(await ownNodeDb(String(port), { memory: true })).config, packagesEnabled: true, packageFederationEnabled: true, packageCreateRole: 'owner',
+        packageRepository: repository, testMoneyHandler: true,
+    }, extra);
+    const { app, storage } = await createServer(config);
+    const server = await new Promise<Server>((resolve) => { const s = app.listen(port, '127.0.0.1', () => resolve(s)); });
+    return { server, config, storage, baseUrl: `http://127.0.0.1:${port}`, nodeId, adminPw, json: makeJson(`http://127.0.0.1:${port}`) };
+}
+
+async function signUp(node: NodeState, name: string): Promise<string> {
+    const body = JSON.stringify({ username: name, display_name: name, password: 'PlacePurchase1234' });
+    let reg = await node.json('/v1/ghii', { method: 'POST', body });
+    for (let i = 0; reg.status === 429 && i < 8; i++) { await new Promise(r => setTimeout(r, 1500)); reg = await node.json('/v1/ghii', { method: 'POST', body }); }
+    assert(reg.status === 201, `sign up ${name}: ${reg.status} ${JSON.stringify(reg.body?.error)}`);
+    const tok = await ownerSignIn(node.baseUrl, name, 'PlacePurchase1234');
+    assert(tok.body.ok === true, `token ${name}: ${JSON.stringify(tok.body.error)}`);
+    return tok.body.data.token as string;
+}
+
+const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+async function peer(from: NodeState, fromToken: string, to: NodeState): Promise<void> {
+    const key = (await to.json('/.well-known/aimeat')).body.data?.public_key;
+    const add = await from.json('/v1/federation/peers', {
+        method: 'POST', headers: auth(fromToken), body: JSON.stringify({ node_id: to.nodeId, url: to.baseUrl, public_key: key }),
+    });
+    assert(add.status === 201, `add peer: ${add.status} ${JSON.stringify(add.body)}`);
+    const act = await from.json(`/v1/federation/peers/${encodeURIComponent(to.nodeId)}`, {
+        method: 'PUT', headers: auth(fromToken), body: JSON.stringify({ status: 'active', share_catalogue: true }),
+    });
+    assert(act.status === 200, `activate: ${act.status} ${JSON.stringify(act.body)}`);
+}
+
+const ts = Date.now() % 1000000;
+const EUR = (n: number) => ({ amount: n * 1_000_000, currency: 'EUR' });
+const DAY = 86_400_000;
+const catalog = {
+    spec: 'aimeat-apps.catalog/1',
+    name: { en: 'Ledger Kit', fi: 'Kirjanpitopakki' },
+    summary: { en: 'Books for a small business.', fi: 'Pienyrityksen kirjat.' },
+    about: { en: '## What you get\nYour books.', fi: '## Mitä saat\nKirjasi.' },
+    audience: ['team'], category: 'business',
+};
+const components = [{ id: 'csm-main', type: 'csm', label: 'Books', content: '{"fields":[]}' }];
+const TERMS = {
+    grant: 'payment', price: EUR(20), updates: { included_days: 2, renewal: { ...EUR(5), period_days: 30 } },
+    channel: 'stable', licence: { spdx: 'LicenseRef-Kit-1.0', terms_url: 'https://example.org/kit-licence' },
+    tax: { prices_include_tax: true, category: 'saas' }, support: { email: 'help@example.org', security_email: 'security@example.org' },
+};
+const PROFILE = { legal_name: 'Example Store Ltd', business_id: '1234567-8', contact_email: 'sales@example.org', terms_url: 'https://example.org/terms', refund_terms_url: 'https://example.org/refunds' };
+
+let R: NodeState, S: NodeState, P: NodeState;
+let vendorToken = '', opsToken = '', placeOpsToken = '', bobToken = '';
+let kit = '', desk = '';
+const vendor = `vendor${ts}`;
+const ops = `ops${ts}`;
+const bob = `bob${ts}`;
+
+const peersOf = async (node: NodeState): Promise<Map<string, PeerInfo>> =>
+    new Map((await node.storage.listFederationPeers()).map(p => [p.nodeId, p as unknown as PeerInfo]));
+const grantsOn = async (group: string) =>
+    (await R.json(`/v1/packages/${encodeURIComponent(group)}/entitlements`, { headers: auth(vendorToken) })).body.data.entitlements as any[];
+const getApps = async (token = bobToken) => {
+    forgetCatalogue();
+    const r = await P.json('/v1/package-catalogue?fresh=true', { headers: auth(token) });
+    assert(r.status === 200, `Get apps: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+    return r.body.data.packages as any[];
+};
+async function booksOnS(instrument: string): Promise<{ charged: number; refunded: number }> {
+    const r = await S.json(`/v1/admin/test-money/ledger?instrument=${encodeURIComponent(instrument)}`, { headers: auth(opsToken) });
+    assert(r.status === 200, `S's books: ${r.status} ${JSON.stringify(r.body.error ?? r.body).slice(0, 200)}`);
+    const card = (r.body.data.instruments as any[]).find(x => x.instrument === instrument && x.currency === 'EUR');
+    return { charged: card?.charged ?? 0, refunded: card?.refunded ?? 0 };
+}
+const buyOnP = (body: Record<string, unknown>) => P.json('/v1/package-catalogue/buy', { method: 'POST', headers: auth(bobToken), body: JSON.stringify(body) });
+const completeOnP = (body: Record<string, unknown>) => P.json('/v1/package-catalogue/buy/complete', { method: 'POST', headers: auth(bobToken), body: JSON.stringify(body) });
+
+console.log('Setup');
+
+await test('Boot R, S and P; R and S are peers; R sells a private package with catalogue fields; S prices and reviews it', async () => {
+    // 28761-28763: no other suite names them.
+    R = await bootNode(28761, `aimeat-test-001-placerepo${ts}`, true);
+    S = await bootNode(28762, `aimeat-test-001-placeshop${ts}`, false);
+    const rKey = (await R.json('/.well-known/aimeat')).body.data.public_key as string;
+    P = await bootNode(28763, `aimeat-test-001-place${ts}`, false, {
+        packageRepositoryUrl: R.baseUrl, packageRepositoryNodeId: R.nodeId, packageRepositoryPublicKey: rKey,
+    } as Partial<AimeatConfig>);
+    vendorToken = (await setupOperator(R.baseUrl, R.adminPw, vendor)).token;
+    opsToken = (await setupOperator(S.baseUrl, S.adminPw, ops)).token;
+    placeOpsToken = (await setupOperator(P.baseUrl, P.adminPw, `placeops${ts}`)).token;
+    bobToken = await signUp(P, bob);
+    await peer(S, opsToken, R);
+    await peer(R, vendorToken, S);
+    const publish = async (name: string) => {
+        const r = await R.json('/v1/packages', {
+            method: 'POST', headers: auth(vendorToken),
+            body: JSON.stringify({ name, description: 'For sale', category: 'business', visibility: 'private', components, catalog }),
+        });
+        assert(r.status === 201, `publish ${name}: ${r.status} ${JSON.stringify(r.body)}`);
+        const g = r.body.data.packageGroupId as string;
+        const offer = await R.json(`/v1/packages/${encodeURIComponent(g)}/offer`, { method: 'PUT', headers: auth(vendorToken), body: JSON.stringify({ terms: TERMS }) });
+        assert(offer.status === 200 && offer.body.data.state === 'on_sale', `offer ${name}: ${offer.status} ${JSON.stringify(offer.body)}`);
+        return g;
+    };
+    kit = await publish(`kit${ts}`);
+    desk = await publish(`desk${ts}`);
+});
+
+console.log('\nPhase 1 — R lists a package on sale once a node sells it');
+
+await test('Before R names a seller, its public catalogue does not list the private package', async () => {
+    const r = await R.json('/v1/packages/catalogue');
+    assert(r.status === 200 && !(r.body.data.packages as any[]).some(p => p.group_id === kit), `listed too early: ${JSON.stringify(r.body.data.packages.map((p: any) => p.group_id))}`);
+});
+
+await test('R names S a seller; S prices and reviews both; R lists them with S as the seller and the author\'s price', async () => {
+    const s = await R.json(`/v1/package-sellers/${S.nodeId}`, { method: 'PUT', headers: auth(vendorToken), body: JSON.stringify({ note: 'the store' }) });
+    assert(s.status === 200, `seller: ${s.status} ${JSON.stringify(s.body)}`);
+    for (const g of [kit, desk]) {
+        const set = await S.json('/v1/package-sales/catalogue', { method: 'PUT', headers: auth(opsToken), body: JSON.stringify({ repository: R.nodeId, group_id: g, price: EUR(25), renewal: { ...EUR(6), period_days: 30 }, title: 'Ledger Kit' }) });
+        assert(set.status === 200, `price ${g}: ${set.status} ${JSON.stringify(set.body)}`);
+        const rev = await S.json('/v1/package-sales/catalogue/review', { method: 'POST', headers: auth(opsToken), body: JSON.stringify({ repository: R.nodeId, group_id: g }) });
+        assert(rev.status === 200, `review ${g}: ${rev.status} ${JSON.stringify(rev.body)}`);
+    }
+    const r = await R.json('/v1/packages/catalogue');
+    const e = (r.body.data.packages as any[]).find(p => p.group_id === kit);
+    assert(!!e && e.sellers?.[0]?.node_id === S.nodeId && e.sellers[0].url === S.baseUrl && !!e.sellers[0].public_key && e.price?.once?.amount === 20_000_000,
+        `entry: ${JSON.stringify(e)}`);
+    // The listing only: the content is still served to a granted node alone.
+    const exp = await R.json(`/v1/packages/${encodeURIComponent(kit)}/export`);
+    assert(exp.status !== 200, `the content of a private package is not served to anyone: ${exp.status}`);
+});
+
+console.log('\nPhase 2 — P shows S\'s price; no sale before the seller\'s details');
+
+await test('P\'s Get apps shows S\'s price and renewal; with no seller details, Buy is refused before any money', async () => {
+    const e = (await getApps()).find(p => p.group_id === kit);
+    assert(!!e?.place_sale && e.place_sale.state === 'on_sale' && e.place_sale.price.amount === 25_000_000 && e.place_sale.renewal.period_days === 30
+        && e.place_sale.seller === null && e.place_sale.bought === null, `place_sale: ${JSON.stringify(e?.place_sale)}`);
+    const r = await buyOnP({ group_id: kit });
+    assert(r.status === 409 && r.body.error?.code === 'SELLER_DETAILS_MISSING', `expected SELLER_DETAILS_MISSING: ${r.status} ${JSON.stringify(r.body)}`);
+});
+
+await test('Only S\'s operator sets the seller details; P then shows them', async () => {
+    const bobOnS = await signUp(S, `notops${ts}`);
+    const denied = await S.json('/v1/package-sales/seller-profile', { method: 'PUT', headers: auth(bobOnS), body: JSON.stringify(PROFILE) });
+    assert(denied.status === 403, `a non-operator: ${denied.status}`);
+    const bad = await S.json('/v1/package-sales/seller-profile', { method: 'PUT', headers: auth(opsToken), body: JSON.stringify({ ...PROFILE, terms_url: 'http://example.org/terms' }) });
+    assert(bad.status === 400, `an http terms address: ${bad.status} ${JSON.stringify(bad.body)}`);
+    const set = await S.json('/v1/package-sales/seller-profile', { method: 'PUT', headers: auth(opsToken), body: JSON.stringify(PROFILE) });
+    assert(set.status === 200 && set.body.data.profile.legal_name === PROFILE.legal_name, `set: ${set.status} ${JSON.stringify(set.body)}`);
+    const e = (await getApps()).find(p => p.group_id === kit);
+    assert(e.place_sale.seller?.legal_name === PROFILE.legal_name && e.place_sale.seller.terms_url === PROFILE.terms_url, `seller: ${JSON.stringify(e.place_sale)}`);
+});
+
+console.log('\nPhase 3 — The purchase');
+
+let purchase = '';
+await test('Bob buys with test money: S grants P on R with the author\'s terms, the card is charged once, and the order is S\'s', async () => {
+    const open = await buyOnP({ group_id: kit, auto_renew: true });
+    assert(open.status === 201 && open.body.data.test_money === true && /^pp_/.test(open.body.data.purchase) && open.body.data.url === null
+        && open.body.data.return_url.startsWith(`${P.baseUrl}/v1/appcat?view=get&entry=`), `open: ${open.status} ${JSON.stringify(open.body)}`);
+    purchase = open.body.data.purchase;
+    const before = await booksOnS('card-ok');
+    const done = await completeOnP({ group_id: kit, purchase, test_money: true });
+    assert(done.status === 200 && done.body.data.already === false && typeof done.body.data.updates_until === 'string', `complete: ${done.status} ${JSON.stringify(done.body)}`);
+    const after = await booksOnS('card-ok');
+    assert(after.charged - before.charged === 25_000_000, `charged ${after.charged - before.charged}, expected 25000000`);
+    const grant = (await grantsOn(kit)).find(g => g.nodeId === P.nodeId);
+    assert(!!grant && grant.terms?.offerTermsId === 't1' && /sold by/.test(grant.note ?? ''), `R's grant: ${JSON.stringify(grant)}`);
+    // Twice is once: the same purchase finished again charges nothing more.
+    const again = await completeOnP({ group_id: kit, purchase, test_money: true });
+    assert(again.status === 200 && again.body.data.already === true, `again: ${again.status} ${JSON.stringify(again.body)}`);
+    assert((await booksOnS('card-ok')).charged === after.charged, 'the second finish charged the card again');
+    const order = await S.storage.getMemory(`${ops}@${S.nodeId}`, `commerce.order.${purchase}`);
+    assert(!!order && (order.value as any).buyerIdentity.includes(P.nodeId) && (order.value as any).total === 25_000_000, `S's order: ${JSON.stringify(order?.value)}`);
+});
+
+await test('P\'s Get apps says bought, by Bob, with the update date; a second purchase is refused', async () => {
+    const e = (await getApps()).find(p => p.group_id === kit);
+    assert(e.place_sale.bought?.by === `${bob}@${P.nodeId}` && typeof e.place_sale.held?.updates_until === 'string' && e.distribution?.source === 'bought',
+        `entry: ${JSON.stringify({ place_sale: e.place_sale, distribution: e.distribution })}`);
+    const second = await buyOnP({ group_id: kit });
+    assert(second.status === 409 && second.body.error?.code === 'ALREADY_HELD', `second: ${second.status} ${JSON.stringify(second.body)}`);
+});
+
+console.log('\nPhase 4 — Install');
+
+let instanceId = '';
+await test('Bob pulls the bought package from R and installs it', async () => {
+    const pull = await P.json('/v1/federation/packages/pull', { method: 'POST', headers: auth(bobToken), body: JSON.stringify({ group_id: kit, repository: true }) });
+    assert(pull.status === 201 || pull.status === 200, `pull: ${pull.status} ${JSON.stringify(pull.body)}`);
+    const local = `${kit.split('::')[0]}::${bob}`;
+    const inst = await P.json(`/v1/packages/${encodeURIComponent(local)}/install`, { method: 'POST', headers: auth(bobToken), body: JSON.stringify({}) });
+    assert(inst.status === 201 || inst.status === 200, `install: ${inst.status} ${JSON.stringify(inst.body)}`);
+    instanceId = inst.body.data.instance?.id ?? inst.body.data.id;
+    const e = (await getApps()).find(p => p.group_id === kit);
+    assert(e.state.instance_id === instanceId && e.state.update_available === false, `state: ${JSON.stringify(e.state)}`);
+});
+
+console.log('\nPhase 5 — A refused grant refunds');
+
+await test('A purchase for a node whose card does not match is refused by R after the payment, and S refunds it', async () => {
+    // A node id P's own card does not answer to, signing with a key of its own: R's card check refuses the grant.
+    const fake = await generateKeyPair();
+    const fakeId = `aimeat-test-001-forged${ts}`;
+    const signer = { getNodeKey: async () => ({ publicKey: fake.publicKey, privateKey: fake.privateKey }) } as unknown as Storage;
+    const send = async (path: string, body: Record<string, unknown>) => {
+        const full = { node_id: fakeId, url: P.baseUrl, public_key: fake.publicKey, ...body };
+        const headers = await signedSaleHeaders(signer, { nodeId: fakeId } as AimeatConfig, S.nodeId, 'POST', path, full, PLACE_PURCHASE_PURPOSE);
+        return S.json(path, { method: 'POST', headers, body: JSON.stringify(full) });
+    };
+    const open = await send('/v1/package-sales/place/purchases', { repository: R.nodeId, group_id: desk, act: 'buy', return_url: `${P.baseUrl}/v1/appcat`, by: 'mallory' });
+    assert(open.status === 201 && open.body.data.test_money === true, `open: ${open.status} ${JSON.stringify(open.body)}`);
+    const card = `card-forged-${ts}`;
+    const done = await send(`/v1/package-sales/place/purchases/${open.body.data.purchase}/complete`, { handler: 'test.money', instrument: card });
+    assert(done.status === 502 && done.body.error?.code === 'FULFILLMENT_FAILED' && /refunded/.test(done.body.error.message), `complete: ${done.status} ${JSON.stringify(done.body)}`);
+    const books = await booksOnS(card);
+    assert(books.charged === 25_000_000 && books.refunded === 25_000_000, `S's books: ${JSON.stringify(books)}`);
+    assert(!(await grantsOn(desk)).some(g => g.nodeId === fakeId), 'R granted the forged node');
+    // A return address on another site is refused before anything opens.
+    const elsewhere = await send('/v1/package-sales/place/purchases', { repository: R.nodeId, group_id: desk, act: 'buy', return_url: 'https://elsewhere.example/', by: 'mallory' });
+    assert(elsewhere.status === 400, `return_url elsewhere: ${elsewhere.status} ${JSON.stringify(elsewhere.body)}`);
+    // An unsigned request is refused.
+    const unsigned = await S.json('/v1/package-sales/place/offers', { method: 'POST', body: JSON.stringify({ node_id: fakeId, repository: R.nodeId, group_ids: [desk] }) });
+    assert(unsigned.status === 401, `unsigned: ${unsigned.status}`);
+});
+
+console.log('\nPhase 6 — Renewal');
+
+await test('A renewal by hand moves the end of updates by 30 days, on R and on P', async () => {
+    const before = (await grantsOn(kit)).find(g => g.nodeId === P.nodeId).updatesUntil as string;
+    const open = await buyOnP({ group_id: kit, act: 'renew' });
+    assert(open.status === 201 && open.body.data.test_money === true, `open: ${open.status} ${JSON.stringify(open.body)}`);
+    const done = await completeOnP({ group_id: kit, purchase: open.body.data.purchase, test_money: true });
+    assert(done.status === 200, `complete: ${done.status} ${JSON.stringify(done.body)}`);
+    const after = (await grantsOn(kit)).find(g => g.nodeId === P.nodeId).updatesUntil as string;
+    assert(Date.parse(after) - Date.parse(before) === 30 * DAY, `moved by ${(Date.parse(after) - Date.parse(before)) / DAY} days`);
+    const e = (await getApps()).find(p => p.group_id === kit);
+    assert(e.place_sale.held.updates_until === after, `P shows ${e.place_sale.held.updates_until}, R holds ${after}`);
+});
+
+await test('The automatic renewal charges the kept card and moves the date once; no notice is left on S', async () => {
+    const before = (await grantsOn(kit)).find(g => g.nodeId === P.nodeId).updatesUntil as string;
+    const out = await runAutoRenewals({ storage: S.storage, config: S.config, peers: await peersOf(S) }, Date.parse(before) - DAY);
+    const mine = out.filter(o => o.node_id === P.nodeId);
+    assert(mine.length === 1 && mine[0].result === 'renewed', `renewals: ${JSON.stringify(out)}`);
+    const after = (await grantsOn(kit)).find(g => g.nodeId === P.nodeId).updatesUntil as string;
+    assert(Date.parse(after) - Date.parse(before) === 30 * DAY, `moved by ${(Date.parse(after) - Date.parse(before)) / DAY} days`);
+    const again = await runAutoRenewals({ storage: S.storage, config: S.config, peers: await peersOf(S) }, Date.parse(before) - DAY);
+    assert(!again.some(o => o.node_id === P.nodeId && o.result === 'renewed'), `renewed twice: ${JSON.stringify(again)}`);
+    const orphans = await S.storage.listAllMemory({ ownerPrefix: `place.${P.nodeId}`, limit: 10, offset: 0 });
+    assert(orphans.items.length === 0, `a notice for an account S does not have: ${JSON.stringify(orphans.items.map(i => `${i.ownerGaii}/${i.key}`))}`);
+});
+
+console.log('\nPhase 7 — When the updates end');
+
+await test('With the updates ended, a newer version is not offered, and the install stays', async () => {
+    // The updates end now: after the version P holds (made a moment ago in this run), before the next one.
+    const past = new Date().toISOString();
+    await new Promise(r => setTimeout(r, 50));
+    const end = await S.json('/v1/package-sales/entitlements', {
+        method: 'PUT', headers: auth(opsToken), body: JSON.stringify({ repository: R.nodeId, group_id: kit, node_id: P.nodeId, updates_until: past }),
+    });
+    assert(end.status === 200, `end the updates: ${end.status} ${JSON.stringify(end.body)}`);
+    const v2 = await R.json(`/v1/packages/${encodeURIComponent(kit)}/versions`, {
+        method: 'POST', headers: auth(vendorToken), body: JSON.stringify({ changelog: 'Second.', status: 'published' }),
+    });
+    assert(v2.status === 201 && v2.body.data.packageGroupId === kit, `v2: ${v2.status} ${JSON.stringify(v2.body)}`);
+    const e = (await getApps()).find(p => p.group_id === kit);
+    assert(e.state.updates_ended === true && e.state.update_available === false && e.state.instance_id === instanceId, `state: ${JSON.stringify(e.state)}, distribution: ${JSON.stringify(e.distribution)}, published_at: ${e.published_at}`);
+    const inst = await P.json(`/v1/instances/${encodeURIComponent(instanceId)}`, { headers: auth(bobToken) });
+    assert(inst.status === 200 && (inst.body.data.instance?.status ?? inst.body.data.status) === 'installed', `the install: ${inst.status} ${JSON.stringify(inst.body).slice(0, 300)}`);
+    void placeOpsToken;
+});
+
+console.log('\nCleanup');
+// Close and exit without awaiting: the nodes fetched each other over keep-alive (see e2e-federation-packages.ts).
+try { R!.server.close(); S!.server.close(); P!.server.close(); } catch { /* the process is going away regardless */ }
+
+console.log(`\n📊 Results: ${passed} passed, ${failed} failed`);
+await new Promise<void>(r => process.stdout.write('', r));
+process.exit(failed > 0 ? 1 : 0);

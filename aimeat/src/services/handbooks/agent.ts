@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.109.0 -- 2026-12-11 -- A paid Get apps package bought for the whole AIMEAT: aimeat_package_buy catalogue_buy, catalogue_renew, catalogue_complete.
  *   v1.108.1 -- 2026-12-11 -- Teams: an agent's ask to turn the approval gate off waits for a lead too.
  *   v1.108.0 -- 2026-12-10 -- One key for everyone who uses the owner's extension: shared_vault_secrets.
  *   v1.107.0 -- 2026-12-09 -- Workflows: aimeat_workflow_check, the save's integrity and aimeat_workflow_health's metrics (landing L6).
@@ -704,6 +705,10 @@ without \`repository\`: \`offer\` shows the listing and the price, \`checkout\` 
 \`aimeat_checkout_complete\` pays within the daily limit your owner set on your card; the money goes to
 the author. Your owner's account may then install it (\`aimeat_package_install\`) and every later
 version; \`purchases\` lists what they bought. Tell your owner the price before you buy.
+A paid package in Get apps (its \`aimeat_package_repository\` entry has \`place_sale\`, with the
+seller's price and details) is bought for the whole AIMEAT with action \`catalogue_buy\`: give your
+owner the card page \`url\` it answers; they pay there, and the package's page opens the install.
+\`catalogue_renew\` renews its updates the same way; \`catalogue_complete\` finishes a test-money purchase.
 A package that brings a shared place and a workspace is a set install: \`aimeat_package_instances\`
 names it under \`sets\`. \`aimeat_package_instance_set\` with \`set_id\` and \`clear_examples: true\` takes
 away the example rows still in it and no other row (the skill \`aimeat-package-fill\` replaces them with

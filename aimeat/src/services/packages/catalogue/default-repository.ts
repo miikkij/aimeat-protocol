@@ -22,6 +22,10 @@
  *   fetchPrivateListing(deps, repo) · catalogueFor(deps, owner) · catalogueLine(e) · forgetCatalogue()
  * @usage const view = await catalogueFor({ storage, config }, owner);
  * @version-history
+ *   v1.5.0 — 2026-12-11 — A package a selling node sells this AIMEAT carries `place_sale` (the seller's price,
+ *     renewal and details, and who here bought it; place-buy.ts); a bought package listed publicly keeps its
+ *     `distribution`, and once its updates ended a newer version is `updates_ended`, not an update
+ *     (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  *   v1.4.0 — 2026-12-05 — catalogueFor lists this node's own packages first (catalogue-here.ts), each
  *     entry says its `source`, and a missing or failing repository no longer hides them: the answer is
  *     ok with `repository: null` and `repository_error` (the Packages page redesign).
@@ -48,6 +52,8 @@ import type { CatalogueEntry } from './catalogue-listing.js';
 import { signedPackageHeaders } from '../peer/package-node-auth.js';
 import { noticeDistributions } from '../distribution/distribution-notices.js';
 import { hereEntries, type HereEntry } from './catalogue-here.js';
+import { placeOffers, placeBuyOf } from './place-buy.js';
+import type { PeerInfo } from '../../federation.js';
 import { logger } from '../../../utils/logger.js';
 
 export interface DefaultRepository {
@@ -64,7 +70,8 @@ export function defaultRepository(config: Pick<AimeatConfig, 'packageRepositoryU
 }
 
 type Fail = { ok: false; status: number; code: string; message: string };
-type Deps = { storage: Storage; config: AimeatConfig };
+/** `peers` is needed only to ask a selling node its prices (place-buy.ts); without it a paid entry has no `place_sale`. */
+type Deps = { storage: Storage; config: AimeatConfig; peers?: Map<string, PeerInfo> };
 
 const CARD_TTL_MS = 60 * 60_000;
 const LIST_TTL_MS = 5 * 60_000;
@@ -256,9 +263,18 @@ export interface CatalogueState {
     auto_update: boolean | null;
     /** True when the repository has a newer version than the copy that is installed. */
     update_available: boolean;
+    /** True when this AIMEAT's updates of a bought package ended and a newer version is not served to it. */
+    updates_ended?: boolean;
 }
 
-export type CatalogueView = CatalogueEntry & { source: 'repository'; state: CatalogueState; distribution?: Distribution };
+/**
+ * For a package a selling node sells this AIMEAT (place-buy.ts): the seller's answer (state, price,
+ * renewal, the seller's details, `held` with the update date when this AIMEAT holds it) and who here
+ * bought it.
+ */
+export type PlaceSale = Record<string, unknown> & { bought?: { by: string; at: string } | null };
+
+export type CatalogueView = CatalogueEntry & { source: 'repository'; state: CatalogueState; distribution?: Distribution; place_sale?: PlaceSale };
 
 /**
  * The catalogue with each entry's state for `owner`: the repository's public catalogue, and after it the
@@ -291,9 +307,13 @@ async function repositoryEntries(
             .catch(err => logger.warn('Could not tell the operators about the distributed packages', { error: String(err) }));
     }
     const listed = new Set(read.entries.map(e => e.group_id));
+    // A package on sale is listed publicly too (catalogue-listing.ts); bought, it keeps how it is held.
+    const held = new Map(priv.ok ? priv.entries.map(e => [e.group_id, e.distribution] as const) : []);
     const all: Array<CatalogueEntry & { distribution?: Distribution }> = [
-        ...read.entries, ...(priv.ok ? priv.entries.filter(e => !listed.has(e.group_id)) : []),
+        ...read.entries.map(e => (held.has(e.group_id) ? { ...e, distribution: held.get(e.group_id) } : e)),
+        ...(priv.ok ? priv.entries.filter(e => !listed.has(e.group_id)) : []),
     ];
+    const now = opts.now ?? Date.now();
     const entries: CatalogueView[] = [];
     for (const e of all) {
         const localGroupId = `${e.group_id.split('::')[0]}::${owner}`;
@@ -310,6 +330,9 @@ async function repositoryEntries(
             ? (await deps.storage.getMemory(NS_INSTALL_SETS, appliedRecordKey(owner, localGroupId)))?.value as { spec?: string; packages?: Record<string, unknown> } | undefined
             : undefined;
         const setInstalled = setRecord?.spec === RECORD_SPEC && Object.keys(setRecord.packages ?? {}).length > 0;
+        // The updates ended, and this version came after: the repository does not serve it here.
+        const until = e.distribution?.updates_until ? Date.parse(e.distribution.updates_until) : NaN;
+        const updatesEnded = Number.isFinite(until) && until < now && Date.parse(e.published_at) > until;
         entries.push({
             ...e,
             source: 'repository',
@@ -320,9 +343,22 @@ async function repositoryEntries(
                 set_installed: setInstalled,
                 auto_update: inst ? inst.autoUpdate === true : null,
                 // Newer at the repository than the copy, or a newer copy here than the one installed.
-                update_available: (!!inst || setInstalled) && ((!!sourceVersion && e.version > sourceVersion) || (!!inst && inst.packageVersion !== fromHere?.version)),
+                update_available: !updatesEnded && (!!inst || setInstalled) && ((!!sourceVersion && e.version > sourceVersion) || (!!inst && inst.packageVersion !== fromHere?.version)),
+                ...(updatesEnded ? { updates_ended: true } : {}),
             },
         });
+    }
+    // A package a selling node sells this AIMEAT: the seller's price and details, and who here bought it.
+    const paid = entries.filter(e => e.sellers?.length);
+    if (paid.length && deps.peers) {
+        const sold = await placeOffers({ storage: deps.storage, config: deps.config, peers: deps.peers }, read.repository.nodeId, paid, { fresh: opts.fresh });
+        for (const e of paid) {
+            const offer = sold[e.group_id];
+            if (!offer) continue;
+            const buy = await placeBuyOf(deps.storage, e.group_id);
+            const by = buy?.bought_by ?? (offer.held ? buy?.opened_by : undefined);
+            e.place_sale = { ...offer, bought: by ? { by, at: buy?.bought_at ?? buy?.opened_at ?? '' } : null };
+        }
     }
     return {
         ok: true, repository: { url: read.repository.url, node_id: read.repository.nodeId }, entries,
@@ -341,6 +377,7 @@ export function catalogueLine(e: CatalogueView | HereEntry): Record<string, unkn
         ...('distribution' in e && e.distribution ? { distribution: e.distribution } : {}),
         ...('author' in e ? { author: e.author } : {}),
         ...('account_sale' in e && e.account_sale ? { account_sale: e.account_sale } : {}),
+        ...('place_sale' in e && e.place_sale ? { place_sale: e.place_sale } : {}),
         ...(e.uses?.length ? { uses: e.uses } : {}),
         group_id: e.group_id, name: e.catalog?.name ?? e.name, summary: e.catalog?.summary ?? e.description,
         version: e.version, category: e.catalog?.category ?? e.category, audience: e.catalog?.audience ?? [],

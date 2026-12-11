@@ -27,6 +27,8 @@
  * @structure Refusal · FederationPeer · FederationPeerOptions · federationPeer · PackageSeller ·
  *   packageSeller · PackageClaimant · packageClaimant
  * @version-history
+ *   2026-12-11 — 'package-claimant' takes `anyNode`: a place's package purchase at a selling node, signed with
+ *     the key its body names, as a claim is (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  *   v1.1.0 — 2026-12-03 — A federation peer's ML-DSA-65 request signature is checked after the
  *     Ed25519 one: verified when present, its key pinned from the first, required once pinned
  *     (services/federation/pq-peer.ts). The options name `storage`, where the pin is saved.
@@ -169,9 +171,13 @@ export const packageSeller = ({ config, storage, peers }: PackageDeps) => async 
 /** A node that holds the key its claim names. */
 export interface PackageClaimant { nodeId: string; publicKey: string }
 
-/** A node redeeming a claim code, signed with the key its body names (was the start of POST /v1/federation/package-claims/:groupId). */
-export const packageClaimant = ({ config, purpose }: { config: AimeatConfig; purpose: string }) => async (req: Request, res: Response): Promise<Verdict<PackageClaimant>> => {
-    if (!config.packageRepository) return send(res, config, NOT_A_REPOSITORY);
+/**
+ * A node signing with the key its body names: a claim code redeemed at a repository (was the start of
+ * POST /v1/federation/package-claims/:groupId), or, with `anyNode`, a place's package purchase at a
+ * selling node (routes/package-place-purchases.ts), which needs no repository role.
+ */
+export const packageClaimant = ({ config, purpose, anyNode }: { config: AimeatConfig; purpose: string; anyNode?: boolean }) => async (req: Request, res: Response): Promise<Verdict<PackageClaimant>> => {
+    if (!anyNode && !config.packageRepository) return send(res, config, NOT_A_REPOSITORY);
     const body = (req.body ?? {}) as Record<string, unknown>;
     const publicKey = typeof body.public_key === 'string' ? body.public_key : '';
     const who = await verifyRequestWithKey(req.headers, publicKey, purpose, config.nodeId, req.method, req.originalUrl, req.body);

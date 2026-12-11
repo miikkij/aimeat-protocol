@@ -24,6 +24,8 @@
  *   aimeat_package_distribution.
  * @usage import { registerPackageTools } from './packages.js';
  * @version-history
+ *   2026-12-11 — aimeat_package_buy: catalogue_buy, catalogue_renew and catalogue_complete buy a Get apps package for
+ *     this AIMEAT at its seller (catalogue-buy.ts); aimeat_package_repository's entries carry `place_sale`.
  *   2026-12-05 — A set install answers `places`, `fill` and `next_step`; aimeat_package_instances answers
  *     `sets`; aimeat_package_instance_set takes `set_id`, `remove` and `dry_run`: it removes a set install
  *     (services/install/set-remove.ts) or one installed package (package-remove.ts).
@@ -131,6 +133,7 @@ import { setPackageVersionStatus } from '../services/packages/compose/package-cr
 import { composeWithPublishGate, composeSetWithPublishGate } from '../services/packages/compose/package-publish-ask.js';
 import { pullPackage, listRepositoryPackages } from '../services/packages/peer/package-pull.js';
 import { catalogueFor, catalogueLine } from '../services/packages/catalogue/default-repository.js';
+import { buyFromCatalogue, finishCatalogueBuy } from '../services/packages/catalogue/catalogue-buy.js';
 import type { PeerInfo } from '../services/federation.js';
 import { nodeContext } from '../services/node/context.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
@@ -223,6 +226,27 @@ function registerPackageSaleTools(
                 const e = err as { code?: string; message?: string };
                 return withCaughtError(toolError(e.code ?? 'CHECKOUT_FAILED', e.message ?? String(err)), err);
             }
+        }
+        // A Get apps package bought for this AIMEAT at its seller: the same service POST
+        // /v1/package-catalogue/buy and /buy/complete call (services/packages/catalogue/catalogue-buy.ts).
+        if (input.action === 'catalogue_buy' || input.action === 'catalogue_renew') {
+            const out = await buyFromCatalogue(deps, `${owner}@${config.nodeId}`, { groupId, act: input.action === 'catalogue_renew' ? 'renew' : 'buy' });
+            if (!out.ok) return { ...toolError(out.code, out.message) };
+            const data: Record<string, unknown> = { ...out };
+            delete data.ok;
+            return text({
+                ...data,
+                next_step: data.test_money
+                    ? `The seller runs test money: finish it with aimeat_package_buy { action: "catalogue_complete", group_id: "${groupId}", purchase: "${data.purchase}", test_money: true }.`
+                    : 'Give your owner the url: they pay on the seller\'s card page and come back to the package\'s page in Get apps, which finishes the purchase and opens the install.',
+            });
+        }
+        if (input.action === 'catalogue_complete') {
+            const out = await finishCatalogueBuy(deps, `${owner}@${config.nodeId}`, { groupId, purchase: input.purchase ?? '', stripeSession: input.stripe_session, testMoney: input.test_money === true });
+            if (!out.ok) return { ...toolError(out.code, out.message) };
+            const data: Record<string, unknown> = { ...out };
+            delete data.ok;
+            return text({ ...data, next_step: `Install it with aimeat_package_install, as a free package from Get apps (pull it first with repository: true).` });
         }
         if (input.action === 'auto_renew') {
             // Every MCP session is an agent: it is named on the subscription, and each renewal is its purchase.
@@ -613,7 +637,7 @@ export function registerPackageTools(
     mcp.registerTool('aimeat_package_repository', { description: descriptionFor('aimeat_package_repository'), inputSchema: zodShapeFor('aimeat_package_repository'), annotations: annotationsFor('aimeat_package_repository') }, async ({ node_id, group_id, fresh }) => {
         // The repository the settings name: the same read GET /v1/package-catalogue makes.
         if (!node_id) {
-            const cat = await catalogueFor({ storage, config }, ownerOf(), { fresh: fresh === true });
+            const cat = await catalogueFor({ storage, config, peers }, ownerOf(), { fresh: fresh === true });
             const repoError = cat.repository_error ? { repository_error: cat.repository_error } : {};
             if (group_id) {
                 const one = cat.entries.find(e => e.group_id === group_id);

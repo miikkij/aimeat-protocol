@@ -18,11 +18,18 @@
  *   packages are public so other nodes can pull them, and they are not something a person picks from a
  *   catalogue (Jouni's review of the Apps view, 4.12.2026).
  *
- *   NOTHING PRIVATE. Only `visibility: 'public'` and `status: 'published'` rows are read. A private
- *   package sold to some nodes is listed to them by GET /v1/federation/packages, signed, as before.
- * @structure CatalogueEntry · catalogueListing(storage) · catalogueEntryOf(storage, p)
- * @usage const entries = await catalogueListing(storage);
+ *   PUBLIC, AND WHAT IS ON SALE. Every `visibility: 'public'`, `status: 'published'` row, and a private
+ *   published package whose author's offer is on sale for money and whose author named a selling node:
+ *   its listing is public while it is on sale (as aimeat_package_price_set makes a package's listing
+ *   public on one node), with `sellers`, the nodes a place buys it from (app catalogue task B5). Its
+ *   content stays private: only a node the repository granted is served it. A private package sold to
+ *   some nodes is also listed to them by GET /v1/federation/packages, signed, as before.
+ * @structure CatalogueEntry · CatalogueSeller · catalogueListing(storage, peers) · catalogueEntryOf(storage, p)
+ * @usage const entries = await catalogueListing(storage, peers);
  * @version-history
+ *   v1.4.0 — 2026-12-11 — A private package on sale for money with a selling node is listed, with its
+ *     `sellers` ({ node_id, url, public_key }), so a place buys it from Get apps
+ *     (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  *   v1.3.0 — 2026-12-05 — An entry names the packages it uses a part of (`uses`, manifest
  *     expects.packages), so Get apps says what it needs.
  *   v1.2.1 — 2026-12-05 — catalogueListing reads one row per package (latestPerGroup), at the version an
@@ -34,10 +41,15 @@
  *   v1.0.0 — 2026-12-03 — Initial (wish-sovelluskatalogi-sovellukset-n-kym-oletusrepository-ja-asenn, B2).
  */
 import type { Storage, PackageRecord } from '../../../storage/interface.js';
+import type { PeerInfo } from '../../federation.js';
 import { catalogOf, type PackageCatalog } from './package-catalog.js';
 import { readOffer, currentTerms, type Money } from '../sale/package-offer.js';
 import { bundleOfPackage } from '../../install/set-spec.js';
 import { expectsOf } from '../compose/package-expects.js';
+import { listSellers } from '../sale/package-sellers.js';
+
+/** A node that sells a package to places, as a place reaches it. */
+export interface CatalogueSeller { node_id: string; url: string; public_key: string }
 
 export interface CataloguePart {
     id: string;
@@ -75,6 +87,8 @@ export interface CatalogueEntry {
     includes?: string[];
     /** The packages it uses a part of (manifest expects.packages), which its install brings first. */
     uses?: string[];
+    /** For a package on sale: the nodes a place buys it from (package-place-purchase.ts). */
+    sellers?: CatalogueSeller[];
 }
 
 const LIMIT = 500;
@@ -119,7 +133,7 @@ async function priceOf(storage: Storage, groupId: string): Promise<CataloguePric
  * Every public, published package once, at the version an install takes (latestPerGroup), so
  * LIMIT counts packages and not versions.
  */
-export async function catalogueListing(storage: Storage): Promise<CatalogueEntry[]> {
+export async function catalogueListing(storage: Storage, peers: Map<string, PeerInfo> = new Map()): Promise<CatalogueEntry[]> {
     const { packages } = await storage.listPackages({ status: 'published', visibility: 'public', latestPerGroup: true, limit: LIMIT });
     const out: CatalogueEntry[] = [];
     for (const p of packages) {
@@ -127,6 +141,24 @@ export async function catalogueListing(storage: Storage): Promise<CatalogueEntry
         // are public for other reasons and are not something a person installs from a catalogue.
         if (!catalogOf(p.manifest)) continue;
         out.push(await catalogueEntryOf(storage, p));
+    }
+    // A private package on sale for money, with a node that sells it: its listing, never its content.
+    const { packages: own } = await storage.listPackages({ status: 'published', visibility: 'private', latestPerGroup: true, limit: LIMIT });
+    for (const p of own) {
+        if (!catalogOf(p.manifest) || !(await priceOf(storage, p.packageGroupId))) continue;
+        const sellers = await sellersOf(storage, peers, p.author);
+        if (!sellers.length) continue;
+        out.push({ ...await catalogueEntryOf(storage, p), sellers });
+    }
+    return out;
+}
+
+/** The author's selling nodes this repository holds as active peers with a key and an address. */
+async function sellersOf(storage: Storage, peers: Map<string, PeerInfo>, author: string): Promise<CatalogueSeller[]> {
+    const out: CatalogueSeller[] = [];
+    for (const s of await listSellers(storage, author)) {
+        const peer = peers.get(s.nodeId);
+        if (peer && peer.status === 'active' && peer.url && peer.publicKey) out.push({ node_id: peer.nodeId, url: peer.url, public_key: peer.publicKey });
     }
     return out;
 }

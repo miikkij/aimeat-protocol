@@ -17,6 +17,8 @@
  * @structure packageTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { packageTools } from './tool-call-defs-packages.js';
  * @version-history
+ *   2026-12-11 -- aimeat_package_buy catalogue_buy, catalogue_renew and catalogue_complete over POST
+ *     /v1/package-catalogue/buy and /buy/complete (app catalogue B5).
  *   2026-12-06 -- `set_id` says it goes with remove or clear_examples, as the handler reads it.
  *   2026-12-05 -- aimeat_package_instance_set forwards `set_id`, `remove` and `dry_run`: DELETE /v1/set-installs/:setId or DELETE /v1/instances/:id.
  *   2026-12-05 -- aimeat_package_install forwards `dependency_instances` and `new_install_name`, aimeat_package_update `dependency_instances`.
@@ -505,6 +507,17 @@ export const packageTools: ConnectCliToolDefinition[] = [
             const groupId = optionalString(input, 'group_id') ?? '';
             const nodeId = optionalString(input, 'node_id');
             if (action === 'subscriptions') return client.get('/v1/package-sales/subscriptions');
+            // A Get apps package bought for this AIMEAT at its seller (routes/packages/catalogue.ts).
+            if (action === 'catalogue_buy' || action === 'catalogue_renew') {
+                return client.post('/v1/package-catalogue/buy', { group_id: groupId, act: action === 'catalogue_renew' ? 'renew' : 'buy' });
+            }
+            if (action === 'catalogue_complete') {
+                const body: JsonObject = { group_id: groupId, purchase: optionalString(input, 'purchase') ?? '' };
+                const session = optionalString(input, 'stripe_session');
+                if (session) body.stripe_session = session;
+                if (optionalBoolean(input, 'test_money')) body.test_money = true;
+                return client.post('/v1/package-catalogue/buy/complete', body);
+            }
             // No repository: a package its author sells on this node (routes/package-account-sales.ts).
             if (action === 'purchases') return client.get('/v1/package-purchases');
             if (!repository && (action === 'offer' || action === 'checkout')) {

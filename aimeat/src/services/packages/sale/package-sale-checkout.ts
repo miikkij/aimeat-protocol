@@ -24,9 +24,12 @@
  *   record instead. A renewal moves the date by the accepted period. The result names the seller of
  *   record, the supplier and the supplier's price: the seller's cost, not a share of the buyer's
  *   payment ("the platform records who sold, who supplied, and the amounts").
- * @structure packageSellableResolver() · carryOutSale() · parsePackageLine() · readOfferAsSeller() ·
+ * @structure priceSale() · packageSellableResolver() · carryOutSale() · parsePackageLine() · readOfferAsSeller() ·
  *   decideSaleRequest() · reviewSale()
  * @version-history
+ *   2026-12-11 — priceSale: the resolver's checks and price as one function, so a place's purchase
+ *     (package-place-purchase.ts) prices a line by the same rules; Deps and the offer views exported
+ *     (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  *   2026-11-10 — The decision notices open the package (packageLink) (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   v1.3.2 — 2026-10-18 — A sale naming a node claims its holder before the grant, and a decision
  *     claims its request before anything is granted, both on the record's version; two at the same
@@ -59,15 +62,15 @@ import { notify } from '../../notify.js';
 import { packageLink } from '../../notifications/links.js';
 import { isValidGAII } from '../../../utils/gaii.js';
 
-type Deps = { storage: Storage; config: AimeatConfig; peers: Map<string, PeerInfo> };
+export type Deps = { storage: Storage; config: AimeatConfig; peers: Map<string, PeerInfo> };
 
-interface OfferTermsView {
+export interface OfferTermsView {
     id: string; grant: 'payment' | 'approval' | 'automatic';
     price: { amount: number; currency: string } | null;
     updates: { included_days: number; renewal: { amount: number; currency: string; period_days: number } | null };
     channel: 'stable' | 'beta';
 }
-interface OfferView {
+export interface OfferView {
     group_id: string; author: string; state: 'on_sale' | 'paused' | 'ended'; terms: OfferTermsView | null; all_terms: OfferTermsView[];
     /** What the version on sale can do (package-offer.ts offerCapabilities), for the seller's review. */
     latest?: { version: string; items: string[]; hash: string } | null;
@@ -99,6 +102,58 @@ export async function readOfferAsSeller(deps: Deps, repository: string, groupId:
 
 const days = (n: number): number => n * 86_400_000;
 
+/** What one package line costs here, and who sells it: the checks every sale of a package passes. */
+export interface PricedSale {
+    entry: CatalogueEntry; offer: OfferView; line: ReturnType<typeof parsePackageLine>;
+    unitPrice: number; currency: string; sellerGhii: string; psp: unknown;
+}
+
+/**
+ * Price a package line for `buyer`: this node sells it now, the author sells it now, the operator
+ * reviewed the version on sale (a renewal goes on), and a renewal charges the price `buyer` accepted.
+ * The checkout's resolver and a place's purchase (package-place-purchase.ts) both price here.
+ */
+export async function priceSale(
+    deps: Deps, repository: string, groupId: string, line: ReturnType<typeof parsePackageLine>, buyer: string, askedCurrency?: string,
+): Promise<PricedSale> {
+    const { storage, config } = deps;
+    if (!repository || !groupId) throw new CommerceError('INVALID_ITEM', 400, 'A package line names agent (the repository node id) and app (the package group id).');
+    const entry = await catalogueEntry(storage, repository, groupId);
+    if (!entry || entry.state === 'ended' || (line.act === 'buy' && entry.state !== 'on_sale')) {
+        throw new CommerceError('NOT_FOR_SALE', 404, `This node does not sell ${groupId} now.`);
+    }
+    const offer = await readOfferAsSeller(deps, repository, groupId);
+    if (offer.state === 'ended' || (line.act === 'buy' && offer.state !== 'on_sale') || !offer.terms) {
+        throw new CommerceError('NOT_FOR_SALE', 409, `The author of ${groupId} does not sell it now.`);
+    }
+    // The seller of record answers for what it sells: a new sale waits until the operator has
+    // reviewed what the version on sale can do. A renewal goes on, as the buyer already has it.
+    if (line.act === 'buy' && !reviewCurrent(entry, offer)) {
+        throw new CommerceError('NEEDS_REVIEW', 409, `This node's operator has not reviewed what the version of ${groupId} on sale can do, so it is not sold now. Ask again later.`);
+    }
+    let unitPrice = 0;
+    let currency = entry.price?.currency ?? entry.renewal?.currency ?? 'EUR';
+    if (line.act === 'renew') {
+        const sub = await subscriptionFor(storage, buyer, repository, groupId, line.nodeId);
+        if (!sub?.renewal) throw new CommerceError('NO_RENEWAL', 404, `There is no renewal of ${groupId} for ${line.nodeId} on your account here.`);
+        unitPrice = sub.renewal.amount;
+        currency = sub.renewal.currency;
+    } else if (offer.terms.grant === 'payment') {
+        if (!entry.price) throw new CommerceError('NOT_FOR_SALE', 409, `This node has not priced ${groupId}.`);
+        unitPrice = entry.price.amount;
+        currency = entry.price.currency;
+    }
+    // No currency, or the 'morsel' a 3.x client may still send, means the package's own currency.
+    const asked = askedCurrency && askedCurrency !== 'morsel' ? askedCurrency : currency;
+    if (asked !== currency) throw new CommerceError('CURRENCY_NOT_SUPPORTED', 422, `${groupId} is sold in ${currency}; open the checkout with currency ${currency}.`);
+    if (!listPaymentHandlers().some(h => h.currencies.includes(currency))) {
+        throw new CommerceError('CURRENCY_NOT_SUPPORTED', 422, `No payment handler on this node settles ${currency}.`);
+    }
+    const sellerGhii = `${entry.seller_of_record}@${config.nodeId}`;
+    const psp = (await storage.getMemory(sellerGhii, 'commerce.psp'))?.value ?? undefined;
+    return { entry, offer, line, unitPrice, currency, sellerGhii, psp };
+}
+
 /** The `package` sellable: a package of a repository this node sells, priced from its catalogue. */
 export function packageSellableResolver(peers: Map<string, PeerInfo>): SellableResolver {
     return {
@@ -107,41 +162,7 @@ export function packageSellableResolver(peers: Map<string, PeerInfo>): SellableR
             const deps: Deps = { storage, config, peers };
             const repository = ref.agent ?? '';
             const groupId = ref.app ?? '';
-            if (!repository || !groupId) throw new CommerceError('INVALID_ITEM', 400, 'A package line names agent (the repository node id) and app (the package group id).');
-            const line = parsePackageLine(ref.offer_id);
-            const entry = await catalogueEntry(storage, repository, groupId);
-            if (!entry || entry.state === 'ended' || (line.act === 'buy' && entry.state !== 'on_sale')) {
-                throw new CommerceError('NOT_FOR_SALE', 404, `This node does not sell ${groupId} now.`);
-            }
-            const offer = await readOfferAsSeller(deps, repository, groupId);
-            if (offer.state === 'ended' || (line.act === 'buy' && offer.state !== 'on_sale') || !offer.terms) {
-                throw new CommerceError('NOT_FOR_SALE', 409, `The author of ${groupId} does not sell it now.`);
-            }
-            // The seller of record answers for what it sells: a new sale waits until the operator has
-            // reviewed what the version on sale can do. A renewal goes on, as the buyer already has it.
-            if (line.act === 'buy' && !reviewCurrent(entry, offer)) {
-                throw new CommerceError('NEEDS_REVIEW', 409, `This node's operator has not reviewed what the version of ${groupId} on sale can do, so it is not sold now. Ask again later.`);
-            }
-            let unitPrice = 0;
-            let currency = entry.price?.currency ?? entry.renewal?.currency ?? 'EUR';
-            if (line.act === 'renew') {
-                const sub = await subscriptionFor(storage, buyerOwner, repository, groupId, line.nodeId);
-                if (!sub?.renewal) throw new CommerceError('NO_RENEWAL', 404, `There is no renewal of ${groupId} for ${line.nodeId} on your account here.`);
-                unitPrice = sub.renewal.amount;
-                currency = sub.renewal.currency;
-            } else if (offer.terms.grant === 'payment') {
-                if (!entry.price) throw new CommerceError('NOT_FOR_SALE', 409, `This node has not priced ${groupId}.`);
-                unitPrice = entry.price.amount;
-                currency = entry.price.currency;
-            }
-            // No currency, or the 'morsel' a 3.x client may still send, means the package's own currency.
-            const asked = ref.currency && ref.currency !== 'morsel' ? ref.currency : currency;
-            if (asked !== currency) throw new CommerceError('CURRENCY_NOT_SUPPORTED', 422, `${groupId} is sold in ${currency}; open the checkout with currency ${currency}.`);
-            if (!listPaymentHandlers().some(h => h.currencies.includes(currency))) {
-                throw new CommerceError('CURRENCY_NOT_SUPPORTED', 422, `No payment handler on this node settles ${currency}.`);
-            }
-            const sellerGhii = `${entry.seller_of_record}@${config.nodeId}`;
-            const psp = (await storage.getMemory(sellerGhii, 'commerce.psp'))?.value ?? undefined;
+            const { entry, offer, line, unitPrice, sellerGhii, psp } = await priceSale(deps, repository, groupId, parsePackageLine(ref.offer_id), buyerOwner, ref.currency);
             return {
                 kind: 'package', agentGaii: repository, agentName: groupId, offerId: ref.offer_id ?? 'buy',
                 title: line.act === 'renew' ? `${entry.title ?? groupId}: updates renewed` : (entry.title ?? groupId),

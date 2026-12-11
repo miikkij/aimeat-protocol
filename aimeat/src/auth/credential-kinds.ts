@@ -15,6 +15,8 @@
  * @structure CREDENTIAL_KINDS · CredentialKind
  * @usage import { CREDENTIAL_KINDS, type CredentialKind } from './credential-kinds.js';
  * @version-history
+ *   2026-12-11 — 'package-claimant' takes `anyNode`: a place's package purchase at a selling node, signed with
+ *     the key its body names, as a claim is (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  *   v1.5.0 — 2026-12-05 — 'docsign-link': the one-time link of a signing request's email party (NextGen 2026-12 #10).
  *   v1.5.0 — 2026-12-05 — 'booking-link': the one-time token in a booking's confirmation mail
  *     (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
@@ -105,8 +107,9 @@ export const CREDENTIAL_KINDS = {
         admitsNoCredential: false,
     },
     'package-claimant': {
-        credential: 'A node redeeming a package claim code: a request signed with the key its own body names, by the node '
-            + 'its body names (services/packages/sale/package-sale-auth.ts verifyRequestWithKey). Unsigned is 401.',
+        credential: 'A node signing with the key its own body names, by the node its body names: a package claim code '
+            + 'redeemed at a repository, or a place buying a package at a selling node (services/packages/sale/package-sale-auth.ts '
+            + 'verifyRequestWithKey). Unsigned is 401.',
         admitsNoCredential: false,
     },
     'secret-share-code': {

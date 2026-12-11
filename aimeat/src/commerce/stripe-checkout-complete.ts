@@ -17,6 +17,9 @@
  *   services/exchange/party-buy.ts completePartyPurchaseFromStripe.
  * @structure completeFromStripeCheckout
  * @version-history
+ *   v1.5.0 — 2026-12-11 — A card page opened for a place's purchase of a package (`pp_…`) completes
+ *     that purchase (services/packages/sale/package-place-purchase.ts), so the place is granted when
+ *     the person never comes back.
  *   v1.4.0 — 2026-12-01 — A card page opened for one product of an app (`ap_…`) completes that
  *     purchase (commerce/product-sale.ts).
  *   v1.3.0 — 2026-11-27 — A card page opened for a membership bought without an account (`gm_…`)
@@ -35,6 +38,7 @@ import { STRIPE_CHECKOUT_HANDLER_ID } from './stripe-checkout.js';
 import { isPartyPurchaseId, completePartyPurchaseFromStripe } from '../services/exchange/party-buy.js';
 import { isGuestMembershipId, completeGuestPurchase } from './membership-guest.js';
 import { isProductPurchaseId, appOfProductBuyer, completeProductPurchase } from './product-sale.js';
+import { isPlacePurchaseId, completePlacePurchase } from '../services/packages/sale/package-place-purchase.js';
 import { logger } from '../utils/logger.js';
 
 export async function completeFromStripeCheckout(
@@ -55,6 +59,18 @@ export async function completeFromStripeCheckout(
       const code = String((err as { code?: unknown }).code ?? '');
       if (code === 'NOT_FOUND' || code === 'PAYMENT_MISMATCH') return 'checkout_not_found';
       logger.error('[stripe-checkout] a paid membership purchase did not complete', { purchase: id, seller: sellerGhii, code, error: String(err) });
+      return 'checkout_not_completed';
+    }
+  }
+  // A place's purchase of a package (services/packages/sale/package-place-purchase.ts), by the same rule.
+  if (isPlacePurchaseId(id)) {
+    try {
+      const r = await completePlacePurchase(storage, config, id, cs, { sellerGhii });
+      return r.already ? 'checkout_already_closed' : 'checkout_completed';
+    } catch (err) {
+      const code = String((err as { code?: unknown }).code ?? '');
+      if (code === 'NOT_FOUND' || code === 'PAYMENT_MISMATCH') return 'checkout_not_found';
+      logger.error('[stripe-checkout] a paid place purchase did not complete', { purchase: id, seller: sellerGhii, code, error: String(err) });
       return 'checkout_not_completed';
     }
   }

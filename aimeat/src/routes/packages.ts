@@ -21,6 +21,7 @@
  *   import { packagesRouter } from '../routes/packages.js';
  *   app.use(packagesRouter(config, storage));
  * @version-history
+ *   2026-12-11 — The selling node's place purchase routes (routes/package-place-purchases.ts).
  *   2026-12-06 — The package download is named through attachmentDisposition.
  *   2026-12-06 — GET /v1/packages/tab reads the caller's set installs by callerOf(), not req.auth.owner.
  *   2026-12-05 — GET /v1/packages/tab carries `sets` (the caller's own set installs as they stand) and
@@ -126,6 +127,7 @@ import { checkUpstream } from '../services/packages/peer/package-pull.js';
 import { resolveNodeRead } from '../services/packages/sale/package-entitlements.js';
 import { registerPackageEntitlementRoutes } from './package-entitlements.js';
 import { registerPackageSaleRoutes } from './package-sales.js';
+import { registerPackagePlaceRoutes } from './package-place-purchases.js';
 import { registerPackageAccountSaleRoutes } from './package-account-sales.js';
 import { listForSale, listingFor, saleView } from '../services/packages/sale/package-account-sale.js';
 import { readAccountSale, listedSaleRefusal } from '../services/packages/sale/package-account-entitlement.js';
@@ -151,6 +153,8 @@ export function packagesRouter(
   registerPackageEntitlementRoutes(router, config, storage, peers);
   // Selling node to node: the author's seller nodes, their signed requests, and the selling side.
   registerPackageSaleRoutes(router, config, storage, peers);
+  // A place buying a package for its own node from this selling node (app catalogue B5).
+  registerPackagePlaceRoutes(router, config, storage, peers);
   // An author selling their own package to accounts of this node: price, sales, refund, purchases.
   registerPackageAccountSaleRoutes(router, config, storage);
 

@@ -1,0 +1,114 @@
+/**
+ * @file src/routes/package-place-purchases.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The selling node's endpoints for an AIMEAT place that buys a package for its own node
+ *   (services/packages/sale/package-place-purchase.ts; app catalogue task B5). The place signs every
+ *   request with the key its body names, as a claim is signed (the 'package-claimant' credential
+ *   strategy with `anyNode`), and the body's `node_id`, `url` and `public_key` are the place. Whether
+ *   that key is the place's own is the repository's card check to answer when the grant is made; a
+ *   grant refused there refunds the payment.
+ *
+ *     POST /v1/package-sales/place/offers                      what this node sells the place
+ *     POST /v1/package-sales/place/purchases                   open a purchase and its card page
+ *     POST /v1/package-sales/place/purchases/:id/complete      the person came back from the card page
+ *
+ *   And the operator's own: GET and PUT /v1/package-sales/seller-profile, who the node sells as.
+ * @structure registerPackagePlaceRoutes(router, config, storage, peers)
+ * @version-history
+ *   v1.0.0 — 2026-12-11 — Initial (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
+ */
+import type { Router, Request, Response } from 'express';
+import type { AimeatConfig } from '../config.js';
+import type { Storage } from '../storage/interface.js';
+import type { PeerInfo } from '../services/federation.js';
+import { requireAuth, requireLocalSession, requireOperatorPrincipal } from '../auth/middleware.js';
+import { success, error } from '../middleware/envelope.js';
+import { rateLimit } from '../middleware/rate-limit.js';
+import { OPERATOR_ADMIN_SCOPE } from '../utils/scope-coverage.js';
+import { acceptCredential, credentialOf } from '../auth/credential-strategies.js';
+import { CommerceError } from '../commerce/errors.js';
+import { TEST_MONEY_HANDLER_ID } from '../commerce/test-money-handler.js';
+import {
+    PLACE_PURCHASE_PURPOSE, MAX_OFFERS, placeOffers, openPlacePurchase, completePlacePurchase, type PlaceNode,
+} from '../services/packages/sale/package-place-purchase.js';
+import { readSellerProfile, setSellerProfile } from '../services/packages/sale/package-seller-profile.js';
+
+const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+
+export function registerPackagePlaceRoutes(
+    router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>,
+): void {
+    const deps = { storage, config, peers };
+    const limit = rateLimit({ windowMs: 60_000, max: 60, keyBy: 'ip' });
+    const place = acceptCredential('package-claimant', { config, purpose: PLACE_PURCHASE_PURPOSE, anyNode: true });
+    const nodeOf = (req: Request): PlaceNode => {
+        const { nodeId, publicKey } = credentialOf(req, 'package-claimant');
+        return { node_id: nodeId, public_key: publicKey, url: str((req.body as Record<string, unknown>)?.url) };
+    };
+    const fail = (res: Response, err: unknown): void => {
+        if (err instanceof CommerceError) { res.status(err.statusCode).json(error(config.nodeId, err.code, err.message)); return; }
+        const e = err as { code?: string; status?: number; message?: string };
+        res.status(e.status ?? 500).json(error(config.nodeId, e.code ?? 'INTERNAL_ERROR', e.message ?? 'The purchase could not be handled.'));
+    };
+
+    router.post('/v1/package-sales/place/offers', limit, place, async (req, res) => {
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        const groups = Array.isArray(body.group_ids) ? body.group_ids.filter((g): g is string => typeof g === 'string' && g.length <= 300) : [];
+        if (!str(body.repository) || !groups.length || groups.length > MAX_OFFERS) {
+            res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `Give repository and group_ids (1 to ${MAX_OFFERS}).`));
+            return;
+        }
+        try {
+            res.json(success(config.nodeId, { seller_node: config.nodeId, offers: await placeOffers(deps, nodeOf(req), str(body.repository), groups) }));
+        } catch (err) { fail(res, err); }
+    });
+
+    router.post('/v1/package-sales/place/purchases', limit, place, async (req, res) => {
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        const node = nodeOf(req);
+        const act = body.act === 'renew' ? 'renew' : body.act === 'buy' || body.act === undefined ? 'buy' : null;
+        if (!act || !str(body.repository) || !str(body.group_id) || !node.url || !str(body.return_url)) {
+            res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'Give url, repository, group_id, return_url and act (buy or renew).'));
+            return;
+        }
+        try {
+            const out = await openPlacePurchase(deps, {
+                node, repository: str(body.repository), groupId: str(body.group_id), act, by: str(body.by),
+                returnUrl: str(body.return_url), autoRenew: body.auto_renew === true,
+            });
+            res.status(201).json(success(config.nodeId, {
+                purchase: out.purchase, url: out.url, amount: out.amount, currency: out.currency,
+                ...(out.testMoney ? { test_money: true } : {}),
+            }));
+        } catch (err) { fail(res, err); }
+    });
+
+    router.post('/v1/package-sales/place/purchases/:id/complete', limit, place, async (req, res) => {
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        const testMoney = body.handler === TEST_MONEY_HANDLER_ID;
+        try {
+            const out = await completePlacePurchase(storage, config, req.params.id as string, testMoney ? body.instrument : str(body.stripe_session), {
+                handler: testMoney ? TEST_MONEY_HANDLER_ID : undefined, nodeId: nodeOf(req).node_id, peers,
+            });
+            res.json(success(config.nodeId, { status: out.status, already: out.already, result: out.result }));
+        } catch (err) { fail(res, err); }
+    });
+
+    // ── The operator: who this node sells as ─────────────────────────────────────────────────
+    const operatorOnly = [requireAuth(), requireLocalSession(), requireOperatorPrincipal(storage, OPERATOR_ADMIN_SCOPE)];
+    router.get('/v1/package-sales/seller-profile', ...operatorOnly, async (req, res) => {
+        const account = str(req.query.account) || req.auth!.owner;
+        res.json(success(config.nodeId, { account, profile: await readSellerProfile(storage, account) }));
+    });
+    router.put('/v1/package-sales/seller-profile', ...operatorOnly, async (req, res) => {
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        const account = str(body.account) || req.auth!.owner;
+        try {
+            res.json(success(config.nodeId, { account, profile: await setSellerProfile(storage, account, body) }));
+        } catch (err) {
+            const e = err as { code?: string; message?: string };
+            res.status(e.code === 'INVALID_INPUT' ? 400 : 500).json(error(config.nodeId, e.code ?? 'INTERNAL_ERROR', e.message ?? String(err)));
+        }
+    });
+}

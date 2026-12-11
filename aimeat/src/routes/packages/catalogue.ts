@@ -21,6 +21,8 @@
  * @usage app.use(packageCatalogueRouter(config, storage)) — before packagesRouter, whose
  *   /v1/packages/:groupId would take "catalogue" for a group id.
  * @version-history
+ *   2026-12-11 — GET /v1/packages/catalogue lists a private package on sale with its selling nodes (catalogue-listing.ts);
+ *     POST /v1/package-catalogue/buy and /buy/complete buy one for this AIMEAT from its seller (catalogue-buy.ts).
  *   v1.2.0 — 2026-12-05 — GET /v1/package-catalogue lists this node's packages first and answers 200
  *     with `repository_error` when the repository is not set or does not answer; `checkout.test_money`.
  *   v1.1.0 — 2026-12-04 — GET /v1/package-catalogue/picture: the app page shows the screenshots large.
@@ -29,19 +31,22 @@
 import { Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
+import type { PeerInfo } from '../../services/federation.js';
 import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { catalogueListing } from '../../services/packages/catalogue/catalogue-listing.js';
 import { catalogueFor } from '../../services/packages/catalogue/default-repository.js';
 import { cataloguePicture } from '../../services/packages/catalogue/catalogue-pictures.js';
+import { buyFromCatalogue, finishCatalogueBuy } from '../../services/packages/catalogue/catalogue-buy.js';
 import { testMoneyHandlerActive } from '../../utils/test-money-guard.js';
 
-export function packageCatalogueRouter(config: AimeatConfig, storage: Storage): Router {
+export function packageCatalogueRouter(config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo> = new Map()): Router {
   const router = Router();
 
   // Public by design: what any node, or anyone, may install from here.
   router.get('/v1/packages/catalogue', async (_req, res) => {
-    const packages = await catalogueListing(storage);
+    // A private package on sale names the nodes that sell it, from this node's peers (catalogue-listing.ts).
+    const packages = await catalogueListing(storage, peers);
     res.json(success(config.nodeId, { packages, total: packages.length }));
   });
 
@@ -52,7 +57,7 @@ export function packageCatalogueRouter(config: AimeatConfig, storage: Storage): 
     // ?fresh=true reads the repository again instead of the copy kept for five minutes (a Refresh press).
     // This node's own packages are listed whatever the repository answers; a repository that is not set
     // or does not answer is named in `repository_error`, beside them.
-    const out = await catalogueFor({ storage, config }, req.auth!.owner, { fresh: req.query.fresh === 'true' });
+    const out = await catalogueFor({ storage, config, peers }, req.auth!.owner, { fresh: req.query.fresh === 'true' });
     const repoError = out.repository_error ? { repository_error: out.repository_error } : {};
     // ?group_id= answers that one package; an unknown one is 404, as a package read is.
     const groupId = typeof req.query.group_id === 'string' ? req.query.group_id : '';
@@ -71,6 +76,39 @@ export function packageCatalogueRouter(config: AimeatConfig, storage: Storage): 
       { description: 'Make your own copy of a package', method: 'POST', url: '/v1/federation/packages/pull' },
       { description: 'Then install it', method: 'POST', url: '/v1/packages/{local_group_id}/install' },
       { description: 'A screenshot of an entry, from this origin', method: 'GET', url: '/v1/package-catalogue/picture?group_id={group_id}&n={index}' },
+    ]));
+  });
+
+  // Buy a paid entry for this AIMEAT from the node that sells it (services/packages/catalogue/catalogue-buy.ts).
+  // The answer is the seller's card page; the person comes back to the entry's page, which finishes it,
+  // and the seller's webhook finishes it when nobody comes back. Any account here may buy (plan decision
+  // 2); an agent with commerce:buy opens it and gives the person the page.
+  router.post('/v1/package-catalogue/buy', requireAuth(), requireScope('commerce:buy'), async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const act = body.act === 'renew' ? 'renew' : body.act === undefined || body.act === 'buy' ? 'buy' : null;
+    if (!act) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'act is buy or renew.')); return; }
+    const out = await buyFromCatalogue({ storage, config, peers }, `${req.auth!.owner}@${config.nodeId}`, {
+      groupId: typeof body.group_id === 'string' ? body.group_id : '', act, autoRenew: body.auto_renew === true,
+    });
+    if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+    const data: Record<string, unknown> = { ...out };
+    delete data.ok;
+    res.status(201).json(success(config.nodeId, data, [
+      { description: 'Back from the card page, or with test money: finish it', method: 'POST', url: '/v1/package-catalogue/buy/complete' },
+    ]));
+  });
+
+  router.post('/v1/package-catalogue/buy/complete', requireAuth(), requireScope('commerce:buy'), async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const out = await finishCatalogueBuy({ storage, config, peers }, `${req.auth!.owner}@${config.nodeId}`, {
+      groupId: typeof body.group_id === 'string' ? body.group_id : '', purchase: typeof body.purchase === 'string' ? body.purchase : '',
+      stripeSession: typeof body.stripe_session === 'string' ? body.stripe_session : undefined, testMoney: body.test_money === true,
+    });
+    if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+    const data: Record<string, unknown> = { ...out };
+    delete data.ok;
+    res.json(success(config.nodeId, data, [
+      { description: 'Make your own copy of the package', method: 'POST', url: '/v1/federation/packages/pull' },
     ]));
   });
 

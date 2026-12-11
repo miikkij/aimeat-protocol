@@ -31,6 +31,8 @@
  *   follow through Stripe's events; the node decides when to charge.
  * @structure AUTO_RENEW_DAYS_BEFORE · runAutoRenewals()
  * @version-history
+ *   2026-12-11 — A subscription a place holds (package-place-purchase.ts) renews the same and sends no
+ *     notice: the place has no account here, and its own Get apps says when the updates end.
  *   2026-11-10 — The renewal notices open the package (packageLink) (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   v1.1.0 — 2026-10-06 — A renewal an agent turned on is held to that agent's daily purchase limit
  *     (secaudit 2026-10 follow-up, A6).
@@ -57,6 +59,9 @@ export const AUTO_RENEW_DAYS_BEFORE = 3;
 type Deps = { storage: Storage; config: AimeatConfig; peers: Map<string, PeerInfo> };
 
 export interface RenewalOutcome { buyer: string; group_id: string; node_id: string; result: 'renewed' | 'failed' | 'skipped'; detail?: string }
+
+/** A subscription a place holds (package-place-purchase.ts placeBuyer): no account here to notify. */
+const placeBuyerOf = (s: Subscription): boolean => s.buyer.startsWith('place.');
 
 const referenceOf = (s: Subscription): string => `renew:${s.buyer}:${s.group_id}:${s.node_id}:${s.updates_until}`;
 
@@ -114,7 +119,8 @@ async function renewOne(deps: Deps, sub: Subscription, reference: string): Promi
         const reason = err instanceof CommerceError ? `${err.code}: ${err.message}` : err instanceof Error ? err.message : String(err);
         const told = sub.last_failure && sub.last_failure.reason.startsWith(`[${sub.updates_until}]`);
         await putSubscription(storage, { ...sub, last_failure: { at: new Date().toISOString(), reason: `[${sub.updates_until}] ${reason}` }, updatedAt: new Date().toISOString() });
-        if (!told) {
+        // A place has no account here to tell (package-place-purchase.ts): its own Get apps says when the updates end.
+        if (!told && !placeBuyerOf(sub)) {
             const overLimit = err instanceof CommerceError && err.code.startsWith('PURCHASE_LIMIT_');
             const date = sub.updates_until!.slice(0, 10);
             await notify(storage, buyerGhii, {
@@ -147,6 +153,7 @@ async function renewOne(deps: Deps, sub: Subscription, reference: string): Promi
         gross: amount, currency, sellerGhii, buyerRef: buyerGhii,
         ext: `package:${sub.group_id}`, action: 'renewal', trackingCode, handler: handler.id, reference,
     });
+    if (placeBuyerOf(sub)) return { result: 'renewed' };
     await notify(storage, buyerGhii, {
         type: 'package_renewed',
         title: `${entry.title ?? sub.group_id} was renewed`,

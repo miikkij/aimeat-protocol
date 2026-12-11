@@ -1,0 +1,163 @@
+/**
+ * @file services/packages/catalogue/place-buy.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description A person on this AIMEAT buys a paid package of the default repository from Get apps
+ *   (app catalogue task B5): this node asks the selling node the repository names (`sellers` on the
+ *   entry, catalogue-listing.ts) with requests signed by its own key, the person pays on the seller's
+ *   card page, and when the payment is in, the seller has the repository grant this node, so the
+ *   package is pulled and installed as a free one is. The seller's side is
+ *   services/packages/sale/package-place-purchase.ts.
+ *
+ *   THE PURCHASE IS THE PLACE'S. The licence is this node's: anybody here may buy a package for their
+ *   own install (plan decision 2), and once one has, every person here installs it. Who bought it and
+ *   when is kept in one record per package, `buys.<group id>` in the system namespace
+ *   `package-place-buys`, so Get apps says it; the update date comes from the repository's signed
+ *   listing (default-repository.ts `distribution`) and the seller's answer.
+ *
+ *   SIGNED, NEVER A TOKEN. Each request is saleRequest() (package-sale-client.ts) to the seller as the
+ *   node it is: the seller is linked as a packages-only peer the first time, by the same card check
+ *   every package path uses, and the body names this node's id, address and key.
+ * @structure NS_PLACE_BUYS · PlaceBuy · sellerOf · placeOffers · openBuy · completeBuy · placeBuyOf · forgetPlaceOffers
+ * @version-history
+ *   v1.0.0 — 2026-12-11 — Initial (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
+ */
+import type { AimeatConfig } from '../../../config.js';
+import type { Storage } from '../../../storage/interface.js';
+import type { PeerInfo } from '../../federation.js';
+import { stripTrailingSlashes } from '../../../utils/url-validator.js';
+import { saleRequest } from '../sale/package-sale-client.js';
+import type { CatalogueEntry, CatalogueSeller } from './catalogue-listing.js';
+import { updateRecord } from '../../record-cas.js';
+import { TEST_MONEY_HANDLER_ID } from '../../../commerce/test-money-handler.js';
+
+export const NS_PLACE_BUYS = 'package-place-buys';
+/** The purpose the seller checks (package-place-purchase.ts PLACE_PURCHASE_PURPOSE). */
+const PURPOSE = 'package-place-purchase';
+const OFFERS_TTL_MS = 5 * 60_000;
+
+type Deps = { storage: Storage; config: AimeatConfig; peers: Map<string, PeerInfo> };
+type Fail = { ok: false; status: number; code: string; message: string };
+
+export interface PlaceBuy {
+    group_id: string;
+    seller: string;
+    /** The person here who pressed Buy, and when; the last purchase opened. */
+    opened_by: string; opened_at: string; purchase: string; act: 'buy' | 'renew';
+    /** The person whose payment was carried out, and when. */
+    bought_by?: string; bought_at?: string;
+    updates_until?: string | null;
+}
+
+/** The node a place buys this entry from: the first seller the repository names. */
+export const sellerOf = (e: Pick<CatalogueEntry, 'sellers'>): CatalogueSeller | null => e.sellers?.[0] ?? null;
+
+// process-local: a second process asks the seller once more within five minutes; the same prices come back.
+const offers = new Map<string, { at: number; rows: Record<string, Record<string, unknown>> }>();
+/** Forget the prices asked, so the next read asks again (after a purchase). */
+export function forgetPlaceOffers(): void { offers.clear(); }
+
+async function whoAmI(deps: Deps): Promise<{ node_id: string; url: string; public_key: string } | Fail> {
+    const key = await deps.storage.getNodeKey();
+    if (!key?.publicKey) return { ok: false, status: 503, code: 'NODE_KEY_MISSING', message: 'This AIMEAT has no key yet, so it cannot buy a package.' };
+    return { node_id: deps.config.nodeId, url: stripTrailingSlashes(deps.config.baseUrl), public_key: key.publicKey };
+}
+
+/** One signed request to the seller; the seller's own refusal reaches the caller as it said it. */
+async function ask(deps: Deps, seller: string | CatalogueSeller, path: string, fields: Record<string, unknown>): Promise<{ ok: true; data: Record<string, unknown> } | Fail> {
+    const me = await whoAmI(deps);
+    if ('ok' in me) return me;
+    const out = await saleRequest(deps, { repository: seller, method: 'POST', path, body: { ...me, ...fields }, purpose: PURPOSE });
+    if (!out.ok) return out;
+    const body = out.body as { data?: Record<string, unknown>; error?: { code?: string; message?: string } };
+    if (out.status >= 300 || !body?.data) {
+        return { ok: false, status: out.status >= 400 ? out.status : 502, code: body?.error?.code ?? 'SELLER_REFUSED', message: body?.error?.message ?? `${typeof seller === 'string' ? seller : seller.node_id} did not answer.` };
+    }
+    return { ok: true, data: body.data };
+}
+
+/**
+ * What the sellers sell this node, per group id: the seller's price, renewal and details, and the
+ * node's own update date when it holds the package. A seller that does not answer leaves its rows out.
+ */
+export async function placeOffers(deps: Deps, repository: string, entries: Array<Pick<CatalogueEntry, 'group_id' | 'sellers'>>, opts: { fresh?: boolean } = {}): Promise<Record<string, Record<string, unknown>>> {
+    const bySeller = new Map<string, { seller: CatalogueSeller; groups: string[] }>();
+    for (const e of entries) {
+        const s = sellerOf(e);
+        if (!s) continue;
+        const slot = bySeller.get(s.node_id) ?? { seller: s, groups: [] };
+        slot.groups.push(e.group_id);
+        bySeller.set(s.node_id, slot);
+    }
+    const out: Record<string, Record<string, unknown>> = {};
+    for (const { seller, groups } of bySeller.values()) {
+        const key = `${repository}|${seller.node_id}|${groups.sort().join(',')}`;
+        const hit = offers.get(key);
+        if (hit && !opts.fresh && Date.now() - hit.at < OFFERS_TTL_MS) { Object.assign(out, hit.rows); continue; }
+        const answer = await ask(deps, seller, '/v1/package-sales/place/offers', { repository, group_ids: groups.slice(0, 20) });
+        if (!answer.ok) continue;
+        const rows: Record<string, Record<string, unknown>> = {};
+        for (const r of (answer.data.offers as Array<Record<string, unknown>> | undefined) ?? []) {
+            if (typeof r.group_id === 'string') rows[r.group_id] = { ...r, seller_node: seller.node_id };
+        }
+        offers.set(key, { at: Date.now(), rows });
+        Object.assign(out, rows);
+    }
+    return out;
+}
+
+/** The record of this node's purchase of `groupId`, or null. */
+export async function placeBuyOf(storage: Storage, groupId: string): Promise<PlaceBuy | null> {
+    const v = (await storage.getMemory(NS_PLACE_BUYS, `buys.${groupId}`))?.value as PlaceBuy | undefined;
+    return v && typeof v.group_id === 'string' ? v : null;
+}
+
+async function keep(storage: Storage, groupId: string, change: (cur: PlaceBuy | null) => PlaceBuy): Promise<void> {
+    const parse = (v: unknown): PlaceBuy | null => (v && typeof (v as PlaceBuy).group_id === 'string' ? v as PlaceBuy : null);
+    await updateRecord(storage, NS_PLACE_BUYS, `buys.${groupId}`, parse, cur => change(cur), { tag: 'package-place-buy' });
+}
+
+/**
+ * Open a purchase of `entry` for this node at its seller. The answer is the card page to send the
+ * person to, or, on a seller running the test money rail, `test_money` and no page.
+ */
+export async function openBuy(
+    deps: Deps, repository: string, entry: Pick<CatalogueEntry, 'group_id' | 'sellers'>,
+    a: { by: string; act: 'buy' | 'renew'; returnUrl: string; autoRenew?: boolean },
+): Promise<{ ok: true; purchase: string; url: string | null; test_money: boolean; seller: string } | Fail> {
+    const seller = sellerOf(entry);
+    if (!seller) return { ok: false, status: 409, code: 'NOT_SOLD_HERE', message: 'No node sells this package to this AIMEAT.' };
+    const out = await ask(deps, seller, '/v1/package-sales/place/purchases', {
+        repository, group_id: entry.group_id, act: a.act, by: a.by, return_url: a.returnUrl, auto_renew: a.autoRenew === true,
+    });
+    if (!out.ok) return out;
+    const purchase = String(out.data.purchase ?? '');
+    await keep(deps.storage, entry.group_id, cur => ({
+        ...(cur ?? {}), group_id: entry.group_id, seller: seller.node_id, opened_by: a.by, opened_at: new Date().toISOString(), purchase, act: a.act,
+    }));
+    return { ok: true, purchase, url: typeof out.data.url === 'string' ? out.data.url : null, test_money: out.data.test_money === true, seller: seller.node_id };
+}
+
+/**
+ * Finish a purchase at the seller when the person came back from the card page (`stripe_session`),
+ * or with the seller's test money (`test`). The grant is the seller's to make; this node then reads
+ * the repository again.
+ */
+export async function completeBuy(
+    deps: Deps, groupId: string, purchase: string, payment: { stripeSession?: string; testInstrument?: string }, by: string,
+): Promise<{ ok: true; already: boolean; updates_until: string | null } | Fail> {
+    const rec = await placeBuyOf(deps.storage, groupId);
+    if (!rec || rec.purchase !== purchase) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'This AIMEAT opened no such purchase of this package.' };
+    // The seller was linked as a peer when the purchase was opened, so it is named by its node id.
+    const out = await ask(deps, rec.seller, `/v1/package-sales/place/purchases/${encodeURIComponent(purchase)}/complete`,
+        payment.testInstrument ? { handler: TEST_MONEY_HANDLER_ID, instrument: payment.testInstrument } : { stripe_session: payment.stripeSession ?? '' });
+    if (!out.ok) return out;
+    const result = (out.data.result ?? {}) as { updates_until?: string | null };
+    await keep(deps.storage, groupId, cur => ({
+        ...(cur ?? rec), bought_by: by, bought_at: new Date().toISOString(), updates_until: result.updates_until ?? null,
+    }));
+    // The seller's prices are asked again; the caller forgets the repository's listing too
+    // (default-repository.ts forgetCatalogue), which imports this file.
+    forgetPlaceOffers();
+    return { ok: true, already: out.data.already === true, updates_until: result.updates_until ?? null };
+}
