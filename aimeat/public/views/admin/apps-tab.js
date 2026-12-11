@@ -19,6 +19,9 @@
  * @structure AppsAdminTab (default) · RightNow · FourStates · TakenDown
  * @usage Mounted by the admin dashboard tab router (views/admin.js).
  * @version-history
+ *   v2.5.0 — 2026-12-12 — The app table draws the first 50 rows, and "Show the next" (List More)
+ *     adds 50 at a time; a new search, filter or sort starts from the first 50. With 440 apps the
+ *     page laid out every row at once and took 17 to 25 s in WebKit.
  *   v2.4.0 — 2026-12-08 — Each app's own space (app space phase 4): the strip counts the spaces in use,
  *     what they hold, those past their app limit and those nobody read in 12 months; the filters
  *     Organisation apps, In custody and Unused; the columns Space, Rows, Opened and Last read, the
@@ -59,7 +62,7 @@ import { Modal } from '/components/Modal.js';
 import { Section } from '/components/Section.js';
 import { Verdict, Readings } from '/components/Readings.js';
 import { FigureStrip } from '/components/FigureStrip.js';
-import { List, Row, Name, Cell, SearchLine } from '/components/List.js';
+import { List, Row, Name, Cell, SearchLine, More } from '/components/List.js';
 import { Action, Loud } from '/components/Action.js';
 import { Figure } from '/components/Figure.js';
 import { SettingBox } from '/components/Box.js';
@@ -76,6 +79,12 @@ import { SpaceDialog } from './apps-tab.space.js';
 
 const html = htm.bind(h);
 const A = (key, params) => t('admin.apps.' + key, params);
+
+/**
+ * How many rows the table draws at first, and how many more "Show the next" adds. A node with
+ * hundreds of apps drew every row at once, and laying them out took tens of seconds in Safari.
+ */
+const PAGE = 50;
 
 /** The columns that can be sorted, and how each one reads a row. */
 const SORTS = {
@@ -183,6 +192,7 @@ export default function AppsAdminTab() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [sort, setSort] = useState('published');
+  const [limit, setLimit] = useState(PAGE);
   const [hiding, setHiding] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -261,6 +271,9 @@ export default function AppsAdminTab() {
       return typeof av === 'string' ? av.localeCompare(bv) : av - bv;
     });
   }, [apps, query, filter, sort]);
+  // A new search, filter or sort starts again from the first page.
+  useEffect(() => { setLimit(PAGE); }, [query, filter, sort]);
+  const drawn = shown.slice(0, limit);
 
   // ── the three writes ──
   const doHide = useCallback(async () => {
@@ -359,7 +372,7 @@ export default function AppsAdminTab() {
         col('read', A('col.read')),
         '',
       ]}>
-        ${shown.map(a => html`
+        ${drawn.map(a => html`
           <${AppRow} key=${a.owner + '/' + a.filename} app=${a} busy=${busy} spaceLimit=${spaceLimit} onSpace=${setOpening}
             onHide=${(app) => setHiding({ owner: app.owner, filename: app.filename, name: app.manifest?.name || app.filename, reason: '' })}
             onRestore=${doRestore}
@@ -367,6 +380,10 @@ export default function AppsAdminTab() {
             onSeo=${doSeo} />`)}
       <//>
       ${shown.length === 0 && html`<${Note} kind="quiet">${A('noMatch')}<//>`}
+      ${shown.length > PAGE && html`<${More}
+        note=${A('find.count', { n: num(drawn.length), total: num(shown.length) })}
+        label=${A('showMore', { n: num(Math.min(PAGE, shown.length - drawn.length)) })}
+        onMore=${shown.length > drawn.length ? () => setLimit(l => l + PAGE) : null} />`}
     <//>
 
     <${CopyScan} result=${scanResult} apps=${apps} scanning=${scanning} onScan=${runCopyScan} number=${n()} />

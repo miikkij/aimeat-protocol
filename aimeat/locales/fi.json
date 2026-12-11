@@ -2741,6 +2741,7 @@
       "intro": "Kaikki tänne julkaistut sovellukset tekijästä riippumatta. Tämä on ainoa sivu, joka näyttää ne kaikki: julkisella sovelluslistalla olevat, omistajan listalta poistamat, koodin takana olevat ja ne, jotka olet piilottanut.",
       "searchPh": "Hae nimellä, tiedostolla tai omistajalla",
       "noMatch": "Mikään sovellus ei vastaa tuota.",
+      "showMore": "Näytä seuraavat {n}",
       "open": "Avaa",
       "more": "Lisää",
       "takeDown": "Ota alas",

@@ -2696,6 +2696,7 @@
       "intro": "Every app published here, whoever made it. This is the only page that sees them all: the ones in the public app list, the ones their owners unlisted, the ones behind a code, and the ones you have taken down.",
       "searchPh": "Search by name, file or owner",
       "noMatch": "No app matches that.",
+      "showMore": "Show the next {n}",
       "open": "Open",
       "more": "More",
       "takeDown": "Take it down",

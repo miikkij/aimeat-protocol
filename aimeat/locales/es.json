@@ -1969,7 +1969,8 @@
       "reasonLabel": "Por qué (quien la publicó lo lee)",
       "deleteTitle": "Eliminar para siempre",
       "deleteTypeLabel": "Escribe {filename} para confirmar",
-      "deleteForGood": "Eliminar para siempre"
+      "deleteForGood": "Eliminar para siempre",
+      "showMore": "Mostrar las siguientes {n}"
     },
     "appDomains": {
       "title": "Dominios propios",
