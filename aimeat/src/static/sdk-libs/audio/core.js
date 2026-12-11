@@ -5,10 +5,14 @@
  *   table, the master output node + volume/mute control, the active-notes registry (for stop), and
  *   the shared instrument / sample / custom-synth registries. Imported by instruments.js (which
  *   populates the built-ins) and index.js (soundboard/samples/custom-synth/realtime/public API).
- * @structure ctx() · noteToFreq() · masterNode() (gain → limiter) · bus() · startTime()/destOf() · master ·
- *   registerActive()/rekeyActive()/stopActive() · instruments/sampleBuffers/customSynths registries.
+ * @structure ctx() · noteToFreq() · masterNode() (gain → limiter → output) · outputNode() · bus() ·
+ *   startTime()/destOf() · master · registerActive()/rekeyActive()/stopActive() ·
+ *   instruments/sampleBuffers/customSynths registries.
  * @usage import { ctx, noteToFreq, masterNode, registerActive } from './core.js';
  * @version-history
+ *   v1.3.0 - 2026-12-11 - outputNode(): one gain after the master gain and the limiter, the only node
+ *     into ctx.destination, made once with the master. An app connects it to its own nodes to record
+ *     or analyse the mix (AIMEAT.audio.output(), record()) instead of patching AudioNode.connect.
  *   v1.2.0 — 2026-10-22 — A note can be placed at an exact AudioContext time (opts.when) and sent
  *     into any node or a named bus (opts.destination), the way Band Jam's own engine had to do it:
  *     startTime(), destOf(), bus(). The master runs through a limiter (master.limiter, on by default)
@@ -59,33 +63,49 @@ export function noteToFreq(note) {
   return freq;
 }
 
-// ── Master output: gain → limiter → speakers ──
+// ── Master output: gain → limiter → output → speakers ──
 var _masterGain = null;
 var _limiter = null;
 var _limiterOn = true;
 var _masterRouted = false;
+// The final mix: one gain at unity after the master gain and the limiter, and the only node that
+// feeds ctx.destination. It is made with the master and never rerouted, so the node an app holds
+// from output() stays valid when the limiter or mute is switched.
+var _out = null;
 
 function routeMaster() {
-  var c = ctx();
   if (_masterRouted) _masterGain.disconnect();
   if (_limiterOn && _limiter) _masterGain.connect(_limiter);
-  else _masterGain.connect(c.destination);
+  else _masterGain.connect(_out);
   _masterRouted = true;
 }
 export function masterNode() {
   if (!_masterGain) {
     var c = ctx();
+    _out = c.createGain();
+    _out.connect(c.destination);
     _masterGain = c.createGain();
     if (typeof c.createDynamicsCompressor === 'function') {
       // A limiter, not a compressor: it only acts within a few dB of full scale.
       _limiter = c.createDynamicsCompressor();
       _limiter.threshold.value = -3; _limiter.knee.value = 3; _limiter.ratio.value = 20;
       _limiter.attack.value = 0.002; _limiter.release.value = 0.15;
-      _limiter.connect(c.destination);
+      _limiter.connect(_out);
     }
     routeMaster();
   }
   return _masterGain;
+}
+
+/**
+ * The node that carries what the speakers get: after the master volume, mute and the limiter.
+ * Connect it to a node of your own (an analyser, a MediaStreamAudioDestinationNode) to read or
+ * record the mix. Do not disconnect it; disconnect your own node instead.
+ * @returns {GainNode}
+ */
+export function outputNode() {
+  masterNode();
+  return _out;
 }
 
 // ── Named buses: a gain per part of the mix (drums, band, fx…), each into the master ──

@@ -8,10 +8,13 @@
  *   for networked jam sessions via AimeatRealtime. esbuild bundles this + its imports into the IIFE
  *   served, unchanged, at /v1/libs/aimeat-audio.js. Merges the former lib-audio.ts + audio-lib-part2.ts;
  *   NODE_URL now comes from _core/config.
- * @structure imports core + './instruments.js' + NODE_URL/attach; soundboard; loadSamples/hasSamples/
+ * @structure imports core + './record.js' + './instruments.js' + NODE_URL/attach; soundboard; loadSamples/hasSamples/
  *   findNearestSample/playSample; createCustomSynth; realtime bridge; the `audio` API; attach('audio', …).
  * @usage <script src="/v1/libs/aimeat-audio.js"></script>  AIMEAT.audio.play('piano', 'C4');
  * @version-history
+ *   v1.3.0 - 2026-12-11 - output() gives the node that carries the final mix (after the master volume,
+ *     mute and the limiter), and record({ mime, timeslice }) records it into a Blob with MediaRecorder
+ *     ({ mime, stop(), cancel() }). An app no longer patches AudioNode.prototype.connect to find it.
  *   v1.2.0 — 2026-10-22 — Scheduled play: play(instrument, note, { when, destination }) starts a note at
  *     an exact AudioContext time (now(), timeAt(epochMs) give that clock) and into any node or a named
  *     bus (bus(name)); samples, custom synths and the soundboard take the same options. The master
@@ -25,7 +28,8 @@
  */
 import { NODE_URL } from '../_core/config.js';
 import { attach } from '../_core/namespace.js';
-import { ctx, noteToFreq, master, bus, startTime, destOf, registerActive, rekeyActive, stopActive, instruments, sampleBuffers, customSynths } from './core.js';
+import { ctx, noteToFreq, master, bus, outputNode, startTime, destOf, registerActive, rekeyActive, stopActive, instruments, sampleBuffers, customSynths } from './core.js';
+import { record } from './record.js';
 import './instruments.js'; // side-effect: registers the 6 built-in instruments onto the shared registry
 
 // ══════════════════════════════════════════════════════
@@ -420,6 +424,10 @@ var audio = {
   /** A wall-clock instant (unix ms, e.g. a shared t0 + n * stepMs) on the AudioContext clock. */
   timeAt: function (epochMs) { return ctx().currentTime + (epochMs - Date.now()) / 1000; },
   get context() { return ctx(); },
+  /** The final mix (after master volume, mute and the limiter) as an AudioNode: connect it to your own nodes. */
+  output: outputNode,
+  /** Record the final mix: record({ mime, timeslice }) gives { mime, stop(): Promise<Blob>, cancel() }. */
+  record: record,
   connectRealtime: connectRealtime,
   disconnectRealtime: disconnectRealtime,
 };

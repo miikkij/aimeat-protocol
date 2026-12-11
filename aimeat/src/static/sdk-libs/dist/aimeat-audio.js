@@ -76,16 +76,18 @@
   var _limiter = null;
   var _limiterOn = true;
   var _masterRouted = false;
+  var _out = null;
   function routeMaster() {
-    var c = ctx();
     if (_masterRouted) _masterGain.disconnect();
     if (_limiterOn && _limiter) _masterGain.connect(_limiter);
-    else _masterGain.connect(c.destination);
+    else _masterGain.connect(_out);
     _masterRouted = true;
   }
   function masterNode() {
     if (!_masterGain) {
       var c = ctx();
+      _out = c.createGain();
+      _out.connect(c.destination);
       _masterGain = c.createGain();
       if (typeof c.createDynamicsCompressor === "function") {
         _limiter = c.createDynamicsCompressor();
@@ -94,11 +96,15 @@
         _limiter.ratio.value = 20;
         _limiter.attack.value = 2e-3;
         _limiter.release.value = 0.15;
-        _limiter.connect(c.destination);
+        _limiter.connect(_out);
       }
       routeMaster();
     }
     return _masterGain;
+  }
+  function outputNode() {
+    masterNode();
+    return _out;
   }
   var _buses = {};
   function bus(name) {
@@ -224,6 +230,96 @@
   var instruments = {};
   var sampleBuffers = {};
   var customSynths = {};
+
+  // src/static/sdk-libs/audio/record.js
+  var MIME_CANDIDATES = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
+  function recorderClass() {
+    if (typeof MediaRecorder === "function") return MediaRecorder;
+    if (typeof window !== "undefined" && typeof window.MediaRecorder === "function") return window.MediaRecorder;
+    return null;
+  }
+  function pickMime(MR, wanted) {
+    var canAsk = typeof MR.isTypeSupported === "function";
+    if (wanted) {
+      if (canAsk && !MR.isTypeSupported(wanted)) {
+        throw new Error("[aimeat-audio] record(): this browser cannot record " + wanted + ". Leave mime out to get the first of " + MIME_CANDIDATES.join(", ") + " it supports.");
+      }
+      return wanted;
+    }
+    if (!canAsk) return "";
+    for (var i = 0; i < MIME_CANDIDATES.length; i++) {
+      if (MR.isTypeSupported(MIME_CANDIDATES[i])) return MIME_CANDIDATES[i];
+    }
+    return "";
+  }
+  function record(opts) {
+    var MR = recorderClass();
+    if (!MR) throw new Error("[aimeat-audio] record() needs MediaRecorder, and this browser does not have it.");
+    var mime = pickMime(MR, opts && opts.mime);
+    var c = ctx();
+    if (typeof c.createMediaStreamDestination !== "function") {
+      throw new Error("[aimeat-audio] record() needs AudioContext.createMediaStreamDestination, and this browser does not have it.");
+    }
+    if (c.state === "suspended" && typeof c.resume === "function") c.resume();
+    var out = outputNode();
+    var tap = c.createMediaStreamDestination();
+    out.connect(tap);
+    var rec;
+    try {
+      rec = mime ? new MR(tap.stream, { mimeType: mime }) : new MR(tap.stream);
+    } catch (e) {
+      out.disconnect(tap);
+      throw e;
+    }
+    var chunks = [];
+    var done = null;
+    var finished = false;
+    var cancelled = false;
+    function release() {
+      if (finished) return;
+      finished = true;
+      out.disconnect(tap);
+      var tracks = tap.stream && typeof tap.stream.getTracks === "function" ? tap.stream.getTracks() : [];
+      tracks.forEach(function(t) {
+        t.stop();
+      });
+    }
+    rec.ondataavailable = function(e) {
+      if (!cancelled && e && e.data && e.data.size > 0) chunks.push(e.data);
+    };
+    var ts = opts && typeof opts.timeslice === "number" && opts.timeslice > 0 ? opts.timeslice : void 0;
+    if (ts) rec.start(ts);
+    else rec.start();
+    var type = rec.mimeType || mime;
+    return {
+      mime: type,
+      stop: function() {
+        if (done) return done;
+        if (cancelled) return Promise.reject(new Error("[aimeat-audio] this recording was cancelled."));
+        done = new Promise(function(resolve, reject) {
+          rec.onstop = function() {
+            release();
+            resolve(new Blob(chunks, type ? { type } : void 0));
+          };
+          rec.onerror = function(e) {
+            release();
+            reject(e && e.error || new Error("[aimeat-audio] the recorder failed."));
+          };
+          if (rec.state === "inactive") rec.onstop();
+          else rec.stop();
+        });
+        return done;
+      },
+      cancel: function() {
+        if (done || cancelled) return;
+        cancelled = true;
+        chunks = [];
+        rec.onstop = null;
+        if (rec.state !== "inactive") rec.stop();
+        release();
+      }
+    };
+  }
 
   // src/static/sdk-libs/audio/instruments.js
   instruments.piano = {
@@ -1103,6 +1199,10 @@
     get context() {
       return ctx();
     },
+    /** The final mix (after master volume, mute and the limiter) as an AudioNode: connect it to your own nodes. */
+    output: outputNode,
+    /** Record the final mix: record({ mime, timeslice }) gives { mime, stop(): Promise<Blob>, cancel() }. */
+    record,
     connectRealtime,
     disconnectRealtime
   };

@@ -6,6 +6,7 @@
  *   scheduled, and stop() cancels a note that has not started. Band Jam had to port the voices to get
  *   this; apps placing notes on a SharedClock now get it from the library.
  * @version-history
+ *   v1.0.1 - 2026-12-11 - The limiter and the master reach the speakers through output() (aimeat-audio 1.3.0).
  *   v1.0.0 — 2026-10-22 — Initial (aimeat-audio 1.2.0, session cc-jouni-audioclock-1022).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -109,11 +110,12 @@ describe('AIMEAT.audio: a note at an exact time, into any node', () => {
         const ctx = audio.context;
         const comp = nodes.find(n => n.kind === 'compressor')!;
         expect(comp).toBeTruthy();
-        expect(comp.out).toContain(ctx.destination);
+        expect(reaches(comp, ctx.destination)).toBe(true);
         expect(audio.master.limiter).toBe(true);
         const masterGain = nodes.find(n => n.out.includes(comp))!;
         audio.master.limiter = false;
-        expect(masterGain.out).toEqual([ctx.destination]);
+        expect(masterGain.out).not.toContain(comp);
+        expect(reaches(masterGain, ctx.destination)).toBe(true);
         audio.master.limiter = true;
         expect(masterGain.out).toEqual([comp]);
     });
