@@ -23,9 +23,12 @@
  *   - upsertDelegation / getDelegation / findDelegation / listDelegations / setDelegationEnabled
  *   - openPublishAttempt / getPublishAttempt / updatePublishAttempt / listPublishAttempts
  *   - countPublishAttempts — the per-user cap and the shared daily quota, counted in SQL
+ *   - deletePublishAttemptsBefore — the retention sweep of finished attempts and their metrics
  * @usage
  *   import type { ConnectionRepository } from './repositories/connection.repository.js';
  * @version-history
+ *   v1.3.0 — 2026-12-11 — deletePublishAttemptsBefore: finished attempts and their metric samples
+ *     are kept for connections.publish_history_retention_days, not for ever.
  *   v1.2.1 — 2026-12-06 — updateConnectionCredential takes the client that minted the credential, so a
  *     reconnect through the owner's own app records it.
  *   v1.2.0 — 2026-08-08 — reopenPublishAttempt: an attempt that published nothing must not lock its
@@ -184,6 +187,13 @@ export interface ConnectionRepository {
    * than per user. Paging rows in to count them would make the ceiling mean "in the first page".
    */
   countPublishAttempts(query: PublishAttemptQuery): Promise<number>;
+
+  /**
+   * The retention sweep: delete every attempt whose status is done, failed or rejected and that was
+   * last updated before `before`, with its metric samples. An attempt still in flight, held or queued
+   * stays, because it has not finished. Returns how many attempts went.
+   */
+  deletePublishAttemptsBefore(before: string): Promise<number>;
 
   /**
    * Remember the client registration this node holds at one provider instance, or return the

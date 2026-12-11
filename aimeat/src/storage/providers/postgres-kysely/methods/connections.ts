@@ -17,6 +17,7 @@
  * @structure connectionMethods — connections · delegations · publish attempts
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   v1.3.0 — 2026-12-11 — deletePublishAttemptsBefore: the retention sweep of finished attempts.
  *   v1.2.1 — 2026-12-06 — updateConnectionCredential sets providerClientId when it is given.
  *   v1.2.0 — 2026-08-08 — reopenPublishAttempt: a conditional UPDATE ... RETURNING, so two callers
  *     racing the same retry of a dead attempt still produce exactly one publish.
@@ -411,6 +412,21 @@ export const connectionMethods = {
     if (query.since) q = q.where('createdAt', '>=', query.since);
     const r = await q.executeTakeFirst();
     return Number(r?.n ?? 0);
+  },
+
+  /** The samples first: they key on attemptId with no foreign key. One transaction, so none orphan. */
+  async deletePublishAttemptsBefore(this: PostgresKyselyStorage, before: string): Promise<number> {
+    const finished = ['done', 'failed', 'rejected'];
+    return this.db.transaction().execute(async (trx) => {
+      await trx.deleteFrom('PublishMetric')
+        .where('attemptId', 'in', trx.selectFrom('PublishAttempt').select('id')
+          .where('status', 'in', finished).where('updatedAt', '<', before))
+        .execute();
+      const r = await trx.deleteFrom('PublishAttempt')
+        .where('status', 'in', finished).where('updatedAt', '<', before)
+        .executeTakeFirst();
+      return Number(r.numDeletedRows ?? 0);
+    });
   },
 
   /**

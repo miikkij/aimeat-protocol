@@ -11,6 +11,7 @@
  *   - runDailyAllowanceJob / runWorkTimeoutJob / runMemoryTtlCleanupJob / runDisputeTimeoutJob / ...: the handlers
  *
  * @version-history
+ *   2026-12-11 — publish-history-prune: finished publish attempts past their retention (services/connections/publish-prune.ts).
  *   2026-12-08 — app-space-unused: the app spaces nobody read in 12 months (services/app-space/unused-sweep.ts).
  *   2026-12-08 — legal-hold-sweep and app-custody-reminder (services/app/transfer/sweeps.ts).
  *   2026-12-05 — payment-reminders: overdue invoices get their reminder proposal (services/payment-reminders/job.ts).
@@ -327,6 +328,13 @@ export function registerCoreHandlers(
   scheduler.registerCoreHandler('ai-decision-prune', async () => {
     const { runDecisionPrune } = await import('./decide/prune-job.js');
     await runDecisionPrune(config, storage);
+  });
+
+  // Finished publish attempts of outbound connections past their retention window, with their
+  // metric samples (connections.publish_history_retention_days).
+  scheduler.registerCoreHandler('publish-history-prune', async () => {
+    const { runPublishHistoryPrune } = await import('./connections/publish-prune.js');
+    await runPublishHistoryPrune(config, storage);
   });
 
   scheduler.registerCoreHandler('capability-aggregation', async () => {

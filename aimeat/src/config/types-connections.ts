@@ -16,6 +16,8 @@
  *   provider, then the callback and the test-only stand-in.
  * @usage export interface AimeatConfig extends ConnectionsConfig { … }
  * @version-history
+ *   v1.4.0 — 2026-12-11 — connectPublishHistoryRetentionDays: how long a finished publish attempt is
+ *     kept.
  *   v1.3.0 — 2026-12-05 — connectMicrosoftCalendar: which calendar services the node's Microsoft app
  *     offers; connectGoogleServices may name google-calendar-write.
  *   v1.2.0 — 2026-11-30 — connectGoogleServices: which services the node's own Google app offers.
@@ -116,6 +118,14 @@ export interface ConnectionsConfig {
 
   /** Empty = derive from baseUrl. It must match every provider registration byte for byte. */
   connectRedirectUri: string;
+
+  /**
+   * Days a finished publish attempt (a post, a video, a calendar event an AI wrote) and its metric
+   * samples are kept. A nightly job deletes older ones whose status is done, failed or rejected;
+   * one still held or queued stays until it finishes. The row holds the event's title and time, so
+   * it does not stay for ever.
+   */
+  connectPublishHistoryRetentionDays: number;
 
   /**
    * TEST ONLY, empty everywhere else. Base URL of a local stand-in provider, so the E2E can drive

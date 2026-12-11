@@ -17,7 +17,7 @@
  *     past 800 lines; the three new providers' rows arrived in the same change.
  */
 import type { ConnectionsConfig } from '../../config/types-connections.js';
-import { GOOGLE_CONNECT_SERVICES, MICROSOFT_CALENDAR_SERVICES } from '../../config/load-connections.js';
+import { GOOGLE_CONNECT_SERVICES, MICROSOFT_CALENDAR_SERVICES, PUBLISH_HISTORY_RETENTION } from '../../config/load-connections.js';
 import type { ConfigFieldShape } from './field-def.js';
 
 /**
@@ -62,4 +62,6 @@ export const CONNECT_CLIENT_CONFIG_FIELDS: ConfigFieldShape<keyof ConnectionsCon
   // Must match every provider registration byte for byte. A mismatch surfaces only at the
   // provider's own consent screen, as redirect_uri_mismatch, so it is worth being able to read.
   { key: 'connectRedirectUri', dotPath: 'connections.redirect_uri', envVar: 'AIMEAT_CONNECT_REDIRECT_URI', type: 'string', validate: () => true, immutable: false, description: 'OAuth callback URL; empty derives it from baseUrl' },
+  // Read by the nightly publish-history-prune job at each run, so a save applies to the next run.
+  { key: 'connectPublishHistoryRetentionDays', dotPath: 'connections.publish_history_retention_days', envVar: 'AIMEAT_CONNECT_PUBLISH_HISTORY_RETENTION_DAYS', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && v >= PUBLISH_HISTORY_RETENTION.min && v <= PUBLISH_HISTORY_RETENTION.max, immutable: false, description: `Days a finished publish (a post, a video, a calendar event an AI wrote) stays in the connection history before the nightly cleanup removes it (default ${PUBLISH_HISTORY_RETENTION.default})`, range: `${PUBLISH_HISTORY_RETENTION.min}-${PUBLISH_HISTORY_RETENTION.max}` },
 ];

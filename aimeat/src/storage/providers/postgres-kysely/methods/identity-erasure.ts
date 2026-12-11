@@ -17,6 +17,8 @@
  *     rows issued in the account name
  * @usage import { cascadeDeleteIdentityData } from './identity-erasure.js';
  * @version-history
+ *   2026-12-11 — PublishAttempt and PublishMetric of the identity's own connections join the
+ *     per-identity cascade, before the connections.
  *   2026-11-20 — ValueKey and ValueDaily join the per-identity cascade (value signals, migration 0135).
  *   2026-11-04 — MemoryTotals joins the per-identity cascade, after Memory (codebase analysis 2026-11-03, item C3).
  *   v1.6.0 — 2026-10-29 — deleteInstalledCortexesDb writes each bare cortex name it deletes down as freed
@@ -194,6 +196,15 @@ export async function cascadeDeleteIdentityData(db: Db, gaii: string): Promise<v
   // it brought. An agent's are stored under its own GAII, and a new agent made with the same name
   // gets the same GAII, so a surviving row handed the newcomer the old mailbox (secrets audit
   // 2026-10-09, chapter 2). Delegations first: they key on connectionId with no foreign key.
+  // The publish history of these connections goes before them, metric samples first: a calendar
+  // event's row holds its title and time, and it outlived the connection until 2026-12-11. An
+  // attempt this identity made on SOMEBODY ELSE's shared connection is that owner's record and is
+  // pseudonymised instead (erased-account-records.ts).
+  const ownConnections = db.selectFrom('Connection').select('id').where('principal', '=', gaii);
+  await db.deleteFrom('PublishMetric')
+    .where('attemptId', 'in', db.selectFrom('PublishAttempt').select('id').where('connectionId', 'in', ownConnections))
+    .execute();
+  await db.deleteFrom('PublishAttempt').where('connectionId', 'in', ownConnections).execute();
   await db.deleteFrom('ConnectionDelegation')
     .where('connectionId', 'in', db.selectFrom('Connection').select('id').where('principal', '=', gaii))
     .execute();

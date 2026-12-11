@@ -13,6 +13,7 @@
  *   - coreJobSeedContent(job): the fields the seed owns and compares
  *
  * @version-history
+ *   2026-12-11 — Seed core:publish-history-prune (nightly, 03:25): finished publish attempts past their retention.
  *   2026-12-08 — Seed core:app-space-unused (Sundays 04:29): the app spaces nobody read in 12 months.
  *   2026-12-08 — Seed core:legal-hold-sweep (daily 05:47) and core:app-custody-reminder (Mondays 08:13).
  *   2026-12-05 — Seed core:company-booking-retention (hourly at :37).
@@ -82,6 +83,8 @@ export async function seedCoreScheduledJobs(config: AimeatConfig, storage: Stora
     { id: 'core:ai-job-log-prune', name: 'AI Job Log Prune', coreHandler: 'ai-job-log-prune', cron: '10 3 * * *' },
     // Decision records past AIMEAT_DECIDE_RETENTION_DAYS (TARGET-080). 03:20, after the two above.
     { id: 'core:ai-decision-prune', name: 'AI Decision Prune', coreHandler: 'ai-decision-prune', cron: '20 3 * * *' },
+    // Finished publish attempts past AIMEAT_CONNECT_PUBLISH_HISTORY_RETENTION_DAYS. 03:25, after the three above.
+    { id: 'core:publish-history-prune', name: 'Publish History Prune', coreHandler: 'publish-history-prune', cron: '25 3 * * *' },
     { id: 'core:designbook-aging', name: 'Design Book Aging', coreHandler: 'designbook-aging', cron: '0 5 * * *' },
     // Customer due diligence (services/kyc/jobs.ts): the sanctions lists at 05:10, reviews and purge at 06:20.
     { id: 'core:kyc-lists', name: 'KYC Sanctions Lists', coreHandler: 'kyc-lists', cron: '10 5 * * *' },

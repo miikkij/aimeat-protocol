@@ -15,6 +15,7 @@
  * @structure connectionMethods — connections · delegations · publish attempts
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   v1.3.0 — 2026-12-11 — deletePublishAttemptsBefore: the retention sweep of finished attempts.
  *   v1.2.1 — 2026-12-06 — updateConnectionCredential sets providerClientId when it is given.
  *   v1.2.0 — 2026-08-08 — reopenPublishAttempt: a conditional UPDATE, so two callers racing the same
  *     retry of a dead attempt still produce exactly one publish.
@@ -381,6 +382,15 @@ export const connectionMethods = {
       `SELECT COUNT(*) AS n FROM publish_attempts${w.sql}`,
     ).get(...w.params) as { n: number };
     return Number(r?.n ?? 0);
+  },
+
+  /** The samples first: they key on attemptId with no foreign key. One transaction, so none orphan. */
+  async deletePublishAttemptsBefore(this: SqliteStorage, before: string): Promise<number> {
+    const finished = `status IN ('done', 'failed', 'rejected') AND updatedAt < ?`;
+    return this.db.transaction(() => {
+      this.db.prepare(`DELETE FROM publish_metrics WHERE attemptId IN (SELECT id FROM publish_attempts WHERE ${finished})`).run(before);
+      return this.db.prepare(`DELETE FROM publish_attempts WHERE ${finished}`).run(before).changes;
+    })();
   },
 
   /**

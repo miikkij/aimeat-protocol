@@ -45,6 +45,7 @@ This page is for the DPO, the security officer and the database administrator. I
 | An organism's directive for members' AI, and each member's answer to it | `Memory`: the directive is the meta record `organism.<id>.meta.directive` or `organism.<id>.w.<ws>.meta.directive`, written by a creator or admin; a member's answer is their own record `directive.answer.<organism>` | the directive is the creators' text; an answer says only whether the member scheduled the report, asks every time or declined; the creators see the answers as counts and never who answered | until a creator removes the directive; an answer until the member removes it | memory delete; an answer goes with account deletion; a directive with the organism | `aimeat/src/services/organism/directives.ts` |
 | Classification audit (reads of classified content) | `ClassificationAudit` | yes | the policy's audit retention, default 365 days, pruned daily | account deletion; rows where the person read someone else's content get a pseudonym | [Data classification](../data-classification.md), `aimeat/src/services/classification/defaults.ts` |
 | Decision runs (System 1 decision model answers) | `AiDecision` | yes; known identifier patterns are replaced before sending | `AIMEAT_DECIDE_RETENTION_DAYS` (default 365), pruned daily | account deletion | `aimeat/src/services/decide/prune-job.ts`, `aimeat/src/config/decide.ts` |
+| Publish history of connected outside accounts (each post, video and calendar event an AI sent through a connection, and the post's reach figures) | `PublishAttempt`, `PublishMetric` | yes: who sent it, and for a calendar event its title and time | a finished one `AIMEAT_CONNECT_PUBLISH_HISTORY_RETENTION_DAYS` (default 365, 30 to 3650) after its last change, pruned daily by `core:publish-history-prune`; one still held or queued stays until it finishes | account or agent deletion deletes the history of the identity's own connections with them; an entry the person made on another person's shared connection stays for that person with the erasure's pseudonym | `aimeat/src/services/connections/publish-prune.ts`, `aimeat/src/storage/providers/postgres-kysely/methods/identity-erasure.ts` |
 | Run logs | execution log and daily AI job logs | yes | `AIMEAT_EXECUTION_LOG_RETENTION_DAYS` (default 30), `AIMEAT_AI_JOB_LOG_RETENTION_DAYS` (default 30) | job | `aimeat/.env.example` |
 | Sessions and tokens | `Session`, `OAuthRefreshToken`, `PersonalAccessToken`, `RevokedToken`, `DeviceAuth` | yes | owner session access token `AIMEAT_ACCESS_TTL` (900 s); agent tokens `AIMEAT_AGENT_JWT_TTL` and ecosystem app tokens `AIMEAT_ECO_JWT_TTL` (90 days each); other JWTs `AIMEAT_JWT_TTL` (3600 s) (`aimeat/src/config.ts`); refresh idle `AIMEAT_REFRESH_IDLE_DAYS` (30) and absolute `AIMEAT_REFRESH_ABSOLUTE_DAYS` (90). Tokens are stored as hashes. Expired device codes are deleted every 5 minutes; unused MCP client registrations after `AIMEAT_MCP_UNUSED_CLIENT_DAYS` (30) | revocation sets a flag; account deletion removes them | `aimeat/src/storage/providers/postgres-kysely/methods/sessions.ts`, `aimeat/.env.example` |
 | Node keys (the node's Ed25519 signing key) | `NodeKey` (a copy, encrypted when `AIMEAT_KEY_PASSPHRASE` or `AIMEAT_ENCRYPTION_KEY` is set) and a key file (`AIMEAT_NODE_KEY_PATH`) | no | life of the node | operator | `aimeat/src/storage/node-key-at-rest.ts` |
@@ -107,6 +108,7 @@ The retention settings an operator decides at adoption. Everything else in the i
 | `AIMEAT_CONSENT_AUDIT_RETENTION_DAYS` | 365 | consent audit rows |
 | `AIMEAT_ACCOUNT_EVENT_WINDOW` | 100 | live account events per person (older ones are archived, not deleted) |
 | `AIMEAT_DECIDE_RETENTION_DAYS` | 365 | decision runs |
+| `AIMEAT_CONNECT_PUBLISH_HISTORY_RETENTION_DAYS` | 365 | finished posts, videos and calendar events in a connection's history |
 | `AIMEAT_EXECUTION_LOG_RETENTION_DAYS` | 30 | run execution log |
 | `AIMEAT_AI_JOB_LOG_RETENTION_DAYS` | 30 | AI job logs |
 | `AIMEAT_EXPORT_KEEP_DAYS` | 7 | a person's finished ZIP data export, on the node's disk |
@@ -133,7 +135,7 @@ flowchart LR
   D[DELETE /v1/owners/:name] --> G[GHII-level clean-up steps]
   G --> C[storage.deleteOwner cascade]
   G --> W[Moved to the organism under a pseudonym: what the person wrote in shared workspaces]
-  C --> X[Deleted: memory, files rows, agents, sessions, tokens, consents, account events, usage rows, schedules, connections, passkeys, apps, decision runs, sales quotes]
+  C --> X[Deleted: memory, files rows, agents, sessions, tokens, consents, account events, usage rows, schedules, connections and their publish history, passkeys, apps, decision runs, sales quotes]
   C --> P[Kept under a pseudonym: AI provenance, workspace rows, finance records and their companies, shared records]
   C --> O[Organisms the person created: kept, handed to the first admin or member]
   C --> F[Outside file store objects: removed later by the daily sweep]

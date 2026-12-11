@@ -12,6 +12,8 @@
  * @structure cascadeMethods.cascadeDeleteAgentData(gaii) — every owner-scoped table for one identity
  * @usage Object.assign(SqliteStorage.prototype, cascadeMethods) in providers/sqlite/index.ts
  * @version-history
+ *   2026-12-11 — publish_attempts and publish_metrics of the identity's own connections join the
+ *     cascade, before the connections.
  *   2026-11-20 — value_keys and value_daily join the cascade (value signals, phase 1).
  *   2026-11-04 — memory_totals joins the cascade, after memory (codebase analysis 2026-11-03, item C3).
  *   v1.7.0 — 2026-10-22 — knowledge_links joins the cascade: the links of the identity's packages and
@@ -169,6 +171,13 @@ export const cascadeMethods = {
     // it brought. An agent's are stored under its own GAII, and a new agent made with the same name
     // gets the same GAII, so a surviving row handed the newcomer the old mailbox (secrets audit
     // 2026-10-09, chapter 2). Delegations first: they key on connectionId with no foreign key.
+    // The publish history of these connections goes before them, metric samples first: a calendar
+    // event's row holds its title and time, and it outlived the connection until 2026-12-11. An
+    // attempt this identity made on SOMEBODY ELSE's shared connection is that owner's record and is
+    // pseudonymised instead (erased-account-records.ts).
+    const ownConnections = 'SELECT id FROM connections WHERE principal = ?';
+    this.db.prepare(`DELETE FROM publish_metrics WHERE attemptId IN (SELECT id FROM publish_attempts WHERE connectionId IN (${ownConnections}))`).run(gaii);
+    this.db.prepare(`DELETE FROM publish_attempts WHERE connectionId IN (${ownConnections})`).run(gaii);
     this.db.prepare('DELETE FROM connection_delegations WHERE connectionId IN (SELECT id FROM connections WHERE principal = ?)').run(gaii);
     this.db.prepare('DELETE FROM connections WHERE principal = ?').run(gaii);
     this.db.prepare('DELETE FROM provider_clients WHERE principal = ?').run(gaii);

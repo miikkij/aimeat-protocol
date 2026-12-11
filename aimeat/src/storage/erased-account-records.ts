@@ -72,6 +72,8 @@ export const ERASED_ACCOUNT_RECORDS: readonly ErasedAccountRecordRule[] = [
   { pg: 'WorkspaceRowRevision', sqlite: 'workspace_row_revisions', column: 'replacedBy', action: 'pseudonymise' },
   // Version and publication history.
   { pg: 'ComponentVersion', sqlite: 'component_versions', column: 'createdBy', action: 'pseudonymise' },
+  // Only an attempt on somebody else's shared connection is left here: the attempts on the person's
+  // own connections are deleted with those connections in the per-identity cascade (2026-12-11).
   { pg: 'PublishAttempt', sqlite: 'publish_attempts', column: 'publisher', action: 'pseudonymise' },
   // The account's own usage meters and account events.
   { pg: 'UsageCall', sqlite: 'usage_calls', column: 'ownerGhii', action: 'delete' },

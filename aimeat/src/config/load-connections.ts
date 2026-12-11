@@ -14,9 +14,11 @@
  *   reach out to on somebody's behalf, and what does it need to hold in order to. Both default to
  *   OFF with `=== 'true'`, so a node that has never heard of either does not start offering to hold
  *   people's accounts, and does not start programs because somebody attached a record.
- * @structure GOOGLE_CONNECT_SERVICES · MICROSOFT_CALENDAR_SERVICES · loadConnectionsConfig()
+ * @structure GOOGLE_CONNECT_SERVICES · MICROSOFT_CALENDAR_SERVICES · PUBLISH_HISTORY_RETENTION ·
+ *   loadConnectionsConfig()
  * @usage const config = { ...loadConnectionsConfig(), … };
  * @version-history
+ *   v1.5.0 — 2026-12-11 — AIMEAT_CONNECT_PUBLISH_HISTORY_RETENTION_DAYS (365 by default, 30 to 3650).
  *   v1.4.0 — 2026-12-05 — AIMEAT_CONNECT_MICROSOFT_CALENDAR (which Microsoft calendar services the
  *     node's app offers; unset offers none) and google-calendar-write in GOOGLE_CONNECT_SERVICES.
  *   v1.3.0 — 2026-12-05 — AIMEAT_MCP_REMOTE_CLASSIFICATION_CHECK, AIMEAT_MCP_REMOTE_DIGESTS (both on
@@ -41,6 +43,15 @@ export const GOOGLE_CONNECT_SERVICES = ['youtube', 'google-mail', 'google-mail-s
  * `connections.microsoft_calendar` names a subset (ConnectionsConfig.connectMicrosoftCalendar).
  */
 export const MICROSOFT_CALENDAR_SERVICES = ['microsoft-calendar', 'microsoft-calendar-write'] as const;
+
+/** The default and the bounds of connections.publish_history_retention_days. */
+export const PUBLISH_HISTORY_RETENTION = { default: 365, min: 30, max: 3650 } as const;
+
+function retentionDays(raw: string | undefined): number {
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= PUBLISH_HISTORY_RETENTION.min && n <= PUBLISH_HISTORY_RETENTION.max
+    ? n : PUBLISH_HISTORY_RETENTION.default;
+}
 
 export function loadConnectionsConfig(): ConnectionsConfig & McpProxyConfig {
   return {
@@ -76,6 +87,9 @@ export function loadConnectionsConfig(): ConnectionsConfig & McpProxyConfig {
     connectRedditClientId: process.env.AIMEAT_CONNECT_REDDIT_CLIENT_ID ?? '',
     connectRedditClientSecret: process.env.AIMEAT_CONNECT_REDDIT_CLIENT_SECRET ?? '',
     connectRedirectUri: process.env.AIMEAT_CONNECT_REDIRECT_URI ?? '',
+    // A year by default. A value that is not a whole number of at least 30 days falls back to the
+    // default, so a typo cannot empty the history overnight.
+    connectPublishHistoryRetentionDays: retentionDays(process.env.AIMEAT_CONNECT_PUBLISH_HISTORY_RETENTION_DAYS),
     connectFakeBaseUrl: process.env.AIMEAT_CONNECT_FAKE_BASE_URL ?? '',
 
     // Running a LOCAL MCP server process. Opt-IN for a stronger version of the same reason: a

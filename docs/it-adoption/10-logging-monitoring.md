@@ -40,6 +40,7 @@ Faults: an MCP tool that failed inside the node logs `[mcp-fault]`, a REST reque
 | AI job logs | 30 days | `AIMEAT_AI_JOB_LOG_RETENTION_DAYS` | `aimeat/.env.example` |
 | Workflow and action run log | 30 days | `AIMEAT_EXECUTION_LOG_RETENTION_DAYS` | `aimeat/src/config/data-access.ts` |
 | Decision records | 365 days | `AIMEAT_DECIDE_RETENTION_DAYS` | `aimeat/.env.example` |
+| Publish history of connections (posts, videos, calendar events an AI sent) | 365 days after a finished entry's last change; one still held or queued stays | `AIMEAT_CONNECT_PUBLISH_HISTORY_RETENTION_DAYS` (30 to 3650) | `aimeat/src/services/connections/publish-prune.ts` |
 | App audit log | keep all, older entries archived per year | `AIMEAT_APP_AUDIT_KEEP` (0 keeps all) | `aimeat/.env.example` |
 | Kept compliance reports | stored as records with their version history; the monthly job prunes nothing | none found | `aimeat/src/services/compliance/monthly-job.ts` |
 | Organism decision log | the newest 500 entries per organism. An older entry is copied to the organism's archive (one record per month and per writer) before it leaves the log, and stays there 72 months; an older month is deleted at the organism's next trim | `AIMEAT_ORGANISM_DECISION_LOG_CAP` (0 keeps all in the log), `AIMEAT_ORGANISM_DECISION_ARCHIVE_MONTHS` (0 keeps every month) | `aimeat/src/services/organism/gate.ts`, `aimeat/src/services/organism/decision-archive.ts` |
