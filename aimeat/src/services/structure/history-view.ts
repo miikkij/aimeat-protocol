@@ -12,7 +12,8 @@
  * @usage
  *   const view = await structureTimelineFor(current, history, wsId => canReadWorkspace(...));
  * @version-history
- *   v1.0.0 — 2026-12-11 — Initial (F-dffed8c1b9).
+ *   v1.0.0 — 2026-12-11 — Initial (F-dffed8c1b9). A version that changed a hidden workspace keeps only
+ *     the rewritten change line as its event, since the act's own words name the space and the count.
  */
 import { diffSummary, type StructureFingerprint } from './snapshot.js';
 
@@ -49,10 +50,16 @@ export async function structureTimelineFor<T extends TimelineVersion>(
       workspaces: fp.workspaces.map(w => (hidden.has(w.id) ? { id: w.id, name: w.name, totalRecords: 0, totalDocuments: 0, spaces: [] } : w)),
     };
   });
+  // What a hidden workspace looked like in each version, to tell which versions changed inside one.
+  const hiddenState = versions.map(v => JSON.stringify((fingerprintOf(v)?.workspaces ?? []).filter(w => hidden.has(w.id))));
   return versions.map((v, i) => {
     const fp = pruned[i];
     if (!fp) return v;
     const value = v.value as StructureValue;
+    // The event's own words before the change line come from the act that caused it ("deleted 3
+    // record(s) in salaries"), so a version that changed a hidden workspace keeps only the rewritten
+    // change line (change-prover, 2026-12-11).
+    const touchedHidden = i + 1 >= versions.length || hiddenState[i] !== hiddenState[i + 1];
     // The change line from the version before, pruned the same way. The oldest version in the window
     // has none before it, and its line is kept only when it named no workspace.
     const before = pruned[i + 1];
@@ -60,8 +67,9 @@ export async function structureTimelineFor<T extends TimelineVersion>(
     const diff = before
       ? diffSummary(before, fp)
       : (original === 'initial snapshot' || !/ in |workspace "/.test(original) ? original : 'structure changed');
-    const event = typeof value._event === 'string' && original && value._event.endsWith(original)
-      ? `${value._event.slice(0, value._event.length - original.length)}${diff}`
+    const event = typeof value._event !== 'string' ? value._event
+      : touchedHidden ? diff
+      : original && value._event.endsWith(original) ? `${value._event.slice(0, value._event.length - original.length)}${diff}`
       : value._event;
     return { ...v, value: { ...value, fingerprint: fp, _diff: diff, ...(event !== undefined ? { _event: event } : {}) } };
   });

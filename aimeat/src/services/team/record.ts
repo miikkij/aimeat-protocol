@@ -18,9 +18,10 @@
  *   const team = await readTeamRecord(storage, orgId);
  *   const name = team ? teamDisplayName(team, 'en', organism.name) : organism.name;
  * @version-history
- *   v1.3.1 — 2026-12-11 — The team record is read from an owner's copy, then the organism's own, and an
- *     admin's only when neither exists; it was the first copy the store returned, whoever wrote it
- *     (secaudit2026nov23, team copies).
+ *   v1.3.1 — 2026-12-11 — The team record is read from an owner's own copy, then the organism's own, and
+ *     for a team organism the oldest copy when neither exists; it was the first copy the store
+ *     returned, whoever wrote it (secaudit2026nov23, team copies). An admin's or an agent's copy
+ *     never decides it.
  *   v1.3.0 — 2026-12-05 — aiToolNames: the onboarding record keeps which AI tools each member named (onboarding.ts).
  *   v1.2.0 — 2026-11-15 — approvalGate and teamGateOn: the lead's approval for an AI's delete, send or payment (T7).
  *   v1.1.0 — 2026-11-14 — The record keeps each workspace's name and the description in every
@@ -91,10 +92,15 @@ export function teamContextKey(orgId: string, sharedWs: string): string {
 /**
  * The copy of the team record that counts. Any admin may store a copy of an organism's meta key, so
  * the first copy the store returned could be an admin's, which named who becomes an owner on
- * accepting: only an owner's copy, or the organism's own, decides (readOrganismMetaCopy `owners`).
+ * accepting: only an owner's own copy, or the organism's own, decides (readOrganismMetaCopy
+ * `owners`). For an organism a team setup made, a team older than the move of departing members'
+ * records keeps its oldest copy (`legacyOldest`); any other organism has a team record only from an
+ * owner, so an admin's copy in it is never read as one.
  */
 async function findRecord(storage: Storage, orgId: string): Promise<MemoryRecord | null> {
-    return readOrganismMetaCopy(storage, orgId, 'meta.team', { writers: 'owners' });
+    const organism = await storage.getOrganism(orgId);
+    const legacyOldest = TEAM_ORGANISM_TYPES.has(String(organism?.type ?? ''));
+    return readOrganismMetaCopy(storage, orgId, 'meta.team', { writers: 'owners', legacyOldest });
 }
 
 function asTeam(value: unknown): TeamRecord | null {

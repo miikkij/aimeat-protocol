@@ -66,6 +66,27 @@ await test('t02 an admin\'s copy of the team record decides nothing (item 5)', a
     assert(!JSON.stringify(st).includes('Väärennös'), 'the forged name is not the team\'s');
 });
 
+await test('t02b in an organism that is not a team, an admin\'s team record makes nobody an owner', async () => {
+    const o = await json('/v1/organisms', { method: 'POST', headers: auth(lead.token), body: JSON.stringify({ name: `Projekti ${stamp}`, type: 'project', join_policy: 'invite_only', visibility: 'private' }) });
+    const plain = (o.body.data.organism?.id ?? o.body.data.id) as string;
+    await bringIn(plain, lead, admin, 'admin');
+    const inv = await json(`/v1/organisms/${plain}/invitations`, { method: 'POST', headers: auth(admin.token), body: JSON.stringify({ invitee: dave.name, role: 'member' }) });
+    assert(inv.status === 201, `the admin invites: ${inv.status} ${JSON.stringify(inv.body.error ?? '')}`);
+    const membershipId = inv.body.data?.membership?.id ?? inv.body.data?.id ?? inv.body.data?.invitation?.id;
+    assert(typeof membershipId === 'string', `membership id: ${JSON.stringify(inv.body.data)}`);
+    const now = new Date().toISOString();
+    const forged = await memoryWrite(admin, `organism.${plain}.meta.team`, {
+        type: 'aimeat.team/v1', names: { fi: 'x' }, language: 'fi', kind: 'team', workspaces: { shared: 'a', decisions: 'b', waiting: 'c' },
+        leadsPending: [{ invitation: `name:${membershipId}`, who: dave.name }], createdBy: admin.name, createdAt: now, updatedAt: now,
+    });
+    assert(forged.status === 201 || forged.status === 200, `forged ${forged.status}`);
+    const acc = await json(`/v1/organisms/${plain}/invitations/accept`, { method: 'POST', headers: auth(dave.token), body: '{}' });
+    assert(acc.status === 200, `accept ${acc.status}`);
+    const org = await json(`/v1/organisms/${plain}`, { headers: auth(lead.token) });
+    const owners: string[] = org.body.data?.owners ?? org.body.data?.organism?.owners ?? [];
+    assert(!owners.includes(dave.name), `the admin's record made an owner: ${JSON.stringify(owners)}`);
+});
+
 await test('t03 an admin\'s copy of the onboarding record proves nobody\'s onboarding (item 6)', async () => {
     const forged = await memoryWrite(admin, `organism.${teamId}.meta.ai-literacy`, { entries: [{ account: lead.name, at: new Date().toISOString(), skill: null, skill_version: null }] });
     assert(forged.status === 201 || forged.status === 200, `write ${forged.status}`);
@@ -75,13 +96,21 @@ await test('t03 an admin\'s copy of the onboarding record proves nobody\'s onboa
 
 let gateApproval = '';
 await test('t04 the lead\'s agent asks to turn the gate off: it waits for a lead and the gate stays on (item 7)', async () => {
-    const agent = await makeAgent(BASE, lead, ['organism:read', 'organism:write']);
+    const agent = await makeAgent(BASE, lead, ['organism:read', 'organism:write', 'memory:read', 'memory:write']);
     const ask = () => json('/v1/teams/setup', { method: 'POST', headers: auth(agent.token), body: JSON.stringify({ dry_run: false, teams: [{ organism_id: teamId, approval_gate: false }] }) });
     const first = await ask();
     const held = first.body.data?.teams?.[0]?.changes?.approval_gate_held;
     assert(first.status === 201 && held?.status === 'pending' && held.approval_id, `held: ${first.status} ${JSON.stringify(first.body.data?.teams?.[0]?.changes ?? first.body.error)}`);
     gateApproval = held.approval_id;
     assert((await teamStatus(lead))?.approval_gate === true, 'the gate is still on');
+    // The same agent writing its own copy of the team record decides nothing either.
+    const now = new Date().toISOString();
+    const own = await memoryWrite({ name: lead.name, token: agent.token } as RegisteredOwner, `organism.${teamId}.meta.team`, {
+        type: 'aimeat.team/v1', names: { fi: 'x' }, language: 'fi', kind: 'team', workspaces: { shared: 'a', decisions: 'b', waiting: 'c' },
+        leadsPending: [], approvalGate: false, createdBy: lead.name, createdAt: now, updatedAt: now,
+    });
+    assert(own.status === 201 || own.status === 200, `the agent's copy: ${own.status} ${JSON.stringify(own.body.error ?? '')}`);
+    assert((await teamStatus(lead))?.approval_gate === true, 'the agent\'s own copy turned the gate off');
     const byAdmin = await json(`/v1/organisms/${teamId}/approvals/${gateApproval}`, { method: 'POST', headers: auth(admin.token), body: JSON.stringify({ decision: 'approve' }) });
     assert(byAdmin.status === 403, `an admin who is not a lead approves the gate off: ${byAdmin.status}`);
     const dec =await json(`/v1/organisms/${teamId}/approvals/${gateApproval}`, { method: 'POST', headers: auth(lead.token), body: JSON.stringify({ decision: 'approve' }) });

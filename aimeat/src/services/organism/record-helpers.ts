@@ -12,9 +12,10 @@
  * @usage import { fresherRec, ownerGhiiOf } from './record-helpers.js';
  * @version-history
  *   2026-12-11 — readOrganismMetaCopy takes `writers: 'owners'` for a record only an owner decides (the
- *     team record): an owner's copy, then the organism's own, then an admin's, and when only people
- *     who no longer run the organism hold one, the oldest copy, which the node wrote when the team was
- *     made (secaudit2026nov23, team copies). The default rule is unchanged.
+ *     team record): an owner's copy under the owner's own account, then the organism's own, and with
+ *     `legacyOldest` (a team) the oldest copy when neither exists, which the node wrote when the team
+ *     was made. An admin's or an agent's copy never decides it (secaudit2026nov23, team copies; the
+ *     change-prover run of 2026-12-11). The default rule is unchanged.
  *   2026-12-07 — readOrganismMetaCopy takes a copy the organism holds only when no current creator or
  *     admin has a copy: a departed admin's copy, moved there because it counted at the departure,
  *     outranked the managers who remain and decided the publish gate again.
@@ -203,8 +204,12 @@ export async function readOrganismMetaCopy(
             roles.set(account, m && m.status === 'active' ? m.role : null);
         }
         const role = roles.get(account);
-        if (role === 'creator') owners.push(rec);
-        else if (role === 'admin') admins.push(rec);
+        // A record only an owner decides counts an owner's copy only under the owner's own account:
+        // an agent of the owner held by the gate wrote its own copy and turned the gate off, the act
+        // the gate holds for a lead (change-prover, 2026-12-11).
+        const ownersOwn = opts.writers !== 'owners' || !rec.ownerGaii.includes('#');
+        if (role === 'creator' && ownersOwn) owners.push(rec);
+        else if (role === 'admin' || role === 'creator') admins.push(rec);
         else others.push(rec);
     }
     const newestFirst = (a: MemoryRecord, b: MemoryRecord): number => {
@@ -213,28 +218,35 @@ export async function readOrganismMetaCopy(
         if (at !== bt) return at > bt ? -1 : 1;
         return a.ownerGaii < b.ownerGaii ? -1 : a.ownerGaii > b.ownerGaii ? 1 : 0;
     };
-    // A record only an owner decides (the team record): an owner's copy, then the organism's own, and
-    // an admin's copy only when neither exists, which is a team written before this rule whose owner
-    // was since made an admin (secaudit2026nov23, services/team/record.ts:findRecord).
-    const ranks = opts.writers === 'owners' ? [owners, held, admins] : [[...owners, ...admins], held];
-    for (const rank of ranks) if (rank.length) return rank.sort(newestFirst)[0]!;
-    // A record only an owner decides, whose every copy is held by someone who runs the organism no
-    // longer (written before a departure moved such copies to the organism, 2026-12-05): the OLDEST
-    // copy, which is the one the node wrote when the team was made. A copy stored later, by a member
-    // or by a former admin, never outranks it, and the team is not lost (Jouni, 2026-12-11).
-    if (opts.writers === 'owners' && others.length) {
-        const made = (r: MemoryRecord): string => String(r.createdAt ?? r.updatedAt);
-        return others.sort((a, b) => (made(a) !== made(b) ? (made(a) < made(b) ? -1 : 1) : newestFirst(a, b)))[0]!;
+    if (opts.writers !== 'owners') {
+        for (const rank of [[...owners, ...admins], held]) if (rank.length) return rank.sort(newestFirst)[0]!;
+        return null;
     }
-    return null;
+    // A record only an owner decides (the team record): an owner's own copy, then the organism's own
+    // (secaudit2026nov23, services/team/record.ts:findRecord). An admin's copy never decides it: an
+    // admin of an organism with no team record could write one and make another person an owner
+    // (change-prover, 2026-12-11).
+    for (const rank of [owners, held]) if (rank.length) return rank.sort(newestFirst)[0]!;
+    // When the caller says the organism is of a kind that has such a record (a team) and no owner or
+    // the organism holds one, every copy is held by someone who runs it no longer, a team written
+    // before departures moved such copies to the organism (2026-12-05). Then the OLDEST copy counts,
+    // the one the node wrote when the team was made: a copy stored later, by an admin, a member or an
+    // agent, never outranks it, and the team is not lost (Jouni, 2026-12-11).
+    const rest = [...admins, ...others];
+    if (!opts.legacyOldest || !rest.length) return null;
+    const made = (r: MemoryRecord): string => String(r.createdAt ?? r.updatedAt);
+    return rest.sort((a, b) => (made(a) !== made(b) ? (made(a) < made(b) ? -1 : 1) : newestFirst(a, b)))[0]!;
 }
 
 /**
  * Whose copy of an organism-level meta record counts. `managers` (the default): a creator's or an
- * admin's, newest first. `owners`: a record that only an owner of the organism may decide, such as
- * the team record, which names who becomes an owner when they accept.
+ * admin's, newest first, then the organism's own. `owners`: a record that only an owner of the
+ * organism may decide, such as the team record, which names who becomes an owner when they accept:
+ * an owner's copy under their own account (never an agent's), then the organism's own.
+ * `legacyOldest`, with `owners`: the organism is of a kind that has such a record, so when neither
+ * exists the oldest copy counts (see readOrganismMetaCopy).
  */
-export interface MetaCopyOptions { writers?: 'managers' | 'owners' }
+export interface MetaCopyOptions { writers?: 'managers' | 'owners'; legacyOldest?: boolean }
 
 /** How many copies of an organism's meta.config are read: one per creator, admin or their agent. */
 const ORGANISM_CONFIG_COPIES = 100;
