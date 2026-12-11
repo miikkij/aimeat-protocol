@@ -39,6 +39,7 @@
  *   Exit 1 when a page fails in WebKit and not in Chromium. The report is <out>/index.html.
  * @version-history
  *   v1.0.0 — 2026-12-11 — Initial.
+ *   v1.0.1 — 2026-12-11 — A page closes only after its session renewal has answered.
  */
 import { chromium, webkit, devices as pwDevices, type Browser, type BrowserContext, type Page } from 'playwright-core';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -156,14 +157,31 @@ async function pageList(): Promise<{ path: string; signedIn: boolean }[]> {
  */
 function trackRequests(page: Page): () => number {
   let last = Date.now();
-  const open = new Set<object>();
+  const open = new Set<{ url(): string }>();
   // The live stream (GET /v1/events, lib/live-updates.js) stays open for the page's life.
   const counts = (r: { resourceType(): string; url(): string }) => r.resourceType() !== 'eventsource' && !/\/v1\/events\?/.test(r.url());
   page.on('request', r => { if (counts(r)) { open.add(r); last = Date.now(); } });
   const done = (r: { resourceType(): string; url(): string }) => { if (counts(r)) { open.delete(r); last = Date.now(); } };
   page.on('requestfinished', done);
   page.on('requestfailed', done);
+  renewals.set(page, () => [...open].some(r => r.url().includes('/v1/auth/refresh')));
   return () => (open.size ? Date.now() : last);
+}
+
+/** Whether a page's session renewal is still waiting for its answer, per tracked page. */
+const renewals = new WeakMap<Page, () => boolean>();
+
+/**
+ * Close a page, but never while its session renewal is open. A settle can end at its time limit
+ * with a request still open, and in WebKit a renewal has waited longer than that (loads of 29 to
+ * 37 s on 2026-12-11); closed then, the new refresh cookie is lost and the session ends a minute
+ * later. Waits at most 60 s.
+ */
+async function closeAfterRenewal(page: Page): Promise<void> {
+  const open = renewals.get(page);
+  const end = Date.now() + 60000;
+  while (open?.() && Date.now() < end) await page.waitForTimeout(250).catch(() => {});
+  await page.close().catch(() => {});   // closed already when the visit ran past its limit
 }
 
 /** The loading marks the views draw while they wait (the spinner, the poster's loading line). */
@@ -216,7 +234,7 @@ async function signIn(browser: Browser, engine: string, options: Parameters<Brow
   const ok = await page.waitForFunction(() => !!localStorage.getItem('aimeat_session'), null, { timeout: 20000 }).then(() => true, () => false);
   if (!ok) throw new Error(`sign-in failed in ${engine}: the dialog did not store a session`);
   await settle(page, last);
-  await page.close();
+  await closeAfterRenewal(page);
   return context;
 }
 
@@ -301,7 +319,7 @@ async function visitPage(page: Page, path: string, shotFile: string): Promise<Vi
   const width = page.viewportSize()?.width ?? m.innerWidth;
   await page.screenshot({ path: shotFile, scale: 'css', fullPage: true, clip: { x: 0, y: 0, width: Math.max(width, 1), height } })
     .catch(() => page.screenshot({ path: shotFile, scale: 'css' }).catch(() => {}));
-  await page.close().catch(() => {});   // closed already when the visit ran past its limit
+  await closeAfterRenewal(page);
   return {
     status: resp?.status() ?? 0, finalPath: m.path, errors, consoleErrors, failed, textLength: m.text, session: m.session,
     overflowX: Math.max(0, Math.max(m.scrollWidth, m.innerWidth) - width), viewportWidth: width, shot: shotFile, loadMs,
