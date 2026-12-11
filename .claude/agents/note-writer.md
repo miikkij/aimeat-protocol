@@ -7,7 +7,7 @@ model: opus
 
 # Where a lesson goes, and only there
 
-Three homes, never interchangeable (CLAUDE.md, "Two ways of working"):
+Six homes, one for each kind of lesson, never interchangeable (CLAUDE.md, "Two ways of working"):
 
 | What was learned | Where |
 |---|---|

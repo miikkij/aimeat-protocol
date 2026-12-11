@@ -44,6 +44,8 @@
  *   v1.3.0 -- 2026-11-26 -- AGENTS.md must carry the merge rule (`pnpm ready`, nobody is asked), and
  *     AGENTS.md, the coding guides, the agent files and the skills are refused a line that states a
  *     rule CLAUDE.md has replaced (supersededProblems).
+ *   v1.4.0 -- 2026-12-11 -- The em-dash ban also reads the rule files in .claude/rules/, rewritten
+ *     free of them in the documentation audit of 2026-12-11 (fourteen had drifted in unchecked).
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -178,14 +180,15 @@ function main(): void {
     //    too, and since 2026-11-15 the agent files and AGENTS.md, which every subagent and every
     //    other coding agent reads first. A skill's `references/` files are held to it as well: a
     //    skill loads them as part of itself, and the 2026-11-15 splits moved a change log with 35
-    //    em-dashes into one. The rule files still carry some, moved verbatim from the old root file,
-    //    and are not read here until somebody rewrites them.
+    //    em-dashes into one. The rule files are read too since 2026-12-11, when the last em-dashes
+    //    they carried from the old root file were rewritten.
     const agents = markdownFiles(join(REPO, '.claude', 'agents'), (n) => n.endsWith('.md'));
+    const ruleFiles = markdownFiles(join(REPO, '.claude', 'rules'), (n) => n.endsWith('.md'));
     const agentsMd = existsSync(AGENTS_MD) ? [AGENTS_MD] : [];
     const skillReferences = readdirSync(SKILLS_DIR, { withFileTypes: true })
         .filter((d) => d.isDirectory())
         .flatMap((d) => markdownFiles(join(SKILLS_DIR, d.name, 'references'), (n) => n.endsWith('.md')));
-    for (const file of [CLAUDE_MD, ...skills, ...skillReferences, ...agents, ...agentsMd]) {
+    for (const file of [CLAUDE_MD, ...skills, ...skillReferences, ...agents, ...agentsMd, ...ruleFiles]) {
         readFileSync(file, 'utf-8').split('\n').forEach((line, i) => {
             if (line.includes('—')) problems.push(`${rel(file)}:${i + 1} has an em-dash, which this project's writing rule bans. Use a comma, a colon or two sentences.`);
         });

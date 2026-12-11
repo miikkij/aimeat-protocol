@@ -5,7 +5,8 @@
  * SPDX-License-Identifier: MIT
  * @description Says what this machine lacks for the repository's tests and gates, and what to run
  *   for each. A report, never a gate: it changes nothing and exits 1 only when a REQUIRED item is
- *   missing (Node, pnpm, this checkout's test env files, the pinned CodeQL).
+ *   missing (Node, pnpm, this checkout's test env files). CodeQL is reported, not required: since
+ *   2026-11-19 its one check runs in CI and with `pnpm check:fast --all` only.
  *
  *   WHY IT EXISTS. On 2026-10-13 a machine that had never run the test process took four detours
  *   that each needed knowledge from the code: pnpm was not installed and no document said how to get
@@ -15,6 +16,7 @@
  * @structure check(): Line[] per item · main()
  * @usage cd aimeat && pnpm machine:check
  * @version-history
+ *   v1.1.0 — 2026-12-11 — CodeQL is an info line, not a required item: check:field-reach is GitHub-only.
  *   v1.0.0 — 2026-10-16 — Initial (QA audit D8-09, D8-12, P9).
  */
 import { execFileSync, execSync } from 'node:child_process';
@@ -124,9 +126,9 @@ function checkCodeql(): void {
   try {
     const { cli, version } = JSON.parse(readFileSync(CODEQL_POINTER, 'utf8')) as { cli?: string; version?: string };
     if (cli && existsSync(cli) && version === CODEQL_BUNDLE.version) { say('ok', `CodeQL ${version} (${cli})`); return; }
-    say('missing', `CodeQL is registered at ${version ?? '?'}, not the pinned ${CODEQL_BUNDLE.version}; \`pnpm check:fast\` refuses without it`, '`pnpm codeql:install` downloads the pinned bundle over HTTPS (about 660 MB, no GitHub CLI needed), or `--from <codeql executable>` registers one already on disk.');
+    say('info', `CodeQL is registered at ${version ?? '?'}, not the pinned ${CODEQL_BUNDLE.version}; only \`pnpm check:fast --all\` needs it, since CI runs check:field-reach`, '`pnpm codeql:install` downloads the pinned bundle over HTTPS (about 660 MB, no GitHub CLI needed), or `--from <codeql executable>` registers one already on disk.');
   } catch {
-    say('missing', `CodeQL ${CODEQL_BUNDLE.version} is not installed; \`pnpm check:fast\` refuses without it`, '`pnpm codeql:install` downloads the pinned bundle over HTTPS (about 660 MB, no GitHub CLI needed), or `--from <codeql executable>` registers one already on disk.');
+    say('info', `CodeQL ${CODEQL_BUNDLE.version} is not installed; only \`pnpm check:fast --all\` needs it, since CI runs check:field-reach`, '`pnpm codeql:install` downloads the pinned bundle over HTTPS (about 660 MB, no GitHub CLI needed), or `--from <codeql executable>` registers one already on disk.');
   }
 }
 

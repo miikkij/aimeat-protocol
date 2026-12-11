@@ -143,9 +143,11 @@ own, as `CONTRIBUTING.md` says. Push `main` only.
   suites of the area the change reaches, one at a time with `--test=<suite>`. Never start a sweep
   or `pnpm gate` by hand: `pnpm ready` decides what runs, and the nightly runs everything.
 - **The roles in `.claude/agents/` are instructions, not Claude Code features.** Claude Code runs
-  them as subagents: module-builder, browser-verifier, gatekeeper, note-writer, ui-conformance and
-  ui-design-review. In another tool, read the role's file and do the role yourself, or give the
-  file to a second session as its brief. Where `CLAUDE.md` or a skill says "the note-writer agent"
+  them as subagents: module-builder, browser-verifier, gatekeeper (step 2 below), change-prover (a
+  change to identity, scope, concurrent writes or erasure, after step 2 and before step 3;
+  `.claude/rules/security.md`), note-writer, ui-conformance and ui-design-review. In another
+  tool, read the role's file and do the role yourself, or give the file to a second session as
+  its brief. Where `CLAUDE.md` or a skill says "the note-writer agent"
   or "spawn a browser-verifier", that is the role you follow.
 - Never `git add -A`. Stage files by name. No `Co-Authored-By` trailer.
 - A multi-line commit message goes in a file: `bash scripts/git-commit.sh <file>`. On Windows that
@@ -164,9 +166,11 @@ own, as `CONTRIBUTING.md` says. Push `main` only.
      it, and search the tests for every string the change rewrote. Red: read every red line, fix
      them all in one go, run it once more. A commit after these checks means running them again.
   3. `pnpm ready` from `aimeat/`. It runs on this machine, one run at a time, in its own worktree
-     (`.worktrees/ready-train`): every check but CodeQL, and the unit files and E2E suites the
-     change can reach, on both backends; the full sweep only when the change reaches what every
-     request passes through. It tests the commits of every session waiting at that moment together,
+     (`.worktrees/ready-train`). It runs every check but CodeQL (only the slow checks when your
+     `check:fast` passed on the same tree), and the unit files and E2E suites the change reaches,
+     on SQLite, and on PostgreSQL too only for a change under `src/storage/`. How many suites, and
+     which, is in CLAUDE.md's Git section; the full sweep runs nightly and with
+     `pnpm ready --full`. It tests the commits of every session waiting at that moment together,
      and each session gets its own verdict. Green, it pushes the commits to `main` (rebased, under
      new ids). Red, it says what is red and where the log is, and leaves `main` untouched. Start it
      once and wait; never run a sweep or `pnpm gate` beside it.

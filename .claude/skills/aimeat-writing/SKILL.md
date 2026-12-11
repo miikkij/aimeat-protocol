@@ -189,7 +189,7 @@ itse ei nähnyt yhtään.
    laatua, ja vasta ne tekevät simulaatiosta lukijan simulaation.
 
 4. **Korjaa jokainen löydös tai kirjaa miksi ei** (esim. aito sitaatti pysyy sanatarkkana:
-   Kalle Määtän "kanvas" jäi, mutta sai selventävän jatkolauseen). Sitten vasta julkaisu.
+   asiakkaan sitaatin "kanvas" jäi, mutta sai selventävän jatkolauseen). Sitten vasta julkaisu.
 5. **Varmista koneellisesti se minkä voi**: em-dashit, kielletyt sanat (solmu, node
    asiakaspinnassa) ja kieliversioiden pariteetti tarkistetaan skriptillä ennen ja jälkeen.
 
@@ -244,27 +244,10 @@ once, and every string on the node follows them:
 - **`tú`, never `usted` and never `vos`.** Spoken Bogotá leans on `usted`, but software addresses
   the reader as `tú` across the region, and the whole UI has to pick one and hold it.
 
-Vocabulary is fixed so about 18 000 strings agree with each other:
-
-| English | Spanish | Note |
-|---|---|---|
-| memory | memoria | |
-| workspace | espacio de trabajo | |
-| organism | organismo | |
-| node | nodo | |
-| agent | agente | |
-| app | aplicación | `app` only where a button has no room |
-| home (the product metaphor) | hogar | a person's own space here |
-| skill | habilidad | |
-| consent | consentimiento | |
-| provenance | procedencia | |
-| trust score | puntuación de confianza | |
-| owner (the role) | propietario | the human who owns the account |
-| deal (CRM) | oportunidad | |
-| viewer / contributor | lector / colaborador | |
-
-**Never translated**, in any language: `AIMEAT`, `morsel` / `morsels`, `MCP`, `GHII` / `GAII` /
-`GEAI`, `cortex`, `EXCHANGE`, `TURBO`, product names, and machine tokens (`done`, `failed`, `AUTH`).
+Vocabulary is fixed so that every Spanish string agrees with the others. The decided Spanish word
+for each concept is the `es` column of the `references/terms-*.md` files, and what is never
+translated or forbidden (`nodo` among them) is in `references/language-rules.md`. Look the word up
+there before you write it; this skill keeps no second copy.
 
 What gives a translation away here:
 

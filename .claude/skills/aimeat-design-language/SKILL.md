@@ -2,8 +2,8 @@
 name: aimeat-design-language
 description: "The look of the node's OWN screens under aimeat/public/ and aimeat/src/static/: the two faces (showroom outside, poster inside), the three type tokens every font on the site descends from, the four shapes, the colours, the wordmark, and the one place a value is changed (theme.css tokens), with the token map and the shape tables in references/. Use only when changing or judging one of those screens, or a font or colour token they read. Not for an app published on the node, whatever its name: an app forks a Design Book genre and has a look of its own."
 metadata:
-  version: 1.14.0
-  updated: 2026-11-15
+  version: 1.15.0
+  updated: 2026-12-07
   owner: Jouni Miikki
 ---
 

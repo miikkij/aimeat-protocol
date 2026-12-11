@@ -2,10 +2,12 @@
  * @file src/services/builder/events-first.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The rule both build specifications give an app builder about data that changes on
+ * @description The rule the build specification gives an app builder about data that changes on
  *   the node: it reaches the screen through an event, and a timer is the last resort. One home for
- *   the rule and for the list of change domains an app may hear, so the Atelier and the Classic
- *   specification cannot drift apart on it. Its own file because build-atelier-prompt.ts and
+ *   the rule and for the list of change domains an app may hear. The Atelier specification serves
+ *   it (atelierEventsFirst); the Classic specification was retired on 2026-11-19, and its section
+ *   (classicLiveUpdatesSection) is still built into the app-prompt.ts text but is in no Atelier
+ *   platform section. Its own file because build-atelier-prompt.ts and
  *   build-app-prompt.ts are at the 800-line limit; the Classic section "Live updates without a
  *   firehose" moved here unchanged and gained the rule as its opening.
  *
@@ -33,6 +35,8 @@
  * @structure EVENTS_FIRST_DOMAINS · atelierEventsFirst() · classicLiveUpdatesSection()
  * @usage import { atelierEventsFirst, classicLiveUpdatesSection } from './events-first.js';
  * @version-history
+ *   v1.3.1 - 2026-12-11 - Header only: one build specification remains (Atelier); the description
+ *     said both. No code change.
  *   v1.3.0 — 2026-11-19 — The list names the workspace domain for data other accounts write. A shared
  *     app listened to `memory`, which never reaches another account, and its second user saw no
  *     update. One short sentence, because the Atelier part `patterns` that carries this list sits

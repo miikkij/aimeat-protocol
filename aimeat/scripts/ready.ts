@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Finished work reaches main fast, after the tests the change reaches are green on it, and
  *   the run happens on this machine: the checks the session did not run, the unit files and the E2E
- *   suites the change reaches on both backends, and nothing for words no suite quotes.
+ *   suites the change reaches (on SQLite, and on PostgreSQL too for a change under src/storage/), and
+ *   nothing for words no suite quotes.
  *   When it is green, the commits go to main, and main is the only ref this pushes. When it is red it
  *   says what is red and stops; main is not touched.
  *

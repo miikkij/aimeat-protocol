@@ -24,6 +24,10 @@
 # 2026-11-21 — Step 4 writes the heartbeat as a call with its fields. It said "heartbeat whenever the
 # area changes" while claim_heartbeat accepted no area, so sessions sent `area` and `note` and were
 # refused; Lifecycle Central 3.x now takes both, and the line shows them.
+#
+# 2026-12-11: The CodeQL lines say what is true since 2026-11-19: the one check that needs CodeQL
+# (check:field-reach) runs on GitHub only, so neither `pnpm gate` nor `pnpm ready` needs it, and a
+# missing CodeQL is no reason to stop the session's work.
 set -u
 
 # Claude Code hands the hook a JSON object on stdin, and its session_id is the one thing a session
@@ -93,20 +97,21 @@ wt_all=$(git -C "${toplevel:-.}" worktree list --porcelain 2>/dev/null | grep -c
 wt_repo=$(git -C "${toplevel:-.}" worktree list --porcelain 2>/dev/null | grep '^worktree ' | grep -c '/\.worktrees/')
 printf '  %s worktrees, %s of them under .worktrees/ (git worktree list names them; the claims board says whose)\n' "$wt_all" "$wt_repo"
 
-# CodeQL decides whether `pnpm gate` is the whole CI check on this machine: check:field-reach needs
-# it, and without it the gate refuses. Read the pointer `pnpm codeql:install` writes, the same file
-# scripts/inventory/field-reach-facts.ts resolveCodeql() reads, and say which it is before any work.
+# CodeQL is needed by one check only, check:field-reach, which is `githubOnly` in
+# aimeat/scripts/lib/check-registry.mjs: CI runs it on main, and on this machine only
+# `pnpm check:fast --all` runs it. Read the pointer `pnpm codeql:install` writes, the same file
+# scripts/inventory/field-reach-facts.ts resolveCodeql() reads, and say which it is.
 codeql_ptr="$HOME/.aimeat/codeql.json"
 codeql_cli=''
 if [ -f "$codeql_ptr" ]; then
   codeql_cli=$(sed -n 's/.*"cli": *"\(.*\)".*/\1/p' "$codeql_ptr" | sed 's/\\\\/\\/g')
 fi
 if [ -n "$codeql_cli" ] && [ -f "$codeql_cli" ]; then
-  printf '\nCodeQL: registered (%s). pnpm gate runs the whole CI check here; do not wait for GitHub.\n' "$codeql_cli"
+  printf '\nCodeQL: registered (%s). Only pnpm check:fast --all uses it here; check:field-reach runs in CI on main.\n' "$codeql_cli"
 else
-  printf '\nCodeQL: MISSING on this machine. Install it FIRST, before any other work:\n'
+  printf '\nCodeQL: not on this machine. Nothing in the finishing steps needs it: check:field-reach,\n'
+  printf '  the one check that uses CodeQL, runs in CI on main. To run it here (pnpm check:fast --all):\n'
   printf '    cd aimeat && pnpm codeql:install\n'
-  printf '  Without it pnpm gate refuses check:field-reach, and the local CI run is not complete.\n'
 fi
 
 # The git hooks run only when core.hooksPath points at .githooks. The root `pnpm install` sets it and

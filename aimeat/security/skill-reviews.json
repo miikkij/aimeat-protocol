@@ -691,23 +691,23 @@
       "note": "The script for repo and marketing pictures, and the node tool an app's pictures come from instead."
     },
     "project:aimeat-library-authoring": {
-      "reviewedOn": "2026-12-10",
+      "reviewedOn": "2026-12-11",
       "watches": [
         "aimeat/scripts/build-sdk-libs.ts",
         ".githooks/pre-commit",
         "aimeat/src/services/builder/extension-prompt.ts"
       ],
-      "digest": "sha256:5b080b3b70cf5579e046d4d7"
+      "digest": "sha256:60dd10ff536010e740ac7bf3"
     },
     "project:aimeat-organism-records": {
-      "reviewedOn": "2026-11-23",
+      "reviewedOn": "2026-12-11",
       "watches": [
         "aimeat/src/services/exchange/odps.ts",
         "aimeat/src/static/sdk-libs/exchange/odps-completeness.js",
         "docs/known_gaps.md",
         ".claude/agents/note-writer.md"
       ],
-      "digest": "sha256:4b6c839260a290ae8b8b0ae3",
+      "digest": "sha256:ad5b8d30378f9efc85758eea",
       "note": "Most of it is about records on the node and Lifecycle Central; the code it makes claims about is the ODPS descriptor and its completeness list (which fields a validator reports missing), the known-gaps rule, and the decision_record call it shares with agent note-writer. Its frontmatter also carries a review-by date."
     },
     "project:aimeat-pages-links": {
@@ -718,11 +718,11 @@
       "digest": "sha256:67dd7aa966db35b562a8173e"
     },
     "project:aimeat-video": {
-      "reviewedOn": "2026-12-03",
+      "reviewedOn": "2026-12-11",
       "watches": [
         "assets/video/youtube-metadata.md"
       ],
-      "digest": "sha256:ea2ed41c76bc287d1908bb54",
+      "digest": "sha256:65156fb9cd89a7008ac5df33",
       "note": "Its tools (aimeat/scripts/demo-video/) and masters (genimages/) are gitignored and live on the developer's main machine only, so a watch cannot reach them; the tracked file it describes is the house-style metadata of the published clips."
     },
     "project:aimeat-writing": {
@@ -765,11 +765,12 @@
     "agent:gatekeeper": {
       "reviewedOn": "2026-12-11",
       "watches": [
-        "aimeat/scripts/gate.ts",
+        "aimeat/scripts/check-fast.ts",
+        "aimeat/scripts/lib/ready-train.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:1cae00f9b94173d4e6d523f0",
-      "note": "It runs pnpm gate and names the tiers and the E2E runner's command line."
+      "digest": "sha256:08a939e397513385b01a849c",
+      "note": "It is the step-2 runner: pnpm check:fast once, vitest --changed and the suites the change reaches on the claimed port; never pnpm gate, pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
       "reviewedOn": "2026-11-14",
@@ -780,12 +781,12 @@
       "note": "Its verification runs against the shared stub harness; its contract is node:aimeat-subagent-brief, which the lead pastes into the brief."
     },
     "agent:note-writer": {
-      "reviewedOn": "2026-12-03",
+      "reviewedOn": "2026-12-11",
       "watches": [
         "docs/pitfalls.md",
         ".claude/skills/aimeat-organism-records/SKILL.md"
       ],
-      "digest": "sha256:1427e188ec82facd9211fb51",
+      "digest": "sha256:a255b27150bdfb1f6e3988a4",
       "note": "It writes to the node and to docs/pitfalls.md by the homes CLAUDE.md names. It restates the pitfalls header's rule for a new section, and the workspace ids and decision_record call that aimeat-organism-records also states."
     },
     "agent:ui-conformance": {
@@ -983,20 +984,20 @@
     },
     "project:aimeat-library-authoring": {
       "aimeat/scripts/build-sdk-libs.ts": "89ff6b2cbc60e7bd",
-      ".githooks/pre-commit": "1c185b3481bd051a",
+      ".githooks/pre-commit": "60ffdf31d52edf96",
       "aimeat/src/services/builder/extension-prompt.ts": "6c81a9766059e94b"
     },
     "project:aimeat-organism-records": {
       "aimeat/src/services/exchange/odps.ts": "d3f4b8365c760ab0",
       "aimeat/src/static/sdk-libs/exchange/odps-completeness.js": "c6242c9fcfdbc5fc",
-      "docs/known_gaps.md": "7ff5346c65df2171",
-      ".claude/agents/note-writer.md": "65f8efe63a7a0b33"
+      "docs/known_gaps.md": "c9b4df2a382a336e",
+      ".claude/agents/note-writer.md": "dbf4b72419761c22"
     },
     "project:aimeat-pages-links": {
       "aimeat/src/routes/organisms/workspace-ops.ts": "4b4fb8fd3f24fea2"
     },
     "project:aimeat-video": {
-      "assets/video/youtube-metadata.md": "6922dbbbe218e6d0"
+      "assets/video/youtube-metadata.md": "a67b79f918d196ef"
     },
     "project:aimeat-writing": {
       "aimeat/src/i18n.ts": "d2d70c782a9c5e45",
@@ -1180,14 +1181,15 @@
       "aimeat/scripts/sandbox.ts": "4a9dcd85e9615499"
     },
     "agent:gatekeeper": {
-      "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "fd59b26cd21a21e9"
+      "aimeat/scripts/check-fast.ts": "bfab8a02cb686f71",
+      "aimeat/scripts/lib/ready-train.ts": "e56dcb611953e335",
+      "aimeat/test/run-e2e-ci.ts": "51a6d9234d4bdf95"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
     },
     "agent:note-writer": {
-      "docs/pitfalls.md": "51e3795570ea40ae",
+      "docs/pitfalls.md": "39667cfa591d9ba3",
       ".claude/skills/aimeat-organism-records/SKILL.md": "13283f127034ab15"
     },
     "agent:ui-conformance": {

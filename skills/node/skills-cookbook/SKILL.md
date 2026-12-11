@@ -16,7 +16,7 @@ UI locations are given alongside. Keep answers concrete: run the tool, show the 
 - "List the skills I can use" → `aimeat_skill_list` (node library + own + workspaces).
 - "Show this workspace's overview" → the map includes a **Skills (loadable expertise)** table with copy-ready refs.
 - "What skills teach the app X?" → `aimeat_skill_list` with `binding: app:{owner}/{file}`.
-- UI: Profile → Skills · workspace → Skills tab · Admin → Skills · app catalog → app detail.
+- UI: Settings & Controls → Skills · workspace → Skills tab · Admin → Skills · the Apps page (`/v1/appcat`) → an app's page.
 
 ## 2 · Use a skill right now (zero install)
 - "Load the AIMEAT skill `node:diagnose-a-workflow` and apply it" → `aimeat_skill_get`.
@@ -27,12 +27,12 @@ UI locations are given alongside. Keep answers concrete: run the tool, show the 
   → fetch via `aimeat_skill_get`, write `~/.claude/skills/{name}/` (project: `./.claude/skills/`),
   stamp `metadata.aimeat_ref: {ref}@{version}` + `aimeat_node` for update checks.
   CLI: `aimeat skill install node:manage-my-agents` (also `--project`, `--dir`, `--node/--token`).
-- claude.ai chat: Skills tab → **⤓ .zip** (`GET /v1/skills/{name}/zip`) → upload in Settings → Skills.
+- claude.ai chat: Settings & Controls → Skills → **.zip** (`GET /v1/skills/{name}/zip`) → upload in Settings → Skills.
 - The full recipe is in the node skill `install-skills-locally`.
 
 ## 4 · Boost an agent
 - "Link the skill `node:set-up-content-pipeline` to my agent crew-forge" → `aimeat_skill_link`.
-- UI: Profile → Agents → agent → Data Access → Skills picker. Links are refs (fresh at load);
+- UI: Settings & Controls → Agents → agent → Memory tab → Skills. Links are refs (fresh at load);
   pin production-critical ones (`…@1.0.0`). Crews: CrewSpec `skills` / `registry_skills` /
   `workspace_skills` (opt-in).
 
@@ -40,7 +40,7 @@ UI locations are given alongside. Keep answers concrete: run the tool, show the 
 - "Create a skill called `sanomat-style` that teaches …, and publish it" → `aimeat_skill_publish`
   (frontmatter: name + description = "what + when"). Republish bumps the version; last 10 pinnable.
 - Workspace skill (team-shared, rides exports/templates): workspace → Skills tab, or publish with
-  scope=workspace. App-bound: Profile → Apps → card → Attach skill, or frontmatter
+  scope=workspace. App-bound: the Apps page (`/v1/appcat`) → the app's page → + Attach skill, or frontmatter
   `metadata.binding: app:{owner}/{filename}` — agents check an app's skills before driving it.
 
 ## 6 · Operator moves (propose-then-confirm — show the owner the diff)

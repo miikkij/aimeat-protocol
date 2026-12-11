@@ -82,7 +82,7 @@ Run all three and report the numbers.
 
 Then verify the **feature**, not the render: perform the real interaction and confirm the result appears and persists. "It didn't crash" is not a pass.
 
-The same gate is served to app builders in `src/services/builder/app-prompt.ts` under "Before you call it done". Keep the two in step.
+App builders are served the same gate in two places: the section "Finishing" of the Atelier specification (`src/services/builder/atelier-prompt.ts`: every size in both themes, no horizontal overflow, every state, no console errors) and its platform section `verify` (`VERIFY_SECTION` in `src/data/builtin-skills.app-builder-common.ts`). Keep the three in step. The "Before you call it done" section of `src/services/builder/app-prompt.ts` belongs to the retired Classic text and is served to nobody.
 
 ## An Atelier app is accepted beside the genre it forked
 

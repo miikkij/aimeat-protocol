@@ -80,7 +80,7 @@ one of them is wrong even when it closes the hole.
 
 - A finding's or candidate's `intended_behavior` says what the path is FOR, not only what it must prevent.
 - `remediation.strategy` names the legitimate users of the refused path (the served libraries, the
-  bundled extensions and cortexes, the SPA, the CrewAI package, the apps in `C:/dev/apps`, the docs
+  bundled extensions and cortexes, the SPA, the CrewAI package, the apps in the `aimeat-apps/` repository, the docs
   and prompts above, anonymous mode) and how each keeps working. "Refuse X" alone is not a
   remediation.
 
@@ -104,10 +104,11 @@ one of them is wrong even when it closes the hole.
 2. **Behaviour-change list.** One row per observable change: before, now, the record that requires
    it, who could notice. Rows tied to no record go back to the old behaviour. The developer approves
    the list.
-3. **Tests in this order** (CLAUDE.md, Git). The suites the change reaches, on both backends, while
-   the work is in progress; `pnpm check:fast` once when it looks done, every red line fixed in one
-   go; then `pnpm ready`, which runs the E2E suites the change reaches on this machine, one run at
-   a time, and puts the round on `main` only when green. The full sweep (the purpose suites of wish
+3. **Tests in this order** (CLAUDE.md, Git, which also says how many suites `pnpm ready` runs).
+   The suites of the area the change reaches while the work is in progress; `pnpm check:fast` once
+   when it looks done, every red line fixed in one go; then `pnpm ready`, which runs the E2E suites
+   the change reaches on this machine (on SQLite, and on PostgreSQL too only for a change under
+   `src/storage/`), one run at a time, and puts the round on `main` only when green. The full sweep (the purpose suites of wish
    `wish-tarkoitustestit-e2e-sarjat-jotka-varmistavat-aimeatin-suunni` included) runs with
    `pnpm ready --full` and every night. A round that changes a behaviour waits for
    the developer's approval of the list above before `pnpm ready`.

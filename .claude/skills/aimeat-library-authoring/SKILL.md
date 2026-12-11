@@ -152,16 +152,18 @@ guest receives is missing from that table, so change the table in the same commi
 - **A collector writes one key per PERIOD, never one per item fetched.** The namespace has the
   same budget as any principal: 1024 kB per value, 1000 keys by default. One alert-map extension on
   this node keeps a whole day of alerts in `alerts.byDate.{date}` at a 74 kB median and is fine; a
-  news collector kept one key per article and reached 1,014 keys, over the shipped ceiling, while a
-  448 kB `index` key sat in the same namespace proving the megabyte works. The gate before shipping a scheduled collector: if
+  news collector kept one key per article (941 article keys, 1,014 keys in its namespace in all,
+  over the shipped ceiling), while a 448 kB `index` key sat in the same namespace proving the
+  megabyte works. The gate before shipping a scheduled collector: if
   `keys_per_day × 365` exceeds 1000, fold. Keep a `<prefix>.__index` key listing the periods held so
   a reader finds them without a scan.
 - The sandbox has no `Date.now()` you should trust for reproducibility: take `input.now` or `ctx.now()`.
 
 ## Library packs (vendored third-party)
 
-Registry `src/data/library-packs.ts` (+ `library-packs/{sdk,cortex,vendored}.ts`) is the **single
-source every AI-facing list derives from**: the build-app prompt, `GET /v1/libs`, the bootstrap
+Registry `src/data/library-packs.ts` (+ the pack files in `library-packs/`: `sdk.ts`, `cortex.ts`,
+`vendored.ts` and further `sdk-*.ts` and `vendored-*.ts` files split by area) is the **single
+source every AI-facing list derives from**: the build-app-atelier specification (`GET /v1/prompts/build-app-atelier`), `GET /v1/libs`, the bootstrap
 `sdk_libraries` block and the llms.txt table. Drift is E2E-enforced, so add the pack to the registry
 rather than to any of those lists.
 
