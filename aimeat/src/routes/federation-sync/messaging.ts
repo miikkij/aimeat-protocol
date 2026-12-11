@@ -5,6 +5,8 @@
  * @description Federation messaging + memory-replication routes — signed peer replicate, human↔human
  *   direct message, operator broadcast, delivery/read receipt, and attachment download grant. Extracted from federation-sync.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-11 — A message names the thread binding's supportNode when the sending peer answers this
+ *     node's support, so its reply lands in the person's ticket (services/message/thread-binding.ts).
  *   2026-11-24 — The replicate's refusal names its cause through peerActRefusal: the operator's
  *     permission for the peer (Core FED-16), the person's consent, or a deactivated account.
  *   2026-11-21 — An inbound message from another node gets its content risk marks at the intake point.
@@ -515,7 +517,11 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
                 // sender is already in it; a peer naming the id of a thread between other parties gets
                 // the pair's own thread (services/message/thread-binding.ts, secaudit2026oct26).
                 conversationId: message.conversationId
-                    ? await boundInboundConversationId(storage, { requested: message.conversationId, senderGhii: message.senderGhii, recipientGhii, recipientMailbox: deliveryGhii })
+                    ? await boundInboundConversationId(storage, {
+                        requested: message.conversationId, senderGhii: message.senderGhii, recipientGhii, recipientMailbox: deliveryGhii,
+                        // The node that answers this node's support: its reply lands in the person's ticket.
+                        ...(peer.supportUpstream === true && peer.status === 'active' ? { supportNode: peer.nodeId } : {}),
+                    })
                     : conversationIdFor(message.senderGhii, recipientGhii),
                 subject: message.subject ?? undefined,
                 senderGhii: message.senderGhii,

@@ -21,9 +21,11 @@
  * @usage
  *   const conversationId = await boundConversationId(storage, { requested, senderGhii, recipientGhii, recipientMailbox, senderReadsOwnerMailbox });
  * @version-history
- *   v1.1.0 — 2026-12-11 — A reply from another node keeps the ticket id a person on this node opened
- *     with that node's support address (`support@<node>`): the person's own row is addressed to it, so
- *     the reply had gone to the pair thread and the answer sat apart from the question.
+ *   v1.1.0 — 2026-12-11 — A reply from the node that answers this node's support (`supportNode`) keeps
+ *     the ticket id a person here opened with `support@<that node>`, whichever of its operators
+ *     answers: the person's own row is addressed to that address, so the reply had gone to the pair
+ *     thread and the answer sat apart from the question. Only for a ticket id that is not the
+ *     computable pair hash, and only from that node (change-prover run 2026-12-11).
  *   v1.0.0 — 2026-10-27 — Initial (secaudit2026oct26).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -35,13 +37,14 @@ type ThreadStorage = Pick<Storage, 'listConversation' | 'listAgentDmThread'>;
 
 /**
  * True when some row of `mailbox` under `id` names nobody of the account `account` (a person and their
- * agents). `alsoTheirs` is an address that stands for the sender as well: for a message from another
- * node, that node's support address, because a support ticket's rows on this side are addressed to
- * `support@<that node>` and the operator answering there is the sender of the reply.
+ * agents). `sideNode` is a node whose every identity stands for the sender as well: the support side
+ * of a ticket (boundInboundConversationId), where the rows on this side are addressed to
+ * `support@<that node>` and any of its operators may answer.
  */
-async function holdsThreadWithout(storage: ThreadStorage, mailbox: string, id: string, account: string, alsoTheirs?: string): Promise<boolean> {
+async function holdsThreadWithout(storage: ThreadStorage, mailbox: string, id: string, account: string, sideNode?: string): Promise<boolean> {
   const { messages } = await storage.listConversation(mailbox, id, { page: 1, perPage: 200 });
-  const theirs = (ghii: string) => deliveryTargetFor(ghii) === account || (!!alsoTheirs && ghii.toLowerCase() === alsoTheirs);
+  const theirs = (ghii: string) => deliveryTargetFor(ghii) === account
+    || (!!sideNode && parseGaiiLoose(ghii).node.toLowerCase() === sideNode);
   return messages.some(m => !theirs(m.senderGhii) && !theirs(m.recipientGhii));
 }
 
@@ -83,16 +86,23 @@ export async function boundConversationId(storage: ThreadStorage, input: {
  * The thread id a message from another node lands in. The peer names the id; it is kept when it is
  * the pair's own id, when the recipient's mailbox holds no thread under it, or when that thread
  * already has the sender in it. Otherwise the pair's own thread.
+ *
+ * `supportNode` is the node that answers this node's support (an active peer with supportUpstream,
+ * services/message/alias.ts), when there is one. A reply from that node lands in the ticket a person
+ * here opened with `support@<that node>`, whichever of its operators answers: the whole node is the
+ * ticket's other side. Only for a ticket id nobody can compute: a send straight to `support@<node>`
+ * with no subject has the pair hash of the two addresses as its id, and that thread stays the
+ * person's own with that address alone.
  */
 export async function boundInboundConversationId(storage: ThreadStorage, input: {
-  requested: string; senderGhii: string; recipientGhii: string; recipientMailbox: string;
+  requested: string; senderGhii: string; recipientGhii: string; recipientMailbox: string; supportNode?: string;
 }): Promise<string> {
   const pair = conversationIdFor(input.senderGhii, input.recipientGhii);
   if (input.requested === pair) return input.requested;
-  // A reply from the node that answers this node's support lands in the ticket the person opened with
-  // `support@<that node>` (services/message/alias.ts). Only that node's own support address counts,
-  // and a ticket's id is a random one, not a hash anyone can compute.
-  const senderNode = parseGaiiLoose(input.senderGhii).node;
-  const supportOfSender = senderNode ? `${SUPPORT_LOCAL_PART}@${senderNode}`.toLowerCase() : undefined;
-  return (await holdsThreadWithout(storage, input.recipientMailbox, input.requested, deliveryTargetFor(input.senderGhii), supportOfSender)) ? pair : input.requested;
+  const senderNode = parseGaiiLoose(input.senderGhii).node.toLowerCase();
+  const supportAddress = `${SUPPORT_LOCAL_PART}@${senderNode}`;
+  const computable = input.requested === conversationIdFor(input.recipientMailbox, supportAddress)
+    || input.requested === conversationIdFor(input.recipientGhii, supportAddress);
+  const sideNode = input.supportNode && senderNode && input.supportNode.toLowerCase() === senderNode && !computable ? senderNode : undefined;
+  return (await holdsThreadWithout(storage, input.recipientMailbox, input.requested, deliveryTargetFor(input.senderGhii), sideNode)) ? pair : input.requested;
 }

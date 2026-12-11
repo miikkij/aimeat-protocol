@@ -102,9 +102,15 @@ export async function readSupportUpstreamState(storage: Storage): Promise<Suppor
   return parseState((await storage.getMemory(SUPPORT_UPSTREAM_GAII, STATE_KEY))?.value);
 }
 
-async function writeState(storage: Storage, next: Omit<SupportUpstreamState, 'at'>): Promise<void> {
-  await updateRecord(storage, SUPPORT_UPSTREAM_GAII, STATE_KEY, parseState,
-    () => ({ ...next, at: new Date().toISOString() }), { tag: 'support-upstream' });
+/**
+ * Write the start's own state. Never over the operator's switch-off for the same node, which a removal
+ * or a PUT can write while the start waits for the upstream: false when that is what is stored.
+ */
+async function writeState(storage: Storage, next: Omit<SupportUpstreamState, 'at'>): Promise<boolean> {
+  const stored = await updateRecord(storage, SUPPORT_UPSTREAM_GAII, STATE_KEY, parseState,
+    (cur): SupportUpstreamState | typeof UNCHANGED => (cur?.nodeId === next.nodeId && cur.status === 'declined'
+      ? UNCHANGED : { ...next, at: new Date().toISOString() }), { tag: 'support-upstream' });
+  return !(stored?.nodeId === next.nodeId && stored.status === 'declined');
 }
 
 /**
@@ -128,10 +134,12 @@ async function savePeer(deps: Deps, peer: PeerInfo): Promise<void> {
   emitChange('federation');
 }
 
-async function markActive(deps: Deps, nodeId: string): Promise<void> {
+/** The upstream said yes: the row goes active, unless the operator switched it off meanwhile. */
+async function markActive(deps: Deps, nodeId: string): Promise<SupportUpstreamOutcome> {
+  if (!await writeState(deps.storage, { nodeId, status: 'linked' })) return { status: 'declined' };
   const row = deps.peers.get(nodeId);
-  if (row && row.status !== 'active') await savePeer(deps, { ...row, status: 'active', lastSeen: new Date().toISOString() });
-  await writeState(deps.storage, { nodeId, status: 'linked' });
+  if (row && row.status === 'approved') await savePeer(deps, { ...row, status: 'active', lastSeen: new Date().toISOString() });
+  return { status: 'linked' };
 }
 
 /** The upstream's answer about a request this node filed earlier: allowed, still waiting, or gone. */
@@ -188,8 +196,8 @@ export async function linkSupportUpstream(deps: Deps): Promise<SupportUpstreamOu
   // 3. This node's side: a contact link with support on, live only once the upstream says yes.
   const now = new Date().toISOString();
   if (held?.status === 'active') {
+    if (!await writeState(storage, { nodeId: named.nodeId, status: 'linked' })) return { status: 'declined' };
     await savePeer(deps, { ...held, supportUpstream: true });
-    await writeState(storage, { nodeId: named.nodeId, status: 'linked' });
     return { status: 'linked' };
   }
   await savePeer(deps, {
@@ -201,7 +209,7 @@ export async function linkSupportUpstream(deps: Deps): Promise<SupportUpstreamOu
   // A request filed at an earlier start: finished when its operator allowed it, filed again when gone.
   if (state?.nodeId === named.nodeId && state.status === 'waiting' && state.requestId) {
     const asked = await requestStatus(named.url, state.requestId);
-    if (asked === 'allowed') { await markActive(deps, named.nodeId); return { status: 'linked' }; }
+    if (asked === 'allowed') return markActive(deps, named.nodeId);
     if (asked === 'waiting') return { status: 'waiting', requestId: state.requestId };
     if (asked === 'unreachable') return { status: 'unreachable', detail: 'The upstream did not answer about the waiting request.' };
   }
@@ -228,25 +236,25 @@ export async function linkSupportUpstream(deps: Deps): Promise<SupportUpstreamOu
   if (!answer.ok) return { status: 'unreachable', detail: answer.message };
   const data = (answer.json as { data?: { status?: string; request_id?: string }; error?: { code?: string; message?: string } } | undefined);
   if (answer.status === 200 && data?.data?.status === 'active') {
-    await markActive(deps, named.nodeId);
-    logger.info('Linked to the support upstream', { upstream: named.nodeId });
-    return { status: 'linked' };
+    const outcome = await markActive(deps, named.nodeId);
+    if (outcome.status === 'linked') logger.info('Linked to the support upstream', { upstream: named.nodeId });
+    return outcome;
   }
   // The upstream already holds this node as its peer (a link from an earlier start whose state was
   // lost, or one an operator made by hand): the link stands.
-  if (answer.status === 409 && data?.error?.code === 'CONFLICT') {
-    await markActive(deps, named.nodeId);
-    return { status: 'linked' };
-  }
+  if (answer.status === 409 && data?.error?.code === 'CONFLICT') return markActive(deps, named.nodeId);
   if (answer.status === 202 && data?.data?.request_id) {
-    await writeState(storage, { nodeId: named.nodeId, status: 'waiting', requestId: data.data.request_id });
+    if (!await writeState(storage, { nodeId: named.nodeId, status: 'waiting', requestId: data.data.request_id })) return { status: 'declined' };
     logger.info('The support upstream\'s operator decides on the link', { upstream: named.nodeId, requestId: data.data.request_id });
     return { status: 'waiting', requestId: data.data.request_id };
   }
-  // Refused: this node's own row goes, so the Federation page shows no link that is not there.
-  peers.delete(named.nodeId);
-  await storage.deleteFederationPeer(named.nodeId);
-  emitChange('federation');
+  // Refused: this node's own row goes, so the Federation page shows no link that is not there. A row
+  // the operator changed meanwhile (removed, parked) is theirs and stays.
+  if (peers.get(named.nodeId)?.status === 'approved') {
+    peers.delete(named.nodeId);
+    await storage.deleteFederationPeer(named.nodeId);
+    emitChange('federation');
+  }
   return refuse(`The upstream answered ${answer.status} ${data?.error?.code ?? ''}: ${data?.error?.message ?? 'no reason given'}`.trim());
 }
 
