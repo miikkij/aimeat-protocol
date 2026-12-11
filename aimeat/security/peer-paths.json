@@ -25,6 +25,10 @@
       "count": 1,
       "why": "removePeer, behind the operator role on REST and operator:admin on MCP: sets de-peering status with its grace end. Status only."
     },
+    "src/services/federation/support-upstream.ts": {
+      "count": 1,
+      "why": "linkSupportUpstream, run at start only, from the operator's own settings (AIMEAT_SUPPORT_UPSTREAM_URL, _NODE_ID, _PUBLIC_KEY): the peer is written with the url, node id and key the settings name, and only after the card at that url names that node id and key; contact tier, status approved until the upstream admits this node, then active. A row held under another key, a parked row and an operator's switch-off are never written over (2026-12-11)."
+    },
     "src/services/federation.ts": {
       "count": 3,
       "why": "The heartbeat loop: availability, version and status from a ping signed by this node. Status and statistics only; never the url or the key."

@@ -347,7 +347,7 @@
       "digest": "sha256:01f4c63fb2f42be49368def3"
     },
     "18. Federation and your own node": {
-      "reviewedOn": "2026-12-03",
+      "reviewedOn": "2026-12-11",
       "watches": [
         "aimeat/src/routes/federation.ts",
         "aimeat/src/services/federation.ts",
@@ -358,7 +358,7 @@
         "aimeat/src/routes/federation-genesis.ts",
         "aimeat/src/services/personal-tunnel.ts"
       ],
-      "digest": "sha256:0e6c5867723104c709a81627"
+      "digest": "sha256:7abd40fb4ab3fb7792d2af13"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-12-07",
@@ -1293,7 +1293,7 @@
       "aimeat/src/routes/federation-peer/lifecycle.ts": "523667625c39e924",
       "aimeat/src/routes/federation-peer/link-invites.ts": "ed52588b41698676",
       "aimeat/src/routes/federation-peer/overview.ts": "f0751a919c1b52d9",
-      "aimeat/src/routes/federation-peer/peers.ts": "81beac5c65a27ce7",
+      "aimeat/src/routes/federation-peer/peers.ts": "79c8419781d785ba",
       "aimeat/src/routes/federation-peer/policy-book.ts": "1c97de6cc38d4d22",
       "aimeat/src/routes/federation-peer/promotion.ts": "0533825a9bc7af91",
       "aimeat/src/routes/federation-auth.ts": "65edb164fb43ed0c",

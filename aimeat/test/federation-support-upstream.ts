@@ -23,18 +23,11 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from '../src/server.js';
 import { loadConfig, type AimeatConfig } from '../src/config.js';
 import type { Server } from 'node:http';
-import { setupOperator as registerOperator, ownerSignIn } from './helpers/owner-login.js';
+import { setupOperator as registerOperator, ownerSignIn, registerOwner } from './helpers/owner-login.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
+import { test, assert, json, expectRefusal, finish } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
-
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 
 type Json = (p: string, o?: RequestInit) => Promise<{ status: number; body: any }>;
 interface NodeState {
@@ -43,14 +36,8 @@ interface NodeState {
 }
 type Upstream = Partial<Pick<AimeatConfig, 'supportUpstreamUrl' | 'supportUpstreamNodeId' | 'supportUpstreamPublicKey' | 'supportUpstreamInvite'>>;
 
-function makeJson(baseUrl: string): Json {
-    return async (path, opts: RequestInit = {}) => {
-        const res = await fetch(`${baseUrl}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-        const ct = res.headers.get('content-type') ?? '';
-        const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-        return { status: res.status, body };
-    };
-}
+/** The harness's request, aimed at one of this suite's own nodes. */
+const makeJson = (baseUrl: string): Json => (path, opts = {}) => json(`${baseUrl}${path}`, opts);
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
 
@@ -271,6 +258,16 @@ await test('U7. REFUSED — an invite made for another node, and used, admits no
 
 console.log('\nPhase 4 — the buyer decides on their own node');
 
+await test('U7b. REFUSED — an account on C that is not its operator cannot switch support off', async () => {
+    const other = await registerOwner(C.baseUrl, `supupx${ts}`);
+    const r = await C.json(`/v1/federation/peers/${V.nodeId}`, {
+        method: 'PUT', headers: auth(other.token), body: JSON.stringify({ support_upstream: false }),
+    });
+    expectRefusal(r, 403);
+    const onC = (await peersOf(C)).find(p => p.node_id === V.nodeId);
+    assert(onC?.support_upstream === true, `support still reaches V: ${JSON.stringify(onC ?? null)}`);
+});
+
 await test('U8. The buyer switches support to V off, and it stays off over a restart', async () => {
     const off = await C.json(`/v1/federation/peers/${V.nodeId}`, {
         method: 'PUT', headers: auth(C.ownerToken), body: JSON.stringify({ support_upstream: false }),
@@ -308,6 +305,5 @@ await test('U10. E without the settings links nothing and keeps support local, a
     assert(r.status === 201 && !r.body.data.addressed_to, `support is local on E: ${JSON.stringify(r.body.data)}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed`);
 for (const n of [V!, C!, D!, F!, E!]) if (n) n.server.close();
-process.exit(failed > 0 ? 1 : 0);
+finish();
