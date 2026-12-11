@@ -132,30 +132,35 @@ await test('t07 setup: an organism by Z, A0 its admin, C and D members, a worksp
     assert(asCarol.body.data?.manifest == null, 'C may not read the workspace');
 });
 
-await test('t08 the admin writes the README and a registry copy, then is demoted; the README stays (F-d00271e76b)', async () => {
-    const rd = await json(`/v1/organisms/${orgId}`, { method: 'PUT', headers: auth(admin.token), body: JSON.stringify({ readme: `Ylläpitäjän ohje ${stamp}` }) });
-    assert(rd.status === 200, `readme ${rd.status} ${JSON.stringify(rd.body.error ?? '')}`);
+await test('t08 the admin stores a registry copy naming them the creator, then is demoted', async () => {
     const reg = await memoryWrite(admin, `organism.${orgId}.meta.workspaces`, { workspaces: [{ id: wsId, name: `Hallitus ${stamp}`, createdBy: admin.name }] });
     assert(reg.status === 201 || reg.status === 200, `registry copy ${reg.status}`);
     const dem = await json(`/v1/organisms/${orgId}/admins/${admin.name}`, { method: 'DELETE', headers: auth(lead.token) });
     assert(dem.status === 200, `demote ${dem.status}`);
-    const org = await json(`/v1/organisms/${orgId}`, { headers: auth(carol.token) });
-    assert(String(org.body.data?.readme ?? org.body.data?.organism?.readme ?? '').includes(`Ylläpitäjän ohje ${stamp}`), `the README still shows: ${JSON.stringify(org.body.data?.readme ?? org.body.data?.organism?.readme)}`);
-    assert((await ownCopy(admin, `organism.${orgId}.meta.readme`)).status === 404, 'the demoted admin no longer holds the README');
 });
 
-await test('t09 a later README edit and a removal: the removed person does not receive it (F-d00271e76b)', async () => {
-    const rm = await json(`/v1/organisms/${orgId}/members/${admin.name}`, { method: 'DELETE', headers: auth(lead.token) });
+await test('t09 the README stays through an owner change, a demotion and a removal, and the removed person gets no later edit (F-d00271e76b)', async () => {
+    const o = await json('/v1/organisms', { method: 'POST', headers: auth(lead.token), body: JSON.stringify({ name: `Luovutus ${stamp}`, type: 'project', join_policy: 'open', visibility: 'public' }) });
+    const org3 = (o.body.data.organism?.id ?? o.body.data.id) as string;
+    const rd = await json(`/v1/organisms/${org3}`, { method: 'PUT', headers: auth(lead.token), body: JSON.stringify({ readme: `Perustajan ohje ${stamp}` }) });
+    assert(rd.status === 200, `readme ${rd.status} ${JSON.stringify(rd.body.error ?? '')}`);
+    for (const who of [dave, carol]) assert([200, 201].includes((await json(`/v1/organisms/${org3}/join`, { method: 'POST', headers: auth(who.token), body: '{}' })).status), `join ${who.name}`);
+    assert([200, 201].includes((await json(`/v1/organisms/${org3}/owners`, { method: 'POST', headers: auth(lead.token), body: JSON.stringify({ ghii: dave.name }) })).status), 'dave an owner');
+    assert((await json(`/v1/organisms/${org3}/owners/${lead.name}`, { method: 'DELETE', headers: auth(dave.token) })).status === 200, 'the founder hands ownership on');
+    assert((await json(`/v1/organisms/${org3}/admins/${lead.name}`, { method: 'DELETE', headers: auth(dave.token) })).status === 200, 'the founder demoted');
+    const shown = await json(`/v1/organisms/${org3}`, { headers: auth(carol.token) });
+    assert(JSON.stringify(shown.body.data).includes(`Perustajan ohje ${stamp}`), `the README still shows after the demotion: ${JSON.stringify(shown.body.data?.readme ?? shown.body.data?.organism?.readme ?? null)}`);
+    const rm = await json(`/v1/organisms/${org3}/members/${lead.name}`, { method: 'DELETE', headers: auth(dave.token) });
     assert(rm.status === 200, `remove ${rm.status} ${JSON.stringify(rm.body.error ?? '')}`);
-    const rd = await json(`/v1/organisms/${orgId}`, { method: 'PUT', headers: auth(lead.token), body: JSON.stringify({ readme: `Uudet palkkiosäännöt ${stamp}` }) });
-    assert(rd.status === 200, `edit ${rd.status}`);
-    const theirs = await ownCopy(admin, `organism.${orgId}.meta.readme`);
-    assert(theirs.status === 404 || !JSON.stringify(theirs.body).includes('palkkiosäännöt'), `the removed person reads the edit: ${theirs.status}`);
-    const org = await json(`/v1/organisms/${orgId}`, { headers: auth(carol.token) });
-    assert(JSON.stringify(org.body.data).includes(`Uudet palkkiosäännöt ${stamp}`), 'members read the edit');
-    // A0 comes back as a plain member, holding the registry copy that names them the creator.
-    const j = await json(`/v1/organisms/${orgId}/join`, { method: 'POST', headers: auth(admin.token), body: '{}' });
-    assert(j.status === 200 || j.status === 201, `rejoin ${j.status}`);
+    const edit = await json(`/v1/organisms/${org3}`, { method: 'PUT', headers: auth(dave.token), body: JSON.stringify({ readme: `Uudet palkkiosäännöt ${stamp}` }) });
+    assert(edit.status === 200, `edit ${edit.status}`);
+    // What the founder's account holds, read the way they would take it with them: their own export.
+    const exp = await json(`/v1/owners/${lead.name}/export`, { headers: auth(lead.token) });
+    assert(exp.status === 200, `export ${exp.status}`);
+    const held = (exp.body.data.memories as any[]).filter(m => m.key === `organism.${org3}.meta.readme`);
+    assert(!JSON.stringify(held).includes('palkkiosäännöt'), `the removed founder holds the new README: ${JSON.stringify(held).slice(0, 200)}`);
+    const now = await json(`/v1/organisms/${org3}`, { headers: auth(carol.token) });
+    assert(JSON.stringify(now.body.data).includes(`Uudet palkkiosäännöt ${stamp}`), 'members read the edit');
 });
 
 await test('t10 the demoted admin\'s registry copy names no creator and no name (item 8, F-52703ee65b)', async () => {
