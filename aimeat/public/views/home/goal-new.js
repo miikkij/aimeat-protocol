@@ -18,6 +18,7 @@
  * @structure default GoalNewView({ navigate })
  * @usage routed at /v1/home?new-goal=1 by spa.html (optional say=<sentence>)
  * @version-history
+ *   v2.0.2 — 2026-12-11 — Signed out, the page asks for a sign-in instead of showing the form.
  *   v2.0.1 — 2026-11-28 — The own-AI prompt copies under PromptCard's default words, common.copyForAi
  *     ("Copy the prompt for your AI"); it read home.goalNew.copyPrompt.
  *   v2.0.0 — 2026-10-25 — The AI's proposal first: sentence → plan → start. The rules form moved to
@@ -108,6 +109,16 @@ export default function GoalNewView({ navigate }) {
     sub=${g('subAi', 'Say what you want done. Your AI plans who does what and shows it to you before anything starts.')} />`;
   const ownAi = html`<${PromptCard} label=${g('ownAiPropose', 'Or give it to your own AI (Claude, ChatGPT, Codex…)')}
     prompt=${ownAiGoalRequest(statement.trim() || '…')} />`;
+
+  // Signed out, the page asks for a sign-in, as every other page of the home does (goal.js): it showed
+  // the goal form to a visitor who could not send it (Safari sweep, 2026-12-11).
+  if (!session) {
+    return html`
+      <${PageFrame} width="narrow">
+        <${PageIntro} title=${g('title', 'A new goal')} sub=${tr('home.signInDesc', 'Sign in to see where you left off.')} />
+        <${FormActions}><${Loud} onClick=${() => navigate('/v1/portal')}>${tr('home.signIn', 'Sign in')}<//><//>
+      <//>`;
+  }
 
   if (phase === 'started') {
     return html`<${PageFrame} width="narrow">${back}${intro}<${MissingAgents} goalId=${started.id} missing=${started.missing} navigate=${navigate} /><//>`;
