@@ -10,7 +10,7 @@ every step below starts with a backup of the database, `.env` and the node key f
 |---|---|---|---|
 | Data key | `AIMEAT_ENCRYPTION_KEY`, and `AIMEAT_TOTP_ENCRYPTION_KEY` on a node set up by `aimeat init`; `AIMEAT_ENCRYPTION_KEY_1` and `AIMEAT_ENCRYPTION_KEY_CURRENT` during a replacement | Every stored secret: AI provider keys, the secrets vault, the content of secret shares (open and sealed), extension and MCP server secrets, connected accounts, payment provider secrets, file store credentials, two-step sign-in secrets, secret Config settings, the node key's database copy when no passphrase is set, mail waiting to be sent, a first sign-in's password waiting for a verified address, app watermarks | Yes, with a second key and the re-encrypt job ("Replacing the data key" below). Also adding `AIMEAT_ENCRYPTION_KEY` to a node that ran on the TOTP key |
 | Key passphrase | `AIMEAT_KEY_PASSPHRASE` | The node key file, and the node key's copy in the database | No procedure. Keep it as it is |
-| Node key | `AIMEAT_NODE_KEY_PATH` (Ed25519) | The node's federation identity, and, through the token keys derived from it, every token the node issues | No. A new node key is a new identity for every peer and ends every issued token |
+| Node key | `AIMEAT_NODE_KEY_PATH` (Ed25519) | The node's federation identity, and, through the keys derived from it, every token the node issues and the ML-DSA-65 signature on its requests to peers | No. A new node key is a new identity for every peer and ends every issued token |
 
 ## The data key
 
@@ -107,6 +107,11 @@ The node key (Ed25519) is the node's identity. It signs every federation message
 parties outside the node verify with the node's published key: a verifiable credential
 (`aimeat/src/services/vc-issuer.ts`), the dataspace identity token (`aimeat/src/services/dataspace/identity.ts`)
 and the signed agent card (`aimeat/src/routes/agents-v2/card.ts`).
+
+The node's requests to its peers also carry a second signature, with an ML-DSA-65 key
+(post-quantum). That key is not stored: every process derives it from the node key's Ed25519 seed
+with HKDF-SHA512 (`aimeat/src/auth/node-pq-key.ts`, `aimeat/src/auth/node-keys.ts`). A new node key
+therefore gives a new ML-DSA-65 key too, and there is nothing else to back up or rotate.
 
 Every token the node issues and checks itself is signed with a key of its own kind
 (`aimeat/src/auth/node-signer.ts`): a session, a download address, an upload address, a share link, a

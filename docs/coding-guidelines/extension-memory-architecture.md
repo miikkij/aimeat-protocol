@@ -107,34 +107,37 @@ only a record whose visibility is `public`.
 
 ### Cortex (client-side JS, browser)
 
-A cortex keeps four internal helpers and does not export them:
+A cortex lib is plain browser JavaScript that the node serves as it was installed, with nothing
+added (`serveLib` in `src/routes/cortex.ts`). The node injects no helper into it. A cortex reaches
+data and extensions through the served `aimeat-data.js` library (`src/static/sdk-libs/data/index.js`),
+which the app loads before the cortex together with `aimeat-auth.js`:
 
-```javascript
-readExtMemory(extName, key)    → AIMEAT.data.getPublic('ext:' + extName, key)
-                                 // Unauthenticated GET /v1/memory/ext%3Aname/key
-                                 // Returns the value or null
-
-readOwnerMemory(key)           → AIMEAT.data.get(key)
-                                 // Authenticated GET /v1/memory/key
-                                 // Reads from current user's own namespace
-
-writeOwnerMemory(key, value)   → AIMEAT.data.set(key, value)
-                                 // Authenticated PUT /v1/memory/key
-                                 // Writes to current user's own namespace
-
-callExt(extName, actionId, body) → session.fetch('/v1/ext/' + extName + '/' + actionId, ...)
-                                   // Authenticated POST, resolves to the parsed envelope
-                                   // Do NOT call .json(); check res.ok before res.data
 ```
+AIMEAT.data.getPublic('ext:' + extName, key)  → unauthenticated GET /v1/memory/ext%3Aname/key
+                                                 resolves to the value, or null when the key is missing
+AIMEAT.data.get(key)                          → the signed-in user's own namespace (with the creator
+                                                 fallback described under "Translations and settings")
+AIMEAT.data.set(key, value)                   → POST /v1/memory in the signed-in user's own namespace,
+                                                 private unless opts say { visibility: 'public' }
+AIMEAT.data.action(extName, actionId, input)  → POST /v1/ext/{name}/{actionId}; `name/instanceId` for
+                                                 one instance. Resolves to the action's `data` and
+                                                 THROWS on a refusal, with the node's `code` on the error
+```
+
+A cortex may wrap these in private functions of its own, but those are its own code: nothing on
+the node defines or provides `callExt`, `readExtMemory`, `readOwnerMemory` or `writeOwnerMemory`.
+The bundled cortexes call `AIMEAT.data` directly (for example `public/cortex-bundled/aimeat-flow.js`).
+
+For a route the data library does not cover, a cortex uses the signed-in session's own fetch:
+`AIMEAT.auth.getSession().fetch(path, opts)` (`src/static/sdk-libs/_core/session.js`). It adds the
+token and resolves to the parsed envelope; see mistake 4 below.
 
 ### App (client-side JS, browser)
 
 Apps call cortex public methods ONLY. They NEVER call:
-- `callExt()` (private cortex helper)
-- `readExtMemory()` (private cortex helper)
-- `writeOwnerMemory()` (private cortex helper)
-- `/v1/ext/...` directly (raw extension calls)
-- `/v1/memory/ext:name/...` directly (raw memory reads)
+- `AIMEAT.data.action()` or `/v1/ext/...` directly (extension actions are the cortex's job)
+- `AIMEAT.data.getPublic('ext:…')` or `/v1/memory/ext:name/...` directly (extension data is read
+  through the cortex)
 
 ```javascript
 // App uses cortex public API:
@@ -151,15 +154,15 @@ const tr = await AIMEAT.myLib.getTranslations('fi');
 ┌─────────────────────────────────────────────────────────┐
 │  APP (browser)                                          │
 │  Uses: AIMEAT.myLib.method()                            │
-│  NEVER: callExt, readExtMemory, /v1/ext/, /v1/memory/  │
+│  NEVER: data.action, /v1/ext/, /v1/memory/ext:         │
 └──────────────────────┬──────────────────────────────────┘
                        │ calls public methods
 ┌──────────────────────▼──────────────────────────────────┐
 │  CORTEX (browser IIFE)                                  │
-│  Reads ext data:  readExtMemory() → getPublic()         │
-│  Reads user data: readOwnerMemory() → AIMEAT.data.get() │
-│  Writes user data: writeOwnerMemory() → AIMEAT.data.set()│
-│  Calls extension: callExt() → POST /v1/ext/name/action  │
+│  Reads ext data:   AIMEAT.data.getPublic('ext:name', k) │
+│  Reads user data:  AIMEAT.data.get(key)                 │
+│  Writes user data: AIMEAT.data.set(key, value)          │
+│  Calls extension:  AIMEAT.data.action(name, action, in) │
 └──────────────────────┬──────────────────────────────────┘
                        │ HTTP calls
 ┌──────────────────────▼──────────────────────────────────┐
@@ -178,7 +181,7 @@ const tr = await AIMEAT.myLib.getTranslations('fi');
 
 1. **Extension is sovereign over its namespace.** It decides what to store, what format, what keys. No one else modifies ext:{name} data.
 
-2. **Cortex trusts extension's API contract.** When cortex calls `callExt('prh', 'searchCompanies', {query})`, it trusts the extension returns `{companies, totalResults}` or an error. Cortex handles errors and does not second-guess the extension's data structure.
+2. **Cortex trusts extension's API contract.** When cortex calls `AIMEAT.data.action('prh', 'searchCompanies', { query })`, it trusts the extension returns `{companies, totalResults}` or an error. Cortex handles errors and does not second-guess the extension's data structure.
 
 3. **App trusts cortex's public API.** The app never bypasses cortex to call extensions or read memory directly.
 
@@ -319,15 +322,17 @@ The app-builder registry `src/data/appdev-pitfalls.ts` holds the same traps for 
 apps (`three-namespaces`, `callext-path`, `session-fetch-parsed`, `cortex-register-reactivate`,
 `ext-manifest-strict`).
 
-### 1. Wrong API path for callExt
+### 1. Wrong API path for an extension action
 ```javascript
+const session = AIMEAT.auth.getSession();
 // WRONG: POST on this path answers 404. It exists only for GET and PATCH of the action's script.
 session.fetch('/v1/extensions/' + name + '/actions/' + action, ...)
 
-// CORRECT:
-session.fetch('/v1/ext/' + name + '/' + action, ...)
+// CORRECT: the data library builds the path, and sends the session when someone is signed in:
+const result = await AIMEAT.data.action(name, action, input);
 // An instance:
-session.fetch('/v1/ext/' + name + '/' + instanceId + '/' + action, ...)
+const result2 = await AIMEAT.data.action(name + '/' + instanceId, action, input);
+// The path it calls: POST /v1/ext/{name}/{actionId}, or /v1/ext/{name}/{instanceId}/{actionId}
 ```
 
 ### 2. Using raw fetch instead of AIMEAT.data
@@ -352,7 +357,10 @@ The install is refused, naming the file, when a lib component has no bytes under
 (`libsWithoutContent` in `src/services/cortex/lifecycle.ts`).
 
 ### 4. session.fetch returns the parsed envelope
+`session` here is `AIMEAT.auth.getSession()`; there is no global `session`. `AIMEAT.data.action`
+is different: it resolves to the action's `data` and throws on a refusal.
 ```javascript
+const session = AIMEAT.auth.getSession();
 // WRONG: double-parsing:
 const resp = await session.fetch(url, opts);
 const json = await resp.json(); // CRASHES: resp is already parsed

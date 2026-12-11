@@ -40,11 +40,11 @@ number is never reused.
 | § | What you see | Shape |
 |---|---|---|
 | 1 | An edit that does not take | · |
-| 2 | 404 on a route that exists, or F5 404 on a SPA view | · |
+| 2 | 404 on a route that exists | · |
 | 3 | A form that always 400s after a route gained a required field | 3 |
-| 4 | Stale open view while typing; spacing silently collapsed to zero | 1 |
-| 5 | A raw key on screen, or an edited string that still shows the old word | 1 |
-| 6 | Anonymous treated as authed; an app 403s on a scope it cannot get | 4 |
+| 4 | Stale open view while typing | 1 |
+| 5 | A raw key on screen | 1 |
+| 6 | Anonymous treated as authed; a replaced route lost a guard | 4 |
 | 7 | Works on one backend, silently wrong on the other; an upgrade crash-loop | 3 |
 | 12 | Fixed it and prod still shows the bug; works in a shell, fails under systemd | · |
 | 13 | node_modules emptied under the main checkout; Cannot find module after a rebase | 5 |
@@ -89,10 +89,9 @@ number is never reused.
 - **An edit seems to have no effect.** Three different reloads: a file under `public/` is served `no-cache` with an ETag, so F5 is enough; a served SDK lib (`src/static/sdk-libs/`) is BUILT, so it needs `pnpm build:sdk` first; a backend `src/` change needs a `pnpm dev` restart, because the dev server does not watch it. `pnpm dev` is not a full watcher: the rest of `src/static/*` is served fresh on F5, like `public/*`.
 
 ## 2. Routing (Express + SPA)
-*Symptoms: 404 on a route that exists, F5 → 404 on a SPA view.*
+*Symptoms: 404 on a route that exists.*
 
 - **Route ordering matters** — register static routes (`/v1/memory/search`) BEFORE parameterized ones (`/v1/memory/:key`), and literal sub-paths (`/workspace/graph`) before the bare parent.
-- A new SPA view goes in both `SPA_PAGE_PATHS` and `spa.html` `ROUTES`; `test/unit/spa-routes-parity.test.ts` holds the two lists equal since 2026-11-21.
 
 ## 3. Frontend ↔ backend contract drift
 *Symptoms: a form that always 400s.*
@@ -100,24 +99,22 @@ number is never reused.
 - **A backend `required` field silently 400s the forms that don't send it.** → When a route gains a required field, **grep for EVERY client form/service that POSTs there** — there are often several (e.g. the App Catalog's dialogs under `public/views/appcat/dialogs/` AND the Profile form `public/views/profile/apps-tab.js` + `public/js/services/apps.js`).
 
 ## 4. Frontend rendering, cache & modules
-*Symptoms: stale data after an update, an edit that "didn't take" until reload, spacing that collapsed to zero.*
+*Symptoms: stale data after an update, an edit that "didn't take" until reload.*
 
 - **A live-update handler that skips its data reload while an input/editor is focused leaves the OPEN view stale while you type.** A common (over-broad) "don't yank scroll mid-typing" guard tests `document.activeElement` (INPUT/TEXTAREA/contentEditable) and skips the whole re-fetch when composing — so the *list* refreshes (unread badge ticks up) but the *open detail view* never shows the incoming data until you send/reopen. Reads as "SSE is broken / not wired" when the wire is fine. → **Never gate the DATA reload on focus.** Always re-fetch on the event; push any "don't move the scroll while typing" concern into the scroll effect instead (suppress the one-time auto-jump when the composer is focused — near-bottom *follow* still applies), so new items render without stealing the caret/scroll. → `inbox-tab.js` + `inbox-tab/use-thread-ux.js`
 - **A tab-module edit looks stale** because of the SPA module registry / bfcache — F5 for a fresh load; navigate via `about:blank` to defeat bfcache when verifying.
-- A `var(--x)` that nothing defines and that has no fallback is refused by `pnpm check:css-facts` since 2026-11-21 (`--space-N` has no definition on this theme: write `var(--space-3, 0.75rem)`).
 
 ## 5. i18n & locales
 *Symptoms: a raw key rendered instead of text, a key present in one language only.*
 
 - **`t()` silently returns the raw key on a miss** — if you see `profile.apps.foo` on screen, the key is missing or the path is wrong. Locales mix **flat dotted keys and nested objects**; check the PARSED path, not a grep (a flat `"a.b.c"` and a nested `a:{b:{c}}` look the same to grep but resolve differently). The generator emits flat keys (`"tab.search": "Haku"`), so `t()` must check the flat key before the nested path.
-- A key written twice in one file, flat and nested, is refused by `pnpm check:locales` since 2026-11-21 (`duplicateKeys` in `scripts/lib/locale-files.ts`).
 
 ## 6. Identity, auth & scopes
-*Symptoms: an anon request treated as authed, an app refused a scope it cannot ask for, a requested field silently dropped.*
+*Symptoms: an anon request treated as authed, a guard lost when a route was replaced, a requested field silently dropped.*
 
 - **Anonymous requests can have a truthy shared identity** — an `if (!req.auth)` guard can pass for anon because a shared anon identity is injected. Gate on the real principal / membership, not just presence of `req.auth`.
 - **Replacing an old path with a new one (batched endpoint, DB-service reroute) MUST reproduce the old path's FULL guard chain — middleware AND inline checks.** A refactor that optimises the *data* operation (batched reads/writes, a service layer) is exactly where authorization silently regresses: the guards read as boilerplate, so a new bulk/batched handler is written with `requireAuth() + requireScope()` and the *inline* checks (`requireExternalPrincipal()`, an `existing.archived` read-only 409, a `storage_ref` existence check, `requireScope('memory:delete')`) get dropped because they were one line among many. **Before merging a replacement, diff old-vs-new guard chains line by line** — enumerate the OLD handler's middleware list + every inline `if (…) return 403/409/422` + every per-item guard, and assert the NEW path runs each one. This is not optional polish; a dropped guard on the storage layer is the highest-blast-radius bug in the whole redesign.
-- **A scope enforced on a route must also be REQUESTABLE by an app**, or no app grant can reach the route. `check:scope-parity` refuses a route word missing from `APP_GRANTABLE_SCOPES` since 2026-11-21 (`app-ungrantable:` entries in `security/scope-parity-exemptions.json` hold the ones present that day). Decide deliberately whether a new scope belongs in `DEFAULT_SCOPES` (spending money and giving away what you sell do not).
+- **Decide deliberately whether a new scope belongs in `DEFAULT_SCOPES`** (spending money and giving away what you sell do not). That an app can request a scope a route enforces is held by `pnpm check:scope-parity`.
 
 ## 7. Storage & multi-backend
 *Symptoms: a field that works on SQLite but not Postgres (or vice versa), an upgrade crash-loop.*
@@ -188,7 +185,7 @@ Two SESSIONS in one checkout is forbidden now (`CLAUDE.md`), so the case below i
 
 *Symptoms: a function gains a required parameter, and the tests still pass, because both sides of an assertion degrade the same way.*
 
-- `tsconfig.json` leaves `test/` out; since 2026-11-21 `pnpm gate` typechecks the test tree against a per-file count that may only shrink (`pnpm check:test-types`, `security/test-types-baseline.json`). A file that already has errors can still hide a new wrong call among them.
+- `tsconfig.json` leaves `test/` out. `pnpm check:test-types` typechecks the test tree against a per-file count that may only shrink (`security/test-types-baseline.json`). Only `pnpm gate` runs it (`aimeat/scripts/gate.ts`), not `pnpm check:fast`, `pnpm ready` or CI, so after a signature change run it yourself. A file that already has errors can still hide a new wrong call among them.
 - **When a test compares two things the same bug can empty, assert the thing is non-empty as well.** `expect(a).toEqual(b)` is satisfied by `[] === []`, and that is exactly what a shared failure produces (2026-08-26: `defaultLayout(surface)` gained a required `config`, two tests kept the old call, and an empty layout equalled an empty layout).
 
 ## 27. A backtick inside a template literal: SQL, and an htm view
@@ -370,7 +367,7 @@ Two SESSIONS in one checkout is forbidden now (`CLAUDE.md`), so the case below i
 
 *Symptoms: every suite passes and every new refusal test failed first against the old code, and then a person or a review finds that something the product is built to do no longer works: a shared extension cannot use the caller's own key, the owner's chat AI or app fails on first use, an already-published app gets 403, an anonymous landing page loses a popup, old schedules stop firing.*
 
-- **Where it lives now.** The rule is invariant 20 of `docs/coding-guidelines/security-development-dna.md` (a fix makes a use safe and never removes it), the review that finds a lost use is `.claude/skills/security-audit/AIMEAT-PURPOSE.md`, and `pnpm gate` runs the purpose tier (`pnpm test:e2e:purpose:*`) wherever it runs the guard tier. A use with no purpose suite is still found only by that review. The tell: a fix whose only new tests are refusals.
+- **Where it lives now.** The rule is invariant 20 of `docs/coding-guidelines/security-development-dna.md` (a fix makes a use safe and never removes it), the review that finds a lost use is `.claude/skills/security-audit/AIMEAT-PURPOSE.md`, and `pnpm gate` runs the purpose tier (`pnpm test:e2e:purpose:*`) wherever it runs the guard tier (`aimeat/scripts/gate.ts`). `pnpm ready` and CI on `main` do not run the purpose tier (the nightly sweep runs its suites among all the others), so run `pnpm gate` or the purpose scripts yourself for a security fix. A use with no purpose suite is still found only by that review. The tell: a fix whose only new tests are refusals.
 
 ## 128. A page every node serves with the same text is a duplicate across nodes, and a canonical link to itself makes it compete
 

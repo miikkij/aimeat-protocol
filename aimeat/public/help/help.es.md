@@ -5,12 +5,12 @@ AIMEAT multiplica lo que tu IA puede hacer y lo hace fácil de usar. Aquí ChatG
 Tú decides quién ve qué y qué puede hacer una IA, y ves lo que ha hecho. Todo lo que hay aquí es tuyo.
 
 <!--store-->
-Tu [Inicio](/v1/home) tiene cuatro primeros pasos. Hazlos en orden, porque cada paso abre el siguiente:
+Tu [Inicio](/v1/home) muestra cuatro primeros pasos en Para empezar. Hazlos en el orden que quieras. Un paso se marca cuando está hecho de verdad.
 
-1. **Conecta tu IA.** En tu Inicio, pulsa el botón de ChatGPT, Claude o Grok. Tu IA recibe su memoria de aquí y puede ocuparse de tus cosas por ti.
-2. **Cuéntanos sobre ti.** Responde en el [chat](/v1/chat) a unas preguntas sobre tu trabajo. Con las respuestas se hace tu perfil.
-3. **Dale a un agente su primer trabajo.** En el chat o en tu Inicio, di en una frase lo que quieres conseguir, por ejemplo "Reúne cada mañana de lunes a viernes las noticias del sector y escribe un resumen corto." AIMEAT crea un agente con esa frase, y lo ves antes de que empiece.
-4. **Haz tu primera aplicación.** Pide una aplicación en el chat y recibes un enlace a la aplicación terminada.
+1. **Conecta tu IA (ChatGPT, Claude o Grok).** En tu Inicio, presiona Conectar ChatGPT, Conectar Claude, Conectar Grok u Otra IA. Luego la [página Conecta tu IA](/v1/profile?tab=mcp) te muestra los pasos para esa IA. Tu IA obtiene aquí memoria y puede ocuparse de tus cosas por ti. El paso está hecho cuando tu IA se ha conectado a tu AIMEAT.
+2. **Haz tu primera aplicación.** Pide una aplicación en el [chat](/v1/chat) y recibes un enlace a la aplicación terminada.
+3. **Da a un agente su primer trabajo.** En el chat o en tu Inicio, di en una frase lo que quieres conseguir, por ejemplo "Reúne cada mañana de lunes a viernes las noticias del sector y escribe un resumen corto." AIMEAT crea un agente con esa frase, y lo ves antes de que empiece. Tu Inicio también puede ofrecerte un primer trabajo listo: presiona Empezar el resumen matinal, y un agente te envía por correo un resumen breve cada mañana a las 7. El paso está hecho cuando un agente que creaste ha terminado un trabajo.
+4. **Invita a alguien.** Crea un lugar compartido en la [página Lugares compartidos](/v1/profile?tab=organisms) e invita allí a una persona por correo. El paso está hecho cuando se une.
 <!--/store-->
 <!--nostore-->
 Empieza por conectar la IA que ya usas, por ejemplo ChatGPT, Claude o Grok. [Conecta la IA que ya usas](/v1/connect-your-ai): la página muestra cada paso. Después, tu IA ve aquí tu información y trabaja por ti desde tu propio chat.
@@ -31,14 +31,14 @@ También puedes hablar con la IA directamente en el [chat](/v1/chat).
 <!--store-->
 Tu compra incluye saldo de IA. El saldo de IA es una cantidad en euros que paga el trabajo de la IA aquí. Ves cuánto queda arriba en tu Inicio, en el chat y en la [página de Saldo de IA](/v1/profile?tab=ai).
 
-El saldo se gasta según el modelo que uses y cuánto lo uses: cada modelo gasta a un ritmo distinto. Puedes comprar más cuando quieras: pulsa Comprar más IA junto al saldo en tu Inicio. Es un pago único y no hace falta una suscripción nueva.
+El saldo se gasta según el modelo que uses y cuánto lo uses: cada modelo gasta a un ritmo distinto. Puedes comprar más cuando quieras: presiona Comprar más IA junto al saldo en tu Inicio. Es un pago único y no hace falta una suscripción nueva.
 
 Cuando el saldo se agota, recibes un aviso en tu Inicio y en el chat. Entonces puedes comprar más IA o empezar a usar una cuenta de IA propia.
 
 La cuota mensual y las facturas están en la tienda. Las encuentras en Ajustes, en Pedidos y facturas.
 <!--/store-->
 <!--nostore-->
-Quien administra este servidor decide lo que cuestan las cosas aquí. Si usar la IA gasta un saldo, ves cuánto queda en los [ajustes de IA](/v1/profile?tab=ai) y en el chat.
+Quien administra este servidor decide lo que cuestan las cosas aquí. Si te da saldo de IA, ves cuánto queda en la [página Modelos de IA](/v1/profile?tab=ai) y en el chat.
 
 Cuando el saldo se agota, AIMEAT te lo dice y te muestra cómo seguir, por ejemplo con tu propia clave de IA (mira Avanzado más abajo).
 <!--/nostore-->
@@ -51,7 +51,7 @@ Tú decides lo que compartes. Puedes invitar a personas a un lugar compartido y 
 
 Un agente o una IA conectada solo puede hacer lo que tú le permites. Tus agentes y las IA conectadas están en la [página de Agentes](/v1/profile?tab=agents), y allí puedes cambiar o retirar su acceso. Los permisos de las aplicaciones y los identificadores de acceso están en la [página de Acceso y seguridad](/v1/profile?tab=access).
 
-Puedes exportar todos tus datos y borrar tu cuenta en Ajustes.
+Puedes exportar todos tus datos y borrar tu cuenta en Configuración y controles.
 
 ## Agentes y horarios {#agents}
 
@@ -93,7 +93,7 @@ Al aprobar, eliges qué puede hacer la IA o el agente: Solo lectura, Estándar, 
 Puedes cambiar o retirar el acceso cuando quieras, y el cambio vale al momento:
 
 - Una IA conectada se desconecta en la [página Conecta tu IA](/v1/profile?tab=mcp) con el botón Desconectar.
-- El acceso de un agente se cambia en la [página de Agentes](/v1/profile?tab=agents): abre el agente y cambia su acceso, o pulsa Eliminar el agente. La IA que has conectado aparece en la página de Agentes en su propia fila.
+- El acceso de un agente se cambia en la [página de Agentes](/v1/profile?tab=agents): abre el agente y cambia su acceso, o presiona Eliminar el agente. La IA que has conectado aparece en la página de Agentes en su propia fila.
 <!--/store-->
 
 ## Aplicaciones {#apps}
@@ -122,7 +122,12 @@ Si quieres, también puedes entrar con tu huella, tu cara o el bloqueo de pantal
 
 Casi todo se puede probar sin miedo. Todo es privado al principio, y un agente solo hace lo que tú le permites.
 
+<!--store-->
 Si algo no funciona, escribe a [support@aimeat.io](mailto:support@aimeat.io). Cuenta qué intentabas hacer y qué pasó. Si tu IA está conectada aquí, puede enviar el mensaje por ti.
+<!--/store-->
+<!--nostore-->
+Si algo no funciona, envía un mensaje a support@operators. Le llega a quien administra este servidor. Cuenta qué intentabas hacer y qué pasó. Si tu IA está conectada aquí, puede enviar el mensaje por ti.
+<!--/nostore-->
 
 ## Avanzado: tu propia IA {#advanced}
 
@@ -132,7 +137,7 @@ Solo necesitas esta parte si quieres usar un servicio de IA que pagas tú, por e
 Guarda la clave de ese servicio en [Ajustes avanzados de la página de Saldo de IA](/v1/profile?tab=ai). Así el trabajo de IA que cubre la clave se cobra en tu cuenta de ese servicio. Los ajustes avanzados muestran qué partes cubre la clave.
 <!--/store-->
 <!--nostore-->
-Guarda la clave de ese servicio en los [ajustes de IA](/v1/profile?tab=ai). Así el trabajo de IA que cubre la clave se cobra en tu cuenta de ese servicio. Los ajustes de IA muestran qué partes cubre la clave.
+Guarda la clave de ese servicio en la [página Modelos de IA](/v1/profile?tab=ai). Así el trabajo de IA que cubre la clave se cobra en tu cuenta de ese servicio. La página Modelos de IA muestra qué partes cubre la clave.
 <!--/nostore-->
 
 ## Conocimiento y paquetes {#knowledge}

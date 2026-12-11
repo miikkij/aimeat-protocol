@@ -168,7 +168,7 @@ if [ "$STATUS" != "approved" ]; then
   echo "  │  APPROVE THIS AGENT IN YOUR BROWSER                         │"
   echo "  ├────────────────────────────────────────────────────────────┤"
   echo "  │  1. Open:   $VERIFY_URL"
-  echo "  │     (or go to $BASE_URL/v1/profile → Agents tab)"
+  echo "  │     (or go to $BASE_URL/v1/profile?tab=agents, Settings & Controls → Agents)"
   echo "  │  2. Verification code:  $USER_CODE"
   echo "  │  3. Approve — grant the scopes you want the builder to have."
   echo "  └────────────────────────────────────────────────────────────┘"

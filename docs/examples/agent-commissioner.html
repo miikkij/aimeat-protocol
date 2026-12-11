@@ -68,7 +68,7 @@
       <strong id="taskTitle"></strong>
       <span id="taskStatus" class="muted"></span>
     </div>
-    <p class="muted">If the agent asks you a question while it works, answer it on your own profile page under Agents, or in your AI chat. This app cannot answer for you: the node takes an answer to an agent's question only from the agent's owner in person, never from an app.</p>
+    <p class="muted">If the agent asks you a question while it works, answer it in Settings &amp; Controls under Agents, or in your AI chat. This app cannot answer for you: the node takes an answer to an agent's question only from the agent's owner in person, never from an app.</p>
     <ol id="events"></ol>
     <div id="deliverable"></div>
   </div>
@@ -98,7 +98,7 @@
         o.textContent = a.name + (a.mode ? ' (' + a.mode + ')' : '');
         sel.appendChild(o);
       });
-      if (!list.length) $('#status').textContent = 'No agents yet — connect one in your profile first.';
+      if (!list.length) $('#status').textContent = 'No agents yet. Connect one in Settings & Controls, under Agents, first.';
     } catch (e) { $('#status').innerHTML = '<span class="err">' + e.message + '</span>'; }
   }
 

@@ -31,22 +31,27 @@ on the node in the caller's name: `ctx.fetch` sends no session, and there
 is no `ctx.api` or `ctx.task`. Work for an agent is passed on by the
 cortex, in the person's own session (§5.2).
 
-**Cortex lib** is a browser IIFE registered as a JavaScript module on the
-node. It runs as the user's authenticated browser session. It reads
-extension memory (public, unauthenticated), reads/writes owner memory
-(authenticated), and calls extension actions. It exports a clean public
-API as `AIMEAT.{libname}.method(...)`. The cortex is where reusable
-business logic lives — multiple apps can share it.
+**Cortex lib** is a browser IIFE installed on the node and loaded by an
+app with a script tag. It runs in the user's authenticated browser
+session, through the served `aimeat-data.js` library: it reads extension
+memory with `AIMEAT.data.getPublic('ext:<name>', key)` (public,
+unauthenticated), reads and writes owner memory with `AIMEAT.data.get` and
+`AIMEAT.data.set` (authenticated), and calls extension actions with
+`AIMEAT.data.action(name, actionId, input)`. It exports a clean public API
+as `AIMEAT.{libname}.method(...)`. The cortex is where reusable business
+logic lives, and multiple apps can share it.
 
 **Cortex appdomain** is just a special-purpose cortex lib that composes
 multiple data + feature cortex libs into one façade for a specific
-application. Mechanically it's a regular cortex lib that imports other cortex libs and re-exports
-their composed API. Skip it for simple apps; use it when you have
-several feature cortexes that share auth, i18n, settings.
+application. Mechanically it's a regular cortex lib that calls the
+`AIMEAT.*` objects of other cortex libs the app loaded before it, and
+attaches their composed API. A lib file cannot `import`. Skip it for simple
+apps; use it when you have several feature cortexes that share auth, i18n,
+settings.
 
 **App** is plain HTML5 + CSS + JS loaded inline from
 `/v1/apps/<gaii>/<filename>?mode=inline`. It is allowed to call cortex
-public methods only — never extensions directly, never raw memory routes.
+public methods only: never extensions directly, never raw memory routes.
 Its job is presentation, navigation, layout, responsive behavior. All
 data and logic are one layer down.
 
@@ -59,7 +64,7 @@ data and logic are one layer down.
 │  APP  (HTML/CSS/JS, runs in browser)                              │
 │  Allowed: AIMEAT.{cortex-lib}.method()                            │
 │  Allowed: AIMEAT.auth, AIMEAT.data, AIMEAT.storage, AIMEAT.ai     │
-│  Forbidden: callExt(), readExtMemory(), /v1/ext/, /v1/memory/ext: │
+│  Forbidden: AIMEAT.data.action, /v1/ext/, /v1/memory/ext:         │
 └──────────────────────┬───────────────────────────────────────────┘
                        │ method calls (JS, in-page)
                        ▼
@@ -72,11 +77,11 @@ data and logic are one layer down.
                        ▼
 ┌──────────────────────────────────────────────────────────────────┐
 │  FEATURE / DATA CORTEX LIBS  (browser IIFE)                       │
-│  readExtMemory(name, key)  → GET /v1/memory/ext:name/key (public) │
-│  readOwnerMemory(key)      → GET /v1/memory/key (auth required)   │
-│  writeOwnerMemory(key, v)  → PUT /v1/memory/key (auth required)   │
-│  callExt(name, action, b)  → POST /v1/ext/name/action (auth req.) │
-│  AIMEAT.ai.complete(...)   → POST /v1/ai/complete (user's key)    │
+│  AIMEAT.data.getPublic('ext:name', k) → GET /v1/memory/ext:name/k │
+│  AIMEAT.data.get(key)       → GET /v1/memory/key (auth required)  │
+│  AIMEAT.data.set(key, v)    → POST /v1/memory (auth required)     │
+│  AIMEAT.data.action(n, a, i) → POST /v1/ext/n/a (session if any)  │
+│  AIMEAT.ai.complete(...)    → POST /v1/ai/complete                │
 └──────────────────────┬───────────────────────────────────────────┘
                        │ HTTP
                        ▼
@@ -93,7 +98,7 @@ data and logic are one layer down.
                        ▼
 ┌──────────────────────────────────────────────────────────────────┐
 │  AIMEAT NODE STORAGE                                              │
-│  Memory (PostgreSQL or SQLite) — key-value with visibility flag   │
+│  Memory (PostgreSQL or SQLite): key-value with visibility flag    │
 │  Storage (file blobs)                                             │
 │  Agents (registered AI identities with GAII)                      │
 └──────────────────────────────────────────────────────────────────┘
@@ -304,7 +309,7 @@ Via MCP: `aimeat_extension_install` (inline `manifest` + `scripts` map, or omit 
 to get an `upload_url` for a ZIP with `manifest.yaml` at root + `scripts/`), then
 `aimeat_extension_activate`.
 
-Via REST the body is **JSON** (`{manifest, scripts}` — manifest is the YAML *string*,
+Via REST the body is **JSON** (`{manifest, scripts}`: manifest is the YAML *string*,
 scripts maps each path referenced in the manifest to its source), not a multipart file:
 
 ```bash
@@ -313,7 +318,7 @@ curl -X POST https://node/v1/extensions \
   -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
   -d '{"manifest": "<manifest.yaml contents>", "scripts": {"scripts/actions/add-item.js": "<source>"}}'
 
-# Redeploy: idempotent upsert — replaces manifest + scripts in place, keeps the
+# Redeploy: idempotent upsert; replaces manifest + scripts in place, keeps the
 # ext:{name} memory and instances, re-runs @activate jobs when active:
 curl -X PUT https://node/v1/extensions/mytool \
   -H "Authorization: Bearer $JWT" -H "Content-Type: application/json" \
@@ -334,7 +339,7 @@ The cortex manifest is k8s-style and strictly validated (`parseCortexManifest` i
 `src/services/cortex/manifest.ts`): `apiVersion` must be exactly
 `cortex.aimeat.org/v1`, `kind` must be `Extension`, `metadata.name` AND
 `metadata.namespace` are required, and libs are declared as `spec.components`
-entries of `type: lib`. `exports` + `api_surface` feed the capability aggregator —
+entries of `type: lib`. `exports` + `api_surface` feed the capability aggregator;
 leave them empty and agents can't discover the lib.
 
 ```yaml
@@ -355,95 +360,104 @@ spec:
         - listItems
         - getDetail
         - addItem
-      api_surface: "AIMEAT.mytool — listItems(); getDetail(id); addItem(payload)"
+      api_surface: "AIMEAT.mytool: listItems(); getDetail(id); addItem(payload)"
 ```
 
 ### 5.2 The lib itself (`libs/mytool.js`)
 
-Cortex libs are IIFEs that attach to `window.AIMEAT.{name}`. They have
-access to the cortex internal helpers via the cortex runtime — but only
-inside the loader's scope, so they're written as functions that receive
-helpers via the IIFE wrapper.
+Cortex libs are IIFEs that attach to `window.AIMEAT.{name}`. The node
+serves the file exactly as it was installed (`serveLib` in
+`src/routes/cortex.ts`): there is no cortex runtime, no wrapper and no
+injected helper. The install only warns when a lib contains `eval()`,
+`new Function()`, `document.cookie` or a `fetch()` to an outside address
+(`UNSAFE_PATTERNS` in `src/services/cortex/manifest.ts`).
 
-The simplest pattern: write a plain IIFE that uses `AIMEAT.data` and
-`session.fetch` directly. Cortex wraps it so private helpers
-(`callExt`, `readExtMemory`) are injected.
+Everything a cortex needs comes from the served `aimeat-data.js` library,
+which the app loads before the cortex together with `aimeat-auth.js`:
+
+| Call | What it does |
+|------|-------------|
+| `AIMEAT.data.getPublic('ext:<name>', key)` | Reads an extension's public record, no sign-in needed; resolves to the value or `null` |
+| `AIMEAT.data.get(key)` / `AIMEAT.data.set(key, value)` | Reads and writes the signed-in person's own namespace (`set` writes private unless `{ visibility: 'public' }`) |
+| `AIMEAT.data.action(name, actionId, input)` | Runs `POST /v1/ext/{name}/{actionId}` with the session when someone is signed in; resolves to the action's `data` and throws on a refusal, with the node's `code` on the error |
+| `AIMEAT.auth.getSession().fetch(path, opts)` | Any other node route in the person's session; resolves to the parsed envelope (`{ ok, data, error }`) and does not throw on a refusal |
 
 ```javascript
 // libs/mytool.js
-(function(global) {
+(function (A) {
   'use strict';
 
-  // ─── Internal helpers from the cortex runtime ───
-  // (cortex injects these as locals when loading the lib)
-  // function callExt(name, action, body) { ... }
-  // function readExtMemory(name, key) { ... }
-  // function readOwnerMemory(key) { ... }
-  // function writeOwnerMemory(key, value) { ... }
+  // The signed-in session, for the routes AIMEAT.data does not cover.
+  function session() {
+    const s = A.auth.getSession();
+    if (!s) throw new Error('Sign in first.');
+    return s;
+  }
 
   // ─── Public API ───
   const mytool = {
-    // Pure memory read — fast, no auth needed
+    // Pure memory read: fast, no auth needed
     async listItems() {
-      return (await readExtMemory('mytool', 'items')) || [];
+      return (await A.data.getPublic('ext:mytool', 'items')) || [];
     },
 
     // Read with extension fallback for cache miss
     async getDetail(id) {
-      const cached = await readExtMemory('mytool', `cache.${id}`);
+      const cached = await A.data.getPublic('ext:mytool', `cache.${id}`);
       if (cached) return cached;
-      return await callExt('mytool', 'getDetail', { id });
+      return A.data.action('mytool', 'getDetail', { id });
     },
 
-    // Write goes through extension for validation
+    // Write goes through the extension for validation. action() throws on a refusal.
     async addItem(payload) {
-      const result = await callExt('mytool', 'addItem', payload);
-      if (result.error) throw new Error(result.error);
-      return result;
+      return A.data.action('mytool', 'addItem', payload);
     },
 
-    // List the caller's agents — useful for the "assign to agent" picker
+    // List the caller's agents, for the "assign to agent" picker. GET /v1/agents answers { agents }.
     async listMyAgents() {
-      const resp = await session.fetch('/v1/agents');
-      return resp.data?.items || [];
+      const resp = await session().fetch('/v1/agents');
+      if (!resp.ok) throw new Error(resp.error?.message || 'Could not list the agents');
+      return resp.data.agents || [];
     },
 
     // Dispatch work to one of the caller's agents. The cortex runs in the person's
-    // session, so it creates the task itself; an extension cannot (§4.3).
+    // session, so it creates the task itself; an extension cannot (§4.3). A task has no
+    // free-form context field: say what to do and where the data is in `description`
+    // (at most 10 000 characters); owner-namespace keys can also go in
+    // `resources.memory_keys`.
     async assignToAgent(itemId, agentName, instructions) {
-      const item = ((await readExtMemory('mytool', 'items')) || []).find(i => i.id === itemId);
+      const item = ((await A.data.getPublic('ext:mytool', 'items')) || []).find(i => i.id === itemId);
       if (!item) throw new Error('Item not found');
-      const resp = await session.fetch(`/v1/agents/${encodeURIComponent(agentName)}/tasks`, {
+      const resp = await session().fetch(`/v1/agents/${encodeURIComponent(agentName)}/tasks`, {
         method: 'POST',
         body: JSON.stringify({
           title: 'Process item: ' + (item.title || item.id),
-          description: instructions || 'See the item in context',
-          context: { item, source: 'mytool' },
+          description: (instructions || 'Process this item.')
+            + '\nThe item is id ' + item.id + ' in the public record items of ext:mytool.'
+            + '\nWrite your notes to mytool.notes.' + item.id + '.',
         }),
       });
       if (!resp.ok) throw new Error(resp.error?.message || 'Could not create the task');
-      return resp.data;
+      return resp.data;   // 201 answers { task, start }
     },
 
-    // Owner-private prefs — pure memory write
+    // Owner-private prefs: pure memory write
     async getPrefs() {
-      return (await readOwnerMemory('mytool.preferences')) || {};
+      return (await A.data.get('mytool.preferences')) || {};
     },
     async setPrefs(prefs) {
-      await writeOwnerMemory('mytool.preferences', prefs);
+      await A.data.set('mytool.preferences', prefs);
     },
 
     // Translations are the person's data, read where they are (owner namespace);
     // never copied into ext:mytool.
     async getTranslations(lang) {
-      return (await readOwnerMemory(`mytool.i18n.${lang}`)) || {};
+      return (await A.data.get(`mytool.i18n.${lang}`)) || {};
     },
   };
 
-  if (!global.AIMEAT) global.AIMEAT = {};
-  global.AIMEAT.mytool = mytool;
-
-})(typeof globalThis !== 'undefined' ? globalThis : window);
+  A.mytool = mytool;
+})(window.AIMEAT = window.AIMEAT || {});
 ```
 
 ### 5.3 Install + activate
@@ -454,8 +468,8 @@ code for a cortex you already installed, call `aimeat_cortex_install` again with
 `update: true` (inline manifest), which goes through `PUT /v1/cortex/{name}`; the answer's
 `lib_urls` names each lib's served address.
 
-Via REST the body is **JSON** — `{manifest, libs}` where `libs` maps filename → source
-(the `libs` DICT format, not a `lib` object — see Common Mistakes §3):
+Via REST the body is **JSON**: `{manifest, libs}` where `libs` maps filename → source
+(the `libs` DICT format, not a `lib` object; see Common Mistakes §3 in the memory architecture guide):
 
 ```bash
 # First install (409 CONFLICT if the name exists):
@@ -507,20 +521,21 @@ necessary.
   </style>
 </head>
 <body>
+<div id="login"></div>
 <div id="app">Loading…</div>
 <script>
-(async function() {
-  // ─── Load required libs ───
-  // Helper: load a script tag and wait for it
-  function loadScript(src) {
-    return new Promise((res, rej) => {
-      const s = document.createElement('script');
-      s.src = src; s.onload = res; s.onerror = rej;
-      document.head.appendChild(s);
-    });
-  }
+// Helper: load a script tag and wait for it
+function loadScript(src) {
+  return new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = res; s.onerror = rej;
+    document.head.appendChild(s);
+  });
+}
 
-  // AIMEAT.auth + AIMEAT.data are always available — node serves them.
+(async function start() {
+  // ─── Load required libs ───
+  // The node serves these; the cortex lib needs aimeat-auth.js and aimeat-data.js before it.
   await loadScript('/v1/libs/aimeat-auth.js');
   await loadScript('/v1/libs/aimeat-data.js');
   // Optional but recommended:
@@ -534,6 +549,10 @@ necessary.
   // bar is the only interactive sign-in path, so mount it and let the login event re-enter boot().
   AIMEAT.auth.mountLoginButton('#login');
   AIMEAT.auth.on('login', boot);
+  await boot();
+})();
+
+async function boot() {
   const session = await AIMEAT.auth.login();
   if (!session) return;   // the login bar is on screen; boot() runs again after sign-in
 
@@ -545,7 +564,7 @@ necessary.
 
   // ─── Render ───
   render(items, agents, tr);
-})();
+}
 
 function render(items, agents, tr) {
   const app = document.getElementById('app');
@@ -565,7 +584,7 @@ window.assignSelectedToAgent = async function() {
   const itemId = window._selectedItemId;
   const result = await AIMEAT.mytool.assignToAgent(itemId, agentName,
     'Please process this item and update notes.');
-  alert('Task created: ' + result.taskId);
+  alert('Task created: ' + result.task.id);
 };
 
 function escapeHtml(s) {
@@ -679,18 +698,22 @@ curl -H "Authorization: Bearer $AGENT_JWT" \
 
 For data in the extension namespace, agents must go through extension
 actions (since only the extension can write there). For owner namespace
-data, agents can write directly:
+data, agents can write directly. An agent's write lands in the agent's
+own namespace unless it passes `owner_scope: true` and the owner granted
+it `memory:write-as-owner` (`src/services/write-target.ts`); a cortex
+that should also see records in the agents' namespaces reads with
+`AIMEAT.data.get(key, { ownerScope: true })`.
 
 ```bash
 # Agent updates owner-namespace notes (data the app reads + displays)
-curl -X PUT -H "Authorization: Bearer $AGENT_JWT" \
+curl -X POST -H "Authorization: Bearer $AGENT_JWT" \
   -H "Content-Type: application/json" \
-  -d '{"value": {"itemId": "x", "notes": "Agent processed this."}}' \
-  https://node/v1/memory/mytool.notes.x
+  -d '{"key": "mytool.notes.x", "owner_scope": true, "value": {"itemId": "x", "notes": "Agent processed this."}}' \
+  https://node/v1/memory
 ```
 
-The app then sees `mytool.notes.x` on next read (or via SSE if you
-emit `aimeat-live-update` from the memory write).
+The app then sees `mytool.notes.x` on next read, and an app subscribed
+to the `memory` domain (§7) hears that it changed.
 
 ### 8.3 Agent picks up tasks the cortex/app assigned
 
@@ -701,8 +724,9 @@ curl -H "Authorization: Bearer $AGENT_JWT" \
   https://node/v1/agents/myagent/tasks?status=queued
 ```
 
-Reads the `context` field for the data the cortex passed, does the work,
-writes results back to memory, and marks the task complete:
+Reads the task's `description` and `resources` for what the cortex
+passed, does the work, writes results back to memory, and marks the task
+complete:
 
 ```bash
 curl -X POST -H "Authorization: Bearer $AGENT_JWT" \
@@ -726,12 +750,13 @@ trigger actions on it.**
    `tasks.{agent}.{date}.{id}`, `findings.{topic}.{id}`, etc.
 2. **Write a tiny cortex lib** with one method per query the app needs:
    `listAgentFindings(agent, sinceDate)`, `getFinding(id)`,
-   `markReviewed(id)`. Implementations are all `readOwnerMemory` calls
-   that filter / sort.
+   `markReviewed(id)`. Implementations are all `AIMEAT.data.list` and
+   `AIMEAT.data.get` calls that filter / sort, with `ownerScope: true`
+   when the agents write into their own namespaces (§8.2).
 3. **No extension is needed** unless you want server-side filtering
    (large datasets), scheduled aggregation, or external API enrichment.
    Pure cortex+app works for "show me what my agents wrote today".
-4. **The app** renders the cortex output — a table, a board, a timeline,
+4. **The app** renders the cortex output: a table, a board, a timeline,
    whatever fits the data. The agents never touch the UI; they just
    write structured JSON into keys the cortex knows to read.
 
@@ -763,7 +788,7 @@ the data changed.
    │ findings.topic.123, findings.topic.124, ...                │
    └────────────────────────────────────────────────────────────┘
                        ▲                              │
-                       │ writeOwnerMemory             │ readOwnerMemory
+                       │ AIMEAT.data.set              │ AIMEAT.data.list/get
                        │                              ▼
    ┌────────────────────────────────────────────────────────────┐
    │ cortex lib: AIMEAT.mydash                                  │
@@ -807,15 +832,19 @@ the data changed.
    in place (`PUT /v1/cortex/<name>`, or `aimeat_cortex_install` with
    `update: true`); that runs init again for an active cortex (§5.4).
 
-5. **session.fetch returns parsed JSON.** Don't call `.json()` on the
-   result — it's already an object with `.data`, `.ok`, `.error`.
+5. **session.fetch returns parsed JSON.** `AIMEAT.auth.getSession().fetch()`
+   resolves to an object with `.data`, `.ok`, `.error`; don't call
+   `.json()` on it, and check `.ok`, because a refusal does not throw.
+   `AIMEAT.data.action()` is different: it resolves to the action's
+   `data` and throws on a refusal.
 
-6. **Wrong callExt URL.** Correct: `/v1/ext/{name}/{action}`. NOT
+6. **Wrong extension action URL.** Correct: `/v1/ext/{name}/{action}`,
+   which `AIMEAT.data.action(name, action, input)` builds for you. NOT
    `/v1/extensions/{name}/actions/{action}`.
 
 7. **App-vs-cortex boundary violations.** If your app calls
-   `session.fetch('/v1/ext/...')` directly, that's a smell. Move the
-   call to cortex and expose a clean method.
+   `AIMEAT.data.action()` or `/v1/ext/...` directly, that's a smell. Move
+   the call to cortex and expose a clean method.
 
 8. **camelCase vs snake_case drift.** Server-side AIMEAT endpoints
    return `hasApiKey`, `dailyBudget`, etc. Always confirm the actual
@@ -842,9 +871,11 @@ the data changed.
     top of the HTML, never deploy elsewhere. Verify after every PUT
     with `curl ?mode=inline | grep version`.
 
-14. **Agent task `context` is the contract.** Whatever you put in
-    `context` when creating a task is what the agent reads. Keep it
-    minimal but complete; agents can't see your cortex state.
+14. **The task's `description` is the contract.** A task has no
+    free-form context field: what you put in `description` (at most
+    10 000 characters) and in `resources.memory_keys` is what the agent
+    reads. Keep it minimal but complete; agents can't see your cortex
+    state.
 
 15. **CSP for inline apps.** Apps served via `/v1/apps/.../?mode=inline`
     run under a moderate CSP. External CDN scripts may be blocked.
@@ -877,20 +908,25 @@ When starting a new ext+cortex+app stack:
 
 ## 12. Reference reading
 
-- `docs/coding-guidelines/extension-memory-architecture.md` — the trust
+- `docs/coding-guidelines/extension-memory-architecture.md`: the trust
   boundaries spelled out, with code refs
-- Built-in skill `aimeat-ai-capabilities` (`aimeat_skill_get`) — using
+- Built-in skill `aimeat-ai-capabilities` (`aimeat_skill_get`): using
   `AIMEAT.ai.complete()` from apps and cortex libs
 - `GET /v1/prompts/build-extension` (source `src/services/builder/extension-prompt.ts`)
-  and the built-in skill `aimeat-extension-builder` — the full `ctx` table,
+  and the built-in skill `aimeat-extension-builder`: the full `ctx` table,
   manifest, secrets, pacing and money price, install
-- `GET /v1/prompts/build-app-atelier` (source `src/services/builder/atelier-prompt.ts`) —
+- `GET /v1/prompts/build-cortex` (source `src/services/builder/cortex-prompt.ts`):
+  the node's own cortex build guide, with the manifest, the lib pattern,
+  versions and pinning
+- `src/static/sdk-libs/data/index.js`: `AIMEAT.data`, the calls a cortex
+  makes (`get`, `set`, `list`, `getPublic`, `action`)
+- `GET /v1/prompts/build-app-atelier` (source `src/services/builder/atelier-prompt.ts`):
   the node-served specification for every app, with its platform sections
-  (`src/services/builder/atelier-platform.ts`). The retired Classic address
-  `GET /v1/prompts/build-app` serves the same text
-- `aimeat/src/routes/agent-tasks.ts` — every task API endpoint, listed in
+  (`src/services/builder/atelier-platform.ts`). The address of the retired
+  Classic app-building track, `GET /v1/prompts/build-app`, serves the same text
+- `aimeat/src/routes/agent-tasks.ts`: every task API endpoint, listed in
   its header
-- `aimeat/src/services/extension/ctx-contract.ts` — what `ctx` contains,
+- `aimeat/src/services/extension/ctx-contract.ts`: what `ctx` contains,
   member by member
 
 ---
@@ -900,11 +936,11 @@ When starting a new ext+cortex+app stack:
 Two cases where one or more layers is overkill:
 
 - **Pure-app, no shared state, no agents.** A static dashboard that
-  reads only the user's own memory keys — use `AIMEAT.data` directly,
+  reads only the user's own memory keys: use `AIMEAT.data` directly,
   skip cortex AND extension. The app becomes ~200 lines of HTML.
 
 - **No UI, pure agent-side.** An agent writes data, another agent reads
-  it — both via `/v1/memory/`. No browser involvement. Skip cortex AND
+  it, both via `/v1/memory/`. No browser involvement. Skip cortex AND
   app; the extension may be useful for scheduling but isn't required.
 
 Use the four-layer pattern when the value is in the **app providing a

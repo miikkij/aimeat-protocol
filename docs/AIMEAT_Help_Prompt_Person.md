@@ -46,27 +46,27 @@ everything they bring and make there.
 
 ## The main pages
 
-Each page is on their AIMEAT at {{node_url}}. They sign in first.
+Each page is on their AIMEAT at {{node_url}}. They sign in first. The pages whose address has
+`/v1/profile` are in Settings & Controls, and each page's name below is the name on the screen.
 
 - **Home**, {{node_url}}/v1/home : where they start. It shows the next step, the prompts to copy, and
   a box to paste an AI's answer into.
 - **Chat**, {{node_url}}/v1/chat : an AI chat built into AIMEAT, for when they do not have their own
   AI at hand.
 - **Help**, {{node_url}}/v1/help : answers to common questions.
-- **Their profile page**, {{node_url}}/v1/profile?tab=portfolio : their business card, and how to
-  change it.
+- **Portfolio**, {{node_url}}/v1/profile?tab=portfolio : their business card, and how to change it.
 - **Memory**, {{node_url}}/v1/profile?tab=memory : the notes their AIs read and write.
 - **Shared places**, {{node_url}}/v1/profile?tab=organisms : the places they share with other people.
 - **Agents**, {{node_url}}/v1/profile?tab=agents : the AIs and agents they approved, and what each
   may do. They approve a new agent here.
 - **Connect your AI**, {{node_url}}/v1/profile?tab=mcp : the steps to connect Claude, ChatGPT or an
   AI coding tool to their AIMEAT.
-- **AI keys**, {{node_url}}/v1/profile?tab=ai : the AI keys and models AIMEAT's own features use,
+- **AI models**, {{node_url}}/v1/profile?tab=ai : the AI keys and models AIMEAT's own features use,
   for example the built-in chat. This is a different AI from the one they talk to in their own app.
 - **Apps**, {{node_url}}/v1/profile?tab=apps : the apps they made or added.
 - **Wallet**, {{node_url}}/v1/profile?tab=wallet : their morsels, and payments if they sell something.
-- **Sign-in and security**, {{node_url}}/v1/profile?tab=security : password, two-step sign-in and
-  passkeys.
+- **Access and security**, {{node_url}}/v1/profile?tab=access : how they sign in (password,
+  two-step sign-in and passkeys), and the apps and keys that act in their name.
 
 A few things a person always does on the page, signed in: approving an agent and what it may do,
 entering an AI key or a payment key, the sign-in settings, and exporting or deleting the account.

@@ -128,6 +128,106 @@ If `--persona-provider` is omitted, the persona uses the agent's provider/model.
   failed calls, persisted something, valid memory keys/visibility, completed
   after real work), and reports token cost + transport mix.
 
+The default OpenRouter model, `openrouter/owl-alpha`, was a free model; OpenRouter no longer lists
+it (checked 2026-10-11), so pass `--agent-model` with a model it lists.
+
+## Why it was built
+
+1. **AIMEAT had no way to measure whether models can actually drive it.** The
+   protocol has sharp edges (GHII vs GAII, owner-only `/start`, ext: vs owner
+   memory namespaces, MCP auth). The only way to know if a model handles them is
+   to watch one try. This harness makes that observable and repeatable.
+2. **No existing dataset of "infrastructure-agent" traces exists.** Everyone has
+   coding-agent traces; nobody has traces of agents operating an AI-agent
+   protocol.
+3. **It dogfoods the protocol.** Running real agents against real endpoints
+   surfaces protocol bugs that unit tests miss (the first runs found two:
+   agents cannot self-`/start` a task, and a failed `complete` was being
+   reported as success).
+
+What you get out of it: a benchmark ("can model X drive AIMEAT correctly?"), a
+fine-tuning corpus of correct and incorrect protocol use, regression detection
+after a protocol change, and realistic owner, agent, task and memory activity on
+a node in one command. The scripted provider needs no key, and a local Ollama
+model costs nothing.
+
+## What to observe (the point of the output)
+
+When reviewing a run, look at:
+
+1. **Eval score / per-check pass rate**: the headline. `task_reached_done`,
+   `no_hallucinated_tools`, `no_failed_tool_calls`, `persisted_something`,
+   `valid_memory_keys/visibility`, `completed_after_real_work`. A failing check
+   names the protocol mistake the model made.
+2. **`outcome` vs `task.final_status`**: they must agree. `outcome=completed`
+   with `final_status≠done` means a terminal call failed without saying so (the bug
+   class the harness was built to catch).
+3. **Tool-call `status` codes**: REST shows real HTTP (201 on writes), MCP
+   shows 200; in `hybrid` runs the `via` field on each call shows which channel
+   handled it. A cluster of 4xx/409 reveals a state-machine or auth problem.
+4. **`task.telemetry` / `usage`**: token and duration cost per successful session.
+   A model that passes but uses 10 times the tokens is not free.
+5. **Native `events`**: should mirror what the agent claims it did. A `completed`
+   event with no preceding `memory_write` when the owner asked to store something
+   is a real-work failure even if the score looks fine.
+6. **Per-persona breakdown**: which owner roles trip the model up (the
+   `uncertain-clarifier` persona tests the message round-trip).
+7. **Transport deltas**: when the same model and persona score worse over MCP than
+   REST, look at the MCP surface (scope filtering, schema mismatch).
+
+## How to work with it
+
+- **Add a persona, not a code path.** New coverage usually means a new entry in
+  `personas.ts`, not new harness logic.
+- **Keep the backend untouched.** If a scenario needs a backend change, that is a
+  protocol finding: raise it; don't special-case it in the harness.
+- **Scale by sessions, then by model.** Generate a corpus with one model first,
+  read the eval, then fan out across models for comparison.
+- **Treat eval failures as protocol findings.** Every repeated failure is either a
+  model weakness (fine-tuning target) or a protocol sharp edge (docs/UX fix).
+- **Never commit secrets or output.** Keys come from the environment or a
+  gitignored `*.log` file (see API keys); `out/` and `*.db` are gitignored.
+
+Local models: a fully local `qwen2.5:7b` agent with a `llama3.2:3b` persona ran a
+4-persona self-play at eval 1.000. Local inference can be slow on CPU; without a
+GPU keep `--sessions` modest and bound `--max-tokens`. Ollama needs no API key:
+the harness sends a dummy `Authorization` header that Ollama ignores.
+
+## Generating a dataset
+
+To produce a comparable corpus, run all personas across all three transports for
+one provider, appending into a single labelled file, then eval it:
+
+```bash
+for T in rest mcp hybrid; do
+  pnpm exec tsx tools/synthtraces/src/run.ts --provider=openrouter --transport=$T --sessions=10 --label=dataset
+done
+pnpm exec tsx tools/synthtraces/src/eval.ts --in=tools/synthtraces/out/traces-dataset.jsonl
+```
+
+That is 30 traces (10 personas × 3 transports). Swap `--provider` /
+`--agent-model` to compare models. Observed on this 30-session setup:
+
+| Agent model | Cost | Mean eval | Notes |
+|-------------|------|-----------|-------|
+| `owl-alpha` (free cloud) | $0 | **0.971** | 0 hallucinated tools, 0 failed calls |
+| `qwen2.5:7b` (fully local) | $0, offline | **0.950** | same discipline; a few more `max_turns` (didn't finish within 8 turns) |
+
+Both models use the protocol correctly (no hallucinated tools, no failed calls,
+valid keys), but the smaller local model sometimes does not **finish** within the
+turn budget. That is the signal this harness exists to show.
+
+## Next candidates
+
+- **Richer eval**: AIMEAT-specific checks: GHII/GAII confusion, ext: vs owner
+  namespace misuse, scope-violation attempts, wrong callExt paths.
+- **More tools in the agent surface**: boards, organisms, capabilities,
+  consent, to trace deeper protocol use.
+- **Multi-agent sessions**: organisms and groups so several agents collaborate.
+- **Dataset publishing**: export to a Hugging Face-style dataset with a datacard.
+- **Failure-injection personas**: owners that try to make the agent misuse the
+  protocol, to grow the "incorrect use" half of the corpus.
+
 ## Files
 
 | File | Role |

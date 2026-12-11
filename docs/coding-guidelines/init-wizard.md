@@ -26,4 +26,4 @@ When you add a config option, touch every layer below. A setting that misses one
 7. **Update `aimeat/.env.example`** with the new variable, its default, and a comment.
 8. **Show it in `aimeat config`**: add it to the matching section in `src/utils/env-config/sections-*.ts`. Its `defaultVal` is held to the loader by `test/unit/config-stated-defaults.test.ts`.
 9. **Validate it in `aimeat validate`** (`src/utils/env-validator.ts`) if the setting has rules a bad value would break. The start itself runs the row's `validate` (or its `choices`) over the environment and refuses a value it does not accept (`src/config/start-check.ts`); a fixed-set setting without a row goes in `START_ONLY_CHOICES` there.
-10. **Verify:** `pnpm typecheck`, `pnpm check:config-coverage`, `pnpm check:config-tab`, `pnpm check:locales`, then `pnpm gate` when the work is finished.
+10. **Verify:** `pnpm typecheck`, `pnpm check:config-coverage`, `pnpm check:config-tab`, `pnpm check:locales`, then `pnpm check:fast` once and `pnpm ready` when the work is finished (CLAUDE.md, "Git, sessions and coordination").

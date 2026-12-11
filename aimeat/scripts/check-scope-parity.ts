@@ -48,7 +48,7 @@
  *   2026-11-21 — Direction three: a word a route under src/routes requires that APP_GRANTABLE_SCOPES
  *     does not list (a call with an orScope passes when either word is grantable), keyed
  *     app-ungrantable:<word>. The 21 words found that day are seeded as questions in the exemption
- *     file, events:emit answered (docs/pitfalls.md §6).
+ *     file, events:emit answered (docs/pitfalls.md §6 until 2026-12-11).
  *   2026-10-16 — sources() and findings() are exported as scopeParitySources(dir) and
  *     scopeParityFindings(files, vocabulary, root), and main() runs only when invoked as the script,
  *     so a unit test can show the comparison refusing a word on one side only (QA audit S10-09).
@@ -155,7 +155,7 @@ export function scopeParityFindings(files: ts.SourceFile[], vocabulary: Set<stri
     // ── Direction three: a route demands it, and an app grant can never hold it ──
     // `requireScope` gives a role-app principal no owner bypass, so a word missing from
     // APP_GRANTABLE_SCOPES shuts that route to every app, and its owner has no way to fix that
-    // (docs/pitfalls.md §6). A call with an `orScope` passes when either word is grantable.
+    // (docs/pitfalls.md §6 until 2026-12-11). A call with an `orScope` passes when either word is grantable.
     const ungrantable = new Map<string, string[]>();
     for (const call of routeScopeCalls(files, root)) {
         if (call.words.some(w => appGrantable.has(w))) continue;

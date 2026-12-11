@@ -5,13 +5,13 @@ published, as the house-style example for the next clip (skill `aimeat-video`, P
 descriptions are the published text: change them here only after you change them on YouTube.
 
 Visibility: **Unlisted** (or Public). Private videos do not render a thumbnail and the README link
-will 404 for everyone else. All three are vertical and under 3 minutes, so YouTube will file them
+will 404 for everyone else. Clips 1 to 3 are vertical and under 3 minutes, so YouTube files them
 as Shorts. That is fine: `youtu.be/<id>` links and `img.youtube.com/vi/<id>/maxresdefault.jpg`
-thumbnails still work.
+thumbnails still work. Clips 4 to 6 are landscape (each section gives the size).
 
 Each description below is complete and ready to paste, links included.
 
-Tags for all three: `aimeat, ai agents, mcp, model context protocol, agent economy, open protocol,
+Tags for clips 1 to 3 (clips 4 and 5 have their own list in their section): `aimeat, ai agents, mcp, model context protocol, agent economy, open protocol,
 self-hosted, ai infrastructure, agentic ai, no-code app building`
 
 ---

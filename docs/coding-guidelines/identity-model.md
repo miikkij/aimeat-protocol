@@ -40,7 +40,7 @@ There is also a bare **Owner** name (`alice`) which is the account layer. It app
 
 ## An outside party
 
-An outside party (`src/services/parties/`, plan doc-mvwxcas3dom3 D2 and D3) is made by an owner and
+An outside party (`src/services/parties/`) is made by an owner and
 reads what that owner shared with it by name. Three rules, each decided on 2026-11-01 from an audit
 of the auth layer:
 

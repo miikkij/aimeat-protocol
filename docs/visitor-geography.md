@@ -12,6 +12,11 @@ not kept.
   reads "FI, Uusimaa, Helsinki" and never the address it came from.
 - **Nothing is kept until the app's owner asks.** Measurement is off for every app until its owner
   switches it on, and the place is off until they pick a precision: `country`, `region` or `city`.
+  This holds for the place. Two other counts are on by default for every owner's apps, keep
+  aggregates only and store no address, cookie or visitor id: page loads by channel and AI fetches by
+  family (`AIMEAT_AI_VISIBILITY`, `aimeat/src/services/visibility/visibility-counter.ts`), and click
+  and scroll counts (`AIMEAT_BEHAVIOUR`, which the owner switches off per app,
+  `aimeat/src/services/visibility/behaviour-settings.ts`).
 - **People only.** A named AI fetcher or another bot is counted, and never placed: its address is a
   data centre, and a map of data centres says nothing about readers.
 - **Coarse on purpose.** City coordinates are rounded to one decimal (about 11 km). One month keeps

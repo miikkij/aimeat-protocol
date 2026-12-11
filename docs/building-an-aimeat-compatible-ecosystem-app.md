@@ -406,7 +406,10 @@ AIMEAT EVENTS YOU SUBSCRIBE TO: <subset of: memory.write, memory.delete, offer.o
   binding.revoked>
 AIMEAT SCOPES YOU NEED: <e.g. memory:read, memory:write>
 
-Produce ONE manifest (JSON) in EXACTLY this shape — only these fields are validated by the node today:
+Produce ONE manifest (JSON) in this shape. The node validates these fields and two optional blocks:
+`automation` (capabilities that can run on a schedule, the capability that receives advice, the agents
+that fit the app) and `setup` ({ "en": "...", "fi": "..." }, your setup guide for the owner in
+Markdown). Add those two only when the owner asks for them. The node checks no other field:
 
 {
   "app": "<APP NAME>",

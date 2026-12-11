@@ -105,11 +105,13 @@ pnpm typecheck
 pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=<suite>
 pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=<suite>
 
-# When the work is finished (a change under src/storage/ adds the PostgreSQL legs by itself):
-pnpm gate
+# When the work is finished, after the last commit:
+pnpm check:fast
+pnpm exec vitest run --changed origin/main
+pnpm ready
 ```
 
-`pnpm gate` runs the static checks above, the unit tests the change reaches and, because the change is under `src/storage/`, the guard tier on both backends and every unit file with a PostgreSQL half against the PostgreSQL test database (the storage conformance test among them); `--postgres` is no longer needed for a storage change, and forces the same for any other change. The full E2E sweep is not a routine step; see [testing-requirements.md](testing-requirements.md).
+This is the finishing order of CLAUDE.md, "Git, sessions and coordination". `pnpm check:fast` runs the static checks above. Because the change is under `src/storage/`, `pnpm ready` runs the E2E suites it picks on PostgreSQL as well as on SQLite: for a provider method file (`providers/<p>/methods/`), the suites that reach the code calling the methods the change touched; for another file under `src/storage/`, three suites, with CI's guard tier on both backends following on `main` (`aimeat/scripts/lib/ready-reach.ts`). `pnpm gate` (a storage change adds its PostgreSQL legs by itself) is a local picture before that, never the last step and never beside `pnpm ready`. The full E2E sweep runs nightly and with `pnpm ready --full`; see [testing-requirements.md](testing-requirements.md).
 
 ---
 
@@ -189,7 +191,7 @@ If the table holds data that belongs to one person, add it to both cascades: `pr
 
 ### Step 7: Type-check and test both backends
 
-The same commands as Step 6 of the field procedure: `pnpm typecheck`, the suites that exercise the new table with `--test=<suite>` on both `.env.test.*` files, and `pnpm gate` when the work is finished. A new table usually comes with a new route and a new E2E suite; [testing-requirements.md](testing-requirements.md) says how to register one.
+The same commands as Step 6 of the field procedure: `pnpm typecheck`, the suites that exercise the new table with `--test=<suite>` on both `.env.test.*` files, and the finishing order (`pnpm check:fast`, then `pnpm ready`) when the work is finished. A new table usually comes with a new route and a new E2E suite; [testing-requirements.md](testing-requirements.md) says how to register one.
 
 ---
 
@@ -256,7 +258,8 @@ What proves a storage change, from fastest to slowest:
 | `pnpm check:migration-hashes` | an edited migration, or a new one without its hash line |
 | `test/unit/storage-conformance.test.ts`, `test/unit/storage-conformance-lists.test.ts` | the two providers returning different results, or the same rows in a different order, for the same scenario |
 | `--test=<suite>` on both `.env.test.*` files | the feature's own behaviour on each backend |
-| `pnpm gate` | all of the above that the change reaches, plus the guard tier on both backends (a storage change adds the PostgreSQL legs by itself; `--postgres` forces them) |
+| `pnpm ready` | the checks `check:fast` skipped, the unit files and the E2E suites the change reaches, on both backends for a change under `src/storage/`, before the commits reach `main` (Step 6 above) |
+| `pnpm gate` | a local picture: the checks and unit files the change reaches, plus the guard tier on both backends for a storage change (`--postgres` forces the PostgreSQL legs for any change); never the last step |
 
 **Both backends must pass.** If either fails after a schema change, the change is incomplete.
 

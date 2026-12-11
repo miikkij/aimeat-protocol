@@ -5,7 +5,7 @@
  * @description One dotted key written twice in a locale file, flat and nested, is found
  *   (duplicateKeys in scripts/lib/locale-files.ts) and none of the shipped files has one. The browser
  *   shows the later spelling and the server the flat one, so an edit to the other changed nothing
- *   (docs/pitfalls.md §5).
+ *   (docs/pitfalls.md §5 until 2026-12-11).
  * @version-history
  *   v1.0.0 — 2026-11-21 — Initial.
  */

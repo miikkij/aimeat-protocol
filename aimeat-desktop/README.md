@@ -24,10 +24,6 @@ can do. Two things, in this order:
 > uv, Ollama and an npm command on the person's machine. All of it was removed on that date, by decision,
 > because it again required the terminal that the Your AI tools page makes unnecessary, and duplicated pages that already exist.
 
-The direction, the use cases behind it and what this app deliberately does not do are in the wish bucket on
-the node: wish `wish-ty-p-yt-sovellus-uusiksi-liitin-etuovena-kaikki-k-ytt-j-rjes` and its brief
-`brief-tyopoytasovellus-liitin-etuovena`, under goal `goal-tekoaly-kiinni-omalta-koneelta`.
-
 ---
 
 ## How it works
@@ -262,14 +258,18 @@ the app-data folder. To iterate on the **server** itself, run it the normal way 
   `releases/download/desktop-latest/latest.json`, which `release-desktop.yml` rewrites on every `desktop-v*`
   release (a prerelease, so it never takes the repository's "Latest" label). An app installed at 0.4.12 still
   has the old address compiled in and will never see an update: that one has to be replaced by hand.
-- **Claude Desktop is attached in its own settings, and only to an AIMEAT the internet can reach.** It takes a
-  remote MCP server as a custom connector (Settings → Connectors → Add custom connector) on every plan, so it
-  needs no bridge and no file on this machine, and the app gives the address to paste. But "Claude
-  connects to your remote MCP server from Anthropic's cloud infrastructure, rather than from your local
-  device", and a server "behind a VPN, or blocked by a firewall won't connect, even if you can reach it from
-  your own machine" (support.claude.com article 11175166, read 2026-09-18). So a person running their own
-  AIMEAT on this computer cannot attach Claude Desktop to it at all, and the app says so instead of offering
-  an address that cannot work. A tool that runs on the machine, like Claude Code, has no such limit.
+- **This app attaches Claude Desktop in Claude Desktop's own settings, and only to an AIMEAT the internet can
+  reach.** Claude Desktop takes a remote MCP server as a custom connector (Settings → Connectors → Add custom
+  connector) on every plan, so it needs no bridge and no file on this machine, and the app gives the address
+  to paste. But "Claude connects to your remote MCP server from Anthropic's cloud infrastructure, rather than
+  from your local device", and a server "behind a VPN, or blocked by a firewall won't connect, even if you can
+  reach it from your own machine" (support.claude.com article 11175166, read 2026-09-18). So for an AIMEAT on
+  this computer the app does not offer the custom connector, and says so instead of offering an address that
+  cannot work. Claude Desktop can still reach a node on this computer through the command line:
+  `npx aimeat connect client claude-desktop --url http://localhost:41050 --owner <handle>` writes a local
+  (stdio) entry into Claude Desktop's config file that runs the connector `aimeat connect serve`, which calls
+  the node from this machine (`aimeat/src/cli/connect/clients/claude.ts`). A tool that runs on the machine,
+  like Claude Code, has no such limit either.
 - **SQLite only.** The PostgreSQL backend is intentionally excluded from the desktop bundle.
 
 ## Troubleshooting

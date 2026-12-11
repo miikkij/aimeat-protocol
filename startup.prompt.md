@@ -20,8 +20,9 @@ already hold `aimeat_*` tools against a running node, skip to Step 6 and Step 7.
 
 ## What this repository is (read first, then act)
 
-**aimeat-protocol** holds the **AIMEAT protocol** (`docs/AIMEAT-Core-2026-11.md`, normative since node
-4.0.0, with its conformance evidence `docs/AIMEAT-Core-2026-11-evidence.md`; the
+**aimeat-protocol** holds the **AIMEAT protocol** (`docs/AIMEAT-Core-2026-12.md`, current since
+2026-12-03: Core 2026-11 with the optional Post-quantum profile added, with its conformance evidence
+`docs/AIMEAT-Core-2026-12-evidence.md`; the
 `docs/AIMEAT-Platform-reference.md`; the superseded v4.0 documents `docs/AIMEAT-RFC-v4.0-Core-full.md`
 and `docs/AIMEAT-RFC-v4.0-Platform-full.md` with `docs/AIMEAT-RFC-v4.0-errata.md`, kept as history; and
 the API contract `openapi.yaml`) and its **reference node** in `aimeat/`, a Node.js 24, TypeScript and
@@ -79,7 +80,7 @@ Confirm 1 to 3 before you go on.
 
 ## Step 1: Prerequisites (their own node from source; offer to install what is missing)
 
-- **Node.js 24+** and **pnpm 10+**. PostgreSQL only if they chose it (or `docker compose up`, which
+- **Node.js 24.22.3+** and **pnpm 10+**. PostgreSQL only if they chose it (or `docker compose up`, which
   includes it).
 - Check: `node --version`, `pnpm --version`. On Windows, `npm i -g pnpm` installs pnpm.
 
@@ -218,7 +219,8 @@ npx aimeat@latest connect client <claude-code|cursor|vscode|goose|claude-desktop
 
 It registers the tool as an agent of the person's (they approve it, see below), writes the tool's
 MCP settings merged into what was there, keeps the token out of the config file, and leaves a
-launcher script. `--surface <appdev|agent|service|admin>` narrows the tools to one job. Details:
+launcher script. For Claude Desktop only, `--surface <appdev|agent|service|admin>` narrows the tools
+to one job; every other tool gets the full toolset. Details:
 `docs/c-platform-notes.md`.
 
 **c) Device authorization, for agents and runtimes** (a CrewAI crew, a daemon, any runtime that

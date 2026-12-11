@@ -16,17 +16,24 @@ An invoice sent with `delivery_method: "finvoice"` goes to an e-invoice operator
 | `AIMEAT_FINVOICE_MAVENTA_COMPANY_ID` | `maventa`: the company id (UUID) of your Maventa account |
 | `AIMEAT_FINVOICE_MAVENTA_VENDOR_KEY` | `maventa`: the vendor API key Maventa issues to a software partner |
 
-These are read from the environment at start (they are not on the admin Config page). Without them,
-sending as an e-invoice answers 503 `FINVOICE_OPERATOR_NOT_CONFIGURED`, and the person can still send
-by email or by hand. Formats and the adapter: `aimeat/src/services/finance/finvoice-operator.ts`.
+They are also on the admin Config page (`commerce.finvoice_*`). There the operator, the key, the
+Maventa company id and the vendor key can be changed; a new operator takes effect after a restart.
+The gateway address is set in the environment only, because the key is sent there
+(`aimeat/src/services/config/schema-features.ts`). Without an operator, sending as an e-invoice
+answers 503 `FINVOICE_OPERATOR_NOT_CONFIGURED`, and the person can still send by email or by hand.
+Formats and the adapter: `aimeat/src/services/finance/finvoice-operator.ts`.
 
 **Maventa.** The node sends the Finvoice document to Maventa's API (`https://ax.maventa.com`), which
 delivers it to the buyer's e-invoice operator, or over the Peppol network when the buyer has a Peppol
 id. Paper and email delivery by Maventa are switched off in every call, so an e-invoice either goes
 as an e-invoice or is reported as failed. You need a Maventa account for your company and a vendor
-API key, which Maventa gives to a software partner on request. The node sends from this one account,
-so it suits a node whose invoices come from one company; a Maventa account per company is not
-built. **The adapter was written from Maventa's public documentation and has not been tried with a
+API key, which Maventa gives to a software partner on request. A company without an account of its
+own sends from the node's account, so on a node with several companies set each company's own
+Maventa account (this works with `maventa` and the vendor key set, not with `rest`): on the company's page, section E-invoice address, or with
+`PUT /v1/companies/{id}/einvoice-account` (`account_id` and `key`; `GET` answers which account the
+company sends from, `DELETE` removes it). The company's key is stored encrypted and no read returns
+it; the node refuses to store it without an encryption key. The vendor key stays the node's
+(`aimeat/src/services/company/company-einvoice-account.ts`). **The adapter was written from Maventa's public documentation and has not been tried with a
 Maventa account**: try it against the test environment before production use, and check the first
 invoices in Maventa's own view. The account's keys stay in the node's configuration; Maventa's
 answers go to the node log with key-shaped text removed, and the person who sends an invoice gets a

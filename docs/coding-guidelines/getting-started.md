@@ -14,7 +14,7 @@ pnpm install            # at the root: turns on the git hooks in .githooks/
 cd aimeat
 pnpm install            # the node's dependencies (aimeat/pnpm-lock.yaml)
 pnpm test:env:init      # this checkout's .env.test.sqlite and .env.test.postgres-kysely
-pnpm codeql:install     # once per machine: one check in pnpm gate needs CodeQL
+pnpm codeql:install     # once per machine; only check:fast --all runs the check that needs it
 ```
 
 `pnpm test:env:init` writes the test settings with a port and a Postgres database of this
@@ -54,7 +54,9 @@ Node, pnpm, this checkout's test settings or the pinned CodeQL. What a machine n
 - **A port of the checkout's own.** `pnpm test:env:init` and `pnpm machine:check` warn when another
   checkout's test settings name the same port, or a process holds it. Take a free one with
   `AIMEAT_E2E_PORT=<port> pnpm test:env:init --force`.
-- **CodeQL**, for `check:field-reach` in `pnpm check:fast`, which refuses without it.
+- **CodeQL.** `pnpm machine:check` still counts it as required, but only `check:field-reach` needs it, and since 2026-11-19 that check runs in
+  CI on `main` and locally only with `pnpm check:fast --all` (it is `githubOnly` in
+  `aimeat/scripts/lib/check-registry.mjs`); `pnpm check:fast`, `pnpm gate` and `pnpm ready` skip it.
   `pnpm codeql:install` downloads the pinned bundle from the public GitHub release over HTTPS
   (about 660 MB) and checks its sha256. It needs no GitHub CLI. `--from <codeql executable>`
   registers a CLI that is already on the machine.
@@ -126,8 +128,9 @@ pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci
 `--test=agent-onboarding`. Without `--test=` the runner starts every suite.
 
 When the work looks done, commit it and run `pnpm check:fast` once. Then run `pnpm ready` from
-`aimeat/`: it runs the checks and the unit and E2E suites the change can reach on both backends,
-on this machine, and puts the commits on `main` when they are green. A green `pnpm ready` is what
+`aimeat/`: it runs the checks `check:fast` skipped and the unit and E2E suites the change reaches
+(on SQLite, and on PostgreSQL too only for a change under `src/storage/`), on this machine, and puts
+the commits on `main` when they are green. A green `pnpm ready` is what
 "done" needs; do not wait for GitHub CI, and never run `pnpm gate` or a sweep beside it. The
 nightly runs the full sweep. `CLAUDE.md` (Git) is the source of this rule; see also
 [testing requirements](testing-requirements.md).

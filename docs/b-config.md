@@ -4,7 +4,9 @@ What a node actually reads, where each value comes from, and how an operator cha
 
 This appendix used to contain an aspirational JSON schema from the v1 era, with roughly seventy-five
 settings that exist nowhere in the code. It now describes the reference implementation, checked
-against `aimeat/src/services/config/schema.ts` and `aimeat/.env.example` on 3 September 2026.
+against `aimeat/src/services/config/schema.ts` and `aimeat/.env.example` on 3 September 2026. The
+field groups were checked again on 11 December 2026 against `schema.ts` and the `schema-*.ts` files
+beside it.
 
 **One sentence version:** every setting has a dot path (`morsel_policy.daily_allowance`) and an
 environment variable (`AIMEAT_DAILY_ALLOWANCE`); `aimeat config` prints what the CLI process
@@ -141,9 +143,22 @@ The dot path's first segment is the group. The configuration schema lists the cu
 | `consent`, `cortex`, `portfolio`, `cookies`, `cross_federation` | Consent retention; cortex install limits; portfolio size; cookie banner; genesis peers |
 | `features`, `stats`, `metrics`, `scopes`, `sso`, `tasks` | Feature switches, who may read stats and metrics, default and maximum agent scopes, organisation sign-in, task auto-archive |
 | `storage`, `boards`, `apps`, `cors`, `mcp`, `moderation`, `registration`, `setup`, `msm`, `indexing`, `echat`, `proactive`, `account_events` | Settings for backend type, public boards per owner, app SEO mode, allowed origins, MCP session idle, auto-hide threshold, registration mode, setup IP allowlist, MSM install role, IndexNow key, anonymous encrypted chat, proactive guidance, the account-event window |
+| `agents` | Rules for every agent on the node: approval of an agent its own owner connects, approved clients, mandates and their longest validity, the outside services every person gets an agent of, stopping every agent at once, the loosest AI autonomy level, and the acts every agent asks a person before |
+| `visibility` | Counting of AI and visitor traffic, owners' own analytics tags, the merchant feed, on-page behaviour, the answer test, who may read content without signing in, receivers, the publish gate, opening an app to the internet, and the visibility a new memory, file, board, organism, share, data package or agent gets |
+| `app_domains` | Who may give an app a domain of its own, how many per app and per owner, and the addresses an owner points that domain at |
+| `compliance`, `classification` | Which AI models get regulated data, the balancing test of an app, the anti-money-laundering mode, customer due diligence (sanctions lists, which AI models may read it); whether classification is on and the highest classification a new agent may read |
+| `content_class`, `content_risk` | What the node reads from files and media, with its tools and its time and memory limits; marks on text that tries to steer an AI, and when content is checked for them |
+| `file_store` | Where files are kept (the database, S3 or Azure) with the store's credentials, which files go there, and whether a person may connect a store of their own |
+| `packages` | Packages (apps, extensions, cortexes and skills installed together): on or off, who may create one, size limits, federation and the repository, the example and template packages, and an install set applied at start-up |
+| `help` | Ask someone who knows: who takes part, defaults for askers and helpers, rewards and their caps, how long a question waits, and the report on what was asked |
+| `decide` | The decision model: on or off, its providers and model, price, request limits, cache and retention |
+| `docsign` | Signing documents and checking signatures: on or off, online checks and the EU trusted lists, limits, signing with an EU Digital Identity Wallet |
+| `dataspace` | Offering data packages to data spaces over the Eclipse Dataspace Protocol: on or off, how a participant proves who it is, trusted issuers, callback origins, the node's participant id |
+| `companies`, `csm`, `geo`, `passkey`, `schedules`, `themes`, `usage` | Company registry lookup; who may read a new data description (CSM); place headers from the reverse proxy; passkey sign-in; schedules per owner and their shortest interval; which themes people may choose and the default; how long usage rows stay in the hot tables and how they are rolled up |
 
-Three top-level paths sit outside any group because they are secrets or paths, not policy:
-`database_url`, `sqlite_path`, `admin_password`.
+Three settings are secrets or file paths rather than policy, and the running server does not take
+them through `PUT /v1/admin/config`: `storage.database_url`, `storage.sqlite_path` and
+`setup.admin_password`.
 
 ### The settings most operators change
 

@@ -8,6 +8,8 @@
  *   duplicate check, catalog staleness report (a warning, never a failure).
  * @usage pnpm check:docs
  * @version-history
+ *   v1.6.0 - 2026-12-11 - A maintained document that names an earlier Core edition must say it is
+ *     earlier; the newest docs/AIMEAT-Core-YYYY-MM.md is the current one.
  *   v1.5.0 - 2026-11-15 - A held row's holder must name the file: its path, its file name, or a
  *     folder above it that the holder loads whole, and a Markdown file needs its own name as well.
  *     Five READMEs were "held" by tests that never read them.
@@ -60,6 +62,11 @@ const files = [...new Set(execFileSync('git', [
   'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', 'docs', 'aimeat/docs',
 ], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(Boolean))]
   .filter(path => existsSync(resolve(ROOT, path))).sort();
+// The Core editions are docs/AIMEAT-Core-YYYY-MM.md; the newest is the current one.
+const CORE_EDITIONS = files.map(path => /^docs\/AIMEAT-Core-(\d{4}-\d{2})\.md$/.exec(path)?.[1]).filter(Boolean).sort();
+const CURRENT_CORE = CORE_EDITIONS.at(-1);
+const OLDER_CORE = CORE_EDITIONS.slice(0, -1);
+const EARLIER_WORD = /\b(superseded|historical|history|earlier|older|previous|replaced|accepted|before|errata|erratum|evidence|until|was|were|since)\b/i;
 const catalog = new Map();
 // Every row says how it stays true, in one of two ways. "checked YYYY-MM-DD" names the day someone
 // read the file against its source; a source that changed after that day is a warning below. "held
@@ -128,6 +135,19 @@ for (const path of files) {
   }
   // Historical links are part of the evidence and may refer to removed source files.
   if (catalog.get(path) === 'historical') continue;
+  // An earlier Core edition named as the specification: ten documents still sent readers to
+  // Core 2026-11 a month after 2026-12 replaced it (documentation audit, 2026-12-11). A line may
+  // name an earlier edition when it also says it is earlier, or names the current one beside it.
+  if (!path.startsWith('docs/AIMEAT-Core-') && path !== 'docs/catalog.md') {
+    content.split('\n').forEach((line, i) => {
+      for (const edition of OLDER_CORE) {
+        if (!line.includes(`Core-${edition}`) && !line.includes(`Core ${edition}`)) continue;
+        // A line that names the current edition as well compares the two, and names neither as wrong.
+        if (EARLIER_WORD.test(line) || line.includes(`Core ${CURRENT_CORE}`) || line.includes(`Core-${CURRENT_CORE}`)) continue;
+        errors.push(`${path}:${i + 1}: names Core ${edition} without saying it is an earlier edition; the current Core is ${CURRENT_CORE} (docs/AIMEAT-Core-${CURRENT_CORE}.md)`);
+      }
+    });
+  }
   for (const match of withoutFences(content).matchAll(/!?\[[^\]\n]*\]\(([^)\n]+)\)/g)) {
     let target = match[1].split(/\s+"/)[0].replace(/^<|>$/g, '');
     if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('#') || target.includes('{{')) continue;

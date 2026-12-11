@@ -228,7 +228,7 @@ account up by the name answered for the local namesake.
 
 **What the session is now.** `verifyJWT()` reads every federated token, old ones included, as a
 visitor: role `federated` and no other, and its HOME GHII (`alice@their-node`) as both `sub` and
-`owner`. `resolveIdentity` returns that GHII, which is what Core 2026-11 FED-17 and FED-18 require of a
+`owner`. `resolveIdentity` returns that GHII, which is what Core 2026-12 FED-17 and FED-18 require of a
 visitor: never the local namesake, no owner bypass, and reads through the same read decision. No gate that asks for the account holder admits it:
 `requireRole('owner')`, `isOwnerPrincipal()`, `requireOwnerSession()` and `requireLocalSession()`
 refuse it, and `requireScope` gives it no owner bypass, only the scopes this node grants its peer. An

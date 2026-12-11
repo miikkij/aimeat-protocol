@@ -2,12 +2,12 @@
 
 > Historical document. It records Platform v4.0 as published and is not maintained; the lines below about building against it describe the time before node 4.0.0.
 
-> **Superseded.** Since node 4.0.0 (2026-10-13) the platform is described by the [Platform reference](AIMEAT-Platform-reference.md), on top of [AIMEAT Core 2026-11](AIMEAT-Core-2026-11.md). This document is kept unchanged as the historical v4.0 text. Do not build against it.
+> **Superseded.** Since node 4.0.0 (2026-10-13) the platform is described by the [Platform reference](AIMEAT-Platform-reference.md), on top of the current Core, [AIMEAT Core 2026-12](AIMEAT-Core-2026-12.md). This document is kept unchanged as the historical v4.0 text. Do not build against it.
 
 ## What Is Built On The Core
 
 **Status:** v4.0 (Two-Layer Re-baseline: Platform & Ecosystem)
-**Successor:** the [Platform reference](AIMEAT-Platform-reference.md), versioned with the node, on top of [AIMEAT Core 2026-11](AIMEAT-Core-2026-11.md), from node 4.0.0. This document stays until that release.
+**Successor:** the [Platform reference](AIMEAT-Platform-reference.md), versioned with the node, on top of [AIMEAT Core 2026-12](AIMEAT-Core-2026-12.md), the current edition. The Platform reference replaced this document at node 4.0.0, and this document is kept as history.
 **Errata:** known errata and pending changes are listed in [AIMEAT-RFC-v4.0-errata.md](AIMEAT-RFC-v4.0-errata.md). Read it before you build against this document.
 **Date:** 2026-07-12 · §3.6 (AI Provenance & Transparency) added 2026-08-01
 **Author:** Jouni Miikki (Overscale Solutions Oy)

@@ -8,7 +8,7 @@
 
 A **Community Service Manifest** (CSM) is a small YAML file that describes the shape of a community service. Think of it as a recipe card: it tells an AI assistant what data a service collects, what the privacy rules are, how moderation works, and how things should look on screen. You write the recipe, AI does the cooking.
 
-CSM requires no programming, no servers, and no technical background. You describe *what* your community service is -- a hobby directory, a marketplace, a dating board, a news feed -- and AI takes it from there: generating forms, validating input, building views, and enforcing the rules you set. If you can fill out a form, you can write a CSM.
+CSM requires no programming, no servers, and no technical background. You describe *what* your community service is -- a hobby directory, a marketplace, a dating board, a news feed -- and AI takes it from there: generating forms, validating input and building views. The node itself checks one part: every record written under the service's keys must match `data_schema` (section 6, step 3). The privacy, retention and moderation rules in a CSM are instructions for the AI or the app that builds the service; the node stores them and does not act on them (sections 4.5 and 4.6). If you can fill out a form, you can write a CSM.
 
 ---
 
@@ -234,7 +234,7 @@ ui_hints:
   search_fields: ["interests", "location.city", "looking_for", "age_range"]
 ```
 
-**Why the AI chose these fields:** You said "strict privacy", so the AI used `schema_mode: "strict"` (no custom fields allowed), `visibility_default: "dmz"` (profiles only visible to verified community members, not the open federation), `anonymous_browsing: true`, and `data_retention: "90d"` for automatic expiry. Age is a range enum, never an exact number. The moderation threshold is set low (2 flags to auto-hide) because dating services need aggressive moderation.
+**Why the AI chose these fields:** You said "strict privacy", so the AI used `schema_mode: "strict"` (no custom fields allowed), `visibility_default: "dmz"` (profiles only visible to verified community members, not the open federation), `anonymous_browsing: true`, and `data_retention: "90d"` to state how long a profile is kept. Age is a range enum, never an exact number. The moderation threshold is set low (2 flags) because dating services need aggressive moderation. Of these, the node enforces only `schema_mode` and the field rules; the app has to carry out the visibility, the 90 days and the threshold itself (sections 4.5 and 4.6 say how).
 
 ### Example 4: Quick prompt, minimal output
 
@@ -420,14 +420,20 @@ chapters:
 
 ### 4.5 `consent_requirements` (optional)
 
-Controls privacy and data governance. These fields tell AI how to handle user data.
+States the privacy and data governance rules of the service. These fields tell AI how to handle user data.
+
+**What the node does with them:** it reads them into the stored CSM (`services/csm-parser.ts`) and acts on none of them. No write is refused because consent is missing, no record expires because of `data_retention`, and a record's visibility is whatever its own write sets, not `visibility_default`. The AI or app that builds the service carries them out:
+
+- **Consent:** the app asks before it writes, and keeps the answer.
+- **Retention:** a memory write can carry `ttl_hours` (at most 8760, one year; `models/schemas.ts`), and the node then stops serving the record when that time has passed and removes it. For `"90d"` the app writes each record with `ttl_hours: 2160`.
+- **Visibility:** the app writes each record with the `visibility` it should have.
 
 | Field | Type | Values | Description |
 |-------|------|--------|-------------|
-| `visibility_default` | string | `"private"`, `"local"`, `"dmz"`, `"federation"`, `"public"` | Who can see listings. `private` = only the person who wrote it. `local` = this node only. `dmz` = verified community members only. `federation` = all connected nodes (the default). `public` = anyone, without signing in. |
-| `requires_consent` | boolean | `true` / `false` | Whether users must explicitly agree before their data is stored. Should be `true` for any service holding personal data. |
-| `consent_purpose` | string | free text | Human-readable label for what the data is used for. Shown to users during consent. |
-| `data_retention` | string | `"until_revoked"`, `"90d"`, `"365d"`, etc. | How long data is kept. `until_revoked` means forever until the user deletes it. Time-limited values auto-expire. |
+| `visibility_default` | string | `"private"`, `"local"`, `"dmz"`, `"federation"`, `"public"` | Who should see listings. `private` = only the person who wrote it. `local` = this node only. `dmz` = verified community members only. `federation` = all connected nodes (the parser's default). `public` = anyone, without signing in. Declared only: the app sets the visibility on each write. |
+| `requires_consent` | boolean | `true` / `false` | Whether users must explicitly agree before their data is stored. Should be `true` for any service holding personal data. Declared only: the app asks. |
+| `consent_purpose` | string | free text | Human-readable label for what the data is used for, for the app to show during consent. |
+| `data_retention` | string | `"until_revoked"`, `"90d"`, `"365d"`, etc. | How long data should be kept. `until_revoked` means until the user deletes it. Declared only: the node expires a record only when its write carries `ttl_hours`. |
 | `anonymous_browsing` | boolean | `true` / `false` | Whether users can browse listings without revealing their identity. A note for whoever builds the service: the parser does not read it. |
 | `anonymous_option` | boolean | `true` / `false` | Whether users can post content anonymously. A note for whoever builds the service: the parser does not read it. |
 
@@ -442,13 +448,15 @@ consent_requirements:
 
 ### 4.6 `moderation` (optional)
 
-Controls community safety. Every service with user-generated content should have moderation.
+States the community safety rules of the service. Every service with user-generated content should have moderation.
+
+**What the node does with them:** it stores them with the CSM and acts on none of them. The node's own flag counting does not read a CSM: when something is flagged, it counts as hidden at the threshold of its organism, or else at the node-wide setting `AIMEAT_AUTO_HIDE_THRESHOLD` (default 5; `routes/flags.ts`). A CSM's `auto_hide_threshold` is for the app to apply when it lists records.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `flags_enabled` | boolean | Whether community members can flag inappropriate content. |
-| `auto_hide_threshold` | integer | Number of flags before a listing is automatically hidden pending review. Lower = stricter. Dating services typically use 2; general directories use 5. |
-| `appeals_enabled` | boolean | Whether users can appeal moderation decisions. |
+| `flags_enabled` | boolean | Whether community members should be able to flag inappropriate content. Declared only. |
+| `auto_hide_threshold` | integer | Number of flags before the app should hide a listing pending review. Lower = stricter. Dating services typically use 2; general directories use 5. Declared only: the node uses its own threshold, above. |
+| `appeals_enabled` | boolean | Whether users should be able to appeal moderation decisions. Declared only. |
 
 ```yaml
 moderation:
@@ -646,7 +654,7 @@ ui_hints:
 
 ### 5.3 Dating -- Kohtaamispaikka (Meeting Place)
 
-A privacy-first dating directory with anonymous browsing and auto-expiring profiles.
+A privacy-first dating directory with anonymous browsing and profiles kept for 90 days.
 
 ```yaml
 csm: "1.0"
@@ -705,7 +713,7 @@ ui_hints:
   search_fields: ["interests", "location.city", "looking_for", "age_range"]
 ```
 
-**What makes it tick:** Three privacy mechanisms work together. First, `schema_mode: "strict"` prevents any unexpected fields from creeping in -- only the defined fields exist, period. Second, `visibility_default: "dmz"` keeps profiles within the verified community rather than broadcasting them across the federation. Third, `anonymous_browsing: true` lets people look before they reveal themselves. The 90-day retention auto-cleans stale profiles. And the lowest moderation threshold (2 flags) means inappropriate behavior is caught fast.
+**What makes it tick:** Three privacy rules work together. First, `schema_mode: "strict"` prevents any unexpected fields from creeping in -- only the defined fields exist, and the node refuses a write with any other. Second, `visibility_default: "dmz"` says profiles stay within the verified community rather than being broadcast across the federation. Third, `anonymous_browsing: true` says people can look before they reveal themselves. The 90-day retention and the lowest moderation threshold (2 flags) say stale profiles go and inappropriate behavior is caught fast. Only the first is enforced by the node; the app writes each profile with `visibility` and `ttl_hours: 2160`, and applies the threshold itself (sections 4.5 and 4.6).
 
 ### 5.4 Auction -- Huutokauppa
 
@@ -975,7 +983,7 @@ When you give a CSM file to an AI assistant, here is what happens:
 
 **Step 3: The node validates input.** When the service is registered, the node turns `data_schema` into a JSON Schema and locks it on the service's keys. Every write is checked against it: `minLength`, `maxLength`, `minItems`, `maxItems`, `minimum`, `maximum`, `enum` values and required fields. A title that is too short or a negative price is refused with the rule it broke, and AI asks the user to fix it.
 
-**Step 4: AI checks consent.** If `requires_consent: true`, AI presents a consent screen explaining the `consent_purpose` and `data_retention` before storing any data. Users see exactly what they are agreeing to.
+**Step 4: AI checks consent.** If `requires_consent: true`, AI presents a consent screen explaining the `consent_purpose` and `data_retention` before storing any data. Users see exactly what they are agreeing to. This step is the AI's or the app's: the node does not refuse a write when consent is missing (section 4.5).
 
 **Step 5: AI builds the interface.** The `ui_hints` guide layout: `list_view` fields appear in browse mode, `detail_view` fields appear when you click into an item, and `search_fields` become filter options. AI adapts these hints to whatever platform it is running on -- a chat interface, a web app, a mobile screen.
 
@@ -1033,7 +1041,7 @@ A CSM file is just a `.yaml` file. You can share it the same way you share any d
 
 - **Community libraries.** Collections of CSM files can be published and shared. An aimeat node operator might maintain a gallery of CSMs that community members can browse and activate with a single prompt to their AI assistant.
 
-**Registering on a node.** The owner registers a CSM with `POST /v1/csm` (raw YAML with `Content-Type: text/yaml`, or JSON `{ "yaml": "..." }`). The node compiles `data_schema` into a JSON Schema and locks it on the memory keys that start with `csm.<service name>`, so every record written there with `POST /v1/memory` is checked. `GET /v1/csm/templates` lists the seven built-in templates and `GET /v1/csm/templates/{type}` returns one as YAML to start from. There is no MCP tool for CSM yet; an AI connected over MCP uses these REST routes with the owner's token.
+**Registering on a node.** The owner registers a CSM with `POST /v1/csm` (raw YAML with `Content-Type: text/yaml`, or JSON `{ "yaml": "..." }`). A new CSM's name gets the owner's account name and a dot in front (for the account `alice`, `alice.` before the name) when it does not already carry them, and the answer gives the final name. The node compiles `data_schema` into a JSON Schema and locks it on the memory keys that start with `csm.<service name>`, so every record written there with `POST /v1/memory` is checked. `GET /v1/csm/templates` lists the built-in templates and `GET /v1/csm/templates/{type}` returns one as YAML to start from. An AI connected over MCP does the same with the tool `aimeat_csm` (actions `list`, `get`, `versions`, `templates`, `from_sample`, `create`, `update`, `set_visibility` and `delete`; `services/csm-service.ts`, `tool-catalog/definitions/csm.ts`).
 
 For details on operating a node, managing multiple services, and federation configuration, see the [Service Owner Manual](./service-owner-manual.md).
 

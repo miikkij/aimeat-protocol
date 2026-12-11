@@ -24,7 +24,8 @@ Runtime assets require separate behavior tests when their content changes.
 3. Change instructions and examples in the same commit. Keep generated catalogs
    generated, and keep package copies synchronized.
 4. Run `pnpm check:docs` and the checks appropriate to the change. Follow
-   [CLAUDE.md](../CLAUDE.md) for `pnpm gate` and CI.
+   [CLAUDE.md](../CLAUDE.md), "Git, sessions and coordination", for the finishing order
+   (`pnpm check:fast` once, then `pnpm ready`).
 
 When adding, moving or retiring a file, update its catalog row with a concrete
 "check against" path and either the date it was checked or the check that holds it. Use a maintained guide for present

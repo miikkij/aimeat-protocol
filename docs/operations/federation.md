@@ -4,7 +4,7 @@ How an operator connects a node to other AIMEAT nodes, what each level of peerin
 request between nodes contains, what to watch, and how to remove a peer. The routes and their bodies
 are in [openapi.yaml](../../openapi.yaml); the catalogue and memory exchange between genesis peers is
 in [cross-federation](../aimeat-cross-federation.md); the protocol is in the
-[Core specification](../AIMEAT-Core-2026-11.md), §9.
+[Core specification](../AIMEAT-Core-2026-12.md), §9.
 
 ## What federation gives
 
@@ -23,8 +23,6 @@ There is no single on switch. A node's place in a federation comes from:
 | `AIMEAT_GENESIS_URL` | the federation's genesis node, written by `aimeat join` |
 | `AIMEAT_FEDERATION_OPEN_JOIN` | whether this node takes introductions from nodes it has not invited |
 | `AIMEAT_FEDERATION_AUTH_POLICY`, `AIMEAT_FEDERATION_DEFAULT_SCOPES` | whether people from peer nodes can sign in here, and with what |
-| `AIMEAT_FEDERATION_RELAY_CLAIM` | whether a relayed request must include a signed claim (see below) |
-| `AIMEAT_FEDERATION_AUDIENCE_REQUIRED` | whether a message must prove it was meant for this node (see below) |
 | `AIMEAT_DEPEERING_GRACE_HOURS` | how long a removed peer keeps working while work in flight settles |
 | `AIMEAT_MAX_RELAY_HOPS` | how many nodes a relayed request may pass through |
 | `AIMEAT_FEDERATION_TIMEOUT_MS` | how long this node waits for a peer |
@@ -32,6 +30,10 @@ There is no single on switch. A node's place in a federation comes from:
 | `AIMEAT_CROSS_FEDERATION_ENABLED` and the `AIMEAT_GENESIS_*` settings | the genesis catalogue and memory exchange ([cross-federation](../aimeat-cross-federation.md)) |
 
 Values and defaults: [configuration reference](../b-config.md) and `aimeat/.env.example`.
+
+`AIMEAT_FEDERATION_RELAY_CLAIM` and `AIMEAT_FEDERATION_AUDIENCE_REQUIRED` have no effect from 4.0.0:
+the node always requires the relay claim and the audience proof, whatever either setting says
+(`aimeat/src/config/federation.ts`). They decided this on 3.x nodes only.
 
 ## Peering, step by step
 
@@ -79,16 +81,14 @@ receiver:
 - **Audience.** The node it is meant for. A message signed for another node is refused
   (`WRONG_AUDIENCE`), so a message one peer received cannot be replayed to another. Messages that
   contain stored data (replication, catalogue sync, the read receipt) also include their send time under
-  the same signature. A message without this proof is refused with `AUDIENCE_REQUIRED` when
-  `AIMEAT_FEDERATION_AUDIENCE_REQUIRED` says so, and always from a peer that has sent a proof before.
-  From 4.0.0 the format without it is refused whatever the setting says ([upgrading](upgrading.md#what-400-removes)).
+  the same signature. A message without this proof is refused with `AUDIENCE_REQUIRED`
+  ([upgrading](upgrading.md#what-400-removes)).
 - **Relay claim.** A request that one node forwards for another includes `x-relay-claim`, a short-lived,
   single-use statement signed by the relaying node (which node, for whom, which method and path), and
-  `x-relay-signature`. Without it the request is refused with `RELAY_CLAIM_REQUIRED`, unless the
-  setting or that peer's own answer is `optional`. Set a peer's answer with
-  `aimeat_admin_federation_relay_claim_set` (`PUT /v1/federation/peers/{nodeId}/relay-claim`). From
-  4.0.0 `optional` is gone and every relay needs a claim, so a 3.x node moves every peer to `required`
-  before it upgrades.
+  `x-relay-signature`. Without it the request is refused with `RELAY_CLAIM_REQUIRED`. A peer's
+  answer (`aimeat_admin_federation_relay_claim_set`, `PUT /v1/federation/peers/{nodeId}/relay-claim`)
+  takes `required` or `node` only; `optional` is refused, and a peer row that still holds it from 3.x
+  has no effect (`aimeat/src/services/relay-claim-policy.ts`).
 
 ## What to watch
 

@@ -74,7 +74,7 @@ first-party import (`/js/…`, `/components/…`, `/views/…`) must have an ide
 stale after a deploy. The same check refuses a view stylesheet that has no `<link>` in `spa.html`.
 
 `pnpm lint` and `pnpm typecheck:frontend` run in the pre-commit hook. `check:importmap` runs in
-`pnpm gate` (with the other read-only checks) and in CI.
+`pnpm check:fast` (with the other read-only checks) and in CI.
 
 ---
 
@@ -831,8 +831,9 @@ server, as the `aimeat-frontend-verify` skill describes: three viewports (390x84
 1280x460), the real interaction, the console and the network log, and a check that the result
 persists. "It rendered" is not a pass.
 
-`pnpm lint`, `pnpm typecheck:frontend` and `pnpm check:importmap` are the static checks. `pnpm gate`
-runs them, with every other check the change can reach, once the work is finished.
+`pnpm lint`, `pnpm typecheck:frontend` and `pnpm check:importmap` are the static checks. `pnpm check:fast`
+runs them with the other read-only checks once the work is finished, and then `pnpm ready` tests
+what the change reaches (CLAUDE.md, "Git, sessions and coordination").
 
 ### The Playwright spec suite
 
@@ -858,7 +859,8 @@ port of the worktree's own. `playwright.config.ts` still names `http://localhost
 2. Open `http://localhost:40050/v1/portal` (or the sandbox's base URL).
 3. Edit files under `public/` and reload the page. A change under `src/` needs a server restart.
 4. Type-check: `pnpm typecheck:frontend`.
-5. When the change is finished, verify it in a browser (see "Testing") and run `pnpm gate`.
+5. When the change is finished, verify it in a browser (see "Testing"), commit, and run
+   `pnpm check:fast` once, then `pnpm ready` (CLAUDE.md, "Git, sessions and coordination").
 
 ### Adding a New View
 

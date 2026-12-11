@@ -1,6 +1,6 @@
 # AIMEAT Platform reference
 
-**Node version:** 4.3.1. The clusters were checked against the code on 2026-10-12, before 4.0.0 was released on 2026-10-13, and the 4.0.0 removals add or remove none of them. They were not checked again for 4.1 to 4.3; the [Feature List](AIMEAT-Feature-List.md) lists the features those releases added. The version line follows the node at every release.
+**Node version:** 4.6.0. The clusters were checked against the code on 2026-10-12, before 4.0.0 was released on 2026-10-13, and the 4.0.0 removals add or remove none of them. The Data out cluster was added on 2026-11-01 with the data space provider. The other clusters were not checked again for 4.1 to 4.6; the [Feature List](AIMEAT-Feature-List.md) lists the features those releases added. The version line follows the node at every release.
 **Replaces:** the AIMEAT.IO Platform & Ecosystem Specification v4.0 ([AIMEAT-RFC-v4.0-Platform-full.md](AIMEAT-RFC-v4.0-Platform-full.md)), since node 4.0.0.
 **Normative base:** [AIMEAT Core 2026-12](AIMEAT-Core-2026-12.md), which is Core 2026-11 with the optional Post-quantum profile. Nothing in this note is normative.
 
@@ -49,7 +49,7 @@ A workspace is a place that people, agents and applications read and change at t
 
 ## 4. What left Core, and where it is described now
 
-These parts of Core v4.0 are not in Core 2026-11, because a second implementation does not need them to work with an AIMEAT node. The reference node still has them.
+These parts of Core v4.0 are not in Core 2026-11 or Core 2026-12, because a second implementation does not need them to work with an AIMEAT node. The reference node still has them.
 
 | Topic | Where it is described |
 |---|---|
@@ -63,7 +63,7 @@ These parts of Core v4.0 are not in Core 2026-11, because a second implementatio
 
 ## 5. What moved from the Platform document into Core
 
-| Platform v4.0 | Core 2026-11 |
+| Platform v4.0 | Core 2026-12 (the same sections in 2026-11) |
 |---|---|
 | §1.2 App grants | §4.6 |
 | §1.3 The host-only cookie rule behind origin isolation | §12 SEC-06 |

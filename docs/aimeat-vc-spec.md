@@ -68,9 +68,13 @@ key. No HTTP route exposes it yet.
 
 ## Issuer configuration
 
-`AIMEAT_VC_ISSUER_DID` overrides the issuer DID. Without it, the implementation
-uses `did:web:{nodeId}.aimeat.example`, which is a placeholder. Configure and verify
-an issuer identifier before depending on external verification.
+`AIMEAT_VC_ISSUER_DID` overrides the issuer DID. Without it, the issuer is the
+`did:web` of the node's public address (`AIMEAT_BASE_URL`), for example
+`did:web:node.example.org`, which resolves to the node's own `/.well-known/did.json`.
+A node whose public address cannot be parsed falls back to the form used before
+2026-11-24, `did:web:{nodeId}.aimeat.example`, which does not resolve. The
+verifier still accepts that old form as the issuer of credentials the node signed
+before the change.
 
 The node exposes its public DID document at `/.well-known/did.json`.
 The old guide listed separate VC enable, validity and context environment variables;

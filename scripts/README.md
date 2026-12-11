@@ -8,6 +8,7 @@ Local developer utilities for the AIMEAT repo. Standalone and dependency-free: s
 | `gen_image.py` | Generates an image in the AIMEAT house style and can upload it to AIMEAT storage |
 | `upload_existing_image.py` | Uploads an image `gen_image.py` already made, without generating it again |
 | `eval-skill.mjs` | Measures what a skill changes, with its eval suite (`pnpm eval:skill`) |
+| `eval-skill-codex.mjs` | The Codex arm of `pnpm eval:skill`: the same suite through `codex exec` (`--codex`) |
 | `git-commit.sh` | Commits with a message read from a file, so no shell quoting touches it |
 | `pack-connector.sh` | Builds the npm tarball that `npm publish` would send, without publishing it |
 
@@ -157,6 +158,16 @@ Written and measured with Claude Code 2.1.270 on the PATH (`claude --version`). 
 login and count against your plan; set `--max-cost-usd`. The first `aimeat-writing` run cost
 $1.13 on Sonnet and $3.11 on Opus for three cases, three runs, two arms. This project runs model
 evaluations on Opus only. When to run it and how to read the result: `.claude/rules/skills.md`.
+
+`--codex` runs the same suite through `codex exec` in place of `claude plugin eval`
+(`eval-skill-codex.mjs`): each case with the skill and without it, scored by the suite's own
+graders. Each run gets a temporary Codex home with a copy of your Codex sign-in and none of your
+own skills, plugins or `AGENTS.md`, so the baseline is Codex with its built-in skills only. The
+results go to `.claude/evals/<skill>/results/<timestamp>-codex/`.
+
+```bash
+pnpm eval:skill aimeat-writing --codex --runs 3
+```
 
 ## `git-commit.sh`: a multi-line commit message from a file
 

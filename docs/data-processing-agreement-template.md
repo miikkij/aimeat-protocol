@@ -10,7 +10,12 @@
   your own jurisdiction review it before you sign anything. Where it is wrong for your deployment,
   your deployment wins.
 @version-history
-  v1.0.0 — 2026-08-29 — Initial. Written during the legal-document audit, which found the node
+  v1.1.0 - 2026-12-11 - Annex III read against node 4.6.0: the sign-in measures name what the
+    operator can turn off and that the emailed sign-in link has no node-wide switch; backup and
+    disk encryption, TLS and customer separation are the operator's to describe; app isolation
+    says what a person's browser may still send; the rights paragraph names the real export and
+    erasure routes, the ZIP export and what happens to a person's apps at erasure.
+  v1.0.0 - 2026-08-29 - Initial. Written during the legal-document audit, which found the node
     supports organisation sign-in (Entra/SAML + SCIM) and shared workspaces with no processor
     agreement anywhere in the repository or on the site.
 -->
@@ -243,29 +248,67 @@ These describe the software. Anything your deployment configures differently is 
 
 **Access control and identity.** Every stored item is addressed by the identity that owns it and
 every route resolves that identity from the authenticated session rather than from anything the
-caller sends. Agents hold their own scoped, separately revocable credentials. Two-factor
-authentication is available; the operator can require organisation sign-in and refuse everything else.
+caller sends. Agents hold their own scoped, separately revocable credentials. Two-step sign-in (an
+authenticator app code) and passkeys are available. The operator can require two-step sign-in for
+operator accounts or for everyone (`AIMEAT_TWO_STEP_REQUIRED`), keep password sign-in for operator
+accounts only or turn it off (`AIMEAT_PASSWORD_SIGN_IN`), turn passkeys off
+(`AIMEAT_PASSKEY_ENABLED`), lock an account after wrong passwords or codes
+(`AIMEAT_SIGN_IN_LOCKOUT`, off by default), and limit who may create an account
+(`AIMEAT_REGISTRATION_MODE`). The software cannot make organisation sign-in the only way in: the
+sign-in link sent by email has no node-wide switch, so while the node sends mail, a person who has
+confirmed an email address on the node can sign in with a link sent to it. {{State which of these settings your node uses.}}
 
-**Transport and storage.** TLS in transit. Passwords hashed with a current algorithm. Secrets such as
-the credentials for connected accounts sealed with AES-256-GCM. Backups encrypted.
+**Transport and storage.** TLS in transit, terminated at the Processor's reverse proxy; the node asks
+browsers for HTTPS only (`Strict-Transport-Security`) when its address is `https`. Passwords hashed
+with scrypt. Stored secrets, such as the credentials for connected accounts, sealed with AES-256-GCM
+under the Processor's data key (`AIMEAT_ENCRYPTION_KEY`). The node does not encrypt records and
+files itself; encryption of disks, the database and backups is the Processor's measure:
+{{describe how your disks, database and backups are encrypted, and who holds the keys}}.
 
 **Segregation.** One account cannot read another's data; this boundary has automated tests that block
-a merge when they fail. Published applications run on their own origin so they cannot reach the
-signed-in session. Where the Processor runs several customers, each node runs in its own isolated
-container with its own encryption keys.
+a merge when they fail. A published application reaches a person's data only through a grant the
+person approves, and cannot read the person's session on the node: it runs on an origin of its own
+when the Processor provides one (`AIMEAT_APP_ORIGIN_ENABLED`, with a wildcard DNS name and
+certificate), in an isolated frame on a node several people use without one, and on the node's own
+address only on a node with one account. This does not limit where an application sends data: its
+code runs in the person's browser under a content policy that allows any `https` destination, and an
+owner may add Microsoft Clarity or Google Analytics to their own pages and apps
+(`AIMEAT_ANALYTICS_TAGS`, allowed by default; with the cookie banner off, which is the default, the
+tags load without the visitor's consent). {{State whether you turn the tags off or the cookie banner
+on, and how your network controls browser destinations.}} One node serves every account on it; the
+software does not separate customers inside a node. {{If you run several customers, describe how you
+separate them, for example a node per customer with its own data key and node key.}}
 
-**Logging and audit.** Authentication failures, consent grants and revocations, operator reads of
-cross-account reports, and AI provenance are recorded. Dispute records are hash-chained.
+**Logging and audit.** Authentication failures, consent grants and revocations, an operator's reads
+and acts in another person's account (written to the operator's own usage record and to that person's
+account feed), and AI provenance are recorded. Dispute records are hash-chained.
 
-**Data subject rights, as product features.** A person exports their own data as JSON and deletes
-their own account from the Data Wallet tab in their profile. The operator can do the same on request.
-{{Confirm against your version that the export covers the whole account.}}
+**Data subject rights, as product features.** A person exports their own data: on the Data Wallet
+page, or through their AI (`aimeat_account_export`), as ZIP files that carry the files' contents,
+written in the background and kept on the node for `AIMEAT_EXPORT_KEEP_DAYS` days (7 by default),
+with the download links given to the person or an operator in person, never to an agent; or as one
+JSON document (`GET /v1/owners/{name}/export`) that lists files without their contents. A person
+erases their own account through the API (`DELETE /v1/owners/{name}`), signed in as themselves,
+not through an agent or an application; there is no erasure button on a screen and no AI tool that
+erases, and an AI can show beforehand what the erasure will do (`aimeat_owner_erasure_plan`). The
+operator can export and erase on request through the same routes. The erasure is immediate and has
+no undo. It hands on the person's applications: for each one the person chooses deletion, keeping by
+an operator account, or an offer to a named account; without a choice, an application others use
+(opened by someone else in the last 90 days, or holding their grant, membership or registration) goes
+to an operator account (`AIMEAT_APP_CUSTODY_ACCOUNT`, by default the oldest operator account) and the
+rest are deleted; an application bound to an organism goes to that organism's oldest owner. While an
+application is kept this way, its paid calls, sales and AI use are refused. What the person wrote in
+an organism's shared workspaces moves to the organism under a pseudonym, and AI provenance records,
+workspace rows, finance records and other shared records are kept under a pseudonym.
 
 **Retention.** Server access logs {{LOG_DAYS}} days. Backups {{BACKUP_DAYS}} days, then purged.
-Content until deleted by the person or with the account. Accounting records as required by law.
+Content until deleted by the person or with the account, except the records kept under a pseudonym
+above. The records a law asks to keep of an application deleted at an erasure (its audit log,
+compliance documents and product purchases) are kept under a pseudonym for ten years by default
+(`AIMEAT_APP_LEGAL_RECORDS`). Accounting records as required by law.
 
 **Resilience and testing.** {{Describe your backup restoration testing and availability arrangements,
-or say plainly that there is no availability commitment — an honest gap is better than a claim you
+or say plainly that there is no availability commitment: an honest gap is better than a claim you
 cannot show.}}
 
 **Vulnerability management.** Dependency auditing and license gating in CI; a security contact at

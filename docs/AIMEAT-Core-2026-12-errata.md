@@ -1,0 +1,10 @@
+# AIMEAT Core 2026-12: errata
+
+**Applies to:** [AIMEAT Core 2026-12](AIMEAT-Core-2026-12.md)
+
+An erratum corrects the text where it contradicts the edition's own intent, and it does not change what a conforming implementation does (Core §0.2, rule 4). The text of the edition stays as published; read each erratum below together with the line it names. The errata of the previous edition are in [AIMEAT-Core-2026-11-errata.md](AIMEAT-Core-2026-11-errata.md), and the 2026-12 text already applies them.
+
+| # | Where | Was | Is | Why it is an erratum | Date |
+|---|---|---|---|---|---|
+| E1 | The status table, row "Released with" | the first reference node release that states `2026-12` in discovery | the reference node 4.6.0, the first release that states `2026-12` in discovery | The row was written on 2026-12-03, before that release had a number. The release commit of node 4.5.0 (2026-12-03) still states `2026-11`; node 4.6.0 (2026-12-10) is the first release that states `2026-12`. No requirement changes. | 2026-12-11 |
+| E2 | Appendix B, the paragraph "Kept for one more release" and the table under it | "Kept for one more release." The reference node sends the unsigned service summary request to a peer on 4.0.2 or older or of unknown version, and answers it from a peer on 4.0.2 or older, "from 4.0.4 until 4.2.0". | Closed before this edition. The service summary request (`GET /v1/federation/service-summary`) is signed under §9.3 from node 4.0.3. Nodes 4.0.4 to 4.1.x also sent and answered the older form, `x-source-node` alone, for a peer on 4.0.2 or older. From node 4.2.0 (2026-10-26) a node sends only the signed form, to every peer, and answers an unsigned request with 401. The table records nodes 4.0.4 to 4.1.x and stays as history. | The paragraph was carried over from 2026-11, where the window was still open. The window closed with node 4.2.0, before this edition was published on 2026-12-03, so the heading described a past state as a present one. The text itself names node 4.2.0 as the end, and the reference node keeps to it. No requirement changes. | 2026-12-11 |

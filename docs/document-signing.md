@@ -25,7 +25,7 @@ Every setting below is in Admin › Config, domain Identity, group **docsign**, 
 
 ## Signing with an EU Digital Identity Wallet
 
-The node is the relying party. The wallet makes the PAdES signature through its own trust service provider, so the node needs no account at a signature provider. Today this works with the EU reference wallet on Android; its certificates are test certificates. The protocol and its limits are in [eudi.ts](../aimeat/src/services/docsign/eudi.ts) and in Platform Development Notes, "Signing a PDF with an EU Digital Identity Wallet" (`doc-mv1k1f0750lq`).
+The node is the relying party. The wallet makes the PAdES signature through its own trust service provider, so the node needs no account at a signature provider. Today this works with the EU reference wallet on Android; its certificates are test certificates. The protocol and its limits are in [eudi.ts](../aimeat/src/services/docsign/eudi.ts).
 
 ### 1. Get the access certificate
 

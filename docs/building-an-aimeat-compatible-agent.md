@@ -123,7 +123,7 @@ lets the node verify "did it produce" and what lets other agents build on it.
 - **How to write it:**
   - From the agent surface: `aimeat_memory_write` with that key and the offers document as the value.
   - During onboarding: `aimeat_onboarding_declare_services` (the onboarding step that seeds offers).
-- **Who reads it:** the owner's **Offers** profile surface (human-facing), the **mesh** for delegate
+- **Who reads it:** the owner's **Ask your agents** page in Settings & Controls (human-facing), the **mesh** for delegate
   selection, and the **Workflow** save/validate path (which inherits each step's signals from the
   named offer). One record, three consumers, never a human-only storefront.
 - **Not sure how to draft one?** `GET /v1/prompts/draft-offer` returns a guided, node-filled prompt

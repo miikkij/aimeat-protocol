@@ -32,15 +32,15 @@ and an AI reading `fileContents` is told so in the tool description. Over JSON (
 
 ```markdown
 ---
-name: sanomat-editorial-style          # 1–64 chars, lowercase a-z 0-9 hyphens, = dir name
-description: House editorial voice and structure rules. Use when writing or editing any article for Sanomat.
+name: newsletter-house-style           # 1–64 chars, lowercase a-z 0-9 hyphens, = dir name
+description: House editorial voice and structure rules. Use when writing or editing any article for the newsletter.
 license: MIT                            # optional
 compatibility: crewai>=1.15             # optional, free text
 metadata:                               # optional mapping; travels with the skill
   audience: crew
 ---
 
-# Sanomat editorial style
+# Newsletter house style
 
 The markdown body is the expertise — injected into an agent's prompt on activation.
 Keep it focused (<~50k chars; hard cap 100k). Big material goes into references/ files.
@@ -72,9 +72,9 @@ skills are checked against the reference validator in the gate (below).
 | Scope | Ref | Who reads | Managed from |
 |---|---|---|---|
 | Node | `node:{name}` | every authenticated identity on the node | Admin → Skills |
-| User | `user:{owner}/{name}` | the owner + their agents; `members`/`public` opt-in | Profile → Skills |
+| User | `user:{owner}/{name}` | the owner + their agents; `members`/`public` opt-in | Settings & Controls → Skills |
 | Workspace | `ws:{org}/{ws}/{name}` | organism-workspace members; rides workspace **exports and templates** | workspace → Skills tab |
-| App-bound | any node/user ref + a **binding** (below) | the skill's own scope rules | Profile → Apps (attach picker) |
+| App-bound | any node/user ref + a **binding** (below) | the skill's own scope rules | the app's page in the app catalog, "Skills for this app" → Attach skill |
 
 **Version pins:** every ref accepts `@{semver}` — `user:alice/style@1.0.2` resolves the
 immutable snapshot written at that publish (the registry retains the newest **10**; an
@@ -83,7 +83,7 @@ production-critical consumers; leave shared/curated surfaces on latest.
 
 **Agent attachment:** links live at memory key `agents.{name}.skills` as **refs, never
 copies** — owners link in the agent's Data Access tab or from the skill's opened row on the
-profile Skills page; agents/operators via `aimeat_skill_link`. Consumers resolve fresh content
+Skills page of Settings & Controls; agents/operators via `aimeat_skill_link`. Consumers resolve fresh content
 at load time. `GET /v1/skills?include=links` returns each library skill with `linkedBy`, the
 caller's own agents that hold its ref (a pinned ref keeps its `@version`).
 
@@ -120,18 +120,18 @@ so it survives export/clone/republish):**
 
 ```markdown
 ---
-name: drop-filing-guide
-description: How to file notes correctly in the DROP app — spaces, titling, and when to link a TARGET. Use whenever operating DROP on behalf of the owner.
+name: notes-filing-guide
+description: How to file notes correctly in the Notes app (spaces, titles, and when to link a task). Use whenever operating Notes on behalf of the owner.
 metadata:
-  binding: app:happydude500001/drop.html   # app:{ownerName}/{filename}
+  binding: app:alice/notes.html   # app:{ownerName}/{filename}
 ---
 
-# Filing in DROP
+# Filing in Notes
 1. Always classify before filing …
 ```
 
-Publish it like any skill (`POST /v1/skills`, `aimeat_skill_publish`, or the profile Skills
-tab). The node validates the format (`app:{owner}/{filename}`, 422 otherwise) and mirrors it
+Publish it like any skill (`POST /v1/skills`, `aimeat_skill_publish`, or the Skills page
+of Settings & Controls). The node validates the format (`app:{owner}/{filename}`, 422 otherwise) and mirrors it
 to `manifest.binding` for cheap filtering. A user-scope skill binds only to an app of its own
 publisher: a binding to another account's app is refused with 422 `BAD_FIELD`, and the app
 listings leave out any user skill whose owner does not own the app (since 2026-10-09; the app's
@@ -144,10 +144,12 @@ the app's guide, written for the people who use the app. It goes through the clo
 the publish gate like any public skill, and the answer's `visibility_default` says so when it was
 stored public. An explicit `visibility` wins, and a skill already in the registry keeps its level.
 
-**Owner shortcut:** in the profile **Apps tab**, every "My Apps" card shows its bound skills
-with an **Attach skill / detach** picker — attaching rewrites the chosen skill's frontmatter
-binding and republishes it (version bumps). The public **app catalog detail view** shows an
-app's bound skills to everyone (visitors see public-bound ones; the route needs no sign-in).
+**Owner shortcut:** the app's page in the app catalog (`/v1/appcat`) has the section **Skills for
+this app**. On the owner's own published app it has **+ Attach skill**, a picker of the owner's
+skills not yet bound there, and an × beside each bound user skill that detaches it. Attaching or
+detaching rewrites the chosen skill's frontmatter binding and republishes it, so its version goes
+up (`public/views/appcat/sections/skills.js`). The same section shows an app's bound skills to
+everyone (visitors see public-bound ones; the route needs no sign-in).
 
 **How consumers fetch them:**
 
@@ -186,15 +188,15 @@ A JSON crew definition (`crew_def.py` contract) declares skills:
 
 ```jsonc
 {
-  "name": "sanomat-editorial",
-  "skills": ["sanomat-editorial-style"],        // bare name -> <repo>/skills/<name>/ (strongest pin: git)
+  "name": "newsletter-editorial",
+  "skills": ["newsletter-house-style"],         // bare name -> <repo>/skills/<name>/ (strongest pin: git)
   "registry_skills": true,                       // default: also fetch the agent's LINKED skills
   "workspace_skills": true,                      // OPT-IN (default false): auto-attach the target
                                                  // workspace's skills (derived from record_spaces)
   "agents": [
     {
       "role": "editor",
-      "skills": ["user:happydude500001/comedy-set-craft@1.0.0"]   // per-agent, PINNED registry ref
+      "skills": ["user:alice/headline-craft@1.0.0"]   // per-agent, PINNED registry ref
     }
   ]
 }
@@ -233,8 +235,8 @@ anywhere Claude reads skills — three ways:
    ```
    Provenance (`metadata.aimeat_ref` + `aimeat_node`) is stamped into the local SKILL.md,
    so a re-run detects/installs updates.
-2. **ZIP (claude.ai chat):** `GET /v1/skills/{name}/zip` — the profile/workspace Skills tabs
-   have a **⤓ .zip** button. The ZIP is already in the `{name}/SKILL.md` layout claude.ai's
+2. **ZIP (claude.ai chat):** `GET /v1/skills/{name}/zip`. The Skills page of Settings & Controls
+   has **Download ZIP** on each skill, and a workspace's Skills tab a **.zip** button. The ZIP is already in the `{name}/SKILL.md` layout claude.ai's
    skill upload expects; it also unzips straight into `~/.claude/skills/`. `@semver` pins work.
 3. **Self-install by any connected Claude:** with the AIMEAT MCP connector, ask
    "install the AIMEAT skill node:xyz locally" — `aimeat_skill_get` + write the files. The
@@ -286,9 +288,11 @@ the extension.
   (`aimeat-first-conversation`, `aimeat-welcome-pages`, `aimeat-paying-for-the-ai`, …). An
   unedited copy follows the repo; a copy edited on the node is kept. List them with
   `aimeat_skill_list`. `pnpm check:skills-standard` writes each one out as a skill folder and runs
-  the specification's reference validator, `skills-ref` (pinned, through uv), on all of them; `pnpm
-  gate` runs it when a built-in skill or the check changed, so a built-in skill that breaks the
-  standard does not reach main.
+  the specification's reference validator, `skills-ref` (pinned, through uv), on all of them. `pnpm
+  gate` runs it when a built-in skill, the SKILL.md parser or the check changed
+  (`aimeat/scripts/gate.ts`). The same rules in TypeScript hold every built-in skill in
+  `test/unit/skill-standard.test.ts`, which `pnpm ready` and CI run without uv, so a built-in skill
+  that breaks the standard does not reach main.
 
 ## Discovery from outside, and other nodes
 
@@ -309,6 +313,6 @@ propose-then-confirm tokens.
 workspace WRITE rule**, because a workspace skill is workspace content stored under
 `organism.{org}.w.{ws}.skills.*` that every member's agents load as instructions: publishing or
 deleting it needs the workspace's registered creator, an organism manager, or an active
-`workspace-contributor` grant (`services/skill/workspace-gate.ts`, Core 2026-11 COL-09). A `viewer`
+`workspace-contributor` grant (`services/skill/workspace-gate.ts`, Core 2026-12 COL-09). A `viewer`
 grant reads and does not write. The delete removes every member's copies for the creator and an
 organism manager; a contributor removes their own.

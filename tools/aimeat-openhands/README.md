@@ -30,7 +30,7 @@ bash scripts/setup.sh
 ```
 
 `setup.sh` will:
-1. print an **approve-this-agent** URL + code → open it, approve in your AIMEAT profile → Agents;
+1. print an **approve-this-agent** URL + code → open it, approve in your AIMEAT's Settings & Controls → Agents;
 2. capture the agent token into `secrets/aimeat.env` (git-ignored);
 3. render `config.toml`, install the skill, and `docker compose up -d`.
 

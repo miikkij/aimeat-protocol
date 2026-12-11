@@ -7,7 +7,7 @@
  *   undefined-var   A `var(--x)` with no fallback (or a fallback chain that ends in one) naming a
  *                   custom property that no stylesheet declares and no script sets. The whole
  *                   declaration is then invalid: `gap: var(--space-3)` computes to `normal`, a
- *                   `margin` to 0, a colour to the inherited one. Nothing warns (docs/pitfalls.md §4).
+ *                   `margin` to 0, a colour to the inherited one. Nothing warns (docs/pitfalls.md §4 until 2026-12-11).
  *   ak-root-twice   Two Atelier module sheets both open a rule on the bare root of one `.ak-<family>`
  *                   class. The kit's sheets are one namespace, so two modules that pick one name share
  *                   every rule: textReveal took .ak-reveal from the disclosure component and each word

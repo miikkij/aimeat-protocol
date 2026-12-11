@@ -1,8 +1,8 @@
 # 09 Hardening guide
 
-> Checked against AIMEAT node 4.5.0 (commit f27212809) on 2026-12-09. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.6.0 (commit 903fbf419) on 2026-12-11. Maintained with the code: see the README for how.
 
-This page is the organisation-level hardening checklist for the sysadmin and the security officer who take a node into production. The node-level checklist that every deployment runs first is [docs/security/deployment-checklist.md](../security/deployment-checklist.md); the proxy, TLS and health-check detail is in [Production deployment](../operations/production-deployment.md). This page adds the decisions an organisation makes on top of those, and says for each item whether the shipped default already does it or the operator must change something. The reasons behind each default are in [07 Security](07-security.md); the threats they answer are in [08 Threat model](08-threat-model.md).
+This page is the hardening checklist for the sysadmin and the security officer who take a node into production. Its section 0 holds the node-level items every deployment runs first (they were the separate security deployment checklist until 2026-12-11); the order of the whole go-live is [00 Go-live checklist](00-go-live-checklist.md), and the proxy, TLS and health-check detail is in [Production deployment](../operations/production-deployment.md). This page adds the decisions an organisation makes on top of those, and says for each item whether the shipped default already does it or the operator must change something. The reasons behind each default are in [07 Security](07-security.md); the threats they answer are in [08 Threat model](08-threat-model.md).
 
 Marks used below:
 
@@ -12,7 +12,15 @@ Marks used below:
 
 ## 0. Before the checklist
 
-- [ ] **[change]** Run [docs/security/deployment-checklist.md](../security/deployment-checklist.md) in full. It covers dev mode, the storage backend, the admin password, the base URL, the encryption keys, the key passphrase, the security profile, the app origin, `pnpm audit`, proxy trust, rate limits and log level.
+- [ ] **[default]** Dev mode off: `AIMEAT_DEV_MODE` is on only when set to `true` (`aimeat/src/config.ts`). Never set it on a production node; the self-check reports it on a node that is not on loopback (`aimeat/src/config/posture.ts`).
+- [ ] **[change]** Set `AIMEAT_BASE_URL` to the node's `https://` address.
+- [ ] **[decide]** The admin password: set a long random `AIMEAT_ADMIN_PASSWORD`, or leave it unset and the node generates one at start (`aimeat/src/index-start.ts`). The node checks no strength rule; `aimeat validate` warns about a short one.
+- [ ] **[change]** Set `AIMEAT_ENCRYPTION_KEY` before the first start: it encrypts every stored secret. A node set up with `aimeat init` uses `AIMEAT_TOTP_ENCRYPTION_KEY` as the data key when it is not set; adding `AIMEAT_ENCRYPTION_KEY` later is safe, but never remove `AIMEAT_TOTP_ENCRYPTION_KEY` afterwards ([11 Backup and recovery](11-backup-recovery.md), [Key rotation](../operations/key-rotation.md)).
+- [ ] **[change]** Set `AIMEAT_KEY_PASSPHRASE` so the node key is encrypted at rest, in its file and in the database (`aimeat/src/auth/node-keys.ts`).
+- [ ] **[decide]** Token lifetimes: a person's access token `AIMEAT_ACCESS_TTL` (900 s), renewed by a refresh cookie that ends after `AIMEAT_REFRESH_IDLE_DAYS` (30) idle and `AIMEAT_REFRESH_ABSOLUTE_DAYS` (90) at most; agents and ecosystem apps `AIMEAT_AGENT_JWT_TTL` and `AIMEAT_ECO_JWT_TTL` (90 days); `AIMEAT_JWT_TTL` (3600 s) for MCP OAuth access tokens and the setup token (`aimeat/src/config.ts`).
+- [ ] **[default]** Global rate limit `AIMEAT_RL_GLOBAL`, 300 requests per second before role multipliers (`aimeat/src/config.ts`); watch the metric aimeat_rate_limit_hits_total at `/v1/metrics` ([10 Logging and monitoring](10-logging-monitoring.md)).
+- [ ] **[default]** Log level `info` (`AIMEAT_LOG_LEVEL`, `aimeat/src/config/runtime.ts`); never `debug` in production.
+- [ ] **[change]** From source: run `pnpm audit` and build the version you deploy.
 - [ ] **[change]** Set the storage backend: `AIMEAT_STORAGE=postgres-kysely` (production) or `sqlite`. Why: the default is `memory`, which loses all data at restart (`aimeat/.env.example`).
 - [ ] **[change]** Set `AIMEAT_SECURITY_PROFILE=public` on any node more than one person reaches, even on an internal network. Why: a node with a private LAN address resolves to `local` by default, which allows loopback egress and does not arm the self-check (`aimeat/src/config.ts`).
 
@@ -84,7 +92,7 @@ Marks used below:
 - [ ] **[change]** Backups of the database, the `.env` and the node key, off the machine and encrypted; a restore tested once a month ([11 Backup and recovery](11-backup-recovery.md); [Backup and restore](../operations/backup-and-restore.md)).
 - [ ] **[change]** Run `aimeat validate` before every start after a configuration change. It checks the environment offline and exits 1 on an error, for example an invalid storage type, an app origin without a host, no data key set (none of `AIMEAT_ENCRYPTION_KEY`, `AIMEAT_TOTP_ENCRYPTION_KEY` and `AIMEAT_ENCRYPTION_KEY_1`), a second data key that is not 64 hex characters, or `AIMEAT_ENCRYPTION_KEY_CURRENT=1` without the second key. Dev mode, `http://` on a public host and a short admin password are warnings and do not change the exit code; read them too (`aimeat/src/utils/env-validator.ts`, dispatched from `aimeat/src/index.ts`).
 - [ ] **[change]** Read the startup self-check after every start: each `SECURITY:` line in the start log names one unsafe setting (`aimeat/src/config/posture.ts`).
-- [ ] **[change]** Open the admin Security page after every start and every update: `<node>/v1/admin?tab=security`, or ask an operator's AI with `aimeat_admin_security_overview`. Resolve open incidents (`aimeat_admin_incident_resolve`) ([Deployment checklist](../security/deployment-checklist.md)).
+- [ ] **[change]** Open the admin Security page after every start and every update: `<node>/v1/admin?tab=security`, or ask an operator's AI with `aimeat_admin_security_overview`. Resolve open incidents (`aimeat_admin_incident_resolve`) ([Upgrading](../operations/upgrading.md#the-update)).
 - [ ] **[change]** Health check in the process manager on `GET /v1/health/live` and in the load balancer on `GET /v1/health/ready`, which answer by HTTP code; a monitor that reads `GET /v1/health` reads `status`, not only the HTTP code ([Production deployment](../operations/production-deployment.md#health-checks)).
 
 ## Limits

@@ -160,7 +160,7 @@ router.get('/v1/memory/:key', ...);    // ✓ Second: parameterized
 
 ### The Contract and the Other Surfaces
 
-- **`openapi.yaml` changes in the same commit as the route**, then run `pnpm generate:types`. `pnpm check:openapi-routes` (in `pnpm gate`) fails on a route the contract does not list and on a contract entry no code declares.
+- **`openapi.yaml` changes in the same commit as the route**, then run `pnpm generate:types`. `pnpm check:openapi-routes` (in `pnpm check:fast`) fails on a route the contract does not list and on a contract entry no code declares.
 - **One capability, one implementation, whatever the interface.** An MCP tool or CLI command calls the same route or service function REST calls, so the scope check, the validation and the provenance happen in one place. A tool that reaches `storage.*` directly is a second implementation.
 
 Both rules and their gates are in `.claude/rules/backend.md`.
@@ -277,7 +277,7 @@ Before submitting changes:
 
 - [ ] `pnpm typecheck`, `pnpm typecheck:frontend` and `pnpm typecheck:sdk` pass (the pre-commit hook runs all three)
 - [ ] `pnpm lint` passes (ESLint)
-- [ ] `pnpm gate` is green on the finished work
+- [ ] `pnpm check:fast` is green on the finished work, and then `pnpm ready` (CLAUDE.md, "Git, sessions and coordination")
 - [ ] File headers added/updated (see [file-headers.md](./file-headers.md)), and no file over 800 lines
 - [ ] New UI text is in `locales/en.json`; no `[TODO:xx]` placeholder in another language
 - [ ] `openapi.yaml` updated in the same commit as a new or changed route

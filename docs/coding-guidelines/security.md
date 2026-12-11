@@ -288,7 +288,7 @@ pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --tes
 pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-security
 ```
 
-A new security behaviour gets its test in this suite or in the suite of the feature it guards, with a cross-owner and a cross-scope "→403" case (invariant 9). `pnpm gate` on the finished work is the final check.
+A new security behaviour gets its test in this suite or in the suite of the feature it guards, with a cross-owner and a cross-scope "→403" case (invariant 9). On the finished work, `pnpm check:fast` once and then `pnpm ready` are the final checks (CLAUDE.md, "Git, sessions and coordination"); a change to identity, scope, concurrent writes or erasure gets one change-prover run between them (`.claude/rules/security.md`).
 
 ---
 

@@ -5,12 +5,12 @@ AIMEAT moninkertaistaa tekoälysi kyvyt ja tekee niistä helppoja käyttää. T�
 Sinä päätät, kuka näkee mitä ja mitä tekoäly saa tehdä, ja näet, mitä se on tehnyt. Kaikki tieto täällä on sinun.
 
 <!--store-->
-[Kodissa](/v1/home) on neljä alkuaskelta. Tee ne järjestyksessä, sillä jokainen askel avaa seuraavan:
+[Kodissa](/v1/home) on kohdassa Alkuun pääseminen neljä alkuaskelta. Tee ne missä järjestyksessä haluat. Askel merkitään tehdyksi, kun se on oikeasti tehty.
 
-1. **Yhdistä tekoälysi.** Paina Kodissa ChatGPT:n, Clauden tai Grokin nappia. Tekoälysi saa muistin täältä ja voi hoitaa asioitasi puolestasi.
-2. **Kerro itsestäsi.** Vastaa [chatissa](/v1/chat) muutamaan kysymykseen työstäsi. Vastauksista tulee profiilisi.
-3. **Anna ensimmäinen työ agentille.** Kerro chatissa tai Kodissa yhdellä lauseella, mitä haluat saada tehdyksi, esimerkiksi "Kerää joka arkiaamu alan uutiset ja kirjoita niistä lyhyt tiivistelmä." AIMEAT tekee lauseesta agentin, ja näet sen ennen kuin se aloittaa.
-4. **Tee ensimmäinen sovellus.** Pyydä chatissa sovellusta, niin saat linkin valmiiseen sovellukseen.
+1. **Yhdistä tekoälysi (ChatGPT, Claude tai Grok).** Paina Kodissa Yhdistä ChatGPT, Yhdistä Claude, Yhdistä Grok tai Muu tekoäly. [Yhdistä tekoälysi -sivu](/v1/profile?tab=mcp) näyttää sitten sen tekoälyn vaiheet. Tekoälysi saa muistin täältä ja voi hoitaa asioitasi puolestasi. Askel on tehty, kun tekoälysi on yhdistetty AIMEATiisi.
+2. **Tee ensimmäinen sovellus.** Pyydä [chatissa](/v1/chat) sovellusta, niin saat linkin valmiiseen sovellukseen.
+3. **Anna ensimmäinen työ agentille.** Kerro chatissa tai Kodissa yhdellä lauseella, mitä haluat saada tehdyksi, esimerkiksi "Kerää joka arkiaamu alan uutiset ja kirjoita niistä lyhyt tiivistelmä." AIMEAT tekee lauseesta agentin, ja näet sen ennen kuin se aloittaa. Kodissa voi myös odottaa valmis ensimmäinen työ: kun painat Aloita aamukatsaus, agentti kokoaa sinulle joka aamu kello 7 lyhyen katsauksen ja lähettää sen sähköpostiisi. Askel on tehty, kun tekemäsi agentti on saanut työn valmiiksi.
+4. **Kutsu joku mukaan.** Perusta yhteinen paikka [Yhteiset paikat -sivulla](/v1/profile?tab=organisms) ja kutsu sinne ihminen sähköpostilla. Askel on tehty, kun hän liittyy.
 <!--/store-->
 <!--nostore-->
 Aloita kytkemällä tekoäly, jota jo käytät, esimerkiksi ChatGPT, Claude tai Grok. [Kytke tekoäly, jota jo käytät](/v1/connect-your-ai): sivu näyttää jokaisen vaiheen. Sen jälkeen tekoälysi näkee täällä olevat tietosi ja tekee työtä puolestasi omasta chatistasi.
@@ -31,14 +31,14 @@ Voit myös keskustella tekoälyn kanssa suoraan [chatissa](/v1/chat).
 <!--store-->
 Ostokseesi kuuluu tekoälysaldoa. Tekoälysaldo on euromäärä, jolla maksetaan tekoälyn työ täällä. Näet jäljellä olevan saldon Kodin yläreunassa, chatissa ja [Tekoälysaldo-sivulla](/v1/profile?tab=ai).
 
-Saldo kuluu sen mukaan, mitä mallia ja kuinka paljon käytät – eri mallit kuluttavat eri tahtiin. Voit ostaa lisää milloin vain: paina Kodissa saldon vieressä Osta lisää tekoälyä. Se on kertamaksu, eikä uutta tilausta tarvita.
+Saldo kuluu sen mukaan, mitä mallia ja kuinka paljon käytät: eri mallit kuluttavat eri tahtiin. Voit ostaa lisää milloin vain: paina Kodissa saldon vieressä Osta lisää tekoälyä. Se on kertamaksu, eikä uutta tilausta tarvita.
 
 Kun saldo loppuu, saat ilmoituksen Kodissa ja chatissa. Voit silloin ostaa lisää tekoälyä tai ottaa käyttöön oman tekoälytilin.
 
 Kuukausimaksu ja laskut ovat kaupassa. Löydät ne Asetuksista kohdasta Tilaus ja laskut.
 <!--/store-->
 <!--nostore-->
-Tämän palvelimen ylläpitäjä päättää, mitä täällä maksaa. Jos tekoälyn käyttö kuluttaa saldoa, näet jäljellä olevan saldon [tekoälyasetuksissa](/v1/profile?tab=ai) ja chatissa.
+Tämän palvelimen ylläpitäjä päättää, mitä täällä maksaa. Jos ylläpitäjä antaa sinulle tekoälysaldoa, näet jäljellä olevan saldon [Tekoälymallit-sivulla](/v1/profile?tab=ai) ja chatissa.
 
 Kun saldo loppuu, AIMEAT kertoo sen ja näyttää, miten voit jatkaa, esimerkiksi omalla tekoälyavaimellasi (katso Lisäasetukset alla).
 <!--/nostore-->
@@ -51,7 +51,7 @@ Sinä päätät, mitä jaat. Voit kutsua ihmisiä yhteiseen paikkaan ja jakaa he
 
 Agentti tai yhdistetty tekoäly saa tehdä vain sen, minkä sille sallit. Agentit ja yhdistetyt tekoälyt näet [Agentit-sivulla](/v1/profile?tab=agents), ja siellä voit muuttaa tai perua niiden pääsyn. Sovellusten luvat ja tunnisteet ovat [Pääsy ja turvallisuus -sivulla](/v1/profile?tab=access).
 
-Voit viedä kaikki tietosi itsellesi ja poistaa tilisi Asetuksista.
+Voit viedä kaikki tietosi itsellesi ja poistaa tilisi kohdassa Asetukset ja hallinta.
 
 ## Agentit ja ajastukset {#agents}
 
@@ -122,7 +122,12 @@ Jos haluat, voit kirjautua myös sormenjäljellä, kasvoilla tai laitteen näyt�
 
 Useimpia asioita voi kokeilla huoletta. Kaikki on aluksi yksityistä, ja agentti tekee vain sen, minkä sallit.
 
+<!--store-->
 Jos jokin ei toimi, kirjoita osoitteeseen [support@aimeat.io](mailto:support@aimeat.io). Kerro, mitä yritit tehdä ja mitä tapahtui. Jos tekoälysi on yhdistetty tänne, se voi lähettää viestin puolestasi.
+<!--/store-->
+<!--nostore-->
+Jos jokin ei toimi, lähetä viesti osoitteeseen support@operators. Viesti menee tämän palvelimen ylläpitäjille. Kerro, mitä yritit tehdä ja mitä tapahtui. Jos tekoälysi on yhdistetty tänne, se voi lähettää viestin puolestasi.
+<!--/nostore-->
 
 ## Lisäasetukset: oma tekoäly {#advanced}
 
@@ -132,7 +137,7 @@ Tätä osaa tarvitset vain, jos haluat käyttää tekoälypalvelua, josta maksat
 Tallenna sen palvelun avain [Tekoälysaldo-sivun Lisäasetuksissa](/v1/profile?tab=ai). Silloin palvelu laskuttaa sinun tililtäsi sen tekoälytyön, jonka avain kattaa. Lisäasetukset näyttävät, mitkä osat avain kattaa.
 <!--/store-->
 <!--nostore-->
-Tallenna sen palvelun avain [tekoälyasetuksissa](/v1/profile?tab=ai). Silloin palvelu laskuttaa sinun tililtäsi sen tekoälytyön, jonka avain kattaa. Tekoälyasetukset näyttävät, mitkä osat avain kattaa.
+Tallenna sen palvelun avain [Tekoälymallit-sivulla](/v1/profile?tab=ai). Silloin palvelu laskuttaa sinun tililtäsi sen tekoälytyön, jonka avain kattaa. Tekoälymallit-sivu näyttää, mitkä osat avain kattaa.
 <!--/nostore-->
 
 ## Tieto ja paketit {#knowledge}

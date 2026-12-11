@@ -1,6 +1,6 @@
 # 17 Exit plan
 
-> Checked against AIMEAT node 4.3.1 (commit 519bf074f) on 2026-11-23. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.6.0 (commit 903fbf419) on 2026-12-11. Maintained with the code: see the README for how.
 
 This page is for the system owner and the DPO of the adopting organisation. It answers three exit questions before you go live: how people and the organisation get their data out and in which formats, how a node is shut down and its data destroyed, and how you keep running and developing AIMEAT yourselves if the project or its maintainer stops. Every route and tool named here was checked in the code.
 
@@ -20,6 +20,7 @@ This page is for the system owner and the DPO of the adopting organisation. It a
 | Export | Interface | Format | What it contains | Source |
 |---|---|---|---|---|
 | Account export (GDPR Articles 15 and 20) | `GET /v1/owners/:name/export`, own signed-in session or the operator | JSON | The account, profile, memory records of the person and every agent, work given and taken, consents and their audit, stored files as a list (metadata, not bytes), board posts and subscriptions, memberships, disputes, AI provenance records, connections (never the credential). Organism records the person or their agents hold are included and named under `classified_organism_content` | `aimeat/src/routes/owners/export.ts` |
+| Account export with the file bytes | `POST /v1/owners/:name/exports`, own signed-in session or the operator; over MCP `aimeat_account_export` | ZIP files | The same content with the file contents, in the parts the person chooses (memory records, AI provenance records, the code of every app version, the files the node keeps, the files in a store the person connected). Written in the background, one export at a time on the node, and kept `AIMEAT_EXPORT_KEEP_DAYS` (7) days in `AIMEAT_EXPORT_DIR`. The download links go to the person or the operator in person, never to an agent | `aimeat/src/routes/owners/exports.ts`, `aimeat/src/services/owner-export/` |
 | Memory export | `GET /v1/memory/export` | JSON, in the shape `POST /v1/memory/import` reads | Records, optionally one key prefix or one agent. Records under an organism's classification are left out and listed under `left_out` | `aimeat/src/routes/memory/bulk.ts` |
 | Chosen records and files | `POST /v1/memory/bundle` | ZIP with the records, the file bytes and a `manifest.json` | What the person picks; items they do not own are skipped and listed | `aimeat/src/routes/memory/bulk.ts` |
 | One file | `aimeat_storage_download` | The file's bytes | One stored file | `aimeat/src/tool-catalog/definitions/discovery-work-boards.ts` |
@@ -51,7 +52,7 @@ An organism is a group with members; a workspace is a shared space inside it.
 
 | Step | What to do | Source |
 |---|---|---|
-| 1. Announce | Tell the people on the node the date, and ask each person and each organism owner to take their exports (tables above) | [Data ownership](../data-ownership.md) |
+| 1. Announce | Tell the people on the node the date, and ask each person and each organism owner to take their exports (tables above). A finished ZIP export is removed after `AIMEAT_EXPORT_KEEP_DAYS`, so people download it before the freeze | [Data ownership](../data-ownership.md) |
 | 2. Final backup | Database, `.env` and node key together, kept for the period your retention policy needs and no longer | [Backup and restore](../operations/backup-and-restore.md) |
 | 3. Freeze | Turn on maintenance mode (`POST /v1/admin/maintenance`) only after the exports in step 1 are done. In maintenance mode the node answers 503 `MAINTENANCE_MODE` to every caller that is not an operator, exports included; only static files, `/v1/build`, `/v1/auth/*` and `/v1/ghii/login` stay open | `aimeat/src/routes/admin/maintenance.ts`, `aimeat/src/server-bootstrap/middleware-guards.ts` |
 | 4. Remove peers | Remove each federation peer, so peers stop sending to the node | `aimeat_admin_federation_peer_remove`, [Running federation](../operations/federation.md) |
@@ -78,7 +79,9 @@ Once the node key and the process are gone, every token the node issued to peopl
 
 ### Erasing one account while the node runs
 
-`DELETE /v1/owners/:name` erases an account in one transaction: the person's and every agent's records and files, consents, memberships, sessions, keys, schedules, connections, attached servers, apps and extensions. It is immediate, with no grace window. What other people also hold (finished work, disputes, their ledger lines and receipts, AI provenance records, the structure locks the person or their agents set on keys other accounts write) stays under a pseudonym `erased:<hash>`, so whoever registers the released name next holds none of it ([Data ownership](../data-ownership.md#6-a-person-can-leave), `aimeat/src/services/owner/erasure.ts`). A structure lock of an account erased before 2026-11-08 gets the same pseudonym once, at the first start of a node that has this rule, when no account of that name exists; a lock older than the account that holds its name now is left as it is and named on the Security page for the operator to decide (`aimeat/src/services/csm/erased-lock-holders.ts`).
+`DELETE /v1/owners/:name` erases an account in one transaction: the person's and every agent's records and files, consents, memberships, sessions, keys, schedules, connections, attached servers, apps and extensions. It is immediate, with no grace window. What other people also hold (finished work, disputes, their ledger lines and receipts, AI provenance records, the structure locks the person or their agents set on keys other accounts write) stays under a pseudonym `erased:<hash>`, so whoever registers the released name next holds none of it ([Data ownership](../data-ownership.md#6-a-person-can-leave), `aimeat/src/services/owner/erasure.ts`).
+
+The person's apps are handed on before anything is deleted, by the person's choice per app or by the default: an app others use (a signed-in open by someone else in 90 days, a live grant, a roster membership or a registration) goes to an operator account in custody (`AIMEAT_APP_CUSTODY_ACCOUNT`; empty: the oldest operator account), and the rest are deleted. An app offered to a named account waits for its acceptance (`AIMEAT_APP_TRANSFER_OFFER_DAYS`, 14), and an app bound to an organism goes to the organism's oldest owner. While in custody an app's paid calls, sales and AI use are refused (423 `APP_IN_CUSTODY`) until an operator gives it to someone. `aimeat_owner_erasure_plan` shows the person, before they decide, what the erasure would do to each app ([05 Data protection](05-data-protection.md), `aimeat/src/services/app/transfer/`). A structure lock of an account erased before 2026-11-08 gets the same pseudonym once, at the first start of a node that has this rule, when no account of that name exists; a lock older than the account that holds its name now is left as it is and named on the Security page for the operator to decide (`aimeat/src/services/csm/erased-lock-holders.ts`).
 
 | Detail | What happens | Source |
 |---|---|---|
@@ -124,9 +127,10 @@ The steps:
 
 ## Limits
 
-- The account export lists stored files but does not include their bytes; the bytes come out through the bundle (`POST /v1/memory/bundle`) or one file at a time (`aimeat_storage_download`).
-- Account erasure has no MCP tool and no page; a person calls the route from their own session or asks the operator ([Data ownership](../data-ownership.md#6-a-person-can-leave)).
-- The account export and the memory export have no MCP tool; only organism and data package exports do.
+- The JSON account export lists stored files but does not include their bytes; the bytes come out through the ZIP export (`POST /v1/owners/:name/exports`), the bundle (`POST /v1/memory/bundle`) or one file at a time (`aimeat_storage_download`).
+- The ZIP export is written to the disk of the process that ran it (`AIMEAT_EXPORT_DIR`); with several node processes the folder must be shared between them ([16 Known limitations](16-known-limitations.md)).
+- Account erasure has no MCP tool and no page; a person calls the route from their own session or asks the operator ([Data ownership](../data-ownership.md#6-a-person-can-leave)). `aimeat_owner_erasure_plan` only shows what would happen to the person's apps.
+- The JSON account export and the memory export have no MCP tool; the ZIP account export (`aimeat_account_export`), organism exports and data package exports do.
 - Moving to another AIMEAT node is an export there and an import here, by hand; an organism import does not restore membership or the board.
 - There is no single whole-node export besides the database itself; the admin JSON backup is partial.
 - Records already replicated to federation peers are retracted by request. After a node restart a retraction can be missed until the peer's 168-hour cache lifetime ends (`aimeat/src/services/memory/replication.ts`). A peer under another operator decides whether it deletes, and a closed node sends no retraction.

@@ -5,6 +5,7 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-11 — "AI allowance", the decided term, for the owner's AI budget (was "AI credit").
  *   2026-12-10 — App config: a key every user shares can stay in the installer's vault (shared_vault_secrets).
  *   2026-12-09 — aimeat_app_space_adopt: an older app's files and asset manifest moved into its space.
  *   2026-12-09 — AIMEAT.appSpace.onChange: an app hears a key or a file of its space change.
@@ -237,7 +238,7 @@ click grid): views by screen size, scroll depth, dead clicks (a click on a butto
 changed) and rage clicks by element, and \`findings\`, one line each, to say to the owner. Read it before
 you change an app that people use. \`aimeat_visibility_behaviour_fix\` asks the owner's own AI for a
 corrected app from those findings and writes it as the DRAFT; it never publishes, and it leaves the
-owner's own draft alone. It spends the owner's AI credit, so ask first. \`aimeat_visibility_behaviour_set\`
+owner's own draft alone. It spends the owner's AI allowance, so ask first. \`aimeat_visibility_behaviour_set\`
 switches the script off per app, or the weekly fixing agent on.
 
 **What a visitor's AI can use on the app.** When the app has public app tools (\`aimeat_app_tools_publish\`)

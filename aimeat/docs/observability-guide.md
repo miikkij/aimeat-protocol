@@ -13,7 +13,7 @@ Operator guide for monitoring a node: the JSON statistics, the Prometheus metric
 
 Set these in your `.env` file or via environment variables. The `aimeat init` wizard prompts for metrics settings when using the `public` or `custom` use case.
 
-## Stats Endpoint — `GET /v1/stats`
+## Stats endpoint: `GET /v1/stats`
 
 Returns a JSON snapshot of node health and activity:
 
@@ -24,18 +24,18 @@ Authorization: Bearer <token>   # if access != public
 
 Response fields:
 
-- `uptime_seconds`, `started_at` — node health
-- `requests_total`, `requests_by_method`, `requests_by_status` — HTTP traffic
-- `memory_writes`, `memory_reads` — storage activity
-- `consent_grants`, `consent_revocations` — privacy operations
-- `schema_validations`, `schema_validation_failures` — data quality
-- `tunnel.*` — WebSocket tunnel metrics (active connections, messages, latency, failures)
-- `mailbox.*` — offline message queue (items, bytes, delivery, expiration)
-- `auth_failures_total`, `rate_limit_hits_total`, `scope_denials_total` — security events
-- `active_owners`, `active_agents` — registered entity counts
-- `daily_history` — per-day counter breakdown (rolling 30 days)
+- Node health: `uptime_seconds`, `started_at`
+- HTTP traffic: `requests_total`, `requests_by_method`, `requests_by_status`
+- Storage activity: `memory_writes`, `memory_reads`
+- Privacy operations: `consent_grants`, `consent_revocations`
+- Data quality: `schema_validations`, `schema_validation_failures`
+- WebSocket tunnels: `tunnel.*` (active connections, messages, latency, failures)
+- Offline message queue: `mailbox.*` (items, bytes, delivery, expiration)
+- Security events: `auth_failures_total`, `rate_limit_hits_total`, `scope_denials_total`
+- Registered entity counts: `active_owners`, `active_agents`
+- Per-day counter breakdown over the last 30 days: `daily_history`
 
-## Metrics Endpoint — `GET /v1/metrics`
+## Metrics endpoint: `GET /v1/metrics`
 
 Prometheus-compatible text format. Scrape with any Prometheus-compatible collector.
 
@@ -90,23 +90,15 @@ scrape_configs:
 
 ## Built-in UI
 
-### Admin Dashboard (operators)
+Both pages are for operators only.
 
-Navigate to the admin dashboard and open the **Stats** section. Shows:
+### Admin dashboard: Statistics
 
-- Node overview (uptime, request count, owners, agents)
-- Tunnel statistics (active connections, messages, latency, failures)
-- Tunnel activity chart (doughnut — sent/received/failures/fallbacks)
-- Mailbox queue status (items, bytes, delivery rates)
-- Security counters (auth failures, rate limits, scope denials)
+Open the admin dashboard (`/v1/admin?tab=stats`) and the **Statistics** page. It shows what the node counted over a period you pick, what holds right now, and which counters have nothing behind them, so a counter that was never written is not shown as a zero (`public/views/admin/stats-tab.js`).
 
-All values are color-coded: green for healthy, yellow for warnings, red for problems.
+### Settings & Controls: Own servers, Server statistics
 
-### Profile Page (users)
-
-The **Node Stats** tab on the profile page (`/v1/profile`) shows the same statistics in a user-friendly layout. Available to any authenticated user if `AIMEAT_STATS_ACCESS` allows it.
-
-Sections: overview cards, requests by method/status, tunnel, mailbox, security.
+In Settings & Controls, the **Own servers** page under Infrastructure has a **Server statistics** tab (also at `/v1/profile?tab=nodeStats`). The Infrastructure group is shown to operators only, and the page refuses other accounts (`public/views/profile/landing-page.cards.js`). It shows uptime, requests, owners and agents, then requests and memory, tunnel, message queue and security, each section once it has something to count (`public/views/profile/node-stats-tab.js`).
 
 ## Alerting Guidelines
 
@@ -124,7 +116,7 @@ Key thresholds to monitor:
 ## Quick Start
 
 1. Set `AIMEAT_METRICS_ENABLED=true` in `.env`
-2. Restart the node
-3. Verify: `curl http://localhost:40050/v1/stats`
-4. View dashboard: sign in as operator, navigate to Stats tab
+2. Restart the node: the setting is read once at start
+3. Verify: `curl -H "Authorization: Bearer <operator token>" http://localhost:40050/v1/metrics` (the bearer token is needed while `AIMEAT_METRICS_ACCESS` is `operator`, the default)
+4. View the dashboard: sign in as an operator and open the Statistics page
 5. (Optional) Point Prometheus at `http://localhost:40050/v1/metrics`

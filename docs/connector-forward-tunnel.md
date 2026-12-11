@@ -96,7 +96,7 @@ has not proved is refused.
 |------|-----|---------|
 | `welcome` | S→C | protocol version, heartbeat interval, request timeout, `token_expires_at`, reconnect hints |
 | `heartbeat` / `heartbeat_ack` | both | liveness |
-| `request` | C→S | `{ id, method, path, query?, headers?, body? }` |
+| `request` | C→S | `{ id, method, path, query?, headers?, body?, timeout_ms? }`. `timeout_ms` is how long the client waits, and the node reads it only on the LLM route (`/v1/llm/`): there it waits up to that time, at most 10 minutes and never less than `connect_tunnel.request_timeout_ms`. On any other path, and without it, the setting applies |
 | `response` | S→C | `{ id, status, body }` (AIMEAT envelope) |
 | `deliver` | S→C | `{ id, kind, payload }` — **full** task object, realtime |
 | `ack` | C→S | `{ id }` — in-session dedup (does **not** suppress backlog) |

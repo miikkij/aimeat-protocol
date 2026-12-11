@@ -91,12 +91,11 @@ export default async function (ctx, input) {
 ```
 
 ```js
-// in your cortex lib — the one layer that calls the extension
+// in your cortex lib: the one layer that calls the extension
 async quote(items) {
-  const resp = await session.fetch('/v1/ext/pricing/quote', {
-    method: 'POST', body: JSON.stringify({ items }),
-  });
-  return resp.data.total;
+  // POST /v1/ext/pricing/quote; the answer is the action's `data`
+  const data = await AIMEAT.data.action('pricing', 'quote', { items });
+  return data.total;
 }
 ```
 

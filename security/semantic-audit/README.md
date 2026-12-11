@@ -155,6 +155,26 @@ version, auto-downloaded once into `secaudit/.tools/`, matches always redacted).
 has reviewed and accepted is suppressed via `gitleaks-baseline.json` next to this file; anything
 outside the baseline turns the verdict red.
 
+## Files in this folder
+
+| File | What it does |
+|---|---|
+| `sgconfig.yml`, `ast-grep/*.yml` | The ast-grep configuration and rules |
+| `semgrep/*.yml`, `requirements-semgrep*.txt`, `requirements-semgrep.in` | The Semgrep taint rules and the pinned Semgrep version CI installs |
+| `audit-lib.mjs` | Shared helpers: the ast-grep scan, the finding fingerprint, the triage store and the resolver for a headless `claude` binary |
+| `finding-context.mjs` | The digest of shipped source, security policy and scanner definitions that a version 2 fingerprint binds a verdict to |
+| `ai-triage.mjs` | `pnpm audit:triage`: the AI finding triage and the non-static invariant review |
+| `invariant-review.mjs` | The diff chunks of the invariant review, and the checks that leave the checkpoint unchanged after a git error or a partial answer |
+| `triage-store.json` | The verdicts and the open invariant findings (committed) |
+| `generate-report.mjs` | `pnpm audit:report`: runs the audit and writes the report to `secaudit/` (gitignored), with `data.json` for an AI |
+| `report-content.mjs` | What the report says about each rule, and the broken snippet that proves the rule catches a violation (in Finnish) |
+| `report-sections.mjs` | The report sections for the triage state, the invariant review, dependencies and the secret scan (in Finnish) |
+| `deps-audit.mjs` | The dependency section: `pnpm audit --json` in `aimeat/`, as severity counts and one row per advisory |
+| `secrets-scan.mjs`, `gitleaks-baseline.json` | The gitleaks scan of the whole git history, and the reviewed findings it suppresses |
+| `checks-to-sarif.mjs` | Turns the audit-gate ratchets and the MCP parity checks into SARIF for the Security tab |
+| `normalize-sarif.mjs` | Sets the SARIF `version` and `$schema` in ast-grep's output so GitHub code scanning accepts it |
+| `reliability.test.mjs` | The regression tests of the audit's own reliability |
+
 ## Adding an invariant
 
 When a new invariant is found, decide first whether it is a source→sink/structural property or an

@@ -32,6 +32,7 @@ read, without asking the operator.
 | Export | Route | What it contains |
 |---|---|---|
 | Account export | `GET /v1/owners/{name}/export` (`aimeat/src/routes/owners/export.ts`) | the account, profile, memory of the person and every agent, work given and taken, consents and their audit, stored files as a list, board posts and subscriptions, memberships, disputes, push subscriptions |
+| Account export with the file bytes | `POST /v1/owners/{name}/exports` (`aimeat/src/routes/owners/exports.ts`), MCP `aimeat_account_export` | the same content as ZIP files, in the parts the person chooses (memory records, AI provenance records, the code of every app version, the files the node keeps, the files in a store the person connected). The node writes one export at a time in the background and keeps a finished one `AIMEAT_EXPORT_KEEP_DAYS` (7) days; the download links go to the person on the Data Wallet page, never to an agent |
 | Memory export | `GET /v1/memory/export` | records as JSON, optionally one prefix or one agent, in the shape `POST /v1/memory/import` reads back |
 | Chosen records and files | `POST /v1/memory/bundle` | one ZIP with the records, the file bytes and a manifest |
 | Organisms and workspaces | `GET /v1/organisms/{id}/export`, `GET /v1/organisms/{id}/workspace/export` | a ZIP each, which `POST /v1/organisms/import` and `.../workspace/import` read back as new ones |
@@ -44,11 +45,13 @@ under `left_out`, because they follow the group's rules. The account export incl
 names them under `classified_organism_content` (ruled 2026-09-30), because a person's right to their
 own data is not the group's to withhold.
 
-**Limits today.** The account export, the memory export, the bundle, the apps backup and the agent
-export have no MCP tool, so a person's AI over MCP sends the person to the Data Wallet or Memory page
-for those. Organisms export and import over MCP (`aimeat_organism_export`, `aimeat_organism_import`),
-and a stored file downloads with `aimeat_storage_download`. File bytes are in the bundle, not in the
-account export. Moving to another node is export there and import here, by hand.
+**Limits today.** The account's ZIP export has an MCP tool (`aimeat_account_export`): the person's AI
+asks which parts to take and starts it, and the person downloads the files. The JSON account export,
+the memory export, the bundle, the apps backup and the agent export have no MCP tool, so a person's AI
+over MCP sends the person to the Data Wallet or Memory page for those. Organisms export and import
+over MCP (`aimeat_organism_export`, `aimeat_organism_import`), and a stored file downloads with
+`aimeat_storage_download`. File bytes are in the ZIP export and the bundle, not in the JSON account
+export. Moving to another node is export there and import here, by hand.
 
 ## 3. A delete can be taken back for a while
 
@@ -129,6 +132,17 @@ and withdraws the workspace roles given to them; the person's records in the gro
 transaction: the person's and every agent's records and files, consents, memberships, sessions, keys,
 schedules, connections, attached servers, apps and extensions. It is immediate; there is no window.
 
+Apps are the exception to "erased with the account" when other people use them. Before anything is
+deleted, each app is handed on or deleted by the person's choice per app, or by the default: an app
+that someone else opened signed in within 90 days, or that holds a grant, a roster membership or a
+registration, goes to an operator account in custody (`AIMEAT_APP_CUSTODY_ACCOUNT`; empty means the
+oldest operator account); the rest are deleted. The person may also name an account to give an app to,
+which takes it when it accepts. An app bound to an organism goes to the organism's oldest owner
+instead. While an app is in custody its paid calls, sales and AI use are refused (423
+`APP_IN_CUSTODY`) until it is given to someone. `aimeat_owner_erasure_plan` answers, before the
+person decides, what the erasure would do to each app and why (`aimeat/src/services/owner/erasure.ts`,
+`aimeat/src/services/app/transfer/`).
+
 What stays, under a pseudonym (`erased:<hash>`), because it is someone else's record too: finished work
 and disputes (the other party's evidence), other people's ledger lines and receipts, AI provenance
 records, and write counts inside other people's records. The username becomes free.
@@ -136,7 +150,8 @@ records, and write counts inside other people's records. The username becomes fr
 The MCP tool `aimeat_organism_leave` does the same as the route (`leaveOrganism()` in
 `aimeat/src/services/organism/lifecycle.ts`).
 
-**Limits today.** Erasure has no MCP tool and no page; a
+**Limits today.** Erasure has no MCP tool and no page (the MCP tool `aimeat_owner_erasure_plan`
+only shows what would happen to the apps); a
 person calls the route from their own signed-in session, or asks the operator, who can erase on their
 behalf (an operator acting on another person's account writes the operator-access trail,
 `aimeat/src/services/operator/access-audit.ts`).

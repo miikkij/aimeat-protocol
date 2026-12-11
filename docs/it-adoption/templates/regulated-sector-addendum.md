@@ -70,7 +70,7 @@ The requirements below are quoted or summarised from the official texts: US FDA 
 | Step | AIMEAT input (source) | Your result |
 |---|---|---|
 | Licence review | MIT (`LICENSE`); third-party licences listed (`THIRD-PARTY-NOTICES.md`) | [ORGANIZATION] *Approved by, date.* |
-| Known vulnerabilities | Security policy and reporting route (`.github/SECURITY.md`); dependency audit before deployment ([deployment checklist](../../security/deployment-checklist.md)) | [ORGANIZATION] *Scan tool, result, date.* |
+| Known vulnerabilities | Security policy and reporting route (`.github/SECURITY.md`); dependency audit before deployment ([09 Hardening guide](../09-hardening-guide.md#0-before-the-checklist)) | [ORGANIZATION] *Scan tool, result, date.* |
 | Maintenance and continuity | One upstream maintainer; the code can be forked under MIT ([risk assessment](risk-assessment.md), A5) | [ORGANIZATION] *Your continuity plan: internal skills, partner, or exit.* [17 Exit plan](../17-exit-plan.md) |
 | Version pinning and release intake | Each release has a version and changelog entry (`CHANGELOG.md`); [12 Updates and releases](../12-updates-releases.md) | [ORGANIZATION] *How a new version is assessed before it reaches the regulated environment.* |
 | Comparable to SOUP handling | IEC 62304's SOUP approach (identify, state requirements, evaluate anomalies) is a usable model for an internal tool too | [ORGANIZATION] *Your record: identity and version, requirements it must meet, anomalies reviewed.* |

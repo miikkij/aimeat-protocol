@@ -15,7 +15,7 @@
  * @structure
  *   - shippedLocales() / loadLocale() / writeLocale()
  *   - flatten(obj)          — dotted key → value, both spellings
- *   - duplicateKeys(obj)    — a dotted key written twice, flat and nested (docs/pitfalls.md §5)
+ *   - duplicateKeys(obj)    — a dotted key written twice, flat and nested (docs/pitfalls.md §5 until 2026-12-11)
  *   - pathIn(en, key)       — where a dotted key belongs inside en.json's shape
  *   - setDeep / orderLike   — write a key back, then re-order to match en.json
  *   - varsOf(value)         — the {name} / {{name}} tokens a string interpolates

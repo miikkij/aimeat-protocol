@@ -1,8 +1,9 @@
 # Upgrading a node
 
-How a node moves from one version to the next, what runs by itself, what to check afterwards, what
-version 4.0.0 removed and what an operator or a client changes before a 3.x node moves to it, and what
-4.0.0 deprecates for the next major release.
+How a node moves from one version to the next, what runs by itself, what to check afterwards, and
+what 4.0.0 deprecates for the next major release. A node still on 3.x reads
+[From 3.x to 4.0.0](#from-3x-to-400) as well: what 4.0.0 removed, and what an operator or a client
+changes before the move.
 
 ## Find out what is available
 
@@ -12,7 +13,9 @@ version 4.0.0 removed and what an operator or a client changes before a 3.x node
   is new, how this node seems to be installed, and a ready prompt with the steps for that install.
 - The check asks the npm registry. `AIMEAT_UPDATE_CHECK` turns it off and
   `AIMEAT_UPDATE_CHECK_SOURCE` points it elsewhere.
-- What changed is in [CHANGELOG.md](../../CHANGELOG.md) and on the node's own changelog page.
+- What changed is on the node's own changelog page (`/v1/changelog`, read from
+  `aimeat/public/changelog.json`). [CHANGELOG.md](../../CHANGELOG.md) holds the releases up to 3.15.0
+  only.
 
 ## The update
 
@@ -38,15 +41,19 @@ SQLite and on PostgreSQL.
    - `GET /v1/health` reads `status: healthy`;
    - the admin Security page (or `aimeat_admin_security_overview`) lists no new incident. A database
      change that cannot place some data on evidence leaves that data as it was and opens one incident
-     there, with a decision per case (`aimeat_admin_incident_resolve`). The one expected incident is
-     the first start as 4.0.x, which records the permission words it gave existing agents and apps (see
+     there, with a decision per case (`aimeat_admin_incident_resolve`). On a node that moves from 3.x,
+     the one expected incident is the first start as 4.0.x, which records the permission words it gave existing agents and apps (see
      [What else changes in 4.0.0](#what-else-changes-in-400)).
 
 **Going back.** Restore the backup you took in step 1 and start the old version. An older version
 does not undo the database changes a newer one made, so going back without that backup is not
 supported.
 
-## What 4.0.0 removes
+## From 3.x to 4.0.0
+
+This section is for a node that still runs 3.x. A node already on 4.x has made these changes.
+
+### What 4.0.0 removes
 
 Each item below was deprecated in 3.x and still works on a 3.x node, so a node and its clients can
 move off it before the upgrade. Most of them have a setting that turns the old way off on 3.x: turn it
@@ -86,7 +93,7 @@ that removes it is read from there:
 | `MCP_OAUTH_LAX_REMOVED_IN` | `aimeat/src/mcp/oauth-binding.ts` |
 | `MCP_TOKEN_ON_REST_REMOVED_IN` | `aimeat/src/auth/mcp-token-on-rest.ts` |
 
-## What else changes in 4.0.0
+### What else changes in 4.0.0
 
 These are not removals, but each takes effect when the node reports 4.0.0, and each has its own
 constant.
@@ -96,7 +103,7 @@ constant.
 | **A consent made without a reach** | it is `local`: the recipient reads on this node, and nothing is replicated because of it | it is `federation`. `local` is accepted already, and `private` and `dmz` are stored and answered as `local` (with the Deprecation headers; they are accepted through 4.x) | `CONSENT_REACH_LOCAL_DEFAULT_IN` (`aimeat/src/utils/consent-reach.ts`) |
 | **A plain-http peer address on a public node** | refused with 400 `PEER_HTTPS_REQUIRED`; a local node keeps plain http | taken, with the Deprecation headers | `PEER_HTTPS_REQUIRED_IN` (`aimeat/src/services/peer/url-policy.ts`) |
 | **`AIMEAT_AI_PROVENANCE=false` on a public node** | has no effect; the start-up check says it was refused. A local node keeps the switch | switches recording off, and the start-up check says it stops working in 4.0.0 | `PROVENANCE_SWITCH_LOCAL_ONLY_IN` (`aimeat/src/config/ai-label.ts`) |
-| **Discovery** (`/.well-known/aimeat`, `GET /` `this_node`) | states `protocol_version: "2026-11"` and the Core profiles the node claims | leaves both out | `CORE_PROTOCOL_FROM` (`aimeat/src/services/core-discovery.ts`) |
+| **Discovery** (`/.well-known/aimeat`, `GET /` `this_node`) | states `protocol_version` (the Core edition, `2026-12` on a current node) and the Core profiles the node claims | leaves both out | `CORE_PROTOCOL_FROM` (`aimeat/src/services/core-discovery.ts`) |
 | **The REST routes that asked no scope word** (70 of them: organism membership and invitations, task creation for another agent and the v2 task roster, schedules, extension actions and instances, cortex reads, knowledge package writes, installs, appeals, checkout completion and a few more; `x-aimeat-scope` in `openapi.yaml` names each one's word) | an agent, an app or an ecosystem app without the word is refused with 403 `SCOPE_DENIED`. The owner in person needs no word, and an agent acting on its own record (its own tasks, offers and reports) needs none either | the call is allowed, answers with the Deprecation headers, and is counted per word in `GET /v1/stats` (`deprecated_use_by_type`, `rest_scope_missing:<word>`). The same holds for their MCP twins (`aimeat_workspace_list`, `aimeat_organism_invitations`, `aimeat_organism_invitation_respond`, `aimeat_skill_list`, `aimeat_package_instances`, `aimeat_v2_task_list`, `aimeat_v2_task_get`), and for `ext:invoke` on `aimeat_app_tool_invoke`, which runs the app tool's extension action and asks `exchange:write` on every release | `REST_SCOPE_GATES_ENFORCED_IN` (`aimeat/src/utils/rest-scope-release.ts`) |
 | **The owner's agent list** (`GET /v1/agents`, `GET /v1/agents/v2/basic-agents`, `GET /v1/agents/v2/migrate`, and the MCP tools `aimeat_agents_list` and `aimeat_agent_basics_get`) | an agent, an app or an ecosystem app without `agent:read` is refused with 403 `SCOPE_DENIED` | allowed with the Deprecation headers and counted under `rest_scope_missing:agent:read` | `REST_SCOPE_GATES_ENFORCED_IN` |
 
@@ -171,7 +178,7 @@ The versions of outside protocols the node declares (MCP, A2A, OAuth metadata an
 `aimeat/security/protocol-versions.json`. A new node version can raise a declared version; a client
 that pins an older one should read that file in the release it upgrades to.
 
-AIMEAT Core itself is the `aimeat-core` row there: the edition the node is written to (`2026-11`),
-held to `x-aimeat-protocol` in `openapi.yaml`. The edition is normative since node 4.0.0, and a node
+AIMEAT Core itself is the `aimeat-core` row there: the edition the node is written to (`2026-12`,
+[AIMEAT Core 2026-12](../AIMEAT-Core-2026-12.md)), held to `x-aimeat-protocol` in `openapi.yaml`. The edition is normative since node 4.0.0, and a node
 from that release states it in discovery as `protocol_version`. `openapi.yaml` `info.version` and the MCP `serverInfo.version` are the
 node's own version.

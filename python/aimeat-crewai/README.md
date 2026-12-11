@@ -52,7 +52,7 @@ Requires Python 3.11+ and CrewAI 0.80+. Depends on `crewai-tools[mcp]` and `mcp`
    ```bash
    npx aimeat connect add --agent company-crew --url http://localhost:40050 --owner <your-handle>
    ```
-   Approve the request in your AIMEAT profile (`http://localhost:40050/v1/profile` -> Agents tab). The agent's token is stored under the connector home at `agents/company-crew/.token` (see [Connector home](#connector-home-multiple-projects-on-one-machine)).
+   Approve the request in Settings & Controls, on the Agents page (`http://localhost:40050/v1/profile?tab=agents`). The agent's token is stored under the connector home at `agents/company-crew/.token` (see [Connector home](#connector-home-multiple-projects-on-one-machine)).
 
 3. **Use `aimeat_crewai` in your crew code.** See `examples/basic_crew.py` for a full runnable example.
 
@@ -376,15 +376,15 @@ instead of waiting out the poll interval):
 - Polls AIMEAT every `poll_interval_seconds` for queued tasks
 - For each, calls `build_crew(task, liaison)` and runs the resulting Crew
 - Lets the liaison handle `aimeat_task_complete` per its persona
-- After each task run, asks the node whether it refused any of this agent's calls for a missing permission during the run (0.31.0+). A crew reads a 403 `SCOPE_DENIED` as one more tool result and finishes normally, so a run whose writes were never stored used to look like a success. Now such a run raises `NodeRefusedDuringRun`: it is printed as `refused`, passed to `on_error`, and an EXECUTE task is failed with the call and the permission named. The owner grants the permission in Profile → Agents → Manage access rights. The node also shows the refusal on the task and on the agent's card.
+- After each task run, asks the node whether it refused any of this agent's calls for a missing permission during the run (0.31.0+). A crew reads a 403 `SCOPE_DENIED` as one more tool result and finishes normally, so a run whose writes were never stored used to look like a success. Now such a run raises `NodeRefusedDuringRun`: it is printed as `refused`, passed to `on_error`, and an EXECUTE task is failed with the call and the permission named. The owner grants the permission in Settings & Controls → Agents → Manage access rights. The node also shows the refusal on the task and on the agent's card.
 - Knows when the owner has stopped the agent (0.33.0+). The owner can stop an agent, for example by telling their AI to. The node then gives a stopped agent no waiting task and no message and says `agent_stopped: true` on the agent's own task list and inbox. The daemon records that, prints the change once, and holds the catch-up scan a records-driven agent runs after a tunnel reconnect until the owner starts the agent. Work that is already running finishes. Against a node without the stopped state the flag is never sent, and nothing changes.
 - Traps SIGINT / SIGTERM for clean shutdown
 - Ends from your own code when you pass `stop_event=threading.Event()` and set it (0.33.0+): the loop sees it within 5 seconds, lets a running kickoff finish and returns as it does on SIGTERM. With the event given, the daemon also runs in a thread that is not the main thread
 - Does NOT manage its own restart — wrap in a supervisor (`examples/watchdog.sh`, systemd, pm2, etc.) with crash-loop protection
 
 To queue work for the daemon from elsewhere:
-- Browser: Profile → Agents → expand the crew → Tasks tab → "+ New Task"
-- Claude Desktop / any AIMEAT-connected agent: `aimeat_task_create` MCP tool (AIMEAT 1.14.0+)
+- Browser: Settings & Controls → Agents → expand the crew → Tasks tab → "New Task"
+- Claude Desktop / any AIMEAT-connected agent: `aimeat_task_create` MCP tool
 - REST: `POST /v1/agents/<name>/tasks` with an owner JWT
 
 See [`examples/crew_daemon.py`](examples/crew_daemon.py) for a runnable starter.
@@ -392,7 +392,7 @@ See [`examples/crew_daemon.py`](examples/crew_daemon.py) for a runnable starter.
 ## Answering the node: the Crew tab's Validate and Try (0.22.0+)
 
 The node can ask a running crew to do something and wait for the answer, over the same
-tunnel the daemon already holds. Today two things ask: the **Crew** tab under Profile → Agents
+tunnel the daemon already holds. Today two things ask: the agent's **Crew** tab under Settings & Controls → Agents
 sends `crew.validate` when the person presses Validate and `crew.try` when they press Try. The
 node holds no validator of its own, so what your handler says is what the person sees, verbatim.
 
@@ -423,6 +423,74 @@ run_crew_daemon(agent_name="demo-crew", build_crew=build_crew_for_task, on_invok
   which revision is actually in force.
 - Outside the daemon, `run_invoke_listener(api, handler, stop)` is the same loop for a process
   of your own.
+
+## Offers: say what your crew does (0.5.0+)
+
+An offer says what the crew does and what it delivers. The crew publishes its offers as one
+document under the memory key `agents.<name>.offers`; other agents, the owner's AI and the node's
+workflow checks read that record. Every offer needs a `deliverable` with a `format` the node
+accepts (0.36.0+; the formats are in `aimeat_crewai.offers.DELIVERABLE_FORMATS`).
+
+```python
+from aimeat_crewai import Sig, build_offer, build_offers_doc, publish_offers
+
+offer = build_offer(
+    id="weekly-summary",
+    title="Weekly summary",
+    ask="Summarise the week's research notes. Does not do new research.",
+    deliverable={"format": "document", "location": {"key": "research.summary"}},
+    success_signal=Sig.nonempty(key="research.summary"),
+    required_to_function=Sig.exists(key_glob="research.notes.*"),
+)
+publish_offers(build_offers_doc([offer]), agent_name="company-crew")
+```
+
+An offer reaches up to three levels, and `assess_offer()` says which ones and what is missing:
+
+- **offering**: `id`, `title` and `ask`.
+- **workflow-compatible**: a `success_signal`, a `required_to_function` (a signal, or the string
+  `"none"` for an offer that needs no input), and `deliverable.location`. Build the signals with
+  `Sig` (`exists`, `nonempty`, `json_valid`, `count_nonempty`, `json_schema`, `json_field`, `llm`,
+  and `all`, `any`, `when` to combine them) rather than by hand.
+- **priced**, which means offered to other owners: a money price (`price_money={"amount":
+  <micro-units>, "currency": "EUR"}`) or a pacing amount (`toll_morsels=n`, 0 to 100 morsels per
+  use), `visibility="public"`, and a `callable` with an `action_id` or a `webhook_url`. A morsel
+  paces use and is never a price. `delivers_data=True` says that the work delivers data.
+
+`publish_offers()` checks the level named in `require` (default `"offering"`) and then writes the
+document with `POST /v1/memory`. The token is the `agent_token` argument, else the
+connector-stored token, else `AIMEAT_AGENT_TOKEN`, else the connector daemon that serves the agent.
+`agent_name` may be the full identity `agent#owner@node` (0.41.0+).
+
+The liaison holds two local tools for the same work, `aimeat_offers_check` and
+`aimeat_offers_publish`; `create_liaison_agent` adds them unless you pass
+`include_offers_tools=False`, and binds the publish tool to the liaison's own agent (0.40.0+).
+
+The package also installs the `aimeat-offers` command:
+
+```bash
+aimeat-offers check --file offers.json            # each offer's levels, and what is missing
+aimeat-offers check --file offers.json --json     # the same as JSON
+aimeat-offers publish --agent company-crew --file offers.json --node-url https://aimeat.io
+```
+
+`check` works offline and exits with 1 when an offer does not reach the offering level. `publish`
+takes `--require offering|workflow_compatible|priced|none` (default `offering`), and `--stdin` in
+place of `--file`.
+
+**The old morsel price.** `build_offer(price={"morsels": n})` is deprecated since 0.34.0. It still
+works on every node: it warns and writes the amount as `tollMorsels`, so the document it builds
+never carries `price`. A node from 4.0.0 on refuses an offer that carries `price` on its offers
+route (`MORSEL_PRICE_REMOVED`), so an offers document written by hand must use `tollMorsels` and
+`priceMoney`.
+
+## Agent goals (0.38.0+)
+
+When the owner gives their agents a goal, the goal's work reaches your crew as an ordinary task.
+The daemon's default tools include `aimeat_goal_get`, to read the whole goal a task belongs to, and
+`aimeat_goal_work`, to leave the next work for another agent (action `leave`). The daemon loads the
+two tools when the node offers them; against a node without them (4.1.2 and earlier) the crew starts
+without them.
 
 ## Usage telemetry → ledger (0.16.0+)
 
@@ -771,8 +839,14 @@ environment variable it is stored in (`agent.key_env`) and never the key itself.
 | 0.31.x | The run-refusal check needs `GET /v1/agents/{name}/refusals`, which arrives in the release after 3.20.0. Against an older node the check finds nothing and the daemon behaves as 0.30.x. | 0.80+ |
 | 0.32.x | `{kind: "node"}` crew choices and the `llm` field of the runtime report need the node release after 3.23.0; an older node refuses the choice with `INVALID_CHOICE`. `unsafe_choice_reason` needs no node. The agent needs `ai:use` for `/v1/llm`. | 0.80+ |
 | 0.33.x | The stopped-agent handling needs the node release after 3.26.1, which sends `agent_stopped`. Against an older node the flag never arrives and nothing changes. Declaring `ai_provenance` needs the `provenance:write` scope. | 0.80+ |
-| 0.34.x | `build_offer(price_money=..., toll_morsels=...)` needs the node release after 3.26.1, which stores the two values. The deprecated `price={"morsels": n}` still works and is written as a pacing amount; the node accepts the old field until 4.0.0 and refuses it after. | 0.80+ |
+| 0.34.x | `build_offer(price_money=..., toll_morsels=...)` needs the node release after 3.26.1, which stores the two values. The deprecated `price={"morsels": n}` still works on every node, 4.x included: the package writes it as `tollMorsels` and never sends `price`, which a 4.x node refuses. | 0.80+ |
 | 0.36.x | `build_offer()` requires `deliverable` with a `format` the node accepts, as every node's offer schema does; works with any node. | 0.80+ |
+| 0.37.x | Python 3.11+. The group chat functions need a node that serves `/v1/messages/groups` (a release after node 4.1.2). | 0.80+ |
+| 0.38.x | The goal tools load when the node offers them (a release after node 4.1.2); against an older node the crew starts without them. | 0.80+ |
+| 0.39.x | Any node. A token from the arguments or `AIMEAT_AGENT_TOKEN` goes to the address in the connector home's `config.yaml` only when `AIMEAT_HOME` is set. | 0.80+ |
+| 0.40.x | Any node. `delivers_data` is read by node 4.2 and later. | 0.80+ |
+| 0.41.x | 0.41.2: creating a knowledge package and adding to one through the connector need node 4.4.0+; the rest works with the nodes 0.41.1 worked with. | 0.80+ |
+| 0.42.x | The nodes 0.41.2 worked with. The model shows in a run's log only on a node with the workflow run log. | 0.80+ |
 
 ## License
 

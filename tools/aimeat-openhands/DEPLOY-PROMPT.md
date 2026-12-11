@@ -62,7 +62,7 @@ bash scripts/setup.sh
 ```
 
 This runs `aimeat-connect.sh`, which prints an **approval URL + a short code**. **Surface that
-URL and code to me** — I approve the agent in my AIMEAT profile → Agents tab. The script waits,
+URL and code to me** — I approve the agent in my AIMEAT's Settings & Controls → Agents. The script waits,
 captures the token into `secrets/aimeat.env`, renders `config.toml`, installs the
 `aimeat-app-builder` skill into `~/.openhands/skills/`, and does `docker compose up -d`.
 

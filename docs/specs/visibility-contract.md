@@ -116,8 +116,13 @@ record every ten seconds; a node stopped without warning loses what it had not m
 
 ## The settings record
 
-`signals.visibility.settings`: `{ enabled, clarityProjectId, ga4MeasurementId, updatedAt }`. Absent
-means counting is on and no tag is added. The two ids are the owner's own analytics (layer B): the
+`signals.visibility.settings`: `{ enabled, clarityProjectId, ga4MeasurementId, answerTest,
+answerTestCompany, updatedAt }`. Absent means counting is on, no tag is added and the answer test
+is off. `answerTest` is the owner's switch for the monthly answer test, which asks AI answer
+services about the owner's company and compares the answers with the company's public facts. It is
+on only when stored as `true`, and the operator's setting `visibility.answer_test` must be on too,
+because each run is paid through the owner's own AI settings. `answerTestCompany` names the company
+the test asks about by its address label; `null` means the owner's first company with public facts. The two ids are the owner's own analytics (layer B): the
 place adds the tag to every app, the portfolio and the company page, and the data goes to the
 owner's own account. With the node's cookie banner on, the tag waits for the visitor to accept the
 `analytics` category and passes the choice on (Clarity `consentv2`, GA4 consent mode, advertising
@@ -135,7 +140,7 @@ back, the cookies the two services set on that page's host (`_clck`, `_clsk`, `_
 tags. Both services' cookies are kept on the page's own host, so one owner's visitor id is not
 shared with other owners' apps: Google's by `cookie_domain: 'none'`, and Clarity's by taking the
 Domain attribute off its cookie writes while the tag runs, because Clarity picks the widest domain
-itself (measured on aimeat.io: `_clck` on `.aimeat.io` from an app on `prh.apps.aimeat.io`).
+itself (measured on aimeat.io: `_clck` on `.aimeat.io` from an app under `apps.aimeat.io`).
 
 ## On-page behaviour (layer D)
 

@@ -1,4 +1,4 @@
-# Agent-data dashboard — cookbook
+# Agent-data dashboard: cookbook
 
 > Concrete recipe for the pattern: **agents produce data into memory, an
 > app displays it nicely, and the user (or other agents) can trigger
@@ -35,7 +35,7 @@
 │  requestDeepDive(id, agentName, instructions)               │
 │  listAgents()                                               │
 ├────────────────────────────────────────────────────────────┤
-│ App (HTML/CSS/JS) — the dashboard the user opens            │
+│ App (HTML/CSS/JS): the dashboard the user opens             │
 │  Topic filter, findings list, detail view, review form,     │
 │  "send back to agent" button with agent picker              │
 └────────────────────────────────────────────────────────────┘
@@ -69,9 +69,17 @@ instructions) before it runs:
 > Do not modify `findings.*` entries after writing; use `reviews.findings.<id>`
 > for any follow-up.
 
-The contract IS the API. Both sides — the agent producing data and the
-app consuming it — are anchored to this shape. Document it in your
+The contract IS the API. Both sides (the agent producing data and the
+app consuming it) are anchored to this shape. Document it in your
 project's README, in the agent's instructions, and inline in the cortex.
+
+**Where an agent's write lands.** A memory write by an agent goes to the
+agent's own namespace (its GAII), not the person's, unless the write asks
+for the owner's namespace with `owner_scope: true` and the person granted
+that agent `memory:write-as-owner` (`src/services/write-target.ts`). The
+cortex below reads with `ownerScope: true`, which covers the person's own
+namespace and every one of their agents' namespaces, so it finds the
+findings either way.
 
 ---
 
@@ -123,19 +131,33 @@ spec:
         - requestDeepDive
         - listAgents
         - listTopics
-      api_surface: "AIMEAT.findings — list(topic, since); get(id); markReviewed(id, rating, comment); requestDeepDive(id, agentName, instructions); listAgents(); listTopics()"
+      api_surface: "AIMEAT.findings: list(topic, since); get(id); markReviewed(id, rating, comment); requestDeepDive(id, agentName, instructions); listAgents(); listTopics()"
 ```
 
 ### 4.2 `libs/findings.js`
 
+The node serves this file as it was installed and adds nothing to it. It
+uses two served libraries the app loads first: `aimeat-auth.js`
+(`AIMEAT.auth`) and `aimeat-data.js` (`AIMEAT.data`). Every call below is
+a function of those two.
+
 ```javascript
-(function(global) {
+(function (A) {
   'use strict';
 
-  // Helper: scan owner memory for keys matching a prefix
-  async function listOwnerKeys(prefix) {
-    const resp = await session.fetch('/v1/memory?prefix=' + encodeURIComponent(prefix));
-    return resp.data?.items || [];
+  // The records under a prefix, wherever the person's agents wrote them (see §2).
+  // AIMEAT.data.list resolves to { items: [{ key, value, ... }] }.
+  async function listRecords(prefix) {
+    const res = await A.data.list({ prefix: prefix, ownerScope: true });
+    return (res && res.items) || [];
+  }
+
+  // The signed-in session, for the two routes AIMEAT.data does not cover.
+  // session.fetch resolves to the parsed envelope: check ok before data.
+  function session() {
+    const s = A.auth.getSession();
+    if (!s) throw new Error('Sign in first.');
+    return s;
   }
 
   const findings = {
@@ -145,7 +167,7 @@ spec:
      */
     async list(topic, since) {
       const prefix = topic ? `findings.${topic}.` : 'findings.';
-      const items = await listOwnerKeys(prefix);
+      const items = await listRecords(prefix);
       let out = items
         .filter(i => i.key.startsWith(prefix))
         .map(i => ({ id: i.key.replace(/^findings\./, ''), ...i.value }));
@@ -156,59 +178,58 @@ spec:
 
     /** Fetch one finding by full id (topic.uuid). */
     async get(id) {
-      return await readOwnerMemory('findings.' + id);
+      return A.data.get('findings.' + id, { ownerScope: true });
     },
 
-    /** Record the user's review of a finding. Owner namespace, no extension. */
+    /** Record the user's review of a finding. The person's own namespace, private. */
     async markReviewed(id, rating, comment) {
       const review = {
         findingId: id,
-        rating: rating,        // 1-5 or thumbs-up/down — your call
+        rating: rating,        // 1-5 or thumbs-up/down: your call
         comment: comment || '',
         reviewedAt: new Date().toISOString(),
       };
-      await writeOwnerMemory('reviews.findings.' + id, review);
+      await A.data.set('reviews.findings.' + id, review);
       return review;
     },
 
     async getReview(id) {
-      return await readOwnerMemory('reviews.findings.' + id);
+      return A.data.get('reviews.findings.' + id, { ownerScope: true });
     },
 
     /**
      * Dispatch a deep-dive task to one of the person's agents. The cortex runs in the
      * person's session, so it creates the task itself; the route refuses any agent
-     * that is not theirs.
+     * that is not theirs. A task has no free-form context field: the instructions go
+     * in `description` (at most 10 000 characters) and the finding's key in
+     * `resources.memory_keys`, so the agent reads the finding itself.
      */
     async requestDeepDive(findingId, agentName, instructions) {
-      const finding = await readOwnerMemory('findings.' + findingId);
+      const finding = await findings.get(findingId);
       if (!finding) throw new Error('Finding not found');
-      const resp = await session.fetch(`/v1/agents/${encodeURIComponent(agentName)}/tasks`, {
+      const resp = await session().fetch(`/v1/agents/${encodeURIComponent(agentName)}/tasks`, {
         method: 'POST',
         body: JSON.stringify({
           title: 'Deep dive: ' + (finding.title || findingId),
-          description: instructions
-            || 'Go deeper on this finding. Add new findings under the same topic when done.',
-          context: {
-            sourceFindingId: findingId,
-            finding,
-            followUpKey: 'findings.' + finding.topic + '.' + Date.now(),
-          },
+          description: (instructions || 'Go deeper on this finding.')
+            + '\nWrite new findings as findings.' + finding.topic + '.<uuid>, in the shape of the source finding.',
+          resources: { memory_keys: ['findings.' + findingId] },
         }),
       });
       if (!resp.ok) throw new Error(resp.error?.message || 'Could not create the task');
       return { taskId: resp.data.task.id };   // 201 answers { task, start }
     },
 
-    /** List the user's agents — used for the agent picker dropdown. */
+    /** List the user's agents, for the agent picker dropdown. GET /v1/agents answers { agents }. */
     async listAgents() {
-      const resp = await session.fetch('/v1/agents');
-      return resp.data?.items || [];
+      const resp = await session().fetch('/v1/agents');
+      if (!resp.ok) throw new Error(resp.error?.message || 'Could not list the agents');
+      return resp.data.agents || [];
     },
 
     /** List unique topics the agent(s) have written so far. */
     async listTopics() {
-      const items = await listOwnerKeys('findings.');
+      const items = await listRecords('findings.');
       const topics = new Set();
       for (const it of items) {
         const m = it.key.match(/^findings\.([^.]+)\./);
@@ -218,10 +239,8 @@ spec:
     },
   };
 
-  if (!global.AIMEAT) global.AIMEAT = {};
-  global.AIMEAT.findings = findings;
-
-})(typeof globalThis !== 'undefined' ? globalThis : window);
+  A.findings = findings;
+})(window.AIMEAT = window.AIMEAT || {});
 ```
 
 ### 4.3 Install + activate
@@ -288,6 +307,7 @@ curl -X POST https://node/v1/cortex/findings/activate -H "Authorization: Bearer 
   <select id="topic-filter"><option value="">All topics</option></select>
   <button onclick="loadAll()">↻ Refresh</button>
   <span id="status" class="status idle"></span>
+  <span id="login"></span>
 </div>
 
 <div class="layout">
@@ -319,17 +339,24 @@ function loadScript(src) {
   });
 }
 
-async function boot() {
+async function start() {
   setStatus('Loading libraries…');
   await loadScript('/v1/libs/aimeat-auth.js');
   await loadScript('/v1/libs/aimeat-data.js');
+  await loadScript('/v1/libs/aimeat-live.js');
   await loadScript('/v1/cortex/findings/libs/findings.js');
 
-  setStatus('Authenticating…');
   // login() is silent on an app origin: it restores an existing session and returns null otherwise.
   // The login bar is the only interactive sign-in path; never hand-roll a sign-in button.
   AIMEAT.auth.mountLoginButton('#login');
   AIMEAT.auth.on('login', boot);
+  await boot();
+}
+
+let liveOff = null;
+
+async function boot() {
+  setStatus('Authenticating…');
   const session = await AIMEAT.auth.login();
   if (!session) {
     setStatus('Sign in to view findings.');
@@ -341,12 +368,7 @@ async function boot() {
 
   // Live updates: the node's event stream names only which kinds of data changed.
   // An app hears `memory` (with memory:read) and `agent-tasks` (with task:read).
-  const ticket = await session.fetch('/v1/events/ticket', { method: 'POST' });
-  const stream = new EventSource(`/v1/events?ticket=${ticket.data.ticket}`);
-  stream.onmessage = (ev) => {
-    const { domains = [] } = JSON.parse(ev.data);
-    if (domains.includes('memory') || domains.includes('agent-tasks')) loadAll();
-  };
+  if (!liveOff) liveOff = AIMEAT.live.subscribe(['memory', 'agent-tasks'], () => loadAll());
 }
 
 async function loadAll() {
@@ -452,7 +474,7 @@ window.saveReview = saveReview;
 window.dispatch = dispatch;
 window.loadAll = loadAll;
 
-boot();
+start();
 </script>
 
 </body>
@@ -482,8 +504,10 @@ In your AI chat (Claude or whatever), tell the agent:
 > object must have: `title`, `body`, `sources[]`, `topic: "energy"`,
 > `writtenAt: <ISO timestamp>`, `status: "new"`. Use distinct UUIDs.
 
-The agent uses `aimeat_memory_write` (MCP) or `PUT /v1/memory/<key>`
-(direct HTTP) for each finding.
+The agent uses `aimeat_memory_write` (MCP) or `POST /v1/memory` with
+`{ key, value }` (direct HTTP) for each finding. Either lands in the
+agent's own namespace unless it passes `owner_scope: true` (§2); the
+cortex reads both.
 
 ### Step 2: Open the dashboard
 
@@ -512,7 +536,7 @@ under the same topic. The dashboard's event-stream listener hears the
 
 - **The agent doesn't need to know about the cortex or app.** It only
   knows the key shape (the contract from §2). You can swap the dashboard
-  for a different one — agent doesn't care.
+  for a different one, and the agent does not care.
 
 - **The app doesn't need to know which agents exist.** It calls
   `listAgents()` and renders the dropdown. New agent → shows up next
@@ -584,13 +608,14 @@ via memory. The dashboard becomes a window into the conversation.
    agent's system prompt AND inline in the cortex docstring.
 
 3. **Don't put large blobs in memory.** Findings should be JSON
-   metadata. Long bodies, PDFs, images — store in `AIMEAT.storage`
+   metadata. Long bodies, PDFs, images: store them in `AIMEAT.storage`
    and reference them by storage key in the finding JSON.
 
-4. **Task context size has a limit.** When the cortex dispatches a
-   task, the `context` it passes goes into the task record. Keep it
-   under ~50 KB; if the finding is huge, pass a key reference instead
-   of the full body.
+4. **A task carries references, not data.** A task's `description` is
+   at most 10 000 characters and its title 256
+   (`src/models/agent-task-schemas.ts`), and there is no free-form
+   context field. Pass the finding's key in `resources.memory_keys` and
+   let the agent read it.
 
 5. **Agents need to know they CAN write to memory.** Some agent
    harnesses default to read-only. The user's first instruction to the

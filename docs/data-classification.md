@@ -2,8 +2,10 @@
 
 Three optional features an operator turns on when the node's people or the law need them: levels that
 decide what an AI may read and what may leave a group, a register of how the node uses AI with the
-records of processing beside it, and a cookie consent banner. All three are off on a new node. This page describes them as implemented; it
-stands until AIMEAT Core 2026-11 specifies classification as an optional profile of the protocol.
+records of processing beside it, and a cookie consent banner. All three are off on a new node. This page describes them as implemented.
+Classification is also the optional profile Classification of the protocol
+([AIMEAT Core 2026-12, §5.6](AIMEAT-Core-2026-12.md)), which states what every node that claims it
+must do; this page describes how this node does it.
 
 ## Data classification
 
@@ -286,6 +288,8 @@ banner from `GET /v1/portal/cookie-consent.js`, which answers 404 while the bann
 
 **Analytics.** A person can add Microsoft Clarity or Google Analytics 4 to their public pages
 (`PUT /v1/visibility/settings`, or `aimeat_visibility_settings_set`), where the node allows it
-(`AIMEAT_ANALYTICS_TAGS`). With the banner on, the tags wait for consent to `analytics`, and advertising
+(`AIMEAT_ANALYTICS_TAGS`, allowed by default, `aimeat/src/config/visibility.ts`). The banner is off by
+default (`AIMEAT_COOKIE_CONSENT_ENABLED`), so on a new node a tag a person adds loads without consent
+until the operator turns the banner on or sets `AIMEAT_ANALYTICS_TAGS=false`. With the banner on, the tags wait for consent to `analytics`, and advertising
 storage is always denied. With the banner off, the tags load at once and the person is warned. A
 browser that sends Global Privacy Control gets no tag at all.

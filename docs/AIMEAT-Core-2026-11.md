@@ -8,7 +8,7 @@
 
 | | |
 |---|---|
-| Status | Current. Normative since node 4.0.0 (released 2026-10-13). A node from that release reports `protocol_version` `2026-11` in discovery. |
+| Status | Superseded on 2026-12-03 by [AIMEAT Core 2026-12](AIMEAT-Core-2026-12.md). Normative from node 4.0.0 (released 2026-10-13) until then. A node from 4.0.0 reported `protocol_version` `2026-11` in discovery. |
 | Replaces | AIMEAT Protocol Specification v4.0, Core, and the normative parts of the v4.0 Platform document |
 | Released with | the reference node 4.0.0 |
 | API path version | `v1` |
@@ -23,7 +23,7 @@
 
 ### 0.1 Status of this document
 
-This is the current edition of the Core. It became normative with node 4.0.0, released on 2026-10-13, and a node from that release reports the protocol version `2026-11` in discovery. Each requirement that the reference node does not meet is listed as a gap in the evidence file, with the wish that tracks the fix.
+This edition is superseded. [AIMEAT Core 2026-12](AIMEAT-Core-2026-12.md) replaced it on 2026-12-03 and keeps every requirement below with the same id and meaning. This edition became normative with node 4.0.0, released on 2026-10-13, and a node from that release reported the protocol version `2026-11` in discovery. The requirements that the reference node does not meet today are listed as gaps in the [evidence file of Core 2026-12](AIMEAT-Core-2026-12-evidence.md), with the wish that tracks each fix.
 
 ### 0.2 Three version numbers
 

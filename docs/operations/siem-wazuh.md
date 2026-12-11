@@ -12,7 +12,9 @@ Set one or both targets, on the admin Config page (Security) or in the environme
 |---|---|---|
 | `AIMEAT_SIEM_SYSLOG` (`security.siem_syslog`) | `udp://host:port` or `tcp://host:port` | `udp://10.0.0.5:514` |
 | `AIMEAT_SIEM_OTLP_URL` (`security.siem_otlp_url`) | an OTLP/HTTP logs endpoint | `https://collector.example:4318/v1/logs` |
-| `AIMEAT_SIEM_EVENTS` (`security.siem_events`) | the kinds, comma-separated; empty is every kind but `trail` and `gateway` | `refusal,operator,incident,team` |
+| `AIMEAT_SIEM_EVENTS` (`security.siem_events`) | the kinds, comma-separated; empty is every kind but `trail` and `gateway` | `refusal,operator,incident,team,agent,stop,gateway` |
+
+Empty sends six kinds: `refusal`, `operator`, `incident`, `team`, `agent` and `stop`. A list sends only the kinds it names, so a list that leaves out `agent` or `stop` turns that kind off. To add `trail` or `gateway`, name the six as well, as the example does.
 
 Open the firewall from the node to the collector: UDP or TCP to the syslog port, HTTPS to the OTLP endpoint. The OTLP endpoint may be on your own network: the address you set is the one exception the node's outbound guard allows for it.
 
@@ -32,8 +34,10 @@ Syslog, RFC 5424. The message is one JSON object with the whole event:
 | `team` | `<109>` | `approval_id`, `organism_id`, `action` (`team:delete`, `team:send`, `team:pay`), `actor`, `status` (`pending`, `approved`, `rejected`), `decided_by`, `summary` |
 | `trail` | `<134>` (local0, info) | `account`, `actor`, `actor_kind`, `surface`, `call`, `outcome`, `reason`, `counterparty`, `duration_ms` |
 | `gateway` | `<109>` (log audit, notice) | `account`, `actor`, `actor_kind`, `call` (the attached MCP server's short name and the tool), `outcome`, `reason` (such as `CLASSIFIED`, `REGISTRY_ONLY`, `NOT_GRANTED`), `label` and `rules` when a classification rule matched, `unchecked` when the rules had no time left to read the call, `duration_ms` |
+| `agent` | `<109>` (log audit, notice) | `event` (`created`, `approved`, `permissions_changed`, `stopped`, `started`, `deleted`), `agent`, `account`, `actor` when a request made the change. By event: `scopes`, `scopes_count`, `mode`, `run_mode`, `platform` and `registered_by` (created); `approved_by`, `scopes` and `scopes_count` (approved); `added`, `removed` and `scopes_count` (permissions_changed); `stopped_by` (stopped); `reason` `account_erased` when the account was erased (deleted) |
+| `stop` | `<108>` (log audit, warning) | `act` (`stop`, `start`, `dry_run`, `drill`, `drill_end`), `reach` (`own`, `place`, `node`), `by`, `agents` (how many), `account` for the reach `own`, `organism` for the reach `place`, `minutes` for a drill, `incident` when an incident record reports it |
 
-Over OTLP the same event is one log record: `severityText` WARN for a refusal, ERROR for an incident, INFO for the rest, the JSON as the body, and each field as an attribute `aimeat.<field>`. The resource has `service.name=aimeat` and `aimeat.node`.
+Over OTLP the same event is one log record: `severityText` WARN for a refusal and a stop, ERROR for an incident, INFO for the rest, the JSON as the body, and each field as an attribute `aimeat.<field>`. The resource has `service.name=aimeat` and `aimeat.node`.
 
 TCP lines are newline-framed. Events that arrive while the TCP connection is being opened are dropped; the first event after a collector comes back opens it again.
 
@@ -107,6 +111,24 @@ Rules, in `/var/ossec/etc/rules/aimeat_rules.xml`. The ids are in the local rang
     <field name="kind">^team$</field>
     <description>AIMEAT: team approval $(action) $(status)</description>
   </rule>
+
+  <rule id="100406" level="6">
+    <if_sid>100400</if_sid>
+    <field name="kind">^agent$</field>
+    <description>AIMEAT: agent $(agent) $(event)</description>
+  </rule>
+
+  <rule id="100407" level="8">
+    <if_sid>100406</if_sid>
+    <field name="event">^permissions_changed$|^approved$</field>
+    <description>AIMEAT: agent $(agent) permissions $(event)</description>
+  </rule>
+
+  <rule id="100408" level="10">
+    <if_sid>100400</if_sid>
+    <field name="kind">^stop$</field>
+    <description>AIMEAT: agents $(act) on reach $(reach) by $(by), $(agents) agents</description>
+  </rule>
 </group>
 ```
 
@@ -114,7 +136,7 @@ Restart the manager (`systemctl restart wazuh-manager`) and test a line with `/v
 
 ## What to alert on
 
-The alert list on [10 Logging and monitoring](../it-adoption/10-logging-monitoring.md#what-to-alert-on) applies. With the events in the SIEM, three of its rows no longer need a poll: credential guessing (rule 100402), operator access to a person's data (100404), and a security incident opened (100403).
+The alert list on [10 Logging and monitoring](../it-adoption/10-logging-monitoring.md#what-to-alert-on) applies. With the events in the SIEM, three of its rows no longer need a poll: credential guessing (rule 100402), operator access to a person's data (100404), and a security incident opened (100403). Rule 100407 raises a change in an agent's permissions, and 100408 a stop of agents on a reach wider than one agent, a start after it, or a drill.
 
 ## What it does not send
 

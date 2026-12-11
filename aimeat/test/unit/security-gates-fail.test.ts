@@ -24,7 +24,7 @@
  *     runs; a killed run says so in its output. Under pnpm ready beside other sessions a run passed
  *     60 s and the test went red with code -1 (incident ...-security-gates-fail-unit-test-red-once-...).
  *   2026-11-21 — check:scope-parity reports a word a route demands that APP_GRANTABLE_SCOPES does not
- *     list, and passes one whose orScope an app can hold (docs/pitfalls.md §6).
+ *     list, and passes one whose orScope an app can hold (docs/pitfalls.md §6 until 2026-12-11).
  *   2026-11-04 — check:python-daemon refuses a renamed route the package calls through decide.py
  *     _call, messaging.py _group_call or a path held in a variable (codebase analysis 2026-11-03, item A14).
  *   2026-11-01 — check:open-writes resolves a guard array in the route file that spreads it: its own

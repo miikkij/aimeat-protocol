@@ -145,8 +145,12 @@ what a vulnerability feed matches on, so the licence work is what made the scan 
   that; do not add either on a whim.
 - **By hand, when you want to look:** `pnpm outdated` for the list, `pnpm update` for everything the
   ranges already allow, `pnpm add <pkg>@latest` for a deliberate major.
-- **After any of them:** `pnpm check:licenses && pnpm gen:notices`, then `pnpm gate --postgres`,
-  which adds the production backend to the guard tier. A dependency bump is a change to what users run.
+- **After any of them:** `pnpm check:licenses && pnpm gen:notices`, then `pnpm check:fast` once and
+  `pnpm ready` (CLAUDE.md, "Git, sessions and coordination"). For a change to the dependencies
+  `pnpm ready` runs three suites on SQLite, and CI's guard tier on both backends follows on `main`
+  (`aimeat/scripts/lib/ready-reach.ts`); `pnpm gate --postgres` gives a local picture of the guard
+  tier on the production backend before that, never beside `pnpm ready`. A dependency bump is a
+  change to what users run.
 - **And record it.** A security update, a runtime update or an accepted advisory goes into the
   Security register on aimeat.io (organism AIMEAT SECURITY, workspace `ws-mvkjtfqtfgn`) with the app
   tool `change_add` of `tietoturvakartta.html` (package, from, to, the CVEs and advisories it closes,

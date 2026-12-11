@@ -2,7 +2,7 @@
 
 **Version:** 1.1
 **Status:** Active
-**Date:** 2026-03-03, checked against the code on 2026-10-12
+**Date:** 2026-03-03, checked against the code on 2026-10-12; §4.1 and §8.3 checked again on 2026-12-11
 
 ---
 
@@ -273,12 +273,12 @@ Profile schemas are enforced through the Schema Locking system. At server startu
 
 1. The function iterates over the 6 standard field definitions.
 2. For each field, it constructs a key pattern `profile.*.{field}` (e.g. `profile.*.interests`).
-3. It checks whether a schema already exists for that pattern via `storage.getSchema(keyPattern, 'prefix')`.
+3. It reads the schema stored for that pattern via `storage.getSchema(keyPattern, 'prefix')`.
 4. If no schema exists, it creates one with:
-   - `applyTo: 'prefix'` -- the schema applies to any memory key matching the prefix pattern.
-   - `schemaMode: 'open'` -- allows additional properties (relevant for `location`).
-   - `lockedBy: 'system@{nodeId}'` -- indicates the schema was set by the system at startup.
-5. If a schema already exists (e.g. an operator has customized it), the seed is skipped. This makes the function idempotent.
+   - `applyTo: 'prefix'`: the schema applies to any memory key matching the prefix pattern.
+   - `schemaMode: 'open'`: allows additional properties (relevant for `location`).
+   - `lockedBy: 'system@{nodeId}'`: indicates the schema was set by the system at startup.
+5. With each schema it writes, the seed stores a fingerprint of what it wrote (`seedStamped` in `src/services/seed/stamped-seed.ts`). If a schema exists and still matches that fingerprint, nobody changed it: the seed replaces it with this build's version when the two differ. If a person locked the schema (its `lockedBy` is not the node's own `system@` lock), or the stored schema was changed after the seed wrote it, the seed leaves it alone. Running the function again changes nothing.
 
 ### 4.2 Startup Integration
 
@@ -574,32 +574,28 @@ An AIMEAT interest profile maps to `schema:Person`. When the Directory Service b
 
 ### 8.3 Composite semantic annotation
 
-When the Directory Service returns a profile in search results, it constructs a full semantic annotation combining the above mappings:
+When the Directory Service indexes a person, it builds the annotation that each directory search result carries in its `semantic` field. The function is `buildDirectorySemantic()` in `src/services/directory.ts`. It uses two of the mappings above: `interests` as `schema:knowsAbout`, and the location's `city`, `area` and `country` as a postal address under `schema:homeLocation`:
 
 ```json
 {
   "@context": {
-    "schema": "https://schema.org/",
-    "aimeat": "https://aimeat.io/ns/"
+    "schema": "https://schema.org/"
   },
   "@type": "schema:Person",
   "schema:knowsAbout": ["birdwatching", "TypeScript"],
-  "schema:address": {
-    "@type": "schema:PostalAddress",
-    "schema:addressLocality": "Helsinki",
-    "schema:addressCountry": "FI"
-  },
-  "schema:geo": {
-    "@type": "schema:GeoCoordinates",
-    "schema:latitude": 60.1842,
-    "schema:longitude": 24.9496
-  },
-  "schema:description": "Nature enthusiast and tech hobbyist.",
-  "schema:knowsLanguage": ["fi", "en", "sv"]
+  "schema:homeLocation": {
+    "@type": "schema:Place",
+    "schema:address": {
+      "@type": "schema:PostalAddress",
+      "schema:addressLocality": "Helsinki",
+      "schema:addressRegion": "Uusimaa",
+      "schema:addressCountry": "FI"
+    }
+  }
 }
 ```
 
-This annotation is generated automatically by the `buildSemanticAnnotation()` function in `src/services/directory.ts` and included in the `semantic` field of directory search results.
+A property is left out when its field is empty. The annotation does not carry `bio`, `seeking`, `availability`, `languages` or the coordinates; the coordinates are in the result's own `lat` and `lon` fields. If the person's identity record has a `semantic` annotation of its own, its properties are merged over these. The mappings of §8.2 and §8.4 for the other fields are recommendations for a consumer that builds its own annotation.
 
 ### 8.4 Extension properties
 

@@ -8,6 +8,7 @@
  * @structure StatusBar({ status, onReset })
  * @usage html`<${StatusBar} status=${status} onReset=${reset} />`
  * @version-history
+ *   v1.5.2 — 2026-12-11 — The fallbacks say "AI allowance", as en.json does now.
  *   v1.5.1 — 2026-11-15 — The chat.nodeKey fallback says "this server", as en.json does since 2026-09-13.
  *   v1.5.0 — 2026-10-31 — On a node the store sold: no "Your agent" label, and the reset reads "Start
  *     the conversation over" (Jouni's review of v31, K32; the chat asks before it resets).
@@ -55,7 +56,7 @@ export function StatusBar({ status, onReset }) {
     const payer = {
         own: () => tr('chat.ownKey', 'Running on your own OpenRouter key.'),
         allowance: () => credit
-            ? tr('home.credit.chatLine', 'AI credit left: {amount}.').replace('{amount}', money(credit.eur, 'EUR'))
+            ? tr('home.credit.chatLine', 'AI allowance left: {amount}.').replace('{amount}', money(credit.eur, 'EUR'))
             : tr('chat.allowance', '{n} USD left of your allowance.').replace('{n}', usd(remaining)),
         node: () => tr('chat.nodeKey', 'This server pays for the conversation, on its own key.'),
     }[status.pays] ?? null;
@@ -65,7 +66,7 @@ export function StatusBar({ status, onReset }) {
     // about to run out of it deserves to have seen it coming somewhere they actually look.
     const elsewhere = status.pays === 'node' && !status.has_own_key && remaining > 0
         ? (credit
-            ? tr('home.credit.chatElsewhere', 'AI credit left for everything outside this chat: {amount}.').replace('{amount}', money(credit.eur, 'EUR'))
+            ? tr('home.credit.chatElsewhere', 'AI allowance left for everything outside this chat: {amount}.').replace('{amount}', money(credit.eur, 'EUR'))
             : tr('chat.allowanceElsewhere', '{n} USD of your allowance left, for everything outside this chat.')
                 .replace('{n}', usd(remaining)))
         : null;

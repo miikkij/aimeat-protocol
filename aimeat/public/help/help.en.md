@@ -5,12 +5,12 @@ AIMEAT multiplies what your AI can do and makes it easy to use. ChatGPT, Claude 
 You decide who sees what and what an AI may do, and you see what it has done. Everything here is yours.
 
 <!--store-->
-Your [Home](/v1/home) has four first steps. Do them in order, because each step opens the next:
+Your [Home](/v1/home) shows four first steps under Getting started. Do them in any order. A step is ticked when it is really done.
 
-1. **Connect your AI.** On your Home, press the button for ChatGPT, Claude or Grok. Your AI gets its memory from here and can take care of things for you.
-2. **Tell us about yourself.** Answer a few questions about your work in the [chat](/v1/chat). The answers become your profile.
-3. **Give an agent its first job.** In the chat or on your Home, say in one sentence what you want done, for example "Gather the industry news every weekday morning and write a short summary." AIMEAT makes an agent from it, and you see it before it starts.
-4. **Make your first app.** Ask for an app in the chat, and you get a link to the finished app.
+1. **Connect your AI (ChatGPT, Claude or Grok).** On your Home, press Connect ChatGPT, Connect Claude or Connect Grok, or Another AI. The [Connect your AI page](/v1/profile?tab=mcp) then shows the steps for that AI. Your AI gets a memory here and can take care of things for you. The step is done when your AI has connected to your AIMEAT.
+2. **Make your first app.** Ask for an app in the [chat](/v1/chat), and you get a link to the finished app.
+3. **Give an agent its first job.** In the chat or on your Home, say in one sentence what you want done, for example "Gather the industry news every weekday morning and write a short summary." AIMEAT makes an agent from it, and you see it before it starts. Your Home can also offer a first job ready to start: press Start the morning digest, and an agent sends you a short digest by email every morning at 7. The step is done when an agent you made has finished a job.
+4. **Invite someone in.** Create a shared place on the [Shared places page](/v1/profile?tab=organisms) and invite a person there by email. The step is done when they join.
 <!--/store-->
 <!--nostore-->
 Start by connecting the AI you already use, such as ChatGPT, Claude or Grok. [Connect the AI you already use](/v1/connect-your-ai): the page shows every step. After that, your AI sees your information here and works for you from your own chat.
@@ -26,21 +26,21 @@ You can also talk with the AI directly in the [chat](/v1/chat).
 
 (The connection uses the open MCP standard (Model Context Protocol), which ChatGPT, Claude and Grok support. Want to know more? Read [modelcontextprotocol.io](https://modelcontextprotocol.io) or ask your AI: "What does MCP mean and how does it work?")
 
-## AI credit and what this costs {#cost}
+## AI allowance and what this costs {#cost}
 
 <!--store-->
-Your purchase includes AI credit. AI credit is an amount in euros that pays for the AI's work here. You see how much is left at the top of your Home, in the chat and on the [AI credit page](/v1/profile?tab=ai).
+Your purchase includes an AI allowance. The AI allowance is an amount in euros that pays for the AI's work here. You see how much is left at the top of your Home, in the chat and on the [AI allowance page](/v1/profile?tab=ai).
 
-The credit is used according to which model you use and how much – different models use it at different rates. You can buy more at any time: press Buy more AI next to the credit on your Home. It is a one-off payment, and no new subscription is needed.
+The allowance is used according to which model you use and how much: different models use it at different rates. You can buy more at any time: press Buy more AI next to the amount left on your Home. It is a one-off payment, and no new subscription is needed.
 
-When the credit is used up, you get a notice on your Home and in the chat. You can then buy more AI or start using an AI account of your own.
+When the allowance is used up, you get a notice on your Home and in the chat. You can then buy more AI or start using an AI account of your own.
 
 The monthly fee and the invoices are in the store. You find them in Settings, under Orders and invoices.
 <!--/store-->
 <!--nostore-->
-The operator of this server decides what things cost here. If using the AI uses up a credit, you see what is left in the [AI settings](/v1/profile?tab=ai) and in the chat.
+The operator of this server decides what things cost here. If the operator gives you an AI allowance, you see what is left on the [AI models page](/v1/profile?tab=ai) and in the chat.
 
-When the credit is used up, AIMEAT tells you and shows how to go on, for example with your own AI key (see Advanced below).
+When the allowance is used up, AIMEAT tells you and shows how to go on, for example with your own AI key (see Advanced below).
 <!--/nostore-->
 
 ## Who sees my things {#privacy}
@@ -51,7 +51,7 @@ You decide what you share. You can invite people to a shared place and share its
 
 An agent or a connected AI may do only what you allow it. You see your agents and connected AIs on the [Agents page](/v1/profile?tab=agents), and there you can change or take back their access. App permissions and access tokens are on the [Access and security page](/v1/profile?tab=access).
 
-You can export all your data and delete your account in Settings.
+You can export all your data and delete your account in Settings & Controls.
 
 ## Agents and schedules {#agents}
 
@@ -122,17 +122,22 @@ If you want, you can also sign in with your fingerprint, your face or your devic
 
 Most things are safe to try. Everything is private at first, and an agent does only what you allow it.
 
+<!--store-->
 If something does not work, write to [support@aimeat.io](mailto:support@aimeat.io). Say what you tried to do and what happened. If your AI is connected here, it can send the message for you.
+<!--/store-->
+<!--nostore-->
+If something does not work, send a message to support@operators. It goes to the people who run this server. Say what you tried to do and what happened. If your AI is connected here, it can send the message for you.
+<!--/nostore-->
 
 ## Advanced: your own AI {#advanced}
 
 You need this part only if you want to use an AI service you pay for yourself, for example OpenRouter.
 
 <!--store-->
-Save that service's key under [Advanced settings on the AI credit page](/v1/profile?tab=ai). Then the AI work the key covers is billed to your account at that service. Advanced settings show which parts the key covers.
+Save that service's key under [Advanced settings on the AI allowance page](/v1/profile?tab=ai). Then the AI work the key covers is billed to your account at that service. Advanced settings show which parts the key covers.
 <!--/store-->
 <!--nostore-->
-Save that service's key in the [AI settings](/v1/profile?tab=ai). Then the AI work the key covers is billed to your account at that service. The AI settings show which parts the key covers.
+Save that service's key on the [AI models page](/v1/profile?tab=ai). Then the AI work the key covers is billed to your account at that service. The AI models page shows which parts the key covers.
 <!--/nostore-->
 
 ## Knowledge and packages {#knowledge}

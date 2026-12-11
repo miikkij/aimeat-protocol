@@ -299,7 +299,7 @@ for (const tag of others) {
 if (listOnly) process.exit(0);
 
 // One key written twice in one file, flat and nested: the browser shows the later spelling and the
-// server reads the flat one first, so an edit to the other changes nothing (docs/pitfalls.md §5).
+// server reads the flat one first, so an edit to the other changes nothing (docs/pitfalls.md §5 until 2026-12-11).
 for (const tag of ['en', ...others]) {
   for (const d of duplicateKeys(loadLocale(tag))) {
     failures.push(`✖ [${tag}] ${d.key} is written twice: ${d.paths.join(' and ')}\n      → keep one. The browser renders the LATER one in the file, the server the flat one; delete the other so both read the same words.`);

@@ -1,6 +1,6 @@
 # 01 Overview
 
-> Checked against AIMEAT node 4.3.1 (commit 05e1563b4) on 2026-11-15. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.6.0 (commit 903fbf419) on 2026-12-11. Maintained with the code: see the README for how.
 
 This page tells an evaluating IT or security team what AIMEAT is, what it is not, under which licence it comes, how its versions work, which versions get security fixes, who maintains it, and which organisations it fits. Read it first. The other pages of this package go deeper on each subject.
 
@@ -45,11 +45,11 @@ Three principal types act on a node: people (GHII, a human identity such as `ali
 
 | Item | Where | Source |
 |---|---|---|
-| Node version | Semantic versioning (major.minor.patch), 4.2.0 at this commit | `aimeat/package.json` |
+| Node version | Semantic versioning (major.minor.patch); the version this page was checked against is in its first line | `aimeat/package.json` |
 | Change log up to node 3.15.0 | Markdown file in the repository | `CHANGELOG.md` |
 | Change log from 3.16 onwards | JSON file, served by every node at `/changelog.json` and as a page at `/v1/changelog`; each entry has a kind (`feature`, `fix`, `security`, `notice`) | `aimeat/public/changelog.json` |
 | What a major version removes | A removal is first deprecated: it answers with `Deprecation: true` and `X-AIMEAT-Removed-In`, is counted in `GET /v1/stats`, and is removed in the named major version | [Upgrading](../operations/upgrading.md) |
-| Outside protocol versions the node declares | MCP, A2A, OAuth metadata and others, with the AIMEAT Core edition (`2026-11`) | `aimeat/security/protocol-versions.json`, [Upgrading: Protocol versions](../operations/upgrading.md#protocol-versions) |
+| Outside protocol versions the node declares | MCP, A2A, OAuth metadata and others, with the AIMEAT Core edition (`2026-12`, [AIMEAT Core 2026-12](../AIMEAT-Core-2026-12.md)) | `aimeat/security/protocol-versions.json`, [Upgrading: Protocol versions](../operations/upgrading.md#protocol-versions) |
 | CrewAI package versions | Own version line and change log | `python/aimeat-crewai/CHANGELOG.md` |
 
 ## Supported versions

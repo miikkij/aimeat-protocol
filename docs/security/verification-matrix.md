@@ -36,10 +36,9 @@ enforce are written up in
 
 ## What the probe sessions established
 
-The dated probe sessions, with their commands and raw results, are development notes and live on the
-node, in the Platform Development Notes workspace of the AIMEAT development organism (session of
-2026-08-21: "Security probe session 2026-08-21: dotfiles, committed secrets, external surface, CORS,
-headers"). What they established that still holds:
+The dated probe sessions (among them the one of 2026-08-21: dotfiles, committed secrets, external surface,
+CORS, headers), with their commands and raw results, are kept as the project's development notes and
+are not part of this repository. What they established that still holds:
 
 - **Dotfile paths are refused by the node itself**, not only by the reverse proxy: the guard
   middleware in [static-files.ts](../../aimeat/src/server-bootstrap/static-files.ts) answers 403 to any

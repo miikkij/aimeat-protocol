@@ -6,7 +6,7 @@ suite, and pass the same gate the maintainers pass.
 
 ## What you need
 
-- **Node.js 24 or later** and **pnpm 10** (`corepack enable` gives you the version that each
+- **Node.js 24.22.3 or later** and **pnpm 10** (`corepack enable` gives you the version that each
   `package.json` names in `packageManager`). `cd aimeat && pnpm machine:check` lists what your
   machine lacks; [A new machine](docs/coding-guidelines/getting-started.md#a-new-machine) has the
   whole path, including a PostgreSQL account other than the CI one and CodeQL without the GitHub CLI.

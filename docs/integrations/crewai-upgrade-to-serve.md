@@ -78,12 +78,13 @@ subprocess churn — without changing the crew's domain logic.
    polling (no crash), you just don't get push delivery. Check the active mode via
    `GET http://127.0.0.1:<port>/local/status` with `Authorization: Bearer <secret>`
    (the `secret` in serve.json; aimeat 3.20.0 refuses the request without it), or
-   read the `transport` field in `<AIMEAT_HOME>/serve.json`.
+   read the `transport` of each entry in the `agents` list of `<AIMEAT_HOME>/serve.json`.
 
 5. **Verify** end to end:
    - Run the crew once; confirm the liaison's AIMEAT tool calls succeed.
    - Confirm a `serve.json` appears under the connector home (`$AIMEAT_HOME`, or
-     the default `<cwd>/.aimeat`) with a live `pid` and `transport: "tunnel"`.
+     the default `<cwd>/.aimeat`) with a live `pid` and `transport: "tunnel"` on
+     the crew's agent in its `agents` list.
    - For a daemon crew, queue a task on the node and confirm it is picked up in
      ~1s (push) rather than after a full poll interval.
    - Confirm no `aimeat connect serve` subprocess is spawned per worker (one

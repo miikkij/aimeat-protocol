@@ -12,7 +12,7 @@ AIMEAT_AGENT_NAME=demo-crew python basic_crew.py
 
 The same crew but as a daemon: starts up, opens the liaison's MCP connection, then **polls AIMEAT for new tasks indefinitely**. When a task arrives, builds the crew, runs it, lets the liaison report results back. Stays alive between tasks.
 
-Use this when you want the crew to be a reachable target in the AIMEAT network — other agents can queue tasks for it via `aimeat_task_create` (AIMEAT 1.14.0+) and the daemon picks them up automatically.
+Use this when you want the crew to be a reachable target in the AIMEAT network — other agents can queue tasks for it via `aimeat_task_create` and the daemon picks them up automatically.
 
 ```bash
 AIMEAT_AGENT_NAME=demo-crew python crew_daemon.py
@@ -38,7 +38,7 @@ For production, prefer systemd (Linux), launchd (macOS), or pm2 (cross-platform 
 
 Once `crew_daemon.py` (or watchdog → crew_daemon.py) is running:
 
-1. **Browser**: Profile → Agents → expand the crew → Tasks tab → "+ New Task" → write a prompt → Create
+1. **Browser**: Settings & Controls → Agents → expand the crew → Tasks tab → "New Task" → write what the agent should do → "Create Task"
 2. **Claude Desktop** (or any AIMEAT-connected agent): use the `aimeat_task_create` MCP tool
    ```
    aimeat_task_create
