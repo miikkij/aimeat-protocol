@@ -17,7 +17,8 @@
  *        2026 for exactly this.
  *   It is served ONLY into a frame (`Sec-Fetch-Dest: iframe`); a top-level open goes to the page's
  *   viewer, so the page never fills a tab of its own and never shows under its own address with
- *   nothing around it. Only the node's own pages may frame it (frame-ancestors).
+ *   nothing around it. Only the node's own pages and this node's apps (`*.<appHost>`, not a custom
+ *   app domain) may frame it (frame-ancestors; services/html-page.ts pageAppAncestor says why an app may).
  *
  *   THE HOLDER. The viewer frames `/p/<token>/`, a fixed document of this host
  *   (src/static/page-frame-holder.html), and the holder frames `index.html`, the page. A frame
@@ -32,6 +33,8 @@
  * @structure pageHostRouter(config, storage) — GET /p/_/holder.js · GET/HEAD /p/:token/{*path} (the holder, index.html, the page's files)
  * @usage app.use(pageHostRouter(config, storage)); // only answers on the page host
  * @version-history
+ *   v1.2.0 - 2026-12-11 - An app of this node may frame the holder and the page: both policies name
+ *     `*.<appHost>` in frame-ancestors beside the apex. An app showed a page's raw fields instead.
  *   v1.1.2 — 2026-10-27 — A file only the page owner's family may open is served for the published page
  *     only when that family put the name in the map (mappedByFamily, from the kept versions): a
  *     contributor who published a new version mapped the owner's other private files and was served
@@ -53,7 +56,7 @@ import { readShareMetaOf, isDocPublicAt, publicViewerPath, shareIsOpen } from '.
 import { loadServedProvenance, setProvenanceHeaders } from '../services/ai/provenance-marks.js';
 import { applyServeMarks } from '../services/app/serve-marks.js';
 import {
-    isHtmlPageValue, pageFrameCsp, pageHolderCsp, pageOriginOf, pageFileNameOk, isServablePageFileType, PAGE_PERMISSIONS_POLICY,
+    isHtmlPageValue, pageHostPolicies, pageFileNameOk, isServablePageFileType, PAGE_PERMISSIONS_POLICY,
 } from '../services/html-page.js';
 import { withPageFrameShim, pageFrameHolderHtml, pageFrameHolderScript } from '../utils/app-frame-assets.js';
 import { localAccountName } from '../utils/gaii.js';
@@ -159,12 +162,9 @@ async function passesClassification(
 
 export function pageHostRouter(config: AimeatConfig, storage: Storage): Router {
     const router = Router();
-    const pageOrigin = pageOriginOf(config);
-    // An unparseable baseUrl has no apex to name in frame-ancestors, and leaves the page host inert.
-    const apexOrigin = URL.canParse(config.baseUrl) ? new URL(config.baseUrl).origin : '';
-    // The page is framed by its holder (this host) inside the node's own page, so both are its ancestors.
-    const csp = pageOrigin && apexOrigin ? pageFrameCsp(pageOrigin, `${pageOrigin} ${apexOrigin}`) : '';
-    const holderCsp = pageOrigin && apexOrigin ? pageHolderCsp(pageOrigin, apexOrigin) : '';
+    // Framed by the node's own page or by an app of this node (services/html-page.ts pageAppAncestor
+    // says why an app may). An unparseable baseUrl has no apex to name, and leaves the page host inert.
+    const { page: csp, holder: holderCsp } = pageHostPolicies(config);
 
     /** The headers every response of the page host carries: no Referer may carry a token to a library host. */
     const common = (res: Response, policy: string): void => {

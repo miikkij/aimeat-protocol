@@ -62187,7 +62187,9 @@ paths:
         gate and the classification reader; it lasts an hour. `version` is "latest" (default) or
         "draft". `frame_url` is null on a node with no page host, and the page is then shown as its
         text (`markdown`). The public document reads give a shared page its own `frame_url`.
-        Records the day the page was opened.
+        The node's own pages and the apps of this node (`*.<AIMEAT_APP_HOST>`, not a custom app
+        domain) may frame `frame_url`; `app_frame` is true when an app may (the node has a page
+        host and an app host). Records the day the page was opened.
       tags: [Organisms]
       security: [{ bearerAuth: [] }]
       parameters:
@@ -62203,7 +62205,7 @@ paths:
               properties:
                 version: { type: string, enum: [latest, draft] }
       responses:
-        '200': { description: '{ frame_url (null without a page host), version, expires_in, reason? }' }
+        '200': { description: '{ frame_url (null without a page host), version, expires_in, app_frame (true when an app of this node may frame frame_url), reason? }' }
         '400': { description: No `ws` }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { description: 'The caller cannot read the workspace, there is no such document space, or NOT_AN_HTML_PAGE: no HTML page in that copy' }

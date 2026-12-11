@@ -10,12 +10,14 @@
  *   answers instead of throwing (utils/uri-decode.ts).
  * @usage pnpm exec vitest run test/unit/html-page.test.ts
  * @version-history
+ *   v1.1.0 - 2026-12-11 - An app of this node may frame the holder and the page (pageAppAncestor,
+ *     pageHostPolicies), and no app may on a node without an app host.
  *   v1.0.0 — 2026-10-16 — Initial.
  */
 import { describe, expect, it } from 'vitest';
 import {
     htmlToText, normalizeHtmlPageValue, schemaViewOfDocument, htmlPageRetention, pageFileNameOk,
-    isServablePageFileType, pageFrameCsp, pageHolderCsp, pageOriginOf, HTML_PAGE_MAX_VERSIONS,
+    isServablePageFileType, pageFrameCsp, pageHolderCsp, pageOriginOf, pageAppAncestor, pageHostPolicies, HTML_PAGE_MAX_VERSIONS,
 } from '../../src/services/html-page.js';
 import { isDocPublicAt, resolveShare } from '../../src/services/workspace/share.js';
 import { isPageStale } from '../../src/services/workspace/opened.js';
@@ -115,6 +117,24 @@ describe('the frame policies', () => {
         expect(pageOriginOf({ pageHost: 'pages.localhost', baseUrl: 'http://localhost:40600' })).toBe('http://pages.localhost:40600');
         expect(pageOriginOf({ pageHost: 'pages.aimeat.io', baseUrl: 'https://aimeat.io' })).toBe('https://pages.aimeat.io');
         expect(pageOriginOf({ pageHost: '', baseUrl: 'https://aimeat.io' })).toBeNull();
+    });
+    it('lets an app of this node frame the holder and the page, both policies, scheme and port as the node has them', () => {
+        const ancestors = (csp: string) => (csp.match(/frame-ancestors ([^;]*)/) ?? ['', ''])[1].trim().split(/\s+/);
+        const prod = pageHostPolicies({ pageHost: 'pages.example', appHost: 'apps.example', baseUrl: 'https://example' });
+        expect(ancestors(prod.holder)).toEqual(['https://example', 'https://*.apps.example']);
+        expect(ancestors(prod.page)).toEqual(['https://pages.example', 'https://example', 'https://*.apps.example']);
+        const dev = pageHostPolicies({ pageHost: 'pages.localhost', appHost: 'apps.localhost', baseUrl: 'http://localhost:40600' });
+        expect(ancestors(dev.holder)).toEqual(['http://localhost:40600', 'http://*.apps.localhost:40600']);
+        expect(ancestors(dev.page)).toContain('http://*.apps.localhost:40600');
+        expect(pageAppAncestor({ appHost: ' Apps.Example ', baseUrl: 'https://example' })).toBe('https://*.apps.example');
+    });
+    it('names no app in either policy when the node has no app host, and serves nothing without a page host', () => {
+        const p = pageHostPolicies({ pageHost: 'pages.example', appHost: '', baseUrl: 'https://example' });
+        expect(p.holder).toMatch(/frame-ancestors https:\/\/example$/);
+        expect(p.page).toMatch(/frame-ancestors https:\/\/pages\.example https:\/\/example$/);
+        expect(p.holder + p.page).not.toContain('*');
+        expect(pageAppAncestor({ appHost: '', baseUrl: 'https://example' })).toBe('');
+        expect(pageHostPolicies({ pageHost: '', appHost: 'apps.example', baseUrl: 'https://example' })).toEqual({ page: '', holder: '' });
     });
 });
 

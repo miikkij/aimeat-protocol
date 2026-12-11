@@ -73,6 +73,11 @@ network exit. The host is the second lock: should a response ever lose its sandb
 runs on an origin that holds nobody's session. Do not point the page host at the node's own name or
 an app's.
 
+**Who may frame a page.** The node's own pages and the apps of this node (`*.<AIMEAT_APP_HOST>`,
+not an app's custom domain), and nothing else: both the holder's and the page's `frame-ancestors`
+name exactly those. An app gets a frame address through the same member or share check as the
+node's own viewer, and the page keeps its sandbox and has no network exit inside an app too.
+
 ### Apps on their own domains
 
 An app owner can give their app a domain they hold, such as `calendar.example.com`, beside its

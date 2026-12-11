@@ -30,9 +30,14 @@
  *   - htmlPageRetention() — the version window of an HTML page (5, or less when the space keeps fewer)
  *   - pageFrameCsp() · pageHolderCsp() · PAGE_PERMISSIONS_POLICY · isServablePageFileType() · pageFileNameOk()
  *   - pageOriginOf() — the origin the page frame is served from, or null when the node has none
+ *   - pageAppAncestor() — this node's app subdomains as one frame-ancestors source, or ''
+ *   - pageHostPolicies() — the holder's and the page's policy for this node
  * @usage
  *   const n = normalizeHtmlPageValue(value); if (!n.ok) refuse(n.message); value = n.value;
  * @version-history
+ *   v1.1.0 - 2026-12-11 - pageAppAncestor(): an app of this node may frame a page (the holder and the
+ *     page both name `*.<appHost>` in frame-ancestors); pageHolderCsp takes the ancestors list, and
+ *     pageHostPolicies() builds both policies from the config for routes/page-host.ts.
  *   v1.0.0 — 2026-10-16 — Initial.
  */
 import type { AimeatConfig } from '../config.js';
@@ -251,9 +256,10 @@ export function pageFrameCsp(pageOrigin: string, frameAncestors: string): string
  * alone, and that is the whole point of the holder: a frame navigates only where its parent's
  * frame-src allows, so the page inside can go nowhere else (not to another site, not to an app that
  * would read what was typed from the address). Its one script is its own file; it loads nothing else.
- * Only the node's own pages may frame it.
+ * `frameAncestors` names who may frame it: the node's own pages, and this node's apps
+ * (pageAppAncestor).
  */
-export function pageHolderCsp(pageOrigin: string, apexOrigin: string): string {
+export function pageHolderCsp(pageOrigin: string, frameAncestors: string): string {
     return [
         "default-src 'none'",
         `script-src ${pageOrigin}/p/_/holder.js`,
@@ -264,8 +270,42 @@ export function pageHolderCsp(pageOrigin: string, apexOrigin: string): string {
         "form-action 'none'",
         "base-uri 'none'",
         "object-src 'none'",
-        `frame-ancestors ${apexOrigin}`,
+        `frame-ancestors ${frameAncestors}`,
     ].join('; ');
+}
+
+/**
+ * The app subdomains of this node as one frame-ancestors source, `<scheme>://*.<appHost>[:port]`, so an
+ * app of this node (an app that lists and opens workspace pages) can show a page in a frame the way
+ * the node's own viewer does. Empty when the node has no app host. Custom app domains are not named.
+ *
+ * WHY THIS IS SAFE. An app gets a frame address only through the same member or share gate as the
+ * node's own viewer (the frame route, or a public read of a shared page), and anyone who passes that
+ * gate can read the page's HTML through the API anyway. The page still runs in an opaque origin under
+ * its own sandbox with connect-src, form-action and frame-src 'none', so the app gains no reach into
+ * it and it gains none into the app; and the holder still forwards only the `aimeat_page_open`
+ * message with an address. CSP checks every ancestor in the chain, so both the holder's and the
+ * page's policy name it.
+ */
+export function pageAppAncestor(config: Pick<AimeatConfig, 'appHost' | 'baseUrl'>): string {
+    const host = (config.appHost || '').trim().toLowerCase();
+    if (!host || !URL.canParse(config.baseUrl)) return '';
+    const base = new URL(config.baseUrl);
+    return `${base.protocol}//*.${host}${base.port ? `:${base.port}` : ''}`;
+}
+
+/**
+ * The two policies of the page host for this node: the holder's and the page's. The holder is framed
+ * by the node's own page or by an app of this node, and the page by its holder inside one of those;
+ * CSP checks every ancestor in the chain, so both name the same outer frames. Empty strings when the
+ * node has no page host or no parseable address, and then the page host serves nothing.
+ */
+export function pageHostPolicies(config: Pick<AimeatConfig, 'pageHost' | 'appHost' | 'baseUrl'>): { page: string; holder: string } {
+    const pageOrigin = pageOriginOf(config);
+    const apexOrigin = URL.canParse(config.baseUrl) ? new URL(config.baseUrl).origin : '';
+    if (!pageOrigin || !apexOrigin) return { page: '', holder: '' };
+    const outer = [apexOrigin, pageAppAncestor(config)].filter(Boolean).join(' ');
+    return { page: pageFrameCsp(pageOrigin, `${pageOrigin} ${outer}`), holder: pageHolderCsp(pageOrigin, outer) };
 }
 
 /** Every powerful browser feature, off for the page. */

@@ -14,6 +14,8 @@
  *   form-action, the holder's frame-src against a navigation) was proven in a real browser on the
  *   sandbox and is not repeated here; this suite asserts the headers that make the browser do it.
  * @version-history
+ *   v1.5.0 - 2026-12-11 - On a node without an app host the holder names no app family in
+ *     frame-ancestors and the frame route answers app_frame: false.
  *   v1.4.0 — 2026-10-27 — A contributor who publishes a new version of another member's page is served
  *     the pictures the owner mapped and kept, and none of the owner's other private files the
  *     contributor's map names (secaudit2026oct26).
@@ -188,6 +190,8 @@ await test('the holder answers into a frame, framing the page host alone, framed
   const csp = r.header('content-security-policy') ?? '';
   assert(csp.includes(`frame-src ${PAGE_ORIGIN}`) && !/frame-src[^;]*\*/.test(csp), `holder frame-src: ${csp}`);
   assert(csp.includes(`frame-ancestors ${new URL(BASE).origin}`), `holder frame-ancestors: ${csp}`);
+  // No app host on the shared server: no app family may frame the holder (test/unit/html-page.test.ts has the node with one).
+  assert(!/frame-ancestors[^;]*\*/.test(csp), `holder frame-ancestors names no app family without an app host: ${csp}`);
   assert(r.body.includes('src="index.html"') && r.header('x-frame-options') === null, 'holder frames index.html, no X-Frame-Options');
   const js = await page('/p/_/holder.js', 'script');
   assert(js.status === 200 && /aimeat_page_open/.test(js.body), `holder.js: ${js.status}`);
@@ -237,6 +241,8 @@ console.log('\nMembers and outsiders');
 await test('a member gets a frame address for the draft or the published page; an outsider gets 404', async () => {
   const mine = await call(`/v1/organisms/${orgId}/workspace/documents/pages/${pageId}/frame?ws=${ws}`, { token: A.token, body: { version: 'latest' } });
   assert(mine.status === 200 && typeof mine.body.data.frame_url === 'string', `member: ${mine.status} ${JSON.stringify(mine.body.error)}`);
+  // The shared server has no app host, so no app may frame the page, and the answer says so.
+  assert(mine.body.data.app_frame === false, `app_frame without an app host: ${JSON.stringify(mine.body.data.app_frame)}`);
   const loaded = await page(`${new URL(mine.body.data.frame_url).pathname}index.html`, 'iframe');
   assert(loaded.status === 200, `member frame: ${loaded.status}`);
   const theirs = await call(`/v1/organisms/${orgId}/workspace/documents/pages/${pageId}/frame?ws=${ws}`, { token: B.token, body: { version: 'latest' } });

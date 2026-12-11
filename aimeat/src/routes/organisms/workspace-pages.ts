@@ -15,6 +15,8 @@
  * @structure registerOrganismWorkspacePageRoutes(router, config, storage, H)
  * @usage registerOrganismWorkspacePageRoutes(router, config, storage, H) in routes/organisms.ts
  * @version-history
+ *   2026-12-11 - The frame answer says app_frame: true when an app of this node may frame frame_url
+ *     (the node has a page host and an app host), so an app can tell a node that allows it.
  *   2026-12-10 — The rate limit reads its setting (rate_limits.workspace_writes; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   v1.0.1 — 2026-10-24 — The member's page gate asks canReadWorkspaceRecords instead of the manifest
  *     alone, so a workspace creator removed from the organism gets no member frame token
@@ -32,7 +34,7 @@ import { resolveIdentity } from '../../utils/gaii.js';
 import { findWorkspaceRecord } from '../../services/workspace/write.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { memoryTarget } from '../../services/classification/labels.js';
-import { isHtmlPageValue } from '../../services/html-page.js';
+import { isHtmlPageValue, pageAppAncestor } from '../../services/html-page.js';
 import { frameUrlFor } from '../../services/page/frame.js';
 import { PAGE_FRAME_TTL_SECONDS } from '../../services/page/frame-token.js';
 import { markPageOpened } from '../../services/workspace/opened.js';
@@ -81,6 +83,9 @@ export function registerOrganismWorkspacePageRoutes(router: Router, config: Aime
             void markPageOpened(storage, config, orgId, page.ws, space, docId);
             res.json(success(config.nodeId, {
                 frame_url, version: role, expires_in: PAGE_FRAME_TTL_SECONDS,
+                // An app of this node (`*.<appHost>`) may put frame_url in an iframe of its own; an app
+                // feature-detects that here instead of showing the page's fields as text.
+                app_frame: !!frame_url && !!pageAppAncestor(config),
                 // Without a page host the node shows the page as its text; the reader is told why.
                 ...(frame_url ? {} : { reason: 'This node has no page host (AIMEAT_PAGE_HOST), so the page is shown as its text.' }),
             }));
