@@ -254,7 +254,7 @@ operator accounts or for everyone (`AIMEAT_TWO_STEP_REQUIRED`), keep password si
 accounts only or turn it off (`AIMEAT_PASSWORD_SIGN_IN`), turn passkeys off
 (`AIMEAT_PASSKEY_ENABLED`), lock an account after wrong passwords or codes
 (`AIMEAT_SIGN_IN_LOCKOUT`, off by default), and limit who may create an account
-(`AIMEAT_REGISTRATION_MODE`). The software cannot make organisation sign-in the only way in: the
+(`AIMEAT_REGISTRATION_MODE`). The software cannot make organisation sign-in the only sign-in method: the
 sign-in link sent by email has no node-wide switch, so while the node sends mail, a person who has
 confirmed an email address on the node can sign in with a link sent to it. {{State which of these settings your node uses.}}
 

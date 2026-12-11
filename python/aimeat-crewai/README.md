@@ -452,10 +452,12 @@ An offer reaches up to three levels, and `assess_offer()` says which ones and wh
   `"none"` for an offer that needs no input), and `deliverable.location`. Build the signals with
   `Sig` (`exists`, `nonempty`, `json_valid`, `count_nonempty`, `json_schema`, `json_field`, `llm`,
   and `all`, `any`, `when` to combine them) rather than by hand.
-- **priced**, which means offered to other owners: a money price (`price_money={"amount":
-  <micro-units>, "currency": "EUR"}`) or a pacing amount (`toll_morsels=n`, 0 to 100 morsels per
-  use), `visibility="public"`, and a `callable` with an `action_id` or a `webhook_url`. A morsel
-  paces use and is never a price. `delivers_data=True` says that the work delivers data.
+- **priced**, which means offered to other owners: `visibility="public"`, a `callable` with an
+  `action_id` or a `webhook_url`, and one of two:
+  - a money price: `price_money={"amount": <micro-units>, "currency": "EUR"}`;
+  - a pacing amount: `toll_morsels=n`, 0 to 100 per use. It paces use and is never a price.
+
+  `delivers_data=True` says that the work delivers data.
 
 `publish_offers()` checks the level named in `require` (default `"offering"`) and then writes the
 document with `POST /v1/memory`. The token is the `agent_token` argument, else the

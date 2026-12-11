@@ -164,7 +164,7 @@ is refused with 409 `TWO_STEP_NEEDS_TOTP`.
 **Password sign-in.** `off` refuses with 403 `PASSWORD_SIGN_IN_OFF` every password sign-in, password
 registration, invitation accepted with a password, organism code key, password reset and password
 change, and the sign-in dialog shows no password form. `operators` keeps the password for operator
-accounts as the way in when the others fail; the node checks the password before the role, so a
+accounts as the sign-in method left when the others fail; the node checks the password before the role, so a
 refusal does not tell whether an account is an operator. Saving `off` is refused with 409
 `OPERATOR_LOCKOUT` while no operator account has a passkey or an identity provider link.
 
