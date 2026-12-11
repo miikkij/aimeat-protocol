@@ -29,13 +29,14 @@
  *
  *   PICTURES come from this server: GET /v1/package-catalogue/picture?group_id=&n= fetches the
  *   address the catalogue names and serves it from this origin, which the page's img-src allows.
- * @structure useGetApps({ active, me, say }) → the bag the views read · pick(texts) · nameOf · summaryOf
+ * @structure useGetApps({ active, me, say }) → the bag the views read · pick(texts) · languageWord(tag) · nameOf · summaryOf
  *   · categoryOf · appsOf · appSummary · signOf · pictureOf(e, n) · priceShort(p) · priceLong(p) · stateWord(e) · answerKey · questionTitle
  * @usage const get = useGetApps({ active: view === 'get', me: cat.me, say: notice });
  * @version-history
  *   2026-12-11 -- Buy a paid repository entry for this AIMEAT from its seller (buyHere, renewHere,
  *     placeSale, placeBuyable, placeHeld, placeShort, placePriceLong, renewalWord); after the payment the
  *     install's dialog opens by itself (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
+ *   2026-12-11 -- languageWord moved here from get-page.js unchanged, for get-specs.js too.
  *   2026-12-06 -- A package that makes a shared place (`places` on the entry): the install sends the name
  *     the reader typed in its question as `organism_names`, and the answer names the place it made
  *     (placeNames, setPlaceName; profile/packages/places.js).
@@ -69,6 +70,15 @@ export function pick(texts) {
   if (!texts || typeof texts !== 'object') return '';
   const lang = String(getLocale() || 'en').slice(0, 2);
   return texts[lang] || texts.en || '';
+}
+
+/** A language tag as the catalogue takes it (package-catalog.ts LANG_TAG): "fi", "en", "pt-BR". */
+const LANG_TAG = /^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|\d{3}))?$/;
+/** A language tag's name in the page's language ("fi" → "suomi"), or the tag as written. */
+export function languageWord(tag) {
+  // Only a well-formed tag reaches Intl, which throws on any other; another is shown as written.
+  if (!LANG_TAG.test(String(tag))) return String(tag);
+  return new Intl.DisplayNames([String(getLocale() || 'en').slice(0, 2)], { type: 'language' }).of(tag) || tag;
 }
 
 /**

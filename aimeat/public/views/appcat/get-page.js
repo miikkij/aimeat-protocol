@@ -13,7 +13,7 @@
  *   the actions: Install (free, not installed), Update (a newer version out) or Buy (paid; bought from
  *   its seller for now), Try it, and the way to the person's apps once installed, with the questions
  *   an install asks under them. Then the numbered parts: what it is (the presentation, whole), the
- *   other pictures, the
+ *   specifications, taking it into use, the other pictures, the
  *   apps it holds or the packages it installs (each with its name and summary, a package with the way
  *   to its own page), who it is for and what it needs, what it keeps (get-data.js), your data and the
  *   law (get-data.js), price and version, and, closed, the data maps in full for builders.
@@ -25,6 +25,10 @@
  *   2026-12-11 -- A paid repository entry a selling node sells this AIMEAT (`place_sale`): Buy with the
  *     seller's price, who sells it and on what terms; bought, the install, who bought it and until when the
  *     updates come, and Renew; the price row is the seller's (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
+ *   2026-12-11 -- Two parts after "What it is": the specifications the node puts together (get-specs.js)
+ *     and "Taking it into use", the catalogue's `guide` in the page's language, left out when the author
+ *     wrote none (wish-sovelluksen-k-ytt-notto-ohje-ja-speksit-luettelon-sivulle). languageWord moved
+ *     to get-state.js unchanged.
  *   2026-12-06 -- A package that makes a shared place (`places`): the part "The install makes" says the
  *     place, its workspaces and their lists with the example rows, and the install's question says the
  *     same and asks the name of the reader's place (profile/packages/places.js).
@@ -64,14 +68,16 @@ import { FoldButton } from '/components/FoldButton.js';
 import { Markdown } from '/components/Markdown.js';
 import { Shots } from '/components/Shots.js';
 import { List, Row, Name, Desc, Doors, Lead } from '/components/List.js';
-import { getLocale, t } from '/js/i18n.js';
+import { t } from '/js/i18n.js';
 import { x as ax } from '/views/appcat/i18n.js';
 import { useDetailRail } from '/views/appcat/detail-rail.js';
 import { x, categoryWord, partWord, partTab } from '/views/profile/packages/frame.js';
 import { partList } from '/views/profile/packages/rows.js';
 import { pick, nameOf, summaryOf, categoryOf, pictureOf, priceLong, stateWord, offerShort, heldWord, updatesWord, appsOf, appSummary, signOf,
-  versionWhen, hostOf, isInstalled, answerKey, questionTitle, sourceWord, placeBuyable, placeHeld, placePriceLong, renewalWord } from '/views/appcat/get-state.js';
+  versionWhen, hostOf, isInstalled, answerKey, questionTitle, sourceWord, languageWord, placeBuyable, placeHeld, placePriceLong,
+  renewalWord } from '/views/appcat/get-state.js';
 import { calendar } from '/js/format.js';
+import { SpecsPart } from '/views/appcat/get-specs.js';
 import { Check } from '/components/Check.js';
 import { sheetRows, appApprovalBlock } from '/views/profile/packages/sheet.js';
 import { appsWithMaps, KeepsSection, BuildersPart, LawPart } from '/views/appcat/get-data.js';
@@ -83,14 +89,6 @@ const KINDS = ['ai', 'own-ai', 'mail', 'api-key', 'oauth', 'service'];
 const audienceWord = (a) => (AUDIENCES.includes(a) ? x('cat.audience.' + a) : a);
 const kindWord = (k) => (KINDS.includes(k) ? x('cat.kind.' + k) : k);
 const two = (n) => String(n).padStart(2, '0');
-/** A language tag's name in the page's language ("fi" → "suomi"), or the tag as written. */
-function languageWord(tag) {
-  // Only a well-formed tag reaches Intl, which throws on any other; another is shown as written.
-  if (!LANG_TAG.test(String(tag))) return String(tag);
-  return new Intl.DisplayNames([String(getLocale() || 'en').slice(0, 2)], { type: 'language' }).of(tag) || tag;
-}
-/** A language tag as the catalogue takes it (package-catalog.ts LANG_TAG): "fi", "en", "pt-BR". */
-const LANG_TAG = /^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|\d{3}))?$/;
 const DOM_ID = (id) => 'get-sec-' + id;
 /**
  * The parts a person gets. A package that makes a shared place carries the list of what it makes as a
@@ -335,8 +333,13 @@ function sectionsOf(get, e, entries, host, onOpen, builders) {
   const sets = entries.filter((o) => o.group_id !== e.group_id && (o.includes ?? []).includes(e.group_id));
   const apps = appsWithMaps(e, entries);
   const links = (list) => list.map((o) => html`<${FactLine} key=${o.group_id}><${Action} tone="link" onClick=${() => onOpen(o.group_id)}>${nameOf(o)}<//><//>`);
+  const guide = pick(c.guide);
   return [
     about && { id: 'about', title: x('cat.aboutTitle'), body: html`<${Markdown} text=${about} />` },
+    // The specifications, put together by the node (get-specs.js), then how to take it into use: the
+    // steps the author wrote (catalogue `guide`), which the person's own AI reads too.
+    { id: 'specs', title: x('cat.sec.specs'), body: html`<${SpecsPart} e=${e} apps=${apps} />` },
+    guide && { id: 'guide', title: x('cat.sec.guide'), body: html`<${Markdown} text=${guide} />` },
     // The first picture stands at the top, over the actions; the others have a part of their own.
     (c.screenshots ?? []).length > 1 && { id: 'shots', title: x('cat.sec.shots'), body: html`<${Shots} large items=${shotItems(e, 1)} />` },
     // A package that makes a shared place: the place, its workspaces and their lists with the example rows.

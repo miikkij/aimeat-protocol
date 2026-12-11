@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description The catalogue fields of a package: what the Apps view shows a person before they
  *   install it (aimeat-apps catalogue/sovelluskatalogi-suunnitelma.md, B2). The name, a short
- *   summary and a long presentation per language, screenshots, a demo address, who it is for
+ *   summary and a long presentation per language, how a person takes it into use after the install
+ *   (`guide`, Markdown per language), screenshots, a demo address, who it is for
  *   (`audience`), what it needs from the person (`requires`) and a category; and the languages of the
  *   app's own interface (`languages`, BCP 47 tags), who helps and how (`support`), what the setup
  *   help in the price contains (`setup`) and the app's legal pages (`legal`: privacy, terms, imprint,
@@ -35,6 +36,9 @@
  *   v1.1.0 — 2026-12-03 — The requirement kind `own-ai`: the person's own assistant over MCP, apart from `ai`.
  *   v1.2.0 — 2026-12-04 — `languages`, `support`, `setup`, `legal`, `changes` and `stores` (Jouni's review of the entry page).
  *   v1.2.1 — 2026-12-05 — manifestOf keeps `expects.packages` (hasExpects).
+ *   v1.3.0 — 2026-12-11 — `guide`: how a person takes it into use, step by step, Markdown per language
+ *     (at most 12 000 characters each), the text and not a file name, as `about`
+ *     (wish-sovelluksen-k-ytt-notto-ohje-ja-speksit-luettelon-sivulle).
  */
 import { hasExpects, type PackageExpects } from '../compose/package-expects.js';
 
@@ -83,6 +87,11 @@ export interface PackageCatalog {
     summary: CatalogTexts;
     /** The long presentation, Markdown, per language. */
     about?: CatalogTexts;
+    /**
+     * How a person takes it into use after the install, step by step: Markdown, per language. Get apps
+     * shows it as "Taking it into use", and a person's own AI reads it to walk them through the setup.
+     */
+    guide?: CatalogTexts;
     screenshots: CatalogScreenshot[];
     /** Where to try it, an https address. */
     demo?: string;
@@ -103,8 +112,8 @@ export interface PackageCatalog {
     stores?: CatalogTexts;
 }
 
-const LIMITS = { name: 120, summary: 300, about: 20_000, why: 500, alt: 200, url: 2000, screenshots: 12, requires: 20, languages: 20, support: 400, setup: 800, legal: 7, changes: 600, stores: 600 } as const;
-const KNOWN = new Set(['spec', 'app', 'packages', 'name', 'summary', 'about', 'screenshots', 'demo', 'audience', 'category', 'requires', 'languages', 'support', 'setup', 'legal', 'changes', 'stores']);
+const LIMITS = { name: 120, summary: 300, about: 20_000, guide: 12_000, why: 500, alt: 200, url: 2000, screenshots: 12, requires: 20, languages: 20, support: 400, setup: 800, legal: 7, changes: 600, stores: 600 } as const;
+const KNOWN = new Set(['spec', 'app', 'packages', 'name', 'summary', 'about', 'guide', 'screenshots', 'demo', 'audience', 'category', 'requires', 'languages', 'support', 'setup', 'legal', 'changes', 'stores']);
 /** A BCP 47 language tag in its usual short form: a language, then an optional script or region. */
 const LANG_TAG = /^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|\d{3}))?$/;
 
@@ -156,10 +165,11 @@ export function parseCatalog(raw: unknown): { ok: true; catalog: PackageCatalog 
     const name = texts(raw.name, 'catalog.name', LIMITS.name, problems);
     const summary = texts(raw.summary, 'catalog.summary', LIMITS.summary, problems);
     const about = texts(raw.about, 'catalog.about', LIMITS.about, problems, false);
-    if (about) {
-        for (const [lang, text] of Object.entries(about)) {
+    const guide = texts(raw.guide, 'catalog.guide', LIMITS.guide, problems, false);
+    for (const [field, value] of [['about', about], ['guide', guide]] as const) {
+        for (const [lang, text] of Object.entries(value ?? {})) {
             // aimeat-apps' catalog.json names files here; the package carries the text they hold.
-            if (/^[\w./-]+\.md$/.test(text)) problems.push(`catalog.about.${lang} names the file "${text}". Put the text of the file here instead.`);
+            if (/^[\w./-]+\.md$/.test(text)) problems.push(`catalog.${field}.${lang} names the file "${text}". Put the text of the file here instead.`);
         }
     }
 
@@ -253,7 +263,7 @@ export function parseCatalog(raw: unknown): { ok: true; catalog: PackageCatalog 
     return {
         ok: true,
         catalog: {
-            name, summary, ...(about ? { about } : {}), screenshots, ...(demo ? { demo } : {}),
+            name, summary, ...(about ? { about } : {}), ...(guide ? { guide } : {}), screenshots, ...(demo ? { demo } : {}),
             audience, ...(category ? { category } : {}), requires,
             ...(languages ? { languages } : {}), ...(support ? { support } : {}), ...(setup ? { setup } : {}),
             ...(legal.length ? { legal } : {}), ...(changes ? { changes } : {}), ...(stores ? { stores } : {}),

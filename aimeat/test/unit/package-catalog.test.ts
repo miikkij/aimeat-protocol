@@ -6,6 +6,7 @@
  *   manifest holds.
  * @usage pnpm exec vitest run test/unit/package-catalog.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-11 — `guide`: kept per language, read back, and refused as a file name, without English or over its length.
  *   v1.0.0 — 2026-12-03 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -67,6 +68,24 @@ describe('parseCatalog', () => {
         expect(r.ok).toBe(false);
         const all = r.ok ? '' : r.problems.join(' ');
         for (const bit of ['catalog.languages', 'catalog.support.en', 'catalog.legal[0].kind', 'catalog.legal[1].url']) expect(all).toContain(bit);
+    });
+
+    it('keeps the guide to taking it into use per language, and reads it back from the manifest', () => {
+        const guide = { en: '1. Open the app.\n2. Connect your AI.', fi: '1. Avaa sovellus.\n2. Yhdistä tekoälysi.' };
+        const r = parseCatalog({ ...lattice, guide });
+        expect(r.ok && r.catalog?.guide).toEqual(guide);
+        if (!r.ok || !r.catalog) throw new Error('expected a catalogue');
+        expect(catalogOf(manifestOf({ cortex: [], extensions: [], packs: [] }, r.catalog))?.guide).toEqual(guide);
+    });
+
+    it('refuses a guide that names a file, has no English, or is over its length', () => {
+        const r = parseCatalog({ ...lattice, guide: { en: 'guide.en.md' } });
+        expect(r.ok).toBe(false);
+        if (!r.ok) expect(r.problems.join(' ')).toContain('catalog.guide.en names the file "guide.en.md"');
+        const noEn = parseCatalog({ ...lattice, guide: { fi: 'Avaa sovellus.' } });
+        expect(!noEn.ok && noEn.problems.join(' ')).toContain('catalog.guide.en is required');
+        const long = parseCatalog({ ...lattice, guide: { en: 'x'.repeat(12_001) } });
+        expect(!long.ok && long.problems.join(' ')).toContain('catalog.guide.en is 12001 characters, over 12000');
     });
 
     it('no catalogue is no error', () => {

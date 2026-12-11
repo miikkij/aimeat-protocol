@@ -20,6 +20,8 @@
  *       (REPOSITORY_KEY_MISMATCH), and a pull under it is refused by the attestation check.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-package-catalogue
  * @version-history
+ *   v1.2.0 — 2026-12-11 — The catalogue's `guide` (taking it into use) is listed with the entry, and a
+ *     guide that names a file is refused.
  *   v1.1.0 — 2026-12-05 — Get apps lists this node's packages too (HERE); a repository refusal is
  *     repository_error beside them, not the answer's status.
  *   v1.0.0 — 2026-12-03 — Initial.
@@ -54,6 +56,7 @@ const catalog = {
     name: { en: 'Catalogue CRM', fi: 'Katalogi-CRM' },
     summary: { en: 'Customers and deals in one place.', fi: 'Asiakkaat ja kaupat yhdessä paikassa.' },
     about: { en: '## What you get\nA customer list your AI keeps up to date.', fi: '## Mitä saat\nAsiakaslistan, jota tekoälysi pitää ajan tasalla.' },
+    guide: { en: '1. Open the customer list.\n2. Ask your AI to add your first customer.', fi: '1. Avaa asiakaslista.\n2. Pyydä tekoälyäsi lisäämään ensimmäinen asiakas.' },
     screenshots: [{ src: 'https://example.org/crm-phone.png', form: 'phone' }],
     demo: 'https://example.org/crm/',
     audience: ['person', 'team'],
@@ -79,6 +82,9 @@ await test('CATALOG: a catalogue that does not check out is refused, every probl
     assert(r.status === 400 && r.body.error?.code === 'INVALID_CATALOG', `bad: ${r.status} ${JSON.stringify(r.body?.error)}`);
     const msg = String(r.body.error.message);
     for (const bit of ['catalog.name.en', 'catalog.audience', 'about/en.md', 'catalog.colour']) assert(msg.includes(bit), `the refusal names ${bit}: ${msg}`);
+    // A guide that names its file instead of holding the text is refused the same way.
+    const g = await call('POST', '/v1/packages', op.token, { name: `${pkgName}-badguide`, visibility: 'public', components, catalog: { ...catalog, guide: { en: 'guide.en.md' } } });
+    assert(g.status === 400 && String(g.body.error?.message).includes('catalog.guide.en names the file'), `guide file: ${g.status} ${JSON.stringify(g.body?.error)}`);
     const list = await call('GET', '/v1/packages?status=published', op.token);
     assert(!JSON.stringify(list.body).includes(`${pkgName}-bad`), 'POSITIVE CONTROL, nothing was written');
 });
@@ -109,6 +115,8 @@ await test('LISTING: GET /v1/packages/catalogue lists the public package with it
     assert(r.status === 200, `listing: ${r.status}`);
     const mine = (r.body.data.packages as Body[]).find(p => p.group_id === groupId);
     assert(mine?.catalog?.summary?.en === catalog.summary.en && mine.changelog === 'Second.' && mine.price === null, `entry: ${JSON.stringify(mine)}`);
+    // The guide to taking it into use travels with the catalogue, in each language the author wrote.
+    assert(mine.catalog?.guide?.fi === catalog.guide.fi && mine.catalog?.guide?.en === catalog.guide.en, `guide: ${JSON.stringify(mine.catalog?.guide)}`);
     assert(mine.parts?.[0]?.type === 'csm', `parts: ${JSON.stringify(mine.parts)}`);
     assert(!(r.body.data.packages as Body[]).some(p => p.group_id === priv.body.data.packageGroupId), 'a private package is not listed');
     assert(!(r.body.data.packages as Body[]).some(p => p.group_id === plain.body.data.packageGroupId), 'a public package without a catalogue is not listed');

@@ -15,9 +15,11 @@
  *     publishes it; the terms of sale. An item the catalogue does not
  *     carry says "Not stated", plainly.
  *   Data only: List, Facts, FactLine, Label, Note and DataMap draw it; no class here.
- * @structure appsWithMaps(e, entries) · KeepsSection({ e, apps }) · KeepsPart({ apps }) · BuildersPart({ apps }) · LawPart({ e, apps, host })
+ * @structure appsWithMaps(e, entries) · KeepsSection({ e, apps }) · KeepsPart({ apps }) · BuildersPart({ apps }) · dataFacts(apps) · LawPart({ e, apps, host })
  * @usage const apps = appsWithMaps(e, entries); html`<${KeepsPart} apps=${apps} />`
  * @version-history
+ *   v1.1.0 — 2026-12-11 — dataFacts(apps): what the maps say about personal data, outside services and AI,
+ *     read by LawPart and by the specifications (get-specs.js); LawPart's facts are unchanged.
  *   v1.0.0 — 2026-12-04 — Initial.
  */
 import { h } from 'preact';
@@ -106,14 +108,25 @@ export function BuildersPart({ apps }) {
 const anyMap = (apps, test) => (apps.some((a) => a.map) ? apps.some((a) => a.map && test(a.map)) : null);
 const usesAi = (m) => (m.machinery || []).some((w) => typeof w === 'string' && /^ai(-|$)/.test(w));
 
+/**
+ * What the apps' data maps say, once, for the law part and the specifications: the personal data they
+ * keep, whether every map says none, what goes to an outside service, whether any map says so at all,
+ * and AI use (null where no app has a map, which reads "Not stated").
+ */
+export function dataFacts(apps) {
+  return {
+    personal: apps.flatMap((a) => (a.map?.held || []).filter((r) => r.personalData === 'yes').map((r) => r.holds || r.what)),
+    allNo: !!apps.length && apps.every((a) => a.map && (a.map.held || []).every((r) => r.personalData === 'no')),
+    leaves: apps.flatMap((a) => (a.map?.leaves || []).map((l) => (typeof l === 'string' ? l : `${l.what || ''}${l.to ? ` → ${l.to}` : ''}`))),
+    leavesStated: anyMap(apps, () => true),
+    ai: anyMap(apps, usesAi),
+  };
+}
+
 /** Your data and the law: what the catalogue says, and "Not stated" where it says nothing. */
 export function LawPart({ e, apps, host }) {
   const none = x('cat.law.notStated');
-  const personal = apps.flatMap((a) => (a.map?.held || []).filter((r) => r.personalData === 'yes').map((r) => r.holds || r.what));
-  const allNo = apps.length && apps.every((a) => a.map && (a.map.held || []).every((r) => r.personalData === 'no'));
-  const leaves = apps.flatMap((a) => (a.map?.leaves || []).map((l) => (typeof l === 'string' ? l : `${l.what || ''}${l.to ? ` → ${l.to}` : ''}`)));
-  const leavesStated = anyMap(apps, () => true);
-  const ai = anyMap(apps, usesAi);
+  const { personal, allNo, leaves, leavesStated, ai } = dataFacts(apps);
   const aiAct = apps.some((a) => a.map && usesAi(a.map) && a.map.aiAct && Object.keys(a.map.aiAct.answers || {}).length);
   const author = String(e.group_id).split('::')[1] || '';
   return html`

@@ -14,6 +14,8 @@
  * @version-history
  *   2026-12-11 — aimeat_package_buy takes catalogue_buy, catalogue_renew and catalogue_complete (and
  *     `purchase`, `stripe_session`, `test_money`): a Get apps package bought for this AIMEAT at its seller (app catalogue B5).
+ *   2026-12-11 — aimeat_package_repository names catalog.guide, the steps to take a package into use,
+ *     which the agent walks its owner through after an install.
  *   2026-12-07 — aimeat_package_install says what a plan place with `joins` means.
  *   2026-12-06 — `set_id` of aimeat_package_instance_set says it goes with remove or clear_examples.
  *   2026-12-05 — aimeat_package_instances describes `sets`; aimeat_package_instance_set takes `set_id`,
@@ -395,7 +397,7 @@ export const packagesTools = [
     },
     {
         name: 'aimeat_package_repository',
-        description: 'List what your owner can get (the Get apps view) or what a package repository offers. Without node_id: first this node\'s own packages of other accounts (source "here", with author, and account_sale with the price and owned for one sold to accounts here; install it directly with aimeat_package_install, or buy it with aimeat_package_buy), then the catalogue of the repository this node\'s settings name (source "repository"); a repository that is not set or does not answer is repository_error beside this node\'s packages. Each package has its name, summary, who it is for, what it needs, the packages it uses (uses), its price (null is free) and its state for your owner (installed, update available); give group_id for one package in full, with its presentation, screenshots, demo address and what each app stores. Take a repository one with aimeat_package_pull (group_id and repository: true), then install the local_group_id it answers with aimeat_package_install. With node_id: what that repository peer serves this node, public and the private ones this node is entitled to; take one with aimeat_package_pull (node_id and group_id).' + COMPONENT_PACKAGE_KIND,
+        description: 'List what your owner can get (the Get apps view) or what a package repository offers. Without node_id: first this node\'s own packages of other accounts (source "here", with author, and account_sale with the price and owned for one sold to accounts here; install it directly with aimeat_package_install, or buy it with aimeat_package_buy), then the catalogue of the repository this node\'s settings name (source "repository"); a repository that is not set or does not answer is repository_error beside this node\'s packages. Each package has its name, summary, who it is for, what it needs, the packages it uses (uses), its price (null is free) and its state for your owner (installed, update available); give group_id for one package in full, with its presentation, screenshots, demo address and what each app stores, and catalog.guide, the steps to take it into use after the install: when you install for your owner, walk them through those steps. Take a repository one with aimeat_package_pull (group_id and repository: true), then install the local_group_id it answers with aimeat_package_install. With node_id: what that repository peer serves this node, public and the private ones this node is entitled to; take one with aimeat_package_pull (node_id and group_id).' + COMPONENT_PACKAGE_KIND,
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'List Repository Packages', readOnlyHint: true, openWorldHint: true },

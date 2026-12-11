@@ -71630,8 +71630,10 @@ paths:
                 catalog:
                   type: object
                   description: >-
-                    What the Apps view shows (spec aimeat-apps.catalog/1, with `about` holding the text): name,
-                    summary and about per language ({ en, fi, es }, en required), screenshots ([{ src: https,
+                    What the Apps view shows (spec aimeat-apps.catalog/1, with `about` and `guide` holding the text): name,
+                    summary and about per language ({ en, fi, es }, en required), guide (texts, Markdown, at
+                    most 12 000 characters each: how a person takes it into use after the install, step by
+                    step), screenshots ([{ src: https,
                     form: phone | desktop, alt? }]), demo (https), audience (person | team | node, one or more),
                     category, requires ([{ kind: ai | own-ai | mail | api-key | oauth | service, why: { en, ... }, name? }];
                     ai is a key on this node, own-ai the person's own assistant over MCP), languages (BCP 47
