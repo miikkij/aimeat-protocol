@@ -39,6 +39,18 @@ AI slop; the same rule applies there).
 
 **Speak human.** A term from the system's own vocabulary carries its meaning in the same sentence, or it does not appear. "agentAutonomy is L3 and meta.decisions is alwaysGate" tells the reader nothing; "the agent may write on its own, but decisions and gaps wait for your approval" says the same thing and can be acted on. This applies hardest when reporting to the developer: an identifier, a config key or a status enum is evidence, and the sentence still has to work without it. The same goes for a number: say what it means, not only what it is.
 
+**A label is the word other software uses for the same thing.** Speak human is for AIMEAT's own
+vocabulary. A common interface word stays as it is, on every page and in every language, for
+example Input, Output, Type, Description, Cost, Permissions, Data location, Usage, Delete, Settings
+(*Syöte, Tulos, Tyyppi, Kuvaus, Kustannukset, Oikeudet, Tietojen sijainti, Käyttö, Poista,
+Asetukset*). The list is examples, not a menu: name the thing as software names that exact thing,
+never with the nearest word here. Never turn one into
+a phrase, a clause or a question ("What it takes", "Who pays", "In whose name", *Mitä annat*,
+*Tiedot, jotka annat*, *Sinulta tarvitaan*): the reader knows the word from other applications and
+has to translate the phrase back. A label is the common noun; what it means for this thing goes in
+the value or the line under it. Before naming a label, ask what a mainstream application calls the
+same thing (Jouni, 2026-12-12).
+
 **A reply to the developer is written in ASD-STE100 Simplified Technical English.** This covers every direct answer and report to him in chat, in English. Use the simplest word and the simplest sentence that is true: one instruction or one fact per sentence, active voice, the same word for the same thing every time (no synonyms for variety), and no techno-babble. Do not physicalise abstract things: a check refuses a commit, it does not "guard a door"; a setting is on, it is not "a switch in the hand". Answer first, then the evidence.
 
 **When he writes Finnish, the reply is Finnish, and it follows selkeä kieli (SFS-ISO 24495-1, Kotus guidance).** That is plain language for every reader, not selkokieli, which is for special reader groups. Finnish has no controlled language like STE, so the rules are these: the main point first, one matter per sentence; verbs before nouns ("tarkistan", not "suoritan tarkistuksen"), no chains of -minen nouns; name the doer ("sinä hyväksyt"), use the passive only when the doer does not matter, and never "toimesta"; a Finnish word before an anglicism; one word for one thing. Compose it in Finnish (the Finnish section below).
