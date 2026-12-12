@@ -19,6 +19,8 @@
  *   v2.0.0 — 2026-12-12 — Waits for you lists what stops each agent, in its row's words, and opens the
  *     agent instead of Settings; the per-group counts go with the groups
  *     (decision-agentit-sivulla-yksi-lista-ilman-lajiryhmi-rutiinit-ovat-age).
+ *   v1.2.0 — 2026-12-12 — Done and in progress is a table (agent, task, state, from, when), so each
+ *     fact stands in its own column; on a phone each row folds into one block.
  *   v1.1.0 — 2026-12-12 — Waits for you also names the agents that cannot work as they are.
  *   v1.0.0 — 2026-12-12 — Initial (wish-agentit-sivu-kanvaksen-mukaan-lista-keskustelu-paneeli-verkk).
  */
@@ -28,11 +30,15 @@ const html = htm.bind(h);
 import { ago } from '/js/format.js';
 import { PageSection } from '/components/PageSection.js';
 import { Note } from '/components/Note.js';
+import { DataTable } from '/components/DataTable.js';
 import { LineList } from '/components/LineList.js';
 import { WaitingRows } from '/views/home/waiting-band.js';
 import { w, taskWord, originWord } from '/views/agents-hub/hub-words.js';
 
 /** The kinds of "Waiting for you" that are about agents. */
+/** A word that starts a table cell starts with a capital (the origin words are written to stand mid-line). */
+const upFirst = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+
 export const AGENT_WAITS = new Set(['agent_proposal', 'agent_sign_in', 'agent_task', 'workflow_input']);
 
 /**
@@ -59,13 +65,15 @@ export function HubOverview({ data, waiting, items, problems, navigate, onOpen }
     <${PageSection} group ends title=${w('feed.title', 'Done and in progress')}>
       ${recent.length === 0
         ? html`<${Note} kind="quiet">${w('feed.none', 'Your agents have not done any work yet.')}<//>`
-        : html`<${LineList} rows=${recent.slice(0, 20).map((r) => ({
-            id: r.id,
-            name: `${r.display_name} · ${r.title}`,
-            text: `${taskWord(r.status)} · ${originWord(r.origin)} · ${ago(r.updated_at)}`,
-            href: `/v1/home?agents=1&a=${encodeURIComponent(r.agent)}`,
-            onClick: (e) => { e?.preventDefault?.(); onOpen(r.agent); },
-          }))} />`}
+        : html`<${DataTable} stack
+            headers=${[w('feed.col.agent', 'Agent'), w('feed.col.task', 'Task'), w('feed.col.state', 'State'), w('feed.col.from', 'From'), w('feed.col.when', 'When')]}
+            rows=${recent.slice(0, 20).map((r) => [
+              html`<a href=${`/v1/home?agents=1&a=${encodeURIComponent(r.agent)}`} onClick=${(e) => { e.preventDefault(); onOpen(r.agent); }}>${r.display_name}</a>`,
+              r.title,
+              taskWord(r.status),
+              upFirst(originWord(r.origin)),
+              { text: ago(r.updated_at), mono: true, title: r.updated_at },
+            ])} />`}
     <//>`;
 }
 

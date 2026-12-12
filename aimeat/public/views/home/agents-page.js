@@ -59,6 +59,7 @@ import { HubArea } from '/views/agents-hub/hub-area.js';
 import { useAgentWork } from '/views/agents-hub/hub-work.js';
 import { problemOf } from '/views/agents-hub/hub-problem.js';
 import { w } from '/views/agents-hub/hub-words.js';
+import { useMobileComposerKeyboard } from '/views/profile/inbox-tab/use-thread-ux.js';
 import AgentNewView from '/views/home/agent-new.js';
 import MachinesView from '/views/home/machines.js';
 
@@ -89,6 +90,16 @@ function problemsOf(hub, items, records, openName, openTasks) {
   return out;
 }
 
+/** The overview's line in the head: how many things wait for the person, and how much was done today. */
+function overviewLine(waits, recent) {
+  const today = new Date().toDateString();
+  const done = (recent ?? []).filter((r) => r.status === 'done' && new Date(r.updated_at).toDateString() === today).length;
+  return [
+    waits > 0 ? w('overview.waits', 'Waiting for you: {n}').replace('{n}', String(waits)) : w('overview.noWaits', 'Nothing waits for you'),
+    w('overview.doneToday', 'Done today: {n}').replace('{n}', String(done)),
+  ].join(' · ');
+}
+
 /** Every agent as one row: the workers with their facts, the connected AIs with their record's picture. */
 function itemsOf(hub, records) {
   const byName = new Map((records ?? []).map((r) => [r.name, r]));
@@ -112,6 +123,10 @@ export default function AgentsPageView({ navigate }) {
   // The open agent's work, read once for its tabs (views/agents-hub/hub-work.js).
   const openItem = hub && records && selected ? itemsOf(hub, records).find((it) => it.name === selected) ?? null : null;
   const work = useAgentWork(openItem);
+  // The panes reach from their top to the window's foot, measured as Messages measures them, and
+  // again when the list loads or another thing opens; on a phone the open pane keeps to the
+  // visible area above the keyboard.
+  useMobileComposerKeyboard(`${hub ? 1 : 0}:${selected ?? ''}:${address.view ?? ''}`);
 
   const load = useCallback(async () => {
     try {
@@ -182,7 +197,7 @@ export default function AgentsPageView({ navigate }) {
   } else {
     area = html`
       <${Pane}>
-        <${PaneHead} name=${w('overview.title', 'Overview')} subject=${w('overview.sub', 'What waits for you and what your agents did')} />
+        <${PaneHead} name=${w('overview.title', 'Overview')} subject=${overviewLine(agentWaits + problems.size, hub.recent)} />
         <${PaneScroll}>
           <${HubOverview} data=${hub} waiting=${waiting.data} items=${items} problems=${problems} navigate=${navigate} onOpen=${open} />
           <${StopAllSection} showToast=${(text, isError) => setToast({ ok: !isError, text })} />
@@ -193,7 +208,7 @@ export default function AgentsPageView({ navigate }) {
 
   return html`
     <${PageFrame} width="full">
-      <${PageIntro} title=${w('title', 'Agents')}
+      <${PageIntro} compact title=${w('title', 'Agents')}
         sub=${[
           (items.length === 1 ? w('sub.one', '1 agent') : w('sub.many', '{n} agents').replace('{n}', String(items.length))),
           computers.length ? w('sub.computers', 'Computers on: {on} of {all}').replace('{on}', String(onComputers)).replace('{all}', String(computers.length)) : '',

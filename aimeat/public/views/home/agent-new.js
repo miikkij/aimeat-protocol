@@ -23,6 +23,8 @@
  * @usage routed at /v1/home?new-agent=1 by spa.html (optional say=<sentence>, proposal=<id>, and from a
  *   goal's proposal tag=<skill>&goal=<id>)
  * @version-history
+ *   v1.15.0 — 2026-12-12 — "Which days" has "Once a week" with its day, and a weekly cron from the
+ *     draft or a proposal keeps its day (it read as every day before).
  *   v1.14.0 — 2026-12-12 — `embedded`: drawn inside the Agents page's working area with no frame and
  *     no way back of its own; a made agent opens there (`onDone`) and "Add a computer" stays there
  *     (canvas M1, the Agents page with no other page).
@@ -127,7 +129,7 @@ import { Stack } from '/components/Layout.js';
 import { SubHeading } from '/components/SubHeading.js';
 import { timeOfCron } from '/views/profile/scheduler/cron-words.js';
 import {
-  draftAgent, ownAiRequest, cronFor, startAgent, approveProposal, runtimeMenu, readHomeAgents, offerShown, scopesFor,
+  draftAgent, ownAiRequest, cronFor, daysOfCron, startAgent, approveProposal, runtimeMenu, readHomeAgents, offerShown, scopesFor,
 } from '/js/services/agent-draft.js';
 import { namedIn, recordSpacesOf, RECORDS_FEATURE, BACKFILL_FEATURE, llmChoiceOf, joinsAgentList } from '/js/services/agent-draft-known.js';
 import { decodeEntities } from '/js/utils.js';
@@ -220,7 +222,10 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
   const [problem, setProblem] = useState('');
   const [when, setWhen] = useState('ask');
   const [days, setDays] = useState('weekdays');
+  const [day, setDay] = useState('1');
   const [clock, setClock] = useState('07:00');
+  /** Days and, for a weekly cron, its day, from a cron the draft or the proposal carries. */
+  const takeDays = (cron) => { const d = daysOfCron(cron); setDays(d.days); setDay(d.day); };
   const [machine, setMachine] = useState('');
   const [places, setPlaces] = useState([]);
   const [place, setPlace] = useState('own');
@@ -280,7 +285,7 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
       if (at) {
         setWhen('clock');
         setClock(at);
-        setDays(/\s1-5$/.test(p.schedule) ? 'weekdays' : 'daily');
+        takeDays(p.schedule);
       }
       if (p.install_id) setMachine(p.install_id);
       setPhase('form');
@@ -324,7 +329,7 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
     if (d.watch) setWatchPlace(`${d.watch.organism_id}/${d.watch.workspace_id}`);
     const at = timeOfCron(d.cron);
     if (at) setClock(at);
-    if (d.cron) setDays(/\s1-5$/.test(d.cron) ? 'weekdays' : 'daily');
+    if (d.cron) takeDays(d.cron);
     setPhase('form');
   }, []);
 
@@ -375,7 +380,7 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
     const name = String(draft.name || '').trim();
     if (!NAME_SHAPE.test(name)) { setProblem(n('badName', 'The short name is 3 to 40 lowercase letters, digits and hyphens, and starts with a letter.')); return; }
     if (String(draft.purpose || '').trim().length < 10) { setProblem(n('badPurpose', 'Say in one sentence what the agent is for.')); return; }
-    const cron = when === 'clock' ? cronFor(days, clock) : '';
+    const cron = when === 'clock' ? cronFor(days, clock, day) : '';
     if (when === 'clock' && !cron) { setProblem(n('badTime', 'Give the time as hours and minutes, for example 07:00.')); return; }
     // What an agent that works on a workspace's records watches. A proposal names it in its own
     // definition; for a draft it is the workspace and the spaces the person chose here.
@@ -607,7 +612,9 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
         <${Choice} boxed cols=${2} label=${n('when', 'When it works')} value=${when} onChange=${setWhen} options=${whenOptions} />
         ${when === 'clock' && html`
           <${Choice} label=${n('days', 'Which days')} value=${days} onChange=${setDays}
-            options=${[['weekdays', n('weekdays', 'Weekdays')], ['daily', n('daily', 'Every day')]]} />
+            options=${[['weekdays', n('weekdays', 'Weekdays')], ['daily', n('daily', 'Every day')], ['weekly', n('weekly', 'Once a week')]]} />
+          ${days === 'weekly' && html`<${Select} label=${n('day', 'Day')} value=${day} onChange=${setDay}
+            options=${['1', '2', '3', '4', '5', '6', '0'].map((d) => [d, tr(`agentsHub.cadence.day${d}`, d)])} />`}
           <${TextField} type="time" label=${n('time', 'At what time')} value=${clock} onInput=${setClock} />`}
         ${when === 'records' && !proposal && canWatch && html`
           <${WatchChoice} places=${places} place=${watchPlace} onPlace=${setWatchPlace} watched=${watched} onWatched=${setWatched} onSpaces=${setWatchSpaces}

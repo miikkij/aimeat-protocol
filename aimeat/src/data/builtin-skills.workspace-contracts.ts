@@ -217,8 +217,8 @@ something arrived, so read each queue after it wakes you.
 - A lead of the organism (its creator or an admin) can stop the agents' work in that one place
   (\`aimeat_agent_stop\` with \`reach: "place"\`). While that holds, a record published there wakes no
   agent, and an agent's write there is refused with 409 \`PLACE_AGENTS_STOPPED\`, whose details give
-  \`stopped_at\` and, for a drill, \`until\`. Stop the work for that workspace and tell your owner;
-  your work in other places goes on. A lead starts it again, signed in, or a drill ends by itself.
+  \`stopped_at\` and, for a test stop, \`until\`. Stop the work for that workspace and tell your owner;
+  your work in other places goes on. A lead starts it again, signed in, or a test stop ends by itself.
 
 A timer belongs in two places only: one read of the spaces when the agent starts, to catch up on
 what happened while it was away, and one slow reconciliation pass. For "what changed",

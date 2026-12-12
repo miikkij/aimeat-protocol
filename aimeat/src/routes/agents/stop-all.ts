@@ -74,7 +74,7 @@ export function registerStopAllRoutes(router: Router, config: AimeatConfig, stor
     const reach = typeof body.reach === 'string' ? body.reach as StopReach : 'own';
     if (!REACHES.includes(reach)) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'reach is "own", "place" or "node".')); return; }
     const drill = body.drill_minutes !== undefined && body.drill_minutes !== null;
-    if (drill && body.dry_run === true) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'Give dry_run or drill_minutes, not both: a dry run stops nothing, a drill stops for that many minutes.')); return; }
+    if (drill && body.dry_run === true) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'Give dry_run or drill_minutes, not both: dry_run is a preview that stops nothing, drill_minutes is a test stop for that many minutes.')); return; }
     const mode: StopKind = body.dry_run === true ? 'dry_run' : drill ? 'drill' : 'stop';
     const out = await stopReach(deps, await stopCaller(req), {
       reach, mode,
@@ -86,7 +86,7 @@ export function registerStopAllRoutes(router: Router, config: AimeatConfig, stor
     res.json(success(config.nodeId, { changed: out.changed, incident_id: out.incident_id, report: out.report }));
   });
 
-  router.post('/v1/agent-stop/start', requireAuth(), requireOwnerPrincipal('Starting agents again after a stop or a drill is the account holder\'s own press, signed in themselves. An AI cannot start them.'), validateBody(StartBody, config.nodeId), async (req, res) => {
+  router.post('/v1/agent-stop/start', requireAuth(), requireOwnerPrincipal('Starting agents again after a stop or a test stop is the account holder\'s own press, signed in themselves. An AI cannot start them.'), validateBody(StartBody, config.nodeId), async (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const reach = typeof body.reach === 'string' ? body.reach as StopReach : 'own';
     if (!REACHES.includes(reach)) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'reach is "own", "place" or "node".')); return; }

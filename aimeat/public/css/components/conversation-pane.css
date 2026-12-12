@@ -9,6 +9,8 @@
  *   never styles it from outside.
  * @usage Linked from public/spa.html in the component block.
  * @version-history
+ *   v1.5.0 — 2026-12-12 — A row of tabs right under the pane's head keeps the head's inset (the
+ *     Agents page's agent tabs); additive.
  *   v1.4.0 — 2026-11-30 — .conversation-panes--marks and .conversation-panes-widths: the list's
  *     middle width, a 72px column of pictures under the two width controls.
  *   v1.3.0 — 2026-11-27 — .conversation-panes--folded and .conversation-panes-strip: the list folds
@@ -80,6 +82,9 @@
    head would. */
 .conversation-pane--page { height: auto; }
 .conversation-pane--page > .conversation-head { display: none; }
+/* A row of tabs right under the head (one agent's tabs on the Agents page) keeps the head's inset
+   from the pane's edges instead of touching them. */
+.conversation-pane > .tab-row { display: flex; padding: 10px 12px 6px; }
 .conversation-pane--page .conversation-fields { padding: 0 0 .8rem; }
 
 /* ── The head: who and what on ONE line on a computer (the address is the name's tooltip); the

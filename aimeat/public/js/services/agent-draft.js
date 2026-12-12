@@ -22,7 +22,7 @@
  *   an app tool by its sku and a workspace by its id, and the page reads those back to show which
  *   apps and workspaces the agent uses before the person approves.
  * @structure WHEN_KINDS · DEFAULT_TOOLS · draftPrompt(tools, known, features) · parseDraft(text, opts) · draftAgent(sentence, opts) ·
- *   scopesFor(draft, choice) · templateDraft(id) · ownAiRequest(sentence, connectorName) · cronFor(days, hhmm) ·
+ *   scopesFor(draft, choice) · templateDraft(id) · ownAiRequest(sentence, connectorName) · cronFor(days, hhmm, day) · daysOfCron(cron) ·
  *   definitionFor(draft, when, watch) · startAgent(draft, choice) · approveProposal(id, name, draft, choice) ·
  *   scheduleFor(name, draft, choice) · runtimeMenu(agents) · runtimeToolMenu(agents) · runtimeTools(agents) ·
  *   readHomeAgents(limit) · moveAgent(name, connectorId) · setAgentStopped(name, stop)
@@ -31,7 +31,9 @@
  *   const draft = await draftAgent('Sort my incoming mail and draft the answers', { tools, known: { apps, places } });
  *   const out = await startAgent(draft, { when: 'clock', cron: '0 7 * * 1-5', connector: id });
  * @version-history
- *   v1.9.0 — 2026-11-02 — scheduleFor passes `deliver: "owner"` when the choice asks for it: the node then
+ *   v1.10.0 — 2026-12-12 — cronFor writes a weekly cron with its day, and daysOfCron reads one back,
+ *     so a sentence such as "every Friday" keeps its day on the new-agent form.
+ *   v1.9.0 — 2026-11-02 —scheduleFor passes `deliver: "owner"` when the choice asks for it: the node then
  *     hands each run's result to the person itself (the morning digest, home/morning-digest.js).
  *   v1.8.0 — 2026-10-13 — An agent that watches a workspace where a space is written only through
  *     an app's tool gets "app_tools" (definitionFor), and scopesFor reads the permissions from that
@@ -288,13 +290,26 @@ export function ownAiRequest(sentence, connectorName) {
   return `Make me an agent on my AIMEAT: ${sentence}\n\nRead what I keep there that it will work on (aimeat_organism_list, aimeat_workspace_list), then propose the agent with aimeat_agent_propose and its crew_def.${where} Give me the address where I approve it.`;
 }
 
-/** The cron for "these days at this time": days is 'weekdays' or 'daily', hhmm is "07:00". */
-export function cronFor(days, hhmm) {
+/**
+ * The cron for "these days at this time": days is 'weekdays', 'daily' or 'weekly', hhmm is "07:00",
+ * and `day` is the weekday of a weekly one (0 Sunday … 6 Saturday).
+ */
+export function cronFor(days, hhmm, day = '1') {
   const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || '');
   if (!m) return '';
   const h = Number(m[1]); const min = Number(m[2]);
   if (h > 23 || min > 59) return '';
-  return `${min} ${h} * * ${days === 'weekdays' ? '1-5' : '*'}`;
+  const dow = days === 'weekdays' ? '1-5' : days === 'weekly' && /^[0-6]$/.test(String(day)) ? String(day) : '*';
+  return `${min} ${h} * * ${dow}`;
+}
+
+/** Which days a cron runs on, in cronFor's words: weekdays, one weekday (weekly with its day) or every day. */
+export function daysOfCron(cron) {
+  const dow = String(cron || '').trim().split(/\s+/)[4] ?? '*';
+  if (dow === '1-5') return { days: 'weekdays', day: '1' };
+  if (/^[0-6]$/.test(dow)) return { days: 'weekly', day: dow };
+  if (dow === '7') return { days: 'weekly', day: '0' };
+  return { days: 'daily', day: '1' };
 }
 
 /**

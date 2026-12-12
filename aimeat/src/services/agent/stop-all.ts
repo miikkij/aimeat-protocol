@@ -86,7 +86,7 @@ export type StopAllOutcome = { ok: true; changed: boolean; incident_id: string |
 const DRILL_MINUTES_DEFAULT = 10;
 const DRILL_MINUTES_MAX = 120;
 
-const PERSON_START = 'Starting agents again after a stop or a drill is a person\'s own press: the account holder does it signed in themselves, on the page. An AI cannot start them.';
+const PERSON_START = 'Starting agents again after a stop or a test stop is a person\'s own press: the account holder does it signed in themselves, on the page. An AI cannot start them.';
 
 function refuse(status: number, code: string, message: string, details?: Record<string, unknown>): StopAllRefusal {
   return { ok: false, status, code, message, ...(details ? { details } : {}) };
@@ -126,7 +126,7 @@ async function admit(deps: StopAllDeps, caller: StopCaller, reach: StopReach, or
 
 function drillMinutes(input: StopAllInput): number | StopAllRefusal {
   const m = input.minutes ?? DRILL_MINUTES_DEFAULT;
-  if (!Number.isFinite(m) || m < 1 || m > DRILL_MINUTES_MAX) return refuse(400, 'INVALID_INPUT', `A drill lasts 1 to ${DRILL_MINUTES_MAX} minutes.`);
+  if (!Number.isFinite(m) || m < 1 || m > DRILL_MINUTES_MAX) return refuse(400, 'INVALID_INPUT', `A test stop lasts 1 to ${DRILL_MINUTES_MAX} minutes.`);
   return Math.round(m);
 }
 
@@ -159,7 +159,7 @@ export async function stopReach(deps: StopAllDeps, caller: StopCaller, input: St
   let minutes: number | undefined;
   if (mode === 'drill') {
     if (!caller.inPerson) {
-      return refuse(403, 'PERSON_REQUIRED', 'A real drill stops agents for an agreed time and the node then starts them again by itself. A person approves that restore in advance, so a person starts the drill, signed in themselves, on the page. An AI can run the dry run, which lists what would stop and stops nothing.');
+      return refuse(403, 'PERSON_REQUIRED', 'A test stop stops agents for an agreed time and the node then starts them again by itself. A person approves that restart in advance, so a person starts the test stop, signed in themselves, on the page. An AI can run the preview (dry_run), which lists what would stop and stops nothing.');
     }
     const m = drillMinutes(input);
     if (typeof m !== 'number') return m;
@@ -205,7 +205,7 @@ export async function stopReach(deps: StopAllDeps, caller: StopCaller, input: St
   // ── What is in force on this reach now. A second stop changes nothing; a drill does not start over a stop. ──
   const prior: ReachStop | null = reach === 'node' ? state.node : reach === 'place' ? state.places[organism!.id] ?? null : state.owners[caller.owner] ?? null;
   if (prior && mode === 'drill') {
-    return refuse(409, 'STOP_IN_FORCE', `This is already stopped since ${prior.at}${prior.until ? ' for a drill' : ''}. Start it again first, then run the drill.`);
+    return refuse(409, 'STOP_IN_FORCE', `This is already stopped since ${prior.at}${prior.until ? ' for a test stop' : ''}. Start it again first, then run the test stop.`);
   }
 
   // ── Own reach: each agent's own record, through the one implementation of a stop. ──
