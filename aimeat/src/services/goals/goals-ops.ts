@@ -20,6 +20,9 @@
  * @structure listOp · getOp · waitingOp · createOp · patchOp · goalActionOp · attachOp · workOp · answerOp
  * @usage res.json(success(nodeId, await createOp(deps, callerOf(req, nodeId, storage), req.body)));
  * @version-history
+ *   v1.3.0 — 2026-12-12 — stop and done cancel the taken works too and end their tasks and the
+ *     coordinator's wake task; a work a change ends gets its task ended, not only a line on it
+ *     (goals-work.ts endTasks). Before, the task stayed live and a runtime ran it again.
  *   v1.2.1 — 2026-10-29 — Approving a proposed goal records approvedAt (secaudit2026oct26 round 8c,
  *     goals-model-spend.ts).
  *   v1.2.0 — 2026-10-27 — An agent's answer to a person's step is logged with the agent's name, not as
@@ -38,7 +41,7 @@ import {
   type GoalAccess, type GoalDeps,
 } from './goals-store.js';
 import { GoalInputSchema, GoalPatchSchema, applyPatch, buildGoal, parseInput, previewPatch } from './goals-create.js';
-import { appendWorks, claimWork, makeWork, parseWorkSpec, releaseWork } from './goals-work.js';
+import { appendWorks, claimWork, endTasks, liveTaskIds, makeWork, parseWorkSpec, releaseWork } from './goals-work.js';
 import { advanceGoal } from './goals-advance.js';
 import { mayTake, ownerAgents } from './goals-agents.js';
 import { goalSummary, goalView, waitingItems } from './goals-view.js';
@@ -128,8 +131,14 @@ export async function patchOp(deps: GoalDeps, caller: CallerContext, id: string,
       works: next.works.map(w => ends.includes(w.id) && w.status === 'claimed' ? { ...w, status: 'cancelled' as const, settledAt: new Date().toISOString(), reason: 'ended by a change to the goal' } : w),
     };
   });
-  await tellTasks(deps, changed.works.filter(w => ends.includes(w.id)), 'The goal changed and this work is no longer needed. What you did so far stays as material.');
+  await endTasks(deps, changed.works.filter(w => ends.includes(w.id) && w.taskId).map(w => w.taskId!), 'The goal changed and this work is no longer needed. What you did so far stays as material.');
   return { goal: goalView((await advanceGoal(deps, access.ownerGhii, id)) ?? changed) };
+}
+
+/** A goal that settles cancels every work not yet settled: open and waiting ones, and taken ones with why. */
+function endWorks(works: GoalWork[], at: string, why: string): GoalWork[] {
+  return works.map(w => w.status === 'open' || w.status === 'waiting' ? { ...w, status: 'cancelled' as const, settledAt: at }
+    : w.status === 'claimed' ? { ...w, status: 'cancelled' as const, settledAt: at, reason: why } : w);
 }
 
 /** Put a line on each task so the agent doing it reads what happened to its goal. */
@@ -175,16 +184,23 @@ export async function goalActionOp(deps: GoalDeps, caller: CallerContext, id: st
       if (action === 'resume' && goal.status !== 'paused') throw new GoalError(409, 'CONFLICT', 'The goal is not paused.');
       if (action === 'pause' && goal.status === 'paused') return { goal: goalView(goal) };
       const status = action === 'pause' ? 'paused' as const : action === 'stop' ? 'stopped' as const : 'active' as const;
-      const changed = await updateGoal(deps, access.ownerGhii, id, cur => ({
-        ...cur, status,
-        ...(action === 'stop' ? { settledAt: now, works: cur.works.map(w => w.status === 'open' || w.status === 'waiting' ? { ...w, status: 'cancelled' as const, settledAt: now } : w) } : {}),
-        log: [...cur.log, logEntry(access.who, action === 'pause' ? 'paused' : action === 'stop' ? 'stopped' : 'resumed', `${who} ${action === 'pause' ? 'paused' : action === 'stop' ? 'stopped' : 'resumed'} the goal${reason ? `: ${reason}` : '.'}`)],
-      }));
-      const running = changed.works.filter(w => w.status === 'claimed');
+      // A stop ends the taken works and their tasks with the goal (endTasks); a pause keeps them.
+      let open: string[] = [];
+      const running = goal.works.filter(w => w.status === 'claimed');
+      const changed = await updateGoal(deps, access.ownerGhii, id, cur => {
+        if (action === 'stop') open = liveTaskIds(cur);
+        return {
+          ...cur, status,
+          ...(action === 'stop' ? { settledAt: now, works: endWorks(cur.works, now, 'the goal was stopped') } : {}),
+          log: [...cur.log, logEntry(access.who, action === 'pause' ? 'paused' : action === 'stop' ? 'stopped' : 'resumed', `${who} ${action === 'pause' ? 'paused' : action === 'stop' ? 'stopped' : 'resumed'} the goal${reason ? `: ${reason}` : '.'}`)],
+        };
+      });
       if (action !== 'resume') {
-        await tellTasks(deps, running, action === 'pause'
-          ? 'The goal is paused. Save where you are (complete this task with your state, or leave it waiting); new work starts only when the owner resumes.'
-          : 'The goal was stopped. Finish what you are doing and start nothing new for it.');
+        if (action === 'pause') {
+          await tellTasks(deps, running, 'The goal is paused. Save where you are (complete this task with your state, or leave it waiting); new work starts only when the owner resumes.');
+        } else {
+          await endTasks(deps, open, 'The goal was stopped, so this work is no longer needed. What was done so far stays as material.');
+        }
         for (const w of running) {
           if (w.claimedBy) emitDelivery({ target: `${w.claimedBy}#${goal.owner}@${deps.config.nodeId}`, kind: action === 'pause' ? 'goal_paused' : 'goal_stopped', id: `${id}:${w.id}:${now}`, payload: { goal_id: id, work_id: w.id, task_id: w.taskId } });
         }
@@ -195,11 +211,16 @@ export async function goalActionOp(deps: GoalDeps, caller: CallerContext, id: st
     case 'done': {
       const coordinatorMay = access.agent === goal.coordinator && (goal.doneWhen.kind === 'check' || goal.permissions.changeDoneWhen);
       if (!access.person && !coordinatorMay) throw new GoalError(403, 'FORBIDDEN', goal.doneWhen.kind === 'human' ? 'The owner says when this goal is done.' : 'The owner or the goal\'s coordinator marks it done.');
-      const changed = await updateGoal(deps, access.ownerGhii, id, cur => ({
-        ...cur, status: 'done', settledAt: now,
-        works: cur.works.map(w => w.status === 'open' || w.status === 'waiting' ? { ...w, status: 'cancelled' as const, settledAt: now } : w),
-        log: [...cur.log, logEntry(access.who, 'finished', `${who} marked the goal done${reason ? `: ${reason}` : '.'}`)],
-      }));
+      let open: string[] = [];
+      const changed = await updateGoal(deps, access.ownerGhii, id, cur => {
+        open = liveTaskIds(cur);
+        return {
+          ...cur, status: 'done', settledAt: now,
+          works: endWorks(cur.works, now, 'the goal was done'),
+          log: [...cur.log, logEntry(access.who, 'finished', `${who} marked the goal done${reason ? `: ${reason}` : '.'}`)],
+        };
+      });
+      await endTasks(deps, open, 'The goal is done, so this work is no longer needed. What was done so far stays as material.');
       return { goal: goalView(changed) };
     }
     case 'renew': {
@@ -422,7 +443,10 @@ export async function answerOp(deps: GoalDeps, caller: CallerContext, goalId: st
   }
   const answer = readAnswer(work, body);
   const now = new Date().toISOString();
+  // A final approval finishes the goal: the tasks it still holds open end with it (endTasks).
+  let finishedOpen: string[] = [];
   const changed = await updateGoal(deps, access.ownerGhii, goalId, cur => {
+    finishedOpen = [];
     const w = cur.works.find(x => x.id === workId);
     if (!w || w.status !== 'open') throw new GoalError(409, 'CONFLICT', 'The step was answered already.');
     const rejected = w.humanKind === 'approve' && answer.approve === false;
@@ -450,12 +474,14 @@ export async function answerOp(deps: GoalDeps, caller: CallerContext, goalId: st
       }
     }
     if (w.final && !rejected && w.humanKind === 'approve') {
-      next = { ...next, status: 'done', settledAt: now, log: [...next.log, logEntry(access.who, 'finished', access.person
+      finishedOpen = liveTaskIds(next);
+      next = { ...next, status: 'done', settledAt: now, works: endWorks(next.works, now, 'the goal was done'), log: [...next.log, logEntry(access.who, 'finished', access.person
         ? 'The owner approved the result: the goal is done.'
         : `The agent ${access.agent} approved the result for the owner: the goal is done.`)] };
     }
     return next;
   });
+  await endTasks(deps, finishedOpen, 'The goal is done, so this work is no longer needed. What was done so far stays as material.');
   return { goal: goalView((await advanceGoal(deps, access.ownerGhii, goalId)) ?? changed) };
 }
 

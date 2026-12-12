@@ -12,6 +12,8 @@
  * @structure SWEEP_MS · sweepGoals() · sweepOne() · scheduleGoalSweep()
  * @usage scheduleGoalSweep({ storage, config });   // server-bootstrap/service-init.ts
  * @version-history
+ *   v1.6.0 -- 2026-12-12 -- An expiring goal cancels its taken works too and ends their tasks and the
+ *     coordinator's wake task (goals-work.ts endTasks); before, a runtime ran them again after expiry.
  *   v1.5.0 -- 2026-11-04 -- The minute sweep runs in one node process per round (process-lease.ts
  *     claimedSweep; codebase analysis 2026-11-03, item HA 2.7).
  *   v1.4.0 — 2026-10-29 — A model work whose question on spending the AI allowance was declined or
@@ -33,6 +35,7 @@ import { UNCHANGED } from '../record-cas.js';
 import { logEntry, parseGoal, updateGoal, type GoalDeps } from './goals-store.js';
 import { advanceGoal } from './goals-advance.js';
 import { startRound } from './goals-ops.js';
+import { endTasks, liveTaskIds } from './goals-work.js';
 import { checkModelWorks, settleModelJob } from './goals-model.js';
 import { settleModelReadAsks } from './goals-model-reach.js';
 import { settleModelSpendAsks } from './goals-model-spend.js';
@@ -99,11 +102,21 @@ export async function sweepOne(deps: GoalDeps, ownerGhii: string, goal: GoalReco
   if (await deactivatedAccountSkip(deps.storage, ownerGhii)) return;
   const ended = (goal.endsAt && Date.parse(goal.endsAt) <= now) || (goal.renewBy && Date.parse(goal.renewBy) <= now);
   if (ended) {
-    await updateGoal(deps, ownerGhii, goal.id, cur => goalSettled(cur.status) ? UNCHANGED : ({
-      ...cur, status: 'expired', settledAt: new Date(now).toISOString(),
-      works: cur.works.map(w => w.status === 'open' || w.status === 'waiting' ? { ...w, status: 'cancelled' as const } : w),
-      log: [...cur.log, logEntry('node', 'expired', cur.endsAt && Date.parse(cur.endsAt) <= now ? 'The goal reached its end date. Its results stay; it wakes nobody any more.' : 'The goal was not renewed in time. Renew it to let its rounds run again.')],
-    }));
+    // A taken work ends with the goal, and so does its task and the coordinator's wake task: a task
+    // left live after the goal expired was run again by a runtime every time it woke (endTasks).
+    let open: string[] = [];
+    const at = new Date(now).toISOString();
+    await updateGoal(deps, ownerGhii, goal.id, cur => {
+      if (goalSettled(cur.status)) return UNCHANGED;
+      open = liveTaskIds(cur);
+      return {
+        ...cur, status: 'expired', settledAt: at,
+        works: cur.works.map(w => w.status === 'open' || w.status === 'waiting' || w.status === 'claimed'
+          ? { ...w, status: 'cancelled' as const, ...(w.status === 'claimed' ? { settledAt: at, reason: 'the goal expired' } : {}) } : w),
+        log: [...cur.log, logEntry('node', 'expired', cur.endsAt && Date.parse(cur.endsAt) <= now ? 'The goal reached its end date. Its results stay; it wakes nobody any more.' : 'The goal was not renewed in time. Renew it to let its rounds run again.')],
+      };
+    });
+    await endTasks(deps, open, 'The goal expired, so this work is no longer needed. What was done so far stays as material.');
     return;
   }
   if (goal.status === 'paused') return;

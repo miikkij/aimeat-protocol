@@ -15,6 +15,8 @@
  * @structure OFFER_GRACE_MS · NOBODY_MS · computeAdvance() · advanceGoal()
  * @usage await advanceGoal(deps, ownerGhii, goalId);
  * @version-history
+ *   v1.3.0 — 2026-12-12 — A goal the advance finishes (every work settled) ends the coordinator's wake
+ *     task if it is still open (goals-work.ts endTasks).
  *   v1.2.2 — 2026-11-14 — notify() passes i18n so the notification is written in its recipient's
  *     language (notiftext.goal_work_limit, goal_work_nobody*, goal_step_waiting*).
  *   v1.2.1 — 2026-10-29 — A model work waiting for the owner's answer on its spending (spendAsk) stays
@@ -34,7 +36,7 @@ import { UNCHANGED } from '../record-cas.js';
 import { LIVE_TASK_STATUSES } from '../../storage/types/agents-messaging.js';
 import { logEntry, readGoal, updateGoal, type GoalDeps } from './goals-store.js';
 import { isFree, mayTake, ownerAgents, type GoalAgent } from './goals-agents.js';
-import { claimWork, makeWork, appendWorks } from './goals-work.js';
+import { claimWork, makeWork, appendWorks, endTasks, liveTaskIds } from './goals-work.js';
 import { runModelWork } from './goals-model.js';
 import { goalSettled, trackingCode, workSettled, type GoalLogEntry, type GoalRecord, type GoalWork } from './goals-types.js';
 
@@ -201,6 +203,8 @@ export async function advanceGoal(deps: GoalDeps, ownerGhii: string, goalId: str
     effects = out.effects;
     return out.goal === cur ? UNCHANGED : out.goal;
   });
+  // Every work settled and the goal is done: the coordinator's wake task, if still open, ends with it.
+  if (goalSettled(goal.status)) await endTasks(deps, liveTaskIds(goal), 'The goal is done, so this work is no longer needed.');
 
   for (const a of effects.assign) {
     try {

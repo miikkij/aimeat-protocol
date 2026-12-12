@@ -10,15 +10,21 @@
  *   they do for every task). When the task completes, fails or is declined, settleFromTask() finds the
  *   work by the task id stored on it, never by the code alone, so a task that names a goal it does not
  *   belong to changes nothing.
- * @structure parseWorkSpec() · makeWork() · claimWork() · settleFromTask() · releaseWork() · taskBody()
+ * @structure parseWorkSpec() · makeWork() · claimWork() · settleFromTask() · releaseWork() · taskBody() ·
+ *   liveTaskIds() · endTasks()
  * @usage await claimWork(deps, access, goalId, workId);   await settleFromTask(deps, task, 'done', summary);
  * @version-history
+ *   v1.2.0 — 2026-12-12 — endTasks(): a goal that expired, stopped or was done, and a work a change ended,
+ *     end their tasks (marked failed with the reason), so a runtime re-run does not do the work again;
+ *     liveTaskIds() names the coordinator's wake task too.
  *   v1.1.0 — 2026-10-27 — Every string field has a length limit from models/input-limits.ts (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  *   v1.0.0 — 2026-10-25 — Initial (session cc-jouni-goals).
  */
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import type { AgentTaskRecord } from '../../storage/interface.js';
+import { isTerminalTaskStatus } from '../../storage/types/agents-messaging.js';
 import { logger } from '../../utils/logger.js';
 import { materialiseAgentTask } from '../schedule/agent-task.js';
 import { UNCHANGED } from '../record-cas.js';
@@ -284,9 +290,30 @@ export async function settleFromTask(
   });
 }
 
-/** The live tasks a goal holds, for a stop or a pause to tell them. */
+/** The tasks a goal holds open: its taken works' tasks and the coordinator's wake task. */
 export function liveTaskIds(goal: GoalRecord): string[] {
-  return goal.works.filter(w => w.status === 'claimed' && w.taskId).map(w => w.taskId!);
+  const ids = goal.works.filter(w => w.status === 'claimed' && w.taskId).map(w => w.taskId!);
+  return goal.wake?.taskId ? [...ids, goal.wake.taskId] : ids;
+}
+
+/**
+ * End the tasks of work a goal no longer needs (the goal expired, stopped or was done, or a change
+ * ended the work). Each task not yet ended is marked failed with an event that says why, as returnStuck
+ * does for a stuck one: a runtime's ended-status check then skips it, so a re-run does not do the work
+ * again and a settled goal holds no task that wakes its agent. A task that already ended is left as it
+ * is, its result included.
+ */
+export async function endTasks(deps: GoalDeps, taskIds: string[], why: string): Promise<void> {
+  const at = new Date().toISOString();
+  for (const taskId of new Set(taskIds)) {
+    const task = await deps.storage.getAgentTask(taskId)
+      .catch(err => { logger.warn('goal: reading a task to end failed', { taskId, error: String(err) }); return null; });
+    if (!task || isTerminalTaskStatus(task.status)) continue;
+    await deps.storage.updateAgentTask(taskId, { status: 'failed', updatedAt: at })
+      .catch(err => logger.warn('goal: ending a task failed', { taskId, error: String(err) }));
+    await deps.storage.appendTaskEvent({ id: randomUUID(), taskId, type: 'failed', message: why, timestamp: at })
+      .catch(err => logger.warn('goal: noting an ended task failed', { taskId, error: String(err) }));
+  }
 }
 
 /** How long ago a time was, in days (for the expiry and the renewal). */
