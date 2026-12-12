@@ -1,7 +1,9 @@
 /**
  * @file test/unit/api-retry.test.ts
  * @description Executes the SPA client against ambiguous failures: a write must not run twice.
- * @version-history v1.0.0 -- 2026-09-16 -- Regression tests for the shared retry policy.
+ * @version-history
+ *   v1.1.0 -- 2026-12-12 -- A 503 that names a node setting (FEATURE_DISABLED) is not retried.
+ *   v1.0.0 -- 2026-09-16 -- Regression tests for the shared retry policy.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const { session } = vi.hoisted(() => ({ session: { jwt: 'old', refresh: vi.fn() } }));
@@ -77,6 +79,18 @@ describe('ambiguous writes', () => {
         expect(await outcome({ method: 'POST' })).toMatchObject({ status: 401 });
         expect(send).toHaveBeenCalledTimes(1);
     });
+});
+
+it('a read refused with a 503 that names a setting is not retried; another 503 code still is', async () => {
+    const coded = (code: string) => new Response(JSON.stringify({ ok: false, error: { code, message: 'Off' } }),
+        { status: 503, headers: { 'Content-Type': 'application/json' } });
+    const send = vi.fn().mockImplementation(async () => coded('FEATURE_DISABLED'));
+    vi.stubGlobal('fetch', send);
+    expect(await outcome({})).toMatchObject({ code: 'FEATURE_DISABLED', status: 503 });
+    expect(send).toHaveBeenCalledTimes(1); // Previously four, 3.5 s of backoff per read.
+    send.mockClear().mockImplementation(async () => coded('NOT_READY'));
+    expect(await outcome({})).toMatchObject({ code: 'NOT_READY', status: 503 });
+    expect(send).toHaveBeenCalledTimes(4);
 });
 
 it('retains bounded retries for reads and honours retries:0', async () => {

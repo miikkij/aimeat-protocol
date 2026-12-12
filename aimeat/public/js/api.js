@@ -14,6 +14,8 @@
  *   - parseJwtPayload/sleep: internal helpers (unverified JWT expiry check, backoff delay)
  *
  * @version-history
+ *   v1.9.0 -- 2026-12-12 -- A 503 whose code names a node setting (SETTING_503_CODES: FEATURE_DISABLED and
+ *     the not-configured codes) throws at once instead of being retried; a retry cannot change a setting.
  *   v1.8.0 -- 2026-12-03 -- A refusal whose code has shared words (`refusal.<CODE>`) throws with those
  *     words (sharedRefusalWords); the server's English sentence for an AI stays in err.response.
  *   v1.7.0 -- 2026-12-02 -- A GET of one of the header's paths takes its answer from the page load's one
@@ -46,6 +48,32 @@ import { SHELL_PATHS, primedAnswer, dropPrimed } from '/js/shell-prime.js';
  */
 const MAX_RETRIES = 3;
 const RETRY_BASE_MS = 500;
+
+/**
+ * 503 codes that name a node setting (a feature switched off, a key or a service not configured). A
+ * retry cannot change a setting, so a read that gets one throws at once instead of waiting through
+ * the backoff: on a node with the extended features off, the admin page's boards and federation reads
+ * each spent 3.5 s in retries, one phase after the other. A 503 with any other code (a busy or not yet
+ * ready service) keeps the retry.
+ */
+const SETTING_503_CODES = new Set([
+  'FEATURE_DISABLED', 'DECIDE_DISABLED', 'CONNECTIONS_DISABLED', 'TUNNEL_DISABLED', 'RECEIVERS_OFF',
+  'NO_ENCRYPTION_KEY', 'ENCRYPTION_NOT_CONFIGURED', 'NODE_KEY_MISSING', 'NO_NODE_KEY', 'NO_API_KEY',
+  'MAIL_NOT_CONFIGURED', 'FINVOICE_OPERATOR_NOT_CONFIGURED', 'APP_DOMAINS_NOT_SET_UP',
+  'PRIVATE_EGRESS_REQUIRED', 'EUDIW_NO_TRUSTED_ISSUER',
+]);
+
+/** True when a 503 response's error code is one of SETTING_503_CODES. Reads a clone of the body. */
+async function isSettingRefusal(resp) {
+  if (resp.status !== 503) return false;
+  try {
+    const json = await resp.clone().json();
+    return SETTING_503_CODES.has(json?.error?.code);
+  } catch (err) {
+    swallowed('api.isSettingRefusal', err);
+    return false;
+  }
+}
 
 /**
  * True when the path part of `path` (before `?` or `#`) holds a `.` or `..` segment, in any spelling
@@ -138,7 +166,7 @@ export async function api(path, opts = {}) {
         }
       }
 
-      if ((resp.status === 429 || resp.status >= 500) && attempt < maxRetries) {
+      if ((resp.status === 429 || resp.status >= 500) && attempt < maxRetries && !(await isSettingRefusal(resp))) {
         await sleep(RETRY_BASE_MS * Math.pow(2, attempt));
         continue;
       }
@@ -168,6 +196,8 @@ export async function api(path, opts = {}) {
       }
       // Don't retry client errors (4xx) — only retry network/server errors
       if (err.status && err.status >= 400 && err.status < 500) throw err;
+      // A 503 that names a setting reaches here as the thrown envelope error: a retry cannot change it.
+      if (err.status === 503 && SETTING_503_CODES.has(err.code)) throw err;
       if (attempt < maxRetries) {
         await sleep(RETRY_BASE_MS * Math.pow(2, attempt));
         continue;
