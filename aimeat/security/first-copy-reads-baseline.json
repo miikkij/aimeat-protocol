@@ -7,7 +7,6 @@
     "src/services/organism/comments.ts": { "count": 1, "why": "Safe: a comment key carries its own random id under meta.comments, which only the comment route and an organism creator or admin write; the delete then checks the row's writer." },
     "src/services/tracked-response.ts": { "count": 1, "why": "Safe: the match also requires the holder to be the contract's own account (isSameOwner)." },
     "src/services/value/per-member.ts": { "count": 1, "why": "Safe: only copies held by a current owner of the organism are kept, newest first; the [0] takes the newest of those." },
-    "src/services/workspace/access-decision.ts": { "count": 1, "why": "Safe: the match also requires the row's holder to be the requester the key names (recordRequestDecision)." },
     "src/services/workspace/content.ts": { "count": 2, "why": "Safe: the legacy organism root with no workspace only; a workspace's manifest and readme are picked by workspaceMetaReader on the line itself." },
     "src/services/workspace/engagements.ts": { "count": 1, "why": "Safe: the match also requires the row to be held by the account its key names (heldByItsOwner)." }
   }
