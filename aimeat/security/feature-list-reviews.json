@@ -68,7 +68,7 @@
       "digest": "sha256:ea6bbe0c69b53116e5a93c4f"
     },
     "4. Access, consent and sharing": {
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-12",
       "watches": [
         "aimeat/src/services/access-guard.ts",
         "aimeat/src/services/consent.ts",
@@ -87,7 +87,7 @@
         "aimeat/src/routes/account-events.ts",
         "aimeat/src/routes/permissions.ts"
       ],
-      "digest": "sha256:2c1a8cae8f77a4a92d26a2f2"
+      "digest": "sha256:836ae05305a48dc79812024a"
     },
     "5. Memory, files and search": {
       "reviewedOn": "2026-12-11",
@@ -934,7 +934,7 @@
       "aimeat/src/services/secret-shares/device-keys.ts": "714382e3799ae9a8",
       "aimeat/src/services/secret-shares/events.ts": "cd19c9e8482a6f85",
       "aimeat/src/services/secret-shares/notices.ts": "452ca55780f53095",
-      "aimeat/src/services/secret-shares/pickup.ts": "b51aa2afbcb4759a",
+      "aimeat/src/services/secret-shares/pickup.ts": "a84401de88064b36",
       "aimeat/src/services/secret-shares/rules.ts": "d2875b4b8efc2ad1",
       "aimeat/src/services/secret-shares/service.ts": "8f4540b640b3096f",
       "aimeat/src/services/secret-shares/view.ts": "3ea341cd6da1c1c5",

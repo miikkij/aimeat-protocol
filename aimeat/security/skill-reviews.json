@@ -497,7 +497,7 @@
       "digest": "sha256:57589a20616dcb77bd39a6fc"
     },
     "node:aimeat-workspace-contracts": {
-      "reviewedOn": "2026-12-11",
+      "reviewedOn": "2026-12-12",
       "watches": [
         "aimeat/src/services/connect-tunnel/push.ts",
         "aimeat/src/cli/connect/mcp/local-server.ts",
@@ -506,7 +506,7 @@
         "aimeat/src/services/agent/profile-write.ts",
         "aimeat/src/services/agent/task-rules.ts"
       ],
-      "digest": "sha256:b6e59b35db1ab99678e65b99"
+      "digest": "sha256:eecf2dad2571bded2d313856"
     },
     "node:aimeat-html-page": {
       "reviewedOn": "2026-12-11",
@@ -711,11 +711,11 @@
       "note": "Most of it is about records on the node and Lifecycle Central; the code it makes claims about is the ODPS descriptor and its completeness list (which fields a validator reports missing), the known-gaps rule, and the decision_record call it shares with agent note-writer. Its frontmatter also carries a review-by date."
     },
     "project:aimeat-pages-links": {
-      "reviewedOn": "2026-12-11",
+      "reviewedOn": "2026-12-12",
       "watches": [
         "aimeat/src/routes/organisms/workspace-ops.ts"
       ],
-      "digest": "sha256:67dd7aa966db35b562a8173e"
+      "digest": "sha256:e0505797ac32d8481a9dac68"
     },
     "project:aimeat-video": {
       "reviewedOn": "2026-12-11",
@@ -742,7 +742,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:369bbbece5dc59091c795717",
+      "digest": "sha256:2c6806c576270a11a8041db3",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -769,7 +769,7 @@
         "aimeat/scripts/lib/ready-train.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:f9061e97e1c1fb9f74f8eec4",
+      "digest": "sha256:733f1de81e77f61d58df802a",
       "note": "It is the step-2 runner: pnpm check:fast once, vitest --changed and the suites the change reaches on the claimed port; never pnpm gate, pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -994,7 +994,7 @@
       ".claude/agents/note-writer.md": "dbf4b72419761c22"
     },
     "project:aimeat-pages-links": {
-      "aimeat/src/routes/organisms/workspace-ops.ts": "4b4fb8fd3f24fea2"
+      "aimeat/src/routes/organisms/workspace-ops.ts": "49629ddaa13dfa83"
     },
     "project:aimeat-video": {
       "assets/video/youtube-metadata.md": "a67b79f918d196ef"
@@ -1049,8 +1049,8 @@
     "node:aimeat-workspace-contracts": {
       "aimeat/src/services/connect-tunnel/push.ts": "6e1c8d3649fc33da",
       "aimeat/src/cli/connect/mcp/local-server.ts": "08faddbcbf3f5498",
-      "aimeat/src/routes/organisms/workspace-ops.ts": "4b4fb8fd3f24fea2",
-      "aimeat/src/routes/organisms/workspace-access.ts": "26badcd4bb265860",
+      "aimeat/src/routes/organisms/workspace-ops.ts": "49629ddaa13dfa83",
+      "aimeat/src/routes/organisms/workspace-access.ts": "45934d92bf63b641",
       "aimeat/src/services/agent/profile-write.ts": "b8edc82af3d42d1a",
       "aimeat/src/services/agent/task-rules.ts": "7d71da3211ee4cbd"
     },
@@ -1175,7 +1175,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "74ba17a4a4d42026"
+      "aimeat/test/run-e2e-ci.ts": "5612d6ac3e2bdde0"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "4a9dcd85e9615499"
@@ -1183,7 +1183,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "bfab8a02cb686f71",
       "aimeat/scripts/lib/ready-train.ts": "e56dcb611953e335",
-      "aimeat/test/run-e2e-ci.ts": "74ba17a4a4d42026"
+      "aimeat/test/run-e2e-ci.ts": "5612d6ac3e2bdde0"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"

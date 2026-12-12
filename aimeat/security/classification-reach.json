@@ -560,9 +560,9 @@
     },
     "src/routes/organisms/workspace-access.ts": {
       "reads": {
-        "listAllMemory": 2
+        "listAllMemory": 3
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: The list enrichment's lastEvent records pass reader.show; the registry and access-request reads are the node's own."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: The list enrichment's lastEvent records pass reader.show; the registry and access-request reads are the node's own. 2026-12-12: the access request reads the requester's own request record to see whether it still waits (no second notice, F-1906e6efa9); only its status is read and nothing of it is answered."
     },
     "src/routes/organisms/workspace-ops.ts": {
       "reads": {
