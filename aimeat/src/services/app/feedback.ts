@@ -37,6 +37,8 @@
  *   const rec = await readAppFeedback(storage, 'alice/club.html');
  *   await changeAppFeedback(storage, appId, rec => { rec.items.unshift(item); });
  * @version-history
+ *   v1.0.1 — 2026-12-13 — FEEDBACK_KINDS and FEEDBACK_STATUSES moved to utils/app-feedback-words.ts
+ *     and re-exported here, so the tool catalog imports no service.
  *   v1.0.0 — 2026-12-12 — Initial (wish-sovelluksen-palautekanava-k-ytt-j-tai-agentti-antaa-palautet).
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
@@ -65,11 +67,9 @@ export const STALE_DAYS = 60;
 export const FEEDBACK_TEXT_MAX = 4000;
 export const FEEDBACK_REPLY_MAX = 2000;
 
-export const FEEDBACK_KINDS = ['bug', 'wish', 'question', 'praise'] as const;
-export type FeedbackKind = (typeof FEEDBACK_KINDS)[number];
-
-export const FEEDBACK_STATUSES = ['new', 'read', 'working', 'fixed', 'declined', 'duplicate'] as const;
-export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
+// The kinds and the statuses live in a leaf, so the tool catalog reads the same lists.
+export { FEEDBACK_KINDS, FEEDBACK_STATUSES, type FeedbackKind, type FeedbackStatus } from '../../utils/app-feedback-words.js';
+import type { FeedbackKind, FeedbackStatus } from '../../utils/app-feedback-words.js';
 
 /**
  * The owner's switch. `off`: nobody can give feedback. `on`: the served app shows the feedback mark.

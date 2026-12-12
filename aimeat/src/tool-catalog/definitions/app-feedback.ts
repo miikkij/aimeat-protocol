@@ -14,11 +14,12 @@
  * @structure appFeedbackTools — the five definitions
  * @usage imported by tool-catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   v1.0.1 — 2026-12-13 — The word lists come from utils/app-feedback-words.ts, not from the service.
  *   v1.0.0 — 2026-12-12 — Initial (wish-sovelluksen-palautekanava-k-ytt-j-tai-agentti-antaa-palautet).
  */
 import { z } from 'zod';
 import { agentEverywhere, type AimeatToolDefinition } from './types.js';
-import { FEEDBACK_KINDS, FEEDBACK_STATUSES } from '../../services/app/feedback.js';
+import { FEEDBACK_KINDS, FEEDBACK_STATUSES } from '../../utils/app-feedback-words.js';
 import { AI_PROVENANCE_TOOL_NOTE, aiProvenanceCatalogInput } from './ai-provenance-note.js';
 
 const APP_FIELD = 'The app, as "owner/name", e.g. "alice/club" ("alice/club.html" works too). Just "name" is one of your own apps.';
