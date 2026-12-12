@@ -40,6 +40,8 @@
  *   const draft = await draftRegisterFromActivity(storage, config, { sinceDays: 30 });
  *   res.json(success(config.nodeId, draft));
  * @version-history
+ *   v1.5.0 — 2026-12-12 — Every AI function is its own entry, with its stated purpose, the models its runs used, and an
+ *     Annex III area its purpose names proposed (ai-functions/register-feed.ts; AI functions phase 4).
  *   v1.4.0 — 2026-11-26 — The evidence of who generated, who published and which app ran which model
  *     is one grouped statement over the whole period (storage aiProvenanceActivity). It was the
  *     newest 2 000 records and the newest 2 000 public ones in eight pages: an agent whose public
@@ -80,6 +82,7 @@ import { reportReads } from './report-reads.js';
 import type { AiActStatement } from '../data-map/data-map-types.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { appDataMapId } from '../app/app-ref.js';
+import { functionRegisterRows } from '../ai-functions/register-feed.js';
 
 /** How many apps are read, as the records-of-processing drafts read them. */
 const APP_SCAN = 1000;
@@ -394,6 +397,32 @@ export async function draftRegisterFromActivity(
       answers,
       answerSources,
       ...(Object.keys(maker.notes).length ? { answerNotes: maker.notes } : {}),
+    });
+  }
+
+  // ── AI functions, by their own statements (ai-functions/register-feed.ts) ─────────────────
+  // Each function is its own use of AI: its purpose is the author's aiAct.purpose, its models the ones
+  // its recent runs went to, and an Annex III area its purpose names is proposed, as an app's is.
+  for (const fn of await functionRegisterRows(storage)) {
+    if (storedTitles.has(fn.title) || storedIds.has(slugOf('uc-aifn', fn.id, new Set()))) continue;
+    const id = slugOf('uc-aifn', fn.id, usedIds);
+    const answers: Record<string, unknown> = {};
+    const answerSources: Record<string, ComplianceAnswerSource> = {};
+    if (fn.annex3) {
+      const reason = `The function's stated purpose names ${fn.annex3}: "${(fn.purpose ?? '').slice(0, 200)}".`;
+      proposals.push({ usecase_id: id, question: Q.annex3, value: fn.annex3, reason, basis: null });
+      if (answer(answers, answerSources, Q.annex3, fn.annex3, 'proposed')) proposed++;
+    }
+    usecases.push({
+      id, title: fn.title,
+      ...(fn.what ? { description: fn.what.slice(0, 4000) } : {}),
+      ownerGhii: fn.ownerGhii,
+      models: [...fn.models].sort(),
+      systems: [fn.id],
+      ...(fn.purpose || fn.usedFor ? { purpose: (fn.purpose ?? fn.usedFor ?? '').slice(0, 2000) } : {}),
+      ...(fn.personalData.length ? { dataSubjects: `Personal data the function's input may hold: ${fn.personalData.join(', ')}.`.slice(0, 2000) } : {}),
+      answers,
+      answerSources,
     });
   }
 

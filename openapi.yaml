@@ -76829,8 +76829,10 @@ paths:
                     holds once it is visible to others (`disabled` refuses owner and public,
                     `self_only` refuses public); a private function is allowed under every policy word.
                     Who pays, in whose name it runs, the openness level, the floor, grants, bindings and
-                    the quota are its contract (below); a buyer payer and outside content are 400
-                    NOT_YET_SUPPORTED.
+                    the quota are its contract (below); a buyer payer is 400 NOT_YET_SUPPORTED. A new
+                    version that breaks its callers (a new required input, an input field gone from a
+                    closed input, an output field gone, retyped or no longer required) needs a new
+                    major number (409 VERSION_BREAKING).
                     On PUT, `function` publishes a new version, which must be higher than the current
                     one (409 VERSION_NOT_NEWER) and keep the name; the account's functions whose `calls`
                     lock this one are then tested with the new version, and each one's lock moves (a
@@ -76977,6 +76979,41 @@ paths:
                         perCaller: { type: integer, minimum: 1, maximum: 1000000 }
                         period: { type: string, enum: [day, month] }
                         overflow: { type: string, enum: [refuse, caller-pays] }
+                    dataMap:
+                      type: object
+                      description: >-
+                        The declared half of the function's data map: what it is, what it is used for,
+                        where its data may go, the personal data its input may hold, how long a result is
+                        kept. The node computes the other half from the runs (the place each model call
+                        went: EU or US for an OpenRouter region, the vendor's place for a fixed vendor,
+                        local, node, or unknown), and GET /v1/capabilities/{id} shows the owner both with
+                        the findings (DATAMAP_REGION_BREACH, DATAMAP_REGION_UNKNOWN, DATAMAP_MISSING,
+                        AIACT_HIGH_RISK, FUNCTION_AGEING). The operator's compliance report and the AI Act
+                        register draft read them.
+                      required: [what, usedFor]
+                      properties:
+                        what: { type: string, maxLength: 2000 }
+                        usedFor: { type: string, maxLength: 2000 }
+                        regions: { type: array, maxItems: 30, items: { type: string, pattern: '^(?:[A-Z]{2}|EU|EEA|local)$' } }
+                        personalData: { type: array, maxItems: 20, items: { type: string, maxLength: 60 } }
+                        retention: { type: string, maxLength: 120 }
+                    aiAct:
+                      type: object
+                      description: >-
+                        The AI Act purpose. A purpose that names an Annex III area is marked, and sharing the
+                        function outside its account (a public or owner row, a grant, a binding) needs
+                        `highRisk: true` first (409 AIACT_HIGH_RISK_UNCONFIRMED).
+                      required: [purpose]
+                      properties:
+                        purpose: { type: string, maxLength: 1000 }
+                        highRisk: { type: boolean }
+                    externalContent:
+                      type: boolean
+                      description: >-
+                        The function reads outside content (mail, web pages, uploaded files). Its input goes
+                        through the node's content-risk rules before the cache and any model: a marked input
+                        is 409 CONTENT_HELD with `details.kinds`, nothing is sent or written, and the person
+                        whose content it is gets an open item.
                     tags: { type: array, items: { type: string } }
       responses:
         '201':
@@ -77260,9 +77297,9 @@ paths:
         '403':
           description: MCP_CAPABILITY_NEEDS_APPROVAL (another account's capability over a server where each person signs in with their own account waits for the caller's account to allow it, as the node setting mcp.capability_use_approval decides; the message names the request and the setting's label on the admin Config page, and details names the setting and its value), MCP_CAPABILITY_NOT_YOURS, or another refusal the remote call gives. FUNCTION_BOUND_USE_ONLY, an AI function this caller may use only through the app or workspace workflow it is bound to. OPENNESS_CLOSED, a model or payer choice on a closed function.
         '409':
-          description: For an AI function, DATA_OWNER_POLICY (someone else pays and the function's model is not one the caller's AI settings allow for their data), CALL_NOT_DECLARED, FUNCTION_CYCLE, DEPTH_EXCEEDED or COST_CEILING.
+          description: For an AI function, DATA_OWNER_POLICY (someone else pays and the function's model is not one the caller's AI settings allow for their data), CONTENT_HELD (the function reads outside content and its input looks like instructions to an AI; nothing ran), CALL_NOT_DECLARED, FUNCTION_CYCLE, DEPTH_EXCEEDED or COST_CEILING.
         '429':
-          description: FUNCTION_QUOTA, the caller used the runs the function's quota gives per day or month on its owner's AI; details { limit, used, period }.
+          description: FUNCTION_QUOTA, the caller used the runs the function's quota gives per day or month on its owner's AI; details { limit, used, period }. RATE_LIMITED, many runs were counted at the same moment; details.retry_after_seconds.
         '404':
           description: NOT_FOUND (no such capability, or one this caller may not reach, such as another owner's private one or draft), or EXTENSION_NOT_FOUND (the extension or the action its ref names is not installed).
 

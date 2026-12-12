@@ -29,6 +29,7 @@
  * @usage
  *   const out = await runAiFunction({ storage, config }, { session, ai, aiAllowed }, record, input, { version });
  * @version-history
+ *   v3.1.0 — 2026-12-12 — Phase 4: outside content goes through the content check first (guard.ts), and every run leaves its trace (trace.ts).
  *   v3.0.0 — 2026-12-12 — Phase 3: the payer and the data owner's policy (pay.ts), the quota (quota.ts), running in the owner's name; the bodies load when they run.
  *   v2.0.0 — 2026-12-12 — Phase 2: bodies workflow and extension (body-workflow.ts, body-extension.ts),
  *     the chain (locks, declared calls, depth, cycle, ceiling, deadline), dry run, trace and `appId`.
@@ -53,6 +54,8 @@ import { assertDataOwnerPolicy, payContextFor, type PayContext } from './pay.js'
 import { takeQuotaTurn } from './quota.js';
 import { principalKindOf } from '../caller-facts.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { recordRun, placeOfAnswer, type TraceRun } from './trace.js';
+import { contentVerdict, holdForContent } from './guard.js';
 
 export { FunctionRunError };
 
@@ -244,7 +247,11 @@ function checkedOutput(def: AiFunctionDefinition, ref: string, output: Record<st
   return output;
 }
 
-interface PromptOutcome { output: Record<string, unknown>; model: string; modelCalls: number; costUsd: number; tokens: number; keySource?: 'agent' | 'own' | 'node'; provenanceId?: string }
+interface PromptOutcome {
+  output: Record<string, unknown>; model: string; modelCalls: number; costUsd: number; tokens: number; keySource?: 'agent' | 'own' | 'node'; provenanceId?: string;
+  /** The provider that answered and the OpenRouter region it was processed in, for the trace (trace.ts). */
+  answeredBy?: { provider: string; region?: string };
+}
 
 /** A prompt body: one model call, one retry that names what was wrong. */
 async function runPromptBody(
@@ -296,6 +303,7 @@ async function runPromptBody(
     return {
       output: parsed.value, model: answer.model, modelCalls, costUsd, tokens,
       ...(answer.keySource ? { keySource: answer.keySource } : {}), ...(answer.provenance?.id ? { provenanceId: answer.provenance.id } : {}),
+      ...(answer.route?.answeredBy ? { answeredBy: { provider: answer.route.answeredBy.provider, ...(answer.route.answeredBy.region ? { region: answer.route.answeredBy.region } : {}) } } : {}),
     };
   } catch (err) {
     entry.modelCalls = modelCalls;
@@ -358,7 +366,20 @@ export async function runAiFunction(
   chain.trace.push(entry);
   const started = Date.now();
   const spentBefore = chain.spent.usd;
+  // The run's trace for the function's owner (trace.ts): who, who paid, where the data went, the field
+  // names, the cost. A dry run and an update plan's test are no runs of the function and leave none.
+  const traceRun = (part: Partial<TraceRun> & { body: string; place: string }) => (chain.dryRun || chain.override ? Promise.resolve()
+    : recordRun(storage, rec.ownerGhii, rec.name, { at: new Date().toISOString(), caller: session.principal, payer: payerKind, version: def.version, fields: entry.fieldsSent ?? [], costUsd: 0, ...part }));
   try {
+    // Outside content goes through the content check before the cache and before any model (guard.ts):
+    // a marked input runs nothing and writes nothing, and the person whose content it is gets an item.
+    if (def.externalContent) {
+      const verdict = contentVerdict(inputObj);
+      if (verdict.decision !== 'act') {
+        await traceRun({ body: def.body.kind, place: 'node', held: true });
+        await holdForContent(storage, principalAccount, ref, def.title, verdict);
+      }
+    }
     // A dry run, an update plan's test and a chain with an override never read or write the cache.
     const useCache = def.cache.ttlSeconds > 0 && !opts.noCache && !chain.dryRun && !chain.override;
     const hash = inputHash(inputObj);
@@ -373,6 +394,7 @@ export async function runAiFunction(
         .catch(err => { logger.warn('ai-function cache read failed; the run asks the model', { ref, error: String(err) }); return null; });
       if (hit) {
         Object.assign(entry, { cached: true, model: shownModel(hit.model) });
+        await traceRun({ body: def.body.kind, place: 'node', cached: true, model: hit.model });
         return { output: hit.result, function: ref, version: def.version, model: shownModel(hit.model), cached: true, cachedAt: hit.at, modelCalls: 0, costUsd: 0, tokens: 0, trace: chain.trace };
       }
     }
@@ -418,6 +440,12 @@ export async function runAiFunction(
     }
     const costUsd = chain.spent.usd - spentBefore;
     Object.assign(entry, { model: shownModel(out.model), modelCalls: out.modelCalls, costUsd });
+    // Where the data went: a prompt's model call by its provider, a workflow or extension body on this node.
+    const where = def.body.kind === 'prompt' ? await placeOfAnswer(storage, config, payNow.payer, 'answeredBy' in out ? out.answeredBy : undefined) : { place: 'node' };
+    await traceRun({
+      body: def.body.kind, place: where.place, ...(where.providerType ? { providerType: where.providerType } : {}), model: out.model, costUsd,
+      payer: payNow === pay ? payerKind : 'caller',
+    });
 
     if (useCache) {
       await writeCached(storage, session.ownerGhii, cacheKey, { hash, version: versionKey, fingerprint, ttlSeconds: def.cache.ttlSeconds, model: shownModel(out.model), result: out.output })

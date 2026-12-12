@@ -28,6 +28,7 @@
  *   const checked = checkDefinition(body.function, { name: body.name, summary: body.summary, ... });
  *   if (!checked.ok) return refuse(400, checked.code, checked.message);
  * @version-history
+ *   v1.3.0 — 2026-12-12 — Phase 4: dataMap, aiAct and externalContent (compliance.ts); no field waits for a later phase but a buyer payer.
  *   v1.2.0 — 2026-12-12 — Phase 3: payers, runAs, openness levels, floor, grants, bindings and quota
  *     (contract.ts), and a pinned provider and model in `ai`.
  *   v1.1.0 — 2026-12-12 — Phase 2: body kinds workflow and extension, `calls` (the lock of the
@@ -41,6 +42,7 @@ import {
   checkContract, contractDefaults,
   type FunctionFloor, type FunctionOpenness, type FunctionPayers, type FunctionQuota, type FunctionRunAs, type FunctionVisibility,
 } from './contract.js';
+import { checkCompliance, type FunctionAiAct, type FunctionDataMap } from './compliance.js';
 
 /** A function's own name: what its id and its record key are made of. */
 export const FUNCTION_NAME_RE = /^[a-z0-9][a-z0-9-]{1,59}$/;
@@ -142,6 +144,10 @@ export interface AiFunctionDefinition {
   floor?: FunctionFloor;
   visibility: FunctionVisibility;
   quota?: FunctionQuota;
+  /** What it says about its data and purpose, and whether it reads outside content (compliance.ts, phase 4). */
+  dataMap?: FunctionDataMap;
+  aiAct?: FunctionAiAct;
+  externalContent: boolean;
   tags: string[];
 }
 
@@ -229,9 +235,7 @@ function objectSchema(v: unknown, field: string): Checked<Record<string, unknown
  * default is refused with the phase that brings it, so nothing is stored that the node does not do.
  */
 function laterPhaseRefusal(raw: Record<string, unknown>): Checked<never> | null {
-  const later: Array<[string, (v: unknown) => boolean, string]> = [
-    ['externalContent', v => v === true, 'phase 4 (the checked path for outside content)'],
-  ];
+  const later: Array<[string, (v: unknown) => boolean, string]> = [];
   for (const [field, set, phase] of later) {
     if (raw[field] !== undefined && set(raw[field])) {
       return bad(`function.${field} arrives in ${phase}. Leave it out for now.`, 'NOT_YET_SUPPORTED');
@@ -316,6 +320,7 @@ export function withDefaults(def: AiFunctionDefinition): AiFunctionDefinition {
     runAs: d.runAs ?? base.runAs,
     openness: { ...base.openness, ...(d.openness ?? {}) },
     visibility: d.visibility ?? base.visibility,
+    externalContent: d.externalContent === true,
   };
 }
 
@@ -387,6 +392,8 @@ export function checkDefinition(
 
   const contract = checkContract(raw);
   if (!contract.ok) return contract;
+  const compliance = checkCompliance(raw);
+  if (!compliance.ok) return compliance;
 
   const cacheRaw = isObj(raw.cache) ? raw.cache : {};
   const ttl = cacheRaw.ttlSeconds === undefined ? 0 : cacheRaw.ttlSeconds;
@@ -414,6 +421,7 @@ export function checkDefinition(
       },
       cache: { ttlSeconds: ttl },
       ...contract.value,
+      ...compliance.value,
       tags: [...new Set(tagsRaw as string[])],
     },
   };

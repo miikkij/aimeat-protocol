@@ -17,6 +17,9 @@
  * @structure FunctionCapabilityInput · createFunctionCapability · updateFunctionCapability ·
  *   deleteFunctionCapability · functionDetailFor · loadFunctionForRow
  * @version-history
+ *   v1.3.0 — 2026-12-12 — Phase 4: a breaking version needs a new major, a high-risk purpose is marked before sharing, the card shows the
+ *     declared map and, to the owner, the computed one with its findings; a delete takes the trace.
+ *   v1.2.0 — 2026-12-12 — Phase 3: the contract, the reach and the payer's detail; a delete takes the quota records (change-prover).
  *   v1.1.0 — 2026-12-12 — Phase 2: a create and an update check what the definition names (references.ts), a
  *     publish starts the update plans of the functions that lock this one (plan.ts), and the detail carries the
  *     calls, limits, dependencies both ways, the update plans and the prompt export. loadFunctionForRow is in store.ts.
@@ -32,6 +35,8 @@ import { logger } from '../../utils/logger.js';
 import { checkReferences, dependentsOf } from './references.js';
 import { plansFor, removePlansNaming, startUpdatePlans } from './plan.js';
 import { removeQuotaOf } from './quota.js';
+import { functionFindings, sharedOutside, sharingRefusal, versionRefusal } from './compliance.js';
+import { placesOf, readRuns, removeRunsOf } from './trace.js';
 import { promptTextOf } from './run.js';
 import { withDefaults } from './definition.js';
 type Refusal = { ok: false; status: number; code: string; message: string };
@@ -78,6 +83,8 @@ export async function createFunctionCapability(
   const { ownerGhii, ownerName } = account.value;
   const refs = await checkReferences(deps.storage, { ghii: ownerGhii, name: ownerName }, writer.gaii, def, writer.isOperator, writer.holds);
   if (!refs.ok) return refs;
+  const highRisk = sharingRefusal(def, input.visibility ?? 'private');
+  if (highRisk) return highRisk;
   const id = functionRef(ownerName, def.name);
   const exists = (current: string) => refuse(409, 'FUNCTION_EXISTS', `${id} exists at version ${current}. Publish a new version with aimeat_capabilities_update { id, function }.`);
   const existing = await readFunction(deps.storage, ownerGhii, def.name);
@@ -132,6 +139,12 @@ export async function updateFunctionCapability(
     if (def.name !== rec.name) return refuse(400, 'INVALID_INPUT', `function.name is ${rec.name}: a new version keeps the function's name.`);
     const refs = await checkReferences(deps.storage, { ghii: rec.ownerGhii, name: ownerName }, writer.gaii, def, writer.isOperator, writer.holds);
     if (!refs.ok) return refs;
+    const highRisk = sharingRefusal(def, visibility);
+    if (highRisk) return highRisk;
+    // A version that breaks its callers takes a new major number (compliance.ts versionRefusal).
+    const prev = rec.versions.find(v => v.version === rec.current)?.def;
+    const breaking = prev ? versionRefusal(prev, def) : null;
+    if (breaking) return breaking;
     // The newer-version check runs on the record the write reads (store.ts publishFunctionVersion).
     let published: AiFunctionRecord;
     try {
@@ -151,6 +164,9 @@ export async function updateFunctionCapability(
     }
     return { ok: true, value: await patchLifecycle(deps.storage, written, patch) };
   }
+  const current = rec.versions.find(v => v.version === rec.current)?.def;
+  const highRisk = current ? sharingRefusal(withDefaults(current), visibility) : null;
+  if (highRisk) return highRisk;
   const updated = await deps.storage.updateCapability(cap.id, { visibility, status, updatedAt: now });
   return { ok: true, value: await patchLifecycle(deps.storage, updated ?? cap, patch) };
 }
@@ -174,6 +190,8 @@ export async function deleteFunctionCapability(deps: Deps, writer: Writer, cap: 
     await removePlansNaming(deps.storage, cap.ownerGhii, parsed.name, cap.source.ref);
     // Its quota records, so a function made again under the name starts with no runs counted (change-prover phase 3).
     await removeQuotaOf(deps.storage, cap.ownerGhii, parsed.name);
+    // And its runs' trace (trace.ts).
+    await removeRunsOf(deps.storage, cap.ownerGhii, parsed.name);
   }
   await deps.storage.deleteCapability(cap.id);
   return { ok: true, value: true };
@@ -212,6 +230,9 @@ export async function functionDetailFor(storage: Storage, cap: CapabilityRecord,
         ...(def.quota ? { quota: def.quota } : {}),
         ...(def.floor ? { floor: { ...def.floor, madeByAi: true } } : {}),
         ...(ownersSide ? { visibility: def.visibility } : {}),
+        // What it says about its data and purpose shows to every reader of the card (phase 4).
+        ...(def.dataMap ? { dataMap: def.dataMap } : {}), ...(def.aiAct ? { aiAct: def.aiAct } : {}),
+        externalContent: def.externalContent,
       },
       // Both directions of the lock (spec section 17): what this version calls, and, on the owner's
       // side, which of the account's functions call this one. A closed function keeps its calls.
@@ -221,9 +242,33 @@ export async function functionDetailFor(storage: Storage, cap: CapabilityRecord,
       },
     } : {}),
     ...(ownersSide ? { update_plans: await plansFor(storage, rec.ownerGhii, rec.name) } : {}),
+    // The computed half of the data map and the findings, from the runs' trace: the owner's (trace.ts).
+    ...(ownersSide && def ? { data_map: await computedMap(storage, cap, rec, def) } : {}),
     // For a person whose AI cannot reach MCP: the prompt to paste into their own chat, and the way back
     // (aimeat_capabilities_invoke with check_output checks what they bring against the output schema).
     ...(def && prompt ? { prompt_export: { text: exportText(def, prompt), check: `aimeat_capabilities_invoke { id: '${cap.id}', check_output: <the answer> }` } } : {}),
+  };
+}
+
+/**
+ * What the runs of the last 30 days did, beside what the function says: the places its data went,
+ * the providers and models, the field names sent, how many runs and what they cost, and the findings
+ * (compliance.ts functionFindings). Never a caller's input or result.
+ */
+async function computedMap(storage: Storage, cap: CapabilityRecord, rec: AiFunctionRecord, def: AiFunctionDefinition): Promise<Record<string, unknown>> {
+  const runs = await readRuns(storage, rec.ownerGhii, rec.name);
+  const places = placesOf(runs);
+  const lastCalledAt = runs[0]?.at ?? cap.stats?.lastInvokedAt ?? rec.createdAt;
+  return {
+    places: places.map(p => p.place),
+    providers: [...new Set(runs.map(r => r.providerType).filter((p): p is string => !!p))],
+    models: [...new Set(runs.map(r => r.model).filter((m): m is string => !!m))].slice(0, 20),
+    fields_sent: [...new Set(runs.flatMap(r => r.fields))].slice(0, 50),
+    runs: runs.length, held: runs.filter(r => r.held).length, cached: runs.filter(r => r.cached).length,
+    cost_usd: Number(runs.reduce((s, r) => s + r.costUsd, 0).toFixed(6)),
+    callers: new Set(runs.map(r => r.caller)).size,
+    findings: functionFindings(def, { places, shared: sharedOutside(cap.visibility, def), ...(lastCalledAt ? { lastCalledAt } : {}) }),
+    recent: runs.slice(0, 20).map(r => ({ at: r.at, caller: r.caller, payer: r.payer, version: r.version, place: r.place, model: r.model, cost_usd: r.costUsd, ...(r.held ? { held: true } : {}), ...(r.cached ? { cached: true } : {}) })),
   };
 }
 

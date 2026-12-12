@@ -13,6 +13,8 @@
  * @structure ProcessingSummary · PROCESSING_LIMITS · buildProcessingSummary()
  * @usage const p = await buildProcessingSummary({ storage, config });   // { summary, gaps, limits }
  * @version-history
+ *   v1.5.0 — 2026-12-12 — `functions`: the AI functions, their transfers outside the EEA and their
+ *     findings (ai-functions/register-feed.ts; AI functions phase 4).
  *   v1.4.0 — 2026-12-10 — `tias`, `anonymisations` and `frias` (the DPIAs with a fundamental rights
  *     section); `dpias` counts only the entries that name a register.
  *   v1.3.1 — 2026-11-19 — The draft count has an `organism` column: an anti-money-laundering obliged
@@ -40,6 +42,7 @@ import type { ComplianceRegister } from './docs-schemas.js';
 import { appsOverview, type ComplianceAppRow } from './apps-overview.js';
 import type { AppReach } from './app-reach.js';
 import { trialState } from './lia-need.js';
+import { functionRegisterRows } from '../ai-functions/register-feed.js';
 
 export interface ProcessingSummary {
   registers: {
@@ -69,6 +72,25 @@ export interface ProcessingSummary {
   apps: ComplianceAppRow[];
   /** How many apps in each reach. */
   apps_by_reach: Record<AppReach, number>;
+  /**
+   * The AI functions (ai-functions/register-feed.ts): how many, the ones whose runs sent data outside
+   * the EEA (the transfers a TIA reads), and the ones with findings, each with its codes.
+   */
+  functions: {
+    total: number;
+    transfers: Array<{ id: string; ownerGhii: string; places: string[] }>;
+    findings: Array<{ id: string; ownerGhii: string; codes: string[] }>;
+  };
+}
+
+/** The AI functions' line of the summary. */
+async function functionsLine(storage: Storage): Promise<ProcessingSummary['functions']> {
+  const rows = await functionRegisterRows(storage);
+  return {
+    total: rows.length,
+    transfers: rows.filter(r => r.transfers.length).map(r => ({ id: r.id, ownerGhii: r.ownerGhii, places: r.transfers })),
+    findings: rows.filter(r => r.findings.length).map(r => ({ id: r.id, ownerGhii: r.ownerGhii, codes: r.findings.map(f => f.code) })),
+  };
 }
 
 export const PROCESSING_LIMITS = [
@@ -147,6 +169,7 @@ export async function buildProcessingSummary(deps: { storage: Storage; config: A
       frameworks: frameworkVerdicts(nodeFw, 'node'),
       processors, transfers: transfersOf(processors), packs: packStatus(policy),
       apps: overview.apps, apps_by_reach: overview.by_reach,
+      functions: await functionsLine(storage),
     },
     gaps: await nodeWideScopeGaps(deps),
     limits: PROCESSING_LIMITS,

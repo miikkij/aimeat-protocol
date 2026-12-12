@@ -9,6 +9,7 @@
  * @usage
  *   import { startAiStubNode, stopAiStubNode } from './helpers/ai-provider-stub-node.js';
  * @version-history
+ *   2026-12-12 — `extraEnv`: a suite's own settings on top (AI functions phase 4 points a fixed vendor at the stub).
  *   2026-11-21 — Moved out of test/e2e-ai-provider-stub.ts (pure extraction).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -23,7 +24,8 @@ import { waitForServer } from './wait-for-server.js';
 
 export interface AiStubNode { child: ChildProcess; dbDir: string }
 
-export async function startAiStubNode(PORT: string, BASE: string): Promise<AiStubNode> {
+/** `extraEnv`: settings one suite adds on top, such as AIMEAT_AI_FIXED_BASEURL_OVERRIDES pointing a fixed vendor at the stub. */
+export async function startAiStubNode(PORT: string, BASE: string, extraEnv: Record<string, string> = {}): Promise<AiStubNode> {
     const dbDir = mkdtempSync(join(tmpdir(), 'aimeat-ai-stub-'));
     const DB_PATH = join(dbDir, 'ai-stub.db');
     const db = await ownNodeDb(PORT, { sqlitePath: DB_PATH });
@@ -55,6 +57,7 @@ export async function startAiStubNode(PORT: string, BASE: string): Promise<AiStu
         AIMEAT_CHAT_FREE_ALLOWANCE_USD: '0',
         AIMEAT_MODEL_DEFAULT_IMAGE: 'stub/node-image-model',
         AIMEAT_MODEL_DEFAULT_STT: '',
+        ...extraEnv,
     };
     const child = spawn('node', [...nodeEntryArgs(), 'start', ...db.args],
         { env: env as NodeJS.ProcessEnv, stdio: ['ignore', 'pipe', 'pipe'], cwd: process.cwd() });

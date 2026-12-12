@@ -6,6 +6,7 @@
  *   refusal of fields later phases enforce), the semver order, the function id, the parse of a
  *   model's answer, the cache's input hash and the call log's field names.
  * @version-history
+ *   v1.3.0 — 2026-12-12 — externalContent leaves the later-phase list (phase 4, compliance.test.ts).
  *   v1.2.0 — 2026-12-12 — The phase-3 fields leave the later-phase list; the defaults include the contract (contract.test.ts covers it).
  *   v1.1.0 — 2026-12-12 — `calls` and a workflow or extension body are phase 2's and leave the later-phase list (chain.test.ts covers them).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 1).
@@ -69,7 +70,6 @@ describe('checkDefinition', () => {
   // The fields of phase 3 (payers, runAs, openness, visibility) are taken now (contract.test.ts).
   it.each([
     { payers: { allowed: ['buyer'] } },
-    { externalContent: true },
   ])('refuses the later-phase field %j with NOT_YET_SUPPORTED', (patch) => {
     const r = checkDefinition({ ...base, ...patch });
     expect(r.ok).toBe(false);

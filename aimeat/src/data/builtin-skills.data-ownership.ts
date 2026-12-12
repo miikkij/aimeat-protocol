@@ -27,6 +27,7 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   v1.3.14 — 2026-12-12 — Section 6: the erasure takes back AI functions shared with the person by name, and their run counts.
  *   v1.3.13 — 2026-12-12 — Section 4: a restore answers OWNER_APPROVES_SITES, PUBLISH_NOT_ALLOWED and WORKFLOW_SPACE
  *     as the write and the workflow routes do (services/memory/bin.ts, review in portions unit M1).
  *   v1.3.12 — 2026-12-12 — Section 2: an import counts the total memory quota, and a refused entry
@@ -467,8 +468,9 @@ let knowledge age, and you should offer them, not wait to be asked:
   marks in a workspace they ran), and contain none of its words. Their line in each outside service's
   list of the accounts it covers goes too, so no service the operator switched on keeps their name. A notification in another person's inbox stays, as that person's own
   copy, and expires within 90 days. When a group's access key made the account and that key is still open, the erasure closes it, so it can never act on someone who takes the name later. It also takes their name out of every group's list of owners, admins and members, out of the named sets of members inside those groups and out of every directory group an identity provider sent to the node, so the next holder of the name is in none of them, and takes
-  back what other people granted to them and to their agents, an accountant role a client gave them
-  and the operator's check that they may be paid as a beneficiary included. What stays, under a
+  back what other people granted to them and to their agents, an accountant role a client gave them,
+  the use of other people's AI functions shared with them by name and their run counts on those
+  functions, and the operator's check that they may be paid as a beneficiary included. What stays, under a
   pseudonym: finished work and disputes (the other party has a right to them), other people's ledger
   lines and receipts, and AI provenance records. Their packages stay for the people and nodes that
   got or bought them, with a pseudonym as the author, so nobody can publish a new version of one or

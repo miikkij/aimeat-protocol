@@ -27,6 +27,7 @@
  *     8  removal: record and row together, and the name free again
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-functions.ts
  * @version-history
+ *   v1.3.0 — 2026-12-12 — 1e lists only a buyer payer: phase 4 takes outside content (e2e-ai-functions-guard.ts).
  *   v1.2.0 — 2026-12-12 — 1e lists only a buyer payer and outside content: phase 3 takes the rest (e2e-ai-functions-share.ts). The test's setup no longer matched the product.
  *   v1.1.0 — 2026-12-12 — 1e no longer lists `calls` and a workflow body, which phase 2 takes (e2e-ai-functions-compose.ts).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 1).
@@ -157,7 +158,6 @@ const sentFor = (provider: FakeAiProvider, marker: string) => provider.requestsF
         await test('1e. A field a later phase enforces is 400 NOT_YET_SUPPORTED, never stored and ignored', async () => {
             const later: Array<Record<string, unknown>> = [
                 { payers: { allowed: ['buyer'] } },
-                { externalContent: true },
                 // `calls` and a workflow or extension body arrived in phase 2 (e2e-ai-functions-compose.ts);
                 // the payers, the levels, running in the owner's name, grants, bindings and the quota in
                 // phase 3 (e2e-ai-functions-share.ts).

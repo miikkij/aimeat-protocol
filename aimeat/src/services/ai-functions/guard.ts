@@ -1,0 +1,71 @@
+/**
+ * @file src/services/ai-functions/guard.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The checked path for outside content (spec doc-mxjp18xajruw section 16). A function
+ *   that declares `externalContent` (it reads mail, web pages, uploaded files) has its input read by
+ *   the content check before any model call: the node's own rules for content risk
+ *   (services/content/risk-rules.ts), which cost nothing and find the instructions to an AI, the hidden
+ *   text, the false roles, the links that carry data out and the encoded blocks a prompt injection uses.
+ *
+ *   A MARK HOLDS THE RUN. The decision is `ask`: nothing is sent to a model, so nothing the run would
+ *   have written is written (a workflow's function step writes no result), and the person whose content
+ *   it was gets an open item and a notice saying what was found. They decide whether the text was meant
+ *   so; the run is repeated after that, never resumed in silence. An unmarked input is `act` and runs.
+ *
+ *   The second layer of the spec, a decision rule asking a model "is this a prompt injection", is not
+ *   built here: the rules decide alone, so a marked input is always held and an unmarked one runs. The
+ *   structural rule stands either way: a function that handles outside content writes nothing past a mark.
+ * @structure HELD_KINDS · contentVerdict(input) · holdForContent(deps, …)
+ * @version-history
+ *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 4).
+ */
+import type { Storage } from '../../storage/interface.js';
+import { logger } from '../../utils/logger.js';
+import { riskTextOf } from '../content/risk-text.js';
+import { detectRiskRules } from '../content/risk-rules.js';
+import type { RiskKind } from '../content/risk-types.js';
+import { addItem } from '../open-items.js';
+import { emitChange } from '../event-bus.js';
+import { notify } from '../notify.js';
+import { FunctionRunError } from './run-error.js';
+
+/** The marks a prompt injection leaves. Another person's data in the input is no injection, so it is not one of them. */
+export const HELD_KINDS: readonly RiskKind[] = ['ai-instruction', 'hidden-text', 'false-role', 'exfil-link', 'encoded-block'];
+
+export interface ContentVerdict { decision: 'act' | 'ask'; kinds: RiskKind[]; excerpts: string[] }
+
+/** What the content check says of a function's input. */
+export function contentVerdict(input: unknown): ContentVerdict {
+  const { marks } = detectRiskRules(riskTextOf(input), HELD_KINDS);
+  if (marks.length === 0) return { decision: 'act', kinds: [], excerpts: [] };
+  return { decision: 'ask', kinds: [...new Set(marks.map(m => m.kind))], excerpts: marks.slice(0, 3).map(m => m.excerpt) };
+}
+
+/**
+ * Hold a run whose input the check marked: the open item and the notice for `personGhii`, then the
+ * refusal the caller gets. Always throws.
+ */
+export async function holdForContent(
+  storage: Storage, personGhii: string, ref: string, title: string, verdict: ContentVerdict,
+): Promise<never> {
+  const found = verdict.kinds.join(', ');
+  try {
+    const item = await addItem(storage, personGhii, {
+      title: `${title} was held: its input looks like instructions to an AI (${found})`.slice(0, 200),
+      kind: 'capability', origin: ref, object: { type: 'ai-function', id: ref }, by: 'ai',
+    });
+    if (item) emitChange('open-items', personGhii);
+    await notify(storage, personGhii, {
+      type: 'ai_function_content_held',
+      title: `${title} did not run`,
+      body: `The text it was given looks like instructions to an AI (${found}), so nothing was sent to a model and nothing was written. If the text was meant so, run it again after you have looked at it.`,
+      link: '/v1/home',
+    });
+  } catch (err) {
+    logger.warn('ai-function guard: the person was not told of a held run', { ref, error: String(err) });
+  }
+  throw new FunctionRunError('CONTENT_HELD', 409,
+    `${ref} reads outside content, and its input looks like instructions to an AI (${found}). Nothing was sent to a model and nothing was written; the person whose content it is has an open item.`,
+    { kinds: verdict.kinds, excerpts: verdict.excerpts });
+}
