@@ -15,6 +15,7 @@
  *            The operator CRUD lives in subdomain-admin.ts.
  * @usage app.use(subdomainServeRouter(config, storage)); // BEFORE bootstrapRouter
  * @version-history
+ *   v1.46.0 — 2026-12-12 — The served app carries the feedback mark when its owner set feedback `on`.
  *   v1.45.0 — 2026-12-08 — The served app's #aimeat-app-ref carries `stable_id` (utils/app-id.ts).
  *   v1.44.0 — 2026-12-05 — A company origin answers /llms.txt and /.well-known/agent-card.json from the
  *     company's public facts (routes/company/public.ts registerCompanyOriginDocs); both fell through to
@@ -206,6 +207,7 @@ import { appContentType } from '../utils/app-content-type.js';
 import { appToolNames } from '../services/app/tool-names.js';
 import { appAiUse } from '../services/app/ai-use.js';
 import { appInfoMarkFor } from '../services/app/news.js';
+import { feedbackMarkFor } from '../services/app/feedback-notice.js';
 import { internetOpenMarkFor } from '../services/internet-opening/opening-mark.js';
 import { wantsWebmcpBridge } from '../utils/app-agent-discovery.js';
 import { appSeoIndexable, appSeoMeta, appScreenshotUrl, appDeclaredLocales, appHasIconImage, appOwnDescription } from '../services/app/seo.js';
@@ -335,6 +337,8 @@ async function serveApp(res: Response, storage: Storage, app: AppRecord, csp: st
     let buf = applyServeMarks(relaxed, {
       aiUse: aiUse && visible ? { use: aiUse, locale: visible.locale } : undefined,
       info,
+      // The feedback mark, when the owner set the channel to `on` (services/app/feedback.ts).
+      feedback: visible ? feedbackMarkFor(protect.config, app, visible.locale) : undefined,
       // An app a closed node opened to the internet says so at its end (services/internet-opening/).
       internetOpen: internetOpenMarkFor(protect.config, app, visible?.locale),
       // This branch is inside a `text/html` test, so the media type is already settled and the

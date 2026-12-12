@@ -11,6 +11,7 @@
  * @structure MessageBubble({ msg, mine, who, … })
  * @usage import { MessageBubble } from './message-turn.js'; (components.js re-exports it)
  * @version-history
+ *   2026-12-12 — A line about app feedback carries the mark "Feedback handled" (inbox.feedbackStatusMark).
  *   2026-11-27 — The ⋯ menu's Mark important draws the star Glyph (filled while the message is
  *     starred) instead of ⭐ ☆; Track a response and Reply with AI drop their emoji; a tracked
  *     reply's mark draws the link Glyph instead of the link emoji.
@@ -90,6 +91,8 @@ export function MessageBubble({ msg, mine, who, urlMap, starred, onStar, onTrack
     msg.ai?.model ? { text: msg.ai.model, title: t('inbox.modelClaimed', { model: msg.ai.model }), tone: 'model' } : null,
     // The line that closes a question of Ask someone who knows (solved, withdrawn, ended).
     msg.kind === 'help-status' ? { text: t('help.card.statusMark'), title: t('help.card.statusMarkTitle') } : null,
+    // A line saying what the app's author did with feedback (services/app/feedback-notice.ts).
+    msg.kind === 'app-feedback-status' ? { text: t('inbox.feedbackStatusMark'), title: t('inbox.feedbackStatusMarkTitle') } : null,
   ].filter(Boolean);
 
   return html`<${Message} id=${domId} mine=${mine} who=${who}

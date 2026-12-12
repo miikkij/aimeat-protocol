@@ -23,6 +23,7 @@
  * @structure registerAppManageTool
  * @usage registerAppManageTool(mcp, storage, config, agentGaii, scopes, caller, publishingApp)
  * @version-history
+ *   2026-12-12 — The marks action passes `feedback` too.
  *   2026-12-03 — face_set writes the face in the app owner's namespace, the record the app's address
  *     serves, and answers `served` (services/app/agent-face-write.ts faceSetAnswer).
  *   2026-11-28 — registerAppManageTool takes `publishingApp`, the app a role-'app' bearer names; action
@@ -214,7 +215,7 @@ export function registerAppManageTool(
                     own_words: out.own_words, own_words_min: out.own_words_min });
             }
             case 'marks': {
-                const out = await ownerAppMarks(storage, config, { callerGaii, filename, marks: pick(args, ['badge', 'install', 'aiUse', 'info', 'tucked']) });
+                const out = await ownerAppMarks(storage, config, { callerGaii, filename, marks: pick(args, ['badge', 'install', 'aiUse', 'info', 'tucked', 'feedback']) });
                 if ('error' in out) return plainRefusal(out.error);
                 return answer({ filename, ...(out.note ? { note: out.note } : {}), marks: out.state.marks, reviewer: out.state.authorship?.name ?? null, install: out.install });
             }

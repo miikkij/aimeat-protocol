@@ -33,6 +33,7 @@
  * @structure APP_OWNER_FILENAME_PATHS · RESERVED_APP_OWNER_SEGMENTS · CALLER_OWNER_SEGMENT · appRefPathMiddleware
  * @usage app.use(appRefPathMiddleware(storage)); // before the routers, in mountRoutes()
  * @version-history
+ *   2026-12-12 — /v1/feedback/<owner>/<name>: an app's feedback page resolves the name without `.html`.
  *   v1.1.1 — 2026-12-08 — An app's stable id in the owner's place (`/v1/apps/app_<uuidv7>/space/…`) is passed on as it is.
  *   v1.1.0 — 2026-12-07 — `me` resolves among the caller's own apps; `/v1/cultivar/apps/` is a listed
  *     prefix (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
@@ -56,6 +57,7 @@ export const APP_OWNER_FILENAME_PATHS: readonly string[] = [
   '/v1/admin/internet-openings/',
   '/v1/admin/app-party-registrations/',
   '/v1/use-with-ai/',
+  '/v1/feedback/',
   '/v1/cultivar/apps/',
 ];
 

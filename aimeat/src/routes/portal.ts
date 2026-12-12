@@ -14,6 +14,7 @@
  *     - SPA routes — /v1/profile, /v1/app-store, etc.
  * @usage import { portalRouter } from '../routes/portal.js';
  * @version-history
+ *   2026-12-12 — GET /v1/feedback/:owner/:filename: an app's feedback page (views/app-feedback.js), never indexed.
  *   2026-12-11 — /v1/echat writes the node's chat mode ("anonymous" or "signed-in") into the page's
  *     aimeat-echat-mode meta tag, by the rule the echat upgrade applies.
  *   2026-11-22 — /v1/app-store answers every caller as before 2026-11-21 again (one head, the
@@ -587,6 +588,25 @@ export function portalRouter(config: AimeatConfig, storage: Storage): Router {
       description: `How your own AI, an agent or a program uses the app tools and skills of ${name} on ${config.seoSiteName}.`,
       changefreq: 'weekly',
       priority: '0.4',
+    });
+  });
+
+  // The feedback page of one app — /v1/feedback/:owner/:filename (views/app-feedback.js), which the
+  // served app's feedback mark opens. Never indexed: it is a form for signed-in people.
+  router.get('/v1/feedback/:owner/:filename', async (req, res) => {
+    const spaPath = resolvePublicFile('spa.html');
+    if (!spaPath) { res.redirect(302, '/spa.html'); return; }
+    const owner = localAccountName(String(req.params.owner ?? ''));
+    const filename = String(req.params.filename ?? '');
+    const app = await storage.getAppByOwnerName(owner, filename);
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    const name = app?.manifest?.name || filename;
+    serveSpa(res, spaPath, config, undefined, {
+      path: `/v1/feedback/${encodeURIComponent(owner)}/${encodeURIComponent(filename)}`,
+      title: `Feedback on ${name}`,
+      description: `Give feedback on ${name} straight to its author on ${config.seoSiteName}.`,
+      changefreq: 'monthly',
+      priority: '0.1',
     });
   });
 

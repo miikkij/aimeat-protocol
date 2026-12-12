@@ -212,6 +212,7 @@
   <link rel="stylesheet" href="/css/views/aimeat-os.css">
   <link rel="stylesheet" href="/css/views/portfolio.css">
   <link rel="stylesheet" href="/css/views/use-with-ai.css">
+  <link rel="stylesheet" href="/css/views/app-feedback.css">
   <link rel="stylesheet" href="/css/views/members.css">
   <link rel="stylesheet" href="/css/components/link-preview.css">
   <link rel="stylesheet" href="/css/views/glossary.css">
@@ -1025,6 +1026,7 @@
       "/views/appcat/sections/spec.js": "/views/appcat/sections/spec.js",
       "/views/appcat/detail-groups.js": "/views/appcat/detail-groups.js",
       "/views/appcat/sections/roadmap.js": "/views/appcat/sections/roadmap.js",
+      "/views/appcat/sections/feedback.js": "/views/appcat/sections/feedback.js",
       "/views/appcat/sections/builders.js": "/views/appcat/sections/builders.js",
       "/views/appcat/sections/members.js": "/views/appcat/sections/members.js",
       "/views/appcat/sections/people.js": "/views/appcat/sections/people.js",
@@ -1160,6 +1162,7 @@
       "/views/start.js": "/views/start.js",
       "/views/transparency.js": "/views/transparency.js",
       "/views/use-with-ai.js": "/views/use-with-ai.js",
+      "/views/app-feedback.js": "/views/app-feedback.js",
       "/js/mandate-words.js": "/js/mandate-words.js"
     }
   }
@@ -1481,6 +1484,10 @@
       // The public dataset page of one data package: /v1/dataset/<owner>/<name> (routes/portal.ts, WP9b)
       if (/^\/v1\/dataset\/[^/]+\/[^/]+\/?$/.test(pathname)) {
         return () => import('/views/dataset.js');
+      }
+      // One app's feedback page: /v1/feedback/<owner>/<file> (the served app's feedback mark opens it)
+      if (/^\/v1\/feedback\/[^/]+\/[^/]+\/?$/.test(pathname)) {
+        return () => import('/views/app-feedback.js');
       }
       // One app's "Use with your AI" guide: /v1/use-with-ai/<owner>/<file>
       if (/^\/v1\/use-with-ai\/[^/]+\/[^/]+\/?$/.test(pathname)) {

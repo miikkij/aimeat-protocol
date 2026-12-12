@@ -38,6 +38,7 @@
  * @usage
  *   await recordAppAudit(storage, { ownerGhii, filename, by: actorGhii, action: 'legal.set', detail: { kind: 'terms' } });
  * @version-history
+ *   2026-12-12 — The action marks.feedback: the owner set the app's feedback channel off, on or hidden.
  *   2026-12-09 — The actions space.adopt and space.adopt_release (services/app-space/adopt.ts; app space phase 5).
  *   2026-12-08 — resolveAppOwnerScope is imported from its own file (owner-scope.ts), not through
  *     lifecycle.ts, so recording an audit line does not import the whole publish path.
@@ -113,7 +114,7 @@ export const APP_AUDIT_MAX = 500;
 /** What can happen to a published app's settings. Kept flat so a reader can grep it. */
 export type AppAuditAction =
   | 'legal.set' | 'legal.cleared'
-  | 'marks.badge' | 'marks.install' | 'marks.aiUse' | 'marks.info' | 'marks.tucked'
+  | 'marks.badge' | 'marks.install' | 'marks.aiUse' | 'marks.info' | 'marks.tucked' | 'marks.feedback'
   | 'authorship.declared' | 'authorship.cleared'
   | 'seo'
   | 'parked' | 'unparked' | 'community'

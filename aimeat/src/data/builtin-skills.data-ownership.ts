@@ -34,6 +34,8 @@
  *     as the write and the workflow routes do (services/memory/bin.ts, review in portions unit M1).
  *   v1.3.12 — 2026-12-12 — Section 2: an import counts the total memory quota, and a refused entry
  *     names quota.memory_mb (routes/memory/bulk.ts, F-c3b15990c3).
+ *   v1.3.12 — 2026-12-12 — Section 6: erasure removes the feedback the person gave on other people's apps
+ *     and the feedback on their own apps (services/owner/erasure.ts steps app_feedback_given, app_builder_records).
  *   v1.3.11 — 2026-12-08 — Section 6: the erasure plan, the per-app choices and the legal records (app space phase 3).
  *   v1.3.10 — 2026-12-08 — Section 6: erasure removes the person's apps' own spaces and the rows the
  *     person added to any app's row space (services/owner/erasure.ts steps app_identities, app_rows).
@@ -460,7 +462,8 @@ let knowledge age, and you should offer them, not wait to be asked:
   people gave the app, the devices that took its notifications, the AI settings of other people
   that name it, its own domains, whose certificates the server deletes, and its own space with
   everything its users added there. The rows the person added to other people's apps (a score on a
-  leaderboard, a guest book entry) go too, whoever's app it was. No log of the node names them after the erasure: the lines of the site change log
+  leaderboard, a guest book entry) go too, whoever's app it was, and so does the feedback they gave
+  on other people's apps; the feedback others gave on their apps goes with their apps. No log of the node names them after the erasure: the lines of the site change log
   about their app deletes and forks name a pseudonym instead of their name, flags on their content
   and their appeals go, a review they made names the pseudonym, and the public activity feed drops
   the events about their apps. A Security page entry about a workflow run record of theirs names the pseudonym and is closed. The counts of what their AI made and what happened to it, and of what

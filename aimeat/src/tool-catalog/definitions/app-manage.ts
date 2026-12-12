@@ -21,6 +21,7 @@
  *   const checked = checkAppManageInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-12 — marks takes `feedback`: the app's feedback channel, off, on or hidden.
  *   2026-12-12 — The icon field says the picture is the installed icon on every device and the tab's
  *     icon, and that Android crops it to a circle, so its subject stays inside the middle 80 %.
  *   2026-12-07 — structure_clear: the owner removes an app's plan (DELETE .../structure).
@@ -146,6 +147,7 @@ export const APP_MANAGE_FIELDS: Record<string, ToolInputField> = {
     aiUse: { type: 'boolean', description: 'For marks: false takes the "Use with your AI" mark off the app (shown when it has public app tools or skills); true puts it back. The tools and skills stay public either way.' },
     info: { type: 'boolean', description: 'For marks: false takes the app-info mark off (the version, when it was last updated, what changed); true puts it back. An open page reloads itself on a new version either way.' },
     tucked: { type: 'boolean', description: 'For marks: true starts the optional marks tucked away until the pointer nears the corner; false starts them in view (the default). The AI label and the cookie mark are never tucked; a visitor\'s own choice wins.' },
+    feedback: { type: 'string', enum: ['off', 'on', 'hidden'], description: 'For marks: the app\'s feedback channel. "on" shows the feedback mark on the app and takes feedback from signed-in people and their AIs; "hidden" takes feedback the same way without the mark (for an app with its own feedback button, which links to the feedback page); "off" (the default) takes none. Feedback arrives in the owner\'s Messages; read and handle it with aimeat_app_feedback_list.' },
     // legal
     kind: { type: 'string', enum: ['terms', 'privacy', 'imprint', 'refunds', 'accessibility', 'cookies', 'support'], description: 'For legal: which page. Omit to read where the app stands.' },
     format: { type: 'string', enum: ['markdown', 'html', 'url'], description: 'For legal: markdown (rendered with every character escaped), html (served as written on the app\'s own origin) or url (a link to where the page is).' },
@@ -382,8 +384,8 @@ export const APP_MANAGE_ACTIONS: Record<string, AppManageAction> = {
         summary: 'change name, description, per-language descriptions, listing (listed, community for signed-in members only, or unlisted), who may open it (anyone, signed-in, or one organism\'s members), whether its screenshot shows to everyone, forkable, access code or copy protection, without a new version. When the node asks the owner before making something public, a change that would make the app public (listed, no code, open to anyone) is applied without that one field and answers with publish_request' },
     seo: { fields: F(['filename'], ['index', 'title', 'description', 'keywords', 'image', 'lang']), scope: 'app:write',
         summary: 'decide whether the app can be found in search engines (off until you ask) and what it says there; naming nothing reports where it stands' },
-    marks: { fields: F(['filename'], ['badge', 'install', 'aiUse', 'info', 'tucked']), scope: 'app:write',
-        summary: 'switch the "publish your own app" badge, the install offer, the "Use with your AI" mark and the app-info mark, and whether the marks start tucked away; naming nothing reports them. The answer\'s install block says who can install the app on a phone or a computer and whether it has its own PNG icon. Naming the reviewer who lifts the AI label is the account holder\'s own act and is not here' },
+    marks: { fields: F(['filename'], ['badge', 'install', 'aiUse', 'info', 'tucked', 'feedback']), scope: 'app:write',
+        summary: 'switch the "publish your own app" badge, the install offer, the "Use with your AI" mark and the app-info mark, whether the marks start tucked away, and the feedback channel (off, on, hidden); naming nothing reports them. The answer\'s install block says who can install the app on a phone or a computer and whether it has its own PNG icon. Naming the reviewer who lifts the AI label is the account holder\'s own act and is not here' },
     legal: { fields: F(['filename'], ['kind', 'format', 'content', 'remove']), provenance: true, scope: 'app:write',
         summary: 'publish, replace or remove one of the app\'s legal pages (terms, privacy, imprint, refunds, accessibility, cookies, support), served under its address; no kind reports which pages it still ought to have' },
     audit: { fields: F(['filename'], ['limit', 'year']), scope: 'app:write',

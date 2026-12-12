@@ -57,6 +57,8 @@
  * @usage
  *   await removeAppLeftovers(storage, config, { ownerName, ownerGhii, filename, buckets: [app.ownerGaii] });
  * @version-history
+ *   v1.7.0 — 2026-12-12 — Step 'feedback': the feedback people gave on the app goes with the app
+ *     (services/app/feedback.ts). The threads it travelled in stay with the people in them.
  *   v1.6.0 — 2026-12-08 — Step 'app space': the app's own space, both sides, goes with the app, before its
  *     id. The id is read once before the steps, because the 'draft' step's discard deletes it in storage.
  *   v1.5.0 — 2026-12-08 — The app's stable id (AppIdentity) is removed last.
@@ -123,6 +125,7 @@ import { reconcileOwnerOfferings } from '../exchange/projection.js';
 import { listSkillsByBinding, deleteSkill } from '../skills.js';
 import { appDataMapId } from './app-ref.js';
 import { removeAppSpace } from '../app-space/remove.js';
+import { deleteAppFeedback } from './feedback.js';
 
 /** The app a whole-app delete removed. */
 export interface AppSweepTarget {
@@ -287,6 +290,12 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
       for (const p of ['appscopeallowance.', 'appplan.']) refs.push(...await legacyRefs(storage, `${p}${legacy}`, appId));
       await dropRefs(storage, refs);
     },
+  },
+  {
+    // The feedback people gave on the app (services/app/feedback.ts). Unlike the roadmap it does not
+    // wait for a republish: it was about the app that is gone. The Messages threads stay with the
+    // people in them, the giver's own words included.
+    name: 'feedback', run: c => deleteAppFeedback(c.storage, c.appId),
   },
   {
     // The operator opened this app to the internet: the opening goes with the app, so a later app of

@@ -45,6 +45,7 @@
  * @structure OPEN_ROUTES · isOpenRoute() · openedAppRead() · grantedAppRead() · contentAccessGate(config)
  * @usage app.use(contentAccessGate(config));   // after optionalAuth, CORS and appOriginSignIn
  * @version-history
+ *   2026-12-12 — /v1/feedback/<owner>/<file>, an app's feedback page, is a page address.
  *   v1.6.0 — 2026-12-11 — The apex app read whose `?access=` grant verifies for that app passes to the
  *     route (grantedAppRead). On a node without app origins the open page sends the browser to that
  *     address, and the redirect to the open page made it loop, so no app opened there.
@@ -141,6 +142,7 @@ export const OPEN_ROUTES: ReadonlyArray<{ method: string | null; path: RegExp; w
   // A person's portfolio PAGE, never the portfolio API beside it (catalog, config, data, me, members).
   { method: 'GET', path: /^\/v1\/portfolio\/(?!(catalog|config|data|me|members|upload)$)[^/]+$/, why: 'SPA page address; the shell drops the person from the head in this mode' },
   { method: 'GET', path: /^\/v1\/use-with-ai\/[^/]+\/[^/]+$/, why: 'SPA page address; the shell drops the app from the head in this mode' },
+  { method: 'GET', path: /^\/v1\/feedback\/[^/]+\/[^/]+$/, why: 'SPA page address: an app\'s feedback page, whose form asks for a sign-in itself' },
   { method: 'GET', path: /^\/v1\/dataset\/[^/]+\/[^/]+$/, why: 'SPA page address; the shell gives no dataset head in this mode (services/datapackage/landing-page.ts)' },
   { method: 'GET', path: /^\/v1\/mandates\/[^/]+$/, why: 'the public check of an agent mandate: a counterparty outside this node reads it, as a page or as the record (routes/agents/mandates.ts)' },
   { method: 'GET', path: /^\/v1\/(connect|privacy|terms)(\/[^/]+)?$/, why: 'operator-written pages' },

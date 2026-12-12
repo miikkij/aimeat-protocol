@@ -27,6 +27,8 @@
  *   await attachApp(kit, owner, other, a, 'a');
  *   const hits = await sweepDatabase(storage, provider, [a.stripped, a.seg]);
  * @version-history
+ *   v1.6.0 — 2026-12-12 — The store "the feedback", removed, and "the feedback threads", kept: the Messages
+ *     threads feedback travelled in stay with the people in them (services/app/feedback.ts).
  *   v1.5.0 — 2026-12-08 — The store "the legal hold", kept: an erasure holds the records a law asks to keep.
  *   v1.4.0 — 2026-12-08 — The store "the stable id" (AppIdentity, services/app-space/identity.ts).
  *   v1.3.0 — 2026-12-01 — The store "the own addresses" (AppDomain, services/app-domains/) and its row.
@@ -123,6 +125,7 @@ export const STORES: Store[] = [
     { name: 'the roster: invitations', table: 'memory', key: under(a => `appmeminv.${a.seg}`), fate: 'removed', fixture: true },
     { name: 'the app plan', table: 'memory', key: exact(a => appPlanKey(a.id)), fate: 'removed', fixture: true },
     { name: 'the products it sells once', table: 'memory', key: exact(a => `appprod.${a.seg}`), fate: 'removed', fixture: true },
+    { name: 'the feedback', table: 'memory', key: exact(a => `appfeedback.${a.seg}`), fate: 'removed', fixture: true },
     { name: 'the purchases of its products', table: 'memory', key: under(a => `appprodpur.${a.seg}`), fate: 'removed', fixture: true },
     { name: 'the dependency edges', table: 'dependencyedge', fate: 'removed', fixture: true },
     { name: 'the internet opening', table: 'memory', key: exact(a => openingKey(a.owner, a.file)), fate: 'removed', fixture: true },
@@ -151,6 +154,7 @@ export const STORES: Store[] = [
     { name: 'the sent invitations', table: 'invitation', fate: 'kept', why: 'the record of a mail the node sent for the inviter' },
     { name: 'a person\'s notifications', table: 'memory', key: () => /^notif\./, fate: 'kept', why: 'the person\'s own inbox; each one ages out after 90 days' },
     { name: 'the public activity feed', table: 'memory', key: () => /^activity\/apps\//, fate: 'kept', why: 'the record that the app was published; the feed drops it after 30 days' },
+    { name: 'the feedback threads', table: 'directmessage', fate: 'kept', why: 'each person\'s own messages: the giver\'s words and the author\'s answers stay with both of them', fixture: true },
     { name: 'the announcement board post', table: 'boardpost', fate: 'kept', why: 'a post on the node\'s board, which replies may hang on; the board\'s moderators remove posts' },
 ];
 
@@ -272,10 +276,14 @@ export async function attachApp(kit: SweepKit, owner: SweepOwner, other: SweepOw
     const p = (s: string) => `/v1/apps/${O.name}/${a.file}${s}`;
     const pub = await json(base, '/v1/apps', { method: 'POST', headers: auth(O.token), body: JSON.stringify({ filename: a.file, name: `Sweep ${letter}`, description: 'delete sweep e2e', content: page(`Sweep ${letter}`) }) });
     assert(pub.status === 201, `publish ${a.file}: ${show(pub)}`);
+    // Feedback is off until the owner turns it on, and the feedback step below needs it on.
+    const fbOn = await json(base, `/v1/apps/${a.file}`, { method: 'PATCH', headers: auth(O.token), body: JSON.stringify({ marks: { feedback: 'hidden' } }) });
+    assert(fbOn.status === 200, `feedback on ${a.file}: ${show(fbOn)}`);
     const steps: Array<[string, Promise<{ status: number; body: any }>]> = [
         ['draft', json(base, p('/draft'), { method: 'PUT', headers: auth(O.token), body: JSON.stringify({ content: page(`Draft ${letter}`) }) })],
         ['design spec', json(base, p('/design-spec'), { method: 'PUT', headers: auth(O.token), body: JSON.stringify({ markdown: '# Design spec\n\n## Purpose\nA list.\n' }) })],
         ['roadmap wish', json(base, p('/roadmap'), { method: 'POST', headers: auth(other.token), body: JSON.stringify({ what: 'Remember my last search.' }) })],
+        ['feedback', json(base, p('/feedback'), { method: 'POST', headers: auth(other.token), body: JSON.stringify({ kind: 'wish', text: 'Please keep the list sorted.' }) })],
         ['development right', json(base, p(`/dev-grants/${other.name}`), { method: 'PUT', headers: auth(O.token), body: JSON.stringify({ level: 'drafter' }) })],
         ['icon', json(base, p('/icon'), { method: 'POST', headers: auth(O.token), body: JSON.stringify({ icon: ONE_PIXEL }) })],
         ['visitor measurement', json(base, '/v1/apps/visitors/measurement', { method: 'PUT', headers: auth(O.token), body: JSON.stringify({ app_id: a.id, on: true }) })],

@@ -121,6 +121,8 @@
  *     (apps/scope-allowance.ts).
  *   2026-10-29 -- registerStructureRoutes: the app's structure and status, and its plan, from the first
  *     moment of building (apps/structure.ts).
+ *   2026-12-12 -- registerFeedbackRoutes: the feedback people give on an app and the author's handling
+ *     of it (apps/feedback.ts).
  */
 import { Router } from 'express';
 import { localAccountName } from '../utils/gaii.js';
@@ -137,6 +139,7 @@ import { registerDraftRoutes } from './apps/drafts.js';
 import { registerForkManageRoutes } from './apps/fork-manage.js';
 import { registerLegalRoutes } from './apps/legal.js';
 import { registerRoadmapRoutes } from './apps/roadmap.js';
+import { registerFeedbackRoutes } from './apps/feedback.js';
 import { registerAppNewsRoutes } from './apps/news.js';
 import { registerDesignSpecRoutes } from './apps/design-spec.js';
 import { registerAgentFaceRoutes } from './apps/agent-face.js';
@@ -209,6 +212,7 @@ export function appsRouter(config: AimeatConfig, storage: Storage, peers: Map<st
     registerForkManageRoutes(router, config, storage, canonicalOwner, appTarget);
     registerLegalRoutes(router, config, storage, canonicalOwner);
     registerRoadmapRoutes(router, config, storage, appTarget);
+    registerFeedbackRoutes(router, config, storage);
     registerAppNewsRoutes(router, config, storage);
     registerDesignSpecRoutes(router, config, storage);
     registerAgentFaceRoutes(router, config, storage);

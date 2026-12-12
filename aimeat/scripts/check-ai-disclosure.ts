@@ -30,6 +30,7 @@
  * @usage  pnpm check:ai-disclosure          (exit 1 on any violation)
  *         pnpm check:ai-disclosure --list   (print what each assertion currently protects)
  * @version-history
+ *   v1.9.4 — 2026-12-12 — aimeat_app_feedback_send and aimeat_app_feedback_update join AI_PROVENANCE_REQUIRED (delivered as direct messages).
  *   v1.9.3 — 2026-12-08 — aimeat_app_space_write joins AI_PROVENANCE_REVIEWED_WITHOUT (an agent's value is stamped by the write itself).
  *   v1.9.2 — 2026-12-07 — aimeat_workspace_publish joins AI_PROVENANCE_REVIEWED_WITHOUT (its note to the approver, on the approval).
  *   v1.9.1 — 2026-12-05 — aimeat_organism_group_save joins AI_PROVENANCE_REVIEWED_WITHOUT (a group's name and one line, its writer recorded on it).
@@ -298,6 +299,10 @@ const AI_PROVENANCE_REQUIRED = [
   'aimeat_designbook_adopt',
   'aimeat_board_post',
   'aimeat_board_reply',
+  // App feedback is delivered to a named person as a direct message (the giver's words to the
+  // author, the author's answer to the giver), so it is stamped as a direct message is (2026-12-12).
+  'aimeat_app_feedback_send',
+  'aimeat_app_feedback_update',
   // A published data package is world-readable at a permanent address and is read by people as
   // well as programs. When an AGENT publishes one, the rows and the change description are
   // model-touched output, and the descriptor carries the resulting record id in aimeat.

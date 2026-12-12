@@ -13,6 +13,8 @@
  *   payload → message → reaction → conversation → delivery log → contact consent.
  * @usage import type { DirectMessageRecord } from '../storage/interface.js';
  * @version-history
+ *   v1.4.0 — 2026-12-12 — DirectMessageRecord.kind gains 'app-feedback' and 'app-feedback-status'
+ *     (services/app/feedback-notice.ts). The column is free text on both providers, so no migration.
  *   v1.3.0 — 2026-10-26 — MessageReactionRecord and MessageReactionSummary: acknowledgement marks on a
  *     single message (table DirectMessageReaction, migration 0118); DirectMessageRecord.reactions is
  *     attached on read, never stored.
@@ -159,8 +161,13 @@ export interface DirectMessageRecord {
    * shows it as a question card with its own actions (answer, pass, refer), and the list marks the
    * thread. 'help-status' is the line that closes one (solved, the thanks, the morsels). Both are set
    * by services/help/ alone; a person writing "can you help" is still an ordinary message.
+   *
+   * 'app-feedback' opens a thread with feedback on an app, from the person who gave it to the app's
+   * owner; 'app-feedback-status' is a line in that thread saying what the author did with it (read,
+   * raised into the wish list, fixed in a version, declined). Both are set by
+   * services/app/feedback-notice.ts alone.
    */
-  kind?: 'system-fault' | 'help-question' | 'help-status';
+  kind?: 'system-fault' | 'help-question' | 'help-status' | 'app-feedback' | 'app-feedback-status';
   /** false = an announcement (recipients cannot reply); omitted/true = a normal message. Travels with the
    *  message (incl. cross-node) so the recipient's node can enforce/hide replies. */
   respondable?: boolean;

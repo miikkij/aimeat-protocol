@@ -24,6 +24,7 @@
  *   previewTransfer · moveApp · custodyAccountOf · placeInCustody
  * @usage const out = await offerTransfer({ storage, config }, { caller, appId, to: 'bob', choices });
  * @version-history
+ *   v1.1.1 — 2026-12-12 — The list of what moves names the app's feedback.
  *   v1.1.0 — 2026-12-08 — An organism's app: the organism's owners and admins offer it, it stays in the
  *     organism with its grants unless `keep_organism` is false; moveApp exported (app space phase 3b).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
@@ -282,7 +283,7 @@ export async function previewTransfer(deps: Deps, ask: { caller: CallerContext; 
   const stays = !!app.organismId && (offer ? !!offer.keepOrganism : true);
   return {
     ok: true as const, app_id: app.appId, app: ref, ...(offer ? { offer: offerView(offer) } : {}),
-    moves: ['versions and draft', 'the app\'s own space', 'settings, tools, agent face, data map, audit log', 'design spec, roadmap, plan', 'roster and build levels', 'registered people', 'address and origin', 'icon and screenshots', 'compliance documents (marked for review)'],
+    moves: ['versions and draft', 'the app\'s own space', 'settings, tools, agent face, data map, audit log', 'design spec, roadmap, plan, feedback', 'roster and build levels', 'registered people', 'address and origin', 'icon and screenshots', 'compliance documents (marked for review)'],
     stays: ['the former owner\'s own memory, keys and agents', 'receipts and sales records (buyers keep what they bought)', 'the former owner\'s skills', 'the usage ledger'],
     ...(app.organismId ? { organism: { id: app.organismId, stays } } : {}),
     stops: [stays ? `${grants} grants people gave the app: they move with it, because the app stays in its organism` : `${grants} grants people gave the app: revoked, each person told and asked again`, 'push devices subscribed to it', 'open roster invitations', 'the former owner\'s market listing of its tools', 'new sales until the new owner connects their own payment account'],

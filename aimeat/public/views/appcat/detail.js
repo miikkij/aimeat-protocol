@@ -36,6 +36,8 @@
  * @structure Detail({ app, onClose }) · SECTION_IDS
  * @usage html`<${Detail} app=${cat.detail} onClose=${closeDetail} />`
  * @version-history
+ *   2026-12-12 — The section "Feedback" (sections/feedback.js), and `?section=<id>` opens the detail at
+ *     that section.
  *   2026-12-08 — The sections "Application data" (sections/appdata.js) and "Organisation"
  *     (sections/organism.js), app space phase 4.
  *   2026-12-04 — The section "Parts" (sections/parts.js), after "What it needs" on the owner's own
@@ -130,6 +132,7 @@ const SECTION_LOADERS = {
   history: () => import('/views/appcat/sections/history.js'),
   versions: () => import('/views/appcat/sections/versions.js'),
   roadmap: () => import('/views/appcat/sections/roadmap.js'),
+  feedback: () => import('/views/appcat/sections/feedback.js'),
   visitors: () => import('/views/appcat/sections/visitors.js'),
   manage: () => import('/views/appcat/sections/manage.js'),
   internet: () => import('/views/appcat/sections/internet.js'),
@@ -322,6 +325,18 @@ function DetailView({ given, onClose }) {
   visible.forEach(({ mod }) => ids.push(DOM_ID(mod.meta.id)));
   const rail = useDetailRail(bodyRef, ids, ref);
   scrollRef.current = rail.scrollToId;
+  // A link may open the detail at one section, `?section=feedback` (services/app/feedback-notice.ts):
+  // brought up once it shows, and taken off the address so a reload does not jump again.
+  const wantedSection = useRef(typeof location !== 'undefined' ? new URLSearchParams(location.search).get('section') : null);
+  useEffect(() => {
+    const id = wantedSection.current;
+    if (!id || !visible.some(({ mod }) => mod.meta.id === id)) return;
+    wantedSection.current = null;
+    setTimeout(() => d.scrollTo(id), 0);
+    const url = new URL(location.href);
+    url.searchParams.delete('section');
+    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+  });
   const total = two(visible.length);
 
   let n = 0;

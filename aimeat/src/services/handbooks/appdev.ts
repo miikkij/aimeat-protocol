@@ -5,6 +5,7 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-12 — The app's feedback: the switch, the Feedback section and the tools that read and handle it.
  *   2026-12-12 — The uploaded icon is the installed icon on every device and the tab's icon, and a
  *     maskable icon keeps its subject inside the middle 80 %.
  *   2026-12-11 — "AI allowance", the decided term, for the owner's AI budget (was "AI credit").
@@ -557,6 +558,15 @@ version. The publish answer contains \`design_spec_hint\` when the spec is missi
 has fallen behind. Only the owner removes it (\`spec_clear\`). The owner sees and edits it on the app's
 own page in the App Catalog, in its Design spec section, beside the Roadmap and Who else may build
 this sections.
+
+**Feedback from the people who use the app.** Off until the owner turns it on with \`aimeat_app_manage\`
+action \`marks\` and \`feedback\`: \`on\` puts a feedback mark on the served app, \`hidden\` takes feedback
+without it, for an app with a feedback button of its own; that button links to
+\`/v1/feedback/<owner>/<app>\`, the app's feedback page. Feedback arrives in the owner's Messages and
+in the app's Feedback section. \`aimeat_app_feedback_list\` reads it, \`aimeat_app_feedback_update\`
+sets its status and answers (fixed with \`version: "next"\` when the fix is in the draft: the next
+publish stamps the version and tells the person), and \`aimeat_app_feedback_to_roadmap\` raises an item
+into the roadmap's wishes. Each change reaches the person who gave it.
 
 **The app's acceptance criteria.** The spec holds what "correct" means for the app, one line each:
 an \`id\`, one sentence, how it is proven (\`check\`: lint, scenario, screenshot, eval or person) and

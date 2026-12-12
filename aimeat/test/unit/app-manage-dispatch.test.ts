@@ -6,6 +6,7 @@
  *   end by test/e2e-app-manage.ts.
  * @usage pnpm test -- app-manage-dispatch
  * @version-history
+ *   2026-12-12 — marks carries feedback.
  *   2026-12-07 — structure_clear reaches DELETE .../structure.
  *   2026-12-02 — compliance with a filename reaches GET /v1/apps/:owner/:filename/compliance.
  *   2026-11-28 — criteria_set sends `still_hold`.
@@ -75,7 +76,7 @@ function recorder(answer: (s: Sent) => { ok: boolean; data?: unknown; error?: { 
 /** One distinctive value per field, so its arrival on the wire can be found. */
 const VALUE: Record<string, unknown> = {
     filename: 'shop.html', owner: 'alice', index: true, title: 'zqxtitle', description: 'zqxdesc', keywords: ['zqxkw'],
-    image: 'https://x/zqximg.png', lang: 'fi', badge: false, install: true, aiUse: false, info: false, tucked: true, kind: 'privacy', format: 'markdown',
+    image: 'https://x/zqximg.png', lang: 'fi', badge: false, install: true, aiUse: false, info: false, tucked: true, feedback: 'hidden', kind: 'privacy', format: 'markdown',
     content: 'zqxcontent', remove: true, limit: 7, days: 9, on: true, geo: 'region', detail: ['zqxdetail'],
     layout: { v: 1, blocks: [] }, note: 'zqxnote', version: 3, name: 'zqxname', descriptions: { fi: 'zqxfi' }, about: 'zqxabout', about_lang: 'zqxlang', listing: 'unlisted', parked: true,
     forkable: true, access_code: 'zqxcode', open_to: 'organism:zqxopen', screenshot_public: true, tour_invite: false, protection: { obfuscate: true }, screenshot: 'zqxb64', screenshot_mime_type: 'image/webp', icon: 'zqxicon', storage_key: 'zqxkey.png',

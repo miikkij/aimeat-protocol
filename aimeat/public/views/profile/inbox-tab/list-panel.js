@@ -16,6 +16,7 @@
  * @structure ListPanel · rowIds · isUnread · FILTERS
  * @usage <ListPanel requests conversations activeConv peerDisplay accept block openConversation openFolds toggleFold org filter onFilter />
  * @version-history
+ *   2026-12-12 — A thread app feedback opened carries the chip "Feedback" (inbox.feedbackChip).
  *   v1.16.0 — 2026-12-09 — The filter row (`filter`, `onFilter`): All, To answer, Unread, Archive. The
  *     figures in the page's head move here as the filters' counts (design canvas "Viestit mobiilissa").
  *   v1.15.0 — 2026-11-27 — `foldControl`: the control that folds the list stands at the start of its
@@ -153,6 +154,8 @@ export function ListPanel({ requests, conversations, activeConv, peerDisplay, pe
       chips=${[
         // A thread a question of Ask someone who knows opened (services/help/).
         c.openedKind === 'help-question' ? t('inbox.questionChip') : null,
+        // A thread feedback on an app opened (services/app/feedback-notice.ts).
+        c.openedKind === 'app-feedback' ? t('inbox.feedbackChip') : null,
         !nested && via ? `${t('inbox.viaAgent')} ${via}` : null,
         c.broadcastCount ? t('inbox.broadcastRecipients', { count: String(c.broadcastCount) }) : null,
         c.fold ? t('inbox.org.foldCount', { count: String(c.fold.count) }) : null,

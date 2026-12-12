@@ -40,6 +40,8 @@
  *   });
  *   if ('refusal' in out) return res.status(out.refusal.status).json(error(...));
  * @version-history
+ *   2026-12-12 — After the version is stored, feedback marked fixed for the next version learns it,
+ *     and the people who gave it are told (services/app/feedback-ops.ts stampPendingFixes).
  *   2026-12-12 — The AI functions the app names in its meta: the answer says which run for its users through it (function-use.ts).
  *   2026-12-08 — A warning when the page carries its pictures or game data inline (inline-data.ts).
  *   2026-12-04 — next_steps is told the version this publish made and the source it replaced, so it
@@ -155,6 +157,7 @@ import { appTarget } from '../classification/containers.js';
 import { accountOf } from './members.js';
 import { effectiveDevLevel, mayAct, isSharedApp } from './dev-grant.js';
 import { roadmapGate, addRoadmapEntry, roadmapStamp } from './roadmap.js';
+import { stampPendingFixes } from './feedback-ops.js';
 import { readAppDesignSpec, designSpecStamp, designSpecHint } from './design-spec.js';
 import { owedMissing, owedRefusal } from './owed-gate.js';
 import { randomBytes } from 'node:crypto';
@@ -669,6 +672,9 @@ export async function publishApp(
   // just stored, replaces whatever the previous version had. Best-effort, the publish stands.
   await refreshAppDependencies(storage, { ownerName, filename, versionNumber: newVersion, mimeType, data, manifest })
     .catch(err => logger.warn('publishApp: dependency map not refreshed', { filename, owner: ownerName, error: String(err) }));
+  // Feedback marked fixed for the next version learns this version, and the person who gave it is
+  // told (services/app/feedback-ops.ts). Best-effort and silent: it never throws into the publish.
+  await stampPendingFixes(storage, config, { ownerGaii: ownerGhii, ownerName, filename, versionNumber: newVersion, manifest });
 
   const downloadUrl = `/v1/apps/${encodeURIComponent(ownerName)}/${encodeURIComponent(filename)}`;
   const now = new Date().toISOString();

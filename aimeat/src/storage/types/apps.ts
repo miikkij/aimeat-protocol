@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description App, subdomain, CSM/MSM/schema and system-prompt record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-12 — AppMarks gains `feedback` ('off' | 'on' | 'hidden'): the app's feedback channel
+ *     (services/app/feedback.ts). In the manifest JSON, so no column on either backend.
  *   2026-11-22 — AppManifest.tour (the app's guided tour, parsed at publish) and tourInviteOff (the
  *     owner switched its invitation off). In the manifest JSON, so no column on either backend.
  *   2026-11-07 — CsmRecord gains `visibility` (public | members | private | organism:<id>) and `version`;
@@ -98,6 +100,12 @@ export interface AppMarks {
    * the cookie mark are never tucked. A visitor's own choice wins and is kept per app in the browser.
    */
   tucked?: boolean;
+  /**
+   * The feedback channel (services/app/feedback.ts): 'off' takes no feedback, 'on' shows the feedback
+   * mark on the served app, 'hidden' takes feedback through the feedback page, a direct link and the
+   * agent tool without the mark. Absent = off (Jouni, 2026-12-12).
+   */
+  feedback?: 'off' | 'on' | 'hidden';
 }
 
 /**

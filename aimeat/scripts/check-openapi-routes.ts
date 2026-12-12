@@ -25,6 +25,7 @@
  * @structure norm · contractPairs · codePairs · NOT_API · DECLARED_ELSEWHERE · main
  * @usage pnpm check:openapi-routes   (add --list to print every pair the code declares)
  * @version-history
+ *   2026-12-12 — GET /v1/feedback/{}/{}: an app's feedback page.
  *   v1.0.13 — 2026-12-05 — POST /v1/public/companies/{}/a2a is declared in routes/company/public.ts with router.use.
  *   v1.0.12 — 2026-12-05 — GET and POST /v1/scim/v2/{}/Groups declared by the same SCIM sub-router as /Users.
  *   v1.0.11 — 2026-12-02 — GET /css/bundle/{} answered as a static asset (the shell's joined stylesheets).
@@ -72,6 +73,7 @@ const NOT_API: Record<string, string> = {
     'GET /v1/portal': PAGE,
     'GET /v1/portfolio/{}': PAGE,
     'GET /v1/use-with-ai/{}/{}': PAGE,
+    'GET /v1/feedback/{}/{}': PAGE,
     'GET /v1/dataset/{}/{}': PAGE,
     'GET /v1/privacy': PAGE,
     'GET /v1/privacy/{}': PAGE,

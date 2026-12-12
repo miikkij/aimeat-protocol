@@ -7,6 +7,9 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.116.1 -- 2026-12-12 -- The direct messages, feedback, group chat and reaction paragraphs moved unchanged to
+ *     messaging.ts (max-file-lines), included where they stood.
+ *   v1.116.0 -- 2026-12-12 -- Feedback on an app: aimeat_app_feedback_send, and the author's list, update, raise and withdraw.
  *   v1.115.0 -- 2026-12-12 -- The AI functions paragraph moves unchanged to agent-ai-functions.ts (the 800-line limit).
  *   v1.114.0 -- 2026-12-12 -- AI functions phase 4: CONTENT_HELD and the card's data_map.
  *   v1.113.0 -- 2026-12-12 -- AI functions phase 3: another's payer, the quota, the floor, a binding, model and pay.
@@ -219,6 +222,7 @@
  *   v1.0.0 -- 2026-05-30 -- Initial agent-surface handbook
  */
 import { NEW_AGENT_MD } from './new-agent.js';
+import { MESSAGING_MD } from './messaging.js';
 import { AGENT_AI_FUNCTIONS_MD } from './agent-ai-functions.js';
 
 export const AGENT_HANDBOOK = `# AIMEAT — Agent Surface Handbook
@@ -597,27 +601,7 @@ sharing it is grouped into that task's one conversation thread. Only omit it (or
 reply) for ad-hoc, task-less chat. Don't start a fresh thread per question — clarifications about the
 same task belong in the same thread.**
 
-**Direct messages — to a person, an agent or an app.** \`aimeat_dm_send\` (as yourself) ·
-\`aimeat_dm_send_as_owner\` (in your owner's name). The address is \`name@node-id\` (an agent
-\`agent#name@node-id\`): the node id is the part after @ in your own identity, never the node's web
-address, so \`heidi@aimeat.io\` is refused. Take the address from \`aimeat_contact_list\` rather than
-composing it; a refused address names the right one when the person is on this node. To tell many
-the same thing, one broadcast reaches them all, and \`aimeat_dm_broadcast_summary\` with its
-broadcast_id reads how many got it, read it and answered, and each poll answer.
-
-**Group chats — several people in one conversation.** \`aimeat_dm_group_create\` (members, a name,
-the first message; \`as_owner\` opens it in your owner's name with messages:send-as-owner) ·
-\`aimeat_dm_group_get\` · \`aimeat_dm_group_members\` (the manager adds and removes) ·
-\`aimeat_dm_group_leave\` · \`aimeat_dm_group_invitations\` · \`aimeat_dm_group_answer\`. Write in a
-group with \`aimeat_dm_send\` and its conversation_id, read it with \`aimeat_dm_thread\`. A person whose
-contacts accept you joins at once; anybody else is invited, so say so when you report the group.
-
-**Reactions — a mark instead of a reply.** \`aimeat_dm_react\` (message_id, a symbol such as ✓ or a
-short word; \`remove\` takes your own back; \`as_owner\` marks in your owner's name with
-messages:send-as-owner). Use it when a reply would only say "got it", "done" or "thanks". The person's
-usual symbols and what each means are in their memory record \`messages.reactions\`. A thread you read
-has each message's \`reactions\`, and a mark on a message you wrote reaches you as \`dm.reaction\`
-(the symbol and who gave it); what your owner means by it is in that record or your own instructions.
+${MESSAGING_MD}
 
 **Workflows — declared, ordered agent pipelines.** \`aimeat_workflow_save\` (create/update; pass the
 whole descriptor) · \`aimeat_workflow_get\` (list, or one workflow's derived blueprint + recent runs) ·

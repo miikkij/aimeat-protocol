@@ -24,6 +24,7 @@
  * @usage
  *   registerAllServerTools(mcp, { storage, config, agentGaii: () => gaii, ... });
  * @version-history
+ *   2026-12-12 — registerAppFeedbackTools: the app feedback tools (mcp/app-feedback.ts).
  *   2026-12-08 — registerAppOrganismTools: an organism's app (one tool, mcp/app-organism.ts).
  *   2026-12-08 — registerAppTransferTools: moving an app, the erasure plan (two tools, mcp/app-transfer.ts).
  *   2026-12-08 — registerAppSpaceTools: an app's own space (seven tools, mcp/app-space.ts).
@@ -136,6 +137,7 @@ import type { PeerInfo } from '../services/federation.js';
 import { registerCoreTools } from './core.js';
 import { registerComplianceTools } from './compliance.js';
 import { registerDataMapTools } from './data-map.js';
+import { registerAppFeedbackTools } from './app-feedback.js';
 import { registerClassificationTools } from './classification.js';
 import { registerBoardsTools } from './boards.js';
 import { registerOrganismsTools } from './organisms.js';
@@ -315,6 +317,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerOperatorConfigTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
     registerComplianceTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
     registerDataMapTools(mcp, storage, config, agentGaii, () => scopes, caller);
+    registerAppFeedbackTools(mcp, storage, config, caller);
     registerClassificationTools(mcp, storage, config, agentGaii, scopes, caller);
     registerExtensionsTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller, getToken);
     registerCatalogueTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged);

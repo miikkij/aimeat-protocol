@@ -9,6 +9,7 @@
  *   - registerReadRoutes() — versions, forks, lineage, screenshot GET/POST/DELETE, app download
  * @usage registerReadRoutes(router, config, storage, canonicalOwner); // from appsRouter
  * @version-history
+ *   2026-12-12 — The inline version carries the feedback mark when the owner set feedback `on`.
  *   2026-12-08 — A licence is read under the app's former names too, when it moved to another owner.
  *   2026-12-08 — The served app's #aimeat-app-ref carries `stable_id` (utils/app-id.ts).
  *   2026-12-06 — An app's download is named through attachmentDisposition: a file name with a letter
@@ -149,6 +150,7 @@ import { servedBadgeOn, appReviewedBy } from '../../services/app/marks.js';
 import { appToolNames } from '../../services/app/tool-names.js';
 import { appAiUse } from '../../services/app/ai-use.js';
 import { appInfoMarkFor } from '../../services/app/news.js';
+import { feedbackMarkFor } from '../../services/app/feedback-notice.js';
 import { internetOpenMarkFor } from '../../services/internet-opening/opening-mark.js';
 import { wantsWebmcpBridge } from '../../utils/app-agent-discovery.js';
 import { appOfRequestOrigin } from '../../services/app/origin-target.js';
@@ -725,6 +727,8 @@ export function registerReadRoutes(
                 provenance: prov,
                 aiUse: aiUse ? { use: aiUse, locale } : undefined,
                 info,
+                // The feedback mark, when the owner set the channel to `on` (services/app/feedback.ts).
+                feedback: (runnable && isHtml) ? feedbackMarkFor(config, app, locale) : undefined,
                 internetOpen: internetOpenMarkFor(config, app, locale),
                 visibleLabel: {
                     config, locale,

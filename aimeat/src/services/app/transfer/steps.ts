@@ -37,6 +37,7 @@
  * @structure MoveCtx · TRANSFER_STEPS · runTransferSteps(ctx)
  * @usage const r = await runTransferSteps({ storage, config, from, to, filename, stableId, choices, by });
  * @version-history
+ *   v1.2.0 — 2026-12-12 — The app's feedback record moves with it (namespace app-feedback).
  *   v1.1.0 — 2026-12-08 — `keepGrants`: an organism's app given to another member keeps its grants
  *     (app space phase 3b).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
@@ -77,6 +78,7 @@ import { ownerGhiiOf } from '../../../utils/gaii.js';
 const PLATFORM_RECORDS: ReadonlyArray<{ ns: string; prefix: string }> = [
   { ns: 'app-design-spec', prefix: 'appdesignspec.' },
   { ns: 'app-roadmap', prefix: 'approadmap.' },
+  { ns: 'app-feedback', prefix: 'appfeedback.' },
   { ns: 'app-plan', prefix: 'appplan.' },
   { ns: 'app-scope-allowance', prefix: 'appscopeallowance.' },
   { ns: 'app-product', prefix: 'appprod.' },

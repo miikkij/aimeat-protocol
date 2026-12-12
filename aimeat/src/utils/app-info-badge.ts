@@ -28,6 +28,7 @@
  * @structure APP_INFO_MARK; APP_INFO_WIDTH_VAR; AppInfoBadgeSpec; appInfoBadgeSnippet(spec)
  * @usage parts.push(appInfoBadgeSnippet({ ... }));  // via applyServeMarks({ info })
  * @version-history
+ *   2026-12-12 — The feedback mark tucks away with the others.
  *   v1.3.0 — 2026-12-12 — `closed`: on a node that shows its content to its own accounts only, the
  *     script's data says so, and the script opens no visitor's stream there. The gate answered every
  *     such ask 401, once before each sign-in and five times for a page left signed out.
@@ -139,6 +140,7 @@ const TUCKABLE = [
   '#aimeat-ai-use>label', '#aimeat-ai-use>span',
   '#aimeat-install-chip',
   '#aimeat-app-info>label', '#aimeat-app-info>span',
+  '#aimeat-feedback>label', '#aimeat-feedback>span',
 ];
 
 export function appInfoBadgeSnippet(spec: AppInfoBadgeSpec): string {

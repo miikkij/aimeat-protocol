@@ -36,6 +36,8 @@
  *   const out = await applyOwnerMarksUpdate(storage, { ownerGaii, filename },
  *     { marks: body.marks, author: body.author, actor: { ghii, ownerPrincipal } });
  * @version-history
+ *   v1.7.0 — 2026-12-12 — A sixth key, `feedback`: the app's feedback channel, 'off' | 'on' | 'hidden'
+ *     (services/app/feedback.ts). A string rather than a boolean, and absent = off.
  *   v1.6.0 — 2026-11-15 — ownerAppMarks answers `install` (services/app/install-readiness.ts): who can
  *     install the app and whether it has its own PNG icon.
  *   v1.5.0 — 2026-10-18 — Two more: `info`, the app-info mark (absent = on), and `tucked`, whether the
@@ -60,6 +62,7 @@ import { recordAppAudit, type AppAuditAction } from './audit.js';
 import { appAiUseOn } from '../../utils/app-ai-use-badge.js';
 import { appInfoMarkOn, appMarksTucked } from '../../utils/app-info-badge.js';
 import { appInstallReadiness, type AppInstallReadiness } from './install-readiness.js';
+import { appFeedbackMode, FEEDBACK_MODES, type FeedbackMode } from './feedback.js';
 
 export const AUTHOR_NAME_MAX = 120;
 
@@ -103,18 +106,28 @@ export function appReviewedBy(m: AppManifest | undefined | null): string | undef
 
 // ── Request shapes ──────────────────────────────────────────────────────────────────────────────
 
-const MARK_KEYS: ReadonlyArray<keyof AppMarks> = ['badge', 'install', 'aiUse', 'info', 'tucked'];
+const MARK_KEYS = ['badge', 'install', 'aiUse', 'info', 'tucked'] as const;
 
-/** `{ badge?, install?, aiUse?, info?, tucked? }`, each a boolean; anything else is refused by name. */
+/**
+ * `{ badge?, install?, aiUse?, info?, tucked?, feedback? }`: the first five booleans, `feedback` one of
+ * 'off', 'on' or 'hidden'. Anything else is refused by name.
+ */
 export function parseMarksInput(input: unknown): { marks: Partial<AppMarks> } | { error: string } {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) {
-    return { error: 'marks must be an object of booleans (badge, install, aiUse, info, tucked)' };
+    return { error: 'marks must be an object (badge, install, aiUse, info, tucked as booleans; feedback as off, on or hidden)' };
   }
   const marks: Partial<AppMarks> = {};
   for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
-    if (!(MARK_KEYS as readonly string[]).includes(k)) return { error: `marks.${k} is not a mark (badge, install, aiUse, info, tucked)` };
+    if (k === 'feedback') {
+      if (typeof v !== 'string' || !(FEEDBACK_MODES as readonly string[]).includes(v)) {
+        return { error: 'marks.feedback must be off, on or hidden' };
+      }
+      marks.feedback = v as FeedbackMode;
+      continue;
+    }
+    if (!(MARK_KEYS as readonly string[]).includes(k)) return { error: `marks.${k} is not a mark (badge, install, aiUse, info, tucked, feedback)` };
     if (typeof v !== 'boolean') return { error: `marks.${k} must be a boolean` };
-    marks[k as keyof AppMarks] = v;
+    marks[k as (typeof MARK_KEYS)[number]] = v;
   }
   return { marks };
 }
@@ -138,7 +151,7 @@ export function parseAuthorInput(input: unknown): { name: string | null } | { er
 // ── State and notes ─────────────────────────────────────────────────────────────────────────────
 
 export interface AppMarksState {
-  marks: { badge: boolean; install: boolean; aiUse: boolean; info: boolean; tucked: boolean };
+  marks: { badge: boolean; install: boolean; aiUse: boolean; info: boolean; tucked: boolean; feedback: FeedbackMode };
   authorship: AppAuthorship | null;
   authorshipLog: AppAuthorshipLogEntry[];
 }
@@ -148,7 +161,7 @@ export function appMarksState(app: Pick<AppSummaryRecord, 'manifest'>): AppMarks
   return {
     marks: {
       badge: appBadgeOn(m), install: appInstallChipOn(m), aiUse: appAiUseOn(m),
-      info: appInfoMarkOn(m), tucked: appMarksTucked(m),
+      info: appInfoMarkOn(m), tucked: appMarksTucked(m), feedback: appFeedbackMode(m),
     },
     authorship: m?.authorship ?? null,
     authorshipLog: m?.authorshipLog ?? [],
@@ -238,6 +251,9 @@ export async function applyOwnerMarksUpdate(
         ? 'The marks on this app now start tucked away and come into view when the pointer nears the corner. The AI label and the cookie mark stay in view. A visitor who chose otherwise keeps their choice.'
         : 'The marks on this app now start in view. A visitor who tucked them away keeps their choice.');
     }
+    if (update.marks.feedback !== undefined && update.marks.feedback !== before.marks.feedback) {
+      notes.push(FEEDBACK_NOTES[update.marks.feedback]);
+    }
   }
 
   if (author !== undefined) {
@@ -272,6 +288,7 @@ export async function applyOwnerMarksUpdate(
     if (update.marks?.aiUse !== undefined && update.marks.aiUse !== before.marks.aiUse) await audit('marks.aiUse', { on: update.marks.aiUse });
     if (update.marks?.info !== undefined && update.marks.info !== before.marks.info) await audit('marks.info', { on: update.marks.info });
     if (update.marks?.tucked !== undefined && update.marks.tucked !== before.marks.tucked) await audit('marks.tucked', { on: update.marks.tucked });
+    if (update.marks?.feedback !== undefined && update.marks.feedback !== before.marks.feedback) await audit('marks.feedback', { mode: update.marks.feedback });
     if (update.authorship === null) await audit('authorship.cleared', { name: before.authorship?.name ?? null });
     else if (update.authorship) await audit('authorship.declared', { name: update.authorship.name });
     // The catalogue card and the details view read these, so the views watching 'apps' have to
@@ -284,6 +301,13 @@ export async function applyOwnerMarksUpdate(
   if (!notes.length) notes.push('Nothing changed: the app already stood where you asked.');
   return { state: appMarksState(after), note: notes.join(' ') };
 }
+
+/** What the served app does after the feedback switch changed, one sentence per mode. */
+const FEEDBACK_NOTES: Record<FeedbackMode, string> = {
+  off: 'This app takes no feedback now. Feedback already given stays where it is until you handle it.',
+  on: 'This app takes feedback now: the feedback mark is on the served app, and signed-in people and their AIs can send you feedback. It arrives in your Messages and in the app\'s Feedback section.',
+  hidden: 'This app takes feedback now without a mark: signed-in people reach the feedback page through your own link or button, and their AIs through the feedback tool. It arrives in your Messages and in the app\'s Feedback section.',
+};
 
 function appendLog(log: AppAuthorshipLogEntry[], entry: AppAuthorshipLogEntry): AppAuthorshipLogEntry[] {
   const next = [...log, entry];

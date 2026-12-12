@@ -26,6 +26,8 @@
  *   2026-12-13 — Step own_file_stores: the person's own file stores record, with its sealed access key,
  *     and the operator's answer for the account go, so the next holder of the name starts with neither
  *     (review in portions, unit M2).
+ *   2026-12-12 — The feedback on this person's apps goes in app_builder_records, and the feedback they
+ *     gave on other people's apps in the step app_feedback_given (services/app/feedback.ts).
  *   2026-12-08 — Step app_former_names: the names the person's moved apps had (app space phase 3).
  *   2026-12-08 — Step 1a, before every delete: the apps handed on to the custody account by the
  *     person's choice or because others use them, and the records a law asks to keep held or confirmed
@@ -222,6 +224,7 @@ import { eraseAppPlansOf } from '../app/plan.js';
 import { eraseAppProductsOf } from '../app/products.js';
 import { eraseProductPurchasesOf } from '../../commerce/product-sale.js';
 import { eraseAppRoadmapsOf } from '../app/roadmap.js';
+import { eraseAppFeedbackOf, eraseFeedbackGivenBy } from '../app/feedback.js';
 import { revokeEntitlementsOfAccount } from '../entitlement/erasure.js';
 import { erasePackageRecordsOf } from '../packages/sale/package-erasure.js';
 import { uninstallExtension } from '../extension/lifecycle.js';
@@ -733,8 +736,17 @@ export async function eraseOwner(
       const n = await eraseAppDesignSpecsOf(storage, name) + await eraseAppRoadmapsOf(storage, name)
         + await eraseAppPlansOf(storage, name)
         // What this person's apps sold once, and the purchases made of them (commerce/product-sale.ts).
-        + await eraseAppProductsOf(storage, name) + await eraseProductPurchasesOf(storage, name);
+        + await eraseAppProductsOf(storage, name) + await eraseProductPurchasesOf(storage, name)
+        // The feedback people gave on this person's apps (services/app/feedback.ts).
+        + await eraseAppFeedbackOf(storage, name);
       return n ? `app_builder_records:${n}` : null;
+    }, deletionLog, storage);
+
+    // The feedback this person gave on other people's apps: their words, kept in each app's record,
+    // which the cascade never sees. The Messages threads go with the person's mailbox.
+    await step('app_feedback_given', async () => {
+      const n = await eraseFeedbackGivenBy(storage, ghii);
+      return n ? `app_feedback_given:${n}` : null;
     }, deletionLog, storage);
 
     // Exchange contracts and grants (services/entitlement/erasure.ts). Keyed by a hash of the

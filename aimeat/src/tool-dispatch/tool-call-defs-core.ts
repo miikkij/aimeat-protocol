@@ -8,6 +8,7 @@
  * @usage
  *   import { coreTools } from './tool-call-defs-core.js';
  * @version-history
+ *   2026-12-12 -- The app feedback tools: tool-call-defs-app-feedback.ts.
  *   2026-12-12 -- aimeat_capabilities_invoke forwards dry_run, compare_version and check_output (AI functions phase 2).
  *   2026-12-12 -- aimeat_capabilities_create and _update forward `function`; _invoke forwards `version`
  *     (AI functions phase 1).
@@ -90,6 +91,7 @@
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
 import { query, requiredString, optionalString, requiredValue, optionalNumber, optionalBoolean, optionalArray, optionalRecord, requiredRecord, withProvenanceFields } from './tool-call-helpers.js';
 import { dataMapCliTools } from './tool-call-defs-data-map.js';
+import { appFeedbackCliTools } from './tool-call-defs-app-feedback.js';
 import { memoryWriteMode } from '../utils/memory-write-mode.js';
 import { complianceCliTools } from './tool-call-defs-compliance.js';
 
@@ -562,6 +564,8 @@ export const coreTools: ConnectCliToolDefinition[] = [
     ...complianceCliTools,
     // The data map tools: tool-call-defs-data-map.ts (max-file-lines).
     ...dataMapCliTools,
+    // The app feedback tools: tool-call-defs-app-feedback.ts.
+    ...appFeedbackCliTools,
     {
         name: 'aimeat_memory_hands',
         handler: ({ client }, input) =>

@@ -51,6 +51,7 @@
  *   const { data, removed } = stripServedMarks(upload);
  *   res.json({ ...fields, ...servedMarksResponse(out) });
  * @version-history
+ *   2026-12-12 — The feedback mark (utils/app-feedback-badge.ts) is stripped like the app-info mark.
  *   v1.6.0 — 2026-11-06 — The app body (#aimeat-app-body, utils/app-page-body.ts): the app's name and
  *     description the serve pass writes for a search-visible app (TARGET-089).
  *   v1.5.1 — 2026-10-25 — The `<html>` tag is found with findDocumentElement
@@ -74,6 +75,7 @@
 import { BADGE_MARK } from '../../utils/app-badge.js';
 import { AI_USE_MARK } from '../../utils/app-ai-use-badge.js';
 import { APP_INFO_MARK } from '../../utils/app-info-badge.js';
+import { FEEDBACK_MARK } from '../../utils/app-feedback-badge.js';
 import { INTERNET_OPEN_MARK } from '../../utils/app-internet-open-badge.js';
 import { RESERVE_MARK } from '../../utils/app-chrome-reserve.js';
 import { APP_REF_MARK, DISCOVERY_MARK } from '../../utils/app-agent-discovery.js';
@@ -86,7 +88,7 @@ import { findDocumentElement } from '../../utils/html-document-element.js';
 
 /** Which of the node's marks a removal was. One word per block the serve pass writes. */
 export type ServedMarkKind =
-  | 'chrome-reserve' | 'badge' | 'ai-use' | 'app-info' | 'internet-open' | 'ai-disclosure' | 'ai-label' | 'agent-discovery' | 'app-ref' | 'reviewed-by'
+  | 'chrome-reserve' | 'badge' | 'ai-use' | 'app-info' | 'feedback' | 'internet-open' | 'ai-disclosure' | 'ai-label' | 'agent-discovery' | 'app-ref' | 'reviewed-by'
   | 'frame-support' | 'owner-tags' | 'behaviour' | 'app-body';
 
 /** One kind of mark taken out of an upload, with everything of that kind summed. */
@@ -116,6 +118,7 @@ const BADGE_OPEN = `<div ${BADGE_MARK}>`;
 const BADGE_V1_OPEN = `<a ${BADGE_MARK} href="https://aimeat.io/" target="_blank" rel="noopener noreferrer" aria-label="`;
 const AI_USE_OPEN = `<div ${AI_USE_MARK}>`;
 const APP_INFO_OPEN = `<div ${APP_INFO_MARK}>`;
+const FEEDBACK_OPEN = `<div ${FEEDBACK_MARK}>`;
 const INTERNET_OPEN_OPEN = `<div ${INTERNET_OPEN_MARK}>`;
 const PROVENANCE_OPEN = `<script type="application/ld+json" ${PROVENANCE_HTML_MARK}>`;
 const PROVENANCE_LINK_OPEN = '<link rel="ai-provenance" href="';
@@ -157,6 +160,7 @@ const ORDER: ReadonlyArray<{ mark: ServedMarkKind; marker: string; words: string
   { mark: 'chrome-reserve', marker: RESERVE_MARK, words: 'the declaration of the bottom strip the node\'s chrome takes' },
   { mark: 'ai-use', marker: AI_USE_MARK, words: 'the "Use with your AI" mark' },
   { mark: 'app-info', marker: APP_INFO_MARK, words: 'the app-info mark' },
+  { mark: 'feedback', marker: FEEDBACK_MARK, words: 'the feedback mark' },
   { mark: 'internet-open', marker: INTERNET_OPEN_MARK, words: 'the line saying the app is open to the internet' },
   { mark: 'ai-disclosure', marker: PROVENANCE_HTML_MARK, words: 'the AI-disclosure marks (meta, record link, JSON-LD and the attribute on <html>)' },
   { mark: 'ai-label', marker: 'id="aimeat-ai-label"', words: 'the visible AI label' },
@@ -280,6 +284,12 @@ function findCuts(text: string): Cut[] {
   for (const at of anchors(APP_INFO_OPEN)) {
     const end = endOf(at + APP_INFO_OPEN.length, '</div>');
     if (end > 0) cut('app-info', at, end);
+  }
+
+  // The feedback mark: the same shape again.
+  for (const at of anchors(FEEDBACK_OPEN)) {
+    const end = endOf(at + FEEDBACK_OPEN.length, '</div>');
+    if (end > 0) cut('feedback', at, end);
   }
 
   // The internet-open line: one `<div>` whose style is raw text and which holds no `<div>`.

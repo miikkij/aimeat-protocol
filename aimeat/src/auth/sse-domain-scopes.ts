@@ -22,6 +22,7 @@
  *   const allow = allowedDomains(req.auth!.scopes);        // Set<string> | null (null = all)
  *   const visible = filterDomains(['memory', 'wallet'], allow);
  * @version-history
+ *   v1.19.0 — 2026-12-12 — `app-feedback` → app:write: feedback on one of the owner's apps came in or changed.
  *   v1.18.0 — 2026-11-26 — `operator-services` → operator:service-provision (services/operator-services/
  *     events.ts), in WILDCARD_NEVER_OPENS: a '*' principal hears it only while holding that word too.
  *     Every other domain is answered for '*' as before.
@@ -98,6 +99,9 @@ export const DOMAIN_SCOPE: Readonly<Record<string, string>> = Object.freeze({
   // Public discovery surfaces
   catalogue: 'catalogue:read',
   apps: 'catalogue:read',
+  // Feedback on one of the owner's apps came in or changed (services/app/feedback-ops.ts). The word
+  // the feedback list asks: an agent that may handle the feedback hears that there is some.
+  'app-feedback': 'app:write',
   // An app's plan changed: a choice on its structure page, or a line from the AI building it
   // (services/app/structure.ts). The word the plan's own read and write ask.
   'app-plans': 'app:write',

@@ -928,6 +928,7 @@ const ALL_SUITES = [
     'test/e2e-app-tool-money-prices.ts',
     'test/e2e-app-dev-grant.ts',
     'test/e2e-app-roadmap.ts',
+    'test/e2e-app-feedback.ts',
     'test/e2e-app-design-spec.ts',
     'test/e2e-app-structure.ts',
     'test/e2e-app-delete-sweep.ts',

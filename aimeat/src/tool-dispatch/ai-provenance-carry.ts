@@ -57,6 +57,7 @@
  *   });
  *   return jsonContent(withProvenanceEcho(resp.data ?? resp, echo));
  * @version-history
+ *   v1.3.10 — 2026-12-12 — aimeat_app_feedback_send and aimeat_app_feedback_update: recorded-by-route.
  *   v1.3.9 — 2026-11-25 — aimeat_knowledge_contribute: recorded-by-route, POST /v1/knowledge/:id/entries
  *     (it was not-carried, naming the organism-sharing route, which takes no entry).
  *   v1.3.8 — 2026-11-25 — aimeat_knowledge_create: recorded-by-route, POST /v1/knowledge/import.
@@ -181,6 +182,11 @@ export const CONNECTOR_PROVENANCE_CARRIERS: Record<string, ProvenanceCarrier> = 
   aimeat_dm_send: { kind: 'recorded-by-route', route: 'POST /v1/messages' },
   aimeat_dm_broadcast: { kind: 'recorded-by-route', route: 'POST /v1/messages/broadcast' },
   aimeat_dm_send_as_owner: { kind: 'recorded-by-route', route: 'POST /v1/messages' },
+  // services/app/feedback-ops.ts mints the record of the message that carries the feedback or the
+  // answer, refuses a declaration the caller may not make before anything is written, and names the
+  // record in its answer (`ai_provenance_id`), as a direct message does (2026-12-12).
+  aimeat_app_feedback_send: { kind: 'recorded-by-route', route: 'POST /v1/apps/:owner/:filename/feedback' },
+  aimeat_app_feedback_update: { kind: 'recorded-by-route', route: 'PATCH /v1/apps/:owner/:filename/feedback/:id' },
   // services/conversation/group-open.ts records the first message's declaration, as a send does.
   aimeat_dm_group_create: { kind: 'recorded-by-route', route: 'POST /v1/messages/groups' },
   // The route records the declaration and attaches an id from the body, refuses a declaration the

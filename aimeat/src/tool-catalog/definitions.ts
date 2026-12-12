@@ -13,6 +13,7 @@
  * @usage
  *   import { CLI_FALLBACK_TOOL_DEFINITIONS } from './definitions.js';
  * @version-history
+ *   v1.x -- 2026-12-12 -- appFeedbackTools: the app feedback tools (definitions/app-feedback.ts).
  *   v1.x -- 2026-12-08 -- appOrganismTools: an organism's app (definitions/app-organism.ts).
  *   v1.x -- 2026-12-08 -- appTransferTools: moving an app to another owner, the erasure plan (definitions/app-transfer.ts).
  *   v1.x -- 2026-12-08 -- appSpaceTools: an app's own space (definitions/app-space.ts).
@@ -129,6 +130,7 @@ import { exchangeTools } from './definitions/exchange.js';
 import { complianceTools } from './definitions/compliance.js';
 import { installSetTools } from './definitions/install-sets.js';
 import { dataMapTools } from './definitions/data-map.js';
+import { appFeedbackTools } from './definitions/app-feedback.js';
 import { classificationTools } from './definitions/classification.js';
 import { surfaceLayoutTools } from './definitions/surface-layout.js';
 import { designbookTools } from './definitions/designbook.js';
@@ -216,6 +218,7 @@ const CATALOG: CatalogTool[] = [
     ...complianceTools,
     ...installSetTools,
     ...dataMapTools,
+    ...appFeedbackTools,
     ...classificationTools,
     ...surfaceLayoutTools,
     ...designbookTools,
@@ -289,7 +292,7 @@ export type CatalogTool =
     | (typeof operatorConfigTools)[number] | (typeof organismsWorkspacesAppsTools)[number] | (typeof appManageTools)[number]
     | (typeof extensionsCortexTools)[number] | (typeof packagesTools)[number] | (typeof commerceTools)[number]
     | (typeof companyTools)[number] | (typeof exchangeTools)[number] | (typeof complianceTools)[number]
-    | (typeof installSetTools)[number] | (typeof dataMapTools)[number] | (typeof classificationTools)[number]
+    | (typeof installSetTools)[number] | (typeof dataMapTools)[number] | (typeof appFeedbackTools)[number] | (typeof classificationTools)[number]
     | (typeof surfaceLayoutTools)[number] | (typeof designbookTools)[number] | (typeof uiLibraryTools)[number]
     | (typeof themeTools)[number] | (typeof connectionTools)[number] | (typeof connectionFileTools)[number]
     | (typeof refineryTools)[number] | (typeof contentTools)[number] | (typeof mcpProxyTools)[number]

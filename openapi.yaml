@@ -31617,6 +31617,27 @@ paths:
         '401':
           $ref: '#/components/responses/AimeatError'
 
+  /v1/apps/feedback:
+    get:
+      operationId: appFeedbackMine
+      summary: The feedback on every app of the caller's own
+      description: >
+        For "has any feedback come in on my apps?". Requires scope app:write. Query `status`: `open`
+        (the default) or `all`; `app`: one filename. Response `data`: `{ apps: [{ app, filename,
+        counts, section, items }], open, meaning }`.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [open, all] } }
+        - { name: app, in: query, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /v1/apps/visitors:
     get:
       operationId: appVisitors
@@ -46550,6 +46571,7 @@ paths:
                     aiUse: { type: boolean, description: 'The "Use with your AI" mark, served when the app has public app tools or bound skills; it links to /v1/use-with-ai/{owner}/{filename}' }
                     info: { type: boolean, description: 'The app-info mark: the version, when it was last updated and what changed. An open page reloads itself on a new version either way.' }
                     tucked: { type: boolean, description: 'Off unless switched on: the optional marks start tucked away and come into view near the corner. The AI label and the cookie mark are never tucked; a visitor''s own choice wins.' }
+                    feedback: { type: string, enum: [off, on, hidden], description: 'The feedback channel, off unless set: `on` shows the feedback mark and takes feedback from signed-in people and their AIs, `hidden` takes it without the mark (GET/POST /v1/apps/{owner}/{filename}/feedback).' }
                 author:
                   type: string
                   nullable: true
@@ -51363,6 +51385,195 @@ paths:
                           builder: { type: boolean }
         '404':
           $ref: '#/components/responses/NotFound'
+  /v1/apps/{owner}/{filename}/feedback:
+    get:
+      operationId: appFeedbackGet
+      summary: Whether this app takes feedback, and the feedback items the caller may read
+      description: >
+        Open to anybody, who learns the owner's feedback switch (`mode`: off, on or hidden) and
+        `takes_feedback`. The people inside the build (the owner, the owner's agents and apps, anybody
+        holding a development right) who hold app:write read every item with `counts`; a signed-in
+        person reads only the items they gave. Each item carries its kind, the giver's words, what they
+        saw (`context`), its status, `stale` (open and untouched for 60 days) and the Messages thread it
+        travels in (`conversation_id`, `thread`). A closed item leaves the record 90 days after it was
+        closed. Query `status`: `open` or one status. Response `data`: `{ app, app_version, mode,
+        takes_feedback, signed_in, inside_the_build, items, counts?, section?, feedback_page, meaning }`.
+      tags: [Apps]
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: filename, in: path, required: true, schema: { type: string } }
+        - { name: status, in: query, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      operationId: appFeedbackSend
+      summary: Give feedback on an app to its author
+      description: >
+        Signed in on this node, in person or through an agent, on an app whose owner set feedback to
+        `on` or `hidden` (403 FEEDBACK_OFF otherwise), and not on your own app (400 OWN_APP). Requires
+        scope social:write. Body `{ kind?, text, context? }`: `kind` is bug (the default), wish,
+        question or praise; `text` is 3 to 4000 characters; `context` holds what the person saw
+        (`version`, `view`, `lang`, `browser`). The feedback opens a Messages thread from the giver to
+        the app's owner, and every change the author makes is a line in that thread. One account holds
+        at most 10 open items on one app (409 FEEDBACK_LIMIT_REACHED) and gives at most 20 a day
+        (429 FEEDBACK_DAILY_LIMIT); the account's message send limit applies (429 RATE_LIMITED).
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: filename, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                kind: { type: string, enum: [bug, wish, question, praise], default: bug }
+                text: { type: string, minLength: 3, maxLength: 4000 }
+                context:
+                  type: object
+                  properties:
+                    version: { type: integer, minimum: 1 }
+                    view: { type: string, maxLength: 300 }
+                    lang: { type: string, maxLength: 20 }
+                    browser: { type: string, maxLength: 300 }
+                ai_provenance:
+                  allOf:
+                    - $ref: '#/components/schemas/AiProvenanceDeclaration'
+                  description: How the feedback's words were made, recorded on the message that carries them, as on a direct message.
+                ai_provenance_id: { type: string, description: An existing provenance record of the caller's own account. }
+      responses:
+        '201':
+          description: Created. Returns the item and the app's feedback page.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: FEEDBACK_LIMIT_REACHED, or the opening message could not be delivered.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '429':
+          description: FEEDBACK_DAILY_LIMIT or RATE_LIMITED.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+  /v1/apps/{owner}/{filename}/feedback/{id}:
+    patch:
+      operationId: appFeedbackUpdate
+      summary: Set a feedback item's status, answer it, or both
+      description: >
+        For the people inside the build. Requires scope app:write. Body `{ status?, reply?, version?,
+        duplicate_of? }`. `status`: new, read, working, fixed, declined or duplicate. `version` goes
+        with fixed: a published version number, or `next` when the fix is in the draft, in which case
+        the next publish stamps its version and tells the giver; absent, the live version. A fixed item
+        that was raised into the wish list takes its wish off the list. The giver is told in the item's
+        Messages thread, in their language, with `reply` after the node's line.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: filename, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [new, read, working, fixed, declined, duplicate] }
+                reply: { type: string, maxLength: 2000 }
+                version:
+                  oneOf:
+                    - { type: integer, minimum: 1 }
+                    - { type: string, enum: [next] }
+                duplicate_of: { type: string }
+                ai_provenance:
+                  allOf:
+                    - $ref: '#/components/schemas/AiProvenanceDeclaration'
+                  description: How the answer's words were made, recorded on the line that carries them to the giver.
+                ai_provenance_id: { type: string, description: An existing provenance record of the caller's own account. }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: appFeedbackWithdraw
+      summary: Withdraw a feedback item
+      description: >
+        The person who gave it withdraws their own item, or the app's owner removes any. Requires
+        scope social:write. The Messages thread stays with both.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: filename, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/apps/{owner}/{filename}/feedback/{id}/roadmap:
+    post:
+      operationId: appFeedbackRaise
+      summary: Raise a feedback item into the app's wish list
+      description: >
+        For the people inside the build. Requires scope app:write. Body `{ what? }`: the wish in one
+        sentence, at most 600 characters; absent, the item's own words. Adds a `wanted` line to the
+        app's roadmap, keeps its id on the item (`roadmap_entry_id`) and tells the giver. 409
+        ALREADY_RAISED when the item is on the list already; the roadmap's own 409 codes pass through.
+      tags: [Apps]
+      security:
+        - BearerAuth: []
+      parameters:
+        - { name: owner, in: path, required: true, schema: { type: string } }
+        - { name: filename, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                what: { type: string, maxLength: 600 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: ALREADY_RAISED, WISH_LIMIT_REACHED or CAPACITY_EXCEEDED.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
   /v1/apps/{owner}/{filename}/roadmap:
     get:
       operationId: appRoadmapGet

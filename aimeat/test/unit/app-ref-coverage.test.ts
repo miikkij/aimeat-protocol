@@ -21,6 +21,7 @@
  *   AI budget's `app_id` is its own rule (services/ai/app-id.ts canonicalAiAppId, one id for `shop`
  *   and `shop.html` from the text alone), proven here by running it.
  * @version-history
+ *   2026-12-12 — The app feedback tools and GET /v1/apps/feedback ?app take the bare name.
  *   v1.0.5 — 2026-12-12 — An AI function's app binding (function.visibility.bindings[].app) resolves in ai-functions/references.ts.
  *   v1.0.4 — 2026-12-08 — The organism path and tool name an app by its stable id.
  *   v1.0.3 — 2026-12-08 — The transfer path and tool name an app by its stable id; the erasure's `apps` map is keyed by the person's own file names.
@@ -179,6 +180,11 @@ const MCP_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
   'aimeat_app_tools_publish.app_id': { file: 'src/services/app-tools/manifest-read.ts', why: 'resolveToolManifestId, shared by both surfaces.' },
   'aimeat_app_tools_get.app_id': { file: 'src/services/app-tools/manifest-read.ts', why: 'resolveToolManifestId, shared by both surfaces.' },
   'aimeat_app_tool_invoke.app': { file: 'src/services/app-tools/manifest-read.ts', why: 'resolveToolManifestId, shared by both surfaces.' },
+  'aimeat_app_feedback_send.app': { file: 'src/mcp/app-feedback.ts', why: 'refOf: resolveAppFilename among the named owner\'s apps; the CLI dispatch sends it on the path, which app-ref-path resolves.' },
+  'aimeat_app_feedback_list.app': { file: 'src/mcp/app-feedback.ts', why: 'refOf, as for aimeat_app_feedback_send.' },
+  'aimeat_app_feedback_update.app': { file: 'src/mcp/app-feedback.ts', why: 'refOf, as for aimeat_app_feedback_send.' },
+  'aimeat_app_feedback_to_roadmap.app': { file: 'src/mcp/app-feedback.ts', why: 'refOf, as for aimeat_app_feedback_send.' },
+  'aimeat_app_feedback_withdraw.app': { file: 'src/mcp/app-feedback.ts', why: 'refOf, as for aimeat_app_feedback_send.' },
   'aimeat_app_template_propose.derived_from.filename': { file: 'src/services/app/template-proposals.ts', why: 'proposeTemplate, which both surfaces call.' },
   'aimeat_checkout_open.items[].app': { file: 'src/commerce/product-sale.ts', why: 'A sellable item resolves where both surfaces price it.' },
   'aimeat_company_front_page.target': { file: 'src/services/company/company-service.ts', why: 'Resolved where both surfaces check the front page.' },
@@ -352,6 +358,7 @@ const at = (file: string, why: string) => ({ file, why });
 /** REST inputs resolved where the route or the service it calls reads them: that file. */
 const REST_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
   'GET /v1/app-grants/authorize ?app': at('src/routes/app-grants.ts', 'resolveOwnerAppRef before the grant is built.'),
+  'GET /v1/apps/feedback ?app': at('src/services/app/feedback-ops.ts', 'myAppsFeedbackFor matches the name by appFilenameCandidates.'),
   'POST /v1/capabilities function.visibility.bindings': at('src/services/ai-functions/references.ts', 'Each app binding resolves with resolveOwnerAppRef at publish.'),
   'POST /v1/capabilities function.visibility.bindings[].app': at('src/services/ai-functions/references.ts', 'Each app binding resolves with resolveOwnerAppRef at publish.'),
   'GET /v1/auth/app-grant-silent ?app': at('src/routes/app-grants.ts', 'resolveOwnerAppRef for the framing app.'),

@@ -12,6 +12,7 @@
  * @structure appManageCall
  * @usage return out(await appManageCall(client, owner, input));
  * @version-history
+ *   2026-12-12 -- marks forwards `feedback`.
  *   2026-12-07 -- structure_clear reaches DELETE /v1/apps/:owner/:filename/structure.
  *   2026-12-03 -- face_set reaches PUT /v1/apps/me/:filename/agent-face, which writes the face in the
  *     app owner's record; POST /v1/memory wrote an agent's own copy, which the address does not serve.
@@ -101,7 +102,7 @@ export async function appManageCall(client: AimeatClient, owner: string, input: 
         case 'seo':
             return client.patch(`/v1/apps/${file}`, { seo: pick(input, ['index', 'title', 'description', 'keywords', 'image', 'lang']) });
         case 'marks':
-            return client.patch(`/v1/apps/${file}`, { marks: pick(input, ['badge', 'install', 'aiUse', 'info', 'tucked']) });
+            return client.patch(`/v1/apps/${file}`, { marks: pick(input, ['badge', 'install', 'aiUse', 'info', 'tucked', 'feedback']) });
         case 'legal': {
             // No kind is a question: `me` in the owner slot, the node resolves the account.
             if (!input.kind) return client.get(`/v1/apps/me/${file}/legal`);

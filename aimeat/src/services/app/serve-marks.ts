@@ -46,6 +46,7 @@
  *   const body = applyServeMarks(app.data, {
  *     badge: true, provenance: prov, visibleLabel: { config, locale }, discovery, headMeta });
  * @version-history
+ *   2026-12-12 — `feedback`: the feedback mark after the app-info mark (utils/app-feedback-badge.ts).
  *   2026-12-12 — The app-info mark passes `closed` on to the script, for a node that shows its content
  *     to its own accounts only (utils/app-info-badge.ts v1.3.0).
  *   2026-11-28 — The short word is no longer passed, the same day it came: the two marks are round
@@ -109,6 +110,7 @@ import { findOpenTag, injectBeforeClosingTag } from '../../utils/html-inject.js'
 import { BADGE_MARK, BADGE_WORDS_EN, badgeSnippet, type BadgeWords } from '../../utils/app-badge.js';
 import { AI_USE_MARK, aiUseBadgeSnippet, type AppAiUse } from '../../utils/app-ai-use-badge.js';
 import { APP_INFO_MARK, appInfoBadgeSnippet } from '../../utils/app-info-badge.js';
+import { FEEDBACK_MARK, feedbackBadgeSnippet } from '../../utils/app-feedback-badge.js';
 import { INTERNET_OPEN_MARK, internetOpenSnippet, type InternetOpenBadgeSpec } from '../../utils/app-internet-open-badge.js';
 import { formatForPerson } from '../display-prefs.js';
 import type { AppNews } from './news.js';
@@ -157,6 +159,18 @@ function aiUseMarkup(use: AppAiUse, locale: Locale): string {
     counts: t('aiUseBadge.counts', { tools: use.tools, skills: use.skills }),
     link: t('aiUseBadge.link'),
     open: t('aiUseBadge.open'),
+  });
+}
+
+/** The feedback mark in the visitor's language, linking to the app's feedback page. */
+function feedbackMarkup(feedback: NonNullable<ServeMarksSpec['feedback']>): string {
+  const t = createT(feedback.locale);
+  return feedbackBadgeSnippet({
+    url: feedback.url,
+    title: t('appFeedbackBadge.title'),
+    text: t('appFeedbackBadge.text'),
+    link: t('appFeedbackBadge.link'),
+    open: t('appFeedbackBadge.open'),
   });
 }
 
@@ -315,6 +329,11 @@ export interface ServeMarksSpec {
    */
   info?: { news: AppNews; tucked: boolean; moreUrl: string; locale: Locale; closed?: boolean };
   /**
+   * The feedback mark (utils/app-feedback-badge.ts): the app's feedback page and the visitor's
+   * language. Given only when the owner set the feedback channel to `on`; absent otherwise.
+   */
+  feedback?: { url: string; locale: Locale };
+  /**
    * The line that says the app is open to everyone on the internet, for an app a closed node opened
    * (utils/app-internet-open-badge.ts, services/internet-opening/opening-mark.ts). Absent otherwise.
    */
@@ -367,11 +386,12 @@ export function applyServeMarks(data: Buffer | Uint8Array | string, spec: ServeM
     // The reserved-strip contract rides along whenever VISIBLE chrome does (the badge or the AI
     // label): it declares `--aimeat-chrome-bottom` so the app can lift its own bottom UI clear of
     // the marks. Declaration only — an app that ignores it renders exactly as before.
-    const visibleChrome = spec.badge || (spec.provenance && spec.visibleLabel) || spec.aiUse || spec.info;
+    const visibleChrome = spec.badge || (spec.provenance && spec.visibleLabel) || spec.aiUse || spec.info || spec.feedback;
     if (visibleChrome && !text.includes(RESERVE_MARK)) parts.push(reserveSnippet());
     if (spec.badge && !text.includes(BADGE_MARK)) parts.push(badgeSnippet(badgeWords(spec.visibleLabel?.locale ?? spec.aiUse?.locale, spec.badgeSite)));
     if (spec.aiUse && !text.includes(AI_USE_MARK)) parts.push(aiUseMarkup(spec.aiUse.use, spec.aiUse.locale));
     if (spec.info && !text.includes(APP_INFO_MARK)) parts.push(infoMarkup(spec.info));
+    if (spec.feedback && !text.includes(FEEDBACK_MARK)) parts.push(feedbackMarkup(spec.feedback));
     if (spec.internetOpen && !text.includes(INTERNET_OPEN_MARK)) parts.push(internetOpenSnippet(spec.internetOpen));
     if (spec.provenance && !text.includes(PROVENANCE_HTML_MARK)) {
       const { block, w3c } = aiDisclosureParts(spec.provenance,
