@@ -9,6 +9,7 @@
  * @structure open node: one plain request · signed-in-only node: refusal, then the session · no session: the refusal stands · other 401s are not retried
  * @usage pnpm exec vitest run test/unit/sdk-public-fetch.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-12 — A page with an app grant waits for its session before the first read.
  *   v1.0.0 — 2026-10-19 — Initial.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -82,6 +83,43 @@ describe('publicFetch', () => {
     const { publicFetch } = await load();
     expect((await publicFetch('/v1/apps/a/b.html/webmcp')).status).toBe(200);
     expect(calls.map(c => c.auth)).toEqual(['Bearer tok']);
+  });
+
+  it('a page with an app grant whose session is not made yet waits for the sign-in, then reads once with it', async () => {
+    let jwt: string | null = null;
+    const handlers: Array<() => void> = [];
+    const auth = {
+      getSession: () => (jwt ? { jwt } : null),
+      on: (_e: string, fn: () => void) => { handlers.push(fn); },
+      off: (_e: string, fn: () => void) => { const i = handlers.indexOf(fn); if (i >= 0) handlers.splice(i, 1); },
+    };
+    vi.stubGlobal('window', { AIMEAT: { auth }, location: { search: '?mode=frame&access=g' } });
+    stubFetch((c) => (c.auth ? fine() : refusal('SIGN_IN_REQUIRED')));
+    const { publicFetch } = await load();
+    const pending = publicFetch('/v1/apps/a/b.html/webmcp');
+    await Promise.resolve();
+    expect(calls).toHaveLength(0);
+    jwt = 'tok';
+    handlers.slice().forEach(fn => fn());
+    expect((await pending).status).toBe(200);
+    expect(calls.map(c => c.auth)).toEqual(['Bearer tok']);
+    expect(handlers).toHaveLength(0);
+  });
+
+  it('FAILURE: when no sign-in comes, the wait ends and the read goes out as before', async () => {
+    vi.useFakeTimers();
+    try {
+      const auth = { getSession: () => null, on: () => {}, off: () => {} };
+      vi.stubGlobal('window', { AIMEAT: { auth }, location: { search: '?access=g' } });
+      stubFetch(() => refusal('SIGN_IN_REQUIRED'));
+      const { publicFetch } = await load();
+      const pending = publicFetch('/v1/apps/a/b.html/webmcp');
+      await vi.advanceTimersByTimeAsync(4000);
+      expect((await pending).status).toBe(401);
+      expect(calls).toEqual([{ url: '/v1/apps/a/b.html/webmcp', auth: null }]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('FAILURE: another 401 (an expired token) is not retried with the session', async () => {

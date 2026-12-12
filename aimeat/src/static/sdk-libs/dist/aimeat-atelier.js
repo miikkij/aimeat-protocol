@@ -8634,13 +8634,32 @@
     const s = auth && typeof auth.getSession === "function" ? auth.getSession() : null;
     return s && s.jwt || null;
   }
+  var SESSION_WAIT_MS = 4e3;
+  function sessionSoon(ms) {
+    const now2 = sessionJwt();
+    if (now2) return Promise.resolve(now2);
+    const auth = typeof window !== "undefined" && window.AIMEAT && window.AIMEAT.auth;
+    if (!auth || typeof auth.on !== "function") return Promise.resolve(null);
+    return new Promise((resolve2) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        if (typeof auth.off === "function") auth.off("login", finish);
+        resolve2(sessionJwt());
+      };
+      const timer = setTimeout(finish, ms);
+      auth.on("login", finish);
+    });
+  }
   function withSession(init, jwt) {
     const headers = new Headers(init.headers);
     headers.set("Authorization", "Bearer " + jwt);
     return { ...init, headers };
   }
   async function publicFetch(url, init = {}) {
-    const early = knownSignedInOnly() ? sessionJwt() : null;
+    const early = knownSignedInOnly() ? await sessionSoon(SESSION_WAIT_MS) : null;
     const r = await fetch(url, early ? withSession(init, early) : init);
     if (r.status !== 401 || early) return r;
     if (!(r.headers.get("content-type") || "").includes("json")) return r;

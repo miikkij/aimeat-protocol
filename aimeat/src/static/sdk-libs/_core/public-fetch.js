@@ -13,6 +13,10 @@
  * @structure publicFetch(url, init)
  * @usage import { publicFetch } from '../_core/public-fetch.js'; const r = await publicFetch(NODE_URL + '/v1/commerce/feed');
  * @version-history
+ *   v1.2.0 — 2026-12-12 — A page known to need a session waits for it (the auth lib's 'login' event,
+ *     at most four seconds) before its first read. The WebMCP lib lists the app's tools as the page
+ *     loads, before the app grant has made the session, so on a sold place that read still drew one
+ *     401 and a second request (Corp Home, after v1.1.0).
  *   v1.1.0 — 2026-12-12 — What one lib learns, every lib knows: each lib bundles its own copy of this
  *     file, so on a sold signed-in-only place the data lib, the WebMCP lib and the rest each sent a
  *     first read without the session and drew a 401 in the console (Corp Home, five at its open). The
@@ -49,6 +53,34 @@ function sessionJwt() {
   return (s && s.jwt) || null;
 }
 
+/** How long a read waits for the session on a page that is known to need one. */
+const SESSION_WAIT_MS = 4000;
+
+/**
+ * The session token once aimeat-auth.js has one: at once when it is there, else at its next 'login'
+ * event, else null after `ms`. Without aimeat-auth.js (no `on`) it answers null at once.
+ * @param {number} ms
+ * @returns {Promise<string|null>}
+ */
+function sessionSoon(ms) {
+  const now = sessionJwt();
+  if (now) return Promise.resolve(now);
+  const auth = typeof window !== 'undefined' && window.AIMEAT && window.AIMEAT.auth;
+  if (!auth || typeof auth.on !== 'function') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (typeof auth.off === 'function') auth.off('login', finish);
+      resolve(sessionJwt());
+    };
+    const timer = setTimeout(finish, ms);
+    auth.on('login', finish);
+  });
+}
+
 /**
  * @param {RequestInit} init
  * @param {string} jwt
@@ -67,7 +99,7 @@ function withSession(init, jwt) {
  * @returns {Promise<Response>}
  */
 export async function publicFetch(url, init = {}) {
-  const early = knownSignedInOnly() ? sessionJwt() : null;
+  const early = knownSignedInOnly() ? await sessionSoon(SESSION_WAIT_MS) : null;
   const r = await fetch(url, early ? withSession(init, early) : init);
   if (r.status !== 401 || early) return r;
   if (!(r.headers.get('content-type') || '').includes('json')) return r;
