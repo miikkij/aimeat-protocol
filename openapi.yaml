@@ -33639,6 +33639,8 @@ paths:
         Supports text search across keys, owners, and tags.
         Filters are applied before offset and limit. Items contain metadata only.
         The returned total is the number of items on this page, not all matching entries.
+        One caller makes at most 60 calls a minute (429 past it), because each call reads every
+        public entry of the node before it pages.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -33674,6 +33676,8 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
+        '429':
+          description: More than 60 calls in a minute from this caller
 
   /v1/memory/copy:
     post:

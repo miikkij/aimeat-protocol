@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Bulk + cross-user memory routes: export, import, bulk-delete, bundle (ZIP), discover, copy. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — GET /v1/memory/discover takes 60 calls a minute per caller (429 past it): each call reads
+ *     every live public row of the node (review in portions, unit M1; f-portionm1-discover-reads-every-public-row).
  *   2026-12-12 — POST /v1/memory/import counts the identity's memory quota (quota.memory_mb) as
  *     POST /v1/memory/bulk does; an entry past it fails with a reason that names the setting (unit
  *     review 2026-12-10, F-c3b15990c3).
@@ -166,6 +168,10 @@ import { isOwnerInPerson, isForeignPrincipal } from '../../utils/gaii.js';
 import { organismVisibilityRefusal } from '../../services/organism/visibility.js';
 import { isNamedGroup, memoryGroupRefusal, unknownGroupRefusal } from '../../storage/memory-sharing.js';
 import { discoverMemory } from '../../services/memory/discover.js';
+import { rateLimit } from '../../middleware/rate-limit.js';
+
+/** GET /v1/memory/discover calls one caller makes in a minute. */
+const DISCOVER_PER_MINUTE = 60;
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { memoryVisibilityDefault } from '../../services/content-defaults.js';
 import { signedInOnly } from '../../config/visibility.js';
@@ -793,8 +799,11 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
     archive.finalize();
   });
 
-  // GET /v1/memory/discover — browse public memory entries across all users on this node
-  router.get('/v1/memory/discover', requireAuth(), requireRestScope('memory:read'), async (req, res) => {
+  // GET /v1/memory/discover — browse public memory entries across all users on this node. Each call
+  // reads every live public row of the node before it pages (a full table read, 0.1 s on production
+  // on 2026-12-12), so one caller has a limit of its own: 60 a minute. Production saw no call in the
+  // week before (review in portions, unit M1).
+  router.get('/v1/memory/discover', requireAuth(), requireRestScope('memory:read'), rateLimit({ windowMs: 60_000, max: DISCOVER_PER_MINUTE }), async (req, res) => {
     const prefix = req.query.prefix as string | undefined;
     const owner = req.query.owner as string | undefined;
     const q = req.query.q as string | undefined;

@@ -11,6 +11,7 @@
  *   template and an aimeat-data bundle that carries discover().
  * @version-history
  *   v1.0.0 — 2026-09-13 — Initial.
+ *   v1.1.0 — 2026-12-13 — One caller gets 60 discover calls a minute; the 61st is 429.
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=memory-discover
 // The last test reads the BUILT bundle: run `pnpm build:sdk` after changing src/static/sdk-libs/data/.
@@ -130,6 +131,18 @@ async function putMem(token: string, key: string, value: unknown, visibility: 'p
         assert(res.status === 200, `aimeat-data.js ${res.status}`);
         const src = await res.text();
         assert(src.includes('/v1/memory/discover'), 'the bundle has no discover call: run pnpm build:sdk');
+    });
+
+    await test('one caller makes at most 60 discover calls a minute; the 61st is 429 (review in portions, unit M1)', async () => {
+        // Each call reads every live public row of the node before it pages, so the route has a limit
+        // of its own. Before 2026-12-13 only the node's general limit applied and this answered 200.
+        const caller = await setupOwner('rl');
+        for (let i = 1; i <= 60; i++) {
+            const r = await json('/v1/memory/discover?prefix=mdiscrl.&limit=1', { headers: auth(caller.token) });
+            assert(r.status === 200, `call ${i}: ${r.status}`);
+        }
+        const over = await json('/v1/memory/discover?prefix=mdiscrl.&limit=1', { headers: auth(caller.token) });
+        assert(over.status === 429, `the 61st call: ${over.status}`);
     });
 
     console.log(`\n  ${passed} passed, ${failed} failed`);
