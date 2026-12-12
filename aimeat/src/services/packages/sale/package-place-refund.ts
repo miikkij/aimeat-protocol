@@ -14,6 +14,10 @@
  *   so a key does not grow per sale. A refund looks the reference up in the last 13 months, which covers
  *   the 180 days a card payment can be refunded in; older months are removed when a newer one is written.
  *
+ *   ONLY THE PLACE'S OWN PURCHASE. It ends only while the place holds the node: a node an account here
+ *   bought for since is that buyer's (secaudit 2026-10, PKG-2). When a purchase ends, every payment noted
+ *   for it is forgotten, so refunding another of them later ends nothing of a newer purchase.
+ *
  *   WHAT ENDS, IN ORDER. The automatic renewal first (the subscription and the node's holder here), so a
  *   repository that does not answer never leaves a card being charged; then the grant, by the seller's
  *   signed revoke. A revoke that fails is logged with the request the operator sends by hand. A partial
@@ -26,7 +30,7 @@
 import type { Storage } from '../../../storage/interface.js';
 import type { AimeatConfig } from '../../../config.js';
 import type { PeerInfo } from '../../federation.js';
-import { updateRecord } from '../../record-cas.js';
+import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { logger } from '../../../utils/logger.js';
 import { catalogueEntry, nodeHolder, subscriptionFor, dropSubscription, releaseNodeHolder } from './package-sale-catalogue.js';
 import { saleRevoke } from './package-sale-client.js';
@@ -53,9 +57,24 @@ export async function notePlacePayment(storage: Storage, trackingCode: string, p
     const row: PlacePayment = { ...paid, at: new Date(now).toISOString() };
     await updateRecord(storage, NS_PLACE_PAYMENTS, keyOf(monthOf(now)), parseMonth,
         cur => ({ payments: { ...cur.payments, [trackingCode]: row } }), { tag: 'package-place-payment' });
-    // Months past the refund window go: a few deletes of keys that are mostly gone already.
-    for (let back = MONTHS_LOOKED_UP + 1; back <= MONTHS_LOOKED_UP + 12; back++) {
-        await storage.deleteMemory(NS_PLACE_PAYMENTS, keyOf(monthOf(now, back)));
+    // Every month past the refund window goes, however long ago the last payment was.
+    const oldest = keyOf(monthOf(now, MONTHS_LOOKED_UP));
+    for (const r of await storage.listMemory(NS_PLACE_PAYMENTS, { prefix: 'paid.' })) {
+        if (r.key < oldest) await storage.deleteMemory(NS_PLACE_PAYMENTS, r.key);
+    }
+}
+
+/**
+ * Forget every noted payment for one package and place, when that purchase ends: a later refund of one
+ * of them then ends nothing, and above all not a later purchase of the same node.
+ */
+async function forgetPayments(storage: Storage, paid: Omit<PlacePayment, 'at'>, now: number): Promise<void> {
+    const same = (p: PlacePayment): boolean => p.repository === paid.repository && p.group_id === paid.group_id && p.node_id === paid.node_id;
+    for (let back = 0; back <= MONTHS_LOOKED_UP; back++) {
+        await updateRecord(storage, NS_PLACE_PAYMENTS, keyOf(monthOf(now, back)), parseMonth, cur => {
+            const kept = Object.entries(cur.payments).filter(([, p]) => !same(p));
+            return kept.length === Object.keys(cur.payments).length ? UNCHANGED : { payments: Object.fromEntries(kept) };
+        }, { tag: 'package-place-payment' });
     }
 }
 
@@ -82,12 +101,19 @@ export async function endPlaceSaleByCharge(
     if (!paid) return null;
     const entry = await catalogueEntry(storage, paid.repository, paid.group_id);
     if (!entry || `${entry.seller_of_record}@${config.nodeId}` !== sellerGhii) return null;
+    // Only the place's own purchase ends. A node an account here holds now is that buyer's (secaudit
+    // 2026-10, PKG-2), and a purchase that ended already has nothing left to end.
+    const placeHolder = `place.${paid.node_id}`;
     const holder = await nodeHolder(storage, paid.repository, paid.group_id, paid.node_id);
-    if (holder) {
-        const sub = await subscriptionFor(storage, holder, paid.repository, paid.group_id, paid.node_id);
-        if (sub) await dropSubscription(storage, sub);
-        await releaseNodeHolder(storage, paid.repository, paid.group_id, paid.node_id, holder);
+    if (holder !== placeHolder) {
+        await forgetPayments(storage, paid, now);
+        return null;
     }
+    const sub = await subscriptionFor(storage, holder, paid.repository, paid.group_id, paid.node_id);
+    if (sub) await dropSubscription(storage, sub);
+    await releaseNodeHolder(storage, paid.repository, paid.group_id, paid.node_id, holder);
+    // The purchase's other payments go with it, so refunding one later ends nothing of a new purchase.
+    await forgetPayments(storage, paid, now);
     const revoked = await saleRevoke(deps, paid.repository, paid.group_id, paid.node_id);
     if (!revoked.ok || revoked.status >= 300) {
         logger.error('package-place-refund: a refunded place purchase was not revoked at the repository; revoke it by hand', {
