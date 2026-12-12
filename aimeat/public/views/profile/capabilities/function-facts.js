@@ -11,8 +11,10 @@
  * @structure functionFacts(g, detail)
  * @usage import { functionFacts } from './function-facts.js';
  * @version-history
+ *   v1.1.0 — 2026-12-12 — What it says about its data, that it reads outside content, and to its owner where its runs went with the findings (phase 4).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 3).
  */
+import { tOr } from '/js/i18n.js';
 import { x, ownerName } from './frame.js';
 
 const list = (xs) => (Array.isArray(xs) && xs.length ? xs.join(', ') : '');
@@ -66,5 +68,26 @@ export function functionFacts(g, detail) {
     def.floor ? floorFacts(def.floor) : null,
     runAs,
     ...(def.visibility ? sharedFacts(def.visibility) : []),
+    ...mapFacts(def, detail.function.data_map),
   ].filter(Boolean);
+}
+
+/** What the function says about its data, and, to its owner, where its runs' data went and what does not match (phase 4). */
+function mapFacts(def, computed) {
+  const rows = [];
+  if (def.dataMap) {
+    rows.push({ k: x('fn.map.k'), v: def.dataMap.usedFor, sub: list(def.dataMap.regions) ? x('fn.map.regions', { regions: list(def.dataMap.regions) }) : x('fn.map.noRegions') });
+  }
+  if (def.externalContent) rows.push({ k: x('fn.outside.k'), v: x('fn.outside.v'), sub: x('fn.outside.sub') });
+  if (computed) {
+    const places = list((computed.places || []).map((p) => (p === 'unknown' ? x('fn.ran.unknown') : p === 'node' ? x('fn.ran.node') : p)));
+    // A finding in the page's words by its code; the server's sentence is for an AI and stays in English.
+    const findings = [...new Set((computed.findings || []).map((f) => tOr('capspage.fn.finding.' + f.code, f.message)))];
+    rows.push({
+      k: x('fn.ran.k'),
+      v: computed.runs ? x('fn.ran.v', { n: computed.runs, places: places || x('nothing') }) : x('fn.ran.none'),
+      sub: findings.length ? findings.join(' ') : x('fn.ran.noFindings'),
+    });
+  }
+  return rows;
 }
