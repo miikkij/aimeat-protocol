@@ -5,6 +5,8 @@
  * @description Schedule, workflow, task lifecycle, and agent memory (read/write/list/search) tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-12 — aimeat_memory_restore says when a restore is refused for the owner's decision or a workflow's
+ *     record (review in portions, unit M1).
  *   2026-12-09 — Sub-workflow steps (landing L5): aimeat_workflow_save describes the `workflow` step action, the bound
  *     version, `subflows`, `tree` and CONTRACT_BROKEN; aimeat_workflow_compare and aimeat_workflow_fork (workflow-subflow.ts)
  *     are spread in after aimeat_workflow_run_log.
@@ -815,7 +817,7 @@ export const schedulesTasksMemoryTools = [
     },
     {
         name: 'aimeat_memory_restore',
-        description: 'Put back a memory entry you deleted, whole, as long as the grace window has not closed. Refused once the entry has been removed for good, which is the honest answer to whether you can still have it.',
+        description: 'Put back a memory entry you deleted, whole, as long as the grace window has not closed. Refused once the entry has been removed for good, which is the honest answer to whether you can still have it. Also refused, saying what to do, when putting it back is your owner\'s decision (a crew definition with a browser site list, the welcome page open to anyone) or the entry is a workspace workflow\'s record, which the workflow tools handle.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Restore Deleted Memory Entry', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

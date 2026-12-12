@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-12 -- e2e-memory-bin-rules.ts joins the list (not the guard tier): the memory bin answers to the
+ *     write path's rules (review in portions, unit M1).
  *   2026-12-12 -- e2e-help-limits.ts joins the list (not the guard tier): Ask someone who knows keeps its
  *     limits per asker, per month's record and per reward, and an agent's thread reply follows the AI level.
  *   2026-12-12 -- e2e-guess-limits.ts joins the list (not the guard tier): wrong share passwords and pickup
@@ -1214,6 +1216,9 @@ const ALL_SUITES = [
     // The welcome page's switch written through a memory door asks the publish gate as
     // PUT /v1/portfolio/config does (secaudit2026oct26).
     'test/e2e-portfolio-memory-gate.ts',
+    // The memory bin answers to the write path's rules: a crew site list, the welcome page switch and a
+    // workspace workflow's record (review in portions, unit M1).
+    'test/e2e-memory-bin-rules.ts',
     // A memory copy of the welcome page's switch and a public member list ask the publish gate, and
     // a create with a public member list meets the label's cap (unit review 2026-12-10).
     'test/e2e-publish-gate-copy-roster.ts',

@@ -23988,6 +23988,18 @@ paths:
         record stays in the bin. A record that was archived when it was deleted comes
         back archived, so it also asks the archived memory key limit
         (`memoryMaxArchivedKeysPerAgent`), with the same answer.
+
+
+        A restore asks the write path's value rules too. An agent's live crew
+        definition (`crews.registry.{agent}`) with a browser site list comes back
+        only from the owner in person: 403 OWNER_APPROVES_SITES, as the agent's
+        write of that list is refused. A value whose write would raise one of the
+        owner's questions (the welcome page switched on for anyone, a mail
+        refinery's new destination) is refused to a caller the owner is asked
+        about: 403 PUBLISH_NOT_ALLOWED, and the record stays in the bin; the owner
+        puts it back in person, or the caller writes the content again, which files
+        a request. A workspace workflow's record (`shared.workflows`) is put back
+        only by the workflow route: 409 WORKFLOW_SPACE.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -24197,6 +24209,13 @@ paths:
         An app grant does not remove a reserved owner key (`profile.`,
         `openrouter.`, `ai-usage.`, `finance.`, `commerce.` and the rest), as it
         does not write one: 403 RESERVED_KEY. The owner removes it in person.
+
+
+        A workspace workflow's record (`organism.{id}.w.{ws}.shared.workflows.*`)
+        is removed only with `DELETE /v1/workflows/{id}`, which removes the
+        running workflow with it: 409 WORKFLOW_SPACE here, as the workspace's own
+        record delete answers. An operator naming another namespace with `owner`
+        is not asked.
       tags: [Memory]
       security:
         - BearerAuth: []

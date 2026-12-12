@@ -21,6 +21,11 @@
  *   deleteMemoryRecord() · restoreLevel() · restoreMemoryRecord()
  * @usage const out = await deleteMemoryRecord({ storage, config }, { caller, ownerName, key });
  * @version-history
+ *   v1.8.0 — 2026-12-12 — The bin answers to the write path's value rules through their one home each: a
+ *     restore asks the crew browser site rule (crewSitesWriteRefusal) and the owner's questions
+ *     (memoryWriteAsks), and a delete or restore of a workspace workflow's record is refused with
+ *     WORKFLOW_SPACE (workflowSpaceRefusal), as the workspace's own record delete is (review in portions,
+ *     unit M1, security and coherence passes).
  *   v1.7.2 — 2026-12-06 — The team approval gate of a delete is asked in deleteMemoryRecord once the record
  *     is found, not in binRefusal, so a delete of a key that is not there files no approval
  *     (wish-a-publish-with-no-draft-is-refused-before-the-node-files-an-).
@@ -128,6 +133,12 @@ import { teamDeleteGate, type TeamGateRefusal } from '../team/action-gate.js';
 import { operatorServiceWriteRefusal, type OPERATOR_SERVICE_PREFIX_CODE } from '../operator-services/write-fence.js';
 import { SESSION_KEY_PREFIX, prepareSessionRemoval } from '../../commerce/session-record.js';
 import { moveManifestEntryValues } from '../knowledge/manifest-entry-values.js';
+import { WORKFLOWS_NAMESPACE, workflowSpaceRefusal } from '../workspace/workflow-space.js';
+import { crewSitesWriteRefusal } from '../crews/def-envelope.js';
+import { memoryWriteAsks } from './write-asks.js';
+
+/** A workspace workflow's record: organism.<org>.w.<ws>.shared.workflows.<id>.<latest|draft|version.N>. */
+const WORKFLOW_RECORD_KEY = /^organism\.[^.]+\.w\.[^.]+\.shared\.workflows\.([^.]+)\./;
 
 export interface MemoryBinDeps { storage: Storage; config: AimeatConfig }
 
@@ -136,7 +147,7 @@ export interface MemoryBinRefusal {
   code: 'NOT_FOUND' | 'NOT_RESTORABLE' | 'WRITE_CONFLICT' | 'AUTH_REQUIRED' | 'ACCESS_DENIED' | 'CONSENT_REQUIRED' | 'RESERVED_KEY' | 'SECRET_RECORD'
     | 'PUBLISH_NOT_ALLOWED' | 'LABEL_CAPS_AUDIENCE' | 'SERVICE_RECORD' | 'QUOTA_EXCEEDED' | 'KYC_RETAINED'
     | LegacyPacingWriteRefusal['code'] | TeamGateRefusal['code'] | DecisionToolRefusal['code'] | typeof OPERATOR_SERVICE_PREFIX_CODE
-    | 'SESSION_COMPLETED' | 'SESSION_COMPLETING';
+    | 'SESSION_COMPLETED' | 'SESSION_COMPLETING' | 'WORKFLOW_SPACE' | 'OWNER_APPROVES_SITES';
   message: string;
   /** The team gate's approval: its id and where a lead decides it (services/team/action-gate.ts). */
   details?: Record<string, unknown>;
@@ -341,6 +352,15 @@ async function binRefusal(deps: MemoryBinDeps, req: MemoryBinRequest, act: 'dele
       principal: req.caller, owner: req.ownerName, roles: req.roles ?? [], scopes: req.scopes,
     }, req.key, 'write');
     if (denied) return { ok: false, code: denied.code, message: denied.message, status: denied.status };
+    // A workspace workflow's record (services/workspace/workflow-space.ts) is removed and put back only
+    // by the workflow route, which removes or installs what runs with it. The workspace's own record
+    // delete already refused it; the bin removed the record and left the installed workflow running
+    // and its members' consents standing (M1 coherence review 2026-12-12).
+    const workflow = WORKFLOW_RECORD_KEY.exec(req.key);
+    if (workflow) {
+      const held = workflowSpaceRefusal(WORKFLOWS_NAMESPACE, act === 'delete' ? 'delete' : 'publish', workflow[1]);
+      if (held) return { ok: false, code: 'WORKFLOW_SPACE', message: held.message, status: held.status };
+    }
   }
 
   // An append-only workspace namespace refuses .latest/.version deletes on every path — existing
@@ -538,6 +558,27 @@ export async function restoreMemoryRecord(deps: MemoryBinDeps, req: MemoryBinReq
     // A tool manifest that binds an action marked `decision: person` stays in the bin, as the write refuses it.
     const decision = await decisionToolRefusal(deps.storage, found, req.key, binned);
     if (decision) return { ok: false, code: decision.code, message: decision.message, status: decision.status };
+    // The write path's value rules that a restore answers to as well, asked through their one home
+    // each, so the bin is no way around them (M1 review 2026-12-12). An agent's live crew definition
+    // comes back with its browser site list only from the owner in person (crews/def-envelope.ts): the
+    // list goes from none to the binned one, which an agent's write of it is refused.
+    const sites = await crewSitesWriteRefusal(deps.storage, req.key, found, binned, { roles: req.roles ?? [] });
+    if (sites) return { ok: false, code: 'OWNER_APPROVES_SITES', message: sites, status: 403 };
+    // The owner's one-press questions (write-asks.ts): a welcome page switched on for anyone, or a mail
+    // refinery's new destination, by a caller the owner is asked about. A write stores the rest and
+    // files the question; the bin answers `restored` or nothing, so the record stays in the bin and the
+    // message names the two ways on, as restoreLevel's publish refusal does.
+    if (!(req.ownerOverride && (req.roles ?? []).includes('operator'))) {
+      const asks = await memoryWriteAsks(deps, { principal: req.caller, targetGaii: found, roles: req.roles ?? [], scopes: req.scopes ?? [] }, req.key, binned);
+      if ('refused' in asks) return { ok: false, code: 'PUBLISH_NOT_ALLOWED', message: asks.refused.message, status: asks.refused.status };
+      if (asks.asks.length) {
+        return {
+          ok: false, code: 'PUBLISH_NOT_ALLOWED', status: 403,
+          message: `Putting "${req.key}" back changes something your owner approves (${asks.asks.map(a => a.kind === 'portfolio' ? 'the welcome page open to anyone' : 'where a mail refinery reads and files mail').join(', ')}). `
+            + 'It stays in the bin until its grace window ends. Ask your owner to put it back, or write the content again, which files a request they can approve.',
+        };
+      }
+    }
     // Refuse before you write: the level the record would come back at is decided, and refused,
     // before the tombstone is cleared (restoreLevel says what each rule answers and why).
     const decided = await restoreLevel(deps, req, found, visibility);
