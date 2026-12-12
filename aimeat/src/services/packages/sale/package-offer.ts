@@ -31,6 +31,7 @@
  *   const offer = await readOffer(storage, groupId);
  *   const out = await setOffer(storage, { owner, isOperator }, groupId, { terms, state });
  * @version-history
+ *   v1.2.0 — 2026-12-12 — offerCapabilities() names the package (`name`), so a seller's card page shows it.
  *   v1.1.1 — 2026-10-11 — The currency refusal and the header say a morsel is pacing, never a price.
  *   v1.1.0 — 2026-10-02 — offerCapabilities(): what the version on sale can do, for a seller's review
  *     (package sale design, phase 5).
@@ -206,11 +207,12 @@ export async function setOffer(
  * What the version on sale can do, for a seller's review (phase 5, review on a selling node): the
  * newest published version and the capability summary of its parts. For an install bundle, the
  * parts of the newest published version of every package it lists. The hash changes when a new
- * version can do more or less, and only then.
+ * version can do more or less, and only then. `name` is the package's own name, which a seller's
+ * card page shows when its operator gave the sale no title; it is not part of the hash.
  */
 export async function offerCapabilities(
     storage: Storage, config: AimeatConfig, groupId: string,
-): Promise<{ version: string; items: string[]; hash: string } | null> {
+): Promise<{ version: string; name: string; items: string[]; hash: string } | null> {
     const pkg = await storage.getLatestPublished(groupId);
     if (!pkg) return null;
     const components: PackageComponent[] = [...pkg.components];
@@ -222,7 +224,7 @@ export async function offerCapabilities(
         }
     }
     const summary = packageCapabilities(components, config, pkg.author);
-    return { version: pkg.version, items: summary.items, hash: summary.hash };
+    return { version: pkg.version, name: pkg.name, items: summary.items, hash: summary.hash };
 }
 
 /** The offer as anyone may read it: the state and the current terms, with the earlier ones' ids. */

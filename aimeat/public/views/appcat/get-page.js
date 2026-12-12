@@ -22,6 +22,8 @@
  * @structure GetAppPage({ get, e, loading, refusal, entries, entry, host, onOpen })
  * @usage html`<${GetAppPage} get=${get} e=${e} entries=${entries} entry=${id} host=${host} onOpen=${openEntry} />`
  * @version-history
+ *   2026-12-12 -- A seller that refused this AIMEAT or did not answer is named with its reason (placeSilence),
+ *     where the entry said the package is not on sale.
  *   2026-12-12 -- Automatic renewal (renewalPart): the choice under Buy and Renew, when it charges, and Stop or Turn
  *     on again for the person who paid it or the operator; Renew by hand is not offered while it is on.
  *   2026-12-11 -- A paid repository entry a selling node sells this AIMEAT (`place_sale`): Buy with the
@@ -76,7 +78,7 @@ import { useDetailRail } from '/views/appcat/detail-rail.js';
 import { x, categoryWord, partWord, partTab } from '/views/profile/packages/frame.js';
 import { partList } from '/views/profile/packages/rows.js';
 import { pick, nameOf, summaryOf, categoryOf, pictureOf, priceLong, stateWord, offerShort, heldWord, updatesWord, appsOf, appSummary, signOf,
-  versionWhen, hostOf, isInstalled, answerKey, questionTitle, sourceWord, languageWord, placeBuyable, placeHeld, placePriceLong,
+  versionWhen, hostOf, isInstalled, answerKey, questionTitle, sourceWord, languageWord, placeBuyable, placeHeld, placePriceLong, placeSilence,
   renewalWord, placeRenewsAuto, placeMayChangeRenewal } from '/views/appcat/get-state.js';
 import { getSession } from '/js/services/auth.js';
 import { isOperator } from '/views/appcat/dialogs/app-io.js';
@@ -124,7 +126,7 @@ function actions(get, e, onView) {
       : html`<${Loud} large href="/v1/profile?tab=packages">${x('cat.toInstall')}<//>`)
     : toBuy ? html`<${Loud} large disabled=${!!get.busy || !e.account_sale.buyable} onClick=${() => get.buy(e)}>${busy ? x('cat.buying') : x('cat.buyFor', { price: offerShort(e) })}<//>`
     : toBuyHere ? html`<${Loud} large disabled=${!!get.busy} onClick=${() => get.buyHere(e)}>${busy ? x('cat.buying') : x('cat.buyFor', { price: offerShort(e) })}<//>`
-    : e.price && !held ? html`<${Loud} large disabled title=${x(ps ? 'buy.notNow' : 'cat.buyLater')}>${x('cat.buy')}<//>`
+    : e.price && !held ? html`<${Loud} large disabled title=${placeSilence(e) || x(ps ? 'buy.notNow' : 'cat.buyLater')}>${x('cat.buy')}<//>`
     : html`<${Loud} large disabled=${!!get.busy} onClick=${() => get.askInstall(e)}>${busy ? x('installing') : x('install')}<//>`;
   // `apart`: the row stands off the picture's caption above it and the line under it.
   return html`
@@ -136,7 +138,7 @@ function actions(get, e, onView) {
     <//>
     ${renewalPart(get, e)}
     ${toBuyHere ? html`<${Note} kind="quiet">${sellerLine(ps)}<//>` : null}
-    ${ps && !held && !toBuyHere ? html`<${Note} kind="quiet">${x('buy.notNow')}<//>` : null}
+    ${ps && !held && !toBuyHere ? html`<${Note} kind="quiet">${placeSilence(e) || x('buy.notNow')}<//>` : null}
     ${placeHeld(e) && updatesOver(ps) ? html`<${Note} kind="quiet">${x('buy.updatesEnded', { date: calendar(ps.held.updates_until.slice(0, 10)) })}<//>` : null}
     ${e.price && !toBuy && !ps ? html`<${Note} kind="quiet">${x('cat.buyLater')}<//>` : null}
     ${demo ? html`<${Note} kind="quiet">${x('cat.trySub', { host: hostOf(demo) })}<//>` : null}

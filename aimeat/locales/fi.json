@@ -41324,6 +41324,7 @@
   "pkpage.buy.paidTestToast": "{name} on maksettu testirahalla. Asennus avautuu seuraavaksi.",
   "pkpage.buy.renewedTestToast": "Paketin {name} päivitykset on uusittu testirahalla.",
   "pkpage.buy.notNow": "Sitä ei nyt myydä täällä.",
+  "pkpage.buy.sellerSilent": "Myyjä {seller} ei vastannut tälle AIMEATille, joten et voi nyt ostaa sitä. Syy: {reason}",
   "pkpage.buy.renew": "Uusi päivitykset, {price}",
   "pkpage.buy.updatesEnded": "Päivitykset päättyivät {date}. Paketti toimii edelleen. Uusi päivitykset, niin saat ne taas.",
   "pkpage.buy.soldBy": "Myyjä: {seller}.",

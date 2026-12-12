@@ -33,6 +33,7 @@
  *   · categoryOf · appsOf · appSummary · signOf · pictureOf(e, n) · priceShort(p) · priceLong(p) · stateWord(e) · answerKey · questionTitle
  * @usage const get = useGetApps({ active: view === 'get', me: cat.me, say: notice });
  * @version-history
+ *   2026-12-12 -- placeSilence: the seller refused this AIMEAT or did not answer, and why.
  *   2026-12-12 -- Automatic renewal: Buy and Renew send the reader's choice (autoRenew, setAutoRenewChoice), and
  *     setPlaceAutoRenew stops it or turns it on again (POST /v1/package-catalogue/auto-renew); placeRenewsAuto,
  *     placeMayChangeRenewal (the payer or the operator).
@@ -182,6 +183,15 @@ export const placeBuyable = (e) => {
   const p = e?.place_sale;
   return !!p && p.state === 'on_sale' && !p.held && !!p.seller;
 };
+/**
+ * The seller refused this AIMEAT or did not answer it (`state: 'unanswered'`): why, in words with the
+ * seller's address and its own reason, or null when it answered.
+ */
+export function placeSilence(e) {
+  const p = e?.place_sale;
+  if (p?.state !== 'unanswered') return null;
+  return x('buy.sellerSilent', { seller: hostOf(e.sellers?.[0]?.url) || p.seller_node || '', reason: p.seller_error?.message || p.seller_error?.code || '' });
+}
 /** The seller renews this AIMEAT's updates by itself with a kept card. */
 export const placeRenewsAuto = (e) => !!e?.place_sale?.held?.auto_renew;
 /**

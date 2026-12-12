@@ -36,6 +36,7 @@
  *   setPlacePurchasePeers · placeOffers · openPlacePurchase · completePlacePurchase · setPlaceAutoRenew ·
  *   sweepPlacePurchases
  * @version-history
+ *   v1.1.1 — 2026-12-12 — The card page names the package by its own name when the sale has no title (saleTitle).
  *   v1.1.0 — 2026-12-12 — Automatic renewal for a place: setPlaceAutoRenew stops it or turns it on again with
  *     a request signed by the key the package was granted to; a renewal by hand may keep the card; the offer
  *     says whether a card is kept and whose (`held.card_kept`, `held.renews_by`), so the place decides who may
@@ -60,7 +61,7 @@ import { isMoneyCurrency, percentFee } from '../../../commerce/money.js';
 import { commerceFeePercent } from '../../marketplace-fee.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { logger } from '../../../utils/logger.js';
-import { priceSale, carryOutSale, readOfferAsSeller, type Deps } from './package-sale-checkout.js';
+import { priceSale, carryOutSale, readOfferAsSeller, saleTitle, type Deps } from './package-sale-checkout.js';
 import { catalogueEntry, nodeHolder, subscriptionFor, claimNodeHolder, releaseNodeHolder, setAutoRenew } from './package-sale-catalogue.js';
 import { readSellerProfile, sellerProfileReady, type SellerProfile } from './package-seller-profile.js';
 
@@ -191,7 +192,7 @@ export async function openPlacePurchase(
     const p: PlacePurchase = {
         id: `pp_${randomUUID().replace(/-/g, '').slice(0, 24)}`, repository: a.repository, groupId: a.groupId, act: a.act,
         node: { node_id: a.node.node_id, url: a.node.url, public_key: a.node.public_key }, buyer, by: String(a.by ?? '').slice(0, 200),
-        title: a.act === 'renew' ? `${priced.entry.title ?? a.groupId}: updates renewed` : (priced.entry.title ?? a.groupId),
+        title: a.act === 'renew' ? `${saleTitle(priced.entry, priced.offer, a.groupId)}: updates renewed` : saleTitle(priced.entry, priced.offer, a.groupId),
         amount: priced.unitPrice, currency: priced.currency,
         // A renewal keeps the card only for the place's own subscription, asked with the key it bought with.
         autoRenew: a.autoRenew === true && !!priced.entry.renewal

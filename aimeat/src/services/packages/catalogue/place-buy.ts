@@ -26,6 +26,8 @@
  * @structure NS_PLACE_BUYS · PlaceBuy · sellerOf · placeOffers · openBuy · completeBuy · setAutoRenewAt ·
  *   placeBuyOf · forgetPlaceOffers
  * @version-history
+ *   v1.2.0 — 2026-12-12 — A seller that refuses or does not answer gives its rows `state: 'unanswered'` and
+ *     its refusal, where they were left out, so Get apps says why the package cannot be bought.
  *   v1.1.0 — 2026-12-12 — Automatic renewal: setAutoRenewAt stops it or turns it on again at the seller,
  *     for the payer the seller names or the operator. A renewal no longer names its payer as the buyer
  *     (`bought_by`).
@@ -103,7 +105,9 @@ async function ask(deps: Deps, seller: string | CatalogueSeller, path: string, f
 
 /**
  * What the sellers sell this node, per group id: the seller's price, renewal and details, and the
- * node's own update date when it holds the package. A seller that does not answer leaves its rows out.
+ * node's own update date when it holds the package. A seller that refuses or does not answer gives
+ * each of its rows `state: 'unanswered'` with its refusal (`seller_error`), kept for no read, so the
+ * entry says why it cannot be bought and the next read asks again.
  */
 export async function placeOffers(deps: Deps, repository: string, entries: Array<Pick<CatalogueEntry, 'group_id' | 'sellers'>>, opts: { fresh?: boolean } = {}): Promise<Record<string, Record<string, unknown>>> {
     const bySeller = new Map<string, { seller: CatalogueSeller; groups: string[] }>();
@@ -120,7 +124,10 @@ export async function placeOffers(deps: Deps, repository: string, entries: Array
         const hit = offers.get(key);
         if (hit && !opts.fresh && Date.now() - hit.at < OFFERS_TTL_MS) { Object.assign(out, hit.rows); continue; }
         const answer = await ask(deps, seller, '/v1/federation/package-place/offers', { repository, group_ids: groups.slice(0, 20) });
-        if (!answer.ok) continue;
+        if (!answer.ok) {
+            for (const g of groups) out[g] = { group_id: g, state: 'unanswered', seller_node: seller.node_id, seller_error: { code: answer.code, message: answer.message.slice(0, 300) } };
+            continue;
+        }
         const rows: Record<string, Record<string, unknown>> = {};
         for (const r of (answer.data.offers as Array<Record<string, unknown>> | undefined) ?? []) {
             if (typeof r.group_id === 'string') rows[r.group_id] = { ...r, seller_node: seller.node_id };
@@ -208,6 +215,8 @@ export async function setAutoRenewAt(
     const seller = sellerOf(entry);
     if (!seller) return { ok: false, status: 409, code: 'NOT_SOLD_HERE', message: 'No node sells this package to this AIMEAT.' };
     const offer = (await placeOffers(deps, repository, [entry], { fresh: true }))[entry.group_id];
+    const silent = offer?.seller_error as { code?: string; message?: string } | undefined;
+    if (silent) return { ok: false, status: 502, code: silent.code ?? 'SELLER_REFUSED', message: silent.message ?? `${seller.node_id} did not answer.` };
     const held = offer?.held as { renews_by?: string | null } | undefined;
     if (!held) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'This AIMEAT has not bought this package.' };
     if (!who.operator && (!held.renews_by || held.renews_by !== who.by)) {

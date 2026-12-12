@@ -39112,6 +39112,7 @@
   "pkpage.buy.paidTestToast": "{name} está pagado con dinero de prueba. A continuación se abre la instalación.",
   "pkpage.buy.renewedTestToast": "Las actualizaciones de {name} se renovaron con dinero de prueba.",
   "pkpage.buy.notNow": "Ahora no está a la venta aquí.",
+  "pkpage.buy.sellerSilent": "El vendedor {seller} no respondió a este AIMEAT, así que ahora no puedes comprarlo. Motivo: {reason}",
   "pkpage.buy.renew": "Renovar las actualizaciones, {price}",
   "pkpage.buy.updatesEnded": "Las actualizaciones terminaron el {date}. El paquete sigue funcionando. Renueva para volver a recibirlas.",
   "pkpage.buy.soldBy": "Lo vende {seller}.",

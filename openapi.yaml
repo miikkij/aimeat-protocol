@@ -74337,7 +74337,9 @@ paths:
         `place_sale` (the seller's `state`, `price`, `renewal`, `updates_included_days`, `seller` { legal_name,
         business_id, address, contact_email, terms_url, refund_terms_url } or null, `held` { updates_until,
         auto_renew, renewable, card_kept, renews_by } when this AIMEAT holds it, where `renews_by` is the person
-        whose card the seller keeps for the automatic renewal, and `bought` { by, at } or null); buy it with POST
+        whose card the seller keeps for the automatic renewal, and `bought` { by, at } or null). A seller that
+        refused this AIMEAT or did not answer gives `state: unanswered` with `seller_node` and `seller_error`
+        { code, message } instead, read again on the next read; buy it with POST
         /v1/package-catalogue/buy, and stop or start its automatic renewal with POST /v1/package-catalogue/auto-renew. A bought package whose updates ended has `state.updates_ended` true, and a
         newer version is then not an update.
       tags: [Packages]

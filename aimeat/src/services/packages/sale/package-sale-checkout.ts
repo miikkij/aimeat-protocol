@@ -27,6 +27,8 @@
  * @structure priceSale() · packageSellableResolver() · carryOutSale() · parsePackageLine() · readOfferAsSeller() ·
  *   decideSaleRequest() · reviewSale()
  * @version-history
+ *   2026-12-12 — saleTitle: a sale with no title from the operator names the package by its own name on the
+ *     card page and the order, where it showed the group id.
  *   2026-12-12 — A renewal paid with automatic renewal asked keeps the card and turns automatic renewal on;
  *     before, the card the checkout kept was dropped, so "renew by hand once with automatic renewal on" did
  *     nothing. A sale for a node keeps the node's key on the subscription (`node_key`), and a place's
@@ -77,8 +79,15 @@ export interface OfferTermsView {
 export interface OfferView {
     group_id: string; author: string; state: 'on_sale' | 'paused' | 'ended'; terms: OfferTermsView | null; all_terms: OfferTermsView[];
     /** What the version on sale can do (package-offer.ts offerCapabilities), for the seller's review. */
-    latest?: { version: string; items: string[]; hash: string } | null;
+    latest?: { version: string; name?: string; items: string[]; hash: string } | null;
 }
+
+/**
+ * The name a buyer sees on the card page and the order: the title the operator gave the sale, else the
+ * package's own name from the repository, else its group id (a repository older than the name).
+ */
+export const saleTitle = (entry: Pick<CatalogueEntry, 'title'>, offer: Pick<OfferView, 'latest'>, groupId: string): string =>
+    entry.title || offer.latest?.name || groupId;
 
 /** Whether the operator reviewed what the version on sale now can do. */
 function reviewCurrent(entry: CatalogueEntry, offer: OfferView): boolean {
@@ -169,7 +178,7 @@ export function packageSellableResolver(peers: Map<string, PeerInfo>): SellableR
             const { entry, offer, line, unitPrice, sellerGhii, psp } = await priceSale(deps, repository, groupId, parsePackageLine(ref.offer_id), buyerOwner, ref.currency);
             return {
                 kind: 'package', agentGaii: repository, agentName: groupId, offerId: ref.offer_id ?? 'buy',
-                title: line.act === 'renew' ? `${entry.title ?? groupId}: updates renewed` : (entry.title ?? groupId),
+                title: line.act === 'renew' ? `${saleTitle(entry, offer, groupId)}: updates renewed` : saleTitle(entry, offer, groupId),
                 sellerOwner: entry.seller_of_record, sellerGhii, unitPrice, tollMorsels: 0, psp,
                 async fulfill(ctx, { session, item, payment }) {
                     const input = (item.input ?? {}) as PackageLineInput;
@@ -320,7 +329,7 @@ export async function buyerOfferView(
         return {
             ok: true,
             view: {
-                repository, group_id: groupId, title: entry.title ?? groupId,
+                repository, group_id: groupId, title: saleTitle(entry, offer, groupId),
                 state: entry.state === 'on_sale' && offer.state === 'on_sale' ? (reviewCurrent(entry, offer) ? 'on_sale' : 'needs_review') : 'paused',
                 grant: t?.grant ?? null, price: t?.grant === 'payment' ? entry.price : null, renewal: entry.renewal,
                 updates_included_days: t?.updates.included_days ?? null, channel: t?.channel ?? null,
