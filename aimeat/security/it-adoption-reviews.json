@@ -61,7 +61,7 @@
       "digest": "sha256:4938e8cee29f26c7cd610eb6"
     },
     "04-identity-access.md": {
-      "reviewedOn": "2026-12-10",
+      "reviewedOn": "2026-12-12",
       "watches": [
         "aimeat/src/services/external-login.ts",
         "aimeat/src/services/oidc-providers.ts",
@@ -97,7 +97,7 @@
         "aimeat/src/services/sso/scim-agents.ts",
         "aimeat/src/services/agent/stop-all.ts"
       ],
-      "digest": "sha256:d6dc04d4d87d7788046219ce"
+      "digest": "sha256:eb949a7ab3c91fdadba22781"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-11",
@@ -418,7 +418,7 @@
       "aimeat/src/services/two-step-setup.ts": "e8f73c13e7d1f680",
       "aimeat/src/routes/ghii/login-two-step.ts": "41757a32d0a04029",
       "aimeat/src/services/place-agent-scopes.ts": "6f5199b53f5ed860",
-      "aimeat/src/services/organism/agent-policy.ts": "a05b62ae1e00a123",
+      "aimeat/src/services/organism/agent-policy.ts": "2d614e1566843985",
       "aimeat/src/services/receivers/verify.ts": "a3272e07bddf1ac3",
       "aimeat/src/services/receivers/policy.ts": "be9c20d1ec9ab8bb",
       "aimeat/src/services/organism/write-role.ts": "87a0aac5bc45be78",
