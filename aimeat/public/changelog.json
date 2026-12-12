@@ -4,6 +4,22 @@
     {
       "date": "2026-12-12",
       "kind": "feature",
+      "id": "2026-12-12-a-link-to-one-conversation-or-one-message",
+      "highlight": false,
+      "audience": ["user", "agent"],
+      "title": { "en": "A link to one conversation or one message", "fi": "Linkki yhteen keskusteluun tai viestiin" },
+      "body": {
+        "en": "Your AI can now give you a link that opens the exact conversation or message it is talking about. The Messages page opens the conversation, brings the message into view and marks it. The link holds only ids, and it opens only for the people in the conversation; anyone else sees that the conversation was not found. A reply waiting on your Home opens its own conversation too.",
+        "fi": "Tekoälysi voi nyt antaa linkin, joka avaa juuri sen keskustelun tai viestin, josta se puhuu. Viestit-sivu avaa keskustelun, tuo viestin näkyviin ja korostaa sen. Linkissä on vain tunnisteet, ja se avautuu vain keskustelun osapuolille. Muut näkevät, ettei keskustelua löytynyt. Myös Kodin vastausta odottava keskustelu avautuu suoraan."
+      },
+      "summary": {
+        "en": "Your AI gives you a link that opens the exact conversation or message it is talking about.",
+        "fi": "Tekoälysi antaa linkin, joka avaa juuri sen keskustelun tai viestin, josta se puhuu."
+      }
+    },
+    {
+      "date": "2026-12-12",
+      "kind": "feature",
       "id": "2026-12-12-buy-paid-packages-from-get-apps",
       "highlight": false,
       "audience": ["user", "agent"],
