@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Repository interface for agent task CRUD, events, and stall detection
  * @version-history
+ *   2026-12-12 — endAgentTaskUnlessEnded: end a task only while it has not ended, in one statement.
  *   2026-10-31 — countTasksByOwner rows are OwnerTaskCounts and carry done24h and done30d, done tasks
  *     of the last 24 hours and the last 30 days, rolling (the overview's activity counts).
  *   v1.0.0 -- 2026-05-21 -- Initial creation for Agent Dashboard Phase 1
@@ -45,6 +46,12 @@ export interface AgentTaskRepository {
     perPage?: number;
   }): Promise<{ tasks: AgentTaskRecord[]; total: number }>;
   updateAgentTask(id: string, updates: Partial<AgentTaskRecord>): Promise<AgentTaskRecord | null>;
+  /**
+   * End a task the node no longer needs (a goal that ended, a stuck work), in one statement and only
+   * while the task has not ended: an agent that completes it at the same moment keeps its result.
+   * True when this call ended it.
+   */
+  endAgentTaskUnlessEnded(id: string, status: 'failed' | 'declined', updatedAt: string): Promise<boolean>;
   deleteAgentTask(id: string): Promise<boolean>;
 
   appendTaskEvent(event: AgentTaskEventRecord): Promise<AgentTaskEventRecord>;

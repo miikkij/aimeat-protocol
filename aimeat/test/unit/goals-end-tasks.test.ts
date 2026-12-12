@@ -12,6 +12,8 @@
  *   keeps its result.
  * @usage cd aimeat && pnpm exec vitest run test/unit/goals-end-tasks.test.ts
  * @version-history
+ *   v1.1.0 -- 2026-12-12 -- A task its agent completes at the moment the goal ends keeps its result
+ *     (wish-tavoitteen-teht-v-n-p-tt-minen-ei-kumoa-juuri-valmistunutta-).
  *   v1.0.0 -- 2026-12-12 -- Initial (wish-tavoitteen-vanheneminen-pys-ytys-ja-valmistuminen-p-tt-v-t-o).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -120,5 +122,31 @@ describe('a goal that ends ends its open tasks', () => {
         const g = await goalWithTakenWork({ workStatus: 'done' });
         await goalActionOp(deps, ownerCaller, g.id, 'stop');
         expect(await statusOf(g.workTask)).toBe('done');
+    });
+
+    it('a task its agent completes at the moment the goal ends keeps its result and gets no failed event', async () => {
+        const g = await goalWithTakenWork();
+        // The agent completes the task in the instant between the node's read of the task and its write.
+        const complete = () => storage.updateAgentTask(g.workTask, { status: 'done', completedAt: new Date().toISOString() });
+        const realGet = storage.getAgentTask.bind(storage);
+        const realEnd = storage.endAgentTaskUnlessEnded.bind(storage);
+        const getSpy = vi.spyOn(storage, 'getAgentTask').mockImplementation(async (id: string) => {
+            const t = await realGet(id);
+            if (id === g.workTask && t?.status === 'active') await complete();
+            return t;
+        });
+        const endSpy = vi.spyOn(storage, 'endAgentTaskUnlessEnded').mockImplementation(async (id, status, at) => {
+            if (id === g.workTask && (await realGet(id))?.status === 'active') await complete();
+            return realEnd(id, status, at);
+        });
+        try {
+            await goalActionOp(deps, ownerCaller, g.id, 'stop');
+        } finally {
+            getSpy.mockRestore();
+            endSpy.mockRestore();
+        }
+        expect(await statusOf(g.workTask)).toBe('done');
+        const { events } = await storage.listTaskEvents(g.workTask);
+        expect(events.some(e => e.type === 'failed')).toBe(false);
     });
 });

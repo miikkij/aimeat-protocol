@@ -12,6 +12,8 @@
  * @structure SWEEP_MS · sweepGoals() · sweepOne() · scheduleGoalSweep()
  * @usage scheduleGoalSweep({ storage, config });   // server-bootstrap/service-init.ts
  * @version-history
+ *   v1.6.1 -- 2026-12-12 -- returnStuck fails a stuck task with one conditional write (storage
+ *     endAgentTaskUnlessEnded): a task its agent completes at the same moment keeps its result.
  *   v1.6.0 -- 2026-12-12 -- An expiring goal cancels its taken works too and ends their tasks and the
  *     coordinator's wake task (goals-work.ts endTasks); before, a runtime ran them again after expiry.
  *   v1.5.0 -- 2026-11-04 -- The minute sweep runs in one node process per round (process-lease.ts
@@ -85,8 +87,10 @@ async function returnStuck(deps: GoalDeps, ownerGhii: string, goal: GoalRecord, 
     return { ...cur, works, log };
   });
   for (const s of stuck.filter(x => x.taskId)) {
-    await deps.storage.updateAgentTask(s.taskId!, { status: 'failed', updatedAt: new Date(now).toISOString() })
-      .catch(err => logger.warn('goal: marking a stuck task failed', { taskId: s.taskId, error: String(err) }));
+    // One conditional write: a task its agent completes at this moment keeps its result.
+    const ended = await deps.storage.endAgentTaskUnlessEnded(s.taskId!, 'failed', new Date(now).toISOString())
+      .catch(err => { logger.warn('goal: marking a stuck task failed', { taskId: s.taskId, error: String(err) }); return false; });
+    if (!ended) continue;
     await deps.storage.appendTaskEvent({ id: randomUUID(), taskId: s.taskId!, type: 'failed', message: 'No progress within the goal\'s time; the work went back to open work.', timestamp: new Date(now).toISOString() })
       .catch(err => logger.warn('goal: noting a stuck task failed', { taskId: s.taskId, error: String(err) }));
   }

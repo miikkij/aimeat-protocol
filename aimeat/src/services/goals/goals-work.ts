@@ -14,6 +14,8 @@
  *   liveTaskIds() · endTasks()
  * @usage await claimWork(deps, access, goalId, workId);   await settleFromTask(deps, task, 'done', summary);
  * @version-history
+ *   v1.2.1 — 2026-12-12 — endTasks ends a task with one conditional write (storage endAgentTaskUnlessEnded),
+ *     so a task its agent completes at the same moment keeps its result.
  *   v1.2.0 — 2026-12-12 — endTasks(): a goal that expired, stopped or was done, and a work a change ended,
  *     end their tasks (marked failed with the reason), so a runtime re-run does not do the work again;
  *     liveTaskIds() names the coordinator's wake task too.
@@ -24,7 +26,6 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import type { AgentTaskRecord } from '../../storage/interface.js';
-import { isTerminalTaskStatus } from '../../storage/types/agents-messaging.js';
 import { logger } from '../../utils/logger.js';
 import { materialiseAgentTask } from '../schedule/agent-task.js';
 import { UNCHANGED } from '../record-cas.js';
@@ -306,11 +307,11 @@ export function liveTaskIds(goal: GoalRecord): string[] {
 export async function endTasks(deps: GoalDeps, taskIds: string[], why: string): Promise<void> {
   const at = new Date().toISOString();
   for (const taskId of new Set(taskIds)) {
-    const task = await deps.storage.getAgentTask(taskId)
-      .catch(err => { logger.warn('goal: reading a task to end failed', { taskId, error: String(err) }); return null; });
-    if (!task || isTerminalTaskStatus(task.status)) continue;
-    await deps.storage.updateAgentTask(taskId, { status: 'failed', updatedAt: at })
-      .catch(err => logger.warn('goal: ending a task failed', { taskId, error: String(err) }));
+    // One conditional write: a task its agent completes at this moment keeps its result, and only a
+    // task this call ended gets the event.
+    const ended = await deps.storage.endAgentTaskUnlessEnded(taskId, 'failed', at)
+      .catch(err => { logger.warn('goal: ending a task failed', { taskId, error: String(err) }); return false; });
+    if (!ended) continue;
     await deps.storage.appendTaskEvent({ id: randomUUID(), taskId, type: 'failed', message: why, timestamp: at })
       .catch(err => logger.warn('goal: noting an ended task failed', { taskId, error: String(err) }));
   }

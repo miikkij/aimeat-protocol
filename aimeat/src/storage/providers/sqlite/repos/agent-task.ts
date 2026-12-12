@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description SQLite implementation for agent task CRUD, events, and stall detection
  * @version-history
+ *   2026-12-12 — endAgentTaskUnlessEnded: a status set in one statement only while the task has not ended.
  *   2026-10-31 — countTasksByOwner also returns done24h and done30d, done tasks of the last 24 hours
  *     and 30 days, rolling.
  *   2026-10-01 — countTasksByOwner also returns doneWeek, done tasks of the last 7 days.
@@ -226,6 +227,17 @@ export function updateAgentTask(
   );
 
   return merged;
+}
+
+/**
+ * Set a task's status only while it has not ended (done, failed, declined), in one statement: an
+ * agent that finishes the task at the same moment keeps its result. True when the row changed.
+ */
+export function endAgentTaskUnlessEnded(db: Database.Database, id: string, status: string, updatedAt: string): boolean {
+  const result = db.prepare(
+    `UPDATE agent_tasks SET status = ?, updatedAt = ? WHERE id = ? AND status NOT IN ('done', 'failed', 'declined')`
+  ).run(status, updatedAt, id);
+  return result.changes > 0;
 }
 
 export function deleteAgentTask(db: Database.Database, id: string): boolean {

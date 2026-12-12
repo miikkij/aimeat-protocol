@@ -10,6 +10,7 @@
  *   groups by agent then folds status/doneToday/lastTaskUpdateAt/lastFailedAt, findStalledTasks compares
  *   lastEventAt to a now-threshold. Delete cascades the event log and refuses an 'active' task.
  * @version-history
+ *   2026-12-12 — endAgentTaskUnlessEnded: a status set in one statement only while the task has not ended.
  *   2026-10-31 — countTasksByOwner also returns done24h and done30d, done tasks of the last 24 hours
  *     and 30 days, rolling.
  *   2026-10-23 — findLiveTaskByDedupeKey reads with LIMIT 1 (check:unbounded-lists).
@@ -178,6 +179,17 @@ export const agentTaskMethods = {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any).where('id', '=', id).returningAll().execute();
     return rows[0] ? toTask(rows[0]) : null;
+  },
+
+  async endAgentTaskUnlessEnded(this: PostgresKyselyStorage, id: string, status: 'failed' | 'declined', updatedAt: string): Promise<boolean> {
+    // One statement, conditioned on the stored status: an agent that completes the task at the same
+    // moment keeps its result (the read-then-write of updateAgentTask would overwrite it).
+    const r = await this.db.updateTable('AgentTask')
+      .set({ status, updatedAt: new Date(updatedAt) })
+      .where('id', '=', id)
+      .where('status', 'not in', ['done', 'failed', 'declined'])
+      .executeTakeFirst();
+    return Number(r.numUpdatedRows ?? 0) > 0;
   },
 
   async deleteAgentTask(this: PostgresKyselyStorage, id: string): Promise<boolean> {
