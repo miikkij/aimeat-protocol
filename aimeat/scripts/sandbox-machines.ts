@@ -32,7 +32,9 @@
  * @usage
  *   cd aimeat && pnpm sandbox && pnpm sandbox:machines     # leave it running; Ctrl+C stops the machine
  * @version-history
- *   v1.4.0 — 2026-12-12 — The first machine's agents do their tasks (planned, started, completed with
+ *   v1.5.0 — 2026-12-12 — An agent enrolled while the script runs is attached at once and its
+ *            open tasks are done, so an agent made on the Agents page works in the sandbox too.
+ *   v1.4.0 — 2026-12-12 —The first machine's agents do their tasks (planned, started, completed with
  *     a stand-in result) and answer messages, so a task on the sandbox ends as Done instead of
  *     stalling; a computer that ran nothing made every agent look broken on the Agents page.
  *   v1.3.0 — 2026-10-13 — A stand-in computer answers `crew.menu` with one model profile and two
@@ -264,7 +266,16 @@ function openMachine(base: string, token: string, owner: string, machine: { id: 
           ? Promise.resolve({ ok: true, result: MENU })
           : Promise.resolve({ ok: false, result: { code: 'NO_HANDLER', message: 'a stand-in machine runs nothing' } });
       // A call for an agent held on this socket names it, and the answer names it back.
-      void answer.then((r) => ws.send(JSON.stringify({ type: 'invoke_result', id: frame.id, ...(frame.agent ? { agent: frame.agent } : {}), ok: r.ok, result: r.result })));
+      void answer.then(async (r) => {
+        ws.send(JSON.stringify({ type: 'invoke_result', id: frame.id, ...(frame.agent ? { agent: frame.agent } : {}), ok: r.ok, result: r.result }));
+        // An agent enrolled while this runs (made on the Agents page) is attached at once, as a
+        // connector does, and its first task is done: it may have been given before the attach.
+        if (frame.capability === ENROL_CAPABILITY && r.ok) {
+          await pause(1000);
+          await attachKept(ws, base, machine);
+          await workBacklog(base, machine.id);
+        }
+      });
     });
     // The node drops a socket that goes quiet; a connector sends this on a timer.
     const beat = setInterval(() => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'heartbeat' })); }, 20_000);
