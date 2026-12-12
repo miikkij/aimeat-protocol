@@ -18,6 +18,8 @@
  *   switch, whose legal coercion lives in the loader (config/ai-label.ts).
  * @structure FEATURE_CONFIG_FIELDS
  * @version-history
+ *   v1.4.1 — 2026-12-12 — capabilityPublishing says that a person's own private AI function is
+ *     allowed under every value, disabled included.
  *   v1.4.0 — 2026-12-05 — commerce.finvoice_operator takes maventa; commerce.finvoice_maventa_company_id and
  *     commerce.finvoice_maventa_vendor_key: the node's Maventa account (NextGen 2026-12 #5).
  *   v1.3.0 — 2026-12-04 — packages.seed_examples: a node may stop publishing the example packages.
@@ -88,7 +90,7 @@ export const FEATURE_CONFIG_FIELDS: ConfigFieldShape<FeatureKey>[] = [
   // ── Extensions and capabilities ──
   { key: 'extensionMaxDebitPerCall', dotPath: 'extensions.max_debit_per_call', envVar: 'AIMEAT_EXT_MAX_DEBIT', type: 'number', validate: whole(0), immutable: false, description: 'Most morsels of pacing one call of an extension action may take (default 100)', range: '0-1000000' },
   { key: 'extensionMaxPayMorsels', dotPath: 'extensions.max_pay_morsels', envVar: 'AIMEAT_EXT_MAX_PAY_MORSELS', type: 'number', validate: whole(0), immutable: false, description: 'Highest pacing price an extension\'s action may state in its manifest; a larger one is refused at install (default 10000)', range: '0-100000000' },
-  { key: 'capabilityPublishing', dotPath: 'features.capability_publishing', envVar: 'AIMEAT_CAPABILITY_PUBLISHING', type: 'string', ...oneOf('disabled', 'self_only', 'moderated', 'open'), immutable: false, description: 'Who may add a capability to the registry: disabled is the operator only, self_only lets people add private ones, moderated lets them add public ones that wait for the operator\'s review, open lets them add public ones' },
+  { key: 'capabilityPublishing', dotPath: 'features.capability_publishing', envVar: 'AIMEAT_CAPABILITY_PUBLISHING', type: 'string', ...oneOf('disabled', 'self_only', 'moderated', 'open'), immutable: false, description: 'Who may add a capability to the registry: disabled is the operator only, self_only lets people add private ones, moderated lets them add public ones that wait for the operator\'s review, open lets them add public ones. A person\'s own private AI function is allowed under every value, disabled included' },
   { key: 'capabilityWebhooks', dotPath: 'features.capability_webhooks', envVar: 'AIMEAT_CAPABILITY_WEBHOOKS', type: 'string', ...oneOf('disabled', 'allowlist_only', 'open'), immutable: false, description: 'Capabilities that call a webhook: none, only to the domains listed below, or any public address' },
   { key: 'capabilityWebhookDomainAllowlist', dotPath: 'features.capability_webhook_domain_allowlist', envVar: 'AIMEAT_CAPABILITY_WEBHOOK_DOMAIN_ALLOWLIST', type: 'object', list: true, validate: words, immutable: false, description: 'Domains a capability webhook may call when webhooks are allowlist_only' },
 

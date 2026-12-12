@@ -20300,7 +20300,7 @@
     "cfg_extensions_run_slots_per_account": "Extension runs at once per account",
     "cfgDesc_extensions_run_slots_per_account": "How many of those runs one account, with its agents and apps, may have in progress at once. Visitors without an account count per address (default 16, 0 is no limit).",
     "cfg_features_capability_publishing": "Who adds capabilities",
-    "cfgDesc_features_capability_publishing": "Who may add a capability to the registry.",
+    "cfgDesc_features_capability_publishing": "Who may add a capability to the registry. A person's own private AI function is always allowed.",
     "cfgOpt_features_capability_publishing_disabled": "The operator only",
     "cfgOpt_features_capability_publishing_self_only": "Everyone, private ones only",
     "cfgOpt_features_capability_publishing_moderated": "Everyone, public ones after the operator's review",

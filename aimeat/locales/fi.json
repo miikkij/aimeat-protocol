@@ -21067,7 +21067,7 @@
     "cfg_extensions_run_slots_per_account": "Laajennusajoja yhtä aikaa tiliä kohden",
     "cfgDesc_extensions_run_slots_per_account": "Kuinka monta näistä ajoista yhdellä tilillä agentteineen ja sovelluksineen saa olla käynnissä yhtä aikaa. Vierailijat ilman tiliä lasketaan osoitteen mukaan (oletus 16, 0 = ei rajaa).",
     "cfg_features_capability_publishing": "Kuka lisää kyvykkyyksiä",
-    "cfgDesc_features_capability_publishing": "Kuka saa lisätä kyvykkyyden rekisteriin.",
+    "cfgDesc_features_capability_publishing": "Kuka saa lisätä kyvykkyyden rekisteriin. Oma yksityinen tekoälyfunktio on aina sallittu.",
     "cfgOpt_features_capability_publishing_disabled": "Vain operaattori",
     "cfgOpt_features_capability_publishing_self_only": "Kaikki, vain yksityisiä",
     "cfgOpt_features_capability_publishing_moderated": "Kaikki, julkiset operaattorin tarkistuksen jälkeen",

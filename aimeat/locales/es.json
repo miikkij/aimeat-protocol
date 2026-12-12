@@ -19240,7 +19240,7 @@
     "cfg_extensions_run_slots_per_account": "Ejecuciones de extensiones a la vez por cuenta",
     "cfgDesc_extensions_run_slots_per_account": "Cuántas de esas ejecuciones puede tener en curso a la vez una cuenta, con sus agentes y aplicaciones. Los visitantes sin cuenta cuentan por dirección (predeterminado 16, 0 es sin límite).",
     "cfg_features_capability_publishing": "Quién agrega capacidades",
-    "cfgDesc_features_capability_publishing": "Quién puede agregar una capacidad al registro.",
+    "cfgDesc_features_capability_publishing": "Quién puede agregar una capacidad al registro. Tu propia función de IA privada siempre está permitida.",
     "cfgOpt_features_capability_publishing_disabled": "Solo el operador",
     "cfgOpt_features_capability_publishing_self_only": "Todos, solo privadas",
     "cfgOpt_features_capability_publishing_moderated": "Todos, las públicas tras la revisión del operador",
