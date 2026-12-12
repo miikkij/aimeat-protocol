@@ -26,7 +26,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 3).
  */
-import { createHash, randomBytes } from 'node:crypto';
+import { appConsent } from './helpers/purpose-kit.js';
 import { startAiStubNode, stopAiStubNode } from './helpers/ai-provider-stub-node.js';
 import { startFakeAiProvider, chatJson, type FakeAiProvider } from './helpers/fake-ai-provider.js';
 import { ownerSignIn } from './helpers/owner-login.js';
@@ -37,7 +37,6 @@ const PORT = process.env.E2E_AI_FUNCTIONS_SHARE_PORT ?? '28474';
 const BASE = `http://localhost:${PORT}`;
 const STUB_PORT = parseInt(process.env.E2E_AI_FUNCTIONS_SHARE_UPSTREAM_PORT ?? '28475', 10);
 const NODE_ID = process.env.AIMEAT_NODE_ID ?? 'aimeat-local-001-dev';
-const REDIRECT = 'http://localhost:9913/callback';
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const json = (path: string, opts: RequestInit = {}) => harnessJson(`${BASE}${path}`, opts);
@@ -68,20 +67,11 @@ async function publishApp(owner: Owner, filename: string): Promise<void> {
     assert(pub.status === 201, `publish ${filename} ${err(pub)}`);
 }
 
-/** `user`'s app-grant token for `appOwner`'s app, through the sign-in the SDK makes. */
+/** `user`'s app-grant token for `appOwner`'s app, through the sign-in the SDK makes (helpers/purpose-kit.ts). */
 async function appGrantToken(user: Owner, appOwner: Owner, filename: string): Promise<string> {
-    const verifier = randomBytes(32).toString('base64url');
-    const challenge = createHash('sha256').update(verifier).digest('base64url');
-    const p = new URLSearchParams({ app: `${appOwner.name}/${filename}`, response_type: 'code', scope: 'ai:use work:request',
-        redirect_uri: REDIRECT, code_challenge: challenge, code_challenge_method: 'S256' });
-    const res = await fetch(`${BASE}/v1/app-grants/authorize?${p}`, { redirect: 'manual' });
-    const m = /req=([^&]+)/.exec(res.headers.get('location') ?? '');
-    assert(!!m, `consent redirect expected, got ${res.status}`);
-    const con = await post(user.token, '/v1/app-grants/authorize-consent', { request_id: decodeURIComponent(m![1]) });
-    const code = new URL(con.body.data.redirect_url).searchParams.get('code') ?? '';
-    const tok = await json('/v1/app-grants/token', { method: 'POST', body: JSON.stringify({ grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: REDIRECT }) });
-    assert(tok.body.ok === true, `app token: ${JSON.stringify(tok.body.error)}`);
-    return tok.body.data.access_token as string;
+    const r = await appConsent(`${appOwner.name}/${filename}`, user.token, 'ai:use work:request', BASE);
+    assert(r.status === 200 && !!r.token, `app token ${r.status}: ${JSON.stringify(r.error)}`);
+    return r.token;
 }
 
 const IO = {
@@ -164,6 +154,7 @@ const modelsSent = (p: FakeAiProvider, from: number) => p.requestsFor('chat').sl
             assert(i.status === 200 && i.body.data.result?.upper === 'HELLO WORLD', `through the app ${err(i)}`);
             assert(JSON.stringify(modelsSent(provider, before)) === JSON.stringify([`stub/${alice.name}`]), `whose AI: ${JSON.stringify(modelsSent(provider, before))}`);
             assert(!JSON.stringify(i.body).includes('MARK-SECRET'), 'the prompt reached bob in the answer');
+            assert(i.body.data.function?.model === 'hidden', `a closed function's model reached bob: ${JSON.stringify(i.body.data.function)}`);
             const card = await json(`/v1/capabilities/${q(cref)}`, { headers: auth(appToken) });
             assert(card.status === 404, `a binding runs the function and shows no card: ${err(card)}`);
         });
@@ -199,6 +190,11 @@ const modelsSent = (p: FakeAiProvider, from: number) => p.requestsFor('chat').sl
             assert(cd?.visibility === undefined && JSON.stringify(cd?.ai) === '{}', `who it is shared with, or the model, shows to someone not on the owner's side: ${JSON.stringify(cd)}`);
             const i = await invoke(bob.token, ref, { input: { text: 'x' } });
             assert(i.status === 403 && i.body.error?.code === 'FUNCTION_BOUND_USE_ONLY', `direct ${err(i)}`);
+            // Through the app, a dry run's trace keeps the model and the body kind with the author.
+            const dry = await invoke(appToken, ref, { input: { text: 'x' }, dry_run: true });
+            assert(dry.status === 200, `dry run ${err(dry)}`);
+            const trace = dry.body.data.function?.trace ?? [];
+            assert(trace.length === 1 && trace[0].model === 'hidden' && trace[0].body === 'hidden' && !trace[0].sent, `the trace: ${JSON.stringify(trace)}`);
         });
 
         // ── 4. the levels and the overflow ──────────────────────────────────────
@@ -223,6 +219,12 @@ const modelsSent = (p: FakeAiProvider, from: number) => p.requestsFor('chat').sl
             assert(JSON.stringify(sent) === JSON.stringify([`stub/${alice.name}`, `stub/${bob.name}`]), `whose AI: ${JSON.stringify(sent)}`);
             const mine = await invoke(bob.token, ref, { input: { text: 'three' }, pay: 'me' });
             assert(mine.status === 200, `pay me ${err(mine)}`);
+            // On alice's AI bob picks no model; on his own he does.
+            const picked = await invoke(bob.token, ref, { input: { text: 'four' }, model: 'stub/costly' });
+            assert(picked.status === 400 && picked.body.error?.code === 'MODEL_NOT_OFFERED', `a model on alice's AI: ${err(picked)}`);
+            const before2 = provider.requestsFor('chat').length;
+            assert((await invoke(bob.token, ref, { input: { text: 'five' }, model: 'stub/costly', pay: 'me' })).status === 200, 'a model on his own AI');
+            assert(modelsSent(provider, before2)[0] === 'stub/costly', 'the picked model on his own AI');
         });
 
         // ── 5. the data owner's policy ──────────────────────────────────────────

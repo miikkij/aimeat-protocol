@@ -22,7 +22,7 @@ import { functionRecords } from './store.js';
 import { reachableFunction } from './job.js';
 import { pickVersion, FunctionRunError } from './run.js';
 import { organismMemberGate } from '../organism-read/member.js';
-import { resolveOwnerAppRef } from '../app/app-ref.js';
+import { resolveOwnerAppRef, isHtmlAppFile } from '../app/app-ref.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
@@ -32,8 +32,18 @@ const GRAPH_READS_MAX = 200;
 
 export async function checkReferences(
   storage: Storage, owner: { ghii: string; name: string }, writer: string, def: AiFunctionDefinition, writerIsOperator = false,
+  writerHolds?: (word: string) => boolean,
 ): Promise<{ ok: true } | Refusal> {
   const self = functionRef(owner.name, def.name);
+  // In the owner's name, a function holds only words its writer holds itself: an agent cannot give a
+  // function a permission its owner never gave the agent (secreview phase 3, finding 1). A writer whose
+  // words are not known gives none. run.ts narrows again to the writer's words at each run.
+  if (def.runAs.allowed.includes('owner')) {
+    const missing = def.runAs.ownerScopes.filter(w => !writerHolds || !writerHolds(w));
+    if (missing.length) {
+      return refuse(403, 'SCOPE_DENIED', `function.runAs.ownerScopes names ${missing.join(', ')}, which you do not hold yourself. A function runs in its owner's name only with words its writer holds.`);
+    }
+  }
   // Phase 3, who: the node pays only for a function the operator makes (the node's own pack); a binding
   // names one of the owner's own apps, or a workspace workflow of an organism the owner is in; a grant
   // names an identity of this node.
@@ -52,7 +62,7 @@ export async function checkReferences(
       const resolved = await resolveOwnerAppRef(storage, named);
       const [appOwner, file] = resolved.split('/');
       if (appOwner !== owner.name) return refuse(400, 'BINDING_NOT_YOURS', `function.visibility.bindings: ${b.app} is not one of your apps; a function is bound to its owner's own app.`);
-      if (!file?.endsWith('.html') || !(await storage.getAppIdentityByApp(owner.ghii, file))) return refuse(400, 'BINDING_APP_NOT_FOUND', `function.visibility.bindings: you have no published app ${b.app}.`);
+      if (!file || !isHtmlAppFile(file) || !(await storage.getAppIdentityByApp(owner.ghii, file))) return refuse(400, 'BINDING_APP_NOT_FOUND', `function.visibility.bindings: you have no published app ${b.app}.`);
       b.app = resolved;
     } else {
       const gate = await organismMemberGate(storage, b.workflow.organism, { owner: owner.name });

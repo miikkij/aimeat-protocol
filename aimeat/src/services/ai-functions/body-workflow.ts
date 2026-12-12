@@ -35,6 +35,7 @@ import { template } from '../workflow/engine-util.js';
 import { spentUsd } from '../workflow/run-cost.js';
 import { principalActor } from '../publish-actors.js';
 import { principalKindOf } from '../caller-facts.js';
+import { agentSessionCaller } from '../caller-context.js';
 import { FunctionRunError } from './run-error.js';
 import { addSpend, chainRef, registerChain, releaseChain, type RunChain } from './chain.js';
 import type { AiFunctionDefinition } from './definition.js';
@@ -85,7 +86,11 @@ export async function runWorkflowBody(
   // In the owner's name (runAs owner): the owner's account with only the words the owner gave the
   // function, as an agent of the owner holds its own; the run's steps cost them as they cost an agent.
   const caller = who.narrow
-    ? { roles: ['agent'], scopes: [...who.narrow], principal: who.ownerGhii, narrowedOwner: true }
+    ? (() => {
+      // The caller object an agent of the owner's account with these words has (caller-context.ts).
+      const c = agentSessionCaller(who.ownerGhii, ownerName, who.narrow, config.nodeId, storage);
+      return { roles: [...c.roles], scopes: [...c.scopes], principal: who.ownerGhii, narrowedOwner: true };
+    })()
     : await (async () => {
       const kind = principalKindOf(who.principal);
       const actor = await principalActor(storage, config.nodeId, ownerName, { kind: kind === 'person' ? 'owner' : kind === 'eco' ? 'ecosystem' : 'agent', id: who.principal });

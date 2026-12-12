@@ -76913,7 +76913,9 @@ paths:
                       description: >-
                         In whose name the body runs. `owner` runs a workflow or extension body in the
                         function's account for any caller who may reach it, with only `ownerScopes`
-                        (required then); `caller` (default) runs it only for the owner's side.
+                        (required then), and only words the writer holds itself (403 SCOPE_DENIED);
+                        at each run a version an agent wrote holds only what that agent still holds.
+                        `caller` (default) runs it only for the owner's side.
                       properties:
                         allowed: { type: array, minItems: 1, items: { type: string, enum: [caller, owner] } }
                         default: { type: string, enum: [caller, owner] }
@@ -77224,9 +77226,12 @@ paths:
                   type: string
                   maxLength: 200
                   description: >-
-                    For an AI function: the model to run on. At level open any model, at adjustable
-                    one of the function's `models` (400 MODEL_NOT_OFFERED), never at closed (403
-                    OPENNESS_CLOSED) unless the caller is the function's own account.
+                    For an AI function: the model to run on. At level open any model on the caller's
+                    own AI (with `pay: me` when someone else pays, 400 MODEL_NOT_OFFERED otherwise),
+                    at adjustable one of the function's `models` (400 MODEL_NOT_OFFERED), never at
+                    closed (403 OPENNESS_CLOSED) unless the caller is the function's own account. A
+                    closed function answers `model: hidden` to a caller outside its account, and its
+                    trace holds only its own entry.
                 pay:
                   type: string
                   enum: [me]

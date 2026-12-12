@@ -39,7 +39,7 @@ const refuse = (status: number, code: string, message: string): Refusal => ({ ok
 
 interface Deps { storage: Storage; config: AimeatConfig }
 /** `aiAllowed`: the writer may make model calls (the owner in person, or ai:use), which an update plan's tests do. */
-interface Writer { gaii: string; isOperator: boolean; aiAllowed?: boolean }
+interface Writer { gaii: string; isOperator: boolean; aiAllowed?: boolean; holds?: (word: string) => boolean }
 
 /** The capability fields a create carries beside `function`. */
 export interface FunctionCapabilityInput {
@@ -75,7 +75,7 @@ export async function createFunctionCapability(
   if (!checked.ok) return checked;
   const def = checked.value;
   const { ownerGhii, ownerName } = account.value;
-  const refs = await checkReferences(deps.storage, { ghii: ownerGhii, name: ownerName }, writer.gaii, def, writer.isOperator);
+  const refs = await checkReferences(deps.storage, { ghii: ownerGhii, name: ownerName }, writer.gaii, def, writer.isOperator, writer.holds);
   if (!refs.ok) return refs;
   const id = functionRef(ownerName, def.name);
   const exists = (current: string) => refuse(409, 'FUNCTION_EXISTS', `${id} exists at version ${current}. Publish a new version with aimeat_capabilities_update { id, function }.`);
@@ -129,7 +129,7 @@ export async function updateFunctionCapability(
     if (!checked.ok) return checked;
     const def = checked.value;
     if (def.name !== rec.name) return refuse(400, 'INVALID_INPUT', `function.name is ${rec.name}: a new version keeps the function's name.`);
-    const refs = await checkReferences(deps.storage, { ghii: rec.ownerGhii, name: ownerName }, writer.gaii, def, writer.isOperator);
+    const refs = await checkReferences(deps.storage, { ghii: rec.ownerGhii, name: ownerName }, writer.gaii, def, writer.isOperator, writer.holds);
     if (!refs.ok) return refs;
     // The newer-version check runs on the record the write reads (store.ts publishFunctionVersion).
     let published: AiFunctionRecord;

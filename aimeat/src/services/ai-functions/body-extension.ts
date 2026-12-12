@@ -26,6 +26,7 @@ import { enforcePaywall } from '../extension-access/paywall.js';
 import { createRefusalRecorder, refusalText } from '../extension-access/metered-response.js';
 import { principalActor } from '../publish-actors.js';
 import { principalKindOf } from '../caller-facts.js';
+import { agentSessionCaller } from '../caller-context.js';
 import { FunctionRunError } from './run-error.js';
 import type { RunChain } from './chain.js';
 import type { AiFunctionDefinition } from './definition.js';
@@ -47,7 +48,7 @@ export async function runExtensionBody(
   // words the owner gave the function, so the action's own scope checks narrow it as they narrow an agent.
   const kind = who.narrow ? 'agent' as const : pk === 'person' ? 'owner' as const : pk === 'eco' ? 'ecosystem' as const : 'agent' as const;
   const actor = who.narrow
-    ? { caller: { roles: ['agent'], scopes: [...who.narrow] } }
+    ? { caller: agentSessionCaller(who.ownerGhii, ownerName, who.narrow, config.nodeId, storage) }
     : await principalActor(storage, config.nodeId, ownerName, { kind, id: who.principal });
   const recorder = createRefusalRecorder();
   const out = await invokeExtensionAction({

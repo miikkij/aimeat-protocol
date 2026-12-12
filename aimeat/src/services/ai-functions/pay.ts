@@ -67,6 +67,11 @@ export function payContextFor(
     }
   }
   const payerKind: Payer = choice.payMyself ? 'caller' : def.payers.default;
+  // On someone else's AI a caller picks only a model its author offered (adjustable, above); at Open
+  // the free pick is on the caller's own AI, so it takes pay "me" (secreview phase 3, finding 3).
+  if (choice.model && payerKind !== 'caller' && !ownersSide && level === 'open') {
+    throw new FunctionRunError('MODEL_NOT_OFFERED', 400, `${ref} runs on its owner's AI, where a caller does not pick the model. Send pay: "me" with the model to run it on your own AI.`);
+  }
   const pinned = def.ai.provider && def.ai.model ? { provider: def.ai.provider, model: def.ai.model } : {};
   const picked = choice.model ? { model: choice.model } : {};
   const reveal = ownersSide || level !== 'closed';

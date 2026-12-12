@@ -51,6 +51,8 @@ import { FunctionRunError } from './run-error.js';
 import { addSpend, bodyChainOf, enterCall, topChain, type RunChain, type TraceEntry } from './chain.js';
 import { assertDataOwnerPolicy, payContextFor, type PayContext } from './pay.js';
 import { takeQuotaTurn } from './quota.js';
+import { principalKindOf } from '../caller-facts.js';
+import { scopeIsCovered } from '../../utils/scope-coverage.js';
 
 export { FunctionRunError };
 
@@ -166,6 +168,23 @@ export function pickVersion(rec: AiFunctionRecord, pinned?: string): AiFunctionD
 }
 
 const localName = (ghii: string) => localAccountOf(ghii) ?? ghii;
+
+/**
+ * The words a function in its owner's name holds at this run: its ownerScopes, and when an agent wrote
+ * the version, only those the agent still holds now. A version whose writing agent is gone runs
+ * nothing in the owner's name (secreview phase 3, finding 1; references.ts checks the same at save).
+ */
+async function ownerWordsNow(storage: Storage, rec: AiFunctionRecord, def: AiFunctionDefinition, ref: string): Promise<string[]> {
+  const by = rec.versions.find(v => v.version === def.version)?.publishedBy ?? '';
+  if (principalKindOf(by) === 'person') return def.runAs.ownerScopes;
+  // Loaded here, with the workflow bodies, for the reason the bodies are (the comment at runWorkflowBody).
+  const { saverAuthority } = await import('../workflow/trigger-authority.js');
+  const now = await saverAuthority(storage, { kind: principalKindOf(by) === 'eco' ? 'ecosystem' : 'agent', id: by });
+  if (now.gone) {
+    throw new FunctionRunError('SCOPE_DENIED', 403, `${ref} runs in its owner's name with the words its writer held, and ${now.name} is no longer connected to the account. Its owner publishes the version again.`);
+  }
+  return def.runAs.ownerScopes.filter(w => scopeIsCovered(now.scopes, w));
+}
 
 /** The prompt a function sends as its system message, for the prompt export and a dry run's trace. */
 export function promptTextOf(def: AiFunctionDefinition): string | null {
@@ -318,7 +337,10 @@ export async function runAiFunction(
   // to the permission words the owner gave it, for whoever may reach it; otherwise the body runs as the
   // caller, which only the owner's own side may do.
   const asOwner = def.runAs.default === 'owner';
-  if (def.body.kind !== 'prompt' && !asOwner && (!ownersSide || caller.bodiesAllowed === false)) {
+  // bodiesAllowed false (ctx.ai.fn for a caller outside the owner's side) refuses every body, one in
+  // the owner's name too: that call reaches the function as the extension's installer, so reach alone
+  // cannot tell (secreview phase 3, finding 2).
+  if (def.body.kind !== 'prompt' && (caller.bodiesAllowed === false || (!asOwner && !ownersSide))) {
     throw new FunctionRunError('BODY_RUNS_IN_OWNER_ACCOUNT', 403,
       `${ref} runs a ${def.body.kind} as its caller, which this node does only for the function's own account and its agents. Its author can make it run in the author's name (runAs owner, with the permissions it may use).`);
   }
@@ -327,7 +349,12 @@ export async function runAiFunction(
     { ...(opts.payMyself ? { payMyself: true } : {}), ...(opts.model ? { model: opts.model } : {}) }, ownersSide);
   if (payerKind !== 'caller' && !ownersSide) await assertDataOwnerPolicy(deps, ref, def, session.principal, caller.ai, pay);
 
-  const entry: TraceEntry = { function: ref, version: def.version, depth: chain.depth, body: def.body.kind, modelCalls: 0, costUsd: 0, ms: 0, fieldsSent: Object.keys(inputObj).slice(0, 50) };
+  // A closed function keeps its model and what it calls from a caller outside the owner's side, in the
+  // answer and the trace as in its card (ops.ts functionDetailFor; secreview phase 3, finding 4).
+  const hides = !pay.reveal;
+  const shownModel = (model: string) => (hides ? 'hidden' : model);
+  const traceAt = chain.trace.length;
+  const entry: TraceEntry = { function: ref, version: def.version, depth: chain.depth, body: hides ? 'hidden' : def.body.kind, modelCalls: 0, costUsd: 0, ms: 0, fieldsSent: Object.keys(inputObj).slice(0, 50) };
   chain.trace.push(entry);
   const started = Date.now();
   const spentBefore = chain.spent.usd;
@@ -345,8 +372,8 @@ export async function runAiFunction(
       const hit = await readCached(storage, session.ownerGhii, cacheKey, { hash, version: versionKey, fingerprint })
         .catch(err => { logger.warn('ai-function cache read failed; the run asks the model', { ref, error: String(err) }); return null; });
       if (hit) {
-        Object.assign(entry, { cached: true, model: hit.model });
-        return { output: hit.result, function: ref, version: def.version, model: hit.model, cached: true, cachedAt: hit.at, modelCalls: 0, costUsd: 0, tokens: 0, trace: chain.trace };
+        Object.assign(entry, { cached: true, model: shownModel(hit.model) });
+        return { output: hit.result, function: ref, version: def.version, model: shownModel(hit.model), cached: true, cachedAt: hit.at, modelCalls: 0, costUsd: 0, tokens: 0, trace: chain.trace };
       }
     }
 
@@ -371,7 +398,7 @@ export async function runAiFunction(
     const inner = bodyChainOf(chain, ref, def);
     // In the owner's name: the owner's account, narrowed to the words the owner gave the function.
     const who = asOwner
-      ? { principal: rec.ownerGhii, ownerGhii: rec.ownerGhii, narrow: def.runAs.ownerScopes }
+      ? { principal: rec.ownerGhii, ownerGhii: rec.ownerGhii, narrow: await ownerWordsNow(storage, rec, def, ref) }
       : { principal: session.principal, ownerGhii: session.ownerGhii };
     let out: PromptOutcome | { output: Record<string, unknown>; model: string; modelCalls: 0; costUsd: number; tokens: 0; runId?: string };
     if (def.body.kind === 'prompt') {
@@ -390,14 +417,14 @@ export async function runAiFunction(
       out = { output: checkedOutput(def, ref, x.output), model: 'extension', modelCalls: 0, costUsd: 0, tokens: 0 };
     }
     const costUsd = chain.spent.usd - spentBefore;
-    Object.assign(entry, { model: out.model, modelCalls: out.modelCalls, costUsd });
+    Object.assign(entry, { model: shownModel(out.model), modelCalls: out.modelCalls, costUsd });
 
     if (useCache) {
-      await writeCached(storage, session.ownerGhii, cacheKey, { hash, version: versionKey, fingerprint, ttlSeconds: def.cache.ttlSeconds, model: out.model, result: out.output })
+      await writeCached(storage, session.ownerGhii, cacheKey, { hash, version: versionKey, fingerprint, ttlSeconds: def.cache.ttlSeconds, model: shownModel(out.model), result: out.output })
         .catch(err => logger.warn('ai-function cache write failed; the result is answered uncached', { ref, error: String(err) }));
     }
     return {
-      output: out.output, function: ref, version: def.version, model: out.model, cached: false, modelCalls: out.modelCalls, costUsd, tokens: out.tokens,
+      output: out.output, function: ref, version: def.version, model: shownModel(out.model), cached: false, modelCalls: out.modelCalls, costUsd, tokens: out.tokens,
       ...('keySource' in out && out.keySource ? { keySource: out.keySource } : {}),
       ...('provenanceId' in out && out.provenanceId ? { provenanceId: out.provenanceId } : {}),
       ...('runId' in out && out.runId ? { runId: out.runId } : {}),
@@ -411,5 +438,7 @@ export async function runAiFunction(
     throw err;
   } finally {
     entry.ms = Date.now() - started;
+    // What a closed function called stays with its owner: the entries its body added go.
+    if (hides) chain.trace.splice(traceAt + 1);
   }
 }

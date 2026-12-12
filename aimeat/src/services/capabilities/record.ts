@@ -128,6 +128,8 @@ export interface CapabilityCaller {
     isOperator: boolean;
     /** The caller may make model calls (the owner in person, or ai:use): an AI function's update plan runs its tests as it. */
     aiAllowed?: boolean;
+    /** requireScope's answer for one word (CallerContext.has): an AI function that runs in its owner's name takes only words its writer holds. */
+    holds?: (word: string) => boolean;
 }
 
 export type CapabilityResult<T> =

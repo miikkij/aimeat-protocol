@@ -98,7 +98,10 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
   const resolve = (req: Request) => resolveIdentity(req.auth!, config.nodeId);
   /** Who is asking, in the shape the shared write expects. */
   // `aiAllowed`: an AI function's update plan runs its tests as this writer (services/ai-functions/plan.ts).
-  const caller = async (req: Request) => ({ gaii: resolve(req), isOperator: await isOperatorCaller(storage, req.auth), aiAllowed: callerOf(req, config.nodeId, storage).has('ai:use') });
+  const caller = async (req: Request) => {
+    const c = callerOf(req, config.nodeId, storage);
+    return { gaii: resolve(req), isOperator: await isOperatorCaller(storage, req.auth), aiAllowed: c.has('ai:use'), holds: (word: string) => c.has(word) };
+  };
   // Who an AI function runs as: the caller object, who asks as the model policy reads it (an app
   // grant is its app), and whether it may call a model at all (the owner in person, or ai:use).
   const functionCallerOf = (req: Request) => {

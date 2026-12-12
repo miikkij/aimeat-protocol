@@ -39,7 +39,8 @@ export interface TraceEntry {
   version: string;
   /** 0 for the function called first. */
   depth: number;
-  body: 'prompt' | 'workflow' | 'extension';
+  /** 'hidden': a closed function, to a caller outside its owner's side, as its model is. */
+  body: 'prompt' | 'workflow' | 'extension' | 'hidden';
   model?: string;
   cached?: boolean;
   modelCalls: number;
