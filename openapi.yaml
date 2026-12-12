@@ -76651,7 +76651,7 @@ paths:
                     ai:
                       type: object
                       properties:
-                        role: { type: string, description: An AI role id of the caller. Left out, the function runs on the caller's default model. }
+                        role: { type: string, description: "An AI role id of the caller. Left out, the function runs on the caller's default model." }
                         maxOutputTokens: { type: integer, minimum: 16, maximum: 16000 }
                     cache:
                       type: object

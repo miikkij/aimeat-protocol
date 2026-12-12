@@ -279,7 +279,7 @@
       "digest": "sha256:459e7916392eb95d04b680df"
     },
     "18-scope-and-deployment-patterns.md": {
-      "reviewedOn": "2026-12-11",
+      "reviewedOn": "2026-12-12",
       "watches": [
         "aimeat/src/services/schedule/fire-claim.ts",
         "aimeat/src/services/once-only-step.ts",
@@ -308,7 +308,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:a1ca893efb21022ac5930a46"
+      "digest": "sha256:a8bab50ff69a8de9eaee819f"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",
@@ -619,7 +619,7 @@
       "aimeat/src/mcp/legacy-sessions.ts": "00cf232e02a68804",
       "aimeat/src/services/passkeys.ts": "a28dcaca79e198b0",
       "aimeat/src/middleware/rate-limit.ts": "15a92f49e46614b8",
-      "aimeat/src/services/ai-jobs/service.ts": "8c2b884209b26ca8",
+      "aimeat/src/services/ai-jobs/service.ts": "43cd39674fdb95f1",
       "aimeat/src/services/config/apply.ts": "a50009bed31d0cf1",
       "aimeat/src/services/operator/access-audit.ts": "0706dd521e11a994",
       "aimeat/src/config/private-host.ts": "a29cc0391a3a29f0",

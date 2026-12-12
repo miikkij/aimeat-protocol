@@ -32,6 +32,8 @@
 import { startAiStubNode, stopAiStubNode } from './helpers/ai-provider-stub-node.js';
 import { startFakeAiProvider, chatJson, type FakeAiProvider, type RecordedRequest } from './helpers/fake-ai-provider.js';
 import { ownerSignIn, setupOperator } from './helpers/owner-login.js';
+import { test, assert, json as harnessJson, finish } from './helpers/harness.js';
+import { connectAgentByDevice } from './helpers/agent-device.js';
 
 // 28456/28457 are this suite's own pair (scripts/check-suite-ports.ts).
 const PORT = process.env.E2E_AI_FUNCTIONS_PORT ?? '28456';
@@ -40,20 +42,10 @@ const STUB_PORT = parseInt(process.env.E2E_AI_FUNCTIONS_UPSTREAM_PORT ?? '28457'
 const NODE_ID = process.env.AIMEAT_NODE_ID ?? 'aimeat-local-001-dev';
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'TestAdminPw123!';
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
+/** The shared harness's request, aimed at this suite's own node. */
+const json = (path: string, opts: RequestInit = {}) => harnessJson(`${BASE}${path}`, opts);
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const err = (r: { status: number; body: any }) => `${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data ?? r.body)}`.slice(0, 400);
 
@@ -70,22 +62,17 @@ async function setupOwner(label: string): Promise<Owner> {
 
 /** Device-authorise an agent with an explicit scope set (RFC 8628), and return its token. */
 async function connectAgent(owner: Owner, agentName: string, scopes: string[]): Promise<string> {
-    const da = await json('/v1/agents/device-authorize', { method: 'POST', body: JSON.stringify({ agent_name: agentName, owner: owner.name }) });
-    assert(da.status === 200, `device-authorize ${err(da)}`);
-    const v = await json('/v1/agents/verify', { method: 'POST', body: JSON.stringify({ user_code: da.body.data.user_code, action: 'approve', scopes, owner_token: owner.token }) });
-    assert(v.status === 200, `verify ${err(v)}`);
-    const t = await json('/v1/agents/device-token', { method: 'POST', body: JSON.stringify({ device_code: da.body.data.device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }) });
-    assert(t.status === 200, `device-token ${err(t)}`);
-    return t.body.token as string;
+    return (await connectAgentByDevice(BASE, { owner: owner.name, ownerToken: owner.token, name: agentName, scopes })).token;
 }
 
 /** The owner's AI settings, aimed at the stub with the owner's own model name. */
-async function pointAtStub(owner: Owner, provider: FakeAiProvider, model = owner.model): Promise<void> {
+async function pointAtStub(owner: Owner, provider: FakeAiProvider, model = owner.model, first = true): Promise<void> {
     const r = await json('/v1/memory', {
         method: 'POST', headers: auth(owner.token),
         body: JSON.stringify({ key: 'openrouter.settings', visibility: 'private', value: { provider: 'custom', baseUrl: provider.baseUrl, model, daily_budget_usd: 50 } }),
     });
-    assert(r.status === 201 || r.status === 200, `settings ${err(r)}`);
+    // The first write makes the record (201); a later one changes it (200).
+    assert(r.status === (first ? 201 : 200), `settings ${err(r)}`);
 }
 
 const OUTPUT = { type: 'object', required: ['score', 'reasons'], additionalProperties: false, properties: { score: { type: 'integer', minimum: 0, maximum: 100 }, reasons: { type: 'array', items: { type: 'string' } } } };
@@ -258,10 +245,10 @@ const sentFor = (provider: FakeAiProvider, marker: string) => provider.requestsF
             const byAgent = await invoke(runner, cachedId, { offer_text: 'OFFER-3A' });
             assert(byAgent.status === 200 && byAgent.body.data.function?.cached === false, `another caller misses: ${err(byAgent)}`);
             assert(sentFor(provider, 'OFFER-3A').length === n + 1, 'the agent\'s run asked the provider');
-            await pointAtStub(alice, provider, `${alice.model}-changed`);
+            await pointAtStub(alice, provider, `${alice.model}-changed`, false);
             const afterChange = await invoke(alice.token, cachedId, { offer_text: 'OFFER-3A' });
             assert(afterChange.body.data?.function?.cached === false, 'changed AI settings miss');
-            await pointAtStub(alice, provider);
+            await pointAtStub(alice, provider, alice.model, false);
         });
 
         // ── 4. versions ────────────────────────────────────────────────────────
@@ -286,15 +273,15 @@ const sentFor = (provider: FakeAiProvider, marker: string) => provider.requestsF
         });
 
         // ── 5. who ─────────────────────────────────────────────────────────────
-        await test('5a. Another owner reaches a private function nowhere: GET, invoke, PUT and DELETE all answer as for no id', async () => {
+        await test('5a. Another owner reaches a private function nowhere: GET and invoke answer as for no id, PUT and DELETE 403 as for any capability not theirs', async () => {
             const get = await json(`/v1/capabilities/${encodeURIComponent(id)}`, { headers: auth(bob.token) });
             assert(get.status === 404, `get ${get.status}`);
             const run = await invoke(bob.token, id, { offer_text: 'x' });
             assert(run.status === 404, `invoke ${run.status}`);
             const put = await json(`/v1/capabilities/${encodeURIComponent(id)}`, { method: 'PUT', headers: auth(bob.token), body: JSON.stringify({ visibility: 'owner' }) });
-            assert(put.status === 403 || put.status === 404, `put ${put.status}`);
+            assert(put.status === 403, `put ${put.status}`);
             const del = await json(`/v1/capabilities/${encodeURIComponent(id)}`, { method: 'DELETE', headers: auth(bob.token) });
-            assert(del.status === 403 || del.status === 404, `delete ${del.status}`);
+            assert(del.status === 403, `delete ${del.status}`);
         });
 
         await test('5b. Shared with visibility owner, another owner runs it on HIS OWN AI: his model, and his request is the one the stub sees', async () => {
@@ -355,7 +342,8 @@ const sentFor = (provider: FakeAiProvider, marker: string) => provider.requestsF
             const errors = (logs.body.data.logs ?? logs.body.data.entries ?? logs.body.data.items ?? []).map((l: any) => l.error).filter(Boolean);
             assert(errors.length > 0 && errors.every((e: string) => /^[A-Z_]+$/.test(e)), `a failure is logged by its code alone: ${JSON.stringify(errors).slice(0, 200)}`);
             const statsErr = logs.body.data.stats?.lastError;
-            assert(!statsErr || /^[A-Z_]+$/.test(statsErr), `stats.lastError is a code: ${statsErr}`);
+            // 2b, 2d and 5e0 failed on this row, so its last error is set.
+            assert(typeof statsErr === 'string' && /^[A-Z_]+$/.test(statsErr), `stats.lastError is a code: ${statsErr}`);
         });
 
         await test('6a2. Another account cannot take an aifn: id for a capability of its own', async () => {
@@ -382,7 +370,7 @@ const sentFor = (provider: FakeAiProvider, marker: string) => provider.requestsF
                     { id: 'bad-input', prompt: '{"nope": true}', expect: [{ kind: 'contains', value: '"score"' }] },
                 ] }),
             });
-            assert(set.status === 200 || set.status === 201, `set ${err(set)}`);
+            assert(set.status === 200, `set ${err(set)}`);
             provider.queue('chat', good(70), carries('OFFER-7A'));
             const run = await json('/v1/evals/function/rate-offer/run', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({}) });
             assert(run.status === 202 && run.body.data?.function_trials === 2, `run ${err(run)}`);
@@ -445,6 +433,5 @@ const sentFor = (provider: FakeAiProvider, marker: string) => provider.requestsF
         await stopAiStubNode(server);
         await provider.close();
     }
-    console.log(`\n  ${passed} passed, ${failed} failed`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 })().catch(e => { console.error(e); process.exit(1); });

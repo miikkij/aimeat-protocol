@@ -696,10 +696,9 @@ reusable: create it with \`aimeat_knowledge_create\` (all its entries in one cal
 **Capabilities (use, don't publish).** \`aimeat_capabilities_list\` · \`aimeat_capabilities_get\`
 (read the input schema first) · \`aimeat_capabilities_invoke\`.
 
-**AI functions.** A repeated piece of AI work your owner wants by name (rate an offer, check plain
-language): \`aimeat_capabilities_create\` with \`function\` ({ name, version, prompt, input, output }
-as JSON Schemas of objects) makes one, private to your owner; \`aimeat_capabilities_update\` with
-\`function\` publishes a higher version. \`aimeat_capabilities_invoke\` runs one as you, on your own
+**AI functions.** A repeated piece of AI work by name (rate an offer, check plain language), with
+an input and an output JSON Schema, made by your owner or their AI as a capability with \`function\`.
+\`aimeat_capabilities_invoke\` runs one as you, on your own
 AI and key (it needs ai:use), and \`aimeat_ai_job_start\` with \`function: { id, input }\` runs one in
 the background: \`result\` is always an object that matches its output schema, \`version\` pins an older
 version, and a refusal starts with its code (INPUT_SHAPE, OUTPUT_SHAPE, VERSION_NOT_FOUND).

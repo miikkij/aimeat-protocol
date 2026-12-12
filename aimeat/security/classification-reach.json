@@ -792,6 +792,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Lists task live-trace keys only to delete them on task delete. Moved here from routes/agent-tasks/lifecycle.ts on 2026-11-12 unchanged."
     },
+    "src/services/ai-functions/cache.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-12 (AI functions phase 1), the node's own read: the version numbers of the paying account's AI settings records (roles, routing, model policy, model settings), so a cached function result is not answered after the model choice changed. Only `version` is used; the values are never read out or returned."
+    },
     "src/services/ai-jobs/result-precheck.ts": {
       "reads": {
         "getMemory": 1
@@ -3525,11 +3531,11 @@
     },
     "src/services/service-records.ts": {
       "reads": {
-        "getMemory": 6,
+        "getMemory": 7,
         "listMemory": 2,
         "listAllMemory": 1
       },
-      "why": "Reviewed 2026-11-04 (codebase analysis 2026-11-03, B6), the node's own reads: a service's records in an account's service namespace (and, until a prefix's move step has run, the same key in the account's own namespace), read by the one service that writes them, the move step's marker under the node's system identity, and the rows the move step copies. The values go back to that service, never to a caller; the routes that show them (the GDPR export) present them through the classification reader."
+      "why": "Reviewed 2026-11-04 (codebase analysis 2026-11-03, B6); the seventh getMemory on 2026-12-12 is update(), which reads the live record to change it on its version (AI functions phase 1). The node's own reads: a service's records in an account's service namespace (and, until a prefix's move step has run, the same key in the account's own namespace), read by the one service that writes them, the move step's marker under the node's system identity, and the rows the move step copies. The values go back to that service, never to a caller; the routes that show them (the GDPR export) present them through the classification reader."
     },
     "src/services/settlement-ceiling.ts": {
       "reads": {
