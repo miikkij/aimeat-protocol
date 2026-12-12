@@ -671,14 +671,14 @@
       "note": "The repo copy is the source of node:aimeat-design-language; security/design-language-publish.json and pnpm check:design-language-publish say whether the node holds this text."
     },
     "project:aimeat-frontend-verify": {
-      "reviewedOn": "2026-12-10",
+      "reviewedOn": "2026-12-12",
       "watches": [
         "aimeat/scripts/sandbox.ts",
         "aimeat/scripts/sandbox-machines.ts",
         "aimeat/scripts/ui-compare.ts",
         "aimeat/src/services/builder/app-prompt.ts"
       ],
-      "digest": "sha256:825db2da6f1dfcaa2a3164ce",
+      "digest": "sha256:21955e4b3a581874464fd449",
       "note": "It sends the check to the sandbox node and to ui:compare; its measuring gate is served to app builders in build-app-prompt.ts and the two are kept in step."
     },
     "project:aimeat-imagery": {
@@ -974,7 +974,7 @@
     },
     "project:aimeat-frontend-verify": {
       "aimeat/scripts/sandbox.ts": "4a9dcd85e9615499",
-      "aimeat/scripts/sandbox-machines.ts": "86278db6896cce02",
+      "aimeat/scripts/sandbox-machines.ts": "11ee6d5409f9fb26",
       "aimeat/scripts/ui-compare.ts": "5db1f174d56d40f5",
       "aimeat/src/services/builder/app-prompt.ts": "b9514b8e1ecf1f13"
     },
