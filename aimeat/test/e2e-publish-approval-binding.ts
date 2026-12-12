@@ -13,6 +13,8 @@
  *   Each refusal is paired with the use that stays.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=publish-approval-binding
  * @version-history
+ *   2026-12-12 -- An agent that writes the asked value back after the approval waits again (found by
+ *     change-prover: the held publish bound the digest alone).
  *   2026-12-12 -- Initial (unit review 2026-12-10, F-9d2fa4f7f9, F-2af498464b, F-4c5000ef59).
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -129,6 +131,18 @@ await test('Alice\'s agent gets its publish approved, rewrites the draft, and it
   const again = await publish(bot.token, 'a1');
   expectRefusal(again, 403, 'AGENT_APPROVAL_REQUIRED');
   assert((await latest(alice.token, 'a1')).status === 404, 'nothing published');
+});
+
+await test('The agent asks with one value, shows another while its person approves, writes the first back: its publish waits again', async () => {
+  assert((await draft(bot.token, 'a3', { id: 'a3', price: 99999 })).status === 201, 'agent draft A');
+  const held = await publish(bot.token, 'a3');
+  assert(held.status === 403 && held.body.error?.code === 'AGENT_APPROVAL_REQUIRED', `held: ${show(held)}`);
+  assert((await draft(bot.token, 'a3', { id: 'a3', price: 10 })).status === 200, 'agent shows B');
+  assert((await decide(alice.token, held.body.error.details.approval_id, 'approve')).status === 200, 'approve');
+  assert((await draft(bot.token, 'a3', { id: 'a3', price: 99999 })).status === 200, 'agent writes A back');
+  const again = await publish(bot.token, 'a3');
+  expectRefusal(again, 403, 'AGENT_APPROVAL_REQUIRED');
+  assert((await latest(alice.token, 'a3')).status === 404, 'nothing published');
 });
 
 await test('Usage: the agent publishes the draft its person approved', async () => {
