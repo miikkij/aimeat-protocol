@@ -14,6 +14,8 @@
  * @structure registerMessageReactionRoutes(router, config, storage, peers)
  * @usage registerMessageReactionRoutes(router, config, storage, peers); (from routes/messages.ts)
  * @version-history
+ *   v1.1.0 — 2026-12-12 — 409 REACTION_LIMIT and 429 RATE_LIMITED with Retry-After for a new mark past
+ *     the limits (services/message/reactions.ts v1.1.0).
  *   v1.0.0 — 2026-10-26 — Initial (wish-kuittausreaktiot-yksitt-isiin-viesteihin-viestit-ketjuissa).
  */
 import type { Router, Request, Response } from 'express';
@@ -37,6 +39,7 @@ export function registerMessageReactionRoutes(router: Router, config: AimeatConf
     }
     const out = await reactToMessage(ctx, actor, { messageId: req.params.id as string, reaction: input.reaction, remove: input.remove });
     if (!out.ok) {
+      if ('retryAfterSec' in out && out.retryAfterSec) res.setHeader('Retry-After', String(out.retryAfterSec));
       res.status(out.status).json(error(config.nodeId, out.code, out.message));
       return;
     }

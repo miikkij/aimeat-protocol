@@ -14,6 +14,8 @@
  *   Nodes: V (vendor) 28288, two operators. C (customer) 28289, one owner who IS its operator, plus
  *   an agent — the principal that actually writes to support when something breaks.
  * @version-history
+ *   2026-12-12 — S12b: an operator whose role was taken away gets no new message of a ticket from
+ *     another node (unit review 2026-12-10, F-9e8b764d1f).
  *   2026-11-15 — The second, never-contacted peer gets a generated Ed25519 key instead of placeholder
  *     text: a peer key must be one since audit 2026-11 L056. No assertion changed.
  *   2026-10-23 — setupOperator registers through helpers/owner-login.ts setupOperator (a password and
@@ -305,6 +307,32 @@ await test('S12. REFUSED — a non-operator on the vendor node cannot read the t
     assert(r.status === 403 || !r.body.data?.conversation,
         `an outsider must learn nothing about it, got ${r.status} ${JSON.stringify(r.body.data?.conversation)}`);
     assert(!(r.body.data?.messages ?? []).length, 'and read none of it');
+});
+
+await test('S12b. REFUSED — an operator whose role was taken away gets no new message of the ticket (F-9e8b764d1f)', async () => {
+    // The ticket's record names its first operator (alphabetically, operator A) as its creator. A
+    // remote ticket's creator is not the person who asked, so the role is the only reason A is in it.
+    const revoke = await V.json('/v1/admin/roles/revoke', {
+        method: 'POST', headers: auth(opB.token), body: JSON.stringify({ owner: V.ownerName, role: 'operator' }),
+    });
+    assert(revoke.status === 200, `B revokes A's role: ${revoke.status} ${JSON.stringify(revoke.body)}`);
+    const marker = `invoice attached ${ts}`;
+    const sent = await C.json('/v1/messages', {
+        method: 'POST', headers: auth(agent.token),
+        body: JSON.stringify({ conversation_id: ticketId, body: `Here is the ${marker}.` }),
+    });
+    assert(sent.status === 201, `the customer continues the ticket: ${sent.status} ${JSON.stringify(sent.body)}`);
+    const inboxOf = async (token: string) => ((await V.json('/v1/messages/inbox', { headers: auth(token) })).body.data?.messages ?? [])
+        .filter((m: any) => String(m.body).includes(marker));
+    const formerHas = (await inboxOf(V.ownerToken)).length;
+    const currentHas = (await inboxOf(opB.token)).length;
+    // Give the role back before asserting, so the later steps run with two operators as before.
+    const regrant = await V.json('/v1/admin/roles/grant', {
+        method: 'POST', headers: auth(opB.token), body: JSON.stringify({ owner: V.ownerName, role: 'operator' }),
+    });
+    assert(regrant.status === 200, `B gives A's role back: ${regrant.status} ${JSON.stringify(regrant.body)}`);
+    assert(currentHas === 1, `the current operator gets the message, got ${currentHas}`);
+    assert(formerHas === 0, `the former operator must not get it, got ${formerHas}`);
 });
 
 await test('S13. REFUSED — an agent without messages:send cannot write to support', async () => {

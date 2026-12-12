@@ -20,6 +20,9 @@
  *   32200 and 32300).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-message-reactions
  * @version-history
+ *   2026-12-12 — The limits on new marks: 20 different marks per person and message (409), the same
+ *     over the federation route, and 60 new marks a minute per account (429 with Retry-After); a mark
+ *     already given and taking one back pass (unit review 2026-12-10, F-598a9c11db).
  *   2026-10-26 — Initial (wish-kuittausreaktiot-yksitt-isiin-viesteihin-viestit-ketjuissa).
  */
 import { createHash } from 'node:crypto';
@@ -309,6 +312,66 @@ try {
         assert(r.status === 403, `not a party: ${r.status} ${JSON.stringify(r.body)}`);
         const seen = await marksSeenBy(A, alice, local.conversationId, local.id);
         assert(!seen.some(s => s.reaction === '🔥'), `written anyway: ${JSON.stringify(seen)}`);
+    });
+
+    // F-598a9c11db (unit review 2026-12-10): one person gave one message a thousand different marks in
+    // three seconds, and each woke the author's agent and went to every other node.
+    console.log('\nThe limits on new marks');
+
+    let capped = { id: '', conversationId: '' };
+    await test('REFUSED: a person\'s 21st different mark on one message is 409 REACTION_LIMIT and is not written', async () => {
+        const msg = capped = await send(A, alice, dave.ghii, 'Twenty marks at most.');
+        for (let i = 0; i < 20; i++) {
+            const r = await react(A, dave, msg.id, `m${i}`);
+            assert(r.status === 201, `mark ${i}: ${r.status} ${JSON.stringify(r.body)}`);
+        }
+        const over = await react(A, dave, msg.id, 'm20');
+        assert(over.status === 409 && over.body.error?.code === 'REACTION_LIMIT', `21st: ${over.status} ${JSON.stringify(over.body)}`);
+        const seen = await marksSeenBy(A, alice, msg.conversationId, msg.id);
+        assert(seen.length === 20 && !seen.some(s => s.reaction === 'm20'), `alice sees ${seen.length} marks`);
+    });
+
+    await test('USE: at the limit, a mark already given changes nothing, and taking one back frees a place', async () => {
+        const msg = capped;
+        const again = await react(A, dave, msg.id, 'm3');
+        assert(again.status === 200 && again.body.data.changed === false, `again: ${again.status} ${JSON.stringify(again.body)}`);
+        assert((await unreact(A, dave, msg.id, 'm3')).status === 200, 'take back');
+        const next = await react(A, dave, msg.id, 'm20');
+        assert(next.status === 201, `the freed place: ${next.status} ${JSON.stringify(next.body)}`);
+    });
+
+    await test('REFUSED: a peer\'s 21st different mark from one person is 409 and is not written', async () => {
+        for (let i = 0; i < 20; i++) {
+            const r = await markFromB(cross.id, bob.ghii, `b${i}`);
+            assert(r.status === 200 && r.body.data.changed === true, `remote mark ${i}: ${r.status} ${JSON.stringify(r.body)}`);
+        }
+        const over = await markFromB(cross.id, bob.ghii, 'b20');
+        assert(over.status === 409, `remote 21st: ${over.status} ${JSON.stringify(over.body)}`);
+        const seen = await marksSeenBy(A, alice, cross.conversationId, cross.id);
+        assert(!seen.some(s => s.reaction === 'b20'), `written anyway: ${JSON.stringify(seen.map(s => s.reaction))}`);
+    });
+
+    await test('REFUSED: past 60 new marks a minute the account gets 429 with Retry-After, and taking a mark back still works', async () => {
+        const msgs = [];
+        for (let i = 0; i < 4; i++) msgs.push(await send(A, alice, carol.ghii, `Rate ${i}`));
+        let given = 0;
+        let refused: { status: number; body: any } | null = null;
+        let refusedAt = '';
+        for (let n = 0; n < 61 && !refused; n++) {
+            const m = msgs[Math.floor(n / 20)];
+            const r = await A.json(`/v1/messages/${encodeURIComponent(m.id)}/reactions`, { method: 'POST', headers: auth(carol.token), body: JSON.stringify({ reaction: `r${n}` }) });
+            if (r.status === 201) given++;
+            else { refused = r; refusedAt = `${m.id}|r${n}|${m.conversationId}`; }
+        }
+        assert(!!refused && refused.status === 429 && refused.body.error?.code === 'RATE_LIMITED', `no 429 after ${given} marks: ${JSON.stringify(refused)}`);
+        assert(given <= 60, `${given} new marks in a minute`);
+        const [id, symbol, convo] = refusedAt.split('|');
+        const seen = await marksSeenBy(A, alice, convo, id);
+        assert(!seen.some(s => s.reaction === symbol), 'the refused mark was written');
+        const raw = await fetch(`${A.baseUrl}/v1/messages/${encodeURIComponent(id)}/reactions`, { method: 'POST', headers: { ...auth(carol.token), 'Content-Type': 'application/json' }, body: JSON.stringify({ reaction: 'one more' }) });
+        assert(raw.status === 429 && Number(raw.headers.get('retry-after')) > 0, `Retry-After: ${raw.status} ${raw.headers.get('retry-after')}`);
+        const undo = await unreact(A, carol, msgs[0].id, 'r0');
+        assert(undo.status === 200 && undo.body.data.removed === true, `take back while limited: ${undo.status} ${JSON.stringify(undo.body)}`);
     });
 } finally {
     for (const s of servers) { try { s.close(); } catch { /* closing */ } }

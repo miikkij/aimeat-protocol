@@ -81258,7 +81258,8 @@ paths:
       summary: Acknowledge one message with a mark instead of a reply
       description: >-
         Gives a mark (an emoji or a short word, 1-32 characters) on one direct message. Each person
-        gives a symbol once; giving it again changes nothing (200, `changed: false`). The owner in
+        gives a symbol once; giving it again changes nothing (200, `changed: false`). One person gives
+        one message at most 20 different marks, and one account at most 60 new marks a minute. The owner in
         person, a published app acting for the person and an agent as itself mark on messages:send; an
         agent marks a message it is a party to (it sent it, it was sent to it, or it is in the group
         thread). `as_owner: true` lets an agent mark in its owner's name on its owner's copy, on
@@ -81307,6 +81308,10 @@ paths:
           description: SCOPE_DENIED (as_owner without messages:send-as-owner, or messages:send missing), or FORBIDDEN for a session that cannot react
         '404':
           description: NOT_FOUND, the caller holds no copy of this message as a party
+        '409':
+          description: REACTION_LIMIT, the person already gave 20 different marks on this message; taking one back frees a place
+        '429':
+          description: RATE_LIMITED, the account gave 60 new marks in the last minute; Retry-After says when to try again. Taking a mark back is never limited.
     delete:
       operationId: unreactToMessage
       summary: Take your own mark back
@@ -82475,6 +82480,10 @@ paths:
           description: Missing or invalid signature, or the audience proof does not name this node
         '403':
           description: Source not an active messaging peer, a reactor that is not the source node's own, or no message here the reactor is a party of
+        '409':
+          description: REACTION_LIMIT, the reactor already gave 20 different marks on this message
+        '429':
+          description: RATE_LIMITED, the reactor's account gave 60 new marks in the last minute
 
   /v1/federation/storage/grant:
     post:

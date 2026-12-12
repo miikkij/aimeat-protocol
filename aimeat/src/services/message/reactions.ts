@@ -17,6 +17,12 @@
  *   caller's own. The rows are keyed by the message id every copy shares, so one set serves every
  *   copy on this node.
  *
+ *   LIMITS. One person gives one message at most REACTIONS_PER_PERSON different marks (409
+ *   REACTION_LIMIT), and one account gives at most REACTION_ADD_LIMIT new marks a minute (429
+ *   RATE_LIMITED), here and from another node alike. Each new mark wakes an agent and goes to every
+ *   other node, so without them one script reached another person's thread and agent a thousand times.
+ *   Taking a mark back is never limited.
+ *
  *   WHAT HAPPENS AFTER. Each local party's Messages page hears `messages` on its own stream, scoped
  *   to its mailbox. The agent that wrote the message (the sender, or the agent that sent it in its
  *   owner's name) is woken with `dm.reaction`, naming the symbol and who gave it. A party on another
@@ -28,11 +34,13 @@
  *   be given. The node never reads it on anyone's behalf: an agent that wants to know what a symbol
  *   means reads the record with its own permissions, or follows its own instructions, because the
  *   record is the person's private memory and a wake-up must not carry it past the agent's scopes.
- * @structure REACTION_MAX · PALETTE_KEY · DEFAULT_PALETTE · AS_OWNER_SCOPE · reactionActor ·
+ * @structure REACTION_MAX · REACTIONS_PER_PERSON · REACTION_ADD_LIMIT · PALETTE_KEY · DEFAULT_PALETTE · AS_OWNER_SCOPE · reactionActor ·
  *   normalizeReaction · reactToMessage · applyRemoteReaction · withReactions · summarizeReactions
  * @usage const actor = reactionActor(caller, asOwner); if ('refused' in actor) → 403
  *   const out = await reactToMessage(ctx, actor, { messageId, reaction, remove });
  * @version-history
+ *   v1.1.0 — 2026-12-12 — A person's different marks on one message and an account's new marks a
+ *     minute are limited, asked before the write (unit review 2026-12-10, F-598a9c11db).
  *   v1.0.0 — 2026-10-26 — Initial (wish-kuittausreaktiot-yksitt-isiin-viesteihin-viestit-ketjuissa).
  */
 import type { DirectMessageRecord, MessageReactionRecord, MessageReactionSummary, ConversationRecord } from '../../storage/interface.js';
@@ -47,9 +55,37 @@ import { audienceProof } from '../signed-node-request.js';
 import { peerTakesMessages } from '../federation/peer-gate.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { logger } from '../../utils/logger.js';
+import { accountLimiter } from '../account/limits.js';
 
 /** The longest symbol, as board reactions (BOARD_LIMITS.reactionMax). */
 export const REACTION_MAX = 32;
+
+/** The most different marks one person gives one message. Giving one already given counts nothing. */
+export const REACTIONS_PER_PERSON = 20;
+
+/** New marks one account gives in a window, on every surface and from other nodes alike. Taking a
+ *  mark back is never counted, so a person can always undo one. */
+export const REACTION_ADD_LIMIT = { windowMs: 60_000, max: 60 };
+
+const reactionLimiter = accountLimiter('limit:message-reaction', REACTION_ADD_LIMIT, (max, s) =>
+  `This account has given ${max} new marks in the last minute, which is the most one account may give. Try again in ${s} seconds.`);
+
+type MarkRefusal = { status: 409 | 429; code: 'REACTION_LIMIT' | 'RATE_LIMITED'; message: string; retryAfterSec?: number };
+
+/**
+ * Why a new mark may not be given, or null when it may: the person's cap on this message, then the
+ * account's allowance. Asked before the write. A mark the person already gave changes nothing and
+ * passes uncounted.
+ */
+async function newMarkRefusal(ctx: DeliveryCtx, messageId: string, reaction: string, reactorGhii: string): Promise<MarkRefusal | null> {
+  const mine = (await ctx.storage.listMessageReactions([messageId])).filter(r => r.reactorGhii === reactorGhii);
+  if (mine.some(r => r.reaction === reaction)) return null;
+  if (new Set(mine.map(r => r.reaction)).size >= REACTIONS_PER_PERSON) {
+    return { status: 409, code: 'REACTION_LIMIT', message: `${REACTIONS_PER_PERSON} different marks on one message is the most one person may give. Take one back to give another.` };
+  }
+  const turn = await reactionLimiter(reactorGhii);
+  return turn.ok ? null : { status: 429, code: 'RATE_LIMITED', message: turn.message, retryAfterSec: turn.retryAfterSec };
+}
 
 /** The person's memory record that lists the symbols offered first, and what each means. */
 export const PALETTE_KEY = 'messages.reactions';
@@ -96,7 +132,8 @@ export function reactionActor(caller: CallerContext, asOwner?: boolean): ReactAc
 
 export type ReactResult =
   | { ok: true; changed: boolean; messageId: string; reactions: MessageReactionSummary[] }
-  | { ok: false; status: 400 | 404; code: 'VALIDATION_ERROR' | 'NOT_FOUND'; message: string };
+  | { ok: false; status: 400 | 404; code: 'VALIDATION_ERROR' | 'NOT_FOUND'; message: string }
+  | ({ ok: false } & MarkRefusal);
 
 /**
  * The symbol as stored: trimmed, 1-32 characters, one line, no control characters. Null when it
@@ -251,6 +288,8 @@ export async function reactToMessage(
   const reactorGhii = actor.kind === 'owner' ? actor.ghii : actor.kind === 'as-owner' ? actor.ownerGhii : actor.gaii;
   const byAgent = actor.kind === 'as-owner' ? actor.agentGaii : undefined;
   const removed = !!input.remove;
+  const refusal = removed ? null : await newMarkRefusal(ctx, copy.id, reaction, reactorGhii);
+  if (refusal) return { ok: false, ...refusal };
   const changed = removed
     ? await ctx.storage.removeMessageReaction(copy.id, reaction, reactorGhii)
     : await ctx.storage.addMessageReaction({ messageId: copy.id, reaction, reactorGhii, ...(byAgent ? { byAgent } : {}), createdAt: new Date().toISOString() });
@@ -261,7 +300,7 @@ export async function reactToMessage(
   return { ok: true, changed, messageId: copy.id, reactions: summarizeReactions(await ctx.storage.listMessageReactions([copy.id])) };
 }
 
-export type RemoteReactionResult = { ok: true; changed: boolean } | { ok: false; status: 400 | 403; code: string; message: string };
+export type RemoteReactionResult = { ok: true; changed: boolean } | { ok: false; status: 400 | 403 | 409 | 429; code: string; message: string };
 
 /**
  * A mark from another node, after its signature and freshness were checked. The reactor must be a
@@ -288,6 +327,8 @@ export async function applyRemoteReaction(
     const convo = await ctx.storage.getConversation(copy.conversationId);
     if (!isParty(copy, convo, reactorGhii)) continue;
     const removed = op === 'remove';
+    const refusal = removed ? null : await newMarkRefusal(ctx, messageId, reaction, reactorGhii);
+    if (refusal) return { ok: false, status: refusal.status, code: refusal.code, message: refusal.message };
     const changed = removed
       ? await ctx.storage.removeMessageReaction(messageId, reaction, reactorGhii)
       : await ctx.storage.addMessageReaction({ messageId, reaction, reactorGhii, ...(byAgent ? { byAgent } : {}), createdAt: new Date().toISOString() });

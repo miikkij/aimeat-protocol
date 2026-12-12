@@ -37,6 +37,9 @@
  *     instead of being rerouted to the vendor's support.
  *   v1.2.1 — 2026-09-26 — The support-ticket match asks isSameOwner, which compares the owner and the
  *     node since 2026-09-24, instead of taking both apart here (secaudit 2026-09, F-1).
+ *   v1.2.2 — 2026-12-12 — refreshSupportParticipants keeps the creator only in a local ticket. A
+ *     ticket from another node is created by the first operator, who stayed in it after losing the
+ *     role and kept getting the customer's messages (unit review 2026-12-10, F-9e8b764d1f).
  */
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
@@ -344,6 +347,9 @@ export async function receiveRemoteSupportMessage(
  * role should not. The membership is therefore the CREATOR plus whoever holds the role right now —
  * the person who asked for help never stops belonging to their own conversation, and everyone else
  * in the thread is there by virtue of the role, which is exactly what the alias promised.
+ *
+ * A ticket from another node (`remote` set) has no local asker: its creator is whichever operator
+ * came first when it opened, so there it is the role alone, and an operator who lost it leaves.
  */
 export async function refreshSupportParticipants(
   ctx: DeliveryCtx,
@@ -354,7 +360,7 @@ export async function refreshSupportParticipants(
   const operators = await listOperatorGhiis(ctx.storage, config);
   if (!operators.length) return convo;
 
-  const merged = [...new Set([convo.createdBy, ...operators])];
+  const merged = [...new Set([...(convo.remote ? [] : [convo.createdBy]), ...operators])];
   const unchanged = merged.length === convo.participants.length && merged.every(p => convo.participants.includes(p));
   if (unchanged) return convo;
 

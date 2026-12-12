@@ -11,16 +11,19 @@
  *   recipient's existing thread with a third party and place a message inside it, and an agent could
  *   place a row under its owner's thread with somebody else.
  *
- *   THE RULE. A named id is kept when it is the pair's own id, when the sender already holds the
- *   thread (its own rows; for an agent its own sends and the messages addressed to it, and its owner's
- *   mailbox when it may read that mailbox), or when no mailbox on this node holds a thread under it
- *   that the sender is not part of (a fresh id, such as a new subject thread). Otherwise the message
- *   is sent all the same, in the pair's own thread. Group threads are routed before this and never
- *   reach it.
+ *   THE RULE. A named id is never kept when the recipient's mailbox holds a thread under it that the
+ *   sender's account is not part of. Otherwise it is kept when it is the pair's own id, when the
+ *   sender already holds the thread (its own rows; for an agent its own sends and the messages
+ *   addressed to it, and its owner's mailbox when it may read that mailbox), or when it is a fresh id,
+ *   such as a new subject thread. Otherwise the message is sent all the same, in the pair's own
+ *   thread. Group threads are routed before this and never reach it.
  * @structure boundConversationId(storage, input) · boundInboundConversationId(storage, input)
  * @usage
  *   const conversationId = await boundConversationId(storage, { requested, senderGhii, recipientGhii, recipientMailbox, senderReadsOwnerMailbox });
  * @version-history
+ *   v1.1.1 — 2026-12-12 — The recipient's mailbox is asked before the sender's own rows. A sender who
+ *     first sent the computed id of two others' thread to a third person held a row under it, and the
+ *     next send with that id landed inside the two others' thread (unit review 2026-12-10, F-ee85392514).
  *   v1.1.0 — 2026-12-11 — A reply from the node that answers this node's support (`supportNode`) keeps
  *     the ticket id a person here opened with `support@<that node>`, whichever of its operators
  *     answers: the person's own row is addressed to that address, so the reply had gone to the pair
@@ -68,6 +71,10 @@ export async function boundConversationId(storage: ThreadStorage, input: {
   if (requested === pair) return requested;
   const senderMailbox = deliveryTargetFor(senderGhii);
   const isAgent = senderMailbox !== senderGhii;
+  // A thread under this id that the sender's account is not part of, in the recipient's mailbox: the
+  // pair's own thread, whatever the sender holds. Asked first, because holding the id proves nothing:
+  // one send to anybody else with the computed id of two others' thread gives the sender a row under it.
+  if (input.recipientMailbox && await holdsThreadWithout(storage, input.recipientMailbox, requested, senderMailbox)) return pair;
   // The sender already holds the thread.
   if (isAgent) {
     if ((await storage.listAgentDmThread(senderGhii, requested, { page: 1, perPage: 1 })).messages.length > 0) return requested;
@@ -75,9 +82,7 @@ export async function boundConversationId(storage: ThreadStorage, input: {
   } else if (await holdsAny(storage, senderGhii, requested)) {
     return requested;
   }
-  // A thread under this id that the sender's account is not part of, in the recipient's mailbox; or,
-  // for an agent, its owner's thread it may not read: the pair's own thread instead.
-  if (input.recipientMailbox && await holdsThreadWithout(storage, input.recipientMailbox, requested, senderMailbox)) return pair;
+  // For an agent, its owner's thread it may not read: the pair's own thread instead.
   if (isAgent && await holdsAny(storage, senderMailbox, requested)) return pair;
   return requested;
 }
