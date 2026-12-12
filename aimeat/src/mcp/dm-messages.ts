@@ -12,6 +12,8 @@
  * @structure registerDmMessageTools(mcp, storage, config, getAgentGaii, peers, scopes, caller)
  * @usage import { registerDmMessageTools } from './dm-messages.js';
  * @version-history
+ *   2026-12-12 — Every conversation and message these tools return carries `url`, the address that opens
+ *     it on the owner's Messages page (services/message/address.ts, TARGET-098).
  *   2026-11-21 — aimeat_dm_inbox and aimeat_dm_thread carry each message's content_risk, and leave a held
  *     message's words out (services/content/risk-read.ts).
  *   2026-11-19 — aimeat_dm_broadcast_summary: the results of a broadcast the agent sent (feature audit 2026-11-19, 4.4 item 5).
@@ -114,6 +116,7 @@ import { MandateError } from '../services/mandate/types.js';
 import { mandateForMessage } from '../services/mandate/present.js';
 import { teamAgentGate } from '../services/team/action-gate.js';
 import { riskForRead, messageRiskItems, withRisk } from '../services/content/risk-read.js';
+import { conversationAddress } from '../services/message/address.js';
 
 /**
  * How ONE attachment is shown to the agent reading its inbox. `ref` is the point: the descriptor used
@@ -261,6 +264,7 @@ export function registerDmMessageTools(
                         text: JSON.stringify({
                             message_id: sent.messageId,
                             conversation_id: group.conversation.id,
+                            url: conversationAddress(config.baseUrl, group.conversation.id, sent.messageId),
                             addressed_to: group.conversation.alias ?? 'group',
                             participants: group.conversation.participants,
                             delivered_to: sent.delivered,
@@ -296,6 +300,7 @@ export function registerDmMessageTools(
                     text: JSON.stringify({
                         message_id: result.message.id,
                         conversation_id: result.message.conversationId,
+                        url: conversationAddress(config.baseUrl, result.message.conversationId, result.message.id),
                         recipient: result.message.recipientGhii,
                         status: result.message.status,
                         attachments: result.message.attachments?.length ?? 0,
@@ -438,6 +443,7 @@ export function registerDmMessageTools(
                     text: JSON.stringify({
                         message_id: result.messageId,
                         conversation_id: result.conversationId,
+                        url: conversationAddress(config.baseUrl, result.conversationId, result.messageId),
                         sent_as: result.sentAs,
                         sent_by_agent: result.sentByAgent,
                         sent_by_agent_name: result.sentByAgentName,
@@ -506,6 +512,7 @@ export function registerDmMessageTools(
                     text: JSON.stringify({
                         conversations: data.conversations.map(c => ({
                             conversation_id: c.conversationId,
+                            url: conversationAddress(config.baseUrl, c.conversationId),
                             with: c.peerGhii,
                             with_name: data.peerNames[c.peerGhii] || null,
                             subject: c.subject ?? null,
@@ -527,9 +534,10 @@ export function registerDmMessageTools(
                         requests: data.requests.map(r => ({
                             from: r.contactId, from_name: data.peerNames[r.contactId] || null,
                             conversation_id: r.conversationId, preview: r.preview, created_at: r.createdAt,
+                            ...(r.conversationId ? { url: conversationAddress(config.baseUrl, r.conversationId) } : {}),
                         })),
                         important_message_ids: data.important,
-                        note: 'Read one conversation with aimeat_dm_thread_as_owner. Reading marks nothing as read.',
+                        note: 'Read one conversation with aimeat_dm_thread_as_owner. Reading marks nothing as read. url opens the conversation on the owner\'s Messages page.',
                     }),
                 }],
             };
@@ -558,9 +566,11 @@ export function registerDmMessageTools(
                     type: 'text' as const,
                     text: JSON.stringify({
                         conversation_id,
+                        url: conversationAddress(config.baseUrl, conversation_id),
                         ...(result.conversation ? { conversation: result.conversation } : {}),
                         messages: ordered.map(m => ({
                             id: m.id,
+                            url: conversationAddress(config.baseUrl, conversation_id, m.id),
                             direction: m.direction,
                             from: m.senderGhii,
                             // The agent that sent it in the sender's name (services/message/send-as-owner.ts).
@@ -632,6 +642,7 @@ export function registerDmMessageTools(
                     text: JSON.stringify({
                         message_id: result.message.id,
                         conversation_id: result.message.conversationId,
+                        url: conversationAddress(config.baseUrl, result.message.conversationId, result.message.id),
                         recipient: result.message.recipientGhii,
                         questions: questions.length,
                         status: result.message.status,
@@ -673,6 +684,7 @@ export function registerDmMessageTools(
                         messages: messages.map((m, i) => withRisk({
                             id: m.id,
                             conversation_id: m.conversationId,
+                            ...(m.conversationId ? { url: conversationAddress(config.baseUrl, m.conversationId, m.id) } : {}),
                             subject: m.subject ?? null,
                             from: m.senderGhii,
                             // The agent that sent it in the sender's name (services/message/send-as-owner.ts).
@@ -715,8 +727,11 @@ export function registerDmMessageTools(
                     type: 'text' as const,
                     text: JSON.stringify({
                         ...(rr.warning ? { content_risk_warning: rr.warning } : {}),
+                        conversation_id,
+                        url: conversationAddress(config.baseUrl, conversation_id),
                         messages: ordered.map((m, i) => withRisk({
                             id: m.id,
+                            url: conversationAddress(config.baseUrl, conversation_id, m.id),
                             direction: m.direction,
                             from: m.senderGhii,
                             // The agent that sent it in the sender's name (services/message/send-as-owner.ts).

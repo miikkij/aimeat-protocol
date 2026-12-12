@@ -12,6 +12,8 @@
  * @structure registerSendAsOwnerRoute(router, config, storage, peers)
  * @usage registerSendAsOwnerRoute(router, config, storage, peers);
  * @version-history
+ *   v1.1.0 — 2026-12-12 — The answer carries `url`, the address that opens the conversation at the sent
+ *     message on the owner's Messages page (services/message/address.ts, TARGET-098).
  *   v1.0.0 — 2026-10-17 — Initial (wish-agentin-omistajan-nimiss-l-hett-m-viesti-n-ytt-mik-agentti-s).
  */
 import type { Router } from 'express';
@@ -23,6 +25,7 @@ import { success, error } from '../middleware/envelope.js';
 import { MessageSendAsOwnerSchema } from '../models/message-schemas.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { sendAsOwner } from '../services/message/send-as-owner.js';
+import { conversationAddress } from '../services/message/address.js';
 import { resolveIdentity } from '../utils/gaii.js';
 
 export function registerSendAsOwnerRoute(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
@@ -50,6 +53,7 @@ export function registerSendAsOwnerRoute(router: Router, config: AimeatConfig, s
     res.status(201).json(success(config.nodeId, {
       message_id: result.messageId,
       conversation_id: result.conversationId,
+      url: conversationAddress(config.baseUrl, result.conversationId, result.messageId),
       sent_as: result.sentAs,
       sent_by_agent: result.sentByAgent,
       sent_by_agent_name: result.sentByAgentName,

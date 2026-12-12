@@ -13,6 +13,8 @@
  *   - NotificationBell({ t, onNavigate }) — t = i18n fn, onNavigate(path) = SPA navigate.
  * @usage import { NotificationBell } from '/components/NotificationBell.js';  html`<${NotificationBell} t=${t} onNavigate=${navigate} />`
  * @version-history
+ *   v1.14.0 — 2026-12-12 — A link to one conversation (/v1/profile?tab=messages&conversation=<id>) pressed
+ *     while Messages is open goes into the address, so the page opens that conversation (TARGET-098).
  *   v1.13.2 — 2026-12-02 — The inbox is read through /js/api.js apiGet, so the page load's first read
  *     comes from GET /v1/shell (js/shell-prime.js). A failed read still leaves the bell as it was.
  *   v1.13.1 — 2026-11-27 — The bell button draws the bell Glyph instead of the emoji; a failed
@@ -186,7 +188,12 @@ function openProfileLink(url, rawTab, hashMatch, onNavigate) {
     // The page is open: an item it takes while open goes there, the inbox hears aimeat-open-tab, and
     // a page that reads its item only on mount is loaded again with the link.
     if (item) openItem(tabId, item);
-    else if (tabId === 'messages') window.dispatchEvent(new CustomEvent('aimeat-open-tab', { detail: { tabId } }));
+    else if (tabId === 'messages') {
+      // A link to one conversation (?conversation=<id>) puts it in the address, where the open
+      // Messages page reads it when it hears aimeat-open-tab (inbox-tab/address.js).
+      if (names) history.pushState({ aimeatTab: tabId }, '', target);
+      window.dispatchEvent(new CustomEvent('aimeat-open-tab', { detail: { tabId } }));
+    }
     else if (names) window.location.assign(target);
     return;
   }

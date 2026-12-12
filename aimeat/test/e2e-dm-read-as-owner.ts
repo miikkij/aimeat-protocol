@@ -19,6 +19,9 @@
  *   - another owner's app and another owner's agent reach THEIR owner's mailbox and never this one.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=dm-read-as-owner
  * @version-history
+ *   v1.2.0 — 2026-12-12 — 12 and 13: every conversation and message the reads and sends return carries
+ *     `url`, the address of ids only that opens it on the owner's Messages page, reading still marks
+ *     nothing, and the id opens nothing for another owner (TARGET-098).
  *   v1.1.0 — 2026-11-06 — 10b: the delegate opens a mailbox attachment over MCP and GET /v1/pub, and
  *     the word opens nothing next to it.
  *   v1.0.0 — 2026-09-12 — Initial, with messages:read-as-owner and the app read door.
@@ -420,6 +423,70 @@ await test('10b. The agent holding messages:read-as-owner opens a mailbox attach
     assert(forgedRead.status === 404, `a file merely placed under a dm/ key opened: ${forgedRead.status}`);
     const cross = await fetch(`${BASE}${pubPath(localKey)}`, bearer(bobfilebot.token));
     assert(cross.status === 404, `another owner's agent opened alice's attachment: ${cross.status}`);
+});
+
+// TARGET-098: every read and send names its conversation, and each message, by the address that opens
+// it on the owner's Messages page. The page reads exactly this form (inbox-tab/address.js, held to the
+// server's by test/unit/message-address.test.ts).
+const pathOf = (c: string, m?: string) => `/v1/profile?tab=messages&conversation=${encodeURIComponent(c)}${m ? `&message=${encodeURIComponent(m)}` : ''}`;
+const isAddress = (url: unknown, c: string, m?: string) => typeof url === 'string' && /^https?:\/\/[^/]+\/v1\/profile\?/.test(url) && url.endsWith(pathOf(c, m));
+
+await test('12. Each conversation and message carries its address, over REST and MCP, and reading still marks nothing', async () => {
+    const conv = bobToAlice.conversationId;
+    const unreadBefore = (await json('/v1/messages/inbox', bearer(alice.token))).body.data.unread;
+
+    const th = await json(`/v1/messages/conversations/${encodeURIComponent(conv)}`, bearer(alice.token));
+    assert(th.status === 200 && isAddress(th.body.data.url, conv), `thread url: ${th.status} ${th.body.data?.url}`);
+    const bobMsg = th.body.data.messages.find((m: any) => m.body === BOB_SAYS);
+    assert(!!bobMsg && isAddress(bobMsg.url, conv, bobMsg.id), `message url: ${JSON.stringify(bobMsg?.url)}`);
+
+    const full = await json('/v1/messages/overview', bearer(readbot.token));
+    const fullRow = full.body.data.conversations.find((c: any) => c.conversationId === conv);
+    assert(isAddress(fullRow?.url, conv), `overview row url: ${JSON.stringify(fullRow?.url)}`);
+    const compact = await json('/v1/messages/overview?compact=true', bearer(alice.token));
+    assert(!compact.body.data.conversations.some((c: any) => 'url' in c), 'the compact overview the page mounts should carry no url');
+
+    const mcp = await connectMcp(readbot.gaii, readbot.key);
+    const row = (toolResult((await mcp.call('aimeat_dm_inbox_as_owner', {})).body).conversations ?? []).find((c: any) => c.conversation_id === conv);
+    assert(isAddress(row?.url, conv), `aimeat_dm_inbox_as_owner url: ${JSON.stringify(row)}`);
+    const t = toolResult((await mcp.call('aimeat_dm_thread_as_owner', { conversation_id: conv })).body);
+    assert(isAddress(t.url, conv), `aimeat_dm_thread_as_owner url: ${t.url}`);
+    const tm = (t.messages ?? []).find((m: any) => m.body === BOB_SAYS);
+    assert(!!tm && isAddress(tm.url, conv, tm.id), `aimeat_dm_thread_as_owner message url: ${JSON.stringify(tm?.url)}`);
+
+    const unreadAfter = (await json('/v1/messages/inbox', bearer(alice.token))).body.data.unread;
+    assert(unreadAfter === unreadBefore, `reading through the tools and routes marked messages read: ${unreadBefore} -> ${unreadAfter}`);
+
+    // The agent's own mailbox: carol answers plainbot, and its inbox and thread name both by address.
+    await sendDm(carol.token, plainbot.gaii, `carol answers plainbot ${stamp}`);
+    const pm = await connectMcp(plainbot.gaii, plainbot.key);
+    const inboxMsgs = toolResult((await pm.call('aimeat_dm_inbox', {})).body).messages ?? [];
+    const answer = inboxMsgs.find((m: any) => m.body === `carol answers plainbot ${stamp}`);
+    assert(!!answer && isAddress(answer.url, answer.conversation_id, answer.id), `aimeat_dm_inbox url: ${JSON.stringify(answer)}`);
+    const at = toolResult((await pm.call('aimeat_dm_thread', { conversation_id: answer.conversation_id })).body);
+    assert(isAddress(at.url, answer.conversation_id) && (at.messages ?? []).every((m: any) => isAddress(m.url, answer.conversation_id, m.id)), `aimeat_dm_thread urls: ${JSON.stringify(at).slice(0, 400)}`);
+    const restInbox = await json('/v1/messages/agent-inbox', bearer(plainbot.token));
+    assert(restInbox.body.data.messages.every((m: any) => !m.conversationId || isAddress(m.url, m.conversationId, m.id)), 'GET /v1/messages/agent-inbox: a message without its url');
+
+    // A send names the message it sent.
+    const sent = await json('/v1/messages', { method: 'POST', headers: { Authorization: `Bearer ${alice.token}` }, body: JSON.stringify({ to: bob.ghii, body: `alice answers ${stamp}`, subject: 'Secret plan' }) });
+    assert(sent.status === 201 && isAddress(sent.body.data.url, sent.body.data.message.conversationId, sent.body.data.message.id), `send url: ${JSON.stringify(sent.body.data?.url)}`);
+
+    // Ids only: no subject, words or names in any address.
+    for (const u of [th.body.data.url, bobMsg.url, row.url, tm.url, answer.url, sent.body.data.url] as string[]) {
+        for (const word of ['Secret', 'plan', 'writes', alice.name, bob.name, carol.name]) {
+            assert(!u.includes(word), `the address ${u} carries "${word}"`);
+        }
+    }
+});
+
+await test('13. The address grants nothing: another owner holding the id reads no message and no conversation', async () => {
+    const carolThreadWithAlice = (await json('/v1/messages/conversations', bearer(alice.token))).body.data.conversations
+        .find((c: any) => c.peerGhii === carol.ghii && !c.viaAgent);
+    const thread = await json(`/v1/messages/conversations/${encodeURIComponent(carolThreadWithAlice.conversationId)}`, bearer(bob.token));
+    assert(thread.status === 200 && thread.body.data.messages.length === 0 && !thread.body.data.conversation, `bob read alice's thread by its id: ${JSON.stringify(thread.body.data)}`);
+    const unknown = await json(`/v1/messages/conversations/${encodeURIComponent('no-such-conversation-' + stamp)}`, bearer(bob.token));
+    assert(JSON.stringify({ ...unknown.body.data, url: '' }) === JSON.stringify({ ...thread.body.data, url: '' }), `an unknown id and another person's id should read the same: ${JSON.stringify(unknown.body.data)} vs ${JSON.stringify(thread.body.data)}`);
 });
 
 await test('11. Unauthenticated is 401 on all four', async () => {

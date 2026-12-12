@@ -22255,6 +22255,7 @@
   "inbox.schedTaskPh": "Task title",
   "inbox.schedTitle": "Schedule",
   "inbox.selectConversation": "Select a conversation to read it.",
+  "inbox.linkNotFound": "That conversation was not found.",
   "inbox.send": "Send",
   "inbox.sending": "Sending…",
   "inbox.sentByAgent": "Sent by your agent",

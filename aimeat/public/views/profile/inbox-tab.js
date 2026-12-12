@@ -18,6 +18,11 @@
  *   (./inbox-tab/helpers.js) · thread UX hooks (./inbox-tab/use-thread-ux.js)
  * @usage Lazy-loaded profile tab; registered in profile.js TABS as id `messages`.
  * @version-history
+ *   v2.21.0 -- 2026-12-12 -- A link opens one conversation (?conversation=<id>) or one message in it
+ *     (&message=<id>), and the notices' older #inbox/<id> now opens on a cold load too. It opens as a press
+ *     on the row does, read marks included; an id the person's own list does not hold shows "That
+ *     conversation was not found." and nothing else. The address bar names the open conversation, the
+ *     same address the tools give in `url` (./inbox-tab/address.js, TARGET-098).
  *   v2.20.0 -- 2026-12-09 -- The head's figures are the list's filters now (All, To answer, Unread,
  *     Archive; list-panel.js). On a phone (≤760px) the head is the title and More: New group,
  *     Notifications, Select and Show how to start are in More, and New message floats at the bottom
@@ -232,6 +237,7 @@ import { useVoiceMessages } from './inbox-tab/use-voice.js';
 import { ContactPicker } from '/components/ContactPicker.js';
 import { useConfirm } from '/components/Modal.js';
 import { messageActions } from './inbox-tab/message-actions.js';
+import { readAddress, showAddress, findConversation, pointAtMessage } from './inbox-tab/address.js';
 import { swallowed } from '/js/swallowed.js';
 
 export default function InboxTab({ showToast }) {
@@ -254,6 +260,10 @@ export default function InboxTab({ showToast }) {
   const [openFolds, setOpenFolds] = useState({});
   const toggleFold = useCallback((id) => setOpenFolds(s => ({ ...s, [id]: !s[id] })), []);
   const [activeConv, setActiveConv] = useState(null);     // { conversationId, peerGhii }
+  // What a link asked to open (?conversation=&message=, or a notice's #inbox/<id>), read once at the first
+  // draw (./inbox-tab/address.js), and whether it named a conversation the person's list does not hold.
+  const addressRef = useRef(undefined); if (addressRef.current === undefined) addressRef.current = readAddress();
+  const [linkMissing, setLinkMissing] = useState(false);
   // Mirrored into a ref so []-memoized callbacks (transcribeVoice) can reload the OPEN thread
   // without taking activeConv as a dependency and being rebuilt on every thread switch.
   const activeConvRef = useRef(null); activeConvRef.current = activeConv;
@@ -448,6 +458,7 @@ export default function InboxTab({ showToast }) {
     // A conversation my agent takes part in is mine to read and answer too (2026-10-17): marking it read
     // marks the copies in MY mailbox, which is where the other side's replies to my agent land.
     if (markRead) await messages.markConversationRead(conv.conversationId).catch(err => { swallowed('inbox-tab: msgs', err); });
+    return msgs;
   }, []);
   // Side effects OUTSIDE the state updater — Preact may re-invoke an updater (loadThread inside it double-fetched).
   const toggleThreadAll = () => {
@@ -563,9 +574,38 @@ export default function InboxTab({ showToast }) {
     setActiveConv(conv); setMode('thread');
     setThreadAll(false); threadAllRef.current = false;   // each thread opens on its newest 50 (full history = one click)
     setDraftPrefill(''); setReplyingTrId(null); setReplyQuote(null);   // don't leak a suggested reply / quote across threads
-    await loadThread(conv, true);                 // mark read only on explicit open (avoids a refresh loop)
+    setLinkMissing(false);
+    const msgs = await loadThread(conv, true);    // mark read only on explicit open (avoids a refresh loop)
     loadLists();
+    return msgs || [];
   };
+
+  // A link to one conversation opens it as a press on its row does, marking it read the same way; a link
+  // to one message then points at it, from the whole history when it is older than the newest page. An
+  // id the person's own list does not hold (unknown, or another person's) shows one plain line, and the
+  // server is never asked about it. A contact request lands on the list, where it is answered.
+  const openAddressed = async ({ conversationId, messageId, fromRequest }) => {
+    const convs = await messages.listConversations().catch(err => { swallowed('inbox-tab: address', err); return []; });
+    const conv = findConversation(convs, conversationId);
+    if (conv) {
+      // The list shows the open conversation's row: the archive for an archived one, else not the archive.
+      setListFilter(f => (conv.section === 'archive' ? 'archived' : (f === 'archived' ? 'all' : f)));
+      let msgs = await openConversation(conv);
+      if (messageId && !msgs.some(m => m.id === messageId)) {
+        threadAllRef.current = true; setThreadAll(true);
+        msgs = (await loadThread(conv)) || [];
+      }
+      if (messageId && msgs.some(m => m.id === messageId)) setTimeout(() => pointAtMessage(messageId), 300);
+      return;
+    }
+    const reqs = await messages.listRequests().catch(err => { swallowed('inbox-tab: address', err); return []; });
+    if (fromRequest || reqs.some(r => r.conversationId === conversationId)) { await loadLists(); return; }
+    setLinkMissing(true);
+  };
+  // The address bar names the open conversation, so the address a person copies is the one a tool gives.
+  const openConvId = mode === 'thread' && activeConv ? activeConv.conversationId : null;
+  useEffect(() => { showAddress(openConvId); }, [openConvId]);
+  useEffect(() => { if (mode !== 'idle') setLinkMissing(false); }, [mode]);
   // Peer display names and agent avatars: usePeerNames (./inbox-tab/use-peer-names.js), called above.
 
   // Thread-head AI actions — Reply with AI (TARGET-031) and Conversation → Notebook (summarize the whole
@@ -605,15 +645,22 @@ export default function InboxTab({ showToast }) {
   // Open a specific thread from a notification deep-link (sessionStorage hint set by the bell).
   // 'requests' lands on the inbox list; 'req:<id>' (a "wants to message you" request notif) opens the
   // thread once accepted, else falls back to the list (sender still pending accept/block).
+  // Without a hint, the address: the link read at the first draw, or, when a link inside the page
+  // changed the address later, the address now; one already open is left as it is.
   const consumeDeepLink = useCallback(async () => {
     let target = null;
     try { target = sessionStorage.getItem('aimeat.inbox.open'); } catch { /* noop */ }   // eslint-disable-line aimeat/no-silent-catch -- noop
-    if (!target) return;
+    if (!target) {
+      const asked = addressRef.current || readAddress();
+      addressRef.current = null;
+      if (asked && (asked.messageId || asked.conversationId !== activeConvRef.current?.conversationId)) await openAddressed(asked);
+      return;
+    }
     try { sessionStorage.removeItem('aimeat.inbox.open'); } catch { /* noop */ }   // eslint-disable-line aimeat/no-silent-catch -- noop
     if (target === 'requests') { await loadLists(); return; }
     const fromRequest = target.startsWith('req:'); if (fromRequest) target = target.slice(4);
     const convs = await messages.listConversations().catch(err => { swallowed('inbox-tab', err); return []; });
-    const conv = convs.find(c => c.conversationId === target);
+    const conv = findConversation(convs, target);
     if (conv) openConversation(conv); else if (fromRequest) await loadLists();
     // openConversation uses only stable setters/refs (no stale-closure risk); keeping it out of deps
     // keeps consumeDeepLink stable (loadLists is a []-useCallback) so the two effects below don't re-run.
@@ -622,8 +669,16 @@ export default function InboxTab({ showToast }) {
   useEffect(() => { consumeDeepLink(); }, [consumeDeepLink]);
   useEffect(() => {
     const handler = (e) => { if (!e.detail?.tabId || e.detail.tabId === 'messages') consumeDeepLink(); };
+    // A plain link inside the page (the SPA shell's aimeat-navigated) and Back change the address alone.
+    const onAddress = () => { if (new URLSearchParams(window.location.search).get('tab') === 'messages') consumeDeepLink(); };
     window.addEventListener('aimeat-open-tab', handler);
-    return () => window.removeEventListener('aimeat-open-tab', handler);
+    window.addEventListener('aimeat-navigated', onAddress);
+    window.addEventListener('popstate', onAddress);
+    return () => {
+      window.removeEventListener('aimeat-open-tab', handler);
+      window.removeEventListener('aimeat-navigated', onAddress);
+      window.removeEventListener('popstate', onAddress);
+    };
   }, [consumeDeepLink]);
 
   const accept = async (contactId) => {
@@ -717,7 +772,7 @@ export default function InboxTab({ showToast }) {
   const openOrganize = () => { setMode('organize'); setActiveConv(null); };
   const isPage = mode === 'tracked' || mode === 'results' || mode === 'broadcast' || mode === 'organize';
   const pageTitle = mode === 'broadcast' ? t('inbox.broadcastTitle') : mode === 'results' ? t('inbox.resultsTitle') : mode === 'organize' ? t('inbox.org.pageTitle') : t('inbox.trackedTitle');
-  const goIdle = () => { setMode('idle'); setActiveConv(null); setReplyQuote(null); };
+  const goIdle = () => { setMode('idle'); setActiveConv(null); setReplyQuote(null); setLinkMissing(false); };
   // The list's width controls, each said as the width it gives.
   const widthWords = { full: t('inbox.listShow'), marks: t('inbox.listMarks'), hidden: t('inbox.listHide') };
   const widthControl = (w) => ({ label: widthWords[w], onClick: () => listWidth.choose(w) });
@@ -794,7 +849,7 @@ export default function InboxTab({ showToast }) {
         ${mode === 'tracked' ? html`<${TrackedPanel} activeTracked=${activeTracked} doneCount=${doneCount}
           openRecord=${openRecord} openTracked=${openTracked} cancelTracked=${cancelTracked} />` : null}
         ${mode === 'organize' ? html`<${OrganizePage} org=${org} showToast=${showToast} />` : null}` : html`
-      <${Panes} open=${mode !== 'idle'} backLabel=${t('inbox.back')} onBack=${goIdle}
+      <${Panes} open=${mode !== 'idle' || linkMissing} backLabel=${t('inbox.back')} onBack=${goIdle}
         width=${listWidth.width}
         wider=${listWidth.width === 'marks' ? widthControl('full') : widthControl('marks')}
         narrower=${widthControl('hidden')}
@@ -831,7 +886,7 @@ export default function InboxTab({ showToast }) {
           onTranscribe=${transcribeVoice} canTranscribe=${canTranscribe} voiceMaxSeconds=${voiceMaxSeconds}
           groupDoor=${group.door} groupStrip=${group.strip} reactions=${reactions} />` : null}
 
-        ${mode === 'idle' ? html`<${Pane} empty>${t('inbox.selectConversation')}<//>` : null}
+        ${mode === 'idle' ? html`<${Pane} empty>${linkMissing ? t('inbox.linkNotFound') : t('inbox.selectConversation')}<//>` : null}
       <//>`}
     <//>`;
 }

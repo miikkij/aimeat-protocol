@@ -16,6 +16,8 @@
  * @structure placesPieceIds() · placesParts(baseUrl) · placesPiece(id, baseUrl)
  * @usage const piece = placesPiece('start', config.baseUrl); piece?.text
  * @version-history
+ *   v1.1.0 — 2026-12-12 — Under the Messages line, how the address of one conversation and of one message
+ *     is formed (TARGET-098).
  *   v1.0.0 — 2026-10-14 — Initial (wish-pikahaku-settings-controls-ja-admin-sivuille).
  */
 import { readFileSync } from 'node:fs';
@@ -48,9 +50,22 @@ function words(side: string, id: string): string {
     return v && v !== key ? ` (also: ${v})` : '';
 }
 
+/**
+ * Links into one item of a page, beyond `section`: the line under the page's own line says how the
+ * address is formed. Messages takes a conversation and a message (services/message/address.ts).
+ */
+const ITEM_LINKS: Record<string, (url: string) => string[]> = {
+    'settings:messages': url => [
+        `  - One conversation: ${url}&conversation=<conversation id>`,
+        `  - One message in it: ${url}&conversation=<conversation id>&message=<message id>`,
+        '  - Ids only. The page opens it for a signed-in person who is a party to the conversation; anyone else sees that the conversation was not found. Every tool that returns a conversation or a message gives this address in its `url` field.',
+    ],
+};
+
 function placeLines(side: 'settings' | 'admin', place: Place, base: string): string[] {
     const url = `${base}${INDEX[side].path}?tab=${encodeURIComponent(place.id)}`;
     const lines = [`- ${names(place.labelKey)}: ${url}${words(side, place.id)}`];
+    lines.push(...(ITEM_LINKS[`${side}:${place.id}`]?.(url) ?? []));
     for (const s of place.sections || []) {
         lines.push(`  - ${s.num ? s.num + ' ' : ''}${en(s.labelKey)}: \`section=${s.id}\``);
     }

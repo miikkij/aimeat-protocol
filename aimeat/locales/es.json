@@ -21191,6 +21191,7 @@
   "inbox.schedTaskPh": "Título de la tarea",
   "inbox.schedTitle": "Programar",
   "inbox.selectConversation": "Elige una conversación para leerla.",
+  "inbox.linkNotFound": "No se encontró esa conversación.",
   "inbox.send": "Enviar",
   "inbox.sending": "Enviando…",
   "inbox.sentByAgent": "Enviado por tu agente",

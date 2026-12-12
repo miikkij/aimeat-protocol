@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Time, tab-navigation, and number/byte format helpers. Extracted from landing-page.js to satisfy max-file-lines.
  * @version-history
+ *   v1.8.0 — 2026-12-12 — The address keeps `conversation` and `message` when a link arrives, so a link
+ *     to one conversation on the Messages page reaches the tab (TARGET-098).
  *   v1.7.1 — 2026-12-07 — A link to one section of a page (`?tab=help#hp-handover`) scrolls to that
  *     section once it is drawn: the browser's own scroll ran before the section existed.
  *   v1.7.0 — 2026-12-05 — startTabHistory and forgetOpenItem: a press on a menu item shows the page at
@@ -162,7 +164,9 @@ export function syncTabHistory(tabId, replace) {
       // permissions a notice names for the Agents page's "Allow always" section (?section=allow-always&word=…).
       // workflow and run: a notice's link to one workspace workflow or one run of it
       // (?tab=workflows&org=…&ws=…&workflow=…&run=…), which the Workflows page reads after it loads.
-      for (const k of ['open', 'test', 'section', 'product', 'party', 'agent', 'org', 'ws', 'joined', 'package', 'token', 'word', 'workflow', 'run']) if (here.get(k)) q.set(k, here.get(k));
+      // conversation and message: a link to one conversation or one message on the Messages page
+      // (inbox-tab/address.js), which the tab reads at its first draw.
+      for (const k of ['open', 'test', 'section', 'product', 'party', 'agent', 'org', 'ws', 'joined', 'package', 'token', 'word', 'workflow', 'run', 'conversation', 'message']) if (here.get(k)) q.set(k, here.get(k));
     }
     if (arrived) replace = true;
     const qs = q.toString();

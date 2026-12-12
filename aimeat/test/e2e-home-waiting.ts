@@ -14,6 +14,8 @@
  *   reads only the kinds its words cover, and is told which ones it could not read.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=home-waiting
  * @version-history
+ *   v1.3.0 — 2026-12-12 — A reply row opens its own conversation: `href` is the conversation's path on the
+ *     Messages page and `url` the whole address (TARGET-098).
  *   v1.2.0 — 2026-12-02 — The kind agent_task: a task of the person's agent that waits for their OK
  *     with its plan is listed with a one-press start and no one-press no, not before its plan, never
  *     for another owner, withheld from an agent without task:read, and gone once started.
@@ -135,7 +137,9 @@ const waiting = (tok: string, q = '') => json(`/v1/home/waiting${q}`, { headers:
         assert(inv.decide?.approve?.url === `/v1/organisms/${encodeURIComponent(orgId)}/invitations/accept` && inv.decide.decline.url === `/v1/organisms/${encodeURIComponent(orgId)}/invitations/decline`, `invitation links ${JSON.stringify(inv.decide)}`);
         const [reply] = of('reply');
         assert(reply && reply.group === 'answer' && reply.from === 'Bob Writer' && /plan before Friday/.test(reply.detail ?? ''), `reply ${JSON.stringify(reply)}`);
-        assert(reply.href === '/v1/profile?tab=messages' && reply.act_with === 'aimeat_dm_send_as_owner' && !reply.decide, `reply page ${JSON.stringify(reply)}`);
+        // The row opens its own conversation (TARGET-098): the path on the Messages page, and the whole address.
+        const replyPath = `/v1/profile?tab=messages&conversation=${encodeURIComponent(reply.id)}`;
+        assert(reply.href === replyPath && /^https?:\/\/[^/]+\/v1\/profile\?/.test(reply.url ?? '') && reply.url.endsWith(replyPath) && reply.act_with === 'aimeat_dm_send_as_owner' && !reply.decide, `reply page ${JSON.stringify(reply)}`);
         const [unread] = of('unread');
         assert(unread && unread.group === 'look' && unread.count >= 1 && unread.href === '/v1/profile?tab=messages', `unread ${JSON.stringify(unread)}`);
         const rank: Record<string, number> = { decide: 0, answer: 1, look: 2 };

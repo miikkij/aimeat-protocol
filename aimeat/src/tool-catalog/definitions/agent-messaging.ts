@@ -5,6 +5,7 @@
  * @description Handbook/onboarding, agent self-management (capabilities, activity, telemetry, tags, mode), owner-agent messaging, and federated direct-message (DM) tool definitions, plus aimeat_agents_list.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-12 — The four DM read tools and aimeat_home_waiting say that a conversation and a message carry `url`, the address that opens it on the owner's Messages page (TARGET-098).
  *   2026-12-10 — aimeat_onboarding_confirm_skill_installed's description: an agent connected over MCP downloads no bundle and confirms with version "local".
  *   2026-11-25 — aimeat_home_waiting: what waits for the person, every kind in one answer (GET /v1/home/waiting), on all three surfaces, and a start tool of the node's chat.
  *   2026-12-05 — aimeat_usage_report: report value names time_saved and the person's default minutes per kind of result.
@@ -262,7 +263,7 @@ export const agentMessagingTools = [
     {
         // GET /v1/home/waiting, through the same service (services/home/waiting.ts).
         name: 'aimeat_home_waiting',
-        description: 'What waits for the person you act for, every kind in one call: agent proposals, agents asking to sign in, their agents\' tasks that wait for their OK to start, invitations to organisms, an organism\'s approvals they can decide and requests to join an organism they run, requests to make something public, message threads where someone waits for their reply, questions people asked them, workflow questions, their teams\' waiting work, and how many open items and unread messages they have. Each item has a `group`: decide is a yes or no, answer is someone waiting for their words, look is a count to open. Act on an item with the MCP tool its `act_with` names; an item without one is the person\'s own decision on the page at its `href`, so tell them what waits and give them that page. `total` counts the decide and answer items, `to_open` sums the look counts (which can repeat those items), `by_kind` has every kind, and `items` are the first `limit`. `withheld` names kinds your permissions do not cover; `partial` names kinds that could not be read this time. Use it when the person asks what waits for them, what needs them now or what they should look at first.',
+        description: 'What waits for the person you act for, every kind in one call: agent proposals, agents asking to sign in, their agents\' tasks that wait for their OK to start, invitations to organisms, an organism\'s approvals they can decide and requests to join an organism they run, requests to make something public, message threads where someone waits for their reply, questions people asked them, workflow questions, their teams\' waiting work, and how many open items and unread messages they have. Each item has a `group`: decide is a yes or no, answer is someone waiting for their words, look is a count to open. Act on an item with the MCP tool its `act_with` names; an item without one is the person\'s own decision on the page at its `href`, so tell them what waits and give them that page. A row about one conversation also has `url`, the whole address that opens that conversation. `total` counts the decide and answer items, `to_open` sums the look counts (which can repeat those items), `by_kind` has every kind, and `items` are the first `limit`. `withheld` names kinds your permissions do not cover; `partial` names kinds that could not be read this time. Use it when the person asks what waits for them, what needs them now or what they should look at first.',
         caller: 'agent',
         visibility: agentEverywhere,
         // Two annotations, as aimeat_home_feed has: the chat lists them on every model round.
@@ -629,7 +630,7 @@ export const agentMessagingTools = [
     },
     {
         name: 'aimeat_dm_inbox_as_owner',
-        description: "Read the OWNER's own mailbox, as the owner: their conversations newest first, each with the other party, the last message and how many are unread, plus the first-contact requests waiting for them and a display name for everyone listed. Use it when the human asks what is in their inbox, or before you reply for them, to find the thread. aimeat_dm_inbox is different: it reads the messages sent to YOU. This shows the owner's own threads only (not the threads their other agents had), and reading marks nothing as read. The mailbox is always your OWN owner's (derived server-side). Requires the messages:read-as-owner scope, which the owner grants on its own tick (\"Full access\" does not include it); without it this tool is not available.",
+        description: "Read the OWNER's own mailbox, as the owner: their conversations newest first, each with the other party, the last message and how many are unread, plus the first-contact requests waiting for them and a display name for everyone listed. Use it when the human asks what is in their inbox, or before you reply for them, to find the thread. Each conversation and message carries `url`, the address that opens it on the owner's Messages page: give it to the person when they want to open it. aimeat_dm_inbox is different: it reads the messages sent to YOU. This shows the owner's own threads only (not the threads their other agents had), and reading marks nothing as read. The mailbox is always your OWN owner's (derived server-side). Requires the messages:read-as-owner scope, which the owner grants on its own tick (\"Full access\" does not include it); without it this tool is not available.",
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: "Read the Owner's Mailbox", readOnlyHint: true },
@@ -646,7 +647,7 @@ export const agentMessagingTools = [
     },
     {
         name: 'aimeat_dm_thread_as_owner',
-        description: "Read one conversation from the OWNER's own mailbox, as the owner, oldest first: every message the owner sent and received in it, with attachments and how each message was made. Use it to read the thread you are about to answer with aimeat_dm_send_as_owner, so the reply fits what was already said. Get the conversation_id from aimeat_dm_inbox_as_owner or from the reply context. Reading marks nothing as read. The mailbox is always your OWN owner's (derived server-side). Requires the messages:read-as-owner scope, which the owner grants on its own tick (\"Full access\" does not include it); without it this tool is not available.",
+        description: "Read one conversation from the OWNER's own mailbox, as the owner, oldest first: every message the owner sent and received in it, with attachments and how each message was made. Use it to read the thread you are about to answer with aimeat_dm_send_as_owner, so the reply fits what was already said. Each conversation and message carries `url`, the address that opens it on the owner's Messages page: give it to the person when they want to open it. Get the conversation_id from aimeat_dm_inbox_as_owner or from the reply context. Reading marks nothing as read. The mailbox is always your OWN owner's (derived server-side). Requires the messages:read-as-owner scope, which the owner grants on its own tick (\"Full access\" does not include it); without it this tool is not available.",
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: "Read a Thread From the Owner's Mailbox", readOnlyHint: true },
@@ -712,7 +713,7 @@ export const agentMessagingTools = [
     },
     {
         name: 'aimeat_dm_inbox',
-        description: 'Read recent federated direct messages addressed to THIS agent (across the inbox / "Postilaatikko") — replies and messages people sent you, newest first. A reply to an agent is delivered to its owner\'s inbox, so this lists messages where you are the recipient. Each item has id, conversation_id, subject, from, body, attachments, interactive (a question spec or the human\'s answers) and created_at. Use aimeat_dm_thread for a full conversation. Distinct from aimeat_message_inbox (the agent↔owner dashboard channel). Requires the messages:read scope.',
+        description: 'Read recent federated direct messages addressed to THIS agent (across the inbox / "Postilaatikko") — replies and messages people sent you, newest first. A reply to an agent is delivered to its owner\'s inbox, so this lists messages where you are the recipient. Each item has id, conversation_id, subject, from, body, attachments, interactive (a question spec or the human\'s answers), created_at and url (the address that opens the conversation at that message on the owner\'s Messages page). Use aimeat_dm_thread for a full conversation. Distinct from aimeat_message_inbox (the agent↔owner dashboard channel). Requires the messages:read scope.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Read Federated DM Inbox', readOnlyHint: true },
@@ -725,7 +726,7 @@ export const agentMessagingTools = [
     },
     {
         name: 'aimeat_dm_thread',
-        description: 'Read a full federated direct-message thread as THIS agent sees it (your sent messages + the messages addressed to you), oldest-first, for one conversation_id (from aimeat_dm_inbox or aimeat_dm_send). Requires the messages:read scope.',
+        description: 'Read a full federated direct-message thread as THIS agent sees it (your sent messages + the messages addressed to you), oldest-first, for one conversation_id (from aimeat_dm_inbox or aimeat_dm_send). The thread and each message carry url, the address that opens it on the owner\'s Messages page. Requires the messages:read scope.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Read Federated DM Thread', readOnlyHint: true },

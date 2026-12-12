@@ -23022,6 +23022,7 @@
   "inbox.schedTaskPh": "Tehtävän otsikko",
   "inbox.schedTitle": "Ajastus",
   "inbox.selectConversation": "Valitse keskustelu lukeaksesi sen.",
+  "inbox.linkNotFound": "Keskustelua ei löytynyt.",
   "inbox.send": "Lähetä",
   "inbox.sending": "Lähetetään…",
   "inbox.sentByAgent": "Lähettänyt agenttisi",

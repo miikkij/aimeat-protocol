@@ -31,6 +31,9 @@
  *   WAITING_SOURCES · homeWaitingFor(deps, caller, opts) · WAITING_LIMIT_DEFAULT · WAITING_LIMIT_MAX
  * @usage const answer = await homeWaitingFor({ storage, config }, callerOf(req, config.nodeId, storage), { limit: 20 });
  * @version-history
+ *   v1.3.0 — 2026-12-12 — A reply row and a help question row open their own conversation: `href` is the
+ *     conversation's path on the Messages page and `url` the whole address (services/message/address.ts,
+ *     TARGET-098). Until then a reply row opened the list, and the person looked for the thread.
  *   v1.2.0 — 2026-12-02 — Kind `agent_task`: a task of the person's agent that waits for their OK with
  *     its plan in hand, with a one-press start and no one-press no (`decide.decline` is optional now).
  *     Until then the Home said nothing waits over a first run that waited all day (Solo walk, A2).
@@ -72,6 +75,7 @@ import { riskForRead, withRisk } from '../content/risk-read.js';
 import type { ContentRisk } from '../content/risk-types.js';
 import { signInRiskItems } from '../agent/sign-in-text.js';
 import { isStopped } from '../agent/stop-rules.js';
+import { conversationPath, conversationAddress } from '../message/address.js';
 
 export type WaitingKind =
     | 'agent_proposal' | 'agent_sign_in' | 'reply' | 'help_question' | 'team'
@@ -99,6 +103,8 @@ export interface HomeWaitingItem {
     count?: number;
     /** The path on this node where a person opens it. */
     href: string;
+    /** The whole address with the node's base, on a row about one conversation (services/message/address.ts). */
+    url?: string;
     /** Present only when the yes (and the no, when there is one) need nothing more than the press. */
     decide?: { approve: WaitingAction; decline?: WaitingAction };
     /** The MCP tool an AI acts on it with. Absent when only the person decides it, on the page at `href`. */
@@ -248,7 +254,8 @@ const replies: WaitingSource = {
             subject: clip(c.subject, DETAIL_MAX) || clip(c.lastMessage, SUBJECT_FROM_TEXT),
             ...detailOf(c.lastMessage),
             at: c.updatedAt,
-            href: '/v1/profile?tab=messages',
+            href: conversationPath(c.conversationId),
+            url: conversationAddress(deps.config.baseUrl, c.conversationId),
             act_with: 'aimeat_dm_send_as_owner',
         }));
     },
@@ -269,7 +276,8 @@ const helpQuestions: WaitingSource = {
             subject: clip(q.subject, DETAIL_MAX),
             ...detailOf(q.question),
             at: q.routed_at,
-            href: `/v1/profile#inbox/${encodeURIComponent(q.conversation_id)}`,
+            href: conversationPath(q.conversation_id),
+            url: conversationAddress(deps.config.baseUrl, q.conversation_id),
             act_with: 'aimeat_help_respond',
         }));
     },

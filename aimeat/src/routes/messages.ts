@@ -21,6 +21,10 @@
  *   - GET    /v1/messages/contacts                         -- list contacts + states
  * @usage import { messagesRouter } from '../routes/messages.js'; app.use(messagesRouter(config, storage));
  * @version-history
+ *   2026-12-12 — POST /v1/messages, GET /v1/messages/overview (without compact), /conversations/:id,
+ *     /agent-inbox and /agent-thread give each conversation and message its `url`, the address that opens it on the
+ *     owner's Messages page (services/message/address.ts, TARGET-098). The compact overview the page
+ *     mounts leaves it out: the page opens a row itself.
  *   2026-11-21 — GET /v1/messages/agent-inbox and /agent-thread carry each message's content_risk, and
  *     leave a held message's words out (services/content/risk-read.ts).
  *   2026-11-19 — GET /v1/messages/broadcast/:id also answers an agent holding messages:read about a
@@ -159,6 +163,7 @@ import { aiCallerOf } from './ai-policy.js';
 import { checkInteractiveAnswers } from '../services/interactive-answers.js';
 import { teamAgentGate } from '../services/team/action-gate.js';
 import { riskForRead, messageRiskItems, withRisk } from '../services/content/risk-read.js';
+import { conversationAddress, withConversationAddress, withMessageAddresses } from '../services/message/address.js';
 
 export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): Router {
   const router = Router();
@@ -299,6 +304,7 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
       res.status(201).json(success(config.nodeId, {
         message_id: sent.messageId,
         conversation_id: group.conversation.id,
+        url: conversationAddress(config.baseUrl, group.conversation.id, sent.messageId),
         ...(await sentProvenance(aiProvenanceId)),
         participants: group.conversation.participants,
         delivered_to: sent.delivered,
@@ -396,6 +402,7 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     await prov.store();
     res.status(201).json(success(config.nodeId, {
       message: result.message,
+      url: conversationAddress(config.baseUrl, result.message.conversationId, result.message.id),
       ...(await sentProvenance(aiProvenanceId)),
       // `delivered` and "they have read nothing yet" are both true of a first message to a stranger,
       // and a caller that sees only the first cannot tell the difference between a slow answer and a
@@ -555,11 +562,18 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
    * `?compact=true` is the list's shape: previews instead of whole bodies, agents by id and names. ── */
   router.get('/v1/messages/overview', requireAuth(), requireLocalSession(), requireOwnerMailboxRead(config.nodeId), async (req, res) => {
     const limitRaw = parseInt(String(req.query.limit ?? ''), 10);
-    res.json(success(config.nodeId, await readOwnerOverview(storage, readerOf(req), {
+    const compact = req.query.compact === 'true';
+    const data = await readOwnerOverview(storage, readerOf(req), {
       unreadOnly: req.query.unread === 'true',
-      compact: req.query.compact === 'true',
+      compact,
       ...(Number.isFinite(limitRaw) ? { limit: Math.min(200, Math.max(1, limitRaw)) } : {}),
-    })));
+    });
+    // A reader outside the page (an AI over the connector, a script) gets each row's address.
+    res.json(success(config.nodeId, compact ? data : {
+      ...data,
+      conversations: withConversationAddress(config.baseUrl, data.conversations),
+      requests: withConversationAddress(config.baseUrl, data.requests),
+    }));
   });
 
   /* ── GET /v1/messages/conversations/:conversationId — full thread ──
@@ -578,7 +592,8 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
       return;
     }
     res.json(success(config.nodeId, {
-      messages: result.messages,
+      url: conversationAddress(config.baseUrl, conversationId),
+      messages: withMessageAddresses(config.baseUrl, conversationId, result.messages),
       total: result.total, page, per_page: perPage,
       ...(result.conversation ? { conversation: result.conversation } : {}),
     }));
@@ -596,7 +611,7 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     // owner at /v1/provenance/:id, so the reading agent learns how it was made here (aiprov D6).
     // And its content risk marks; a held one's words are left out (services/content/risk-read.ts).
     const rr = await riskForRead({ storage, config }, callerOf(req, config.nodeId, storage), messageRiskItems(messages));
-    const shown = (await withMessageProvenance(storage, messages, config)).map((m, i) => withRisk(m as unknown as Record<string, unknown>, rr.items[i] ?? null, ['subject', 'body', 'attachments', 'interactive']));
+    const shown = withMessageAddresses(config.baseUrl, null, await withMessageProvenance(storage, messages, config)).map((m, i) => withRisk(m as unknown as Record<string, unknown>, rr.items[i] ?? null, ['subject', 'body', 'attachments', 'interactive']));
     res.json(success(config.nodeId, { ...(rr.warning ? { content_risk_warning: rr.warning } : {}), messages: shown, total, page, per_page: perPage }));
   });
 
@@ -609,8 +624,8 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     // The owner's rows that do not involve this agent need messages:read-as-owner (secaudit2026oct26).
     const { messages, total, ownerMessagesWithheld } = await readAgentDmThread(storage, agentGhii, conversationId, { page, perPage }, mailboxReaderOf(req.auth!, config.nodeId)?.kind === 'delegate');
     const rr = await riskForRead({ storage, config }, callerOf(req, config.nodeId, storage), messageRiskItems(messages));
-    const shown = (await withMessageProvenance(storage, messages, config)).map((m, i) => withRisk(m as unknown as Record<string, unknown>, rr.items[i] ?? null, ['subject', 'body', 'attachments', 'interactive']));
-    res.json(success(config.nodeId, { ...(rr.warning ? { content_risk_warning: rr.warning } : {}), messages: shown, total, page, per_page: perPage,
+    const shown = withMessageAddresses(config.baseUrl, conversationId, await withMessageProvenance(storage, messages, config)).map((m, i) => withRisk(m as unknown as Record<string, unknown>, rr.items[i] ?? null, ['subject', 'body', 'attachments', 'interactive']));
+    res.json(success(config.nodeId, { ...(rr.warning ? { content_risk_warning: rr.warning } : {}), url: conversationAddress(config.baseUrl, conversationId), messages: shown, total, page, per_page: perPage,
       ...withheldOwnerMessagesFields(config.baseUrl, agentGhii, 'GET /v1/messages/agent-thread', ownerMessagesWithheld) }));
   });
 
