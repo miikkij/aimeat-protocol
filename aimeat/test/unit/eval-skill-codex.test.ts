@@ -8,6 +8,7 @@
  *   CODEX_HOME turns the person's own skills off, and a renewed sign-in is copied back only when
  *   the person's own is unchanged.
  * @version-history
+ *   v1.1.1 — 2026-12-12 — The aimeat-writing suite has five cases (the two row-label cases).
  *   v1.1.0 — 2026-11-27 — quoteArg: the Windows argv backslash rule (code scanning 1843).
  *   v1.0.0 — 2026-11-26 — Initial (wish-same-repo-tooling-for-codex-and-claude-code-agents-md-held-t).
  */
@@ -27,7 +28,7 @@ const WRITING = join(REPO, '.claude', 'evals', 'aimeat-writing');
 describe('reading a suite', () => {
   it('reads the aimeat-writing suite with its three grader kinds and the llm rubric', () => {
     const cases = loadSuite(WRITING);
-    expect(cases.map(c => c.name)).toEqual(['commit-message', 'finnish-ui-copy', 'operator-help-line']);
+    expect(cases.map(c => c.name)).toEqual(['commit-message', 'finnish-ui-copy', 'operator-help-line', 'ui-row-labels', 'ui-row-labels-fi']);
     const commit = cases[0];
     expect(commit.prompt).toMatch(/^Write the commit message/);
     expect(commit.graders.map(g => g.type).sort()).toEqual(['llm', 'regex', 'regex', 'regex', 'regex', 'tool_used']);

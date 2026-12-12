@@ -31,7 +31,8 @@ import { principalCaller } from '../caller-facts.js';
 import { aiCallerOfPrincipal } from '../ai/caller-context.js';
 import { serviceRecords } from '../service-records.js';
 import { readEvalSet } from '../evals/eval-sets.js';
-import { gradeAnswer } from '../evals/eval-run.js';
+// grade.ts, not eval-run.ts: the eval runner runs functions, and importing it closed a cycle back here.
+import { gradeAnswer } from '../evals/grade.js';
 import { functionRef, type AiFunctionDefinition, type AiFunctionRecord } from './definition.js';
 import { publishFunctionVersion, rowFor, upsertRow } from './store.js';
 import { dependentsOf } from './references.js';

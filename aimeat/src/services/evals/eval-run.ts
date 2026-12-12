@@ -31,6 +31,7 @@
  * @structure packRevision(version, aiDoc) · resolveTarget · gradeAnswer(answer, expect, verdicts) ·
  *   startEvalRun(deps, caller, target, opts) · finishEvalRun(deps, caller, target, body)
  * @version-history
+ *   v2.2.1 — 2026-12-12 — gradeAnswer moves unchanged to grade.ts (an import cycle through ai-functions/plan.ts).
  *   v2.2.0 — 2026-12-12 — Kind `function`: each case runs one of the account's AI functions as the
  *     caller, on the caller's own AI, in the background as a crew's trials do; an answer is its output
  *     as JSON, and an input or answer the schemas refuse fails the case with the reason (AI functions
@@ -59,6 +60,7 @@ import { parseFunctionRef, type AiFunctionRecord } from '../ai-functions/definit
 import { runAiFunction, FunctionRunError } from '../ai-functions/run.js';
 import { aiCallerOfPrincipal } from '../ai/caller-context.js';
 import { readEvalSet, RUNS_KEPT, updateEvalSet, type ArmResult, type EvalCase, type EvalRun, type EvalSet, type EvalTarget } from './eval-sets.js';
+import { gradeAnswer } from './grade.js';
 
 /**
  * A library pack's revision: what the eval measures is its AI text, and the served SDK packs carry
@@ -134,22 +136,6 @@ export async function resolveTarget(deps: EvalDeps, caller: EvalCaller, target: 
 
 const judgesOf = (c: EvalCase) => c.expect.filter(e => e.kind === 'judge').length;
 
-/**
- * Whether one answer meets one case's expectations. The node reads the words itself; a `judge`
- * expectation takes the caller's verdict, in the order the judges stand in the case. The failures
- * say which, and a judge's are marked as the caller's.
- */
-export function gradeAnswer(answer: string, expect: EvalCase['expect'], verdicts: readonly boolean[]): string[] {
-  const failures: string[] = [];
-  const lower = answer.toLowerCase();
-  let j = 0;
-  for (const e of expect) {
-    if (e.kind === 'contains' && !lower.includes(e.value.toLowerCase())) failures.push(`does not contain "${e.value.slice(0, 80)}"`);
-    if (e.kind === 'not_contains' && lower.includes(e.value.toLowerCase())) failures.push(`contains "${e.value.slice(0, 80)}"`);
-    if (e.kind === 'judge' && verdicts[j++] !== true) failures.push(`judge (the caller's verdict): ${e.value.slice(0, 80)}`);
-  }
-  return failures;
-}
 
 /** One graded answer: a case, a repeat (1-based), its answer and the verdicts on its judges. */
 interface Graded { case: string; repeat: number; answer: string; verdicts: boolean[] }
