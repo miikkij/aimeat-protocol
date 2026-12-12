@@ -27,6 +27,8 @@ import { deliverTaskToPushTargets, type TaskPush } from './v2-messaging.js';
 /** The tunnel delivery kind every runnable agent task is announced with. */
 export const TASK_ASSIGNED_DELIVERY = 'task_assigned';
 
+// process-local: the listener this process registered on its own event bus. Every process registers
+// its own and posts only for the deliveries it produced, so nothing breaks with a second process.
 let handler: ((evt: DeliveryEvent) => void) | null = null;
 
 /** The push for a `task_assigned` delivery, or null when the payload is not an agent task record. */

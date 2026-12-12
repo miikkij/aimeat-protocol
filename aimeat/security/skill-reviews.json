@@ -124,7 +124,7 @@
       "digest": "sha256:fbbd0379ccef760bfcfe06a3"
     },
     "node:aimeat-goal-recipes": {
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-12",
       "watches": [
         "aimeat/src/tool-catalog/definitions/goals.ts",
         "aimeat/src/services/journey-state.ts",
@@ -132,7 +132,7 @@
         "aimeat/src/services/app/organism-wall.ts",
         "aimeat/public/views/goal-start.js"
       ],
-      "digest": "sha256:00b72d0ddecdda8dc25c3060"
+      "digest": "sha256:2805e48d0fe394daa1ff6486"
     },
     "node:aimeat-find-my-app": {
       "reviewedOn": "2026-12-08",
@@ -1200,7 +1200,7 @@
       ".claude/rules/page-guidance.md": "061f4e40b5ac5723"
     },
     "node:aimeat-goal-recipes": {
-      "aimeat/src/tool-catalog/definitions/goals.ts": "15966fd2c695c2ed",
+      "aimeat/src/tool-catalog/definitions/goals.ts": "8928a974f31367bf",
       "aimeat/src/services/journey-state.ts": "c28751945d885f84",
       "aimeat/src/services/ai-standing/view.ts": "4745ec5c41af7335",
       "aimeat/src/services/app/organism-wall.ts": "9ec403ce2f1d5565",

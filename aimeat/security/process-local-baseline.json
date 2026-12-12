@@ -17,6 +17,10 @@
       "count": 1,
       "reason": "The tick that ends a drill at its time. Every process runs it; ending is a conditional write of the stop record (stop-state.ts, updateRecord), so the first process ends the drill and the others find it ended."
     },
+    "src/services/agent/task-push.ts :: let :: handler": {
+      "count": 1,
+      "reason": "The delivery listener this process registered on its own event bus. Every process registers its own and posts to the push targets only for the task deliveries it produced (isRemoteEvent), so a target hears about a task once and a second process breaks nothing."
+    },
     "src/services/agent/stop-rules.ts :: let :: bound": {
       "count": 1,
       "reason": "The stop state as last stored, which every process binds at boot and again on each agent-stop change event; a second process answers from the same record after its event arrives."
