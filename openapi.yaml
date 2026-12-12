@@ -63030,7 +63030,15 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '409': { description: Already resolved }
+        '409':
+          description: >
+            ALREADY_RESOLVED: the approval was decided already. DRAFT_CHANGED: approving a `publish`
+            action whose draft was rewritten after the approval was asked for publishes nothing, and the
+            approval stays pending; reject it and the writer asks again for the draft as it is now. An
+            approval asked before 2026-12-12 names no draft and publishes the draft as it is.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
         '422':
           description: >
             Approving a `publish` action did not publish, and the approval stays pending, so it can be
