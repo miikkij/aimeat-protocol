@@ -391,3 +391,6 @@ newest at the top.
   decision-ymparisto-ja-palvelin-ovat-oikeat-sanat-toiselle-aimeatille-.
 - **2026-09-12, same day**: five concept rows, the heading rule and the placeholder rule added,
   each one named by the A/B test above rather than thought up.
+- **2026-12-12**: the AI function rows of the Capabilities page are named for people: who pays
+  becomes the row Cost, where the data goes the row Data handling, and a new row Permissions
+  replaces "in whose name". A question as a row's name read as a riddle to the developer.

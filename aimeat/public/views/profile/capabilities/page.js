@@ -12,6 +12,11 @@
  * @structure renderPage · shelf · secOther · secAgent
  * @usage import { renderPage } from './capabilities/page.js';
  * @version-history
+ *   v1.24.0 -- 2026-12-12 -- AI functions have a shelf of their own, first, always drawn: what an AI
+ *     function is in one paragraph and the prompt that makes one with the person's own AI. Each shelf
+ *     says at its top, in plain words, what is on it and that the person's AI uses it for them (the
+ *     line was at the foot and said how a call is proxied). The rows are one column (name, marks,
+ *     what it does): the column heads and the "For the agent" column go (rows.js).
  *   v1.23.1 -- 2026-11-28 -- The rule for the person's AI copies under common.copyForAi ("Copy the prompt
  *     for your AI"), the one name of a prompt copy, in the head and in the rule's box.
  *   v1.23.0 -- 2026-11-27 -- The filter row is drawn only over a shelf of more than ten (Filters total).
@@ -68,7 +73,7 @@ import { t } from '/js/i18n.js';
 import { PageSection } from '/components/PageSection.js';
 import { Section } from '/components/Section.js';
 import { SettingsPage } from '/components/SettingsPage.js';
-import { x, crumb, pageLinks, agentRule, openTab } from './frame.js';
+import { x, crumb, pageLinks, agentRule, openTab, functionNewPrompt } from './frame.js';
 import { providerRow, loadingRow } from './rows.js';
 import { shownToAgents } from './publish.js';
 import { Hint } from '/components/Hint.js';
@@ -88,12 +93,12 @@ import { PageStart } from '/components/PageStart.js';
 
 const PAGE = 20;
 const facet = (on, label, n, onClick, key) => html`<${Filter} key=${key} on=${on} count=${n} onClick=${onClick}>${label}<//>`;
-const head = (key) => [x('col.' + key), x('colGives'), x('colAgent'), ''];
 const matches = (q, ...fields) => !q || fields.some((f) => String(f || '').toLowerCase().includes(q));
 
 export function renderPage(ctx) {
   const groups = ctx.groups;   // null while loading
   const all = groups || [];
+  const fn = all.filter((g) => g.shelf === 'fn');
   const ext = all.filter((g) => g.shelf === 'ext');
   const app = all.filter((g) => g.shelf === 'app');
   const agent = all.filter((g) => g.shelf === 'agent');
@@ -123,11 +128,13 @@ export function renderPage(ctx) {
     <${Loud} copy=${agentRule(ctx.nodeUrl)} copiedLabel=${x('copied')} onCopied=${() => ctx.showToast?.(x('ruleCopiedToast'))}>${t('common.copyForAi')}<//>
     <${Actions}><${Action} small onClick=${() => openTab('extensions')}>${t('profile.tabs.extensions')}<//><//>`;
 
-  // What is drawn: a shelf only when it holds something, and with nothing at all the extension shelf
-  // with the page's one line; "Hand-added and other" and the rule for one's AI always, as a fold
-  // until the first holds something. Numbered after the filter, so a missing shelf leaves no gap.
+  // What is drawn: the AI functions shelf always, since it is where a person starts one; another
+  // shelf only when it holds something, and with nothing at all the extension shelf with the page's
+  // one line; "Hand-added and other" and the rule for one's AI always, as a fold until the first
+  // holds something. Numbered after the filter, so a missing shelf leaves no gap.
   const empty = !!groups && all.length === 0;
   const drawn = [
+    { id: 'cp-fn', label: x('secFn'), count: groups ? fn.length : '' },
     !groups || ext.length || empty ? { id: 'cp-ext', label: x('secExt'), count: groups ? ext.length : '' } : null,
     app.length ? { id: 'cp-app', label: x('secApp'), count: app.length } : null,
     agent.length ? { id: 'cp-agent', label: x('secAgent'), count: agent.length } : null,
@@ -145,6 +152,7 @@ export function renderPage(ctx) {
       desc=${none ? x('descEmpty') : x('desc')} actions=${actions} start=${start} strip=${strip}
       railTitle=${x('railTitle')} sections=${drawn.length > 1 ? drawn : undefined} pagesLabel=${x('pages')} pages=${pageLinks()}
       after=${html`<${ctx.ConfirmUI} />`}>
+      ${shelf(ctx, 'fn', numOf['cp-fn'], x('secFn'), groups ? x('secFnSub', { n: fn.length }) : null, fn, firstId === 'cp-fn')}
       ${numOf['cp-ext'] ? shelf(ctx, 'ext', numOf['cp-ext'], x('secExt'), groups ? x('secExtSub', { actions: members(ext), ext: ext.length }) : null, ext, firstId === 'cp-ext') : null}
       ${numOf['cp-app'] ? shelf(ctx, 'app', numOf['cp-app'], x('secApp'), x('secAppSub', { tools: members(app), apps: app.length }), app, firstId === 'cp-app') : null}
       ${numOf['cp-agent'] ? shelf(ctx, 'agent', numOf['cp-agent'], x('secAgent'), x('secAgentSub', { offers: members(agent), agents: agent.length }), agent, firstId === 'cp-agent') : null}
@@ -173,11 +181,19 @@ function shelf(ctx, key, num, title, sub, list, first) {
   const shown = rows.slice(0, ctx.shown[key]);
   const set = (patch) => ctx.setFilter(key, patch);
   const tog = (field, value) => set({ [field]: F[field] === value ? '' : value });
-  const ids = { ext: 'cp-ext', app: 'cp-app', agent: 'cp-agent' };
-  // A shelf is drawn empty only when the whole registry is: its one line says what fills the page.
+  const ids = { fn: 'cp-fn', ext: 'cp-ext', app: 'cp-app', agent: 'cp-agent' };
+  // The AI functions shelf opens with what a function is and the prompt that makes one with the
+  // person's own AI: the chat is where a function is made, and this page shows what was made.
+  const intro = key === 'fn' ? html`
+    <${Box} doors=${html`<${Action} small copy=${functionNewPrompt()} copiedLabel=${x('copied')} onCopied=${() => ctx.showToast?.(x('fnNewToast'))}>${x('fnNew')}<//>`}>
+      <${Note} kind="lead">${x('fnIntro')}<//>
+    <//>` : html`<${Hint}>${x('hint.' + key)}<//>`;
+  // An empty shelf other than the functions' is drawn only when the whole registry is empty: its one
+  // line says what fills the page.
   return html`
     <${PageSection} id=${ids[key]} num=${num} title=${title} count=${sub} first=${first}>
-      ${!ctx.groups ? loadingRow() : !list.length ? html`<${Note} kind="quiet">${x('emptyAll')}<//>` : html`
+      ${intro}
+      ${!ctx.groups ? loadingRow() : !list.length ? html`<${Note} kind="quiet">${key === 'fn' ? x('fnNone') : x('emptyAll')}<//>` : html`
         <${Filters} total=${list.length}>
           ${facet(!F.who && !F.use && !F.priced && !F.vouched, x('facetAll'), list.length, () => set({ who: '', use: '', priced: false, vouched: false }), 'all')}
           ${facet(F.who === 'own', x('facetOwn'), count((g) => g.own), () => tog('who', 'own'), 'own')}
@@ -188,13 +204,12 @@ function shelf(ctx, key, num, title, sub, list, first) {
           ${count((g) => g.vouches > 0) ? facet(!!F.vouched, x('facetVouched'), count((g) => g.vouches > 0), () => set({ vouched: !F.vouched }), 'vouched') : null}
         <//>
         <${SearchLine} value=${ctx.queries[key] || ''} placeholder=${x('search.' + key)} label=${x('search.' + key)} onInput=${(e) => ctx.setQuery(key, e.target.value)} note=${x('searchOrder')} />
-        <${List} cols="name-desc-call-doors" head=${head(key)} empty=${x('noMatch')}>
+        <${List} cols="name" empty=${x('noMatch')}>
           ${shown.map((g) => providerRow(ctx, g))}
         <//>
         <${More} note=${x('shownOf', { shown: shown.length, total: rows.length })}
           label=${x('showMore', { n: Math.min(PAGE, rows.length - shown.length) })}
-          onMore=${shown.length < rows.length ? () => ctx.setShown(key, ctx.shown[key] + PAGE) : null} />
-        <${Hint}>${x('hint.' + key)}<//>`}
+          onMore=${shown.length < rows.length ? () => ctx.setShown(key, ctx.shown[key] + PAGE) : null} />`}
     <//>`;
 }
 
@@ -213,7 +228,7 @@ function secOther(ctx, num, other, canCreate) {
   return html`
     <${Section} id="cp-other" num=${num} title=${x('secOther')} ...${props}>
       ${!ctx.groups ? loadingRow() : html`
-        ${other.length ? html`<${List} cols="name-desc-call-doors" head=${head('other')}>
+        ${other.length ? html`<${List} cols="name">
           ${other.map((g) => providerRow(ctx, g))}
         <//>` : null}
         <${Facts} wide rows=${[

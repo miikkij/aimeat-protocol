@@ -3,16 +3,26 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description One provider's row on the Capabilities page and what opens under it. The row: the
- *   provider (an extension, an app, an agent, or a hand-added capability) with its version, whose it
- *   is and how many members; what it gives and the member ids; the id form an agent uses, who may
- *   call and the call count; the doors. Opened: every member with its own summary, input shape,
- *   calls and a try door; the try panel; the agent's invoke line; who may call and the cost; trust
- *   (vouches, review) with the vouch door; calls with the counting note; where the source is managed.
- *   An own entry that is public and published (or waiting for review) offers "Hide from agents"; any
- *   other own entry, a public draft included, offers "Show to agents", which publishes it.
- * @structure providerRow · providerOpen
+ *   provider (an AI function, an extension, an app, an agent, or a hand-added capability) with its
+ *   version, its marks (whose it is, what kind, hidden, priced, its state, how often it was used) and
+ *   what it does, in the body's letters; a press anywhere on the row opens it and a second press
+ *   closes it, and several rows stay open at once. Opened, in two parts. For people: how it is used,
+ *   with the copy for one's AI (and, on one's own AI function, the prompt to change it with one's
+ *   AI), what it can do, who can use it, uses, trust with the vouch door, where it is managed, and an
+ *   AI function's own facts (function-facts.js). Technical details, folded until opened: the id, every
+ *   member's input and output with its try door, the try panel, what the agent reads, how uses are
+ *   counted, the webhook. An own entry that is public and published (or waiting for review) offers
+ *   "Hide from agents"; any other own entry, a public draft included, offers "Show to agents", which
+ *   publishes it. A hand-added entry and one's own AI function can be removed.
+ * @structure marksOf · providerRow · providerOpen · technical
  * @usage import { providerRow } from './rows.js';
  * @version-history
+ *   v2.0.0 -- 2026-12-12 -- A row for people: the marks stand as tags in their own line (they had
+ *     wrapped mid-phrase as one grey line), the summary under the name in full width, and the "For
+ *     the agent" column, the Open and the Close buttons go: a press on the row opens and closes it,
+ *     several at once. Opened, what a person needs comes first in plain words, and the id, the input
+ *     and output, the try panel and the agent's text are under "Technical details", folded. One's own
+ *     AI function offers the prompt to change it with one's AI, and can be removed.
  *   v1.20.0 -- 2026-12-12 -- An opened AI function adds its level, who pays, where the data goes, in
  *     whose name it runs and who it is shared with (function-facts.js; AI functions phase 3).
  *   v1.19.1 -- 2026-11-28 -- A group's text for the agent copies under common.copyForAi ("Copy the
@@ -50,107 +60,136 @@
 import { h } from 'preact';
 import htm from 'htm';
 const html = htm.bind(h);
-import { t, tOr } from '/js/i18n.js';
-import { Action, Actions } from '/components/Action.js';
+import { t } from '/js/i18n.js';
+import { Action, Actions, Chevron } from '/components/Action.js';
 import { Code, Label } from '/components/Mark.js';
 import { Note } from '/components/Note.js';
 import { Box } from '/components/Box.js';
 import { Facts } from '/components/Facts.js';
+import { FoldRow } from '/components/Folds.js';
+import { Space } from '/components/Layout.js';
 import { TextArea } from '/components/TextField.js';
-import { List, Row, Name, Desc, Num, Cell, Doors, Panel } from '/components/List.js';
-import { x, ownerName, authWord, costWord, memberSummary, agentTextFor, schemaWords, callsWord, vouchesWord, statusWord, typeWord, openTab } from './frame.js';
+import { List, Row, Name, Desc, Num, Doors, Panel } from '/components/List.js';
+import { x, ownerName, authWord, costWord, memberSummary, agentTextFor, schemaWords, callsWord, vouchesWord, statusWord, typeWord, openTab, functionEditPrompt, shortText } from './frame.js';
 import { shownToAgents } from './publish.js';
 import { functionFacts } from './function-facts.js';
 
-function subLine(g) {
-  const parts = [g.own ? x('own') : x('ownedBy', { owner: ownerName(g.ownerGhii) })];
-  if (g.shelf === 'ext') parts.push(x('actionsN', { n: g.members.length }));
-  else if (g.shelf === 'app') parts.push(x('toolsN', { n: g.members.length }));
-  else if (g.shelf === 'agent') parts.push(x('offersN', { n: g.members.length }));
-  else parts.push(typeWord(g.type));
-  if (g.priced) parts.push(x('priced'));
-  if (g.visibility !== 'public') parts.push(x('hidden'));
+/** Whose it is, in the page's words: yours, the node's own, or another person's. */
+const ownerWord = (g) => (g.own ? x('own') : ownerName(g.ownerGhii) === 'system' ? x('ownedBySystem') : x('ownedBy', { owner: ownerName(g.ownerGhii) }));
+
+/** The marks of a row, each a tag of its own so that none breaks mid-phrase. */
+function marksOf(g) {
+  const marks = [ownerWord(g)];
+  if (g.shelf === 'ext') marks.push(x('actionsN', { n: g.members.length }));
+  else if (g.shelf === 'app') marks.push(x('toolsN', { n: g.members.length }));
+  else if (g.shelf === 'agent') marks.push(x('offersN', { n: g.members.length }));
+  // On the AI functions shelf the shelf names the kind.
+  else if (g.shelf !== 'fn') marks.push(typeWord(g.type));
+  if (g.priced) marks.push(x('priced'));
+  if (g.visibility !== 'public') marks.push(x('hidden'));
   // A rejected entry of the person's own says so on its coral line instead (providerRow).
-  if (g.status !== 'active' && !(g.own && g.status === 'rejected')) parts.push(statusWord(g.status));
-  return parts.join(' · ');
+  if (g.status !== 'active' && !(g.own && g.status === 'rejected')) marks.push(statusWord(g.status));
+  marks.push(g.calls ? callsWord(g.calls) : x('callsNone'));
+  return marks;
 }
 
 const idForm = (g) => (g.shelf === 'ext' ? `ext:${g.name}:<${x('actionWord')}>` : g.shelf === 'app' ? `app-tool:${g.name}:<${x('toolWord')}>` : g.shelf === 'agent' ? `offering:${g.name}:<${x('offerWord')}>` : g.members[0]?.id || '');
 
 export function providerRow(ctx, g) {
-  const open = ctx.expanded === g.key;
-  const ids = g.members.map((m) => m.member).filter(Boolean);
-  const acts = ids.length > 1 || g.shelf !== 'other' ? `${ids.slice(0, 6).join(' · ')}${ids.length > 6 ? ` · +${ids.length - 6}` : ''}` : null;
-  const callLine = [g.callable ? authWord(g.members[0]) : x('discoveryOnly'), g.priced ? x('pricedShort') : '', g.calls ? callsWord(g.calls) : x('callsNone'), g.vouches ? vouchesWord(g.vouches) : ''].filter(Boolean).join(' · ');
+  const open = !!ctx.expanded[g.key];
   // What needs the person: an entry of their own the operator rejected, which no agent finds.
   const rejected = g.own && g.status === 'rejected';
   return html`
-    <${Row} key=${g.key} open=${open} rail=${rejected ? 'warn' : undefined}>
-      <${Name} dot=${g.status === 'active' ? 'active' : 'inactive'} tag=${g.version && g.shelf === 'ext' ? 'v' + g.version : null} meta=${subLine(g)}
+    <${Row} key=${g.key} open=${open} onToggle=${() => ctx.toggle(g)} rail=${rejected ? 'warn' : undefined}>
+      <${Name} dot=${g.status === 'active' ? 'active' : 'inactive'} tag=${g.version && g.shelf === 'ext' ? 'v' + g.version : null}
+        end=${html`<${Chevron} down=${open} />`} desc=${open ? g.summary : shortText(g.summary)} marks=${marksOf(g)}
         attention=${rejected} note=${rejected ? x('rejectedNote') : undefined}>${g.name}<//>
-      <${Desc} sub=${acts}>${g.summary || ''}<//>
-      <${Cell} meta>${idForm(g)}<br />${callLine}<//>
-      <${Doors}>
-        <${Action} small row onClick=${() => ctx.toggle(g)}>${open ? x('close') : x('open')}<//>
-        <${Action} small row soft onClick=${() => ctx.copyForAgent(g)}>${t('common.copyForAi')}<//>
-      <//>
       ${open ? providerOpen(ctx, g) : null}
     <//>`;
 }
 
+/** The kind of a row for the words that say how it is used. */
+const kindOf = (g) => (g.shelf === 'other' ? 'other' : g.shelf);
+
 function providerOpen(ctx, g) {
-  const test = ctx.test && ctx.test.key === g.key ? ctx.test : null;
   const first = g.members[0];
   const sourceTab = g.shelf === 'ext' ? 'extensions' : g.shelf === 'app' ? 'apps' : g.shelf === 'agent' ? 'agents' : null;
-  // How a discovery-only entry is used, in the page's words: the entry's own `usage` is written for an
-  // AI (it names MCP tools), so it goes in the text copied for the agent and not on the page.
-  const usageWords = tOr('capspage.usageWords.' + g.shelf, x('usageWords.other'));
   const agentText = agentTextFor(g, ctx.details);
-  const copyAgent = html`<${Action} tone="link" copy=${agentText} copiedLabel=${x('copied')}>${t('common.copyForAi')}<//>`;
+  const ownFn = g.own && g.type === 'ai-function';
   const toggleVouch = () => ctx.vouch(g);
-  const doors = html`
-    <${Action} small copy=${agentText} copiedLabel=${x('copied')}>${t('common.copyForAi')}<//>
-    ${g.own ? html`<${Action} small soft onClick=${() => ctx.setVisibility(g, shownToAgents(g) ? 'private' : 'public')}>${shownToAgents(g) ? x('hideFromAgents') : x('showToAgents')}<//>` : null}
-    ${g.own && g.type === 'manual' ? html`<${Action} small soft onClick=${() => ctx.remove(g)}>${x('remove')}<//>` : null}
-    <${Action} small soft onClick=${() => ctx.toggle(g)}>${x('close')}<//>`;
+  const how = html`
+    <${Box} name=${x('howK')} doors=${html`
+      <${Action} small copy=${agentText} copiedLabel=${x('copied')} onCopied=${() => ctx.showToast?.(x('copiedToast', { name: g.name }))}>${t('common.copyForAi')}<//>
+      ${ownFn ? html`<${Action} small soft copy=${functionEditPrompt(g)} copiedLabel=${x('copied')} onCopied=${() => ctx.showToast?.(x('editCopiedToast'))}>${x('editWithAi')}<//>` : null}`}>
+      <${Note} kind="lead">${x('how.' + kindOf(g), { name: g.name })}<//>
+      ${ownFn ? html`<${Note} kind="lead">${x('how.fnOwn')}<//>` : null}
+    <//>`;
+  const doors = g.own ? html`
+    <${Action} small soft onClick=${() => ctx.setVisibility(g, shownToAgents(g) ? 'private' : 'public')}>${shownToAgents(g) ? x('hideFromAgents') : x('showToAgents')}<//>
+    ${g.type === 'manual' || g.type === 'ai-function' ? html`<${Action} small soft onClick=${() => ctx.remove(g)}>${x('remove')}<//>` : null}` : null;
+  const many = g.members.length > 1;
+  // When to use it, as its author wrote it: the answer to "what would I use this for".
+  const when = first ? (ctx.details[first.id]?.whenToUse || first.whenToUse || '') : '';
+  return html`
+    <${Panel} doors=${doors}>
+      ${how}
+      <${Facts} rows=${[
+        when && { k: x('whenK'), v: when },
+        many && { k: x('membersK'), v: g.members.map((c) => c.member || c.id).join(', ') },
+        { k: x('whoMayCall'), v: first ? `${authWord(first)} · ${g.priced ? x('pricedLong') : x('cost.free')}` : '', sub: g.priced ? x('whoMayCallSub') : undefined },
+        { k: x('calls'), v: g.calls ? x('callsLong', { n: g.calls, errors: g.errors }) : x('callsNone') },
+        { k: x('trust'), v: `${g.vouches ? vouchesWord(g.vouches) : x('noVouches')} · ${g.members.some((c) => c.trust?.operatorReviewed) ? x('reviewed') : x('notReviewed')}`,
+          sub: html`${x('trustSub')}${!g.own && first ? html` · <${Action} tone="more" onClick=${toggleVouch}>${g.members.some((c) => ctx.vouched[c.id]) ? x('unvouch') : x('vouch')}<//>` : null}` },
+        ...(g.type === 'ai-function' && first ? functionFacts(g, ctx.details[first.id]) : []),
+        sourceTab && { k: x('sourceK'), v: html`<${Action} tone="more" onClick=${() => openTab(sourceTab)}>${x('sourceLink.' + g.shelf, { name: g.name })}<//>`, sub: x('sourceSub.' + g.shelf) },
+      ]} />
+      <${Space} above="large">
+        <${FoldRow} kind="toggle" name=${x('techK')} right=${x('techSub')} open=${!!ctx.tech[g.key]} onToggle=${() => ctx.toggleTech(g)} />
+      <//>
+      ${ctx.tech[g.key] ? technical(ctx, g, agentText) : null}
+    <//>`;
+}
+
+/** Technical details: the id, each member's input and output with its try door, what the agent reads, how uses count. */
+function technical(ctx, g, agentText) {
+  const test = ctx.test && ctx.test.key === g.key ? ctx.test : null;
+  const first = g.members[0];
+  const copyAgent = html`<${Action} tone="link" copy=${agentText} copiedLabel=${x('copied')}>${t('common.copyForAi')}<//>`;
+  const ioOf = (c) => `${x('inputOut', { input: schemaWords(ctx.details[c.id]?.inputSchema || c.inputSchema) || x('nothing'), output: schemaWords(ctx.details[c.id]?.outputSchema || c.outputSchema) || x('json') })}${c.cost ? ` · ${costWord(c)}` : ''}`;
+  const tryDoor = (c) => (c.callable
+    ? html`<${Action} small soft onClick=${() => ctx.toggleTest(g, c)}>${test && test.id === c.id ? x('close') : x('try')}<//>`
+    : html`<${Note} kind="meta" inline>${x('discoveryOnly')}<//>`);
+  // One member: its input and output and its try door are facts, so the id is not listed twice.
+  const single = g.members.length === 1;
   const member = (c) => {
-    const words = memberSummary(g, c) || (g.members.length === 1 ? '' : x('sameAsProvider'));
-    const io = `${x('inputOut', { input: schemaWords(ctx.details[c.id]?.inputSchema || c.inputSchema) || x('nothing'), output: schemaWords(ctx.details[c.id]?.outputSchema || c.outputSchema) || x('json') })}${c.cost ? ` · ${costWord(c)}` : ''}`;
-    const tryIt = () => ctx.toggleTest(g, c);
+    const words = memberSummary(g, c) || x('sameAsProvider');
+    const io = ioOf(c);
     return html`
       <${Row} key=${c.id}>
-        <${Name} code meta=${c.status !== 'active' ? statusWord(c.status) : null}>${c.member || c.id}<//>
+        <${Name} code meta=${c.status !== 'active' ? statusWord(c.status) : null}>${c.id}<//>
         <${Desc} sub=${io}>${words}<//>
         <${Num}>${callsWord(c.stats?.totalInvocations || 0)}<//>
-        <${Doors}>${c.callable ? html`<${Action} small soft onClick=${tryIt}>${test && test.id === c.id ? x('close') : x('try')}<//>` : html`<${Note} kind="meta" inline>${x('discoveryOnly')}<//>`}<//>
+        <${Doors}>${tryDoor(c)}<//>
       <//>`;
   };
   return html`
-    <${Panel} doors=${doors}>
-      <${Note} kind="lead">${g.summary || ''}<//>
-      <${Label} block>${g.shelf === 'ext' ? x('actions') : g.shelf === 'app' ? x('tools') : g.shelf === 'agent' ? x('offers') : x('capability')} · ${x('idFormIs', { form: idForm(g) })}<//>
-      <${List} cols="id-desc-n-doors" apart>${g.members.map(member)}<//>
-      ${test ? html`
-        <${Box} tone="copy">
-          <${Label} block>${x('tryTitle', { id: test.id })}<//>
-          <${TextArea} rows=${3} value=${test.input} onInput=${(v) => ctx.setTestInput(v)} ariaLabel=${x('tryTitle', { id: test.id })} />
-          <${Actions}><${Action} small disabled=${test.running} onClick=${() => ctx.runTest()}>${x('run')}<//><${Note} inline>${x('tryHint')}${test.elapsed ? ` · ${test.elapsed} ms` : ''}<//><//>
-          ${test.result ? html`<${Label} block>${test.result.ok ? x('tryOk') : x('tryFail')}<//><${Code} block tall>${test.result.text}<//>` : null}
-        <//>` : null}
-      <${Facts} rows=${[
-        // The id the agent calls, not the tool call itself: the copied text has every step.
-        g.callable
-          ? { k: x('forAgent'), v: first?.id || '', mono: true, sub: html`${x('forAgentSub', { id: first?.id || '' })} · ${copyAgent}` }
-          : { k: x('forAgent'), v: usageWords, sub: html`${x('discoveryOnlySub')} · ${copyAgent}` },
-        { k: x('whoMayCall'), v: first ? `${authWord(first)} · ${g.priced ? x('pricedLong') : x('cost.free')}` : '', sub: x('whoMayCallSub') },
-        { k: x('trust'), v: `${g.vouches ? vouchesWord(g.vouches) : x('noVouches')} · ${g.members.some((c) => c.trust?.operatorReviewed) ? x('reviewed') : x('notReviewed')}`,
-          sub: html`${x('trustSub')}${!g.own && first ? html` · <${Action} tone="more" onClick=${toggleVouch}>${g.members.some((c) => ctx.vouched[c.id]) ? x('unvouch') : x('vouch')}<//>` : null}` },
-        { k: x('calls'), v: x('callsLong', { n: g.calls, errors: g.errors }), sub: ctx.policy?.call_counting ? x('callsCounted') : x('callsProxyOnly') },
-        sourceTab && { k: x('sourceK'), v: html`<${Action} tone="more" onClick=${() => openTab(sourceTab)}>${x('sourceLink.' + g.shelf, { name: g.name })}<//>`, sub: x('sourceSub.' + g.shelf) },
-        ...(g.type === 'ai-function' && first ? functionFacts(g, ctx.details[first.id]) : []),
-        g.type === 'manual' && first && { k: x('webhook'), v: ctx.details[first.id]?.webhookUrl || first.webhookUrl || x('webhookNone'), sub: x('webhookSub') },
-      ]} />
-    <//>`;
+    <${Facts} rows=${[
+      { k: single ? x('idK') : x('idsK'), v: idForm(g), mono: true },
+      single && first && { k: x('ioK'), v: ioOf(first), sub: tryDoor(first) },
+      g.callable
+        ? { k: x('forAgent'), v: x('forAgentSub', { id: first?.id || '' }), sub: copyAgent }
+        : { k: x('forAgent'), v: x('usageWords.' + (g.shelf === 'app' || g.shelf === 'agent' ? g.shelf : 'other')), sub: html`${x('discoveryOnlySub')} · ${copyAgent}` },
+      { k: x('countingK'), v: ctx.policy?.call_counting ? x('callsCounted') : x('callsProxyOnly') },
+      g.type === 'manual' && first && { k: x('webhook'), v: ctx.details[first.id]?.webhookUrl || first.webhookUrl || x('webhookNone'), sub: x('webhookSub') },
+    ]} />
+    ${single ? null : html`<${List} cols="id-desc-n-doors" apart>${g.members.map(member)}<//>`}
+    ${test ? html`
+      <${Box} tone="copy">
+        <${Label} block>${x('tryTitle', { id: test.id })}<//>
+        <${TextArea} rows=${3} value=${test.input} onInput=${(v) => ctx.setTestInput(v)} ariaLabel=${x('tryTitle', { id: test.id })} />
+        <${Actions}><${Action} small disabled=${test.running} onClick=${() => ctx.runTest()}>${x('run')}<//><${Note} inline>${x('tryHint')}${test.elapsed ? ` · ${test.elapsed} ms` : ''}<//><//>
+        ${test.result ? html`<${Label} block>${test.result.ok ? x('tryOk') : x('tryFail')}<//><${Code} block tall>${test.result.text}<//>` : null}
+      <//>` : null}`;
 }
 
 export const loadingRow = () => html`<${List} loading=${t('common.loading')} />`;

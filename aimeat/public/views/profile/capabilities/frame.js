@@ -10,6 +10,10 @@
  *   statusWord · typeWord · refusalText · crumb · pageLinks · openTab
  * @usage import { x, groupCapabilities, agentRule } from './frame.js';
  * @version-history
+ *   v1.4.0 — 2026-12-12 — An AI function has a shelf of its own ('fn'). functionNewPrompt and
+ *     functionEditPrompt: the text a person copies to make a new AI function, or to change one of
+ *     their own, with their AI (the chat is how a function is made and changed). shortText cuts a
+ *     long summary for a closed row.
  *   v1.3.0 — 2026-11-27 — statusWord and typeWord fall back to the server's value for one the page has
  *     no word for (the key itself showed); refusalText says a refusal by its code in the page's words.
  *   v1.2.1 — 2026-11-15 — The prompt says "the contract MCP tools", not "the contract door".
@@ -32,6 +36,7 @@ export function providerOf(c) {
   if (type === 'app-tool') return { shelf: 'app', key: 'app:' + parts[1], name: parts[1], member: parts.slice(2).join(':') };
   if (type === 'offering') return { shelf: 'agent', key: 'agent:' + parts[1], name: parts[1], member: parts.slice(2).join(':') };
   if (type === 'cortex') return { shelf: 'cortex', key: c.id, name: c.name, member: '' };
+  if (type === 'ai-function') return { shelf: 'fn', key: c.id, name: c.name || c.id, member: '' };
   return { shelf: 'other', key: c.id, name: c.name || c.id, member: '' };
 }
 
@@ -82,6 +87,40 @@ export function agentRule(nodeUrl) {
     'source app-tool and offering entries are discovery only: their usage names the contract MCP tools (aimeat_exchange_offerings → aimeat_exchange_accept, then aimeat_app_tool_invoke or aimeat_exchange_work). A cortex is a browser library the app loads; it is on the Libraries page, not callable here.',
     `AIMEAT's own tools (memory, apps, organisms, ...) are a different catalogue: aimeat_discover.`,
   ].join('\n');
+}
+
+/**
+ * The text a person copies to make a new AI function with their own AI. English, since it is for
+ * the model; the chat is where a function is made, and this page shows what was made.
+ */
+export function functionNewPrompt() {
+  return [
+    'Help me make an AI function on my AIMEAT. An AI function is a named piece of AI work that always runs the same way: instructions, an input JSON Schema and an output JSON Schema.',
+    'First read the AI functions part of the node handbook (aimeat_handbook_get).',
+    'Then ask me what the function should do, what I give it and what it should answer. Before you save, show me in plain words the name, the instructions and what goes in and comes out, and wait for my yes.',
+    'Save it with aimeat_capabilities_create and `function`. It starts private: only I can use it until I share it.',
+    'Then run it once with aimeat_capabilities_invoke on an example I give you, and show me the answer.',
+  ].join('\n');
+}
+
+/** The text a person copies to change one of their own AI functions with their AI. English, for the model. */
+export function functionEditPrompt(g) {
+  const id = g.members[0]?.id || g.key;
+  return [
+    `Help me change my AI function "${g.name}" (${id}) on my AIMEAT.`,
+    `First read it with aimeat_capabilities_get { id: "${id}" } and tell me in plain words what it does now: its instructions, what goes in and comes out, who pays for a run, and who it is shared with.`,
+    'Ask me what I want to change. Show me the change in plain words before you save, and wait for my yes.',
+    'Save it with aimeat_capabilities_update and `function` (a new, higher version; a change that breaks its callers needs a new major number). Sharing and visibility change in the same call.',
+    'Then run it once with aimeat_capabilities_invoke on an example I give you, and show me the answer.',
+  ].join('\n');
+}
+
+/** A long summary cut for a closed row, at a word, with … ; the opened row shows all of it. */
+export function shortText(s, max = 180) {
+  const text = String(s || '');
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  return cut.slice(0, Math.max(cut.lastIndexOf(' '), max - 20)).trimEnd() + '…';
 }
 
 /** What one provider hands an agent: every member's id, summary, auth, cost and input shape. */

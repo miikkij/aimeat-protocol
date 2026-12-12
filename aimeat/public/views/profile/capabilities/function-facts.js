@@ -11,6 +11,9 @@
  * @structure functionFacts(g, detail)
  * @usage import { functionFacts } from './function-facts.js';
  * @version-history
+ *   v1.2.0 — 2026-12-12 — The rows are named for people (Openness, Cost, Data handling, Permissions,
+ *     Purpose, Runs) in the locale; who pays and in whose name keep no explaining line of their own
+ *     unless it says something (a quota, a workflow or an extension behind the function).
  *   v1.1.0 — 2026-12-12 — What it says about its data, that it reads outside content, and to its owner where its runs went with the findings (phase 4).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 3).
  */
@@ -25,9 +28,10 @@ function payerFacts(def, g) {
   const v = payer === 'owner' ? (g.own ? x('fn.payer.you') : x('fn.payer.owner', { owner: ownerName(g.ownerGhii) }))
     : payer === 'node' ? x('fn.payer.node') : x('fn.payer.caller');
   const q = def.quota;
-  const quota = q ? x(q.period === 'month' ? 'fn.quota.month' : 'fn.quota.day', { n: q.perCaller }) + ' · ' + x(q.overflow === 'caller-pays' ? 'fn.quota.thenCaller' : 'fn.quota.thenStop') : '';
+  const month = q?.period === 'month';
+  const quota = q ? x(month ? 'fn.quota.month' : 'fn.quota.day', { n: q.perCaller }) + ' · ' + x(q.overflow === 'caller-pays' ? 'fn.quota.thenCaller' : month ? 'fn.quota.thenStopMonth' : 'fn.quota.thenStopDay') : '';
   const own = (def.payers?.allowed || []).includes('caller') && payer !== 'caller' ? x('fn.payer.mayPayMyself') : '';
-  return { k: x('fn.payer.k'), v, sub: [quota, own].filter(Boolean).join(' · ') || x('fn.payer.sub') };
+  return { k: x('fn.payer.k'), v, sub: [quota, own].filter(Boolean).join(' · ') || undefined };
 }
 
 /** Where the data goes: the floor, which every reader of a closed function sees. */
@@ -46,7 +50,7 @@ function floorFacts(floor) {
 function sharedFacts(vis) {
   const grants = (vis.grants || []).map((gr) => (gr.startsWith('organism:') ? x('fn.shared.organism', { id: gr.slice(9, 17) }) : ownerName(gr)));
   const bound = (vis.bindings || []).map((b) => (b.app ? x('fn.shared.app', { app: b.app.split('/').pop() }) : x('fn.shared.workflow', { id: b.workflow?.id || '' })));
-  const rows = [{ k: x('fn.shared.k'), v: list(grants) || x('fn.shared.nobody'), sub: x('fn.shared.sub') }];
+  const rows = [{ k: x('fn.shared.k'), v: list(grants) || x('fn.shared.nobody'), sub: grants.length ? x('fn.shared.sub') : undefined }];
   if (bound.length) rows.push({ k: x('fn.bound.k'), v: list(bound), sub: x('fn.bound.sub') });
   return rows;
 }
@@ -61,7 +65,8 @@ export function functionFacts(g, detail) {
       : x('fn.level.openSub');
   const runAs = def.runAs?.default === 'owner'
     ? { k: x('fn.runAs.k'), v: x('fn.runAs.owner'), sub: list(def.runAs.ownerScopes) }
-    : { k: x('fn.runAs.k'), v: x('fn.runAs.caller'), sub: x('fn.runAs.callerSub') };
+    // What the line under it says matters only when a workflow or an extension does the work.
+    : { k: x('fn.runAs.k'), v: x('fn.runAs.caller'), sub: def.body && def.body.kind !== 'prompt' ? x('fn.runAs.callerSub') : undefined };
   return [
     { k: x('fn.level.k'), v: x('fn.level.' + level), sub: levelSub },
     payerFacts(def, g),

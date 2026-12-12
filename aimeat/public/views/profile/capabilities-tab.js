@@ -9,9 +9,12 @@
  *   copy the agent's text, vouch, hide from agents, add or remove a hand-added one); the render is
  *   capabilities/page.js and capabilities/rows.js. The bodies of the add and show calls are
  *   capabilities/publish.js: "Visible to agents" ticked publishes the entry.
- * @structure CapabilitiesTab() — state (caps, policy, details, filters, queries, expanded, test, form) + handlers → renderPage(ctx)
+ * @structure CapabilitiesTab() — state (caps, policy, details, filters, queries, expanded, tech, test, form) + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'capabilities'.
  * @version-history
+ *   v3.3.0 -- 2026-12-12 -- A row opens and closes from a press on it, and several stay open at once
+ *     (`expanded` is a map by group key); each opened row keeps its technical details folded until
+ *     the person opens them (`tech`). The AI functions shelf has its own filters, search and count.
  *   v3.2.1 -- 2026-12-03 -- A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v3.2.0 -- 2026-11-27 -- Usability pass: the open state of the two folds ("Hand-added and other"
  *     while empty, and the rule for one's AI) lives here, and a refusal is said by its code in the
@@ -54,13 +57,16 @@ export default function CapabilitiesTab({ session, showToast }) {
   const [caps, setCaps] = useState(null);
   const [policy, setPolicy] = useState(null);
   const [details, setDetails] = useState({});
-  const [expanded, setExpanded] = useState(null);
+  // The opened rows, by group key: a press on a row opens it and a second press closes it, and any
+  // number stay open at once. `tech`: the opened rows whose technical details are shown.
+  const [expanded, setExpanded] = useState({});
+  const [tech, setTech] = useState({});
   const [test, setTest] = useState(null);
   const [vouched, setVouched] = useState({});
   const [busy, setBusy] = useState(null);
-  const [filters, setFilters] = useState({ ext: emptyFilter(), app: emptyFilter(), agent: emptyFilter() });
-  const [queries, setQueries] = useState({ ext: '', app: '', agent: '' });
-  const [shown, setShownState] = useState({ ext: 20, app: 20, agent: 20 });
+  const [filters, setFilters] = useState({ fn: emptyFilter(), ext: emptyFilter(), app: emptyFilter(), agent: emptyFilter() });
+  const [queries, setQueries] = useState({ fn: '', ext: '', app: '', agent: '' });
+  const [shown, setShownState] = useState({ fn: 20, ext: 20, agent: 20, app: 20 });
   const [form, setFormState] = useState(emptyForm());
   // The two folds: "Hand-added and other" while nothing is in it, and the rule for one's AI.
   const [otherOpen, setOtherOpen] = useState(false);
@@ -99,10 +105,15 @@ export default function CapabilitiesTab({ session, showToast }) {
     } catch (e) { swallowed('capabilities: detail', e); return null; }
   };
   const toggle = (g) => {
-    if (expanded === g.key) { setExpanded(null); setTest(null); return; }
-    setExpanded(g.key); setTest(null);
+    if (expanded[g.key]) {
+      setExpanded((m) => { const n = { ...m }; delete n[g.key]; return n; });
+      if (test && test.key === g.key) setTest(null);
+      return;
+    }
+    setExpanded((m) => ({ ...m, [g.key]: true }));
     for (const c of g.members) if (!details[c.id]) loadDetail(c);
   };
+  const toggleTech = (g) => setTech((m) => ({ ...m, [g.key]: !m[g.key] }));
 
   /* ── The try panel: one member through the invoke proxy, in the owner's own name ─────────── */
   const toggleTest = (g, c) => {
@@ -170,7 +181,7 @@ export default function CapabilitiesTab({ session, showToast }) {
         const r = await apiDelete(`/v1/capabilities/${encodeURIComponent(c.id)}`);
         if (r && r.ok === false) { fail(r); return; }
       }
-      setExpanded(null);
+      setExpanded((m) => { const n = { ...m }; delete n[g.key]; return n; });
       showToast?.(x('removedToast', { name: g.name }));
       load();
     } catch (e) { fail(e); } finally { setBusy(null); }
@@ -190,7 +201,7 @@ export default function CapabilitiesTab({ session, showToast }) {
   const groups = caps ? groupCapabilities(caps, ownerGhii) : null;
   const ctx = {
     nodeUrl: getNodeUrl(), showToast, ConfirmUI,
-    groups, policy, details, expanded, test, vouched, busy, filters, queries, shown, form, otherOpen, aiOpen,
+    groups, policy, details, expanded, tech, toggleTech, test, vouched, busy, filters, queries, shown, form, otherOpen, aiOpen,
     toggleOtherOpen: () => setOtherOpen((o) => !o), toggleAiOpen: () => setAiOpen((o) => !o),
     setFilter: (key, patch) => { setFilters((f) => ({ ...f, [key]: { ...f[key], ...patch } })); setShownState((s) => ({ ...s, [key]: 20 })); },
     setQuery: (key, q) => { setQueries((m) => ({ ...m, [key]: q })); setShownState((s) => ({ ...s, [key]: 20 })); },
