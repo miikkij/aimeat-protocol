@@ -498,7 +498,7 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
           if (pub.code === 'UNDECLARED_SPACE') {
             sendRefusal(res, pub.refusal);
           } else if (pub.code === 'DRAFT_CHANGED') {
-            res.status(409).json(error(config.nodeId, 'DRAFT_CHANGED', `The draft at ${ns}.${inst} changed after this approval was asked for, so nothing was published. Read the draft again, then reject this approval and ask the writer to request the publish again.`));
+            res.status(409).json(error(config.nodeId, 'DRAFT_CHANGED', 'The draft changed after you were asked to approve it, so nothing was published. Reject this request and ask the writer to send it again.', 409, { namespace: ns, id: inst }));
           } else if (pub.code === 'NO_DRAFT') {
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No draft to publish at ${ns}.${inst}`));
           } else {

@@ -2942,6 +2942,12 @@
       },
       "why": "Reviewed 2026-11-20 (organism directives), the node's own read: the organism's directive (a meta record only a creator or admin writes, served only from their copy) handed to the organism's active members, whom it is written for, and each member's own answer record, of which the creators get counts only. No other content."
     },
+    "src/services/organism/draft-binding.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Written 2026-12-12 (unit review 2026-12-10, F-9d2fa4f7f9), the node's own read: one record's .draft copies by exact key, to store the holder, version and digest of the draft a publish approval is asked about and to compare them when it is approved. The value is hashed and never shown or sent."
+    },
     "src/services/organism/gate.ts": {
       "reads": {
         "listMemoryKeysByPrefix": 2,
