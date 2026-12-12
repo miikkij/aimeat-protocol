@@ -24,6 +24,8 @@
  *   aimeat_package_distribution.
  * @usage import { registerPackageTools } from './packages.js';
  * @version-history
+ *   2026-12-12 — aimeat_package_buy: catalogue_buy and catalogue_renew take auto_renew, and catalogue_auto_renew
+ *     stops the automatic renewal or turns it on again (catalogue-buy.ts autoRenewFromCatalogue).
  *   2026-12-11 — aimeat_package_buy: catalogue_buy, catalogue_renew and catalogue_complete buy a Get apps package for
  *     this AIMEAT at its seller (catalogue-buy.ts); aimeat_package_repository's entries carry `place_sale`.
  *   2026-12-05 — A set install answers `places`, `fill` and `next_step`; aimeat_package_instances answers
@@ -133,7 +135,7 @@ import { setPackageVersionStatus } from '../services/packages/compose/package-cr
 import { composeWithPublishGate, composeSetWithPublishGate } from '../services/packages/compose/package-publish-ask.js';
 import { pullPackage, listRepositoryPackages } from '../services/packages/peer/package-pull.js';
 import { catalogueFor, catalogueLine } from '../services/packages/catalogue/default-repository.js';
-import { buyFromCatalogue, finishCatalogueBuy } from '../services/packages/catalogue/catalogue-buy.js';
+import { buyFromCatalogue, finishCatalogueBuy, autoRenewFromCatalogue } from '../services/packages/catalogue/catalogue-buy.js';
 import type { PeerInfo } from '../services/federation.js';
 import { nodeContext } from '../services/node/context.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
@@ -180,6 +182,8 @@ function packageSummary(pkg: { packageGroupId: string; name: string; author: str
 function registerPackageSaleTools(
     mcp: McpServer, storage: Storage, config: AimeatConfig, getAgentGaii: () => string, ownerOf: () => string,
     peers: Map<string, PeerInfo>,
+    /** The session caller's operator answer (services/caller-context.ts operator()). */
+    isOperator: () => Promise<boolean>,
 ): void {
     const text = (v: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(v) }] });
 
@@ -230,7 +234,7 @@ function registerPackageSaleTools(
         // A Get apps package bought for this AIMEAT at its seller: the same service POST
         // /v1/package-catalogue/buy and /buy/complete call (services/packages/catalogue/catalogue-buy.ts).
         if (input.action === 'catalogue_buy' || input.action === 'catalogue_renew') {
-            const out = await buyFromCatalogue(deps, `${owner}@${config.nodeId}`, { groupId, act: input.action === 'catalogue_renew' ? 'renew' : 'buy' });
+            const out = await buyFromCatalogue(deps, `${owner}@${config.nodeId}`, { groupId, act: input.action === 'catalogue_renew' ? 'renew' : 'buy', autoRenew: input.auto_renew === true });
             if (!out.ok) return { ...toolError(out.code, out.message) };
             const data: Record<string, unknown> = { ...out };
             delete data.ok;
@@ -247,6 +251,14 @@ function registerPackageSaleTools(
             const data: Record<string, unknown> = { ...out };
             delete data.ok;
             return text({ ...data, next_step: `Install it with aimeat_package_install, as a free package from Get apps (pull it first with repository: true).` });
+        }
+        if (input.action === 'catalogue_auto_renew') {
+            if (typeof input.auto_renew !== 'boolean') return { ...toolError('INVALID_INPUT', 'auto_renew is true (on) or false (stop).') };
+            const out = await autoRenewFromCatalogue(deps, { by: `${owner}@${config.nodeId}`, operator: await isOperator() }, { groupId, autoRenew: input.auto_renew });
+            if (!out.ok) return { ...toolError(out.code, out.message) };
+            const data: Record<string, unknown> = { ...out };
+            delete data.ok;
+            return text(data);
         }
         if (input.action === 'auto_renew') {
             // Every MCP session is an agent: it is named on the subscription, and each renewal is its purchase.
@@ -313,7 +325,7 @@ export function registerPackageTools(
         const gaii = getAgentGaii();
         return localAccountName(gaii);
     };
-    registerPackageSaleTools(mcp, storage, config, getAgentGaii, ownerOf, peers);
+    registerPackageSaleTools(mcp, storage, config, getAgentGaii, ownerOf, peers, () => caller().operator());
     /** The session caller under a name no handler's own `caller` shadows. */
     const sessionCaller = caller;
     /** What this session answers for when a component writes into the owner's memory: the session

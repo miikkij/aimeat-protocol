@@ -74261,8 +74261,9 @@ paths:
         POST /v1/packages/{local_group_id}/install. A paid entry a selling node sells this AIMEAT carries
         `place_sale` (the seller's `state`, `price`, `renewal`, `updates_included_days`, `seller` { legal_name,
         business_id, address, contact_email, terms_url, refund_terms_url } or null, `held` { updates_until,
-        auto_renew, renewable } when this AIMEAT holds it, and `bought` { by, at } or null); buy it with POST
-        /v1/package-catalogue/buy. A bought package whose updates ended has `state.updates_ended` true, and a
+        auto_renew, renewable, card_kept } when this AIMEAT holds it, and `bought` { by, at, renews_by } or null;
+        `renews_by` is the person whose card the seller keeps for the automatic renewal); buy it with POST
+        /v1/package-catalogue/buy, and stop or start its automatic renewal with POST /v1/package-catalogue/auto-renew. A bought package whose updates ended has `state.updates_ended` true, and a
         newer version is then not an update.
       tags: [Packages]
       security:
@@ -74387,6 +74388,81 @@ paths:
           description: PAYMENT_MISMATCH, PRICE_CHANGED, PURCHASE_EXPIRED
         '502':
           description: FULFILLMENT_FAILED (the payment was refunded, or the seller was told to refund it)
+  /v1/package-catalogue/auto-renew:
+    post:
+      operationId: setCataloguePackageAutoRenew
+      summary: Stop or start the automatic renewal of a Get apps package
+      description: >-
+        For a package this AIMEAT bought from its seller. `auto_renew: false` stops it: the updates paid for
+        stay until their date. `true` turns it on again with the card the seller keeps (409
+        NO_SAVED_PAYMENT when none; a renewal by hand with `auto_renew` true keeps one). The card is the
+        person's who paid it (`place_sale.bought.renews_by`), so only that person or the operator may change
+        it (403 NOT_YOUR_CARD). Requires commerce:buy.
+      tags: [Packages]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [group_id, auto_renew]
+              properties:
+                group_id: { type: string }
+                auto_renew: { type: boolean }
+      responses:
+        '200':
+          description: '`data` is `{ auto_renew, updates_until }`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: NOT_YOUR_CARD, or the scope commerce:buy is missing
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: NO_SAVED_PAYMENT, HELD_BY_ACCOUNT
+  /v1/federation/package-place/auto-renew:
+    post:
+      operationId: packagePlaceAutoRenew
+      summary: The place stops or starts its automatic renewal
+      description: >-
+        Signed as above, with the key the package was granted to (403 NOT_THE_PLACE otherwise: any node can
+        name another node's id). Only for the place's own subscription (409 HELD_BY_ACCOUNT when an account
+        of this node bought it for the place). `auto_renew: true` needs a kept card (409 NO_SAVED_PAYMENT).
+      tags: [Packages]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [node_id, url, public_key, repository, group_id, auto_renew]
+              properties:
+                node_id: { type: string }
+                url: { type: string }
+                public_key: { type: string }
+                repository: { type: string }
+                group_id: { type: string }
+                auto_renew: { type: boolean }
+      responses:
+        '200':
+          description: '`data` is `{ auto_renew, updates_until }`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: NOT_THE_PLACE
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: HELD_BY_ACCOUNT, NO_SAVED_PAYMENT
   /v1/federation/package-place/offers:
     post:
       operationId: packagePlaceOffers

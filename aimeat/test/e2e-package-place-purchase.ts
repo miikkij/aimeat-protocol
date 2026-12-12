@@ -18,9 +18,13 @@
  *   - Phase 5b: two purchases opened on one place: the first buyer finishes his, the second paid one is refunded
  *   - Phase 6: a renewal by hand and an automatic one move the end of updates; no notice is left for
  *     an account S does not have
+ *   - Phase 6b: only the person who paid or the operator stops the automatic renewal or turns it on again;
+ *     a stopped one charges nothing; a renewal by hand with it on keeps the new payer's card; another node's
+ *     key is refused
  *   - Phase 7: when the updates ended, a newer version is not offered and the install keeps working
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-place-purchase
  * @version-history
+ *   2026-12-12 — Phase 6b, stopping the automatic renewal and turning it on again.
  *   2026-12-11 — Nodes boot through helpers/boot-node.ts; phase 5b, two purchases opened on one place before
  *     either is paid (moved from a unit file the change-prover run wrote).
  *   2026-12-11 — The shared harness (test, assert, expectRefusal, finish); an agent without commerce:buy and a
@@ -357,6 +361,72 @@ await test('The automatic renewal charges the kept card and moves the date once;
     assert(!again.some(o => o.node_id === P.nodeId && o.result === 'renewed'), `renewed twice: ${JSON.stringify(again)}`);
     const orphans = await S.storage.listAllMemory({ ownerPrefix: `place.${P.nodeId}`, limit: 10, offset: 0 });
     assert(orphans.items.length === 0, `a notice for an account S does not have: ${JSON.stringify(orphans.items.map(i => `${i.ownerGaii}/${i.key}`))}`);
+});
+
+console.log('\nPhase 6b — Stopping the automatic renewal');
+
+const autoRenewOnP = (token: string, on: boolean) =>
+    P.json('/v1/package-catalogue/auto-renew', { method: 'POST', headers: auth(token), body: JSON.stringify({ group_id: kit, auto_renew: on }) });
+const untilOnR = async (): Promise<string> => (await grantsOn(kit)).find(g => g.nodeId === P.nodeId).updatesUntil as string;
+const dave = `dave${ts}`;
+let daveToken = '';
+
+await test('Only the person who paid, or P\'s operator, changes the renewal; another person, an agent without commerce:buy and another node\'s key are refused', async () => {
+    const e = (await getApps()).find(p => p.group_id === kit);
+    assert(e.place_sale.held?.auto_renew === true && e.place_sale.held.card_kept === true && e.place_sale.bought?.renews_by === `${bob}@${P.nodeId}`,
+        `the renewal Get apps shows: ${JSON.stringify(e.place_sale)}`);
+    daveToken = await signUp(P, dave);
+    const daveTries = await autoRenewOnP(daveToken, false);
+    assert(daveTries.status === 403 && daveTries.body.error?.code === 'NOT_YOUR_CARD', `another person stops Bob's renewal: ${daveTries.status} ${JSON.stringify(daveTries.body.error)}`);
+    const agent = await registerAgent(P, bobToken, bob, 'renewreader', ['memory:read']);
+    const agentStops = await autoRenewOnP(agent, false);
+    assert(agentStops.status === 403, `an agent without commerce:buy stops the renewal: ${agentStops.status}`);
+    // Another node signs with its own key and names P: S refuses, because the package was granted to P's key.
+    const fake = await generateKeyPair();
+    const signer = { getNodeKey: async () => ({ publicKey: fake.publicKey, privateKey: fake.privateKey }) } as unknown as Storage;
+    const path = '/v1/federation/package-place/auto-renew';
+    const body = { node_id: P.nodeId, url: P.baseUrl, public_key: fake.publicKey, repository: R.nodeId, group_id: kit, auto_renew: false };
+    const headers = await signedSaleHeaders(signer, { nodeId: P.nodeId } as AimeatConfig, S.nodeId, 'POST', path, body, PLACE_PURCHASE_PURPOSE);
+    const forged = await S.json(path, { method: 'POST', headers, body: JSON.stringify(body) });
+    assert(forged.status === 403 && forged.body.error?.code === 'NOT_THE_PLACE', `another node's key stops P's renewal: ${forged.status} ${JSON.stringify(forged.body.error)}`);
+    const still = (await getApps()).find(p => p.group_id === kit);
+    assert(still.place_sale.held.auto_renew === true, 'a refused request changed the renewal');
+});
+
+await test('Bob stops it: the renewal job charges nothing, and the updates paid for stay', async () => {
+    const off = await autoRenewOnP(bobToken, false);
+    assert(off.status === 200 && off.body.data.auto_renew === false, `stop: ${off.status} ${JSON.stringify(off.body)}`);
+    const e = (await getApps()).find(p => p.group_id === kit);
+    assert(e.place_sale.held.auto_renew === false && e.place_sale.held.card_kept === true, `held: ${JSON.stringify(e.place_sale.held)}`);
+    const before = await untilOnR();
+    const out = await runAutoRenewals({ storage: S.storage, config: S.config, peers: await peersOf(S) }, Date.parse(before) - DAY);
+    assert(!out.some(o => o.node_id === P.nodeId), `a stopped renewal ran: ${JSON.stringify(out)}`);
+    assert(await untilOnR() === before, 'the date moved after the renewal was stopped');
+});
+
+await test('P\'s operator turns it on again with the kept card, and the next renewal charges it', async () => {
+    const on = await autoRenewOnP(placeOpsToken, true);
+    assert(on.status === 200 && on.body.data.auto_renew === true, `turn on: ${on.status} ${JSON.stringify(on.body)}`);
+    const before = await untilOnR();
+    const out = await runAutoRenewals({ storage: S.storage, config: S.config, peers: await peersOf(S) }, Date.parse(before) - DAY);
+    assert(out.some(o => o.node_id === P.nodeId && o.result === 'renewed'), `renewals: ${JSON.stringify(out)}`);
+    assert(Date.parse(await untilOnR()) - Date.parse(before) === 30 * DAY, 'the date did not move by 30 days');
+});
+
+await test('A renewal by hand with automatic renewal on keeps the new payer\'s card; then only that person or the operator changes it', async () => {
+    const off = await autoRenewOnP(placeOpsToken, false);
+    assert(off.status === 200 && off.body.data.auto_renew === false, `stop: ${off.status} ${JSON.stringify(off.body)}`);
+    const open = await P.json('/v1/package-catalogue/buy', { method: 'POST', headers: auth(daveToken), body: JSON.stringify({ group_id: kit, act: 'renew', auto_renew: true }) });
+    assert(open.status === 201 && open.body.data.test_money === true, `open: ${open.status} ${JSON.stringify(open.body)}`);
+    const done = await P.json('/v1/package-catalogue/buy/complete', { method: 'POST', headers: auth(daveToken), body: JSON.stringify({ group_id: kit, purchase: open.body.data.purchase, test_money: true }) });
+    assert(done.status === 200, `complete: ${done.status} ${JSON.stringify(done.body)}`);
+    const e = (await getApps()).find(p => p.group_id === kit);
+    assert(e.place_sale.held.auto_renew === true && e.place_sale.bought?.renews_by === `${dave}@${P.nodeId}` && e.place_sale.bought.by === `${bob}@${P.nodeId}`,
+        `after Dave's renewal (Bob bought it, Dave's card renews it): ${JSON.stringify(e.place_sale)}`);
+    const bobStops = await autoRenewOnP(bobToken, false);
+    assert(bobStops.status === 403 && bobStops.body.error?.code === 'NOT_YOUR_CARD', `Bob stops Dave's card: ${bobStops.status} ${JSON.stringify(bobStops.body.error)}`);
+    const daveStops = await autoRenewOnP(daveToken, false);
+    assert(daveStops.status === 200 && daveStops.body.data.auto_renew === false, `Dave stops it: ${daveStops.status} ${JSON.stringify(daveStops.body)}`);
 });
 
 console.log('\nPhase 7 — When the updates end');

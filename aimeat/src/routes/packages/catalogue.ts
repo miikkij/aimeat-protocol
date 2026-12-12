@@ -21,6 +21,7 @@
  * @usage app.use(packageCatalogueRouter(config, storage)) — before packagesRouter, whose
  *   /v1/packages/:groupId would take "catalogue" for a group id.
  * @version-history
+ *   2026-12-12 — POST /v1/package-catalogue/auto-renew stops a bought package's automatic renewal or turns it on again.
  *   2026-12-11 — GET /v1/packages/catalogue lists a private package on sale with its selling nodes (catalogue-listing.ts);
  *     POST /v1/package-catalogue/buy and /buy/complete buy one for this AIMEAT from its seller (catalogue-buy.ts).
  *   v1.2.0 — 2026-12-05 — GET /v1/package-catalogue lists this node's packages first and answers 200
@@ -37,7 +38,8 @@ import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { catalogueListing } from '../../services/packages/catalogue/catalogue-listing.js';
 import { catalogueFor } from '../../services/packages/catalogue/default-repository.js';
 import { cataloguePicture } from '../../services/packages/catalogue/catalogue-pictures.js';
-import { buyFromCatalogue, finishCatalogueBuy } from '../../services/packages/catalogue/catalogue-buy.js';
+import { buyFromCatalogue, finishCatalogueBuy, autoRenewFromCatalogue } from '../../services/packages/catalogue/catalogue-buy.js';
+import { callerOf } from '../../middleware/caller.js';
 import { validateBody } from '../../models/schemas.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { z } from 'zod';
@@ -47,6 +49,7 @@ const CatalogueBuyCompleteSchema = z.object({
   group_id: z.string().min(1).max(300), purchase: z.string().min(1).max(INPUT_LIMITS.id),
   stripe_session: z.string().max(INPUT_LIMITS.id).optional(), test_money: z.boolean().optional(),
 });
+const CatalogueAutoRenewSchema = z.object({ group_id: z.string().min(1).max(300), auto_renew: z.boolean() });
 import { testMoneyHandlerActive } from '../../utils/test-money-guard.js';
 
 export function packageCatalogueRouter(config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo> = new Map()): Router {
@@ -119,6 +122,20 @@ export function packageCatalogueRouter(config: AimeatConfig, storage: Storage, p
     res.json(success(config.nodeId, data, [
       { description: 'Make your own copy of the package', method: 'POST', url: '/v1/federation/packages/pull' },
     ]));
+  });
+
+  // Stop the automatic renewal of a bought entry, or turn it on again. The seller charges the card of the
+  // person who paid it, so only they or the operator change it (place-buy.ts setAutoRenewAt).
+  router.post('/v1/package-catalogue/auto-renew', requireAuth(), requireScope('commerce:buy'), validateBody(CatalogueAutoRenewSchema, config.nodeId), async (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const caller = callerOf(req, config.nodeId, storage);
+    const out = await autoRenewFromCatalogue({ storage, config, peers }, { by: `${req.auth!.owner}@${config.nodeId}`, operator: await caller.operator() }, {
+      groupId: typeof body.group_id === 'string' ? body.group_id : '', autoRenew: body.auto_renew === true,
+    });
+    if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+    const data: Record<string, unknown> = { ...out };
+    delete data.ok;
+    res.json(success(config.nodeId, data));
   });
 
   // Public by design, as the catalogue is: an <img> sends no session. The caller names an entry and a

@@ -17,6 +17,8 @@
  * @structure packageTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { packageTools } from './tool-call-defs-packages.js';
  * @version-history
+ *   2026-12-12 -- aimeat_package_buy catalogue_buy and catalogue_renew forward auto_renew; catalogue_auto_renew over
+ *     POST /v1/package-catalogue/auto-renew.
  *   2026-12-11 -- aimeat_package_buy catalogue_buy, catalogue_renew and catalogue_complete over POST
  *     /v1/package-catalogue/buy and /buy/complete (app catalogue B5).
  *   2026-12-06 -- `set_id` says it goes with remove or clear_examples, as the handler reads it.
@@ -509,7 +511,14 @@ export const packageTools: ConnectCliToolDefinition[] = [
             if (action === 'subscriptions') return client.get('/v1/package-sales/subscriptions');
             // A Get apps package bought for this AIMEAT at its seller (routes/packages/catalogue.ts).
             if (action === 'catalogue_buy' || action === 'catalogue_renew') {
-                return client.post('/v1/package-catalogue/buy', { group_id: groupId, act: action === 'catalogue_renew' ? 'renew' : 'buy' });
+                const body: JsonObject = { group_id: groupId, act: action === 'catalogue_renew' ? 'renew' : 'buy' };
+                if (optionalBoolean(input, 'auto_renew')) body.auto_renew = true;
+                return client.post('/v1/package-catalogue/buy', body);
+            }
+            if (action === 'catalogue_auto_renew') {
+                // The route refuses a missing auto_renew (400); nothing is decided here.
+                const on = optionalBoolean(input, 'auto_renew');
+                return client.post('/v1/package-catalogue/auto-renew', { group_id: groupId, ...(on !== undefined ? { auto_renew: on } : {}) });
             }
             if (action === 'catalogue_complete') {
                 const body: JsonObject = { group_id: groupId, purchase: optionalString(input, 'purchase') ?? '' };

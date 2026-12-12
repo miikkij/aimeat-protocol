@@ -22,6 +22,7 @@
  *      webhook when nobody did. The payment is read back from Stripe, never taken from the request.
  *      One completion grants: the record is claimed on its version first. A grant the repository
  *      refuses refunds the payment, or leaves an undelivered-payment record for the seller.
+ *   4. setPlaceAutoRenew: the place stops its automatic renewal or turns it on again.
  *
  *   ONLY A SALE FOR MONEY. An offer the author grants on approval or at once is not sold to a place
  *   here, because both need a buyer this node can tell; such a package is got another way.
@@ -32,8 +33,12 @@
  *   LIFECYCLE: an open purchase lives 23 hours (a card page lives less than a day); sweepPlacePurchases
  *   deletes open ones past that and finished ones after 30 days. The order stays under the seller.
  * @structure NS_PLACE_PURCHASE · PLACE_PURCHASE_PURPOSE · PlaceNode · placeBuyer · isPlacePurchaseId ·
- *   setPlacePurchasePeers · placeOffers · openPlacePurchase · completePlacePurchase · sweepPlacePurchases
+ *   setPlacePurchasePeers · placeOffers · openPlacePurchase · completePlacePurchase · setPlaceAutoRenew ·
+ *   sweepPlacePurchases
  * @version-history
+ *   v1.1.0 — 2026-12-12 — Automatic renewal for a place: setPlaceAutoRenew stops it or turns it on again with
+ *     a request signed by the key the package was granted to; a renewal by hand may keep the card; the offer
+ *     says whether a card is kept (`held.card_kept`).
  *   v1.0.1 — 2026-12-11 — Of two purchases a place opened before either was paid, the second carried out
  *     is refunded with 409 ALREADY_HELD instead of charged and granted again: the node's holder is claimed
  *     before the grant (change-prover finding, wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
@@ -55,7 +60,7 @@ import { commerceFeePercent } from '../../marketplace-fee.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { logger } from '../../../utils/logger.js';
 import { priceSale, carryOutSale, readOfferAsSeller, type Deps } from './package-sale-checkout.js';
-import { catalogueEntry, nodeHolder, subscriptionFor, claimNodeHolder, releaseNodeHolder } from './package-sale-catalogue.js';
+import { catalogueEntry, nodeHolder, subscriptionFor, claimNodeHolder, releaseNodeHolder, setAutoRenew } from './package-sale-catalogue.js';
 import { readSellerProfile, sellerProfileReady, type SellerProfile } from './package-seller-profile.js';
 
 export const NS_PLACE_PURCHASE = 'package-place-purchase';
@@ -135,7 +140,7 @@ export async function placeOffers(deps: Deps, node: PlaceNode, repository: strin
         out.push({
             group_id: groupId, state, price: entry.price, renewal: entry.renewal, updates_included_days: included,
             seller: sellerView(await readSellerProfile(deps.storage, entry.seller_of_record)),
-            ...(holder ? { held: { updates_until: sub?.updates_until ?? null, auto_renew: sub?.auto_renew === true, renewable: !!sub?.renewal } } : {}),
+            ...(holder ? { held: { updates_until: sub?.updates_until ?? null, auto_renew: sub?.auto_renew === true, renewable: !!sub?.renewal, card_kept: !!sub?.payment?.payment_method } } : {}),
         });
     }
     return out;
@@ -162,7 +167,7 @@ export async function openPlacePurchase(
 ): Promise<{ purchase: string; url: string | null; testMoney?: true; amount: number; currency: string }> {
     const { storage, config } = deps;
     if (!sameOrigin(a.returnUrl, a.node.url)) throw new CommerceError('INVALID_INPUT', 400, 'return_url is an address on the place that asks.');
-    const { holder } = await holding(storage, a.repository, a.groupId, a.node.node_id);
+    const { holder, sub } = await holding(storage, a.repository, a.groupId, a.node.node_id);
     const mine = placeBuyer(a.node.node_id);
     if (a.act === 'buy' && holder) {
         throw new CommerceError('ALREADY_HELD', 409, holder === mine
@@ -187,7 +192,9 @@ export async function openPlacePurchase(
         node: { node_id: a.node.node_id, url: a.node.url, public_key: a.node.public_key }, buyer, by: String(a.by ?? '').slice(0, 200),
         title: a.act === 'renew' ? `${priced.entry.title ?? a.groupId}: updates renewed` : (priced.entry.title ?? a.groupId),
         amount: priced.unitPrice, currency: priced.currency,
-        autoRenew: a.act === 'buy' && a.autoRenew === true && !!priced.entry.renewal,
+        // A renewal keeps the card only for the place's own subscription, asked with the key it bought with.
+        autoRenew: a.autoRenew === true && !!priced.entry.renewal
+            && (a.act === 'buy' || (holder === mine && !!sub?.node_key && sub.node_key === a.node.public_key)),
         status: 'open', cardPages: [], createdAt: now.toISOString(), expiresAt: new Date(now.getTime() + OPEN_MS).toISOString(),
     };
     const stripeReady = !!(priced.psp as { secretKey?: unknown } | undefined)?.secretKey;
@@ -327,6 +334,29 @@ export async function completePlacePurchase(
         ext: `package:${p.groupId}`, action: p.act === 'renew' ? 'renewal' : 'sale', trackingCode: collected.trackingCode, handler: handler.id, reference: p.id,
     });
     return { status: 'delivered', already: false, result: kept };
+}
+
+/**
+ * A place stops its automatic renewal, or turns it on again. Only the place's own subscription, and
+ * only with a request signed by the key the package was granted to (`node_key`, which the repository's
+ * card check accepted): any node can sign a request naming another node's id, and turning renewal on
+ * charges the card the place kept. Off holds from the next period, because the date paid for stays.
+ */
+export async function setPlaceAutoRenew(
+    storage: Storage, a: { node: PlaceNode; repository: string; groupId: string; autoRenew: boolean },
+): Promise<{ auto_renew: boolean; updates_until: string | null }> {
+    const { holder, sub } = await holding(storage, a.repository, a.groupId, a.node.node_id);
+    if (!holder) throw new CommerceError('NOT_FOUND', 404, 'This place has not bought the package here.');
+    if (holder !== placeBuyer(a.node.node_id)) {
+        throw new CommerceError('HELD_BY_ACCOUNT', 409, 'An account of this server bought the package for this place, so that account changes its renewal here.');
+    }
+    if (!sub?.renewal) throw new CommerceError('NO_RENEWAL', 404, 'This package has no renewal to turn on or off.');
+    if (!sub.node_key || sub.node_key !== a.node.public_key) {
+        throw new CommerceError('NOT_THE_PLACE', 403, 'This request is not signed by the key the package was granted to.');
+    }
+    const out = await setAutoRenew(storage, holder, { repository: a.repository, group_id: a.groupId, node_id: a.node.node_id, auto_renew: a.autoRenew });
+    if (!out.ok) throw new CommerceError(out.code, out.status, out.message);
+    return { auto_renew: out.auto_renew, updates_until: out.updates_until };
 }
 
 /** Delete open purchases past their day and finished ones after 30 days. Answers how many went. */

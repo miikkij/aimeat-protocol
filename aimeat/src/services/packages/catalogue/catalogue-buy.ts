@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Buying a paid package of the default repository's catalogue for this AIMEAT, as the
  *   REST routes (POST /v1/package-catalogue/buy, …/buy/complete) and the MCP tool aimeat_package_buy
- *   (actions catalogue_buy, catalogue_renew, catalogue_complete) both do it: find the entry in the
+ *   (actions catalogue_buy, catalogue_renew, catalogue_complete, catalogue_auto_renew) both do it: find the entry in the
  *   repository's catalogue, ask its selling node (place-buy.ts), and once paid, read the repository
  *   again so Get apps offers the install. App catalogue task B5.
  *
@@ -12,8 +12,12 @@
  *   commerce:buy, which the routes ask. The person always pays on the seller's card page: an agent
  *   opens the purchase and gives the person the page. The licence is the node's, so one purchase
  *   serves everybody here.
- * @structure buyFromCatalogue · finishCatalogueBuy
+ *   AUTOMATIC RENEWAL. A purchase or a renewal with `autoRenew` has the seller keep the payer's card;
+ *   autoRenewFromCatalogue (POST /v1/package-catalogue/auto-renew) stops it or turns it on again, for the
+ *   payer or the operator only (place-buy.ts setAutoRenewAt).
+ * @structure buyFromCatalogue · finishCatalogueBuy · autoRenewFromCatalogue
  * @version-history
+ *   v1.1.0 — 2026-12-12 — autoRenewFromCatalogue: stop the automatic renewal, or turn it on again.
  *   v1.0.0 — 2026-12-11 — Initial (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -21,7 +25,7 @@ import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { stripTrailingSlashes } from '../../../utils/url-validator.js';
 import { fetchCatalogue, forgetCatalogue } from './default-repository.js';
-import { openBuy, completeBuy } from './place-buy.js';
+import { openBuy, completeBuy, setAutoRenewAt } from './place-buy.js';
 
 type Deps = { storage: Storage; config: AimeatConfig; peers: Map<string, PeerInfo> };
 type Fail = { ok: false; status: number; code: string; message: string };
@@ -53,6 +57,19 @@ export async function finishCatalogueBuy(
     if (!a.testMoney && !a.stripeSession) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'stripe_session is the card page\'s session id, from the address the person came back to.' };
     const out = await completeBuy(deps, a.groupId, a.purchase, a.testMoney ? { testInstrument: 'card-ok' } : { stripeSession: a.stripeSession }, by);
     // The repository serves this AIMEAT the package now: the next read of Get apps asks it again.
+    if (out.ok) forgetCatalogue();
+    return out;
+}
+
+/** Stop the automatic renewal of a bought package, or turn it on again (`by` is the caller's GHII). */
+export async function autoRenewFromCatalogue(
+    deps: Deps, who: { by: string; operator: boolean }, a: { groupId: string; autoRenew: boolean },
+): Promise<{ ok: true; auto_renew: boolean; updates_until: string | null } | Fail> {
+    if (!a.groupId) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'group_id names the package.' };
+    const read = await fetchCatalogue(deps);
+    if (!read.ok) return read;
+    const out = await setAutoRenewAt(deps, read.repository.nodeId, a.groupId, a.autoRenew, who);
+    // The seller's answer about the renewal shows on the next read of Get apps.
     if (out.ok) forgetCatalogue();
     return out;
 }

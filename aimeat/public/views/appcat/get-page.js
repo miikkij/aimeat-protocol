@@ -22,6 +22,8 @@
  * @structure GetAppPage({ get, e, loading, refusal, entries, entry, host, onOpen })
  * @usage html`<${GetAppPage} get=${get} e=${e} entries=${entries} entry=${id} host=${host} onOpen=${openEntry} />`
  * @version-history
+ *   2026-12-12 -- Automatic renewal (renewalPart): the choice under Buy and Renew, when it charges, and Stop or Turn
+ *     on again for the person who paid it or the operator; Renew by hand is not offered while it is on.
  *   2026-12-11 -- A paid repository entry a selling node sells this AIMEAT (`place_sale`): Buy with the
  *     seller's price, who sells it and on what terms; bought, the install, who bought it and until when the
  *     updates come, and Renew; the price row is the seller's (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
@@ -75,7 +77,9 @@ import { x, categoryWord, partWord, partTab } from '/views/profile/packages/fram
 import { partList } from '/views/profile/packages/rows.js';
 import { pick, nameOf, summaryOf, categoryOf, pictureOf, priceLong, stateWord, offerShort, heldWord, updatesWord, appsOf, appSummary, signOf,
   versionWhen, hostOf, isInstalled, answerKey, questionTitle, sourceWord, languageWord, placeBuyable, placeHeld, placePriceLong,
-  renewalWord } from '/views/appcat/get-state.js';
+  renewalWord, placeRenewsAuto, placeMayChangeRenewal } from '/views/appcat/get-state.js';
+import { getSession } from '/js/services/auth.js';
+import { isOperator } from '/views/appcat/dialogs/app-io.js';
 import { calendar } from '/js/format.js';
 import { SpecsPart } from '/views/appcat/get-specs.js';
 import { Check } from '/components/Check.js';
@@ -127,15 +131,40 @@ function actions(get, e, onView) {
     <${Actions} apart>
       ${main}
       ${toBuy && get.read?.testMoney ? html`<${Action} disabled=${!!get.busy} onClick=${() => get.buy(e, 'test')}>${x('sale.buyTest')}<//>` : null}
-      ${placeHeld(e) && ps.held.renewable ? html`<${Action} disabled=${!!get.busy} onClick=${() => get.renewHere(e)}>${x('buy.renew', { price: renewalWord(ps) })}<//>` : null}
+      ${placeHeld(e) && ps.held.renewable && !placeRenewsAuto(e) ? html`<${Action} disabled=${!!get.busy} onClick=${() => get.renewHere(e)}>${x('buy.renew', { price: renewalWord(ps) })}<//>` : null}
       ${demo ? html`<${Action} href=${demo} newTab title=${hostOf(demo)}>${x('cat.tryNow')}<//>` : null}
     <//>
+    ${renewalPart(get, e)}
     ${toBuyHere ? html`<${Note} kind="quiet">${sellerLine(ps)}<//>` : null}
     ${ps && !held && !toBuyHere ? html`<${Note} kind="quiet">${x('buy.notNow')}<//>` : null}
     ${placeHeld(e) && updatesOver(ps) ? html`<${Note} kind="quiet">${x('buy.updatesEnded', { date: calendar(ps.held.updates_until.slice(0, 10)) })}<//>` : null}
     ${e.price && !toBuy && !ps ? html`<${Note} kind="quiet">${x('cat.buyLater')}<//>` : null}
     ${demo ? html`<${Note} kind="quiet">${x('cat.trySub', { host: hostOf(demo) })}<//>` : null}
     ${!isInstalled(e) && !toBuy && hasApps(e) ? approval(get, e) : null}`;
+}
+
+/**
+ * The automatic renewal under Buy and Renew. Not yet on: the choice to have the seller keep the card
+ * and renew by itself, at the renewal price. On: when it charges, and Stop for the payer or the operator.
+ * Off with a card kept: Turn on again, for the same people.
+ */
+function renewalPart(get, e) {
+  const ps = e.place_sale;
+  if (!ps?.renewal) return null;
+  const me = getSession()?.owner || null;
+  const mayChange = placeMayChangeRenewal(e, me, isOperator());
+  if (placeRenewsAuto(e)) {
+    const date = ps.held.updates_until ? calendar(ps.held.updates_until.slice(0, 10)) : '';
+    return html`
+      <${Note} kind="quiet">${x('buy.autoOn', { date, price: renewalWord(ps) })}<//>
+      ${mayChange ? html`<${Actions}><${Action} disabled=${!!get.busy} onClick=${() => get.setPlaceAutoRenew(e, false)}>${x('buy.autoStop')}<//><//>` : null}`;
+  }
+  // With a card kept that the reader may use, Turn on is the one control; otherwise the choice rides on Buy or Renew.
+  const turnOn = placeHeld(e) && ps.held.card_kept && mayChange;
+  const choose = !turnOn && (placeBuyable(e) || (placeHeld(e) && ps.held.renewable));
+  return html`
+    ${choose ? html`<${Check} checked=${!!get.autoRenew?.[e.group_id]} onChange=${(on) => get.setAutoRenewChoice(e.group_id, on)} hint=${x('buy.autoHint')}>${x('buy.autoCheck', { price: renewalWord(ps) })}<//>` : null}
+    ${turnOn ? html`<${Actions}><${Action} disabled=${!!get.busy} onClick=${() => get.setPlaceAutoRenew(e, true)}>${x('buy.autoStart')}<//><//>` : null}`;
 }
 
 /** The seller's updates for this AIMEAT ended. */

@@ -27,6 +27,9 @@
  * @structure priceSale() · packageSellableResolver() · carryOutSale() · parsePackageLine() · readOfferAsSeller() ·
  *   decideSaleRequest() · reviewSale()
  * @version-history
+ *   2026-12-12 — A renewal paid with automatic renewal asked keeps the card and turns automatic renewal on;
+ *     before, the card the checkout kept was dropped, so "renew by hand once with automatic renewal on" did
+ *     nothing. A sale for a node keeps the node's key on the subscription (`node_key`).
  *   2026-12-11 — priceSale: the resolver's checks and price as one function, so a place's purchase
  *     (package-place-purchase.ts) prices a line by the same rules; Deps and the offer views exported
  *     (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
@@ -218,8 +221,17 @@ export async function carryOutSale(
         const from = Math.max(Date.now(), sub.updates_until ? Date.parse(sub.updates_until) : Date.now());
         const until = new Date(from + days(sub.renewal.period_days)).toISOString();
         const data = fromRepository(await saleGrant(deps, entry.repository, entry.group_id, line.nodeId, { updates_until: until, note: `renewed, order ${order}` }), 'renewal');
-        await putSubscription(deps.storage, { ...sub, updates_until: until, last_order: order, updatedAt: new Date().toISOString() });
-        return { ...record, renewed: true, updates_until: until, entitlement: data.entitlement };
+        // A renewal by hand with automatic renewal asked, paid on a handler that kept the card: the card
+        // is kept now and renews the periods after this one, as setAutoRenew's refusal tells the buyer.
+        const saved = input.auto_renew === true ? args.payment?.saved : undefined;
+        const next: Subscription = { ...sub, updates_until: until, last_order: order, updatedAt: new Date().toISOString() };
+        if (saved && args.payment) {
+            next.auto_renew = true;
+            next.payment = { handler: args.payment.handler, ...saved };
+            if (args.buyerIdentity && isValidGAII(args.buyerIdentity)) next.auto_renew_by = args.buyerIdentity; else delete next.auto_renew_by;
+        }
+        await putSubscription(deps.storage, next);
+        return { ...record, renewed: true, updates_until: until, entitlement: data.entitlement, ...(saved ? { auto_renew: true } : {}) };
     }
 
     if (terms.grant === 'approval' && !args.approved) {
@@ -274,6 +286,7 @@ export async function carryOutSale(
             // An agent that bought with automatic renewal is named: each renewal is its purchase (A6).
             ...(autoRenew && args.buyerIdentity && isValidGAII(args.buyerIdentity) ? { auto_renew_by: args.buyerIdentity } : {}),
             ...(saved && args.payment ? { payment: { handler: args.payment.handler, ...saved } } : {}),
+            ...(input.node?.public_key ? { node_key: input.node.public_key } : {}),
             last_order: order, createdAt: now, updatedAt: now,
         };
         await putSubscription(deps.storage, sub);

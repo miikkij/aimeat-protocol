@@ -33,6 +33,9 @@
  *   · categoryOf · appsOf · appSummary · signOf · pictureOf(e, n) · priceShort(p) · priceLong(p) · stateWord(e) · answerKey · questionTitle
  * @usage const get = useGetApps({ active: view === 'get', me: cat.me, say: notice });
  * @version-history
+ *   2026-12-12 -- Automatic renewal: Buy and Renew send the reader's choice (autoRenew, setAutoRenewChoice), and
+ *     setPlaceAutoRenew stops it or turns it on again (POST /v1/package-catalogue/auto-renew); placeRenewsAuto,
+ *     placeMayChangeRenewal (the payer or the operator).
  *   2026-12-11 -- Buy a paid repository entry for this AIMEAT from its seller (buyHere, renewHere,
  *     placeSale, placeBuyable, placeHeld, placeShort, placePriceLong, renewalWord); after the payment the
  *     install's dialog opens by itself (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
@@ -179,6 +182,16 @@ export const placeBuyable = (e) => {
   const p = e?.place_sale;
   return !!p && p.state === 'on_sale' && !p.held && !!p.seller;
 };
+/** The seller renews this AIMEAT's updates by itself with a kept card. */
+export const placeRenewsAuto = (e) => !!e?.place_sale?.held?.auto_renew;
+/**
+ * Whether the reader may stop the automatic renewal or turn it on again: the card is the payer's
+ * (`bought.renews_by`), so only they or the operator (place-buy.ts setAutoRenewAt).
+ */
+export const placeMayChangeRenewal = (e, me, operator) => {
+  const by = e?.place_sale?.bought?.renews_by;
+  return !!operator || (!!me && typeof by === 'string' && by.startsWith(`${me}@`));
+};
 /** What renewing the updates costs, in words: "6,00 € a month". */
 export const renewalWord = (p) => (p?.renewal ? `${moneyWord(p.renewal)} ${periodWord(p.renewal.period_days)}` : '');
 /** The seller's price in a few words, or "Bought" once this AIMEAT holds it. */
@@ -248,6 +261,8 @@ export function useGetApps({ active, me, say }) {
   // group → the name the reader gives the shared place a package makes (`organism_names`), typed in
   // the install's question; empty keeps the package's own name (profile/packages/places.js).
   const [placeNames, setPlaceNames] = useState({});
+  // group → true: the reader asks the seller to keep the card and renew the updates by itself.
+  const [autoRenew, setAutoRenewChoices] = useState({});
   // group → the "what you get" sheet of a package of this AIMEAT (GET /v1/packages/:group `sheet`):
   // undefined unread, null reading, false none.
   const [sheets, setSheets] = useState({});
@@ -471,9 +486,11 @@ export function useGetApps({ active, me, say }) {
     const name = nameOf(e);
     setBusy(e.group_id);
     try {
-      const r = await apiPost('/v1/package-catalogue/buy', { group_id: e.group_id, act });
+      const r = await apiPost('/v1/package-catalogue/buy', { group_id: e.group_id, act, ...(autoRenew[e.group_id] ? { auto_renew: true } : {}) });
       const d = r?.data;
       if (!r?.ok || !d?.purchase) { fail(r); return; }
+      // The choice went with this purchase; the next one asks again.
+      setAutoRenewChoices((m) => ({ ...m, [e.group_id]: false }));
       if (d.test_money) {
         const done = await apiPost('/v1/package-catalogue/buy/complete', { group_id: e.group_id, purchase: d.purchase, test_money: true });
         if (!done?.ok) { fail(done); return; }
@@ -487,6 +504,17 @@ export function useGetApps({ active, me, say }) {
     } catch (err) { fail(err); } finally { setBusy(null); }
   };
   const renewHere = (e) => buyHere(e, 'renew');
+  /** Stop the seller's automatic renewal, or turn it on again with the card it keeps. */
+  const setPlaceAutoRenew = async (e, on) => {
+    const name = nameOf(e);
+    setBusy(e.group_id);
+    try {
+      const r = await apiPost('/v1/package-catalogue/auto-renew', { group_id: e.group_id, auto_renew: on });
+      if (!r?.ok) { fail(r); return; }
+      say(x(on ? 'buy.autoOnToast' : 'buy.autoOffToast', { name }));
+      load(true);
+    } catch (err) { fail(err); } finally { setBusy(null); }
+  };
   // Paid: the install's own dialog opens by itself, with the package's questions, once the catalogue
   // says this AIMEAT holds it. The read from before the payment does not say so yet, so the wait goes
   // on until a read that does; installed already, nothing opens.
@@ -513,8 +541,9 @@ export function useGetApps({ active, me, say }) {
   };
 
   return {
-    read, busy, asks, answers, query, category, asking, choosing, grantApps, sheets, confirming, placeNames,
+    read, busy, asks, answers, query, category, asking, choosing, grantApps, sheets, confirming, placeNames, autoRenew,
     setPlaceName: (group, v) => setPlaceNames((m) => ({ ...m, [group]: v })),
+    setAutoRenewChoice: (group, on) => setAutoRenewChoices((m) => ({ ...m, [group]: on })), setPlaceAutoRenew,
     refresh, install, askInstall, cancelInstall, confirmInstall, update, cancelUpdate, confirmUpdate, setAutoUpdate, setQuery, choose, cancelChoice, confirmChoice, buy, buyHere, renewHere, loadSheet,
     setGrantApps: (group, on) => setGrantApps((m) => ({ ...m, [group]: on })),
     setCategory: (c) => setCategoryState((cur) => (cur === c ? '' : c)),

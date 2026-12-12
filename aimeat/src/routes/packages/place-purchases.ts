@@ -12,10 +12,12 @@
  *     POST /v1/federation/package-place/offers                      what this node sells the place
  *     POST /v1/federation/package-place/purchases                   open a purchase and its card page
  *     POST /v1/federation/package-place/purchases/:id/complete      the person came back from the card page
+ *     POST /v1/federation/package-place/auto-renew                  stop the automatic renewal, or turn it on again
  *
  *   And the operator's own: GET and PUT /v1/package-sales/seller-profile, who the node sells as.
  * @structure registerPackagePlaceRoutes(router, config, storage, peers)
  * @version-history
+ *   v1.1.0 — 2026-12-12 — POST /v1/federation/package-place/auto-renew (setPlaceAutoRenew).
  *   v1.0.0 — 2026-12-11 — Initial (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  */
 import type { Router, Request, Response } from 'express';
@@ -31,7 +33,7 @@ import { acceptCredential, credentialOf } from '../../auth/credential-strategies
 import { CommerceError } from '../../commerce/errors.js';
 import { TEST_MONEY_HANDLER_ID } from '../../commerce/test-money-handler.js';
 import {
-    PLACE_PURCHASE_PURPOSE, MAX_OFFERS, placeOffers, openPlacePurchase, completePlacePurchase, type PlaceNode,
+    PLACE_PURCHASE_PURPOSE, MAX_OFFERS, placeOffers, openPlacePurchase, completePlacePurchase, setPlaceAutoRenew, type PlaceNode,
 } from '../../services/packages/sale/package-place-purchase.js';
 import { readSellerProfile, setSellerProfile } from '../../services/packages/sale/package-seller-profile.js';
 import { validateBody } from '../../models/schemas.js';
@@ -52,6 +54,9 @@ const PlacePurchaseSchema = z.object({
 });
 const PlaceCompleteSchema = z.object({
     ...PlaceFields, stripe_session: z.string().max(INPUT_LIMITS.id).optional(), handler: z.string().max(INPUT_LIMITS.id).optional(), instrument: z.string().max(INPUT_LIMITS.id).optional(),
+});
+const PlaceAutoRenewSchema = z.object({
+    ...PlaceFields, repository: z.string().min(1).max(INPUT_LIMITS.id), group_id: z.string().min(1).max(300), auto_renew: z.boolean(),
 });
 const text300 = z.string().max(300).nullable().optional();
 const SellerProfileSchema = z.object({
@@ -115,6 +120,14 @@ export function registerPackagePlaceRoutes(
                 handler: testMoney ? TEST_MONEY_HANDLER_ID : undefined, nodeId: nodeOf(req).node_id, peers,
             });
             res.json(success(config.nodeId, { status: out.status, already: out.already, result: out.result }));
+        } catch (err) { fail(res, err); }
+    });
+
+    router.post('/v1/federation/package-place/auto-renew', limit, acceptCredential('package-claimant', { config, purpose: PLACE_PURCHASE_PURPOSE, anyNode: true }), validateBody(PlaceAutoRenewSchema, config.nodeId), async (req, res) => {
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        try {
+            const out = await setPlaceAutoRenew(storage, { node: nodeOf(req), repository: str(body.repository), groupId: str(body.group_id), autoRenew: body.auto_renew === true });
+            res.json(success(config.nodeId, out));
         } catch (err) { fail(res, err); }
     });
 

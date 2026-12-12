@@ -7,6 +7,7 @@
  *   branch per tool; the branches it cannot hold open at the same time are measured here.
  * @usage pnpm test -- package-sale-dispatch
  * @version-history
+ *   2026-12-12 — catalogue_renew with auto_renew, and catalogue_auto_renew.
  *   2026-12-11 — aimeat_package_buy catalogue_buy, catalogue_renew and catalogue_complete (app catalogue B5).
  *   v1.0.0 — 2026-10-02 — Initial (package sale design, phase 3).
  */
@@ -102,6 +103,15 @@ describe('aimeat_package_buy from Get apps on the CLI dispatch', () => {
             .toEqual([{ method: 'POST', path: '/v1/package-catalogue/buy', body: { group_id: 'kit::alice', act: 'buy' } }]);
         expect(await run('aimeat_package_buy', { action: 'catalogue_renew', group_id: 'kit::alice' }))
             .toEqual([{ method: 'POST', path: '/v1/package-catalogue/buy', body: { group_id: 'kit::alice', act: 'renew' } }]);
+        expect(await run('aimeat_package_buy', { action: 'catalogue_renew', group_id: 'kit::alice', auto_renew: true }))
+            .toEqual([{ method: 'POST', path: '/v1/package-catalogue/buy', body: { group_id: 'kit::alice', act: 'renew', auto_renew: true } }]);
+    });
+
+    it('catalogue_auto_renew posts the group and the choice, and leaves a missing choice to the route', async () => {
+        expect(await run('aimeat_package_buy', { action: 'catalogue_auto_renew', group_id: 'kit::alice', auto_renew: false }))
+            .toEqual([{ method: 'POST', path: '/v1/package-catalogue/auto-renew', body: { group_id: 'kit::alice', auto_renew: false } }]);
+        expect(await run('aimeat_package_buy', { action: 'catalogue_auto_renew', group_id: 'kit::alice' }))
+            .toEqual([{ method: 'POST', path: '/v1/package-catalogue/auto-renew', body: { group_id: 'kit::alice' } }]);
     });
 
     it('catalogue_complete posts the purchase with the card page session or test money', async () => {

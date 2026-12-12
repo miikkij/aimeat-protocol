@@ -25,6 +25,8 @@
  *   allSubscriptions() · nodeHolder() · claimNodeHolder() · releaseNodeHolder() · SaleRequest ·
  *   readRequests() · putRequest() · claimRequest()
  * @version-history
+ *   2026-12-12 — A subscription keeps the key of the node it was bought for (`node_key`), so a place
+ *     changes its own automatic renewal only with a request signed by that key (package-place-purchase.ts).
  *   v1.5.0 — 2026-10-18 — setCatalogueEntry, recordReview (updateCatalogue) and putSubscription write
  *     on the record's version too, so an edit of one package or one subscription keeps the others
  *     (wish-ei-atomisen-kirjoituksen-107-avointa-kohtaa-korjataan-raha-j).
@@ -190,6 +192,8 @@ export interface Subscription {
     auto_renew_by?: string;
     /** Stripe's reference ids for a saved card, never the card: the seller of record's own account. */
     payment?: { handler: string; customer?: string; payment_method?: string };
+    /** The public key of the node the package was granted to, as the repository's card check accepted it. */
+    node_key?: string;
     last_order: string;
     /** Set when an automatic charge failed: the owner is told, and it is tried again each day. */
     last_failure?: { at: string; reason: string };
