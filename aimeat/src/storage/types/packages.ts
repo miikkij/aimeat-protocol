@@ -11,6 +11,7 @@
  *     doc-mvcn6c7e4e5q, V3.7). The column is TEXT on both providers, so nothing migrates.
  *   v1.3.0 — 2026-10-11 — Comment only: an app's `priceMorsels` is its pacing amount, not a price.
  *   v1.2.0 — 2026-10-02 — PackageRecord status gains `withdrawn` (package sale design, phase 5: T6).
+ *   v1.2.0 — 2026-12-12 — PackageComponentType gains `function`: an AI function made in the installer's account (AI functions phase 5).
  *   v1.1.0 — 2026-09-30 — PackageComponentType gains `skill`: a package carries the skills bound to its
  *     apps (wish-a-package-carries-the-skills-bound-to-its-apps).
  *   v1.0.0 — 2026-09-28 — Pure extraction from src/storage/types/apps.ts (max-file-lines), in the
@@ -25,7 +26,7 @@
  * (services/packages/install/package-skill-component.ts). The installer publishes it in their own skill registry,
  * bound to their installed copy of that app.
  */
-export type PackageComponentType = 'csm' | 'extension' | 'cortex' | 'app' | 'msm' | 'memory' | 'translation' | 'skill';
+export type PackageComponentType = 'csm' | 'extension' | 'cortex' | 'app' | 'msm' | 'memory' | 'translation' | 'skill' | 'function';
 
 /**
  * What an `app` component carries besides its bytes, so an installed app is not a nameless blob.

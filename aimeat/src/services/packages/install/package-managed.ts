@@ -99,7 +99,7 @@ export async function managedLockFor(
 
 const NOUN: Record<PackageComponentType, string> = {
     app: 'app', cortex: 'library', extension: 'extension', csm: 'schema', msm: 'schema',
-    memory: 'record set', translation: 'translation', skill: 'skill',
+    memory: 'record set', translation: 'translation', skill: 'skill', function: 'AI function',
 };
 
 /**

@@ -10,6 +10,7 @@
  * @usage
  *   import { getExamplePackages, buildRecords } from '../data/example-packages.js';
  * @version-history
+ *   v1.7.0 — 2026-12-12 — The aimeat-functions pack: ten AI functions as `function` components (example-package-functions.ts; AI functions phase 5).
  *   v1.6.0 — 2026-12-05 — The business-starter package: an install bundle that makes a shared place and
  *     a workspace with example rows, and no app. A definition may carry `manifest` (its sheet).
  *   v1.5.0 — 2026-08-23 — The company-brain package (TARGET-071). Three components and no memory
@@ -39,6 +40,7 @@ import { aimeatMarketplacePackage } from './aimeat-marketplace-package.js';
 import { businesslauncherPackage } from './businesslauncher-package.js';
 import { companyBrainPackage } from './company-brain-package.js';
 import { businessStarterPackage } from './business-starter-package.js';
+import { functionPackPackage } from './example-package-functions.js';
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -82,6 +84,7 @@ export function getExamplePackages(): ExamplePackageDef[] {
   return [
     digitalSignagePackage(), aimeatIamPackage(), aimeatMarketplacePackage(),
     businesslauncherPackage(), companyBrainPackage(), businessStarterPackage(),
+    functionPackPackage(),
   ];
 }
 

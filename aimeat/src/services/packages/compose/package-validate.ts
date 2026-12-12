@@ -51,10 +51,11 @@ import { exampleRowProblems } from '../../install/set-examples.js';
 import { checkWorkspaceManifest } from '../../workspace/provision.js';
 import { planPackageConfig } from './package-config.js';
 import { extensionPartsOf } from '../../extension/component-content.js';
+import { functionComponentProblems } from '../install/package-function-component.js';
 
 /** Every component type a package may carry. A Record, so a new PackageComponentType fails to compile here. */
 const TYPES: Record<PackageComponentType, true> = {
-    csm: true, extension: true, cortex: true, app: true, msm: true, memory: true, translation: true, skill: true,
+    csm: true, extension: true, cortex: true, app: true, msm: true, memory: true, translation: true, skill: true, function: true,
 };
 export const PACKAGE_COMPONENT_TYPES = Object.keys(TYPES) as PackageComponentType[];
 /** An own key of TYPES only, so "toString" or "constructor" is not a component type. */
@@ -309,6 +310,7 @@ export async function validatePackageComponents(
         else if (c.type === 'extension') problems.push(...extensionProblems(deps, opts, c.id, content));
         else if (c.type === 'cortex') problems.push(...cortexProblems(c.id, content));
         else if (c.type === 'skill') problems.push(...skillProblems(c.id, content, c.meta, appIds, opts.owner));
+        else if (c.type === 'function') problems.push(...functionComponentProblems(c.id, content));
         else if (c.type === 'memory') {
             // The installed name is not known here; a key is reserved by its own text, not by that name.
             const reserved = reservedKeysInComponent(c.type, content, c.id);

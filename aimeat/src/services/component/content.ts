@@ -9,6 +9,7 @@
  *   componentContentTargets(storage, type, registeredAs, ownerGaii) ·
  *   fetchComponentContentForAi(storage, reader, type, registeredAs, ownerGaii, use)
  * @version-history
+ *   v1.3.0 — 2026-12-12 — A `function` component's content is the installed function's current definition (AI functions phase 5).
  *   v1.2.0 — 2026-09-30 — A `skill` component's content is the installed skill's files, and its label
  *     addresses are its manifest and file records (package-skill-component.ts).
  *   v1.1.0 — 2026-09-29 — TARGET-082 V4: componentContentTargets (the label addresses of the memory
@@ -22,6 +23,7 @@ import { logger } from '../../utils/logger.js';
 import { memoryTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
 import { fetchSkillComponentContent, skillFileTargets } from '../packages/install/package-skill-component.js';
+import { fetchFunctionComponentContent } from '../packages/install/package-function-component.js';
 
 // ── Fetch component content ──────────────────────────────────────────
 
@@ -83,6 +85,8 @@ export async function fetchComponentContent(
       }
       case 'skill':
         return await fetchSkillComponentContent(storage, registeredAs, ownerGaii);
+      case 'function':
+        return await fetchFunctionComponentContent(storage, registeredAs, ownerGaii);
       default:
         return null;
     }

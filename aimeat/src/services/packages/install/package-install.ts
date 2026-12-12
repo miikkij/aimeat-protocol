@@ -20,6 +20,7 @@
  *   import { installPackage } from './package-install.js';
  *   const out = await installPackage({ storage, config, scheduler }, caller, { groupId });
  * @version-history
+ *   2026-12-12 — A `function` component keeps its own name, as a skill does (AI functions phase 5).
  *   2026-12-05 — Which copy of a named package an install uses follows package-dependencies.ts v1.1.0:
  *     the set install's own, the one the caller names in `dependencyInstances`, or the owner's only
  *     one; more than one answers 409 DEPENDENCY_CHOICE_NEEDED with `choices`. The install record keeps
@@ -121,6 +122,7 @@ import { emitChange } from '../../event-bus.js';
 import { packageVisibleTo } from '../compose/package-read.js';
 import { listedSaleRefusal } from '../sale/package-account-entitlement.js';
 import { skillComponentName } from './package-skill-component.js';
+import { functionComponentName } from './package-function-component.js';
 import { proposeBundledAgentsOfApps, type BundledAgentProposal } from '../../app/agent-propose.js';
 import type { AppRecord } from '../../../storage/types/apps.js';
 import type { Scheduler } from '../../scheduler.js';
@@ -319,6 +321,8 @@ export function registeredNameFor(
     // A skill keeps its own name: that is the name its owner's AI loads it by, and the one a
     // collision with the owner's own skill is decided on (package-skill-component.ts).
     if (comp.type === 'skill') return skillComponentName(comp.content ?? '') ?? base;
+    // So does an AI function: its id is aifn:<owner>/<name> (package-function-component.ts).
+    if (comp.type === 'function') return functionComponentName(comp.content ?? '') ?? base;
     if (comp.type === 'csm') return ownerPrefixed(base, owner);
     return comp.type === 'app' ? htmlFilenameOf(base) : base;
 }

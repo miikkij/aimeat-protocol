@@ -5512,7 +5512,7 @@ components:
           type: string
         type:
           type: string
-          enum: [csm, extension, cortex, app, msm, memory, translation, skill]
+          enum: [csm, extension, cortex, app, msm, memory, translation, skill, function]
           description: >-
             `skill` is an app's operating guide, content `{ "files": { "SKILL.md": "...", ... } }`,
             depending on its app component and naming it in `meta.skill.bindsTo`. Installing publishes
@@ -5712,7 +5712,7 @@ components:
           type: string
         type:
           type: string
-          enum: [csm, extension, cortex, app, msm, memory, translation, skill]
+          enum: [csm, extension, cortex, app, msm, memory, translation, skill, function]
         registeredAs:
           type: string
         originalHash:
@@ -5805,7 +5805,7 @@ components:
           type: string
         type:
           type: string
-          enum: [csm, extension, cortex, app, msm, memory, translation, skill]
+          enum: [csm, extension, cortex, app, msm, memory, translation, skill, function]
         status:
           type: string
           enum: [unchanged, updated, new, removed]
@@ -71808,7 +71808,7 @@ paths:
                     required: [type]
                     properties:
                       id: { type: string, description: 'The component id an install and a migration address it by.' }
-                      type: { type: string, enum: [csm, extension, cortex, app, msm, memory, translation, skill] }
+                      type: { type: string, enum: [csm, extension, cortex, app, msm, memory, translation, skill, function] }
                       label: { type: string, default: '' }
                       content: { type: string, default: '' }
                       dependencies: { type: array, items: { type: string } }
@@ -73878,7 +73878,7 @@ paths:
                     required: [type]
                     properties:
                       id: { type: string, description: 'The component id an install and a migration address it by.' }
-                      type: { type: string, enum: [csm, extension, cortex, app, msm, memory, translation, skill] }
+                      type: { type: string, enum: [csm, extension, cortex, app, msm, memory, translation, skill, function] }
                       label: { type: string, default: '' }
                       content: { type: string, default: '' }
                       dependencies: { type: array, items: { type: string } }

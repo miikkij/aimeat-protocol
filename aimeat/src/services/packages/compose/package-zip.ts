@@ -119,6 +119,7 @@ const COMPONENT_EXTENSIONS: Record<PackageComponentType, string> = {
   memory: '.json',
   translation: '.json',
   skill: '.json',
+  function: '.json',
 };
 
 const ZIP_MAGIC = Buffer.from([0x50, 0x4b, 0x03, 0x04]);

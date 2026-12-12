@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-12 -- e2e-ai-functions-pack.ts joins the list (not the guard tier): AI functions phase 5, its own node.
  *   2026-12-12 -- e2e-ai-functions-guard.ts joins the list (not the guard tier): AI functions phase 4, its own node.
  *   2026-12-12 -- e2e-ai-functions-share.ts joins the list (not the guard tier): AI functions phase 3, its own node.
  *   2026-12-12 -- e2e-ai-functions-compose.ts joins the list (not the guard tier): AI functions phase 2, its own node.
@@ -1430,6 +1431,9 @@ const ALL_SUITES = [
     // AI functions, phase 4: the data map declared and computed, the findings, the outside-content
     // check, breaking changes and the AI Act mark. Its own node on 28476 and the provider stub on 28480.
     'test/e2e-ai-functions-guard.ts',
+    // AI functions, phase 5: the node's function pack, the `function` package component, the operator's
+    // review of node-wide sharing and a vouch. Its own node on 28485 and the provider stub on 28490.
+    'test/e2e-ai-functions-pack.ts',
     // The decision provider (TARGET-080): its own node on 28436 and a TypeSafe stand-in on an
     // ephemeral port, so what the scrubber let out is read from the bytes that arrived.
     'test/e2e-ai-decide.ts',

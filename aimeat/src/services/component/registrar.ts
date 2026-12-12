@@ -15,6 +15,7 @@
  * @usage
  *   import { registerComponent, deleteComponent, fetchComponentContent, computeHash } from './registrar.js';
  * @version-history
+ *   2026-12-12 — A `function` component: an AI function made in the installer's account, removed only when this package made it (AI functions phase 5).
  *   2026-12-03 — An extension component's content is read by extension/component-content.ts, which puts its `shared` code before each script (app catalogue, B10).
  *   2026-11-08 — A cortex component's schema parts ask the schema lock rule (package-schema-lock.ts)
  *     as the installer (`lockCaller`), before the first write and on a dry run (secaudit2026nov08 round 14).
@@ -109,6 +110,7 @@ import { memoryComponentEntries, reservedKeysInComponent, reservedComponentMessa
 import { writeAppConfigValues, type AppConfigValues } from '../app/config.js';
 import { mergeExtensionConfig } from '../packages/compose/package-config.js';
 import { registerSkillComponent, deleteSkillComponent } from '../packages/install/package-skill-component.js';
+import { registerFunctionComponent, deleteFunctionComponent } from '../packages/install/package-function-component.js';
 import { componentCollision, cortexComponentsOf, packageTag, isOwnersLock, schemaOfPart } from '../packages/compose/package-component-collisions.js';
 import { cortexLockRuleRefusal, ownerLockCaller } from '../packages/install/package-schema-lock.js';
 import type { SchemaLockCaller } from '../schema-lock-rule.js';
@@ -701,6 +703,17 @@ export async function registerComponent(
         break;
       }
 
+      case 'function': {
+        // An AI function made in the installer's own account; the installer's own function of the
+        // same name is never replaced (package-function-component.ts).
+        const out = await registerFunctionComponent(storage, {
+          config, ownerGaii, content, ...(input.packageContext ? { packageContext: input.packageContext } : {}), ...(input.dryRun ? { dryRun: true } : {}),
+        });
+        if (!out.ok) return { success: false, componentId, registeredAs, error: out.error };
+        if (out.skipped) return { success: true, componentId, registeredAs, skipped: out.skipped };
+        break;
+      }
+
       default:
         return { success: false, componentId, registeredAs, error: `Unknown component type: ${type}` };
     }
@@ -776,6 +789,8 @@ export async function deleteComponent(
         return await storage.deleteMemory(ownerGaii, `i18n.${registeredAs}`);
       case 'skill':
         return pkg ? await deleteSkillComponent(storage, pkg.config, registeredAs, ownerGaii, pkg) : false;
+      case 'function':
+        return pkg ? await deleteFunctionComponent(storage, pkg.config, registeredAs, ownerGaii, pkg) : false;
       default:
         return false;
     }
