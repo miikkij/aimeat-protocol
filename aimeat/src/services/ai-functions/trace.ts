@@ -14,6 +14,7 @@
  *   The computed half of the data map reads it (functionFacts), and so do the findings.
  * @structure TraceRun · recordRun · readRuns · placesOf · placeOfAnswer · forgetCaller · removeRunsOf
  * @version-history
+ *   v1.1.0 — 2026-12-12 — Runs that end at the same moment each land (jittered rounds); an erased caller is forgotten (change-prover, phase 4).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 4).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -52,11 +53,28 @@ const records = (storage: Storage) => serviceRecords<TraceRecord>(storage, 'aifn
 
 const fresh = (runs: TraceRun[], now: number) => runs.filter(r => now - Date.parse(r.at) <= TRACE_DAYS * 86_400_000);
 
-/** Add one run to the function's trace. A failed write is logged and never fails the run it records. */
+/** Rounds of the record's own compare-and-set retries a run's entry gets, with a jittered wait between them. */
+const RECORD_ROUNDS = 12;
+
+/**
+ * Add one run to the function's trace. Many runs that end at the same moment each land: a round of the
+ * record's own retries that loses to the others waits a jittered moment and tries again (change-prover
+ * run on phase 4: six of twelve were lost with the retries alone). A write that still fails is logged and
+ * never fails the run it records.
+ */
 export async function recordRun(storage: Storage, ownerGhii: string, name: string, run: TraceRun): Promise<void> {
-  const now = Date.now();
-  await records(storage).update(ownerGhii, name, live => ({ runs: [run, ...fresh(live?.runs ?? [], now)].slice(0, TRACE_MAX) }), { ttlHours: TRACE_DAYS * 24 })
-    .catch(err => logger.warn('ai-function trace: a run was not recorded', { function: name, error: String(err) }));
+  for (let round = 0; round < RECORD_ROUNDS; round++) {
+    try {
+      await records(storage).update(ownerGhii, name, live => ({ runs: [run, ...fresh(live?.runs ?? [], Date.now())].slice(0, TRACE_MAX) }), { ttlHours: TRACE_DAYS * 24 });
+      return;
+    } catch (err) {
+      if (round === RECORD_ROUNDS - 1) {
+        logger.warn('ai-function trace: a run was not recorded', { function: name, error: String(err) });
+        return;
+      }
+      await new Promise(r => setTimeout(r, 5 + Math.random() * 20 * (round + 1)));
+    }
+  }
 }
 
 /** The function's runs of the last TRACE_DAYS days, newest first. */
