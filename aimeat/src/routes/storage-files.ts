@@ -11,6 +11,9 @@
  *   import { storageFilesRouter } from '../routes/storage-files.js';
  *   app.use(storageFilesRouter(config, storage));
  * @version-history
+ *   v1.21.0 -- 2026-12-13 -- POST /v1/storage with a raw body asks the per-file ceiling while it reads:
+ *     a declared length over it is refused (413) before the body is read, and a body that grows past it
+ *     is dropped instead of held whole (review in portions, unit M2).
  *   v1.20.0 -- 2026-12-11 -- GET /v1/pub/:gaii/{key}: a reader the guard refuses, signed in or not, gets
  *     the 404 of a missing file instead of 403 CONSENT_DENIED or NOT_ORGANISM_MEMBER, and the
  *     storage:read word is asked only of a reader the guard admits, so no answer says whether an
@@ -360,9 +363,28 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
             const queryKey: unknown = req.query.key;
             key = typeof queryKey === 'string' ? queryKey : queryKey === undefined ? `file-${Date.now()}` : '';
             visibility = uploadVisibilityOf(config, req.query.visibility as string | undefined, isAppGrantRoles(req.auth!.roles));
+            // The per-file ceiling is asked while the body is read, not after it is held whole: a body
+            // that declares more is refused before a byte is read, and one that grows past it (no
+            // declared length) is read and dropped, so the refusal still reaches the client (review
+            // in portions, unit M2).
+            const fileMax = config.storageMaxFileSizeMb * 1024 * 1024;
+            const tooLarge = () => res.status(413).json(error(config.nodeId, 'QUOTA_EXCEEDED', `File size exceeds ${config.storageMaxFileSizeMb}MB limit`));
+            if (Number(req.headers['content-length'] ?? 0) > fileMax) {
+                res.setHeader('Connection', 'close');
+                tooLarge();
+                return;
+            }
             const chunks: Buffer[] = [];
+            let read = 0;
             for await (const chunk of req) {
-                chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+                const b = typeof chunk === 'string' ? Buffer.from(chunk) : chunk as Buffer;
+                read += b.length;
+                if (read > fileMax) { chunks.length = 0; continue; }
+                chunks.push(b);
+            }
+            if (read > fileMax) {
+                tooLarge();
+                return;
             }
             fileData = Buffer.concat(chunks);
             mimeType = contentType || 'application/octet-stream';

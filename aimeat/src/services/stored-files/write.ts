@@ -40,6 +40,10 @@
  *   const out = await writeStorageFile({ storage, config, emitResourceUpdated }, gaii, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   v1.19.0 — 2026-12-13 — levelRefusal(): the write and the presigned mint refuse a visibility word the
+ *     column does not hold (POST /v1/storage stored it and the file opened to its owner alone), and the
+ *     mint also refuses a workspace file that names no workspace, as the write does (review in
+ *     portions, unit M2).
  *   v1.18.0 — 2026-12-09 — A file of an app's own space, stored or removed, fires its path's live event
  *     for the streams that read it (services/app-space/part-live.ts) in place of the `files` and
  *     `memory` changes, which reached every stream for an `app:` owner (app space phase 5).
@@ -137,7 +141,7 @@ import type { Storage, StorageFileRecord, AiProvenanceRecordRow } from '../../st
 import { checkStorageQuota, chargeOverage } from '../quota.js';
 import { generateUploadToken, buildUploadMeta } from '../upload/token.js';
 import { emitRecordChange, emitRecordChangePriorUnknown } from '../event-bus.js';
-import { isAnonymousGaii } from '../../utils/visibility-words.js';
+import { isAnonymousGaii, STORED_VISIBILITY_WORDS } from '../../utils/visibility-words.js';
 import { storeHeldProvenance } from '../ai/provenance.js';
 import { localAccountName } from '../../utils/gaii.js';
 import {
@@ -149,7 +153,7 @@ import { pageKeyWriteRefusal, pageWriterOf, pageWriterMeta, notePageKeyChange, t
 export { storageProvenanceMintRefusal };
 export type { StorageProvenanceInput, ProvenanceRefusalCode };
 import { ownExtensionFileKey } from '../component/address.js';
-import { organismVisibilityRefusal } from '../organism/visibility.js';
+import { organismVisibilityRefusal, isStoredVisibility } from '../organism/visibility.js';
 import { unknownGroupRefusal } from '../../storage/memory-sharing.js';
 import { emitChange } from '../event-bus.js';
 import type { CallerContext } from '../caller-context.js';
@@ -373,6 +377,29 @@ export async function groupBindingRefusal(storage: Pick<Storage, 'getSharingGrou
     };
 }
 
+/**
+ * A level the visibility column may hold, and a workspace file that names its workspace. Asked by the
+ * write and the presigned mint on the level the node settled on, so every upload door refuses a word
+ * no reader understands (the file was stored and then opened to its owner alone) and gives no URL for a
+ * workspace file that could not land (review in portions, unit M2).
+ */
+export function levelRefusal(visibility: unknown, workspaceRef: string | undefined): KeyRefusal | null {
+    if (visibility === undefined) return null;
+    if (!isStoredVisibility(visibility)) {
+        return {
+            ok: false, status: 400, code: 'INVALID_INPUT',
+            message: `visibility must be one of: ${STORED_VISIBILITY_WORDS.join(', ')}, or "organism:<organism id>"`,
+        };
+    }
+    if (visibility === 'workspace' && !workspaceRef) {
+        return {
+            ok: false, status: 400, code: 'INVALID_INPUT',
+            message: 'visibility "workspace" requires workspace_refs (or workspace_ref) as one or more "<organismId>/<workspaceId>"',
+        };
+    }
+    return null;
+}
+
 /** Store one file under `ownerGaii`, with every gate and side effect the capability carries. */
 export async function writeStorageFile(
     deps: StorageWriteDeps,
@@ -393,14 +420,10 @@ export async function writeStorageFile(
         ? await closedFileLevel({ storage, config }, ownerGaii, input.key, levelOf(config, input.visibility, input.publishGate))
         : { visibility: levelOf(config, input.visibility, input.publishGate), warning: null };
     const visibility = closed.visibility;
-    // A workspace-visible file that names no workspace is readable by nobody, so it is refused here
-    // rather than stored and puzzled over later.
-    if (visibility === 'workspace' && !input.workspaceRef) {
-        return {
-            ok: false, status: 400, code: 'INVALID_INPUT',
-            message: 'visibility "workspace" requires workspace_refs (or workspace_ref) as one or more "<organismId>/<workspaceId>"',
-        };
-    }
+    // A word no reader understands, or a workspace-visible file that names no workspace, is readable by
+    // nobody but its owner, so it is refused here rather than stored and puzzled over later.
+    const unlevelled = levelRefusal(visibility, input.workspaceRef);
+    if (unlevelled) return unlevelled;
     // The same for a group file that names no group, on the level the node settled on.
     const unbound = await groupBindingRefusal(storage, visibility, input.groupId);
     if (unbound) return unbound;
@@ -684,6 +707,8 @@ export async function mintStorageUploadUrl(
         ?? await pageKeyWriteRefusal(deps, ownerGaii, input.key, writer);
     if (fenced) return fenced;
     // Refused at the mint as at the write, so no URL is handed out for a file that cannot land.
+    const unlevelled = levelRefusal(levelOf(config, input.visibility, input.publishGate), input.workspaceRef);
+    if (unlevelled) return unlevelled;
     const unbound = await groupBindingRefusal(deps.storage, input.visibility, input.groupId);
     if (unbound) return unbound;
     const audience = await organismVisibilityRefusal(deps.storage, input.visibility, { identity: ownerGaii });

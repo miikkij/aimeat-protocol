@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-13 -- e2e-storage-upload-limits.ts joins the list (not the guard tier): stored file uploads keep
+ *     their ceilings under load (review in portions, unit M2).
  *   2026-12-12 -- e2e-ai-functions-pack.ts joins the list (not the guard tier): AI functions phase 5, its own node.
  *   2026-12-12 -- e2e-ai-functions-guard.ts joins the list (not the guard tier): AI functions phase 4, its own node.
  *   2026-12-12 -- e2e-ai-functions-share.ts joins the list (not the guard tier): AI functions phase 3, its own node.
@@ -1223,6 +1225,9 @@ const ALL_SUITES = [
     // The memory bin answers to the write path's rules: a crew site list, the welcome page switch and a
     // workspace workflow's record (review in portions, unit M1).
     'test/e2e-memory-bin-rules.ts',
+    // Stored file uploads keep their ceilings under load: parallel chunks, the chunk index and a raw
+    // body over the per-file ceiling (review in portions, unit M2).
+    'test/e2e-storage-upload-limits.ts',
     // A memory copy of the welcome page's switch and a public member list ask the publish gate, and
     // a create with a public member list meets the label's cap (unit review 2026-12-10).
     'test/e2e-publish-gate-copy-roster.ts',

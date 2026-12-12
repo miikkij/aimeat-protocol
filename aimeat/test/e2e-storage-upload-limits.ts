@@ -1,0 +1,192 @@
+/**
+ * @file test/e2e-storage-upload-limits.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The upload paths of stored files keep their byte and count ceilings under load: parallel
+ *   chunks of one chunked upload together stay within what one file may be, a chunk index has a ceiling,
+ *   and a raw-body POST /v1/storage over the per-file ceiling is refused before its body is held in
+ *   memory. Each case was red on the code before its fix (review in portions, unit M2).
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-storage-upload-limits
+ * @version-history
+ *   v1.0.0 — 2026-12-13 — Initial (review in portions, unit M2 Stored files).
+ */
+import http from 'node:http';
+import { ownerSignIn } from './helpers/owner-login.js';
+
+const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
+const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
+/** The test node's per-file ceiling: AIMEAT_STORAGE_MAX_FILE_SIZE_MB, default 10. */
+const FILE_MAX = 10 * 1024 * 1024;
+
+let passed = 0, failed = 0;
+async function test(name: string, fn: () => Promise<void>) {
+    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
+    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
+}
+function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
+async function json(path: string, opts: RequestInit = {}) {
+    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
+    const ct = res.headers.get('content-type') ?? '';
+    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
+    return { status: res.status, body };
+}
+const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+
+async function setupOwner(label: string) {
+    const name = `uplim${label}${Date.now()}`.toLowerCase();
+    const body = JSON.stringify({ username: name, display_name: 'Uplim', password: 'UploadLimits1234' });
+    let reg = await json('/v1/ghii', { method: 'POST', body });
+    for (let i = 0; reg.status === 429 && i < 8; i++) { await new Promise(r => setTimeout(r, 1500)); reg = await json('/v1/ghii', { method: 'POST', body }); }
+    assert(reg.status === 201, `ghii ${reg.status}`);
+    const tok = await ownerSignIn(BASE, name, 'UploadLimits1234');
+    assert(tok.status === 200 && tok.body?.data?.token, `sign-in ${tok.status}: ${JSON.stringify(tok.body)}`);
+    return { name, ghii: `${name}@${NODE_ID}`, token: tok.body.data.token as string };
+}
+
+async function initChunked(token: string, key: string, chunkSize: number, totalChunks?: number) {
+    const r = await json('/v1/storage/upload/init', {
+        method: 'POST', headers: auth(token),
+        body: JSON.stringify({ key, mime_type: 'application/octet-stream', chunk_size: chunkSize, visibility: 'private', ...(totalChunks ? { total_chunks: totalChunks } : {}) }),
+    });
+    assert(r.status === 201, `init ${r.status}: ${JSON.stringify(r.body.error)}`);
+    return r.body.data.upload_id as string;
+}
+
+async function putChunk(token: string, uploadId: string, index: number, bytes: Buffer) {
+    const res = await fetch(`${BASE}/v1/storage/upload/${uploadId}/${index}`, {
+        method: 'PUT', headers: { ...auth(token), 'Content-Type': 'application/octet-stream' }, body: bytes,
+    });
+    const body = await res.json().catch(() => ({})) as any;
+    return { status: res.status, body };
+}
+
+/**
+ * PUT one chunk per index with every request open at once: each sends its first half, and the second
+ * halves go only when all first halves are written. Resolves with each request's status.
+ */
+async function overlappingChunks(token: string, uploadId: string, indexes: number[], size: number): Promise<Array<{ status: number }>> {
+    const half = Math.floor(size / 2);
+    const opened = indexes.map((index) => {
+        const url = new URL(`${BASE}/v1/storage/upload/${uploadId}/${index}`);
+        const req = http.request({
+            hostname: url.hostname, port: url.port, path: url.pathname, method: 'PUT', agent: false,
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream', 'Content-Length': String(size) },
+        });
+        const answered = new Promise<{ status: number }>((resolve) => {
+            req.on('response', (res) => { res.resume(); res.on('end', () => resolve({ status: res.statusCode ?? 0 })); });
+            req.on('error', () => resolve({ status: 0 }));
+        });
+        return { req, answered, fill: index + 1 };
+    });
+    await Promise.all(opened.map(o => new Promise<void>(r => o.req.write(Buffer.alloc(half, o.fill), () => r()))));
+    await new Promise(r => setTimeout(r, 300));
+    for (const o of opened) o.req.end(Buffer.alloc(size - half, o.fill));
+    return Promise.all(opened.map(o => o.answered));
+}
+
+/**
+ * Send headers that declare `declared` bytes, then only `sent` of them, and wait `waitMs` for an
+ * answer. A route that reads the whole body before it decides never answers inside the wait.
+ */
+function rawPostPartial(token: string, key: string, declared: number, sent: number, waitMs: number): Promise<number | 'no answer'> {
+    return new Promise((resolve) => {
+        const url = new URL(`${BASE}/v1/storage?key=${encodeURIComponent(key)}&visibility=private`);
+        const req = http.request({
+            hostname: url.hostname, port: url.port, path: url.pathname + url.search, method: 'POST',
+            headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream', 'Content-Length': String(declared) },
+        });
+        const timer = setTimeout(() => { req.destroy(); resolve('no answer'); }, waitMs);
+        req.on('response', (res) => { clearTimeout(timer); res.resume(); resolve(res.statusCode ?? 0); req.destroy(); });
+        req.on('error', () => { /* destroyed by the timer or by the server closing after its answer */ });
+        req.write(Buffer.alloc(sent, 7));
+    });
+}
+
+(async () => {
+    console.log('\n── Stored file uploads keep their ceilings (unit M2) ──');
+    const a = await setupOwner('a');
+
+    await test('parallel chunks of one upload together stay within one file\'s ceiling (one is refused with 413)', async () => {
+        // Each chunk alone is within the session; three at once are 1.8 times what one file may be.
+        // Before the fix each PUT compared itself with the chunks already stored, so all three passed.
+        // The three bodies are sent in two halves, the second halves only after every first half is out,
+        // so all three requests are open at once the way a client's parallel uploads are.
+        const part = Math.floor(FILE_MAX * 0.6);
+        const id = await initChunked(a.token, `uplim-par-${Date.now()}.bin`, FILE_MAX);
+        const answers = await overlappingChunks(a.token, id, [0, 1, 2], part);
+        const ok = answers.filter(r => r.status === 200).length;
+        const refused = answers.filter(r => r.status === 413).length;
+        assert(ok <= 1 && refused >= 2, `three parallel chunks of ${part} bytes: ${answers.map(r => r.status).join(', ')}`);
+        await json(`/v1/storage/upload/${id}`, { method: 'DELETE', headers: auth(a.token) });
+    });
+
+    await test('parallel chunks within the ceiling all land and complete into one file (the designed use)', async () => {
+        const part = Math.floor(FILE_MAX * 0.3);
+        const id = await initChunked(a.token, `uplim-par-ok-${Date.now()}.bin`, part);
+        const answers = await overlappingChunks(a.token, id, [0, 1, 2], part);
+        assert(answers.every(r => r.status === 200), `three parallel chunks of ${part} bytes: ${answers.map(r => r.status).join(', ')}`);
+        const done = await json(`/v1/storage/upload/${id}/complete`, { method: 'POST', headers: auth(a.token), body: '{}' });
+        assert(done.status === 201 && done.body.data.size === part * 3, `complete ${done.status}: ${JSON.stringify(done.body.error ?? done.body.data)}`);
+    });
+
+    await test('chunks in sequence still fill one file up to the ceiling and complete (the designed use)', async () => {
+        const part = Math.floor(FILE_MAX / 4);
+        const id = await initChunked(a.token, `uplim-seq-${Date.now()}.bin`, part);
+        for (let i = 0; i < 3; i++) {
+            const r = await putChunk(a.token, id, i, Buffer.alloc(part, i + 1));
+            assert(r.status === 200, `chunk ${i}: ${r.status} ${JSON.stringify(r.body.error)}`);
+        }
+        const done = await json(`/v1/storage/upload/${id}/complete`, { method: 'POST', headers: auth(a.token), body: '{}' });
+        assert(done.status === 201 && done.body.data.size === part * 3, `complete ${done.status}: ${JSON.stringify(done.body.error ?? done.body.data)}`);
+    });
+
+    await test('a chunk index past what any upload may have is refused (400) and an empty chunk is refused', async () => {
+        const id = await initChunked(a.token, `uplim-idx-${Date.now()}.bin`, 1024 * 1024);
+        const far = await putChunk(a.token, id, 10_000_000, Buffer.from('x'));
+        assert(far.status === 400, `chunk 10 000 000 of an upload without total_chunks: ${far.status}`);
+        const empty = await putChunk(a.token, id, 0, Buffer.alloc(0));
+        assert(empty.status === 400, `an empty chunk: ${empty.status}`);
+        const one = await putChunk(a.token, id, 0, Buffer.from('hello'));
+        assert(one.status === 200, `a real chunk 0: ${one.status}`);
+        await json(`/v1/storage/upload/${id}`, { method: 'DELETE', headers: auth(a.token) });
+    });
+
+    await test('a raw-body POST /v1/storage that declares more than the per-file ceiling is refused (413) before its body is read', async () => {
+        const got = await rawPostPartial(a.token, `uplim-raw-${Date.now()}.bin`, FILE_MAX * 4, 64 * 1024, 4000);
+        assert(got === 413, `declared ${FILE_MAX * 4} bytes, sent 64 kB: ${got}`);
+    });
+
+    await test('a raw-body POST /v1/storage within the ceiling is stored (the designed use)', async () => {
+        const res = await fetch(`${BASE}/v1/storage?key=uplim-raw-ok-${Date.now()}.bin&visibility=private`, {
+            method: 'POST', headers: { ...auth(a.token), 'Content-Type': 'application/octet-stream' }, body: Buffer.alloc(256 * 1024, 3),
+        });
+        const body = await res.json() as any;
+        assert(res.status === 201 && body.data.size === 256 * 1024, `raw upload ${res.status}: ${JSON.stringify(body.error ?? body.data)}`);
+    });
+
+    await test('POST /v1/storage refuses a visibility word the column does not hold (400); a known word is stored', async () => {
+        // A JSON body is held to the contract's word list before the route. A raw body names its level in
+        // the address, which no schema reads: before the fix the file was stored with the word, answered
+        // 201, and opened to its owner alone.
+        const raw = (word: string) => fetch(`${BASE}/v1/storage?key=uplim-word-${word}-${Date.now()}.txt&visibility=${word}`, {
+            method: 'POST', headers: { ...auth(a.token), 'Content-Type': 'text/plain' }, body: 'level words',
+        }).then(async r => ({ status: r.status, body: await r.json() as any }));
+        const odd = await raw('everyone');
+        assert(odd.status === 400 && odd.body.error?.code === 'INVALID_INPUT', `?visibility=everyone: ${odd.status} ${JSON.stringify(odd.body.error ?? odd.body.data?.visibility)}`);
+        const fine = await raw('owner');
+        assert(fine.status === 201 && fine.body.data.visibility === 'owner', `?visibility=owner: ${fine.status} ${JSON.stringify(fine.body.error)}`);
+        const data = Buffer.from('level words').toString('base64');
+        const json400 = await json('/v1/storage', { method: 'POST', headers: auth(a.token), body: JSON.stringify({ key: `uplim-word-j-${Date.now()}.txt`, data, mime_type: 'text/plain', visibility: 'everyone' }) });
+        assert(json400.status === 400, `a JSON body with visibility "everyone": ${json400.status}`);
+    });
+
+    await test('a presigned upload of a workspace file that names no workspace gets no URL (400), as the write refuses it', async () => {
+        const r = await json('/v1/storage', { method: 'POST', headers: auth(a.token), body: JSON.stringify({ key: `uplim-ws-${Date.now()}.txt`, mode: 'presigned', mime_type: 'text/plain', visibility: 'workspace' }) });
+        assert(r.status === 400 && r.body.error?.code === 'INVALID_INPUT', `presigned workspace with no workspace: ${r.status} ${JSON.stringify(r.body.error ?? Object.keys(r.body.data ?? {}))}`);
+        const ok = await json('/v1/storage', { method: 'POST', headers: auth(a.token), body: JSON.stringify({ key: `uplim-ps-${Date.now()}.txt`, mode: 'presigned', mime_type: 'text/plain', visibility: 'private' }) });
+        assert(ok.status === 200 && typeof ok.body.data.upload_url === 'string', `presigned private: ${ok.status} ${JSON.stringify(ok.body.error)}`);
+    });
+
+    console.log(`\n  ${passed} passed, ${failed} failed`);
+    process.exit(failed > 0 ? 1 : 0);
+})();

@@ -17,6 +17,11 @@
  *   import { storageChunkedUploadRouter } from './storage-files-chunked.js';
  *   router.use(storageChunkedUploadRouter(config, storage));   // before the wildcard routes
  * @version-history
+ *   2026-12-13 -- A chunk PUT counts the bytes the session's other open PUTs are still reading, and asks
+ *     the ceiling again on the session as it is before it stores, so parallel chunks no longer each pass
+ *     against the same stored total. A session has at most 10 000 chunks (init's total_chunks and every
+ *     index), an empty chunk is refused (400 EMPTY_CHUNK), and complete finds the highest index without
+ *     spreading every key into Math.max (review in portions, unit M2).
  *   2026-11-05 -- Init refuses a group_id naming no group too, before any chunk.
  *   2026-11-04 -- Init refuses visibility 'group' with no group_id before any chunk (storage-file-write.ts
  *     groupBindingRefusal); complete asks again at the shared write.
@@ -93,6 +98,17 @@ export function storageChunkedUploadRouter(config: AimeatConfig, storage: Storag
     // How many sessions one principal may have open at once. The bytes live in the node process, so the
     // count is what bounds one account's share of it.
     const MAX_OPEN_UPLOADS = 4;
+    // How many chunks one session may have: the part count S3 multipart uploads allow. Without it an
+    // upload that declared no total_chunks took any index, and each index is an entry the session keeps.
+    const MAX_CHUNKS = 10_000;
+    // Bytes of each session that open chunk PUTs have read and not yet stored. A PUT compares the
+    // stored chunks AND these with the session ceiling, so chunks sent in parallel cannot each pass
+    // against the same stored total (review in portions, unit M2).
+    const reading = new Map<string, number>();
+    const readingAdd = (uploadId: string, n: number) => {
+        const left = (reading.get(uploadId) ?? 0) + n;
+        if (left > 0) reading.set(uploadId, left); else reading.delete(uploadId);
+    };
     const sessionCeilingText = () => MAX_SESSION_BYTES === MAX_CHUNKED_FILE_SIZE
       ? `${config.storageMaxChunkedFileSizeGb} GB` : `${config.storageMaxFileSizeMb} MB`;
     // `visibility: 'default'` (the SDK's word for the node's starting level, plan V5.2) becomes the
@@ -168,6 +184,11 @@ export function storageChunkedUploadRouter(config: AimeatConfig, storage: Storag
         // M-4: Reject if the declared total is more than one file may be, here before any chunk.
         // The last chunk may be short, so the smallest file this declaration allows is what is compared.
         const chunkSz = chunk_size ?? 10 * 1024 * 1024;
+        if (total_chunks && total_chunks > MAX_CHUNKS) {
+            res.status(400).json(error(config.nodeId, 'INVALID_INPUT',
+                `An upload has at most ${MAX_CHUNKS} chunks. Use a larger chunk_size.`, undefined, { total_chunks, max_chunks: MAX_CHUNKS }));
+            return;
+        }
         if (total_chunks && chunkSz * (total_chunks - 1) + 1 > MAX_SESSION_BYTES) {
             res.status(413).json(error(config.nodeId, 'QUOTA_EXCEEDED',
                 `The file you declared (${total_chunks} chunks of ${chunkSz} bytes) is larger than one file on this node may be (${sessionCeilingText()}). Upload a smaller file.`,
@@ -220,6 +241,12 @@ export function storageChunkedUploadRouter(config: AimeatConfig, storage: Storag
             res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'chunk index must be a non-negative integer'));
             return;
         }
+        if (chunkIndex >= MAX_CHUNKS) {
+            res.status(400).json(error(config.nodeId, 'INVALID_INPUT',
+                `An upload has at most ${MAX_CHUNKS} chunks, numbered 0 to ${MAX_CHUNKS - 1}. Start the upload again with a larger chunk_size.`,
+                undefined, { chunk_index: chunkIndex, max_chunks: MAX_CHUNKS }));
+            return;
+        }
 
         const upload = await storage.getChunkedUpload(uploadId);
         if (!upload) {
@@ -242,39 +269,62 @@ export function storageChunkedUploadRouter(config: AimeatConfig, storage: Storag
         // hold with the chunks already in, the bytes read so far are dropped and the rest is read and
         // discarded. Leaving the loop early would destroy the request, and the refusal with it.
         const chunkLimit = upload.chunkSize;
-        let already = 0;
-        for (const [i, buf] of upload.receivedChunks) if (i !== chunkIndex) already += buf.length;
+        const storedBytes = (chunks: Map<number, Buffer>) => {
+            let n = 0;
+            for (const [i, buf] of chunks) if (i !== chunkIndex) n += buf.length;
+            return n;
+        };
+        const already = storedBytes(upload.receivedChunks);
+        const sessionRefusal = { status: 413, code: 'QUOTA_EXCEEDED', message: `This upload is now larger than one file on this node may be (${sessionCeilingText()}). Abort it and upload a smaller file.`, details: { max_bytes: MAX_SESSION_BYTES } };
         const chunks: Buffer[] = [];
         let size = 0;
+        // This request's bytes in `reading`: added as they arrive, taken out when the chunk is stored
+        // or refused, so the other open PUTs of the session count them.
+        let counted = 0;
         let refused: { code: string; status: number; message: string; details: Record<string, unknown> } | null = null;
-        for await (const chunk of req) {
-            if (refused) continue;
-            const b = typeof chunk === 'string' ? Buffer.from(chunk) : chunk as Buffer;
-            size += b.length;
-            if (size > chunkLimit) {
-                refused = { status: 413, code: 'CHUNK_TOO_LARGE', message: `A chunk of this upload may be at most ${chunkLimit} bytes, the chunk_size it was started with. Send smaller chunks.`, details: { chunk_size: chunkLimit } };
-            } else if (already + size > MAX_SESSION_BYTES) {
-                refused = { status: 413, code: 'QUOTA_EXCEEDED', message: `This upload is now larger than one file on this node may be (${sessionCeilingText()}). Abort it and upload a smaller file.`, details: { max_bytes: MAX_SESSION_BYTES } };
+        try {
+            for await (const chunk of req) {
+                if (refused) continue;
+                const b = typeof chunk === 'string' ? Buffer.from(chunk) : chunk as Buffer;
+                size += b.length;
+                readingAdd(uploadId, b.length);
+                counted += b.length;
+                if (size > chunkLimit) {
+                    refused = { status: 413, code: 'CHUNK_TOO_LARGE', message: `A chunk of this upload may be at most ${chunkLimit} bytes, the chunk_size it was started with. Send smaller chunks.`, details: { chunk_size: chunkLimit } };
+                } else if (already + (reading.get(uploadId) ?? 0) > MAX_SESSION_BYTES) {
+                    refused = sessionRefusal;
+                }
+                if (refused) { chunks.length = 0; readingAdd(uploadId, -counted); counted = 0; continue; }
+                chunks.push(b);
             }
-            if (refused) { chunks.length = 0; continue; }
-            chunks.push(b);
-        }
-        if (refused) {
-            res.status(refused.status).json(error(config.nodeId, refused.code, refused.message, undefined, refused.details));
-            return;
-        }
-        const data = Buffer.concat(chunks);
+            if (!refused && size === 0) {
+                refused = { status: 400, code: 'EMPTY_CHUNK', message: 'A chunk holds at least one byte.', details: { chunk_index: chunkIndex } };
+            }
+            if (!refused) {
+                // Asked again on the session as it is now: chunks stored since this PUT began count,
+                // and the bytes other open PUTs are still reading count with this one's.
+                const now = await storage.getChunkedUpload(uploadId);
+                if (now && storedBytes(now.receivedChunks) + (reading.get(uploadId) ?? 0) > MAX_SESSION_BYTES) refused = sessionRefusal;
+            }
+            if (refused) {
+                res.status(refused.status).json(error(config.nodeId, refused.code, refused.message, undefined, refused.details));
+                return;
+            }
+            const data = Buffer.concat(chunks);
 
-        const added = await storage.addChunk(uploadId, chunkIndex, data);
-        if (!added) {
-            res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Upload not found or expired'));
-            return;
+            const added = await storage.addChunk(uploadId, chunkIndex, data);
+            if (!added) {
+                res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Upload not found or expired'));
+                return;
+            }
+        } finally {
+            readingAdd(uploadId, -counted);
         }
 
         res.json(success(config.nodeId, {
             upload_id: uploadId,
             chunk_index: chunkIndex,
-            chunk_size: data.length,
+            chunk_size: size,
             received: true,
         }));
         emitRecordChange('files', upload.ownerGaii, upload.visibility);
@@ -299,7 +349,9 @@ export function storageChunkedUploadRouter(config: AimeatConfig, storage: Storag
         // EVERY CHUNK, OR NO FILE (QA audit F05b-02). Complete concatenated whatever indices arrived,
         // so a lost chunk gave 201 and a damaged file. The chunks must be exactly 0..n-1, where n is
         // total_chunks when the upload declared it and otherwise one past the highest index sent.
-        const expected = upload.totalChunks ?? (Math.max(...upload.receivedChunks.keys()) + 1);
+        let highest = -1;
+        for (const i of upload.receivedChunks.keys()) if (i > highest) highest = i;
+        const expected = upload.totalChunks ?? (highest + 1);
         const missing: number[] = [];
         for (let i = 0; i < expected && missing.length < 50; i++) if (!upload.receivedChunks.has(i)) missing.push(i);
         if (missing.length > 0) {
