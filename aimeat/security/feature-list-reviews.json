@@ -151,7 +151,7 @@
       "digest": "sha256:05e794adb8006eb8fc94e581"
     },
     "8. Automation: schedules, workflows and extensions": {
-      "reviewedOn": "2026-12-11",
+      "reviewedOn": "2026-12-12",
       "watches": [
         "aimeat/src/services/hooks.ts",
         "aimeat/src/mcp/agent-schedules.ts",
@@ -169,7 +169,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:40aa6594dbaf48ce9066e4ad"
+      "digest": "sha256:a5b4e5256ce9b5f5e0343bf4"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-12",
@@ -1051,7 +1051,7 @@
       "aimeat/src/routes/workflows.ts": "5d560995d34d2817",
       "aimeat/src/routes/cortex.ts": "05d7830ff08fc276",
       "aimeat/src/tool-catalog/definitions/install-sets.ts": "871411aeb42fe872",
-      "aimeat/src/tool-catalog/definitions/packages.ts": "eec42a165ae99a59",
+      "aimeat/src/tool-catalog/definitions/packages.ts": "8b4e31dbda552c32",
       "aimeat/src/routes/tracked-responses.ts": "c909e26202eb2db3",
       "aimeat/src/routes/signals.ts": "8d30230fbe030bb6",
       "aimeat/src/routes/commerce-ucp.ts": "61be124c31e96974",
