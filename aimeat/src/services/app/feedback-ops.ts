@@ -29,7 +29,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppRecord } from '../../storage/interface.js';
-import { isExternalPrincipal, isForeignPrincipal, isGEAI, isOwnerInPerson, localAccountName, ownerCoordinate, resolveIdentity } from '../../utils/gaii.js';
+import { isExternalPrincipal, isForeignPrincipal, isGEAI, isOwnerInPerson, localAccountName, ownerCoordinate, ownerGhiiOf, resolveIdentity } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
@@ -102,11 +102,15 @@ function holds(caller: MaybeCaller, word: string): boolean {
 
 /**
  * The agent acting for its owner, by the identity it holds (a GAII, never a GEAI), or undefined for the
- * person themselves. Named on the messages it sends in its owner's name, and on the item.
+ * person themselves. Named on the messages it sends in its owner's name, and on the item. With
+ * `inNameOf`, only an agent of that person: a status line goes in the app owner's name, and an agent of
+ * a builder from another account is not the owner's agent, so it is not named as one.
  */
-function actingAgent(caller: MaybeCaller, nodeId: string): SendingAgent | undefined {
+function actingAgent(caller: MaybeCaller, nodeId: string, inNameOf?: string): SendingAgent | undefined {
   const principal = resolveIdentity(caller, nodeId);
-  return isExternalPrincipal(principal) && !isGEAI(principal) ? agentOf(principal) : undefined;
+  if (!isExternalPrincipal(principal) || isGEAI(principal)) return undefined;
+  if (inNameOf && ownerGhiiOf(principal) !== inNameOf) return undefined;
+  return agentOf(principal);
 }
 
 /** The app, or 400 for a name that is not one and 404 for an app that is not there or not shown to this caller. */
@@ -418,7 +422,7 @@ export async function updateFeedbackFor(
     emitChange('apps');
   }
   const line = lineFor(before!, after!, !!reply);
-  const agent = actingAgent(caller, config.nodeId);
+  const agent = actingAgent(caller, config.nodeId, app.ownerGaii);
   if (line) {
     // The line composed ahead, unless another write in between changed which line this is.
     const delivered = await sendFeedbackStatus({ storage, config }, {
@@ -463,20 +467,28 @@ export async function raiseFeedbackFor(
     throw e;
   }
   let after: AppFeedbackItem | undefined;
+  let raisedBefore: string | undefined;
   await changeAppFeedback(storage, appId, rec => {
+    after = undefined; raisedBefore = undefined;
     const i = rec.items.find(x => x.id === id);
     if (!i) return;
+    // Asked again on the record being written: two raises at once must not leave a second wish.
+    if (i.roadmapEntryId) { raisedBefore = i.roadmapEntryId; return; }
     i.roadmapEntryId = entryId;
     if (i.status === 'new') { i.status = 'read'; i.statusAt = new Date().toISOString(); }
     after = { ...i };
   });
+  if (raisedBefore) {
+    await removeRoadmapEntry(storage, appId, entryId);
+    return refuse(409, 'ALREADY_RAISED', 'This item is already on the app\'s wish list.', { roadmap_entry_id: raisedBefore });
+  }
   if (!after) {
     await removeRoadmapEntry(storage, appId, entryId);
     return refuse(404, 'NOT_FOUND', `No feedback item "${id}" on this app.`);
   }
   emitChange('apps');
   emitChange('app-feedback', app.ownerGaii);
-  const agentNow = actingAgent(caller, config.nodeId);
+  const agentNow = actingAgent(caller, config.nodeId, app.ownerGaii);
   await sendFeedbackStatus({ storage, config }, {
     app, item: after, ownerGhii: app.ownerGaii, line: 'raised',
     ...(agentNow ? { agent: agentNow } : {}),

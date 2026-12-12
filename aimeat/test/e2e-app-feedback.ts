@@ -252,6 +252,19 @@ await test('node MCP: the giver\'s agent sends feedback, the owner\'s agent list
     assert(declared.isError && declared.text.includes('SCOPE_DENIED'), `a declaration without provenance:write is refused: ${declared.text.slice(0, 200)}`);
 });
 
+await test('a builder\'s agent handles an item: the line goes in the owner\'s name and names no agent of another account', async () => {
+    // The stranger gives it: the giver is at the open-items cap by now.
+    const s = await give(stranger.token, 'The list scrolls back to the top after a save.');
+    assert(s.status === 201, `send ${show(s)}`);
+    const bAgent = await makeAgent(BASE, builder, ['app:write']);
+    const r = await json(`/v1/apps/${owner.name}/${APP}/feedback/${s.body.data.feedback.id}`, { method: 'PATCH', headers: auth(bAgent.token), body: JSON.stringify({ status: 'working', reply: 'On it.' }) });
+    assert(r.status === 200, `the builder's agent handles: ${show(r)}`);
+    const g = await thread(stranger.token, s.body.data.feedback.conversation_id);
+    const line = (g.body.data.messages as any[]).find(m => m.kind === 'app-feedback-status');
+    assert(!!line && String(line.body).includes('On it.'), `the giver got the line: ${JSON.stringify(g.body.data.messages).slice(0, 300)}`);
+    assert(!line.sentByAgent && !line.sent_by_agent, `no agent of another account is named on the owner's message: ${JSON.stringify(line).slice(0, 300)}`);
+});
+
 await test('CLI dispatch: the handlers reach the real REST endpoints with every parameter', async () => {
     const live = (token: string) => ({
         get: async (path: string) => (await json(path, { headers: auth(token) })).body,
