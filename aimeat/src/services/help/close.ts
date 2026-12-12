@@ -166,7 +166,7 @@ export async function closeQuestion(deps: HelpDeps, caller: CallerContext, quest
   const solving: HelpRouteRecord | undefined = routes.find(r => r.helperGhii === helperGhii && r.outcome === 'answered');
   if (helperGhii && !solving) return refuse(409, 'NOT_ANSWERED', 'That helper has not answered this question.');
   const kept = !!solving && body.keep === true && solving.keepAllowed;
-  let reward = 0;
+  let reward: number;
   try {
     reward = solving ? await rewardFor(deps, q, solving.helperGhii, solving.answeredByAi, kept) : 0;
   } catch (err) {
