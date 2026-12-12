@@ -10,6 +10,8 @@
 // the create push acknowledged, a plan proposed, then Start, which the tunnel used to drop.
 // 2026-11-15: audit L040. Test 4 reconnects in a bounded loop after the ack instead of sleeping a
 // fixed 150 ms once, so an ack that suppressed the backlog late would still be seen.
+// 2026-12-13: tests 10 to 13. A v2 task (/v1/agents/v2/tasks) has no queued row in the backlog, so
+// one created while the agent is offline is announced on connect as the live v2.task.assigned frame.
 
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
@@ -55,6 +57,7 @@ async function getToken(gaii: string, priv: string): Promise<string> {
 const ownerName = `delowner${Date.now()}`;
 let ownerToken = '';
 let agentToken = '';
+let agentGaii = '';
 const agentName = 'delbot';
 
 async function createQueuedTask(title: string): Promise<string> {
@@ -82,6 +85,7 @@ await test('Register agent (interactive)', async () => {
     body: JSON.stringify({ name: agentName, owner: ownerName, capabilities: ['memory', 'actions'], scopes: ['*'] }),
   });
   assert(status === 201, `status ${status}: ${JSON.stringify(body)}`);
+  agentGaii = body.data.agent.gaii;
   agentToken = await getToken(body.data.agent.gaii, body.data.private_key);
 });
 
@@ -260,6 +264,83 @@ await test('9. Another owner cannot start this agent\'s task, and nothing is pus
   assert(d === null, `nothing is pushed for a refused Start, got ${JSON.stringify(d)}`);
   await t.close();
   await json(`/v1/owners/${encodeURIComponent(strangerName)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${strangerToken}` } });
+});
+
+// ─── Phase 4: v2 tasks are announced again on connect ───
+console.log('\nPhase 4 — v2 tasks on connect');
+
+async function createV2Task(assignedTo: string, text: string): Promise<string> {
+  const { status, body } = await json('/v1/agents/v2/tasks', {
+    method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ assignedTo, input: [{ kind: 'text', text }] }),
+  });
+  assert(status === 201, `create v2 task status ${status}: ${JSON.stringify(body)}`);
+  return body.data.task.taskId;
+}
+function v2Announced(t: TunnelClient, taskId: string): number {
+  return t.delivers.filter(d => d.kind === 'v2.task.assigned' && (d.payload as { taskId?: string } | undefined)?.taskId === taskId).length;
+}
+
+let v2OfflineId = '';
+await test('10. A v2 task created while the agent is offline is announced on connect, once, as the live frame', async () => {
+  // Before 2026-12-13 the live notice was the only one: an agent offline at creation heard nothing
+  // over its tunnel and found the task only on its own re-list.
+  v2OfflineId = await createV2Task(agentGaii, 'Offline v2 task');
+  const t = await TunnelClient.connect(BASE, agentToken);
+  await t.waitForBacklog(1500);
+  await sleep(200);
+  assert(v2Announced(t, v2OfflineId) === 1, `expected one v2.task.assigned for the offline task, got ${v2Announced(t, v2OfflineId)}`);
+  const d = t.delivers.find(f => (f.payload as { taskId?: string } | undefined)?.taskId === v2OfflineId)!;
+  assert(d.id === v2OfflineId, `the frame id is the task id, as the live notice's is, got ${d.id}`);
+  assert((d.payload as { status?: string }).status === 'working', `announced as working, got ${(d.payload as { status?: string }).status}`);
+  // The live notice for a task created while connected carries the same id, so a connector dedups the two.
+  const liveId = await createV2Task(agentGaii, 'Live v2 task');
+  const deadline = Date.now() + 1000;
+  while (v2Announced(t, liveId) === 0 && Date.now() < deadline) await sleep(25);
+  const live = t.delivers.find(f => (f.payload as { taskId?: string } | undefined)?.taskId === liveId);
+  assert(live !== undefined && live.kind === 'v2.task.assigned' && live.id === liveId, `live notice id ${live?.id} != ${liveId}`);
+  await t.close();
+});
+
+await test('11. A v2 task that settled is no longer announced', async () => {
+  const cancel = await json(`/v1/agents/v2/tasks/${v2OfflineId}/cancel`, { method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` } });
+  assert(cancel.status === 200, `cancel status ${cancel.status}: ${JSON.stringify(cancel.body)}`);
+  const t = await TunnelClient.connect(BASE, agentToken);
+  await t.waitForBacklog(1500);
+  await sleep(200);
+  assert(v2Announced(t, v2OfflineId) === 0, 'a cancelled v2 task is not announced');
+  await t.close();
+});
+
+await test('12. A sibling agent is not told of a v2 task assigned to another agent', async () => {
+  const reg = await json('/v1/agents', {
+    method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ name: 'delsibling', owner: ownerName, capabilities: ['memory'], scopes: ['*'] }),
+  });
+  assert(reg.status === 201, `sibling status ${reg.status}`);
+  const siblingToken = await getToken(reg.body.data.agent.gaii, reg.body.data.private_key);
+  const forOther = await createV2Task(agentGaii, 'Not the sibling\'s');
+  const t = await TunnelClient.connect(BASE, siblingToken);
+  await t.waitForBacklog(1500);
+  await sleep(200);
+  assert(v2Announced(t, forOther) === 0, 'the sibling heard nothing of the other agent\'s task');
+  await t.close();
+});
+
+await test('13. A stopped agent is told of a waiting v2 task only after its start', async () => {
+  const waiting = await createV2Task(agentGaii, 'Waits for the start');
+  const stop = await json(`/v1/agents/${agentName}/stop`, { method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` } });
+  assert(stop.status === 200, `stop status ${stop.status}: ${JSON.stringify(stop.body)}`);
+  const t = await TunnelClient.connect(BASE, agentToken);
+  await t.waitForBacklog(1500);
+  await sleep(200);
+  assert(v2Announced(t, waiting) === 0, 'a stopped agent is not handed a task it has not started');
+  const start = await json(`/v1/agents/${agentName}/start`, { method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` } });
+  assert(start.status === 200, `start status ${start.status}: ${JSON.stringify(start.body)}`);
+  const deadline = Date.now() + 2000;
+  while (v2Announced(t, waiting) === 0 && Date.now() < deadline) await sleep(50);
+  assert(v2Announced(t, waiting) === 1, 'the start announced the waiting v2 task');
+  await t.close();
 });
 
 // ─── Cleanup ───

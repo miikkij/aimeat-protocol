@@ -23,6 +23,8 @@
  * @structure createTask() · listTasks() · getTask() · setTaskStatus() · cancelTask()
  * @usage const out = await createTask(storage, config, req.auth!, req.body);
  * @version-history
+ *   2026-12-13 — TASK_ASSIGNED_KIND and TASK_UPDATED_KIND are defined in models/agent-v2-task.ts and
+ *     re-exported here.
  *   2026-12-12 — createTask tells the assignee's push targets (v2-messaging.ts deliverTaskToPushTargets),
  *     except when the caller files the first turn right after (firstTurnFollows, the A2A message/send).
  *   2026-11-04 — The running connector tunnel manager is read from nodeContext() (services/node-context.ts) in place of
@@ -41,7 +43,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentV2TaskRecord, AgentV2TaskStatus } from '../../storage/interface.js';
 import { V2_TASK_STATUSES } from '../../storage/types/agent-v2-tasks.js';
 import { resolveIdentity, isOwnerInPerson } from '../../utils/gaii.js';
-import { validateTaskInput, validateStatusInput, allowedFrom, isTerminal } from '../../models/agent-v2-task.js';
+import { validateTaskInput, validateStatusInput, allowedFrom, isTerminal, TASK_ASSIGNED_KIND, TASK_UPDATED_KIND } from '../../models/agent-v2-task.js';
 import { resolveRecipient, type Principal, type OpResult } from './v2-messaging-ops.js';
 import { nodeContext } from '../node/context.js';
 import { emitDelivery, emitTaskMoved } from '../event-bus.js';
@@ -51,9 +53,8 @@ import type { AiProvenanceRecordRow } from '../../storage/interface.js';
 import { isStopped } from './stop-rules.js';
 import { deliverTaskToPushTargets } from './v2-messaging.js';
 
-/** The tunnel `deliver` kinds for task news. Additive: the wire's `kind` is an open string. */
-export const TASK_ASSIGNED_KIND = 'v2.task.assigned';
-export const TASK_UPDATED_KIND = 'v2.task.updated';
+/** The tunnel `deliver` kinds for task news, defined in the model (models/agent-v2-task.ts). */
+export { TASK_ASSIGNED_KIND, TASK_UPDATED_KIND };
 
 const MAX_LIST_LIMIT = 200;
 

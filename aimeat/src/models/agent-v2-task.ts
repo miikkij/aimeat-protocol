@@ -18,6 +18,8 @@
  *   validateTaskInput() · validateStatusInput() · publicTask()
  * @usage const { ok, defects, task } = validateTaskInput(req.body);
  * @version-history
+ *   2026-12-13 — TASK_ASSIGNED_KIND and TASK_UPDATED_KIND moved here from v2-tasks-ops.ts, so the
+ *     connect backlog sends the same kind without importing the ops layer.
  *   v1.1.1 — 2026-11-15 — The status refusal names the cancel endpoint, not "the cancel door".
  *   v1.1.0 — 2026-10-08 — publicTask() names the task's provenance record (aiProvenanceId, aiprov D8).
  *   v1.0.0 — 2026-09-01 — Initial (Agent v2, V5).
@@ -29,6 +31,14 @@ import { validatePartsArray, type MessageDefect } from './agent-v2-message.js';
 
 /** What a stored task says it is, for a reader that meets one on its own. */
 export const TASK_SPEC = 'aimeat.task/v1';
+
+/**
+ * The tunnel `deliver` kinds for task news. Additive: the wire's `kind` is an open string. Here, in
+ * the model, because two code paths send the first one: the live notice when a task is created
+ * (services/agent/v2-tasks-ops.ts) and the connect backlog (services/connect-tunnel/push.ts).
+ */
+export const TASK_ASSIGNED_KIND = 'v2.task.assigned';
+export const TASK_UPDATED_KIND = 'v2.task.updated';
 
 export const TASK_LIMITS = {
   /** Characters in a status message. One line for a person. */

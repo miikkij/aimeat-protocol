@@ -17,6 +17,9 @@
  * @structure PushContext · sendBacklog() · pushTaskCancellations() · onMemoryWrite()
  * @usage import { sendBacklog, pushTaskCancellations } from './push.js';
  * @version-history
+ *   2026-12-13 — sendBacklog announces every open v2 task assigned to the identity again, as the
+ *     v2.task.assigned frame the live notice sends (openV2TasksOf), so an agent offline when the task
+ *     was created learns of it on connect, attach and start, as a v1 task already was.
  *   2026-11-01 — onMemoryWrite reads a record's id from the end of its key (recordAt), so a published
  *     record whose id holds a dot wakes its space's subscribers under its whole id; it woke nobody
  *     (secaudit2026oct31w2 round 10b, dotted record ids).
@@ -37,8 +40,10 @@ import type { MemoryWriteEvent } from '../event-bus.js';
 import { parseWorkspaceRecordKey, spaceKeyOf } from './wire.js';
 import { isStopped, placeStopOf } from '../agent/stop-rules.js';
 import { retiredFromWorkspace, type WorkspaceEngagement } from '../workspace/engagements.js';
-import { ownerGhiiOf } from '../../utils/gaii.js';
+import { ownerGhiiOf, localAccountOf } from '../../utils/gaii.js';
 import { recordAt } from '../workspace/record-key.js';
+import type { AgentV2TaskRecord } from '../../storage/interface.js';
+import { TASK_ASSIGNED_KIND } from '../../models/agent-v2-task.js';
 
 /**
  * Just enough of a connection for a push: whose it is, whether its socket is still open, and whether
@@ -118,6 +123,8 @@ export async function sendBacklog(ctx: PushContext, conn: PushConn): Promise<voi
     const tasks = [...taskById.values()];
     const messages = pendingMessages;
 
+    const v2Open = await openV2TasksOf(ctx.storage, principal, conn.stopped);
+
     if (conn.ws.readyState !== WebSocket.OPEN) return;
     ctx.sendTo(conn, {
       type: 'backlog',
@@ -125,11 +132,41 @@ export async function sendBacklog(ctx: PushContext, conn: PushConn): Promise<voi
       payload: { tasks, messages },
       timestamp: new Date().toISOString(),
     });
+    // A V2 TASK IS ANNOUNCED AGAIN, AS IT WAS ANNOUNCED LIVE. The live notice (v2-tasks-ops.ts
+    // notify) goes out only while the assignee holds a socket, so an agent that was offline when the
+    // task was created never heard of it, and a v2 task has no `queued` row the backlog above would
+    // carry. Each open task goes out as the same `deliver` frame, with the same id and payload, so a
+    // connector that handles the live notice needs no change to handle this one. Like the backlog,
+    // it is computed from the store and not from what was acked.
+    for (const t of v2Open) {
+      ctx.stats.deliveriesTotal++;
+      ctx.sendTo(conn, {
+        type: 'deliver', id: t.taskId, kind: TASK_ASSIGNED_KIND,
+        payload: { taskId: t.taskId, status: t.status, contextId: t.contextId },
+      });
+    }
   } catch (err) {
     logger.error('Connect tunnel backlog failed', { event: 'connect_tunnel.error', principal: conn.principal, error: err instanceof Error ? err.message : String(err) });
   }
 }
 
+
+/** At most this many v2 tasks are announced on one connect, newest first. */
+const V2_BACKLOG_LIMIT = 200;
+
+/**
+ * The v2 tasks still waiting on `principal`: assigned to it and `working`. `input_required` is left
+ * out, because such a task waits on its caller, not on the worker. For a stopped agent only the tasks
+ * it already started, the same rule the v1 backlog keeps with `active`: work it is doing, not work
+ * waiting for a start. A read that fails costs the announcement and never the backlog.
+ */
+async function openV2TasksOf(storage: Storage, principal: string, stopped: boolean | undefined): Promise<AgentV2TaskRecord[]> {
+  const owner = localAccountOf(principal);
+  if (!owner) return [];
+  const open = await storage.listAgentV2Tasks(owner, { assignedTo: principal, status: ['working'], limit: V2_BACKLOG_LIMIT })
+    .catch(err => { logger.warn('connect tunnel backlog: v2 tasks not read', { principal, error: String(err) }); return [] as AgentV2TaskRecord[]; });
+  return stopped ? open.filter(t => t.startedAt) : open;
+}
 
 /**
  * May a cancel marker held in `markerNamespace` cancel `task`? The same two parties the task routes
