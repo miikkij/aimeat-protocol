@@ -2,142 +2,168 @@
  * @file public/views/agents-hub/hub-panel.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The panel beside an open agent on the Agents page (canvas K1 and K2, 2026-12-12), in
- *   three parts:
+ * @description The panel beside an open agent on the Agents page (canvas L2 and L4, 2026-12-12), in
+ *   three parts named by the question a person has:
  *
- *   - Activity: its routines (the schedules that name it, each with its own switch, so the scheduler
- *     is reached through the agent that runs the job and not as one long list), what wakes it, the
- *     computer it runs on, and how it works (hub-howto.js).
- *   - Outputs: the work it finished, each opening what it produced (views/home/agent-work.js).
- *   - Connections: what it is tied to: this AIMEAT always, where its finished work goes, the
- *     workspace spaces it watches (a contract agent), the apps that show its work, its permissions
- *     in plain words, and for an agent of an app, that an app uses its key.
+ *   - What it does: its routines (hub-routines.js), when it starts work (only the ways that hold),
+ *     whether it starts by itself (hub-howto.js), and its computer.
+ *   - Results: where its results are saved, changed here, and the work it finished.
+ *   - Connections: what it can reach, one row each: this AIMEAT always, the workspace spaces it
+ *     watches, the apps that show its work, what it may do; and the expert details folded under
+ *     "More settings".
  *
- *   The controls that need a form of their own (moving to another computer, choosing where the work
- *   goes, its definition and permissions) open the pages that already hold them, so nothing is
- *   built twice.
+ *   EVERYTHING IS CHANGED WHERE IT IS SHOWN. The first version sent Move, Change and Narrow to three
+ *   older pages that spoke their own words and had no way back; a person stopped there. Moving to
+ *   another computer and choosing where the results go now open in place. The full settings card is
+ *   reached only from "More settings", which says that it opens Settings & Controls.
  *
  *   Composed from library components only; it has no sheet of its own.
- * @structure HubPanel({ item, record, connectors, tasks, navigate, onChanged })
- * @usage html`<${HubPanel} item=${worker} record=${rec} connectors=${list} tasks=${tasks} navigate=${navigate} onChanged=${reload} />`
+ * @structure HubPanel({ item, record, tasks, connectors, onChanged })
+ * @usage html`<${HubPanel} item=${worker} record=${rec} tasks=${tasks} connectors=${hub.connectors} onChanged=${reload} />`
  * @version-history
+ *   v2.0.0 — 2026-12-12 — The parts are What it does, Results and Connections; routines, the computer
+ *     and where results are saved are changed in place; "What wakes it" with its Yes and No rows goes
+ *     for the ways that hold; the words follow canvas L3.
  *   v1.0.0 — 2026-12-12 — Initial (wish-agentit-sivu-kanvaksen-mukaan-lista-keskustelu-paneeli-verkk).
  */
 import { h } from 'preact';
-import { useState, useEffect, useCallback } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
-import { swallowed } from '/js/swallowed.js';
-import { ago, dateTime } from '/js/format.js';
+import { ago } from '/js/format.js';
 import { areaLine, invitesPeople, invitesSentence } from '/js/consent-vocab.js';
 import { Tabs } from '/components/Tabs.js';
 import { Facts } from '/components/Facts.js';
-import { Switch } from '/components/Switch.js';
 import { Note } from '/components/Note.js';
 import { LineList } from '/components/LineList.js';
-import { Action } from '/components/Action.js';
+import { Choice } from '/components/Choice.js';
+import { Collapsible } from '/components/Collapsible.js';
+import { Code } from '/components/Mark.js';
+import { SubHeading } from '/components/SubHeading.js';
+import { Action, Actions, Loud } from '/components/Action.js';
 import { Stack } from '/components/Layout.js';
-import { listAgentSchedules, setScheduleEnabled } from '/js/services/schedules.js';
-import { machineName, whenWords } from '/views/home/agents-band.js';
-import { placeWords } from '/views/home/agent-ties-parts.js';
+import { moveAgent } from '/js/services/agent-draft.js';
+import { machineName } from '/views/home/agents-band.js';
+import { placeWords, WorkplaceEditor } from '/views/home/agent-ties-parts.js';
 import { HowItWorks } from '/views/agents-hub/hub-howto.js';
-import { w } from '/views/agents-hub/hub-words.js';
+import { HubRoutines } from '/views/agents-hub/hub-routines.js';
+import { w, isTalkAi } from '/views/agents-hub/hub-words.js';
 
-const HOME = '/v1/home';
-const yes = () => w('yes', 'Yes');
-const no = () => w('no', 'No');
-
-/** @param {{ item: any, record: any, connectors: Array<any>, tasks: Array<any>|null, navigate: (p: string) => void, onChanged: () => void }} props */
-export function HubPanel({ item, record, tasks, onChanged }) {
-  const [part, setPart] = useState('activity');
-  const [jobs, setJobs] = useState(/** @type {any[]|null} */ (null));
+/** The computer the agent works on, with the way to move it to another one in place. */
+function ComputerPart({ item, connectors, onChanged }) {
+  const [moving, setMoving] = useState(false);
+  const others = (connectors ?? []).filter((c) => c.id !== item.connector?.id);
+  const [target, setTarget] = useState((others.find((c) => c.online) ?? others[0])?.id ?? '');
   const [busy, setBusy] = useState(false);
-  const name = item.name;
-  const isAi = item.kind === 'ai';
-
-  const loadJobs = useCallback(async () => {
-    if (isAi) { setJobs([]); return; }
-    const out = await listAgentSchedules(name).catch((err) => { swallowed('agents hub: schedules', err); return null; });
-    setJobs(out?.data?.managed ?? []);
-  }, [name, isAi]);
-  useEffect(() => { setJobs(null); loadJobs(); }, [loadJobs]);
-
-  const toggle = async (job) => {
-    if (busy) return;
-    setBusy(true);
-    try { await setScheduleEnabled(job.id, !job.enabled); await loadJobs(); onChanged?.(); }
-    catch (err) { swallowed('agents hub: schedule switch', err); }
+  const [said, setSaid] = useState(/** @type {null | { ok: boolean, text: string }} */ (null));
+  const pc = item.connector;
+  const seen = (connectors ?? []).find((c) => c.id === pc?.id)?.last_seen;
+  const move = async () => {
+    if (busy || !target) return;
+    setBusy(true); setSaid(null);
+    try { await moveAgent(item.name, target); setMoving(false); setSaid({ ok: true, text: w('problem.moved', 'Moved. It goes on with the work on that computer.') }); onChanged?.(); }
+    catch (err) { setSaid({ ok: false, text: err?.message || String(err) }); }
     finally { setBusy(false); }
   };
+  return html`
+    <${Facts} tiles rows=${[{
+      k: w('panel.computer', 'Computer'),
+      v: pc ? machineName(pc) : w('panel.noComputer', 'No computer runs it yet'),
+      state: pc ? (pc.online ? 'fine' : 'attention') : 'attention',
+      sub: pc ? (pc.online ? w('panel.on', 'On now') : (seen ? w('panel.offSeen', 'Not on · last connected {when}').replace('{when}', ago(seen)) : w('panel.off', 'Not on'))) : undefined,
+      action: !moving && others.length > 0 ? html`<${Action} small onClick=${() => setMoving(true)}>${w('panel.move', 'Change')}<//>` : undefined,
+    }]} />
+    ${moving ? html`
+      <${Choice} boxed cols=${1} ariaLabel=${w('problem.moveTo', 'Move it to')} value=${target} onChange=${setTarget}
+        options=${others.map((c) => ({ value: c.id, label: machineName(c), hint: c.online ? w('problem.pcOn', 'On now') : w('problem.pcOff', 'Not on') }))} />
+      <${Actions}>
+        <${Loud} control disabled=${busy || !target} onClick=${move}>${w('panel.moveDo', 'Move it here')}<//>
+        <${Action} disabled=${busy} onClick=${() => setMoving(false)}>${w('problem.cancelMove', 'Cancel')}<//>
+      <//>` : null}
+    ${said ? html`<${Note} kind="message" error=${!said.ok}>${said.text}<//>` : null}`;
+}
 
-  const settings = `/v1/profile?tab=agents&agent=${encodeURIComponent(name)}`;
-  const page = `${HOME}?agent=${encodeURIComponent(name)}`;
+/** The ways this agent starts work that hold now, one sentence each. */
+function startsOf(item, hasRoutines) {
+  if (isTalkAi(item)) return [w('starts.talk', 'When you talk to it in its own program, and when it reads a task you gave it here.')];
+  const out = [w('starts.task', 'When you, your AI, another agent or an app gives it a task')];
+  if (hasRoutines || item.schedule) out.push(w('starts.routine', 'At the time of its routines'));
+  if (item.hears_messages) out.push(w('starts.message', 'When you write to it'));
+  for (const s of item.watches ?? []) out.push(w('starts.record', 'When a new record comes to {space}').replace('{space}', s.space));
+  return out;
+}
+
+/** @param {{ item: any, record: any, tasks: Array<any>|null, connectors: Array<any>, onChanged: () => void }} props */
+export function HubPanel({ item, record, tasks, connectors, onChanged }) {
+  const [part, setPart] = useState('does');
+  const [placing, setPlacing] = useState(false);
+  const [more, setMore] = useState(false);
+  const talk = isTalkAi(item);
   const scopes = record?.default_scopes ?? [];
-  const lastFailed = (tasks ?? []).find((x) => x.status === 'failed' || x.status === 'done');
+  const settings = `/v1/profile?tab=agents&agent=${encodeURIComponent(item.name)}`;
 
-  const activity = html`
-    <${Facts} tiles rows=${[
-      !isAi && { k: w('panel.routines', 'Routines'),
-        v: jobs === null ? '…' : jobs.length === 0 ? w('panel.noRoutines', 'None') : html`
-          <${Stack} gap="tight">${jobs.map((job) => html`
-            <${Switch} key=${job.id} on=${job.enabled} disabled=${busy} onToggle=${() => toggle(job)}
-              label=${`${job.displayName || job.display_name || job.name || job.cron}${job.nextRunAt ? ' · ' + w('panel.next', 'next {when}').replace('{when}', dateTime(job.nextRunAt, { dateStyle: 'short', timeStyle: 'short' })) : ''}`} />`)}
-          <//>`,
-        sub: lastFailed?.status === 'failed'
-          ? w('panel.routineFailed', 'The schedule fired, but the work failed {when}.').replace('{when}', ago(lastFailed.updatedAt))
-          : undefined },
-      !isAi && { k: w('panel.wakes', 'What wakes it'), v: html`
-        <${Stack} gap="tight">
-          <span>${w('wake.routine', 'A routine')}: ${item.schedule || (jobs ?? []).some((j) => j.enabled) ? yes() : no()}</span>
-          <span>${w('wake.message', 'A message from you')}: ${item.hears_messages ? yes() : item.hears_messages === false ? no() : w('wake.unknown', 'Not known')}</span>
-          <span>${w('wake.record', 'A new record in a workspace')}: ${(item.watches ?? []).length ? yes() : no()}</span>
-          <span>${w('wake.task', 'A task from your AI, another agent or an app')}: ${yes()}</span>
-        <//>` },
-      !isAi && { k: w('panel.computer', 'Computer'),
-        v: item.connector ? `${machineName(item.connector)} · ${item.connector.online ? w('panel.on', 'On') : w('panel.off', 'Not connected')}` : w('panel.noComputer', 'No computer has taken it on yet'),
-        sub: item.when ? whenWords(item) : undefined,
-        action: html`<${Action} small href=${page}>${w('panel.move', 'Move')}<//>` },
-      isAi && { k: w('panel.seen', 'Last online'), v: item.last_seen ? ago(item.last_seen) : w('row.neverSeen', 'Not seen yet') },
-    ].filter(Boolean)} />
-    <${HowItWorks} item=${item} record=${record} onChanged=${onChanged} />`;
+  const does = html`
+    ${item.description ? html`<${Note} kind="lead">${item.description}<//>` : null}
+    <${SubHeading} level=${3}>${w('panel.routines', 'Routines')}<//>
+    <${HubRoutines} name=${item.name} onChanged=${onChanged} />
+    <${SubHeading} level=${3}>${w('panel.starts', 'When it starts work')}<//>
+    <${Stack} gap="tight">${startsOf(item, !!item.schedule).map((s, i) => html`<${Note} key=${i} kind="hint">${s}<//>`)}<//>
+    ${talk ? null : html`
+      <${SubHeading} level=${3}>${w('how.label', 'Does it start by itself')}<//>
+      <${HowItWorks} item=${item} record=${record} onChanged=${onChanged} />
+      <${ComputerPart} item=${item} connectors=${connectors} onChanged=${onChanged} />`}`;
 
   const done = (tasks ?? []).filter((x) => x.status === 'done');
-  const outputs = isAi
-    ? html`<${Note} kind="quiet">${w('outputs.ai', 'What it made is in the places it wrote to: your memory, workspaces and apps.')}<//>`
-    : done.length === 0
-      ? html`<${Note} kind="quiet">${w('outputs.none', 'It has finished no work yet.')}<//>`
-      : html`<${LineList} rows=${done.slice(0, 15).map((x) => ({
-          id: x.id, name: x.title || x.id, text: ago(x.updatedAt || x.createdAt),
-          href: `${HOME}?agent=${encodeURIComponent(name)}&work=${encodeURIComponent(x.id)}`,
-        }))} />`;
+  const results = html`
+    ${talk ? null : html`
+      <${Facts} tiles rows=${[{
+        k: w('results.saved', 'Results are saved'),
+        v: item.work_goes_to ? placeWords(item.work_goes_to) : w('results.own', 'In the agent\'s own memory, only you see them'),
+        action: placing ? undefined : html`<${Action} small onClick=${() => setPlacing(true)}>${w('results.change', 'Change')}<//>`,
+      }]} />
+      ${placing ? html`<${WorkplaceEditor} name=${item.name} current=${item.work_goes_to}
+        onDone=${async () => { setPlacing(false); onChanged?.(); }} onCancel=${() => setPlacing(false)} />` : null}`}
+    <${SubHeading} level=${3}>${w('results.latest', 'Latest results')}<//>
+    ${talk
+      ? html`<${Note} kind="quiet">${w('results.ai', 'What it made is where it wrote it: your memory, workspaces and apps. The conversation shows what it did here.')}<//>`
+      : done.length === 0
+        ? html`<${Note} kind="quiet">${w('results.none', 'It has finished no work yet.')}<//>`
+        : html`<${LineList} rows=${done.slice(0, 15).map((x) => ({
+            id: x.id, name: x.title || x.id, text: ago(x.updatedAt || x.createdAt),
+            // What it produced opens on the work's own page, whose way back returns to this agent here.
+            href: `/v1/home?agent=${encodeURIComponent(item.name)}&work=${encodeURIComponent(x.id)}`,
+          }))} />`}`;
 
   const links = html`
-    ${item.kind === 'app' ? html`<${Note} kind="message">${w('links.appKey', 'An app or a service uses this agent\'s key to do one job. You do not talk to it; you see here what it may do.')}<//>` : null}
+    <${Note} kind="hint">${w('links.lede', 'What it can reach.')}<//>
     <${Facts} tiles rows=${[
-      { k: 'AIMEAT', v: w('links.aimeat', 'Always: memory, workspaces, tasks') },
-      !isAi && { k: w('links.goes', 'Where its work goes'),
-        v: item.work_goes_to ? placeWords(item.work_goes_to) : w('links.goesOwn', 'Its own memory, only you see it'),
-        action: html`<${Action} small href=${page}>${w('links.change', 'Change')}<//>` },
-      !isAi && (item.watches ?? []).length > 0 && { k: w('links.watches', 'Workspaces it watches'),
-        v: item.watches.map((s) => s.space).join(', '), sub: w('links.watchesSub', 'A record published there gives it work.') },
-      !isAi && (item.apps ?? []).length > 0 && { k: w('links.apps', 'Apps that show its work'),
-        v: item.apps.map((a) => a.name || a.filename).join(', ') },
-      { k: w('links.rights', 'Permissions'), v: areaLine(scopes, t),
-        sub: (record?.invites_people ?? invitesPeople(scopes)) ? invitesSentence(t) : undefined,
-        action: html`<${Action} small href=${settings}>${w('links.narrow', 'Narrow')}<//>` },
+      { k: 'AIMEAT', v: w('links.aimeat', 'Reads and writes your memory, workspaces and tasks'), sub: w('links.always', 'Always on') },
+      ...(item.watches ?? []).map((s) => ({ k: w('links.space', 'Workspace space'), v: s.space, sub: w('links.watchesSub', 'A new record there gives it work') })),
+      ...(item.apps ?? []).map((a) => ({ k: w('links.app', 'App'), v: a.name || a.filename, sub: w('links.appSub', 'Shows its work') })),
+      item.kind === 'app' && { k: w('links.appKey', 'Used by an app'), v: w('links.appKeyText', 'An app uses this agent to do one job. You see here what it may do.') },
+      { k: w('links.rights', 'What it may do'), v: areaLine(scopes, t),
+        sub: (record?.invites_people ?? invitesPeople(scopes)) ? invitesSentence(t) : undefined },
     ].filter(Boolean)} />
-    <${Action} href=${settings}>${w('links.all', 'All its settings →')}<//>`;
+    <${Collapsible} title=${w('links.more', 'More settings')} open=${more} onToggle=${() => setMore(!more)}>
+      <${Stack} gap="small">
+        <${Facts} rows=${[
+          { k: w('links.id', 'Its identifier (GAII)'), v: html`<${Code}>${record?.gaii || item.name}<//>` },
+          record?.credential?.state && { k: w('links.signin', 'Sign-in'), v: record.credential.state === 'ok' ? w('links.signinOk', 'In order') : w('links.signinAttention', 'Needs a look') },
+        ].filter(Boolean)} />
+        <${Action} href=${settings}>${w('links.all', 'All its settings in Settings & Controls →')}<//>
+      <//>
+    <//>`;
 
   return html`
     <${Stack} gap="medium">
       <${Tabs} kind="view" tone="filter" label=${w('panel.label', 'About the agent')} value=${part} onSelect=${setPart}
         items=${[
-          { value: 'activity', label: w('panel.activity', 'Activity') },
-          { value: 'outputs', label: w('panel.outputs', 'Outputs') },
+          { value: 'does', label: w('panel.does', 'What it does') },
+          { value: 'results', label: w('panel.results', 'Results') },
           { value: 'links', label: w('panel.links', 'Connections') },
         ]} />
-      ${part === 'activity' ? activity : part === 'outputs' ? outputs : links}
+      ${part === 'does' ? does : part === 'results' ? results : links}
     <//>`;
 }
 

@@ -17,6 +17,7 @@
  * @structure howItWorks(item, record) · HowItWorks({ item, record, onChanged })
  * @usage html`<${HowItWorks} item=${worker} record=${rec} onChanged=${reload} />`
  * @version-history
+ *   v1.1.0 — 2026-12-12 — The choice asks "Does it start by itself" in the words of canvas L3.
  *   v1.0.0 — 2026-12-12 — Initial (wish-agentit-sivu-kanvaksen-mukaan-lista-keskustelu-paneeli-verkk).
  */
 import { h } from 'preact';
@@ -27,11 +28,11 @@ import { apiPatch } from '/js/api.js';
 import { Choice } from '/components/Choice.js';
 import { Note } from '/components/Note.js';
 import { setAgentStopped } from '/js/services/agent-draft.js';
-import { w } from '/views/agents-hub/hub-words.js';
+import { w, isTalkAi } from '/views/agents-hub/hub-words.js';
 
 /** The choice that holds now: talk, self, ask or stopped. */
 export function howItWorks(item, record) {
-  if (item.kind === 'ai') return 'talk';
+  if (isTalkAi(item)) return 'talk';
   if (item.stopped || record?.stopped) return 'stopped';
   return record?.task_start_effective === 'confirm' ? 'ask' : 'self';
 }
@@ -63,10 +64,10 @@ export function HowItWorks({ item, record, onChanged }) {
   };
 
   return html`
-    <${Choice} boxed cols=${1} ariaLabel=${w('how.label', 'How it works')} value=${now} onChange=${choose} disabled=${busy}
+    <${Choice} boxed cols=${1} ariaLabel=${w('how.label', 'Does it start by itself')} value=${now} onChange=${choose} disabled=${busy}
       options=${[
-        { value: 'self', label: w('how.self', 'Works by itself'), hint: w('how.selfHint', 'Starts a task it is given, or a routine, right away. The result comes to Done and in progress.') },
-        { value: 'ask', label: w('how.ask', 'Asks first'), hint: w('how.askHint', 'Every task waits for your OK in Waits for you. You or your AI presses Start.') },
+        { value: 'self', label: w('how.self', 'Starts as soon as it gets a task'), hint: w('how.selfHint', 'A task or a routine starts right away. The result comes to Done and in progress.') },
+        { value: 'ask', label: w('how.ask', 'Asks you first'), hint: w('how.askHint', 'Every task waits for your yes in Waits for you. You or your AI presses Start.') },
         { value: 'stopped', label: w('how.stopped', 'Stopped'), hint: w('how.stoppedHint', 'Finishes the work it has and starts nothing new. Routines are skipped. Its key and permissions stay.') },
       ]} />
     ${(record?.task_start_held_by ?? []).length

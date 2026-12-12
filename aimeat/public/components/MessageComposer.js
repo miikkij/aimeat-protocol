@@ -22,11 +22,13 @@
  *   - `focusNonce`: bumping it puts the cursor in the field (after ↩ Reply on a message);
  *   - `sending`: the button says it is sending and does not send twice.
  * @structure MessageComposer({ recipient, sendLabel, sending, onSend, initialText, draftKey,
- *   focusNonce, voiceMaxSeconds }) · loadToastUI() · bigEditorHeight()
+ *   focusNonce, voiceMaxSeconds, placeholder }) · loadToastUI() · bigEditorHeight()
  * @usage html`<${Composer} tone="message" key=${'c-' + convId} recipient=${peer} sendLabel=${t('inbox.reply')}
  *          sending=${sending} onSend=${(recipient, markdown, files, reset) => …} draftKey=${'aimeat.inbox.draft.' + convId} />`
  *   Remount it (a `key` per conversation) so a draft never leaks between threads.
  * @version-history
+ *   2026-12-12 — `placeholder`: a page may say what the field takes ("Write a task"); without it the
+ *     field reads as before.
  *   2026-11-27 — The bigger-editor tool draws the expand and shrink Glyph marks instead of ⤢ ⤡.
  *   2026-11-27 — The attach tool, a chip's kind mark (recording, file) and its remove button draw the
  *     attach, mic and close Glyph marks instead of emoji and the ✕ letter.
@@ -91,8 +93,9 @@ export function bigEditorHeight() {
 /* Owns its own draft + file state; calls onSend(recipient, markdown, files, reset). */
 export function MessageComposer({
   recipient, sendLabel, sending, onSend, initialText = '', draftKey = '', focusNonce = 0,
-  voiceMaxSeconds = 300,
+  voiceMaxSeconds = 300, placeholder,
 }) {
+  const hint = placeholder || t('inbox.bodyPlaceholder');
   // Restore an in-progress draft for this conversation/compose (localStorage), or the passed initialText.
   const readDraft = () => { try { return draftKey ? (localStorage.getItem(draftKey) || '') : ''; } catch { return ''; } };   // eslint-disable-line aimeat/no-silent-catch -- a browser API refusing here IS the answer
   const seeded = initialText || readDraft();   // an explicit suggested reply wins; else restore a draft
@@ -338,11 +341,11 @@ export function MessageComposer({
         // half the pane while the textarea inside it was 40px.
         ? html`<div key="rich" class="poster-composer-editor" ref=${containerRef}></div>`
         : mode === 'simple'
-        ? html`<textarea key="thin" class="poster-composer-input" rows="1" ref=${taRef} placeholder=${t('inbox.bodyPlaceholder')}
+        ? html`<textarea key="thin" class="poster-composer-input" rows="1" ref=${taRef} placeholder=${hint}
             value=${md} onPaste=${handleImagePaste}
             onInput=${(e) => { setMd(e.target.value); saveDraft(e.target.value); autoGrow(e.target); }}></textarea>`
         : html`<div key="fallback" class="poster-composer-fallback">
-            <textarea class="poster-composer-area" rows="3" ref=${taRef} placeholder=${t('inbox.bodyPlaceholder')}
+            <textarea class="poster-composer-area" rows="3" ref=${taRef} placeholder=${hint}
               value=${md} onPaste=${handleImagePaste}
               onInput=${(e) => { setMd(e.target.value); saveDraft(e.target.value); }}></textarea>
             <div class="poster-composer-preview"><${Markdown} text=${md} /></div>

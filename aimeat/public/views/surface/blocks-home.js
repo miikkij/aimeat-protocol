@@ -17,6 +17,8 @@
  *   OwnAimeatBlock · TrustBlock · StepsBlock
  * @usage Reached through views/surface/block-map.js, never imported directly by a view.
  * @version-history
+ *   2026-12-12: The agents band's count is every agent, the connected AIs included, as the Agents page
+ *     counts them; it counted the agents the node runs only, so the home said 4 and the page 7.
  *   2026-12-02: What a closed section shows (FoldFacts, views/surface/home-fold.js): what waits and
  *     what waits for an answer with their moments, what has gone quiet, the agents at work and the
  *     proposals, how far the setup is (done: it starts closed), and the latest events.
@@ -351,14 +353,15 @@ export function AgentsBlock(/** @type {{ ctx?: any, props?: Record<string, any>,
   const { data } = useShared('home-agents', state?.initialized ? `/v1/home/agents?limit=${max}` : '',
     ['agents', 'open-items', 'scheduler']);
   if (!state?.initialized || !data) return null;
-  // The count the home's contents rail shows beside this band: the agents at work, all of them.
-  const atWork = data.worker_total ?? (data.workers ?? []).length;
+  // The count the home's contents rail shows beside this band: every agent, the AIs connected over MCP
+  // as well as the agents the node runs, the count the Agents page heads its list with.
+  const total = (data.worker_total ?? (data.workers ?? []).length) + (data.connected_total ?? (data.connected ?? []).length);
   const proposed = (data.proposals ?? []).length;
   const summary = [
-    counted('home.fold.sum.atWork', '{n} at work', atWork),
+    counted('home.fold.sum.agents', '{n} agents', total),
     proposed ? counted('home.fold.sum.proposals', '{n} proposals wait', proposed) : '',
   ].filter(Boolean).join(' · ');
-  return html`<div class="rail-mark" data-rail-count=${atWork ? String(atWork) : ''}>
+  return html`<div class="rail-mark" data-rail-count=${total ? String(total) : ''}>
     <${FoldFacts} summary=${summary} />
     <${AgentsBand} data=${data} navigate=${ctx?.navigate} />
   </div>`;

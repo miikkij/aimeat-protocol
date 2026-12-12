@@ -1129,6 +1129,8 @@
       "/views/agents-hub/hub-overview.js": "/views/agents-hub/hub-overview.js",
       "/views/agents-hub/hub-agent.js": "/views/agents-hub/hub-agent.js",
       "/views/agents-hub/hub-panel.js": "/views/agents-hub/hub-panel.js",
+      "/views/agents-hub/hub-problem.js": "/views/agents-hub/hub-problem.js",
+      "/views/agents-hub/hub-routines.js": "/views/agents-hub/hub-routines.js",
       "/views/agents-hub/hub-howto.js": "/views/agents-hub/hub-howto.js",
       "/views/agents-hub/hub-work.js": "/views/agents-hub/hub-work.js",
       "/views/profile/fleet-tab.stop-all.js": "/views/profile/fleet-tab.stop-all.js",
@@ -1458,8 +1460,10 @@
       if (pathname === '/v1/home' && /[?&]agent=/.test(search) && /[?&]work=/.test(search)) {
         return () => import('/views/home/agent-work.js');
       }
+      // The old one-agent page's address opens the agent on the Agents page, where everything about
+      // it is changed in place (decision-agentit-sivulla-yksi-lista-ilman-lajiryhmi-rutiinit-ovat-age).
       if (pathname === '/v1/home' && /[?&]agent=/.test(search)) {
-        return () => import('/views/home/agent.js');
+        return () => import('/views/home/agents-page.js');
       }
       if (pathname === '/v1/home' && /[?&](computers|machines)=/.test(search)) {
         return () => import('/views/home/machines.js');

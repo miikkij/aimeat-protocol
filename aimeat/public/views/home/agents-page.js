@@ -8,7 +8,7 @@
  *
  *   ONE PAGE IN PLACE OF THREE. The home's Agents page, the Agents page of Settings & Controls and the
  *   Agent status page each listed the agents and each counted something else. This page lists every
- *   agent in four groups on the left (views/agents-hub/hub-list.js), opens the overview first (what
+ *   agent in one list on the left (views/agents-hub/hub-list.js), opens the overview first (what
  *   waits for the person, what the agents did, the stop for all of them: hub-overview.js), and opens
  *   one agent as a conversation with its panel beside it (hub-agent.js, hub-panel.js).
  *
@@ -22,6 +22,11 @@
  * @structure default AgentsPageView({ navigate })
  * @usage routed at /v1/home?agents=1 by spa.html; the header's Agents link
  * @version-history
+ *   v3.0.0 — 2026-12-12 — One list with no groups, what stops each agent worked out once
+ *     (hub-problem.js) and shown in its row, in the overview and over its conversation; the old
+ *     one-agent address (?agent=<name>) opens the agent here; the head line counts agents and
+ *     computers in words that read right for one and for many
+ *     (decision-agentit-sivulla-yksi-lista-ilman-lajiryhmi-rutiinit-ovat-age, canvas Joulukuu 3).
  *   v2.2.0 — 2026-12-12 — On one column (a phone, a narrow window) the open agent's head opens its
  *     panel as a view of its own, with a way back to the conversation; the panel stood under the list
  *     there and the full-screen pane covered it.
@@ -56,7 +61,8 @@ import { HubPanel } from '/views/agents-hub/hub-panel.js';
 import { useAgentWork } from '/views/agents-hub/hub-work.js';
 import { Beside } from '/components/Layout.js';
 import { w } from '/views/agents-hub/hub-words.js';
-import { agentNeedsAttention } from '/js/services/agents.js';
+import { problemOf } from '/views/agents-hub/hub-problem.js';
+import { AGENT_WAITS } from '/views/agents-hub/hub-overview.js';
 
 const PAGE = '/v1/home?agents=1';
 /** The live-update domains that change what this page shows. */
@@ -80,8 +86,29 @@ function useOneColumn() {
   return one;
 }
 
-/** The agent the address opens, or null for the overview. */
-const openedName = () => new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').get('a') || null;
+/** The agent the address opens, or null for the overview. `agent=` is the old one-agent page's
+ *  address, which spa.html now routes here, so a link or bookmark to it opens the agent on this page. */
+const openedName = () => {
+  const q = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
+  return q.get('a') || q.get('agent') || null;
+};
+
+/** The recent tasks of one agent from the whole list's `recent`, in the shape problemOf reads. */
+const recentOf = (hub, name) => (hub?.recent ?? []).filter((r) => r.agent === name)
+  .map((r) => ({ id: r.id, title: r.title, status: r.status, updatedAt: r.updated_at, createdAt: r.created_at }));
+
+/** What stops each agent, by name (views/agents-hub/hub-problem.js); the open agent reads its own tasks. */
+function problemsOf(hub, items, records, openName, openTasks) {
+  const byName = new Map((records ?? []).map((r) => [r.name, r]));
+  const failing = new Set(hub?.failing ?? []);
+  const out = new Map();
+  for (const it of items) {
+    const tasks = it.name === openName && openTasks ? openTasks : recentOf(hub, it.name);
+    const p = problemOf(it, byName.get(it.name), tasks, failing.has(it.name), hub?.connectors);
+    if (p) out.set(it.name, p);
+  }
+  return out;
+}
 
 /** Every agent as one row: the workers with their facts, the connected AIs with their record's picture. */
 function itemsOf(hub, records) {
@@ -154,25 +181,27 @@ export default function AgentsPageView({ navigate }) {
   const items = itemsOf(hub, records);
   const item = selected ? items.find((it) => it.name === selected) ?? null : null;
   const record = item ? records.find((r) => r.name === item.name) ?? null : null;
-  const agentWaits = (waiting.data?.items ?? []).filter((x) => ['agent_proposal', 'agent_sign_in', 'agent_task', 'workflow_input'].includes(x.kind)).length;
-  const onComputers = (hub.connectors ?? []).filter((c) => c.online).length;
-  // The overview's one note about agents whose sign-in or permission needs the person counts as one wait.
-  const stuckWait = records.some((r) => !r.stopped && agentNeedsAttention(r)) ? 1 : 0;
+  const agentWaits = (waiting.data?.items ?? []).filter((x) => AGENT_WAITS.has(x.kind)).length;
+  const computers = hub.connectors ?? [];
+  const onComputers = computers.filter((c) => c.online).length;
+  const problems = problemsOf(hub, items, records, item?.name, work.tasks);
+  const reloadAll = () => { work.reload(); load(); };
 
   const panel = item ? html`<${HubPanel} key=${'panel-' + item.name} item=${item} record=${record} tasks=${work.tasks}
-      onChanged=${() => { work.reload(); load(); }} />` : null;
+      connectors=${computers} onChanged=${reloadAll} />` : null;
   // On one column the open pane covers the whole screen, so the panel is a view of its own there,
   // reached from the agent's head and left by its own way back.
   const pane = item && oneColumn && panelShown
     ? html`
       <${Pane}>
-        <${PaneHead} name=${item.display_name || item.name} subject=${w('panelDoor', 'Activity and connections')}>
+        <${PaneHead} name=${item.display_name || item.name} subject=${w('panelDoor', 'What it does and what it reaches')}>
           <${Action} small onClick=${() => setPanelShown(false)}>↩ ${w('panelBack', 'Back to the conversation')}<//>
         <//>
         <${PaneScroll}>${panel}<//>
       <//>`
     : item
     ? html`<${HubAgent} key=${item.name} item=${item} record=${record} work=${work} onChanged=${load}
+        problem=${problems.get(item.name) ?? null} connectors=${computers}
         onPanel=${oneColumn ? () => setPanelShown(true) : undefined} />`
     : selected
       ? html`<${Pane}><${Note} kind="quiet">${w('missing', 'You have no agent by that name.')}<//><//>`
@@ -180,7 +209,7 @@ export default function AgentsPageView({ navigate }) {
         <${Pane}>
           <${PaneHead} name=${w('overview.title', 'Overview')} subject=${w('overview.sub', 'What waits for you and what your agents did')} />
           <${PaneScroll}>
-            <${HubOverview} data=${hub} waiting=${waiting.data} items=${items} records=${records} navigate=${navigate} onOpen=${open} />
+            <${HubOverview} data=${hub} waiting=${waiting.data} items=${items} problems=${problems} navigate=${navigate} onOpen=${open} />
             <${StopAllSection} showToast=${(text, isError) => setToast({ ok: !isError, text })} />
             ${toast ? html`<${Note} kind="message" error=${!toast.ok}>${toast.text}<//>` : null}
           <//>
@@ -189,14 +218,17 @@ export default function AgentsPageView({ navigate }) {
   return html`
     <${PageFrame}>
       <${PageIntro} title=${w('title', 'Agents')}
-        sub=${w('sub', '{n} agents. {on} of your computers are on.').replace('{n}', String(items.length)).replace('{on}', String(onComputers))} />
+        sub=${[
+          (items.length === 1 ? w('sub.one', '1 agent') : w('sub.many', '{n} agents').replace('{n}', String(items.length))),
+          computers.length ? w('sub.computers', 'Computers on: {on} of {all}').replace('{on}', String(onComputers)).replace('{all}', String(computers.length)) : '',
+        ].filter(Boolean).join(' · ')} />
       <${FormActions}>
         <${Loud} href="/v1/home?new-agent=1">${w('new', 'New agent')}<//>
         <${Action} href="/v1/home?computers=1">${w('computers', 'Your computers')}<//>
       <//>
       <${Beside} narrow side=${oneColumn ? null : panel}>
         <${Panes} open=${!!selected} backLabel=${w('back', 'All agents')} onBack=${() => open(null)}
-          side=${html`<${HubList} items=${items} failing=${hub.failing ?? []} waitingCount=${agentWaits + (hub.failing ?? []).length + stuckWait}
+          side=${html`<${HubList} items=${items} problems=${problems} waitingCount=${agentWaits + problems.size}
             selected=${selected} onOpen=${open} onOverview=${() => open(null)} />`}>
           ${pane}
         <//>
