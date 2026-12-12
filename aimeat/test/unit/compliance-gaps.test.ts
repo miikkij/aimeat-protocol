@@ -17,6 +17,7 @@
  *   already covered.
  * @usage cd aimeat && pnpm exec vitest run test/unit/compliance-gaps.test.ts
  * @version-history
+ *   2026-12-12 — The stub answers listCapabilities (the AI functions the draft reads) with none.
  *   2026-12-08 — The stub answers getAppIdentityByApp (the apps overview's organism) with none.
  *   2026-12-06 — The stub answers the AI Act status's reads (listGHIIs, listOrganisms, listMembers) with none.
  *   2026-11-26 — The stub answers the report's batch reads (getMemoryByKeys, countAppPartiesByApp) and
@@ -92,6 +93,8 @@ function storageWith(opts: {
     // The share candidates the counts add (services/share/provenance.ts sharePublicInScope): none here.
     workspaceProvenanceLinks: async () => [],
     getAiProvenanceMany: async () => [],
+    // The draft also reads every AI function (ai-functions/register-feed.ts); these cases have none.
+    listCapabilities: async () => ({ capabilities: [], total: 0 }),
     listApps: async () => ({
       apps: (opts.appsWithGap ?? []).map(a => ({
         ownerName: a.ownerName, filename: a.filename,

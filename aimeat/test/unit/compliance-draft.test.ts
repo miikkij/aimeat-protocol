@@ -15,6 +15,7 @@
  *   failure the whole feature exists to prevent.
  * @usage cd aimeat && pnpm exec vitest run test/unit/compliance-draft.test.ts
  * @version-history
+ *   2026-12-12 — The stub answers listCapabilities (the AI functions the draft reads) with none.
  *   2026-11-26 — The stub answers the grouped evidence read (aiProvenanceActivity) in place of pages of
  *     records. The setup no longer matched the draft's reads; the source was right.
  *   2026-11-26 — The stub answers the batch read of the data maps (getMemoryByKeysAnyOwner): the
@@ -51,6 +52,8 @@ function storageWith(opts: {
       apiKeyScope: 'owner', model: u.model, provider: 'x', organismId: '', workspaceId: '',
       promptTokens: 1, completionTokens: 1, costUsd: 0, calls: 1, unpricedCalls: 0,
     })),
+    // The draft also reads every AI function (ai-functions/register-feed.ts); these cases have none.
+    listCapabilities: async () => ({ capabilities: [], total: 0 }),
     listAgents: async () => (opts.agents ?? []).map(a => ({
       ...a, owner: 'alice', publicKey: '', trustScore: 0, morselBalance: 0,
       createdAt: '', lastSeen: '', capabilities: a.capabilities ?? [],
