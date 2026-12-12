@@ -2791,6 +2791,7 @@
     "src/routes/subdomain-admin.ts:PATCH:/v1/admin/subdomains/:subdomain": [],
     "src/routes/subdomain-admin.ts:POST:/v1/admin/subdomains": [],
     "src/routes/subdomain-origin-docs.ts:GET:/apple-touch-icon.png": [],
+    "src/routes/subdomain-origin-docs.ts:GET:/favicon.ico": [],
     "src/routes/subdomain-origin-docs.ts:GET:/icon.svg": [],
     "src/routes/subdomain-origin-docs.ts:GET:/manifest.webmanifest": [],
     "src/routes/subdomain-origin-docs.ts:GET:/robots.txt": [],
