@@ -10,7 +10,11 @@
  *   work and an agent that waits for its machine were therefore empty there, and the only place to
  *   see them was production. This script is the connector half as a stand-in: it opens the tunnel
  *   the way a connector does (the install id and name headers), answers the node's enrolment offer
- *   with a real key and a signed card, and stays up. It runs no agent: nothing here does work.
+ *   with a real key and a signed card, and stays up. The agents on the first machine do their
+ *   work the way a crew runtime's agents do, without a model: a task given to one is planned,
+ *   started when the agent may start by itself, and completed with a short result that says a
+ *   stand-in made it; a message written to the one that reads messages gets an answer. So the
+ *   sandbox shows the whole road of a task, not only agents that wait.
  *
  *   WHAT IT LEAVES ON THE SANDBOX, for the first owner:
  *     - "Kotikone", connected for as long as this script runs, holding the sandbox's own agent and
@@ -28,6 +32,9 @@
  * @usage
  *   cd aimeat && pnpm sandbox && pnpm sandbox:machines     # leave it running; Ctrl+C stops the machine
  * @version-history
+ *   v1.4.0 — 2026-12-12 — The first machine's agents do their tasks (planned, started, completed with
+ *     a stand-in result) and answer messages, so a task on the sandbox ends as Done instead of
+ *     stalling; a computer that ran nothing made every agent look broken on the Agents page.
  *   v1.3.0 — 2026-10-13 — A stand-in computer answers `crew.menu` with one model profile and two
  *     models, so the new-agent page's "Which model it thinks with" can be looked at and a pick
  *     stored with the approval.
@@ -120,6 +127,98 @@ function writeKept(next: Kept): void { writeFileSync(SEAT_FILE, JSON.stringify(n
 const KEY_GRANT = 'urn:aimeat:params:oauth:grant-type:agent-key';
 const attachedHere = new Set<string>();
 
+/** A fresh credential for an agent enrolled here, minted with its kept key, or null when the key is gone. */
+async function mintToken(base: string, gaii: string, key: AgentKey): Promise<string | null> {
+  const now = Math.floor(Date.now() / 1000);
+  const jwk = await importJWK({ kty: 'OKP', crv: 'Ed25519', d: key.d, x: key.x }, 'EdDSA');
+  const assertion = await new CompactSign(new TextEncoder().encode(JSON.stringify({ sub: gaii, aud: NODE_ID, iat: now, exp: now + 60, jti: randomUUID() })))
+    .setProtectedHeader({ alg: 'EdDSA', kid: key.kid }).sign(jwk);
+  const res = await fetch(`${base}/v1/agents/v2/token`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ grant_type: KEY_GRANT, assertion }) });
+  const body = await res.json().catch(() => null) as { access_token?: string; data?: { access_token?: string } } | null;
+  return body?.access_token ?? body?.data?.access_token ?? null;
+}
+
+/** An agent's credential for one piece of work: minted afresh each time, so a long run never holds an expired one. */
+async function tokenFor(base: string, gaii: string): Promise<string | null> {
+  const key = readKept(base).keys?.[gaii];
+  return key ? mintToken(base, gaii, key) : null;
+}
+
+const nameOf = (gaii: string) => gaii.split('#')[0]!;
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const working = new Set<string>();
+
+/**
+ * Do one task the way a crew runtime does, so the sandbox shows the whole road a task takes: a
+ * queued task gets a plan (the node starts it when the agent may start work by itself, and leaves
+ * it waiting for the person otherwise), the agent works for a moment, and the task is completed
+ * with a short result the conversation shows. A stalled task, left over from a run of this script
+ * that had no worker, is picked up and finished the same way. No model is called: the result says
+ * that a stand-in made it.
+ */
+async function work(base: string, gaii: string, task: { id: string; status: string; title?: string; description?: string }): Promise<void> {
+  if (working.has(task.id) || !['queued', 'active', 'stalled'].includes(task.status)) return;
+  working.add(task.id);
+  try {
+    const name = nameOf(gaii);
+    const path = `/v1/agents/${encodeURIComponent(name)}/tasks/${encodeURIComponent(task.id)}`;
+    let token = await tokenFor(base, gaii);
+    if (!token) { console.log(`  ${name}: no key kept for it, so it cannot sign in`); return; }
+    if (task.status === 'queued') {
+      const planned = await call(base, `${path}/propose-todos`, token, 'POST', { todos: [{ title: task.title || 'Tee työ', description: task.description || '' }] });
+      if (planned.status >= 300) { console.log(`  ${name}: the plan was refused: ${planned.error?.code ?? planned.status} ${planned.error?.message ?? ''}`); return; }
+      const now = await call(base, path, token);
+      const status = now.data?.task?.status ?? now.data?.status;
+      if (status !== 'active') { console.log(`  ${name}: "${task.title}" waits for your yes (${status})`); return; }
+    }
+    console.log(`  ${name}: working on "${task.title}"`);
+    await pause(3000);
+    token = await tokenFor(base, gaii);
+    if (!token) return;
+    const what = task.description && task.description !== task.title ? task.description : (task.title || 'tehtävä');
+    const done = await call(base, `${path}/complete`, token, 'POST', {
+      // No ai_provenance block: declaring one takes provenance:write, which these agents do not hold;
+      // the node records what it observed instead.
+      message: `Valmis: ${what}\n\nHiekkalaatikon varakone Kotikone teki tämän tehtävän. Oikea agentti kirjoittaisi tähän työnsä tuloksen.`,
+    });
+    console.log(done.status < 300 ? `  ${name}: "${task.title}" done` : `  ${name}: could not complete "${task.title}": ${done.error?.code ?? done.status} ${done.error?.message ?? ''}`);
+  } finally { working.delete(task.id); }
+}
+
+/** Every open task of the agents held on a machine, done once when the machine connects. */
+async function workBacklog(base: string, machineId: string): Promise<void> {
+  for (const [gaii, key] of Object.entries(readKept(base).keys ?? {})) {
+    if (key.machine !== machineId) continue;
+    const token = await mintToken(base, gaii, key);
+    if (!token) continue;
+    const list = await call(base, `/v1/agents/${encodeURIComponent(nameOf(gaii))}/tasks?per_page=50`, token);
+    if (list.status >= 300) console.log(`  ${nameOf(gaii)}: could not read its tasks: ${list.error?.code ?? list.status} ${list.error?.message ?? ''}`);
+    for (const task of (list.data?.tasks ?? []) as Array<{ id: string; status: string; title?: string; description?: string }>) void work(base, gaii, task);
+  }
+}
+
+/**
+ * Answer the messages written to an agent held here that reads messages (its definition listens
+ * for them). A v1 message raises no tunnel wake, so the stand-in asks for the agent's pending
+ * messages every few seconds while it runs; a real runtime reads them through its own connection.
+ */
+async function answerMessages(base: string, machineId: string): Promise<void> {
+  for (const [gaii, key] of Object.entries(readKept(base).keys ?? {})) {
+    if (key.machine !== machineId) continue;
+    const token = await mintToken(base, gaii, key);
+    if (!token) continue;
+    const name = encodeURIComponent(nameOf(gaii));
+    const inbox = await call(base, `/v1/agents/${name}/messages/inbox`, token);
+    for (const m of (inbox.data?.messages ?? []) as Array<{ id: string; content?: string; thread_id?: string; threadId?: string }>) {
+      await call(base, `/v1/agents/${name}/messages/${encodeURIComponent(m.id)}`, token, 'PATCH', { status: 'delivered' });
+      await call(base, `/v1/agents/${name}/messages`, token, 'POST', {
+        content: `Sain viestisi: "${String(m.content ?? '').slice(0, 200)}". Hiekkalaatikon varakone vastaa tähän; oikea agentti vastaisi omin sanoin.`,
+        direction: 'outbound', thread_id: m.thread_id ?? m.threadId,
+      });
+    }
+  }
+}
+
 /**
  * Hold on a machine's socket every agent this script enrolled on it, the way a connector does:
  * a credential minted with the agent's key, then one `attach` frame. An attached agent is
@@ -130,13 +229,7 @@ const attachedHere = new Set<string>();
 async function attachKept(ws: WebSocket, base: string, machine: { id: string }): Promise<void> {
   for (const [gaii, key] of Object.entries(readKept(base).keys ?? {})) {
     if (key.machine !== machine.id || attachedHere.has(gaii)) continue;
-    const now = Math.floor(Date.now() / 1000);
-    const jwk = await importJWK({ kty: 'OKP', crv: 'Ed25519', d: key.d, x: key.x }, 'EdDSA');
-    const assertion = await new CompactSign(new TextEncoder().encode(JSON.stringify({ sub: gaii, aud: NODE_ID, iat: now, exp: now + 60, jti: randomUUID() })))
-      .setProtectedHeader({ alg: 'EdDSA', kid: key.kid }).sign(jwk);
-    const res = await fetch(`${base}/v1/agents/v2/token`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ grant_type: KEY_GRANT, assertion }) });
-    const body = await res.json().catch(() => null) as { access_token?: string; data?: { access_token?: string } } | null;
-    const token = body?.access_token ?? body?.data?.access_token;
+    const token = await mintToken(base, gaii, key);
     if (!token) continue;
     ws.send(JSON.stringify({ type: 'attach', id: randomUUID(), agent: gaii, token }));
     attachedHere.add(gaii);
@@ -157,6 +250,13 @@ function openMachine(base: string, token: string, owner: string, machine: { id: 
       let frame: any;
       try { frame = JSON.parse(raw.toString()); } catch { return; }
       if (frame.type === 'welcome') { clearTimeout(timer); done(ws); return; }
+      // A task given to an agent held on this socket: acknowledged, then done (work()).
+      if (frame.type === 'deliver') {
+        ws.send(JSON.stringify({ type: 'ack', id: frame.id }));
+        const task = frame.payload;
+        if (frame.kind === 'task_assigned' && task?.id && task?.agentGaii && attachedHere.has(task.agentGaii)) void work(base, task.agentGaii, task);
+        return;
+      }
       if (frame.type !== 'invoke') return;
       const answer = frame.capability === ENROL_CAPABILITY
         ? enrol(base, token, owner, frame.input, machine.id)
@@ -315,15 +415,19 @@ async function main(): Promise<void> {
   // The agents enrolled on the first machine are held on its socket, so one of them can be asked
   // what its runtime offers. Run again, the kept keys attach them again.
   await attachKept(home, base, HOME);
+  // The agents on the first machine do their work: what waits now, then each task as it is given,
+  // and the messages written to the one that reads them.
+  await workBacklog(base, HOME.id);
+  const answering = setInterval(() => { void answerMessages(base, HOME.id).catch(() => undefined); }, 5000);
 
   console.log(`\n  Stand-in machines on ${base}`);
   console.log(`  ─────────────────────────────────────────────────────────────`);
-  console.log(`  ${HOME.name}            connected while this runs`);
+  console.log(`  ${HOME.name}            connected while this runs; its agents do their tasks and answer messages`);
   console.log(`  ${OFFICE.name}  away, with one agent on it and one waiting for it`);
   console.log(`\n  sign in as ${owner.name} at ${base}/spa.html, then open ${base}/v1/home`);
   console.log(`  Ctrl+C disconnects ${HOME.name}.\n`);
 
-  const stop = () => { try { home.close(); } catch { /* already closed */ } process.exit(0); };
+  const stop = () => { clearInterval(answering); try { home.close(); } catch { /* already closed */ } process.exit(0); };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 }
