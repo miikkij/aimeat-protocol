@@ -23,6 +23,7 @@ import { BASE, assert, finish, test } from './helpers/harness.js';
 import { bootNode } from './helpers/boot-node.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
+import { makeAgent } from './helpers/mcp-session.js';
 
 type Body = Record<string, any>;
 const stamp = Date.now().toString(36).slice(-5);
@@ -181,6 +182,28 @@ await test('31b. USE: after a decision, a new request notifies again', async () 
     assert(again.status === 201 && !again.body.data.already_pending, `request after the decision ${err(again)}`);
     const notices = await accessNotices();
     assert(notices.length === 2, `notices after a decision: ${notices.length}, expected 2`);
+});
+
+await test('31c. USE: when a person and their agent both asked, a decision covers both rows and the next request notifies again', async () => {
+    const deny = () => call('POST', `/v1/organisms/${orgId}/workspace-access/decision`, { token: alice.token, body: { ws: WS, requester: bob.name, decision: 'deny' } });
+    const d1 = await deny();
+    assert(d1.status === 200, `deny ${err(d1)}`);
+    const bobAgent = await makeAgent(N, bob, ['organism:invite', 'organism:read']);
+    const byAgent = await call('POST', `/v1/organisms/${orgId}/workspace-access`, { token: bobAgent.token, body: { ws: WS, message: 'agentti kysyy' } });
+    assert(byAgent.status === 201 && !byAgent.body.data.already_pending, `the agent's request ${err(byAgent)}`);
+    const byPerson = await call('POST', `/v1/organisms/${orgId}/workspace-access`, { token: bob.token, body: { ws: WS, message: 'minä myös' } });
+    assert(byPerson.status === 201 && byPerson.body.data.already_pending === true, `the person's request while the agent's waits ${err(byPerson)}`);
+    assert((await accessNotices()).length === 3, 'one notice for the agent\'s request');
+    const d2 = await deny();
+    assert(d2.status === 200, `deny both ${err(d2)}`);
+    const list = await call('GET', `/v1/organisms/${orgId}/workspace-access?ws=${WS}`, { token: alice.token });
+    const rows: Body[] = list.body.data?.requests ?? [];
+    assert(!rows.some(r => r.status === 'pending'), `no row of the decided request stays pending: ${JSON.stringify(rows.map(r => r.status))}`);
+    // Before the fix the decision wrote only the first row, the other stayed pending, and every later
+    // request answered already_pending with no notice (change-prover run 10).
+    const again = await call('POST', `/v1/organisms/${orgId}/workspace-access`, { token: bob.token, body: { ws: WS, message: 'kolmas kerta' } });
+    assert(again.status === 201 && !again.body.data.already_pending, `request after deciding both ${err(again)}`);
+    assert((await accessNotices()).length === 4, `notices after deciding both: ${(await accessNotices()).length}, expected 4`);
 });
 
 await new Promise<void>((r) => node.server.close(() => r()));

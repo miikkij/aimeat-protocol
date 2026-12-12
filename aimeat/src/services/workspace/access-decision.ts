@@ -19,6 +19,8 @@
  * @usage
  *   await decideAccessRequest({ storage, config }, { orgId, ws, wsName, creator, requester, decision: 'approve', role, decidedBy });
  * @version-history
+ *   2026-12-12 — recordRequestDecision writes the decision on every row of the requester (the person's
+ *     and their agents'), not the first one found, so no row of a decided request stays pending.
  *   2026-12-11 — recordRequestDecision decides the requester's own row, not another account's copy of
  *     the request key.
  *   2026-11-10 — An approval opens the workspace it is for (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
@@ -60,15 +62,20 @@ export async function recordRequestDecision(
 ): Promise<boolean> {
     const key = `organism.${orgId}.w.${ws}.access.request.${requester}`;
     const { items } = await storage.listAllMemory({ prefix: key, limit: 20 });
-    // The request is the requester's own row: another account's copy of the key is not decided.
-    const rec = items.find(r => r.key === key && localAccountName(r.ownerGaii) === requester);
-    if (!rec) return false;
+    // The request is the requester's own rows: another account's copy of the key is not decided. A
+    // person and their agent each write a row of their own under the same key, and the decision is on
+    // the person, so it is written on every one of them: a row left pending kept the request listed as
+    // waiting and kept a later request from notifying (F-1906e6efa9).
+    const rows = items.filter(r => r.key === key && localAccountName(r.ownerGaii) === requester);
+    if (!rows.length) return false;
     const now = new Date().toISOString();
-    await storage.setMemory({
-        ...rec,
-        value: { ...(rec.value as Record<string, unknown>), status, decidedBy, decidedAt: now },
-        updatedAt: now,
-    });
+    for (const rec of rows) {
+        await storage.setMemory({
+            ...rec,
+            value: { ...(rec.value as Record<string, unknown>), status, decidedBy, decidedAt: now },
+            updatedAt: now,
+        });
+    }
     return true;
 }
 
