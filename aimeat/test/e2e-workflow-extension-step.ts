@@ -451,14 +451,13 @@ await test('10. Saving or running a workflow with no token is 401, not "the owne
   assert(run.status === 401, `run without a token: expected 401, got ${run.status}`);
 });
 
-await test('11. A stranger cannot read the result key the engine wrote for the owner', async () => {
-  // The engine lands the action's return value in the OWNER's namespace so the owner's signals can
-  // read it. That is the owner's data, and a second owner with a valid token of their own is
-  // refused rather than served.
-  // 2026-12-11: was 403; a refused read is the 404 of a missing record (f-2026-11-26-public-memory-read-private-record-existence).
-  const path = `/v1/memory/${encodeURIComponent(owner.gaii)}/${encodeURIComponent(RESULT_KEY)}`;
-  const denied = await json(path, { headers: auth(stranger.token) });
+await test('11. A stranger cannot read the result key the engine wrote for the owner, nor a narrow agent run its workflow', async () => {
+  // The owner's data: a second owner gets the 404 of a missing record (403 until 2026-12-11), an agent without the run word a 403.
+  const denied = await json(`/v1/memory/${encodeURIComponent(owner.gaii)}/${encodeURIComponent(RESULT_KEY)}`, { headers: auth(stranger.token) });
   assert(denied.status === 404 && denied.body?.error?.code === 'NOT_FOUND', `a second owner must be refused as a missing record, got ${denied.status}`);
+  const reader = await mintAgent(owner, `wfx-reader${Date.now()}`, ['memory:read']);
+  const run = await json('/v1/workflows/prod-wf/run', { method: 'POST', headers: auth(reader.token), body: JSON.stringify({ mode: 'full' }) });
+  assert(run.status === 403, `an agent without the run word must be refused, got ${run.status} ${JSON.stringify(run.body?.error)}`);
 });
 
 await test('12. THE BINDING: a producer step and a datapackage step make a repeating package', async () => {
