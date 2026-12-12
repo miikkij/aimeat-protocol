@@ -27,6 +27,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   v1.3.13 — 2026-12-12 — Section 4: a restore answers OWNER_APPROVES_SITES, PUBLISH_NOT_ALLOWED and WORKFLOW_SPACE
+ *     as the write and the workflow routes do (services/memory/bin.ts, review in portions unit M1).
  *   v1.3.12 — 2026-12-12 — Section 2: an import counts the total memory quota, and a refused entry
  *     names quota.memory_mb (routes/memory/bulk.ts, F-c3b15990c3).
  *   v1.3.11 — 2026-12-08 — Section 6: the erasure plan, the per-app choices and the legal records (app space phase 3).
@@ -306,6 +308,12 @@ What an export leaves out, and why:
   that was archived when it was deleted, past the archived memory key limit: it stays in the
   bin, and the message names the setting. Fold small records into one, remove what is no longer
   needed, or ask the operator to raise the limit.
+  \`OWNER_APPROVES_SITES\` means it is an agent's crew definition with a browser site list, which
+  only the person puts back, signed in themselves. \`PUBLISH_NOT_ALLOWED\` on a restore means
+  putting it back would open something the person approves (the welcome page for anyone, a mail
+  refinery's destination): ask them to put it back, or write it again, which files their request.
+  \`WORKFLOW_SPACE\` means it is a workspace workflow's record: delete or publish it with the
+  workflow tools, which change what runs with it.
 - Payment holds and beneficiary shares (\`commerce.hold.\`, \`commerce.hold-in.\`, \`commerce.benefit.\`)
   are written only by the payment routes. The person, signed in themselves, may delete one of theirs to
   clear a finished hold away; an agent may not, and a deleted one does not come back from the bin
