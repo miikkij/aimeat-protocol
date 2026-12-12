@@ -19,6 +19,8 @@
  * @structure ResultsPart({ item, tasks, onChanged }) · LinksPart({ item, record }) · SettingsPart({ item, record, connectors, onChanged })
  * @usage html`<${ResultsPart} item=${item} tasks=${work.tasks} onChanged=${reload} />`
  * @version-history
+ *   v3.1.0 — 2026-12-12 — Its identity, whether it starts by itself and where its results are saved
+ *     explain themselves (concept.agent_identity, agent.self_start, agent.results_place).
  *   v3.0.0 — 2026-12-12 — The narrow panel beside the conversation goes: its parts are tabs of the
  *     wide working area (canvas M1), Settings holding how the agent starts, its computer and its
  *     identifier.
@@ -35,6 +37,7 @@ import { ago } from '/js/format.js';
 import { areaLine, invitesPeople, invitesSentence } from '/js/consent-vocab.js';
 import { Facts } from '/components/Facts.js';
 import { Note } from '/components/Note.js';
+import { HelpLabel } from '/components/HelpTip.js';
 import { LineList } from '/components/LineList.js';
 import { Choice } from '/components/Choice.js';
 import { Code } from '/components/Mark.js';
@@ -100,7 +103,7 @@ export function ResultsPart({ item, tasks, onChanged }) {
     <${Stack} gap="medium">
       ${talk ? null : html`
         <${Facts} rows=${[{
-          k: w('results.saved', 'Results are saved'),
+          k: html`<${HelpLabel} term="agent.results_place">${w('results.saved', 'Results are saved')}<//>`,
           v: item.work_goes_to ? placeWords(item.work_goes_to) : w('results.own', 'In the agent\'s own memory, only you see them'),
           action: placing ? undefined : html`<${Action} small onClick=${() => setPlacing(true)}>${w('results.change', 'Change')}<//>`,
         }]} />
@@ -144,11 +147,11 @@ export function SettingsPart({ item, record, connectors, onChanged }) {
       <${SubHeading} level=${3}>${w('panel.starts', 'When it starts work')}<//>
       <${Stack} gap="tight">${startsOf(item).map((s, i) => html`<${Note} key=${i} kind="hint">${s}<//>`)}<//>
       ${talk ? null : html`
-        <${SubHeading} level=${3}>${w('how.label', 'Does it start by itself')}<//>
+        <${SubHeading} level=${3}><${HelpLabel} term="agent.self_start">${w('how.label', 'Does it start by itself')}<//><//>
         <${HowItWorks} item=${item} record=${record} onChanged=${onChanged} />
         <${ComputerPart} item=${item} connectors=${connectors} onChanged=${onChanged} />`}
       <${Facts} rows=${[
-        { k: w('links.id', 'Its identifier (GAII)'), v: html`<${Code}>${record?.gaii || item.name}<//>` },
+        { k: html`<${HelpLabel} term="concept.agent_identity">${w('links.id', 'Its identifier (GAII)')}<//>`, v: html`<${Code}>${record?.gaii || item.name}<//>` },
         record?.credential?.state && { k: w('links.signin', 'Sign-in'), v: record.credential.state === 'ok' ? w('links.signinOk', 'In order') : w('links.signinAttention', 'Needs a look') },
       ].filter(Boolean)} />
       <${Actions}><${Action} href=${settings}>${w('links.all', 'All its settings in Settings & Controls →')}<//><//>

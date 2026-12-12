@@ -20,6 +20,8 @@
  * @structure StopAllSection({ id, num, showToast })
  * @usage html`<${StopAllSection} id="fleet-stop-all" num="04" showToast=${showToast} />`
  * @version-history
+ *   v1.1.0 — 2026-12-12 — The title explains itself (concept.agent_stop): stop all, the preview and
+ *     the test stop, in a person's words.
  *   v1.0.0 — 2026-12-05 — Initial (wish-agenttih-iri-n-harjoitus-ja-pys-yt-kaikki).
  */
 import { h } from 'preact';
@@ -34,6 +36,7 @@ import { Note } from '/components/Note.js';
 import { Readings } from '/components/Readings.js';
 import { Action, Actions, Loud } from '/components/Action.js';
 import { SubHeading } from '/components/SubHeading.js';
+import { HelpLabel } from '/components/HelpTip.js';
 import { Space } from '/components/Layout.js';
 import { stopApi, StopReportView, OlderReports, whoWord, when } from './agent-stop-parts.js';
 import { time } from '/js/format.js';
@@ -77,7 +80,7 @@ export function StopAllSection({ id, num, showToast }) {
   const dry = () => run(() => stopApi.stop({ reach: 'own', dry_run: true }), () => X('dryToast'));
 
   return html`
-    <${PageSection} id=${id} num=${num} title=${X('title')}>
+    <${PageSection} id=${id} num=${num} title=${html`<${HelpLabel} term="concept.agent_stop">${X('title')}<//>`}>
       <${ConfirmUI} />
       <${Note} kind="lead">${X('lead')}<//>
       ${node.stopped ? html`<${Note} kind="state" tone="danger">${node.drill

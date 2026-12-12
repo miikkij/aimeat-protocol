@@ -28,6 +28,10 @@
  *   every sentence on the page says computer.
  * @usage routed at /v1/home?computers=1 by spa.html (the older /v1/home?machines=1 opens it too)
  * @version-history
+ *   v1.7.0 — 2026-12-12 — Which agent runs on which computer is one table (machines-matrix.js), where
+ *     one press moves one agent; moving all of a computer's agents stays only on a computer that is
+ *     not on, the case of a computer no longer used. The page and the two commands explain
+ *     themselves (concept.computer, computer.commands).
  *   v1.6.0 — 2026-12-12 — `embedded`: drawn inside the Agents page's working area with no frame and
  *     no way back of its own, and without the link to the overview page (canvas M1). `focus`
  *     brings the computer pressed in the Agents page's list into view, or the way to add one.
@@ -77,6 +81,8 @@ import { Mark, Marks } from '/components/Mark.js';
 import { SubHeading } from '/components/SubHeading.js';
 import { Stack } from '/components/Layout.js';
 import { useConfirm } from '/components/Modal.js';
+import { HelpLabel } from '/components/HelpTip.js';
+import { AgentComputerMatrix } from '/views/home/machines-matrix.js';
 import { ConnectorSteps, NoComputersHere } from '/views/profile/agents/agent-guide.js';
 import { moveAgent } from '/js/services/agent-draft.js';
 import { machineName } from '/views/home/agents-band.js';
@@ -254,7 +260,7 @@ function Machine({ c, others, onChanged, confirm, embedded }) {
           ${embedded ? null : html`<${Action} small href=${`/v1/home?overview=1&focus=${encodeURIComponent(`machine:${c.id}`)}`}>${tr('home.overview.showIn', 'Show in the overview')}<//>`}
           ${c.online && c.agents.length > 0 && !menu && html`
             <${Action} small disabled=${asking} onClick=${ask}>${asking ? m('asking', 'Asking the computer…') : m('ask', 'Show what it can do')}<//>`}
-          ${everyone.length > 0 && others.length > 0 && !moving && html`
+          ${everyone.length > 0 && others.length > 0 && !moving && !c.online && html`
             <${Action} small onClick=${() => setMoving(true)}>${m('move', 'Move its agents to another computer')}<//>`}
           ${!c.online && html`<${Action} small tone="danger" onClick=${forget}>${m('forget', 'Forget this computer')}<//>`}
         <//>
@@ -307,7 +313,11 @@ export default function MachinesView({ navigate, embedded, focus }) {
   const shown = machines !== null;
   useEffect(() => {
     if (!focus || !shown) return;
-    document.getElementById(focus === 'add' ? 'machine-add' : `machine-${focus}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    const el = document.getElementById(focus === 'add' ? 'machine-add' : `machine-${focus}`);
+    // Inside the Agents page only the working area scrolls, so the page head stays where it is.
+    const box = el?.closest('.conversation-pane-scroll');
+    if (box) box.scrollTo({ top: box.scrollTop + el.getBoundingClientRect().top - box.getBoundingClientRect().top, behavior: 'smooth' });
+    else el?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }, [focus, shown]);
 
   const goHome = useCallback((e) => { e?.preventDefault?.(); navigate(HOME); }, [navigate]);
@@ -331,6 +341,11 @@ export default function MachinesView({ navigate, embedded, focus }) {
     : html`<${Stack} gap="medium">
         ${machines.map((c) => html`
           <${Machine} key=${c.id} c=${c} others=${machines.filter((o) => o.id !== c.id)} onChanged=${load} confirm=${confirm} embedded=${embedded} />`)}
+        ${machines.length > 1 && html`
+          <${SubHeading} level=${2} desc=${m('matrix.desc', 'Press another computer on an agent\'s row to move that agent there.')}>
+            ${m('matrix.title', 'Which agent runs on which computer')}
+          <//>
+          <${AgentComputerMatrix} machines=${machines} onChanged=${load} />`}
         ${machines.some((c) => c.programs?.length) && html`
           <${PromptCard} label=${tr('home.machines.programs.ownAi', 'Manage the programs from your own AI')} prompt=${programsPrompt()} />`}
       <//>`;
@@ -338,7 +353,7 @@ export default function MachinesView({ navigate, embedded, focus }) {
   return html`
     <${Frame} width="narrow">
       ${back}
-      <${PageIntro} title=${m('title', 'Your computers')}
+      <${PageIntro} title=${m('title', 'Your computers')} help="concept.computer"
         sub=${m('sub', 'A computer is where your agents run: your laptop, a server, a computer in the cloud, or an AIMEAT instance from the store. An agent can use only what its computer can do and what you allowed it.')} />
 
       ${accepting
@@ -349,7 +364,7 @@ export default function MachinesView({ navigate, embedded, focus }) {
           <//>
           <${DesktopApp} />
           <${SubHeading} level=${3} desc=${m('commandsDesc', 'For a server, or a computer the app does not run on. Run these two commands on it, approve the code it shows, and the computer appears on this page, where you give it a name.')}>
-            ${siteLink('desktopApp') ? m('commandsTitle', 'Or with two commands') : m('commandsOnly', 'With two commands')}
+            <${HelpLabel} term="computer.commands">${siteLink('desktopApp') ? m('commandsTitle', 'Or with two commands') : m('commandsOnly', 'With two commands')}<//>
           <//>
           <${ConnectorSteps} session=${session} accepting=${true} />
           <${Note} kind="quiet">${m('addNote', 'The computer does work only while it is switched on.')}<//>`

@@ -24,6 +24,9 @@
  * @structure default AgentsPageView({ navigate })
  * @usage routed at /v1/home?agents=1 by spa.html; the header's Agents link
  * @version-history
+ *   v4.1.0 — 2026-12-12 — One low head row with the page's question mark (concept.agent); the panes
+ *     reach the window's foot, measured as Messages measures them; the overview says how many things
+ *     wait and how much was done today.
  *   v4.0.0 — 2026-12-12 — The whole window and one working area (canvas M1): the narrow panel goes
  *     for the agent's tabs; New agent and the computers open in the area; the address names the
  *     tab and the view.
@@ -208,7 +211,7 @@ export default function AgentsPageView({ navigate }) {
 
   return html`
     <${PageFrame} width="full">
-      <${PageIntro} compact title=${w('title', 'Agents')}
+      <${PageIntro} compact help="concept.agent" title=${w('title', 'Agents')}
         sub=${[
           (items.length === 1 ? w('sub.one', '1 agent') : w('sub.many', '{n} agents').replace('{n}', String(items.length))),
           computers.length ? w('sub.computers', 'Computers on: {on} of {all}').replace('{on}', String(onComputers)).replace('{all}', String(computers.length)) : '',

@@ -16,6 +16,7 @@
  * @structure HubRoutines({ name, onChanged })
  * @usage html`<${HubRoutines} name=${item.name} onChanged=${reload} />`
  * @version-history
+ *   v1.3.0 — 2026-12-12 — The tab's line explains what a routine is (concept.routine).
  *   v1.2.0 — 2026-12-12 — Opening the form brings it into view, for a phone where it stands below.
  *   v1.1.0 — 2026-12-12 —In the wide Routines tab (canvas M1): the form for a new routine stands
  *     beside the list, how often has "Once a week" with its day, and the form says when the routine
@@ -30,6 +31,7 @@ import { swallowed } from '/js/swallowed.js';
 import { ago, dateTime } from '/js/format.js';
 import { Box } from '/components/Box.js';
 import { Note } from '/components/Note.js';
+import { HelpLabel } from '/components/HelpTip.js';
 import { Switch } from '/components/Switch.js';
 import { Choice } from '/components/Choice.js';
 import { TextField, TextArea } from '/components/TextField.js';
@@ -149,7 +151,13 @@ export function HubRoutines({ name, onChanged }) {
   // into view; where it already shows, nothing moves.
   const formId = `routine-new-${name}`;
   useEffect(() => {
-    if (adding) document.getElementById(formId)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (!adding) return;
+    const el = document.getElementById(formId);
+    const box = el?.closest('.conversation-pane-scroll');
+    if (!el || !box) return;
+    // Only the working area scrolls, and only when the form's foot is below what it shows.
+    const below = el.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom;
+    if (below > 0) box.scrollTo({ top: box.scrollTop + Math.min(below + 12, el.getBoundingClientRect().top - box.getBoundingClientRect().top), behavior: 'smooth' });
   }, [adding, formId]);
 
   const load = useCallback(async () => {
@@ -179,7 +187,7 @@ export function HubRoutines({ name, onChanged }) {
   // while the person looks at another tab, because the working area keeps every tab mounted.
   const list = html`
     <${Stack} gap="small">
-      <${Note} kind="hint">${w('routine.lede', 'The work it does by itself on a timetable.')}<//>
+      <${Note} kind="hint"><${HelpLabel} term="concept.routine">${w('routine.lede', 'The work it does by itself on a timetable.')}<//><//>
       ${jobs === null ? html`<${Note} kind="loading" />`
         : jobs.length === 0 ? html`<${Note} kind="quiet">${w('routine.none', 'No routines yet.')}<//>`
         : jobs.map((job) => html`<${Routine} key=${job.id} job=${job} onChanged=${changed} />`)}
