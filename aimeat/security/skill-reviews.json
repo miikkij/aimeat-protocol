@@ -710,6 +710,19 @@
       "digest": "sha256:ad5b8d30378f9efc85758eea",
       "note": "Most of it is about records on the node and Lifecycle Central; the code it makes claims about is the ODPS descriptor and its completeness list (which fields a validator reports missing), the known-gaps rule, and the decision_record call it shares with agent note-writer. Its frontmatter also carries a review-by date."
     },
+    "project:aimeat-coherence-review": {
+      "reviewedOn": "2026-12-12",
+      "watches": [
+        "aimeat/src/services/caller-context.ts",
+        "aimeat/src/utils/gaii.ts",
+        "aimeat/src/services/record-cas.ts",
+        "aimeat/src/utils/scope-coverage.ts",
+        "aimeat/.dependency-cruiser.cjs",
+        ".claude/skills/security-audit/AIMEAT-PURPOSE.md"
+      ],
+      "digest": "sha256:1686981370f605bcc4004919",
+      "note": "Written 2026-12-12 for the review in portions. It names the one-home helpers a unit's code should use and the gates that hold them; when one of those helpers changes its role, the skill's list of shared homes is re-read."
+    },
     "project:aimeat-pages-links": {
       "reviewedOn": "2026-12-12",
       "watches": [
@@ -1270,6 +1283,14 @@
     "agent:change-prover": {
       "aimeat/scripts/sandbox.ts": "4a9dcd85e9615499",
       "aimeat/test/unit/publish-history-retention.test.ts": "180987fed9a6b3c7"
+    },
+    "project:aimeat-coherence-review": {
+      "aimeat/src/services/caller-context.ts": "1673acdb0dc27cad",
+      "aimeat/src/utils/gaii.ts": "c8327bcbbe1790e4",
+      "aimeat/src/services/record-cas.ts": "51609bc63a6bca70",
+      "aimeat/src/utils/scope-coverage.ts": "67471249b45c88eb",
+      "aimeat/.dependency-cruiser.cjs": "9b4924b6efd13a26",
+      ".claude/skills/security-audit/AIMEAT-PURPOSE.md": "cc7777f31b7eb6e6"
     }
   }
 }
