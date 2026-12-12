@@ -15,15 +15,20 @@
  *   - a version that adds an extension with network access is NOT applied: the outcome is
  *     `needs_owner`, the install stays on its version, the route (notify off) sends no notification,
  *     and the daily job (the real core handler, notify on) tells the owner exactly once over two runs;
- *   - the owner's own update applies it and records the new approval, after which the check is quiet.
+ *   - the owner's own update applies it and records the new approval, after which the check is quiet;
+ *   - an app that asks for a new permission waits for the owner too, and the owner's own update puts
+ *     the new permission on the grant the owner holds for the app, so the app does not ask again.
  * @structure
  *   - Setup: boot R and C, an owner each, active peers; R's private package, entitled to C, installed
  *     managed on C with auto-update on
  *   - Phase 1: a version that adds nothing moves the install
  *   - Phase 2: a version that adds an extension waits for the owner
  *   - Phase 3: the owner applies it
+ *   - Phase 4: an app asks for a new permission; the owner's update approves it on the app's grant
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-update-widening
  * @version-history
+ *   v1.1.0 — 2026-12-12 — Phase 4: the owner's update approves an app's new permission on its grant
+ *     (package-update-grants.ts).
  *   v1.0.1 — 2026-10-23 — setupOwner uses setupOperator (a password and the password sign-in); POST
  *     /v1/admin/setup/token answers 410 from 4.0.0 (secaudit2026oct22).
  *   2026-10-16 —The in-process nodes take the run's backend through ownNodeDb (QA audit P1-02).
@@ -261,6 +266,53 @@ await test('The owner\'s own update applies the wider version and records the ne
         `the approval covers the extension's network access: ${JSON.stringify(inst.body.data.approval)}`);
     const o = await checkByRoute();
     assert(o?.result === 'current', `nothing left to do: ${JSON.stringify(o)}`);
+});
+
+console.log('\nPhase 4 — An app asks for a new permission');
+
+const APP_ID = 'widenapp.html';
+const appPart = (scopes: string) => ({
+    id: APP_ID, type: 'app', label: 'Widen app', dependencies: [],
+    content: `<!DOCTYPE html><html><head><title>Widen app</title><meta name="aimeat-scopes" content="${scopes}"></head><body><h1>Widen app</h1></body></html>`,
+});
+let appTarget = '';
+
+async function appGrant() {
+    return C.storage.getAppGrantByOwnerAndApp(C.ownerName, appTarget);
+}
+
+await test('The owner takes a version with an app, and holds a grant for what the app asks today (memory:read)', async () => {
+    await publishVersion('v4, adds an app', [csm('v4'), extension(), appPart('memory:read')]);
+    await checkByRoute();
+    const up = await C.json(`/v1/instances/${instanceId}/update`, { method: 'POST', headers: auth(C.ownerToken), body: '{}' });
+    assert(up.status === 200, `the owner's update: ${up.status} ${JSON.stringify(up.body)}`);
+    const inst = await C.json(`/v1/instances/${instanceId}`, { headers: auth(C.ownerToken) });
+    const comp = (inst.body.data.installedComponents as any[]).find(c => c.componentId === APP_ID);
+    assert(comp?.registeredAs, `the app is installed: ${JSON.stringify(inst.body.data.installedComponents)}`);
+    appTarget = `${C.ownerName}/${comp.registeredAs}`;
+    // The grant the owner's first visit (or an install set) would have written.
+    const now = new Date().toISOString();
+    await C.storage.createAppGrant({
+        grantId: `appgrant-widen-${ts}`, app: appTarget, appName: 'Widen app', appOrigin: C.baseUrl, owner: C.ownerName,
+        gaii: `${C.ownerName}@${C.nodeId}`, scopes: ['memory:read'], refreshTokenHash: `rt-widen-${ts}`, createdAt: now, lastUsedAt: now, revoked: false,
+    });
+    assert(JSON.stringify((await appGrant())?.scopes) === '["memory:read"]', `the grant: ${JSON.stringify(await appGrant())}`);
+});
+
+await test('A version whose app also asks organism:write waits for the owner, and the grant does not change on its own', async () => {
+    await publishVersion('v5, the app asks organism:write', [csm('v5'), extension(), appPart('memory:read organism:write')]);
+    const o = await checkByRoute();
+    assert(o?.result === 'needs_owner', `outcome: ${JSON.stringify(o)}`);
+    assert(String(o.detail).includes(`app:${APP_ID}:scope:organism:write`), `the detail names the new permission: ${o.detail}`);
+    assert(!(await appGrant())?.scopes.includes('organism:write'), `the grant still lacks it: ${JSON.stringify(await appGrant())}`);
+});
+
+await test('The owner\'s own update approves the new permission: the app\'s grant now carries organism:write, and nothing else was added', async () => {
+    const up = await C.json(`/v1/instances/${instanceId}/update`, { method: 'POST', headers: auth(C.ownerToken), body: '{}' });
+    assert(up.status === 200, `the owner's update: ${up.status} ${JSON.stringify(up.body)}`);
+    const g = await appGrant();
+    assert(JSON.stringify([...(g?.scopes ?? [])].sort()) === '["memory:read","organism:write"]', `the grant: ${JSON.stringify(g?.scopes)}`);
+    assert(g?.revoked === false, 'the grant is still live');
 });
 
 console.log('\nCleanup');

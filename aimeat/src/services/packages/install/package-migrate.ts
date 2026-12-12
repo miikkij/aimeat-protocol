@@ -29,6 +29,9 @@
  *   import { applyInstanceMigration } from './package-migrate.js';
  *   const out = await applyInstanceMigration({ storage, config }, caller, { instanceId, targetVersion, actions });
  * @version-history
+ *   2026-12-12 — An update the owner applies in person adds the app scopes it widened to the owner's
+ *     live grant for each app (package-update-grants.ts): the Update press approved them, and the app
+ *     asked the same owner again (consent_required, app_updated).
  *   2026-12-05 — Which copy of a named package an update uses follows package-dependencies.ts v1.1.0: the
  *     install's set install's own, the one the caller names (`dependencyInstances`), the one the install
  *     used before, or the owner's only one; more than one answers 409 DEPENDENCY_CHOICE_NEEDED. The
@@ -92,6 +95,7 @@ import { planInstanceUpdate } from './package-update-plan.js';
 import { forkedUpdateRefusal } from './package-managed.js';
 import { packageCapabilities, widenedItems } from './package-capabilities.js';
 import { approvedItems, codeInstallRefusal, recordApproval, INSTALL_CODE_SCOPE } from './package-approvals.js';
+import { grantApprovedAppScopes } from './package-update-grants.js';
 
 /** Component types whose content is code: what a caller-supplied migration content can bring in. */
 const CODE_COMPONENT_TYPES = new Set(['extension', 'app', 'cortex', 'skill']);
@@ -667,6 +671,9 @@ export async function applyInstanceMigration(
     // The install is now approved for what the new version can do: the owner, or the agent that held
     // packages:install-code (or that widened nothing).
     await recordApproval(storage, instanceId, targetCaps, targetVersion, isOwnerInPerson(caller) ? ownerGhii : caller.sub);
+    // The owner's own update approved its apps' new permissions too: they go onto the grants the owner
+    // holds, so the app does not ask the same person again (package-update-grants.ts).
+    if (isOwnerInPerson(caller) && widened.length) await grantApprovedAppScopes(storage, owner, newInstalledComponents, widened);
 
     emitChange('instances');
     if (newInstalledComponents.some(c => c.type === 'skill')) emitChange('skills');
