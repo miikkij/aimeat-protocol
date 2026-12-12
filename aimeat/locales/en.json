@@ -42509,6 +42509,8 @@
   "agentsHub.new": "New agent",
   "agentsHub.computers": "Your computers",
   "agentsHub.back": "All agents",
+  "agentsHub.panelDoor": "Activity and connections",
+  "agentsHub.panelBack": "Back to the conversation",
   "agentsHub.missing": "You have no agent by that name.",
   "agentsHub.find": "Find an agent",
   "agentsHub.yes": "Yes",

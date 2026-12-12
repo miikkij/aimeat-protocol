@@ -22,6 +22,9 @@
  * @structure default AgentsPageView({ navigate })
  * @usage routed at /v1/home?agents=1 by spa.html; the header's Agents link
  * @version-history
+ *   v2.2.0 — 2026-12-12 — On one column (a phone, a narrow window) the open agent's head opens its
+ *     panel as a view of its own, with a way back to the conversation; the panel stood under the list
+ *     there and the full-screen pane covered it.
  *   v2.1.0 — 2026-12-12 — The agent list is read with include=credentials, so the overview names the
  *     agents whose sign-in ran out (views/agents-hub/hub-overview.js).
  *   v2.0.0 — 2026-12-12 — The Agents page as a messenger: the list in four groups, the overview, one
@@ -59,6 +62,24 @@ const PAGE = '/v1/home?agents=1';
 /** The live-update domains that change what this page shows. */
 const DOMAINS = ['agents', 'agent-tasks', 'open-items', 'scheduler'];
 
+/** Under this width Beside is one column and Panes shows one pane over the whole screen (layout.css,
+ *  conversation-pane.css), so the panel is reached from the open agent's head instead. */
+const ONE_COLUMN = '(max-width: 899px)';
+
+/** Whether the page is one column now, following the window as it is resized. */
+function useOneColumn() {
+  const queryOf = () => (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(ONE_COLUMN) : null);
+  const [one, setOne] = useState(() => !!queryOf()?.matches);
+  useEffect(() => {
+    const query = queryOf();
+    if (!query) return undefined;
+    const follow = () => setOne(query.matches);
+    query.addEventListener('change', follow);
+    return () => query.removeEventListener('change', follow);
+  }, []);
+  return one;
+}
+
 /** The agent the address opens, or null for the overview. */
 const openedName = () => new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').get('a') || null;
 
@@ -77,6 +98,9 @@ export default function AgentsPageView({ navigate }) {
   const session = useSession();
   const [hub, setHub] = useState(null);
   const [records, setRecords] = useState(null);
+  const oneColumn = useOneColumn();
+  // On one column: whether the open agent shows its panel instead of its conversation.
+  const [panelShown, setPanelShown] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [selected, setSelected] = useState(openedName());
   const [toast, setToast] = useState(/** @type {{ ok: boolean, text: string }|null} */ (null));
@@ -109,7 +133,7 @@ export default function AgentsPageView({ navigate }) {
   }, [session]);
   // The page stays mounted when only the query changes; it reads the agent from the address then.
   useEffect(() => {
-    const follow = () => setSelected(openedName());
+    const follow = () => { setSelected(openedName()); setPanelShown(false); };
     window.addEventListener('aimeat-navigated', follow);
     window.addEventListener('popstate', follow);
     return () => { window.removeEventListener('aimeat-navigated', follow); window.removeEventListener('popstate', follow); };
@@ -135,8 +159,21 @@ export default function AgentsPageView({ navigate }) {
   // The overview's one note about agents whose sign-in or permission needs the person counts as one wait.
   const stuckWait = records.some((r) => !r.stopped && agentNeedsAttention(r)) ? 1 : 0;
 
-  const pane = item
-    ? html`<${HubAgent} key=${item.name} item=${item} record=${record} work=${work} onChanged=${load} />`
+  const panel = item ? html`<${HubPanel} key=${'panel-' + item.name} item=${item} record=${record} tasks=${work.tasks}
+      onChanged=${() => { work.reload(); load(); }} />` : null;
+  // On one column the open pane covers the whole screen, so the panel is a view of its own there,
+  // reached from the agent's head and left by its own way back.
+  const pane = item && oneColumn && panelShown
+    ? html`
+      <${Pane}>
+        <${PaneHead} name=${item.display_name || item.name} subject=${w('panelDoor', 'Activity and connections')}>
+          <${Action} small onClick=${() => setPanelShown(false)}>↩ ${w('panelBack', 'Back to the conversation')}<//>
+        <//>
+        <${PaneScroll}>${panel}<//>
+      <//>`
+    : item
+    ? html`<${HubAgent} key=${item.name} item=${item} record=${record} work=${work} onChanged=${load}
+        onPanel=${oneColumn ? () => setPanelShown(true) : undefined} />`
     : selected
       ? html`<${Pane}><${Note} kind="quiet">${w('missing', 'You have no agent by that name.')}<//><//>`
       : html`
@@ -157,8 +194,7 @@ export default function AgentsPageView({ navigate }) {
         <${Loud} href="/v1/home?new-agent=1">${w('new', 'New agent')}<//>
         <${Action} href="/v1/home?computers=1">${w('computers', 'Your computers')}<//>
       <//>
-      <${Beside} narrow side=${item ? html`<${HubPanel} key=${'panel-' + item.name} item=${item} record=${record} tasks=${work.tasks}
-          onChanged=${() => { work.reload(); load(); }} />` : null}>
+      <${Beside} narrow side=${oneColumn ? null : panel}>
         <${Panes} open=${!!selected} backLabel=${w('back', 'All agents')} onBack=${() => open(null)}
           side=${html`<${HubList} items=${items} failing=${hub.failing ?? []} waitingCount=${agentWaits + (hub.failing ?? []).length + stuckWait}
             selected=${selected} onOpen=${open} onOverview=${() => open(null)} />`}>

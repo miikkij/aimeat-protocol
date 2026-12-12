@@ -18,6 +18,8 @@
  * @structure HubAgent({ item, record, work, onChanged })
  * @usage html`<${HubAgent} item=${worker} record=${rec} work=${useAgentWork(worker)} onChanged=${reload} />`
  * @version-history
+ *   v1.1.0 — 2026-12-12 — `onPanel`: on a phone the head has a door to the agent's panel, which the
+ *     open pane covers there (views/home/agents-page.js decides when).
  *   v1.0.0 — 2026-12-12 — Initial (wish-agentit-sivu-kanvaksen-mukaan-lista-keskustelu-paneeli-verkk).
  */
 import { h } from 'preact';
@@ -26,6 +28,7 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { ago, dateTime } from '/js/format.js';
 import { Pane, PaneHead, PaneScroll, PaneNote } from '/components/ConversationPane.js';
+import { Action } from '/components/Action.js';
 import { Thread, Message } from '/components/Message.js';
 import { MessageComposer } from '/components/MessageComposer.js';
 import { Note } from '/components/Note.js';
@@ -64,9 +67,9 @@ function turnsOf(name, tasks, messages) {
 }
 
 /**
- * @param {{ item: any, record: any, work: { tasks: any[]|null, messages: any[], trail: any[]|null, reload: () => Promise<void> }, onChanged: () => void }} props
+ * @param {{ item: any, record: any, work: { tasks: any[]|null, messages: any[], trail: any[]|null, reload: () => Promise<void> }, onChanged: () => void, onPanel?: () => void }} props
  */
-export function HubAgent({ item, record, work, onChanged }) {
+export function HubAgent({ item, record, work, onChanged, onPanel }) {
   const name = item.name;
   const isAi = item.kind === 'ai';
   const hears = item.hears_messages !== false;
@@ -97,7 +100,9 @@ export function HubAgent({ item, record, work, onChanged }) {
     ? `${kindLabel('ai')}${client ? ' · ' + client : ''}`
     : `${kindLabel(item.kind)}${item.connector?.name ? ' · ' + item.connector.name : ''}`;
   const head = html`<${PaneHead} name=${item.display_name || name} nameTitle=${record?.gaii || name} subject=${subject}
-    before=${record?.avatar ? html`<${AgentAvatar} avatar=${record.avatar} size="small" />` : null} />`;
+    before=${record?.avatar ? html`<${AgentAvatar} avatar=${record.avatar} size="small" />` : null}>
+    ${onPanel ? html`<${Action} small onClick=${onPanel}>${w('panelDoor', 'Activity and connections')} →<//>` : null}
+  <//>`;
 
   if (isAi) {
     const trail = work.trail;

@@ -43283,6 +43283,8 @@
   "agentsHub.new": "Uusi agentti",
   "agentsHub.computers": "Tietokoneesi",
   "agentsHub.back": "Kaikki agentit",
+  "agentsHub.panelDoor": "Toiminta ja yhteydet",
+  "agentsHub.panelBack": "Takaisin keskusteluun",
   "agentsHub.missing": "Sinulla ei ole agenttia tällä nimellä.",
   "agentsHub.find": "Hae agenttia",
   "agentsHub.yes": "Kyllä",
