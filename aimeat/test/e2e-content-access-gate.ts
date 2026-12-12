@@ -20,6 +20,8 @@
  *   origins provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-gate
  * @version-history
+ *   2026-12-13 — POST /v1/federation/package-place/auto-renew (305d21f4f) joins the open list beside the
+ *     other place purchase routes: the same 'package-claimant' credential refuses an unsigned request.
  *   2026-12-12 — The place purchase routes under /v1/federation/package-place/ join the open list beside
  *     package-claims: a place's node signs each request (acceptCredential 'package-claimant'), and an
  *     unsigned one is refused there (moved in 0083e3eab).
@@ -141,7 +143,7 @@ const OPEN_CODE_ROUTES = new Set<string>([
     'POST /v1/federation/cross-node/work', 'POST /v1/federation/genesis-catalogue-ingest', 'POST /v1/federation/genesis-memory-read', 'POST /v1/federation/genesis-peer',
     'POST /v1/federation/heartbeat', 'POST /v1/federation/key-exchange', 'POST /v1/federation/link-invites', 'POST /v1/federation/memory/list', 'POST /v1/federation/message',
     'POST /v1/federation/message/receipt', 'POST /v1/federation/message/reaction','POST /v1/federation/network-policy/pull', 'POST /v1/federation/package-claims/{}', 'POST /v1/federation/packages/pull',
-    'POST /v1/federation/package-place/offers', 'POST /v1/federation/package-place/purchases', 'POST /v1/federation/package-place/purchases/{}/complete',
+    'POST /v1/federation/package-place/auto-renew', 'POST /v1/federation/package-place/offers', 'POST /v1/federation/package-place/purchases', 'POST /v1/federation/package-place/purchases/{}/complete',
     'POST /v1/federation/peer/activate', 'POST /v1/federation/peer/introduce', 'POST /v1/federation/peer/request', 'POST /v1/federation/peers', 'POST /v1/federation/peers/{}/promote',
     'POST /v1/federation/ping', 'POST /v1/federation/presence', 'POST /v1/federation/replicate', 'POST /v1/federation/retract', 'POST /v1/federation/route', 'POST /v1/federation/settle',
     'POST /v1/federation/settle/outbound', 'POST /v1/federation/storage/grant', 'POST /v1/federation/templates/sync', 'POST /v1/federation/test', 'POST /v1/federation/trust-advisory',
