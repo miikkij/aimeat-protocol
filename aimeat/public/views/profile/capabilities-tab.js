@@ -12,6 +12,8 @@
  * @structure CapabilitiesTab() — state (caps, policy, details, filters, queries, expanded, tech, test, form) + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'capabilities'.
  * @version-history
+ *   v3.4.0 -- 2026-12-12 -- An opened AI function that a workflow does also reads that workflow
+ *     (GET /v1/workflows/:id, the owner's side only), so its diagram shows the workflow's own steps.
  *   v3.3.2 -- 2026-12-12 -- Remove asks in the danger dialog with its title and a "Remove" button, and a
  *     yes removes: useConfirm takes the action to run, and the old call passed its options there.
  *   v3.3.1 -- 2026-12-12 -- The registry is read with view=list (no schemas or usage in the list rows;
@@ -105,6 +107,15 @@ export default function CapabilitiesTab({ session, showToast }) {
     try {
       const r = await apiGet(`/v1/capabilities/${encodeURIComponent(c.id)}`);
       const d = r?.data;
+      // An AI function a workflow does: its steps, for the diagram of how it works. Only its owner's
+      // side reads the workflow; anyone else sees the one step "runs a workflow".
+      const body = d?.function?.definition?.body;
+      if (body?.kind === 'workflow' && body.workflow) {
+        try {
+          const wf = await apiGet(`/v1/workflows/${encodeURIComponent(body.workflow)}`);
+          if (wf?.data?.steps) d.workflow = wf.data;
+        } catch (e) { swallowed('capabilities: function workflow', e); }
+      }
       if (d) setDetails((m) => ({ ...m, [c.id]: d }));
       return d || null;
     } catch (e) { swallowed('capabilities: detail', e); return null; }

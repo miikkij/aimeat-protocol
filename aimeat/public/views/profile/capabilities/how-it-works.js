@@ -15,6 +15,9 @@
  * @structure dataTable(ctx, g) · functionFlow(g, detail)
  * @usage import { dataTable, functionFlow } from './how-it-works.js';
  * @version-history
+ *   v1.2.0 — 2026-12-12 — A function a workflow does draws that workflow's own steps, each in the lane
+ *     of what it does (a question to you, an agent, the AI, AIMEAT), in the order its `after` gives;
+ *     the calls line goes, since a call is one of those steps.
  *   v1.1.0 — 2026-12-12 — The data map and the diagram each stand in a box of their own, named Data map
  *     and How it works; the table says Input, Output, Type and Description, the words other
  *     applications use.
@@ -27,6 +30,7 @@ import { Box } from '/components/Box.js';
 import { Facts } from '/components/Facts.js';
 import { List, Row, Name, Cell, Desc, Group } from '/components/List.js';
 import { WorkflowFlow } from '/components/WorkflowFlow.js';
+import { localText } from '/js/i18n.js';
 import { x, schemaProps } from './frame.js';
 
 const KINDS = new Set(['string', 'number', 'integer', 'boolean', 'array', 'object']);
@@ -93,6 +97,46 @@ function fieldLine(schema) {
   return names.length > 4 ? `${names.slice(0, 4).join(', ')} …` : names.join(', ');
 }
 
+/** The lane a workflow step stands in, by what it does: a question to a person, an AI request, an agent's task, or the node. */
+const STEP_LANE = { 'human-input': 'you', ai: 'ai', llm: 'ai', agent: 'agent' };
+const shortTitle = (s) => (s.length > 44 ? s.slice(0, 42).trimEnd() + '…' : s);
+
+/** What a workflow step does, as the small line in its box. */
+function stepSub(s, kind) {
+  const a = s.action || {};
+  if (kind === 'function') return a.function || x('flow.step.function');
+  if (kind === 'extension') return [a.extension, a.action].filter(Boolean).join(': ') || x('flow.step.extension');
+  if (kind === 'workflow') return x('flow.step.workflow', { id: a.workflow || '' });
+  if (kind === 'human-input') return x('flow.step.ask');
+  if (kind === 'ai' || kind === 'llm') return x('flow.step.ai');
+  if (kind === 'agent') return (Array.isArray(s.agent) ? s.agent.join(', ') : s.agent) || x('flow.step.agent');
+  if (kind === 'for') return x('flow.step.for');
+  return x('flow.step.other');
+}
+
+/**
+ * A workflow's steps as boxes, each in the lane of what it does, and the arrows between them: from
+ * each step's `after`, or in their order when no step names one (all side by side when the workflow
+ * runs its steps in parallel). `firsts` are the steps nothing comes before, `lasts` those nothing follows.
+ */
+function stepGraph(wf) {
+  const steps = (wf.steps || []).slice(0, 50);
+  const id = (s) => 'step:' + s.id;
+  const nodes = steps.map((s) => {
+    const kind = s.action?.kind || 'agent';
+    const lane = STEP_LANE[kind] || 'node';
+    return { id: id(s), lane, kind: lane === 'you' ? 'human' : 'auto', title: shortTitle(localText(s.description) || s.id), sub: stepSub(s, kind) };
+  });
+  const dag = steps.some((s) => Array.isArray(s.after) && s.after.length);
+  let edges;
+  if (dag) edges = steps.flatMap((s) => (s.after || []).map((p) => ({ from: 'step:' + p, to: id(s) })));
+  else if (wf.parallel) edges = [];
+  else edges = steps.slice(1).map((s, i) => ({ from: id(steps[i]), to: id(s) }));
+  const hasIn = new Set(edges.map((e) => e.to));
+  const hasOut = new Set(edges.map((e) => e.from));
+  return { nodes, edges, firsts: nodes.filter((n) => !hasIn.has(n.id)).map((n) => n.id), lasts: nodes.filter((n) => !hasOut.has(n.id)).map((n) => n.id) };
+}
+
 /** An AI function's run as a lane diagram, in the order the node runs it. Null until its detail is read. */
 export function functionFlow(g, detail) {
   const def = detail?.function?.definition;
@@ -101,29 +145,43 @@ export function functionFlow(g, detail) {
   const prompt = !body || body.kind === 'prompt';
   const payer = def.payers?.default || 'caller';
   const payerWord = payer === 'owner' ? x('flow.paysOwner') : payer === 'node' ? x('flow.paysNode') : x('flow.paysCaller');
+  // A workflow the owner's side may read is drawn step by step; anyone else sees one step.
+  const wf = body?.kind === 'workflow' && detail.workflow?.steps?.length ? stepGraph(detail.workflow) : null;
+  const usesAi = prompt || (wf && wf.nodes.some((n) => n.lane === 'ai'));
   const lanes = [
     { id: 'you', title: x('flow.laneYou') },
     { id: 'node', title: 'AIMEAT', sub: x('flow.laneNodeSub') },
-    ...(prompt ? [{ id: 'ai', title: x('flow.laneAi'), sub: payerWord }] : []),
+    ...(wf && wf.nodes.some((n) => n.lane === 'agent') ? [{ id: 'agent', title: x('flow.laneAgent') }] : []),
+    ...(usesAi ? [{ id: 'ai', title: x('flow.laneAi'), sub: payerWord }] : []),
   ];
   const nodes = [{ id: 'in', lane: 'you', kind: 'event', title: x('flow.in'), sub: fieldLine(detail.inputSchema) || undefined }];
   // One step for the input's checks, so the run fits five columns: outside text is also searched for instructions to an AI.
   nodes.push({ id: 'check', lane: 'node', kind: 'auto', title: x('flow.checkIn'), sub: def.externalContent ? x('flow.guardSub') : undefined });
-  if (prompt) {
-    // A closed function hides its model from everyone but its owner's side; the floor says who receives the data.
-    const hidden = body?.prompt === undefined && def.openness?.level === 'closed';
-    const where = def.ai?.model || (def.floor ? list(def.floor.countries) : '');
-    nodes.push({ id: 'work', lane: 'ai', kind: 'auto', title: x('flow.model'), sub: hidden ? x('flow.hiddenSub') : (where || undefined) });
-  } else if (body.kind === 'workflow') {
-    nodes.push({ id: 'work', lane: 'node', kind: 'auto', title: x('flow.workflow'), sub: body.workflow || undefined });
+  const edges = [{ from: 'in', to: 'check' }];
+  let lastWork;
+  if (wf) {
+    nodes.push(...wf.nodes);
+    edges.push(...wf.edges, ...wf.firsts.map((to) => ({ from: 'check', to })));
+    lastWork = wf.lasts;
   } else {
-    nodes.push({ id: 'work', lane: 'node', kind: 'auto', title: x('flow.extension'), sub: [body.extension, body.action].filter(Boolean).join(': ') || undefined });
+    if (prompt) {
+      // A closed function hides its model from everyone but its owner's side; the floor says who receives the data.
+      const hidden = body?.prompt === undefined && def.openness?.level === 'closed';
+      const where = def.ai?.model || (def.floor ? list(def.floor.countries) : '');
+      nodes.push({ id: 'work', lane: 'ai', kind: 'auto', title: x('flow.model'), sub: hidden ? x('flow.hiddenSub') : (where || undefined) });
+    } else if (body.kind === 'workflow') {
+      nodes.push({ id: 'work', lane: 'node', kind: 'auto', title: x('flow.workflow'), sub: body.workflow || undefined });
+    } else {
+      nodes.push({ id: 'work', lane: 'node', kind: 'auto', title: x('flow.extension'), sub: [body.extension, body.action].filter(Boolean).join(': ') || undefined });
+    }
+    edges.push({ from: 'check', to: 'work' });
+    lastWork = ['work'];
   }
-  for (const [i, c] of (def.calls || []).entries()) nodes.push({ id: 'call' + i, lane: 'node', kind: 'auto', title: x('flow.call'), sub: c.function || undefined });
   nodes.push({ id: 'checkOut', lane: 'node', kind: 'auto', title: x('flow.checkOut'), sub: x('flow.checkOutSub') });
+  edges.push(...lastWork.map((from) => ({ from, to: 'checkOut' })));
   // The answer stands in the last check's column, in the caller's lane, so the diagram fits an opened row.
   nodes.push({ id: 'out', lane: 'you', kind: 'event', title: x('flow.out'), sub: fieldLine(detail.outputSchema) || undefined, beside: 'checkOut' });
-  const edges = nodes.slice(1).map((n, i) => ({ from: nodes[i].id, to: n.id }));
+  edges.push({ from: 'checkOut', to: 'out' });
   return html`
     <${Box} name=${x('flow.k')}>
       <${WorkflowFlow} ariaLabel=${x('flow.aria', { name: g.name })} lanes=${lanes} nodes=${nodes} edges=${edges} />
