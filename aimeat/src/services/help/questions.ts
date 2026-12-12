@@ -160,15 +160,6 @@ export async function askQuestion(deps: HelpDeps, caller: CallerContext, body: R
   const topics = cleanTopics(body.topics);
   const toBoard = body.to_board === true;
   if (toBoard && !deps.config.helpBoardEnabled) return refuse(409, 'BOARD_OFF', 'The shared list is switched off on this node.');
-  // One member's questions in 24 hours, their AIs' included and a question nobody was found for too:
-  // the helpers' weekly limits are shared by every asker (F-9b33ff16f1). Counted before anything is written.
-  const perDay = deps.config.helpAskPerDay;
-  if (perDay > 0) {
-    const turn = await askTurns.bump(caller.ownerGhii, { windowMs: ASK_WINDOW_MS });
-    if (turn.count > perDay) {
-      return refuse(429, 'ASK_LIMIT', `You have asked ${perDay} questions in 24 hours, the most one member may ask on this node (help.ask_per_day), so that the helpers' time stays shared. Ask again after ${new Date(turn.expiresAt).toISOString()}.`);
-    }
-  }
   const count = Math.min(MAX_HELPERS_AT_ONCE, Math.max(1, Number(body.helpers ?? 1) || 1));
 
   let named: string[] | undefined;
@@ -198,6 +189,16 @@ export async function askQuestion(deps: HelpDeps, caller: CallerContext, body: R
   if (named && candidates.length < named.length) {
     const missing = named.filter(n => !candidates.some(c => c.ghii === n));
     return refuse(409, 'NOT_A_HELPER', `${missing.map(m => localAccountName(m)).join(', ')} cannot take a question now: they have not chosen to receive questions from you, are away, or have reached their weekly limit.`);
+  }
+  // One member's questions in 24 hours, their AIs' included and a question nobody was found for too:
+  // the helpers' weekly limits are shared by every asker (F-9b33ff16f1). Counted after every refusal
+  // above, so a refused request is no question, and before anything is written.
+  const perDay = deps.config.helpAskPerDay;
+  if (perDay > 0) {
+    const turn = await askTurns.bump(caller.ownerGhii, { windowMs: ASK_WINDOW_MS });
+    if (turn.count > perDay) {
+      return refuse(429, 'ASK_LIMIT', `You have asked ${perDay} questions in 24 hours, the most one member may ask on this node (help.ask_per_day), so that the helpers' time stays shared. Ask again after ${new Date(turn.expiresAt).toISOString()}.`);
+    }
   }
   if (!toBoard && candidates.length === 0) {
     // Counted for the operator's report (topics only): this is where a topic without a helper shows.

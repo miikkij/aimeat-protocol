@@ -11,8 +11,9 @@
  * @structure sendDirectMessage(ctx, input) → { ok, message } | { ok:false, code }
  * @usage import { sendDirectMessage } from './send.js';
  * @version-history
- *   v1.17.0 — 2026-12-12 — sentByAgentScopes carries the sending agent's scopes to the question-thread
- *     check, which counts an agent's reply only with help:answer (F-ca19a903fa). Nothing stores it.
+ *   v1.17.0 — 2026-12-12 — senderInPerson and senderScopes carry who sends to the question-thread check:
+ *     only the helper in person answers there freely; an agent, an app or an automation answers only
+ *     with help:answer and at the helper's AI level (F-ca19a903fa). Nothing stores them.
  *   v1.16.0 — 2026-11-21 — The recipient's copy goes to the content risk marks' shared-write point.
  *   v1.15.0 — 2026-11-15 — The block check for a local recipient also reads a block on the sender's
  *     owner GHII (contact-same-account.ts blockedSenderAccount), so a blocked person's agent or
@@ -153,10 +154,13 @@ export interface SendMessageInput {
   sentByAgent?: string;
   sentByAgentName?: string;
   /**
-   * The scopes the request of that agent holds. Not written anywhere: a reply in a question's thread
-   * counts as the helper's answer only with help:answer (services/help/thread-reply.ts).
+   * Who sends, for the question-thread check (services/help/thread-reply.ts). Not written anywhere.
+   * `senderInPerson`: the account holder in person (callerOf(req).inPerson); anything else that sends
+   * as them (an agent, an app grant, an automation) counts as their AI. `senderScopes`: the scopes the
+   * request holds; a reply that is not in person answers a question only with help:answer.
    */
-  sentByAgentScopes?: readonly string[];
+  senderInPerson?: boolean;
+  senderScopes?: readonly string[];
   /**
    * The account's send limit (services/message/send-limit.ts). Omitted, this send is counted here.
    * A turn: the door counted it before writing anything of its own. 'exempt': the node's own message,
@@ -471,7 +475,9 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
     // are skipped. Loaded on use: services/help/ sends through this file.
     if (!kind && !input.helpHandled && input.conversationId) {
       const { noteThreadReply } = await import('../help/thread-reply.js');
-      await noteThreadReply({ storage, config }, conversationId, senderGhii, body, input.sentByAgent, input.sentByAgentScopes)
+      await noteThreadReply({ storage, config }, conversationId, senderGhii, body, {
+        sentByAgent: input.sentByAgent, inPerson: input.senderInPerson === true && !input.sentByAgent, scopes: input.senderScopes ?? [],
+      })
         .catch((err: unknown) => logger.warn('help: a reply in a question thread was not recorded', { conversationId, error: String(err) }));
     }
 

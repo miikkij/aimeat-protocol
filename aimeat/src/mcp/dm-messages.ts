@@ -12,6 +12,8 @@
  * @structure registerDmMessageTools(mcp, storage, config, getAgentGaii, peers, scopes, caller)
  * @usage import { registerDmMessageTools } from './dm-messages.js';
  * @version-history
+ *   2026-12-12 — aimeat_dm_send and aimeat_dm_ask tell the send who sends (senderInPerson, senderScopes),
+ *     as POST /v1/messages does, for a reply in a question's thread (F-ca19a903fa).
  *   2026-12-12 — Every conversation and message these tools return carries `url`, the address that opens
  *     it on the owner's Messages page (services/message/address.ts, TARGET-098).
  *   2026-11-21 — aimeat_dm_inbox and aimeat_dm_thread carry each message's content_risk, and leave a held
@@ -282,6 +284,7 @@ export function registerDmMessageTools(
                 senderGhii, recipientGhii, body: body ?? '', replyToId: reply_to, attachments: mapped,
                 conversationId: conversation_id, subject, aiProvenanceId, sendLimit: turn,
                 senderReadsOwnerMailbox: scopeIsCovered(caller().scopes, MESSAGES_READ_AS_OWNER_SCOPE),
+                senderInPerson: caller().inPerson, senderScopes: caller().scopes,
             });
 
             if (!result.ok) {
@@ -627,6 +630,7 @@ export function registerDmMessageTools(
                 senderGhii, recipientGhii, body: body ?? '', conversationId: conversation_id, subject,
                 interactive, aiProvenanceId, sendLimit: turn,
                 senderReadsOwnerMailbox: scopeIsCovered(caller().scopes, MESSAGES_READ_AS_OWNER_SCOPE),
+                senderInPerson: caller().inPerson, senderScopes: caller().scopes,
             });
             if (!result.ok) {
                 if (result.code === 'RATE_LIMITED') return sendLimitRefused({ message: result.reason });

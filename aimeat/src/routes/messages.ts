@@ -21,6 +21,8 @@
  *   - GET    /v1/messages/contacts                         -- list contacts + states
  * @usage import { messagesRouter } from '../routes/messages.js'; app.use(messagesRouter(config, storage));
  * @version-history
+ *   2026-12-12 — POST /v1/messages tells the send whether the person sends in person, so an app's or an
+ *     agent's reply in a question's thread answers it only as the helper's AI level allows (F-ca19a903fa).
  *   2026-12-12 — POST /v1/messages, GET /v1/messages/overview (without compact), /conversations/:id,
  *     /agent-inbox and /agent-thread give each conversation and message its `url`, the address that opens it on the
  *     owner's Messages page (services/message/address.ts, TARGET-098). The compact overview the page
@@ -377,6 +379,9 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
       aiProvenanceId, sendLimit: turn,
       // An agent that may read its owner's mailbox answers in its owner's threads (message-thread-binding.ts).
       senderReadsOwnerMailbox: mailboxReaderOf(req.auth!, config.nodeId)?.kind === 'delegate',
+      // Who sends, for a reply in a question's thread: only the person in person answers it freely.
+      senderInPerson: callerOf(req, config.nodeId, storage).inPerson,
+      senderScopes: callerOf(req, config.nodeId, storage).scopes,
     });
     if (!result.ok) {
       if (result.code === 'RATE_LIMITED') {

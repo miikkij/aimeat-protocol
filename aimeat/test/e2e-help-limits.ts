@@ -19,7 +19,7 @@
  */
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
-import { BASE, assert, auth, harness } from './helpers/purpose-kit.js';
+import { BASE, appGrantToken, assert, auth, harness } from './helpers/purpose-kit.js';
 
 const h = harness('Ask someone who knows: limits');
 const STAMP = Date.now().toString(36);
@@ -70,10 +70,24 @@ await h.test('35a. past help.ask_per_day a member is refused 429 ASK_LIMIT, and 
     assert(String(fourth.body.error?.message ?? '').includes('help.ask_per_day'), 'the refusal names the setting');
 });
 
+await h.test('35a2. a refused request is no question: a mistyped name does not use up the limit', async () => {
+    for (let i = 0; i < 3; i++) {
+        const wrong = await ask(carol.token, { question: `Väärä nimi ${i}`, topics: [`verotus${STAMP}`], people: [`eikukaan${STAMP}`] });
+        assert(wrong.status === 404, `unknown member ${err(wrong)}`);
+    }
+    // Before the fix the three refusals used carol's three questions (change-prover run 16).
+    const real = await ask(carol.token, { question: 'Oikea kysymys', topics: [`verotus${STAMP}`], people: [bob.name] });
+    assert(real.status === 201, `carol's first real question ${err(real)}`);
+    await post(carol.token, `/v1/help/questions/${real.body.data.question.id}/close`, { action: 'cancel' });
+});
+
 await h.test('35b. USE: another member asks beside her, and 0 lifts the limit', async () => {
     const c = await ask(carol.token, { question: 'Carolin kysymys', topics: [`verotus${STAMP}`], people: [bob.name] });
     assert(c.status === 201, `carol asks ${err(c)}`);
     await post(carol.token, `/v1/help/questions/${c.body.data.question.id}/close`, { action: 'cancel' });
+    const third = await ask(carol.token, { question: 'Carolin kolmas', topics: [`verotus${STAMP}`], people: [bob.name] });
+    assert(third.status === 201, `carol's third ${err(third)}`);
+    await post(carol.token, `/v1/help/questions/${third.body.data.question.id}/close`, { action: 'cancel' });
     const off = await config([{ path: 'help.ask_per_day', value: 0 }]);
     assert(off.status === 200, `no limit ${err(off)}`);
     const again = await ask(alice.token, { question: 'Taas', topics: [`verotus${STAMP}`], people: [bob.name] });
@@ -129,6 +143,15 @@ await h.test('34c. at the level "draft", an agent\'s message becomes a draft bob
     assert(q?.state === 'open', `not answered: ${q?.state}`);
     const helper = await state(bob.token, aiOffConv);
     assert(helper?.draft?.answer === 'Luonnos agentilta.' || JSON.stringify(helper).includes('Luonnos agentilta.'), `bob sees the draft: ${JSON.stringify(helper).slice(0, 300)}`);
+});
+
+await h.test('34c2. an app bob granted messages:send does not answer the question in his name', async () => {
+    const appToken = await appGrantToken(bob, `hlapp${STAMP}.html`, 'messages:send', '<!doctype html><html><body>help limits</body></html>');
+    const m = await post(appToken, '/v1/messages', { to: alice.ghii, conversation_id: aiOffConv, body: 'Sovellus vastaa.' });
+    assert(m.status === 201, `the app's message is delivered ${err(m)}`);
+    const q = await state(alice.token, aiOffConv);
+    // Before the fix the app's message was recorded as bob's own answer, in person (change-prover run 16).
+    assert(q?.state === 'open' && !q.answered_by, `the question still waits for bob: ${JSON.stringify({ state: q?.state, by: q?.answered_by, ai: q?.answered_by_ai })}`);
 });
 
 await h.test('34d. USE: bob replies in person in the thread, and the question is answered', async () => {

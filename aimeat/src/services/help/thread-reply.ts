@@ -9,9 +9,10 @@
  *   the two in one file made an import cycle.
  * @structure updateQuestion · recordAnswer · holdAsDraft · noteThreadReply
  * @version-history
- *   v1.1.0 — 2026-12-12 — An agent's message in the helper's name counts only as the helper's AI level
- *     allows (help:answer, not `off`, a draft outside the auto topics), as on the answer route; the draft
- *     write moved here from respond.ts (unit review 2026-12-10, F-ca19a903fa).
+ *   v1.1.0 — 2026-12-12 — Only the helper in person answers in the thread freely; an agent's, an app's
+ *     or an automation's message in their name counts only as the helper's AI level allows (help:answer,
+ *     not `off`, a draft outside the auto topics), as on the answer route; the draft write moved here
+ *     from respond.ts (unit review 2026-12-10, F-ca19a903fa; the app case from change-prover).
  *   v1.0.0 — 2026-11-14 — Moved out of respond.ts to break the cycle with message-send.ts.
  */
 import type { HelpQuestionRecord, HelpRouteRecord } from '../../storage/types/help.js';
@@ -64,24 +65,27 @@ export async function holdAsDraft(deps: HelpDeps, q: HelpQuestionRecord, route: 
  * every local delivery into a named thread that is not the help service's own; cheap when the thread
  * is not a question's (one indexed read).
  *
- * A message an agent sent in the helper's name counts as the helper's level for their AI allows, as
- * on the answer route (respond.ts): the agent holds help:answer, the level is not `off`, and outside
- * the helper's own auto topics it is kept as a draft the helper approves. Otherwise it stays a message
- * in the thread and the question keeps waiting for the helper (F-ca19a903fa).
+ * Only the helper in person answers there freely. A message anything else sent in the helper's name
+ * (an agent through send-as-owner, an app grant, an automation) counts as their AI, as on the answer
+ * route (respond.ts, `!caller.isPerson`): it needs help:answer, the level must not be `off`, and
+ * outside the helper's own auto topics it is kept as a draft the helper approves. Otherwise it stays a
+ * message in the thread and the question keeps waiting for the helper (F-ca19a903fa).
  */
 export async function noteThreadReply(
-  deps: HelpDeps, conversationId: string, senderGhii: string, body: string, sentByAgent?: string, agentScopes?: readonly string[],
+  deps: HelpDeps, conversationId: string, senderGhii: string, body: string,
+  who: { sentByAgent?: string; inPerson: boolean; scopes: readonly string[] },
 ): Promise<void> {
   const route = await deps.storage.getHelpRouteByConversation(conversationId);
   if (!route || route.helperGhii !== senderGhii || route.outcome !== 'pending') return;
   const q = await deps.storage.getHelpQuestion(route.questionId);
   if (!q || (q.state !== 'open' && q.state !== 'answered')) return;
   const answer = body.slice(0, MAX_ANSWER);
-  if (sentByAgent) {
-    if (!scopeIsCovered(agentScopes ?? [], HELP_ANSWER_SCOPE)) return;
+  const byAi = !who.inPerson;
+  if (byAi) {
+    if (!scopeIsCovered(who.scopes, HELP_ANSWER_SCOPE)) return;
     const p = effectiveParticipant(deps, route.helperGhii, await deps.storage.getHelpParticipant(route.helperGhii));
     if (p.aiMode === 'off') return;
-    if (!agentMaySend(deps, q, p.aiMode, p.autoTopics)) { await holdAsDraft(deps, q, route, answer, sentByAgent); return; }
+    if (!agentMaySend(deps, q, p.aiMode, p.autoTopics)) { await holdAsDraft(deps, q, route, answer, who.sentByAgent ?? senderGhii); return; }
   }
-  await recordAnswer(deps, q, route, answer, !!sentByAgent, false);
+  await recordAnswer(deps, q, route, answer, byAi, false);
 }
