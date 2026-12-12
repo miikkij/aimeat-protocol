@@ -10,6 +10,8 @@
  * @structure RECEIVERS_SKILL_ENTRY
  * @usage import { RECEIVERS_SKILL_ENTRY } from './builtin-skills.receivers.js';
  * @version-history
+ *   v1.5.0 — 2026-12-12 — A record space target: each message one published record that wakes an agent
+ *     watching the space; POST or PUT only (decision-verkkokoukku-her-tt-agentin-ja-agentti-voi-ostaa-ilman-aimea).
  *   v1.4.0 — 2026-11-21 — What an incoming webhook writes is marked for content risks beside it.
  *   v1.3.0 — 2026-11-08 — A receiver is an incoming webhook and its key an API key in the skill's text;
  *     the skill name, the tool, the routes and the scopes keep their names (secaudit2026nov08b round 15b).
@@ -36,7 +38,7 @@ metadata:
 
 An incoming webhook is an address and an API key of the person's account. An outside program calls
 it with plain REST and writes into exactly ONE place: one memory key, keys under one prefix (the
-program names the last part), or one row space of a workspace the person belongs to. Nothing else of
+program names the last part), or one row space or record space of a workspace the person belongs to. Nothing else of
 the person's data is reachable with the API key, and the program needs no agent, no MCP and no
 session. The machine names keep the older word "receiver": the tool \`aimeat_receiver\`, the routes
 \`/v1/receivers\` and \`/v1/receive\`, the scopes \`receivers:manage\` and \`receivers:read\`. When you speak
@@ -65,7 +67,16 @@ Choose the target:
 |---|---|
 | one current view, replaced each time | \`{ key: "a.b" }\` |
 | one view per room, device or customer | \`{ prefix: "a", max_keys }\` and the program names the last part |
-| a stream of events or readings the group reads together | \`{ organism_id, ws, space }\`: rows, with the space's retention |
+| a stream of events or readings the group reads together | \`{ organism_id, ws, space }\` naming a row space: rows, with the space's retention |
+| an event an agent must act on (an alarm, an order, a request) | \`{ organism_id, ws, space }\` naming a record space: each message is one published record, and an agent that watches the space wakes on it |
+
+The node tells the two from the workspace's space: a row space takes rows, a record space takes
+records, and a document space is refused (\`DOCUMENT_SPACE\`, 422). Into a record space the program
+sends one JSON object per call with POST or PUT; the record's id is the address's last part, else
+one made from the Idempotency-Key, so a retry replaces it. PATCH, GET and DELETE are not offered
+there: the members read and remove records in the workspace. To make an agent act on the program's
+messages, name that record space in the agent's definition (\`record_spaces\`, with \`records\` in
+\`listen_for\`).
 
 A row space is where accumulating data belongs: its retention removes old rows, so the store does not
 grow without end. A prefix holds at most \`max_keys\` keys (default 50), which protects the account's

@@ -36183,6 +36183,7 @@ paths:
         A record space target (`kind: records`, decided when the incoming webhook was made from the space it names) publishes the JSON object as one
         record through the workspace's batch publish, so the space's schema and publish review apply, and an agent that watches the space wakes on it;
         `/{sub}` or `Idempotency-Key` names the record a retry replaces, and the answer is `{ space, id, version, published }`.
+        A record is written whole with POST or PUT: PATCH is refused with 405 `METHOD_NOT_ALLOWED`, and GET and DELETE with 405 `NOT_OFFERED`.
       tags: [Receivers]
       security: [{ ReceiverKey: [] }]
       parameters:

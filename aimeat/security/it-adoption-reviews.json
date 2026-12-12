@@ -206,7 +206,7 @@
       "digest": "sha256:e3bca54c60c36713d4165e12"
     },
     "13-apps-agents-endpoints.md": {
-      "reviewedOn": "2026-12-11",
+      "reviewedOn": "2026-12-12",
       "watches": [
         "aimeat/src/cli/connect/command-trust.ts",
         "aimeat/src/routes/connect-install.ts",
@@ -229,7 +229,7 @@
         "aimeat/src/services/app/organism-binding/service.ts",
         "aimeat/src/utils/app-csp.ts"
       ],
-      "digest": "sha256:f7e685267b40f35f2bd98fa3"
+      "digest": "sha256:12b8d023fd8a93fda1926d16"
     },
     "14-compliance-mapping.md": {
       "reviewedOn": "2026-12-10",
@@ -544,8 +544,8 @@
       "aimeat/src/services/mcp-client/call-digest.ts": "a4c87cfa6e15a6a5",
       "aimeat/src/services/mcp-client/registry-only.ts": "8be6e12949be3e43",
       "aimeat/src/services/config/schema-mcp-gateway.ts": "e76fc70a8ca779c9",
-      "aimeat/src/services/receivers/receive.ts": "b250d1160820a1cd",
-      "aimeat/src/services/receivers/contract.ts": "e65c9b334e14bd87",
+      "aimeat/src/services/receivers/receive.ts": "6fa8d401c2265306",
+      "aimeat/src/services/receivers/contract.ts": "ba3f29299e233dfc",
       "aimeat/src/services/organism-join-requests/requests.ts": "f3e492962906414a",
       "aimeat/src/static/app-sw-offline.js": "a2d64d1dd7bfa006",
       "aimeat/src/static/sdk-libs/auth/last-identity.js": "5bf2640a302bc906",

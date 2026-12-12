@@ -25,6 +25,8 @@
  * @structure ReceiveRequest · ReceiveAnswer · receive · describeReceiver · mergePatch
  * @usage const out = await receive(fanout, ctx, { method, sub, body, contentType, bytes, idempotencyKey, ifMatch, dryRun });
  * @version-history
+ *   v1.2.1 — 2026-12-12 — A PATCH into a record space is refused (405): the record is published whole,
+ *     so the partial body would have replaced it.
  *   v1.2.0 — 2026-12-12 — A record space target: one message is one published record, through the
  *     workspace's batch publish, so an agent that watches the space wakes on it
  *     (decision-verkkokoukku-her-tt-agentin-ja-agentti-voi-ostaa-ilman-aimea).
@@ -264,6 +266,8 @@ async function runRecords(deps: MemoryWriteFanout, ctx: ReceiverContext, rq: Rec
     if (verb !== 'write' && verb !== 'merge') {
         throw new ReceiverError(405, 'NOT_OFFERED', 'An incoming webhook into a record space only writes records. Read and remove them in the workspace.');
     }
+    // A record is published whole; a PATCH body would replace the record with its few fields.
+    if (verb === 'merge') throw new ReceiverError(405, 'METHOD_NOT_ALLOWED', 'A record is written whole: use POST or PUT.');
     const t = ctx.receiver.target as { organismId: string; ws: string; space: string };
     const body = rq.body;
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ReceiverError(400, 'INVALID_INPUT', 'Send one record as a JSON object.');

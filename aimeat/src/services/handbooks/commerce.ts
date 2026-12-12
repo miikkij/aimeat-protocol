@@ -7,6 +7,7 @@
  *   checkout, and the memory/storage a listing lives in. Self-contained; the tool list mirrors
  *   MCP_SURFACES.commerce.
  * @version-history
+ *   2026-12-12 — aimeat_offer_price_set also says who may buy: buyers without an account and their daily limit.
  *   2026-12-06 — An agent's send of an invoice or a quote waits only when the owner chose to approve each send.
  *   2026-12-06 — The monthly answer test on aimeat_visibility_settings_set, and quotes and payment
  *     reminders on aimeat_finance_invoice.
@@ -54,7 +55,9 @@ means giving credit, so confirm with your owner first). \`aimeat_app_tools_publi
 agent-callable tools on the owner's published apps (priceMoney / pricesMoney micro-units and
 tollMorsels per use; action_id = instant capability call, agent = order becomes that agent's task).
 \`aimeat_offer_price_set\` — set an offer's money price (money_amount_micros + money_currency), its
-pacing amount (toll_morsels) and its visibility, on one of the owner's agents.
+pacing amount (toll_morsels) and its visibility, on one of the owner's agents; and who may buy it:
+buyers_without_account (an outside agent that signs its own card and pays with x402; on by default)
+and per_buyer_daily_limit (paid purchases one such buyer may make in 24 hours, 20 by default).
 
 **Buy (scope commerce:buy).** \`aimeat_checkout_open\` → \`aimeat_checkout_complete\` →
 \`aimeat_checkout_list\`; \`aimeat_checkout_delete\` removes an unfinished session (a completed one is

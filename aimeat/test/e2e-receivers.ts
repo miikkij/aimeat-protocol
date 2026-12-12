@@ -255,7 +255,7 @@ await test('Designed: a row-space receiver appends a row; a retry with the same 
 // A record space (decision-verkkokoukku-her-tt-agentin-ja-agentti-voi-ostaa-ilman-aimea, 2026-12-12):
 // each message is one published record, so an agent that watches the space wakes on it.
 await test('Designed: a receiver into a record space publishes each message as a record; a retry replaces it', async () => {
-    const { receiver, key } = await make({ name: 'alerts', target: { organism_id: orgId, ws: WS, space: 'alerts' }, verbs: ['read'] });
+    const { receiver, key } = await make({ name: 'alerts', target: { organism_id: orgId, ws: WS, space: 'alerts' }, verbs: ['read', 'merge'] });
     assert(receiver.target.kind === 'records' && receiver.target.space === 'sensors.alerts', `the target is the record space: ${JSON.stringify(receiver.target)}`);
     const headers = { 'Idempotency-Key': randomUUID() };
     const first = await send(A.name, 'alerts', key, { level: 'high', sensor: 'door' }, { headers });
@@ -269,6 +269,12 @@ await test('Designed: a receiver into a record space publishes each message as a
     assert(again?.value?.level === 'low', `the retry replaced the record: ${JSON.stringify(again)}`);
     const read = await call(receiveUrl(A.name, 'alerts', id), { token: key });
     assert(read.status === 405 && codeOf(read) === 'NOT_OFFERED', `a record space receiver only writes: ${show(read)}`);
+    // A record is published whole. A PATCH would replace the record with the partial body, so it is
+    // refused even when the owner allowed merging, and the record stays as it was.
+    const patch = await call(receiveUrl(A.name, 'alerts', id), { method: 'PATCH', token: key, body: { level: 'none' } });
+    assert(patch.status === 405 && codeOf(patch) === 'METHOD_NOT_ALLOWED', `a PATCH into a record space is refused: ${show(patch)}`);
+    const kept = await readMemory(`organism.${orgId}.w.${WS}.sensors.alerts.${id}.latest`);
+    assert(kept?.value?.level === 'low' && kept?.value?.sensor === 'door', `the record is unchanged: ${JSON.stringify(kept)}`);
 });
 
 await test('Target: a document space → 422 DOCUMENT_SPACE at create, and a space the workspace lacks → 404; no receiver made', async () => {
