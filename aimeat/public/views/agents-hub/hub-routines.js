@@ -16,6 +16,10 @@
  * @structure HubRoutines({ name, onChanged })
  * @usage html`<${HubRoutines} name=${item.name} onChanged=${reload} />`
  * @version-history
+ *   v1.2.0 — 2026-12-12 — Opening the form brings it into view, for a phone where it stands below.
+ *   v1.1.0 — 2026-12-12 —In the wide Routines tab (canvas M1): the form for a new routine stands
+ *     beside the list, how often has "Once a week" with its day, and the form says when the routine
+ *     would first run.
  *   v1.0.0 — 2026-12-12 — Initial (canvas L4).
  */
 import { h } from 'preact';
@@ -31,29 +35,55 @@ import { Choice } from '/components/Choice.js';
 import { TextField, TextArea } from '/components/TextField.js';
 import { Fields, FormActions } from '/components/Field.js';
 import { Action, Actions, Loud } from '/components/Action.js';
-import { Stack } from '/components/Layout.js';
+import { Stack, Columns } from '/components/Layout.js';
+import { Select } from '/components/Select.js';
 import { listAgentSchedules, setScheduleEnabled, triggerSchedule, deleteSchedule, setScheduleCron, createAgentSchedule } from '/js/services/schedules.js';
 import { w, cadenceWords } from '/views/agents-hub/hub-words.js';
 
-const OFTEN = ['hourly', 'daily', 'weekdays', 'monday'];
+const OFTEN = ['hourly', 'daily', 'weekdays', 'weekly'];
+const DAYS = ['1', '2', '3', '4', '5', '6', '0'];
 
-/** The cron for a choice of how often and a time "8.00" or "08:00". */
-function cronOf(often, at) {
+/** Hours and minutes from "8.00" or "08:00"; 8.00 when the words are not a time. */
+function timeOf(at) {
   const m = /^(\d{1,2})[.:](\d{2})$/.exec(String(at || '').trim());
-  const hh = m ? Math.min(23, Number(m[1])) : 8;
-  const mm = m ? Math.min(59, Number(m[2])) : 0;
+  return { hh: m ? Math.min(23, Number(m[1])) : 8, mm: m ? Math.min(59, Number(m[2])) : 0 };
+}
+
+/** The cron for a choice of how often, a time and, weekly, a day (0 Sunday … 6 Saturday). */
+function cronOf(often, at, day) {
+  const { hh, mm } = timeOf(at);
   if (often === 'hourly') return `${mm} * * * *`;
   if (often === 'weekdays') return `${mm} ${hh} * * 1-5`;
-  if (often === 'monday') return `${mm} ${hh} * * 1`;
+  if (often === 'weekly') return `${mm} ${hh} * * ${day}`;
   return `${mm} ${hh} * * *`;
 }
 
-/** How often and when, as a pair of fields. */
-function WhenFields({ often, setOften, at, setAt }) {
+/** When a routine with this choice would first run, in this browser's time, so the person sees what they chose. */
+function firstRun(often, at, day) {
+  const { hh, mm } = timeOf(at);
+  const now = new Date();
+  const next = new Date(now);
+  next.setSeconds(0, 0);
+  if (often === 'hourly') {
+    next.setMinutes(mm);
+    if (next <= now) next.setHours(next.getHours() + 1);
+    return next;
+  }
+  next.setHours(hh, mm);
+  const fits = (d) => (often === 'weekdays' ? d.getDay() >= 1 && d.getDay() <= 5 : often === 'weekly' ? String(d.getDay()) === day : true);
+  while (next <= now || !fits(next)) next.setDate(next.getDate() + 1);
+  return next;
+}
+
+/** How often, on which day, at what time, and when it would first run. */
+function WhenFields({ often, setOften, at, setAt, day, setDay }) {
   return html`
-    <${Choice} boxed cols=${2} label=${w('routine.often', 'How often')} value=${often} onChange=${setOften}
-      options=${OFTEN.map((o) => ({ value: o, label: w(`routine.often.${o}`, { hourly: 'Every hour', daily: 'Every day', weekdays: 'On weekdays', monday: 'On Mondays' }[o]) }))} />
-    ${often !== 'hourly' ? html`<${TextField} label=${w('routine.at', 'At what time')} value=${at} onInput=${setAt} placeholder="8.00" maxLength=${5} />` : null}`;
+    <${Choice} boxed cols=${4} label=${w('routine.often', 'How often')} value=${often} onChange=${setOften}
+      options=${OFTEN.map((o) => ({ value: o, label: w(`routine.often.${o}`, { hourly: 'Every hour', daily: 'Every day', weekdays: 'On weekdays', weekly: 'Once a week' }[o]) }))} />
+    ${often === 'weekly' ? html`<${Select} label=${w('routine.day', 'Day')} value=${day} onChange=${setDay}
+      options=${DAYS.map((d) => [d, w(`cadence.day${d}`, d)])} />` : null}
+    ${often !== 'hourly' ? html`<${TextField} label=${w('routine.at', 'At what time')} value=${at} onInput=${setAt} placeholder="8.00" maxLength=${5} />` : null}
+    <${Note} kind="hint">${w('routine.first', 'First run: {when}').replace('{when}', dateTime(firstRun(often, at, day).toISOString(), { dateStyle: 'full', timeStyle: 'short' }))}<//>`;
 }
 
 /** One routine with its switch and the acts on it. */
@@ -62,6 +92,7 @@ function Routine({ job, onChanged }) {
   const [editing, setEditing] = useState(false);
   const [often, setOften] = useState('daily');
   const [at, setAt] = useState('8.00');
+  const [day, setDay] = useState('1');
   const [said, setSaid] = useState(/** @type {null | { ok: boolean, text: string }} */ (null));
   const run = async (fn, okText) => {
     if (busy) return;
@@ -86,9 +117,9 @@ function Routine({ job, onChanged }) {
         ${job.lastRunResult === 'error' ? html`<${Note} kind="message" error>${last}<//>` : html`<${Note} kind="hint">${last}<//>`}
         ${editing ? html`
           <${Fields}>
-            <${WhenFields} often=${often} setOften=${setOften} at=${at} setAt=${setAt} />
+            <${WhenFields} often=${often} setOften=${setOften} at=${at} setAt=${setAt} day=${day} setDay=${setDay} />
             <${FormActions}>
-              <${Loud} control disabled=${busy} onClick=${() => run(async () => { await setScheduleCron(job.id, cronOf(often, at)); setEditing(false); }, w('routine.saved', 'Saved.'))}>${w('routine.saveTime', 'Save the time')}<//>
+              <${Loud} control disabled=${busy} onClick=${() => run(async () => { await setScheduleCron(job.id, cronOf(often, at, day)); setEditing(false); }, w('routine.saved', 'Saved.'))}>${w('routine.saveTime', 'Save the time')}<//>
               <${Action} disabled=${busy} onClick=${() => setEditing(false)}>${w('routine.cancel', 'Cancel')}<//>
             <//>
           <//>` : html`
@@ -111,8 +142,15 @@ export function HubRoutines({ name, onChanged }) {
   const [what, setWhat] = useState('');
   const [often, setOften] = useState('daily');
   const [at, setAt] = useState('8.00');
+  const [day, setDay] = useState('1');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
+  // On a phone the form stands under the list (and under a problem card), so opening it brings it
+  // into view; where it already shows, nothing moves.
+  const formId = `routine-new-${name}`;
+  useEffect(() => {
+    if (adding) document.getElementById(formId)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [adding, formId]);
 
   const load = useCallback(async () => {
     const out = await listAgentSchedules(name).catch((err) => { swallowed('agents hub: routines', err); return null; });
@@ -128,7 +166,7 @@ export function HubRoutines({ name, onChanged }) {
       const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       const title = what.trim().split(/[.\n]/)[0].slice(0, 80);
       await createAgentSchedule(name, {
-        kind: 'agent_task', cron: cronOf(often, at), ...(zone ? { timezone: zone } : {}),
+        kind: 'agent_task', cron: cronOf(often, at, day), ...(zone ? { timezone: zone } : {}),
         display_name: title, task_title: title, task_description: what.trim(),
       });
       setAdding(false); setWhat('');
@@ -137,23 +175,32 @@ export function HubRoutines({ name, onChanged }) {
     finally { setBusy(false); }
   };
 
-  return html`
+  // The list and, beside it in the wide area, the form for a new routine (canvas M1). Its words stay
+  // while the person looks at another tab, because the working area keeps every tab mounted.
+  const list = html`
     <${Stack} gap="small">
       <${Note} kind="hint">${w('routine.lede', 'The work it does by itself on a timetable.')}<//>
       ${jobs === null ? html`<${Note} kind="loading" />`
-        : jobs.length === 0 && !adding ? html`<${Note} kind="quiet">${w('routine.none', 'No routines yet.')}<//>`
+        : jobs.length === 0 ? html`<${Note} kind="quiet">${w('routine.none', 'No routines yet.')}<//>`
         : jobs.map((job) => html`<${Routine} key=${job.id} job=${job} onChanged=${changed} />`)}
-      ${adding ? html`
+      ${adding ? null : html`<${Actions}><${Loud} control onClick=${() => setAdding(true)}>+ ${w('routine.add', 'Add a routine')}<//><//>`}
+    <//>`;
+  if (!adding) return list;
+  return html`
+    <${Columns}>
+      ${list}
+      <${Box} id=${formId} tone="raised" name=${w('routine.new', 'New routine')}>
         <${Fields}>
           <${TextArea} label=${w('routine.what', 'What should it do')} value=${what} onInput=${setWhat}
             placeholder=${w('routine.whatPlaceholder', 'Say it as you would say it to a person.')} />
-          <${WhenFields} often=${often} setOften=${setOften} at=${at} setAt=${setAt} />
+          <${WhenFields} often=${often} setOften=${setOften} at=${at} setAt=${setAt} day=${day} setDay=${setDay} />
           <${FormActions}>
-            <${Loud} control disabled=${busy || !what.trim()} onClick=${add}>${w('routine.addDo', 'Add the routine')}<//>
+            <${Loud} control disabled=${busy || !what.trim()} onClick=${add}>${w('routine.addDo', 'Save the routine')}<//>
             <${Action} disabled=${busy} onClick=${() => setAdding(false)}>${w('routine.cancel', 'Cancel')}<//>
           <//>
           ${problem ? html`<${Note} kind="message" error>${problem}<//>` : null}
-        <//>` : html`<${Actions}><${Action} small onClick=${() => setAdding(true)}>+ ${w('routine.add', 'Add a routine')}<//><//>`}
+        <//>
+      <//>
     <//>`;
 }
 

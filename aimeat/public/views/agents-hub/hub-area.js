@@ -1,0 +1,96 @@
+/**
+ * @file public/views/agents-hub/hub-area.js
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description One agent in the Agents page's large working area (canvas M1 and M2, 2026-12-12): its
+ *   head (name, what it does, where it works, its state), what stops it (hub-problem.js), and five
+ *   tabs across the whole width: Conversation, Routines, Results, Connections, Settings.
+ *
+ *   ONE PLACE. Every tab changes its own things in place; no button leads to another page. The way to
+ *   all its settings in Settings & Controls is the only exit, on the Settings tab, and says so.
+ *
+ *   THE TABS KEEP WHAT WAS DONE IN THEM. Every tab stays mounted (TabPanel `hidden`), so a routine form
+ *   half filled in is still there when the person comes back from another tab. Which tab is open is
+ *   in the address (`t=`), so the browser's Back returns to it.
+ *
+ *   Composed from library components only; it has no sheet of its own.
+ * @structure HubArea({ item, record, work, problem, connectors, tab, onTab, onChanged, onAddComputer })
+ * @usage html`<${HubArea} item=${item} record=${rec} work=${work} problem=${p} connectors=${list} tab=${t} onTab=${setTab} onChanged=${reload} onAddComputer=${addPc} />`
+ * @version-history
+ *   v1.1.0 — 2026-12-12 — The head's mark is one short word (needs you, working now, stopped) and
+ *     the state line leads the subject, so a phone shows the agent's whole name.
+ *   v1.0.0 — 2026-12-12 — Initial (canvas M1 and M2, decision-agentit-sivulla-yksi-lista-ilman-lajiryhmi-rutiinit-ovat-age).
+ */
+import { h } from 'preact';
+import htm from 'htm';
+const html = htm.bind(h);
+import { Pane, PaneHead, PaneScroll } from '/components/ConversationPane.js';
+import { Tabs, TabPanel } from '/components/Tabs.js';
+import { Mark } from '/components/Mark.js';
+import { AgentAvatar } from '/components/AgentAvatar.js';
+import { HubProblem } from '/views/agents-hub/hub-problem.js';
+import { ConversationBody, ConversationComposer } from '/views/agents-hub/hub-agent.js';
+import { HubRoutines } from '/views/agents-hub/hub-routines.js';
+import { ResultsPart, LinksPart, SettingsPart } from '/views/agents-hub/hub-panel.js';
+import { howItWorks } from '/views/agents-hub/hub-howto.js';
+import { w, whereLine, stateLine } from '/views/agents-hub/hub-words.js';
+
+/** The tabs of one agent, in their order. */
+export const AREA_TABS = ['talk', 'routines', 'results', 'links', 'settings'];
+
+/** Whether it starts by itself, in the head's words. */
+function startWord(item, record) {
+  const how = howItWorks(item, record);
+  if (how === 'self') return w('head.self', 'starts by itself');
+  if (how === 'ask') return w('head.ask', 'asks you first');
+  if (how === 'stopped') return w('head.stopped', 'stopped');
+  return '';
+}
+
+/**
+ * @param {{ item: any, record: any, work: any, problem: any, connectors: Array<any>, tab: string,
+ *   onTab: (t: string) => void, onChanged: () => void, onAddComputer?: () => void }} props
+ */
+export function HubArea({ item, record, work, problem, connectors, tab, onTab, onChanged, onAddComputer }) {
+  const open = AREA_TABS.includes(tab) ? tab : 'talk';
+  const reload = () => { work.reload(); onChanged?.(); };
+  // The head's mark is one short word, so the name keeps its room on a phone; the whole state line
+  // leads the line under the name, and a problem is said in full by its card just below.
+  const mark = problem ? w('head.needs', 'Needs you')
+    : item.stopped ? w('state.stopped', 'Stopped')
+      : item.active > 0 ? w('state.working', 'Working now') : '';
+  const subject = [problem ? '' : stateLine(item, null), item.description,
+    whereLine({ ...item, client: record?.mcp_client || item.client }), startWord(item, record)]
+    .filter(Boolean).join(' · ');
+  const label = (t) => w(`tab.${t}`, { talk: 'Conversation', routines: 'Routines', results: 'Results', links: 'Connections', settings: 'Settings' }[t]);
+  return html`
+    <${Pane}>
+      <${PaneHead} name=${item.display_name || item.name} nameTitle=${record?.gaii || item.name} subject=${subject}
+        before=${record?.avatar ? html`<${AgentAvatar} avatar=${record.avatar} size="small" />` : null}>
+        ${mark ? html`<${Mark} kind="status" tone=${problem ? 'attention' : 'fine'}>${mark}<//>` : null}
+      <//>
+      <${Tabs} kind="view" label=${w('area.label', 'About {name}').replace('{name}', item.display_name || item.name)} value=${open} onSelect=${onTab}
+        items=${AREA_TABS.map((t) => ({ value: t, label: label(t) }))} />
+      <${PaneScroll}>
+        <${HubProblem} item=${item} record=${record} problem=${problem} connectors=${connectors} onChanged=${reload} onAddComputer=${onAddComputer} />
+        <${TabPanel} value="talk" label=${label('talk')} hidden=${open !== 'talk'}>
+          <${ConversationBody} item=${item} work=${work} problem=${problem} active=${open === 'talk'} />
+        <//>
+        <${TabPanel} value="routines" label=${label('routines')} hidden=${open !== 'routines'}>
+          <${HubRoutines} name=${item.name} onChanged=${onChanged} />
+        <//>
+        <${TabPanel} value="results" label=${label('results')} hidden=${open !== 'results'}>
+          <${ResultsPart} item=${item} tasks=${work.tasks} onChanged=${reload} />
+        <//>
+        <${TabPanel} value="links" label=${label('links')} hidden=${open !== 'links'}>
+          <${LinksPart} item=${item} record=${record} />
+        <//>
+        <${TabPanel} value="settings" label=${label('settings')} hidden=${open !== 'settings'}>
+          <${SettingsPart} item=${item} record=${record} connectors=${connectors} onChanged=${reload} />
+        <//>
+      <//>
+      ${open === 'talk' ? html`<${ConversationComposer} item=${item} work=${work} onChanged=${onChanged} />` : null}
+    <//>`;
+}
+
+export default HubArea;

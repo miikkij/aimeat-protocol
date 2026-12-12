@@ -25,6 +25,7 @@
  *   (Temani Afif, MIT, https://github.com/Afif13/CSS-Pattern, copyright (c) 2022 Temani Afif)
  *   with the colours replaced by tokens; the shapes are the author's.
  * @version-history
+ *   2026-12-12: A page over the whole window (.poster-page--full, the Agents page) has no strips.
  *   2026-09-23: The home and chat strips key on the shared frames (.poster-page, .poster-conversation) that replaced .koti and .chat-view.
  *   v1.3.0 — 2026-09-25 — The Settings & Controls frame and its side menu are library components (SettingsFrame, SideMenu; settings-frame.css, side-menu.css); the old .pf-shell, .pf-side- and .pf-content names are gone (UI consolidation phase 5, a move).
  *   v1.2.0 — 2026-09-15 — The front page joins: strips beside its 1280px column, for visitors too.
@@ -80,6 +81,8 @@ html[data-margin-pattern] #app::after {
 #app:has(.poster-page) { --mp-wl: max(0px, calc((100vw - 1180px) / 2 + 40px)); --mp-wr: var(--mp-wl); }
 /* The home with its contents rail: the box is wider by the rail and its gap (page-frame.css). */
 #app:has(.poster-page--rail) { --mp-wl: max(0px, calc((100vw - 1180px - 240px - 2.75rem) / 2 + 40px)); --mp-wr: var(--mp-wl); }
+/* A page over the whole window: no empty margin is left for the strips. */
+#app:has(.poster-page--full) { --mp-wl: 0px; --mp-wr: 0px; }
 /* The chat: a 1440px grid plus 32px of padding a side (1504px outside); the strips stop where the
    rail begins, so the rail and the conversation sit on clean paper. */
 #app:has(.poster-conversation) { --mp-wl: max(0px, calc((100vw - 1504px) / 2 + 32px)); --mp-wr: var(--mp-wl); }

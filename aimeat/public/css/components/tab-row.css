@@ -11,6 +11,7 @@
  *   shape. The row under a page head is .tab-row--bar with .poster-row--thing.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.5.0 — 2026-12-12 — .tab-panel[hidden] is hidden: a panel kept mounted behind another tab.
  *   v1.4.1 — 2026-11-27 — The row under a page head wraps, as .tab-row does: two long tab names ran
  *     20px past a 360px page in the AIMEAT theme (Own servers). Its row gap was already written.
  *   v1.4.0 — 2026-09-27 — .tab-row--fill (Tabs fill): the tabs share the row's width, each word
@@ -43,6 +44,7 @@
 :is(.tab-row, .tab-row--bar) > .poster-tab { transition: background-color .15s ease, color .15s ease, border-color .15s ease; }
 /* The part a view tab shows (components/Tabs.js TabPanel) fades in when the chosen tab changes. */
 .tab-panel { animation: tab-panel-in .18s ease-out; }
+.tab-panel[hidden] { display: none; }
 @keyframes tab-panel-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   :is(.tab-row, .tab-row--bar) > .poster-tab { transition: none; }

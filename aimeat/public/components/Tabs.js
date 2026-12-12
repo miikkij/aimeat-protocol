@@ -38,6 +38,8 @@
  *          items=${[{ value: '', label: x('facetAll'), count: 12 }, { value: 'bound', label: x('facetBound'), count: 3 }]} />`
  *        html`<${Tabs} bar kind="view" value=${sub} onSelect=${setSub} items=${[{ value: 'nodes', label: t('profile.tabs.nodes') }]} />`
  * @version-history
+ *   v1.5.0 — 2026-12-12 — TabPanel `hidden`: every panel can stay mounted, so a form opened in one is
+ *     still open when the person comes back to it (the Agents page).
  *   v1.4.0 — 2026-09-27 — `fill`: the tabs share the row's width, each word centred (the app
  *     catalogue's Add dialog tabs), for appcat; additive, tab-row.css .tab-row--fill. The line tone's
  *     grey is the old catalogue's (its --text-dim is the site's --text-muted), and the line and glyph
@@ -123,10 +125,12 @@ export function Tabs({ items, value, onSelect, tone, kind = 'choice', label, lab
 /**
  * What a row of view tabs shows: the part for the chosen tab. It fades in when the chosen tab changes
  * (a new element for each value), and stands still for a person who asks for reduced motion.
- * @param {{ value: any, id?: string, label?: string, children?: any }} props
+ * `hidden`: the panel stays mounted and keeps what was typed or opened in it while another tab is
+ * shown; a page that draws every panel at once passes it to all but the chosen one.
+ * @param {{ value: any, id?: string, label?: string, hidden?: boolean, children?: any }} props
  */
-export function TabPanel({ value, id, label, children }) {
-  return html`<div class="tab-panel" key=${String(value)} id=${id} role="tabpanel" aria-label=${label}>${children}</div>`;
+export function TabPanel({ value, id, label, hidden, children }) {
+  return html`<div class="tab-panel" key=${String(value)} id=${id} role="tabpanel" aria-label=${label} hidden=${hidden || undefined}>${children}</div>`;
 }
 
 export default Tabs;

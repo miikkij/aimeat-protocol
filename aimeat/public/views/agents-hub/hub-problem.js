@@ -18,6 +18,10 @@
  * @usage const problem = problemOf(item, record, work.tasks, failing, hub.connectors);
  *   html`<${HubProblem} item=${item} record=${record} problem=${problem} connectors=${hub.connectors} onChanged=${reload} />`
  * @version-history
+ *   v1.1.0 — 2026-12-12 — A computer that is off is a matter of bringing it back (canvas M2): three
+ *     steps and a line that waits for the computer, which the live stream clears; moving the agent
+ *     and cancelling the task are under "Other ways". An agent with no computer offers "Add a
+ *     computer" in the working area.
  *   v1.0.0 — 2026-12-12 — Initial (decision-agentit-sivulla-yksi-lista-ilman-lajiryhmi-rutiinit-ovat-age, canvas L1).
  */
 import { h } from 'preact';
@@ -32,6 +36,7 @@ import { Note } from '/components/Note.js';
 import { Choice } from '/components/Choice.js';
 import { Action, Actions, Loud } from '/components/Action.js';
 import { Stack } from '/components/Layout.js';
+import { StepList } from '/components/StepList.js';
 import { updateAgentScopes } from '/js/services/agents.js';
 import { createTask, deleteTask } from '/js/services/agent-tasks.js';
 import { moveAgent } from '/js/services/agent-draft.js';
@@ -47,7 +52,7 @@ const openTaskOf = (tasks) => (tasks ?? []).find((x) => x.status === 'stalled')
 
 /**
  * What stops this agent, or null. The first that holds wins, in the order a person can act on it.
- * @returns {null | { kind: string, short: string, title: string, text: string, task?: any, needed?: string[] }}
+ * @returns {null | { kind: string, short: string, title: string, text: string, task?: any, needed?: string[], pc?: string }}
  */
 export function problemOf(item, record, tasks, failing, connectors) {
   if (!item || item.stopped) return null;
@@ -74,17 +79,17 @@ export function problemOf(item, record, tasks, failing, connectors) {
   // A computer that is off comes first: the agent can renew nothing while it is off.
   if (item.connector && !item.connector.online && waiting > 0) {
     const pc = (connectors ?? []).find((c) => c.id === item.connector.id);
-    return { kind: 'computer', task,
-      short: w('problem.computer.short', 'Cannot start: its computer is not on'),
-      title: w('problem.computer.title', '{name} cannot do its work').replace('{name}', name),
-      text: w('problem.computer.text', 'It works on the computer {pc}, and that computer is not on.').replace('{pc}', machineName(item.connector))
+    return { kind: 'computer', task, pc: machineName(item.connector),
+      short: w('problem.computer.short', 'Waits for its computer {pc}').replace('{pc}', machineName(item.connector)),
+      title: w('problem.computer.title', '{name} waits for its computer').replace('{name}', name),
+      text: w('problem.computer.text', '{name} works on the computer {pc}, and that computer is not on.').replace('{name}', name).replace('{pc}', machineName(item.connector))
         + (pc?.last_seen ? ' ' + w('problem.computer.seen', 'It was last connected {when}.').replace('{when}', ago(pc.last_seen)) : '')
         + ' ' + w('problem.waiting', '{n} tasks wait.').replace('{n}', String(waiting)) };
   }
   if (!item.connector && waiting > 0) {
     return { kind: 'nocomputer', task,
-      short: w('problem.nocomputer.short', 'Cannot start: no computer has taken it on'),
-      title: w('problem.computer.title', '{name} cannot do its work').replace('{name}', name),
+      short: w('problem.nocomputer.short', 'Cannot start: no computer runs it'),
+      title: w('problem.nocomputer.title', '{name} needs a computer').replace('{name}', name),
       text: w('problem.nocomputer.text', 'No computer runs it yet.') + ' ' + w('problem.waiting', '{n} tasks wait.').replace('{n}', String(waiting)) };
   }
   if (signin) return signin;
@@ -105,10 +110,12 @@ export function problemOf(item, record, tasks, failing, connectors) {
   return null;
 }
 
-/** @param {{ item: any, record: any, problem: any, connectors: Array<any>, onChanged: () => void }} props */
-export function HubProblem({ item, record, problem, connectors, onChanged }) {
+/**
+ * @param {{ item: any, record: any, problem: any, connectors: Array<any>, onChanged: () => void, onAddComputer?: () => void }} props
+ */
+export function HubProblem({ item, record, problem, connectors, onChanged, onAddComputer }) {
   const [moving, setMoving] = useState(false);
-  const [how, setHow] = useState(false);
+  const [other, setOther] = useState(false);
   const others = (connectors ?? []).filter((c) => c.id !== item.connector?.id);
   const [target, setTarget] = useState((others.find((c) => c.online) ?? others[0])?.id ?? '');
   const [busy, setBusy] = useState(false);
@@ -132,12 +139,42 @@ export function HubProblem({ item, record, problem, connectors, onChanged }) {
     w('problem.allowed', 'Allowed. It goes on with the work.'));
 
   const canMove = problem.kind === 'computer' || problem.kind === 'nocomputer';
+  // A computer that is off: the first way is to bring that computer back, so the agent works where it
+  // belongs. Moving it, or cancelling the task, is under "Other ways".
+  if (problem.kind === 'computer') {
+    return html`
+      <${Box} tone="waiting" name=${problem.title}>
+        <${Stack} gap="small">
+          <${Note} kind="lead">${problem.text}<//>
+          <${StepList} steps=${[
+            w('problem.step1', 'Switch on the computer {pc}.').replace('{pc}', problem.pc),
+            w('problem.step2', 'Open the AIMEAT Agency app on it, or on a server run "npx aimeat connect serve".'),
+            w('problem.step3', 'This view updates by itself when the computer connects, and the agent goes on with the task it was given.'),
+          ]} />
+          <${Note} kind="state" tone="attention">${w('problem.waitingFor', 'Waiting for {pc} to connect…').replace('{pc}', problem.pc)}<//>
+          ${other ? html`
+            ${moving ? html`
+              <${Choice} boxed cols=${1} ariaLabel=${w('problem.moveTo', 'Move it to')} value=${target} onChange=${setTarget}
+                options=${others.map((c) => ({ value: c.id, label: machineName(c), hint: c.online ? w('problem.pcOn', 'On now') : w('problem.pcOff', 'Not on') }))} />
+              <${Actions}>
+                <${Loud} control disabled=${busy || !target} onClick=${move}>${w('problem.moveDo', 'Move and go on')}<//>
+                <${Action} disabled=${busy} onClick=${() => setMoving(false)}>${w('problem.cancelMove', 'Cancel')}<//>
+              <//>` : html`
+              <${Note} kind="hint">${w('problem.otherLede', 'Only when that computer is no longer in use:')}<//>
+              <${Actions}>
+                ${others.length > 0 ? html`<${Action} onClick=${() => setMoving(true)}>${w('problem.move', 'Move to another computer')}<//>` : null}
+                ${task ? html`<${Action} disabled=${busy} onClick=${cancel}>${w('problem.cancel', 'Cancel the task')}<//>` : null}
+              <//>`}` : html`
+            <${Actions}><${Action} small onClick=${() => setOther(true)}>${w('problem.other', 'The computer is no longer in use? Other ways')}<//><//>`}
+          ${said ? html`<${Note} kind="message" error=${!said.ok}>${said.text}<//>` : null}
+        <//>
+      <//>`;
+  }
   return html`
     <${Box} tone="attention" name=${problem.title}>
       <${Stack} gap="small">
         <${Note} kind="lead">${problem.text}<//>
-        ${problem.kind === 'computer' ? html`<${Note} kind="hint">${w('problem.computer.after', 'When the computer starts, the agent goes on with the task itself. You need to do nothing else.')}<//>` : null}
-        ${how ? html`<${Note} kind="aside">${w('problem.how', 'Switch the computer on. On a Windows computer, open the AIMEAT Agency app; on a server, run "npx aimeat connect serve". The agent connects by itself.')}<//>` : null}
+        ${problem.kind === 'nocomputer' && onAddComputer && !moving ? html`<${Actions}><${Loud} control onClick=${onAddComputer}>${w('problem.addComputer', 'Add a computer')}<//><//>` : null}
         ${moving ? html`
           <${Choice} boxed cols=${1} ariaLabel=${w('problem.moveTo', 'Move it to')} value=${target} onChange=${setTarget}
             options=${others.map((c) => ({ value: c.id, label: machineName(c), hint: c.online ? w('problem.pcOn', 'On now') : w('problem.pcOff', 'Not on') }))} />
@@ -146,8 +183,7 @@ export function HubProblem({ item, record, problem, connectors, onChanged }) {
             <${Action} disabled=${busy} onClick=${() => setMoving(false)}>${w('problem.cancelMove', 'Cancel')}<//>
           <//>` : html`
           <${Actions}>
-            ${problem.kind === 'computer' ? html`<${Action} onClick=${() => setHow(!how)}>${w('problem.howDo', 'How do I start it')}<//>` : null}
-            ${canMove && others.length > 0 ? html`<${Loud} control onClick=${() => setMoving(true)}>${w('problem.move', 'Move to another computer')}<//>` : null}
+            ${canMove && others.length > 0 ? html`<${Action} onClick=${() => setMoving(true)}>${w('problem.moveExisting', 'Run it on a computer you have')}<//>` : null}
             ${problem.kind === 'permission' ? html`<${Loud} control disabled=${busy} onClick=${allow}>${w('problem.allow', 'Allow')}<//>` : null}
             ${(problem.kind === 'quiet' || problem.kind === 'failed') && task ? html`<${Loud} control disabled=${busy} onClick=${again}>${w('problem.againDo', 'Give the task again')}<//>` : null}
             ${task && problem.kind !== 'failed' ? html`<${Action} disabled=${busy} onClick=${cancel}>${w('problem.cancel', 'Cancel the task')}<//>` : null}

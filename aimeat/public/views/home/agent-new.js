@@ -23,6 +23,9 @@
  * @usage routed at /v1/home?new-agent=1 by spa.html (optional say=<sentence>, proposal=<id>, and from a
  *   goal's proposal tag=<skill>&goal=<id>)
  * @version-history
+ *   v1.14.0 — 2026-12-12 — `embedded`: drawn inside the Agents page's working area with no frame and
+ *     no way back of its own; a made agent opens there (`onDone`) and "Add a computer" stays there
+ *     (canvas M1, the Agents page with no other page).
  *   v1.13.0 — 2026-12-02 — A waiting proposal shows what its approval would give (`holds`): on a store
  *     place one sentence for the place's default, what it asks beyond it, and the whole list one press
  *     away (decision-an-agent-proposal-shows-every-permission-the-agent-will-hold; Solo walk, A3).
@@ -175,7 +178,18 @@ function draftOfProposal(p) {
   return { name: p.name, displayName: p.display_name || p.name, purpose: p.purpose || '', does: [], reach: null, crewDef: p.crew_def ?? null };
 }
 
-export default function AgentNewView({ navigate }) {
+/** The frame of the page when it is drawn inside the Agents page's working area: no column of its own. */
+function EmbeddedFrame({ loading, children }) {
+  return loading ? html`<${Spinner} />` : html`<${Stack} gap="medium">${children}<//>`;
+}
+
+/**
+ * @param {{ navigate: (p: string) => void, embedded?: boolean, onDone?: (name: string) => void, onBack?: () => void }} props
+ * `embedded`: drawn inside the Agents page (views/home/agents-page.js), so it has no frame and no way
+ * back of its own, and a made agent opens there (`onDone`).
+ */
+export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
+  const Frame = embedded ? EmbeddedFrame : PageFrame;
   const session = useSession();
   const query = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
   const proposalId = query.get('proposal') || '';
@@ -233,7 +247,7 @@ export default function AgentNewView({ navigate }) {
   // Whether it also works on the records that are already in those spaces. Off unless the person ticks it.
   const [backfill, setBackfill] = useState(false);
 
-  const goHome = useCallback((e) => { e?.preventDefault?.(); navigate(HOME); }, [navigate]);
+  const goHome = useCallback((e) => { e?.preventDefault?.(); if (embedded && onBack) onBack(); else navigate(HOME); }, [navigate, embedded, onBack]);
 
   // The machines, and with them the default choice: the proposal's own, else the only one, else
   // the first that is connected.
@@ -426,6 +440,7 @@ export default function AgentNewView({ navigate }) {
           .catch((err) => swallowed('agent-new: the goal\'s tag', err));
       }
       if (goalId) { navigate(`${HOME}?goal=${encodeURIComponent(goalId)}`); return; }
+      if (embedded && onDone) { onDone(name); return; }
       navigate(`${HOME}?agent=${encodeURIComponent(name)}&started=${state}${out?.schedule_problem ? '&schedule=failed' : ''}`);
     } catch (err) {
       setProblem(err?.message || String(err));
@@ -438,13 +453,13 @@ export default function AgentNewView({ navigate }) {
     setBusy(true);
     try {
       await apiPost(`/v1/agents/v2/agent-proposals/${encodeURIComponent(proposal.id)}/decline`, {});
-      navigate(HOME);
+      if (embedded && onBack) onBack(); else navigate(HOME);
     } catch (err) { setProblem(err?.message || String(err)); setBusy(false); }
   };
 
   if (!session) {
     return html`
-      <${PageFrame} width="narrow">
+      <${Frame} width="narrow">
         <${PageIntro} title=${n('title', 'This is how it would work')} sub=${tr('home.signInDesc', 'Sign in to see where you left off.')} />
         ${/* The dialog opens on this page, so the person comes back to the proposal they were sent to
               (v31 K51); the front page lost it. Without the auth library, the front page still. */''}
@@ -452,15 +467,15 @@ export default function AgentNewView({ navigate }) {
       <//>`;
   }
 
-  const back = html`<${BackLink} href=${HOME} onClick=${goHome}>↩ ${tr('home.history.back', 'Back to your home')}<//>`;
+  const back = embedded ? null : html`<${BackLink} href=${HOME} onClick=${goHome}>↩ ${tr('home.history.back', 'Back to your home')}<//>`;
 
   if (phase === 'loading' || (phase !== 'gone' && !home)) {
-    return html`<${PageFrame} width="narrow" loading=${true}><${Spinner} /><//>`;
+    return html`<${Frame} width="narrow" loading=${true}><${Spinner} /><//>`;
   }
 
   if (phase === 'gone') {
     return html`
-      <${PageFrame} width="narrow">
+      <${Frame} width="narrow">
         ${back}
         <${PageIntro} title=${n('goneTitle', 'This proposal is no longer waiting')}
           sub=${problem || n('goneSub', 'It was approved or declined already. Your agents are on your home.')} />
@@ -469,7 +484,7 @@ export default function AgentNewView({ navigate }) {
 
   if (phase === 'drafting') {
     return html`
-      <${PageFrame} width="narrow">
+      <${Frame} width="narrow">
         ${back}
         <${PageIntro} title=${n('title', 'This is how it would work')}
           sub=${n('asked', 'You asked: "{sentence}"').replace('{sentence}', sentence.trim())} />
@@ -479,7 +494,7 @@ export default function AgentNewView({ navigate }) {
 
   if (phase === 'ownAi') {
     return html`
-      <${PageFrame} width="narrow">
+      <${Frame} width="narrow">
         ${back}
         <${PageIntro} title=${n('ownAiTitle', 'Ask your own AI to make it')}
           sub=${n('ownAiSub', 'No AI model answers on this AIMEAT right now, so the agent is written by the AI you already use. Copy this to it. Its proposal arrives on your home, and you approve it there.')} />
@@ -493,7 +508,7 @@ export default function AgentNewView({ navigate }) {
 
   if (phase === 'ask') {
     return html`
-      <${PageFrame} width="narrow">
+      <${Frame} width="narrow">
         ${back}
         <${PageIntro} title=${n('askTitle', 'A new agent')}
           sub=${n('askSub', 'Say in one sentence what you want it to do. You see the agent before anything is made.')} />
@@ -568,7 +583,7 @@ export default function AgentNewView({ navigate }) {
   const fromSentence = !proposal && !draft.template;
 
   return html`
-    <${PageFrame} width="narrow">
+    <${Frame} width="narrow">
       ${back}
       <${PageIntro} title=${n('title', 'This is how it would work')}
         sub=${proposal
@@ -648,7 +663,7 @@ export default function AgentNewView({ navigate }) {
           <${Note} kind="aside" size="small">
             <b>${tr('home.agents.noMachineTitle', 'An agent needs a computer to run on. You have none yet.')}</b>
             ${' '}${n('noMachine', 'You can start it now: it is made, and it begins working when a computer is connected.')}
-            ${' '}<${Action} tone="more" href="/v1/home?computers=1">${tr('home.agents.noMachineDoor', 'Add a computer →')}<//>
+            ${' '}<${Action} tone="more" href=${embedded ? '/v1/home?agents=1&view=computers&pc=add' : '/v1/home?computers=1'}>${tr('home.agents.noMachineDoor', 'Add a computer →')}<//>
           <//>`}
 
         ${/* Which model the agent thinks with, shown before it starts (Jouni, 2026-10-13).

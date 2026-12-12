@@ -16,9 +16,13 @@
  *
  *   It draws the messenger's list (components/ConversationList.js), so the page reads as a place to
  *   talk to one's agents, as Messages is a place to talk to people.
- * @structure HubList({ items, problems, waitingCount, selected, onOpen, onOverview })
- * @usage html`<${HubList} items=${items} problems=${byName} waitingCount=${n} selected=${name} onOpen=${open} onOverview=${home} />`
+ * @structure HubList({ items, problems, waitingCount, selected, view, pc, computers, onOpen, onOverview, onNew, onComputers })
+ * @usage html`<${HubList} items=${items} problems=${byName} waitingCount=${n} selected=${name} view=${v} pc=${id} computers=${pcs}
+ *          onOpen=${open} onOverview=${home} onNew=${newAgent} onComputers=${pcsView} />`
  * @version-history
+ *   v3.0.0 — 2026-12-12 — "New agent" heads the list and the computers stand at its foot, each
+ *     opening in the page's working area (canvas M1), so neither leads to another page. Only the
+ *     computer pressed is lit, and the area brings its card into view.
  *   v2.0.0 — 2026-12-12 — One list with no groups; each row says where the agent works and its state
  *     with its problem first (hub-problem.js); the agents that need the person stand first.
  *   v1.0.0 — 2026-12-12 — Initial (wish-agentit-sivu-kanvaksen-mukaan-lista-keskustelu-paneeli-verkk).
@@ -29,6 +33,8 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { ConversationList, ConversationRows, ConversationSection, ConversationRow, ConversationTools } from '/components/ConversationList.js';
 import { SearchLine } from '/components/List.js';
+import { Loud } from '/components/Action.js';
+import { machineName } from '/views/home/agents-band.js';
 import { w, whereLine, stateLine, initialsOf } from '/views/agents-hub/hub-words.js';
 
 /** When the agent last did something, for the order of the list. */
@@ -36,11 +42,14 @@ const lastOf = (it) => Date.parse(it.last_at || it.last_seen || '') || 0;
 
 /**
  * @param {{ items: Array<any>, problems: Map<string, any>, waitingCount: number, selected: string|null,
- *   onOpen: (name: string) => void, onOverview: () => void }} props
+ *   view?: string|null, pc?: string|null, computers?: Array<any>, onOpen: (name: string) => void, onOverview: () => void,
+ *   onNew: () => void, onComputers: (pc: string) => void }} props
+ * `pc`: the computer open in the working area (its id, or `add`), the only computer row lit.
  */
-export function HubList({ items, problems, waitingCount, selected, onOpen, onOverview }) {
+export function HubList({ items, problems, waitingCount, selected, view, pc, computers, onOpen, onOverview, onNew, onComputers }) {
   const [find, setFind] = useState('');
   const [open, setOpen] = useState(true);
+  const [pcsOpen, setPcsOpen] = useState(true);
   const q = find.trim().toLowerCase();
   const shown = (q
     ? items.filter((it) => `${it.display_name} ${it.name} ${it.description || ''}`.toLowerCase().includes(q))
@@ -57,11 +66,12 @@ export function HubList({ items, problems, waitingCount, selected, onOpen, onOve
     <${ConversationList}>
       <${ConversationTools} count=${q ? `${shown.length} / ${items.length}` : undefined}>
         <${SearchLine} find text value=${find} onInput=${setFind} placeholder=${w('find', 'Find an agent')} />
+        <${Loud} control onClick=${onNew}>+ ${w('new', 'New agent')}<//>
       <//>
       <${ConversationRows}>
         <${ConversationRow} title=${w('overview.title', 'Overview')}
           preview=${overviewLine} unread=${waitingCount || undefined}
-          active=${!selected} onOpen=${onOverview} />
+          active=${!selected && !view} onOpen=${onOverview} />
       <//>
       <${ConversationSection} kind="agents" label=${w('list.label', 'Agents')} count=${items.length} unread=${problems.size}
         open=${open} onToggle=${() => setOpen(!open)}>
@@ -72,6 +82,15 @@ export function HubList({ items, problems, waitingCount, selected, onOpen, onOve
             unread=${problems.has(it.name) ? 1 : undefined}
             active=${selected === it.name} onOpen=${() => onOpen(it.name)}
             openLabel=${`${whereLine(it)}${it.description ? ' · ' + it.description : ''}`} />`)}
+      <//>
+      <${ConversationSection} kind="agents" label=${w('list.computers', 'Computers')} count=${(computers ?? []).length}
+        open=${pcsOpen} onToggle=${() => setPcsOpen(!pcsOpen)}>
+        ${(computers ?? []).map((c) => html`
+          <${ConversationRow} key=${c.id} title=${machineName(c)}
+            preview=${c.online ? w('list.pcOn', 'On') : w('list.pcOff', 'Not on')}
+            active=${view === 'computers' && pc === c.id} onOpen=${() => onComputers(c.id)} />`)}
+        <${ConversationRow} title=${'+ ' + w('list.addPc', 'Add a computer')} active=${view === 'computers' && pc === 'add'}
+          onOpen=${() => onComputers('add')} />
       <//>
     <//>`;
 }
