@@ -32,6 +32,8 @@
  *   push-home, list-home) refusing a home token · 7 cleanup.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-memory-federation-remote
  * @version-history
+ *   2026-12-12 — A pull keeps only the text tags a write here accepts (unit review 2026-12-10,
+ *     F-db80c9f30b); the peer answers junk tags in a mode of its own.
  *   2026-11-15 — Both peers are registered with a generated Ed25519 key instead of base64 text: a
  *     peer key must be one since audit 2026-11 L056. No assertion changed.
  *   v1.1.0 — 2026-09-24 — Phase 4b: pull-remote writes through the shared memory writer, so a
@@ -89,7 +91,7 @@ async function signMsg(privateKeyB64: string, message: string): Promise<string> 
 // answers so a refusal is a real status over a real socket, and every request is recorded so the
 // suite can hold the OUTBOUND body to what the signing code claims to send.
 
-type PeerMode = 'ok' | 'fail' | 'empty';
+type PeerMode = 'ok' | 'fail' | 'empty' | 'junk_tags';
 let peerMode: PeerMode = 'ok';
 const listBodies: Record<string, unknown>[] = [];
 const memoryPaths: string[] = [];
@@ -135,6 +137,11 @@ function startFakePeer(): Promise<{ server: Server; url: string }> {
                 memoryPaths.push(path);
                 if (peerMode === 'fail') { send(res, 500, { ok: false, error: { code: 'PEER_BROKEN' } }); return; }
                 if (peerMode === 'empty') { send(res, 200, { ok: true, data: { tags: [] } }); return; }
+                if (peerMode === 'junk_tags') {
+                    // Tags no write here accepts: 300 long strings, a number and an object.
+                    send(res, 200, { ok: true, data: { value: REMOTE_VALUE, tags: [...Array.from({ length: 300 }, (_, i) => `t${i}-${'x'.repeat(200)}`), 42, { x: 1 }] } });
+                    return;
+                }
                 send(res, 200, { ok: true, data: { value: REMOTE_VALUE, tags: REMOTE_TAGS } });
                 return;
             }
@@ -299,6 +306,22 @@ async function run() {
         assert(read.body.data.version === 2, `second pull must be version 2, got ${read.body.data.version}`);
         const tagCount = read.body.data.tags.filter((t: string) => t === `pulled-from:${peerNodeId}`).length;
         assert(tagCount === 1, `the pulled-from tag must be deduplicated, got ${tagCount} copies`);
+    });
+
+    // F-db80c9f30b (unit review 2026-12-10): the peer's tags were stored as they came.
+    await test('a pull keeps only the text tags a write here accepts: at most 20, each at most 64 characters, with the source tag', async () => {
+        peerMode = 'junk_tags';
+        try {
+            const { status, body } = await json('/v1/memory/pull-remote', {
+                method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` }, body: JSON.stringify({ peer_node_id: peerNodeId, key: 'remote.junk' }),
+            });
+            assert(status === 200, `pull: ${status} ${JSON.stringify(body?.error)}`);
+        } finally { peerMode = 'ok'; }
+        const read = await json(`/v1/memory/${encodeURIComponent('remote.junk')}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+        const tags = read.body.data?.tags as unknown[];
+        assert(Array.isArray(tags) && tags.length <= 20, `tags kept: ${Array.isArray(tags) ? tags.length : JSON.stringify(tags)}`);
+        assert(tags.every(t => typeof t === 'string' && t.length <= 64), `a tag that is not text or is longer than 64: ${JSON.stringify(tags.find(t => typeof t !== 'string' || (t as string).length > 64))}`);
+        assert(tags.includes(`pulled-from:${peerNodeId}`), `the source tag: ${JSON.stringify(tags.slice(-3))}`);
     });
 
     // ─── Phase 4b: pull-remote writes the way POST /v1/memory writes ───

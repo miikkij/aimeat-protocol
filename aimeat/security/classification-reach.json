@@ -514,9 +514,10 @@
     "src/routes/memory/files.ts": {
       "reads": {
         "listStorageFilesForOwners": 1,
-        "listStorageFiles": 1
+        "listStorageFiles": 1,
+        "getStorageFileMeta": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping. 2026-11-08 (secaudit2026nov08b round 15b): GET /v1/memory/files/:key asks through storedFileShownTo, which adds the labels a data package version keeps for a package file. 2026-11-09 (performance round 2): GET /v1/memory/files lists the owner's and their agents' file metadata, to the owner in person, in one IN query (listStorageFilesForOwners) where it read listStorageFiles once per identity; the same rows, the same metadata, no bytes."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping. 2026-11-08 (secaudit2026nov08b round 15b): GET /v1/memory/files/:key asks through storedFileShownTo, which adds the labels a data package version keeps for a package file. 2026-11-09 (performance round 2): GET /v1/memory/files lists the owner's and their agents' file metadata, to the owner in person, in one IN query (listStorageFilesForOwners) where it read listStorageFiles once per identity; the same rows, the same metadata, no bytes. 2026-12-12 (unit review 2026-12-10, F-75ee43c7d7): PATCH /v1/memory/files/:key reads the file's metadata only to ask storedFileShownTo before it changes the tags, and answers a file the reader may not see as absent."
     },
     "src/routes/memory/key.ts": {
       "reads": {

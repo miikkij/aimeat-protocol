@@ -42,7 +42,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federated-session
  * @version-history
  *   2026-12-12 — Phase 8c: a visitor narrowed to catalogue:read gets 403 SCOPE_DENIED from push-home
- *     and list-home too, before the home node is dialled (unit review 2026-12-10, F-2549ad619a).
+ *     and list-home too, before the home node is dialled (unit review 2026-12-10, F-2549ad619a). The
+ *     suite's own test, assert and json give way to test/helpers/harness.ts; no assertion changed.
  *   2026-11-24 — Core FED-16: the peer that asks this node to act for its people gets allow_federated_auth, which the node now needs as well as the tier.
  *   v1.6.0 — 2026-10-21 — Two uses that worked before the 2026-10-20 round keep working: a sign-in
  *     consent whose end time does not parse still signs the person in (8b, SQLite only: the Postgres
@@ -82,39 +83,11 @@ import { registerOwner } from './helpers/owner-login.js';
 import { audienceProof } from '../src/services/signed-node-request.js';
 import { createStorage } from '../src/storage/storage-factory.js';
 import { pinnedSqlitePath } from './helpers/server-db.js';
+import { BASE, test, assert, json, finish } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err) {
-        failed++;
-        console.error(`  ❌ ${name}: ${(err as Error).message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
-}
-
-async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any }> {
-    const res = await fetch(`${BASE}${path}`, {
-        ...opts,
-        headers: { 'Content-Type': 'application/json', ...opts.headers },
-    });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = res.status === 204 ? null : ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 
 async function signMsg(privateKeyB64: string, message: string): Promise<string> {
     const sig = await ed.signAsync(new TextEncoder().encode(message), Buffer.from(privateKeyB64, 'base64'));
@@ -143,7 +116,7 @@ function claims(token: string): Record<string, any> {
 // send rather than to what it says about itself.
 
 type VerifyMode = 'ok' | 'unsigned' | 'wrong_key' | 'no_ghii' | 'broken' | 'unverified' | 'redirect';
-type DoorMode = 'ok' | 'fail' | 'empty' | 'refuse_replica' | 'junk_tags';
+type DoorMode = 'ok' | 'fail' | 'empty' | 'refuse_replica';
 
 let verifyMode: VerifyMode = 'ok';
 let doorMode: DoorMode = 'ok';
@@ -267,11 +240,6 @@ function startHomeNode(): Promise<{ server: Server; url: string }> {
                 if (doorMode === 'fail') { send(res, 500, { ok: false, error: { code: 'HOME_NODE_BROKEN' } }); return; }
                 if (doorMode === 'empty' || path.endsWith(encodeURIComponent(NO_VALUE_KEY))) {
                     send(res, 200, { ok: true, data: { tags: [] } });
-                    return;
-                }
-                if (doorMode === 'junk_tags') {
-                    // A peer that answers tags no write here accepts: 300 long strings, a number and an object.
-                    send(res, 200, { ok: true, data: { value: HOME_VALUE, tags: [...Array.from({ length: 300 }, (_, i) => `t${i}-${'x'.repeat(200)}`), 42, { x: 1 }] } });
                     return;
                 }
                 send(res, 200, { ok: true, data: { value: HOME_VALUE, tags: HOME_TAGS } });
@@ -526,23 +494,6 @@ async function run() {
         const tagCount = read.body.data.tags.filter((t: string) => t === `pulled-from:${homeNodeId}`).length;
         assert(tagCount === 1, `the pulled-from tag must be deduplicated, got ${tagCount} copies`);
     });
-
-    // F-db80c9f30b (unit review 2026-12-10): the peer's tags were stored as they came.
-    await test('a pull keeps only the text tags a write here accepts: at most 20, each at most 64 characters, with the source tag', async () => {
-        doorMode = 'junk_tags';
-        try {
-            const { status, body } = await json('/v1/memory/pull', {
-                method: 'POST', headers: { Authorization: `Bearer ${writerToken}` }, body: JSON.stringify({ key: 'home.junk' }),
-            });
-            assert(status === 200, `pull: ${status} ${JSON.stringify(body?.error)}`);
-        } finally { doorMode = 'ok'; }
-        const read = await json(`/v1/memory/${encodeURIComponent('home.junk')}`, { headers: { Authorization: `Bearer ${fedToken}` } });
-        const tags = read.body.data?.tags as unknown[];
-        assert(Array.isArray(tags) && tags.length <= 20, `tags kept: ${Array.isArray(tags) ? tags.length : JSON.stringify(tags)}`);
-        assert(tags.every(t => typeof t === 'string' && t.length <= 64), `a tag that is not text or is longer than 64: ${JSON.stringify(tags.find(t => typeof t !== 'string' || (t as string).length > 64))}`);
-        assert(tags.includes(`pulled-from:${homeNodeId}`), `the source tag: ${JSON.stringify(tags.slice(-3))}`);
-    });
-
     // ─── Phase 5: push-home ───
     console.log('Phase 5 — push-home');
 
@@ -1124,8 +1075,7 @@ async function run() {
     });
 
     await cleanup();
-    console.log(`\nFederated session E2E: ${passed} passed, ${failed} failed (${passed + failed} total)\n`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 }
 
 run().catch(async (err) => {

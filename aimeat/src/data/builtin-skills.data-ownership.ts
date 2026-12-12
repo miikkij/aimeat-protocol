@@ -27,6 +27,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   v1.3.12 — 2026-12-12 — Section 2: an import counts the total memory quota, and a refused entry
+ *     names quota.memory_mb (routes/memory/bulk.ts, F-c3b15990c3).
  *   v1.3.11 — 2026-12-08 — Section 6: the erasure plan, the per-app choices and the legal records (app space phase 3).
  *   v1.3.10 — 2026-12-08 — Section 6: erasure removes the person's apps' own spaces and the rows the
  *     person added to any app's row space (services/owner/erasure.ts steps app_identities, app_rows).
@@ -242,7 +244,9 @@ What an export leaves out, and why:
 - **Memory:** the Memory page's import (\`POST /v1/memory/import\`) takes the export file. Choose what
   happens when a key already exists: \`skip\` (the default), \`overwrite\`, or \`rename\` (the incoming
   record gets a new key). The answer counts created, updated, skipped and failed, with the reason
-  for each failure. The person's limits on keys and value size apply. An entry with no visibility
+  for each failure. The person's limits on keys, value size and total memory apply: an entry past
+  the total fails with a reason that names the operator's setting (\`quota.memory_mb\`), so a backup
+  larger than the quota needs a larger one first. An entry with no visibility
   gets the level this node gives a new entry: private unless the operator chose otherwise. An entry
   whose classification limits who may see it more narrowly than its visibility fails with
   \`LABEL_CAPS_AUDIENCE\`. An import names no sharing group, so an entry at \`group\` keeps the group

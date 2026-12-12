@@ -13,6 +13,9 @@
  *   6. the reach gate counts the reads it missed.
  * @usage cd aimeat && pnpm exec vitest run test/unit/classification-exits-review.test.ts
  * @version-history
+ *   2026-12-12 — The visitor fixture carries `scopes` (the node's default federationDefaultScopes), as
+ *     every visitor token does: push-home now asks memory:read (F-2549ad619a). Its setup no longer
+ *     matched production; no assertion changed.
  *   2026-10-18 — A left_out entry carries `from` (plan doc-mvdipuyqraas, L1.3).
  *   2026-10-16 — The auth fixtures carry `scopes`, as every real token does: the by-identity read now asks the caller for memory:read (QA audit S3-03), and an owner fixture without the field was not a token the node issues.
  *   v1.2.0 — 2026-09-30 — No default label hides from AI (option B): the node policy hides the
@@ -51,7 +54,7 @@ const ownerAuth = { sub: 'alice', owner: 'alice', roles: ['owner'], scopes: [] }
 const agentAuth = { sub: AGENT, owner: 'alice', roles: ['agent'], scopes: ['memory:read', 'memory:write'] };
 /** A visitor signed in from another node, whose home can never be reached from the test. */
 const VISITOR = 'dora@home-node';
-const visitorAuth = { sub: VISITOR, owner: VISITOR, roles: ['federated'], federated: true, homeNode: 'home-node', homeUrl: 'http://127.0.0.1:9' };
+const visitorAuth = { sub: VISITOR, owner: VISITOR, roles: ['federated'], federated: true, homeNode: 'home-node', homeUrl: 'http://127.0.0.1:9', scopes: ['memory:read', 'catalogue:read'] };
 
 function mem(ownerGaii: string, key: string, value: unknown, visibility: MemoryRecord['visibility'] = 'private'): MemoryRecord {
   return { key, ownerGaii, value, visibility, tags: [], ttlHours: null, version: 1, createdAt: stamp, updatedAt: stamp };
