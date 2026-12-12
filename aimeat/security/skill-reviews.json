@@ -506,7 +506,7 @@
         "aimeat/src/services/agent/profile-write.ts",
         "aimeat/src/services/agent/task-rules.ts"
       ],
-      "digest": "sha256:eecf2dad2571bded2d313856"
+      "digest": "sha256:0ab9afb289830a6f16b8ed2f"
     },
     "node:aimeat-html-page": {
       "reviewedOn": "2026-12-11",
@@ -541,7 +541,7 @@
         "aimeat/src/services/refinery/pipeline.ts",
         "aimeat/src/routes/outbound.ts"
       ],
-      "digest": "sha256:6b6f27a20101755e12664a2b"
+      "digest": "sha256:bfe5293b684787ab2e598f2c"
     },
     "node:aimeat-data-ownership": {
       "reviewedOn": "2026-12-12",
@@ -1060,7 +1060,7 @@
       "aimeat/src/services/organism/shape-apply.ts": "dab2cf9d3dcbd17a"
     },
     "node:aimeat-workspace-contracts": {
-      "aimeat/src/services/connect-tunnel/push.ts": "6e1c8d3649fc33da",
+      "aimeat/src/services/connect-tunnel/push.ts": "263149a9f27191fa",
       "aimeat/src/cli/connect/mcp/local-server.ts": "08faddbcbf3f5498",
       "aimeat/src/routes/organisms/workspace-ops.ts": "49629ddaa13dfa83",
       "aimeat/src/routes/organisms/workspace-access.ts": "45934d92bf63b641",
@@ -1113,7 +1113,7 @@
       "aimeat/src/models/app-tool-schemas.ts": "59d81633ae8ac6b5",
       "aimeat/src/commerce/app-tool-catalog.ts": "7eae407ca57d59bf",
       "aimeat/src/services/extension/ctx-contract.ts": "4a5c365ef8eaf08e",
-      "aimeat/src/services/connect-tunnel/push.ts": "6e1c8d3649fc33da",
+      "aimeat/src/services/connect-tunnel/push.ts": "263149a9f27191fa",
       "aimeat/src/services/workspace-rows/row-service.ts": "11acaf16f9b1a69c",
       "aimeat/src/services/refinery/pipeline.ts": "b91d4de89456baf3",
       "aimeat/src/routes/outbound.ts": "bdb77e334bc4bd61"
