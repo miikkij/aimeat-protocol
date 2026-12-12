@@ -17,7 +17,8 @@
  *     and the daily job (the real core handler, notify on) tells the owner exactly once over two runs;
  *   - the owner's own update applies it and records the new approval, after which the check is quiet;
  *   - an app that asks for a new permission waits for the owner too, and the owner's own update puts
- *     the new permission on the grant the owner holds for the app, so the app does not ask again.
+ *     the new permission on the grant the owner holds for the app, so the app does not ask again;
+ *     another account on C is refused that update (403) and the grant does not move.
  * @structure
  *   - Setup: boot R and C, an owner each, active peers; R's private package, entitled to C, installed
  *     managed on C with auto-update on
@@ -28,7 +29,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-update-widening
  * @version-history
  *   v1.1.0 — 2026-12-12 — Phase 4: the owner's update approves an app's new permission on its grant
- *     (package-update-grants.ts).
+ *     (package-update-grants.ts), and another account on C is refused the owner's update (403) with
+ *     the grant unmoved, so the suite now refuses a second principal and left the denial exemptions.
  *   v1.0.1 — 2026-10-23 — setupOwner uses setupOperator (a password and the password sign-in); POST
  *     /v1/admin/setup/token answers 410 from 4.0.0 (secaudit2026oct22).
  *   2026-10-16 —The in-process nodes take the run's backend through ownNodeDb (QA audit P1-02).
@@ -43,7 +45,7 @@ import type { Storage } from '../src/storage/interface.js';
 import type { Server } from 'node:http';
 import { suitePort } from './helpers/free-port.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
-import { setupOperator } from './helpers/owner-login.js';
+import { setupOperator, registerOwner } from './helpers/owner-login.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
@@ -313,6 +315,16 @@ await test('The owner\'s own update approves the new permission: the app\'s gran
     const g = await appGrant();
     assert(JSON.stringify([...(g?.scopes ?? [])].sort()) === '["memory:read","organism:write"]', `the grant: ${JSON.stringify(g?.scopes)}`);
     assert(g?.revoked === false, 'the grant is still live');
+});
+
+await test('FAILURE: another account on C cannot apply the owner\'s update, and the app\'s grant does not move for it', async () => {
+    const other = await registerOwner(C.baseUrl, `wother${ts}`);
+    const before = JSON.stringify((await appGrant())?.scopes);
+    await publishVersion('v6, the app asks storage:read too', [csm('v6'), extension(), appPart('memory:read organism:write storage:read')]);
+    await checkByRoute();
+    const up = await C.json(`/v1/instances/${instanceId}/update`, { method: 'POST', headers: auth(other.token), body: '{}' });
+    assert(up.status === 403, `another account is refused the owner's update (403): ${up.status} ${JSON.stringify(up.body)}`);
+    assert(JSON.stringify((await appGrant())?.scopes) === before, `the grant did not move: ${JSON.stringify((await appGrant())?.scopes)}`);
 });
 
 console.log('\nCleanup');
