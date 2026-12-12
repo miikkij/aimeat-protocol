@@ -66,6 +66,24 @@ describe('publicFetch', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('what one lib learned, a second copy of the module knows: the session goes first', async () => {
+    stubSession('tok');
+    stubFetch((c) => (c.auth ? fine() : refusal('SIGN_IN_REQUIRED')));
+    const first = await load();
+    expect((await first.publicFetch('/v1/apps/a/b.html/webmcp')).status).toBe(200);
+    const second = await load();
+    expect((await second.publicFetch('/v1/memory/a@n/k?soft=1')).status).toBe(200);
+    expect(calls.map(c => c.auth)).toEqual([null, 'Bearer tok', 'Bearer tok']);
+  });
+
+  it('a page whose address carries an app grant sends the session from its first read', async () => {
+    vi.stubGlobal('window', { AIMEAT: { auth: { getSession: () => ({ jwt: 'tok' }) } }, location: { search: '?mode=inline&access=g' } });
+    stubFetch((c) => (c.auth ? fine() : refusal('SIGN_IN_REQUIRED')));
+    const { publicFetch } = await load();
+    expect((await publicFetch('/v1/apps/a/b.html/webmcp')).status).toBe(200);
+    expect(calls.map(c => c.auth)).toEqual(['Bearer tok']);
+  });
+
   it('FAILURE: another 401 (an expired token) is not retried with the session', async () => {
     stubSession('tok');
     stubFetch(() => refusal('UNAUTHORIZED'));

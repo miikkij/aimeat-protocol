@@ -110,6 +110,13 @@ describe('AIMEAT.data.get on a refused read', () => {
         expect(publicFetch).toHaveBeenCalledTimes(1);
     });
 
+    it('does not read the creator\'s public value when the reader is the creator', async () => {
+        creatorMeta = 'bob@node';
+        readAnswer = refused('NOT_FOUND');
+        expect(await (await data()).get('k')).toBeNull();
+        expect(publicFetch).not.toHaveBeenCalled();
+    });
+
     it('logs a creator read that fails and resolves null, because the caller\'s own key is absent', async () => {
         creatorMeta = 'carol@node';
         (globalThis as any).fetch = vi.fn(async () => ({ ok: false, status: 429, json: async () => ({ ok: false, error: { code: 'RATE_LIMITED', message: 'slow down' } }) }));

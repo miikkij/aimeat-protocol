@@ -13,11 +13,34 @@
  * @structure publicFetch(url, init)
  * @usage import { publicFetch } from '../_core/public-fetch.js'; const r = await publicFetch(NODE_URL + '/v1/commerce/feed');
  * @version-history
+ *   v1.1.0 — 2026-12-12 — What one lib learns, every lib knows: each lib bundles its own copy of this
+ *     file, so on a sold signed-in-only place the data lib, the WebMCP lib and the rest each sent a
+ *     first read without the session and drew a 401 in the console (Corp Home, five at its open). The
+ *     answer is now kept on `window` for all of them, and a page whose address carries an app grant
+ *     (`access=`, which /v1/app-open gives only where the node asked for sign-in) sends the session
+ *     from its first read.
  *   v1.0.0 — 2026-10-19 — Initial.
  */
 
 /** Learned from the node's own answer: it refuses a read without a session. */
 let signedInOnly = false;
+/** The same answer for every lib on the page: each bundles its own copy of this module. */
+const SHARED_FLAG = '__aimeatSignedInOnly';
+
+/** Whether this page already knows the node wants a session on its reads. */
+function knownSignedInOnly() {
+  if (signedInOnly) return true;
+  const w = typeof window !== 'undefined' ? window : null;
+  if (!w) return false;
+  if (w[SHARED_FLAG] === true) return true;
+  const search = w.location && typeof w.location.search === 'string' ? w.location.search : '';
+  return /[?&]access=/.test(search);
+}
+
+function learnSignedInOnly() {
+  signedInOnly = true;
+  if (typeof window !== 'undefined' && window) window[SHARED_FLAG] = true;
+}
 
 /** The page's session token, or null when nobody is signed in or aimeat-auth.js is absent. */
 function sessionJwt() {
@@ -44,13 +67,13 @@ function withSession(init, jwt) {
  * @returns {Promise<Response>}
  */
 export async function publicFetch(url, init = {}) {
-  const early = signedInOnly ? sessionJwt() : null;
+  const early = knownSignedInOnly() ? sessionJwt() : null;
   const r = await fetch(url, early ? withSession(init, early) : init);
   if (r.status !== 401 || early) return r;
   if (!(r.headers.get('content-type') || '').includes('json')) return r;
   const body = await r.clone().json();
   if (!body || !body.error || body.error.code !== 'SIGN_IN_REQUIRED') return r;
-  signedInOnly = true;
+  learnSignedInOnly();
   const jwt = sessionJwt();
   return jwt ? fetch(url, withSession(init, jwt)) : r;
 }

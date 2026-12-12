@@ -13,6 +13,9 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-data.js"></script>
  *   await AIMEAT.data.set('key', { value }); await AIMEAT.data.get('key');
  * @version-history
+ *   v1.10.1 — 2026-12-12 — get() reads the app creator's public seed only when the reader is someone
+ *     else: for the creator it was their own absent key read again, anonymously, which a signed-in-only
+ *     place answered with a 401 in the console (Corp Home on a sold place).
  *   v1.10.0 — 2026-12-01 — action() sends the purchase ids this browser holds for the app (the header
  *     X-AIMEAT-Purchases), so the app's extension reads the paid ones as ctx.caller.purchases.
  *   2026-11-28 — Comment only: action() has a JSDoc block.
@@ -144,6 +147,19 @@ function fullIdentity(gaii) {
   return s + '@' + NODE_ID;
 }
 
+/**
+ * Whether an identity ('alice' or 'alice@node') is the signed-in account of this page on this node.
+ * @param {string} identity
+ * @returns {boolean}
+ */
+function isCaller(identity) {
+  const auth = typeof window !== 'undefined' && window.AIMEAT && window.AIMEAT.auth;
+  const s = auth && typeof auth.getSession === 'function' ? auth.getSession() : null;
+  if (!s || !s.owner) return false;
+  const id = fullIdentity(identity);
+  return id === fullIdentity(String(s.owner)) || (!!s.ghii && id === String(s.ghii));
+}
+
 /** The public (unauthenticated) memory read, shared by getPublic + getPublicEntry. */
 async function publicEntryResponse(gaii, key) {
   const url = NODE_URL + '/v1/memory/' + encodeURIComponent(fullIdentity(gaii)) + '/' + encodeURIComponent(key) + '?soft=1';
@@ -268,7 +284,10 @@ const data = {
         if (creator && !creator.includes('@')) creator = creator + '@' + NODE_ID;
       }
     }
-    if (creator) {
+    // The creator's seed is someone else's value. When the reader IS the creator, their own key was
+    // just read and is absent: reading it again through the public route adds nothing (and on a
+    // signed-in-only place it was a 401 in the console: Corp Home on a sold place, 2026-12-12).
+    if (creator && !isCaller(creator)) {
       try {
         var pub = await data.getPublic(creator, key);
         if (pub != null) return pub;

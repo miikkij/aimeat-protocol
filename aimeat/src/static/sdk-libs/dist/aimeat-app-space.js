@@ -44,6 +44,19 @@
 
   // src/static/sdk-libs/_core/public-fetch.js
   var signedInOnly = false;
+  var SHARED_FLAG = "__aimeatSignedInOnly";
+  function knownSignedInOnly() {
+    if (signedInOnly) return true;
+    const w = typeof window !== "undefined" ? window : null;
+    if (!w) return false;
+    if (w[SHARED_FLAG] === true) return true;
+    const search = w.location && typeof w.location.search === "string" ? w.location.search : "";
+    return /[?&]access=/.test(search);
+  }
+  function learnSignedInOnly() {
+    signedInOnly = true;
+    if (typeof window !== "undefined" && window) window[SHARED_FLAG] = true;
+  }
   function sessionJwt() {
     const auth = typeof window !== "undefined" && window.AIMEAT && window.AIMEAT.auth;
     const s = auth && typeof auth.getSession === "function" ? auth.getSession() : null;
@@ -55,13 +68,13 @@
     return { ...init, headers };
   }
   async function publicFetch(url, init = {}) {
-    const early = signedInOnly ? sessionJwt() : null;
+    const early = knownSignedInOnly() ? sessionJwt() : null;
     const r = await fetch(url, early ? withSession(init, early) : init);
     if (r.status !== 401 || early) return r;
     if (!(r.headers.get("content-type") || "").includes("json")) return r;
     const body = await r.clone().json();
     if (!body || !body.error || body.error.code !== "SIGN_IN_REQUIRED") return r;
-    signedInOnly = true;
+    learnSignedInOnly();
     const jwt = sessionJwt();
     return jwt ? fetch(url, withSession(init, jwt)) : r;
   }
