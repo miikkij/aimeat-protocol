@@ -19,6 +19,8 @@
  *   - 'waiting': the frame on the sun, a thing that waits (a run that waits for an answer).
  *   - 'current': the frame in coral, the one you are on (this device).
  *   - 'off': a dashed frame and grey words, a thing that is switched off.
+ *   - 'decide': the heavy red frame on the pale red ground, what waits for the person's own decision
+ *     (an ask to approve or reject); it must not be missed.
  *   - 'edge': no frame, the sun edge at the left (.poster-panel): what a thing needs from elsewhere.
  *   - 'tabbed': the sun edge at the left of what a row of tabs above it governs, from under the tabs
  *     to its last line, with no other padding (the app catalogue's Add dialog, Paste / File).
@@ -62,6 +64,7 @@
  *        html`<${Box} name=${pkg.name} marks=${html`<${Mark}>…<//>`} doors=${…}>…<//>` ·
  *        html`<${SettingBox} label=${t('x.export')} irreversible>…<//>`
  * @version-history
+ *   v1.11.0 — 2026-12-12 — Tone 'decide': what waits for the person's decision, the heavy red frame on the pale red ground (a workspace's asks to approve).
  *   v1.10.0 — 2026-09-27 — Tone 'statement': what the person states under their own name, the heavy
  *     ink frame with rounded corners on the grey ground (the old app catalogue's .od-attest), appcat
  *     parity (sections-d); additive, box.css .box--statement.
@@ -100,7 +103,7 @@ const cx = (...parts) => parts.filter(Boolean).join(' ');
 
 /** The poster.css tones and the frame colours this component adds. */
 const SHAPE_TONES = new Set(['raised', 'copy', 'row']);
-const FRAME_TONES = new Set(['attention', 'waiting', 'current', 'off', 'dim']);
+const FRAME_TONES = new Set(['attention', 'waiting', 'current', 'off', 'dim', 'decide']);
 const ELEMENTS = new Set(['div', 'li', 'label', 'section', 'article']);
 
 /**

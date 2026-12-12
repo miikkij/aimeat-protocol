@@ -13,6 +13,7 @@
  * @structure OrganismHome
  * @usage import { OrganismHome } from '/views/profile/organisms/home.js';
  * @version-history
+ *   v4.4.0 -- 2026-12-12 -- What waits for this person's decision under the figures (an approval, a request to join) stands in the red decision box (Box tone 'decide') with a full Show button, in place of a pale line with a small link.
  *   v4.3.0 -- 2026-12-05 -- The three sections of the 2026-12 features stand after the place's own
  *     sections, in the order of the page's accepted design: approvals and decision log, the stop of
  *     the agents' work in this place, handed-over knowledge.
@@ -94,6 +95,7 @@ import { railSection, scrollToSection } from '/components/Rail.js';
 import { FigureStrip } from '/components/FigureStrip.js';
 import { Action, Actions, Loud } from '/components/Action.js';
 import { Note } from '/components/Note.js';
+import { Box } from '/components/Box.js';
 import { Row } from '/components/Layout.js';
 import { HelpTip } from '/components/HelpTip.js';
 import { tr } from '/views/profile/organisms/poster-parts.js';
@@ -258,8 +260,11 @@ export function OrganismHome({ org, ghii, showToast, initialSettings, onOpenWs, 
     !team && approvalCount > 0 ? { key: 'appr', tone: canEdit ? 'danger' : 'attention', words: tn('organisms.place.bandApprovals', approvalCount), go: () => scrollToSection('og-approvals') } : null,
     teamWaits > 0 ? { key: 'team', tone: team.approvals.length ? 'danger' : 'attention', words: tn('organisms.place.bandTeam', teamWaits), go: () => scrollToSection('og-team-waiting') } : null,
   ].filter(Boolean);
-  const band = waits.map(w => html`
-    <${Note} key=${w.key} kind="state" tone=${w.tone}>${w.words} <${Action} tone="inline" small onClick=${w.go}>${t('organisms.place.bandShow')}<//><//>`);
+  // What this person decides stands in the red decision box with a full button, so it is not missed;
+  // what only waits (another person decides) keeps the quieter line.
+  const band = waits.map(w => w.tone === 'danger'
+    ? html`<${Box} key=${w.key} tone="decide" beside doors=${html`<${Action} small onClick=${w.go}>${t('organisms.place.bandShow')}<//>`}><b>${w.words}</b><//>`
+    : html`<${Note} key=${w.key} kind="state" tone=${w.tone}>${w.words} <${Action} tone="inline" small onClick=${w.go}>${t('organisms.place.bandShow')}<//><//>`);
 
   const peopleProps = { org, ghii, canEdit, isCreator, showToast, confirm, onChanged, perMember, memberCount, agentCount, pendingJoin, opened, toggle };
   const aboutProps = { org, canEdit, showToast, readme, tocSeed, saveReadme, timeline, board, graph, onMapNav, directive, showDirective, fullTimeline, setFullTimeline, opened, toggle };

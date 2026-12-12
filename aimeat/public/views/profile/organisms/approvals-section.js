@@ -23,6 +23,7 @@
  * @usage html`<${OrgApprovals} org=${org} ghii=${ghii} isCreator=${isCreator} isAdmin=${isAdmin}
  *   showToast=${showToast} onOpenWs=${onOpenWs} id="og-approvals" num="01" first onCount=${setN} />`
  * @version-history
+ *   v1.3.0 — 2026-12-12 — For a reader with a decision to make the rows stand in the red decision box (Box tone 'decide').
  *   v1.2.1 — 2026-12-12 — The requester line gives the time beside the date (approval-detail.js v1.3.0).
  *   v1.2.0 — 2026-12-07 — A publish or draft write in a workspace is named by its title, with its place,
  *     what changes and the requester's note, and opens the draft (approval-detail.js;
@@ -43,6 +44,7 @@ import { Section } from '/components/Section.js';
 import { List, Row, Name, Desc, Doors } from '/components/List.js';
 import { Action } from '/components/Action.js';
 import { Note } from '/components/Note.js';
+import { Box } from '/components/Box.js';
 import { approvalDetail, openApprovalItem, requesterLine, accountOf } from './approval-detail.js';
 
 const html = htm.bind(h);
@@ -111,8 +113,8 @@ export function OrgApprovals({ org, ghii, isCreator, isAdmin, showToast, onOpenW
   const verdicts = new Map(approvals.map((a) => [a.id, decides(a, { ghii, isCreator, isAdmin })]));
   // The line about what a decision does is for a reader who has one to make.
   const decidesAny = [...verdicts.values()].some((v) => v.may);
-  return html`
-    <${Section} id=${id} num=${num} first=${first} title=${x('title')} count=${count}>
+  // A reader with a decision to make sees the rows in the red decision box, so they are not missed.
+  const rows = html`
       <${List} cols="name-desc-doors">
         ${approvals.map((a) => {
           const who = verdicts.get(a.id);
@@ -132,7 +134,10 @@ export function OrgApprovals({ org, ghii, isCreator, isAdmin, showToast, onOpenW
               <//>
             <//>`;
         })}
-      <//>
+      <//>`;
+  return html`
+    <${Section} id=${id} num=${num} first=${first} title=${x('title')} count=${count}>
+      ${decidesAny ? html`<${Box} tone="decide">${rows}<//>` : rows}
       ${decidesAny ? html`<${Note} kind="quiet">${x('hint')}<//>` : null}
     <//>`;
 }

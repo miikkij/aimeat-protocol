@@ -15,6 +15,7 @@
  * @structure renderWorkspaceView (cover or page) · renderCover · renderPage · renderRail · renderTree
  * @usage import { renderWorkspaceView } from './workspace/cover.js';
  * @version-history
+ *   v2.3.0 -- 2026-12-12 -- What waits for a decision is on the cover as its rows with Approve and Reject (panels.js renderApprovalList), in place of a one-line note whose small link sent the person to the Review tab.
  *   v2.2.0 -- 2026-12-05 -- The workspace's page explains itself (page-guidance.md): the title's question mark concept.workspace and the start row pageStart.workspace; the three spaces the Workflows page declares are named from the locale.
  *   v2.1.0 -- 2026-12-05 -- A row space lists its rows, newest first, a page at a time (row-space.js),
  *     and its head says how many it holds; it showed only a note that this page does not list them.
@@ -86,7 +87,7 @@ import { SearchLine } from '/components/List.js';
 import { tr } from '/views/profile/organisms/poster-parts.js';
 import { tn, tOr, localText } from '/js/i18n.js';
 import { renderWsSearchResults, renderObjectives } from './overview.js';
-import { renderSettingsPanel, renderShareTab, renderReviewTab, renderActivityTab } from './panels.js';
+import { renderSettingsPanel, renderShareTab, renderReviewTab, renderApprovalList, renderActivityTab } from './panels.js';
 import { renderSpaceNotice, shortActor, recordName, isWorkflowsSpace, workflowsHref, followInPlace, systemSpaceName } from './helpers.js';
 import { renderDocSpace } from './doc-space.js';
 import { renderRecordSpace } from './record-space.js';
@@ -193,10 +194,10 @@ function renderCover(ctx) {
   ].filter(Boolean).map((s, i) => ({ ...s, num: String(i + 1).padStart(2, '0') }));
   const sectionItems = parts.map(({ id, num, label, count }) => ({ key: id, section: id, href: '#' + id, mark: num, label, count }));
 
-  // What waits for this person is said in the band under the figures: a publish waiting for a
-  // decision in red, what is new since the last visit in grey.
+  // What waits for this person is under the figures: each ask waiting for a decision as its own row
+  // with Approve and Reject (panels.js renderApprovalList), what is new since the last visit in grey.
   const band = html`
-    ${approvals.length ? html`<${Note} kind="state" tone="danger">${tn('organisms.ws.bandReview', approvals.length)} <${Action} tone="inline" small onClick=${() => pickTab('review')}>${tr('organisms.ws.bandReviewGo', 'Review')}<//><//>` : null}
+    ${approvals.length ? renderApprovalList(ctx) : null}
     ${unseen > 0 ? html`<${Note} kind="state">${tn('organisms.ws.bandNew', unseen, { spaces: newSpaces.join(', ') })}<//>` : null}`;
   const strip = html`
     <${FigureStrip} hideZeros items=${[

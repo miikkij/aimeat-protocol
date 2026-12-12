@@ -7,9 +7,10 @@
  *   panel, the Review (publish-gate + approvals) panel, and the Activity panel. Pure render
  *   functions driven by a ctx bag assembled by the parent Workspace; cover.js frames each one as
  *   a page. Extracted from workspace.js to satisfy max-file-lines with no behaviour change.
- * @structure renderSpacesAdd, renderSettingsPanel, renderShareTab, renderReviewTab, renderActivityTab
+ * @structure renderSpacesAdd, renderSettingsPanel, renderShareTab, renderReviewTab, renderApprovalList, renderActivityTab
  * @usage import { renderSettingsPanel } from '/views/profile/organisms/workspace/panels.js';
  * @version-history
+ *   v2.31.0 -- 2026-12-12 -- The rows waiting for a decision are their own function, renderApprovalList, which the cover draws too, in the red decision box (Box tone 'decide') so they are not missed.
  *   v2.30.1 -- 2026-12-12 -- A review row gives the time beside the date (approval-detail.js v1.3.0).
  *   v2.30.0 -- 2026-12-07 -- A review row names the publish by the item's title, with its place, what
  *     changes, the requester's note and who asked when, and opens an item of this workspace (../approval-detail.js;
@@ -348,7 +349,7 @@ export function renderShareTab(ctx) {
 }
 
 export function renderReviewTab(ctx) {
-  const { gateOn, toggleGate, busy, approvals, resolve, orgId, wsId } = ctx;
+  const { gateOn, toggleGate, busy, approvals } = ctx;
   return html`
     <${Card} tone="section">
       <${Check} inline checked=${gateOn} onChange=${() => toggleGate()} disabled=${busy}
@@ -357,8 +358,18 @@ export function renderReviewTab(ctx) {
       <//>
       ${approvals.length === 0
         ? html`<${Note} kind="quiet">${t('organisms.reviewEmpty') || 'Nothing waiting for review.'}<//>`
-        : html`
-          <${Space} above="large"><${SubHeading}>${t('organisms.needsDecision') || 'Needs your decision'} (${approvals.length})<//><//>
+        : renderApprovalList(ctx)}
+    <//>`;
+}
+
+/**
+ * What waits for this person's decision, each row with its Approve and Reject: the Review tab and
+ * the workspace's cover both draw it, so a decision is made where the person first looks.
+ */
+export function renderApprovalList(ctx) {
+  const { busy, approvals, resolve, orgId, wsId } = ctx;
+  return html`
+        <${Box} tone="decide" name=${`${t('organisms.needsDecision') || 'Needs your decision'} (${approvals.length})`}>
           <${List} cols="name-state">
             ${approvals.map(a => {
               // What is asked: the item's title, its place, what changes and the requester's note
@@ -374,8 +385,8 @@ export function renderReviewTab(ctx) {
                 <//>
               <//>`;
             })}
-          <//>`}
-    <//>`;
+          <//>
+        <//>`;
 }
 
 export function renderActivityTab(ctx) {

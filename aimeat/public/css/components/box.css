@@ -11,6 +11,7 @@
  *   (css/components/figure.css). Reads colours and shapes from the theme tokens only.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.10.0 — 2026-12-12 — .box--decide (Box tone 'decide'): the heavy red frame on the pale red ground, what waits for the person's decision.
  *   v1.9.0 — 2026-09-27 — .box--statement (Box tone 'statement'): the old app catalogue's ODPS
  *     provenance box (.od-attest), appcat parity (sections-d); additive.
  *   v1.8.0 — 2026-09-27 — .box--proposal (Box tone 'proposal'): the old app catalogue's AI proposal
@@ -67,6 +68,8 @@
 .poster-box.box--off .box-name, .poster-box.box--off b { color: var(--text-dim); }
 /* dim: the grey ground, optional under-the-hood details (main's Ecosystem .pf-eco-tech). */
 .poster-box.box--dim { background: var(--bg-dim); }
+/* What waits for the person's own decision: it must not be missed, so the red frame and the red ground. */
+.poster-box.box--decide { border-color: var(--danger); border-width: var(--shape-frame-heavy); background: var(--danger-bg); }
 
 /* beside: the doors at the right of the words, in the middle of their height; under them on a
    narrow screen (main's Workflows .wp-verdict: the same grid, gap and breakpoint). */
