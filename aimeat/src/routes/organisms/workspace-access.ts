@@ -6,6 +6,9 @@
  *   email invitations, provisioned-code ("key") invitations, and the PUBLIC invitation token flow.
  *   Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-12 — POST /:id/workspace-access keeps the message to 1000 characters, takes a quarter of the
+ *     workspace-writes limit, and sends no second notice while the same request waits (answer
+ *     `already_pending: true`) (unit review 2026-12-10, F-1906e6efa9).
  *   2026-12-11 — GET /:id/workspaces and GET /:id/workspace-access?all=1 take each workspace and its
  *     creator from workspaceRegistrations, the copy that counts, not the first registry copy in store
  *     order, which named a demoted admin the creator (secaudit2026nov23, item 8).
@@ -302,9 +305,11 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
   /* ── POST /v1/organisms/:id/workspace-access — request access to a workspace. Records the request
    * and grants the requester's OWN contributions to the organism, so once approved their additions
    * are visible to the creator + other members. Body: { ws, message? }. ── */
-  router.post('/v1/organisms/:id/workspace-access', requireAuth(), requireRestScope('organism:invite'), requireRole('agent'), async (req, res) => {
+  router.post('/v1/organisms/:id/workspace-access', requireAuth(), requireRestScope('organism:invite'), requireRole('agent'), rateLimit(usageLimitOptions(config, 'workspaceWrites', { factor: 0.25 })), async (req, res) => {
     const id = req.params.id as string;
-    const { ws, message } = req.body ?? {};
+    const { ws } = req.body ?? {};
+    // The message is kept to 1000 characters, as a code key's message is (F-1906e6efa9).
+    const message = typeof req.body?.message === 'string' ? (req.body.message as string).slice(0, 1000) : '';
     const organism = await storage.getOrganism(id);
     if (!organism) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found')); return; }
     if (!(await memberRole(req, organism, id))) { res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Not an active member of this organism')); return; }
@@ -316,13 +321,22 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     const createdBy = entry.createdBy ?? bareOwner(entry.ownerGaii);
     if (createdBy === ownerName) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'You created this workspace')); return; }
     const now = new Date().toISOString();
+    // A request of this person that still waits was already told to the deciders: a repeat refreshes
+    // the record and sends no second notice (F-1906e6efa9). A decided one notifies again.
+    const requestKey = `organism.${id}.w.${ws}.access.request.${ownerName}`;
+    const alreadyPending = (await storage.listAllMemory({ prefix: requestKey, limit: 20 })).items
+      .some(r => r.key === requestKey && localAccountName(r.ownerGaii) === ownerName && (r.value as { status?: unknown } | null)?.status === 'pending');
     await storage.setMemory({
-      key: `organism.${id}.w.${ws}.access.request.${ownerName}`, ownerGaii: callerGaii,
+      key: requestKey, ownerGaii: callerGaii,
       value: { ws, requester: ownerName, requester_gaii: callerGaii, message: typeof message === 'string' ? message : '', status: 'pending', createdAt: now },
       visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: now, updatedAt: now,
     });
     // Share the requester's own future contributions with the organism (read).
     await ensureConsent(callerGaii, `organism.${id}.w.${ws}.**`, `organism.${id}`, 'workspace-contribution');
+    if (alreadyPending) {
+      res.status(201).json(success(config.nodeId, { status: 'requested', ws, workspace_creator: createdBy, already_pending: true }));
+      return;
+    }
     // Notify the workspace creator so the request doesn't go unnoticed. Approve/Deny buttons post the
     // decision endpoint with the clicker's (creator/admin) JWT — the route re-authorizes, so a stale
     // click just 403s/no-ops.

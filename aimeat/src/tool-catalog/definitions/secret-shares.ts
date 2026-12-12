@@ -20,6 +20,8 @@
  *   secretShareTools — aimeat_secret_share_create · _list · _get · _deposit · _pickup · _revoke
  * @usage imported by tool-catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   v1.0.1 — 2026-12-12 — aimeat_secret_share_pickup says the right code always opens the share; the
+ *     ten-in-15-minutes stop is per address (X-407c1294ba).
  *   v1.0.0 — 2026-11-14 — Initial (wish-holvi-salaisuuksien-talletus-jako-ja-nouto-ihmisille-ja-agen).
  */
 import { z } from 'zod';
@@ -126,7 +128,7 @@ export const secretShareTools = [
         description: 'Pick up a secret share that your owner, or you, may pick up (aimeat_secret_share_list, `for_me`). Every pickup is counted and can end the share (a share kept "once" ends at its first pickup), so pick it up when the secret is needed. '
             + 'to "reveal" (the default) answers the content: text or pairs in `content.text`, a file in `content.content_base64`. An agent receives content only from an "open" share. '
             + 'to "vault" copies the secret into your owner\'s vault under `name` (default: the share\'s name made into a vault name), with an optional `host` it may be sent to, and answers what was stored, never the value; an extension then uses it as {{secret:NAME}} in a request header. This is how an agent takes a "sealed" share. The vault holds values up to 4096 bytes, so a file or a larger secret is revealed only. '
-            + 'An "e2e" share opens only in its person\'s own registered browser; an agent cannot open one. A share given with a pickup code takes `code`; wrong codes are counted, and ten in 15 minutes stop further tries for a while. '
+            + 'An "e2e" share opens only in its person\'s own registered browser; an agent cannot open one. A share given with a pickup code takes `code`; wrong codes are counted, ten in 15 minutes from one address stop that address\'s tries for a while, and the right code always opens the share. '
             + 'When the secret is very sensitive and your owner would rather handle it themselves, give them the pickup page (the share\'s pickup_url, or <this node\'s address>/v1/secret-pickup?share=<id>) and tell them where to paste it, for example the service\'s own settings or the Secrets section of their Access page, and leave the pickup to them. '
             + SCOPE_NOTE,
         caller: 'agent',

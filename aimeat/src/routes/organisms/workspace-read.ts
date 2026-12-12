@@ -6,6 +6,8 @@
  *   OKF overviews, structure graphs, dangling-refs scan, structure timeline, content search, and the
  *   comments/threads endpoints. Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-12 — POST /:id/comments/batch takes at most 500 targets in 50 workspaces (400 past either)
+ *     and 240 requests a minute per caller (unit review 2026-12-10, F-189411f890).
  *   2026-12-11 — GET /:id/structure/history reads the structure record that counts, and shows a
  *     workspace the caller may not read by its id and name only, with change lines that do not count
  *     inside it (services/structure/history-view.ts, F-dffed8c1b9).
@@ -88,6 +90,7 @@ import { CommentCreateBody } from '../../models/write-body-schemas.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
+import { rateLimit } from '../../middleware/rate-limit.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import {
   isMemoryBackedSpace, readWorkspaceSchemas, normalizeMemberChangeRule, DEFAULT_MEMBER_CHANGE_RULE,
@@ -679,12 +682,28 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
    * target list never bloats the URL). Each ws is gated ONCE with the same canAccessWorkspaceComments
    * as the single GET; instances in a workspace the caller can't read are simply OMITTED (the batch is
    * not 403'd). Per readable ws, ONE scan of its comments subtree buckets every thread. Response is a
-   * map keyed by a stable composite "ws\0space\0instance_id". ── */
-  router.post('/v1/organisms/:id/comments/batch', requireAuth(), requireScope('organism:read'), async (req, res) => {
+   * map keyed by a stable composite "ws\0space\0instance_id". At most COMMENT_BATCH_MAX_TARGETS targets in
+   * COMMENT_BATCH_MAX_WORKSPACES workspaces per request (400 past either), COMMENT_BATCH_PER_MINUTE requests
+   * a minute per caller. ── */
+  const COMMENT_BATCH_MAX_TARGETS = 500;
+  const COMMENT_BATCH_MAX_WORKSPACES = 50;
+  const COMMENT_BATCH_PER_MINUTE = 240;
+  router.post('/v1/organisms/:id/comments/batch', requireAuth(), requireScope('organism:read'), rateLimit({ windowMs: 60_000, max: COMMENT_BATCH_PER_MINUTE }), async (req, res) => {
     const id = req.params.id as string;
     const instances = Array.isArray(req.body?.instances) ? req.body.instances : null;
     const countsOnly = req.body?.countsOnly === true;
     if (!instances) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'instances[] is required')); return; }
+    // One request's work is bounded before any read: each distinct workspace is an access check and a
+    // scan of up to 5000 comment rows (F-189411f890). The portal sends the threads on screen.
+    if (instances.length > COMMENT_BATCH_MAX_TARGETS) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `instances[] takes at most ${COMMENT_BATCH_MAX_TARGETS} targets; send the rest in another request`));
+      return;
+    }
+    const distinctWs = new Set(instances.map((it: { ws?: unknown }) => (typeof it?.ws === 'string' ? it.ws : '')).filter(Boolean));
+    if (distinctWs.size > COMMENT_BATCH_MAX_WORKSPACES) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `instances[] names at most ${COMMENT_BATCH_MAX_WORKSPACES} workspaces; send the rest in another request`));
+      return;
+    }
     const organism = await storage.getOrganism(id);
     if (!organism) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found')); return; }
     const callerGaii = resolveIdentity(req.auth!, config.nodeId);

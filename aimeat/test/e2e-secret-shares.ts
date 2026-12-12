@@ -14,10 +14,14 @@
  *   a value; a share whose pickups or time ran out answers 410.
  *
  *   The code lockout counts wrong codes per share AND per address (pickup.ts verifyShareCode, 10 in 15
- *   minutes), and every call here comes from loopback. So the lockout test runs last, and it uses the
- *   second loopback address when the node answers on both, so that the count it asserts is the share's.
+ *   minutes): the address's count stops that address, the share's count slows its checks and never
+ *   refuses the right code. Every call here comes from loopback, so the lockout test runs last, and it
+ *   uses the second loopback address when the node answers on both, to tell the two counts apart.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=secret-shares
  * @version-history
+ *   v1.1.0 — 2026-12-12 — 3b: the right code from another address opens a share after ten wrong codes.
+ *     The old assertion (429 from any address) asserted the hole of X-407c1294ba, which the decision of
+ *     2026-12-11 closed; the address's own 429 is asserted as before.
  *   v1.0.0 — 2026-11-14 — Initial (wish-holvi-salaisuuksien-talletus-jako-ja-nouto-ihmisille-ja-agen).
  */
 import { generateKeyPairSync } from 'node:crypto';
@@ -341,7 +345,7 @@ await h.test('10b. MCP: create a request, bob\'s agent deposits, alice\'s agent 
 });
 
 // ── 3b, last: the lockout counts per address too, so nothing that sends a code may run after it ──────
-await h.test('3b. ten wrong codes on one share lock it: the next try is 429 TOO_MANY_TRIES, the right code included', async () => {
+await h.test('3b. ten wrong codes from one address stop that address (429 TOO_MANY_TRIES, the right code included); the right code from another address still opens the share', async () => {
     const c = await post(alice.token, S, { name: `SS_LOCK_${STAMP}`, content: 'locked', recipients: { code: true }, protection: 'open', retention: 'keep' });
     assert(c.status === 201, `create ${err(c)}`);
     const id = c.body.data.share.id as string;
@@ -356,12 +360,15 @@ await h.test('3b. ten wrong codes on one share lock it: the next try is 429 TOO_
     }
     const locked = await codeCall(HOST_B, id, { code });
     assert(locked.status === 429 && locked.body.error?.code === 'TOO_MANY_TRIES', `the right code after ${allowed} wrong ones ${err(locked)}`);
-    // With two addresses: HOST_A, under its own limit, is refused on this share too (the share's count),
-    // and still opens another share (so the 429 was not HOST_A's count). With one address both are 429.
+    // With two addresses: HOST_A, under its own limit, opens this share with the right code. Until
+    // 2026-12-12 this asserted 429 here: the share's own count locked the right code out, which let
+    // anyone who knew the link keep the recipient out (unit review 2026-12-10, X-407c1294ba; the
+    // decision of 2026-12-11 keeps the right code working and makes wrong codes slow the share).
+    // With one address both are 429, through the address's count.
     const twoAddresses = HOST_B !== HOST_A;
     if (!twoAddresses) console.log('    (one loopback address only: the lockout arrived through the address count)');
     const elsewhere = await codeCall(HOST_A, id, { code });
-    assert(elsewhere.status === 429, `the locked share from ${HOST_A} ${err(elsewhere)}`);
+    assert(elsewhere.status === (twoAddresses ? 200 : 429), `the share after ten wrong codes, from ${HOST_A} ${err(elsewhere)}`);
     const other = await post(alice.token, S, { name: `SS_FREE_${STAMP}`, content: 'free', recipients: { code: true }, protection: 'open' });
     assert(other.status === 201, `create another share ${err(other)}`);
     const free = await codeCall(HOST_A, other.body.data.share.id, { code: other.body.data.code });

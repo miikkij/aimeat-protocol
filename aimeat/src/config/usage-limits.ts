@@ -101,7 +101,7 @@ export const USAGE_LIMIT_SETTINGS = [
   { key: 'rlAccountRecovery', tier: 'accountRecovery', envVar: 'AIMEAT_RL_ACCOUNT_RECOVERY', dotPath: 'rate_limits.account_recovery',
     description: 'Password reset requests, password resets and account recoveries in 10 minutes from one network address, each counted on its own. Keep it small: these routes guard an account (default 3)' },
   { key: 'rlWorkspaceWrites', tier: 'workspaceWrites', envVar: 'AIMEAT_RL_WORKSPACE_WRITES', dotPath: 'rate_limits.workspace_writes',
-    description: 'Workspace writes one person or agent may make in a minute over REST: document appends and sections, rows, section lists, suggestions and drafts. Raise it for an agent that imports in bulk. Page frames and opened marks allow twice this many; a new space, a space extension and a row restore half (default 120)' },
+    description: 'Workspace writes one person or agent may make in a minute over REST: document appends and sections, rows, section lists, suggestions and drafts. Raise it for an agent that imports in bulk. Page frames and opened marks allow twice this many; a new space, a space extension and a row restore half; a request for access to a workspace a quarter (default 120)' },
 ] as const satisfies ReadonlyArray<{ key: string; tier: UsageLimitName; envVar: string; dotPath: string; description: string }>;
 
 export type UsageLimitSettingKey = typeof USAGE_LIMIT_SETTINGS[number]['key'];

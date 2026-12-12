@@ -15,6 +15,8 @@
  * @structure CREDENTIAL_KINDS · CredentialKind
  * @usage import { CREDENTIAL_KINDS, type CredentialKind } from './credential-kinds.js';
  * @version-history
+ *   2026-12-12 — 'secret-share-code' says what the share's wrong-code count does now: it slows each check and
+ *     the right code still opens the share; the address's 429 is unchanged (X-407c1294ba).
  *   2026-12-11 — 'package-claimant' takes `anyNode`: a place's package purchase at a selling node, signed with
  *     the key its body names, as a claim is (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  *   v1.5.0 — 2026-12-05 — 'docsign-link': the one-time link of a signing request's email party (NextGen 2026-12 #10).
@@ -115,8 +117,8 @@ export const CREDENTIAL_KINDS = {
     'secret-share-code': {
         credential: 'A holder of a secret share\'s pickup code: the code in the body\'s `code` (or `code_verifier` for an '
             + 'end-to-end share), compared as an HMAC under the node key for the route\'s :id (services/secret-shares/pickup.ts '
-            + 'verifyShareCode). No code and an unknown share are 404, a wrong code 403, ten wrong codes per share or address '
-            + 'in 15 minutes 429.',
+            + 'verifyShareCode). No code and an unknown share are 404, a wrong code 403, ten wrong codes from one address in 15 '
+            + 'minutes 429 to that address; past ten wrong codes on the share each check waits and the right code still opens it.',
         admitsNoCredential: false,
     },
     'secret-share-deposit': {

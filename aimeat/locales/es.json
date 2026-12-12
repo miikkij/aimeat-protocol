@@ -19022,7 +19022,7 @@
     "cfg_rate_limits_account_recovery": "Restablecimientos de contraseña en 10 minutos",
     "cfgDesc_rate_limits_account_recovery": "Solicitudes de restablecimiento de contraseña, restablecimientos y recuperaciones de cuenta en 10 minutos desde una misma dirección de red, cada uno por separado. Mantén el límite bajo: estas rutas protegen una cuenta (predeterminado 3).",
     "cfg_rate_limits_workspace_writes": "Escrituras en espacios de trabajo por minuto",
-    "cfgDesc_rate_limits_workspace_writes": "Escrituras en espacios de trabajo que una persona o un agente puede hacer por minuto mediante REST: añadidos y secciones de documentos, filas, listas de secciones, sugerencias y borradores. Súbelo para un agente que importa en bloque. Los marcos de página y las marcas de apertura permiten el doble; un espacio nuevo, una extensión de espacio y una restauración de fila, la mitad (predeterminado 120).",
+    "cfgDesc_rate_limits_workspace_writes": "Escrituras en espacios de trabajo que una persona o un agente puede hacer por minuto mediante REST: añadidos y secciones de documentos, filas, listas de secciones, sugerencias y borradores. Súbelo para un agente que importa en bloque. Los marcos de página y las marcas de apertura permiten el doble; un espacio nuevo, una extensión de espacio y una restauración de fila, la mitad; una solicitud de acceso a un espacio de trabajo, la cuarta parte (predeterminado 120).",
     "cfg_push_vapid_public_key": "Clave pública VAPID",
     "cfgDesc_push_vapid_public_key": "La mitad pública del par de claves de notificaciones push. El navegador la recibe cuando se suscribe a las notificaciones.",
     "cfg_push_vapid_private_key_configured": "¿Clave privada VAPID configurada?",

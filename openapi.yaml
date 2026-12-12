@@ -56311,6 +56311,10 @@ paths:
         `sealed` the node gives the content, which the maker chose by choosing a code alone.
         A signed-in agent with the code is still bound by the protection. Otherwise the same rules
         and answers as POST /v1/secret-shares/{id}/pickup.
+        Wrong codes are counted per address and per share, 10 in 15 minutes each. Past the address's
+        10 that address gets 429 TOO_MANY_TRIES until the window ends. Past the share's 10 each check
+        on the share waits before the comparison (2 seconds at most) and the right code still opens
+        it, so wrong codes from someone else never keep the recipient out.
       tags: [Secret shares]
       security:
         - {}
@@ -56333,7 +56337,7 @@ paths:
         '403': { description: 'WRONG_CODE, SCOPE_DENIED, SEALED or E2E_PERSON_ONLY' }
         '404': { description: 'NOT_FOUND: no such share, it does not open with a code, or no code was sent' }
         '410': { description: NOT_AVAILABLE }
-        '429': { description: TOO_MANY_TRIES }
+        '429': { description: 'TOO_MANY_TRIES: ten wrong codes from this address in 15 minutes' }
         '503': { description: SECRET_STORE_UNAVAILABLE }
 
   /v1/secret-shares/{id}/revoke:
@@ -61123,6 +61127,9 @@ paths:
         An organism member requests access to a workspace they can discover but not read. Records the
         request and grants the requester's own future contributions to the organism (so once approved
         their additions are visible). The workspace creator approves via workspace-access/decision.
+        The deciders are notified once per waiting request: a repeat while the same request waits
+        refreshes it and answers `already_pending: true` with no second notice; a request after a
+        decision notifies again. The message is kept to its first 1000 characters.
       tags: [Organisms]
       security: [{ BearerAuth: [] }]
       parameters:
@@ -61136,12 +61143,13 @@ paths:
               required: [ws]
               properties:
                 ws: { type: string, description: Workspace id to request access to }
-                message: { type: string, description: Optional note to the workspace creator }
+                message: { type: string, description: 'Optional note to the workspace creator (first 1000 characters kept)' }
       responses:
-        '201': { description: Request recorded }
+        '201': { description: 'Request recorded; `already_pending: true` when the same request was already waiting' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { description: 'Too many requests from this caller (a quarter of the workspace-writes limit)' }
 
   /v1/organisms/{id}/workspace-access/decision:
     post:
@@ -61707,7 +61715,9 @@ paths:
         For a workspace whose share `access` is `password`: verifies the share password and returns a
         short-lived (24 h) share token. The client presents the token on the no-auth public-document
         reads via the `X-Share-Token` header — the password itself travels only once. Tightly
-        rate-limited per client IP. Any failure (wrong password, no password configured, unknown
+        rate-limited per client IP (10 in 15 minutes). Wrong passwords are also counted per share from
+        every address: past 50 in an hour each check on that share waits before the comparison
+        (2 seconds at most), and the right password still opens it. Any failure (wrong password, no password configured, unknown
         workspace) is the same generic 401 INVALID_PASSWORD, with a timing-uniform verification, so
         the endpoint discloses nothing.
       tags: [Organisms]
@@ -70854,6 +70864,8 @@ paths:
         targets in one request — replacing the per-document GET /comments fan-out. Each workspace is
         gated once with the same read authorization as the single GET; targets in a workspace the
         caller cannot read are omitted. Response keyed by a NUL-joined composite of ws, space and instance_id.
+        One request takes at most 500 targets in at most 50 workspaces (400 past either),
+        and a caller sends at most 240 requests a minute (429).
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -70869,6 +70881,7 @@ paths:
               properties:
                 instances:
                   type: array
+                  maxItems: 500
                   items:
                     type: object
                     required: [ws, space, instance_id]
@@ -70881,6 +70894,7 @@ paths:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { description: 'More than 240 requests a minute from this caller' }
 
   /v1/organisms/shapes:
     get:

@@ -20082,7 +20082,7 @@
     "cfg_rate_limits_account_recovery": "Password resets in 10 minutes",
     "cfgDesc_rate_limits_account_recovery": "Password reset requests, password resets and account recoveries in 10 minutes from one network address, each counted on its own. Keep it small: these routes guard an account (default 3).",
     "cfg_rate_limits_workspace_writes": "Workspace writes per minute",
-    "cfgDesc_rate_limits_workspace_writes": "Workspace writes one person or agent may make in a minute over REST: document appends and sections, rows, section lists, suggestions and drafts. Raise it for an agent that imports in bulk. Page frames and opened marks allow twice this many; a new space, a space extension and a row restore half (default 120).",
+    "cfgDesc_rate_limits_workspace_writes": "Workspace writes one person or agent may make in a minute over REST: document appends and sections, rows, section lists, suggestions and drafts. Raise it for an agent that imports in bulk. Page frames and opened marks allow twice this many; a new space, a space extension and a row restore half; a request for access to a workspace a quarter (default 120).",
     "cfg_push_vapid_public_key": "VAPID public key",
     "cfgDesc_push_vapid_public_key": "The public half of the push key pair. A browser receives it when it subscribes to notifications.",
     "cfg_push_vapid_private_key_configured": "VAPID private key set?",

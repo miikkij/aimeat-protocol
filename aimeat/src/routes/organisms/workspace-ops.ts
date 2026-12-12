@@ -7,6 +7,9 @@
  *   export/import, workspace wipe, and archive/unarchive. Extracted from src/routes/organisms.ts to
  *   satisfy max-file-lines.
  * @version-history
+ *   2026-12-12 — POST /workspace/share/unlock counts wrong passwords per share as well as per address:
+ *     past 50 in an hour each check on the share waits before the comparison and the right password
+ *     still opens it (unit review 2026-12-10, F-02eef408e1).
  *   2026-12-11 — GET /workspace/participants and GET /workspace/engagements answer 404 to a member who
  *     may not read the workspace, as GET /workspace/records does (F-c0e2f94177); the participants
  *     comment says what the route returns. GET /agents/activity takes each workspace and its creator
@@ -117,6 +120,8 @@ import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireRole, requireScope, requireExternalPrincipal } from '../../auth/middleware.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
+import { windowCounter } from '../../services/ephemeral-claims.js';
+import { waitOutGuesses } from '../../utils/guess-delay.js';
 import { resolveIdentity, parseGaiiLoose, isSameOwner, localAccountName, buildGAII } from '../../utils/gaii.js';
 import { readAvatarsOrEmpty } from '../../services/agent/avatar.js';
 import { authorizeRead } from '../../services/access-guard.js';
@@ -699,8 +704,13 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
    * rate-limited PER IP (keyBy:'ip' — anonymous mode would otherwise share one bucket) and
    * timing-uniform: a workspace without a password verifies against a dummy hash so the response
    * time does not disclose whether password mode is even configured. Always a generic 401 on
-   * failure — no hints. ── */
+   * failure — no hints. Wrong passwords on one share are counted too, from every address: past 50
+   * in an hour each check on that share waits (utils/guess-delay.ts) and none is refused, so the
+   * right password always opens it. ── */
   const SHARE_UNLOCK_DUMMY_HASH = 'v2:' + '0'.repeat(32) + ':' + '0'.repeat(128);
+  const SHARE_UNLOCK_FAILURES = 50;
+  const SHARE_UNLOCK_WINDOW_MS = 60 * 60_000;
+  const shareUnlockFailures = windowCounter('workspace-share-unlock');
   router.post('/v1/organisms/:id/workspace/share/unlock',
     rateLimit({ windowMs: 15 * 60_000, max: 10, keyBy: 'ip' }),
     async (req, res) => {
@@ -712,8 +722,16 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
       const organism = await storage.getOrganism(id);
       const share = organism ? await readShareMeta(id, ws) : null;
       const usable = !!share && share.access === 'password' && !!share.passwordHash;
+      // The share's own count: wrong passwords from any number of addresses slow every check on this
+      // share, before the comparison, and the right password still opens it (F-02eef408e1).
+      const shareKey = `${id}:${ws}`;
+      await waitOutGuesses(await shareUnlockFailures.read(shareKey), SHARE_UNLOCK_FAILURES);
       const ok = await verifyPassword(password, usable ? share!.passwordHash! : SHARE_UNLOCK_DUMMY_HASH);
-      if (!usable || !ok) { res.status(401).json(error(config.nodeId, 'INVALID_PASSWORD', 'Invalid password')); return; }
+      if (!usable || !ok) {
+        if (usable) await shareUnlockFailures.bump(shareKey, { windowMs: SHARE_UNLOCK_WINDOW_MS });
+        res.status(401).json(error(config.nodeId, 'INVALID_PASSWORD', 'Invalid password'));
+        return;
+      }
       // Bound to this password: a change ends the token (secrets audit 2026-10-09, S-6).
       const shareToken = await generateShareToken({ org: id, ws, pwv: shareTokenVersionOf(share!.passwordHash!) });
       res.json(success(config.nodeId, {

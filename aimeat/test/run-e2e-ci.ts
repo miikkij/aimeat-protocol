@@ -12,6 +12,9 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-12 -- e2e-guess-limits.ts joins the list (not the guard tier): wrong share passwords and pickup
+ *     codes slow their target without locking out the right one, and a comment batch and an access
+ *     request are bounded (unit review 2026-12-10, round 9).
  *   2026-12-12 -- e2e-publish-approval-binding.ts joins the list (not the guard tier): a held workspace
  *     publish publishes the approved draft, and a batch checks each record against its own lock and
  *     names the draft's author to the content risk read (unit review 2026-12-10).
@@ -1736,6 +1739,9 @@ const ALL_SUITES = [
     // Secret shares and secret requests: deposit, pickup by person, organism, code or allowed agent,
     // sealed and vault, retention, revoke, the code lockout, device keys.
     'test/e2e-secret-shares.ts',
+    // Guessing limits that slow a guesser and never lock the rightful user out (share password, pickup
+    // code), and the bounds on a comment batch and a workspace access request (unit review 2026-12-10).
+    'test/e2e-guess-limits.ts',
     // Ask someone who knows: a question to the helper whose topics match, the AI's draft and its own
     // answer, solved with thanks and morsels once, the kept answer found, a pass, the shared list,
     // the operator's report, and the feature switched off.

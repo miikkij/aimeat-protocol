@@ -20,9 +20,15 @@
  *   then succeeds.
  *
  *   GUESSING A CODE DOES NOT PAY. Wrong codes are counted per share and per address, 10 in 15
- *   minutes each, and past that the route answers 429 until the window ends.
+ *   minutes each. Past the address's 10 the route answers 429 to that address until the window
+ *   ends. Past the share's 10 every check on the share waits before the comparison (utils/guess-delay.ts,
+ *   2 s at most) and the right code still opens it: the share's count slows guessing and never locks
+ *   its recipient out.
  * @structure PickupResult · verifyShareCode · pickupShare
  * @version-history
+ *   v1.1.0 — 2026-12-12 — The share's wrong-code count slows its checks instead of refusing them, so
+ *     the right code is accepted whatever the count (unit review 2026-12-10, X-407c1294ba; decision of
+ *     2026-12-11). The address's limit is unchanged.
  *   v1.0.0 — 2026-11-14 — Initial (wish-holvi-salaisuuksien-talletus-jako-ja-nouto-ihmisille-ja-agen).
  */
 import type { SecretShareRecord } from '../../storage/types/secret-shares.js';
@@ -30,6 +36,7 @@ import type { CallerContext } from '../caller-context.js';
 import { decrypt, getEncryptionKey } from '../encryption.js';
 import { emitChange } from '../event-bus.js';
 import { windowCounter } from '../ephemeral-claims.js';
+import { waitOutGuesses } from '../../utils/guess-delay.js';
 import { normalizeSecretHost, putOwnerSecret, SECRET_MAX_BYTES, SECRET_NAME_RE, type SecretSummary } from '../owner/secrets.js';
 import { hmacMatches, normalizeCode, refuse, SHARE_ID_RE, type ShareRefusal } from './rules.js';
 import { scopeRefusal, shareRolesOf } from './access.js';
@@ -70,10 +77,12 @@ export async function verifyShareCode(
   const key = getEncryptionKey(deps.config);
   if (!share || !key || !share.recipients.code || !share.codeHash) return notFound();
   const now = Date.now();
-  const perShare = await codeTries.read(`share:${id}`);
   const perAddress = address ? await codeTries.read(`addr:${address}`) : null;
   const over = (c: { count: number; expiresAt: number } | null) => !!c && c.expiresAt > now && c.count >= CODE_TRIES;
-  if (over(perShare) || over(perAddress)) return refuse(429, 'TOO_MANY_TRIES', 'Too many wrong codes. Wait 15 minutes and try again.');
+  if (over(perAddress)) return refuse(429, 'TOO_MANY_TRIES', 'Too many wrong codes. Wait 15 minutes and try again.');
+  // The share's own count slows every check on it and refuses none: someone who knows only the link
+  // could otherwise keep its rightful recipient out with ten wrong codes a quarter (X-407c1294ba).
+  await waitOutGuesses(await codeTries.read(`share:${id}`), CODE_TRIES, now);
   const value = share.protectionLevel === 'e2e' ? offered.toLowerCase() : normalizeCode(offered);
   if (!hmacMatches(key, 'code', id, value, share.codeHash)) {
     await codeTries.bump(`share:${id}`, { windowMs: CODE_WINDOW_MS });

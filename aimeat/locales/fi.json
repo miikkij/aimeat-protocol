@@ -20849,7 +20849,7 @@
     "cfg_rate_limits_account_recovery": "Salasanan palautukset 10 minuutissa",
     "cfgDesc_rate_limits_account_recovery": "Salasanan palautuspyynnöt, salasanan palautukset ja tilin palautukset 10 minuutissa samasta verkko-osoitteesta, kukin erikseen laskettuna. Pidä raja pienenä, koska nämä reitit suojaavat tiliä (oletus 3).",
     "cfg_rate_limits_workspace_writes": "Työtilan kirjoitukset minuutissa",
-    "cfgDesc_rate_limits_workspace_writes": "Työtilan kirjoitukset, jotka yksi ihminen tai agentti voi tehdä minuutissa REST-rajapinnan kautta: dokumenttien lisäykset ja osiot, rivit, osioluettelot, ehdotukset ja luonnokset. Nosta rajaa agentille, joka tuo paljon tietoa kerralla. Sivukehykset ja avausmerkinnät sallivat kaksi kertaa näin monta; uusi tila, tilan laajennus ja rivin palautus puolet (oletus 120).",
+    "cfgDesc_rate_limits_workspace_writes": "Työtilan kirjoitukset, jotka yksi ihminen tai agentti voi tehdä minuutissa REST-rajapinnan kautta: dokumenttien lisäykset ja osiot, rivit, osioluettelot, ehdotukset ja luonnokset. Nosta rajaa agentille, joka tuo paljon tietoa kerralla. Sivukehykset ja avausmerkinnät sallivat kaksi kertaa näin monta; uusi tila, tilan laajennus ja rivin palautus puolet; työtilan pääsypyyntö neljäsosan (oletus 120).",
     "cfg_push_vapid_public_key": "VAPIDin julkinen avain",
     "cfgDesc_push_vapid_public_key": "Push-ilmoitusten avainparin julkinen puoli. Selain saa sen, kun se tilaa ilmoitukset.",
     "cfg_push_vapid_private_key_configured": "VAPIDin yksityinen avain asetettu?",
