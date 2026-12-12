@@ -154,4 +154,48 @@ await h.test('7. USE: an ordinary record of the same workspace is deleted throug
     assert(d.status === 200, `delete ${err(d)}`);
 });
 
+await h.test('8. USE: a record of an ordinary space named under shared.workflows. is deleted through the memory route', async () => {
+    const w = await call('POST', `/v1/organisms/${orgId}/workspaces`, alice.token, {
+        name: 'Arkisto',
+        manifest: { objectTypes: [{ name: 'arkisto', schemaRef: 'schema:arkisto@1', namespace: 'shared.workflows.arkisto', backing: 'memory', writeRole: 'member', mode: 'records' }] },
+    });
+    assert(w.status === 201, `workspace ${err(w)}`);
+    const key = `organism.${orgId}.w.${w.body.data.ws}.shared.workflows.arkisto.r1.latest`;
+    const r = await call('POST', '/v1/memory', alice.token, { key, value: { title: 'r1' }, visibility: 'private' });
+    assert(r.status === 201 || r.status === 200, `write ${err(r)}`);
+    // The first version of the fix refused this with WORKFLOW_SPACE (change-prover run 17).
+    const d = await call('DELETE', `/v1/memory/${k(key)}`, alice.token);
+    assert(d.status === 200, `delete ${err(d)}`);
+});
+
+await h.test('9. USE: a workflow deleted with DELETE /v1/workflows comes back from the bin and is published again', async () => {
+    const w = await call('POST', `/v1/organisms/${orgId}/workspaces`, alice.token, {
+        name: 'Kulku',
+        manifest: { objectTypes: [{ name: 'notes', schemaRef: 'schema:note@1', namespace: 'shared.notes', backing: 'memory', writeRole: 'member', mode: 'records' }] },
+    });
+    assert(w.status === 201, `workspace ${err(w)}`);
+    const ws = w.body.data.ws as string;
+    const q = `organism=${orgId}&ws=${ws}`;
+    const def = {
+        title: { en_US: 'Kulku' }, description: { en_US: 'kulku' }, trigger: { kind: 'manual' }, vars: [], on_step_fail: 'inspect',
+        steps: [{ id: 'note', description: { en_US: 'n' }, required_to_function: 'none', by: { owner: alice.name },
+            action: { kind: 'human-input', work: 'approve', question: { header: 'h', prompt: 'p?', options: [{ id: 'y', label: 'Y' }, { id: 'n', label: 'N' }] } } }],
+    };
+    const saved = await call('PUT', `/v1/workflows/kulku?${q}`, alice.token, def);
+    assert(saved.status === 200 || saved.status === 201, `save ${err(saved)}`);
+    const pub = await call('POST', `/v1/workflows/kulku/publish?${q}`, alice.token, {});
+    assert(pub.status === 200, `publish ${err(pub)}`);
+    const del = await call('DELETE', `/v1/workflows/kulku?${q}`, alice.token);
+    assert(del.status === 200, `workflow delete ${err(del)}`);
+    const binned = await call('GET', '/v1/memory/deleted', alice.token);
+    const keys: string[] = (JSON.stringify(binned.body).match(new RegExp(`organism\\.${orgId}\\.w\\.${ws}\\.shared\\.workflows\\.kulku\\.[a-z0-9.]+`, 'g')) ?? []);
+    assert(keys.length > 0, `the workflow's records are in the bin: ${JSON.stringify(binned.body).slice(0, 200)}`);
+    for (const key of [...new Set(keys)]) {
+        const r = await call('POST', `/v1/memory/${k(key)}/restore`, alice.token, {});
+        assert(r.status === 200, `restore ${key}: ${err(r)}`);
+    }
+    const again = await call('POST', `/v1/workflows/kulku/publish?${q}`, alice.token, {});
+    assert(again.status === 200, `published again ${err(again)}`);
+});
+
 h.finish();

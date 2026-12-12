@@ -23,9 +23,10 @@
  * @version-history
  *   v1.8.0 — 2026-12-12 — The bin answers to the write path's value rules through their one home each: a
  *     restore asks the crew browser site rule (crewSitesWriteRefusal) and the owner's questions
- *     (memoryWriteAsks), and a delete or restore of a workspace workflow's record is refused with
- *     WORKFLOW_SPACE (workflowSpaceRefusal), as the workspace's own record delete is (review in portions,
- *     unit M1, security and coherence passes).
+ *     (memoryWriteAsks), both skipped for an operator naming another namespace, and a delete of a
+ *     workspace workflow's own record (.latest, .draft, .version.N of shared.workflows) is refused with
+ *     WORKFLOW_SPACE (workflowSpaceRefusal), as the workspace's own record delete is; its restore after
+ *     the workflow route's delete stays open (review in portions, unit M1, security and coherence passes).
  *   v1.7.2 — 2026-12-06 — The team approval gate of a delete is asked in deleteMemoryRecord once the record
  *     is found, not in binRefusal, so a delete of a key that is not there files no approval
  *     (wish-a-publish-with-no-draft-is-refused-before-the-node-files-an-).
@@ -137,8 +138,11 @@ import { WORKFLOWS_NAMESPACE, workflowSpaceRefusal } from '../workspace/workflow
 import { crewSitesWriteRefusal } from '../crews/def-envelope.js';
 import { memoryWriteAsks } from './write-asks.js';
 
-/** A workspace workflow's record: organism.<org>.w.<ws>.shared.workflows.<id>.<latest|draft|version.N>. */
-const WORKFLOW_RECORD_KEY = /^organism\.[^.]+\.w\.[^.]+\.shared\.workflows\.([^.]+)\./;
+/**
+ * A workspace workflow's record: organism.<org>.w.<ws>.shared.workflows.<id>.<latest|draft|version.N>,
+ * and nothing under a deeper space such as `shared.workflows.archive`, which is an ordinary space.
+ */
+const WORKFLOW_RECORD_KEY = /^organism\.[^.]+\.w\.[^.]+\.shared\.workflows\.([^.]+)\.(?:latest|draft|version\.\d+)$/;
 
 export interface MemoryBinDeps { storage: Storage; config: AimeatConfig }
 
@@ -352,13 +356,15 @@ async function binRefusal(deps: MemoryBinDeps, req: MemoryBinRequest, act: 'dele
       principal: req.caller, owner: req.ownerName, roles: req.roles ?? [], scopes: req.scopes,
     }, req.key, 'write');
     if (denied) return { ok: false, code: denied.code, message: denied.message, status: denied.status };
-    // A workspace workflow's record (services/workspace/workflow-space.ts) is removed and put back only
-    // by the workflow route, which removes or installs what runs with it. The workspace's own record
-    // delete already refused it; the bin removed the record and left the installed workflow running
-    // and its members' consents standing (M1 coherence review 2026-12-12).
-    const workflow = WORKFLOW_RECORD_KEY.exec(req.key);
+    // A workspace workflow's record (services/workspace/workflow-space.ts) is removed only by the
+    // workflow route, which removes what runs with it. The workspace's own record delete already
+    // refused it; the bin removed the record and left the installed workflow running and its members'
+    // consents standing (M1 coherence review 2026-12-12). A restore is not refused: after
+    // DELETE /v1/workflows/{id} its records come back from the bin and the workflow is published
+    // again (ruling decision-4-0-0-siivouksen-23-avointa-p-t-st-suositusten-mukaan, item 9).
+    const workflow = act === 'delete' ? WORKFLOW_RECORD_KEY.exec(req.key) : null;
     if (workflow) {
-      const held = workflowSpaceRefusal(WORKFLOWS_NAMESPACE, act === 'delete' ? 'delete' : 'publish', workflow[1]);
+      const held = workflowSpaceRefusal(WORKFLOWS_NAMESPACE, 'delete', workflow[1]);
       if (held) return { ok: false, code: 'WORKFLOW_SPACE', message: held.message, status: held.status };
     }
   }
@@ -562,13 +568,16 @@ export async function restoreMemoryRecord(deps: MemoryBinDeps, req: MemoryBinReq
     // each, so the bin is no way around them (M1 review 2026-12-12). An agent's live crew definition
     // comes back with its browser site list only from the owner in person (crews/def-envelope.ts): the
     // list goes from none to the binned one, which an agent's write of it is refused.
-    const sites = await crewSitesWriteRefusal(deps.storage, req.key, found, binned, { roles: req.roles ?? [] });
+    // An operator naming another namespace is not asked either rule: there is no owner session of that
+    // account here to ask, as restoreLevel's publish gate and binRefusal's organism rule say.
+    const operatorRestore = !!req.ownerOverride && (req.roles ?? []).includes('operator');
+    const sites = operatorRestore ? null : await crewSitesWriteRefusal(deps.storage, req.key, found, binned, { roles: req.roles ?? [] });
     if (sites) return { ok: false, code: 'OWNER_APPROVES_SITES', message: sites, status: 403 };
     // The owner's one-press questions (write-asks.ts): a welcome page switched on for anyone, or a mail
     // refinery's new destination, by a caller the owner is asked about. A write stores the rest and
     // files the question; the bin answers `restored` or nothing, so the record stays in the bin and the
     // message names the two ways on, as restoreLevel's publish refusal does.
-    if (!(req.ownerOverride && (req.roles ?? []).includes('operator'))) {
+    if (!operatorRestore) {
       const asks = await memoryWriteAsks(deps, { principal: req.caller, targetGaii: found, roles: req.roles ?? [], scopes: req.scopes ?? [] }, req.key, binned);
       if ('refused' in asks) return { ok: false, code: 'PUBLISH_NOT_ALLOWED', message: asks.refused.message, status: asks.refused.status };
       if (asks.asks.length) {

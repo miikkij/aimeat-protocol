@@ -312,8 +312,9 @@ What an export leaves out, and why:
   only the person puts back, signed in themselves. \`PUBLISH_NOT_ALLOWED\` on a restore means
   putting it back would open something the person approves (the welcome page for anyone, a mail
   refinery's destination): ask them to put it back, or write it again, which files their request.
-  \`WORKFLOW_SPACE\` means it is a workspace workflow's record: delete or publish it with the
-  workflow tools, which change what runs with it.
+  \`WORKFLOW_SPACE\` on a delete means it is a workspace workflow's record: delete it with the
+  workflow tools, which stop what runs with it. Its records come back from the bin afterwards, and
+  publishing the workflow again starts it.
 - Payment holds and beneficiary shares (\`commerce.hold.\`, \`commerce.hold-in.\`, \`commerce.benefit.\`)
   are written only by the payment routes. The person, signed in themselves, may delete one of theirs to
   clear a finished hold away; an agent may not, and a deleted one does not come back from the bin

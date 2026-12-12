@@ -23998,8 +23998,10 @@ paths:
         refinery's new destination) is refused to a caller the owner is asked
         about: 403 PUBLISH_NOT_ALLOWED, and the record stays in the bin; the owner
         puts it back in person, or the caller writes the content again, which files
-        a request. A workspace workflow's record (`shared.workflows`) is put back
-        only by the workflow route: 409 WORKFLOW_SPACE.
+        a request. An operator restoring another account's record through the admin
+        route is not asked either rule. A workspace workflow's records, deleted with
+        `DELETE /v1/workflows/{id}`, come back here and the workflow is then
+        published again.
       tags: [Memory]
       security:
         - BearerAuth: []
