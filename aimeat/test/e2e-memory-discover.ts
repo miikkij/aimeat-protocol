@@ -11,7 +11,8 @@
  *   template and an aimeat-data bundle that carries discover().
  * @version-history
  *   v1.0.0 — 2026-09-13 — Initial.
- *   v1.1.0 — 2026-12-13 — One caller gets 60 discover calls a minute; the 61st is 429.
+ *   v1.1.0 — 2026-12-13 — One caller gets 60 discover calls a minute; the 61st is 429. An agent without
+ *     memory:read is refused, so the suite leaves the denial-coverage anonymous_only list.
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=memory-discover
 // The last test reads the BUILT bundle: run `pnpm build:sdk` after changing src/static/sdk-libs/data/.
@@ -32,6 +33,7 @@ async function json(path: string, opts: RequestInit = {}) {
     return { status: res.status, body };
 }
 import { ownerSignIn } from './helpers/owner-login.js';
+import { connectAgentByDevice } from './helpers/agent-device.js';
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 async function setupOwner(label: string) {
@@ -131,6 +133,15 @@ async function putMem(token: string, key: string, value: unknown, visibility: 'p
         assert(res.status === 200, `aimeat-data.js ${res.status}`);
         const src = await res.text();
         assert(src.includes('/v1/memory/discover'), 'the bundle has no discover call: run pnpm build:sdk');
+    });
+
+    await test('an agent of A without memory:read is refused discover (→ 403); one with it gets 200', async () => {
+        const without = await connectAgentByDevice(BASE, { owner: a.name, ownerToken: a.token, name: 'mdiscnoread', scopes: ['memory:write'] });
+        const refused = await json('/v1/memory/discover?prefix=mdisc.&limit=1', { headers: auth(without.token) });
+        assert(refused.status === 403, `an agent without memory:read: ${refused.status}`);
+        const reader = await connectAgentByDevice(BASE, { owner: a.name, ownerToken: a.token, name: 'mdiscreader', scopes: ['memory:read'] });
+        const ok = await json('/v1/memory/discover?prefix=mdisc.&limit=1', { headers: auth(reader.token) });
+        assert(ok.status === 200, `an agent with memory:read: ${ok.status}`);
     });
 
     await test('one caller makes at most 60 discover calls a minute; the 61st is 429 (review in portions, unit M1)', async () => {
