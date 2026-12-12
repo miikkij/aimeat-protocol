@@ -6,7 +6,8 @@
  *   bytes a stream decodes to through its whole filter chain, stopping as soon as the count passes
  *   the limit. The last filter of a chain only counts; an earlier one hands the next its output, held
  *   up to the limit. Flate and Brotli go through node:zlib a chunk at a time; LZW (EarlyChange as
- *   pdf.js reads it), RunLength, ASCIIHex and ASCII85 are decoded here. A filter for pictures (DCT,
+ *   pdf.js reads it), RunLength, ASCIIHex and ASCII85 are decoded here, each handing its output on in
+ *   chunks and stopping when the count passes the limit. A filter for pictures (DCT,
  *   JPX, CCITT, JBIG2) is not decoded to read text and ends the chain at nothing; Crypt passes the
  *   bytes on as they are. A filter pdf.js does not know decodes nothing there either.
  *   decodeMeasure also says whether the count is the whole stream: a zlib error, a picture filter or
@@ -17,6 +18,9 @@
  * @structure PdfFilter · normaliseFilter(name) · decodeMeasure(data, filters, limit) · decodedLength(data, filters, limit)
  * @usage const { length, complete } = await decodeMeasure(data, ['hex', 'flate'], budgetLeft);
  * @version-history
+ *   v1.2.0 — 2026-12-13 — ASCIIHex and ASCII85 hand their output on in 64 kB chunks and stop at the
+ *     limit (security audit 2026-12: the PDF decode budget's ASCII85 and ASCIIHex decoders held their
+ *     whole output in a JavaScript array without the limit).
  *   v1.1.0 — 2026-10-29 — decodeMeasure: the count and whether it covers the whole stream
  *     (secaudit2026oct26 round 8c, memory-b-09).
  *   v1.0.0 — 2026-10-27 — Initial (secaudit2026oct26).
@@ -123,38 +127,71 @@ function runLengthInto(data: Buffer, sink: Sink): void {
   }
 }
 
+/** How many decoded bytes a byte-at-a-time decoder hands the sink at once. */
+const CHUNK = 64 * 1024;
+
+/**
+ * Decoded bytes collected one at a time and handed to `sink` CHUNK bytes at a time, so a decoder
+ * holds no more than one chunk and stops as soon as the sink answers false. A new buffer is taken
+ * for each chunk, because the sink may keep the one it was given.
+ */
+class ChunkedSink {
+  private buf = Buffer.allocUnsafe(CHUNK);
+  private n = 0;
+  constructor(private readonly sink: Sink) {}
+  /** Adds one byte; false when the sink said stop. */
+  put(byte: number): boolean {
+    this.buf[this.n++] = byte;
+    if (this.n < CHUNK) return true;
+    const full = this.buf;
+    this.buf = Buffer.allocUnsafe(CHUNK);
+    this.n = 0;
+    return this.sink(full);
+  }
+  /** Hands on what is left. */
+  end(): void {
+    if (this.n > 0) this.sink(this.buf.subarray(0, this.n));
+  }
+}
+
 /** ASCIIHex: two hex digits a byte, white space ignored, `>` ends. */
 function hexInto(data: Buffer, sink: Sink): void {
-  const out: number[] = [];
+  const out = new ChunkedSink(sink);
   let high = -1;
   for (const c of data) {
     if (c === 0x3e) break;
     const v = c >= 0x30 && c <= 0x39 ? c - 0x30 : c >= 0x41 && c <= 0x46 ? c - 0x37 : c >= 0x61 && c <= 0x66 ? c - 0x57 : -1;
     if (v < 0) continue;
-    if (high < 0) high = v; else { out.push(high * 16 + v); high = -1; }
+    if (high < 0) high = v;
+    else { if (!out.put(high * 16 + v)) return; high = -1; }
   }
-  if (high >= 0) out.push(high * 16);
-  sink(Buffer.from(out));
+  if (high >= 0 && !out.put(high * 16)) return;
+  out.end();
 }
 
 /** ASCII85: five characters four bytes, `z` four zeros, `~>` ends. */
 function a85Into(data: Buffer, sink: Sink): void {
-  const out: number[] = [];
+  const out = new ChunkedSink(sink);
   const group: number[] = [];
-  const flush = (count: number) => {
+  /** The bytes of the group so far; false when the sink said stop. */
+  const flush = (count: number): boolean => {
     let v = 0;
     for (let i = 0; i < 5; i++) v = v * 85 + (group[i] ?? 84);
-    for (let i = 0; i < count - 1; i++) out.push((v >>> (24 - 8 * i)) & 0xff);
+    for (let i = 0; i < count - 1; i++) if (!out.put((v >>> (24 - 8 * i)) & 0xff)) return false;
+    return true;
   };
   for (const c of data) {
     if (c === 0x7e) break;
-    if (c === 0x7a && group.length === 0) { out.push(0, 0, 0, 0); continue; }
+    if (c === 0x7a && group.length === 0) {
+      if (!out.put(0) || !out.put(0) || !out.put(0) || !out.put(0)) return;
+      continue;
+    }
     if (c < 0x21 || c > 0x75) continue;
     group.push(c - 0x21);
-    if (group.length === 5) { flush(5); group.length = 0; }
+    if (group.length === 5) { if (!flush(5)) return; group.length = 0; }
   }
-  if (group.length > 1) flush(group.length);
-  sink(Buffer.from(out));
+  if (group.length > 1 && !flush(group.length)) return;
+  out.end();
 }
 
 /**

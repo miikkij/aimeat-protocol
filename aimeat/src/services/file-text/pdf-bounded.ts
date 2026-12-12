@@ -18,16 +18,22 @@
  *   THE LIMITS ARE SETTINGS (content_class.pdf_text_seconds, content_class.pdf_text_memory_mb), and
  *   0 means no limit. With both at 0 the caller reads in its own thread as it did before.
  *
+ *   A FEW AT A TIME. The memory limit is per read, so MAX_CONCURRENT_PDF_READS bounds how many child
+ *   processes run at once; a read past it waits in order for a free slot and is never refused.
+ *
  *   The worker is started from source text (`eval`), and loads unpdf by the path this module
  *   resolves, so it runs the same under tsx and from the built dist without a file of its own.
  * @structure PdfReadLimits · DEFAULT_PDF_READ_LIMITS · pdfReadLimits(config) · limitsActive(limits) ·
- *   PdfLimitReached · readPdfBounded(bytes, limits, want)
+ *   PdfLimitReached · MAX_CONCURRENT_PDF_READS · readPdfBounded(bytes, limits, want)
  * @usage
  *   const got = await readPdfBounded(bytes, pdfReadLimits(config), { text: true, meta: ['dc:title'] });
  * @version-history
  *   v1.0.0 — 2026-10-29 — Initial (secaudit2026oct26 round 8c, memory-b-09).
  *   v1.1.0 — 2026-11-14 — The worker runs in a child process (ContainedWorker): a worker that reached
  *     the heap limit aborted the whole process.
+ *   v1.2.0 — 2026-12-13 — At most MAX_CONCURRENT_PDF_READS (2) bounded reads run at once; the rest
+ *     wait for a slot and are then read as before (security audit 2026-12: every unmeasured PDF
+ *     started its own child process with up to 1 GB, with no cap on how many ran at once).
  */
 import { createRequire } from 'node:module';
 import { ContainedWorker } from '../isolation/contained-worker.js';
@@ -112,11 +118,44 @@ function unpdfEntry(): string {
 }
 
 /**
+ * How many bounded reads run at once in the node. Each runs a child process whose memory limit is
+ * pdf_text_memory_mb, so the cap bounds what PDFs arriving together may take in all.
+ */
+export const MAX_CONCURRENT_PDF_READS = 2;
+
+let running = 0;
+const waiting: Array<() => void> = [];
+
+/** A slot for one bounded read: at once when one is free, otherwise when a read before it ends. */
+function acquireSlot(): Promise<void> {
+  if (running < MAX_CONCURRENT_PDF_READS) { running++; return Promise.resolve(); }
+  return new Promise((resolve) => waiting.push(resolve));
+}
+
+/** Hands the slot to the read that waited longest, or frees it. */
+function releaseSlot(): void {
+  const next = waiting.shift();
+  if (next) next(); else running--;
+}
+
+/**
  * Read `bytes` with pdf.js in a worker under `limits`: the text when `want.text`, and the page
  * count, the Info dictionary and the named XMP values when `want.meta` lists names. Rejects with
  * PdfLimitReached at a limit, and with pdf.js's own error (its name kept) when the file does not read.
+ * At most MAX_CONCURRENT_PDF_READS run at once; a read past that waits for a slot, and its limits
+ * start when its worker starts.
  */
-export function readPdfBounded(bytes: Buffer, limits: PdfReadLimits, want: { text: boolean; meta?: readonly string[] }): Promise<BoundedPdf> {
+export async function readPdfBounded(bytes: Buffer, limits: PdfReadLimits, want: { text: boolean; meta?: readonly string[] }): Promise<BoundedPdf> {
+  await acquireSlot();
+  try {
+    return await readInWorker(bytes, limits, want);
+  } finally {
+    releaseSlot();
+  }
+}
+
+/** One bounded read in its own worker (readPdfBounded holds the slot). */
+function readInWorker(bytes: Buffer, limits: PdfReadLimits, want: { text: boolean; meta?: readonly string[] }): Promise<BoundedPdf> {
   const copy = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) as ArrayBuffer;
   const worker = new ContainedWorker(WORKER_SOURCE, {
     workerData: { unpdf: unpdfEntry(), bytes: copy, text: want.text, meta: want.meta ?? null },

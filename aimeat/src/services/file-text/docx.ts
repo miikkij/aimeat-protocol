@@ -15,10 +15,13 @@
  *   `w:delText`, and a reader that takes every text node returns the document as it was BEFORE the
  *   edits, mixed in with how it is now. That is a wrong answer that looks like a right one, so
  *   `w:delText` is skipped and only `w:t` is read.
- * @structure extractDocxText(parts) -> string
+ * @structure extractDocxText(parts) -> string · trimSpacesAndTabsEnd(text) -> string
  * @usage import { extractDocxText } from './docx.js';
  * @version-history
  *   v1.0.0 -- 2026-08-17 -- Initial: paragraphs, breaks, tabs and tables.
+ *   v1.1.0 -- 2026-12-13 -- A paragraph's trailing spaces and tabs are trimmed in one pass
+ *     (trimSpacesAndTabsEnd), also used by index.ts (security audit 2026-12: end-anchored and
+ *     line-end whitespace regexes ran in quadratic time on long runs of spaces).
  */
 import { eachTag } from './xml.js';
 import type { OfficeParts } from './xlsx.js';
@@ -47,7 +50,7 @@ export function extractDocxText(parts: OfficeParts): string {
      * tab in the middle of a cell and push every later column one place along.
      */
     const endParagraph = (): void => {
-        const text = run.join('').replace(/[ \t]+$/g, '');
+        const text = trimSpacesAndTabsEnd(run.join(''));
         run = [];
         if (cellParagraphs) { if (text) cellParagraphs.push(text); return; }
         if (text.trim() || paragraphs[paragraphs.length - 1]?.trim()) paragraphs.push(text);
@@ -98,4 +101,19 @@ export function extractDocxText(parts: OfficeParts): string {
 
     // Three or more blank lines in a row are the document's own spacing, not the author's meaning.
     return paragraphs.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/**
+ * `text` without the spaces and tabs at its end, in one pass from the end. The regular expression
+ * this replaces, /[ \t]+$/, tried every start position of a run that is not at the end and took
+ * time quadratic in the run's length.
+ */
+export function trimSpacesAndTabsEnd(text: string): string {
+    let end = text.length;
+    while (end > 0) {
+        const c = text.charCodeAt(end - 1);
+        if (c !== 0x20 && c !== 0x09) break;
+        end--;
+    }
+    return end === text.length ? text : text.slice(0, end);
 }

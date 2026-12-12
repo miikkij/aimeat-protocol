@@ -32,6 +32,8 @@
  *   v1.0.0 -- 2026-08-17 -- Initial: xlsx, docx and pdf.
  *   v1.0.1 -- 2026-10-25 -- secaudit2026oct22: a PDF whose streams decode past 256 MB is not handed
  *     to pdf.js (pdf-budget.ts); the person hears that it was not read.
+ *   v1.1.1 -- 2026-12-13 -- normalisePdfText trims each line in one pass (security audit 2026-12:
+ *     end-anchored and line-end whitespace regexes ran in quadratic time on long runs of spaces).
  */
 import { extractText as extractPdfText } from 'unpdf';
 import { pdfDecodeMeasure } from './pdf-budget.js';
@@ -39,7 +41,7 @@ import { DEFAULT_PDF_READ_LIMITS, PdfLimitReached, limitsActive, readPdfBounded,
 import { safeUnzip, ZipSecurityError, type SafeZipLimits } from '../safe-zip.js';
 import { logger } from '../../utils/logger.js';
 import { extractXlsxText } from './xlsx.js';
-import { extractDocxText } from './docx.js';
+import { extractDocxText, trimSpacesAndTabsEnd } from './docx.js';
 
 /** What came out, and anything the reader has to be told about it. */
 export interface ExtractedText {
@@ -169,9 +171,16 @@ async function readPdf(bytes: Buffer, limits: PdfReadLimits): Promise<string> {
     return normalisePdfText(text);
 }
 
-/** pdf.js's text with the spaces before a line end and the runs of empty lines taken out. */
+/**
+ * pdf.js's text with the spaces before a line end and the runs of empty lines taken out. Each line
+ * but the last is trimmed in one pass (the last has no line end; trim() takes its spaces): the
+ * regular expression this replaces, /[ \t]+\n/g, took time quadratic in a run of spaces that a
+ * letter, not a line end, follows.
+ */
 export function normalisePdfText(text: string): string {
-    return text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    const lines = text.split('\n');
+    for (let i = 0; i < lines.length - 1; i++) lines[i] = trimSpacesAndTabsEnd(lines[i]!);
+    return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 /** What a reader is told when a PDF's text was not read at a limit. The file itself stays stored. */

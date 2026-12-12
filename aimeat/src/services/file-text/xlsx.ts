@@ -25,11 +25,30 @@
  * @usage import { extractXlsxText } from './xlsx.js';
  * @version-history
  *   v1.0.0 -- 2026-08-17 -- Initial: sheets to CSV, shared strings, inline strings, dates.
+ *   v1.1.0 -- 2026-12-13 -- A cell past column XFD is dropped and the workbook's CSV stops at 8 M
+ *     characters (security audit 2026-12: a spreadsheet cell reference with a long column name made
+ *     the xlsx reader allocate without bound).
  */
 import { attr, decodeXmlText, eachTag } from './xml.js';
 
 /** Rows per sheet. Past this the file is a database and belongs in a data package, not a prompt. */
 const MAX_ROWS_PER_SHEET = 2000;
+
+/**
+ * The last column Excel has (XFD, index 16383). A cell referenced past it is not one any spreadsheet
+ * program writes, and filling a row up to it is what a hostile reference asks for, so it is dropped.
+ */
+const MAX_COLUMN_INDEX = 16383;
+
+/**
+ * Characters of CSV the whole workbook may build. The caller shows the first 200 kB
+ * (index.ts MAX_TEXT_BYTES); this bounds the memory when one shared string is referenced from many
+ * cells, which would otherwise multiply a small file into gigabytes.
+ */
+const MAX_CSV_CHARS = 8 * 1024 * 1024;
+
+/** What is left of MAX_CSV_CHARS while the sheets are read. */
+interface CsvBudget { left: number }
 
 /** Number formats Excel defines itself as dates or times. Everything else is looked up by code. */
 const BUILTIN_DATE_FORMATS = new Set([14, 15, 16, 17, 22]);
@@ -54,10 +73,12 @@ export function extractXlsxText(parts: OfficeParts): string {
     const sheets = readSheetOrder(parts);
 
     const blocks: string[] = [];
+    const budget: CsvBudget = { left: MAX_CSV_CHARS };
     for (const sheet of sheets) {
+        if (budget.left <= 0) break;
         const xml = parts.get(sheet.path);
         if (!xml) continue;
-        const csv = sheetToCsv(xml.toString('utf8'), strings, styles, epoch);
+        const csv = sheetToCsv(xml.toString('utf8'), strings, styles, epoch, budget);
         if (!csv.trim()) continue;
         blocks.push(`## Sheet: ${sheet.name}\n\n${csv}`);
     }
@@ -174,8 +195,11 @@ function readEpoch(part: Buffer | undefined): number {
     return is1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 30);
 }
 
-/** One worksheet as CSV, with empty columns held open so a column stays under its heading. */
-function sheetToCsv(xml: string, strings: string[], styles: DateStyle[], epoch: number): string {
+/**
+ * One worksheet as CSV, with empty columns held open so a column stays under its heading. Stops,
+ * with the row it is in, when the workbook's CSV passes `budget`.
+ */
+function sheetToCsv(xml: string, strings: string[], styles: DateStyle[], epoch: number, budget: CsvBudget): string {
     const rows: string[] = [];
     let row: string[] | null = null;
     let cellColumn = 0;
@@ -203,12 +227,16 @@ function sheetToCsv(xml: string, strings: string[], styles: DateStyle[], epoch: 
                     cellStyle = Number(attr(tag.raw, 's') ?? -1);
                     value = null;
                     inlineParts = [];
-                    if (tag.selfClosing && row) placeCell(row, cellColumn, '');
+                    if (tag.selfClosing && row) budget.left -= placeCell(row, cellColumn, '');
                 } else if (row) {
                     const text = inlineParts.length
                         ? inlineParts.join('')
                         : renderCell(value, cellType, cellStyle, strings, styles, epoch);
-                    placeCell(row, cellColumn, text);
+                    budget.left -= placeCell(row, cellColumn, text);
+                }
+                if (row && budget.left <= 0) {
+                    rows.push(row.map(csvField).join(','));
+                    return rows.join('\n');
                 }
                 break;
 
@@ -240,10 +268,14 @@ function columnIndex(ref: string): number {
     return n - 1;
 }
 
-function placeCell(row: string[], column: number, text: string): void {
+/** Puts a cell in its column; answers about how many CSV characters that added (0 for a dropped cell). */
+function placeCell(row: string[], column: number, text: string): number {
     const at = column < 0 ? row.length : column;
+    if (at > MAX_COLUMN_INDEX) return 0;
+    const padding = Math.max(0, at - row.length);
     while (row.length < at) row.push('');
     row[at] = text;
+    return padding + text.length + 1;
 }
 
 /** One cell's stored value as the string a person would see in the sheet. */
