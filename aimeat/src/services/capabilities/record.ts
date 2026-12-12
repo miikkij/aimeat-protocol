@@ -63,6 +63,10 @@
  *     same keys. The webhook policy of an update moves here from the PUT route and reads the
  *     normalised source and webhook; create and update share webhookPolicyRefusal(). A webhookUrl is
  *     a string or null: '' is stored as null, any other type is 400 INVALID_INPUT.
+ *   v1.7.0 — 2026-12-12 — An AI function: a create with `function` and an update or delete of a row
+ *     whose source is `ai-function` go to services/ai-functions/ops.ts, which keeps the record and its
+ *     row together. The publishing policy holds for a function once it is visible to others; a private
+ *     function is allowed under every policy word (AI functions phase 1).
  */
 import { randomUUID, createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
@@ -71,6 +75,7 @@ import { logger } from '../../utils/logger.js';
 import { normalizeCapabilityCost } from '../toll-morsels-names.js';
 import { extensionRefRefusal } from './extension-ref.js';
 import { capabilityVisibilityRefusal } from './reach.js';
+import { createFunctionCapability, deleteFunctionCapability, updateFunctionCapability } from '../ai-functions/ops.js';
 
 /** The fields a caller may set. Everything absent takes the shape's own default. */
 export interface CapabilityInput {
@@ -102,6 +107,8 @@ export interface CapabilityCreateInput extends Omit<CapabilityInput, 'source'> {
     source?: unknown;
     /** 'draft' (the default) or 'active'. A public capability on a moderated node still waits. */
     status?: CapabilityRecord['status'];
+    /** An AI function's definition (services/ai-functions/definition.ts); the record becomes its row. */
+    function?: unknown;
 }
 
 export interface CapabilityDeps {
@@ -314,6 +321,23 @@ export async function createCapability(
         if (refusal) return refuse(400, 'INVALID_INPUT', refusal);
     }
 
+    // An AI function (services/ai-functions/) is written by its own service. The publishing policy
+    // governs who may OFFER work to others, so for a function it holds the moment the function is
+    // visible to anyone else: 'disabled' refuses owner and public, 'self_only' refuses public. A
+    // private function is the person's own tool and is not an offer, so no policy word refuses it.
+    if (input.function !== undefined) {
+        const visibility = input.visibility ?? 'private';
+        if (!caller.isOperator && visibility !== 'private') {
+            if (config.capabilityPublishing === 'disabled') {
+                return refuse(403, 'PUBLISHING_DISABLED', 'Only the operator can offer capabilities to others on this node. A private function is allowed: use visibility: private');
+            }
+            if (config.capabilityPublishing === 'self_only' && visibility === 'public') {
+                return refuse(403, 'PUBLIC_DISABLED', 'Public capabilities require operator approval. Use visibility: private');
+            }
+        }
+        return createFunctionCapability(deps, caller, { ...input, function: input.function }, moderatedStatus(config, visibility, caller.isOperator, input.status || 'active'));
+    }
+
     // Who may offer work to others is the operator's decision, not a per-surface accident. The
     // operator is exempt: this was the HTTP door's rule and nowhere else, which on a default node
     // ('disabled') meant the operator's own agent could not create what the operator could.
@@ -396,6 +420,31 @@ export async function updateCapability(
 
     const cap = await storage.getCapability(id);
     if (!cap) return refuse(404, 'NOT_FOUND', 'Capability not found');
+    // An AI function's row follows its record, and its owner is the account, so the owner's side
+    // (the owner and the owner's agents) changes it; the same visibility words and publishing
+    // policy as below, read on the patch before anything is written.
+    if (cap.source.type === 'ai-function') {
+        if (patch.visibility !== undefined && patch.visibility !== cap.visibility) {
+            const refusal = capabilityVisibilityRefusal(patch.visibility);
+            if (refusal) return refuse(400, 'INVALID_INPUT', refusal);
+        }
+        const nextVisibility = (patch.visibility as string | undefined) ?? cap.visibility;
+        if (!caller.isOperator && nextVisibility !== 'private' && nextVisibility !== cap.visibility) {
+            if (config.capabilityPublishing === 'disabled') {
+                return refuse(403, 'PUBLISHING_DISABLED', 'Only the operator can offer capabilities to others on this node. A private function is allowed: use visibility: private');
+            }
+            if (config.capabilityPublishing === 'self_only' && nextVisibility === 'public') {
+                return refuse(403, 'PUBLIC_DISABLED', 'Public capabilities require operator approval. Use visibility: private');
+            }
+        }
+        const becomesPublic = nextVisibility === 'public' && cap.visibility !== 'public';
+        return updateFunctionCapability(deps, caller, cap, patch, (visibility, requested) => {
+            if (requested === 'active' && (becomesPublic || patch.status === 'active')) {
+                return moderatedStatus(config, visibility, caller.isOperator, 'active');
+            }
+            return requested;
+        });
+    }
     if (cap.ownerGhii !== caller.gaii && !caller.isOperator) {
         return refuse(403, 'FORBIDDEN', 'Not the owner');
     }
@@ -508,6 +557,11 @@ export async function deleteCapability(
 
     const cap = await storage.getCapability(id);
     if (!cap) return refuse(404, 'NOT_FOUND', 'Capability not found');
+    // An AI function is removed with its record, by the owner's side or the operator.
+    if (cap.source.type === 'ai-function') {
+        const removed = await deleteFunctionCapability(deps, caller, cap);
+        return removed.ok ? { ok: true, value: { id } } : removed;
+    }
     if (cap.ownerGhii !== caller.gaii && !caller.isOperator) {
         return refuse(403, 'FORBIDDEN', 'Not the owner');
     }

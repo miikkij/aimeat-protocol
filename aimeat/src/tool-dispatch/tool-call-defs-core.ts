@@ -8,6 +8,8 @@
  * @usage
  *   import { coreTools } from './tool-call-defs-core.js';
  * @version-history
+ *   2026-12-12 -- aimeat_capabilities_create and _update forward `function`; _invoke forwards `version`
+ *     (AI functions phase 1).
  *   2026-12-05 -- aimeat_admin_sso_update forwards mcp_issuer, mcp_jwks_uri, mcp_groups, mcp_groups_claim
  *     and mcp_tenant to PUT /v1/admin/sso/connections/:id.
  *   2026-12-05 -- aimeat_admin_agents: view "inventory" reads GET /v1/admin/ai-tools (state, q, limit,
@@ -103,6 +105,8 @@ function copyCapabilityRecordFields(input: JsonObject, body: JsonObject): void {
     }
     if (input.webhookUrl === null || typeof input.webhookUrl === 'string') body.webhookUrl = input.webhookUrl;
     if (input.trustRequired === null || typeof input.trustRequired === 'number') body.trustRequired = input.trustRequired;
+    // An AI function's definition (create) or its new version (update).
+    const fn = optionalRecord(input, 'function'); if (fn) body.function = fn;
 }
 
 export const coreTools: ConnectCliToolDefinition[] = [
@@ -587,8 +591,9 @@ export const coreTools: ConnectCliToolDefinition[] = [
         name: 'aimeat_capabilities_invoke',
         handler: ({ client }, input) => client.post(
             `/v1/capabilities/${encodeURIComponent(requiredString(input, 'id'))}/invoke${query({ mode: optionalString(input, 'mode') })}`,
-            // The route reads the capability's arguments from body.input, as the node's MCP passes them.
-            { input: optionalRecord(input, 'input') ?? {} },
+            // The route reads the capability's arguments from body.input, as the node's MCP passes them,
+            // and an AI function's pinned version from body.version.
+            { input: optionalRecord(input, 'input') ?? {}, ...(optionalString(input, 'version') ? { version: optionalString(input, 'version') } : {}) },
         ),
     },
     {

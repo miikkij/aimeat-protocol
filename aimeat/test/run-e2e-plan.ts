@@ -46,6 +46,7 @@ export const RUNNER_NODE_FREE: readonly string[] = [
     'e2e-ai-ecosystem-caller',
     'e2e-ai-embed',
     'e2e-ai-extension-provider',
+    'e2e-ai-functions',
     'e2e-ai-gen-rules',
     'e2e-ai-input-reach',
     'e2e-ai-jobs',

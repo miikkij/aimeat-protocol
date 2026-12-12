@@ -31,6 +31,10 @@
  * @structure packRevision(version, aiDoc) · resolveTarget · gradeAnswer(answer, expect, verdicts) ·
  *   startEvalRun(deps, caller, target, opts) · finishEvalRun(deps, caller, target, body)
  * @version-history
+ *   v2.2.0 — 2026-12-12 — Kind `function`: each case runs one of the account's AI functions as the
+ *     caller, on the caller's own AI, in the background as a crew's trials do; an answer is its output
+ *     as JSON, and an input or answer the schemas refuse fails the case with the reason (AI functions
+ *     phase 1). The crew and function trials share collectTrials.
  *   v2.1.0 — 2026-11-27 — A skill is read as the caller's session, not as the account holder in
  *     person: an agent gets no SKILL.md its own reading rules hide (secaudit2026nov26).
  *   v2.0.0 — 2026-11-27 — The caller's own AI answers and judges; the node calls no model. A waiting
@@ -50,6 +54,10 @@ import { readerFor } from '../classification/reader.js';
 import { getLibraryPacks } from '../../data/library-packs.js';
 import { crewTryStart, crewTryWait, resolveCrewAgent, type CrewCaller } from '../crews/ops.js';
 import { readCrewState } from '../crews/def-store.js';
+import { readFunction } from '../ai-functions/store.js';
+import { parseFunctionRef, type AiFunctionRecord } from '../ai-functions/definition.js';
+import { runAiFunction, FunctionRunError } from '../ai-functions/run.js';
+import { aiCallerOfPrincipal } from '../ai/caller-context.js';
 import { readEvalSet, RUNS_KEPT, updateEvalSet, type ArmResult, type EvalCase, type EvalRun, type EvalSet, type EvalTarget } from './eval-sets.js';
 
 /**
@@ -78,7 +86,7 @@ const RUN_STALE_MS = 15 * 60_000;
 const refuse = (status: number, code: string, message: string): EvalRefusal => ({ ok: false, status, code, message });
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
-interface Resolved { revision: string; text?: string; crew?: { name: string; doc: Record<string, unknown> } }
+interface Resolved { revision: string; text?: string; crew?: { name: string; doc: Record<string, unknown> }; fn?: AiFunctionRecord }
 
 /**
  * The caller as the skills registry reads it, built as GET /v1/skills/:name builds it (routes/skills.ts
@@ -108,6 +116,13 @@ export async function resolveTarget(deps: EvalDeps, caller: EvalCaller, target: 
     const pack = getLibraryPacks().find(p => p.id === target.name);
     if (!pack) return refuse(404, 'NOT_FOUND', `No library pack ${target.name} on this node; aimeat_appdev_overview lists them.`);
     return { revision: packRevision(pack.version, pack.aiDoc), text: pack.aiDoc };
+  }
+  if (target.kind === 'function') {
+    // One of the account's own functions, by its name or its id (aifn:<owner>/<name>).
+    const name = parseFunctionRef(target.name)?.name ?? target.name;
+    const rec = await readFunction(deps.storage, caller.ownerGhii, name);
+    if (!rec) return refuse(404, 'NOT_FOUND', `This account has no AI function ${target.name}; aimeat_capabilities_list { source_type: 'ai-function' } lists them.`);
+    return { revision: rec.current, fn: rec };
   }
   const crewCaller: CrewCaller = { principal: caller.principal, owner: caller.owner, scopes: caller.scopes, roles: caller.roles, pipeline: 'evals.run' };
   const agent = await resolveCrewAgent(deps, crewCaller, target.name);
@@ -181,15 +196,22 @@ async function changeRun(
 function planOf(set: EvalSet, target: EvalTarget, resolved: Resolved) {
   const arms = resolved.text ? 2 : 1;
   const judges = set.cases.reduce((n, c) => n + judgesOf(c), 0);
+  const trials = set.repeats * set.cases.length;
   return {
     target, revision: resolved.revision, cases: set.cases.length, repeats: set.repeats, arms,
-    answers_to_write: resolved.crew ? 0 : set.repeats * set.cases.length * arms,
+    answers_to_write: resolved.crew || resolved.fn ? 0 : trials * arms,
     verdicts_to_give: set.repeats * judges * arms,
-    crew_trials: resolved.crew ? set.repeats * set.cases.length : 0,
+    crew_trials: resolved.crew ? trials : 0,
+    function_trials: resolved.fn ? trials : 0,
     node_model_calls: 0,
-    cost: resolved.crew
-      ? 'The node calls no model. Each crew trial runs on the agent\'s own runtime and model; a judge is your own AI\'s verdict.'
-      : 'The node calls no model. Your own AI writes every answer and gives every judge verdict, on your own model and account.',
+    cost: resolved.fn
+      // Running the function IS the thing measured, as a crew trial is: each trial is the same run
+      // aimeat_capabilities_invoke makes, as you and on your own AI (your role, your model policy,
+      // your key, an agent's own cap), never on the node's key for an eval. The cache is not read.
+      ? 'Each function trial runs the function as you, on your own AI and key, like a call with aimeat_capabilities_invoke (one or two model calls each); a judge is your own AI\'s verdict.'
+      : resolved.crew
+        ? 'The node calls no model. Each crew trial runs on the agent\'s own runtime and model; a judge is your own AI\'s verdict.'
+        : 'The node calls no model. Your own AI writes every answer and gives every judge verdict, on your own model and account.',
   };
 }
 
@@ -214,10 +236,11 @@ export async function startEvalRun(
   const plan = planOf(set, target, resolved);
   if (opts.dryRun) return { ok: true, data: { dry_run: true, ...plan } };
 
+  const background = !!(resolved.crew || resolved.fn);
   const run: EvalRun = {
     id: `evalrun-${randomBytes(6).toString('hex')}`, at: new Date().toISOString(), by: caller.principal,
-    status: resolved.crew ? 'running' : 'open', revision: resolved.revision, repeats: set.repeats,
-    ...(resolved.crew ? {} : { awaiting: 'answers' as const }),
+    status: background ? 'running' : 'open', revision: resolved.revision, repeats: set.repeats,
+    ...(background ? {} : { awaiting: 'answers' as const }),
   };
   try {
     await updateEvalSet(deps.storage, caller.ownerGhii, target, live => {
@@ -237,7 +260,7 @@ export async function startEvalRun(
     throw err;
   }
 
-  if (!resolved.crew) {
+  if (!background) {
     return { ok: true, status: 201, data: {
       run_id: run.id, status: 'open', ...plan,
       text: resolved.text,
@@ -246,24 +269,54 @@ export async function startEvalRun(
       send: 'aimeat_eval_run { kind, name, run_id, model, results: [{ case, arm: "with" | "without", repeat: 1..repeats, answer, verdicts: [true|false per judge] }] }, every case, arm and repeat once.',
     } };
   }
-  void collectCrewTrials(deps, caller, target, set, resolved, run.id);
+  void collectTrials(deps, caller, target, set, resolved, run.id);
   return { ok: true, status: 202, data: { run_id: run.id, status: 'running', ...plan, read: 'aimeat_eval_get shows the run; when it says open, awaiting verdicts, judge the answers it lists and send them with aimeat_eval_run { run_id, results }.' } };
 }
 
-/** A crew's trials, one per case and repeat, then the score, or a wait for the caller's verdicts. */
-async function collectCrewTrials(deps: EvalDeps, caller: EvalCaller, target: EvalTarget, set: EvalSet, resolved: Resolved, runId: string): Promise<void> {
-  const crew = resolved.crew!;
+/** One crew trial: the crew's answer as text, or its failure as text so the grade fails it. */
+async function crewTrialAnswer(deps: EvalDeps, crewCaller: CrewCaller, crew: NonNullable<Resolved['crew']>, prompt: string): Promise<string> {
+  const started = await crewTryStart(deps, crewCaller, crew.name, crew.doc, prompt);
+  if (!started.ok) throw new Error(`${started.code}: ${started.message}`);
+  const done = await crewTryWait(deps, crewCaller, crew.name, started.try_id, started.timeout_ms);
+  if (!done.ok) throw new Error(`${done.code}: ${done.message}`);
+  return done.status !== 'done' ? `${done.status}: ${String(done.error ?? '')}`
+    : typeof done.result === 'string' ? done.result : JSON.stringify(done.result ?? '');
+}
+
+/**
+ * One function trial: the run's output as JSON text. A case whose prompt is not a JSON object, an
+ * input the schema refuses and an answer that misses the output schema are answers that fail the
+ * grade, with the reason as their text; a refusal of the AI call itself (no key, a cap) ends the run.
+ */
+async function functionTrialAnswer(deps: EvalDeps, caller: EvalCaller, rec: AiFunctionRecord, prompt: string): Promise<string> {
+  let input: unknown;
+  try {
+    input = JSON.parse(prompt);
+  } catch (err) {
+    logger.debug('eval run: a function case prompt is not JSON, so the case fails', { error: String(err) });
+    return 'INPUT_SHAPE: the case prompt is not a JSON object';
+  }
+  try {
+    const run = await runAiFunction(deps, { session: caller.session, ai: aiCallerOfPrincipal(caller.principal) }, rec, input, { version: rec.current, noCache: true });
+    return JSON.stringify(run.output);
+  } catch (err) {
+    if (err instanceof FunctionRunError && (err.code === 'INPUT_SHAPE' || err.code === 'OUTPUT_SHAPE' || err.code === 'INPUT_TOO_LARGE')) {
+      return `${err.code}: ${err.message}`;
+    }
+    throw err;
+  }
+}
+
+/** A crew's or a function's trials, one per case and repeat, then the score, or a wait for the caller's verdicts. */
+async function collectTrials(deps: EvalDeps, caller: EvalCaller, target: EvalTarget, set: EvalSet, resolved: Resolved, runId: string): Promise<void> {
   const crewCaller: CrewCaller = { principal: caller.principal, owner: caller.owner, scopes: caller.scopes, roles: caller.roles, pipeline: 'evals.run' };
   try {
     const answers: Graded[] = [];
     for (const c of set.cases) {
       for (let repeat = 1; repeat <= set.repeats; repeat++) {
-        const started = await crewTryStart(deps, crewCaller, crew.name, crew.doc, c.prompt);
-        if (!started.ok) throw new Error(`${started.code}: ${started.message}`);
-        const done = await crewTryWait(deps, crewCaller, crew.name, started.try_id, started.timeout_ms);
-        if (!done.ok) throw new Error(`${done.code}: ${done.message}`);
-        const answer = done.status !== 'done' ? `${done.status}: ${String(done.error ?? '')}`
-          : typeof done.result === 'string' ? done.result : JSON.stringify(done.result ?? '');
+        const answer = resolved.fn
+          ? await functionTrialAnswer(deps, caller, resolved.fn, c.prompt)
+          : await crewTrialAnswer(deps, crewCaller, resolved.crew!, c.prompt);
         answers.push({ case: c.id, repeat, answer, verdicts: [] });
       }
     }

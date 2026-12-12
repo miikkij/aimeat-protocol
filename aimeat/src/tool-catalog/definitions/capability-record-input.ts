@@ -10,6 +10,7 @@
  * @structure CAPABILITY_RECORD_INPUT
  * @usage input: { ...ownFields, ...CAPABILITY_RECORD_INPUT }
  * @version-history
+ *   2026-12-12 — `function`: an AI function's definition on create and update (AI functions phase 1).
  *   v1.0.0 — 2026-11-13 — Initial (structure programme 2026-11, unit 3b).
  */
 import { z } from 'zod';
@@ -45,4 +46,5 @@ export const CAPABILITY_RECORD_INPUT = {
     webhookUrl: { type: 'string', description: "The address the node calls when a manual capability is invoked. The node's webhook setting decides whether it is taken: refused when webhooks are off (WEBHOOKS_DISABLED), or when the address is not on the operator's list. An empty string or null clears it.", zod: z.string().max(INPUT_LIMITS.url).nullable() },
     trustRequired: { type: 'number', description: 'The trust score the capability asks of a caller. The node stores it and shows it in the listing; it does not check it at invoke.', zod: z.number().min(0).nullable() },
     redactedFields: { type: 'array', description: 'Input field names the node blanks out in the log of a successful invocation.', zod: z.array(z.string().max(INPUT_LIMITS.name)).max(100) },
+    function: { type: 'object', description: "An AI function's definition, which makes the capability an AI function (create) or publishes its new version (update): { name (lowercase letters, digits, hyphens), version (MAJOR.MINOR.PATCH, higher than the current one on update), title (the action a person sees), summary, situation?, license?, prompt (the instructions the model follows; the caller's input reaches it as data), input (JSON Schema of an object), output (JSON Schema of the object the run returns), ai?: { role (one of the caller's AI role ids; left out, the caller's default model), maxOutputTokens? }, cache?: { ttlSeconds (0 = no cache, at most 30 days; the cache is per caller) }, tags? }. The node checks the schemas and runs the function as its caller. Other payers, running in another's name, the levels Adjustable and Closed, bindings and outside content arrive in later phases and are refused now with NOT_YET_SUPPORTED.", zod: jsonObject },
 } as const;

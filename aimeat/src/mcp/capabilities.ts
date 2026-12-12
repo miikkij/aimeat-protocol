@@ -10,6 +10,9 @@
  * @usage Registered by mcp/index.ts per agent session; the shared write lives in
  *   services/capabilities/record.ts, which the REST routes call as well.
  * @version-history
+ *   2026-12-12 — AI functions: _create and _update take `function`, _invoke takes `version` and runs a
+ *     function as this session (its call log keeps the input's field names only), and _get shows the
+ *     function behind a row (AI functions phase 1).
  *   2026-11-14 — aimeat_capabilities_get and _invoke reach a capability through capabilityFor
  *     (services/capabilities/capability-for.ts), as the REST routes do: the operator's pass into another
  *     person's capability writes the operator trail on MCP too (unit 2b, B10).
@@ -58,6 +61,10 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { capabilityFor } from '../services/capabilities/capability-for.js';
 import { agentSessionCaller, type CallerContext } from '../services/caller-context.js';
+import { aiCallerOfPrincipal } from '../services/ai/caller-context.js';
+import { isCapabilityOwnersSide } from '../services/capabilities/reach.js';
+import { functionDetailFor } from '../services/ai-functions/ops.js';
+import { fieldNamesOf } from '../services/ai-functions/log-input.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { resolveOperatorAgentName } from '../services/operator/principal.js';
@@ -145,7 +152,11 @@ export function registerCapabilitiesTools(
             const found = await capabilityForSession(id, 'read');
             if (!found.ok) return { content: [{ type: 'text' as const, text: `Capability not found: ${id}` }], isError: true };
             const cap = found.capability;
-            return { content: [{ type: 'text' as const, text: JSON.stringify(cap) }] };
+            // An AI function's row carries the function, as on GET /v1/capabilities/:id.
+            const fn = cap.source.type === 'ai-function'
+                ? await functionDetailFor(storage, cap, isCapabilityOwnersSide(cap, getAgentGaii()))
+                : null;
+            return { content: [{ type: 'text' as const, text: JSON.stringify(fn ? { ...cap, function: fn } : cap) }] };
         },
     );
 
@@ -177,23 +188,33 @@ export function registerCapabilitiesTools(
             }
 
             const input = args.input || {};
+            // An AI function runs as this session (services/ai-functions/run.ts), and its call log
+            // keeps the input's field names only, as on the REST twin.
+            const isFunction = cap.source.type === 'ai-function';
+            const logged = isFunction ? fieldNamesOf(input) : input;
 
             try {
                 const { invokeCapability } = await import('../services/capabilities/invoke.js');
                 // An MCP session is an agent, never the owner in person: it holds its own scopes.
+                const session = sessionCaller ? sessionCaller() : agentSessionCaller(callerGhii, '', scopes, config.nodeId, storage);
                 const result = await invokeCapability(config, storage, cap, input, callerGhii, getToken() ?? '',
-                    args.mode || 'normal', undefined, { scopes });
+                    args.mode || 'normal', undefined, {
+                        scopes,
+                        ...(isFunction ? { functionCaller: { session, ai: aiCallerOfPrincipal(callerGhii) }, ...(args.version ? { functionVersion: args.version } : {}) } : {}),
+                    });
 
                 // Stats AND a line in the capability's call log. This door wrote the counters only,
                 // so the log an owner reads to see who has been calling them was missing every
                 // invocation an agent made.
-                await recordCapabilityInvocation({ storage }, cap, callerGhii, input, { ok: true, durationMs: result.duration_ms });
+                await recordCapabilityInvocation({ storage }, cap, callerGhii, logged, { ok: true, durationMs: result.duration_ms });
 
                 return { content: [{ type: 'text' as const, text: JSON.stringify(result) }] };
             } catch (err) {
                 const message = err instanceof Error ? err.message : String(err);
-                await recordCapabilityInvocation({ storage }, cap, callerGhii, input, { ok: false, message });
-                return withCaughtError({ content: [{ type: 'text' as const, text: `Invoke failed: ${message}` }], isError: true }, err);
+                await recordCapabilityInvocation({ storage }, cap, callerGhii, logged, { ok: false, message });
+                const code = (err as { code?: unknown })?.code;
+                const prefix = isFunction && typeof code === 'string' ? `${code}: ` : '';
+                return withCaughtError({ content: [{ type: 'text' as const, text: `Invoke failed: ${prefix}${message}` }], isError: true }, err);
             }
         },
     );
@@ -222,6 +243,8 @@ export function registerCapabilitiesTools(
                     exports: args.exports as CapabilityCreateInput['exports'], examples: args.examples,
                     dependencies: args.dependencies, webhookUrl: args.webhookUrl,
                     trustRequired: args.trustRequired, redactedFields: args.redactedFields,
+                    // An AI function's definition: the shared write hands it to the function service.
+                    ...(args.function !== undefined ? { function: args.function } : {}),
                 });
                 if (!created.ok) {
                     return { content: [{ type: 'text' as const, text: `${created.code}: ${created.message}` }], isError: true };
@@ -259,6 +282,8 @@ export function registerCapabilitiesTools(
                 'authRequired', 'exports', 'examples', 'dependencies', 'webhookUrl', 'trustRequired', 'redactedFields'] as const) {
                 if (args[field] !== undefined) updates[field] = args[field];
             }
+            // A new version of an AI function (services/ai-functions/ops.ts updateFunctionCapability).
+            if (args.function !== undefined) updates.function = args.function;
 
             const updated = await updateCapability({ storage, config }, await caller(), args.id, updates);
             if (!updated.ok) {

@@ -9,6 +9,9 @@
  *   - invoke, telemetry, vouch, test
  * @usage Mounted by mountRoutes(); the shared write lives in services/capabilities/record.ts.
  * @version-history
+ *   v1.8.0 — 2026-12-12 — AI functions: POST takes `function`, invoke takes `version` and runs a
+ *     function as the caller (callerOf and aiCallerOf), its call log keeps the input's field names
+ *     only, and GET shows the function behind a row (AI functions phase 1).
  *   v1.7.1 — 2026-11-14 — GET /v1/capabilities/:id and POST /v1/capabilities/:id/invoke reach the
  *     capability through capabilityFor (services/capabilities/capability-for.ts), which the two MCP
  *     tools now ask too (structure programme 2026-11, unit 2b, B10).
@@ -77,6 +80,11 @@ import { callAuthority } from '../auth/effective-scopes.js';
 import { resolveIdentity, callerPrincipal } from '../utils/gaii.js';
 import { isOperatorCaller, operatorOverride } from '../services/operator/override.js';
 import { capabilityFor } from '../services/capabilities/capability-for.js';
+import { isCapabilityOwnersSide } from '../services/capabilities/reach.js';
+import { functionDetailFor } from '../services/ai-functions/ops.js';
+import { fieldNamesOf } from '../services/ai-functions/log-input.js';
+import { callerOf } from '../middleware/caller.js';
+import { aiCallerOf } from './ai-policy.js';
 
 /** A self-reported client-side call cannot legitimately claim to have taken longer than this, and
  *  an unbounded number moves the published average by any amount the reporter chooses. One hour. */
@@ -136,7 +144,13 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
       req.params.id as string, 'read');
     if (!found.ok) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Capability not found'));
 
-    res.json(success(config.nodeId, found.capability));
+    // An AI function's row carries the function: its kept versions and its current definition, the
+    // prompt included when the reader is on the owner's side or the function is Open.
+    const cap = found.capability;
+    const fn = cap.source.type === 'ai-function'
+      ? await functionDetailFor(storage, cap, isCapabilityOwnersSide(cap, req.auth ? resolve(req) : null))
+      : null;
+    res.json(success(config.nodeId, fn ? { ...cap, function: fn } : cap));
   });
 
   // ── CRUD (the owner, or the owner's agent holding capability:write, manages its own capabilities) ──
@@ -156,6 +170,7 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
       examples: body.examples, dependencies: body.dependencies,
       webhookUrl: body.webhookUrl, cost: body.cost, trustRequired: body.trustRequired,
       redactedFields: body.redactedFields, tags: body.tags,
+      ...(body.function !== undefined ? { function: body.function } : {}),
     });
     if (!created.ok) return res.status(created.status).json(error(config.nodeId, created.code, created.message));
     res.status(201).json(success(config.nodeId, created.value));
@@ -202,10 +217,19 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
       // mcp:use there, as every MCP door does.
       // The grant on a remote MCP server is matched against the acting principal: an app under a
       // grant by its eco: identity, as POST /v1/mcp-servers/:id/call does (secaudit2026oct26).
+      // An AI function runs as this caller (services/ai-functions/run.ts): the caller object and who
+      // asks as the model policy reads it (an app grant is its app), and the version it pinned.
+      const isFunction = cap.source.type === 'ai-function';
+      const version = typeof req.body?.version === 'string' ? req.body.version as string : undefined;
       const result = await invokeCapability(config, storage, cap, input, callerGhii, jwt, mode,
-        undefined, { ...callAuthority(req.auth!), principal: callerPrincipal(req.auth!, config.nodeId) });
+        undefined, {
+          ...callAuthority(req.auth!), principal: callerPrincipal(req.auth!, config.nodeId),
+          ...(isFunction ? { functionCaller: { session: callerOf(req, config.nodeId, storage), ai: aiCallerOf(req, config.nodeId) }, ...(version ? { functionVersion: version } : {}) } : {}),
+        });
 
-      await recordCapabilityInvocation({ storage }, cap, callerGhii, input, { ok: true, durationMs: result.duration_ms });
+      // The call log of a function keeps the input's field names only: its owner reads the log, and
+      // never another caller's input (decision-ai-functions-seeing-and-using-are-separate-...).
+      await recordCapabilityInvocation({ storage }, cap, callerGhii, isFunction ? fieldNamesOf(input) : input, { ok: true, durationMs: result.duration_ms });
 
       res.json(success(config.nodeId, result));
     } catch (err) {
@@ -214,11 +238,13 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
       const code = e.code || 'INVOKE_FAILED';
       const message = err instanceof Error ? err.message : String(err);
 
-      await recordCapabilityInvocation({ storage }, cap, callerGhii, input, { ok: false, message });
+      const isFunction = cap.source.type === 'ai-function';
+      await recordCapabilityInvocation({ storage }, cap, callerGhii, isFunction ? fieldNamesOf(input) : input, { ok: false, message });
 
-      // This refusal names the node setting that asked in details; other throws keep their old shape.
+      // This refusal names the node setting that asked in details; a function's refusal names what was
+      // wrong with the input or the answer; other throws keep their old shape.
       res.status(statusCode).json(error(config.nodeId, code, message, undefined,
-        code === 'MCP_CAPABILITY_NEEDS_APPROVAL' ? e.details : undefined));
+        code === 'MCP_CAPABILITY_NEEDS_APPROVAL' || isFunction ? e.details : undefined));
     }
   });
 

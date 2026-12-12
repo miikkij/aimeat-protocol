@@ -30,7 +30,11 @@ export interface CapabilitySource {
    * and the invoke path resolves it through the SAME access rule, grant and meter a direct call
    * would go through — publishing a capability over one does not widen what it can reach.
    */
-  type: 'extension' | 'action' | 'cortex' | 'app' | 'manual' | 'ecosystem' | 'app-tool' | 'offering' | 'mcp';
+  /**
+   * `ai-function` is an AI function (services/ai-functions/): `ref` is `aifn:{owner}/{name}`, equal to
+   * the row's id, and the row is written by the function service only, never by a capability write.
+   */
+  type: 'extension' | 'action' | 'cortex' | 'app' | 'manual' | 'ecosystem' | 'app-tool' | 'offering' | 'mcp' | 'ai-function';
   ref: string;
   version: string;
 }

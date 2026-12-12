@@ -1405,6 +1405,9 @@ const ALL_SUITES = [
     // The AI paths BEHIND the gate. Spawns its own node on 28314 with a scriptable OpenAI-compatible
     // provider on 28315, because every other AI suite stops at the door for want of one.
     'test/e2e-ai-provider-stub.ts',
+    // AI functions, phase 1: a versioned prompt with input and output schemas, run as its caller on
+    // the caller's AI. Its own node on 28456 and the provider stub on 28457.
+    'test/e2e-ai-functions.ts',
     // The decision provider (TARGET-080): its own node on 28436 and a TypeSafe stand-in on an
     // ephemeral port, so what the scrubber let out is read from the bytes that arrived.
     'test/e2e-ai-decide.ts',

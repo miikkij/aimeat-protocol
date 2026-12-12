@@ -5,6 +5,7 @@
  * @description Capabilities, catalogue directories, consent, flags, sharing groups, chat instances, knowledge packages and skills registry tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-12 — aimeat_capabilities_create, _update and _invoke describe AI functions; _invoke takes `version` (AI functions phase 1).
  *   2026-12-10 — aimeat_secret_set says a secret stored with a host can serve everyone who calls the owner's extension (shared_vault_secrets).
  *   2026-12-04 — aimeat_skill_publish, aimeat_skill_update and aimeat_skill_delete ask skills:write (memory:write
  *     still covers it); link and unlink stay memory:write.
@@ -109,7 +110,7 @@ export const capabilitiesGroupsSkillsTools = [
             tags: { type: 'array', description: 'Filter by tags.', zod: z.array(z.string().max(INPUT_LIMITS.name)) },
             callable: { type: 'boolean', description: 'Filter callable capabilities only.' },
             authRequired: { type: 'string', description: 'Filter by auth level: none, anonymous, registered.' },
-            source_type: { type: 'string', description: 'Filter by source type: extension (a server extension action, callable), app-tool (a sellable tool from an app manifest, called under a contract), offering (an agent\'s public offer, commissioned as work), cortex (a browser library the app loads, never callable here), manual (an owner-added webhook), action.' },
+            source_type: { type: 'string', description: 'Filter by source type: extension (a server extension action, callable), app-tool (a sellable tool from an app manifest, called under a contract), offering (an agent\'s public offer, commissioned as work), cortex (a browser library the app loads, never callable here), manual (an owner-added webhook), action, ai-function (an AI function, callable, runs as you on your AI).' },
         },
     },
     {
@@ -123,7 +124,7 @@ export const capabilitiesGroupsSkillsTools = [
     },
     {
         name: 'aimeat_capabilities_invoke',
-        description: 'Invoke a callable capability by id. Extension and manual-webhook capabilities run server-side and return results immediately; cortex capabilities are browser-only and return an error with usage instructions. Discover invokable capabilities via aimeat_capabilities_list (callable=true).',
+        description: 'Invoke a callable capability by id. Extension and manual-webhook capabilities run server-side and return results immediately; cortex capabilities are browser-only and return an error with usage instructions. An AI function (source type ai-function, id aifn:<owner>/<name>) runs as you on your own AI: your role settings and model policy apply and your key pays; `input` must match its input schema, `result` is always an object that matches its output schema, and `function` in the answer says the version, the model, whether your cache answered and the cost. A refusal starts with its code: INPUT_SHAPE, OUTPUT_SHAPE, VERSION_NOT_FOUND, or the AI call\'s own code. Discover invokable capabilities via aimeat_capabilities_list (callable=true).',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Invoke Capability', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -134,11 +135,12 @@ export const capabilitiesGroupsSkillsTools = [
             id: { type: 'string', required: true, description: 'Capability identifier.' },
             input: { type: 'object', description: 'Input parameters.' },
             mode: { type: 'string', enum: ['normal', 'raw'], description: 'normal = normalized result, raw = original response.' },
+            version: { type: 'string', description: 'For an AI function: the version to run (MAJOR.MINOR.PATCH), one its record still keeps. Left out, the current version runs.', zod: z.string().max(20) },
         },
     },
     {
         name: 'aimeat_capabilities_create',
-        description: 'Register a new manual capability you own (name, summary, optional input/output JSON schema, usage notes, tags, visibility). Created as a "manual" source-type entry, private by default. Use to advertise something you can do; extension/cortex/action capabilities are auto-aggregated, not created here. Edit later with aimeat_capabilities_update, remove with aimeat_capabilities_delete.',
+        description: 'Register a new manual capability you own (name, summary, optional input/output JSON schema, usage notes, tags, visibility). Created as a "manual" source-type entry, private by default. With `function`, it makes an AI function instead: a named, versioned prompt with an input and an output JSON schema that anyone it is visible to calls by name with aimeat_capabilities_invoke, and that runs as its caller on the caller\'s AI; it belongs to your account, its id is aifn:<owner>/<name>, and it is private and active by default. Use to advertise something you can do; extension/cortex/action capabilities are auto-aggregated, not created here. Edit later with aimeat_capabilities_update (a function takes a new version there), remove with aimeat_capabilities_delete.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Create Capability', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -168,7 +170,7 @@ export const capabilitiesGroupsSkillsTools = [
     },
     {
         name: 'aimeat_capabilities_update',
-        description: 'Update fields (name, summary, tags, visibility, usage, when-to-use, when-not-to-use) on a capability you own. Only the owner may update, and in practice only manual capabilities are editable. Discover the id via aimeat_capabilities_list; create new ones with aimeat_capabilities_create.',
+        description: 'Update fields (name, summary, tags, visibility, usage, when-to-use, when-not-to-use) on a capability you own. Only the owner may update, and in practice only manual capabilities are editable. On an AI function, `function` publishes a new version (a higher version number, the same name), and visibility, status, deprecationMessage and replacedBy change its row; its schemas and usage follow the version. Discover the id via aimeat_capabilities_list; create new ones with aimeat_capabilities_create.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Update Capability', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

@@ -30657,7 +30657,7 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - { name: kind, in: path, required: true, schema: { type: string, enum: [crew, skill, pack] } }
+        - { name: kind, in: path, required: true, schema: { type: string, enum: [crew, skill, pack, function] } }
         - { name: name, in: path, required: true, schema: { type: string } }
       requestBody:
         required: true
@@ -30707,7 +30707,7 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - { name: kind, in: path, required: true, schema: { type: string, enum: [crew, skill, pack] } }
+        - { name: kind, in: path, required: true, schema: { type: string, enum: [crew, skill, pack, function] } }
         - { name: name, in: path, required: true, schema: { type: string } }
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
@@ -30726,7 +30726,7 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - { name: kind, in: path, required: true, schema: { type: string, enum: [crew, skill, pack] } }
+        - { name: kind, in: path, required: true, schema: { type: string, enum: [crew, skill, pack, function] } }
         - { name: name, in: path, required: true, schema: { type: string } }
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
@@ -30757,7 +30757,7 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - { name: kind, in: path, required: true, schema: { type: string, enum: [crew, skill, pack] } }
+        - { name: kind, in: path, required: true, schema: { type: string, enum: [crew, skill, pack, function] } }
         - { name: name, in: path, required: true, schema: { type: string } }
       requestBody:
         required: false
@@ -76534,7 +76534,7 @@ paths:
           schema: { type: string, enum: [none, anonymous, registered] }
         - name: source_type
           in: query
-          schema: { type: string, enum: [extension, action, cortex, manual, app-tool, offering, ecosystem] }
+          schema: { type: string, enum: [extension, action, cortex, manual, app-tool, offering, ecosystem, ai-function] }
         - name: page
           in: query
           schema: { type: integer, default: 1 }
@@ -76610,6 +76610,44 @@ paths:
                     toll_morsels: { type: number, minimum: 0 }
                     morsels: { type: number, minimum: 0, deprecated: true }
                     perUnit: { type: string }
+                function:
+                  type: object
+                  description: >-
+                    Makes the capability an AI function: a named, versioned prompt with an input and
+                    an output JSON Schema, run as its caller on the caller's own AI. The function belongs
+                    to the caller's account; its id and source ref are `aifn:<owner>/<name>` and its
+                    source type is `ai-function`. Private and active by default. The publishing policy
+                    holds once it is visible to others (`disabled` refuses owner and public,
+                    `self_only` refuses public); a private function is allowed under every policy word.
+                    Fields that later phases enforce (other payers, running in another's name, the
+                    levels adjustable and closed, bindings, calls, outside content, a body that is not
+                    a prompt) are 400 NOT_YET_SUPPORTED. On PUT, `function` publishes a new version,
+                    which must be higher than the current one (409 VERSION_NOT_NEWER) and keep the name.
+                  required: [name, version, prompt, input, output]
+                  properties:
+                    name: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,59}$' }
+                    version: { type: string, description: MAJOR.MINOR.PATCH }
+                    title: { type: string, maxLength: 120 }
+                    summary: { type: string, maxLength: 1000 }
+                    situation: { type: string, maxLength: 500 }
+                    license: { type: string, maxLength: 80 }
+                    prompt: { type: string, maxLength: 20000, description: The instructions the model follows; the caller's input reaches it as data. }
+                    input: { type: object, description: JSON Schema of the input object (type object). }
+                    output: { type: object, description: JSON Schema of the output object (type object). }
+                    ai:
+                      type: object
+                      properties:
+                        role: { type: string, description: An AI role id of the caller. Left out, the function runs on the caller's default model. }
+                        maxOutputTokens: { type: integer, minimum: 16, maximum: 16000 }
+                    cache:
+                      type: object
+                      properties:
+                        ttlSeconds: { type: integer, minimum: 0, maximum: 2592000, description: 0 is no cache; the cache is per caller. }
+                    openness:
+                      type: object
+                      properties:
+                        level: { type: string, enum: [open] }
+                    tags: { type: array, items: { type: string } }
       responses:
         '201':
           description: Capability created
@@ -76825,10 +76863,23 @@ paths:
                     What the capability is called with, as its input schema asks. Any JSON value: an
                     object, an array, text, a number or null. An absent or empty value (null, false, 0,
                     '') is sent as an empty object; any other value is sent unchanged, as the body of the
-                    extension action or the webhook.
+                    extension action or the webhook. An AI function takes one object that matches its
+                    input schema (400 INPUT_SHAPE otherwise, with `details.errors`).
+                version:
+                  type: string
+                  description: >-
+                    For an AI function: the version to run, one its record still keeps (404
+                    VERSION_NOT_FOUND otherwise). Left out, the current version runs.
       responses:
         '200':
-          description: Invoke result
+          description: >-
+            Invoke result. For an AI function, `result` is always an object that matches its output
+            schema, and `function` says the version, the model, whether the caller's cache answered
+            (`cached`, `cached_at`), the model calls, the cost in USD, which key paid and the
+            provenance record. The function runs as the caller: the caller's role settings and model
+            policy apply and the caller's key pays. 502 OUTPUT_SHAPE when the model's answer missed the
+            output schema twice; 403 FUNCTION_CALLER_NOT_SUPPORTED for a session of another node or
+            the anonymous principal; an AI call's refusal keeps its own status and code.
           content:
             application/json:
               schema:

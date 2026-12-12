@@ -6,6 +6,7 @@
  *   aimeat_eval_get, aimeat_eval_run. REST: routes/evals/evals.ts.
  * @structure evalTools — the three definitions
  * @version-history
+ *   v1.3.0 — 2026-12-12 — kind `function`: one of the account's AI functions (AI functions phase 1).
  *   v1.2.0 — 2026-11-27 — aimeat_eval_run: the caller's own AI answers and judges; run_id, results and
  *     model finish an open run; the scope is memory:write, as the node spends no AI on it.
  *   v1.1.0 — 2026-11-26 — aimeat_eval_set takes remove; cases is required only without it.
@@ -14,7 +15,7 @@
 import { z } from 'zod';
 import { agentEverywhere, type AimeatToolDefinition } from './types.js';
 
-const kind = { type: 'string' as const, enum: ['crew', 'skill', 'pack'], required: true, description: 'What is evaluated: a crew (one of your agents), a skill, or a library pack.' };
+const kind = { type: 'string' as const, enum: ['crew', 'skill', 'pack', 'function'], required: true, description: 'What is evaluated: a crew (one of your agents), a skill, a library pack, or one of your AI functions (by its name; each case\'s prompt is the function\'s input as a JSON object, and each trial runs the function on your own AI).' };
 const name = { type: 'string' as const, required: true, description: 'The crew\'s agent name, the skill\'s ref or name (user:alice/my-skill, node:aimeat-app-builder-atelier), or the pack\'s id.' };
 
 export const evalTools = [

@@ -6,6 +6,10 @@
  *   extension through the node's own route in process, a manual webhook, an ecosystem app over the connect-tunnel,
  *   or a tool on an MCP server this node has attached.
  * @version-history
+ *   2026-12-12 — `case 'ai-function'`: an AI function runs as its caller through
+ *     services/ai-functions/run.ts, on the caller object the route or the MCP tool passes in
+ *     `authority.functionCaller`; the answer carries `function` (version, model, cache, cost). Any
+ *     other path is refused with FUNCTION_DOOR_REQUIRED (AI functions phase 1).
  *   2026-11-21 — A 202 from the extension route (an action marked `decision: person`, called by an
  *     agent) is thrown as PERSON_DECIDES with the request in `details`, so nothing reads as delivered.
  *   2026-11-08 — An extension capability's failure keeps the route's error code and details (a
@@ -98,6 +102,8 @@ import { splitExtensionRef } from './extension-ref.js';
 import { resolveExtensionForCall } from '../component/versions.js';
 import { logger } from '../../utils/logger.js';
 import { PERSON_DECIDES } from '../extension/decision-mark.js';
+import { runAiFunction, FunctionRunError, type FunctionCaller } from '../ai-functions/run.js';
+import { loadFunctionForRow } from '../ai-functions/ops.js';
 
 export interface InvokeResult {
   capability: string;
@@ -105,6 +111,11 @@ export interface InvokeResult {
   duration_ms: number;
   source: { type: string; ref: string };
   mode: 'normal' | 'raw';
+  /** What ran, for an AI function: the version, the model, whether the cache answered, the cost. */
+  function?: {
+    version: string; model: string; cached: boolean; cached_at?: string; model_calls: number;
+    cost_usd: number; key_source?: string; provenance_id?: string;
+  };
 }
 
 /** What a call may do on the strength of the session making it: see `authority` below. */
@@ -117,6 +128,13 @@ export interface CallAuthority {
    * applies here as on POST /v1/mcp-servers/:id/call. Left out, the caller identity is used.
    */
   principal?: string;
+  /**
+   * The caller an AI function runs as (services/ai-functions/run.ts): the session's caller object and
+   * who asks as the model policy reads it. Only the capability route and the MCP tool set it.
+   */
+  functionCaller?: FunctionCaller;
+  /** The function version the caller pinned; left out, the current one runs. */
+  functionVersion?: string;
 }
 
 /**
@@ -235,6 +253,7 @@ export async function invokeCapability(
   assertCapabilityRunnable(capability);
 
   let result: unknown;
+  let functionMeta: InvokeResult['function'];
 
   switch (capability.source.type) {
     case 'extension': {
@@ -495,6 +514,33 @@ export async function invokeCapability(
     case 'cortex':
       throw Object.assign(new Error(`This capability is browser-only. Use it in an AIMEAT app: ${capability.usage}`), { statusCode: 400, code: 'BROWSER_ONLY' });
 
+    case 'ai-function': {
+      // An AI function runs as its caller on the caller's AI (services/ai-functions/run.ts). That needs
+      // the caller object and who asks as the model policy reads it, which only a door with a session
+      // has: the capability route and the MCP tool pass them. A path without them (an app tool's
+      // binding, a checkout, the EXCHANGE runner) is refused rather than run as nobody.
+      if (!authority.functionCaller) {
+        throw Object.assign(new Error('An AI function is called with aimeat_capabilities_invoke or POST /v1/capabilities/:id/invoke.'), { statusCode: 400, code: 'FUNCTION_DOOR_REQUIRED' });
+      }
+      const rec = await loadFunctionForRow(storage, capability);
+      if (!rec) throw Object.assign(new Error('The function behind this capability is gone.'), { statusCode: 404, code: 'NOT_FOUND' });
+      try {
+        const run = await runAiFunction({ storage, config }, authority.functionCaller, rec, input, authority.functionVersion ? { version: authority.functionVersion } : {});
+        result = run.output;
+        functionMeta = {
+          version: run.version, model: run.model, cached: run.cached, ...(run.cachedAt ? { cached_at: run.cachedAt } : {}),
+          model_calls: run.modelCalls, cost_usd: run.costUsd, ...(run.keySource ? { key_source: run.keySource } : {}),
+          ...(run.provenanceId ? { provenance_id: run.provenanceId } : {}),
+        };
+      } catch (err) {
+        if (err instanceof FunctionRunError) {
+          throw Object.assign(new Error(err.message), { statusCode: err.statusCode, code: err.code, ...(err.details ? { details: err.details } : {}) });
+        }
+        throw err;
+      }
+      break;
+    }
+
     default:
       throw Object.assign(new Error(`Cannot invoke source type: ${capability.source.type}`), { statusCode: 400, code: 'UNSUPPORTED_SOURCE' });
   }
@@ -505,5 +551,6 @@ export async function invokeCapability(
     duration_ms: Date.now() - start,
     source: { type: capability.source.type, ref: capability.source.ref },
     mode,
+    ...(functionMeta ? { function: functionMeta } : {}),
   };
 }

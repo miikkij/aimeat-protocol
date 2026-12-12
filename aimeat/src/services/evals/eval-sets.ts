@@ -27,6 +27,8 @@
  * @structure EvalTarget · EvalCase · EvalRun · EvalSet · checkCases · readEvalSet · updateEvalSet ·
  *   writeEvalSet · removeEvalSet (a run is changed on the set's version in eval-run.ts)
  * @version-history
+ *   v1.3.0 — 2026-12-12 — Kind `function`: an AI function of the account, a case's prompt being its
+ *     input as JSON (AI functions phase 1).
  *   v1.2.0 — 2026-11-27 — A run can be open, waiting for the caller's own AI: `awaiting`, `pending`,
  *     `answered_by` (wish-eval-runs-answered-by-the-caller-s-own-ai-not-by-the-node).
  *   v1.1.0 — 2026-11-26 — The sets moved from a node namespace no one could address into the account's
@@ -42,8 +44,9 @@ export const RUNS_KEPT = 10;
 const TEXT_MAX = 2000;
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
-export type EvalTargetKind = 'crew' | 'skill' | 'pack';
-export const EVAL_TARGET_KINDS: readonly EvalTargetKind[] = ['crew', 'skill', 'pack'];
+/** `function` is one of the account's AI functions (services/ai-functions/), by its name. */
+export type EvalTargetKind = 'crew' | 'skill' | 'pack' | 'function';
+export const EVAL_TARGET_KINDS: readonly EvalTargetKind[] = ['crew', 'skill', 'pack', 'function'];
 export const EXPECT_KINDS = ['contains', 'not_contains', 'judge'] as const;
 export type ExpectKind = typeof EXPECT_KINDS[number];
 
