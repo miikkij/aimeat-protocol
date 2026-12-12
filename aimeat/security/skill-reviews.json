@@ -521,14 +521,14 @@
       "note": "The page rules it states (size, files, libraries, no network) are enforced in html-page.ts and the page host's headers; the share default and the stale marker in workspace-share.ts and workspace-opened.ts."
     },
     "node:aimeat-receivers": {
-      "reviewedOn": "2026-11-22",
+      "reviewedOn": "2026-12-12",
       "watches": [
         "aimeat/src/services/receivers/contract.ts",
         "aimeat/src/services/receivers/receive.ts",
         "aimeat/src/services/receivers/manage.ts",
         "aimeat/src/tool-catalog/definitions/receivers.ts"
       ],
-      "digest": "sha256:3320478516ea39bda9c19a00"
+      "digest": "sha256:571bfb6fada9cf498f52be13"
     },
     "node:aimeat-agent-capability": {
       "reviewedOn": "2026-12-08",
@@ -1133,10 +1133,10 @@
       "aimeat/src/services/ai/image.ts": "8609ba0275cd27f5"
     },
     "node:aimeat-receivers": {
-      "aimeat/src/services/receivers/contract.ts": "e65c9b334e14bd87",
-      "aimeat/src/services/receivers/receive.ts": "b250d1160820a1cd",
-      "aimeat/src/services/receivers/manage.ts": "80baaac04e455063",
-      "aimeat/src/tool-catalog/definitions/receivers.ts": "fc3e5b5a499bbd3d"
+      "aimeat/src/services/receivers/contract.ts": "ba3f29299e233dfc",
+      "aimeat/src/services/receivers/receive.ts": "6fa8d401c2265306",
+      "aimeat/src/services/receivers/manage.ts": "111bdf35f52e1231",
+      "aimeat/src/tool-catalog/definitions/receivers.ts": "b432b33e2687b4d6"
     },
     "node:aimeat-context": {
       "aimeat/src/services/context/index-line.ts": "635f3d9f01f7cc1d",

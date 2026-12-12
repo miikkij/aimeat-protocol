@@ -786,20 +786,22 @@ async function run(): Promise<void> {
     let offeringId = '';
     let foreignTaskId = '';
     let quotedRequirements: any = null;
+    /** Lists agent work priced in USD that takes text and gives a summary back. */
+    const listWork = (token: string, agentName: string, taskType: string, title: string, extra: Record<string, unknown> = {}) =>
+        json('/v1/exchange/offerings', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify({
+            kind: 'agent-work', agent_name: agentName, task_type: taskType, title, description: 'Send text, get a summary back.',
+            price_money: { amount: PRICE_MICROS, currency: 'USD' }, usage_terms: { derivatives: true, resale: false, attribution: true },
+            input_schema: { type: 'object', required: ['text'], properties: { text: { type: 'string' } } },
+            output_schema: { type: 'object', properties: { summary: { type: 'string' } } }, ...extra,
+        }) });
+    /** The stranger writes to the worker: a first message naming an offering, or a reply on a task it was quoted. */
+    const strangerSays = (messageId: string, on: { offeringId?: string; taskId?: string }, text: string, payment?: string) =>
+        foreignRpc(a.owner, worker.name, stranger, 'SendMessage', {
+            message: { messageId, role: 'ROLE_USER', ...(on.taskId ? { taskId: on.taskId } : { metadata: { offeringId: on.offeringId } }), parts: [{ text }] },
+        }, payment ? { payment } : {});
 
     await test('a seller publishes agent work for money, and puts an address for it to be paid to', async () => {
-        const listed = await json('/v1/exchange/offerings', {
-            method: 'POST', headers: authA,
-            body: JSON.stringify({
-                kind: 'agent-work', agent_name: worker.name, task_type: 'summarize',
-                title: 'Summarise a document',
-                description: 'Send text, get a summary back.',
-                price_money: { amount: PRICE_MICROS, currency: 'USD' },
-                usage_terms: { derivatives: true, resale: false, attribution: true },
-                input_schema: { type: 'object', required: ['text'], properties: { text: { type: 'string' } } },
-                output_schema: { type: 'object', properties: { summary: { type: 'string' } } },
-            }),
-        });
+        const listed = await listWork(a.ownerToken, worker.name, 'summarize', 'Summarise a document');
         assert(listed.status === 201, `list ${listed.status}: ${JSON.stringify(listed.body?.error)}`);
         offeringId = listed.body.data.offering.offeringId;
         assert(listed.body.data.offering.currency === 'USD', `priced in money, got ${listed.body.data.offering.currency}`);
@@ -839,13 +841,7 @@ async function run(): Promise<void> {
     });
 
     await test('a stranger with a valid card is quoted a price rather than let straight in', async () => {
-        const r = await foreignRpc(a.owner, worker.name, stranger, 'SendMessage', {
-            message: {
-                messageId: 'foreign-1', role: 'ROLE_USER',
-                metadata: { offeringId },
-                parts: [{ text: 'Summarise this: the quick brown fox.' }],
-            },
-        });
+        const r = await strangerSays('foreign-1', { offeringId }, 'Summarise this: the quick brown fox.');
         assert(!r.error, `expected a task, got ${JSON.stringify(r.error)}`);
         const task = r.result?.task;
         assert(typeof task?.id === 'string', `with an id, got ${JSON.stringify(r.result).slice(0, 250)}`);
@@ -864,9 +860,7 @@ async function run(): Promise<void> {
     });
 
     await test('paying the quote starts the work, and the seller can see it', async () => {
-        const r = await foreignRpc(a.owner, worker.name, stranger, 'SendMessage', {
-            message: { messageId: 'foreign-2', role: 'ROLE_USER', taskId: foreignTaskId, parts: [{ text: 'paid' }] },
-        }, { payment: buildXPayment(quotedRequirements, BUYER_WALLET) });
+        const r = await strangerSays('foreign-2', { taskId: foreignTaskId }, 'paid', buildXPayment(quotedRequirements, BUYER_WALLET));
         assert(!r.error, `expected the work to start, got ${JSON.stringify(r.error)}`);
         assert(r.result.task.status.state === 'TASK_STATE_WORKING',
             `paid work is working, got ${r.result.task.status.state}`);
@@ -930,30 +924,11 @@ async function run(): Promise<void> {
         assert(String(r.error.message).includes('published nothing'), 'and in words a person can act on');
     });
 
-    // The seller's choice per offer (decision-verkkokoukku-her-tt-agentin-ja-agentti-voi-ostaa-ilman-aimea,
-    // 2026-12-12): an offer sold only to buyers with an account, and a daily limit for one buyer.
-    const listWork = async (taskType: string, extra: Record<string, unknown>) => {
-        const listed = await json('/v1/exchange/offerings', {
-            method: 'POST', headers: authA,
-            body: JSON.stringify({
-                kind: 'agent-work', agent_name: worker.name, task_type: taskType, title: `Work ${taskType}`,
-                description: 'Send text, get text back.', price_money: { amount: PRICE_MICROS, currency: 'USD' },
-                usage_terms: { derivatives: true, resale: false, attribution: true },
-                input_schema: { type: 'object', required: ['text'], properties: { text: { type: 'string' } } },
-                output_schema: { type: 'object', properties: { text: { type: 'string' } } },
-                ...extra,
-            }),
-        });
-        assert(listed.status === 201, `list ${taskType} ${listed.status}: ${JSON.stringify(listed.body?.error)}`);
-        return listed.body.data.offering.offeringId as string;
-    };
-
+    // The seller's choice per offer, 2026-12-12: sold to account holders only, and a daily limit per buyer.
     await test('an offer its seller sells only to buyers with an account refuses a stranger, and writes no work', async () => {
-        const closed = await listWork('translate', { buyers_without_account: false });
+        const closed = (await listWork(a.ownerToken, worker.name, 'translate', 'Translate', { buyers_without_account: false })).body.data.offering.offeringId;
         const before = ((await json('/v1/exchange/work?role=provider', { headers: authA })).body.data.work as any[]).length;
-        const r = await foreignRpc(a.owner, worker.name, stranger, 'SendMessage', {
-            message: { messageId: 'foreign-closed', role: 'ROLE_USER', metadata: { offeringId: closed }, parts: [{ text: 'hei' }] },
-        });
+        const r = await strangerSays('foreign-closed', { offeringId: closed }, 'hei');
         assert(r.error?.code === FOREIGN_CODE.NOT_FOR_STRANGERS, `refused for strangers, got ${JSON.stringify(r.error ?? r.result).slice(0, 250)}`);
         assert(String(r.error.message).includes('account'), `and it says an account is needed: ${r.error.message}`);
         const after = ((await json('/v1/exchange/work?role=provider', { headers: authA })).body.data.work as any[]).length;
@@ -961,18 +936,12 @@ async function run(): Promise<void> {
     });
 
     await test('one buyer\'s paid purchases stop at the offer\'s daily limit; the next call is refused before a quote', async () => {
-        const once = await listWork('proofread', { per_buyer_daily_limit: 1 });
-        const quote = await foreignRpc(a.owner, worker.name, stranger, 'SendMessage', {
-            message: { messageId: 'foreign-limit-1', role: 'ROLE_USER', metadata: { offeringId: once }, parts: [{ text: 'one' }] },
-        });
+        const once = (await listWork(a.ownerToken, worker.name, 'proofread', 'Proofread', { per_buyer_daily_limit: 1 })).body.data.offering.offeringId;
+        const quote = await strangerSays('foreign-limit-1', { offeringId: once }, 'one');
         assert(!quote.error && quote.result?.task?.status?.state === 'TASK_STATE_AUTH_REQUIRED', `quoted, got ${JSON.stringify(quote.error ?? quote.result).slice(0, 250)}`);
-        const paid = await foreignRpc(a.owner, worker.name, stranger, 'SendMessage', {
-            message: { messageId: 'foreign-limit-2', role: 'ROLE_USER', taskId: quote.result.task.id, parts: [{ text: 'paid' }] },
-        }, { payment: buildXPayment(quote.result.task.metadata.accepts[0], BUYER_WALLET) });
+        const paid = await strangerSays('foreign-limit-2', { taskId: quote.result.task.id }, 'paid', buildXPayment(quote.result.task.metadata.accepts[0], BUYER_WALLET));
         assert(!paid.error && paid.result.task.status.state === 'TASK_STATE_WORKING', `the first purchase works, got ${JSON.stringify(paid.error ?? paid.result).slice(0, 250)}`);
-        const second = await foreignRpc(a.owner, worker.name, stranger, 'SendMessage', {
-            message: { messageId: 'foreign-limit-3', role: 'ROLE_USER', metadata: { offeringId: once }, parts: [{ text: 'two' }] },
-        });
+        const second = await strangerSays('foreign-limit-3', { offeringId: once }, 'two');
         assert(second.error?.code === FOREIGN_CODE.DAILY_LIMIT, `the second is refused at the limit, got ${JSON.stringify(second.error ?? second.result).slice(0, 250)}`);
     });
 
@@ -1086,9 +1055,7 @@ async function run(): Promise<void> {
     // payment. Neither delivery route meters it against a local contract, and the MCP route delivers
     // paid foreign work as the REST route does.
     await test('unpaid foreign work is refused on both delivery routes; once paid, the MCP route delivers it', async () => {
-        const opened = await foreignRpc(a.owner, worker.name, stranger, 'SendMessage', {
-            message: { messageId: 'foreign-mcp-1', role: 'ROLE_USER', metadata: { offeringId }, parts: [{ text: 'Summarise: a slow tortoise.' }] },
-        });
+        const opened = await strangerSays('foreign-mcp-1', { offeringId }, 'Summarise: a slow tortoise.');
         assert(!opened.error && opened.result?.task?.status?.state === 'TASK_STATE_AUTH_REQUIRED', `quoted: ${JSON.stringify(opened.error ?? opened.result).slice(0, 200)}`);
         const id = opened.result.task.id as string;
         const quote = opened.result.task.metadata?.accepts?.[0];
@@ -1099,9 +1066,7 @@ async function run(): Promise<void> {
         const early = await callTool(session, 'aimeat_exchange_work_deliver', { work_id: id, output: { summary: 'early' } });
         assert(early.isError && /^A2A_UNPAID/.test(early.text), `MCP deliver of unpaid foreign work: ${early.text.slice(0, 200)}`);
 
-        const paid = await foreignRpc(a.owner, worker.name, stranger, 'SendMessage', {
-            message: { messageId: 'foreign-mcp-2', role: 'ROLE_USER', taskId: id, parts: [{ text: 'paid' }] },
-        }, { payment: buildXPayment(quote, BUYER_WALLET) });
+        const paid = await strangerSays('foreign-mcp-2', { taskId: id }, 'paid', buildXPayment(quote, BUYER_WALLET));
         assert(!paid.error && paid.result.task.status.state === 'TASK_STATE_WORKING', `paid: ${JSON.stringify(paid.error ?? paid.result?.task?.status)}`);
         const delivered = await callTool(session, 'aimeat_exchange_work_deliver', { work_id: id, output: { summary: 'A tortoise, slowly.' } });
         assert(!delivered.isError, `MCP deliver of paid foreign work: ${delivered.text.slice(0, 300)}`);
@@ -1166,9 +1131,7 @@ async function run(): Promise<void> {
     await test('a stranger cannot reach anything the offering does not name', async () => {
         // A capability the agent DECLARES but nobody listed. The card carries it as a skill and the
         // door still refuses it: a declared capability is a description, a listing is an offer.
-        const notListed = await foreignRpc(a.owner, worker.name, stranger, 'SendMessage', {
-            message: { messageId: 'foreign-5', role: 'ROLE_USER', metadata: { offeringId: worker.name }, parts: [{ text: 'x' }] },
-        });
+        const notListed = await strangerSays('foreign-5', { offeringId: worker.name }, 'x');
         assert(!!notListed.error && notListed.error.code === FOREIGN_CODE.OFFERING_NOT_NAMED,
             `expected the offering-not-named code, got ${JSON.stringify(notListed.error).slice(0, 250)}`);
         assert(String(notListed.error.message).includes(offeringId),
@@ -1231,17 +1194,7 @@ async function run(): Promise<void> {
     let quotedBeforeReq: any = null;
 
     await test('setup: a second seller lists agent work for money and is quoted once while active', async () => {
-        const listed = await json('/v1/exchange/offerings', {
-            method: 'POST', headers: { Authorization: `Bearer ${seller.ownerToken}` },
-            body: JSON.stringify({
-                kind: 'agent-work', agent_name: sellerWorker.name, task_type: 'summarize',
-                title: 'Summarise a note', description: 'Send text, get a summary back.',
-                price_money: { amount: PRICE_MICROS, currency: 'USD' },
-                usage_terms: { derivatives: true, resale: false, attribution: true },
-                input_schema: { type: 'object', required: ['text'], properties: { text: { type: 'string' } } },
-                output_schema: { type: 'object', properties: { summary: { type: 'string' } } },
-            }),
-        });
+        const listed = await listWork(seller.ownerToken, sellerWorker.name, 'summarize', 'Summarise a note');
         assert(listed.status === 201, `list ${listed.status}: ${JSON.stringify(listed.body?.error)}`);
         sellerOffering = listed.body.data.offering.offeringId;
         const psp = await json('/v1/commerce/payout/x402', {

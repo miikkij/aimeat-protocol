@@ -204,6 +204,8 @@ FULL = {
     "visibility": "public",
     "callable": {"action_id": "research-brief"},
     "delivers_data": True,
+    "buyers_without_account": False,
+    "per_buyer_daily_limit": 20,
 }
 
 

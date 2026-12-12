@@ -99,6 +99,8 @@ def build_offer(
     visibility: str | None = None,
     callable: dict[str, Any] | None = None,
     delivers_data: bool | None = None,
+    buyers_without_account: bool | None = None,
+    per_buyer_daily_limit: int | None = None,
     **extra: Any,
 ) -> dict[str, Any]:
     """Assemble one offer dict, dropping keys left as None so the result stays
@@ -119,6 +121,12 @@ def build_offer(
 
     ``delivers_data`` says whether the work, sold on EXCHANGE, delivers data
     (``deliversData``); left out, the node reads agent work as a service.
+
+    ``buyers_without_account`` says whether an agent with no account on the node
+    may buy the work, signing its own card and paying with x402
+    (``buyersWithoutAccount``; left out, it may). ``per_buyer_daily_limit`` is how
+    many paid purchases one such buyer may make in 24 hours, 1-1000
+    (``perBuyerDailyLimit``; left out, the node's default of 20).
 
     ``deliverable`` is required (0.36.0), as the node's OfferSchema requires it:
     ``{"format": <one of DELIVERABLE_FORMATS>, "location": {...}?, "sample": ...?}``.
@@ -151,6 +159,8 @@ def build_offer(
         "visibility": visibility,
         "callable": callable,
         "deliversData": delivers_data,
+        "buyersWithoutAccount": buyers_without_account,
+        "perBuyerDailyLimit": per_buyer_daily_limit,
     }
     for k, v in optional.items():
         if v is not None:

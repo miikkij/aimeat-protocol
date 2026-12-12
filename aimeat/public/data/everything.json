@@ -5569,10 +5569,10 @@
      "slug": "g-22-aimeat-crewai",
      "cells": [
       "<strong>aimeat-crewai</strong>",
-      "A pip-installable CrewAI integration: drop one liaison agent into a crew and it handles onboarding, capability reports, memory, knowledge and task updates over MCP, and names the model it runs on when it completes a task, so a workflow run's log shows it for that step. The rest of the package calls the node's REST routes directly: the node's AI, files, messages, data packages, offers, decisions, usage reports, and a daemon that runs the crew as a node agent and works its tasks.",
+      "A pip-installable CrewAI integration: drop one liaison agent into a crew and it handles onboarding, capability reports, memory, knowledge and task updates over MCP, and names the model it runs on when it completes a task, so a workflow run's log shows it for that step. The rest of the package calls the node's REST routes directly: the node's AI, files, messages, data packages, offers (including whether an agent without an account may buy one, and its purchases a day), decisions, usage reports, and a daemon that runs the crew as a node agent and works its tasks.",
       "<code>python/aimeat-crewai/</code>"
      ],
-     "plain": "aimeat-crewai A pip-installable CrewAI integration: drop one liaison agent into a crew and it handles onboarding, capability reports, memory, knowledge and task updates over MCP, and names the model it runs on when it completes a task, so a workflow run's log shows it for that step. The rest of the package calls the node's REST routes directly: the node's AI, files, messages, data packages, offers, decisions, usage reports, and a daemon that runs the crew as a node agent and works its tasks. python/aimeat-crewai/"
+     "plain": "aimeat-crewai A pip-installable CrewAI integration: drop one liaison agent into a crew and it handles onboarding, capability reports, memory, knowledge and task updates over MCP, and names the model it runs on when it completes a task, so a workflow run's log shows it for that step. The rest of the package calls the node's REST routes directly: the node's AI, files, messages, data packages, offers (including whether an agent without an account may buy one, and its purchases a day), decisions, usage reports, and a daemon that runs the crew as a node agent and works its tasks. python/aimeat-crewai/"
     },
     {
      "slug": "g-22-aimeat-desktop",

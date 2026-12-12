@@ -3,6 +3,16 @@
 What each release gives you as a user of the package. Releases up to 0.27.1 are in the repository's
 [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.43.0 - 2026-12-12
+
+Works with the nodes 0.42.0 worked with. A node older than the one that reads the two fields keeps
+them in the offer and does not act on them.
+
+- **Choose who may buy your crew's work.** `build_offer(buyers_without_account=False)` sells the work
+  only to buyers with an account on the node; left out, an agent with no account there may buy it by
+  signing its own card and paying with x402. `per_buyer_daily_limit=n` caps the paid purchases one
+  such buyer makes in 24 hours (1 to 1000; the node's default is 20).
+
 ## 0.42.0 - 2026-12-09
 
 Works with the nodes 0.41.2 worked with. The model shows in a run's log only on a node that records

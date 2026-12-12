@@ -20667,7 +20667,7 @@ paths:
                                 display_name: { type: string }
                                 title: { type: string }
                                 status: { type: string, enum: [draft, queued, revision_requested, active, paused, stalled, done, failed, declined] }
-                                origin: { type: string, enum: [schedule, workflow, goal, offer, work, person], description: Where the task came from, read from its scope. }
+                                origin: { type: string, enum: [schedule, workflow, goal, offer, work, person], description: "Where the task came from, read from its scope." }
                                 created_at: { type: string, format: date-time }
                                 updated_at: { type: string, format: date-time }
                           failing:

@@ -278,7 +278,7 @@
       "digest": "sha256:4496eb22283a723102df045a"
     },
     "14. Economy, marketplace and payments": {
-      "reviewedOn": "2026-12-01",
+      "reviewedOn": "2026-12-12",
       "watches": [
         "aimeat/src/tool-catalog/definitions/commerce.ts",
         "aimeat/src/tool-catalog/definitions/exchange.ts",
@@ -293,7 +293,7 @@
         "aimeat/src/routes/agents/purchase-limit.ts",
         "aimeat/src/commerce/session-record.ts"
       ],
-      "digest": "sha256:93ecce0d66e70c46f07d400f"
+      "digest": "sha256:e87ea869f5a494195dd6be0f"
     },
     "15. Bookkeeping and business": {
       "reviewedOn": "2026-12-10",
@@ -408,12 +408,12 @@
       "digest": "sha256:1f9a4046be4b95dbd85792d0"
     },
     "22. Companion projects": {
-      "reviewedOn": "2026-12-11",
+      "reviewedOn": "2026-12-12",
       "watches": [
         "python/aimeat-crewai/pyproject.toml",
         "python/aimeat-crewai/README.md"
       ],
-      "digest": "sha256:d100224ed2e1c9bae823e997"
+      "digest": "sha256:ddf95cef1945e51633402ba4"
     },
     "23. Removed, and what replaced it": {
       "reviewedOn": "2026-11-19",
@@ -1192,7 +1192,7 @@
       "aimeat/src/tool-catalog/definitions/moderation.ts": "ae6a9716b37aa0a0"
     },
     "14. Economy, marketplace and payments": {
-      "aimeat/src/tool-catalog/definitions/commerce.ts": "3221b41ddcf0225e",
+      "aimeat/src/tool-catalog/definitions/commerce.ts": "fe3973cca7b5fff7",
       "aimeat/src/tool-catalog/definitions/exchange.ts": "c3c1c9721aefc495",
       "aimeat/src/routes/commerce-webhooks.ts": "ce395f13440bf188",
       "aimeat/src/services/morsel.ts": "3d5e33c362495127",
@@ -1347,7 +1347,7 @@
       "aimeat/src/routes/odata.ts": "adb0ec05fc647d8f"
     },
     "22. Companion projects": {
-      "python/aimeat-crewai/pyproject.toml": "f8075a91d7359f01",
+      "python/aimeat-crewai/pyproject.toml": "512a621ebbe20dd7",
       "python/aimeat-crewai/README.md": "60c666db845cb098"
     },
     "23. Removed, and what replaced it": {

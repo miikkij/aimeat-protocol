@@ -439,6 +439,14 @@
             "deliversData": {
               "type": "boolean"
             },
+            "buyersWithoutAccount": {
+              "type": "boolean"
+            },
+            "perBuyerDailyLimit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
             "inputSchema": {
               "type": "object",
               "propertyNames": {

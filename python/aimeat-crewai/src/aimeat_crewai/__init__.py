@@ -26,6 +26,8 @@ Typical use:
 See the package README and `examples/` for full recipes.
 
 Changelog:
+  0.43.0 -- 2026-12-12 -- `build_offer` takes `buyers_without_account` and `per_buyer_daily_limit`:
+    whether an agent with no account on the node may buy the work, and its paid purchases a day.
   0.42.0 -- 2026-12-09 -- The liaison fills `model` on `aimeat_task_complete` with the model its LLM
     runs on when the caller leaves it blank, and `liaison_tools()` takes `model=` for the same. A
     workflow run's log names the model per step, and a workspace that requires it no longer fails the
@@ -282,7 +284,7 @@ from .workflow_spec import (
 
 # Kept in step with pyproject BY HAND, which is why it was wrong: 0.20.0 shipped announcing
 # itself as 0.19.0, and the first crew to install it reported the mismatch before we saw it.
-__version__ = "0.42.0"
+__version__ = "0.43.0"
 
 __all__ = [  # noqa: RUF022 -- grouped by topic with the version each group arrived in; alphabetical order would scatter those comments away from what they name
     "__version__",
