@@ -154,8 +154,10 @@ await test('An agent without publish:public creates a listed organism with a pub
 
 await test('A member who does not run the organism, and another account, are refused 403 on its member list', async () => {
   const id = await publicOrgWithCarol('Fence');
-  expectRefusal(await call(`/v1/organisms/${id}`, { token: carol.token, method: 'PUT', body: { member_visibility: 'public' } }), 403, 'ACCESS_DENIED');
-  expectRefusal(await call(`/v1/organisms/${id}`, { token: bob.token, method: 'PUT', body: { member_visibility: 'public' } }), 403, 'ACCESS_DENIED');
+  const byMember = await call(`/v1/organisms/${id}`, { token: carol.token, method: 'PUT', body: { member_visibility: 'public' } });
+  expectRefusal(byMember, 403, 'ACCESS_DENIED');
+  const byStranger = await call(`/v1/organisms/${id}`, { token: bob.token, method: 'PUT', body: { member_visibility: 'public' } });
+  expectRefusal(byStranger, 403, 'ACCESS_DENIED');
   assert(JSON.stringify(await anonRoster(id)) === '[]', 'the list stays hidden from a stranger');
 });
 
