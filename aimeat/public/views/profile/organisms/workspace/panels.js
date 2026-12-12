@@ -10,6 +10,7 @@
  * @structure renderSpacesAdd, renderSettingsPanel, renderShareTab, renderReviewTab, renderActivityTab
  * @usage import { renderSettingsPanel } from '/views/profile/organisms/workspace/panels.js';
  * @version-history
+ *   v2.30.1 -- 2026-12-12 -- A review row gives the time beside the date (approval-detail.js v1.3.0).
  *   v2.30.0 -- 2026-12-07 -- A review row names the publish by the item's title, with its place, what
  *     changes, the requester's note and who asked when, and opens an item of this workspace (../approval-detail.js;
  *     wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
@@ -365,7 +366,7 @@ export function renderReviewTab(ctx) {
               const d = approvalDetail(a);
               return html`
               <${Row} key=${a.id}>
-                <${Name} desc=${[...d.lines, requesterLine(a, fmtDate)]}>${d.name}<//>
+                <${Name} desc=${[...d.lines, requesterLine(a)]}>${d.name}<//>
                 <${Doors}>
                   ${d.open && d.open.ws === wsId ? html`<${Action} small row soft onClick=${() => openApprovalItem(orgId, d.open, { here: true })}>${d.openLabel}<//>` : null}
                   <${Action} small row onClick=${() => resolve(a.id, 'approve')} disabled=${busy}>${t('organisms.approve') || 'Approve'}<//>

@@ -23,6 +23,7 @@
  * @usage html`<${OrgApprovals} org=${org} ghii=${ghii} isCreator=${isCreator} isAdmin=${isAdmin}
  *   showToast=${showToast} onOpenWs=${onOpenWs} id="og-approvals" num="01" first onCount=${setN} />`
  * @version-history
+ *   v1.2.1 — 2026-12-12 — The requester line gives the time beside the date (approval-detail.js v1.3.0).
  *   v1.2.0 — 2026-12-07 — A publish or draft write in a workspace is named by its title, with its place,
  *     what changes and the requester's note, and opens the draft (approval-detail.js;
  *     wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
@@ -38,7 +39,6 @@ import { t } from '/js/i18n.js';
 import { onLiveUpdate } from '/lib/live-updates.js';
 import * as orgService from '/js/services/organisms.js';
 import { swallowed } from '/js/swallowed.js';
-import { fmtDate } from '/views/profile/organisms/helpers.js';
 import { Section } from '/components/Section.js';
 import { List, Row, Name, Desc, Doors } from '/components/List.js';
 import { Action } from '/components/Action.js';
@@ -122,7 +122,7 @@ export function OrgApprovals({ org, ghii, isCreator, isAdmin, showToast, onOpenW
           return html`
             <${Row} key=${a.id}>
               <${Name} desc=${d.lines}>${d.name}<//>
-              <${Desc} sub=${who.may ? null : who.why}>${requesterLine(a, fmtDate)}<//>
+              <${Desc} sub=${who.may ? null : who.why}>${requesterLine(a)}<//>
               <${Doors}>
                 ${d.open && onOpenWs ? html`<${Action} small row soft onClick=${() => openApprovalItem(org.id, d.open, { onOpenWs })}>${d.openLabel}<//>`
                   : ws && onOpenWs ? html`<${Action} small row soft onClick=${() => onOpenWs(ws)}>${x('openWs')}<//>` : null}

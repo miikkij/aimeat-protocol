@@ -13,11 +13,13 @@
  *   Opening the item: inside its workspace the row sends `aimeat-open-doc`; from the organism page it
  *   primes the workspace's openDoc request and opens the workspace (workspace-open-doc.js).
  * @structure approvalDetail(approval) → { name, lines, open, openLabel } · openApprovalItem(orgId, open, { here, onOpenWs }) ·
- *   requesterLine(approval, fmt) · accountOf(identity) · agentOf(identity)
+ *   requesterLine(approval) · accountOf(identity) · agentOf(identity)
  * @usage
  *   const d = approvalDetail(a);
  *   html`<${Name} desc=${d.lines}>${d.name}<//>`
  * @version-history
+ *   v1.3.0 — 2026-12-12 — The requester line gives the time to the minute beside the date, so two asks
+ *     of the same day tell which came later; it formats the moment itself and takes no format.
  *   v1.2.1 — 2026-12-12 — An objective's statement loses its closing stop in the line, which ends with one.
  *   v1.2.0 — 2026-12-12 — An agent's structure change of a workspace or the organism is named by what it
  *     does: the spaces, objectives and AI rules it adds, removes or changes (`context.change`,
@@ -28,6 +30,7 @@
  */
 import { t, tn } from '/js/i18n.js';
 import { swallowed } from '/js/swallowed.js';
+import { dateTime } from '/js/format.js';
 
 const k = (key) => `organisms.approvals.${key}`;
 
@@ -47,13 +50,15 @@ export function agentOf(identity) {
   return hash > 0 && !s.startsWith('eco:') ? s.slice(0, hash) : null;
 }
 
+/** Day and minute, so two asks of the same day tell which came later. */
+const WHEN = { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+
 /**
- * Who asked and when, as one line.
+ * Who asked and when, as one line: the date and the time to the minute.
  * @param {{ actor?: string, createdAt?: string }} a
- * @param {(iso: string) => string} fmt the page's date format
  */
-export function requesterLine(a, fmt) {
-  const when = a.createdAt ? fmt(a.createdAt) : '';
+export function requesterLine(a) {
+  const when = a.createdAt ? dateTime(a.createdAt, WHEN) : '';
   const agent = agentOf(a.actor);
   return agent ? t(k('byAgent'), { agent, who: accountOf(a.actor), when }) : t(k('by'), { who: accountOf(a.actor), when });
 }
