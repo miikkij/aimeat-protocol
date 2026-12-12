@@ -8,6 +8,7 @@
  *   a plain local run without DATABASE_URL checks SQLite only.
  * @usage cd aimeat && pnpm exec vitest run test/unit/refresh-recovery-race.test.ts
  * @version-history
+ *   2026-12-12 — Two tabs renewing the current token at once, also with a grace of 0.
  *   2026-12-12 — Two copies at once: at most one rotates; the other gets the grace answer, an access
  *     token and no new refresh token, as any holder of the previous token does inside its grace.
  *   v1.0.0 — 2026-12-12 — Initial (change-prover).
@@ -69,14 +70,14 @@ afterAll(async () => {
 
 interface Answer { status: number; code: string; rt: string | null }
 
-async function refresh(storage: Storage, rawToken: string): Promise<Answer> {
+async function refresh(storage: Storage, rawToken: string, cfg: AimeatConfig = config): Promise<Answer> {
     let rt: string | null = null;
     const req = { headers: { cookie: `aimeat_rt=${rawToken}`, 'x-aimeat-refresh': '1', 'user-agent': UA }, ip: '127.0.0.1', secure: false } as unknown as Request;
     const res = {
         cookie(name: string, value: string) { if (name === 'aimeat_rt') rt = value; },
         clearCookie() { /* no cookie jar */ },
     } as unknown as Response;
-    const out = await refreshOwnerSession(storage, config, req, res);
+    const out = await refreshOwnerSession(storage, cfg, req, res);
     return { status: out.ok ? 200 : out.status, code: out.ok ? 'ok' : out.code, rt };
 }
 
@@ -140,6 +141,17 @@ describe('the same-browser recovery racing another refresh of the same session',
         const next = winner ? await refresh(p.storage, winner) : null;
         expect({ a: a.code, b: b.code, rotations: [a.rt, b.rt].filter(Boolean).length, next: next?.code })
             .toEqual({ a: 'ok', b: 'ok', rotations: 1, next: 'ok' });
+    });
+
+    it.each(['sqlite', 'postgres-kysely'])('%s: with a grace of 0, the tab that loses the race is not taken as a recovery', async (name) => {
+        const p = provs.find((x) => x.name === name);
+        if (!p) return;
+        const noGrace = { ...config, refreshGraceMs: 0 } as AimeatConfig;
+        const { rt1 } = await rotatedSession(p.storage);
+        const [a, b] = await Promise.all([refresh(p.storage, rt1, noGrace), refresh(p.storage, rt1, noGrace)]);
+        // At most one rotation; a second rotation could only be a recovery that skipped the winner's token.
+        expect({ a: a.code, b: b.code, rotations: [a.rt, b.rt].filter(Boolean).length })
+            .toMatchObject({ rotations: 1 });
     });
 
     it.each(['sqlite', 'postgres-kysely'])('%s: the owner renewing rt1 while a copied rt0 recovers (owner first) leaves no live session undetected', async (name) => {

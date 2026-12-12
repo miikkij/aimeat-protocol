@@ -19,6 +19,7 @@
  *     refuses the recovery. A browser that lost the refresh answer stayed signed out with a theft alarm.
  *     A rotation is written only on the current hash it read; a refresh that loses that race checks
  *     again, up to three times, then answers 503 SESSION_BUSY (change-prover, two refreshes at once).
+ *     Only the first check may recover, so with a grace of 0 a tab that lost a race is not a recovery.
  *   2026-11-08 — establishOwnerSession decides a code key's first sign-in for every sign-in road: the
  *     key stops being the password, and the new details go in the answer or wait for the session's
  *     screen (secaudit2026nov08 round 14, key-credentials:rotation-gated-on-login-count-not-pending-invitation).
@@ -492,8 +493,10 @@ export async function refreshOwnerSession(
   // checks again against what the winner wrote: a sibling tab's token is then the previous one inside
   // its grace, a token a recovery skipped is reuse, and a copy that lost to the owner is unknown.
   const presentedHash = hashToken(rawToken);
+  // Only the first attempt may be a same-browser recovery: the recovery is for an answer lost earlier,
+  // and a retry is a request that just lost a race, whose token went past a grace of 0 at that moment.
   for (let attempt = 0; attempt < ROTATION_ATTEMPTS; attempt++) {
-    const out = await refreshOnce(storage, config, req, res, presentedHash);
+    const out = await refreshOnce(storage, config, req, res, presentedHash, attempt === 0);
     if (out !== ROTATION_LOST) return out;
   }
   // Not a refusal: the browser keeps its session and asks again (sdk-libs/auth/refresh-failure.js).
@@ -508,10 +511,11 @@ const ROTATION_LOST = Symbol('rotation-lost');
 /** One check and rotation of refreshOwnerSession. */
 async function refreshOnce(
   storage: Storage, config: AimeatConfig, req: Request, res: Response, presentedHash: string,
+  mayRecover: boolean,
 ): Promise<RefreshResult | typeof ROTATION_LOST> {
   const now = Date.now();
   const userAgent = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined;
-  const check = await checkRefreshSession(storage, presentedHash, now, config, { userAgent });
+  const check = await checkRefreshSession(storage, presentedHash, now, config, mayRecover ? { userAgent } : undefined);
   if (!check.ok) {
     // A refusal that names a session ends it (the cookie's row), except one already revoked.
     if (check.session && check.reason !== 'revoked') await storage.revokeSession(check.session.sessionId);
