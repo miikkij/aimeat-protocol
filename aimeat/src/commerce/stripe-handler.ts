@@ -20,6 +20,8 @@
  * @structure STRIPE_HANDLER_ID · stripeIdempotencyKey · stripePaymentHandler · stripeApi (module-local)
  * @usage registerPaymentHandler(stripePaymentHandler(config));
  * @version-history
+ *   2026-12-12 — chargeSaved puts the renewal's reference in the payment's metadata (aimeat_renewal), beside
+ *     its description, so the seller's Stripe names the package and the buyer it renewed.
  *   2026-12-01 — sellerKeyMode: whether the seller's stored key charges in Stripe's test mode
  *     (commerce/product-sale.ts, services/app/sale-readiness.ts).
  *   2026-10-30 — A credit card payment on a seller's own Stripe account, which only that seller
@@ -286,6 +288,9 @@ export function stripePaymentHandler(config: EncryptionConfig): PaymentHandler {
         off_session: 'true',
         confirm: 'true',
         description: `AIMEAT renewal ${reference}`,
+        // The same reference as metadata, as a checkout's card page carries aimeat_session, so the
+        // seller's Stripe names what the charge renewed where its tools filter by metadata.
+        'metadata[aimeat_renewal]': reference.slice(0, 500),
         // The renewal's reference names the period, so the daily job that retries a charge Stripe
         // accepted but the node timed out on gets the first charge back instead of a second one.
       }, undefined, stripeIdempotencyKey('renewal', reference));

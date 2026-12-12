@@ -13,6 +13,7 @@
  *   test/unit/stripe-testmode.test.ts, which needs STRIPE_TEST_SECRET_KEY.
  * @usage cd aimeat && pnpm exec vitest run test/unit/stripe-handler-requests.test.ts
  * @version-history
+ *   2026-12-12 — A renewal charge carries its reference as metadata (aimeat_renewal).
  *   2026-10-25 — A retry after a refunded attempt carries a new Idempotency-Key (secaudit2026oct22).
  *   2026-10-16 — Initial (QA audit F14a-01, F23a-01, P7-02).
  */
@@ -112,7 +113,7 @@ describe('the Stripe handler on an accepted request', () => {
     answers.push({ status: 200, body: { id: 'pi_r', status: 'succeeded' } });
     const r = await handler.chargeSaved!(ctx, { amount: 990_000, currency: 'EUR', reference: 'renew_1', saved: { customer: 'cus_1', payment_method: 'pm_1' }, seller } as never);
     expect(r).toEqual({ trackingCode: 'pi_r' });
-    expect(only().form).toMatchObject({ amount: '99', currency: 'eur', customer: 'cus_1', payment_method: 'pm_1', off_session: 'true', confirm: 'true', description: 'AIMEAT renewal renew_1' });
+    expect(only().form).toMatchObject({ amount: '99', currency: 'eur', customer: 'cus_1', payment_method: 'pm_1', off_session: 'true', confirm: 'true', description: 'AIMEAT renewal renew_1', 'metadata[aimeat_renewal]': 'renew_1' });
   });
 
   it('chargeSaved refuses a renewal that needs the buyer present', async () => {

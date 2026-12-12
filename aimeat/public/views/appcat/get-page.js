@@ -22,6 +22,8 @@
  * @structure GetAppPage({ get, e, loading, refusal, entries, entry, host, onOpen })
  * @usage html`<${GetAppPage} get=${get} e=${e} entries=${entries} entry=${id} host=${host} onOpen=${openEntry} />`
  * @version-history
+ *   2026-12-12 -- The note that the updates ended reads the repository's date first (updatesEnd), so it agrees
+ *     with state.updates_ended when an operator moved only the repository's grant.
  *   2026-12-12 -- A seller that refused this AIMEAT or did not answer is named with its reason (placeSilence),
  *     where the entry said the package is not on sale.
  *   2026-12-12 -- Automatic renewal (renewalPart): the choice under Buy and Renew, when it charges, and Stop or Turn
@@ -139,7 +141,7 @@ function actions(get, e, onView) {
     ${renewalPart(get, e)}
     ${toBuyHere ? html`<${Note} kind="quiet">${sellerLine(ps)}<//>` : null}
     ${ps && !held && !toBuyHere ? html`<${Note} kind="quiet">${placeSilence(e) || x('buy.notNow')}<//>` : null}
-    ${placeHeld(e) && updatesOver(ps) ? html`<${Note} kind="quiet">${x('buy.updatesEnded', { date: calendar(ps.held.updates_until.slice(0, 10)) })}<//>` : null}
+    ${placeHeld(e) && updatesOver(e) ? html`<${Note} kind="quiet">${x('buy.updatesEnded', { date: calendar(updatesEnd(e).slice(0, 10)) })}<//>` : null}
     ${e.price && !toBuy && !ps ? html`<${Note} kind="quiet">${x('cat.buyLater')}<//>` : null}
     ${demo ? html`<${Note} kind="quiet">${x('cat.trySub', { host: hostOf(demo) })}<//>` : null}
     ${!isInstalled(e) && !toBuy && hasApps(e) ? approval(get, e) : null}`;
@@ -169,8 +171,13 @@ function renewalPart(get, e) {
     ${turnOn ? html`<${Actions}><${Action} disabled=${!!get.busy} onClick=${() => get.setPlaceAutoRenew(e, true)}>${x('buy.autoStart')}<//><//>` : null}`;
 }
 
-/** The seller's updates for this AIMEAT ended. */
-const updatesOver = (ps) => !!ps?.held?.updates_until && Date.parse(ps.held.updates_until) <= Date.now();
+/**
+ * When this AIMEAT's updates end: the repository's date (`distribution`), which decides what it is
+ * served and `state.updates_ended`, else the seller's. The two differ only when an operator moved one.
+ */
+const updatesEnd = (e) => e?.distribution?.updates_until || e?.place_sale?.held?.updates_until || null;
+/** This AIMEAT's updates ended. */
+const updatesOver = (e) => !!updatesEnd(e) && Date.parse(updatesEnd(e)) <= Date.now();
 
 /**
  * Who sells a package to this AIMEAT and on what terms, next to its Buy button: the company, its
