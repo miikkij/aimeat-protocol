@@ -28,6 +28,10 @@
  *   every sentence on the page says computer.
  * @usage routed at /v1/home?computers=1 by spa.html (the older /v1/home?machines=1 opens it too)
  * @version-history
+ *   v1.5.0 — 2026-12-12 — "Add a computer" leads with the desktop app (AIMEAT Agency): download it,
+ *     add this AIMEAT's address, approve its code, name the computer. The two commands follow for a
+ *     server or a computer the app does not run on. The download is site.desktop_app_url; empty
+ *     leaves only the commands (canvas board K4, wish-agentit-sivu-kanvaksen-mukaan-…).
  *   v1.4.1 — 2026-11-28 — The programs prompt copies under PromptCard's default words, common.copyForAi
  *     ("Copy the prompt for your AI"); it read home.machines.programs.copyPrompt.
  *   v1.4.0 — 2026-10-31 — "Show in the overview" on each computer: the Overview page opened on it (views/home/overview.js).
@@ -72,7 +76,10 @@ import { useConfirm } from '/components/Modal.js';
 import { ConnectorSteps, NoComputersHere } from '/views/profile/agents/agent-guide.js';
 import { moveAgent } from '/js/services/agent-draft.js';
 import { machineName } from '/views/home/agents-band.js';
-import { storeHref, storeOpensSoon } from '/js/site.js';
+import { storeHref, storeOpensSoon, siteLink } from '/js/site.js';
+import { getNodeUrl } from '/js/services/auth.js';
+import { StepList } from '/components/StepList.js';
+import { Code } from '/components/Mark.js';
 import { PromptCard } from '/components/PromptCard.js';
 import { MachinePrograms, programsPrompt } from './machine-programs.js';
 
@@ -87,6 +94,34 @@ function runWords(modes) {
   return modes.includes('resident')
     ? m('runBoth', 'It starts an agent when work arrives, and it can keep one always on.')
     : m('runSpawn', 'It starts an agent when work arrives.');
+}
+
+/**
+ * The desktop app path: the steps a person takes on their own computer, with the download and this
+ * node's address to paste. Nothing when the operator set no download.
+ */
+function DesktopApp() {
+  const href = siteLink('desktopApp');
+  if (!href) return null;
+  const url = getNodeUrl();
+  return html`
+    <${Box} name=${m('app.title', 'AIMEAT Agency, the desktop app')}
+      marks=${html`<${Mark} tone="fine">${m('app.easiest', 'Easiest')}<//>`}>
+      <${Stack} gap="small">
+        <${Note} kind="lead">${m('app.lead', 'For your own Windows computer. The app runs your agents and shows whether they are healthy. You type no commands.')}<//>
+        <${StepList} steps=${[
+          m('app.step1', 'Download the app and install it.'),
+          html`${m('app.step2', 'Open it and add this AIMEAT by its address:')} <${Code}>${url}<//>`,
+          m('app.step3', 'The app shows a code. Approve the code here when AIMEAT asks you.'),
+          m('app.step4', 'Give the app your OpenRouter key. The agents on this computer use it for their AI.'),
+          m('app.step5', 'The computer appears on this page. Give it a name.'),
+        ]} />
+        <${Actions}>
+          <${Loud} href=${href} newTab>${m('app.download', 'Download AIMEAT Agency')}<//>
+          <${Action} copy=${url}>${m('app.copyAddress', 'Copy the address')}<//>
+        <//>
+      <//>
+    <//>`;
 }
 
 /** One machine: its facts, and the acts that concern it alone. */
@@ -285,8 +320,12 @@ export default function MachinesView({ navigate }) {
       ${accepting
         ? html`
           ${have}
-          <${SubHeading} level=${2} desc=${m('addDesc', 'Your own laptop, computer or server. Agents run on it and can use the models it can access. Run these two commands on it, approve the code it shows, and the computer appears on this page, where you give it a name.')}>
+          <${SubHeading} level=${2} desc=${m('addLead', 'Your own laptop, computer or server. Agents run on it and can use the models it can access.')}>
             ${m('addTitle', 'Add a computer')}
+          <//>
+          <${DesktopApp} />
+          <${SubHeading} level=${3} desc=${m('commandsDesc', 'For a server, or a computer the app does not run on. Run these two commands on it, approve the code it shows, and the computer appears on this page, where you give it a name.')}>
+            ${siteLink('desktopApp') ? m('commandsTitle', 'Or with two commands') : m('commandsOnly', 'With two commands')}
           <//>
           <${ConnectorSteps} session=${session} accepting=${true} />
           <${Note} kind="quiet">${m('addNote', 'The computer does work only while it is switched on.')}<//>`

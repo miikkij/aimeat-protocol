@@ -8,6 +8,7 @@
  * @structure SITE_LINK_CONFIG_FIELDS
  * @usage import { SITE_LINK_CONFIG_FIELDS } from './schema-site-links.js';
  * @version-history
+ *   v1.9.0 — 2026-12-12 — site.desktop_app_url: the desktop app's download on the Your computers page.
  *   v1.8.4 — 2026-12-11 — site.ai_credit_eur_per_usd's description says "AI allowance", the decided
  *     term the screens use; the setting's name stays.
  *   v1.8.3 — 2026-11-26 — site.contacts is `jsonList`: the Config tab edits it as JSON, where one item per
@@ -89,5 +90,6 @@ export const SITE_LINK_CONFIG_FIELDS: ConfigFieldShape<`siteLinks.${keyof SiteLi
   { key: 'siteLinks.aiCreditEurPerUsd', dotPath: 'site.ai_credit_eur_per_usd', envVar: 'AIMEAT_SITE_AI_CREDIT_EUR_PER_USD', type: 'string', validate: isEurPerUsd, immutable: false, range: 'a decimal above 0, at most 10, or empty', description: 'On a node bought from the store: euros of AI allowance per US dollar of this node\'s AI key limit, so the owner sees their AI allowance in euros. The store\'s fleet service writes it when it makes the key and again on every top-up, as the AI allowance in euros after the store\'s fee divided by the key\'s dollar limit (the day\'s EUR-per-USD rate it converted at). Empty: a dollar is shown as a euro' },  { key: 'siteLinks.signage', dotPath: 'site.signage_url', envVar: 'AIMEAT_SITE_SIGNAGE_URL', type: 'string', validate: isEmptyOrHttpUrl, immutable: false, description: 'The signage screen the front page frames as its "built by asking" example. Empty hides the example; aimeat.io sets its own screen here' },
   { key: 'siteLinks.signageAdmin', dotPath: 'site.signage_admin_url', envVar: 'AIMEAT_SITE_SIGNAGE_ADMIN_URL', type: 'string', validate: isEmptyOrHttpUrl, immutable: false, description: 'The admin panel the front page\'s signage example was made in (the example\'s second link)' },
   { key: 'siteLinks.incubator', dotPath: 'site.incubator_url', envVar: 'AIMEAT_SITE_INCUBATOR_URL', type: 'string', validate: isEmptyOrHttpUrl, immutable: false, description: 'The agent incubator (adopt a ready-made helper): the "start here" link on the front page\'s incubator card' },
+  { key: 'siteLinks.desktopApp', dotPath: 'site.desktop_app_url', envVar: 'AIMEAT_SITE_DESKTOP_APP_URL', type: 'string', validate: isEmptyOrHttpUrl, immutable: false, description: 'Where the owner downloads the desktop app that connects a computer to this AIMEAT (AIMEAT Agency), shown first on the Your computers page. Unset: the app\'s latest public release. Empty hides the download; the page still shows the two commands' },
   { key: 'siteLinks.contacts', dotPath: 'site.contacts', envVar: 'AIMEAT_SITE_CONTACTS', type: 'object', jsonList: true, validate: isContactList, immutable: false, description: 'People shown on the public pages, in the order they should be approached: a JSON list of {name, role, email, phone, linkedin}. Every "talk to us" control uses the first entry with an email; empty shows no contact card at all' },
 ];

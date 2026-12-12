@@ -9,6 +9,7 @@
  * @structure SiteContact · SiteLinksConfig
  * @usage import type { SiteLinksConfig, SiteContact } from './types-site-links.js';
  * @version-history
+ *   v1.10.0 — 2026-12-12 — desktopApp: where the Your computers page downloads the desktop app.
  *   v1.9.0 — 2026-11-01 — buildQueue: the operator's build queue for "build it with you" (Jouni, 1.11 16.22).
  *   v1.8.0 — 2026-11-01 — aiEurPerMessage removed the same night: no message counts are shown to a
  *     customer (Jouni, 1.11 04.00).
@@ -146,6 +147,11 @@ export interface SiteLinksConfig {
   devLinks: 'auto' | 'show' | 'hide';
   /** The agent incubator: where a visitor adopts a ready-made helper. Empty hides its card's door. */
   incubator: string;
+  /**
+   * Where the owner downloads the desktop app that connects a computer (AIMEAT Agency). Defaults to
+   * the app's latest public release; empty hides the download, and the page keeps the commands.
+   */
+  desktopApp: string;
   /**
    * The signage screen the front page frames as its "built by asking" example, and the admin panel
    * it was made in. Empty hides the whole example: until 2026-09-29 every node showed aimeat.io's.

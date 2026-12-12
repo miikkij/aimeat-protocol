@@ -8,6 +8,8 @@
  * @structure parseSiteContacts() · siteLinksFromEnv() · buildCodeFromEnv()
  * @usage import { siteLinksFromEnv } from './site-contacts.js';
  * @version-history
+ *   v1.11.0 — 2026-12-12 — AIMEAT_SITE_DESKTOP_APP_URL: where the Your computers page downloads the
+ *     desktop app; unset, the app's latest release, and an empty value hides the download.
  *   v1.10.0 — 2026-11-01 — buildCodeFromEnv(): the store's build code for a place (format in utils/build-code.ts).
  *   v1.9.0 — 2026-11-01 — AIMEAT_SITE_BUILD_QUEUE_URL: the operator's build queue for "build it with you".
  *   v1.8.0 — 2026-11-01 — AIMEAT_SITE_AI_EUR_PER_MESSAGE removed the same night: no message counts
@@ -28,6 +30,9 @@
  */
 import type { SiteContact, SiteLinksConfig } from '../config-types.js';
 import { logger } from '../utils/logger.js';
+
+/** The AIMEAT Agency desktop app's latest public release: Windows installers (.exe and .msi). */
+export const DESKTOP_APP_RELEASES = 'https://github.com/miikkij/crewaimeat/releases/latest';
 import { isEurPerUsd } from '../utils/eur-per-usd.js';
 import { BUILD_CODE } from '../utils/build-code.js';
 
@@ -123,6 +128,8 @@ export function siteLinksFromEnv(): SiteLinksConfig {
     // Anything but 'show' or 'hide' is 'auto', so a typo keeps the default rather than deciding.
     devLinks: devLinksFromEnv((process.env.AIMEAT_SITE_DEV_LINKS ?? '').trim().toLowerCase()),
     incubator: (process.env.AIMEAT_SITE_INCUBATOR_URL ?? '').trim(),
+    // Unset: the desktop app's latest public release. Set to "" by an operator who ships no download.
+    desktopApp: (process.env.AIMEAT_SITE_DESKTOP_APP_URL ?? DESKTOP_APP_RELEASES).trim(),
     signage: (process.env.AIMEAT_SITE_SIGNAGE_URL ?? '').trim(),
     signageAdmin: (process.env.AIMEAT_SITE_SIGNAGE_ADMIN_URL ?? '').trim(),
     contacts: parseSiteContacts(),
