@@ -7832,7 +7832,7 @@ components:
                 workflow of its own workspace, or of the workspace `ws` names in the same organism, which runs
                 there with that workspace's rights and its doers' consent. A cycle (A runs B runs A) and more
                 than 5 levels of sub-workflows are refused at save.
-            function: { type: string, description: 'function: the AI function the step calls, aifn:<owner>/<name>, as the run''s principal on that principal''s AI. Costs work:request and ai:use. Its `input` is an object whose strings are templated with the run''s variables, or `input_key` names an owner record whose value is the input; its output object is written to `result_to_key`. A workspace workflow takes no function step.' }
+            function: { type: string, description: 'function: the AI function the step calls, aifn:<owner>/<name>, as the run''s principal on that principal''s AI. Costs work:request and ai:use. Its `input` is an object whose strings are templated with the run''s variables, or `input_key` names an owner record whose value is the input; its output object is written to `result_to_key`. In a workspace workflow the step names its member (`by.owner`), runs on that member''s AI with their consent of kind ai, takes `input` and no `input_key`, reaches the function through a binding to this workspace workflow, and writes a workspace record.' }
             input_key: { type: string, maxLength: 400, description: 'function: an owner-namespace key whose record is the input object (under the run''s key prefix).' }
             version:
               oneOf:
@@ -76828,8 +76828,9 @@ paths:
                     source type is `ai-function`. Private and active by default. The publishing policy
                     holds once it is visible to others (`disabled` refuses owner and public,
                     `self_only` refuses public); a private function is allowed under every policy word.
-                    Fields that later phases enforce (other payers, running in another's name, the
-                    levels adjustable and closed, bindings, outside content) are 400 NOT_YET_SUPPORTED.
+                    Who pays, in whose name it runs, the openness level, the floor, grants, bindings and
+                    the quota are its contract (below); a buyer payer and outside content are 400
+                    NOT_YET_SUPPORTED.
                     On PUT, `function` publishes a new version, which must be higher than the current
                     one (409 VERSION_NOT_NEWER) and keep the name; the account's functions whose `calls`
                     lock this one are then tested with the new version, and each one's lock moves (a
@@ -76888,16 +76889,92 @@ paths:
                     ai:
                       type: object
                       properties:
-                        role: { type: string, description: "An AI role id of the caller. Left out, the function runs on the caller's default model." }
+                        role: { type: string, description: "An AI role id of the payer. Left out, the function runs on the payer's default model." }
                         maxOutputTokens: { type: integer, minimum: 16, maximum: 16000 }
+                        provider: { type: string, maxLength: 100, description: "The payer's provider the function runs on, with `model`." }
+                        model: { type: string, maxLength: 200, description: "The model the function runs on. A caller's data-owner policy is checked against it before the call when someone else pays." }
                     cache:
                       type: object
                       properties:
                         ttlSeconds: { type: integer, minimum: 0, maximum: 2592000, description: 0 is no cache; the cache is per caller. }
+                    payers:
+                      type: object
+                      description: >-
+                        Whose AI runs it and pays. `caller` (default), `owner` (the function's account),
+                        or `node` (the node's own AI; only a function the operator writes, 400
+                        NODE_PAYER_OPERATOR_ONLY). When the payer is not the caller, the caller's own
+                        model policy is read first and a model it does not allow is 409 DATA_OWNER_POLICY,
+                        and the prompt and the model's answer are not shown to the caller.
+                      properties:
+                        allowed: { type: array, minItems: 1, items: { type: string, enum: [caller, owner, node] } }
+                        default: { type: string, enum: [caller, owner, node] }
+                    runAs:
+                      type: object
+                      description: >-
+                        In whose name the body runs. `owner` runs a workflow or extension body in the
+                        function's account for any caller who may reach it, with only `ownerScopes`
+                        (required then); `caller` (default) runs it only for the owner's side.
+                      properties:
+                        allowed: { type: array, minItems: 1, items: { type: string, enum: [caller, owner] } }
+                        default: { type: string, enum: [caller, owner] }
+                        ownerScopes: { type: array, maxItems: 30, items: { type: string, maxLength: 80 } }
                     openness:
                       type: object
+                      description: >-
+                        How much a caller sees and changes. `open`: the prompt and the exported prompt are
+                        shown, and the caller may pick the model and pay itself. `adjustable`: the prompt
+                        is shown, the caller picks from `models`. `closed`: the prompt, the model and the
+                        calls stay hidden, the payer and model are the author's (403 OPENNESS_CLOSED), and
+                        `floor` is required. `directCall` false lets people use it only through a binding
+                        (403 FUNCTION_BOUND_USE_ONLY); it defaults to false for a closed function with
+                        bindings.
                       properties:
-                        level: { type: string, enum: [open] }
+                        level: { type: string, enum: [open, adjustable, closed] }
+                        models: { type: array, maxItems: 20, items: { type: string, maxLength: 200 } }
+                        directCall: { type: boolean }
+                    floor:
+                      type: object
+                      description: What a closed function never hides; every reader of the card sees it, with `madeByAi` true.
+                      required: [recipients, countries, training, retention]
+                      properties:
+                        recipients: { type: string, maxLength: 200, description: 'To whom the data goes, as a category (an AI provider in the EU), never a model name.' }
+                        countries: { type: array, minItems: 1, maxItems: 30, items: { type: string, pattern: '^(?:[A-Z]{2}|EU|EEA)$' } }
+                        training: { type: boolean }
+                        retention: { type: string, maxLength: 120 }
+                        personalData: { type: array, maxItems: 20, items: { type: string, maxLength: 60 } }
+                    visibility:
+                      type: object
+                      description: >-
+                        Who reaches a private function besides its account. `grants`: local identities
+                        (400 GRANT_NOT_LOCAL otherwise) or `organism:<id>` for its members. `bindings`:
+                        one of the owner's own apps (400 BINDING_APP_NOT_FOUND, BINDING_NOT_YOURS) or a
+                        workspace workflow of an organism the owner belongs to; a binding lets the app's
+                        users, or the workflow's members in its function steps, run it.
+                      properties:
+                        grants: { type: array, maxItems: 50, items: { type: string, maxLength: 250 } }
+                        bindings:
+                          type: array
+                          maxItems: 20
+                          items:
+                            type: object
+                            properties:
+                              app: { type: string, description: 'One of your apps by its name (shop, alice/shop or alice/shop.html); stored as <owner>/<file>.html.' }
+                              workflow:
+                                type: object
+                                properties:
+                                  organism: { type: string }
+                                  ws: { type: string }
+                                  id: { type: string }
+                    quota:
+                      type: object
+                      description: >-
+                        How many runs one caller gets per period on someone else's AI. Past it,
+                        `refuse` is 429 FUNCTION_QUOTA with `details { limit, used, period }`;
+                        `caller-pays` runs it on the caller's own AI. Only with a payer other than caller.
+                      properties:
+                        perCaller: { type: integer, minimum: 1, maximum: 1000000 }
+                        period: { type: string, enum: [day, month] }
+                        overflow: { type: string, enum: [refuse, caller-pays] }
                     tags: { type: array, items: { type: string } }
       responses:
         '201':
@@ -77143,18 +77220,30 @@ paths:
                   oneOf:
                     - type: string
                     - type: object
+                model:
+                  type: string
+                  maxLength: 200
+                  description: >-
+                    For an AI function: the model to run on. At level open any model, at adjustable
+                    one of the function's `models` (400 MODEL_NOT_OFFERED), never at closed (403
+                    OPENNESS_CLOSED) unless the caller is the function's own account.
+                pay:
+                  type: string
+                  enum: [me]
+                  description: For an AI function another account pays for, run it on the caller's own AI instead. Not at level closed (403 OPENNESS_CLOSED).
       responses:
         '200':
           description: >-
             Invoke result. For an AI function, `result` is always an object that matches its output
             schema, and `function` says the version, the model, whether the caller's cache answered
             (`cached`, `cached_at`), the model calls, the cost in USD, which key paid and the
-            provenance record. The function runs as the caller: the caller's role settings and model
-            policy apply and the caller's key pays. 502 OUTPUT_SHAPE when the model's answer missed the
-            output schema twice; 403 FUNCTION_CALLER_NOT_SUPPORTED for a session of another node or
-            the anonymous principal; an AI call's refusal keeps its own status and code. A function
-            whose body is a workflow or an extension action runs only for the function's own account
-            and its agents (403 BODY_RUNS_IN_OWNER_ACCOUNT), and its calls of other functions are held
+            provenance record. The function runs on its payer's AI (`function.payers`; the caller by
+            default): the payer's role settings and key apply. 502 OUTPUT_SHAPE when the model's answer
+            missed the output schema twice; 403 FUNCTION_CALLER_NOT_SUPPORTED for a session of another
+            node or the anonymous principal; an AI call's refusal keeps its own status and code. A
+            function whose body is a workflow or an extension action runs only for the function's own
+            account and its agents (403 BODY_RUNS_IN_OWNER_ACCOUNT) unless it runs as its owner
+            (`function.runAs`), and its calls of other functions are held
             to the versions its `calls` lock: a call it does not declare is 409 CALL_NOT_DECLARED, a
             cycle 409 FUNCTION_CYCLE, a chain deeper than its limits 409 DEPTH_EXCEEDED, past its cost
             ceiling 409 COST_CEILING, past its time 504 FUNCTION_TIMEOUT. `function.run_id` names a
@@ -77164,7 +77253,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/AimeatEnvelope'
         '403':
-          description: MCP_CAPABILITY_NEEDS_APPROVAL (another account's capability over a server where each person signs in with their own account waits for the caller's account to allow it, as the node setting mcp.capability_use_approval decides; the message names the request and the setting's label on the admin Config page, and details names the setting and its value), MCP_CAPABILITY_NOT_YOURS, or another refusal the remote call gives.
+          description: MCP_CAPABILITY_NEEDS_APPROVAL (another account's capability over a server where each person signs in with their own account waits for the caller's account to allow it, as the node setting mcp.capability_use_approval decides; the message names the request and the setting's label on the admin Config page, and details names the setting and its value), MCP_CAPABILITY_NOT_YOURS, or another refusal the remote call gives. FUNCTION_BOUND_USE_ONLY, an AI function this caller may use only through the app or workspace workflow it is bound to. OPENNESS_CLOSED, a model or payer choice on a closed function.
+        '409':
+          description: For an AI function, DATA_OWNER_POLICY (someone else pays and the function's model is not one the caller's AI settings allow for their data), CALL_NOT_DECLARED, FUNCTION_CYCLE, DEPTH_EXCEEDED or COST_CEILING.
+        '429':
+          description: FUNCTION_QUOTA, the caller used the runs the function's quota gives per day or month on its owner's AI; details { limit, used, period }.
         '404':
           description: NOT_FOUND (no such capability, or one this caller may not reach, such as another owner's private one or draft), or EXTENSION_NOT_FOUND (the extension or the action its ref names is not installed).
 

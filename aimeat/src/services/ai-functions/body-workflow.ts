@@ -21,6 +21,7 @@
  *   its cost as it runs, and the run's total is counted without it twice (spentUsd counts steps).
  * @structure runWorkflowBody
  * @version-history
+ *   v1.1.0 — 2026-12-12 — `who.narrow`: in the owner's name, the run starts with only the words the owner gave the function (phase 3).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -65,7 +66,7 @@ function outputOf(value: unknown): Record<string, unknown> | null {
 
 export async function runWorkflowBody(
   deps: { storage: Storage; config: AimeatConfig },
-  who: { principal: string; ownerGhii: string },
+  who: { principal: string; ownerGhii: string; narrow?: string[] },
   ref: string,
   body: WorkflowBody,
   input: Record<string, unknown>,
@@ -81,9 +82,15 @@ export async function runWorkflowBody(
     throw new FunctionRunError('WORKFLOW_VERSION_GONE', 409,
       `Version ${body.version} of the workflow ${body.workflow} that ${ref} runs is not kept any more. Publish the function with a version of the workflow that is kept.`);
   }
-  const kind = principalKindOf(who.principal);
-  const actor = await principalActor(storage, config.nodeId, ownerName, { kind: kind === 'person' ? 'owner' : kind === 'eco' ? 'ecosystem' : 'agent', id: who.principal });
-  const caller = { roles: [...actor.caller.roles], scopes: [...actor.caller.scopes], principal: actor.caller.principal };
+  // In the owner's name (runAs owner): the owner's account with only the words the owner gave the
+  // function, as an agent of the owner holds its own; the run's steps cost them as they cost an agent.
+  const caller = who.narrow
+    ? { roles: ['agent'], scopes: [...who.narrow], principal: who.ownerGhii, narrowedOwner: true }
+    : await (async () => {
+      const kind = principalKindOf(who.principal);
+      const actor = await principalActor(storage, config.nodeId, ownerName, { kind: kind === 'person' ? 'owner' : kind === 'eco' ? 'ecosystem' : 'agent', id: who.principal });
+      return { roles: [...actor.caller.roles], scopes: [...actor.caller.scopes], principal: actor.caller.principal };
+    })();
 
   registerChain(chain);
   try {

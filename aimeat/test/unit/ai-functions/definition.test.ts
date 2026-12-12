@@ -6,6 +6,7 @@
  *   refusal of fields later phases enforce), the semver order, the function id, the parse of a
  *   model's answer, the cache's input hash and the call log's field names.
  * @version-history
+ *   v1.2.0 — 2026-12-12 — The phase-3 fields leave the later-phase list; the defaults include the contract (contract.test.ts covers it).
  *   v1.1.0 — 2026-12-12 — `calls` and a workflow or extension body are phase 2's and leave the later-phase list (chain.test.ts covers them).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 1).
  */
@@ -30,7 +31,10 @@ describe('checkDefinition', () => {
     expect(r.value.body).toEqual({ kind: 'prompt', prompt: 'Rate it.' });
     expect(r.value.ai).toEqual({});
     expect(r.value.cache).toEqual({ ttlSeconds: 0 });
-    expect(r.value.openness).toEqual({ level: 'open' });
+    expect(r.value.openness).toEqual({ level: 'open', directCall: true });
+    expect(r.value.payers).toEqual({ allowed: ['caller'], default: 'caller' });
+    expect(r.value.runAs).toEqual({ allowed: ['caller'], default: 'caller', ownerScopes: [] });
+    expect(r.value.visibility).toEqual({ grants: [], bindings: [] });
   });
 
   it('reads the contract from the capability fields when the function leaves them out', () => {
@@ -62,12 +66,9 @@ describe('checkDefinition', () => {
     }
   });
 
+  // The fields of phase 3 (payers, runAs, openness, visibility) are taken now (contract.test.ts).
   it.each([
-    { openness: { level: 'closed' } },
-    { openness: 'adjustable' },
-    { payers: { allowed: ['caller', 'owner'] } },
-    { runAs: { allowed: ['app'] } },
-    { visibility: { bindings: [{ app: 'a/b' }] } },
+    { payers: { allowed: ['buyer'] } },
     { externalContent: true },
   ])('refuses the later-phase field %j with NOT_YET_SUPPORTED', (patch) => {
     const r = checkDefinition({ ...base, ...patch });

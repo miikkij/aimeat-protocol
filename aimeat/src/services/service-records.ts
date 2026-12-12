@@ -39,7 +39,7 @@
  *   const holds = serviceRecords<Hold>(storage, 'example-holds.', { parse: parseHold });
  *   await holds.put(ownerGhii, id, hold); const hold = await holds.get(ownerGhii, id);
  * @version-history
- *   v1.2.0 -- 2026-12-12 -- `put` takes `ttlHours`, so a record kept for a while (an AI function's cache) ends with the TTL sweep.
+ *   v1.2.0 -- 2026-12-12 -- `put` and `update` take `ttlHours`, so a record kept for a while (an AI function's cache) ends with the TTL sweep.
  *   v1.1.0 -- 2026-12-12 -- `create` (only when no record exists) and `update` (a change computed from
  *     the live value, run again after a concurrent write), for the AI function record, where a
  *     create and a version publish computed from a stale read lost a writer's work (AI functions phase 1).
@@ -90,7 +90,7 @@ export interface ServiceRecords<T> {
    * when there is none) and answers the new one, and runs again on the newer value when a concurrent
    * writer got there first. A throw from `change` writes nothing and passes through.
    */
-  update(ownerGhii: string, key: string, change: (live: T | null) => T): Promise<T>;
+  update(ownerGhii: string, key: string, change: (live: T | null) => T, opts?: { ttlHours?: number | null }): Promise<T>;
   /** Every record of this kind the account holds, in key order. */
   list(ownerGhii: string): Promise<Array<{ key: string; value: T }>>;
   /** Remove one record. True when there was one. */
@@ -163,7 +163,7 @@ export function serviceRecords<T>(storage: Storage, prefix: string, opts: Servic
       }));
     },
 
-    async update(ownerGhii, key, change) {
+    async update(ownerGhii, key, change, opts) {
       const ns = serviceNamespaceOf(ownerGhii);
       const k = fullKey(key);
       for (let attempt = 0; attempt < PUT_ATTEMPTS; attempt++) {
@@ -171,7 +171,7 @@ export function serviceRecords<T>(storage: Storage, prefix: string, opts: Servic
         const existing = await storage.getMemory(ns, k);
         const next = change(existing ? parse(existing.value) : null);
         const record: MemoryRecord = {
-          key: k, ownerGaii: ns, value: next as MemoryRecord['value'], visibility: 'private', tags: [], ttlHours: null,
+          key: k, ownerGaii: ns, value: next as MemoryRecord['value'], visibility: 'private', tags: [], ttlHours: opts?.ttlHours ?? null,
           version: (existing?.version ?? 0) + 1, createdAt: existing?.createdAt ?? at, updatedAt: at,
         };
         const written = existing

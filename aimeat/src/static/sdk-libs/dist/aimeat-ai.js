@@ -1930,6 +1930,31 @@
      */
     genRules,
     /**
+     * Run one AI function by its id and get its output, checked against the function's output schema.
+     * It runs for the signed-in person on the AI its author set: their own, or the author's when the
+     * author pays. A function the author bound to this app runs here although it is private, and only
+     * here. Throws with `.code` (FUNCTION_QUOTA when the author's quota for this person is used up,
+     * FUNCTION_BOUND_USE_ONLY, INPUT_SHAPE, SCOPE_DENIED without ai:use) and the node's details.
+     *
+     *   const r = await AIMEAT.ai.fn('aifn:alice/rate-offer', { offer_text });
+     *   render(r.output.score);
+     *
+     * @param {string} id  the function's id, aifn:<owner>/<name>
+     * @param {Record<string, unknown>} input  one object that matches the function's input schema
+     * @param {{ version?: string }} [opts]
+     * @returns {Promise<{ output: Record<string, unknown>, version: string, cached?: boolean }>}
+     */
+    async fn(id, input, opts) {
+      const o = opts || {};
+      const data = await postJson(
+        "/v1/capabilities/" + encodeURIComponent(String(id || "")) + "/invoke",
+        Object.assign({ input: input || {} }, o.version ? { version: o.version } : {}),
+        "The AI function did not run"
+      );
+      const meta = data && data.function || {};
+      return { output: data && data.result, version: meta.version, cached: meta.cached === true };
+    },
+    /**
      * Today's spend snapshot (owner-only). Useful for "AI used: $0.04 / $1.00".
      */
     async usage() {

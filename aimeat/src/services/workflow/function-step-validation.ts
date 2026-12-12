@@ -9,7 +9,7 @@
  *   THE VERSION IS PINNED AT SAVE, as a sub-workflow step is bound (subflow-validation.ts): a step
  *   saved without a version is bound to the function's version of that moment, written into the
  *   definition, so a new version of the function changes nothing in a workflow until it is saved
- *   again with that version. A workspace workflow takes no function step (team-rules.ts).
+ *   again with that version. A workspace workflow's function step names its member and takes no input_key (team-rules.ts).
  * @structure functionStepErrors · pinFunctionStepsAtSave
  * @version-history
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).

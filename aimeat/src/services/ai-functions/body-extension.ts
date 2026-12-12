@@ -15,6 +15,7 @@
  *   function's declared calls and locks.
  * @structure runExtensionBody
  * @version-history
+ *   v1.1.0 — 2026-12-12 — `who.narrow`: in the owner's name, an agent-kind caller with only the words the owner gave (phase 3).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -33,7 +34,7 @@ type ExtensionBody = Extract<AiFunctionDefinition['body'], { kind: 'extension' }
 
 export async function runExtensionBody(
   deps: { storage: Storage; config: AimeatConfig },
-  who: { principal: string; ownerGhii: string },
+  who: { principal: string; ownerGhii: string; narrow?: string[] },
   ref: string,
   body: ExtensionBody,
   input: Record<string, unknown>,
@@ -42,8 +43,12 @@ export async function runExtensionBody(
   const { storage, config } = deps;
   const ownerName = localAccountName(who.ownerGhii);
   const pk = principalKindOf(who.principal);
-  const kind = pk === 'person' ? 'owner' as const : pk === 'eco' ? 'ecosystem' as const : 'agent' as const;
-  const actor = await principalActor(storage, config.nodeId, ownerName, { kind, id: who.principal });
+  // In the owner's name (runAs owner): an agent-kind caller of the owner's account holding only the
+  // words the owner gave the function, so the action's own scope checks narrow it as they narrow an agent.
+  const kind = who.narrow ? 'agent' as const : pk === 'person' ? 'owner' as const : pk === 'eco' ? 'ecosystem' as const : 'agent' as const;
+  const actor = who.narrow
+    ? { caller: { roles: ['agent'], scopes: [...who.narrow] } }
+    : await principalActor(storage, config.nodeId, ownerName, { kind, id: who.principal });
   const recorder = createRefusalRecorder();
   const out = await invokeExtensionAction({
     config, storage, enforcePaywall,

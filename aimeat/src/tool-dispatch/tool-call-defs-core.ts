@@ -600,6 +600,8 @@ export const coreTools: ConnectCliToolDefinition[] = [
                 ...(typeof input.dry_run === 'boolean' ? { dry_run: input.dry_run } : {}),
                 ...(optionalString(input, 'compare_version') ? { compare_version: optionalString(input, 'compare_version') } : {}),
                 ...(input.check_output !== undefined ? { check_output: input.check_output } : {}),
+                ...(optionalString(input, 'model') ? { model: optionalString(input, 'model') } : {}),
+                ...(optionalString(input, 'pay') ? { pay: optionalString(input, 'pay') } : {}),
             },
         ),
     },

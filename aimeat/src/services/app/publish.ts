@@ -40,6 +40,7 @@
  *   });
  *   if ('refusal' in out) return res.status(out.refusal.status).json(error(...));
  * @version-history
+ *   2026-12-12 — The AI functions the app names in its meta: the answer says which run for its users through it (function-use.ts).
  *   2026-12-08 — A warning when the page carries its pictures or game data inline (inline-data.ts).
  *   2026-12-04 — next_steps is told the version this publish made and the source it replaced, so it
  *     can say where the app's Cultivar parts stand and what the version removed (cultivar/copies.ts).
@@ -165,6 +166,7 @@ import { recordAccountEvent } from '../account/events.js';
 import { provenanceForWrite, provenanceDeclarationRefusal } from '../ai/provenance.js';
 import { sanitizeDescriptions } from './publish-helpers.js';
 import { lintAppAiDisclosure, type AppAiLintResult } from './ai-posture.js';
+import { functionUseHints } from './function-use.js';
 import { unknownModelHints, provenanceModelFindings } from './ai-model-hints.js';
 import { lintAppArtifact, loadsAtelierKit, type AppArtifactFinding } from './artifact-lint.js';
 import { stripServedMarks, type ServedMarkRemoval } from './serve-marks-strip.js';
@@ -559,6 +561,8 @@ export async function publishApp(
   // A declared model the catalogue does not know (app-ai-model-hints.ts; outside the posture check,
   // whose import graph must not reach the catalogue store).
   if (aiLint) aiLint.hints.push(...unknownModelHints(aiLint.posture.models));
+  // The AI functions the app names (meta aimeat-functions): which run for its users through it (function-use.ts).
+  if (aiLint) aiLint.hints.push(...await functionUseHints(storage, `${ownerName}/${filename}`, data.toString('utf8')));
 
   // WHERE THIS APP PUTS WHAT. The node READS the map somebody wrote and stamps its summary on the
   // manifest. It does NOT draft one: a map guessed from permission words produced the same confident

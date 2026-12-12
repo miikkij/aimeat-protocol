@@ -17,6 +17,7 @@
  *   Its cost goes onto the step for the run's cost cap, as an ai step's does (run-cost.ts spendsAi).
  * @structure dispatchFunctionStep
  * @version-history
+ *   v1.1.0 — 2026-12-12 — A workspace workflow's function step: the named member's AI, the binding to this workspace workflow, a workspace record (phase 3).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
 import type { StepDeps, OnPushTerminal } from './engine-steps.js';
@@ -35,6 +36,9 @@ import { runAiFunction, FunctionRunError } from '../ai-functions/run.js';
 import { chainFromRef } from '../ai-functions/chain.js';
 import { readAiRecords } from '../ai/inputs.js';
 import { runReader } from './run-reader.js';
+import { doerOwnerOf } from './team-doer.js';
+import { writeTeamStepValue } from './team-data.js';
+import { localAccountName } from '../../utils/gaii.js';
 
 /** An input object whose strings are templated with the run's variables, at every depth. */
 function templated(value: unknown, vars: Record<string, string>): unknown {
@@ -60,8 +64,17 @@ export function dispatchFunctionStep(
   const info: AnswerInfo = {};
   let spentUsd = 0;
 
+  // A workspace workflow's function step (phase 3) runs on the AI account of the member the step names,
+  // who allowed it (team-doer.ts asked before this dispatch), through the binding of the function to
+  // this workspace workflow; its result is a workspace record written as that member.
+  const team = run.defSnapshot?.scope;
+  const doer = team ? doerOwnerOf(run, step) : undefined;
   const landValue = (value: unknown, provenanceId?: string): ResultWrite | undefined => {
     if (!action.result_to_key) return undefined;
+    if (team) {
+      return () => writeTeamStepValue(deps, team, { owner: doer ?? localAccountName(ownerGhii) },
+        { key: template(action.result_to_key!, run.vars), value, pipeline: `workflow:${team.id}/${stepId}`, ...(provenanceId ? { provenanceId } : {}) });
+    }
     const key = (run.keyPrefix ?? '') + template(action.result_to_key, run.vars);
     return () => writeStepValue(deps, ownerGhii, run, {
       key, value, visibility: 'owner', tags: ['workflow-function-result'],
@@ -88,12 +101,17 @@ export function dispatchFunctionStep(
   };
 
   const fire = async (): Promise<ResultWrite | undefined> => {
-    const principal = principalOf(run, ownerGhii);
-    const w = await workflowAiCaller(deps.storage, run);
-    const ai = { caller: w.caller, ...(w.agent ? { agent: w.agent } : {}), ...(w.verifiedApp ? { verifiedApp: w.verifiedApp } : {}) };
-    const rec = await reachableFunction(deps.storage, principal, action.function);
+    if (team && !doer) throw new FunctionRunError('NO_DOER', 400, 'A function step of a workspace workflow names the member whose AI runs it (by.owner).');
+    const memberGhii = doer ? `${doer}@${deps.config.nodeId}` : undefined;
+    const principal = memberGhii ?? principalOf(run, ownerGhii);
+    const ai = team ? { caller: 'owner' as const } : await (async () => {
+      const w = await workflowAiCaller(deps.storage, run);
+      return { caller: w.caller, ...(w.agent ? { agent: w.agent } : {}), ...(w.verifiedApp ? { verifiedApp: w.verifiedApp } : {}) };
+    })();
+    const rec = await reachableFunction(deps.storage, principal, action.function,
+      team ? { workflow: { organism: team.organism, ws: team.ws, id: team.id } } : {});
     const chain = run.fnChain ? chainFromRef(run.fnChain) : undefined;
-    const session = { principal, ownerGhii, payer: principalCaller(principal).payer, visitor: false, anonymous: false };
+    const session = { principal, ownerGhii: memberGhii ?? ownerGhii, payer: principalCaller(principal).payer, visitor: false, anonymous: false };
     const out = await runAiFunction(deps, { session, ai, aiAllowed: true, appId: `workflow:${workflowId}` }, rec, await inputOf(), {
       ...(action.version ? { version: action.version } : {}),
       ...(chain ? { chain } : run.mode === 'full-sandbox' ? { dryRun: true } : {}),

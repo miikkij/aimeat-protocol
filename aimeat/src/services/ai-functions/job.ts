@@ -19,6 +19,7 @@
  *   operator trail.
  * @structure AiJobFunction · startFunctionJob(storage, principal, spec) · runFunctionJob(deps, job, ai)
  * @version-history
+ *   v1.1.0 — 2026-12-12 — reachableFunction asks the function's own rule (reach.ts): grants, a binding, bound use only (phase 3).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 1).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -26,8 +27,8 @@ import type { Storage } from '../../storage/interface.js';
 import type { AiCallerContext } from '../ai/caller-context.js';
 import { principalCaller } from '../caller-facts.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
-import { capabilityHiddenFrom } from '../capabilities/reach.js';
 import { loadFunctionForRow } from './store.js';
+import { functionAdmits, type FunctionVia } from './reach.js';
 import { assertFunctionInput, pickVersion, runAiFunction, FunctionRunError, type FunctionRunResult } from './run.js';
 import type { AiFunctionRecord } from './definition.js';
 
@@ -41,16 +42,22 @@ export interface AiJobFunction {
 }
 
 /** The function behind `id` when `principal` may run it, or the refusal a call would get. Shared by every caller that is not a door. */
-export async function reachableFunction(storage: Storage, principal: string, id: string): Promise<AiFunctionRecord> {
+export async function reachableFunction(
+  storage: Storage, principal: string, id: string, via: Omit<FunctionVia, 'identity'> = {},
+): Promise<AiFunctionRecord> {
   const cap = await storage.getCapability(id);
-  // A private function of another account answers as a missing id, as the invoke route does.
-  if (!cap || cap.source.type !== 'ai-function' || capabilityHiddenFrom(cap, principal)) {
-    throw new FunctionRunError('NOT_FOUND', 404, `No AI function ${id} that this caller may run.`);
+  // A private function of another account answers as a missing id, as the invoke route does; its
+  // grants and bindings decide as on the route (reach.ts).
+  if (!cap || cap.source.type !== 'ai-function') throw new FunctionRunError('NOT_FOUND', 404, `No AI function ${id} that this caller may run.`);
+  const rec = await loadFunctionForRow(storage, cap);
+  const admit = await functionAdmits(storage, cap, { identity: principal, ...via }, 'invoke', rec);
+  if (admit === 'bound-only') {
+    throw new FunctionRunError('FUNCTION_BOUND_USE_ONLY', 403, `${id} runs only through the app or the workflow it is bound to; its author did not allow calling it directly.`);
   }
+  if (!admit) throw new FunctionRunError('NOT_FOUND', 404, `No AI function ${id} that this caller may run.`);
   if (cap.operatorOverride?.disabled || cap.status === 'disabled') {
     throw new FunctionRunError('CAPABILITY_GONE', 410, `The AI function ${id} is no longer available.`);
   }
-  const rec = await loadFunctionForRow(storage, cap);
   if (!rec) throw new FunctionRunError('NOT_FOUND', 404, `The function behind ${id} is gone.`);
   return rec;
 }

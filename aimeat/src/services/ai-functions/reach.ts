@@ -1,0 +1,75 @@
+/**
+ * @file src/services/ai-functions/reach.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description Who may find an AI function's card and who may run it (spec section 14): seeing and
+ *   using are separate. One answer for every door and every caller that is not a door (the capability
+ *   routes and tools through capability-for.ts, the AI job, the schedule, the workflow step, ctx.ai.fn).
+ *
+ *   THE ANSWERS, in order:
+ *     owner     the function's own account side (the owner and the owner's agents) reads and runs it
+ *     binding   a run through an app or a workspace workflow the function is bound to: a person who uses
+ *               that app runs it there, and only there, though the function stays private and its card
+ *               does not show to them (`invoke` only, never `read`)
+ *     open      the row is open to others (visibility owner or public, published)
+ *     grant     the caller, its account, or an organism it is a member of is named in visibility.grants
+ *   A CLOSED function whose author did not allow a direct call (openness.directCall false) is run by
+ *   anyone but its owner's side through a binding only: `invoke` by an open row or a grant is refused
+ *   as BOUND_USE_ONLY, while the card stays readable to them.
+ * @structure FunctionVia · FunctionAdmit · functionAdmits
+ * @version-history
+ *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 3).
+ */
+import type { Storage, CapabilityRecord } from '../../storage/interface.js';
+import { isCapabilityOwnersSide, capabilityOpenToOthers } from '../capabilities/reach.js';
+import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
+import { organismMemberGate } from '../organism-read/member.js';
+import { loadFunctionForRow } from './store.js';
+import { withDefaults, type AiFunctionRecord } from './definition.js';
+
+/** How the call reaches the function: who calls, and the app or workspace workflow it comes through. */
+export interface FunctionVia {
+  identity: string | null;
+  /** The app an app grant names (`<owner>/<file>.html`), verified by the node, never a body field. */
+  app?: string | null;
+  /** The workspace workflow a run belongs to. */
+  workflow?: { organism: string; ws: string; id: string } | null;
+}
+
+export type FunctionAdmit = 'owner' | 'binding' | 'open' | 'grant' | 'bound-only' | null;
+
+/**
+ * How `via` may reach the function behind `cap` for `action`. 'bound-only' is a refusal that says
+ * why: the caller may see the card but runs the function only through its binding.
+ */
+export async function functionAdmits(
+  storage: Storage, cap: CapabilityRecord, via: FunctionVia, action: 'read' | 'invoke', rec?: AiFunctionRecord | null,
+): Promise<FunctionAdmit> {
+  if (isCapabilityOwnersSide(cap, via.identity)) return 'owner';
+  const record = rec === undefined ? await loadFunctionForRow(storage, cap) : rec;
+  const cur = record?.versions.find(v => v.version === record.current)?.def;
+  if (!cur) return capabilityOpenToOthers(cap) ? 'open' : null;
+  const def = withDefaults(cur);
+  if (action === 'invoke') {
+    const bound = def.visibility.bindings.some(b => ('app' in b && !!via.app && b.app === via.app)
+      || ('workflow' in b && !!via.workflow && b.workflow.organism === via.workflow.organism && b.workflow.ws === via.workflow.ws && b.workflow.id === via.workflow.id));
+    if (bound) return 'binding';
+  }
+  const seen = capabilityOpenToOthers(cap) ? 'open' as const : (await granted(storage, def.visibility.grants, via.identity)) ? 'grant' as const : null;
+  if (!seen) return null;
+  if (action === 'invoke' && def.openness.level === 'closed' && !def.openness.directCall) return 'bound-only';
+  return seen;
+}
+
+/** The caller, its account, or one of its organisms is named in the grants. */
+async function granted(storage: Storage, grants: string[], identity: string | null): Promise<boolean> {
+  if (!identity || grants.length === 0) return false;
+  const account = ownerGhiiOf(identity);
+  if (grants.includes(identity) || grants.includes(account)) return true;
+  for (const g of grants) {
+    if (!g.startsWith('organism:')) continue;
+    const gate = await organismMemberGate(storage, g.slice('organism:'.length), { owner: localAccountName(account) });
+    if (gate.ok) return true;
+  }
+  return false;
+}

@@ -34,6 +34,7 @@
  *   if (await gate.refuses(step, now)) { ...stop the tick, persist the run... }
  *   await gate.tell(deps, ownerGhii);   // after the refused run is saved
  * @version-history
+ *   v1.3.0 — 2026-12-12 — A run of an AI function in its owner's name is asked again with the words the owner gave the function (AI functions phase 3).
  *   v1.2.0 — 2026-12-08 — The step that was not started records why, code REFUSED (WorkflowRunStep.failure;
  *     workflow pipelines plan, landing L2).
  *   v1.1.0 — 2026-10-27 — waits(): a run in flight dispatches no step while its account is deactivated,
@@ -45,6 +46,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
+import { localAccountName } from '../../utils/gaii.js';
 import { deactivatedAccountSkip } from '../account/deactivated.js';
 import { missingStepScopes, saverFromCaller, type WorkflowCaller } from './step-authority.js';
 import { saverOfDef, saverAuthority, openInFlightRefusal, type SaverNow, type TriggerAuthorityDeps } from './trigger-authority.js';
@@ -134,8 +136,11 @@ export function dispatchGate(storage: Storage, run: WorkflowRun, ownerGhii?: str
       return paused;
     },
     async refuses(step, nowIso) {
-      if (!principal || principal.kind === 'owner') return false;
-      held ??= saverAuthority(storage, principal);
+      if (!principal || (principal.kind === 'owner' && !principal.scopes)) return false;
+      // An AI function in its owner's name holds only the words the owner gave it, and is never gone.
+      held ??= principal.kind === 'owner'
+        ? Promise.resolve({ name: localAccountName(principal.id), gone: false, scopes: principal.scopes ?? [], approveLink: '/v1/profile?tab=capabilities' })
+        : saverAuthority(storage, principal);
       const now = await held;
       const asCaller = { roles: [principal.kind === 'app' ? 'app' : 'agent'], scopes: now.scopes };
       const missing = now.gone ? [] : missingStepScopes({ steps: [step], authority: run.defSnapshot.authority }, asCaller, 'full').map(m => m.scope);

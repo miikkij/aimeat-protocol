@@ -29,6 +29,7 @@
  * @usage
  *   const out = await runAiFunction({ storage, config }, { session, ai, aiAllowed }, record, input, { version });
  * @version-history
+ *   v3.0.0 — 2026-12-12 — Phase 3: the payer and the data owner's policy (pay.ts), the quota (quota.ts), running in the owner's name; the bodies load when they run.
  *   v2.0.0 — 2026-12-12 — Phase 2: bodies workflow and extension (body-workflow.ts, body-extension.ts),
  *     the chain (locks, declared calls, depth, cycle, ceiling, deadline), dry run, trace and `appId`.
  *     FunctionRunError moved to run-error.ts and is exported from here as before.
@@ -48,8 +49,8 @@ import { cacheKeyOf, definitionHash, inputHash, readCached, settingsFingerprint,
 import { takeAiCallOnNode } from '../account/limits.js';
 import { FunctionRunError } from './run-error.js';
 import { addSpend, bodyChainOf, enterCall, topChain, type RunChain, type TraceEntry } from './chain.js';
-import { runWorkflowBody } from './body-workflow.js';
-import { runExtensionBody } from './body-extension.js';
+import { assertDataOwnerPolicy, payContextFor, type PayContext } from './pay.js';
+import { takeQuotaTurn } from './quota.js';
 
 export { FunctionRunError };
 
@@ -114,6 +115,10 @@ export interface RunOptions {
   dryRun?: boolean;
   /** At the top: an update plan's test, these versions whatever the locks say. */
   override?: Record<string, string>;
+  /** The caller pays itself (Open and Adjustable only). */
+  payMyself?: boolean;
+  /** The model the caller picks (Open: any; Adjustable: from openness.models; Closed: refused). */
+  model?: string;
 }
 
 const OUTPUT_RULES = [
@@ -224,10 +229,10 @@ interface PromptOutcome { output: Record<string, unknown>; model: string; modelC
 
 /** A prompt body: one model call, one retry that names what was wrong. */
 async function runPromptBody(
-  deps: { storage: Storage; config: AimeatConfig }, caller: FunctionCaller, def: AiFunctionDefinition, ref: string,
+  deps: { storage: Storage; config: AimeatConfig }, pay: PayContext, def: AiFunctionDefinition, ref: string,
   prompt: string, input: Record<string, unknown>, chain: RunChain, entry: TraceEntry,
 ): Promise<PromptOutcome> {
-  const { payer, agent } = caller.session.payer;
+  const { payer, agent } = pay;
   const systemPrompt = systemPromptOf(def, prompt);
   let costUsd = 0;
   let tokens = 0;
@@ -238,14 +243,16 @@ async function runPromptBody(
     }
     modelCalls++;
     const userPrompt = userPromptOf(input, problem);
-    if (chain.dryRun) entry.sent = { system: systemPrompt, user: userPrompt };
+    if (chain.dryRun && pay.reveal) entry.sent = { system: systemPrompt, user: userPrompt };
     const r = await completeForOwner(deps.storage, deps.config, payer, {
       prompt: userPrompt, systemPrompt,
-      ...(def.ai.role ? { role: def.ai.role } : {}),
+      ...(def.ai.role && !pay.model ? { role: def.ai.role } : {}),
       ...(def.ai.maxOutputTokens ? { maxTokens: def.ai.maxOutputTokens } : {}),
+      ...(pay.provider ? { provider: pay.provider } : {}),
+      ...(pay.model ? { model: pay.model } : {}),
       ...(agent ? { agent } : {}),
-      ...(caller.appId ? { appId: caller.appId } : {}),
-      ...caller.ai,
+      ...(pay.appId ? { appId: pay.appId } : {}),
+      ...pay.ai,
     });
     const cost = r.usage?.costUsd ?? 0;
     costUsd += cost;
@@ -306,10 +313,19 @@ export async function runAiFunction(
   // operator's session built for another owner's account is not that account (secreview phase 2,
   // finding 3). Extension code that may not run the owner's workflows says so with bodiesAllowed.
   const principalAccount = ownerGhiiOf(session.principal);
-  if (def.body.kind !== 'prompt' && (principalAccount !== rec.ownerGhii || session.ownerGhii !== rec.ownerGhii || caller.ai.caller === 'app' || caller.bodiesAllowed === false)) {
+  const ownersSide = principalAccount === rec.ownerGhii && session.ownerGhii === rec.ownerGhii && caller.ai.caller !== 'app';
+  // A function that runs in its owner's name (runAs owner, phase 3) runs its body as the owner narrowed
+  // to the permission words the owner gave it, for whoever may reach it; otherwise the body runs as the
+  // caller, which only the owner's own side may do.
+  const asOwner = def.runAs.default === 'owner';
+  if (def.body.kind !== 'prompt' && !asOwner && (!ownersSide || caller.bodiesAllowed === false)) {
     throw new FunctionRunError('BODY_RUNS_IN_OWNER_ACCOUNT', 403,
-      `${ref} runs a ${def.body.kind}, which this node runs only for the function's own account and its agents. Running it for another account, or in an app's name, arrives in phase 3 (a function that runs as its owner).`);
+      `${ref} runs a ${def.body.kind} as its caller, which this node does only for the function's own account and its agents. Its author can make it run in the author's name (runAs owner, with the permissions it may use).`);
   }
+  const { pay, payerKind } = payContextFor(def, ref, rec,
+    { payer: session.payer.payer, ...(session.payer.agent ? { agent: session.payer.agent } : {}), ai: caller.ai, ...(caller.appId ? { appId: caller.appId } : {}) },
+    { ...(opts.payMyself ? { payMyself: true } : {}), ...(opts.model ? { model: opts.model } : {}) }, ownersSide);
+  if (payerKind !== 'caller' && !ownersSide) await assertDataOwnerPolicy(deps, ref, def, session.principal, caller.ai, pay);
 
   const entry: TraceEntry = { function: ref, version: def.version, depth: chain.depth, body: def.body.kind, modelCalls: 0, costUsd: 0, ms: 0, fieldsSent: Object.keys(inputObj).slice(0, 50) };
   chain.trace.push(entry);
@@ -325,7 +341,7 @@ export async function runAiFunction(
     const cacheKey = cacheKeyOf(session.principal, ref);
     let fingerprint = '';
     if (useCache) {
-      fingerprint = await settingsFingerprint(storage, session.payer.payer);
+      fingerprint = await settingsFingerprint(storage, pay.payer);
       const hit = await readCached(storage, session.ownerGhii, cacheKey, { hash, version: versionKey, fingerprint })
         .catch(err => { logger.warn('ai-function cache read failed; the run asks the model', { ref, error: String(err) }); return null; });
       if (hit) {
@@ -341,17 +357,35 @@ export async function runAiFunction(
       const turn = await takeAiCallOnNode(config, session.principal);
       if (!turn.ok) throw new FunctionRunError(turn.code, 429, turn.message, { retry_after_seconds: turn.retryAfterSec });
     }
+    // The quota per caller of a function someone else pays for (quota.ts); the owner's own side is not counted.
+    let payNow = pay;
+    if (payerKind !== 'caller' && def.quota && !ownersSide) {
+      const turn = await takeQuotaTurn(storage, rec.ownerGhii, rec.name, def.quota, principalAccount);
+      if (!turn.ok && def.quota.overflow === 'refuse') {
+        throw new FunctionRunError('FUNCTION_QUOTA', 429, `${ref} has used its ${turn.limit} runs this ${def.quota.period === 'day' ? 'day' : 'month'} for you, paid by its owner. It is open again in the next ${def.quota.period}.`,
+          { limit: turn.limit, used: turn.used, period: turn.period });
+      }
+      if (!turn.ok) payNow = { ...pay, payer: session.payer.payer, ...(session.payer.agent ? { agent: session.payer.agent } : { agent: undefined }), ai: caller.ai, ...(caller.appId ? { appId: caller.appId } : { appId: undefined }) };
+    }
 
     const inner = bodyChainOf(chain, ref, def);
-    const who = { principal: session.principal, ownerGhii: session.ownerGhii };
+    // In the owner's name: the owner's account, narrowed to the words the owner gave the function.
+    const who = asOwner
+      ? { principal: rec.ownerGhii, ownerGhii: rec.ownerGhii, narrow: def.runAs.ownerScopes }
+      : { principal: session.principal, ownerGhii: session.ownerGhii };
     let out: PromptOutcome | { output: Record<string, unknown>; model: string; modelCalls: 0; costUsd: number; tokens: 0; runId?: string };
     if (def.body.kind === 'prompt') {
-      out = await runPromptBody(deps, caller, def, ref, def.body.prompt, inputObj, chain, entry);
+      out = await runPromptBody(deps, payNow, def, ref, def.body.prompt, inputObj, chain, entry);
     } else if (def.body.kind === 'workflow') {
+      // Loaded when a workflow or extension body runs: a static import put the workflow engine's and
+      // the extension runtime's graph in front of every AI job's model call at load, and that order
+      // gave ai-jobs/run-op.ts the unmocked completeForOwner in classification-ai-warnings.test.ts.
+      const { runWorkflowBody } = await import('./body-workflow.js');
       const w = await runWorkflowBody(deps, who, ref, def.body, inputObj, inner);
       entry.runId = w.runId;
       out = { output: checkedOutput(def, ref, w.output), model: 'workflow', modelCalls: 0, costUsd: 0, tokens: 0, runId: w.runId };
     } else {
+      const { runExtensionBody } = await import('./body-extension.js');
       const x = await runExtensionBody(deps, who, ref, def.body, inputObj, inner);
       out = { output: checkedOutput(def, ref, x.output), model: 'extension', modelCalls: 0, costUsd: 0, tokens: 0 };
     }

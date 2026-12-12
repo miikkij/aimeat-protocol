@@ -23,6 +23,7 @@
  *   const missing = missingStepScopes(def, caller, 'full');
  *   if (missing.length > 0) return stepScopeRefusal(missing);   // 403 SCOPE_DENIED, the words named
  * @version-history
+ *   v1.9.0 — 2026-12-12 — `narrowedOwner`: an AI function in its owner's name is recorded as the owner with the function's words (AI functions phase 3).
  *   v1.8.0 — 2026-12-12 — A function step costs work:request and ai:use, and its input_key reads an owner record (AI functions phase 2).
  *   v1.7.0 — 2026-12-09 — A sub-workflow step costs workflow:write, the word that starts a workflow (landing L5).
  *   v1.6.0 — 2026-12-05 — A step's `when` reads owner records like its other signals, so it costs the same permissions.
@@ -158,6 +159,11 @@ export interface WorkflowCaller {
     principal?: string;
     /** The grant a hosted app's token was issued under: the app's own identity carries the owner's name. */
     appGrant?: string;
+    /**
+     * An AI function that runs in its owner's name (runAs owner): the owner's account with only the
+     * words in `scopes`, which the owner gave the function. Its steps are checked as an agent's are.
+     */
+    narrowedOwner?: boolean;
 }
 
 /**
@@ -166,6 +172,7 @@ export interface WorkflowCaller {
  * this returns, so a token's own name is not enough for an app, whose token names the owner.
  */
 export function saverFromCaller(caller: WorkflowCaller, ownerGhii: string): WorkflowSaver {
+    if (caller.narrowedOwner) return { kind: 'owner', id: ownerGhii, scopes: [...caller.scopes] };
     if (ownerInPerson(caller)) return { kind: 'owner', id: ownerGhii };
     if (caller.roles.includes('app')) return { kind: 'app', id: caller.appGrant ?? caller.principal ?? '' };
     if (caller.roles.includes('ecosystem')) return { kind: 'ecosystem', id: caller.principal ?? '' };

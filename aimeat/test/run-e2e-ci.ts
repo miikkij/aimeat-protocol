@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-12 -- e2e-ai-functions-share.ts joins the list (not the guard tier): AI functions phase 3, its own node.
  *   2026-12-12 -- e2e-ai-functions-compose.ts joins the list (not the guard tier): AI functions phase 2, its own node.
  *   2026-12-12 -- e2e-memory-bin-rules.ts joins the list (not the guard tier): the memory bin answers to the
  *     write path's rules (review in portions, unit M1).
@@ -1422,6 +1423,9 @@ const ALL_SUITES = [
     // AI functions, phase 2: a workflow step, a workflow or extension body, the lock and the update
     // plan, ctx.ai.fn and a schedule. Its own node on 28470 and the provider stub on 28471.
     'test/e2e-ai-functions-compose.ts',
+    // AI functions, phase 3: payers, the openness levels, the floor, grants and bindings, the quota and
+    // running in the owner's name. Its own node on 28474 and the provider stub on 28475.
+    'test/e2e-ai-functions-share.ts',
     // The decision provider (TARGET-080): its own node on 28436 and a TypeSafe stand-in on an
     // ephemeral port, so what the scrubber let out is read from the bytes that arrived.
     'test/e2e-ai-decide.ts',

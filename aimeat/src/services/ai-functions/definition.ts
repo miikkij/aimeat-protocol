@@ -10,11 +10,10 @@
  *   a body the node already runs. Design spec: Development workspace doc-mxjp18xajruw (APPROVED
  *   2026-12-12); the six decision records on Lifecycle Central under area ai-functions.
  *
- *   PHASE 1 TAKES ONLY WHAT PHASE 1 ENFORCES. The spec names more fields (other payers, other
- *   principals, the openness levels Adjustable and Closed, bindings, outside content). A field the
- *   node would store and not enforce is a promise nobody keeps, so each one is refused here with the
- *   phase it arrives in, and the defaults (the caller runs it, the caller pays, level Open) are the
- *   only values taken.
+ *   A FIELD IS TAKEN ONLY WHEN THE NODE ENFORCES IT. A field the node would store and not enforce is
+ *   a promise nobody keeps, so a field of a later phase is refused with the phase it arrives in
+ *   (outside content, phase 4; a buyer as payer, phase 5). Who pays, in whose name it runs, the
+ *   openness level, the floor, grants, bindings and the quota are phase 3's (contract.ts).
  *
  *   THE BODY (phase 2) is one of three things the node already runs: a prompt (one model call through
  *   the same completion path as the workflow `ai` step), a workflow of the owner's (a run of one saved
@@ -29,6 +28,8 @@
  *   const checked = checkDefinition(body.function, { name: body.name, summary: body.summary, ... });
  *   if (!checked.ok) return refuse(400, checked.code, checked.message);
  * @version-history
+ *   v1.2.0 — 2026-12-12 — Phase 3: payers, runAs, openness levels, floor, grants, bindings and quota
+ *     (contract.ts), and a pinned provider and model in `ai`.
  *   v1.1.0 — 2026-12-12 — Phase 2: body kinds workflow and extension, `calls` (the lock of the
  *     functions the body calls) and `limits` (depth, time, the chain's cost ceiling); withDefaults
  *     reads a phase-1 version as one with no calls and the default limits.
@@ -36,6 +37,10 @@
  */
 import { validateSchemaItself, exceedsMaxDepth } from '../schema-validator.js';
 import { logger } from '../../utils/logger.js';
+import {
+  checkContract, contractDefaults,
+  type FunctionFloor, type FunctionOpenness, type FunctionPayers, type FunctionQuota, type FunctionRunAs, type FunctionVisibility,
+} from './contract.js';
 
 /** A function's own name: what its id and its record key are made of. */
 export const FUNCTION_NAME_RE = /^[a-z0-9][a-z0-9-]{1,59}$/;
@@ -78,8 +83,7 @@ const ACTION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
 /** An output key template: a memory key with `{var}` placeholders. */
 const OUTPUT_KEY_RE = /^[A-Za-z0-9{}][A-Za-z0-9._{}:-]{0,299}$/;
 
-/** The openness levels of the spec (section 12). Phase 1 takes `open` alone. */
-export type OpennessLevel = 'open' | 'adjustable' | 'closed';
+export type { OpennessLevel } from './contract.js';
 
 /**
  * What runs. `prompt`: one model call. `workflow`: one run of the owner's workflow at a saved
@@ -124,11 +128,20 @@ export interface AiFunctionDefinition {
   /** The functions the body calls, each at its locked version. Empty for a prompt. */
   calls: FunctionCall[];
   limits: FunctionLimits;
-  /** `role` left out runs on the caller's default model; a named role is one of the caller's AI roles. */
-  ai: { role?: string; maxOutputTokens?: number };
+  /**
+   * `role` left out runs on the payer's default model; a named role is one of the payer's AI roles.
+   * `provider` and `model` pin the model (a closed function's mode): only that provider is tried.
+   */
+  ai: { role?: string; maxOutputTokens?: number; provider?: string; model?: string };
   /** 0 is no cache. A cached result is per caller (decision-ai-functions-a-per-caller-cache-...). */
   cache: { ttlSeconds: number };
-  openness: { level: 'open' };
+  /** Who pays, in whose name it runs, how open it is, its floor, who may use it, its quota (contract.ts). */
+  payers: FunctionPayers;
+  runAs: FunctionRunAs;
+  openness: FunctionOpenness;
+  floor?: FunctionFloor;
+  visibility: FunctionVisibility;
+  quota?: FunctionQuota;
   tags: string[];
 }
 
@@ -217,21 +230,11 @@ function objectSchema(v: unknown, field: string): Checked<Record<string, unknown
  */
 function laterPhaseRefusal(raw: Record<string, unknown>): Checked<never> | null {
   const later: Array<[string, (v: unknown) => boolean, string]> = [
-    ['payers', v => isObj(v) && !(Array.isArray(v.allowed) && v.allowed.every(x => x === 'caller') && (v.default === undefined || v.default === 'caller')), 'phase 3 (owner, node and buyer as payers)'],
-    ['runAs', v => isObj(v) && !(Array.isArray(v.allowed) && v.allowed.every(x => x === 'caller') && (v.default === undefined || v.default === 'caller')), 'phase 3 (running in the owner\'s or an app\'s name)'],
-    ['visibility', v => isObj(v) && (v.bindings !== undefined || v.grants !== undefined), 'phase 3 (grants and use bound to an app or a workflow); set visibility on the capability itself'],
     ['externalContent', v => v === true, 'phase 4 (the checked path for outside content)'],
   ];
   for (const [field, set, phase] of later) {
     if (raw[field] !== undefined && set(raw[field])) {
-      return bad(`function.${field} arrives in ${phase}. Leave it out: this node runs a function as its caller, on the caller's AI.`, 'NOT_YET_SUPPORTED');
-    }
-  }
-  const openness = raw.openness;
-  if (openness !== undefined) {
-    const level = isObj(openness) ? openness.level : openness;
-    if (level !== 'open') {
-      return bad('function.openness.level takes "open" in this phase. The levels Adjustable (Säädettävä) and Closed (Suljettu) arrive in phase 3.', 'NOT_YET_SUPPORTED');
+      return bad(`function.${field} arrives in ${phase}. Leave it out for now.`, 'NOT_YET_SUPPORTED');
     }
   }
   return null;
@@ -304,10 +307,15 @@ function checkLimits(v: unknown): Checked<FunctionLimits> {
 /** A stored version as phase 2 reads it: a phase-1 version has no calls and the default limits. */
 export function withDefaults(def: AiFunctionDefinition): AiFunctionDefinition {
   const d = def as Partial<AiFunctionDefinition> & AiFunctionDefinition;
+  const base = contractDefaults();
   return {
     ...d,
     calls: Array.isArray(d.calls) ? d.calls : [],
     limits: d.limits ?? { maxDepth: LIMITS.depthDefault, timeoutMs: LIMITS.timeoutDefaultMs },
+    payers: d.payers ?? base.payers,
+    runAs: d.runAs ?? base.runAs,
+    openness: { ...base.openness, ...(d.openness ?? {}) },
+    visibility: d.visibility ?? base.visibility,
   };
 }
 
@@ -370,6 +378,15 @@ export function checkDefinition(
     }
     maxOutputTokens = n;
   }
+  // A pinned model: the provider (one of the payer's provider ids or types) and the model it names.
+  const provider = aiRaw.provider;
+  const model = aiRaw.model;
+  if (provider !== undefined && (typeof provider !== 'string' || !ROLE_RE.test(provider))) return bad('function.ai.provider is a provider id or type of the payer (openrouter, or one of their own).');
+  if (model !== undefined && (typeof model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,199}$/.test(model))) return bad('function.ai.model is the model id as its provider names it.');
+  if ((provider === undefined) !== (model === undefined)) return bad('function.ai.provider and function.ai.model go together: a pinned model names both.');
+
+  const contract = checkContract(raw);
+  if (!contract.ok) return contract;
 
   const cacheRaw = isObj(raw.cache) ? raw.cache : {};
   const ttl = cacheRaw.ttlSeconds === undefined ? 0 : cacheRaw.ttlSeconds;
@@ -391,9 +408,12 @@ export function checkDefinition(
       ...(license.value ? { license: license.value } : {}),
       input: input.value, output: output.value,
       body: body.value, calls: calls.value, limits: limits.value,
-      ai: { ...(typeof role === 'string' ? { role } : {}), ...(maxOutputTokens ? { maxOutputTokens } : {}) },
+      ai: {
+        ...(typeof role === 'string' ? { role } : {}), ...(maxOutputTokens ? { maxOutputTokens } : {}),
+        ...(typeof provider === 'string' && typeof model === 'string' ? { provider, model } : {}),
+      },
       cache: { ttlSeconds: ttl },
-      openness: { level: 'open' },
+      ...contract.value,
       tags: [...new Set(tagsRaw as string[])],
     },
   };

@@ -182,6 +182,9 @@ export function registerCapabilitiesTools(
             // (services/capabilities/reach.ts; secaudit2026oct22). This tool once invoked anything by
             // id, including another owner's private manual webhook capability.
             const found = await capabilityForSession(args.id, 'invoke');
+            if (!found.ok && found.reason === 'BOUND_USE_ONLY') {
+                return toolError('FUNCTION_BOUND_USE_ONLY', 'This AI function runs only through the app or the workflow it is bound to; its author did not allow calling it directly.');
+            }
             if (!found.ok) return { content: [{ type: 'text' as const, text: `Capability not found: ${args.id}` }], isError: true };
             const cap = found.capability;
 

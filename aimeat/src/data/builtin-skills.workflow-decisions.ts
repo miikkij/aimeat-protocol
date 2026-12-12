@@ -33,6 +33,7 @@
  *     when the workspace workflow's owner left.
  *   2026-12-08 — Section 6: a while loop's limit question to the workflow's owner and its three answers
  *     (workflow pipelines plan, landing L3).
+ *   2026-12-12 — Section 5: a function step in a workspace workflow names one member and runs a function bound to the workflow (AI functions phase 3).
  *   2026-12-08 — An answer that could not be written says why on the step's `failure`, and the question asked
  *     again after a rerun says why the earlier answer was not kept (workflow pipelines plan, landing L2).
  *   2026-12-05 — Branching on an answer is a step's `when` (an unchosen branch ends `not-taken`, the run
@@ -189,7 +190,9 @@ A workspace workflow belongs to a workspace of an organism, and its members shar
 names its doer in \`by\`. A question names one of three: \`{ "owner": "<account>" }\` (one member),
 \`{ "role": "admin" | "member" }\` (whoever holds the role) or \`{ "group": "<group id>" }\` (the
 members of a group of the organism who read the workspace; \`aimeat_organism_groups\` lists the
-groups). An agent step and an ai step always name one member. A personal workflow names no doer.
+groups). An agent step, an ai step and a function step always name one member. A function step runs
+an AI function on that member's AI only when the function is bound to this workspace workflow, and it
+takes \`input\`, never \`input_key\`. A personal workflow names no doer.
 
 - **Save, then publish.** Pass \`organism_id\` and \`ws\` to \`aimeat_workflow_save\`: any member who may
   write in the workspace saves a draft, and the draft runs nothing. A manager of the workspace (or

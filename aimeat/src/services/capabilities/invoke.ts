@@ -149,7 +149,7 @@ export interface CallAuthority {
    * the trace with what went to the model), a second version run on the same input to compare, or a
    * pasted result to check against the output schema with no model call (the prompt export's way back).
    */
-  functionOptions?: { dryRun?: boolean; compareVersion?: string; checkOutput?: unknown };
+  functionOptions?: { dryRun?: boolean; compareVersion?: string; checkOutput?: unknown; model?: string; payMyself?: boolean };
 }
 
 /**
@@ -548,7 +548,10 @@ export async function invokeCapability(
           functionMeta = { version: checked.version, checked: true, model_calls: 0, cost_usd: 0 };
           break;
         }
-        const pin = authority.functionVersion ? { version: authority.functionVersion } : {};
+        const pin = {
+          ...(authority.functionVersion ? { version: authority.functionVersion } : {}),
+          ...(fo.model ? { model: fo.model } : {}), ...(fo.payMyself ? { payMyself: true } : {}),
+        };
         const run = await runAiFunction({ storage, config }, authority.functionCaller, rec, input, { ...pin, ...(fo.dryRun ? { dryRun: true } : {}), ...(fo.compareVersion ? { noCache: true } : {}) });
         result = run.output;
         functionMeta = {

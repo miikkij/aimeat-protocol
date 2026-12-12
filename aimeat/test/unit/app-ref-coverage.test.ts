@@ -21,6 +21,7 @@
  *   AI budget's `app_id` is its own rule (services/ai/app-id.ts canonicalAiAppId, one id for `shop`
  *   and `shop.html` from the text alone), proven here by running it.
  * @version-history
+ *   v1.0.5 — 2026-12-12 — An AI function's app binding (function.visibility.bindings[].app) resolves in ai-functions/references.ts.
  *   v1.0.4 — 2026-12-08 — The organism path and tool name an app by its stable id.
  *   v1.0.3 — 2026-12-08 — The transfer path and tool name an app by its stable id; the erasure's `apps` map is keyed by the person's own file names.
  *   v1.0.2 — 2026-12-08 — The three row tools' app_id is the stable id too.
@@ -351,6 +352,8 @@ const at = (file: string, why: string) => ({ file, why });
 /** REST inputs resolved where the route or the service it calls reads them: that file. */
 const REST_RESOLVED_ELSEWHERE: Record<string, { file: string; why: string }> = {
   'GET /v1/app-grants/authorize ?app': at('src/routes/app-grants.ts', 'resolveOwnerAppRef before the grant is built.'),
+  'POST /v1/capabilities function.visibility.bindings': at('src/services/ai-functions/references.ts', 'Each app binding resolves with resolveOwnerAppRef at publish.'),
+  'POST /v1/capabilities function.visibility.bindings[].app': at('src/services/ai-functions/references.ts', 'Each app binding resolves with resolveOwnerAppRef at publish.'),
   'GET /v1/auth/app-grant-silent ?app': at('src/routes/app-grants.ts', 'resolveOwnerAppRef for the framing app.'),
   'POST /v1/appdev/templates derived_from.filename': at('src/services/app/template-proposals.ts', 'proposeTemplate, both surfaces.'),
   'POST /v1/classification/exceptions app': at('src/services/classification/labels.ts', 'The label target resolves in the service.'),

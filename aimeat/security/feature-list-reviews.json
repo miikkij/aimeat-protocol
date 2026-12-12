@@ -225,7 +225,7 @@
       "digest": "sha256:1b594c514e60917510fbc060"
     },
     "11. Served libraries and the Design Book": {
-      "reviewedOn": "2026-12-11",
+      "reviewedOn": "2026-12-12",
       "watches": [
         "aimeat/src/data/library-packs",
         "aimeat/src/tool-catalog/definitions/designbook.ts",
@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:be4d69503f1501cf2a1942d2"
+      "digest": "sha256:5bd767946dc44c9068492bc7"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-12",
@@ -1107,7 +1107,7 @@
     },
     "11. Served libraries and the Design Book": {
       "aimeat/src/data/library-packs/cortex.ts": "c5ee5eda59077be9",
-      "aimeat/src/data/library-packs/sdk-ai.ts": "4889ff3f13bd1a1a",
+      "aimeat/src/data/library-packs/sdk-ai.ts": "53b29a5434d9df18",
       "aimeat/src/data/library-packs/sdk-app-space.ts": "4ccb6359c711478d",
       "aimeat/src/data/library-packs/sdk-calendar-print.ts": "7ce80495af762d55",
       "aimeat/src/data/library-packs/sdk-datapackage.ts": "7a3d4cea84ada9e1",

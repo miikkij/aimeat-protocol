@@ -11,6 +11,7 @@
  * @structure teamWhereOf · wsKeyRoot · teamStepErrors · teamKeyErrors · personalStepErrors · consentKindOf · stepFingerprint · doerNeedsConsent
  * @usage import { teamStepErrors, stepFingerprint } from './team-rules.js';
  * @version-history
+ *   v1.5.0 -- 2026-12-12 -- A function step, on the named member's AI with the ai consent (AI functions phase 3).
  *   v1.4.0 -- 2026-12-09 -- A workspace workflow may hold a sub-workflow step, which names no doer (landing L5).
  *   v1.3.0 -- 2026-12-08 -- stepFingerprint covers a step's for_each: a fan-out added or changed asks the member again (L4).
  *   v1.2.0 -- 2026-12-05 -- A group (by.group) is the doer of a question only; an agent step or an ai step that
@@ -47,7 +48,8 @@ const kindOf = (step: Pick<StepIn, 'action'>): string => step.action?.kind ?? 'a
 /** What a member allows when a step is given to them: their agent's work, or their AI account's use. */
 export function consentKindOf(step: Pick<WorkflowStep, 'action'>): 'agent' | 'ai' | null {
   const kind = step.action?.kind ?? 'agent';
-  return kind === 'agent' ? 'agent' : kind === 'ai' ? 'ai' : null;
+  // A function step runs on the named member's AI account as an ai step does, so it asks the same consent.
+  return kind === 'agent' ? 'agent' : kind === 'ai' || kind === 'function' ? 'ai' : null;
 }
 
 /** A question needs no consent: it is put to a person, who answers or does not. */
@@ -67,8 +69,15 @@ export function teamStepErrors(input: WorkflowDefInput, where: TeamWhere): strin
       if (step.by) errors.push(`${at}: a sub-workflow step names no doer: the steps of the workflow it runs name their own`);
       continue;
     }
+    // A function step runs an AI function bound to this workspace workflow, on the named member's AI
+    // with that member's consent (engine-function-step.ts; ai-functions/reach.ts asks the binding).
+    if (kind === 'function') {
+      if (!step.by?.owner) errors.push(`${at}: a function step of a workspace workflow names the member whose AI account runs it: by.owner`);
+      if (step.action?.kind === 'function' && step.action.input_key) errors.push(`${at}: a function step of a workspace workflow takes its input as \`input\` templated with the run's variables; input_key reads one account's own memory`);
+      continue;
+    }
     if (kind !== 'agent' && kind !== 'ai' && kind !== 'human-input') {
-      errors.push(`${at}: a workspace workflow's step is an agent step, an ai step, a question to a person or a sub-workflow step; a ${kind} step runs on one account's own installs and belongs in a personal workflow`);
+      errors.push(`${at}: a workspace workflow's step is an agent step, an ai step, a function step, a question to a person or a sub-workflow step; a ${kind} step runs on one account's own installs and belongs in a personal workflow`);
       continue;
     }
     // A group answers a question only: an agent step and an ai step act in one member's name, on that

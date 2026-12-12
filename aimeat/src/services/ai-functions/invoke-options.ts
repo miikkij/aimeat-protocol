@@ -8,6 +8,7 @@
  *   and `check_output` (a pasted result checked against the output schema, no model call).
  * @structure functionOptionsOf(body)
  * @version-history
+ *   v1.1.0 — 2026-12-12 — `model` and `pay: "me"` (phase 3: the caller's choices at Open and Adjustable).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
 
@@ -15,7 +16,7 @@ const SEMVER_RE = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;
 /** The largest pasted result a check reads, as text. */
 const CHECK_MAX_CHARS = 200_000;
 
-export type FunctionOptions = { dryRun?: boolean; compareVersion?: string; checkOutput?: unknown };
+export type FunctionOptions = { dryRun?: boolean; compareVersion?: string; checkOutput?: unknown; model?: string; payMyself?: boolean };
 
 /** The options, or the sentence that says which one is wrong. */
 export function functionOptionsOf(body: Record<string, unknown> | undefined): { ok: true; value: FunctionOptions } | { ok: false; message: string } {
@@ -35,6 +36,15 @@ export function functionOptionsOf(body: Record<string, unknown> | undefined): { 
     if (size > CHECK_MAX_CHARS) return { ok: false, message: `check_output is at most ${CHECK_MAX_CHARS} characters.` };
     if (out.dryRun || out.compareVersion) return { ok: false, message: 'check_output runs nothing, so it takes neither dry_run nor compare_version.' };
     out.checkOutput = b.check_output;
+  }
+  // Phase 3: the caller's own model at Open (or one of the author's list at Adjustable), and paying itself.
+  if (b.model !== undefined) {
+    if (typeof b.model !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,199}$/.test(b.model)) return { ok: false, message: 'model is a model id as its provider names it.' };
+    out.model = b.model;
+  }
+  if (b.pay !== undefined) {
+    if (b.pay !== 'me') return { ok: false, message: 'pay takes "me": you pay for this run yourself, when the function lets a caller do so.' };
+    out.payMyself = true;
   }
   return { ok: true, value: out };
 }

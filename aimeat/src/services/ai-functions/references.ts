@@ -10,6 +10,8 @@
  *   the author while they write the function, the run's check is the one that holds.
  * @structure checkReferences · dependentsOf
  * @version-history
+ *   v1.2.0 — 2026-12-12 — An app binding takes the app's name without `.html` and is stored as the resolved `<owner>/<file>.html` (app-ref.ts).
+ *   v1.1.0 — 2026-12-12 — Phase 3: the node as payer for an operator's function only, grants of this node, bindings to the owner's own app or organism.
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -19,6 +21,8 @@ import { functionRef, parseFunctionRef, type AiFunctionDefinition, type AiFuncti
 import { functionRecords } from './store.js';
 import { reachableFunction } from './job.js';
 import { pickVersion, FunctionRunError } from './run.js';
+import { organismMemberGate } from '../organism-read/member.js';
+import { resolveOwnerAppRef } from '../app/app-ref.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
@@ -27,9 +31,34 @@ const refuse = (status: number, code: string, message: string): Refusal => ({ ok
 const GRAPH_READS_MAX = 200;
 
 export async function checkReferences(
-  storage: Storage, owner: { ghii: string; name: string }, writer: string, def: AiFunctionDefinition,
+  storage: Storage, owner: { ghii: string; name: string }, writer: string, def: AiFunctionDefinition, writerIsOperator = false,
 ): Promise<{ ok: true } | Refusal> {
   const self = functionRef(owner.name, def.name);
+  // Phase 3, who: the node pays only for a function the operator makes (the node's own pack); a binding
+  // names one of the owner's own apps, or a workspace workflow of an organism the owner is in; a grant
+  // names an identity of this node.
+  if (def.payers.allowed.includes('node') && !writerIsOperator) {
+    return refuse(403, 'NODE_PAYER_OPERATOR_ONLY', 'function.payers: the node pays only for a function its operator makes. Let the owner (you) or the caller pay.');
+  }
+  const node = owner.ghii.slice(owner.ghii.lastIndexOf('@') + 1);
+  for (const g of def.visibility.grants) {
+    if (!g.startsWith('organism:') && !g.endsWith(`@${node}`)) return refuse(400, 'GRANT_NOT_LOCAL', `function.visibility.grants: ${g} is not an identity of this node.`);
+  }
+  for (const b of def.visibility.bindings) {
+    if ('app' in b) {
+      // The app's name as a person writes it (`shop`, `alice/shop`, `alice/shop.html`) resolves to the
+      // stored `<owner>/<file>.html` here, and the binding keeps that form: the app grant names it so.
+      const named = b.app.includes('/') ? b.app : `${owner.name}/${b.app}`;
+      const resolved = await resolveOwnerAppRef(storage, named);
+      const [appOwner, file] = resolved.split('/');
+      if (appOwner !== owner.name) return refuse(400, 'BINDING_NOT_YOURS', `function.visibility.bindings: ${b.app} is not one of your apps; a function is bound to its owner's own app.`);
+      if (!file?.endsWith('.html') || !(await storage.getAppIdentityByApp(owner.ghii, file))) return refuse(400, 'BINDING_APP_NOT_FOUND', `function.visibility.bindings: you have no published app ${b.app}.`);
+      b.app = resolved;
+    } else {
+      const gate = await organismMemberGate(storage, b.workflow.organism, { owner: owner.name });
+      if (!gate.ok) return refuse(400, 'BINDING_NOT_YOURS', `function.visibility.bindings: you are not a member of the organism ${b.workflow.organism}.`);
+    }
+  }
   if (def.body.kind === 'workflow') {
     if (!(await getDefVersion(storage, owner.ghii, def.body.workflow, def.body.version))) {
       return refuse(400, 'WORKFLOW_VERSION_NOT_FOUND', `function.body names version ${def.body.version} of the workflow ${def.body.workflow}, which this account does not keep. Save the workflow and name a version it keeps.`);

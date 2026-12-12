@@ -452,7 +452,7 @@ export type WorkflowTrigger =
  */
 export interface WorkflowSaver {
   kind: 'owner' | 'agent' | 'ecosystem' | 'app';
-  id: string;
+  id: string; scopes?: string[]; // kind owner: an AI function in its owner's name, with only these words; absent, the owner in person
 }
 
 export interface WorkflowDef {

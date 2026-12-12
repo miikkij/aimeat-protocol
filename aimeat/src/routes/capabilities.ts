@@ -213,7 +213,13 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
     // capability, an unknown visibility word, and a capability never published reach the owner's side
     // and the operator only (services/capabilities/reach.ts; secaudit2026oct22). The same function
     // answers aimeat_capabilities_invoke.
-    const found = await capabilityFor(storage, config, { identity: callerGhii, auth: req.auth }, req.params.id as string, 'invoke');
+    // An app grant names its app (`app`, set by the node at mint): an AI function bound to that app runs
+    // for the person using it although the function is private (ai-functions/reach.ts).
+    const viaApp = req.auth?.roles?.includes('app') && typeof req.auth.app === 'string' ? req.auth.app : null;
+    const found = await capabilityFor(storage, config, { identity: callerGhii, auth: req.auth, app: viaApp }, req.params.id as string, 'invoke');
+    if (!found.ok && found.reason === 'BOUND_USE_ONLY') {
+      return res.status(403).json(error(config.nodeId, 'FUNCTION_BOUND_USE_ONLY', 'This AI function runs only through the app or the workflow it is bound to; its author did not allow calling it directly.'));
+    }
     if (!found.ok) return res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Capability not found'));
     const cap = found.capability;
     const jwt = (req.headers.authorization || '').replace('Bearer ', '');

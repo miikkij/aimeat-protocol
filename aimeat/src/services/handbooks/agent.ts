@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.113.0 -- 2026-12-12 -- AI functions phase 3: another's payer, the quota, the floor, a binding, model and pay.
  *   v1.112.0 -- 2026-12-12 -- AI functions phase 2: dry_run, compare_version, check_output and the prompt export; the workflow step and the schedule kind.
  *   v1.111.0 -- 2026-12-12 -- A Get apps package renews automatically: catalogue_buy and catalogue_renew with auto_renew, catalogue_auto_renew.
  *   v1.110.0 -- 2026-12-12 -- AI functions: how an agent makes, versions, runs and tests one (AI functions phase 1).
@@ -707,6 +708,8 @@ version, and a refusal starts with its code (INPUT_SHAPE, OUTPUT_SHAPE, VERSION_
 \`aimeat_capabilities_list { source_type: 'ai-function' }\` finds them; an eval set of kind \`function\`
 tests one. \`dry_run: true\` answers a trace of every function the run called and what each sent to the model; \`compare_version\` runs a second version on the same input;
 \`check_output\` checks an answer someone's own AI gave for the exported prompt (\`prompt_export\` in \`aimeat_capabilities_get\`) without a model call. A workflow calls one with a step of kind \`function\`, a schedule with kind \`function\`.
+A function another person shared can run on its owner's AI (\`payers\`); then its card shows a quota, a refusal FUNCTION_QUOTA says the runs for this period are used, and DATA_OWNER_POLICY says your owner's AI rules do not allow its model for their data. At level Closed you see what the floor says (who receives the data, the countries, training, how long it is kept) and never the prompt;
+FUNCTION_BOUND_USE_ONLY means it runs only inside the app or workspace workflow it is bound to. \`model\` picks the model at Open and Adjustable, and \`pay: "me"\` runs it on your own AI.
 
 **Buying a package for your owner (scope commerce:buy).** \`aimeat_package_buy\` with action \`offer\`
 shows what this node sells it for, the renewal, the days of updates, the licence and who sells; tell

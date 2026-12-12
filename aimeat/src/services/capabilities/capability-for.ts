@@ -20,14 +20,17 @@
  *   const found = await capabilityFor(storage, config, { identity: resolve(req), auth: req.auth }, id, 'read');
  *   if (!found.ok) return notFound();
  * @version-history
+ *   v1.1.0 — 2026-12-12 — An AI function's row answers by its own rule (ai-functions/reach.ts): grants, a bound app
+ *     (`reader.app`, the app grant's verified app), and BOUND_USE_ONLY for a closed function run outside its binding.
  *   v1.0.0 — 2026-11-14 — Initial (structure programme 2026-11, unit 2b part 2, phase B, B10).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, CapabilityRecord } from '../../storage/interface.js';
 import { capabilityHiddenFrom } from './reach.js';
+import { functionAdmits } from '../ai-functions/reach.js';
 import { operatorOverride, type OperatorAuth } from '../operator/override.js';
 
-export type CapabilityReach = { ok: true; capability: CapabilityRecord } | { ok: false };
+export type CapabilityReach = { ok: true; capability: CapabilityRecord } | { ok: false; reason?: 'BOUND_USE_ONLY' };
 
 /**
  * The capability `id` when `reader` may reach it: open to others, on the owner's side of
@@ -36,12 +39,18 @@ export type CapabilityReach = { ok: true; capability: CapabilityRecord } | { ok:
  */
 export async function capabilityFor(
     storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'accountEventWindow'>,
-    reader: { identity: string | null; auth: OperatorAuth | null | undefined },
+    reader: { identity: string | null; auth: OperatorAuth | null | undefined; app?: string | null },
     id: string, action: 'read' | 'invoke',
 ): Promise<CapabilityReach> {
     const capability = await storage.getCapability(id);
     if (!capability) return { ok: false };
-    if (!capabilityHiddenFrom(capability, reader.identity)) return { ok: true, capability };
+    // An AI function's own rule (ai-functions/reach.ts): its grants, the app it is bound to, and a
+    // closed function that runs only through its binding. The operator's pass still applies below.
+    if (capability.source.type === 'ai-function') {
+        const admit = await functionAdmits(storage, capability, { identity: reader.identity, app: reader.app ?? null }, action);
+        if (admit === 'owner' || admit === 'binding' || admit === 'open' || admit === 'grant') return { ok: true, capability };
+        if (admit === 'bound-only') return { ok: false, reason: 'BOUND_USE_ONLY' };
+    } else if (!capabilityHiddenFrom(capability, reader.identity)) return { ok: true, capability };
     const admitted = !!reader.auth && await operatorOverride(storage, config, reader.auth,
         { ownerOf: capability.ownerGhii, area: 'capability', action, subject: capability.name });
     return admitted ? { ok: true, capability } : { ok: false };

@@ -75,7 +75,7 @@ export async function createFunctionCapability(
   if (!checked.ok) return checked;
   const def = checked.value;
   const { ownerGhii, ownerName } = account.value;
-  const refs = await checkReferences(deps.storage, { ghii: ownerGhii, name: ownerName }, writer.gaii, def);
+  const refs = await checkReferences(deps.storage, { ghii: ownerGhii, name: ownerName }, writer.gaii, def, writer.isOperator);
   if (!refs.ok) return refs;
   const id = functionRef(ownerName, def.name);
   const exists = (current: string) => refuse(409, 'FUNCTION_EXISTS', `${id} exists at version ${current}. Publish a new version with aimeat_capabilities_update { id, function }.`);
@@ -129,7 +129,7 @@ export async function updateFunctionCapability(
     if (!checked.ok) return checked;
     const def = checked.value;
     if (def.name !== rec.name) return refuse(400, 'INVALID_INPUT', `function.name is ${rec.name}: a new version keeps the function's name.`);
-    const refs = await checkReferences(deps.storage, { ghii: rec.ownerGhii, name: ownerName }, writer.gaii, def);
+    const refs = await checkReferences(deps.storage, { ghii: rec.ownerGhii, name: ownerName }, writer.gaii, def, writer.isOperator);
     if (!refs.ok) return refs;
     // The newer-version check runs on the record the write reads (store.ts publishFunctionVersion).
     let published: AiFunctionRecord;
@@ -185,9 +185,14 @@ export async function functionDetailFor(storage: Storage, cap: CapabilityRecord,
   const rec = await loadFunctionForRow(storage, cap);
   if (!rec) return null;
   const current = rec.versions.find(v => v.version === rec.current);
-  const showsPrompt = ownersSide || current?.def.openness.level === 'open';
   const def = current ? withDefaults(current.def) : undefined;
-  const prompt = def && showsPrompt ? promptTextOf(def) : null;
+  // Spec section 12: the prompt shows at Open and Adjustable, never at Closed; only Open may be
+  // exported and run elsewhere. The owner's side sees everything. At Closed the model, the calls and
+  // who it is shared with stay the owner's; the floor (section 13) shows to everyone who sees the card.
+  const level = def?.openness.level ?? 'open';
+  const showsPrompt = ownersSide || level !== 'closed';
+  const closedToReader = !ownersSide && level === 'closed';
+  const prompt = def && (ownersSide || level === 'open') ? promptTextOf(def) : null;
   return {
     id: cap.id,
     current: rec.current,
@@ -196,14 +201,19 @@ export async function functionDetailFor(storage: Storage, cap: CapabilityRecord,
       definition: {
         name: def.name, title: def.title, summary: def.summary, version: def.version,
         ...(def.situation ? { situation: def.situation } : {}), ...(def.license ? { license: def.license } : {}),
-        input: def.input, output: def.output, ai: def.ai, cache: def.cache, openness: def.openness, tags: def.tags,
-        calls: def.calls, limits: def.limits,
+        input: def.input, output: def.output, cache: def.cache, openness: def.openness, tags: def.tags, limits: def.limits,
+        ai: closedToReader ? {} : def.ai,
+        ...(closedToReader ? {} : { calls: def.calls }),
         body: showsPrompt ? def.body : { kind: def.body.kind },
+        payers: def.payers, runAs: def.runAs,
+        ...(def.quota ? { quota: def.quota } : {}),
+        ...(def.floor ? { floor: { ...def.floor, madeByAi: true } } : {}),
+        ...(ownersSide ? { visibility: def.visibility } : {}),
       },
       // Both directions of the lock (spec section 17): what this version calls, and, on the owner's
-      // side, which of the account's functions call this one.
+      // side, which of the account's functions call this one. A closed function keeps its calls.
       dependencies: {
-        calls: def.calls,
+        calls: closedToReader ? [] : def.calls,
         ...(ownersSide ? { called_by: (await dependentsOf(storage, rec.ownerGhii, cap.id)).map(r => ({ id: functionRef(localAccountOf(r.ownerGhii) ?? r.ownerGhii, r.name), version: r.current })) } : {}),
       },
     } : {}),
