@@ -24481,7 +24481,9 @@ paths:
       summary: Import memory (restore/merge a backup)
       description: >
         Restore or merge a JSON backup produced by GET /v1/memory/export. Per-entry validation, quota,
-        and schema checks mirror POST /v1/memory; one invalid entry does not abort the run. An
+        and schema checks mirror POST /v1/memory; one invalid entry does not abort the run. The
+        identity's total memory quota (quota.memory_mb) counts as on POST /v1/memory/bulk: an entry past
+        it is listed under `failed` with a reason that names the setting. An
         `organism.*` entry gets the organism rule POST /v1/memory applies (membership, the meta and
         member namespaces, the consent layer); a refused entry is listed under `failed` with its code
         (ACCESS_DENIED, CONSENT_REQUIRED, NOT_FOUND) and is not written.
@@ -33738,6 +33740,7 @@ paths:
 
   /v1/memory/push-home:
     post:
+      x-aimeat-scope: { word: 'memory:read', enforcedIn: '4.6.0' }
       operationId: memoryPushHome
       summary: Push memory to home node
       description: |
@@ -33748,7 +33751,8 @@ paths:
         its label (TARGET-082). Only the address of the visitor's active home peer is used.
         A visitor session ends (401) once its home node is no longer an active peer that may
         sign people in here, and the scopes it holds are at most the peer's current
-        federation_auth_scopes.
+        federation_auth_scopes. A visitor whose scopes lack memory:read is refused 403
+        SCOPE_DENIED before the home node is asked.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -96588,12 +96592,14 @@ paths:
           $ref: '#/components/responses/Forbidden'
   /v1/memory/list-home:
     post:
+      x-aimeat-scope: { word: 'memory:read', enforcedIn: '4.6.0' }
       operationId: listHomeMemory
       tags: [Memory]
       summary: List memory entries on the home node (federated session)
       description: |
         For a federated session, proxy a memory listing back to the caller's home node. Fails with
-        400 if the session is not federated or is missing home-node details.
+        400 if the session is not federated or is missing home-node details, and with 403
+        SCOPE_DENIED, before the home node is asked, when the visitor's scopes lack memory:read.
       security:
         - BearerAuth: []
       responses:
@@ -96616,6 +96622,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: SCOPE_DENIED, the visitor's scopes (at most the peer's federation_auth_scopes) lack memory:read
   /v1/memory/list-remote:
     post:
       x-aimeat-scope: { word: 'memory:read', enforcedIn: '4.0.0' }

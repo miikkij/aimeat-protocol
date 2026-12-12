@@ -27,6 +27,10 @@
  *       thread, and an agent with messages:read-as-owner reads the owner's thread.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-own-reach-oct26
  * @version-history
+ *   v1.4.0 — 2026-12-12 — ENCODED KEYS: an organism key encoded twice meets the organism rule on GET
+ *     /v1/memory/:key (F-ea48329c9c; the PUT stays refused, as it was). FILE TAGS: a tag change answers
+ *     a file the classification hides from the caller as absent and changes nothing (F-75ee43c7d7).
+ *     IMPORT QUOTA: an import counts the identity's memory quota (F-c3b15990c3).
  *   v1.3.0 — 2026-12-12 — THREADS: a sender who first sent the thread's id to a third person still
  *     lands in the pair thread; a subject thread continued by id stays one thread (F-ee85392514).
  *   v1.2.0 — 2026-10-27 — LABELS: an agent without the tick relays the person's rejection of a waiting
@@ -530,6 +534,125 @@ await test('USE: an agent with messages:read-as-owner reads its owner\'s thread 
     const reader = await makeAgent(BASE, alice, ['messages:send', 'messages:read', 'messages:read-as-owner']);
     const bodies = await threadBodies(reader.token, `/v1/messages/conversations/${ownerThread}`);
     assert(bodies.includes(`alice to dan ${stamp}`), `the agent with the word: ${JSON.stringify(bodies)}`);
+});
+
+// ─── ENCODED KEYS (F-ea48329c9c, unit review 2026-12-10) ───
+// Express decodes the path once and GET/PUT /v1/memory/:key decode the key again, so an `organism.`
+// prefix encoded twice passed the organism rule and was read and written as organism data.
+console.log('\nENCODED KEYS: a key encoded twice meets the organism rule the plain key meets');
+
+let encOrg = '';
+let encBot!: McpAgent;
+const encKey = () => `organism.${encOrg}.shared.encsecret`;
+const twiceEncoded = (key: string) => `organism%252E${encodeURIComponent(key.slice('organism.'.length))}`;
+
+await test('Setup: alice keeps a record in an organism, readable by her agents, and then admits only listed agents', async () => {
+    const o = await call('POST', '/v1/organisms', alice.token, { name: `Encoded ${stamp}`, type: 'project', join_policy: 'invite_only', visibility: 'private' });
+    assert(o.status === 201, `organism: ${o.status} ${JSON.stringify(o.body?.error)}`);
+    encOrg = (o.body.data.organism?.id ?? o.body.data.id) as string;
+    const w = await call('POST', '/v1/memory', alice.token, { key: encKey(), value: { salary: 9999 }, visibility: 'owner' });
+    assert(w.status === 201, `alice writes: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    encBot = await makeAgent(BASE, alice, ['memory:read', 'memory:write', 'memory:read-as-owner']);
+    // The agent's own record in the organism, written while the organism admits every member's agent.
+    const own = await call('POST', '/v1/memory', encBot.token, { key: `organism.${encOrg}.shared.botnote`, value: { note: 'first' }, visibility: 'owner' });
+    assert(own.status === 201, `the agent writes its own record: ${own.status} ${JSON.stringify(own.body?.error)}`);
+    // POSITIVE CONTROL: before the organism narrows its agents, the agent reads its owner's record.
+    const before = await call('GET', `/v1/memory/${encodeURIComponent(encKey())}?owner_scope=true`, encBot.token);
+    assert(before.status === 200 && before.body.data?.value?.salary === 9999, `before: ${before.status} ${JSON.stringify(before.body?.error)}`);
+    const lim = await call('PUT', `/v1/organisms/${encOrg}`, alice.token, { agent_access: 'listed' });
+    assert(lim.status === 200, `agent_access listed: ${lim.status} ${JSON.stringify(lim.body?.error)}`);
+    const plain = await call('GET', `/v1/memory/${encodeURIComponent(encKey())}?owner_scope=true`, encBot.token);
+    assert(plain.status === 403, `the plain key is refused (the control): ${plain.status}`);
+});
+
+await test('ATTACK: the agent reads the record with the organism prefix encoded twice, and is refused', async () => {
+    const r = await call('GET', `/v1/memory/${twiceEncoded(encKey())}?owner_scope=true`, encBot.token);
+    assert(r.status === 403 && r.body.data?.value === undefined, `double-encoded read: ${r.status} ${JSON.stringify(r.body?.data?.value ?? r.body?.error?.code)}`);
+});
+
+// Green before the fix as well: the write path asks the organism rule again on the decoded key. Kept
+// so the write stays refused whichever check changes.
+await test('the agent\'s change of its own organism record by the key encoded twice stays refused', async () => {
+    const key = `organism.${encOrg}.shared.botnote`;
+    const plain = await call('PUT', `/v1/memory/${encodeURIComponent(key)}`, encBot.token, { value: { note: 'changed' }, version: 1 });
+    assert(plain.status === 403, `the plain key is refused (the control): ${plain.status} ${JSON.stringify(plain.body?.error?.code)}`);
+    const r = await call('PUT', `/v1/memory/${twiceEncoded(key)}`, encBot.token, { value: { note: 'changed' }, version: 1 });
+    assert(r.status === 403, `double-encoded write: ${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data).slice(0, 200)}`);
+    const there = await call('GET', `/v1/memory/${encodeURIComponent(key)}?agent=${encodeURIComponent(encBot.gaii)}`, alice.token);
+    assert(there.status === 200 && there.body.data?.value?.note === 'first', `the record: ${there.status} ${JSON.stringify(there.body?.data?.value ?? there.body?.error)}`);
+});
+
+await test('USE: alice in person reads her organism record by the plain key and by the key encoded twice', async () => {
+    for (const path of [encodeURIComponent(encKey()), twiceEncoded(encKey())]) {
+        const r = await call('GET', `/v1/memory/${path}`, alice.token);
+        assert(r.status === 200 && r.body.data?.value?.salary === 9999, `${path}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    }
+});
+
+// ─── FILE TAGS (F-75ee43c7d7, unit review 2026-12-10) ───
+console.log('\nFILE TAGS: a tag change answers a file the classification hides from the caller as an absent one');
+
+let labFile = '';
+let plainFile = '';
+let fileBot!: McpAgent;
+
+await test('Setup: alice\'s agent keeps two files; alice labels one hidden from AI, so the agent\'s download answers it as absent', async () => {
+    const pol = await call('PUT', '/v1/classification/policy', alice.token, { level: 'owner', policy: { enabled: true, labels: [
+        { id: 'terveys', rank: 25, name: { en: 'Health', fi: 'Terveys', es: 'Salud' }, aiVisibility: 'hidden', audience: { people: [alice.name] } },
+    ] } });
+    assert(pol.status === 200, `personal policy: ${pol.status} ${JSON.stringify(pol.body?.error)}`);
+    fileBot = await makeAgent(BASE, alice, ['storage:read', 'storage:write']);
+    labFile = `files/lab-${stamp}.pdf`;
+    plainFile = `files/plain-${stamp}.txt`;
+    for (const key of [labFile, plainFile]) {
+        const up = await call('POST', '/v1/memory/files', fileBot.token, { key, content: Buffer.from(`content of ${key}`).toString('base64'), mime_type: 'application/pdf', visibility: 'private', tags: ['original'] });
+        assert(up.status === 201, `upload ${key}: ${up.status} ${JSON.stringify(up.body?.error)}`);
+    }
+    const lab = await call('PUT', '/v1/classification/label', alice.token, { kind: 'file', key: labFile, owner: fileBot.gaii, label: 'terveys' });
+    assert(lab.status === 200 && lab.body.data.applied === true, `label: ${lab.status} ${JSON.stringify(lab.body?.error ?? lab.body?.data)}`);
+    const get = await call('GET', `/v1/memory/files/${encodeURIComponent(labFile)}`, fileBot.token);
+    assert(get.status === 404, `the download answers the labelled file as absent (the control): ${get.status}`);
+});
+
+await test('ATTACK: the agent\'s tag change on the labelled file answers 404, names nothing of it and changes no tag', async () => {
+    const r = await call('PATCH', `/v1/memory/files/${encodeURIComponent(labFile)}`, fileBot.token, { tags: ['changed-by-agent'] });
+    assert(r.status === 404 && r.body.data === undefined, `tag change: ${r.status} ${JSON.stringify(r.body?.data ?? r.body?.error?.code)}`);
+    const list = await call('GET', '/v1/memory/files', alice.token);
+    const file = (list.body.data?.files as Body[] | undefined)?.find(f => f.key === labFile);
+    assert(!!file && JSON.stringify(file.tags) === '["original"]', `the file's tags as alice lists them: ${JSON.stringify(file?.tags)}`);
+});
+
+await test('USE: the agent changes the tags of a file it sees', async () => {
+    const r = await call('PATCH', `/v1/memory/files/${encodeURIComponent(plainFile)}`, fileBot.token, { tags: ['by-agent'] });
+    assert(r.status === 200 && JSON.stringify(r.body.data.tags) === '["by-agent"]', `agent on the plain file: ${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data?.tags)}`);
+});
+
+// ─── IMPORT QUOTA (F-c3b15990c3, unit review 2026-12-10) ───
+console.log('\nIMPORT QUOTA: an import counts the identity\'s memory quota as a bulk write does');
+
+await test('ATTACK: with a 1 MB quota, an agent\'s import of two 600 kB values stores one and names the setting for the other', async () => {
+    const cfg = await call('GET', '/v1/admin/config', op.token);
+    const before = cfg.body.data?.schema?.['quota.memory_mb']?.value;
+    assert(typeof before === 'number', `the quota now: ${JSON.stringify(before)}`);
+    const set = await call('PUT', '/v1/admin/config', op.token, { changes: [{ path: 'quota.memory_mb', value: 1 }] });
+    assert(set.status === 200, `quota 1 MB: ${set.status} ${JSON.stringify(set.body?.error)}`);
+    try {
+        // Two agents, because the quota is counted per identity.
+        const bulker = await makeAgent(BASE, alice, ['memory:read', 'memory:write']);
+        const importer = await makeAgent(BASE, alice, ['memory:read', 'memory:write']);
+        const big = 'x'.repeat(600 * 1024);
+        const entries = (p: string) => [0, 1].map(i => ({ key: `quota.${p}.${stamp}.${i}`, value: { blob: big }, visibility: 'private' }));
+        // POSITIVE CONTROL: the bulk write beside it holds the quota.
+        const bulk = await call('POST', '/v1/memory/bulk', bulker.token, { entries: entries('bulk'), mode: 'overwrite' });
+        assert(bulk.status === 200 && bulk.body.data.created === 1 && bulk.body.data.failed?.length === 1, `bulk: ${bulk.status} ${JSON.stringify(bulk.body?.data ?? bulk.body?.error).slice(0, 200)}`);
+        const imp = await call('POST', '/v1/memory/import', importer.token, { entries: entries('import'), mode: 'overwrite' });
+        assert(imp.status === 200 && imp.body.data.created === 1, `import created: ${imp.status} ${JSON.stringify(imp.body?.data ?? imp.body?.error).slice(0, 200)}`);
+        const reason = String((imp.body.data.failed as Body[])[0]?.reason ?? '');
+        assert(reason.includes('quota.memory_mb'), `the refusal names the setting: ${reason}`);
+    } finally {
+        const back = await call('PUT', '/v1/admin/config', op.token, { changes: [{ path: 'quota.memory_mb', value: before }] });
+        assert(back.status === 200, `quota back: ${back.status}`);
+    }
 });
 
 await test('Cleanup: the operator turns classification off', async () => {

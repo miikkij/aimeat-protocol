@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Bulk + cross-user memory routes: export, import, bulk-delete, bundle (ZIP), discover, copy. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-12 — POST /v1/memory/import counts the identity's memory quota (quota.memory_mb) as
+ *     POST /v1/memory/bulk does; an entry past it fails with a reason that names the setting (unit
+ *     review 2026-12-10, F-c3b15990c3).
  *   2026-12-06 — The collection download is named through attachmentDisposition.
  *   2026-11-28 — POST /v1/memory/bulk-delete removes the owner's unfinished checkout sessions; a completed
  *     or completing one named outright answers 409 with the reason, and one a prefix matched stays
@@ -543,7 +546,9 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       quota: {
         maxKeysPerOwner: config.memoryMaxKeysPerAgent,
         maxValueSizeBytes: config.memoryMaxValueSizeKb * 1024,
-        totalQuotaBytes: Number.MAX_SAFE_INTEGER,   // preserve prior import behaviour (no total-bytes cap)
+        // The same total as every other write: an import is a write path anyone with memory:write
+        // reaches, and with no total one identity filled about 1 GB (unit review 2026-12-10, F-c3b15990c3).
+        totalQuotaBytes: config.memoryQuotaMb * 1024 * 1024,
       },
       validate: (key, value) => validateMemoryWrite(key, value, storage, undefined, req.auth ?? null),
     }, 'import');
@@ -556,7 +561,14 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
         // An import brings content from outside the node: its risk marks are written beside it.
         contentRiskAfterWrite({ storage, config }, { kind: 'memory', owner: gaii, key: it.key }, { point: 'intake' });
       }
-      if (it.status === 'failed') failed.push({ key: renameOf.get(it.key) ?? it.key, reason: it.reason ?? 'failed' });
+      if (it.status === 'failed') {
+        failed.push({
+          key: renameOf.get(it.key) ?? it.key,
+          reason: it.reason === 'memory quota exceeded'
+            ? `memory quota exceeded: one identity keeps at most ${config.memoryQuotaMb} MB. A larger restore needs a larger quota, which the node's operator sets (quota.memory_mb).`
+            : it.reason ?? 'failed',
+        });
+      }
     }
 
     emitResourceListChanged(gaii);

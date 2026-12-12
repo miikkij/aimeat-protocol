@@ -5,6 +5,9 @@
  * @description File-storage routes under /v1/memory/files: upload (presigned or inline base64),
  *   visibility/tags PATCH, list, download, delete. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.16.5 -- 2026-12-12 -- PATCH /v1/memory/files/:key asks storedFileShownTo before it changes the
+ *     tags: a file the classification hides from the caller answers 404, as the download does, instead
+ *     of naming its size and type and taking new tags (unit review 2026-12-10, F-75ee43c7d7).
  *   v1.16.4 -- 2026-11-13 -- GET /v1/memory/files/:key reads through readStoredFileShownTo, the read and ask the
  *     MCP storage resource calls (structure programme 2026-11, unit 2b).
  *   v1.16.3 -- 2026-11-13 -- SECURITY: GET /v1/memory/files lists only the files the caller's
@@ -104,7 +107,7 @@ import { storageProvenanceFromBody, uploadProvenanceBlock } from '../storage-pro
 import { loadServedProvenance, setProvenanceHeaders } from '../../services/ai/provenance-marks.js';
 import type { MemoryRouteCtx } from './shared.js';
 import { readerFor } from '../../services/classification/reader.js';
-import { readStoredFileShownTo, storedFilesShownTo } from '../../services/datapackage/source-labels.js';
+import { readStoredFileShownTo, storedFileShownTo, storedFilesShownTo } from '../../services/datapackage/source-labels.js';
 import { uploadVisibilityOf, isAppGrantRoles } from '../../services/content-defaults.js';
 import { choiceIdOf, resolveChoice } from '../../services/file-store/file-store-resolver.js';
 import { parseBlobRef } from '../../storage/blob/blob-types.js';
@@ -335,7 +338,11 @@ export function registerFilesRoutes(router: Router, ctx: MemoryRouteCtx): void {
       return;
     }
 
-    const updated = await storage.updateFileTagsByKey(gaii, key, tags);
+    // A file this caller may not see answers as an absent one, as the download and the list beside
+    // this route do: the classification reader decides on the file's metadata, without its bytes.
+    const meta = await storage.getStorageFileMeta(gaii, key);
+    const visible = meta ? await storedFileShownTo({ storage, config }, readerFor({ storage, config }, req.auth), gaii, key, meta) : undefined;
+    const updated = visible ? await storage.updateFileTagsByKey(gaii, key, tags) : null;
     if (!updated) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'File not found'));
       return;

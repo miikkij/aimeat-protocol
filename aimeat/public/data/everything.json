@@ -1155,10 +1155,10 @@
      "slug": "g-5-memory-export-import-and-copy",
      "cells": [
       "<strong>Memory export, import and copy</strong>",
-      "Export records as JSON, import them with skip or overwrite choices, bundle selected records and files into a ZIP, or, as an agent, copy another identity's public record under your own, one key at a time. Access checks still apply.",
+      "Export records as JSON, import them with skip or overwrite choices, bundle selected records and files into a ZIP, or, as an agent, copy another identity's public record under your own, one key at a time. Access checks still apply, and an import counts the identity's memory quota as any write does.",
       "<code>/v1/memory/export</code>, <code>/v1/memory/import</code>, <code>/v1/memory/bundle</code>, <code>/v1/memory/copy</code>"
      ],
-     "plain": "Memory export, import and copy Export records as JSON, import them with skip or overwrite choices, bundle selected records and files into a ZIP, or, as an agent, copy another identity's public record under your own, one key at a time. Access checks still apply. /v1/memory/export, /v1/memory/import, /v1/memory/bundle, /v1/memory/copy"
+     "plain": "Memory export, import and copy Export records as JSON, import them with skip or overwrite choices, bundle selected records and files into a ZIP, or, as an agent, copy another identity's public record under your own, one key at a time. Access checks still apply, and an import counts the identity's memory quota as any write does. /v1/memory/export, /v1/memory/import, /v1/memory/bundle, /v1/memory/copy"
     },
     {
      "slug": "g-5-delete-and-restore",

@@ -41,6 +41,8 @@
  *   500, the verified:false pin, per-peer scopes) · 9 cleanup.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federated-session
  * @version-history
+ *   2026-12-12 — Phase 8c: a visitor narrowed to catalogue:read gets 403 SCOPE_DENIED from push-home
+ *     and list-home too, before the home node is dialled (unit review 2026-12-10, F-2549ad619a).
  *   2026-11-24 — Core FED-16: the peer that asks this node to act for its people gets allow_federated_auth, which the node now needs as well as the tier.
  *   v1.6.0 — 2026-10-21 — Two uses that worked before the 2026-10-20 round keep working: a sign-in
  *     consent whose end time does not parse still signs the person in (8b, SQLite only: the Postgres
@@ -141,7 +143,7 @@ function claims(token: string): Record<string, any> {
 // send rather than to what it says about itself.
 
 type VerifyMode = 'ok' | 'unsigned' | 'wrong_key' | 'no_ghii' | 'broken' | 'unverified' | 'redirect';
-type DoorMode = 'ok' | 'fail' | 'empty' | 'refuse_replica';
+type DoorMode = 'ok' | 'fail' | 'empty' | 'refuse_replica' | 'junk_tags';
 
 let verifyMode: VerifyMode = 'ok';
 let doorMode: DoorMode = 'ok';
@@ -265,6 +267,11 @@ function startHomeNode(): Promise<{ server: Server; url: string }> {
                 if (doorMode === 'fail') { send(res, 500, { ok: false, error: { code: 'HOME_NODE_BROKEN' } }); return; }
                 if (doorMode === 'empty' || path.endsWith(encodeURIComponent(NO_VALUE_KEY))) {
                     send(res, 200, { ok: true, data: { tags: [] } });
+                    return;
+                }
+                if (doorMode === 'junk_tags') {
+                    // A peer that answers tags no write here accepts: 300 long strings, a number and an object.
+                    send(res, 200, { ok: true, data: { value: HOME_VALUE, tags: [...Array.from({ length: 300 }, (_, i) => `t${i}-${'x'.repeat(200)}`), 42, { x: 1 }] } });
                     return;
                 }
                 send(res, 200, { ok: true, data: { value: HOME_VALUE, tags: HOME_TAGS } });
@@ -518,6 +525,22 @@ async function run() {
         assert(read.body.data.version === 2, `second pull must be version 2, got ${read.body.data.version}`);
         const tagCount = read.body.data.tags.filter((t: string) => t === `pulled-from:${homeNodeId}`).length;
         assert(tagCount === 1, `the pulled-from tag must be deduplicated, got ${tagCount} copies`);
+    });
+
+    // F-db80c9f30b (unit review 2026-12-10): the peer's tags were stored as they came.
+    await test('a pull keeps only the text tags a write here accepts: at most 20, each at most 64 characters, with the source tag', async () => {
+        doorMode = 'junk_tags';
+        try {
+            const { status, body } = await json('/v1/memory/pull', {
+                method: 'POST', headers: { Authorization: `Bearer ${writerToken}` }, body: JSON.stringify({ key: 'home.junk' }),
+            });
+            assert(status === 200, `pull: ${status} ${JSON.stringify(body?.error)}`);
+        } finally { doorMode = 'ok'; }
+        const read = await json(`/v1/memory/${encodeURIComponent('home.junk')}`, { headers: { Authorization: `Bearer ${fedToken}` } });
+        const tags = read.body.data?.tags as unknown[];
+        assert(Array.isArray(tags) && tags.length <= 20, `tags kept: ${Array.isArray(tags) ? tags.length : JSON.stringify(tags)}`);
+        assert(tags.every(t => typeof t === 'string' && t.length <= 64), `a tag that is not text or is longer than 64: ${JSON.stringify(tags.find(t => typeof t !== 'string' || (t as string).length > 64))}`);
+        assert(tags.includes(`pulled-from:${homeNodeId}`), `the source tag: ${JSON.stringify(tags.slice(-3))}`);
     });
 
     // ─── Phase 5: push-home ───
@@ -1003,6 +1026,18 @@ async function run() {
             assert(r.status === 403 && r.body.error?.code === 'SCOPE_DENIED',
                 `${label} after the peer was narrowed to catalogue:read: ${r.status} ${JSON.stringify(r.body.error ?? r.body.data).slice(0, 200)}`);
         }
+    });
+
+    // F-2549ad619a (unit review 2026-12-10): push-home and list-home asked only for a sign-in, so the
+    // peer's narrowed list did not reach them while pull, beside them, answered SCOPE_DENIED.
+    await test('narrowed to catalogue:read, the visitor\'s push-home and list-home are 403 SCOPE_DENIED too, and nothing is dialled', async () => {
+        const dialled = () => replicateBodies.length + listBodies.length;
+        const before = dialled();
+        for (const [door, body] of [['/v1/memory/push-home', { key: PULL_KEY }], ['/v1/memory/list-home', {}]] as const) {
+            const r = await json(door, { method: 'POST', headers: { Authorization: `Bearer ${fedToken}` }, body: JSON.stringify(body) });
+            assert(r.status === 403 && r.body.error?.code === 'SCOPE_DENIED', `${door}: ${r.status} ${JSON.stringify(r.body.error ?? r.body.data).slice(0, 200)}`);
+        }
+        assert(dialled() === before, `the home node was asked ${dialled() - before} time(s)`);
     });
 
     await test('widening the peer again restores the session, and never beyond what the token was minted with', async () => {

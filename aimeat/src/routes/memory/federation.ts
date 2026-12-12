@@ -8,6 +8,9 @@
  *   POST /v1/memory writes: memory:write before the far node is asked, the same key checks at the
  *   door, and then services/memory/write.ts writeMemoryRecord with the caller's own roles and scopes.
  * @version-history
+ *   v1.14.0 — 2026-12-12 — push-home and list-home ask memory:read after the visitor check, as pull asks
+ *     memory:write, so the peer's narrowed scope list reaches them (F-2549ad619a). A pulled record keeps
+ *     only the text tags a write here accepts (pulledTags; F-db80c9f30b). Unit review 2026-12-10.
  *   v1.13.0 — 2026-11-21 — A pulled record gets its content risk marks at the intake point.
  *   v1.12.1 — 2026-10-21 — livePeerUrl takes the peer record's URL in every status the heartbeat sets and
  *     clears on its own (active, degraded, offline, unreachable: LIVENESS_RECOVERABLE), the same set the
@@ -60,6 +63,18 @@ import { memoryTarget } from '../../services/classification/labels.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { LIVENESS_RECOVERABLE } from '../../services/federation.js';
 import { contentRiskAfterWrite } from '../../services/content/risk-intake.js';
+
+/** The tags a record pulled from another node is stored with: the text tags POST /v1/memory accepts
+ *  (at most 20, each at most 64 characters), the source tag last among them. The peer's answer is
+ *  stored in the person's own namespace, so a tag no write here accepts would reach their tag filter
+ *  and their apps (unit review 2026-12-10, F-db80c9f30b). */
+export function pulledTags(remote: unknown, sourceNode: string): string[] {
+  const source = `pulled-from:${sourceNode}`;
+  const text = Array.isArray(remote)
+    ? remote.filter((t): t is string => typeof t === 'string').map(t => t.trim().slice(0, 64)).filter(t => !!t && t !== source)
+    : [];
+  return [...[...new Set(text)].slice(0, 19), source];
+}
 
 export function registerFederationRoutes(router: Router, ctx: MemoryRouteCtx): void {
   const { config, storage, peers, resolve, stats, onDirectoryChange } = ctx;
@@ -236,9 +251,8 @@ export function registerFederationRoutes(router: Router, ctx: MemoryRouteCtx): v
         return;
       }
 
-      const remoteData = jsonOf(response) as { data?: { value?: unknown; tags?: string[] } };
+      const remoteData = jsonOf(response) as { data?: { value?: unknown; tags?: unknown } };
       const value = remoteData?.data?.value;
-      const remoteTags = remoteData?.data?.tags ?? [];
 
       if (value === undefined) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Memory key "${key}" not found on home node`));
@@ -246,7 +260,7 @@ export function registerFederationRoutes(router: Router, ctx: MemoryRouteCtx): v
       }
 
       // Store locally with private visibility and one pulled-from tag
-      const uniqueTags = [...new Set([...remoteTags, `pulled-from:${homeNode}`])];
+      const uniqueTags = pulledTags(remoteData?.data?.tags, homeNode);
       if (!(await storePulled(req, res, resolve(req), key, value, uniqueTags, 'memory.pull'))) return;
 
       res.json(success(config.nodeId, {
@@ -262,12 +276,9 @@ export function registerFederationRoutes(router: Router, ctx: MemoryRouteCtx): v
   });
 
   // ── /v1/memory/push-home — Save local memory entry to home node (federated sessions) ──
-  router.post('/v1/memory/push-home', requireAuth(), async (req, res) => {
-    if (!isForeignPrincipal(req.auth)) {
-      res.status(400).json(error(config.nodeId, 'NOT_FEDERATED', 'This endpoint is only available for federated sessions'));
-      return;
-    }
-
+  // memory:read, as pull asks memory:write: the visitor's scope list, narrowed by the peer record,
+  // reaches every door a visitor has (unit review 2026-12-10, F-2549ad619a).
+  router.post('/v1/memory/push-home', requireAuth(), visitorsOnly, requireScope('memory:read'), async (req, res) => {
     const { key } = req.body ?? {};
     if (!key || typeof key !== 'string') {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'key is required'));
@@ -368,12 +379,7 @@ export function registerFederationRoutes(router: Router, ctx: MemoryRouteCtx): v
   });
 
   // ── /v1/memory/list-home — List memories on home node (federated sessions) ──
-  router.post('/v1/memory/list-home', requireAuth(), async (req, res) => {
-    if (!isForeignPrincipal(req.auth)) {
-      res.status(400).json(error(config.nodeId, 'NOT_FEDERATED', 'This endpoint is only available for federated sessions'));
-      return;
-    }
-
+  router.post('/v1/memory/list-home', requireAuth(), visitorsOnly, requireScope('memory:read'), async (req, res) => {
     const homeNode = req.auth!.homeNode;
     const homeUrl = req.auth!.homeUrl;
     if (!homeNode || !homeUrl) {
@@ -542,16 +548,15 @@ export function registerFederationRoutes(router: Router, ctx: MemoryRouteCtx): v
         return;
       }
 
-      const remoteData = jsonOf(response) as { data?: { value?: unknown; tags?: string[] } };
+      const remoteData = jsonOf(response) as { data?: { value?: unknown; tags?: unknown } };
       const value = remoteData?.data?.value;
-      const remoteTags = remoteData?.data?.tags ?? [];
 
       if (value === undefined) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Memory key "${key}" not found on peer node`));
         return;
       }
 
-      const uniqueTags = [...new Set([...remoteTags, `pulled-from:${peer.nodeId}`])];
+      const uniqueTags = pulledTags(remoteData?.data?.tags, peer.nodeId);
       if (!(await storePulled(req, res, gaii, key, value, uniqueTags, 'memory.pull-remote'))) return;
 
       res.json(success(config.nodeId, {
