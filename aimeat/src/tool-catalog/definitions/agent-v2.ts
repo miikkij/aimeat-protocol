@@ -8,6 +8,7 @@
  *   so the catalog order is what it was.
  * @usage imported by ./agent-messaging.ts
  * @version-history
+ *   v1.2.0 — 2026-12-12 — aimeat_v2_push_set says the target hears task news too (task.assigned).
  *   v1.1.0 — 2026-10-12 — aimeat_v2_task_list and aimeat_v2_task_get name task:read, the word their REST
  *     twins ask; enforced from 4.0.0 (scopeEnforcedFrom), counted before it.
  *   v1.0.0 — 2026-10-05 — Extracted from agent-messaging.ts (pure extraction; no behavior change).
@@ -75,7 +76,7 @@ export const agentV2Tools = [
     },
     {
         name: 'aimeat_v2_push_set',
-        description: 'Register where to reach you when you are not connected: an https address this node POSTs a turn to. Optionally a token it echoes back so you can tell the POST came from a target you registered, and an authentication block ({schemes:["Bearer"],credentials:"..."}) whose credentials this node sends in the Authorization header and never returns to anyone, including you. Pass the id of a target you already registered to replace it; omit id for a new one. The account holder may register a target for another principal by naming it in principal.',
+        description: 'Register where to reach you when you are not connected: an https address this node POSTs a turn to, and task news (spec aimeat.task/v1, event task.assigned) when you are given a task you can start. Optionally a token it echoes back so you can tell the POST came from a target you registered, and an authentication block ({schemes:["Bearer"],credentials:"..."}) whose credentials this node sends in the Authorization header and never returns to anyone, including you. Pass the id of a target you already registered to replace it; omit id for a new one. The account holder may register a target for another principal by naming it in principal.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Register a Delivery Target', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

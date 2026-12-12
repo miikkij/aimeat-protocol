@@ -15078,6 +15078,13 @@ paths:
         principal on the account by naming it in `principal`, which is how a person wires up an agent
         that is not running yet.
 
+        WHAT IS POSTED. A turn for the principal arrives as `{ spec: "aimeat.message/v1", message, token? }`.
+        A task given to it that it can start (an agent task created, approved or given by a schedule,
+        a goal or a workflow, and an Agent v2 task) arrives as `{ spec: "aimeat.task/v1", event:
+        "task.assigned", task: { taskId, family: "agent-task" | "v2", title, status, from, to,
+        createdAt }, token? }`. Both are notifications: the turn or the task is stored, and the
+        principal reads it with its own tools. A stopped agent's targets are not called.
+
         An `id` you send must be one already registered on this account (409 otherwise). The store
         upserts on the id alone, so accepting an unknown one would let a caller overwrite another
         account's delivery target.

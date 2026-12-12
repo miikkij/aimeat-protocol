@@ -21,9 +21,12 @@
  *   fetch here is an SSRF with a configuration screen in front of it — and a redirect to
  *   169.254.169.254 is the same hole one hop later, which is why safeFetch re-validates every hop.
  *
- * @structure sendAgentV2Message() · deliverToPushTargets() · MESSAGE_DELIVERY_KIND
+ * @structure sendAgentV2Message() · deliverToPushTargets() · deliverTaskToPushTargets() · pushToTargets() ·
+ *   MESSAGE_DELIVERY_KIND
  * @usage const msg = await sendAgentV2Message(storage, { owner, from, to, role, parts, ... });
  * @version-history
+ *   2026-12-12 — deliverTaskToPushTargets(): task news ("a task was given to you", spec aimeat.task/v1,
+ *     event task.assigned) goes to the same push targets as a turn, through one POST loop (pushToTargets).
  *   2026-11-04 — The running connector tunnel manager is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveConnectTunnelManager (codebase analysis 2026-11-03, item D-i).
  *   v1.1.0 — 2026-10-11 — A stopped recipient's push targets are not called; the turn is stored (agent-stop-rules.ts).
@@ -32,6 +35,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Storage, AgentV2MessageRecord, AgentV2PushConfigRecord, MessagePart } from '../../storage/interface.js';
 import { MESSAGE_SPEC, type MessageRole } from '../../models/agent-v2-message.js';
+import { TASK_SPEC } from '../../models/agent-v2-task.js';
 import { nodeContext } from '../node/context.js';
 import { emitDelivery } from '../event-bus.js';
 import { safeFetch } from '../../utils/url-validator.js';
@@ -135,14 +139,52 @@ function envelope(message: AgentV2MessageRecord, token?: string | null): Record<
  * than a queue nobody drains.
  */
 export async function deliverToPushTargets(storage: Storage, message: AgentV2MessageRecord): Promise<void> {
+  await pushToTargets(storage, { owner: message.owner, to: message.to, taskId: message.taskId, ref: message.messageId },
+    token => envelope(message, token));
+}
+
+/** The task news a push target receives: the task was given to the recipient and can start. */
+export interface TaskPush {
+  /** Bare owner name of the account the task is on. */
+  owner: string;
+  /** The recipient: the agent the task was given to. */
+  to: string;
+  taskId: string;
+  title: string;
+  status: string;
+  from: string | null;
+  createdAt: string;
+  /** `agent-task` for a task on the owner's agent task list, `v2` for an Agent v2 task. */
+  family: 'agent-task' | 'v2';
+}
+
+/**
+ * POST "a task was given to you" to every target the recipient registered, as a turn is posted: a
+ * runtime that wakes on its push target starts the task now instead of at its next check. Only a
+ * notification: the task is stored and the recipient reads it with its own task tools.
+ */
+export async function deliverTaskToPushTargets(storage: Storage, push: TaskPush): Promise<void> {
+  await pushToTargets(storage, { owner: push.owner, to: push.to, taskId: push.taskId, ref: push.taskId }, token => ({
+    spec: TASK_SPEC,
+    event: 'task.assigned',
+    task: { taskId: push.taskId, family: push.family, title: push.title, status: push.status, from: push.from, to: push.to, createdAt: push.createdAt },
+    ...(token ? { token } : {}),
+  }));
+}
+
+/** The POST to each of the recipient's push targets, for a turn or for task news. */
+async function pushToTargets(
+  storage: Storage, dest: { owner: string; to: string; taskId: string | null; ref: string },
+  bodyFor: (token: string | null) => Record<string, unknown>,
+): Promise<void> {
   let targets: AgentV2PushConfigRecord[];
   try {
-    // The turn is stored either way. A stopped agent is not woken for it over its push targets,
-    // as it is not over the tunnel (services/agent/stop-rules.ts); it reads it after a start.
-    if (message.to.includes('#') && isStopped(await storage.getAgent(message.to))) return;
-    targets = await storage.listAgentV2PushConfigs(message.owner, message.to);
+    // The turn or the task is stored either way. A stopped agent is not woken for it over its push
+    // targets, as it is not over the tunnel (services/agent/stop-rules.ts); it reads it after a start.
+    if (dest.to.includes('#') && isStopped(await storage.getAgent(dest.to))) return;
+    targets = await storage.listAgentV2PushConfigs(dest.owner, dest.to);
   } catch (err) {
-    logger.warn('v2 message: could not read the recipient push targets', { messageId: message.messageId, error: String(err) });
+    logger.warn('v2 push: could not read the recipient push targets', { ref: dest.ref, error: String(err) });
     return;
   }
 
@@ -151,7 +193,7 @@ export async function deliverToPushTargets(storage: Storage, message: AgentV2Mes
     // A target bound to ONE task hears only about that task. A target with no task hears about
     // everything, which is what every V4 target is and stays. Skipping the mismatch here rather
     // than filtering in the query keeps the one read per message that this path is built on.
-    if (target.taskId && target.taskId !== message.taskId) continue;
+    if (target.taskId && target.taskId !== dest.taskId) continue;
     const at = new Date().toISOString();
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -164,7 +206,7 @@ export async function deliverToPushTargets(storage: Storage, message: AgentV2Mes
       const res = await safeFetch(target.url, {
         method: 'POST',
         headers,
-        body: JSON.stringify(envelope(message, target.token)),
+        body: JSON.stringify(bodyFor(target.token)),
         signal: AbortSignal.timeout(PUSH_TIMEOUT_MS),
       });
       const ok = res.ok;
@@ -172,7 +214,7 @@ export async function deliverToPushTargets(storage: Storage, message: AgentV2Mes
         ok ? null : (target.failCount + 1 >= MAX_PUSH_FAILURES ? at : null));
       if (!ok) {
         logger.warn('v2 message: a push target answered with an error', {
-          messageId: message.messageId, config: target.id, status: res.status,
+          ref: dest.ref, config: target.id, status: res.status,
         });
       }
     } catch (err) {
@@ -180,7 +222,7 @@ export async function deliverToPushTargets(storage: Storage, message: AgentV2Mes
       await storage.recordAgentV2PushAttempt(target.id, false, at, disabling ? at : null)
         .catch(e => logger.warn('v2 message: could not record the failed push attempt', { config: target.id, error: String(e) }));
       logger.warn('v2 message: a push target could not be reached', {
-        messageId: message.messageId, config: target.id, disabled: disabling, error: String(err),
+        ref: dest.ref, config: target.id, disabled: disabling, error: String(err),
       });
     }
   }

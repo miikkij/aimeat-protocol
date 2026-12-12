@@ -11,6 +11,7 @@
  *   shared service handles consumed by route mounting.
  * @usage const services = await initializeServices(config, storage);
  * @version-history
+ *   2026-12-12 — startTaskPush(): a runnable agent task reaches the agent's v2 push targets (services/agent/task-push.ts).
  *   2026-12-11 — The daily package-renewals also clears the places' old purchase records (package-place-purchase.ts).
  *   2026-12-11 — startSupportUpstreamLink(): the support upstream the settings name is linked at start, not awaited.
  *   2026-12-10 — useUsageLimits(config.rateLimits): the per-account limiters read this node's usage limit settings.
@@ -197,6 +198,7 @@ import { sweepMemoryBin } from '../services/memory-bin-sweep.js';
 import { sweepUndisclosedPublicContent } from '../services/ai/disclosure-sweep.js';
 import { scheduleAgreementSweep } from '../services/compliance/agreements-gaps.js';
 import { scheduleGoalSweep } from '../services/goals/goals-sweep.js';
+import { startTaskPush } from '../services/agent/task-push.js';
 import { scheduleOwnerExports } from '../services/owner-export/runner.js';
 import { sweepHeldPushes, sweepNotificationDigests } from '../services/notifications/sweeps.js';
 import { getNotifyPushService } from '../services/notify.js';
@@ -676,6 +678,8 @@ export async function initializeServices(
   // Hourly: the shortest clock is a day.
   scheduleAgreementSweep({ storage, config });
   scheduleGoalSweep({ storage, config });
+  // A runnable agent task reaches the agent's v2 push targets as well as its tunnel.
+  startTaskPush(storage);
   // The data export queue, one export at a time on the node, and the hourly removal of expired ones.
   scheduleOwnerExports({ storage, config });
 

@@ -23,6 +23,8 @@
  * @structure createTask() · listTasks() · getTask() · setTaskStatus() · cancelTask()
  * @usage const out = await createTask(storage, config, req.auth!, req.body);
  * @version-history
+ *   2026-12-12 — createTask tells the assignee's push targets (v2-messaging.ts deliverTaskToPushTargets),
+ *     except when the caller files the first turn right after (firstTurnFollows, the A2A message/send).
  *   2026-11-04 — The running connector tunnel manager is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveConnectTunnelManager (codebase analysis 2026-11-03, item D-i).
  *   v1.2.0 — 2026-10-11 — createTask() refuses a task for a stopped agent, AGENT_STOPPED: a v2 task
@@ -47,6 +49,7 @@ import { logger } from '../../utils/logger.js';
 import { provenanceForWrite, storeHeldProvenance } from '../ai/provenance.js';
 import type { AiProvenanceRecordRow } from '../../storage/interface.js';
 import { isStopped } from './stop-rules.js';
+import { deliverTaskToPushTargets } from './v2-messaging.js';
 
 /** The tunnel `deliver` kinds for task news. Additive: the wire's `kind` is an open string. */
 export const TASK_ASSIGNED_KIND = 'v2.task.assigned';
@@ -80,6 +83,7 @@ function notify(target: string, kind: string, task: AgentV2TaskRecord): void {
 
 export async function createTask(
   storage: Storage, config: AimeatConfig, auth: Principal, body: unknown,
+  opts: { firstTurnFollows?: boolean } = {},
 ): Promise<OpResult<AgentV2TaskRecord>> {
   const parsed = validateTaskInput(body);
   if (!parsed.ok || !parsed.task) {
@@ -127,6 +131,15 @@ export async function createTask(
   };
   await storage.createAgentV2Task(task);
   notify(task.assignedTo, TASK_ASSIGNED_KIND, task);
+  // The assignee's push targets hear about the task as they hear about a turn, so a runtime that
+  // wakes on its push target starts it now. Not when the caller files the first turn right after
+  // (the A2A message/send): that turn's own push wakes it, and two POSTs would say one thing twice.
+  if (!opts.firstTurnFollows) {
+    void deliverTaskToPushTargets(storage, {
+      owner: task.owner, to: task.assignedTo, taskId: task.taskId, title: task.statusMessage ?? '',
+      status: task.status, from: task.createdBy, createdAt: task.createdAt, family: 'v2',
+    });
+  }
   return { ok: true, value: task };
 }
 

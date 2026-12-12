@@ -19,6 +19,8 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-v2-messaging
  * @version-history
+ *   v1.1.0 — 2026-12-12 — A task given to the agent (agent task and Agent v2 task) reaches its target as
+ *     task news (spec aimeat.task/v1); a stopped agent's target is not woken for one.
  *   v1.0.0 — 2026-09-01 — Initial, with the feature.
  */
 import { createServer, type Server } from 'node:http';
@@ -326,6 +328,53 @@ async function run(): Promise<void> {
         assert(got.headers.authorization === undefined,
             `and sends no Authorization now, got ${got.headers.authorization}`);
         assert(got.body?.token === 'second-token', 'with the new token');
+    });
+
+    // ── 3b. A task given to the agent reaches its target too (wish-teht-v-n-luonti-her-tt-agentin-push-osoitteen-ja-omistaja-as)
+
+    const taskPushes = () => hook.received.filter(x => x.body?.spec === 'aimeat.task/v1');
+
+    await test('a task the owner gives the agent is POSTed to its target as task news', async () => {
+        const before = taskPushes().length;
+        const r = await json('/v1/agents/worker/tasks', {
+            method: 'POST', headers: authA, body: JSON.stringify({ title: 'Wake on a task', description: 'Wake on a task' }),
+        });
+        assert(r.status === 201, `task ${r.status}: ${JSON.stringify(r.body?.error)}`);
+        const taskId = r.body.data.task?.id ?? r.body.data.id;
+        assert(await waitFor(() => taskPushes().length > before), 'the node should have POSTed the task to the target');
+        const got = taskPushes()[taskPushes().length - 1];
+        assert(got.body.event === 'task.assigned', `the event names what happened, got ${got.body.event}`);
+        assert(got.body.task?.taskId === taskId && got.body.task?.family === 'agent-task', 'and names the task');
+        assert(got.body.task?.title === 'Wake on a task', 'with its title');
+        assert(got.body.token === 'second-token', 'the receiver\'s own string is echoed back on task news too');
+    });
+
+    await test('an Agent v2 task given to the agent is POSTed to its target as task news', async () => {
+        const before = taskPushes().length;
+        const r = await json('/v1/agents/v2/tasks', {
+            method: 'POST', headers: authEditor,
+            body: JSON.stringify({ assignedTo: worker.gaii, input: [{ kind: 'text', text: 'Do it.' }], statusMessage: 'A v2 job' }),
+        });
+        assert(r.status === 201, `v2 task ${r.status}: ${JSON.stringify(r.body?.error)}`);
+        assert(await waitFor(() => taskPushes().length > before), 'the node should have POSTed the v2 task to the target');
+        const got = taskPushes()[taskPushes().length - 1];
+        assert(got.body.task?.family === 'v2' && got.body.task?.from === editor.gaii, 'it names the v2 task and who gave it');
+    });
+
+    await test('a stopped agent\'s target is not woken for a task; the task is kept', async () => {
+        const stopped = await json('/v1/agents/worker/stop', { method: 'POST', headers: authA });
+        assert(stopped.status === 200, `stop ${stopped.status}: ${JSON.stringify(stopped.body?.error)}`);
+        try {
+            const before = taskPushes().length;
+            const r = await json('/v1/agents/worker/tasks', {
+                method: 'POST', headers: authA, body: JSON.stringify({ title: 'While stopped', description: 'While stopped' }),
+            });
+            assert(r.status === 201, `the task is still taken, got ${r.status}`);
+            await new Promise(res => setTimeout(res, 1500));
+            assert(taskPushes().length === before, 'no task news reaches a stopped agent\'s target');
+        } finally {
+            await json('/v1/agents/worker/start', { method: 'POST', headers: authA });
+        }
     });
 
     await test('an agent cannot register a delivery target for a sibling', async () => {

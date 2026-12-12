@@ -28,6 +28,8 @@
  *   v1.0.0 — 2026-09-01 — Initial (Agent v2, V6a).
  *   v1.0.1 — 2026-10-05 — The account holder in person is asked with isOwnerInPerson (utils/gaii.ts;
  *     secaudit 2026-10, C4).
+ *   v1.0.2 — 2026-12-12 — message/send creates its task with firstTurnFollows: the first turn's push wakes
+ *     the agent, and the new task's own push (v2-tasks-ops.ts) is not sent as well.
  */
 import {
   Role,
@@ -199,12 +201,13 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
     }
 
     this.requireScope('task:write');
+    // The turn filed below wakes the agent's push targets; the task itself does not post as well.
     const created = await createTask(this.storage, this.config, this.caller, {
       assignedTo: this.agent.gaii,
       input: parts,
       contextId: message.contextId || undefined,
       metadata: message.metadata,
-    });
+    }, { firstTurnFollows: true });
     if (!created.ok) throw asRpcError(created);
 
     // The message itself is filed against the new task, so the exchange reads back as one thing
