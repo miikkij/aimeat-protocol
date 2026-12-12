@@ -552,9 +552,10 @@ export async function eraseOwner(
     }, deletionLog, storage);
 
     // The person's own file stores: the record with the sealed access key, and the operator's
-    // answer. Both are keyed by the account name, which erasure releases for reuse.
+    // answer. Both are keyed by the account name, which erasure releases for reuse. An answer the
+    // person gave others as an operator stays with them and names the pseudonym.
     await step('own_file_stores', async () => {
-      const n = await eraseOwnerFileStores({ storage, config }, name);
+      const n = await eraseOwnerFileStores({ storage, config }, name, logPseudonym);
       return n ? `own_file_stores:${n}` : null;
     }, deletionLog, storage);
 

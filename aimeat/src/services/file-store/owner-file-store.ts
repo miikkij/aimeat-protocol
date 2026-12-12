@@ -28,6 +28,8 @@
  *   approvalOf · ownerMayUse · sealCredential · ownerStoreSpec
  * @usage const rec = await readOwnerStores(ctx, 'alice'); const entry = rec && defaultEntry(rec);
  * @version-history
+ *   v1.4.1 — 2026-12-13 — eraseOwnerFileStores names the erasure's pseudonym on the answers the erased
+ *     account (or its agent) gave others as an operator.
  *   v1.4.0 — 2026-12-13 — eraseOwnerFileStores: account erasure removes the stores record with its
  *     sealed key and the operator's answer, which the next holder of the name inherited (review in
  *     portions, unit M2).
@@ -202,17 +204,26 @@ export async function updateApprovals(
  * operator's answer for it. Both are keyed by the account name, which erasure releases for reuse, so
  * the next holder of the name would get the stores, the key and the approval (review in portions,
  * unit M2). The objects stay in the person's own bucket, which the node no longer has a key to.
- * Returns how many of the two were removed.
+ * An answer the erased account gave for someone else, as an operator, stays with that person and
+ * names `pseudonym` as who gave it. Returns how many records or answers were removed or renamed.
  */
-export async function eraseOwnerFileStores(ctx: FileStoreCtx, account: string): Promise<number> {
+export async function eraseOwnerFileStores(ctx: FileStoreCtx, account: string, pseudonym: string): Promise<number> {
   const removed = await ctx.storage.bulkDeleteMemory([{ ownerGaii: FILE_STORE_PRINCIPAL(ctx.config.nodeId), key: storeKey(account) }]);
-  let answers = 0;
+  const ghii = `${account}@${ctx.config.nodeId}`;
+  let changed = 0;
   await updateApprovals(ctx, (cur) => {
-    const owners = cur.owners.filter(o => o.owner !== account);
-    answers = cur.owners.length - owners.length;
-    return answers ? { ...cur, owners } : UNCHANGED;
+    const kept = cur.owners.filter(o => o.owner !== account);
+    let renamed = 0;
+    const owners = kept.map((o) => {
+      // The account itself, or one of its agents (`name#account@node`), gave the answer.
+      if (o.by !== ghii && o.by !== account && !o.by.endsWith(`#${ghii}`)) return o;
+      renamed++;
+      return { ...o, by: pseudonym };
+    });
+    changed = cur.owners.length - kept.length + renamed;
+    return changed ? { ...cur, owners } : UNCHANGED;
   });
-  return removed + answers;
+  return removed + changed;
 }
 
 /** The operator's answer for one person, or null when nobody has asked. */

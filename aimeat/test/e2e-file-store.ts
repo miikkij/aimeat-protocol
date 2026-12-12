@@ -287,6 +287,10 @@ async function main() {
             const view = await call('/v1/file-store', { token: next.token });
             assert(view.status === 200 && view.body.data.store === null, `the next holder of the name sees a store: ${JSON.stringify(view.body.data?.store ?? view.body.error)}`);
             await call(`/v1/owners/${name}`, { token: next.token, method: 'DELETE' });
+            // What erasure removes from the approvals is asked of the node's records on the operator's
+            // page: no entry names the erased account, as owner or as who answered.
+            const admin = await call('/v1/admin/file-store', { token: op.token });
+            assert(!JSON.stringify(admin.body).includes(`${name}@`), `the operator's view still names the erased account: ${JSON.stringify(admin.body).slice(0, 300)}`);
         });
 
         await test('on an operator node a person\'s storage waits for approval, takes files after it and stops after a revoke', async () => {
