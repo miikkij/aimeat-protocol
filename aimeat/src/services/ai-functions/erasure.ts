@@ -12,6 +12,7 @@
  * @structure eraseFromFunctions(storage, nodeId, name)
  * @usage const n = await eraseFromFunctions(storage, nodeId, name);   // name-bound-grants-erasure.ts
  * @version-history
+ *   v1.1.0 — 2026-12-12 — The erased person's runs in other owners' traces lose who called (AI functions phase 4).
  *   v1.0.0 — 2026-12-12 — Initial (change-prover run on AI functions phase 3).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -19,6 +20,7 @@ import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { functionRecords } from './store.js';
 import { clearQuotaCountsOf } from './quota.js';
+import { forgetCaller } from './trace.js';
 import type { AiFunctionRecord } from './definition.js';
 
 const PAGE = 200;
@@ -51,6 +53,8 @@ export async function eraseFromFunctions(storage: Storage, nodeId: string, name:
         });
       }
       if (await clearQuotaCountsOf(storage, owner, fn, ghii)) touched = true;
+      // Their runs in the owner's trace keep the counts and lose who called (trace.ts).
+      if (await forgetCaller(storage, owner, fn, c => ownerGhiiOf(c) === ghii)) touched = true;
       if (touched) changed++;
     }
     if (capabilities.length < PAGE) break;

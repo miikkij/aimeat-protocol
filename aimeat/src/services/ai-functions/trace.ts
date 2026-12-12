@@ -12,7 +12,7 @@
  *   keeps one key and a quiet one ends with its last run (the record's TTL). It is the owner's: the
  *   owner sees who, when, how many and what it cost, never the caller's input or result (section 14).
  *   The computed half of the data map reads it (functionFacts), and so do the findings.
- * @structure TraceRun · recordRun · readRuns · placesOf · placeOfAnswer · removeRunsOf
+ * @structure TraceRun · recordRun · readRuns · placesOf · placeOfAnswer · forgetCaller · removeRunsOf
  * @version-history
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 4).
  */
@@ -85,6 +85,17 @@ export async function placeOfAnswer(
   const { node, owner } = await providersForOwner(storage, config, payer);
   const p = [...owner, ...node].find(x => x.id === answered.provider);
   return { place: regionOfCall({ ...(p ? { providerType: p.type, leaves: p.leaves } : {}), ...(answered.region ? { region: answered.region } : {}) }), ...(p ? { providerType: p.type } : {}) };
+}
+
+/**
+ * An erased account's runs in another owner's trace keep their time, cost and place for the owner's
+ * counts, and lose who called: the caller becomes `erased` (ai-functions/erasure.ts). Answers whether any did.
+ */
+export async function forgetCaller(storage: Storage, ownerGhii: string, name: string, isTheirs: (caller: string) => boolean): Promise<boolean> {
+  const rec = await records(storage).get(ownerGhii, name);
+  if (!rec?.runs.some(r => isTheirs(r.caller))) return false;
+  await records(storage).update(ownerGhii, name, live => ({ runs: (live?.runs ?? []).map(r => (isTheirs(r.caller) ? { ...r, caller: 'erased' } : r)) }), { ttlHours: TRACE_DAYS * 24 });
+  return true;
 }
 
 /** A deleted function's trace goes with it. */
