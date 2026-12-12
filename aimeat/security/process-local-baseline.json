@@ -1177,9 +1177,13 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/file-text/pdf-bounded.ts :: interval :: readPdfBounded": {
+    "src/services/file-text/pdf-bounded.ts :: interval :: readInWorker": {
       "count": 1,
       "reason": "DEBT"
+    },
+    "src/services/file-text/pdf-bounded.ts :: let :: running": {
+      "count": 1,
+      "reason": "The cap on bounded PDF reads is per process: each process holds its own two child processes, and the cap exists to bound that process's memory. A second process needs no shared count."
     },
     "src/services/file-text/pdf-bounded.ts :: let :: unpdfPath": {
       "count": 1,

@@ -123,6 +123,7 @@ function unpdfEntry(): string {
  */
 export const MAX_CONCURRENT_PDF_READS = 2;
 
+// process-local: the cap is per process; a second process runs its own two reads, which is the point of it (each process's memory).
 let running = 0;
 const waiting: Array<() => void> = [];
 
@@ -175,6 +176,7 @@ function readInWorker(bytes: Buffer, limits: PdfReadLimits, want: { text: boolea
     };
     if (limits.timeMs > 0) timer = setTimeout(() => end(() => reject(new PdfLimitReached('time', limits.timeMs))), limits.timeMs);
     if (limits.memoryMb > 0) {
+      // process-local: polls this process's own worker; cleared when the read ends.
       poll = setInterval(() => {
         worker.getHeapStatistics().then((s) => {
           if (s.used_heap_size + s.external_memory > limits.memoryMb * 1024 * 1024) {

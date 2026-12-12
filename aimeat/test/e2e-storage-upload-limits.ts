@@ -13,24 +13,12 @@
 import http from 'node:http';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { openSession, callTool, makeAgent } from './helpers/mcp-session.js';
+import { BASE, test, assert, json, finish } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 /** The test node's per-file ceiling: AIMEAT_STORAGE_MAX_FILE_SIZE_MB, default 10. */
 const FILE_MAX = 10 * 1024 * 1024;
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 async function setupOwner(label: string) {
@@ -208,6 +196,5 @@ function rawPostPartial(token: string, key: string, declared: number, sent: numb
         assert(ownMissing.isError && ownMissing.data?.access === 'missing', `the owner's agent on a missing file: ${ownMissing.text.slice(0, 200)}`);
     });
 
-    console.log(`\n  ${passed} passed, ${failed} failed`);
-    process.exit(failed > 0 ? 1 : 0);
+    finish();
 })();

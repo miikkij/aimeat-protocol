@@ -27,6 +27,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   v1.3.15 — 2026-12-13 — Section 6: erasure removes the person's own file stores, the sealed key and the
+ *     operator's approval (services/owner/erasure.ts step own_file_stores).
  *   v1.3.14 — 2026-12-12 — Section 6: the erasure takes back AI functions shared with the person by name, and their run counts.
  *   v1.3.13 — 2026-12-12 — Section 4: a restore answers OWNER_APPROVES_SITES, PUBLISH_NOT_ALLOWED and WORKFLOW_SPACE
  *     as the write and the workflow routes do (services/memory/bin.ts, review in portions unit M1).
@@ -448,7 +450,8 @@ let knowledge age, and you should offer them, not wait to be asked:
   **It is immediate and has no window.** It removes the
   account, every agent, all their memory and files, their workflow runs with each run's log, consents, memberships, the requests they made
   to join a group or to get access to an app or a page, schedules, connections,
-  their own MCP servers and their own sign-ins on servers the node or a group shares, the secret shares
+  their own file stores with the node's sealed key to them and the operator's approval for them (the
+  objects already in their own bucket stay there, in their bucket), their own MCP servers and their own sign-ins on servers the node or a group shares, the secret shares
   and requests they made (a secret someone already picked up stays with that person) and their browsers'
   keys for end-to-end secrets, the questions they asked others here and their choices for being asked
   (a question someone else asked them goes from their side too), and apps, with the people who
