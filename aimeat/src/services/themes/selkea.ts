@@ -26,7 +26,8 @@
  * @structure SELKEA_ID · SELKEA_COLOURS · styleTokens · SHAPES · themeCss · selkeaTheme
  * @usage import { selkeaTheme, SELKEA_ID } from './selkea.js';
  * @version-history
- *   v1.5.1 — 2026-12-12 — A deleting action's slab (.poster-slab--danger) is red with white words: the
+ *   v1.5.1 — 2026-12-12 — A deleting action's slab (.poster-slab--danger) is red with light words, the red
+ *     darkened a fifth so the words reach 4.5:1: the
  *     rule that fills every slab with ink came later and covered it, so every delete dialog asked in ink.
  *   v1.5.0 — 2026-12-07 — A dark mode on a coloured ground: three styles with the light look and their
  *     own dark (Luumu the default, Yösini, Petrooli; selkea-dark.ts), all offered. The section number
@@ -219,7 +220,7 @@ function themeCss(): string {
 :root .og-mast .poster-slab { background: var(--accent); }
 :root .og-mast .poster-slab:hover { background: var(--accent-deep); }
 /* An action that deletes is red with white words: the filled ink above, written for every slab, had covered the danger tone. */
-:root .poster-slab--danger, :root .poster-slab--danger:hover { background: var(--danger); color: var(--on-ink-ground); }
+:root .poster-slab--danger, :root .poster-slab--danger:hover { background: color-mix(in srgb, var(--danger) 80%, black); color: var(--on-ink-ground); }
 
 /* A field with its action is a boxed field and a button, not an underline inside a dashed box. */
 :root .field-row { display: flex; align-items: center; gap: 8px; border: 0; background: transparent; padding: 0; }
@@ -284,7 +285,7 @@ function themeCss(): string {
 :root .poster-slab:hover, :root .btn-primary:hover, :root .poster-prompt-actions > .poster-action:hover, :root .field-row > .poster-action:hover { border-color: var(--accent); }
 :root .og-mast .poster-slab { border-color: var(--accent); }
 :root .og-mast .poster-slab:hover { border-color: var(--accent-deep); }
-:root .poster-slab--danger, :root .poster-slab--danger:hover { border-color: var(--danger); }
+:root .poster-slab--danger, :root .poster-slab--danger:hover { border-color: color-mix(in srgb, var(--danger) 80%, black); }
 :root .poster-action, :root .poster-action--small, :root .btn-outline, :root .poster-tab { padding-left: 14px; padding-right: 14px; }
 :root .og-mast--low .og-mast-actions .og-doors .poster-action, :root .tab-row.tab-row--caption > .poster-tab.poster-tab--line { padding: 6px 12px; }
 /* The same for the actions of an opened row in the app catalogue's list (list.css draws them as

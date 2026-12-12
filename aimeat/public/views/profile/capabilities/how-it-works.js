@@ -27,6 +27,7 @@ import { h } from 'preact';
 import htm from 'htm';
 const html = htm.bind(h);
 import { Box } from '/components/Box.js';
+import { Space } from '/components/Layout.js';
 import { Facts } from '/components/Facts.js';
 import { List, Row, Name, Cell, Desc, Group } from '/components/List.js';
 import { WorkflowFlow } from '/components/WorkflowFlow.js';
@@ -83,9 +84,11 @@ export function dataTable(ctx, g) {
     <${Box} name=${x('dataK')}>
       ${def ? html`<${Facts} rows=${mapFacts(def)} />` : null}
       ${ins.length || outs.length ? html`
-        <${List} cols="name-kind-words" labels apart head=${[x('field.col.name'), x('field.col.kind'), x('field.col.what')]}>
-          ${ins.length ? html`<${Group} title=${x('field.in')}>${ins}<//>` : null}
-          ${outs.length ? html`<${Group} title=${x('field.out')}>${outs}<//>` : null}
+        <${Space} above="large">
+          <${List} cols="name-kind-words" labels head=${[x('field.col.name'), x('field.col.kind'), x('field.col.what')]}>
+            ${ins.length ? html`<${Group} title=${x('field.in')}>${ins}<//>` : null}
+            ${outs.length ? html`<${Group} title=${x('field.out')}>${outs}<//>` : null}
+          <//>
         <//>` : null}
     <//>`;
 }
