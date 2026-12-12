@@ -3,7 +3,8 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The per-origin documents an app origin publishes about ITSELF: llms.txt, robots.txt,
- *   sitemap.xml, the MCP server card, the web-app manifest + icon (installable apps), AGENTS.md,
+ *   sitemap.xml, the MCP server card, the web-app manifest + icons (installable apps) and, for an
+ *   app with its own icon image, /favicon.ico, AGENTS.md,
  *   sitemap.md and the root markdown mirror. Pure extraction from subdomains.ts when that file
  *   crossed the line ceiling — the routes, their comments and their behaviour are unchanged.
  *
@@ -23,6 +24,10 @@
  *     which is what keeps the import between the two files one-directional)
  * @usage registerAppOriginDocs(router, config, storage, { resolveApp, isRestricted });
  * @version-history
+ *   v1.9.0 — 2026-12-12 — An app with its own icon image puts that picture in its manifest for
+ *     purpose any and maskable, with the pixel size read from its header, in place of the emoji SVG
+ *     and the apex PNGs, and serves it at /favicon.ico; Chrome installed such an app with the emoji.
+ *     /apple-touch-icon.png is typed by its bytes and cached five minutes (appIconImage).
  *   v1.8.0 — 2026-12-08 — A legal page of an organism's app names the organism (legalOrganismOf; app
  *     space phase 3b).
  *   v1.7.0 — 2026-12-07 — A restricted app answers its legal pages to a request carrying its access
@@ -58,7 +63,9 @@ import { MCP_PROTOCOL_VERSION, MCP_SERVED_REVISIONS } from '../mcp/protocol-vers
 import { buildAppAgentFace } from '../services/agent/face.js';
 import { appLlmsTxt, appAgentsMd, appSitemapMd, appRootMirrorMd } from '../services/app/agent-surfaces.js';
 import { sendMarkdown } from '../services/markdown-negotiation.js';
-import { appSeoIndexable, appSeoListable, appHasIconImage, appIconKey } from '../services/app/seo.js';
+import { appSeoIndexable, appSeoListable, appIconKey } from '../services/app/seo.js';
+import { rasterImageType, type RasterImageType } from '../utils/raster-image.js';
+import { sniffImage } from '../services/openrouter.js';
 import { legalLinksFor, renderLegalPage, legalOrganismOf, LEGAL_KIND_INFO } from '../services/app/legal.js';
 import { APP_LEGAL_KINDS } from '../storage/types/apps.js';
 import { detectLocale } from '../i18n.js';
@@ -137,6 +144,38 @@ export function registerAppOriginDocs(
     ownerGaii: app.ownerGaii, target: `${app.filename}${req.path}`, doc,
     ...visitSignals((n) => req.get(n), req.query.utm_source, req.hostname, config.baseUrl),
   });
+
+  /**
+   * The app's own icon image, when it has one that is a picture: the bytes, the type they say they
+   * are (never the stored label, as GET /v1/apps/:owner/:filename/icon reads them, A7-2), and the
+   * manifest `sizes` from the picture's header. A header that does not give its size keeps the
+   * 512x512 the manifest said before the size was read. A file under the icon key that is not a
+   * PNG, JPEG, WebP, GIF or AVIF image is no icon, and every route below answers as for an app
+   * without one.
+   */
+  async function appIconImage(app: AppRecord): Promise<{ data: Buffer; type: RasterImageType; sizes: string } | null> {
+    const file = await storage.getStorageFile(app.ownerGaii, appIconKey(app.filename));
+    if (!file) return null;
+    const data = Buffer.from(file.data);
+    const type = rasterImageType(data);
+    if (!type) return null;
+    const { width, height } = sniffImage(data);
+    return { data, type, sizes: width && height ? `${width}x${height}` : '512x512' };
+  }
+
+  /**
+   * Send the icon image. Five minutes in a cache, so a newly uploaded icon reaches the tab and the
+   * next install soon; a restricted app's answer stays out of shared caches.
+   */
+  function sendIconImage(res: Response, icon: { data: Buffer; type: RasterImageType }, restricted: boolean): void {
+    res.setHeader('Content-Type', icon.type);
+    res.setHeader('Content-Length', String(icon.data.length));
+    res.setHeader('Cache-Control', restricted ? 'private, max-age=300' : 'public, max-age=300');
+    // Owner-supplied bytes served from the app's own origin: name the type and refuse to let a
+    // browser guess a different one, the same rule every stored-file download follows.
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(icon.data);
+  }
 
   // `llms.txt` on an APP origin is the app's own agent-facing document, not the node's.
   // The node-wide guide is 139 kB of app-BUILDING instructions in which the app's own name
@@ -299,6 +338,27 @@ export function registerAppOriginDocs(
     const { app } = found;
     const apex = config.baseUrl.replace(/\/$/, '');
     const name = app.manifest?.name?.trim() || app.filename.replace(/\.[^.]+$/, '');
+    const own = await appIconImage(app);
+    // An app with its own icon image wears it everywhere a browser looks: for purpose `any` (the
+    // installed icon on a computer and the WebAPK on Android) and for `maskable` (Android's round
+    // or squircle crop), and nothing else is listed. Listed after the emoji SVG, it lost: Chrome
+    // took the SVG, whose `sizes: any` fits every size, and installed the app with the emoji.
+    // An owner who uploads a picture means it as the app's face, so it is the maskable icon too;
+    // the icon_upload documentation tells them to keep its subject inside the middle 80 %.
+    //
+    // Without one: the emoji icon first (it is the app's own face); the apex PNGs after it,
+    // because Android's WebAPK minting refuses SVG.
+    const icons = own
+      ? [
+        { src: '/apple-touch-icon.png', sizes: own.sizes, type: own.type, purpose: 'any' },
+        { src: '/apple-touch-icon.png', sizes: own.sizes, type: own.type, purpose: 'maskable' },
+      ]
+      : [
+        { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+        { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' },
+        { src: `${apex}/icons/icon-192.png`, sizes: '192x192', type: 'image/png' },
+        { src: `${apex}/icons/icon-512.png`, sizes: '512x512', type: 'image/png' },
+      ];
     res.setHeader('Cache-Control', found.restricted ? 'private, no-cache' : 'no-cache');
     res.type('application/manifest+json').send(JSON.stringify({
       id: '/',
@@ -311,18 +371,7 @@ export function registerAppOriginDocs(
       display: 'standalone',
       background_color: '#FAFAF8',
       theme_color: '#FAFAF8',
-      // The emoji icon first (it is the app's own face); then the author's own PNG when they have
-      // uploaded one, because Android's WebAPK minting refuses SVG and would otherwise fall past it
-      // to the apex heart; the apex PNGs last, for an app with no picture of its own.
-      icons: [
-        { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
-        { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' },
-        ...(await appHasIconImage(storage, app)
-          ? [{ src: '/apple-touch-icon.png', sizes: '512x512', type: 'image/png' }]
-          : []),
-        { src: `${apex}/icons/icon-192.png`, sizes: '192x192', type: 'image/png' },
-        { src: `${apex}/icons/icon-512.png`, sizes: '512x512', type: 'image/png' },
-      ],
+      icons,
     }));
   });
 
@@ -362,16 +411,21 @@ export function registerAppOriginDocs(
   router.get('/apple-touch-icon.png', async (req: Request, res: Response, next) => {
     const found = await installableAppForOrigin(req, res);
     if (!found) return next();
-    const { app } = found;
-    const file = await storage.getStorageFile(app.ownerGaii, appIconKey(app.filename));
-    if (!file) return next();
-    res.setHeader('Content-Type', file.mimeType);
-    res.setHeader('Content-Length', String(file.size));
-    res.setHeader('Cache-Control', found.restricted ? 'private, max-age=3600' : 'public, max-age=3600');
-    // Owner-supplied bytes served from the app's own origin: name the type and refuse to let a
-    // browser guess a different one, the same rule every stored-file download follows.
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.send(Buffer.from(file.data));
+    const icon = await appIconImage(found.app);
+    if (!icon) return next();
+    sendIconImage(res, icon, found.restricted);
+  });
+
+  // The browser tab's icon. No app page links an icon of its own unless its author wrote one, so
+  // the browser asks /favicon.ico, which answered the node's heart (routes/bootstrap.ts) on every
+  // app origin, also for an app with its own icon image. Such an app answers its picture here;
+  // every other request falls through to the node's heart as before.
+  router.get('/favicon.ico', async (req: Request, res: Response, next) => {
+    const found = await installableAppForOrigin(req, res);
+    if (!found) return next();
+    const icon = await appIconImage(found.app);
+    if (!icon) return next();
+    sendIconImage(res, icon, found.restricted);
   });
 
   // One SOURCE, three shapes. Pointing all of these at the Agent Face was one document too few:

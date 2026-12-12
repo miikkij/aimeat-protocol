@@ -5,6 +5,8 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-12 — The uploaded icon is the installed icon on every device and the tab's icon, and a
+ *     maskable icon keeps its subject inside the middle 80 %.
  *   2026-12-11 — "AI allowance", the decided term, for the owner's AI budget (was "AI credit").
  *   2026-12-10 — App config: a key every user shares can stay in the installer's vault (shared_vault_secrets).
  *   2026-12-09 — aimeat_app_space_adopt: an older app's files and asset manifest moved into its space.
@@ -211,7 +213,9 @@ offers to install it; an app that opens only for some people can be installed on
 \`marks\` answers who can install it and whether it has its own PNG icon. Set the icon with action
 \`icon_upload\` (\`icon\` as base64, or \`storage_key\` of a PNG you stored with
 \`aimeat_storage_upload\`). A file you upload stays in your own storage and never becomes the icon by
-its key alone.
+its key alone. The uploaded picture becomes the installed icon on a phone and on a computer, and the
+icon in the browser tab. Android also uses it as a maskable icon and crops it to a circle, so keep
+the subject inside the middle 80 % of a square picture, 512 x 512 at best.
 
 **An agent that comes with the app.** An app whose work continues while nobody has it open brings
 its own agent: one \`aimeat-crews\` block in the page declares what the agent is for, the permissions

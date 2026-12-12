@@ -10,6 +10,9 @@
  *       subdomain form (x-app-origin + x-subdomain).
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-app-origin.ts
  * @version-history
+ *   2026-12-12 — An app with no icon image keeps its manifest icons and the node's /favicon.ico; after
+ *     an upload the manifest lists the app's picture alone, for any and maskable, at the size read
+ *     from its header, and /favicon.ico serves the picture.
  *   2026-11-15 — Audit L024, L025, L026: llms.txt names this app and not its sibling, scopes_supported is exactly the declared set, the gated app's mcp.json is checked on the raw body.
  *   2026-11-10 — An app origin serves /sw-offline.js, the worker of an app that opens with no
  *     connection, beside the unchanged /sw.js; the apex serves none; the library that registers it
@@ -73,6 +76,7 @@ import { ownNodeDb } from './helpers/own-node-db.js';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, unlinkSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { deflateSync, crc32 as zlibCrc32 } from 'node:zlib';
 import { hostRequest, type HostResponse } from './helpers/host-request.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
@@ -97,6 +101,27 @@ async function json(path: string, opts: RequestInit = {}) {
     return { status: res.status, body, headers: res.headers };
 }
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
+
+/** A valid PNG of one colour, `size` pixels square: signature, IHDR, one IDAT, IEND. */
+function solidPng(size: number): Buffer {
+    const chunk = (type: string, data: Buffer): Buffer => {
+        const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+        const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+        const crc = Buffer.alloc(4); crc.writeUInt32BE(zlibCrc32(body));
+        return Buffer.concat([len, body, crc]);
+    };
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(size, 0); ihdr.writeUInt32BE(size, 4);
+    ihdr[8] = 8; ihdr[9] = 2; // 8 bits per channel, RGB
+    const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(size * 3, 0xe8)]);
+    return Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        chunk('IHDR', ihdr),
+        chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: size }, () => row)))),
+        chunk('IEND', Buffer.alloc(0)),
+    ]);
+}
+const ICON_PNG = solidPng(192);
 
 /**
  * A GET the way an app origin actually receives it: a real Host in the app family, plus the family
@@ -353,7 +378,19 @@ async function main() {
             const man = res.json<{ name?: string; start_url?: string; scope?: string; icons?: Array<{ src: string }> }>();
             assert(man.name === 'Origin Demo', `manifest name is the app name, got: ${man.name}`);
             assert(man.start_url === '/' && man.scope === '/', 'start_url and scope are the app origin root');
-            assert((man.icons ?? []).some((i) => i.src === '/icon.svg'), 'the emoji icon is listed');
+            // An app with no icon image of its own: the emoji SVG for any and maskable, then the
+            // apex PNGs, exactly as before an uploaded icon could take their place.
+            // The apex PNGs are absolute addresses on the node; their path is what is compared.
+            const icons = (man.icons ?? []).map((i) => `${i.src.replace(/^https?:\/\/[^/]+/, '')} ${(i as { purpose?: string }).purpose ?? ''}`.trim());
+            assert(JSON.stringify(icons) === JSON.stringify([
+                '/icon.svg any', '/icon.svg maskable', '/icons/icon-192.png', '/icons/icon-512.png',
+            ]), `the icons of an app with no picture of its own: ${JSON.stringify(man.icons)}`);
+        });
+
+        await test('an app with no icon image answers the node’s own /favicon.ico', async () => {
+            const res = await onAppOrigin('/favicon.ico', SUB);
+            assert(res.status === 200, `expected 200, got ${res.status}`);
+            assert((res.header('content-type') ?? '').includes('image/svg+xml'), `the node's SVG heart: ${res.header('content-type')}`);
         });
 
         await test('the served app HTML links that manifest (injected, author tags win)', async () => {
@@ -442,12 +479,11 @@ async function main() {
         });
 
         await test('an uploaded PNG becomes the app’s own installed icon', async () => {
-            // A 1x1 PNG is enough: what is asserted is which bytes come back and what the head says,
-            // not what the picture looks like.
-            const onePixelPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+            // A real 192 x 192 PNG: what is asserted is which bytes come back, the size the manifest
+            // reads from the picture's header and what the head says, not what the picture looks like.
             const up = await json(`/v1/apps/${encodeURIComponent(owner)}/${encodeURIComponent(filename)}/icon`, {
                 method: 'POST', headers: { Authorization: `Bearer ${token}` },
-                body: JSON.stringify({ icon: onePixelPng }),
+                body: JSON.stringify({ icon: ICON_PNG.toString('base64') }),
             });
             assert(up.status === 200, `icon upload ${up.status}: ${JSON.stringify(up.body).slice(0, 200)}`);
 
@@ -462,13 +498,24 @@ async function main() {
                 && !/rel="apple-touch-icon"[^>]*\/icons\/apple-touch-icon\.png/.test(res.body),
                 `the head must now point at the app's own icon: ${res.body.slice(0, 400)}`);
 
-            // And Android, which mints its WebAPK from the manifest and refuses SVG, gets a PNG that
-            // is the app's rather than falling past the SVG to the apex heart.
+            // And the manifest, which Chrome on a computer and Android install from, lists the app's
+            // own picture alone, for any and for maskable, at the size its header gives. Listed after
+            // the emoji SVG it lost: Chrome took the SVG and installed the app with the emoji.
             const man = (await onAppOrigin('/manifest.webmanifest', SUB))
-                .json<{ icons?: Array<{ src: string; type?: string }> }>();
-            const pngs = (man.icons ?? []).filter(i => i.type === 'image/png');
-            assert(pngs[0]?.src === '/apple-touch-icon.png',
-                `the app's own PNG comes before the apex ones: ${JSON.stringify(man.icons)}`);
+                .json<{ icons?: Array<{ src: string; sizes?: string; type?: string; purpose?: string }> }>();
+            assert(JSON.stringify(man.icons) === JSON.stringify([
+                { src: '/apple-touch-icon.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+                { src: '/apple-touch-icon.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+            ]), `the app's own picture in place of the emoji and the apex icons: ${JSON.stringify(man.icons)}`);
+
+            // The browser tab asks /favicon.ico, which answered the node's heart on every app origin.
+            const fav = await onAppOrigin('/favicon.ico', SUB);
+            assert(fav.status === 200, `expected 200, got ${fav.status}`);
+            assert((fav.header('content-type') ?? '').includes('image/png'), `the favicon is the app's PNG: ${fav.header('content-type')}`);
+            assert(fav.header('content-length') === String(ICON_PNG.length), `the uploaded bytes, got ${fav.header('content-length')} of ${ICON_PNG.length}`);
+            assert(fav.header('x-content-type-options') === 'nosniff', 'nosniff on owner-supplied bytes');
+            // A new icon reaches the tab within minutes, not hours.
+            assert(/max-age=300\b/.test(fav.header('cache-control') ?? ''), `cached five minutes: ${fav.header('cache-control')}`);
         });
 
         await test('an SVG offered as an icon is refused by its bytes, not by its label', async () => {

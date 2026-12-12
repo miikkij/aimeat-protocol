@@ -21,6 +21,8 @@
  *   const checked = checkAppManageInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-12 — The icon field says the picture is the installed icon on every device and the tab's
+ *     icon, and that Android crops it to a circle, so its subject stays inside the middle 80 %.
  *   2026-12-07 — structure_clear: the owner removes an app's plan (DELETE .../structure).
  *   2026-12-07 — face_set's summary calls it the app's description for AIs and tells the AI to say so to the person.
  *   2026-12-03 — face_set writes the face in the app owner's own memory, and its answer names the
@@ -177,7 +179,7 @@ export const APP_MANAGE_FIELDS: Record<string, ToolInputField> = {
     screenshot: { type: 'string', description: 'For screenshot_upload: the image as base64, at most 2 MB.' },
     screenshot_mime_type: { type: 'string', description: 'For screenshot_upload: image/png, image/jpeg or image/webp. Default image/png.' },
     // icon_upload
-    icon: { type: 'string', description: 'For icon_upload: the PNG as base64, at most 1 MB, square, 512 x 512 is best. Over about 1 KB, upload it with aimeat_storage_upload and give storage_key instead.', zod: z.string().max(1_400_000) },
+    icon: { type: 'string', description: 'For icon_upload: the PNG as base64, at most 1 MB, square, 512 x 512 is best. It becomes the installed icon on a phone and a computer and the browser tab\'s icon; Android crops it to a circle, so keep the subject inside the middle 80 %. Over about 1 KB, upload it with aimeat_storage_upload and give storage_key instead.', zod: z.string().max(1_400_000) },
     storage_key: { type: 'string', description: 'For icon_upload: the key of a PNG you stored with aimeat_storage_upload, in your own storage. Its bytes are copied to the app owner\'s icon; your file stays where it is.', zod: z.string().max(INPUT_LIMITS.name) },
     // subdomains
     subdomain: { type: 'string', description: 'For subdomain_set and subdomain_delete: the subdomain label (e.g. "shop").' },
