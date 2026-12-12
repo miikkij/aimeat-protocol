@@ -4,6 +4,22 @@
     {
       "date": "2026-12-12",
       "kind": "feature",
+      "id": "2026-12-12-one-agents-page",
+      "highlight": true,
+      "audience": ["user"],
+      "title": { "en": "One Agents page", "fi": "Yksi Agentit-sivu" },
+      "body": {
+        "en": "All your agents on one page: the list on the left, everything opens beside it. Give tasks, set routines (also once a week) and see results without leaving the page. An agent whose computer is off tells you how to bring the computer back.",
+        "fi": "Kaikki agenttisi yhdellä sivulla: lista vasemmalla, kaikki aukeaa sen viereen. Annat tehtäviä, teet rutiineja (myös kerran viikossa) ja näet tulokset poistumatta sivulta. Agentti, jonka tietokone ei ole päällä, kertoo, miten saat tietokoneen takaisin."
+      },
+      "summary": {
+        "en": "All your agents on one page: give tasks, set routines and see results without leaving it.",
+        "fi": "Kaikki agenttisi yhdellä sivulla: tehtävät, rutiinit ja tulokset poistumatta sivulta."
+      }
+    },
+    {
+      "date": "2026-12-12",
+      "kind": "feature",
       "id": "2026-12-12-a-task-wakes-your-agent-at-its-push-address",
       "highlight": false,
       "audience": ["user", "agent", "developer"],
