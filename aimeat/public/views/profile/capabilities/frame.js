@@ -98,6 +98,7 @@ export function functionNewPrompt() {
     'Help me make an AI function on my AIMEAT. An AI function is a named piece of AI work that always runs the same way: instructions, an input JSON Schema and an output JSON Schema.',
     'First read the AI functions part of the node handbook (aimeat_handbook_get).',
     'Then ask me what the function should do, what I give it and what it should answer. Before you save, show me in plain words the name, the instructions and what goes in and comes out, and wait for my yes.',
+    'Give every input and output field a short description in plain words (the schema\'s `description`), and fill in its data map (`dataMap`: what data, what it is used for, where the data may go, which personal data it may hold, how long it is kept): my Capabilities page shows both.',
     'Save it with aimeat_capabilities_create and `function`. It starts private: only I can use it until I share it.',
     'Then run it once with aimeat_capabilities_invoke on an example I give you, and show me the answer.',
   ].join('\n');
