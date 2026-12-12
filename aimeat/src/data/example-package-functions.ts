@@ -35,7 +35,7 @@ const FUNCTIONS: Fn[] = [
     prompt: 'Summarise the text for a busy reader. Write a summary of at most five sentences and list the main points, at most seven, each one sentence. Keep every fact as the text states it, add nothing, and write in the language the input names, else in the language of the text.',
     input: obj(['text'], { text: text(20000, 'The text to summarise.'), language: LANG }),
     output: obj(['summary', 'points'], { summary: { type: 'string' }, points: { type: 'array', items: { type: 'string' }, maxItems: 7 } }),
-    purpose: 'summarising texts for the person who asks', cacheDays: 30,
+    purpose: 'summarising texts for the person who asks', cacheDays: 30, externalContent: true,
   },
   {
     name: 'extract-fields', title: 'Extract fields to JSON', summary: 'Reads the fields a person names out of a text, as one JSON object.',
@@ -43,7 +43,7 @@ const FUNCTIONS: Fn[] = [
     prompt: 'Read the text and fill in each field the input names, with the value the text states. A field the text does not state is null. Copy values as written; write dates as YYYY-MM-DD and amounts as numbers. Answer with { "fields": { <field>: <value or null> }, "missing": [<fields the text did not state>] }.',
     input: obj(['text', 'fields'], { text: text(20000, 'The text to read.'), fields: { type: 'array', minItems: 1, maxItems: 30, items: { type: 'string', maxLength: 60 }, description: 'The names of the fields to fill in.' } }),
     output: obj(['fields', 'missing'], { fields: { type: 'object' }, missing: { type: 'array', items: { type: 'string' } } }),
-    purpose: 'turning free text into structured records for the person who asks',
+    purpose: 'turning free text into structured records for the person who asks', externalContent: true,
   },
   {
     name: 'classify', title: 'Classify a text', summary: 'Puts a text into one of the classes a person gives, with the reason.',
@@ -51,7 +51,7 @@ const FUNCTIONS: Fn[] = [
     prompt: 'Put the text into exactly one of the classes the input lists, the one that fits it best. Answer with { "class": <one of the classes, written exactly as given>, "confidence": <0 to 1>, "reason": <one sentence> }.',
     input: obj(['text', 'classes'], { text: text(10000, 'The text to classify.'), classes: { type: 'array', minItems: 2, maxItems: 30, items: { type: 'string', maxLength: 80 }, description: 'The classes to choose from.' } }),
     output: obj(['class', 'confidence', 'reason'], { class: { type: 'string' }, confidence: { type: 'number', minimum: 0, maximum: 1 }, reason: { type: 'string' } }),
-    purpose: 'sorting texts into categories the person who asks gives', cacheDays: 30,
+    purpose: 'sorting texts into categories the person who asks gives', cacheDays: 30, externalContent: true,
   },
   {
     name: 'translate', title: 'Translate a text', summary: 'Translates a text into the language a person names, keeping its meaning and tone.',
@@ -59,7 +59,7 @@ const FUNCTIONS: Fn[] = [
     prompt: 'Translate the text into the target language the input names. Keep the meaning, the tone and the formatting (lines, lists, links); translate names of things but not names of people or products. Answer with { "translation": <the text in the target language>, "notes": [<a word or phrase that had no exact counterpart, with what you chose>] }.',
     input: obj(['text', 'target'], { text: text(20000, 'The text to translate.'), target: text(40, 'The language to translate into.') }),
     output: obj(['translation'], { translation: { type: 'string' }, notes: { type: 'array', items: { type: 'string' } } }),
-    purpose: 'translating texts for the person who asks', cacheDays: 30,
+    purpose: 'translating texts for the person who asks', cacheDays: 30, externalContent: true,
   },
   {
     name: 'score-against-criteria', title: 'Score against criteria', summary: 'Scores a text against the criteria a person gives, each from 0 to 10, with the reasons.',
@@ -75,7 +75,7 @@ const FUNCTIONS: Fn[] = [
     prompt: 'Replace every name of a person, every e-mail address, phone number, street address, personal identity code and account number in the text with a placeholder: [PERSON 1], [EMAIL 1], [PHONE 1], [ADDRESS 1], [ID 1], [ACCOUNT 1], numbering each kind in the order it first appears and giving one person the same placeholder every time. Change nothing else. Answer with { "text": <the pseudonymised text>, "replaced": { <placeholder>: <kind> } }; never list what you replaced.',
     input: obj(['text'], { text: text(20000, 'The text to pseudonymise.') }),
     output: obj(['text', 'replaced'], { text: { type: 'string' }, replaced: { type: 'object' } }),
-    purpose: 'removing personal data from texts before they are shared',
+    purpose: 'removing personal data from texts before they are shared', externalContent: true,
   },
   {
     name: 'compare-texts', title: 'Compare two texts', summary: 'What changed between two versions of a text, and what the change means.',
@@ -83,7 +83,7 @@ const FUNCTIONS: Fn[] = [
     prompt: 'Compare text A with text B. List every difference in meaning: what was added, removed or changed, each in one sentence that quotes the words, and say for each whether it matters to someone who relies on the text. Ignore differences of spelling and layout. Answer with { "same": <true when there is no difference in meaning>, "differences": [{ "kind": "added" | "removed" | "changed", "what", "matters": true | false }] }.',
     input: obj(['a', 'b'], { a: text(15000, 'Text A, the earlier version.'), b: text(15000, 'Text B, the later version.') }),
     output: obj(['same', 'differences'], { same: { type: 'boolean' }, differences: { type: 'array', items: { type: 'object', required: ['kind', 'what', 'matters'], properties: { kind: { type: 'string', enum: ['added', 'removed', 'changed'] }, what: { type: 'string' }, matters: { type: 'boolean' } } } } }),
-    purpose: 'comparing versions of a text for the person who asks', cacheDays: 30,
+    purpose: 'comparing versions of a text for the person who asks', cacheDays: 30, externalContent: true,
   },
   {
     name: 'draft-reply', title: 'Draft a reply', summary: 'A draft reply to a message, in the tone and with the points a person gives.',

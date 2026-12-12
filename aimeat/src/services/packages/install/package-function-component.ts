@@ -24,6 +24,7 @@
  * @structure FUNCTION_TAG_PREFIX · functionComponentName · functionComponentProblems · registerFunctionComponent ·
  *   fetchFunctionComponentContent · deleteFunctionComponent
  * @version-history
+ *   v1.1.0 — 2026-12-12 — A component's own tags may not start with `package:` (security review of phase 5).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 5).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -43,6 +44,9 @@ function parseComponent(content: string): { ok: true; def: AiFunctionDefinition;
   const checked = checkDefinition(raw);
   if (!checked.ok) return { ok: false, error: `${checked.code}: ${checked.message}` };
   const def = checked.value;
+  // The tag that says which package made a copy is the install's to write, never the content's: a
+  // package could otherwise claim another package's function (security review of phase 5).
+  if (def.tags.some(t => t.startsWith(FUNCTION_TAG_PREFIX))) return { ok: false, error: `RESERVED_TAG: a packaged function carries no tag starting with "${FUNCTION_TAG_PREFIX}"; the install writes that tag itself.` };
   if (def.body.kind !== 'prompt') return { ok: false, error: 'FUNCTION_NOT_PORTABLE: a packaged function has a prompt body; a workflow or an extension body names parts of the composer\'s own account.' };
   if (def.calls.length) return { ok: false, error: 'FUNCTION_NOT_PORTABLE: a packaged function calls no other function; its lock names functions of the composer\'s own account.' };
   if (def.runAs.allowed.includes('owner')) return { ok: false, error: 'FUNCTION_NOT_PORTABLE: a packaged function runs as its caller; running in the owner\'s name is the installer\'s own decision.' };
