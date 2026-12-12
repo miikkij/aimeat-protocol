@@ -22,6 +22,9 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-connectors
  * @version-history
+ *   v1.3.0 — 2026-12-12 — The Agents page's read (GET /v1/home/agents?all=1): every worker with its
+ *     kind, the owner's own grouping (home.agents.kinds) over the kind the node tells, `recent` and
+ *     `failing`; and the same read refused to an agent carrying the owner's name.
  *   v1.2.0 — 2026-11-05 — Forgetting admits the callers renaming admits (Jouni 2026-11-05, decision
  *     13a of the codebase analysis 2026-11-03): the refusal case is an agent without agent:write and
  *     an ecosystem app instead of a `*` agent, and an agent with agent:write forgets a machine.
@@ -543,6 +546,31 @@ async function run() {
         assert(s.status === 200, `approve ${s.status}: ${JSON.stringify(s.body?.error)}`);
         const bare = ((await homeAgents(authA, '?agent=record-nowhere')).body.data.workers as any[])[0];
         assert(bare?.when === 'ask' && JSON.stringify(bare?.watches) === '[]', `no space named, so it works when asked, got ${JSON.stringify({ when: bare?.when, watches: bare?.watches })}`);
+    });
+
+    await test('the Agents page reads every worker with its kind, and the owner\'s own grouping wins', async () => {
+        const r = await homeAgents(authA, '?all=1');
+        assert(r.status === 200, `all agents ${r.status}: ${JSON.stringify(r.body?.error)}`);
+        const workers = r.body.data.workers as any[];
+        assert(workers.length === r.body.data.worker_total, `the whole list has every worker: ${workers.length} of ${r.body.data.worker_total}`);
+        assert(workers.every(w => ['agent', 'routine', 'app'].includes(w.kind)), `every worker has a kind, got ${JSON.stringify(workers.map(w => [w.name, w.kind]))}`);
+        const late = workers.find(w => w.name === 'late-watcher');
+        assert(late?.kind === 'agent', `a task runner with no schedule is an agent, got ${late?.kind}`);
+        assert(Array.isArray(r.body.data.recent) && Array.isArray(r.body.data.failing), `the answer carries recent and failing, got ${JSON.stringify(Object.keys(r.body.data))}`);
+        // Without `all`, the home's short read says nothing of the work.
+        const short = await homeAgents(authA);
+        assert(Array.isArray(short.body.data.recent) && short.body.data.recent.length === 0, `the short read carries no recent work, got ${JSON.stringify(short.body.data.recent)}`);
+
+        const own = await json('/v1/memory', { method: 'POST', headers: authA,
+            body: JSON.stringify({ key: 'home.agents.kinds', value: { kinds: { 'late-watcher': 'routine' } } }) });
+        assert(own.status === 201, `the grouping is written ${own.status}: ${JSON.stringify(own.body?.error)}`);
+        const again = await homeAgents(authA, '?all=1');
+        const regrouped = (again.body.data.workers as any[]).find(w => w.name === 'late-watcher');
+        assert(regrouped?.kind === 'routine', `the owner's grouping wins over the node's, got ${regrouped?.kind}`);
+        const other = await homeAgents(authB, '?all=1');
+        assert(!(other.body.data.workers as any[]).some(w => w.name === 'late-watcher'), 'another owner reads none of this owner\'s agents');
+        const asAgent = await homeAgents({ Authorization: `Bearer ${seatServer.token}` }, '?all=1');
+        assert(asAgent.status === 403, `an agent carrying the owner's name reads no whole list: got ${asAgent.status}`);
     });
 
     await test('the home\'s agents are the owner\'s in person, and never another account\'s', async () => {
