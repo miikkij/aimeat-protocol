@@ -401,6 +401,12 @@ async function run(): Promise<void> {
         assert(r.body.data.push_config.principal === reader.gaii, 'and it belongs to the agent that was named');
         const listed = await json(`/v1/agents/v2/push-config?principal=${encodeURIComponent(reader.gaii)}`, { headers: authEditor });
         assert((listed.body.data.push_configs as any[]).some(c => c.id === r.body.data.push_config.id), 'it lists the sibling\'s targets when it names it');
+        const replaced = await json('/v1/agents/v2/push-config', {
+            method: 'PUT', headers: authEditor,
+            body: JSON.stringify({ id: r.body.data.push_config.id, url: hook.url, token: 'replaced-by-a-sibling' }),
+        });
+        assert(replaced.status === 200 && replaced.body.data.push_config.principal === reader.gaii,
+            `a replace by id keeps the target the sibling's, got ${replaced.status} ${replaced.body?.data?.push_config?.principal}`);
         const gone = await json(`/v1/agents/v2/push-config/${encodeURIComponent(r.body.data.push_config.id)}`, { method: 'DELETE', headers: authEditor });
         assert(gone.status === 200, `and removes it, got ${gone.status}`);
     });

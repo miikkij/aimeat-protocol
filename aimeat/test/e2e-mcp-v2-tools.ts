@@ -10,8 +10,8 @@
  *   WHY THIS SUITE EXISTS. test/e2e-mcp-v2.ts checks which tools each /v2/mcp surface LISTS; no suite
  *   CALLED these ten. Their handlers call services/agent/v2-messaging-ops.ts and agent-v2-tasks-ops.ts,
  *   which hold four decisions a REST suite of the A2A routes does not reach through MCP: a turn or a
- *   task stays inside one account, a delivery target is its own principal's (only the account holder
- *   names another), a task's status is the assignee's testimony, and only its creator cancels it. Each
+ *   task stays inside one account, a delivery target is its own principal's (the account holder, or
+ *   another agent of the same owner holding agent:write, names another agent), a task's status is the assignee's testimony, and only its creator cancels it. Each
  *   tool gets a call that succeeds, read back over the REST route where one exists, and the refusal
  *   that matters for it. The tools are registered on /v1/mcp too (src/mcp/register-all.ts), which is
  *   the endpoint this suite drives.
@@ -20,6 +20,9 @@
  *   - Phase 2: turns · Phase 3: delivery targets · Phase 4: task handles
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-v2-tools
  * @version-history
+ *   v1.2.0 — 2026-12-12 — 3b-3d: an agent holding agent:write manages a sibling agent's delivery target
+ *     (never the owner's or another account's); an agent without it (talker) reads only its own and
+ *     deletes nothing of the lead's.
  *   v1.1.0 — 2026-10-17 — 2c, 3c: messages:read is one-press, so the tools stay listed for the bare
  *     agent (permission ask, mcp/permission-ask-gate.ts) and each call is refused SCOPE_DENIED with
  *     the allow address. 4b keeps "not offered": task:write is a powerful word.
@@ -69,6 +72,8 @@ let bob: RegisteredOwner;
 let lead: McpAgent;
 let worker: McpAgent;
 let bare: McpAgent;
+let talker: McpAgent;
+let talkerMcp: McpSession;
 let bobAgent: McpAgent;
 let leadMcp: McpSession;
 let workerMcp: McpSession;
@@ -83,6 +88,8 @@ await test('Phase 1: alice with a lead, a worker and a bare agent; bob with an a
     lead = await makeAgent(BASE, alice, words, `ld${stamp}`);
     worker = await makeAgent(BASE, alice, words, `wk${stamp}`);
     bare = await makeAgent(BASE, alice, ['memory:read'], `br${stamp}`);
+    talker = await makeAgent(BASE, alice, ['messages:send', 'messages:read'], `tk${stamp}`);
+    talkerMcp = await openSession(BASE, talker.token, 'v2-talker');
     bobAgent = await makeAgent(BASE, bob, words, `bb${stamp}`);
     leadMcp = await openSession(BASE, lead.token, 'v2-lead');
     workerMcp = await openSession(BASE, worker.token, 'v2-worker');
@@ -137,23 +144,29 @@ await test('3a. push set: the lead registers its own target; REST lists it for t
     assert(listed.status === 200 && JSON.stringify(listed.body.data).includes(pushId), `REST list: ${listed.status} ${short(listed.body.data)}`);
 });
 
-await test('3b. push set: an agent registering a target for another principal is refused (ACCESS_DENIED)', async () => {
-    const r = await callTool(leadMcp, 'aimeat_v2_push_set', { url: `https://push.example.test/for-worker-${stamp}`, principal: worker.gaii });
-    assert(r.isError && r.text.includes('ACCESS_DENIED'), `for the worker: ${r.text.slice(0, 200)}`);
+await test('3b. push set: an agent with agent:write registers one for a sibling agent, never for the owner or another account\'s agent', async () => {
+    const forWorker = await callTool(leadMcp, 'aimeat_v2_push_set', { url: `https://push.example.test/for-worker-${stamp}`, principal: worker.gaii });
+    assert(!forWorker.isError && forWorker.data.push_config?.principal === worker.gaii, `for the worker: ${forWorker.text.slice(0, 200)}`);
+    const gone = await callTool(leadMcp, 'aimeat_v2_push_delete', { id: forWorker.data.push_config.id });
+    assert(!gone.isError, `and removes it: ${gone.text.slice(0, 200)}`);
+    const forOwner = await callTool(leadMcp, 'aimeat_v2_push_set', { url: `https://push.example.test/for-owner-${stamp}`, principal: alice.ghii });
+    assert(forOwner.isError && forOwner.text.includes('ACCESS_DENIED'), `for the owner: ${forOwner.text.slice(0, 200)}`);
+    const across = await callTool(bobMcp, 'aimeat_v2_push_set', { url: `https://push.example.test/across-${stamp}`, principal: worker.gaii });
+    assert(across.isError, `bob's agent for alice's worker: ${across.text.slice(0, 200)}`);
 });
 
-await test('3c. push list: the lead sees its target, the worker does not; refused with the allow address without messages:read', async () => {
+await test('3c. push list: the lead sees its target; an agent without agent:write does not; refused with the allow address without messages:read', async () => {
     const own = await callTool(leadMcp, 'aimeat_v2_push_list', {});
     assert(!own.isError && own.text.includes(pushId), `lead's list: ${own.text.slice(0, 300)}`);
-    const other = await callTool(workerMcp, 'aimeat_v2_push_list', { principal: lead.gaii });
-    assert(!other.isError && !other.text.includes(pushId), `the worker read the lead's target: ${other.text.slice(0, 300)}`);
+    const other = await callTool(talkerMcp, 'aimeat_v2_push_list', { principal: lead.gaii });
+    assert(!other.isError && !other.text.includes(pushId), `an agent without agent:write read the lead's target: ${other.text.slice(0, 300)}`);
     const plain = await callTool(bareMcp, 'aimeat_v2_push_list', {});
     assert(refusedWithAllow(plain), `answered without messages:read: ${plain.text.slice(0, 200)}`);
 });
 
-await test('3d. push delete: the worker may not delete the lead\'s target; the lead may, once', async () => {
-    const theirs = await callTool(workerMcp, 'aimeat_v2_push_delete', { id: pushId });
-    assert(theirs.isError && theirs.text.includes('ACCESS_DENIED'), `the worker's delete: ${theirs.text.slice(0, 200)}`);
+await test('3d. push delete: an agent without agent:write may not delete the lead\'s target; the lead may, once', async () => {
+    const theirs = await callTool(talkerMcp, 'aimeat_v2_push_delete', { id: pushId });
+    assert(theirs.isError, `the delete of an agent without agent:write: ${theirs.text.slice(0, 200)}`);
     const own = await callTool(leadMcp, 'aimeat_v2_push_delete', { id: pushId });
     assert(!own.isError && own.data.deleted === pushId, `the lead's delete: ${own.text.slice(0, 300)}`);
     const again = await callTool(leadMcp, 'aimeat_v2_push_delete', { id: pushId });

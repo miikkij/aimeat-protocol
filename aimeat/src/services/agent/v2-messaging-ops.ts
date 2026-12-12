@@ -220,19 +220,21 @@ export async function setPushTarget(
       message: 'An id you send must be one already registered on this account. Omit `id` to be assigned one.',
     };
   }
-  // A replace takes over the row the id names: the caller must be one who may manage the targets of
-  // the principal that row belongs to now, or naming a sibling's id would move its target to the caller.
+  // A replace changes the row the id names: the caller must be one who may manage the targets of the
+  // principal that row belongs to now. With no principal named, the row stays that principal's, so a
+  // replace never moves another agent's target to the caller.
   if (existing && !mayManageTargetsOf(auth, self, existing.principal)) {
     return {
       ok: false, status: 403, code: 'ACCESS_DENIED',
       message: 'That delivery target belongs to another principal on this account.',
     };
   }
+  const holder = existing && asked === '' ? existing.principal : target;
 
   const now = new Date().toISOString();
   const record: AgentV2PushConfigRecord = {
     id: existing?.id ?? randomUUID(),
-    principal: target,
+    principal: holder,
     // V4's doors never bind a target to a task; the A2A door does, through setPushTargetForTask.
     taskId: existing?.taskId ?? null,
     owner: auth.owner,
