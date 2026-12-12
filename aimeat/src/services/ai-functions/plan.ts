@@ -26,7 +26,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
-import { localAccountOf } from '../../utils/gaii.js';
+import { localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { principalCaller } from '../caller-facts.js';
 import { aiCallerOfPrincipal } from '../ai/caller-context.js';
 import { serviceRecords } from '../service-records.js';
@@ -97,18 +97,25 @@ async function write(storage: Storage, ownerGhii: string, name: string, plan: Up
  */
 export async function startUpdatePlans(deps: Deps, actor: PlanActor, dependency: string, to: string): Promise<UpdatePlan[]> {
   const started: UpdatePlan[] = [];
+  // The tests run the account's functions, so only the account's own side runs them: an operator who
+  // published another owner's function starts no run in that owner's name (secreview phase 2, finding 3).
+  const ownersSide = ownerGhiiOf(actor.principal) === actor.ownerGhii;
   for (const a of await dependentsOf(deps.storage, actor.ownerGhii, dependency)) {
     const def = a.versions.find(v => v.version === a.current)?.def;
     const lock = def?.calls.find(c => c.function === dependency);
     if (!def || !lock || lock.version === to) continue;
+    const runs = actor.aiAllowed && ownersSide;
+    const reason = !ownersSide
+      ? 'The new version was published by someone outside this account, so its tests did not run in the account\'s name. The owner publishes the new lock, or publishes the dependency again.'
+      : 'The tests run the function on your AI, which needs the permission ai:use; the one that published the new version does not hold it.';
     const plan: UpdatePlan = {
       function: functionRef(localAccountOf(a.ownerGhii) ?? a.ownerGhii, a.name), dependency, from: lock.version, to,
-      status: actor.aiAllowed ? 'running' : 'needs-ai-use', by: actor.principal, startedAt: new Date().toISOString(),
-      ...(actor.aiAllowed ? {} : { reason: 'The tests run the function on your AI, which needs the permission ai:use; the one that published the new version does not hold it.' }),
+      status: runs ? 'running' : !ownersSide ? 'needs-review' : 'needs-ai-use', by: actor.principal, startedAt: new Date().toISOString(),
+      ...(runs ? {} : { reason }),
     };
     await write(deps.storage, actor.ownerGhii, a.name, plan);
     started.push(plan);
-    if (actor.aiAllowed) {
+    if (runs) {
       setImmediate(() => {
         runPlan(deps, actor, a, def, plan).catch(err => logger.warn('ai-function update plan failed', { function: plan.function, error: String(err) }));
       });

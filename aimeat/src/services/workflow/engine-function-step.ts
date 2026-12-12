@@ -33,6 +33,8 @@ import { principalCaller } from '../caller-facts.js';
 import { reachableFunction } from '../ai-functions/job.js';
 import { runAiFunction, FunctionRunError } from '../ai-functions/run.js';
 import { chainFromRef } from '../ai-functions/chain.js';
+import { readAiRecords } from '../ai/inputs.js';
+import { runReader } from './run-reader.js';
 
 /** An input object whose strings are templated with the run's variables, at every depth. */
 function templated(value: unknown, vars: Record<string, string>): unknown {
@@ -68,11 +70,15 @@ export function dispatchFunctionStep(
     });
   };
 
+  // input_key goes to the function's model, so it is read as the ai step reads its input_keys: through
+  // the one loader of what a model reads (ai/inputs.ts), with the classification reader of the principal
+  // the run acts for (run-reader.ts), which refuses a record its clearance or label hides and masks a
+  // credential (secaudit2026oct26, the same rule for the new step kind).
   const inputOf = async (): Promise<unknown> => {
     if (!action.input_key) return templated(action.input ?? {}, run.vars);
     const key = (run.keyPrefix ?? '') + template(action.input_key, run.vars);
-    const rec = await deps.storage.getMemory(ownerGhii, key);
-    if (!rec) throw new FunctionRunError('INPUT_SHAPE', 400, `input_key ${key} holds no record`);
+    const [rec] = await readAiRecords(deps, runReader(deps, run, ownerGhii), ownerGhii, [{ key }], { capability: 'text' });
+    if (!rec || rec.value === undefined) throw new FunctionRunError('INPUT_SHAPE', 400, `input_key ${key} holds no record`);
     if (typeof rec.value !== 'string') return rec.value;
     try {
       return JSON.parse(rec.value);

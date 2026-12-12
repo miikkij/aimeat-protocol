@@ -16,7 +16,11 @@
  *   call must be one the function declares and runs its locked version.
  * @structure buildExtensionFnCall(deps)
  * @usage registerExtensionFnBuilder(buildExtensionFnCall({ storage, config }));   // at boot
+ *
+ *   A WORKFLOW OR EXTENSION BODY runs only for a caller on the owner's side, as that caller; a call
+ *   another account, a visitor or a party started runs a prompt body only (secreview phase 2, finding 2).
  * @version-history
+ *   v1.0.1 — 2026-12-12 — A caller outside the owner's side runs prompt bodies only (secreview phase 2, finding 2).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -33,13 +37,18 @@ import type { RunChain } from './chain.js';
 const isChain = (v: unknown): v is RunChain => !!v && typeof v === 'object' && Array.isArray((v as RunChain).path) && Array.isArray((v as RunChain).trace);
 
 export function buildExtensionFnCall(deps: { storage: Storage; config: AimeatConfig }): ExtensionFnBuilder {
-  return ({ extName, installerGhii, asPrincipal, chain }) => async (ref, input, opts) => {
-    const principal = asPrincipal ?? installerGhii;
+  return ({ extName, installerGhii, asPrincipal, chain, caller }) => async (ref, input, opts) => {
+    // A caller on the owner's side (the owner, or one of the owner's agents) runs the function as itself,
+    // with what it holds now, and may run a workflow or extension body. Anyone else's call runs a prompt
+    // body only, on the installer's AI: extension code must not run the owner's workflows and actions in
+    // the owner's name on input another account, a visitor or a party chose (secreview phase 2, finding 2).
+    const onOwnersSide = !!caller && caller.kind !== 'party' && ownerGhiiOf(caller.gaii) === installerGhii;
+    const principal = asPrincipal ?? (onOwnersSide ? caller!.gaii : installerGhii);
     try {
       if (typeof ref !== 'string' || !ref) return { ok: false, code: 'INVALID_INPUT', message: 'ctx.ai.fn takes the function\'s id, aifn:<owner>/<name>.' };
       const rec = await reachableFunction(deps.storage, principal, ref);
       const session = { principal, ownerGhii: ownerGhiiOf(principal), payer: principalCaller(principal).payer, visitor: false, anonymous: false };
-      const run = await runAiFunction(deps, { session, ai: aiCallerOfPrincipal(principal), aiAllowed: true, appId: `ext:${extName}` }, rec, input, {
+      const run = await runAiFunction(deps, { session, ai: aiCallerOfPrincipal(principal), aiAllowed: true, appId: `ext:${extName}`, bodiesAllowed: onOwnersSide || !!asPrincipal }, rec, input, {
         ...(typeof opts?.version === 'string' ? { version: opts.version } : {}),
         ...(isChain(chain) ? { chain } : {}),
       });

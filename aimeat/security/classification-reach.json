@@ -793,6 +793,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Lists task live-trace keys only to delete them on task delete. Moved here from routes/agent-tasks/lifecycle.ts on 2026-11-12 unchanged."
     },
+    "src/services/ai-functions/body-workflow.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-12 (AI functions phase 2): the output record of the workflow run this call itself started, read once the run ended, at the body's output key, which must hold {run} (definition.ts checkBody) and so names only a key this run wrote, under its sandbox prefix in a dry run. The run's own steps wrote it as the run's principal, the same caller the value is returned to; no other record is reachable through it."
+    },
     "src/services/ai-functions/cache.ts": {
       "reads": {
         "getMemory": 1

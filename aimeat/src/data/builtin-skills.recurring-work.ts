@@ -31,6 +31,7 @@
  * @usage
  *   import { RECURRING_WORK_SKILL_ENTRIES } from './builtin-skills.recurring-work.js';
  * @version-history
+ *   2026-12-12 — Section 5: `kind: "function"`, an AI function on a clock (AI functions phase 2).
  *   2026-12-02 — Section 4: the proposal's page lists every permission the agent will hold.
  *   2026-12-02 — Section 4: the approval is the person's OK, so the first run and the scheduled runs
  *     start by themselves; a floor-held agent's waiting work is under "Waiting for you".
@@ -251,6 +252,7 @@ sees every schedule and can pause or delete any of them.
 | \`extension\` | \`extension_name\`, \`action_id\`, \`input\` (the action's parameters on every fire), \`instance_id\` | \`ext:invoke\` |
 | \`refinery\` | \`input: { prefix }\` | \`connections:read-through\`, \`ai:use\`, \`organism:rows\`, \`memory:write\` |
 | \`dataproduct\` | \`input: { name }\` (a data product you defined; better made with the definition's \`schedule\`) | \`storage:write\`, \`memory:write\` |
+| \`function\` | \`function\` (the AI function's id, \`aifn:<owner>/<name>\`), \`function_version\` (left out, each fire runs its current version), \`input\` (checked against its input schema when the schedule is made), \`output_key\` (where its output object is written, private unless \`output_visibility\` says otherwise) | \`ai:use\`, \`memory:write\` |
 
 **When the person was promised the result** ("it comes to your email every morning"), give the
 \`agent_task\` schedule \`deliver: "owner"\`. The node then sends each finished task's result to the
@@ -298,7 +300,7 @@ it left.
 when the agent's owner lets that agent start tasks by itself (\`aimeat_agent_task_start_set\`, or an
 agent in \`task-runner\` mode when the owner has said nothing); otherwise it waits for the owner's OK
 on each one. An agent that can spend money, send mail or delete as the owner always waits. The
-\`ai\`, \`extension\` and \`refinery\` kinds need no agent at all, which makes them the choice for work
+\`ai\`, \`function\`, \`extension\`, \`refinery\` and \`dataproduct\` kinds need no agent at all, which makes them the choice for work
 nobody should have to approve every morning.
 
 **What a fire does when things are not ready.**
@@ -310,7 +312,7 @@ nobody should have to approve every morning.
 - The owner can cap a schedule: \`max_runs\` turns it off after that many runs, and \`daily_limit\`
   caps the day's AI spend in US dollars.
 - The maker is gone, or lost the permission the kind needs. A schedule acts as whoever made it, and
-  the node asks again at each fire. An \`ai\` schedule whose maker no longer holds \`ai:use\`, an
+  the node asks again at each fire. An \`ai\` or \`function\` schedule whose maker no longer holds \`ai:use\`, an
   \`extension\` one whose maker no longer holds \`ext:invoke\`, an \`agent_task\` one whose maker no
   longer holds \`task:write\`, and one that calls a connected outside app whose maker no longer holds
   \`work:request\`, do not run: the fire is logged as an error saying to approve the maker again or

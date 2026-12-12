@@ -36,8 +36,8 @@ export interface WorkflowFunctionStepAction {
 
 export const WorkflowFunctionStepActionSchema = z.object({
   kind: z.literal('function'),
-  function: z.string().regex(/^aifn:[a-z0-9][a-z0-9-]{0,63}\/[a-z0-9][a-z0-9-]{1,59}$/, 'function is an AI function id, aifn:<owner>/<name>'),
-  version: z.string().regex(/^\d{1,6}\.\d{1,6}\.\d{1,6}$/, 'version is MAJOR.MINOR.PATCH').optional(),
+  function: z.string().max(130).regex(/^aifn:[a-z0-9][a-z0-9-]{0,63}\/[a-z0-9][a-z0-9-]{1,59}$/, 'function is an AI function id, aifn:<owner>/<name>'),
+  version: z.string().max(20).regex(/^\d{1,6}\.\d{1,6}\.\d{1,6}$/, 'version is MAJOR.MINOR.PATCH').optional(),
   input: z.record(z.string(), z.unknown()).optional(),
   input_key: z.string().min(1).max(400).optional(),
   result_to_key: z.string().max(400).optional(),

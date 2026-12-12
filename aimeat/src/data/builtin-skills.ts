@@ -11,6 +11,7 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-12 -- diagnose-a-workflow: a function step's failure codes and the function schedule's ai:use (AI functions phase 2).
  *   2026-12-11 -- aimeat-game-apps: creative coding is the p5v2 pack (p5.js 2, no preload(), an async
  *     setup()) with comp-p5-sketch as its start; the old p5 pack is v1 and kept for the sketches that name it.
  *   2026-12-09 -- aimeat-app-space (public): an app's own space, what goes in it, and the adopt flow
@@ -740,7 +741,7 @@ metadata:
    sends its work back: read the review's feedback record before you change the step.
    **Why a step failed is on the step:** \`failure\` has a code, a short message, when and the attempt
    (\`INPUT_MISSING\`, \`OUTPUT_MISSING\` with the keys the output check found missing, \`TASK_FAILED\`,
-   \`TIMED_OUT\`, \`AGENT_OFFLINE\`, \`AI_STEP_FAILED\`, \`ECOSYSTEM_STEP_FAILED\`, \`REFUSED\`,
+   \`TIMED_OUT\`, \`AGENT_OFFLINE\`, \`AI_STEP_FAILED\`, \`ECOSYSTEM_STEP_FAILED\`, \`FUNCTION_STEP_FAILED\` or the AI function's own refusal code (such as \`INPUT_SHAPE\` or \`VERSION_NOT_FOUND\`) for a function step, \`REFUSED\`,
    \`AGENT_MODEL_REQUIRED\`, \`AGENT_MODEL_RULE_UNREADABLE\`, or the code of a write the workspace refused,
    such as \`SCHEMA_VALIDATION_FAILED\`). Everything that happened in the
    run, in order, with who acted, the model and the output's fingerprint, is \`aimeat_workflow_run_log\`;
@@ -780,7 +781,7 @@ metadata:
    **A schedule acts as whoever made it**, asked again at every fire, so a run can fail for the
    maker rather than for the work. The message says which: the agent or app that made it is gone
    ("no longer connected", "no longer holds your permission"), it no longer holds the permission the
-   kind needs (\`ai:use\` for an \`ai\` schedule, \`ext:invoke\` for an \`extension\` one, \`task:write\`
+   kind needs (\`ai:use\` for an \`ai\` or \`function\` schedule, \`ext:invoke\` for an \`extension\` one, \`task:write\`
    for an \`agent_task\` one, which then puts no task in the queue, \`work:request\` for one that calls
    a connected outside app, \`connections:use\` for a scheduled post), or the file a publishing schedule names is one its maker may no longer read. Each
    of these is logged as an error with that sentence, and nothing ran. The fix is the maker's

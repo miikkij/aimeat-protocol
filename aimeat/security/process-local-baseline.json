@@ -1,6 +1,18 @@
 {
   "note": "Process-local state and timers in aimeat/src (scripts/check-process-local.ts). Seeded 2026-11-04 from the code of that day (codebase analysis 2026-11-03, HA stage 1). Each entry is a count per file, kind and name, and the reason it is per process; DEBT means known, not judged yet. A count may only fall: a new one needs a `// process-local: <what breaks with a second process>` marker and an entry here with that reason, and a fallen count is lowered here.",
   "entries": {
+    "src/services/ai-functions/chain.ts :: map :: LIVE": {
+      "count": 1,
+      "reason": "The chain of AI functions a workflow body's run belongs to, while that run works, found again by its id when the run's function step is dispatched in this process. A step dispatched in a second process rebuilds the chain from the run's snapshot (run.fnChain): its locks, declared calls, depth, ceiling and deadline hold the same, and its spend and trace lines stay with that run's own cost."
+    },
+    "src/services/extension/ai-fn-hook.ts :: let :: builder": {
+      "count": 1,
+      "reason": "The builder of ctx.ai.fn that the AI function service registers at boot (server-bootstrap/ai-functions.ts). Every process registers the same builder at its own boot, so a second process has its own and nothing differs."
+    },
+    "src/services/workflow/run-end.ts :: map :: WAITERS": {
+      "count": 1,
+      "reason": "Who in this process waits for a workflow run to end (an AI function whose body is a workflow). A run another process ends wakes no waiter here; the waiter reads the run's record every few seconds until its deadline, so the answer comes, only later."
+    },
     "src/config/usage-limits.ts :: let :: registered": {
       "count": 1,
       "reason": "The usage limit tiers of the node this process runs, registered at boot from its config. Every process registers its own config's tiers, and a saved setting reaches each process as every other setting does; the counts the limiters keep are their own entries."

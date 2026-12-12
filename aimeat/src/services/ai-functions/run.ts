@@ -42,7 +42,7 @@ import { completeForOwner } from '../ai/completion.js';
 import { AiCompletionError } from '../ai/errors.js';
 import { validateValueAgainstSchema } from '../schema-validator.js';
 import { logger } from '../../utils/logger.js';
-import { localAccountOf } from '../../utils/gaii.js';
+import { localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { functionRef, withDefaults, type AiFunctionDefinition, type AiFunctionRecord } from './definition.js';
 import { cacheKeyOf, definitionHash, inputHash, readCached, settingsFingerprint, writeCached } from './cache.js';
 import { takeAiCallOnNode } from '../account/limits.js';
@@ -72,6 +72,12 @@ export interface FunctionCaller {
   aiAllowed: boolean;
   /** Where the spend is counted per app (`workflow:<id>`, `ext:<name>`), as the AI step and ctx.ai count it. */
   appId?: string;
+  /**
+   * false: this caller may run a prompt body only, never a workflow or an extension body. Extension
+   * code started by a caller outside the owner's side runs with the installer's AI, and must not run
+   * the owner's workflows and actions in the owner's name on input it chooses (ext-fn.ts).
+   */
+  bodiesAllowed?: boolean;
 }
 
 export interface FunctionRunResult {
@@ -296,7 +302,11 @@ export async function runAiFunction(
       'Running an AI function makes model calls in your owner\'s name, which needs the permission ai:use. The owner gives it to this agent or app on its page in Settings & Controls.',
       { required: 'ai:use' });
   }
-  if (def.body.kind !== 'prompt' && (session.ownerGhii !== rec.ownerGhii || caller.ai.caller === 'app')) {
+  // The principal's own account decides, never the session's ownerGhii, which the caller builds: an
+  // operator's session built for another owner's account is not that account (secreview phase 2,
+  // finding 3). Extension code that may not run the owner's workflows says so with bodiesAllowed.
+  const principalAccount = ownerGhiiOf(session.principal);
+  if (def.body.kind !== 'prompt' && (principalAccount !== rec.ownerGhii || session.ownerGhii !== rec.ownerGhii || caller.ai.caller === 'app' || caller.bodiesAllowed === false)) {
     throw new FunctionRunError('BODY_RUNS_IN_OWNER_ACCOUNT', 403,
       `${ref} runs a ${def.body.kind}, which this node runs only for the function's own account and its agents. Running it for another account, or in an app's name, arrives in phase 3 (a function that runs as its owner).`);
   }

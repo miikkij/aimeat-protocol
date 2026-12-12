@@ -25,6 +25,8 @@ export type ExtensionFnBuilder = (args: {
   asPrincipal?: string;
   /** The chain of functions this run is the body of, when it is one. */
   chain?: unknown;
+  /** Who invoked the action: a caller on the owner's side runs a workflow or extension body as itself, anyone else a prompt only. */
+  caller?: { gaii: string; kind: string };
 }) => ExtensionFnCall;
 
 // Set once at boot (server-bootstrap/ai-functions.ts) and read by every extension run.

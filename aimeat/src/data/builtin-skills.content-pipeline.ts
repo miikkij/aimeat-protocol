@@ -11,6 +11,7 @@
  * @structure CONTENT_PIPELINE_SKILL_ENTRY
  * @usage import { CONTENT_PIPELINE_SKILL_ENTRY } from './builtin-skills.content-pipeline.js';
  * @version-history
+ *   v1.7.1 -- 2026-12-12 -- A function step calls a model too: it counts under maxCostUsd like an ai step (AI functions phase 2).
  *   v1.7.0 -- 2026-12-09 -- Step 3 checks the workflow first (integrity in the save answer, aimeat_workflow_check and its
  *     graph) and points to the health's metrics once it runs (landing L6).
  *   v1.6.0 -- 2026-12-09 -- A pipeline built from smaller ones: the sub-workflow step, its bound version, compare and fork (L5).
@@ -132,15 +133,15 @@ the whole tree makes at most 10 000 child runs and step dispatches; a larger tre
   says why it failed. Each run has a log (\`aimeat_workflow_run_log\`); \`log_retention_days\` on the
   definition keeps it that many days after a folded run ended. A step's \`feedback_key\` names a
   record of feedback its agent is given when the step runs again.
-- When steps call the owner's own model (\`action.kind: "ai"\`), set \`maxCostUsd\` on the
-  definition: an ai step then starts only when what one attempt is expected to cost fits in what
+- When steps call a model (\`action.kind: "ai"\` or \`"function"\`), set \`maxCostUsd\` on the
+  definition: such a step then starts only when what one attempt is expected to cost fits in what
   is left, so a run that goes wrong stops at a known cost, and says so on the run. A step expected
   to cost more than the whole limit still runs once, alone, except in a loop, a \`for_each\` or a tree
   of sub-workflows: there a call whose price is not known yet sets aside the most it can cost (its
   prompt and records, and the output limit it is then sent with, at the model's price) and does not
   start when that does not fit; only a model this node has no price or no output limit for goes
   alone, with no output limit, and the price note says so. A loop or a \`for_each\` that calls AI
-  (an ai step, or an \`llm\` check) is refused without \`maxCostUsd\` (\`COST_CAP_REQUIRED\`). The save
+  (an ai step, a function step, or an \`llm\` check) is refused without \`maxCostUsd\` (\`COST_CAP_REQUIRED\`). The save
   answer and \`aimeat_workflow_preflight\` show its price (\`cost\`: per round, worst case, rounds the
   limit covers, the basis, or null with a note when nothing gives a price); show it to the owner.
   When such a step may run more than 20 times in a run, the save is refused

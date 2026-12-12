@@ -22,14 +22,15 @@
  *     6  an extension: ctx.ai.fn, an extension body, and a call its function does not declare
  *     7  a schedule of kind function
  *     8  who: another account cannot reach a private function, an agent without ai:use cannot run
- *        one, and a workflow body does not run for an app or another account
+ *        one, and a function step's input_key is read with the run principal's classification
+ *        reader (security review of phase 2, finding 1)
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-functions-compose.ts
  * @version-history
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
 import { startAiStubNode, stopAiStubNode } from './helpers/ai-provider-stub-node.js';
 import { startFakeAiProvider, chatJson, type FakeAiProvider, type RecordedRequest } from './helpers/fake-ai-provider.js';
-import { ownerSignIn } from './helpers/owner-login.js';
+import { ownerSignIn, setupOperator } from './helpers/owner-login.js';
 import { test, assert, json as harnessJson, finish } from './helpers/harness.js';
 import { connectAgentByDevice } from './helpers/agent-device.js';
 
@@ -38,6 +39,7 @@ const PORT = process.env.E2E_AI_FUNCTIONS_COMPOSE_PORT ?? '28470';
 const BASE = `http://localhost:${PORT}`;
 const STUB_PORT = parseInt(process.env.E2E_AI_FUNCTIONS_COMPOSE_UPSTREAM_PORT ?? '28471', 10);
 const NODE_ID = process.env.AIMEAT_NODE_ID ?? 'aimeat-local-001-dev';
+const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'TestAdminPw123!';
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const json = (path: string, opts: RequestInit = {}) => harnessJson(`${BASE}${path}`, opts);
@@ -276,6 +278,29 @@ async function planFor(token: string, outerId: string, to: string): Promise<any>
             assert(n.status === 403 && n.body?.error?.code === 'SCOPE_DENIED', `no ai:use ${err(n)}`);
             const wfStep = await json(`/v1/workflows/bobs-${S}`, { method: 'PUT', headers: auth(bob.token), body: JSON.stringify(wf([fnStep('call', oref, { text: 'x' }, 'fc.bob.{run}')])) });
             assert(wfStep.status === 400, `bob's workflow cannot bind alice's private function: ${err(wfStep)}`);
+        });
+
+        await test('8b. A function step\'s input_key hidden from the agent the run acts for ends the step red, and reaches no model', async () => {
+            // Security review of phase 2, finding 1: the step read the record with no classification reader.
+            const operator = await setupOperator(BASE, ADMIN_PW, `aifcop${Date.now()}`.toLowerCase());
+            const on = await json('/v1/admin/config', { method: 'PUT', headers: auth(operator.token), body: JSON.stringify({ changes: [{ path: 'classification.mode', value: 'all' }] }) });
+            assert(on.status === 200, `classification on ${err(on)}`);
+            const key = `fc.secret.${S}`;
+            const w = await json('/v1/memory', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ key, visibility: 'private', value: { text: `SECRET-${S}` } }) });
+            assert(w.status === 201, `write ${err(w)}`);
+            const l = await json('/v1/classification/label', { method: 'PUT', headers: auth(alice.token), body: JSON.stringify({ kind: 'memory', key, owner: alice.ghii, label: 'luottamuksellinen' }) });
+            assert(l.status === 200 && l.body.data.applied === true, `label ${err(l)}`);
+            const agentName = `aifcc${Date.now() % 100000}`;
+            const agent = (await connectAgentByDevice(BASE, { owner: alice.name, ownerToken: alice.token, name: agentName, scopes: ['workflow:write', 'workflow:read', 'work:request', 'ai:use', 'memory:read', 'memory:read-as-owner', 'memory:write'] })).token;
+            const c = await json(`/v1/agents/${agentName}/clearance`, { method: 'PATCH', headers: auth(alice.token), body: JSON.stringify({ clearance: 'sisainen' }) });
+            assert(c.status === 200, `clearance ${err(c)}`);
+            const id = `hidden-${S}`;
+            const save = await json(`/v1/workflows/${id}`, { method: 'PUT', headers: auth(agent), body: JSON.stringify(wf([{ ...fnStep('call', iref, {}, `fc.hidden.${S}.{run}`, '1.0.2'), action: { kind: 'function', function: iref, version: '1.0.2', input_key: key, result_to_key: `fc.hidden.${S}.{run}` } }])) });
+            assert(save.status === 200, `save ${err(save)}`);
+            const run = await runToEnd(agent, id);
+            assert(run.status !== 'done' && run.steps.call.state !== 'green', `the step did not run: ${run.status} ${JSON.stringify(run.steps.call).slice(0, 300)}`);
+            assert(/hidden|clearance|CLASSIF/i.test(JSON.stringify(run.steps.call.failure ?? {})), `the failure names the hidden record: ${JSON.stringify(run.steps.call.failure)}`);
+            assert(sentWith(provider, `SECRET-${S}`) === 0, 'the hidden record reached no model');
         });
     } finally {
         await stopAiStubNode(server);

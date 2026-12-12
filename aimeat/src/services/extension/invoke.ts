@@ -226,7 +226,7 @@ export interface ExtensionInvokeArgs {
 
 /** ctx.ai with ctx.ai.fn beside start and result, when the AI function service registered its builder. */
 function withFunctionCall(
-  ai: ExtensionCtx['ai'], args: { extName: string; installerGhii: string; asPrincipal?: string; chain?: unknown },
+  ai: ExtensionCtx['ai'], args: { extName: string; installerGhii: string; asPrincipal?: string; chain?: unknown; caller?: { gaii: string; kind: string } },
 ): ExtensionCtx['ai'] {
   const build = extensionFnBuilder();
   return ai && build ? { ...ai, fn: build(args) } : ai;
@@ -467,6 +467,7 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
         extName: ext.name, installerGhii: `${ext.installedBy}@${config.nodeId}`,
         ...(ext.installedByPrincipal?.includes('#') && ext.installedByPrincipal === caller.gaii ? { asPrincipal: caller.gaii } : {}),
         ...(args.functionChain !== undefined ? { chain: args.functionChain } : {}),
+        caller: { gaii: caller.gaii, kind: caller.kind },
       }),
       buy: async (appRef: string, tool: string, buyInput?: Record<string, unknown>) => {
         const { buyForExtension } = await import('./purchase.js');
