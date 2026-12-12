@@ -32,6 +32,8 @@
  * @structure verifyStripeSignature · event mapping · commerceWebhooksRouter
  * @usage app.use(commerceWebhooksRouter(config, storage)) in routes-loader
  * @version-history
+ *   2026-12-12 — A full refund of a place's payment for a package revokes its grant and stops its automatic
+ *     renewal (services/packages/sale/package-place-refund.ts; Jouni, 2026-12-12).
  *   2026-12-01 — A full refund ends the purchase of one product of an app that the payment made
  *     (commerce/product-sale.ts).
  *   2026-11-27 — An app membership the seller sells on their own Stripe: invoice.paid, a paid one-time
@@ -54,6 +56,7 @@ import { Router } from 'express';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { AimeatConfig } from '../config-types.js';
 import type { Storage } from '../storage/interface.js';
+import type { PeerInfo } from '../services/federation.js';
 import { success, error } from '../middleware/envelope.js';
 import { rateLimit } from '../middleware/rate-limit.js';
 import { emitChange } from '../services/event-bus.js';
@@ -65,6 +68,8 @@ import { markPaid } from '../services/finance/invoice-service.js';
 import { intakeAgentOrder } from '../commerce/agent-order-intake.js';
 import { completeFromStripeCheckout } from '../commerce/stripe-checkout-complete.js';
 import { refundByTrackingCode } from '../services/packages/sale/package-account-sale.js';
+import { endPlaceSaleByCharge } from '../services/packages/sale/package-place-refund.js';
+import { placePurchasePeers } from '../services/packages/sale/package-place-purchase.js';
 import { handleMembershipStripeEvent } from '../commerce/membership-stripe.js';
 import { endMembershipsByCharge } from '../commerce/membership-end.js';
 import { endProductPurchasesByCharge } from '../commerce/product-sale.js';
@@ -105,7 +110,8 @@ function isoDateOf(created: number | undefined): string {
   return d.toISOString().slice(0, 10);
 }
 
-export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage): Router {
+/** `peers`: this node's live federation peers, which a refunded place purchase is revoked through. */
+export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo> = placePurchasePeers()): Router {
   const router = Router();
   // keyBy ip: the caller is Stripe, unauthenticated; a flood must not starve other paths.
   const webhookLimit = rateLimit({ windowMs: 60_000, max: 120, keyBy: 'ip' });
@@ -219,6 +225,12 @@ export function commerceWebhooksRouter(config: AimeatConfig, storage: Storage): 
         // A FULL refund of a charge that paid for a package this seller sells to accounts ends that
         // purchase (services/packages/sale/package-account-sale.ts). A partial refund leaves it.
         if (intentId && object.refunded === true) await refundByTrackingCode(storage, config, ownerGhii, intentId);
+        // A FULL refund of a place's payment for a package ends its grant and its automatic renewal
+        // (services/packages/sale/package-place-refund.ts). A partial refund leaves them.
+        if (intentId && object.refunded === true) {
+          const ended = await endPlaceSaleByCharge({ storage, config, peers }, ownerGhii, intentId);
+          if (ended) booked = { ...booked, detail: `${booked.detail ? `${booked.detail}; ` : ''}place purchase ended: ${ended}` };
+        }
         // A FULL refund ends the membership the payment bought, on this node's checkout or the seller's
         // own Stripe (commerce/membership-end.ts), among this seller's sales only.
         if (object.refunded === true) {

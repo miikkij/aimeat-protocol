@@ -24,6 +24,8 @@
  *   - Phase 7: when the updates ended, a newer version is not offered and the install keeps working
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-place-purchase
  * @version-history
+ *   2026-12-12 — Phase 8: a full refund told by the seller's signed Stripe webhook revokes the place's grant and
+ *     ends its renewal; a partial one ends nothing (Jouni's decision after the real-node test).
  *   2026-12-12 — Phase 6b, stopping the automatic renewal and turning it on again; a renewal the seller finishes
  *     by itself and an old purchase finished again (change-prover findings 1 and 2).
  *   2026-12-11 — Nodes boot through helpers/boot-node.ts; phase 5b, two purchases opened on one place before
@@ -32,12 +34,14 @@
  *     non-operator's read of the seller details are refused; the place's routes are under /v1/federation/package-place/.
  *   v1.0.0 — 2026-12-11 — Initial (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  */
+import { createHmac } from 'node:crypto';
 import { generateKeyPair, sign } from '../src/auth/keypair.js';
 import type { AimeatConfig } from '../src/config.js';
 import type { Server } from 'node:http';
 import type { Storage } from '../src/storage/interface.js';
 import type { PeerInfo } from '../src/services/federation.js';
 import { runAutoRenewals } from '../src/services/packages/sale/package-renewals.js';
+import { nodeHolder, subscriptionFor } from '../src/services/packages/sale/package-sale-catalogue.js';
 import { signedSaleHeaders } from '../src/services/packages/sale/package-sale-auth.js';
 import { PLACE_PURCHASE_PURPOSE } from '../src/services/packages/sale/package-place-purchase.js';
 import { forgetCatalogue } from '../src/services/packages/catalogue/default-repository.js';
@@ -466,6 +470,44 @@ await test('With the updates ended, a newer version is not offered, and the inst
     const inst = await P.json(`/v1/instances/${encodeURIComponent(instanceId)}`, { headers: auth(bobToken) });
     assert(inst.status === 200 && (inst.body.data.instance?.status ?? inst.body.data.status) === 'installed', `the install: ${inst.status} ${JSON.stringify(inst.body).slice(0, 300)}`);
     void placeOpsToken;
+});
+
+console.log('\nPhase 8 — A full refund');
+
+await test('A full refund of P\'s payment, told by S\'s signed Stripe webhook, revokes P\'s grant and ends its renewal; the node is free to buy again', async () => {
+    // Bob's DESK payment from phase 5b, as S's order names it.
+    const orders = await S.json('/v1/commerce/orders?limit=200', { headers: auth(opsToken) });
+    assert(orders.status === 200, `S's orders: ${orders.status} ${JSON.stringify(orders.body.error)}`);
+    const order = (orders.body.data.orders as any[]).find(o => o.guest?.source === 'place' && o.guest?.node === P.nodeId && o.items?.[0]?.app === desk);
+    assert(order?.receipt?.trackingCode, `Bob's DESK order on S: ${JSON.stringify(orders.body.data.orders.map((o: any) => [o.id, o.items?.[0]?.app, o.guest]))}`);
+    assert((await grantsOn(desk)).some(g => g.nodeId === P.nodeId), 'P holds DESK before the refund');
+    // The seller's webhook secret, which a Stripe delivery is signed with.
+    const whsec = `whsec_e2e_${ts}`;
+    const psp = await S.json('/v1/commerce/payout/stripe', { method: 'PUT', headers: auth(opsToken), body: JSON.stringify({ secret_key: `sk_test_e2e${ts}`, webhook_secret: whsec }) });
+    assert(psp.status === 200, `S's payment settings: ${psp.status} ${JSON.stringify(psp.body.error)}`);
+    const deliver = async (refunded: boolean) => {
+        const raw = JSON.stringify({ id: `evt_e2e_${refunded ? 'full' : 'part'}_${ts}`, type: 'charge.refunded', created: Math.floor(Date.now() / 1000),
+            data: { object: { object: 'charge', id: `ch_e2e_${ts}`, amount_refunded: refunded ? 2000 : 500, currency: 'eur', payment_intent: order.receipt.trackingCode, refunded } } });
+        const t = Math.floor(Date.now() / 1000);
+        const v1 = createHmac('sha256', whsec).update(`${t}.${raw}`).digest('hex');
+        const res = await fetch(`${S.baseUrl}/v1/commerce/webhooks/stripe/${ops}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Stripe-Signature': `t=${t},v1=${v1}` }, body: raw });
+        return { status: res.status, body: await res.json() as any };
+    };
+    // A partial refund ends nothing.
+    const part = await deliver(false);
+    assert(part.status === 200 && !String(part.body.data?.detail ?? '').includes('place purchase ended'), `partial: ${part.status} ${JSON.stringify(part.body)}`);
+    assert((await grantsOn(desk)).some(g => g.nodeId === P.nodeId), 'a partial refund revoked the grant');
+    const full = await deliver(true);
+    assert(full.status === 200 && String(full.body.data?.detail ?? '').includes(`place purchase ended: ${desk}`), `full: ${full.status} ${JSON.stringify(full.body)}`);
+    assert(!(await grantsOn(desk)).some(g => g.nodeId === P.nodeId), `P still holds DESK on R: ${JSON.stringify(await grantsOn(desk))}`);
+    const e = (await getApps()).find(p => p.group_id === desk);
+    assert(!e.place_sale?.held, `P's Get apps still shows DESK held: ${JSON.stringify(e.place_sale)}`);
+    const out = await runAutoRenewals({ storage: S.storage, config: S.config, peers: await peersOf(S) }, Date.now() + 365 * DAY);
+    assert(!out.some(o => o.node_id === P.nodeId && o.group_id === desk), `a refunded purchase still renews: ${JSON.stringify(out)}`);
+    // The node is free again, so Buy is not refused as held. (S now has a Stripe key, so a new purchase
+    // would open a real card page; the holder and the subscription are read on S instead.)
+    assert(await nodeHolder(S.storage, R.nodeId, desk, P.nodeId) === null, 'S still holds P\'s node for DESK');
+    assert(await subscriptionFor(S.storage, `place.${P.nodeId}`, R.nodeId, desk, P.nodeId) === null, 'S still keeps P\'s DESK subscription');
 });
 
 console.log('\nCleanup');

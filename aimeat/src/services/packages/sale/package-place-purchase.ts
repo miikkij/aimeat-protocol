@@ -33,9 +33,11 @@
  *   LIFECYCLE: an open purchase lives 23 hours (a card page lives less than a day); sweepPlacePurchases
  *   deletes open ones past that and finished ones after 30 days. The order stays under the seller.
  * @structure NS_PLACE_PURCHASE · PLACE_PURCHASE_PURPOSE · PlaceNode · placeBuyer · isPlacePurchaseId ·
- *   setPlacePurchasePeers · placeOffers · openPlacePurchase · completePlacePurchase · setPlaceAutoRenew ·
+ *   setPlacePurchasePeers · placePurchasePeers · placeOffers · openPlacePurchase · completePlacePurchase · setPlaceAutoRenew ·
  *   sweepPlacePurchases
  * @version-history
+ *   v1.2.0 — 2026-12-12 — A completed payment is noted by its PSP reference (package-place-refund.ts), so a full
+ *     refund of it ends the grant and the automatic renewal; placePurchasePeers for that webhook.
  *   v1.1.1 — 2026-12-12 — The card page names the package by its own name when the sale has no title (saleTitle).
  *   v1.1.0 — 2026-12-12 — Automatic renewal for a place: setPlaceAutoRenew stops it or turns it on again with
  *     a request signed by the key the package was granted to; a renewal by hand may keep the card; the offer
@@ -64,6 +66,7 @@ import { logger } from '../../../utils/logger.js';
 import { priceSale, carryOutSale, readOfferAsSeller, saleTitle, type Deps } from './package-sale-checkout.js';
 import { catalogueEntry, nodeHolder, subscriptionFor, claimNodeHolder, releaseNodeHolder, setAutoRenew } from './package-sale-catalogue.js';
 import { readSellerProfile, sellerProfileReady, type SellerProfile } from './package-seller-profile.js';
+import { notePlacePayment } from './package-place-refund.js';
 
 export const NS_PLACE_PURCHASE = 'package-place-purchase';
 /** The purpose a place signs its purchase requests with (package-sale-auth.ts). */
@@ -104,6 +107,8 @@ const parse = (v: unknown): PlacePurchase | null => {
 // each process sets its own from the same stored peers.
 let bootPeers: Map<string, PeerInfo> = new Map();
 export function setPlacePurchasePeers(peers: Map<string, PeerInfo>): void { bootPeers = peers; }
+/** The peers set at boot, for the seller's webhook that ends a refunded place purchase (package-place-refund.ts). */
+export function placePurchasePeers(): Map<string, PeerInfo> { return bootPeers; }
 
 /** The seller's details as a place shows them, or null when they are not set. */
 function sellerView(p: SellerProfile | null): Record<string, unknown> | null {
@@ -331,6 +336,8 @@ export async function completePlacePurchase(
     const kept = { updates_until: result.updates_until ?? null, ...(result.auto_renew !== undefined ? { auto_renew: result.auto_renew } : {}), renewed: result.renewed === true };
     await updateRecord(storage, NS_PLACE_PURCHASE, keyOf(id), parse, cur => (cur ? { ...cur, result: kept } : UNCHANGED), { tag: 'package-sale' });
     await writeOrder(storage, config, p, sellerOwner, priced.sellerGhii, collected.trackingCode, handler.id);
+    // A full refund of this payment ends the grant and the automatic renewal (package-place-refund.ts).
+    await notePlacePayment(storage, collected.trackingCode, { repository: p.repository, group_id: p.groupId, node_id: p.node.node_id });
     await bookSessionlessSale(storage, config, {
         gross: p.amount, currency: p.currency, sellerGhii: priced.sellerGhii, buyerRef,
         ext: `package:${p.groupId}`, action: p.act === 'renew' ? 'renewal' : 'sale', trackingCode: collected.trackingCode, handler: handler.id, reference: p.id,

@@ -31,6 +31,8 @@
  *   follow through Stripe's events; the node decides when to charge.
  * @structure AUTO_RENEW_DAYS_BEFORE · runAutoRenewals()
  * @version-history
+ *   2026-12-12 — A place's automatic renewal notes its charge (package-place-refund.ts), so a full refund of it
+ *     ends the place's grant and its automatic renewal.
  *   2026-12-11 — A subscription a place holds (package-place-purchase.ts) renews the same and sends no
  *     notice: the place has no account here, and its own Get apps says when the updates end.
  *   2026-11-10 — The renewal notices open the package (packageLink) (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
@@ -52,6 +54,7 @@ import { agentSessionCaller } from '../../caller-context.js';
 import { CommerceError } from '../../../commerce/errors.js';
 import { emitChange } from '../../event-bus.js';
 import { logger } from '../../../utils/logger.js';
+import { notePlacePayment } from './package-place-refund.js';
 
 /** How many days before the end of updates an automatic renewal is charged. */
 export const AUTO_RENEW_DAYS_BEFORE = 3;
@@ -153,7 +156,11 @@ async function renewOne(deps: Deps, sub: Subscription, reference: string): Promi
         gross: amount, currency, sellerGhii, buyerRef: buyerGhii,
         ext: `package:${sub.group_id}`, action: 'renewal', trackingCode, handler: handler.id, reference,
     });
-    if (placeBuyerOf(sub)) return { result: 'renewed' };
+    if (placeBuyerOf(sub)) {
+        // A full refund of this charge ends the place's grant and its automatic renewal (package-place-refund.ts).
+        await notePlacePayment(storage, trackingCode, { repository: sub.repository, group_id: sub.group_id, node_id: sub.node_id });
+        return { result: 'renewed' };
+    }
     await notify(storage, buyerGhii, {
         type: 'package_renewed',
         title: `${entry.title ?? sub.group_id} was renewed`,

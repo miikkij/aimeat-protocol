@@ -9,6 +9,7 @@
  *   - mountRoutes(): async entrypoint that registers routers + middleware in the correct order
  *
  * @version-history
+ *   2026-12-12 — commerceWebhooksRouter takes the peers: a refunded place purchase is revoked at the repository.
  *   2026-12-11 — packageCatalogueRouter takes the peers: the catalogue names the nodes that sell a package on sale.
  *   2026-12-08 — appOrganismRouter (routes/apps/organism.ts): an organism's app, beside the transfer routes.
  *   2026-12-08 — appTransferRouter (routes/apps/transfer.ts): moving an app to another owner, beside the app space.
@@ -517,7 +518,7 @@ export async function mountRoutes(
   app.use(commerceUcpRouter(config, storage));
   app.use(commerceAcpRouter(config, storage));
   app.use(commerceBeneficiariesRouter(config, storage));  // the second rake: revenue shared with third parties
-  app.use(commerceWebhooksRouter(config, storage));       // Stripe webhooks → accounting vouchers (per-seller secret)
+  app.use(commerceWebhooksRouter(config, storage, peers)); // Stripe webhooks → accounting vouchers (per-seller secret); a refunded place purchase is revoked through the peers
   app.use(financeRouter(config, storage));                // Finance: invoices (Finvoice 3.0) — company-in-a-box phase 1
   app.use(financeQuotesRouter(config, storage));          // Finance: sales quotes and payment reminders (/v1/finance/quotes, /v1/finance/reminders)
   app.use(docsignLinkRouter(config, storage));            // Accepting a signing request through a mailed one-time link (/v1/docsign/link/:id/*)

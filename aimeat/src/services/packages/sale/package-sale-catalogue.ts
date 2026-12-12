@@ -21,10 +21,12 @@
  *   THE REQUESTS. One record, `requests`, of the sales an offer grants on approval: each waits 30 days
  *   for the seller of record.
  * @structure NS_PACKAGE_SALES · CatalogueEntry · readCatalogue() · catalogueEntry() · setCatalogueEntry()
- *   · Subscription · subscriptionsOf() · subscriptionFor() · putSubscription() · setAutoRenew() ·
+ *   · Subscription · subscriptionsOf() · subscriptionFor() · putSubscription() · dropSubscription() · setAutoRenew() ·
  *   allSubscriptions() · nodeHolder() · claimNodeHolder() · releaseNodeHolder() · SaleRequest ·
  *   readRequests() · putRequest() · claimRequest()
  * @version-history
+ *   2026-12-12 — dropSubscription: a place's subscription ends when its payment is refunded in full
+ *     (package-place-refund.ts).
  *   2026-12-12 — A subscription keeps the key of the node it was bought for (`node_key`), so a place
  *     changes its own automatic renewal only with a request signed by that key (package-place-purchase.ts),
  *     and on a place's subscription the person whose card is kept (`renews_by`).
@@ -224,6 +226,19 @@ const parseSubs = (v: unknown): Subs => ({ subs: { ...((v as Partial<Subs> | nul
 export async function putSubscription(storage: Storage, sub: Subscription): Promise<void> {
     await updateRecord(storage, NS_PACKAGE_SALES, subKey(sub.buyer), parseSubs,
         cur => ({ ...cur, subs: { ...cur.subs, [subId(sub)]: sub } }), { tag: 'package-sales-subscriptions' });
+}
+
+/** Remove one subscription from the buyer's record, keeping every other one; false when it was not there. */
+export async function dropSubscription(storage: Storage, sub: Pick<Subscription, 'buyer' | 'repository' | 'group_id' | 'node_id'>): Promise<boolean> {
+    const out = { dropped: false };
+    await updateRecord(storage, NS_PACKAGE_SALES, subKey(sub.buyer), parseSubs, cur => {
+        if (!cur.subs[subId(sub)]) return UNCHANGED;
+        const subs = { ...cur.subs };
+        delete subs[subId(sub)];
+        out.dropped = true;
+        return { ...cur, subs };
+    }, { tag: 'package-sales-subscriptions' });
+    return out.dropped;
 }
 
 /**

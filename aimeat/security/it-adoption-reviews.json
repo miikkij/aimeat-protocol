@@ -120,7 +120,7 @@
         "aimeat/src/services/packages/sale/package-place-purchase.ts",
         "aimeat/src/services/packages/sale/package-seller-profile.ts"
       ],
-      "digest": "sha256:5e436d7e147fefa8a9df5484"
+      "digest": "sha256:c88ecf7a23c8396892af2430"
     },
     "06-ai-and-models.md": {
       "reviewedOn": "2026-12-06",
@@ -463,7 +463,7 @@
       "aimeat/src/services/app-space/unused-sweep.ts": "29513ed78e780021",
       "aimeat/src/services/app-space/touch.ts": "2be26852d5c8345f",
       "aimeat/src/services/packages/catalogue/place-buy.ts": "da5fbb7d0af90207",
-      "aimeat/src/services/packages/sale/package-place-purchase.ts": "51924649f6164403",
+      "aimeat/src/services/packages/sale/package-place-purchase.ts": "89d9a18cd3c738c7",
       "aimeat/src/services/packages/sale/package-seller-profile.ts": "c290a6e9870f49d3"
     },
     "06-ai-and-models.md": {
