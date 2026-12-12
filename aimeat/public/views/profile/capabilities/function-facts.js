@@ -1,0 +1,70 @@
+/**
+ * @file public/views/profile/capabilities/function-facts.js
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The facts an opened AI function shows on the Capabilities page, beside the facts every
+ *   capability has (rows.js): how open it is, who pays and how many runs one person gets, where the data
+ *   goes (what a closed function always tells), in whose name it runs, and, to its owner, who it is
+ *   shared with and where it is used only. Read from the function detail GET /v1/capabilities/:id
+ *   answers (`function.definition`); a field the node hides from this reader is not there, so the
+ *   page shows only what the reader may see. AI functions phase 3 (spec doc-mxjp18xajruw, 12 to 15).
+ * @structure functionFacts(g, detail)
+ * @usage import { functionFacts } from './function-facts.js';
+ * @version-history
+ *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 3).
+ */
+import { x, ownerName } from './frame.js';
+
+const list = (xs) => (Array.isArray(xs) && xs.length ? xs.join(', ') : '');
+
+/** Who pays, in the page's words, and the runs per person when someone else pays. */
+function payerFacts(def, g) {
+  const payer = def.payers?.default || 'caller';
+  const v = payer === 'owner' ? (g.own ? x('fn.payer.you') : x('fn.payer.owner', { owner: ownerName(g.ownerGhii) }))
+    : payer === 'node' ? x('fn.payer.node') : x('fn.payer.caller');
+  const q = def.quota;
+  const quota = q ? x(q.period === 'month' ? 'fn.quota.month' : 'fn.quota.day', { n: q.perCaller }) + ' · ' + x(q.overflow === 'caller-pays' ? 'fn.quota.thenCaller' : 'fn.quota.thenStop') : '';
+  const own = (def.payers?.allowed || []).includes('caller') && payer !== 'caller' ? x('fn.payer.mayPayMyself') : '';
+  return { k: x('fn.payer.k'), v, sub: [quota, own].filter(Boolean).join(' · ') || x('fn.payer.sub') };
+}
+
+/** Where the data goes: the floor, which every reader of a closed function sees. */
+function floorFacts(floor) {
+  const sub = [
+    floor.training ? x('fn.floor.trains') : x('fn.floor.noTraining'),
+    // "none" is the floor's one reserved word (contract.ts); any other retention is the author's own words.
+    String(floor.retention).trim().toLowerCase() === 'none' ? x('fn.floor.keptNone') : x('fn.floor.kept', { retention: floor.retention }),
+    list(floor.personalData) ? x('fn.floor.personal', { list: list(floor.personalData) }) : x('fn.floor.noPersonal'),
+    x('fn.floor.madeByAi'),
+  ].join(' · ');
+  return { k: x('fn.floor.k'), v: `${floor.recipients} · ${list(floor.countries)}`, sub };
+}
+
+/** Who it is shared with, and where it is used only: the owner's side alone gets these. */
+function sharedFacts(vis) {
+  const grants = (vis.grants || []).map((gr) => (gr.startsWith('organism:') ? x('fn.shared.organism', { id: gr.slice(9, 17) }) : ownerName(gr)));
+  const bound = (vis.bindings || []).map((b) => (b.app ? x('fn.shared.app', { app: b.app.split('/').pop() }) : x('fn.shared.workflow', { id: b.workflow?.id || '' })));
+  const rows = [{ k: x('fn.shared.k'), v: list(grants) || x('fn.shared.nobody'), sub: x('fn.shared.sub') }];
+  if (bound.length) rows.push({ k: x('fn.bound.k'), v: list(bound), sub: x('fn.bound.sub') });
+  return rows;
+}
+
+/** The facts of an opened AI function, or none while its detail is not read yet. */
+export function functionFacts(g, detail) {
+  const def = detail?.function?.definition;
+  if (!def) return [];
+  const level = def.openness?.level || 'open';
+  const levelSub = level === 'adjustable' ? x('fn.level.adjustableSub', { models: list(def.openness?.models) || x('nothing') })
+    : level === 'closed' ? (def.openness?.directCall === false ? x('fn.level.closedBoundSub') : x('fn.level.closedSub'))
+      : x('fn.level.openSub');
+  const runAs = def.runAs?.default === 'owner'
+    ? { k: x('fn.runAs.k'), v: x('fn.runAs.owner'), sub: list(def.runAs.ownerScopes) }
+    : { k: x('fn.runAs.k'), v: x('fn.runAs.caller'), sub: x('fn.runAs.callerSub') };
+  return [
+    { k: x('fn.level.k'), v: x('fn.level.' + level), sub: levelSub },
+    payerFacts(def, g),
+    def.floor ? floorFacts(def.floor) : null,
+    runAs,
+    ...(def.visibility ? sharedFacts(def.visibility) : []),
+  ].filter(Boolean);
+}

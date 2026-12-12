@@ -13,6 +13,8 @@
  * @structure providerRow · providerOpen
  * @usage import { providerRow } from './rows.js';
  * @version-history
+ *   v1.20.0 -- 2026-12-12 -- An opened AI function adds its level, who pays, where the data goes, in
+ *     whose name it runs and who it is shared with (function-facts.js; AI functions phase 3).
  *   v1.19.1 -- 2026-11-28 -- A group's text for the agent copies under common.copyForAi ("Copy the
  *     prompt for your AI"), the one name of a prompt copy.
  *   v1.19.0 -- 2026-11-27 -- A rejected entry of the person's own has the warn rail and says so on its
@@ -58,6 +60,7 @@ import { TextArea } from '/components/TextField.js';
 import { List, Row, Name, Desc, Num, Cell, Doors, Panel } from '/components/List.js';
 import { x, ownerName, authWord, costWord, memberSummary, agentTextFor, schemaWords, callsWord, vouchesWord, statusWord, typeWord, openTab } from './frame.js';
 import { shownToAgents } from './publish.js';
+import { functionFacts } from './function-facts.js';
 
 function subLine(g) {
   const parts = [g.own ? x('own') : x('ownedBy', { owner: ownerName(g.ownerGhii) })];
@@ -144,6 +147,7 @@ function providerOpen(ctx, g) {
           sub: html`${x('trustSub')}${!g.own && first ? html` · <${Action} tone="more" onClick=${toggleVouch}>${g.members.some((c) => ctx.vouched[c.id]) ? x('unvouch') : x('vouch')}<//>` : null}` },
         { k: x('calls'), v: x('callsLong', { n: g.calls, errors: g.errors }), sub: ctx.policy?.call_counting ? x('callsCounted') : x('callsProxyOnly') },
         sourceTab && { k: x('sourceK'), v: html`<${Action} tone="more" onClick=${() => openTab(sourceTab)}>${x('sourceLink.' + g.shelf, { name: g.name })}<//>`, sub: x('sourceSub.' + g.shelf) },
+        ...(g.type === 'ai-function' && first ? functionFacts(g, ctx.details[first.id]) : []),
         g.type === 'manual' && first && { k: x('webhook'), v: ctx.details[first.id]?.webhookUrl || first.webhookUrl || x('webhookNone'), sub: x('webhookSub') },
       ]} />
     <//>`;
