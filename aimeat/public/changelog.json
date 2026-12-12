@@ -4,6 +4,22 @@
     {
       "date": "2026-12-12",
       "kind": "feature",
+      "id": "2026-12-12-buy-paid-packages-from-get-apps",
+      "highlight": false,
+      "audience": ["user", "agent"],
+      "title": { "en": "Buy paid packages from Get apps", "fi": "Osta maksulliset paketit Get appsista" },
+      "body": {
+        "en": "A paid package is bought on its page in Get apps. You pay on the seller's own card page, and the install opens when the payment is in. You buy it for the whole AIMEAT, so everybody here can install it. You can also have the updates renew automatically, and stop that on the same page.",
+        "fi": "Maksullinen paketti ostetaan sen sivulta Get appsissa. Maksat myyjän omalla korttisivulla, ja asennus avautuu, kun maksu on tullut. Ostat paketin koko AIMEATille, joten jokainen täällä voi asentaa sen. Voit myös uusia päivitykset automaattisesti ja lopettaa uusimisen samalla sivulla."
+      },
+      "summary": {
+        "en": "A paid package is bought on its page in Get apps, and the install opens when the payment is in.",
+        "fi": "Maksullinen paketti ostetaan sen sivulta Get appsissa, ja asennus avautuu, kun maksu on tullut."
+      }
+    },
+    {
+      "date": "2026-12-12",
+      "kind": "feature",
       "id": "2026-12-12-ai-functions",
       "highlight": false,
       "audience": ["user", "agent", "developer"],
