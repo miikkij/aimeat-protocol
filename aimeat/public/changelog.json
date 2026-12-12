@@ -3,6 +3,93 @@
   "entries": [
     {
       "date": "2026-12-13",
+      "kind": "feature",
+      "id": "2026-12-13-ten-ai-functions-ready-to-use",
+      "highlight": true,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Ten AI functions ready to use",
+        "fi": "Kymmenen valmista tekoälyfunktiota"
+      },
+      "body": {
+        "en": "Install the node's pack of ten everyday functions in one call: summaries, fields to JSON, classes, translations, scores, pseudonyms, comparisons, reply drafts, plain language and a check whether AI-made work is ready for a colleague. They run on the node on your first day, and any package can now carry a function.",
+        "fi": "Asenna AIMEATin kymmenen arkista funktiota yhdellä kutsulla: tiivistelmät, kentät JSONiksi, luokittelu, käännökset, pisteytys, pseudonymisointi, vertailu, vastausluonnokset, selkeä kieli ja tarkistus, onko tekoälyllä tehty työ valmis kollegalle. Ensimmäisenä päivänä AIMEAT maksaa ne, ja nyt mikä tahansa paketti voi kuljettaa funktion."
+      },
+      "summary": {
+        "en": "Ten everyday AI functions in one install, running on the node on your first day.",
+        "fi": "Kymmenen arkista tekoälyfunktiota yhdellä asennuksella, ja ensimmäisenä päivänä AIMEAT maksaa ne."
+      }
+    },
+    {
+      "date": "2026-12-13",
+      "kind": "feature",
+      "id": "2026-12-13-see-where-an-ai-function-s-data-went",
+      "highlight": false,
+      "audience": [
+        "user",
+        "operator"
+      ],
+      "title": {
+        "en": "See where an AI function's data went",
+        "fi": "Näe, minne tekoälyfunktion tiedot menivät"
+      },
+      "body": {
+        "en": "A function says what it is for and where its data may go, and each run leaves a short trace of where it went. You see what differs, the compliance report and the AI Act register draft read it, and a function that reads mail or web pages holds a text with instructions to an AI before any model gets it.",
+        "fi": "Funktio kertoo, mihin sitä käytetään ja minne sen tiedot saavat mennä, ja jokainen ajo jättää lyhyen jäljen siitä, minne ne menivät. Näet poikkeamat, vaatimustenmukaisuusraportti ja tekoälyasetuksen rekisteriluonnos lukevat ne, ja sähköpostia tai verkkosivuja lukeva funktio pysäyttää tekoälylle annetut ohjeet ennen kuin yksikään malli saa ne."
+      },
+      "summary": {
+        "en": "Each AI function says where its data may go, and you see where its runs actually sent it.",
+        "fi": "Tekoälyfunktio kertoo, minne sen tiedot saavat mennä, ja näet, minne ajot ne oikeasti lähettivät."
+      }
+    },
+    {
+      "date": "2026-12-13",
+      "kind": "feature",
+      "id": "2026-12-13-share-an-ai-function-and-choose-who-pays",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Share an AI function, and choose who pays",
+        "fi": "Jaa tekoälyfunktio ja valitse, kuka maksaa"
+      },
+      "body": {
+        "en": "Share a function with named people, a shared place, or only through one of your apps or a workspace workflow. Pay for other people's runs with a limit per person, run it in your name with only the permissions you list, and close its instructions while it always says where the data goes.",
+        "fi": "Jaa funktio nimetyille ihmisille, yhteiselle paikalle tai vain sovelluksesi tai työtilan työnkulun kautta. Voit maksaa muiden ajot omalla tekoälylläsi henkilökohtaisella rajalla, ajaa sen nimissäsi vain luettelemillasi oikeuksilla ja sulkea sen ohjeet. Suljettu funktio kertoo silti aina, minne tiedot menevät."
+      },
+      "summary": {
+        "en": "Share an AI function with people or one app, pay for their runs with a limit, and close its instructions.",
+        "fi": "Jaa tekoälyfunktio ihmisille tai yhteen sovellukseen, maksa heidän ajonsa rajalla ja sulje sen ohjeet."
+      }
+    },
+    {
+      "date": "2026-12-13",
+      "kind": "feature",
+      "id": "2026-12-13-a-capabilities-page-you-can-read",
+      "highlight": false,
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "A Capabilities page you can read",
+        "fi": "Selkeä Kyvykkyydet-sivu"
+      },
+      "body": {
+        "en": "Every AI function, extension action, app tool and agent offer opens with a press on its row: how you use it, what it costs, its data map and a diagram of how it works, with the technical details folded away. A new AI function starts from one prompt you copy to your own AI.",
+        "fi": "Jokainen tekoälyfunktio, laajennuksen toiminto, sovelluksen työkalu ja agentin tarjous aukeaa, kun painat sen riviä: näet, miten käytät sitä, mitä se maksaa, sen datakartan ja kaavion siitä, miten se toimii. Tekniset tiedot ovat omassa taitetussa osassaan. Uuden tekoälyfunktion teet yhdellä kehotteella, jonka kopioit omalle tekoälyllesi."
+      },
+      "summary": {
+        "en": "Every capability opens on a press: how to use it, its cost, its data map and how it works.",
+        "fi": "Jokainen kyvykkyys aukeaa painalluksella: käyttö, kustannukset, datakartta ja kaavio sen toiminnasta."
+      }
+    },
+    {
+      "date": "2026-12-13",
       "kind": "fix",
       "id": "2026-12-13-deleting-an-agent-deletes-its-tasks-messages-and-webhook-urls",
       "highlight": false,
