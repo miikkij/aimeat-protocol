@@ -46,6 +46,8 @@
  *   const body = applyServeMarks(app.data, {
  *     badge: true, provenance: prov, visibleLabel: { config, locale }, discovery, headMeta });
  * @version-history
+ *   2026-12-12 — The app-info mark passes `closed` on to the script, for a node that shows its content
+ *     to its own accounts only (utils/app-info-badge.ts v1.3.0).
  *   2026-11-28 — The short word is no longer passed, the same day it came: the two marks are round
  *     icon buttons again (Jouni, 2026-11-28).
  *   2026-11-28 — The "Use with your AI" mark and the app-info mark get their short word in the
@@ -176,6 +178,7 @@ function infoMarkup(info: NonNullable<ServeMarksSpec['info']>): string {
     version: news.version,
     tucked: info.tucked,
     moreUrl: info.moreUrl,
+    ...(info.closed ? { closed: true } : {}),
     open: t('appInfoBadge.open'),
     title: t('appInfoBadge.title'),
     versionLine: updated ? `${version} · ${t('appInfoBadge.updated', { date: updated })}` : version,
@@ -310,7 +313,7 @@ export interface ServeMarksSpec {
    * the row, the catalogue link and the visitor's language. Absent when the owner switched it off or
    * the caller serves no visible chrome.
    */
-  info?: { news: AppNews; tucked: boolean; moreUrl: string; locale: Locale };
+  info?: { news: AppNews; tucked: boolean; moreUrl: string; locale: Locale; closed?: boolean };
   /**
    * The line that says the app is open to everyone on the internet, for an app a closed node opened
    * (utils/app-internet-open-badge.ts, services/internet-opening/opening-mark.ts). Absent otherwise.

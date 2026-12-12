@@ -31,6 +31,8 @@
  *   if (!standing.follow) return 404;
  *   const news = await readAppNews(storage, app, standing.builder);
  * @version-history
+ *   v1.1.0 — 2026-12-12 — appInfoMarkFor says `closed` on a node that shows its content to its own
+ *     accounts only, so the page's script asks no visitor's stream there (the gate answered it 401).
  *   v1.0.1 — 2026-12-07 — appStreamTopic takes `owner/name` without `.html`, so POST /v1/events/ticket
  *     and /v1/events/visitor-ticket follow the app by its name (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.0.0 — 2026-10-18 — Initial (wish-p-ivitysmerkki-ja-tietomerkki-sovelluksen-p-lle-merkkien-pii).
@@ -44,6 +46,7 @@ import { appHiddenFromPublicSurfaces } from './ai-use.js';
 import { appNeedsSignIn, mayOpenApp } from './access.js';
 import { isNodeAccount, type AudienceAuth } from '../audience.js';
 import { appInfoMarkOn, appMarksTucked } from '../../utils/app-info-badge.js';
+import { signedInOnly } from '../../config/visibility.js';
 import type { Locale } from '../../i18n.js';
 import { isSameAccount } from '../../utils/same-account.js';
 import { localAccountName } from '../../utils/gaii.js';
@@ -186,15 +189,16 @@ export interface AppNews {
  * everyone, so this is the public news: a builder's draft is added on the page by app-news.js.
  */
 export async function appInfoMarkFor(
-  storage: Storage, config: Pick<AimeatConfig, 'baseUrl'>,
+  storage: Storage, config: Pick<AimeatConfig, 'baseUrl' | 'contentAccess'>,
   app: Pick<AppRecord, 'ownerName' | 'ownerGaii' | 'filename' | 'versionNumber' | 'createdAt' | 'manifest'>,
   locale: Locale,
-): Promise<{ news: AppNews; tucked: boolean; moreUrl: string; locale: Locale } | undefined> {
+): Promise<{ news: AppNews; tucked: boolean; moreUrl: string; locale: Locale; closed?: boolean } | undefined> {
   if (!appInfoMarkOn(app.manifest)) return undefined;
   const news = await readAppNews(storage, app, false);
   // The catalogue opens this app's details in the view it belongs to (public/views/appcat.js ?app=).
   const moreUrl = `${config.baseUrl.replace(/\/+$/, '')}/v1/appcat?app=${encodeURIComponent(`${app.ownerName}/${app.filename}`)}`;
-  return { news, tucked: appMarksTucked(app.manifest), moreUrl, locale };
+  // A closed node refuses the visitor's stream, so the page's script waits for its sign-in instead.
+  return { news, tucked: appMarksTucked(app.manifest), moreUrl, locale, ...(signedInOnly(config) ? { closed: true } : {}) };
 }
 
 /**

@@ -28,6 +28,9 @@
  * @structure APP_INFO_MARK; APP_INFO_WIDTH_VAR; AppInfoBadgeSpec; appInfoBadgeSnippet(spec)
  * @usage parts.push(appInfoBadgeSnippet({ ... }));  // via applyServeMarks({ info })
  * @version-history
+ *   v1.3.0 — 2026-12-12 — `closed`: on a node that shows its content to its own accounts only, the
+ *     script's data says so, and the script opens no visitor's stream there. The gate answered every
+ *     such ask 401, once before each sign-in and five times for a page left signed out.
  *   v1.2.1 — 2026-11-28 — The word beside the icon is gone the same day it came: the button is the
  *     round one again (Jouni, 2026-11-28). The tooltip and the accessible name of v1.1.0 stay.
  *   v1.2.0 — 2026-11-28 — `short`: a word the button shows beside its icon ("Info"), which makes it a
@@ -107,6 +110,12 @@ export interface AppInfoBadgeSpec {
   /** "More about this app". */
   more: string;
   words: AppInfoScriptWords;
+  /**
+   * The node shows its content to its own accounts only (config/visibility.ts signedInOnly). The script
+   * then never asks for a visitor's stream, which the gate refuses there, and opens the stream when
+   * the page signs in.
+   */
+  closed?: boolean;
 }
 
 /** Every character outside printable ASCII as a numeric entity, after HTML escaping. */
@@ -185,7 +194,7 @@ export function appInfoBadgeSnippet(spec: AppInfoBadgeSpec): string {
   const changes = spec.changes.length
     ? `<small>${entities(spec.changesTitle)}</small><ul>${spec.changes.map((c) => `<li>${entities(c)}</li>`).join('')}</ul>`
     : '';
-  const data = { app: spec.appId, v: spec.version, tucked: spec.tucked, more: spec.moreUrl, words: spec.words };
+  const data = { app: spec.appId, v: spec.version, tucked: spec.tucked, more: spec.moreUrl, words: spec.words, ...(spec.closed ? { closed: true } : {}) };
 
   // Spans and a list, never a div, inside the block: the publish strip ends this block at its first `</div>`.
   return `<div ${APP_INFO_MARK}>`

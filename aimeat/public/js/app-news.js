@@ -29,6 +29,11 @@
  *   ticket, EventSource, reconnect)
  * @usage <script src="/js/app-news.js" defer></script> (inside the app-info mark's block)
  * @version-history
+ *   v1.1.0 — 2026-12-12 — On a node that shows its content to its own accounts only (`closed` in the
+ *     mark's data) the page asks no visitor's stream, which the gate refused with 401 once before each
+ *     sign-in and five times for a page left signed out; the sign-in opens the stream. The sign-in is
+ *     heard also when the app's sign-in library loads after this script, and it opens a stream that
+ *     had none (wish-sovellus-suljetulla-paikalla-tietomerkin-skripti-pyyt-vierai).
  *   v1.0.0 — 2026-10-18 — Initial (wish-p-ivitysmerkki-ja-tietomerkki-sovelluksen-p-lle-merkkien-pii).
  */
 (function () {
@@ -287,12 +292,15 @@
   });
 
   /**
-   * `{ ticket }`, or `{ stop: true }` when this caller may not follow the app (404), else `{}`.
-   * @returns {Promise<{ ticket?: string, stop?: boolean }>}
+   * `{ ticket }`, or `{ stop: true }` when this caller may not follow the app (404), `{ wait: true }`
+   * on a closed node before the page has signed in, else `{}`.
+   * @returns {Promise<{ ticket?: string, stop?: boolean, wait?: boolean }>}
    */
   function ticket() {
     var s = session();
     var body = JSON.stringify({ app: data.app });
+    // A closed node refuses a visitor's stream (401): the sign-in opens the stream instead (upgrade).
+    if (!(s && s.fetch) && data.closed) return Promise.resolve({ wait: true });
     if (s && s.fetch) {
       signedStream = true;
       return Promise.resolve(s.fetch('/v1/events/ticket', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body }))
@@ -320,11 +328,15 @@
     reconnectTimer = setTimeout(function () { reconnectTimer = null; open(); }, delay);
     delay = Math.min(delay * 2, 60000);
   }
+  var opening = false;
   function open() {
-    if (es) return;
+    if (es || opening) return;
+    opening = true;
     ticket().then(function (t) {
-      // Not followable for this caller (a gated app): nothing to retry.
-      if (t.stop) return;
+      opening = false;
+      // Not followable for this caller (a gated app): nothing to retry. Signed out on a closed node:
+      // nothing to retry either, the sign-in opens the stream.
+      if (t.stop || t.wait) return;
       // No ticket: the node is at its stream cap or unreachable. The page keeps working.
       if (!t.ticket) { retry(); return; }
       es = new EventSource('/v1/events?ticket=' + encodeURIComponent(t.ticket));
@@ -339,12 +351,25 @@
         if (es) { es.close(); es = null; }
         retry();
       };
-    }).catch(function (err) { console.warn('[app-news] stream ticket failed', err); retry(); });
+    }).catch(function (err) { opening = false; console.warn('[app-news] stream ticket failed', err); retry(); });
   }
-  /** A session that arrives after the visitor stream opened: reopen signed, so a builder hears the draft. */
+  /**
+   * A session that arrives after the page loaded: reopen a visitor's stream signed, so a builder hears
+   * the draft, and open the stream that had none (a closed node, or a reconnect still waiting).
+   */
   function upgrade() {
     readDraft();
-    if (leader && es && !signedStream) { es.close(); es = null; open(); }
+    if (!leader) return;
+    if (es && !signedStream) { es.close(); es = null; open(); return; }
+    if (!es && !opening) { clearTimeout(reconnectTimer); reconnectTimer = null; delay = 2000; failures = 0; open(); }
+  }
+  /** Hears the app's sign-in once, whether the app's sign-in library loaded before this script or after it. */
+  var hearing = false;
+  function hearSignIn() {
+    var a = appAuth();
+    if (hearing || !a || typeof a.on !== 'function') return;
+    hearing = true;
+    attempt(function () { a.on('login', upgrade); }, undefined);
   }
   function becomeLeader() {
     if (leader) return;
@@ -352,6 +377,7 @@
     open();
   }
   function start() {
+    hearSignIn();
     readDraft();
     // An app in the node's isolated frame has an opaque origin: the stream is another origin to it,
     // which it may not read. The mark still shows the version there; the page does not reload itself.
@@ -372,6 +398,5 @@
   // loaded, and a sign-in afterwards reopens it signed.
   if (document.readyState === 'complete') start();
   else window.addEventListener('load', start, { once: true });
-  var auth = appAuth();
-  if (auth && typeof auth.on === 'function') attempt(function () { auth.on('login', upgrade); }, undefined);
+  hearSignIn();
 })();
