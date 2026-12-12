@@ -224,6 +224,31 @@ async function main() {
             assert(where['a/inline.txt'] === 'node:archive' && where['a/presigned.txt'] === 'node:archive' && where['a/chunked.txt'] === 'node:archive' && where['a/plain.txt'] === 'node:s3', JSON.stringify(where));
         });
 
+        await test('FAILURE: a store the operator closes to people while a person\'s chunked upload is open does not take the file at complete; the operator\'s own does (review in portions, unit M2)', async () => {
+            // Before the fix complete asked the choice again with operator rights, so the closed store took it.
+            const startChunked = async (token: string, key: string) => {
+                const init = await call('/v1/storage/upload/init', { token, body: { key, mime_type: 'text/plain', chunk_size: 1024, total_chunks: 1, store: 'node:archive' } });
+                assert(init.status === 201, `init ${init.status} ${JSON.stringify(init.body.error)}`);
+                const id = init.body.data.upload_id as string;
+                const chunk = await fetch(`${BASE}/v1/storage/upload/${id}/0`, { method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/octet-stream' }, body: `closed-later ${key}` });
+                assert(chunk.status === 200, `chunk ${chunk.status}`);
+                return id;
+            };
+            const person = await startChunked(A.token, 'a/closed-later.txt');
+            const byOp = await startChunked(op.token, 'op/closed-later.txt');
+            const shut = await setNodeStore('archive', { selectable: false });
+            assert(shut.status === 200, `close the store to people ${shut.status}`);
+            try {
+                const done = await call(`/v1/storage/upload/${person}/complete`, { token: A.token, body: {} });
+                assert(done.status === 403 && done.body.error?.code === 'STORE_NOT_SELECTABLE', `a person's complete into the closed store: ${done.status} ${JSON.stringify(done.body.error ?? done.body.data?.store)}`);
+                const opDone = await call(`/v1/storage/upload/${byOp}/complete`, { token: op.token, body: {} });
+                assert(opDone.status === 201 && holding(ARCHIVE_BUCKET, 'closed-later op/closed-later.txt').length === 1,
+                    `the operator's complete: ${opDone.status} ${JSON.stringify(opDone.body.error)}; archive: ${s3.objects(ARCHIVE_BUCKET).length} objects`);
+            } finally {
+                await setNodeStore('archive', { selectable: true });
+            }
+        });
+
         await test('the operator makes a named store the default, and stops it being one', async () => {
             const def = await setNodeStore('archive', { make_default: true });
             assert(def.status === 200 && def.body.data.store.default === true, JSON.stringify(def.body));

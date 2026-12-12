@@ -17,6 +17,9 @@
  *   import { storageChunkedUploadRouter } from './storage-files-chunked.js';
  *   router.use(storageChunkedUploadRouter(config, storage));   // before the wildcard routes
  * @version-history
+ *   2026-12-13 -- Init records whether the store's chooser was an operator, and complete asks the
+ *     choice again with that and not with operator rights, so a store closed to people after init
+ *     refuses a person's file (review in portions, unit M2).
  *   2026-12-13 -- A chunk PUT counts the bytes the session's other open PUTs are still reading, and asks
  *     the ceiling again on the session as it is before it stores, so parallel chunks no longer each pass
  *     against the same stored total. A session has at most 10 000 chunks (init's total_chunks and every
@@ -169,8 +172,9 @@ export function storageChunkedUploadRouter(config: AimeatConfig, storage: Storag
         }
         // The store named for the bytes, checked with the caller's rights before any chunk; the
         // shared write asks for the store's state again at complete.
+        const storeByOperator = typeof store === 'string' && await callerOf(req, config.nodeId, storage).operator();
         if (typeof store === 'string') {
-            const chosen = await resolveChoice({ storage, config }, gaii, store, { operator: await callerOf(req, config.nodeId, storage).operator() });
+            const chosen = await resolveChoice({ storage, config }, gaii, store, { operator: storeByOperator });
             if (!chosen.ok) {
                 res.status(chosen.status).json(error(config.nodeId, chosen.code, chosen.message));
                 return;
@@ -211,7 +215,7 @@ export function storageChunkedUploadRouter(config: AimeatConfig, storage: Storag
             visibility: level,
             groupId: visibility === 'group' ? group_id : undefined,
             workspaceRef,
-            ...(typeof store === 'string' ? { storeChoice: store } : {}),
+            ...(typeof store === 'string' ? { storeChoice: store, storeByOperator } : {}),
             chunkSize: chunk_size ?? 10 * 1024 * 1024, // 10MB default
             totalChunks: total_chunks,
             receivedChunks: new Map(),
@@ -399,8 +403,9 @@ export function storageChunkedUploadRouter(config: AimeatConfig, storage: Storag
             provenance: stated.provenance,
             // Making the file public asks the node's publish gate (plan doc-mvcn6c7e4e5q, V4).
             publishGate: { caller: callerOf(req, config.nodeId, storage), ...(req.auth!.app ? { app: req.auth!.app } : {}) },
-            // Who may choose the store was settled at init; the write asks for its state now.
-            ...(upload.storeChoice ? { store: { id: upload.storeChoice, operator: true } } : {}),
+            // The store is asked again with the rights its chooser had at init, so a store the operator
+            // closed to people since then refuses a person's file (review in portions, unit M2).
+            ...(upload.storeChoice ? { store: { id: upload.storeChoice, operator: upload.storeByOperator === true } } : {}),
         });
         if (!written.ok) {
             // The write refused the file (a ceiling, the quota, the key), and trying the same bytes again

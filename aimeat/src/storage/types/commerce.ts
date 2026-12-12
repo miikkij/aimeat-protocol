@@ -5,6 +5,9 @@
  * @description Memory, action/work/wallet, boards, disputes, files, and flags record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
  *   v1.9.0 — 2026-12-08 — MemoryRecord.writtenByApp: the stable id of the app whose grant wrote the value.
+ *   v1.8.1 — 2026-12-13 — ChunkedUploadRecord.storeByOperator: whether the store's chooser was an operator
+ *     at init, so complete asks the choice with the writer's rights and not an operator's (review in
+ *     portions, unit M2).
  *   v1.8.0 — 2026-11-08 — StorageFileRecord.rowVersion, and StorageFileBytesMove, the conditional write
  *     that moves a file's bytes (secaudit2026nov08b round 15b, file-store/relocate-from-store-rewrites-stale-row).
  *   v1.7.1 — 2026-10-30 — StorageFileRecord.storeChoice: the store a write's writer named, taken off by
@@ -347,6 +350,8 @@ export interface ChunkedUploadRecord {
   workspaceRef?: string;
   /** The store the bytes are kept in, named at init and checked there with the writer's rights. */
   storeChoice?: string;
+  /** Whether the writer who named the store was an operator at init; complete asks the choice again with it. */
+  storeByOperator?: boolean;
   chunkSize: number;
   totalChunks?: number;
   receivedChunks: Map<number, Buffer>;
