@@ -87,6 +87,21 @@ export async function plansFor(storage: Storage, ownerGhii: string, name: string
     .sort((x, y) => y.startedAt.localeCompare(x.startedAt));
 }
 
+/**
+ * Remove every plan that names a function the account removed: its own plans (key `<name>.`) and the
+ * plans of other functions whose dependency it was. Called by the delete (ops.ts).
+ */
+export async function removePlansNaming(storage: Storage, ownerGhii: string, name: string, ref: string): Promise<number> {
+  const r = plans(storage);
+  let removed = 0;
+  for (const p of await r.list(ownerGhii)) {
+    if (p.key.startsWith(`${name}.`) || p.value.function === ref || p.value.dependency === ref) {
+      if (await r.delete(ownerGhii, p.key)) removed++;
+    }
+  }
+  return removed;
+}
+
 async function write(storage: Storage, ownerGhii: string, name: string, plan: UpdatePlan): Promise<void> {
   await plans(storage).put(ownerGhii, keyOf(name, plan.dependency), plan);
 }

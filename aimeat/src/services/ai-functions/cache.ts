@@ -19,6 +19,7 @@
  *   kept.
  * @structure cacheKeyOf · settingsFingerprint · readCached · writeCached
  * @version-history
+ *   v1.1.0 — 2026-12-12 — A cache record ends with its last entry (ttlHours), so a removed function leaves no cache in any caller's account.
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 1).
  */
 import { createHash } from 'node:crypto';
@@ -104,6 +105,10 @@ export async function writeCached(
     hash: entry.hash, version: entry.version, fingerprint: entry.fingerprint, model: entry.model, result: entry.result,
     at: new Date(now).toISOString(), expiresAt: new Date(now + entry.ttlSeconds * 1000).toISOString(),
   };
-  await r.put(ownerGhii, key, { entries: [fresh, ...kept].slice(0, ENTRIES_MAX) });
+  const entries = [fresh, ...kept].slice(0, ENTRIES_MAX);
+  // The record ends with its last entry: a function nobody calls any more, or one that was removed,
+  // leaves no cache behind in any caller's account (change-prover, phase 2).
+  const lastMs = Math.max(...entries.map(e => Date.parse(e.expiresAt)));
+  await r.put(ownerGhii, key, { entries }, { ttlHours: Math.max(1, Math.ceil((lastMs - now) / 3_600_000)) });
   return true;
 }

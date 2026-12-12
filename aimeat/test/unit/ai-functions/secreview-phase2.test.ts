@@ -25,6 +25,8 @@ import { runAiFunction, FunctionRunError } from '../../../src/services/ai-functi
 import { buildExtensionFnCall } from '../../../src/services/ai-functions/ext-fn.js';
 import { startUpdatePlans, plansFor } from '../../../src/services/ai-functions/plan.js';
 import { principalCaller } from '../../../src/services/caller-facts.js';
+import { writeCached } from '../../../src/services/ai-functions/cache.js';
+import { serviceNamespaceOf } from '../../../src/services/service-records.js';
 
 requirePostgresWhenAsked('ai-functions-secreview-phase2');
 
@@ -92,6 +94,14 @@ describe.each([['sqlite'], ['postgres-kysely']])('%s', (backend) => {
     expect(visitor).toMatchObject({ ok: false, code: 'BODY_RUNS_IN_OWNER_ACCOUNT' });
     const agent = await build({ extName: 'tools', installerGhii: ghii, caller: { gaii: `claude#${ghii}`, kind: 'agent' } })(ref, { text: 'x' });
     expect(agent).toMatchObject({ ok: false, code: 'WORKFLOW_ENGINE_OFF' });
+  });
+
+  it('a cache record ends with its last entry, so a removed function leaves no cache in a caller\'s account', async () => {
+    const p = prov(); if (!p) return;
+    const caller = `carol${randomUUID().slice(0, 6)}@${NODE}`;
+    await writeCached(p.storage, caller, 'k1', { hash: 'h', version: '1.0.0#x', fingerprint: 'f', ttlSeconds: 7200, model: 'm', result: { upper: 'A' } });
+    const rec = await p.storage.getMemory(serviceNamespaceOf(caller), 'aifn-cache.k1');
+    expect(rec?.ttlHours).toBe(2);
   });
 
   it('finding 3: an update plan published from outside the account runs no tests and says so', async () => {

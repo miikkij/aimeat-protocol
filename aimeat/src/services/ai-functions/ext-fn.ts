@@ -20,6 +20,7 @@
  *   A WORKFLOW OR EXTENSION BODY runs only for a caller on the owner's side, as that caller; a call
  *   another account, a visitor or a party started runs a prompt body only (secreview phase 2, finding 2).
  * @version-history
+ *   v1.0.2 — 2026-12-12 — A hosted app or an ecosystem app is not the owner's side (change-prover phase 2).
  *   v1.0.1 — 2026-12-12 — A caller outside the owner's side runs prompt bodies only (secreview phase 2, finding 2).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
  */
@@ -42,7 +43,10 @@ export function buildExtensionFnCall(deps: { storage: Storage; config: AimeatCon
     // with what it holds now, and may run a workflow or extension body. Anyone else's call runs a prompt
     // body only, on the installer's AI: extension code must not run the owner's workflows and actions in
     // the owner's name on input another account, a visitor or a party chose (secreview phase 2, finding 2).
-    const onOwnersSide = !!caller && caller.kind !== 'party' && ownerGhiiOf(caller.gaii) === installerGhii;
+    // A hosted app's grant and an ecosystem app carry the owner's account but are not the owner's side:
+    // an app runs with the scopes it was granted, never the owner's (change-prover phase 2, finding 1).
+    const onOwnersSide = !!caller && caller.kind !== 'party' && caller.kind !== 'app' && caller.kind !== 'ecosystem'
+      && ownerGhiiOf(caller.gaii) === installerGhii;
     const principal = asPrincipal ?? (onOwnersSide ? caller!.gaii : installerGhii);
     try {
       if (typeof ref !== 'string' || !ref) return { ok: false, code: 'INVALID_INPUT', message: 'ctx.ai.fn takes the function\'s id, aifn:<owner>/<name>.' };

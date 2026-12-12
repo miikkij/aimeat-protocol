@@ -30,7 +30,7 @@ import { createFunctionRecord, FunctionRecordRefusal, loadFunctionForRow, publis
 import { isCapabilityOwnersSide } from '../capabilities/reach.js';
 import { logger } from '../../utils/logger.js';
 import { checkReferences, dependentsOf } from './references.js';
-import { plansFor, startUpdatePlans } from './plan.js';
+import { plansFor, removePlansNaming, startUpdatePlans } from './plan.js';
 import { promptTextOf } from './run.js';
 import { withDefaults } from './definition.js';
 type Refusal = { ok: false; status: number; code: string; message: string };
@@ -166,7 +166,12 @@ async function patchLifecycle(storage: Storage, cap: CapabilityRecord, patch: Re
 export async function deleteFunctionCapability(deps: Deps, writer: Writer, cap: CapabilityRecord): Promise<Result<true>> {
   if (!mayChange(cap, writer)) return refuse(403, 'FORBIDDEN', 'Not the owner');
   const parsed = parseFunctionRef(cap.source.ref);
-  if (parsed) await removeFunction(deps.storage, cap.ownerGhii, parsed.name);
+  if (parsed) {
+    await removeFunction(deps.storage, cap.ownerGhii, parsed.name);
+    // Its update plans and the plans that named it as a dependency go with it (change-prover phase 2).
+    // The callers' cached results end with their own TTL (cache.ts).
+    await removePlansNaming(deps.storage, cap.ownerGhii, parsed.name, cap.source.ref);
+  }
   await deps.storage.deleteCapability(cap.id);
   return { ok: true, value: true };
 }
