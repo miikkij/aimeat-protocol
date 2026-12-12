@@ -57,6 +57,9 @@
  *   const done = await completePartyPurchase(deps, purchaseId, { handler: 'test.money', instrument: 'x' });
  *   const r = await completePartyPurchaseFromStripe(deps, sellerGhii, purchaseId, stripeSessionId);
  * @version-history
+ *   2026-12-12 -- isPartyPurchaseId reads the id's whole shape. It took every `pp_` id, so a place's purchase
+ *     of a package (`pp_<24 hex>`) paid on a card page and finished by the seller's webhook was answered
+ *     checkout_not_found here and never carried out.
  *   2026-11-08 -- buyable() answers 403 ACCOUNT_DISABLED while the provider's account is deactivated, so a
  *     purchase is neither opened nor completed (nothing charged); a card page already paid takes the
  *     refund for an offering that cannot be sold, and the refusal names the deactivation
@@ -171,9 +174,15 @@ const b64u = (s: string): string => Buffer.from(s, 'utf8').toString('base64url')
 const monthOf = (iso: string): string => iso.slice(0, 7);
 const recordKey = (month: string): string => `party-purchases.${month}`;
 
+/**
+ * A party purchase id: `pp_<provider, base64url>_<YYYYMM>_<32 hex>`. A place's purchase of a package
+ * shares the prefix (`pp_<24 hex>`, package-place-purchase.ts), so an id is told by its whole shape.
+ */
+const PARTY_ID = /^pp_([A-Za-z0-9_-]{1,120})_(\d{4})(\d{2})_[0-9a-f]{32}$/;
+
 /** The provider and the month a purchase id names, or null for an id this node did not mint. */
 function locate(id: string, nodeId: string): { providerGhii: string; month: string } | null {
-    const m = /^pp_([A-Za-z0-9_-]{1,120})_(\d{4})(\d{2})_[0-9a-f]{32}$/.exec(id);
+    const m = PARTY_ID.exec(id);
     if (!m) return null;
     const owner = Buffer.from(m[1]!, 'base64url').toString('utf8');
     if (!/^[a-z0-9][a-z0-9_.-]{0,63}$/.test(owner)) return null;
@@ -684,7 +693,7 @@ async function handOver(
 }
 
 /** Whether an AIMEAT session id a card page carries is a party purchase's (the card page names it in its metadata). */
-export const isPartyPurchaseId = (id: string): boolean => id.startsWith('pp_');
+export const isPartyPurchaseId = (id: string): boolean => PARTY_ID.test(id);
 
 /**
  * Complete a party purchase from the seller's signed Stripe webhook (checkout.session.completed), for a

@@ -17,6 +17,8 @@
  *   services/exchange/party-buy.ts completePartyPurchaseFromStripe.
  * @structure completeFromStripeCheckout
  * @version-history
+ *   v1.5.1 — 2026-12-12 — A place purchase the seller does not hold (NOT_FOUND, PAYMENT_MISMATCH) is logged,
+ *     so the operator sees a paid card page that completed nothing.
  *   v1.5.0 — 2026-12-11 — A card page opened for a place's purchase of a package (`pp_…`) completes
  *     that purchase (services/packages/sale/package-place-purchase.ts), so the place is granted when
  *     the person never comes back.
@@ -69,7 +71,11 @@ export async function completeFromStripeCheckout(
       return r.already ? 'checkout_already_closed' : 'checkout_completed';
     } catch (err) {
       const code = String((err as { code?: unknown }).code ?? '');
-      if (code === 'NOT_FOUND' || code === 'PAYMENT_MISMATCH') return 'checkout_not_found';
+      if (code === 'NOT_FOUND' || code === 'PAYMENT_MISMATCH') {
+        // A paid card page whose purchase this seller does not hold: the operator's only trace of it.
+        logger.warn('[stripe-checkout] a paid card page named a place purchase this seller does not hold; not completed', { purchase: id, seller: sellerGhii, code, stripeSession: cs });
+        return 'checkout_not_found';
+      }
       logger.error('[stripe-checkout] a paid place purchase did not complete', { purchase: id, seller: sellerGhii, code, error: String(err) });
       return 'checkout_not_completed';
     }
