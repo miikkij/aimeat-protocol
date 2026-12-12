@@ -317,12 +317,15 @@ async function desiredFromAgentOffers(
         tollMorsels: sold.tollMorsels,
         taskSpec: { inputSchema: offer.inputSchema ?? {}, outputSchema: offer.outputSchema ?? {} },
         deliversData: offer.deliversData ?? proposeDeliversData('agent-work'),
+        // Who may buy it over A2A with no account here (services/a2a/offering.ts reads both).
+        buyersWithoutAccount: offer.buyersWithoutAccount !== false,
+        perBuyerDailyLimit: offer.perBuyerDailyLimit ?? null,
       };
       for (const p of sold.rows) {
         out.push({
           ...base, ...p,
           key: listingKey('agent-work', coord.ext, coord.action, p.unit, p.currency),
-          sourceHash: contentHash([base.title, base.description, base.taskSpec, base.usageTerms, base.provenance, base.odps, base.tollMorsels, base.tags, p]),
+          sourceHash: contentHash([base.title, base.description, base.taskSpec, base.usageTerms, base.provenance, base.odps, base.tollMorsels, base.tags, base.buyersWithoutAccount, base.perBuyerDailyLimit, p]),
         });
       }
     }
@@ -408,6 +411,7 @@ export async function reconcileOwnerOfferings(
         provenance: d.provenance, odps: d.odps, aiProvenance: d.aiProvenance ?? null,
         tollMorsels: d.tollMorsels, usageTerms: d.usageTerms, tags: d.tags,
         ...(d.freshness !== undefined ? { freshness: d.freshness } : {}),
+        ...(d.buyersWithoutAccount !== undefined ? { buyersWithoutAccount: d.buyersWithoutAccount, perBuyerDailyLimit: d.perBuyerDailyLimit ?? null } : {}),
         state: 'listed', auto: true, sourceHash: d.sourceHash, createdAt: now, updatedAt: now,
       };
       if (!dryRun) await putOffering(storage, offering);
@@ -441,6 +445,7 @@ export async function reconcileOwnerOfferings(
       // the provider has since removed keeps charging consumers for a limit nobody asked for.
       tollMorsels: d.tollMorsels,
       ...(d.freshness !== undefined ? { freshness: d.freshness } : {}),
+      ...(d.buyersWithoutAccount !== undefined ? { buyersWithoutAccount: d.buyersWithoutAccount, perBuyerDailyLimit: d.perBuyerDailyLimit ?? null } : {}),
       state: 'listed', auto: true, sourceHash: d.sourceHash, updatedAt: now,
     };
     if (!dryRun) await putOffering(storage, updated);

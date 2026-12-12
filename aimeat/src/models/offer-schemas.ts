@@ -196,6 +196,14 @@ export const OfferSchema = z.object({
   exchange: z.boolean().optional(),
   /** Whether the work delivers data (plan D5.5). Absent: false, agent work is a service unless stated. */
   deliversData: z.boolean().optional(),
+  /**
+   * Whether an agent with no account on this node may buy this offer over A2A, paying first with
+   * x402 and proving who it is with its signed card (decision-verkkokoukku-her-tt-agentin-ja-agentti-
+   * voi-ostaa-ilman-aimea, 2026-12-12). Absent: true, which is how a listed offer has always sold.
+   */
+  buyersWithoutAccount: z.boolean().optional(),
+  /** How many paid purchases one such buyer may make of this offer in 24 hours. Absent: 20. */
+  perBuyerDailyLimit: z.number().int().min(1).max(1000).optional(),
   /** What the buyer SENDS to start the task — required to list on EXCHANGE. */
   inputSchema: z.record(z.string(), z.unknown()).optional(),
   /** What the agent DELIVERS — required to list on EXCHANGE. */

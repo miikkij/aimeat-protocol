@@ -59,6 +59,8 @@ import {
 } from './store.js';
 import { flushReceiverLogs, flushAllReceiverLogs, readReceiverLog, deleteReceiverLog, type ReceiverLog } from './deliveries.js';
 import { receiversModeOf } from './policy.js';
+import { readWorkspaceManifest } from '../workspace/meta.js';
+import { isRowBackedSpace } from '../workspace/meta-read.js';
 
 export interface ReceiverDeps { storage: Storage; config: AimeatConfig }
 
@@ -144,7 +146,7 @@ export function mintReceiverKey(): { key: string; hash: string; id: string } {
  * The target must be a place the owner may write and that no service of the node keeps or trusts.
  * The write path checks the same again on every write; this answers the owner before a key exists.
  */
-async function checkTarget(deps: ReceiverDeps, caller: CallerContext, target: ReceiverRecord['target']): Promise<void> {
+async function checkTarget(deps: ReceiverDeps, caller: CallerContext, target: ReceiverRecord['target']): Promise<ReceiverRecord['target']> {
     if (target.kind === 'key' || target.kind === 'prefix') {
         const probe = target.kind === 'key' ? target.key : `${target.prefix}.x`;
         const refused = isServerWrittenKey(probe) || isSecretRecordKey(probe)
@@ -153,12 +155,34 @@ async function checkTarget(deps: ReceiverDeps, caller: CallerContext, target: Re
         if (refused) {
             throw new ReceiverError(422, 'RESERVED_TARGET', `"${target.kind === 'key' ? target.key : target.prefix}" is a place the server itself keeps or trusts (settings, keys, the public profile). An incoming webhook writes your own data only: choose another key.`);
         }
-        return;
+        return target;
     }
     const membership = await deps.storage.getMembership(target.organismId, caller.owner);
     if (!membership) {
         throw new ReceiverError(403, 'NOT_A_MEMBER', 'You are not a member of that organism, so an incoming webhook of yours cannot write into its workspace.');
     }
+    return spaceKindOf(deps, target);
+}
+
+/**
+ * A workspace target as the space the owner named is: a row space stays `space`; a record space
+ * becomes `records`, where each message is published as a record and wakes an agent that watches the
+ * space; a document space is refused, because a program sends data and a document is a page. A space
+ * the manifest does not declare is refused before a key exists.
+ */
+async function spaceKindOf(deps: ReceiverDeps, target: { organismId: string; ws: string; space: string }): Promise<ReceiverRecord['target']> {
+    const manifest = await readWorkspaceManifest(deps.storage, target.organismId, target.ws, deps.config.nodeId);
+    const types = (manifest?.objectTypes ?? []) as Array<{ name?: unknown; namespace?: unknown; mode?: unknown; kind?: unknown; backing?: unknown }>;
+    const ot = types.find(o => o.name === target.space || o.namespace === target.space);
+    if (!ot) {
+        throw new ReceiverError(404, 'SPACE_NOT_FOUND', `The workspace has no space called "${target.space}". Name a row space or a record space of the workspace.`);
+    }
+    if (isRowBackedSpace(ot)) return { kind: 'space', organismId: target.organismId, ws: target.ws, space: target.space };
+    if (ot.mode === 'document' || (!ot.mode && ot.kind === 'document')) {
+        throw new ReceiverError(422, 'DOCUMENT_SPACE', `"${target.space}" holds pages. An incoming webhook writes data: name a row space or a record space.`);
+    }
+    const namespace = typeof ot.namespace === 'string' && ot.namespace ? ot.namespace : target.space;
+    return { kind: 'records', organismId: target.organismId, ws: target.ws, space: namespace };
 }
 
 /** The CSM a receiver checks messages against, compiled now and kept as a copy. */
@@ -178,7 +202,8 @@ async function resolveSchema(deps: ReceiverDeps, caller: CallerContext, csm: str
 function sayCreated(r: ReceiverRecord, address: string, keyShown: boolean): string {
     const where = r.target.kind === 'key' ? `the memory key ${r.target.key}`
         : r.target.kind === 'prefix' ? `keys under ${r.target.prefix}. (at most ${r.target.maxKeys})`
-            : `the row space ${r.target.space}`;
+            : r.target.kind === 'records' ? `the record space ${r.target.space}, each message as a published record that wakes an agent watching the space`
+                : `the row space ${r.target.space}`;
     const shape = r.schema ? ` Every message is checked against ${r.schema.csm} before it is stored.` : ' It takes any JSON; a CSM shape is recommended.';
     const state = r.state === 'awaiting_operator' ? ' It starts working when the operator of this server approves it.' : '';
     const key = keyShown ? ' The API key is shown only now: put it straight into the program\'s secret store.' : '';
@@ -197,7 +222,7 @@ export async function createOrPropose(
     if (mode === 'off') throw new ReceiverError(403, 'RECEIVERS_OFF', 'The operator of this server has switched incoming webhooks off.');
     const input = normalizeReceiverInput(body);
     if (typeof input === 'string') throw new ReceiverError(400, 'INVALID_INPUT', input);
-    await checkTarget(deps, caller, input.target);
+    input.target = await checkTarget(deps, caller, input.target);
     const schema = await resolveSchema(deps, caller, input.csm, input.csmVersion);
     const now = new Date();
     const record: ReceiverRecord = {
@@ -288,7 +313,8 @@ export async function updateSettings(deps: ReceiverDeps, caller: CallerContext, 
     const out = await updateReceiver(deps.storage, caller.ownerGhii, name, r => ({
         ...r, displayName: merged.displayName ?? r.displayName,
         ...(merged.description !== undefined ? { description: merged.description } : {}),
-        target: merged.target, verbs: merged.verbs, limits: merged.limits, visibility: merged.visibility, schema,
+        // A workspace target keeps the kind decided when it was made (a record space or a row space).
+        target: merged.target.kind === 'space' ? r.target : merged.target, verbs: merged.verbs, limits: merged.limits, visibility: merged.visibility, schema,
         ...(patch.expires_days !== undefined ? { expiresAt: new Date(Date.now() + merged.expiresDays * 86_400_000).toISOString() } : {}),
     }));
     emitChange('receivers', caller.ownerGhii);

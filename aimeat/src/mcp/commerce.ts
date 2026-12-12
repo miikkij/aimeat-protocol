@@ -398,7 +398,7 @@ export function registerCommerceTools(
             inputSchema: zodShapeFor('aimeat_offer_price_set'),
             annotations: annotationsFor('aimeat_offer_price_set'),
         },
-        async ({ agent_name, offer_id, toll_morsels, price_morsels, money_amount_micros, money_currency, clear_toll, clear_morsels, clear_money, visibility }) => {
+        async ({ agent_name, offer_id, toll_morsels, price_morsels, money_amount_micros, money_currency, clear_toll, clear_morsels, clear_money, visibility, buyers_without_account, per_buyer_daily_limit }) => {
             // The 3.x morsel-price names are read as the pacing amount until MORSEL_PRICE_FIELDS_REMOVED_IN,
             // and refused after it (ruling decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa).
             const legacyLive = legacyMorselFieldsLive();
@@ -433,6 +433,9 @@ export function registerCommerceTools(
             }
             if (clear_money) offer.priceMoney = null;
             if (visibility) offer.visibility = visibility;
+            // Who may buy it over A2A with no account here (services/a2a/offering.ts), and the daily limit per such buyer.
+            if (buyers_without_account !== undefined) offer.buyersWithoutAccount = buyers_without_account;
+            if (per_buyer_daily_limit !== undefined) offer.perBuyerDailyLimit = Math.trunc(per_buyer_daily_limit);
 
             // ONE implementation, and it is not this one. services/agent/offers-write.ts owns the
             // whole-document validation, the version bump, the record shape, the memory rules the
@@ -452,6 +455,8 @@ export function registerCommerceTools(
                 tollMorsels: offer.tollMorsels ?? 0, priceMoney: offer.priceMoney ?? null,
                 ...(shown.price ? { price: shown.price } : {}),
                 visibility: offer.visibility ?? 'private',
+                buyersWithoutAccount: offer.buyersWithoutAccount !== false,
+                perBuyerDailyLimit: offer.perBuyerDailyLimit ?? 20,
                 // Same block PUT /v1/agents/:name/offers answers, once the offers service hands the report on.
                 ...('exchange' in published ? { exchange: exchangeOutcome((published.exchange as ReconcileReport | null) ?? null,
                     `POST /v1/exchange/reconcile with {"dry_run": true, "agent": "${published.agentName}"}`) } : {}),

@@ -34,6 +34,8 @@
  *   takesReceiverKey · verbOfMethod · parseReceiver
  * @usage const ref = receiverPrincipalOf('alice', 'ruuvi', config.nodeId);   // receiver:alice/ruuvi@node
  * @version-history
+ *   v1.3.0 — 2026-12-12 — Target kind `records`: a record space, where each message becomes a published
+ *     record that wakes an agent watching the space (decision-verkkokoukku-her-tt-agentin-ja-agentti-voi-ostaa-ilman-aimea).
  *   v1.2.1 — 2026-11-08 — The validation messages say incoming webhook where they said receiver
  *     (secaudit2026nov08b round 15b).
  *   v1.2.0 — 2026-11-08 — ReceiverRecord.keyAnsweredTo and previousKey.answeredTo: who was answered a
@@ -122,10 +124,17 @@ export function verbOfMethod(method: string): ReceiverVerb | null {
 /** The visibility a receiver gives the memory records it writes. Never public: that is the owner's own act. */
 export type ReceiverWriteVisibility = 'private' | 'owner' | `organism:${string}`;
 
+/**
+ * Where a receiver writes. `space` is a row space; `records` is a record space of the same workspace,
+ * decided when the receiver is made from the space the owner named (services/receivers/manage.ts):
+ * each message there becomes a published record, which wakes an agent that watches the space
+ * (decision-verkkokoukku-her-tt-agentin-ja-agentti-voi-ostaa-ilman-aimea, 2026-12-12).
+ */
 export type ReceiverTarget =
     | { kind: 'key'; key: string }
     | { kind: 'prefix'; prefix: string; maxKeys: number }
-    | { kind: 'space'; organismId: string; ws: string; space: string };
+    | { kind: 'space'; organismId: string; ws: string; space: string }
+    | { kind: 'records'; organismId: string; ws: string; space: string };
 
 /**
  * The shape the receiver checks every message against: the CSM it was made with, the version, the
@@ -372,7 +381,7 @@ export function receiverView(r: ReceiverRecord, owner: string, nodeId: string, b
         address: receiverAddress(baseUrl, owner, r.name),
         target: t.kind === 'key' ? { kind: 'key', key: t.key }
             : t.kind === 'prefix' ? { kind: 'prefix', prefix: t.prefix, max_keys: t.maxKeys }
-                : { kind: 'space', organism_id: t.organismId, ws: t.ws, space: t.space },
+                : { kind: t.kind, organism_id: t.organismId, ws: t.ws, space: t.space },
         schema: r.schema ? { csm: r.schema.csm, version: r.schema.version, hash: r.schema.hash } : null,
         verbs: r.verbs,
         limits: { per_minute: r.limits.perMinute, per_day: r.limits.perDay, max_bytes: r.limits.maxBytes },

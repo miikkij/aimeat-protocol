@@ -123,6 +123,7 @@ const FOREIGN_CODE = {
     OFFERING_NOT_NAMED: -32041,
     PAYMENT_UNAVAILABLE: -32042,
     NOT_FOR_STRANGERS: -32043,
+    DAILY_LIMIT: -32044,
 };
 
 const jwksServers: Server[] = [];
@@ -927,6 +928,52 @@ async function run(): Promise<void> {
         assert(r.error.code === FOREIGN_CODE.NOTHING_FOR_SALE,
             `naming why in a code a machine can act on, got ${JSON.stringify(r.error).slice(0, 250)}`);
         assert(String(r.error.message).includes('published nothing'), 'and in words a person can act on');
+    });
+
+    // The seller's choice per offer (decision-verkkokoukku-her-tt-agentin-ja-agentti-voi-ostaa-ilman-aimea,
+    // 2026-12-12): an offer sold only to buyers with an account, and a daily limit for one buyer.
+    const listWork = async (taskType: string, extra: Record<string, unknown>) => {
+        const listed = await json('/v1/exchange/offerings', {
+            method: 'POST', headers: authA,
+            body: JSON.stringify({
+                kind: 'agent-work', agent_name: worker.name, task_type: taskType, title: `Work ${taskType}`,
+                description: 'Send text, get text back.', price_money: { amount: PRICE_MICROS, currency: 'USD' },
+                usage_terms: { derivatives: true, resale: false, attribution: true },
+                input_schema: { type: 'object', required: ['text'], properties: { text: { type: 'string' } } },
+                output_schema: { type: 'object', properties: { text: { type: 'string' } } },
+                ...extra,
+            }),
+        });
+        assert(listed.status === 201, `list ${taskType} ${listed.status}: ${JSON.stringify(listed.body?.error)}`);
+        return listed.body.data.offering.offeringId as string;
+    };
+
+    await test('an offer its seller sells only to buyers with an account refuses a stranger, and writes no work', async () => {
+        const closed = await listWork('translate', { buyers_without_account: false });
+        const before = ((await json('/v1/exchange/work?role=provider', { headers: authA })).body.data.work as any[]).length;
+        const r = await foreignRpc(a.owner, worker.name, stranger, 'SendMessage', {
+            message: { messageId: 'foreign-closed', role: 'ROLE_USER', metadata: { offeringId: closed }, parts: [{ text: 'hei' }] },
+        });
+        assert(r.error?.code === FOREIGN_CODE.NOT_FOR_STRANGERS, `refused for strangers, got ${JSON.stringify(r.error ?? r.result).slice(0, 250)}`);
+        assert(String(r.error.message).includes('account'), `and it says an account is needed: ${r.error.message}`);
+        const after = ((await json('/v1/exchange/work?role=provider', { headers: authA })).body.data.work as any[]).length;
+        assert(after === before, `no work was written: ${before} → ${after}`);
+    });
+
+    await test('one buyer\'s paid purchases stop at the offer\'s daily limit; the next call is refused before a quote', async () => {
+        const once = await listWork('proofread', { per_buyer_daily_limit: 1 });
+        const quote = await foreignRpc(a.owner, worker.name, stranger, 'SendMessage', {
+            message: { messageId: 'foreign-limit-1', role: 'ROLE_USER', metadata: { offeringId: once }, parts: [{ text: 'one' }] },
+        });
+        assert(!quote.error && quote.result?.task?.status?.state === 'TASK_STATE_AUTH_REQUIRED', `quoted, got ${JSON.stringify(quote.error ?? quote.result).slice(0, 250)}`);
+        const paid = await foreignRpc(a.owner, worker.name, stranger, 'SendMessage', {
+            message: { messageId: 'foreign-limit-2', role: 'ROLE_USER', taskId: quote.result.task.id, parts: [{ text: 'paid' }] },
+        }, { payment: buildXPayment(quote.result.task.metadata.accepts[0], BUYER_WALLET) });
+        assert(!paid.error && paid.result.task.status.state === 'TASK_STATE_WORKING', `the first purchase works, got ${JSON.stringify(paid.error ?? paid.result).slice(0, 250)}`);
+        const second = await foreignRpc(a.owner, worker.name, stranger, 'SendMessage', {
+            message: { messageId: 'foreign-limit-3', role: 'ROLE_USER', metadata: { offeringId: once }, parts: [{ text: 'two' }] },
+        });
+        assert(second.error?.code === FOREIGN_CODE.DAILY_LIMIT, `the second is refused at the limit, got ${JSON.stringify(second.error ?? second.result).slice(0, 250)}`);
     });
 
     await test('a caller whose card does not verify is refused, five ways', async () => {

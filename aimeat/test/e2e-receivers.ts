@@ -139,6 +139,8 @@ await test('Setup: owners A and B, an operator, an organism and workspace of A w
                 manifest: { objectTypes: [
                     { name: 'readings', schemaRef: 'schema:readings@1', namespace: 'sensors.readings', backing: 'rows', writeRole: 'member' },
                     { name: 'locked', schemaRef: 'schema:locked@1', namespace: 'sensors.locked', backing: 'rows', writeRole: 'member' },
+                    { name: 'alerts', schemaRef: 'schema:alerts@1', namespace: 'sensors.alerts', writeRole: 'member' },
+                    { name: 'notes', schemaRef: 'schema:notes@1', namespace: 'sensors.notes', mode: 'document', writeRole: 'member' },
                 ] },
                 schemas: { 'sensors.locked': { type: 'object', required: ['celsius'], properties: { celsius: { type: 'number' } } } },
             },
@@ -248,6 +250,35 @@ await test('Designed: a row-space receiver appends a row; a retry with the same 
     assert(await rowCount('readings') === before + 1, 'the retry past the cache replaced the row');
     const row = await call(rowsUrl(orgId, WS, 'readings', `/${rowId}`), { token: A.token });
     assert(row.status === 200 && JSON.stringify(row.text).includes(`receiver:${A.name}/rows@${node}`), `the row names the receiver: ${show(row)}`);
+});
+
+// A record space (decision-verkkokoukku-her-tt-agentin-ja-agentti-voi-ostaa-ilman-aimea, 2026-12-12):
+// each message is one published record, so an agent that watches the space wakes on it.
+await test('Designed: a receiver into a record space publishes each message as a record; a retry replaces it', async () => {
+    const { receiver, key } = await make({ name: 'alerts', target: { organism_id: orgId, ws: WS, space: 'alerts' }, verbs: ['read'] });
+    assert(receiver.target.kind === 'records' && receiver.target.space === 'sensors.alerts', `the target is the record space: ${JSON.stringify(receiver.target)}`);
+    const headers = { 'Idempotency-Key': randomUUID() };
+    const first = await send(A.name, 'alerts', key, { level: 'high', sensor: 'door' }, { headers });
+    assert(first.status === 201 && first.body.data.published === true && typeof first.body.data.id === 'string', `publish: ${show(first)}`);
+    const id = first.body.data.id as string;
+    const latest = await readMemory(`organism.${orgId}.w.${WS}.sensors.alerts.${id}.latest`);
+    assert(latest?.value?.level === 'high', `the published record: ${JSON.stringify(latest)}`);
+    const retry = await call(receiveUrl(A.name, 'alerts', undefined, '?attempt=2'), { token: key, body: { level: 'low', sensor: 'door' }, headers });
+    assert(retry.status === 201 && retry.body.data.id === id, `retry names the same record: ${show(retry)}`);
+    const again = await readMemory(`organism.${orgId}.w.${WS}.sensors.alerts.${id}.latest`);
+    assert(again?.value?.level === 'low', `the retry replaced the record: ${JSON.stringify(again)}`);
+    const read = await call(receiveUrl(A.name, 'alerts', id), { token: key });
+    assert(read.status === 405 && codeOf(read) === 'NOT_OFFERED', `a record space receiver only writes: ${show(read)}`);
+});
+
+await test('Target: a document space → 422 DOCUMENT_SPACE at create, and a space the workspace lacks → 404; no receiver made', async () => {
+    const doc = await call('/v1/receivers', { token: A.token, body: { name: 'pages', target: { organism_id: orgId, ws: WS, space: 'notes' } } });
+    assert(doc.status === 422 && codeOf(doc) === 'DOCUMENT_SPACE', `document space: ${show(doc)}`);
+    const none = await call('/v1/receivers', { token: A.token, body: { name: 'nowhere', target: { organism_id: orgId, ws: WS, space: 'nosuch' } } });
+    assert(none.status === 404 && codeOf(none) === 'SPACE_NOT_FOUND', `missing space: ${show(none)}`);
+    const list = await call('/v1/receivers', { token: A.token });
+    const names = (list.body.data.receivers ?? []).map((r: Body) => r.name);
+    assert(!names.includes('pages') && !names.includes('nowhere'), `neither was made: ${names.join(', ')}`);
 });
 
 // Regression (found by this suite on 2026-11-07, fixed in src/middleware/idempotency.ts): the node-wide

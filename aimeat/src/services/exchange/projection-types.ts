@@ -79,4 +79,7 @@ export interface DesiredListing {
   deliversData: boolean;
   /** A datapackage listing's freshness (plan D6), part of its sourceHash so a state change updates the listing. */
   freshness?: Offering['freshness'];
+  /** Agent work: whether a buyer with no account here may buy it over A2A, and its daily limit per buyer. */
+  buyersWithoutAccount?: boolean;
+  perBuyerDailyLimit?: number | null;
 }

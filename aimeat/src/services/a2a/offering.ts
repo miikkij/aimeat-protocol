@@ -22,6 +22,8 @@
  * @structure offeringsForAgent() · findSellableOffering() · priceForForeignCaller()
  * @usage const o = await findSellableOffering(storage, config, agent, skillId);
  * @version-history
+ *   2026-12-12 -- findSellableOffering leaves out an offer its seller sells only to buyers with an account
+ *     (buyersWithoutAccount false) and names it with ACCOUNT_REQUIRED when a stranger asks for it.
  *   v1.1.0 -- 2026-11-08 -- priceForForeignCaller refuses while the seller's account is deactivated, so a
  *     stranger is neither quoted nor charged for work nobody can deliver; the handler answers -32042
  *     with the day of the deactivation (secaudit2026nov08b round 15,
@@ -108,9 +110,22 @@ export async function offeringsForAgent(storage: Storage, agent: AgentRecord): P
 export async function findSellableOffering(
   storage: Storage, agent: AgentRecord, asked: string | null,
 ): Promise<{ ok: true; offering: Offering } | { ok: false; code: string; message: string; available: string[] }> {
-  const all = await offeringsForAgent(storage, agent);
+  const listed = await offeringsForAgent(storage, agent);
+  // The seller's choice per offer: an offer sold only to people with an account here is not for a
+  // stranger (buyersWithoutAccount false). Absent reads as allowed, as a listing always sold.
+  const all = listed.filter(o => o.buyersWithoutAccount !== false);
   const available = all.map(o => `${o.offeringId} (${o.surface?.kind === 'agent-work' ? o.surface.taskType : o.action}): ${o.title}`);
 
+  if (asked && all.length < listed.length) {
+    const closed = listed.find(o => o.buyersWithoutAccount === false
+      && (o.offeringId === asked || (o.surface?.kind === 'agent-work' ? o.surface.taskType : o.action) === asked));
+    if (closed) {
+      return {
+        ok: false, code: 'ACCOUNT_REQUIRED', available,
+        message: `"${asked}" is sold only to buyers with an account on this node. Its owner chose that; sign in here, or ask for one of the offers in details.available.`,
+      };
+    }
+  }
   if (all.length === 0) {
     return {
       ok: false, code: 'NO_OFFERING', available,

@@ -21,6 +21,8 @@
  *   2026-10-16 — aimeat_commerce_invoice_set proxies PUT /v1/commerce/payout/invoice.
  *   2026-10-16 — aimeat_commerce_psp_delete says the route is the owner's in person; GET /v1/commerce/payout,
  *     which psp_status calls, now admits an agent holding commerce:sell (QA audit D2-02).
+ *   v1.3.0 — 2026-12-12 — aimeat_offer_price_set takes buyers_without_account and per_buyer_daily_limit
+ *     (decision-verkkokoukku-her-tt-agentin-ja-agentti-voi-ostaa-ilman-aimea).
  *   v1.2.0 — 2026-10-11 — aimeat_offer_price_set writes the pacing amount (`toll_morsels`, `clear_toll`)
  *     and drops the deprecated `price` mirror the GET returns before writing back, so the pacing is not
  *     counted twice; price_morsels / clear_morsels are the 3.x names until 4.0.0. The checkout texts
@@ -177,6 +179,8 @@ export const commerceCliTools: ConnectCliToolDefinition[] = [
             clear_morsels: { type: 'boolean', description: 'Deprecated, removed in 4.0.0: the 3.x name of clear_toll.' },
             clear_money: { type: 'boolean', description: 'Remove the money price, which makes the offer free.' },
             visibility: { type: 'string', enum: ['private', 'unlisted', 'public'], description: 'Offer visibility.' },
+            buyers_without_account: { type: 'boolean', description: 'Whether an agent with no account here may buy it over A2A (signed card, pays first). Default true.' },
+            per_buyer_daily_limit: { type: 'number', description: 'Paid purchases one such buyer may make in 24 hours, 1 to 1000. Default 20.' },
         },
         handler: async ({ client }, input) => {
             const agentName = requiredString(input, 'agent_name');
@@ -209,6 +213,10 @@ export const commerceCliTools: ConnectCliToolDefinition[] = [
             if (moneyMicros !== undefined) offer.priceMoney = { amount: moneyMicros, currency: optionalString(input, 'money_currency') ?? 'EUR' };
             if (optionalBoolean(input, 'clear_money')) offer.priceMoney = null;
             const visibility = optionalString(input, 'visibility'); if (visibility) offer.visibility = visibility;
+            const strangers = optionalBoolean(input, 'buyers_without_account');
+            if (input.buyers_without_account !== undefined) offer.buyersWithoutAccount = strangers;
+            const perDay = optionalNumber(input, 'per_buyer_daily_limit');
+            if (perDay !== undefined) offer.perBuyerDailyLimit = Math.trunc(perDay);
             return client.put(`/v1/agents/${encodeURIComponent(agentName)}/offers`, { offers });
         },
     },

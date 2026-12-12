@@ -13,6 +13,8 @@
  * @structure renderOffer · SellingEditor · askWord
  * @usage import { renderOffer } from './offer-page.js';
  * @version-history
+ *   v2.4.0 — 2026-12-12 — The selling editor says whether an agent with no account here may buy the
+ *     offer, and how many times one such buyer may in 24 hours (decision-verkkokoukku-her-tt-agentin-ja-agentti-voi-ostaa-ilman-aimea).
  *   v2.3.1 — 2026-11-28 — An offer that travels as a prompt asks with common.copyForAi ("Copy the prompt
  *     for your AI"), the one name of a prompt copy; it read profile.offers.copyPrompt.
  *   v2.3.0 — 2026-11-08 — The selling editor's Visibility opens its explanation (help offers.visibility): what private, unlisted and public let another account do.
@@ -74,6 +76,7 @@ import { Box } from '/components/Box.js';
 import { Fields, FormActions } from '/components/Field.js';
 import { TextField, TextArea } from '/components/TextField.js';
 import { Select } from '/components/Select.js';
+import { Check } from '/components/Check.js';
 import { Row, Space } from '/components/Layout.js';
 import { scrollToSection } from '/components/Rail.js';
 import { dispatchMode } from '/js/services/offers.js';
@@ -101,12 +104,19 @@ function SellingEditor({ it, ctx }) {
   const [toll, setToll] = useState(typeof o.tollMorsels === 'number' ? String(o.tollMorsels) : (pacingOf(o) > 0 ? String(pacingOf(o)) : ''));
   const [moneyAmt, setMoneyAmt] = useState(o.priceMoney ? fmtMoney(o.priceMoney.amount) : '');
   const [moneyCur, setMoneyCur] = useState(o.priceMoney?.currency ?? 'EUR');
+  // Who may buy it over A2A with no account here, and how many times one such buyer may in 24 hours.
+  const [strangers, setStrangers] = useState(o.buyersWithoutAccount !== false);
+  const [perDay, setPerDay] = useState(String(o.perBuyerDailyLimit ?? 20));
   const [saving, setSaving] = useState(false);
   const save = async () => {
     setSaving(true);
     const n = String(toll).trim() === '' ? null : Math.max(0, Math.min(100, Math.trunc(Number(toll) || 0)));
     const amt = microsFromInput(moneyAmt);
-    await ctx.saveBilling(it, { tollMorsels: n, priceMoney: amt ? { amount: amt, currency: moneyCur } : null, visibility: vis });
+    const limit = Math.max(1, Math.min(1000, Math.trunc(Number(perDay) || 20)));
+    await ctx.saveBilling(it, {
+      tollMorsels: n, priceMoney: amt ? { amount: amt, currency: moneyCur } : null, visibility: vis,
+      buyersWithoutAccount: strangers, perBuyerDailyLimit: limit,
+    });
     setSaving(false);
   };
   const money = microsFromInput(moneyAmt) !== null;
@@ -117,6 +127,12 @@ function SellingEditor({ it, ctx }) {
       <${TextField} label=${c('colPrice')} inputMode="decimal" value=${moneyAmt} placeholder="0.00" onInput=${setMoneyAmt} />
       <${Select} label="EUR / USD" value=${moneyCur} onChange=${setMoneyCur} options=${['EUR', 'USD']} />
       <${TextField} label=${t('profile.offers.pacingLabel')} help="commerce.pacing_toll" type="number" min="0" max="100" value=${toll} placeholder="0" onInput=${setToll} />
+    <//>
+    <${Space} above="medium">
+      <${Fields} cols=${2}>
+        <${Check} checked=${strangers} onChange=${setStrangers} help="offers.buyers_without_account">${t('profile.offers.strangers')}<//>
+        ${strangers ? html`<${TextField} label=${t('profile.offers.perBuyerDay')} help="offers.per_buyer_daily_limit" type="number" min="1" max="1000" value=${perDay} onInput=${setPerDay} />` : null}
+      <//>
     <//>
     <${Space} above="medium">
       <${FormActions}><${Loud} control disabled=${saving} onClick=${save}>${t('profile.offers.saveBilling')}<//><//>

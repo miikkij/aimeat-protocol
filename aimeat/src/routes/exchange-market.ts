@@ -316,9 +316,20 @@ export function exchangeMarketRouter(config: AimeatConfig, storage: Storage): Ro
       if (!priced.ok) return res.status(400).json(error(config.nodeId, priced.code, `Agent-work "${agentName}:${taskType}": ${priced.message}`));
       const providerGhii = resolveIdentity(req.auth!, config.nodeId);
       const coord = agentWorkCoordinate(owner, agentName, taskType);
+      // Who may buy it over A2A with no account here, and the daily limit for one such buyer
+      // (services/a2a/offering.ts). Absent: allowed, at the default limit.
+      if (b.buyers_without_account !== undefined && typeof b.buyers_without_account !== 'boolean') {
+        return res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'buyers_without_account is true or false.'));
+      }
+      const perDay = b.per_buyer_daily_limit;
+      if (perDay !== undefined && !(Number.isInteger(perDay) && (perDay as number) >= 1 && (perDay as number) <= 1000)) {
+        return res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'per_buyer_daily_limit is a whole number from 1 to 1000.'));
+      }
       const now = new Date().toISOString();
       const offering: Offering = {
         offeringId: newOfferingId(), providerGhii, providerOwner: owner,
+        ...(b.buyers_without_account !== undefined ? { buyersWithoutAccount: b.buyers_without_account as boolean } : {}),
+        ...(perDay !== undefined ? { perBuyerDailyLimit: perDay as number } : {}),
         kind: 'agent-work', ext: coord.ext, action: coord.action,
         surface: { kind: 'agent-work', ownerName: owner, agentName, taskType },
         title: str(b.title) || `${agentName}: ${taskType}`,

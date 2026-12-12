@@ -25,13 +25,18 @@
  * @structure ReceiveRequest · ReceiveAnswer · receive · describeReceiver · mergePatch
  * @usage const out = await receive(fanout, ctx, { method, sub, body, contentType, bytes, idempotencyKey, ifMatch, dryRun });
  * @version-history
+ *   v1.2.0 — 2026-12-12 — A record space target: one message is one published record, through the
+ *     workspace's batch publish, so an agent that watches the space wakes on it
+ *     (decision-verkkokoukku-her-tt-agentin-ja-agentti-voi-ostaa-ilman-aimea).
  *   v1.1.0 — 2026-11-21 — What a receiver writes (a memory record, rows) gets its content risk marks at
  *     the intake point, off the request (content/risk-intake.ts).
  *   v1.0.1 — 2026-11-08 — The refusal messages say incoming webhook where they said receiver; every
  *     code stays (secaudit2026nov08b round 15b).
  *   v1.0.0 — 2026-11-07 — Initial (wish-vastaanottimet-receivers-ulkopuolinen-ohjelma-kirjoittaa-yht).
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { publishRecordsBatchOp } from '../workspace/records-publish-op.js';
+import type { WorkspaceOpsCaller } from '../workspace/ops-caller.js';
 import type { MemoryWriteFanout } from '../memory/write-types.js';
 import { writeMemoryRecord } from '../memory/write.js';
 import { deleteMemoryRecord } from '../memory/bin.js';
@@ -79,7 +84,8 @@ export function describeReceiver(ctx: ReceiverContext, baseUrl: string): Record<
         address: receiverAddress(baseUrl, ctx.owner, ctx.name),
         target: t.kind === 'key' ? { kind: 'key', key: t.key, address: 'POST to the address itself' }
             : t.kind === 'prefix' ? { kind: 'prefix', prefix: t.prefix, max_keys: t.maxKeys, address: 'POST to <address>/<last part>; the key is <prefix>.<last part>' }
-                : { kind: 'space', space: t.space, address: 'POST one row or { "rows": [...] } to the address' },
+                : t.kind === 'records' ? { kind: 'records', space: t.space, address: 'POST one record (a JSON object) to the address, or to <address>/<record id> to name or replace it; it is published, and an agent that watches the space gets it as work' }
+                    : { kind: 'space', space: t.space, address: 'POST one row or { "rows": [...] } to the address' },
         verbs: r.verbs,
         limits: { per_minute: r.limits.perMinute, per_day: r.limits.perDay, max_bytes: r.limits.maxBytes },
         schema: r.schema ? { csm: r.schema.csm, version: r.schema.version, json_schema: r.schema.jsonSchema } : null,
@@ -166,6 +172,7 @@ async function run(deps: MemoryWriteFanout, ctx: ReceiverContext, rq: ReceiveReq
         throw new ReceiverError(429, 'DAILY_LIMIT', `This incoming webhook takes at most ${r.limits.perDay} messages a day (UTC). Try again tomorrow, or ask the owner for a higher limit.`, { retryAfter: 3600 });
     }
     if (r.target.kind === 'space') return runSpace(deps, ctx, rq, verb);
+    if (r.target.kind === 'records') return runRecords(deps, ctx, rq, verb);
     return runMemory(deps, ctx, rq, verb);
 }
 
@@ -241,6 +248,46 @@ async function runMemory(deps: MemoryWriteFanout, ctx: ReceiverContext, rq: Rece
     // Content from outside: the risk marks are written beside it, off this request (content/risk-intake.ts).
     contentRiskAfterWrite({ storage, config: deps.config }, { kind: 'memory', owner: ctx.ownerGhii, key: key! }, { point: 'intake' });
     return { status: current ? 200 : 201, data: { key, version: out.record.version, receiver: `${ctx.owner}/${ctx.name}` } };
+}
+
+/**
+ * A record space: one message is one record, published through the workspace's own batch publish
+ * (publishRecordsBatchOp), so the space's schema lock, the archive check, the publish review gate
+ * and every event a publish sets off happen as for any writer, and an agent that watches the space
+ * wakes on it as on any new record. The receiver writes as its owner's membership, as on a row space;
+ * the record says it was written by the program (the node's stamp, pipeline `receiver:<owner>/<name>`,
+ * level `machine`). A retry with the same Idempotency-Key, or a call that names the record's id in
+ * the address, replaces that record instead of adding another. Reading and removing are not offered:
+ * the record is the workspace's, and its members manage it there.
+ */
+async function runRecords(deps: MemoryWriteFanout, ctx: ReceiverContext, rq: ReceiveRequest, verb: ReceiverVerb): Promise<ReceiveAnswer> {
+    if (verb !== 'write' && verb !== 'merge') {
+        throw new ReceiverError(405, 'NOT_OFFERED', 'An incoming webhook into a record space only writes records. Read and remove them in the workspace.');
+    }
+    const t = ctx.receiver.target as { organismId: string; ws: string; space: string };
+    const body = rq.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ReceiverError(400, 'INVALID_INPUT', 'Send one record as a JSON object.');
+    checkShape(ctx, body);
+    if (rq.dryRun) return { status: 200, data: { dry_run: true, records: 1 } };
+    const named = rq.sub && rq.sub !== '_self' ? rq.sub : null;
+    const id = named
+        ?? (rq.idempotencyKey ? `rcv-${createHash('sha256').update(`${ctx.name}\u0000${rq.idempotencyKey}`).digest('hex').slice(0, 24)}` : `rcv-${randomUUID().replace(/-/g, '').slice(0, 24)}`);
+    const caller: WorkspaceOpsCaller = {
+        principal: ctx.ownerGhii, ownerName: ctx.owner, ownerGhii: ctx.ownerGhii, writerGaii: ctx.ownerGhii,
+        roles: ['owner'], scopes: [],
+    };
+    const out = await publishRecordsBatchOp({ storage: deps.storage, config: deps.config }, caller, {
+        organismId: t.organismId, ws: t.ws, namespace: t.space, records: [{ id, value: body }],
+        nodeStamp: { pipeline: `receiver:${ctx.owner}/${ctx.name}`, level: 'machine' },
+    });
+    if (!out.ok) throw new ReceiverError(out.status, out.code, out.message);
+    const item = out.data.results[0];
+    if (item && !item.ok) {
+        throw new ReceiverError(item.code === 'INVALID' ? 422 : 409, item.code ?? 'NOT_PUBLISHED', `The record was not published (${item.code ?? 'refused'}).`, item.violations ? { violations: item.violations } : undefined);
+    }
+    contentRiskAfterWrite({ storage: deps.storage, config: deps.config },
+        { kind: 'memory', owner: ctx.ownerGhii, key: `organism.${t.organismId}.w.${t.ws}.${t.space}.${id}.latest` }, { point: 'intake' });
+    return { status: 201, data: { space: t.space, id, version: item?.version ?? null, published: out.data.published === 1, receiver: `${ctx.owner}/${ctx.name}` } };
 }
 
 async function runSpace(deps: MemoryWriteFanout, ctx: ReceiverContext, rq: ReceiveRequest, verb: ReceiverVerb): Promise<ReceiveAnswer> {

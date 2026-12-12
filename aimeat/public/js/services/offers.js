@@ -9,6 +9,7 @@
  * @structure listOffers / getAgentOffers / publishOffers · ask(agentEntry, offer, inputs) · buildAskPrompt
  * @usage import * as offers from '/js/services/offers.js';
  * @version-history
+ *   v1.3.0 -- 2026-12-12 -- setOfferBilling takes buyersWithoutAccount and perBuyerDailyLimit.
  *   v1.2.3 -- 2026-11-27 -- ask() on a schedule-born offer answers the run's `outcome`, so the page says a
  *     run that did not happen (busy, stopped, limited, error) instead of "triggered".
  *   v1.2.2 -- 2026-10-13 -- Legacy route first, provider path on 410 (js/services/ai-connection.js legacyOr):
@@ -66,13 +67,16 @@ export async function publishOffers(name, doc) {
  * pacing amount per use (`null` = the node's default). `visibility` is private|unlisted|public.
  * @param {string} name
  * @param {string} offerId
- * @param {{ tollMorsels?: number|null, priceMoney?: any, visibility?: string }} billing
+ * @param {{ tollMorsels?: number|null, priceMoney?: any, visibility?: string, buyersWithoutAccount?: boolean, perBuyerDailyLimit?: number }} billing
  */
-export async function setOfferBilling(name, offerId, { tollMorsels, priceMoney, visibility } = {}) {
+export async function setOfferBilling(name, offerId, { tollMorsels, priceMoney, visibility, buyersWithoutAccount, perBuyerDailyLimit } = {}) {
   const cur = await getAgentOffers(name);
   const offers = (cur?.data?.offers || []).map((o) => {
     if (o.id !== offerId) return o;
-    const next = { ...o, ...(priceMoney !== undefined ? { priceMoney } : {}), ...(visibility !== undefined ? { visibility } : {}) };
+    const next = { ...o, ...(priceMoney !== undefined ? { priceMoney } : {}), ...(visibility !== undefined ? { visibility } : {}),
+      // Who may buy it over A2A with no account here, and the daily limit for one such buyer (2026-12-12).
+      ...(buyersWithoutAccount !== undefined ? { buyersWithoutAccount } : {}),
+      ...(perBuyerDailyLimit !== undefined ? { perBuyerDailyLimit } : {}) };
     if (tollMorsels === null) delete next.tollMorsels;
     else if (tollMorsels !== undefined) next.tollMorsels = tollMorsels;
     return next;

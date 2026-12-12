@@ -141,6 +141,14 @@ export interface Offering {
    */
   deliversData?: boolean;
   /**
+   * Agent work only: whether an agent with no account on this node may buy it over A2A (paying
+   * first, proving itself with its signed card), and how many paid purchases one such buyer may make
+   * in 24 hours (null: the default, A2A_FOREIGN_DAILY_DEFAULT). Absent on a listing projected before
+   * 2026-12-12, which reads as allowed, as it always sold.
+   */
+  buyersWithoutAccount?: boolean;
+  perBuyerDailyLimit?: number | null;
+  /**
    * A datapackage listing's freshness against its producer's promise (plan doc-mvwxcas3dom3, D6): the
    * state (fresh, late, stale, unscheduled), why, and both deadlines, read on the version the service
    * recorded. The projection writes it, and again when the freshness check sees the state change.

@@ -327,6 +327,8 @@ export const commerceTools = [
             clear_morsels: { type: 'boolean', required: false, description: 'Deprecated, removed in 4.0.0: the 3.x name of clear_toll' },
             clear_money: { type: 'boolean', required: false, description: 'Remove the money price, which makes the offer free' },
             visibility: { type: 'string', required: false, description: 'Offer visibility: private | unlisted | public', enum: ['private', 'unlisted', 'public'] },
+            buyers_without_account: { type: 'boolean', required: false, description: 'Whether an agent with no account on this node may buy this offer over A2A: it proves who it is with its signed agent card and pays first with x402. Default true. false sells it only to people and agents with an account here.' },
+            per_buyer_daily_limit: { type: 'number', required: false, description: 'How many paid purchases one buyer without an account may make of this offer in 24 hours, 1 to 1000. Default 20.' },
         },
     },
     {

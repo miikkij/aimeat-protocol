@@ -32506,6 +32506,8 @@ paths:
           tool: { type: string, description: "app-tool kind — the tool name in apps.{app_id}.tools." },
           agent_name: { type: string, description: "agent-work kind — your agent that performs the task." },
           task_type: { type: string, description: "agent-work kind — the task type it performs." },
+          buyers_without_account: { type: boolean, description: "agent-work kind — whether an agent with no account on this node may buy it over A2A (signed agent card, x402 paid first). Default true; false refuses such a buyer with -32043." },
+          per_buyer_daily_limit: { type: integer, minimum: 1, maximum: 1000, description: "agent-work kind — how many paid purchases one buyer without an account may make in 24 hours. Default 20; past it the A2A call is refused with -32044." },
           input_schema: { type: object, description: "agent-work kind — what the consumer sends (required)." },
           output_schema: { type: object, description: "agent-work kind — what the agent delivers (required)." },
           toll_morsels: { type: integer, minimum: 0, maximum: 100, description: "Pacing amount in morsels per use, within the node ceiling. Not a price." },
@@ -36178,6 +36180,9 @@ paths:
         against the compiled schema first and a mismatch is 422 SCHEMA_VALIDATION_FAILED with `details.fields` naming each path; without one any JSON is
         taken and the node's own write checks still apply. `?dry_run=true` checks and answers what would be written without storing anything.
         `Idempotency-Key` names the row a retry replaces. A memory record written here has provenance level `machine`.
+        A record space target (`kind: records`, decided when the incoming webhook was made from the space it names) publishes the JSON object as one
+        record through the workspace's batch publish, so the space's schema and publish review apply, and an agent that watches the space wakes on it;
+        `/{sub}` or `Idempotency-Key` names the record a retry replaces, and the answer is `{ space, id, version, published }`.
       tags: [Receivers]
       security: [{ ReceiverKey: [] }]
       parameters:
@@ -36187,7 +36192,7 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: {} } } }
       responses:
         '200': { description: 'Replaced an existing record, or a dry run: `{ key, version }` or `{ dry_run, would_write }`' }
-        '201': { description: 'Written: `{ key, version }` for memory, `{ space, written, row_ids }` for a row space' }
+        '201': { description: 'Written: `{ key, version }` for memory, `{ space, written, row_ids }` for a row space, `{ space, id, version, published }` for a record space' }
         '400': { description: 'KEY_IN_ADDRESS, SUB_REQUIRED, INVALID_SUB, INVALID_INPUT' }
         '401': { description: 'UNAUTHORIZED (no API key, a wrong API key, or no such incoming webhook)' }
         '403': { description: 'VERB_NOT_ALLOWED, PAUSED, STOPPED, EXPIRED, NOT_APPROVED, RESERVED_KEY' }

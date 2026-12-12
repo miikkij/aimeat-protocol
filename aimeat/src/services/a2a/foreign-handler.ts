@@ -34,6 +34,10 @@
  * @structure ForeignA2AHandler
  * @usage new ForeignA2AHandler(storage, config, agent, peer, card, payment)
  * @version-history
+ *   2026-12-12 -- The seller's choice per offer: an offer sold only to buyers with an account refuses a
+ *     stranger (ACCOUNT_REQUIRED, -32043), and one buyer's paid purchases of one offer in 24 hours stop at
+ *     the offer's perBuyerDailyLimit, 20 by default (DAILY_LIMIT, -32044)
+ *     (decision-verkkokoukku-her-tt-agentin-ja-agentti-voi-ostaa-ilman-aimea).
  *   2026-11-15 -- The paid-work notice opens the selling agent's card, not the missing `#exchange` tab (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   2026-11-14 -- notify() passes i18n so the notification is written in its recipient's language
  *     (notiftext.a2a_foreign_work_paid, a2a_foreign_work_paid_key).
@@ -73,7 +77,7 @@ import { findSellableOffering, priceForForeignCaller, A2A_X402_EXTENSION } from 
 import type { ForeignPeer } from './foreign.js';
 import {
   newWorkId, putWork, getWork, isOpenForPayment, claimWorkForPayment, settleWorkPayment, releaseWorkPayment,
-  cancelOpenWork, type AgentWork,
+  cancelOpenWork, listWorkByProvider, type AgentWork,
 } from '../exchange/work.js';
 import { refundCollected, refundSentence, recordUndeliveredPayment } from '../../commerce/undelivered-payment.js';
 import type { CheckoutSessionRecord, PaymentHandler } from '../../commerce/types.js';
@@ -105,7 +109,12 @@ export const A2A_FOREIGN_CODE = {
   PAYMENT_UNAVAILABLE: -32042,
   /** For principals of this account only. */
   NOT_FOR_STRANGERS: -32043,
+  /** This buyer has bought this offer as many times today as its seller allows; try again tomorrow. */
+  DAILY_LIMIT: -32044,
 } as const;
+
+/** Paid purchases of one offer one buyer with no account may make in 24 hours, unless its seller set another. */
+export const A2A_FOREIGN_DAILY_DEFAULT = 20;
 
 /** Which refusal an offering lookup or a price produced, as a wire code. */
 function codeFor(reason: string): number {
@@ -113,6 +122,7 @@ function codeFor(reason: string): number {
     case 'NO_OFFERING': return A2A_FOREIGN_CODE.NOTHING_FOR_SALE;
     case 'NO_SUCH_OFFERING':
     case 'OFFERING_REQUIRED': return A2A_FOREIGN_CODE.OFFERING_NOT_NAMED;
+    case 'ACCOUNT_REQUIRED': return A2A_FOREIGN_CODE.NOT_FOR_STRANGERS;
     default: return A2A_FOREIGN_CODE.PAYMENT_UNAVAILABLE;
   }
 }
@@ -235,6 +245,18 @@ export class ForeignA2AHandler implements A2ARequestHandler {
       throw rpcError(codeFor(found.code), `${found.message}${list}`);
     }
     const offering = found.offering;
+
+    // The seller's daily limit for one buyer, counted on the work this buyer has PAID for in the last
+    // 24 hours (a quote nobody paid for spends nothing). Paid work goes back to `open` for the provider
+    // (settleWorkPayment), so paid is read from what was charged. Refused before any work is quoted.
+    const limit = offering.perBuyerDailyLimit ?? A2A_FOREIGN_DAILY_DEFAULT;
+    const since = Date.now() - 86_400_000;
+    const paidToday = (await listWorkByProvider(this.storage, offering.providerOwner)).filter(w =>
+      w.consumerGaii === this.peer.gaii && w.offeringId === offering.offeringId
+      && w.chargedUnits > 0 && w.state !== 'cancelled' && Date.parse(w.createdAt) >= since).length;
+    if (paidToday >= limit) {
+      throw rpcError(A2A_FOREIGN_CODE.DAILY_LIMIT, `You have bought this offer ${paidToday} times in 24 hours, which is as many as its seller allows one buyer. Try again tomorrow.`);
+    }
 
     const parts = [];
     for (const p of message.parts) {
