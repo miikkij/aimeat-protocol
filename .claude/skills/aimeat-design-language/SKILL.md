@@ -84,7 +84,9 @@ number tile, a label and the chosen item. It has three styles that share that li
 in the dark, each on a coloured ground, never a grey-black (`src/services/themes/selkea-dark.ts`):
 Luumu (plum, the default, under the id `selkea`), Yösini (midnight blue) and Petrooli (petrol green),
 since 2026-12-07; until then it was light only. Every button and field is 40 px high, and an action is an
-outlined or a filled button, never an underlined word. Its rules go through the theme system like
+outlined or a filled button, never an underlined word. A delete's button (`.poster-slab--danger`)
+is red in it: `--danger` darkened a fifth, with light words that reach 4.5:1 (2026-12-12; its rule
+that fills every slab with ink had covered the danger tone). Its rules go through the theme system like
 Tiilitaivas, so no component carries a Selkeä value, and the order of its theme CSS is deliberate:
 later rules override earlier ones.
 

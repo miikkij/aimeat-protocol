@@ -23,6 +23,8 @@ Read these before you look. They are the failure modes here, and finding a new i
 - **A wall of rows.** A menu that rendered one row per agent, seventy of them, inside a card about making an app.
 - **A raw unstyled `<select>`** taller than the page, in the middle of a designed surface.
 - **Words that say nothing.** "Copy the prompt": which prompt, for what? "Save for later": a queue things go into and never come out of.
+- **A label that rewords a common word.** "What it takes" and "What it gives" where every other application says Input and Output; "Who pays" or "In whose name" as a row's name. A label is the word other software uses for the same thing (`.claude/rules/page-guidance.md`, Writing the words).
+- **Rows open with buttons.** An Open and a Close button on every row of a list, where people expect a press on the row to open it, and several to stay open at once.
 - **A number that leads nowhere.** "70 more, 15 needing attention" with no way to reach them.
 - **A control in a different place on each surface**, so it has to be learned again every time.
 

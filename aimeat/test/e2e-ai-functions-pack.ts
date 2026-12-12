@@ -18,6 +18,7 @@
  *     4  node-wide sharing goes through the operator's review, and another person vouches for it
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-functions-pack.ts
  * @version-history
+ *   v1.1.0 — 2026-12-12 — 1b: GET /v1/capabilities?view=list leaves out the schemas, usage, exports and examples; the full list and /:id keep them.
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 5).
  */
 import { startAiStubNode, stopAiStubNode } from './helpers/ai-provider-stub-node.js';
@@ -122,6 +123,14 @@ const INPUTS: Record<string, unknown> = {
             assert((r.body.data.installedComponents ?? []).filter((c: any) => c.type === 'function').length === 10, `installed ${JSON.stringify(r.body.data.installedComponents).slice(0, 300)}`);
             const list = await json('/v1/capabilities?source_type=ai-function', { headers: auth(ann.token) });
             for (const n of NAMES) assert(JSON.stringify(list.body.data).includes(`aifn:${ann.name}/${n}`), `missing ${n}`);
+            // view=list: the rows without their schemas, usage, exports and examples, which /:id keeps (the Capabilities page reads this).
+            const light = (await json('/v1/capabilities?source_type=ai-function&view=list', { headers: auth(ann.token) })).body.data.capabilities;
+            const row = light.find((c: any) => c.id === `aifn:${ann!.name}/summarise`);
+            assert(row && row.name && row.summary, `view=list keeps what a list draws: ${JSON.stringify(row).slice(0, 300)}`);
+            for (const k of ['inputSchema', 'outputSchema', 'usage', 'exports', 'examples']) assert(!(k in row), `view=list row must not carry ${k}`);
+            assert(list.body.data.capabilities.find((c: any) => c.id === row.id)?.inputSchema?.properties?.text, 'the list without view keeps the schema');
+            const one = await json(`/v1/capabilities/${q(row.id)}`, { headers: auth(ann.token) });
+            assert(one.body.data.inputSchema?.properties?.text, 'GET /:id keeps the schema');
         });
 
         // ── 2. the done criterion ────────────────────────────────────────────────
