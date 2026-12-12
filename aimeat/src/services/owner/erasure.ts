@@ -749,7 +749,7 @@ export async function eraseOwner(
     // (services/name-bound-grants-erasure.ts, secaudit2026oct26).
     await step('name_bound_grants', async () => {
       const c = await eraseNameBoundGrants(storage, nodeId, name);
-      const n = c.approvals + c.accountantLists + c.agreements;
+      const n = c.approvals + c.accountantLists + c.agreements + c.functions;
       return n ? `name_bound_grants:${n}` : null;
     }, deletionLog, storage);
 

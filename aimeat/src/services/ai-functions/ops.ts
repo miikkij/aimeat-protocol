@@ -31,6 +31,7 @@ import { isCapabilityOwnersSide } from '../capabilities/reach.js';
 import { logger } from '../../utils/logger.js';
 import { checkReferences, dependentsOf } from './references.js';
 import { plansFor, removePlansNaming, startUpdatePlans } from './plan.js';
+import { removeQuotaOf } from './quota.js';
 import { promptTextOf } from './run.js';
 import { withDefaults } from './definition.js';
 type Refusal = { ok: false; status: number; code: string; message: string };
@@ -171,6 +172,8 @@ export async function deleteFunctionCapability(deps: Deps, writer: Writer, cap: 
     // Its update plans and the plans that named it as a dependency go with it (change-prover phase 2).
     // The callers' cached results end with their own TTL (cache.ts).
     await removePlansNaming(deps.storage, cap.ownerGhii, parsed.name, cap.source.ref);
+    // Its quota records, so a function made again under the name starts with no runs counted (change-prover phase 3).
+    await removeQuotaOf(deps.storage, cap.ownerGhii, parsed.name);
   }
   await deps.storage.deleteCapability(cap.id);
   return { ok: true, value: true };

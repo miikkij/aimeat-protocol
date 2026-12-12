@@ -18,12 +18,14 @@
  *   as BOUND_USE_ONLY, while the card stays readable to them.
  * @structure FunctionVia · FunctionAdmit · functionAdmits
  * @version-history
+ *   v1.1.0 — 2026-12-12 — A grant by name holds only for the account that held the name at publish (change-prover, phase 3).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 3).
  */
 import type { Storage, CapabilityRecord } from '../../storage/interface.js';
 import { isCapabilityOwnersSide, capabilityOpenToOthers } from '../capabilities/reach.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { organismMemberGate } from '../organism-read/member.js';
+import { heldSince } from '../account/instance.js';
 import { loadFunctionForRow } from './store.js';
 import { withDefaults, type AiFunctionRecord } from './definition.js';
 
@@ -55,17 +57,22 @@ export async function functionAdmits(
       || ('workflow' in b && !!via.workflow && b.workflow.organism === via.workflow.organism && b.workflow.ws === via.workflow.ws && b.workflow.id === via.workflow.id));
     if (bound) return 'binding';
   }
-  const seen = capabilityOpenToOthers(cap) ? 'open' as const : (await granted(storage, def.visibility.grants, via.identity)) ? 'grant' as const : null;
+  const grantedAt = record?.versions.find(v => v.version === record.current)?.publishedAt;
+  const seen = capabilityOpenToOthers(cap) ? 'open' as const : (await granted(storage, def.visibility.grants, via.identity, grantedAt)) ? 'grant' as const : null;
   if (!seen) return null;
   if (action === 'invoke' && def.openness.level === 'closed' && !def.openness.directCall) return 'bound-only';
   return seen;
 }
 
-/** The caller, its account, or one of its organisms is named in the grants. */
-async function granted(storage: Storage, grants: string[], identity: string | null): Promise<boolean> {
+/**
+ * The caller, its account, or one of its organisms is named in the grants. A grant by name holds only
+ * for the account that held the name when the version was published: an erased name is released for
+ * reuse, and a grant an older erasure left does not pass to the next holder (erasure.ts; heldSince).
+ */
+async function granted(storage: Storage, grants: string[], identity: string | null, grantedAt?: string): Promise<boolean> {
   if (!identity || grants.length === 0) return false;
   const account = ownerGhiiOf(identity);
-  if (grants.includes(identity) || grants.includes(account)) return true;
+  if ((grants.includes(identity) || grants.includes(account)) && await heldSince(storage, account, grantedAt)) return true;
   for (const g of grants) {
     if (!g.startsWith('organism:')) continue;
     const gate = await organismMemberGate(storage, g.slice('organism:'.length), { owner: localAccountName(account) });
