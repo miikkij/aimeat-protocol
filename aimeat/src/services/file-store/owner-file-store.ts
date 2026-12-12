@@ -28,6 +28,9 @@
  *   approvalOf · ownerMayUse · sealCredential · ownerStoreSpec
  * @usage const rec = await readOwnerStores(ctx, 'alice'); const entry = rec && defaultEntry(rec);
  * @version-history
+ *   v1.4.0 — 2026-12-13 — eraseOwnerFileStores: account erasure removes the stores record with its
+ *     sealed key and the operator's answer, which the next holder of the name inherited (review in
+ *     portions, unit M2).
  *   v1.3.0 — 2026-11-08 — An entry keeps which files it takes (`takes`)
  *     (wish-a-file-store-says-what-it-is-for-so-small-files-stay-in-post).
  *   v1.2.1 — 2026-11-05 — credentialContext exported for the data key's re-encrypt job (codebase
@@ -192,6 +195,24 @@ export async function updateApprovals(
 ): Promise<FileStoreApprovals> {
   return updateRecord<FileStoreApprovals>(ctx.storage, FILE_STORE_PRINCIPAL(ctx.config.nodeId), APPROVALS_KEY,
     parseApprovals, mutate, { tag: FILE_STORE_TAG });
+}
+
+/**
+ * Erasure of an account: the record of its own stores, which holds the sealed access key, and the
+ * operator's answer for it. Both are keyed by the account name, which erasure releases for reuse, so
+ * the next holder of the name would get the stores, the key and the approval (review in portions,
+ * unit M2). The objects stay in the person's own bucket, which the node no longer has a key to.
+ * Returns how many of the two were removed.
+ */
+export async function eraseOwnerFileStores(ctx: FileStoreCtx, account: string): Promise<number> {
+  const removed = await ctx.storage.bulkDeleteMemory([{ ownerGaii: FILE_STORE_PRINCIPAL(ctx.config.nodeId), key: storeKey(account) }]);
+  let answers = 0;
+  await updateApprovals(ctx, (cur) => {
+    const owners = cur.owners.filter(o => o.owner !== account);
+    answers = cur.owners.length - owners.length;
+    return answers ? { ...cur, owners } : UNCHANGED;
+  });
+  return removed + answers;
 }
 
 /** The operator's answer for one person, or null when nobody has asked. */

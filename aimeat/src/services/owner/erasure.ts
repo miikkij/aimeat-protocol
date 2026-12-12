@@ -23,6 +23,9 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-13 — Step own_file_stores: the person's own file stores record, with its sealed access key,
+ *     and the operator's answer for the account go, so the next holder of the name starts with neither
+ *     (review in portions, unit M2).
  *   2026-12-08 — Step app_former_names: the names the person's moved apps had (app space phase 3).
  *   2026-12-08 — Step 1a, before every delete: the apps handed on to the custody account by the
  *     person's choice or because others use them, and the records a law asks to keep held or confirmed
@@ -234,6 +237,7 @@ import { announceOperatorServices } from '../operator-services/events.js';
 import { forgetAccountInGroups } from '../organism/groups-erasure.js';
 import { departingIdentities, movePlaceContent, scrubPlaceWriter } from '../workspace/place-held.js';
 import { forgetRunMoveCasesOf } from '../workflow/run-table-move.js';
+import { eraseOwnerFileStores } from '../file-store/owner-file-store.js';
 
 export interface OwnerErasureResult {
   agentsDeleted: number;
@@ -545,6 +549,13 @@ export async function eraseOwner(
     await step('mcp_servers', async () => {
       const n = await storage.deleteMcpServersByOwner(ghii);
       return n ? `mcp_servers:${n}` : null;
+    }, deletionLog, storage);
+
+    // The person's own file stores: the record with the sealed access key, and the operator's
+    // answer. Both are keyed by the account name, which erasure releases for reuse.
+    await step('own_file_stores', async () => {
+      const n = await eraseOwnerFileStores({ storage, config }, name);
+      return n ? `own_file_stores:${n}` : null;
     }, deletionLog, storage);
 
     // This person's own sign-ins on shared servers (auth per-user-oauth). The server stays, because

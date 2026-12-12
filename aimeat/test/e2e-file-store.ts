@@ -276,6 +276,19 @@ async function main() {
             await call('/v1/storage/archive/big.txt', { token: B.token, method: 'DELETE' });
         });
 
+        await test('erasing an account removes its own storage and the sealed key, so the next holder of the name starts with none (review in portions, unit M2)', async () => {
+            const name = `fse${stamp}`;
+            const E = await registerOwner(BASE, name);
+            const con = await call('/v1/file-store', { token: E.token, method: 'PUT', body: { ...ownStore, reason: 'erased later' } });
+            assert(con.status === 200 && con.body.data.outcome === 'connected', `connect ${con.status} ${JSON.stringify(con.body.error)}`);
+            const gone = await call(`/v1/owners/${name}`, { token: E.token, method: 'DELETE' });
+            assert(gone.status === 200, `erase ${gone.status} ${JSON.stringify(gone.body.error)}`);
+            const next = await registerOwner(BASE, name);
+            const view = await call('/v1/file-store', { token: next.token });
+            assert(view.status === 200 && view.body.data.store === null, `the next holder of the name sees a store: ${JSON.stringify(view.body.data?.store ?? view.body.error)}`);
+            await call(`/v1/owners/${name}`, { token: next.token, method: 'DELETE' });
+        });
+
         await test('on an operator node a person\'s storage waits for approval, takes files after it and stops after a revoke', async () => {
           try {
             assert((await setConfig('file_store.owner_stores', 'operator')).status === 200, 'rule operator');
