@@ -18,11 +18,11 @@
  *   structural rule stands either way: a function that handles outside content writes nothing past a mark.
  * @structure HELD_KINDS · contentVerdict(input) · holdForContent(deps, …)
  * @version-history
+ *   v1.1.0 — 2026-12-12 — Every key and string of the input is read, at every depth, and an input the check cannot read to its end is held (security review of phase 4).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 4).
  */
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
-import { riskTextOf } from '../content/risk-text.js';
 import { detectRiskRules } from '../content/risk-rules.js';
 import type { RiskKind } from '../content/risk-types.js';
 import { addItem } from '../open-items.js';
@@ -35,9 +35,36 @@ export const HELD_KINDS: readonly RiskKind[] = ['ai-instruction', 'hidden-text',
 
 export interface ContentVerdict { decision: 'act' | 'ask'; kinds: RiskKind[]; excerpts: string[] }
 
-/** What the content check says of a function's input. */
+const WALK_DEPTH = 64;
+
+/**
+ * Every key and every string of an input, at every depth: the model gets the whole input as JSON, so
+ * the check reads all of it (secreview phase 4: a stored record's text shape read only part of it).
+ * Answers null when the walk cannot reach the end, which holds the run.
+ */
+function inputText(value: unknown): string | null {
+  const out: string[] = [];
+  const walk = (v: unknown, depth: number): boolean => {
+    if (depth > WALK_DEPTH) return false;
+    if (typeof v === 'string') { out.push(v); return true; }
+    if (Array.isArray(v)) return v.every(x => walk(x, depth + 1));
+    if (v && typeof v === 'object') {
+      for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+        out.push(k);
+        if (!walk(x, depth + 1)) return false;
+      }
+    }
+    return true;
+  };
+  return walk(value, 0) ? out.join('\n') : null;
+}
+
+/** What the content check says of a function's input. An input the check cannot read to its end is held. */
 export function contentVerdict(input: unknown): ContentVerdict {
-  const { marks } = detectRiskRules(riskTextOf(input), HELD_KINDS);
+  const text = inputText(input);
+  if (text === null) return { decision: 'ask', kinds: ['encoded-block'], excerpts: ['the input is nested deeper than the check reads'] };
+  const { marks, truncatedAt } = detectRiskRules(text, HELD_KINDS);
+  if (truncatedAt !== undefined) return { decision: 'ask', kinds: ['encoded-block'], excerpts: ['the input is longer than the check reads'] };
   if (marks.length === 0) return { decision: 'act', kinds: [], excerpts: [] };
   return { decision: 'ask', kinds: [...new Set(marks.map(m => m.kind))], excerpts: marks.slice(0, 3).map(m => m.excerpt) };
 }

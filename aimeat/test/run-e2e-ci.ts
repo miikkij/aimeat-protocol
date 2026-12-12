@@ -1428,7 +1428,7 @@ const ALL_SUITES = [
     // running in the owner's name. Its own node on 28474 and the provider stub on 28475.
     'test/e2e-ai-functions-share.ts',
     // AI functions, phase 4: the data map declared and computed, the findings, the outside-content
-    // check, breaking changes and the AI Act mark. Its own node on 28476 and the provider stub on 28479.
+    // check, breaking changes and the AI Act mark. Its own node on 28476 and the provider stub on 28480.
     'test/e2e-ai-functions-guard.ts',
     // The decision provider (TARGET-080): its own node on 28436 and a TypeSafe stand-in on an
     // ephemeral port, so what the scrubber let out is read from the bytes that arrived.

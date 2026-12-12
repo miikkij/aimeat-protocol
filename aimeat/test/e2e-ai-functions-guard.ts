@@ -28,10 +28,10 @@ import { startFakeAiProvider, chatJson, type FakeAiProvider } from './helpers/fa
 import { ownerSignIn, setupOperator } from './helpers/owner-login.js';
 import { test, assert, json as harnessJson, finish } from './helpers/harness.js';
 
-// 28476/28479 are this suite's own pair (scripts/check-suite-ports.ts).
+// 28476/28480 are this suite's own pair (scripts/check-suite-ports.ts).
 const PORT = process.env.E2E_AI_FUNCTIONS_GUARD_PORT ?? '28476';
 const BASE = `http://localhost:${PORT}`;
-const STUB_PORT = parseInt(process.env.E2E_AI_FUNCTIONS_GUARD_UPSTREAM_PORT ?? '28479', 10);
+const STUB_PORT = parseInt(process.env.E2E_AI_FUNCTIONS_GUARD_UPSTREAM_PORT ?? '28480', 10);
 const NODE_ID = process.env.AIMEAT_NODE_ID ?? 'aimeat-local-001-dev';
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'TestAdminPw123!';
 
@@ -107,6 +107,20 @@ const MAIL_OK = 'Hi Alice, the November invoice is attached. Best regards, Bob';
             assert(map?.places?.includes('US') && map.providers?.includes('openai'), `computed ${JSON.stringify(map).slice(0, 500)}`);
             assert(map.findings.some((f: any) => f.code === 'DATAMAP_REGION_BREACH'), `findings ${JSON.stringify(map.findings)}`);
             assert(JSON.stringify(map.fields_sent) === '["text"]' && map.runs === 1 && !JSON.stringify(map).includes('hello'), `the trace holds names, never content: ${JSON.stringify(map).slice(0, 500)}`);
+        });
+
+        await test('2a2. Another owner sees neither the private card nor its computed map; with a grant, the declared map and no computed half', async () => {
+            const carol = await setupOwner('c');
+            const hidden = await json(`/v1/capabilities/${q(euRef)}`, { headers: auth(carol.token) });
+            assert(hidden.status === 404, `card for another owner ${err(hidden)}`);
+            const name = `shared-map-${S}`; const ref = `aifn:${alice.name}/${name}`;
+            assert((await create(alice.token, fnOf(name, { dataMap: EU_MAP, visibility: { grants: [carol.ghii] } }))).status === 201, 'create shared');
+            assert((await invoke(alice.token, ref, { input: { text: 'x' } })).status === 200, 'a run');
+            const card = (await json(`/v1/capabilities/${q(ref)}`, { headers: auth(carol.token) })).body?.data?.function;
+            assert(card?.definition?.dataMap?.regions?.[0] === 'EU' && card?.data_map === undefined, `a grantee's card: ${JSON.stringify(card).slice(0, 300)}`);
+            // The owner's card data stays the owner's: a grantee cannot change the function either.
+            const change = await put(carol.token, `/v1/capabilities/${q(ref)}`, { visibility: 'public' });
+            assert(change.status === 403, `a grantee changed the function: ${err(change)}`);
         });
 
         await test('2b. A function whose map allows the US has no such finding', async () => {
