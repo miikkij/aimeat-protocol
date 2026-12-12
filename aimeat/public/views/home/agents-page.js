@@ -22,6 +22,8 @@
  * @structure default AgentsPageView({ navigate })
  * @usage routed at /v1/home?agents=1 by spa.html; the header's Agents link
  * @version-history
+ *   v2.1.0 — 2026-12-12 — The agent list is read with include=credentials, so the overview names the
+ *     agents whose sign-in ran out (views/agents-hub/hub-overview.js).
  *   v2.0.0 — 2026-12-12 — The Agents page as a messenger: the list in four groups, the overview, one
  *     agent as a conversation with its panel (wish-agentit-sivu-kanvaksen-mukaan-lista-keskustelu-paneeli-verkk).
  *   v1.0.0 — 2026-10-18 — Initial (Jouni, 2026-10-18: Messages and Agents in the header).
@@ -51,6 +53,7 @@ import { HubPanel } from '/views/agents-hub/hub-panel.js';
 import { useAgentWork } from '/views/agents-hub/hub-work.js';
 import { Beside } from '/components/Layout.js';
 import { w } from '/views/agents-hub/hub-words.js';
+import { agentNeedsAttention } from '/js/services/agents.js';
 
 const PAGE = '/v1/home?agents=1';
 /** The live-update domains that change what this page shows. */
@@ -84,7 +87,7 @@ export default function AgentsPageView({ navigate }) {
 
   const load = useCallback(async () => {
     try {
-      const [data, list] = await Promise.all([apiGet('/v1/home/agents?all=1'), apiGet('/v1/agents')]);
+      const [data, list] = await Promise.all([apiGet('/v1/home/agents?all=1'), apiGet('/v1/agents?include=credentials')]);
       setHub(data?.data ?? null);
       setRecords(list?.data?.agents ?? []);
       setLoadError('');
@@ -129,6 +132,8 @@ export default function AgentsPageView({ navigate }) {
   const record = item ? records.find((r) => r.name === item.name) ?? null : null;
   const agentWaits = (waiting.data?.items ?? []).filter((x) => ['agent_proposal', 'agent_sign_in', 'agent_task', 'workflow_input'].includes(x.kind)).length;
   const onComputers = (hub.connectors ?? []).filter((c) => c.online).length;
+  // The overview's one note about agents whose sign-in or permission needs the person counts as one wait.
+  const stuckWait = records.some((r) => !r.stopped && agentNeedsAttention(r)) ? 1 : 0;
 
   const pane = item
     ? html`<${HubAgent} key=${item.name} item=${item} record=${record} work=${work} onChanged=${load} />`
@@ -138,7 +143,7 @@ export default function AgentsPageView({ navigate }) {
         <${Pane}>
           <${PaneHead} name=${w('overview.title', 'Overview')} subject=${w('overview.sub', 'What waits for you and what your agents did')} />
           <${PaneScroll}>
-            <${HubOverview} data=${hub} waiting=${waiting.data} items=${items} navigate=${navigate} onOpen=${open} />
+            <${HubOverview} data=${hub} waiting=${waiting.data} items=${items} records=${records} navigate=${navigate} onOpen=${open} />
             <${StopAllSection} showToast=${(text, isError) => setToast({ ok: !isError, text })} />
             ${toast ? html`<${Note} kind="message" error=${!toast.ok}>${toast.text}<//>` : null}
           <//>
@@ -155,7 +160,7 @@ export default function AgentsPageView({ navigate }) {
       <${Beside} narrow side=${item ? html`<${HubPanel} key=${'panel-' + item.name} item=${item} record=${record} tasks=${work.tasks}
           onChanged=${() => { work.reload(); load(); }} />` : null}>
         <${Panes} open=${!!selected} backLabel=${w('back', 'All agents')} onBack=${() => open(null)}
-          side=${html`<${HubList} items=${items} failing=${hub.failing ?? []} waitingCount=${agentWaits + (hub.failing ?? []).length}
+          side=${html`<${HubList} items=${items} failing=${hub.failing ?? []} waitingCount=${agentWaits + (hub.failing ?? []).length + stuckWait}
             selected=${selected} onOpen=${open} onOverview=${() => open(null)} />`}>
           ${pane}
         <//>

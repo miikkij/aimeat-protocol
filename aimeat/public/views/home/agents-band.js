@@ -22,6 +22,8 @@
  *   stateWords(worker)
  * @usage html`<${AgentsBand} data=${homeAgents} navigate=${ctx.navigate} />`
  * @version-history
+ *   2026-12-12 — An agent's row opens it on the Agents page (/v1/home?agents=1&a=<name>), the one page
+ *     for agents; the agent's own long page stays one press further, from its panel.
  *   2026-12-10 — The row "From your own AI" lists the agents the person connected from their own AI
  *     (GET /v1/home/agents `connected`), each opening its card in Settings & Controls. The band
  *     listed only the agents the node runs, so a person whose agents are all connected saw none
@@ -130,7 +132,7 @@ function workerLine(w) {
   // The agent's own picture before its name, when it has set one (components/AgentAvatar.js).
   const name = agentName(w);
   return {
-    id: w.name, text: parts.join(' · '), href: `/v1/home?agent=${encodeURIComponent(w.name)}`,
+    id: w.name, text: parts.join(' · '), href: `/v1/home?agents=1&a=${encodeURIComponent(w.name)}`,
     name: avatarOf(w) ? html`<${AgentAvatar} agent=${w} size="small" />${name}` : name,
   };
 }

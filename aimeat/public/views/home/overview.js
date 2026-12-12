@@ -18,6 +18,8 @@
  * @structure default OverviewView({ navigate }) · DetailStrip · PhoneList
  * @usage routed at /v1/home?overview=1[&focus=<item id>] by spa.html
  * @version-history
+ *   v1.0.2 — 2026-12-12 — The agents lane's "+N" card opens the Agents page (/v1/home?agents=1), the one
+ *     page for agents; it opened the fleet list.
  *   v1.0.1 — 2026-11-21 — A count's short form comes from compact() (/js/format.js) in the reader's
  *     own format; it was the Finnish "1,2 t." for every reader.
  *   v1.0.0 — 2026-10-31 — Initial (wish-kokonaiskuva-koneet-agentit-sovellukset-tieto-ja-tarjoukset-).
@@ -381,7 +383,7 @@ function DetailStrip({ node, near, cardText, rangeLabel, open, onToggle, onClear
 
 /** Where a lane's own page is, for a "+N" card. */
 function laneHref(lane) {
-  return { machines: '/v1/home?computers=1', agents: '/v1/fleet', apps: '/v1/profile?tab=apps', knowledge: '/v1/profile?tab=organisms', offerings: '/v1/profile?tab=offers' }[lane] || '/v1/home';
+  return { machines: '/v1/home?computers=1', agents: '/v1/home?agents=1', apps: '/v1/profile?tab=apps', knowledge: '/v1/profile?tab=organisms', offerings: '/v1/profile?tab=offers' }[lane] || '/v1/home';
 }
 
 /** A phone: the same lanes as nested lists; an open card lists what it is tied to under it. */

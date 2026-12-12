@@ -20,6 +20,7 @@
  * @structure MachinePrograms({ c, onChanged }) · programsPrompt()
  * @usage html`<${MachinePrograms} c=${connector} onChanged=${load} />`
  * @version-history
+ *   v1.0.1 — 2026-12-12 — An agent's name opens it on the Agents page (/v1/home?agents=1&a=<name>).
  *   v1.0.0 — 2026-10-31 — Initial (wish-koneen-ohjelmaluettelo-nodeen-sallitut-ja-hyv-ksynt-odottava).
  */
 import { h } from 'preact';
@@ -111,7 +112,7 @@ export function MachinePrograms({ c, onChanged }) {
       <//>`;
     return {
       key: `${agent}:${hash}`,
-      k: html`<a href=${`${HOME}?agent=${encodeURIComponent(agent)}`}>${agent}</a>`,
+      k: html`<a href=${`${HOME}?agents=1&a=${encodeURIComponent(agent)}`}>${agent}</a>`,
       state: first.status === 'waiting' ? 'attention' : undefined,
       v: html`
         <${Stack} gap="small">

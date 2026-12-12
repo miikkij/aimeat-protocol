@@ -31,7 +31,8 @@
  *   v1.5.0 — 2026-12-12 — "Add a computer" leads with the desktop app (AIMEAT Agency): download it,
  *     add this AIMEAT's address, approve its code, name the computer. The two commands follow for a
  *     server or a computer the app does not run on. The download is site.desktop_app_url; empty
- *     leaves only the commands (canvas board K4, wish-agentit-sivu-kanvaksen-mukaan-…).
+ *     leaves only the commands (canvas board K4, wish-agentit-sivu-kanvaksen-mukaan-…). An agent's
+ *     name opens it on the Agents page (/v1/home?agents=1&a=<name>).
  *   v1.4.1 — 2026-11-28 — The programs prompt copies under PromptCard's default words, common.copyForAi
  *     ("Copy the prompt for your AI"); it read home.machines.programs.copyPrompt.
  *   v1.4.0 — 2026-10-31 — "Show in the overview" on each computer: the Overview page opened on it (views/home/overview.js).
@@ -189,12 +190,12 @@ function Machine({ c, others, onChanged, confirm }) {
       v: c.online ? tr('home.agents.connected', 'Connected') : m('lastSeen', 'Not connected, last seen {when}').replace('{when}', ago(c.last_seen)) },
     { k: m('runs', 'How it runs agents'), v: runWords(c.run_modes) },
     { k: m('agents', 'Agents on it'), v: c.agents.length
-      ? html`<${Marks}>${c.agents.map((a) => html`<${Mark} key=${a}><a href=${`${HOME}?agent=${encodeURIComponent(a)}`}>${a}</a><//>`)}<//>`
+      ? html`<${Marks}>${c.agents.map((a) => html`<${Mark} key=${a}><a href=${`${HOME}?agents=1&a=${encodeURIComponent(a)}`}>${a}</a><//>`)}<//>`
       : m('noAgents', 'None yet.'), missing: !c.agents.length },
   ];
   if (c.waiting.length) {
     rows.push({ k: m('waiting', 'Waiting for it'), warn: true,
-      v: html`<${Marks}>${c.waiting.map((a) => html`<${Mark} key=${a} tone="need"><a href=${`${HOME}?agent=${encodeURIComponent(a)}`}>${a}</a><//>`)}<//>` });
+      v: html`<${Marks}>${c.waiting.map((a) => html`<${Mark} key=${a} tone="need"><a href=${`${HOME}?agents=1&a=${encodeURIComponent(a)}`}>${a}</a><//>`)}<//>` });
   }
   if (menu) {
     // source 'none': the runtime on the machine did not answer, which is not the same as an
