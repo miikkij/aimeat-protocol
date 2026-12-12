@@ -178,7 +178,7 @@
         "aimeat/src/services/help/participants.ts",
         "aimeat/src/services/help/report.ts"
       ],
-      "digest": "sha256:02c0a3f4d1d3b6dabf23384d",
+      "digest": "sha256:ac2957af8fc43e9530ad9bda",
       "note": "The order an AI follows (find, show, ask), the AI level the node enforces on an answer, the close with thanks and keep, the owner's choices an AI may only lower, and the operator's report tools are decided in these five files."
     },
     "node:aimeat-guided-journey": {
@@ -1167,7 +1167,7 @@
       "aimeat/public/views/appcat.js": "f4e6c7bcdc90cef5"
     },
     "node:aimeat-ask-someone-who-knows": {
-      "aimeat/src/services/help/questions.ts": "a2140a5ef464e342",
+      "aimeat/src/services/help/questions.ts": "06e3cc59ae05ad60",
       "aimeat/src/services/help/respond.ts": "e3250218fe94ab81",
       "aimeat/src/services/help/close.ts": "805970380a80274b",
       "aimeat/src/services/help/participants.ts": "57ad699a6aeaecd7",
