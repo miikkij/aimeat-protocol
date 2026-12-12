@@ -16,16 +16,9 @@
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
+import { BASE, assert, expectRefusal, finish, test } from './helpers/harness.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now();
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-  try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-  catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 type Body = Record<string, any>;
 async function call(path: string, opts: { token?: string; body?: unknown; method?: string } = {}): Promise<{ status: number; body: Body }> {
@@ -62,7 +55,7 @@ async function publicOrgWithCarol(name: string): Promise<string> {
   assert(c.status === 201, `create: ${c.status} ${JSON.stringify(c.body.error)}`);
   const id = orgOf(c.body).id as string;
   const j = await call(`/v1/organisms/${id}/join`, { token: carol.token, method: 'POST' });
-  assert(j.status === 201 || j.status === 200, `carol joins: ${j.status} ${JSON.stringify(j.body.error)}`);
+  assert(j.status === 201, `carol joins: ${j.status} ${JSON.stringify(j.body.error)}`);
   return id;
 }
 
@@ -159,6 +152,13 @@ await test('An agent without publish:public creates a listed organism with a pub
   assert(orgOf(after.body).memberVisibility === 'public', `the list is public after the approval: ${orgOf(after.body).memberVisibility}`);
 });
 
+await test('A member who does not run the organism, and another account, are refused 403 on its member list', async () => {
+  const id = await publicOrgWithCarol('Fence');
+  expectRefusal(await call(`/v1/organisms/${id}`, { token: carol.token, method: 'PUT', body: { member_visibility: 'public' } }), 403, 'ACCESS_DENIED');
+  expectRefusal(await call(`/v1/organisms/${id}`, { token: bob.token, method: 'PUT', body: { member_visibility: 'public' } }), 403, 'ACCESS_DENIED');
+  assert(JSON.stringify(await anonRoster(id)) === '[]', 'the list stays hidden from a stranger');
+});
+
 await test('Usage: an agent holding publish:public and the owner in person set a member list public at once', async () => {
   const id1 = await publicOrgWithCarol('Pub');
   const u1 = await call(`/v1/organisms/${id1}`, { token: publisher.token, method: 'PUT', body: { member_visibility: 'public' } });
@@ -197,5 +197,4 @@ await test('Cleanup: classification off', async () => {
   assert(off.status === 200, `switch off: ${off.status} ${JSON.stringify(off.body.error)}`);
 });
 
-console.log(`\n=== Results: ${passed} passed, ${failed} failed out of ${passed + failed} ===`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

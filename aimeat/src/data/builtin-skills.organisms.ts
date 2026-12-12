@@ -13,6 +13,7 @@
  * @structure ORGANISMS_SKILL_ENTRY
  * @usage import { ORGANISMS_SKILL_ENTRY } from './builtin-skills.organisms.js';
  * @version-history
+ *   2026-12-12 — "Public": a member list shown to anyone is limited and asked about like the organism.
  *   2026-12-08 — "The organism's apps": a bound app stays the organism's when its responsible person
  *     leaves, and a delete or archive unbinds it (services/app/organism-binding/hooks.ts).
  *   2026-12-07 — A publish that waits takes a `note` for the person who decides, and the approval says
@@ -184,7 +185,9 @@ it connects to this node and finds it with \`aimeat_discover { scope: "shared" }
   made private instead and the answer has \`publish_request\`: give them its \`approve_url\`. An
   organism whose classification limits who may see it cannot be made public past that limit
   (\`LABEL_CAPS_AUDIENCE\`, 409): keep it private, or tell the person; only they can allow it, with a
-  written reason.
+  written reason. A member list shown to anyone (\`member_visibility: "public"\`) counts as the
+  organism shown to anyone: the same limit holds it, and when the node asks the person, the list keeps
+  its level and the answer has \`publish_request\`.
 - **The discussion board** (\`board_id\` in the organism's answer) follows the organism: anyone reads
   a public organism's board, and only the members and their AIs read and post on the board of a
   listed or private one. When the organism's visibility changes, the board changes with it, unless
