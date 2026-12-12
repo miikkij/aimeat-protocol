@@ -122,16 +122,21 @@ export async function patchOp(deps: GoalDeps, caller: CallerContext, id: string,
   const goal = await mustRead(deps, access, id);
   if (!actsForOwner(access, goal)) throw new GoalError(403, 'FORBIDDEN', 'The owner or the goal\'s coordinator changes a goal.');
   if (patch.preview) return { preview: previewPatch(goal, patch), goal: goalSummary(goal) };
-  const ends = previewPatch(goal, patch).ends.map(e => e.work);
+  // The works this change ends are decided on the record being written (cur), by who holds them
+  // there: between the first read and the write a work can pass to an agent that stays on the goal,
+  // and that agent's task must not end. The updater may run more than once, so it sets the ids anew.
+  let endedTasks: string[] = [];
   const changed = await updateGoal(deps, access.ownerGhii, id, cur => {
+    const ends = new Set(previewPatch(cur, patch).ends.map(e => e.work));
+    endedTasks = cur.works.filter(w => ends.has(w.id) && w.status === 'claimed' && w.taskId).map(w => w.taskId!);
     const next = applyPatch(cur, patch, access);
-    if (!ends.length) return next;
+    if (!ends.size) return next;
     return {
       ...next,
-      works: next.works.map(w => ends.includes(w.id) && w.status === 'claimed' ? { ...w, status: 'cancelled' as const, settledAt: new Date().toISOString(), reason: 'ended by a change to the goal' } : w),
+      works: next.works.map(w => ends.has(w.id) && w.status === 'claimed' ? { ...w, status: 'cancelled' as const, settledAt: new Date().toISOString(), reason: 'ended by a change to the goal' } : w),
     };
   });
-  await endTasks(deps, changed.works.filter(w => ends.includes(w.id) && w.taskId).map(w => w.taskId!), 'The goal changed and this work is no longer needed. What you did so far stays as material.');
+  await endTasks(deps, endedTasks, 'The goal changed and this work is no longer needed. What you did so far stays as material.');
   return { goal: goalView((await advanceGoal(deps, access.ownerGhii, id)) ?? changed) };
 }
 
