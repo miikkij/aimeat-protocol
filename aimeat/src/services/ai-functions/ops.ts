@@ -22,8 +22,8 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, CapabilityRecord } from '../../storage/interface.js';
 import { isValidGHII, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
-import { checkDefinition, compareSemver, functionRef, parseFunctionRef, type AiFunctionRecord } from './definition.js';
-import { readFunction, removeFunction, rowFor, upsertRow, writeFunctionVersion } from './store.js';
+import { checkDefinition, functionRef, parseFunctionRef, type AiFunctionRecord } from './definition.js';
+import { createFunctionRecord, FunctionRecordRefusal, publishFunctionVersion, readFunction, removeFunction, rowFor, upsertRow } from './store.js';
 import { isCapabilityOwnersSide } from '../capabilities/reach.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
@@ -67,17 +67,26 @@ export async function createFunctionCapability(
   if (!checked.ok) return checked;
   const def = checked.value;
   const { ownerGhii, ownerName } = account.value;
+  const id = functionRef(ownerName, def.name);
+  const exists = (current: string) => refuse(409, 'FUNCTION_EXISTS', `${id} exists at version ${current}. Publish a new version with aimeat_capabilities_update { id, function }.`);
   const existing = await readFunction(deps.storage, ownerGhii, def.name);
-  if (existing) {
-    return refuse(409, 'FUNCTION_EXISTS', `${functionRef(ownerName, def.name)} exists at version ${existing.current}. Publish a new version with aimeat_capabilities_update { id, function }.`);
+  if (existing) return exists(existing.current);
+  if (await deps.storage.getCapability(id)) return refuse(409, 'CAPABILITY_EXISTS', `Capability '${id}' already exists`);
+  // The record first, and only when the name has none: of two creates at the same moment one wins,
+  // and the other is answered 409 here rather than overwriting the winner's definition.
+  const created = await createFunctionRecord(deps.storage, ownerGhii, def, writer.gaii);
+  if (!created) return exists((await readFunction(deps.storage, ownerGhii, def.name))?.current ?? '?');
+  const row = rowFor(ownerName, ownerGhii, def, { visibility: input.visibility ?? 'private', status, now: new Date().toISOString() });
+  try {
+    return { ok: true, value: await deps.storage.createCapability(row) };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (!message.includes('UNIQUE') && !message.includes('duplicate')) throw err;
+    // A row with this id arrived between the check and the insert: the record this call made goes,
+    // so no record is left without its row, and the answer is the generic create's.
+    await removeFunction(deps.storage, ownerGhii, def.name);
+    return refuse(409, 'CAPABILITY_EXISTS', `Capability '${id}' already exists`);
   }
-  if (await deps.storage.getCapability(functionRef(ownerName, def.name))) {
-    return refuse(409, 'CAPABILITY_EXISTS', `Capability '${functionRef(ownerName, def.name)}' already exists`);
-  }
-  await writeFunctionVersion(deps.storage, ownerGhii, def, writer.gaii, null);
-  const now = new Date().toISOString();
-  const row = rowFor(ownerName, ownerGhii, def, { visibility: input.visibility ?? 'private', status, now });
-  return { ok: true, value: await deps.storage.createCapability(row) };
 }
 
 /** The owner's side of the function behind a row, or the operator. */
@@ -117,11 +126,17 @@ export async function updateFunctionCapability(
     if (!checked.ok) return checked;
     const def = checked.value;
     if (def.name !== rec.name) return refuse(400, 'INVALID_INPUT', `function.name is ${rec.name}: a new version keeps the function's name.`);
-    if (compareSemver(def.version, rec.current) <= 0) {
-      return refuse(409, 'VERSION_NOT_NEWER', `function.version ${def.version} is not newer than the current ${rec.current}.`);
+    // The newer-version check runs on the record the write reads (store.ts publishFunctionVersion).
+    let published: AiFunctionRecord;
+    try {
+      published = await publishFunctionVersion(deps.storage, rec.ownerGhii, def, writer.gaii);
+    } catch (err) {
+      if (err instanceof FunctionRecordRefusal) return refuse(err.status, err.code, err.message);
+      throw err;
     }
-    await writeFunctionVersion(deps.storage, rec.ownerGhii, def, writer.gaii, rec);
-    const row = rowFor(ownerName, rec.ownerGhii, def, { visibility, status, now, createdAt: cap.createdAt });
+    // The row follows the record's current version, which is this one unless a newer publish won.
+    const currentDef = published.versions.find(v => v.version === published.current)?.def ?? def;
+    const row = rowFor(ownerName, rec.ownerGhii, currentDef, { visibility, status, now, createdAt: cap.createdAt });
     const written = await upsertRow(deps.storage, row);
     return { ok: true, value: await patchLifecycle(deps.storage, written, patch) };
   }

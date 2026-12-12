@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.110.0 -- 2026-12-12 -- AI functions: how an agent makes, versions, runs and tests one (AI functions phase 1).
  *   v1.109.0 -- 2026-12-11 -- A paid Get apps package bought for the whole AIMEAT: aimeat_package_buy catalogue_buy, catalogue_renew, catalogue_complete.
  *   v1.108.1 -- 2026-12-11 -- Teams: an agent's ask to turn the approval gate off waits for a lead too.
  *   v1.108.0 -- 2026-12-10 -- One key for everyone who uses the owner's extension: shared_vault_secrets.
@@ -694,6 +695,16 @@ reusable: create it with \`aimeat_knowledge_create\` (all its entries in one cal
 
 **Capabilities (use, don't publish).** \`aimeat_capabilities_list\` · \`aimeat_capabilities_get\`
 (read the input schema first) · \`aimeat_capabilities_invoke\`.
+
+**AI functions.** A repeated piece of AI work your owner wants by name (rate an offer, check plain
+language): \`aimeat_capabilities_create\` with \`function\` ({ name, version, prompt, input, output }
+as JSON Schemas of objects) makes one, private to your owner; \`aimeat_capabilities_update\` with
+\`function\` publishes a higher version. \`aimeat_capabilities_invoke\` runs one as you, on your own
+AI and key (it needs ai:use), and \`aimeat_ai_job_start\` with \`function: { id, input }\` runs one in
+the background: \`result\` is always an object that matches its output schema, \`version\` pins an older
+version, and a refusal starts with its code (INPUT_SHAPE, OUTPUT_SHAPE, VERSION_NOT_FOUND).
+\`aimeat_capabilities_list { source_type: 'ai-function' }\` finds them; an eval set of kind \`function\`
+tests one.
 
 **Buying a package for your owner (scope commerce:buy).** \`aimeat_package_buy\` with action \`offer\`
 shows what this node sells it for, the renewal, the days of updates, the licence and who sells; tell

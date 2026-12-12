@@ -55,6 +55,11 @@ export function inputHash(input: Record<string, unknown>): string {
   return sha(canonical(input));
 }
 
+/** A short hash of a whole definition (prompt, schemas, model settings): part of a hit's version. */
+export function definitionHash(def: unknown): string {
+  return sha(canonical(def)).slice(0, 16);
+}
+
 function records(storage: Storage) {
   return serviceRecords<CacheRecord>(storage, 'aifn-cache.', {
     parse: v => (v && typeof v === 'object' && Array.isArray((v as CacheRecord).entries) ? v as CacheRecord : null),

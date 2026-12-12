@@ -120,7 +120,8 @@ const sentFor = (provider: FakeAiProvider, marker: string) => provider.requestsF
         await pointAtStub(alice, provider);
         await pointAtStub(bob, provider);
         const writer = await connectAgent(alice, `aifnw${Date.now()}`, ['capability:write', 'work:request', 'memory:read', 'memory:write']);
-        const runner = await connectAgent(alice, `aifnr${Date.now()}`, ['work:request']);
+        const runner = await connectAgent(alice, `aifnr${Date.now()}`, ['work:request', 'ai:use']);
+        const noAi = await connectAgent(alice, `aifnn${Date.now()}`, ['work:request']);
         const id = `aifn:${alice.name}/rate-offer`;
 
         // ── 1. create ──────────────────────────────────────────────────────────
@@ -322,7 +323,14 @@ const sentFor = (provider: FakeAiProvider, marker: string) => provider.requestsF
             assert(r.status === 403 && r.body?.error?.code === 'PUBLIC_DISABLED', `public ${err(r)}`);
         });
 
-        await test('5e. An agent with work:request alone runs a function but cannot write one', async () => {
+        await test('5e0. An agent without ai:use is refused 403 SCOPE_DENIED naming ai:use, and no model is asked', async () => {
+            const before = provider.requests.length;
+            const r = await invoke(noAi, id, { offer_text: 'OFFER-5E0' });
+            assert(r.status === 403 && r.body?.error?.code === 'SCOPE_DENIED' && String(r.body?.error?.message).includes('ai:use'), `no ai:use ${err(r)}`);
+            assert(provider.requests.length === before, 'the provider was not asked');
+        });
+
+        await test('5e. An agent with work:request and ai:use runs a function but cannot write one', async () => {
             const w = await createFn(runner, rateOffer('runner-made', '1.0.0', 'x'));
             assert(w.status === 403, `write ${err(w)}`);
             provider.queue('chat', good(42), carries('OFFER-5E'));
@@ -344,6 +352,15 @@ const sentFor = (provider: FakeAiProvider, marker: string) => provider.requestsF
             const text = JSON.stringify(logs.body.data);
             assert(text.includes('offer_text'), 'the field name is kept');
             assert(!text.includes('OFFER-5B') && !text.includes('OFFER-2A') && !text.includes('OFFER-5E'), 'no input value is kept');
+            const errors = (logs.body.data.logs ?? logs.body.data.entries ?? logs.body.data.items ?? []).map((l: any) => l.error).filter(Boolean);
+            assert(errors.length > 0 && errors.every((e: string) => /^[A-Z_]+$/.test(e)), `a failure is logged by its code alone: ${JSON.stringify(errors).slice(0, 200)}`);
+            const statsErr = logs.body.data.stats?.lastError;
+            assert(!statsErr || /^[A-Z_]+$/.test(statsErr), `stats.lastError is a code: ${statsErr}`);
+        });
+
+        await test('6a2. Another account cannot take an aifn: id for a capability of its own', async () => {
+            const r = await json('/v1/capabilities', { method: 'POST', headers: auth(bob.token), body: JSON.stringify({ id: `aifn:${alice.name}/squat`, name: 'x', summary: 'x' }) });
+            assert(r.status === 400 && String(r.body?.error?.message).includes('aifn:'), `squat ${err(r)}`);
         });
 
         await test('6b. A memory write under the record\'s key in the owner\'s own namespace does not change the function', async () => {
@@ -380,6 +397,37 @@ const sentFor = (provider: FakeAiProvider, marker: string) => provider.requestsF
             assert(done.revision === '1.1.0' && done.with?.score === 0.5, `one of two cases passes: ${JSON.stringify(done.with)}`);
             const bad = done.with.cases.find((c: any) => c.id === 'bad-input');
             assert(String(bad?.failures?.[0] ?? '').includes('does not contain'), 'the input the schema refused fails its case');
+        });
+
+        // ── 7b. a background AI job ───────────────────────────────────────────
+        await test('7b. An AI job with `function` runs the function in the background and writes its output object to result_key', async () => {
+            provider.queue('chat', good(64), carries('OFFER-7B'));
+            const start = await json('/v1/ai/jobs', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ function: { id, input: { offer_text: 'OFFER-7B' } }, result_key: 'aifn-e2e.job-result' }) });
+            assert(start.status === 202, `start ${err(start)}`);
+            const jobId = start.body.data?.job_id;
+            assert(typeof jobId === 'string', `a job id: ${JSON.stringify(start.body.data)}`);
+            let job: any = null;
+            for (let i = 0; i < 60; i++) {
+                await sleep(250);
+                const g = await json(`/v1/ai/jobs/${jobId}`, { headers: auth(alice.token) });
+                job = g.body?.data?.job ?? g.body?.data;
+                if (job?.state === 'done' || job?.state === 'failed') break;
+            }
+            assert(job?.state === 'done', `the job ended done: ${JSON.stringify(job)?.slice(0, 300)}`);
+            assert(job.function?.version === '1.1.0', `the version is pinned on the record: ${JSON.stringify(job.function)}`);
+            const out = await json('/v1/memory/aifn-e2e.job-result', { headers: auth(alice.token) });
+            assert(out.status === 200 && out.body.data?.value?.score === 64, `the output object is the answer: ${JSON.stringify(out.body.data?.value)}`);
+        });
+
+        await test('7c. A job with `function` refuses the fields the function decides, an input its schema refuses, and a function it may not call', async () => {
+            const both = await json('/v1/ai/jobs', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ function: { id, input: { offer_text: 'x' } }, prompt: 'also this', result_key: 'aifn-e2e.x' }) });
+            assert(both.status === 400 && both.body?.error?.code === 'INVALID_BODY', `prompt beside function ${err(both)}`);
+            const shape = await json('/v1/ai/jobs', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ function: { id, input: { nope: 1 } }, result_key: 'aifn-e2e.x' }) });
+            assert(shape.status === 400 && shape.body?.error?.code === 'INPUT_SHAPE', `input ${err(shape)}`);
+            const priv = await json(`/v1/capabilities/${encodeURIComponent(`aifn:${alice.name}/agent-made`)}`, { headers: auth(bob.token) });
+            assert(priv.status === 404, 'agent-made is private to alice');
+            const other = await json('/v1/ai/jobs', { method: 'POST', headers: auth(bob.token), body: JSON.stringify({ function: { id: `aifn:${alice.name}/agent-made`, input: { offer_text: 'x' } }, result_key: 'aifn-e2e.x' }) });
+            assert(other.status === 404 && other.body?.error?.code === 'NOT_FOUND', `another owner's private function ${err(other)}`);
         });
 
         // ── 8. removal ─────────────────────────────────────────────────────────

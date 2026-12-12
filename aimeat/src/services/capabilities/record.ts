@@ -66,7 +66,11 @@
  *   v1.7.0 — 2026-12-12 — An AI function: a create with `function` and an update or delete of a row
  *     whose source is `ai-function` go to services/ai-functions/ops.ts, which keeps the record and its
  *     row together. The publishing policy holds for a function once it is visible to others; a private
- *     function is allowed under every policy word (AI functions phase 1).
+ *     function is allowed under every policy word (AI functions phase 1). An id that starts with
+ *     `aifn:` is refused on a create without `function`. A request for 'deprecated' on a row never
+ *     published (waiting for review, or rejected) meets the moderation rule as 'active' does, on every
+ *     row: 'deprecated' is reachable and runs, so it published past the review (security diff review
+ *     of the AI functions change, 2026-12-12).
  */
 import { randomUUID, createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
@@ -305,6 +309,10 @@ function sameSource(raw: unknown, stored: CapabilityRecord['source']): boolean {
     return obj.type === stored.type && obj.ref === stored.ref && (obj.version === undefined || obj.version === stored.version);
 }
 
+/** The statuses others reach a row at (reach.ts), and the two of them a request may move a row to that run. */
+const PUBLISHED_STATUSES: ReadonlySet<string> = new Set(['active', 'deprecated', 'disabled']);
+const PUBLISHING_STATUSES: ReadonlySet<string> = new Set(['active', 'deprecated']);
+
 /** Register one capability. Policy first, then the shape, then the insert. */
 export async function createCapability(
     deps: CapabilityDeps,
@@ -319,6 +327,12 @@ export async function createCapability(
     if (input.visibility !== undefined && input.visibility !== null) {
         const refusal = capabilityVisibilityRefusal(input.visibility);
         if (refusal) return refuse(400, 'INVALID_INPUT', refusal);
+    }
+
+    // An id that starts with aifn: names an AI function of the account in it; only the function
+    // service makes one, so another account cannot take an owner's function name for a webhook.
+    if (input.function === undefined && typeof input.id === 'string' && input.id.startsWith('aifn:')) {
+        return refuse(400, 'INVALID_INPUT', 'An id that starts with aifn: belongs to an AI function. Create one with `function`, or choose another id.');
     }
 
     // An AI function (services/ai-functions/) is written by its own service. The publishing policy
@@ -438,9 +452,11 @@ export async function updateCapability(
             }
         }
         const becomesPublic = nextVisibility === 'public' && cap.visibility !== 'public';
+        // A status that publishes (active, deprecated) on a row that was not published, or on a row
+        // becoming public, meets the review as going active does; retiring a published row never waits.
         return updateFunctionCapability(deps, caller, cap, patch, (visibility, requested) => {
-            if (requested === 'active' && (becomesPublic || patch.status === 'active')) {
-                return moderatedStatus(config, visibility, caller.isOperator, 'active');
+            if (PUBLISHING_STATUSES.has(requested) && (becomesPublic || !PUBLISHED_STATUSES.has(cap.status))) {
+                return moderatedStatus(config, visibility, caller.isOperator, requested);
             }
             return requested;
         });
@@ -531,14 +547,17 @@ export async function updateCapability(
     }
 
     // Going ACTIVE with a public capability on a moderated node is the same decision as at create,
-    // and it was enforced on the tool door only: the HTTP door published past the review. Only a
-    // request to go active is redirected, so unpublishing or retiring never waits for anyone.
-    if (updates.status === 'active') {
+    // and it was enforced on the tool door only: the HTTP door published past the review. A request
+    // to go active is redirected, and so is 'deprecated' on a row that was never published (waiting
+    // for review, or rejected), because 'deprecated' is reachable and runs (reach.ts). Retiring a
+    // published row, and unpublishing, never wait for anyone.
+    const requested = updates.status as CapabilityRecord['status'] | undefined;
+    if (requested === 'active' || (requested === 'deprecated' && !PUBLISHED_STATUSES.has(cap.status))) {
         updates.status = moderatedStatus(
             config,
             (updates.visibility as string | undefined) ?? cap.visibility,
             caller.isOperator,
-            'active',
+            requested,
         );
     }
 

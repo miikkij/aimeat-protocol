@@ -33,16 +33,26 @@ import { validateValueAgainstSchema } from '../schema-validator.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { functionRef, type AiFunctionDefinition, type AiFunctionRecord } from './definition.js';
-import { cacheKeyOf, inputHash, readCached, settingsFingerprint, writeCached } from './cache.js';
+import { cacheKeyOf, definitionHash, inputHash, readCached, settingsFingerprint, writeCached } from './cache.js';
+import { takeAiCallOnNode } from '../account/limits.js';
 
 /** The largest input a run takes, as JSON. */
 export const INPUT_MAX_BYTES = 100 * 1024;
 
+/** What a run reads of its caller: a door's CallerContext has it, and an AI job builds it from its record. */
+export type FunctionSession = Pick<CallerContext, 'principal' | 'ownerGhii' | 'payer' | 'visitor' | 'anonymous'>;
+
 export interface FunctionCaller {
-  /** The session's caller object (services/caller-context.ts). */
-  session: CallerContext;
+  /** The session's caller object (services/caller-context.ts), or an AI job's starter. */
+  session: FunctionSession;
   /** Who asks, as the AI planner reads it (aiCallerFromCredential on REST, aiCallerOfPrincipal on MCP). */
   ai: AiCallerContext;
+  /**
+   * The caller may make model calls: the owner in person, or a credential holding ai:use, the rule
+   * every endpoint that calls a model holds (auth/ai-gate.ts). The door answers it; an AI job's start
+   * already asked it.
+   */
+  aiAllowed: boolean;
 }
 
 export interface FunctionRunResult {
@@ -57,6 +67,7 @@ export interface FunctionRunResult {
   /** Model calls this run made: 0 from the cache, 1, or 2 after a retry. */
   modelCalls: number;
   costUsd: number;
+  tokens: number;
   keySource?: 'agent' | 'own' | 'node';
   provenanceId?: string;
 }
@@ -115,22 +126,12 @@ export function pickVersion(rec: AiFunctionRecord, pinned?: string): AiFunctionD
 
 const localName = (ghii: string) => localAccountOf(ghii) ?? ghii;
 
-export async function runAiFunction(
-  deps: { storage: Storage; config: AimeatConfig },
-  caller: FunctionCaller,
-  rec: AiFunctionRecord,
-  input: unknown,
-  opts: { version?: string; noCache?: boolean } = {},
-): Promise<FunctionRunResult> {
-  const { storage, config } = deps;
-  const { session } = caller;
-  if (session.visitor || session.anonymous) {
-    throw new FunctionRunError('FUNCTION_CALLER_NOT_SUPPORTED', 403,
-      'An AI function runs as a signed-in account or agent of this node. A session from another node, or an anonymous one, cannot run it yet.');
-  }
-  const def = pickVersion(rec, opts.version);
-  const ref = functionRef(localName(rec.ownerGhii), rec.name);
-
+/**
+ * The input as one object inside the size bound that the version's input schema accepts, or a
+ * refusal. The run asks it, and so does an AI job's start, so a job with a wrong input is refused
+ * before it queues.
+ */
+export function assertFunctionInput(def: AiFunctionDefinition, ref: string, input: unknown): Record<string, unknown> {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw new FunctionRunError('INPUT_SHAPE', 400, 'input is one JSON object that matches the function\'s input schema.');
   }
@@ -143,23 +144,60 @@ export async function runAiFunction(
     throw new FunctionRunError('INPUT_SHAPE', 400, `input does not match the input schema of ${ref}: ${(inCheck.errors ?? []).slice(0, 5).join('; ')}`,
       { errors: (inCheck.errors ?? []).slice(0, 20) });
   }
+  return inputObj;
+}
+
+export async function runAiFunction(
+  deps: { storage: Storage; config: AimeatConfig },
+  caller: FunctionCaller,
+  rec: AiFunctionRecord,
+  input: unknown,
+  opts: { version?: string; noCache?: boolean; limit?: 'exempt' } = {},
+): Promise<FunctionRunResult> {
+  const { storage, config } = deps;
+  const { session } = caller;
+  if (session.visitor || session.anonymous) {
+    throw new FunctionRunError('FUNCTION_CALLER_NOT_SUPPORTED', 403,
+      'An AI function runs as a signed-in account or agent of this node. A session from another node, or an anonymous one, cannot run it yet.');
+  }
+  const def = pickVersion(rec, opts.version);
+  const ref = functionRef(localName(rec.ownerGhii), rec.name);
+  const inputObj = assertFunctionInput(def, ref, input);
+
+  if (!caller.aiAllowed) {
+    throw new FunctionRunError('SCOPE_DENIED', 403,
+      'Running an AI function makes model calls in your owner\'s name, which needs the permission ai:use. The owner gives it to this agent or app on its page in Settings & Controls.',
+      { required: 'ai:use' });
+  }
 
   const { payer, agent } = session.payer;
   const useCache = def.cache.ttlSeconds > 0 && !opts.noCache;
   const hash = inputHash(inputObj);
+  // The version number and a hash of the definition itself: a function removed and made again under
+  // the same number with another prompt never answers from the old prompt's results.
+  const versionKey = `${def.version}#${definitionHash(def)}`;
   const cacheKey = cacheKeyOf(session.principal, ref);
   let fingerprint = '';
   if (useCache) {
     fingerprint = await settingsFingerprint(storage, payer);
-    const hit = await readCached(storage, session.ownerGhii, cacheKey, { hash, version: def.version, fingerprint })
+    const hit = await readCached(storage, session.ownerGhii, cacheKey, { hash, version: versionKey, fingerprint })
       .catch(err => { logger.warn('ai-function cache read failed; the run asks the model', { ref, error: String(err) }); return null; });
     if (hit) {
-      return { output: hit.result, function: ref, version: def.version, model: hit.model, cached: true, cachedAt: hit.at, modelCalls: 0, costUsd: 0 };
+      return { output: hit.result, function: ref, version: def.version, model: hit.model, cached: true, cachedAt: hit.at, modelCalls: 0, costUsd: 0, tokens: 0 };
     }
+  }
+
+  // One turn of the account's AI call limit per run that asks the model (services/account/limits.ts),
+  // as POST /v1/ai/complete takes one; a cache hit asks nothing and takes none. An AI job's run was
+  // counted when the job started.
+  if (opts.limit !== 'exempt') {
+    const turn = await takeAiCallOnNode(config, session.principal);
+    if (!turn.ok) throw new FunctionRunError(turn.code, 429, turn.message, { retry_after_seconds: turn.retryAfterSec });
   }
 
   const systemPrompt = systemPromptOf(def);
   let costUsd = 0;
+  let tokens = 0;
   let modelCalls = 0;
   const ask = async (problem?: string) => {
     modelCalls++;
@@ -171,6 +209,7 @@ export async function runAiFunction(
       ...caller.ai,
     });
     costUsd += r.usage?.costUsd ?? 0;
+    tokens += r.usage?.totalTokens ?? 0;
     return r;
   };
 
@@ -192,11 +231,11 @@ export async function runAiFunction(
     }
     const output = parsed.value;
     if (useCache) {
-      await writeCached(storage, session.ownerGhii, cacheKey, { hash, version: def.version, fingerprint, ttlSeconds: def.cache.ttlSeconds, model: answer.model, result: output })
+      await writeCached(storage, session.ownerGhii, cacheKey, { hash, version: versionKey, fingerprint, ttlSeconds: def.cache.ttlSeconds, model: answer.model, result: output })
         .catch(err => logger.warn('ai-function cache write failed; the result is answered uncached', { ref, error: String(err) }));
     }
     return {
-      output, function: ref, version: def.version, model: answer.model, cached: false, modelCalls, costUsd,
+      output, function: ref, version: def.version, model: answer.model, cached: false, modelCalls, costUsd, tokens,
       keySource: answer.keySource, ...(answer.provenance?.id ? { provenanceId: answer.provenance.id } : {}),
     };
   } catch (err) {

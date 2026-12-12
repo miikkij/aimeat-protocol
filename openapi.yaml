@@ -25871,6 +25871,20 @@ paths:
                   description: One of the caller's provider ids, or a type. No fallback then.
                 role:
                   $ref: '#/components/schemas/AiCallRole'
+                function:
+                  type: object
+                  description: >-
+                    Run an AI function as the job in place of a prompt. The function must be one the
+                    caller may invoke (404 NOT_FOUND otherwise, at the start and again when the job
+                    runs); its version is pinned at the start (404 VERSION_NOT_FOUND for one not
+                    kept); `input` must match its input schema (400 INPUT_SHAPE). The output object is
+                    written to `result_key`. A job with `function` takes no prompt, prompt_key,
+                    input_keys, system_prompt, json, op, model, provider or role (400 INVALID_BODY).
+                  required: [id, input]
+                  properties:
+                    id: { type: string, description: 'aifn:<owner>/<name>' }
+                    version: { type: string }
+                    input: { type: object }
                 audio_key:
                   type: string
                   description: Required for op transcribe; a file in the caller's own storage (404 `NOT_FOUND` when it is not there, 400 `AUDIO_TOO_LARGE` over the node's limit).

@@ -14,6 +14,7 @@
  * @structure aiJobTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { aiJobTools } from './tool-call-defs-ai-jobs.js';
  * @version-history
+ *   v1.3.0 -- 2026-12-12 -- aimeat_ai_job_start forwards `function` (AI functions phase 1).
  *   v1.2.1 -- 2026-10-19 -- aimeat_ai_job_get's description names finish_reason and truncated (wish
  *     ai-jobs-run-uncapped-and-report-a-cut-answer).
  *   v1.2.0 -- 2026-09-28 -- aimeat_ai_job_start declares and forwards `role`, the AI role the call runs as.
@@ -49,6 +50,7 @@ export const aiJobTools: ConnectCliToolDefinition[] = [
             language: { type: 'string', description: 'For op transcribe: an ISO-639-1 language hint.' },
             size: { type: 'string', description: 'For op image: a provider-specific size, e.g. 1024x1024.' },
             role: { type: 'string', description: AI_ROLE_PARAM },
+            function: { type: 'object', description: 'Run an AI function as the job instead of a prompt: { id, version?, input }.' },
         },
         handler: ({ client }, input) => {
             const inputKeys = optionalArray(input, 'input_keys');
@@ -82,6 +84,8 @@ export const aiJobTools: ConnectCliToolDefinition[] = [
             if (size !== undefined) body.size = size;
             const role = optionalString(input, 'role');
             if (role !== undefined) body.role = role;
+            const fn = optionalRecord(input, 'function');
+            if (fn) body.function = fn;
             return client.post('/v1/ai/jobs', body);
         },
     },

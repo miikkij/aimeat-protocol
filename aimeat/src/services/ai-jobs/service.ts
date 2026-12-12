@@ -22,6 +22,9 @@
  *   const service = new AiJobService(config, storage);
  *   await service.startJob({ prompt, result_key }, { ownerGhii, createdBy });
  * @version-history
+ *   v1.22.0 -- 2026-12-12 -- A job may run an AI function (`function: { id, version?, input }`): the
+ *     start checks the function is callable by the job's principal, pins its version and checks the
+ *     input, and the job assembles no prompt (AI functions phase 1).
  *   v1.21.0 -- 2026-11-08 -- An erased account's job is let go with nothing written under its identity:
  *     run-gate.ts answers `drop`, and dropAccountJobs, which the owner erasure calls, aborts the
  *     account's live jobs and takes them off the index; each paid or writing step asks first whether
@@ -133,6 +136,8 @@ import { presentMemory } from '../classification/present-memory.js';
 import { fireOnDone } from './on-done.js';
 import { aiOpOf, aiOpRefusal } from './op.js';
 import { runJobOp, assertAudioInReach, type JobOpOutcome } from './run-op.js';
+import { startFunctionJob } from '../ai-functions/job.js';
+import { FunctionRunError } from '../ai-functions/run.js';
 import { fileJobPictureRequest } from './picture-request.js';
 import { takeAiCallOnNode } from '../account/limits.js';
 import { emitAiJobFinished } from './finished-listeners.js';
@@ -210,6 +215,12 @@ export class AiJobService implements AiJobStarter {
         this.assertKeysInReach(input);
         this.assertOpFields(input);
         const op = aiOpOf(input.op);
+        // An AI function in place of a prompt: callable by this principal, its version pinned now, its
+        // input accepted by that version's schema (services/ai-functions/job.ts).
+        const fn = input.function ? await startFunctionJob(this.storage, ownerGhii, input.function).catch(err => {
+            if (err instanceof FunctionRunError) throw new AiJobError(err.code, err.statusCode, err.message);
+            throw err;
+        }) : undefined;
 
         if (chainDepth > this.config.aiJobMaxChain) {
             throw new AiJobError('AI_JOB_CHAIN_TOO_DEEP', 422,
@@ -257,7 +268,7 @@ export class AiJobService implements AiJobStarter {
         // over the cap. A transcription has no prompt: its read is the audio file's metadata, which
         // answers 404 for a key that is not in the owner's own storage.
         const { prompt, warnings, labelRank } = await this.prepareInput(ownerGhii, {
-            ...input, op, ...(ctx.startedBy ? { started_by: ctx.startedBy } : {}), ...(ctx.readAs ? { read_as: ctx.readAs } : {}),
+            ...input, function: fn, op, ...(ctx.startedBy ? { started_by: ctx.startedBy } : {}), ...(ctx.readAs ? { read_as: ctx.readAs } : {}),
         });
 
         // The account's AI call limit (services/account/limits.ts): POST /v1/ai/jobs and
@@ -278,6 +289,7 @@ export class AiJobService implements AiJobStarter {
             owner: ownerGhii,
             ...(input.app_id ? { app_id: input.app_id } : {}),
             ...(ctx.extension ? { extension: ctx.extension } : {}),
+            ...(fn ? { function: fn } : {}),
             ...(input.prompt ? { prompt: input.prompt } : {}),
             ...(input.prompt_key ? { prompt_key: input.prompt_key } : {}),
             ...(input.input_keys?.length ? { input_keys: input.input_keys } : {}),
@@ -750,9 +762,11 @@ export class AiJobService implements AiJobStarter {
      */
     private async prepareInput(
         ownerGhii: string,
-        spec: Pick<AiJobRecord, 'op' | 'prompt' | 'prompt_key' | 'input_keys' | 'audio_key' | 'started_by' | 'read_as'>,
+        spec: Pick<AiJobRecord, 'op' | 'prompt' | 'prompt_key' | 'input_keys' | 'audio_key' | 'started_by' | 'read_as' | 'function'>,
     ): Promise<{ prompt: string; warnings?: AiJobClassificationWarnings; labelRank?: number | null }> {
         const deps = { storage: this.storage, config: this.config };
+        // An AI function's job reads nothing here: its input is on the record, and its run reads the function.
+        if (spec.function) return { prompt: '' };
         // Which same-owner records and files the model may be handed (starter.ts jobReadViewer).
         const viewer = jobReadViewer(spec);
         if (aiOpOf(spec.op) === 'transcribe') {

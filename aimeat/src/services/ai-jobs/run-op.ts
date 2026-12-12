@@ -21,6 +21,8 @@
  * @structure runJobOp(deps, job, prompt, signal) → JobOpOutcome · assertAudioInReach(deps, owner, key, viewer?)
  * @usage const outcome = await runJobOp({ storage, config }, entry.job, entry.prompt, signal);
  * @version-history
+ *   v1.11.0 -- 2026-12-12 -- A job with `function` runs the AI function as the job's principal
+ *     (services/ai-functions/job.ts) and answers its output object (AI functions phase 1).
  *   v1.10.2 -- 2026-11-08 -- The transcription's audio read asks the labels a data package version keeps of a
  *     package file (services/ai/inputs.ts readAiFile; secaudit2026nov08b round 15b).
  *   v1.10.1 -- 2026-11-04 -- The payer is the job principal's caller facts (`principalCaller(owner).payer`,
@@ -69,6 +71,8 @@ import { transcribeForOwner } from '../ai/transcription.js';
 import { principalCaller } from '../caller-facts.js';
 import { aiOpOf } from './op.js';
 import { AiJobError, type AiJobRecord, type AiJobClassificationWarnings } from './types.js';
+import { runFunctionJob } from '../ai-functions/job.js';
+import { FunctionRunError } from '../ai-functions/run.js';
 
 /** What the provider's answer cost, carried onto the job record for every op the same way. */
 export interface JobSpend {
@@ -161,6 +165,18 @@ async function runJobOpNow(
         signal,
     };
     const op = aiOpOf(job.op);
+
+    // An AI function: the same run as a call (services/ai-functions/job.ts), as the job's principal
+    // under the starter's rules; its output object is the job's answer, written as it is.
+    if (job.function) {
+        try {
+            const run = await runFunctionJob(deps, { owner: job.owner, function: job.function, ...(job.started_by ? { started_by: job.started_by } : {}) }, who);
+            return { value: run.output, parseJson: false, spend: { cost_usd: run.costUsd, tokens: run.tokens, ...(run.provenanceId ? { provenance_id: run.provenanceId } : {}) } };
+        } catch (err) {
+            if (err instanceof FunctionRunError) throw new AiJobError(err.code, err.statusCode, err.message);
+            throw err;
+        }
+    }
 
     if (op === 'image') {
         // A picture asked to be public meets the publish gate the answer's record meets

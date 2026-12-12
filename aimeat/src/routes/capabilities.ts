@@ -95,6 +95,12 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
   const resolve = (req: Request) => resolveIdentity(req.auth!, config.nodeId);
   /** Who is asking, in the shape the shared write expects. */
   const caller = async (req: Request) => ({ gaii: resolve(req), isOperator: await isOperatorCaller(storage, req.auth) });
+  // Who an AI function runs as: the caller object, who asks as the model policy reads it (an app
+  // grant is its app), and whether it may call a model at all (the owner in person, or ai:use).
+  const functionCallerOf = (req: Request) => {
+    const session = callerOf(req, config.nodeId, storage);
+    return { session, ai: aiCallerOf(req, config.nodeId), aiAllowed: session.has('ai:use') };
+  };
 
   // ── Discovery (Tier 0 for public, Tier 1 for private) ──
 
@@ -224,7 +230,7 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
       const result = await invokeCapability(config, storage, cap, input, callerGhii, jwt, mode,
         undefined, {
           ...callAuthority(req.auth!), principal: callerPrincipal(req.auth!, config.nodeId),
-          ...(isFunction ? { functionCaller: { session: callerOf(req, config.nodeId, storage), ai: aiCallerOf(req, config.nodeId) }, ...(version ? { functionVersion: version } : {}) } : {}),
+          ...(isFunction ? { functionCaller: functionCallerOf(req), ...(version ? { functionVersion: version } : {}) } : {}),
         });
 
       // The call log of a function keeps the input's field names only: its owner reads the log, and
@@ -239,7 +245,9 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
       const message = err instanceof Error ? err.message : String(err);
 
       const isFunction = cap.source.type === 'ai-function';
-      await recordCapabilityInvocation({ storage }, cap, callerGhii, isFunction ? fieldNamesOf(input) : input, { ok: false, message });
+      // A function's failure is logged by its code alone: the message can carry words of the caller's
+      // input or of the model's answer, and the row's stats and log are read by others.
+      await recordCapabilityInvocation({ storage }, cap, callerGhii, isFunction ? fieldNamesOf(input) : input, { ok: false, message: isFunction ? code : message });
 
       // This refusal names the node setting that asked in details; a function's refusal names what was
       // wrong with the input or the answer; other throws keep their old shape.

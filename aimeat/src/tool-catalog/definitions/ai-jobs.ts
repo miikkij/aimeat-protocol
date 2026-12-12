@@ -14,6 +14,7 @@
  * @structure aiJobTools -- AimeatToolDefinition[]
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-12 — aimeat_ai_job_start takes `function` (AI functions phase 1).
  *   2026-10-27 — Every string field has a length limit from models/input-limits.ts (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  *   2026-10-20 — aimeat_ai_job_start: on_done needs ext:invoke, and a public result_visibility is
  *     asked of the publish gate like any memory write (secaudit 2026-10, ai-jobs/service.ts).
@@ -66,6 +67,7 @@ export const aiJobTools = [
             language: { type: 'string', description: 'For op "transcribe": an ISO-639-1 language hint, e.g. "fi". Omit to use the owner\'s setting or auto-detect.' },
             size: { type: 'string', description: 'For op "image": a provider-specific size, e.g. "1024x1024".' },
             role: { type: 'string', description: AI_ROLE_PARAM, zod: z.string().min(1).max(300) },
+            function: { type: 'object', description: 'Run an AI function as the job instead of a prompt: { id: "aifn:<owner>/<name>", version?, input }. The function must be one you may call; its version is pinned when the job starts, input must match its input schema, and the output object is written to result_key. Leave out prompt, prompt_key, input_keys, system_prompt, json, op, model, provider and role: the function decides them.', zod: z.object({ id: z.string().min(1).max(200), version: z.string().max(20).optional(), input: z.record(z.string(), z.unknown()) }) },
         },
     },
     {

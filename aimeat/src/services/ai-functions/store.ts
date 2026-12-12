@@ -15,7 +15,8 @@
  *   /v1/capabilities/:id/invoke runs. The record is the truth and the row a projection of its current
  *   version, written by this file only, after the record. The aggregator does not scan this source
  *   type, so its cleanup never touches these rows.
- * @structure functionRecords · readFunction · writeFunctionVersion · removeFunction · rowFor · upsertRow
+ * @structure functionRecords · readFunction · createFunctionRecord · publishFunctionVersion ·
+ *   FunctionRecordRefusal · removeFunction · rowFor · upsertRow
  * @usage
  *   const rec = await readFunction(storage, ownerGhii, 'rate-offer');
  * @version-history
@@ -24,7 +25,7 @@
 import { createHash } from 'node:crypto';
 import type { Storage, CapabilityRecord } from '../../storage/interface.js';
 import { serviceRecords } from '../service-records.js';
-import { functionRef, LIMITS, type AiFunctionDefinition, type AiFunctionRecord } from './definition.js';
+import { compareSemver, functionRef, LIMITS, type AiFunctionDefinition, type AiFunctionRecord } from './definition.js';
 
 /** The record prefix in the account's service namespace. */
 export const FUNCTION_RECORD_PREFIX = 'aifn.';
@@ -46,21 +47,44 @@ export async function readFunction(storage: Storage, ownerGhii: string, name: st
 }
 
 /**
- * Add one version and make it current. The put retries on the record's version, so two writers at
- * the same moment never lose one another's version unseen; the version check runs on the live record.
+ * The first version of a new function, written only when the name has no record. Null when one
+ * exists: two creates of one name at the same moment give one record, and the loser is told.
  */
-export async function writeFunctionVersion(
-  storage: Storage, ownerGhii: string, def: AiFunctionDefinition, publishedBy: string, existing: AiFunctionRecord | null,
-): Promise<AiFunctionRecord> {
+export async function createFunctionRecord(
+  storage: Storage, ownerGhii: string, def: AiFunctionDefinition, publishedBy: string,
+): Promise<AiFunctionRecord | null> {
   const now = new Date().toISOString();
-  const versions = [{ version: def.version, def, publishedAt: now, publishedBy }, ...(existing?.versions ?? [])]
-    .slice(0, LIMITS.versionsKept);
   const record: AiFunctionRecord = {
-    spec: 'aimeat.ai-function/v1', name: def.name, ownerGhii, current: def.version, versions,
-    createdAt: existing?.createdAt ?? now, updatedAt: now,
+    spec: 'aimeat.ai-function/v1', name: def.name, ownerGhii, current: def.version,
+    versions: [{ version: def.version, def, publishedAt: now, publishedBy }], createdAt: now, updatedAt: now,
   };
-  await functionRecords(storage).put(ownerGhii, def.name, record);
-  return record;
+  return (await functionRecords(storage).create(ownerGhii, def.name, record)) ? record : null;
+}
+
+/** A refusal raised inside a record change, which writes nothing. */
+export class FunctionRecordRefusal extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) { super(message); }
+}
+
+/**
+ * Add one version and make it current. The list and the newer-version check are made from the
+ * record the write reads, and made again when a concurrent publish got there first, so two
+ * publishes at the same moment never lose one another's version, and an older one is refused.
+ */
+export async function publishFunctionVersion(
+  storage: Storage, ownerGhii: string, def: AiFunctionDefinition, publishedBy: string,
+): Promise<AiFunctionRecord> {
+  return functionRecords(storage).update(ownerGhii, def.name, live => {
+    if (!live) throw new FunctionRecordRefusal(404, 'NOT_FOUND', 'The function was removed while the new version was published.');
+    if (compareSemver(def.version, live.current) <= 0) {
+      throw new FunctionRecordRefusal(409, 'VERSION_NOT_NEWER', `function.version ${def.version} is not newer than the current ${live.current}.`);
+    }
+    const now = new Date().toISOString();
+    return {
+      ...live, current: def.version, updatedAt: now,
+      versions: [{ version: def.version, def, publishedAt: now, publishedBy }, ...live.versions].slice(0, LIMITS.versionsKept),
+    };
+  });
 }
 
 export async function removeFunction(storage: Storage, ownerGhii: string, name: string): Promise<boolean> {

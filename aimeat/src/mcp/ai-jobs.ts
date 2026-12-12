@@ -24,6 +24,7 @@
  * @structure registerAiJobTools(mcp, storage, config, getAgentGaii, scopes, caller)
  * @usage registerAiJobTools(mcp, storage, config, () => agentGaii, scopes, caller);
  * @version-history
+ *   2026-12-12 — aimeat_ai_job_start takes `function`: the job runs an AI function (AI functions phase 1).
  *   2026-11-04 — The running AI job service is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveAiJobService (codebase analysis 2026-11-03, item D-i).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
@@ -105,6 +106,8 @@ export function registerAiJobTools(
             if (!owner) return err('Could not resolve caller owner');
             try {
                 const started = await service().startJob({
+                    // An AI function in place of a prompt (services/ai-functions/job.ts).
+                    ...(a.function !== undefined ? { function: a.function } : {}),
                     ...(a.prompt !== undefined ? { prompt: a.prompt } : {}),
                     ...(a.prompt_key !== undefined ? { prompt_key: a.prompt_key } : {}),
                     ...(a.input_keys ? { input_keys: a.input_keys } : {}),

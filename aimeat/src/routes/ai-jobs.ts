@@ -43,6 +43,7 @@
  * @structure aiJobsRouter(config, storage, service)
  * @usage app.use(aiJobsRouter(config, storage, aiJobService));
  * @version-history
+ *   v1.6.0 — 2026-12-12 — POST /v1/ai/jobs takes `function: { id, version?, input }`: the job runs an AI function (AI functions phase 1).
  *   v1.5.0 — 2026-10-05 — The AI call limit is counted per account in the service, so the MCP tools share it (secaudit 2026-10, C5).
  *     POST /v1/ai/jobs has no path limiter: startJob counts, as it does for aimeat_ai_job_start.
  *   v1.4.0 — 2026-09-29 — POST /v1/ai/jobs records who started the job (identity, account, roles,
@@ -103,6 +104,7 @@ export function aiJobsRouter(config: AimeatConfig, storage: Storage, service: Ai
                 on_done?: { extension?: string; action?: string };
                 op?: string; provider?: string; audio_key?: string; language?: string; size?: string;
                 role?: unknown;
+                function?: { id?: unknown; version?: unknown; input?: unknown };
             };
 
             if (body.input_keys !== undefined
@@ -120,6 +122,8 @@ export function aiJobsRouter(config: AimeatConfig, storage: Storage, service: Ai
 
             try {
                 const started = await service.startJob({
+                    // An AI function in place of a prompt, as given: op.ts and services/ai-functions/job.ts check it.
+                    ...(body.function !== undefined ? { function: body.function } : {}),
                     ...(body.prompt !== undefined ? { prompt: String(body.prompt) } : {}),
                     ...(body.prompt_key !== undefined ? { prompt_key: String(body.prompt_key) } : {}),
                     ...(body.input_keys ? { input_keys: body.input_keys } : {}),

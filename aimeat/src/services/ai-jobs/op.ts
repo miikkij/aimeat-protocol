@@ -24,6 +24,8 @@
  *   const why = aiOpRefusal(input);
  *   if (why) throw new AiJobError('INVALID_BODY', 400, why);
  * @version-history
+ *   v1.2.0 — 2026-12-12 — `function`: a job that runs an AI function takes no prompt, op, model, role or
+ *     other field the function decides itself (AI functions phase 1).
  *   v1.1.0 — 2026-09-28 — `role`, the AI role the call runs as, on any op: a string of 1 to 300 characters.
  *   v1.0.0 — 2026-09-28 — Initial (System 2 plan, V5).
  */
@@ -45,7 +47,12 @@ export interface AiOpFields {
     size?: unknown;
     /** The AI role the call runs as (services/ai/roles.ts); any op. */
     role?: unknown;
+    /** An AI function the job runs in place of a prompt; it brings its own prompt, model settings and output. */
+    function?: unknown;
 }
+
+/** The fields an AI function decides for itself, so a job that names one may not give them. */
+const FUNCTION_OWNS = ['prompt', 'prompt_key', 'input_keys', 'system_prompt', 'json', 'audio_key', 'language', 'size', 'role', 'model', 'provider'] as const;
 
 /** The longest role name a job or a step may give; the same bound the AI routes hold (readCallRole). */
 const ROLE_MAX_CHARS = 300;
@@ -66,7 +73,17 @@ const given = (v: unknown): boolean => v !== undefined && v !== null && v !== ''
  * prompt is refused by the prompt assembly, as it was before `op` existed. On any op, a `role` that is
  * not a string of 1 to 300 characters.
  */
-export function aiOpRefusal(spec: AiOpFields): string | null {
+export function aiOpRefusal(spec: AiOpFields & { model?: unknown; provider?: unknown }): string | null {
+    if (spec.function !== undefined) {
+        // An AI function brings its own prompt, model settings and output shape; a field the job would
+        // accept and then not use is refused, as for the other ops.
+        const f = spec.function;
+        if (!f || typeof f !== 'object' || Array.isArray(f)) return 'function is { id, version?, input }: the AI function to run and its input object.';
+        if (spec.op !== undefined && spec.op !== 'text') return 'A job that runs an AI function has no op of its own: leave op out.';
+        const extra = FUNCTION_OWNS.filter(k => given((spec as Record<string, unknown>)[k]));
+        if (extra.length) return `A job that runs an AI function takes no ${extra.join(', ')}: the function decides them. Give its input in function.input.`;
+        return null;
+    }
     const op = spec.op ?? 'text';
     if (typeof op !== 'string' || !(AI_OPS as readonly string[]).includes(op)) {
         return `op must be one of ${AI_OPS.join(', ')}; got ${JSON.stringify(op)}.`;

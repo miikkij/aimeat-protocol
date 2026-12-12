@@ -200,7 +200,7 @@ export function registerCapabilitiesTools(
                 const result = await invokeCapability(config, storage, cap, input, callerGhii, getToken() ?? '',
                     args.mode || 'normal', undefined, {
                         scopes,
-                        ...(isFunction ? { functionCaller: { session, ai: aiCallerOfPrincipal(callerGhii) }, ...(args.version ? { functionVersion: args.version } : {}) } : {}),
+                        ...(isFunction ? { functionCaller: { session, ai: aiCallerOfPrincipal(callerGhii), aiAllowed: session.has('ai:use') }, ...(args.version ? { functionVersion: args.version } : {}) } : {}),
                     });
 
                 // Stats AND a line in the capability's call log. This door wrote the counters only,
@@ -211,8 +211,10 @@ export function registerCapabilitiesTools(
                 return { content: [{ type: 'text' as const, text: JSON.stringify(result) }] };
             } catch (err) {
                 const message = err instanceof Error ? err.message : String(err);
-                await recordCapabilityInvocation({ storage }, cap, callerGhii, logged, { ok: false, message });
                 const code = (err as { code?: unknown })?.code;
+                // A function's failure is logged by its code alone, as on the REST twin.
+                await recordCapabilityInvocation({ storage }, cap, callerGhii, logged,
+                    { ok: false, message: isFunction ? (typeof code === 'string' ? code : 'INVOKE_FAILED') : message });
                 const prefix = isFunction && typeof code === 'string' ? `${code}: ` : '';
                 return withCaughtError({ content: [{ type: 'text' as const, text: `Invoke failed: ${prefix}${message}` }], isError: true }, err);
             }

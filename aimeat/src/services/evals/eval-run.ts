@@ -233,6 +233,10 @@ export async function startEvalRun(
   if (!set) return refuse(404, 'NO_EVAL_SET', `There is no eval set for ${target.kind} ${target.name}: write one with aimeat_eval_set.`);
   const resolved = await resolveTarget(deps, caller, target);
   if ('ok' in resolved) return resolved;
+  // A function's trials call a model as the caller, which needs ai:use as every model call does.
+  if (resolved.fn && !caller.session.has('ai:use')) {
+    return refuse(403, 'SCOPE_DENIED', 'An eval run of an AI function runs the function as you, which makes model calls and needs the permission ai:use.');
+  }
   const plan = planOf(set, target, resolved);
   if (opts.dryRun) return { ok: true, data: { dry_run: true, ...plan } };
 
@@ -297,7 +301,7 @@ async function functionTrialAnswer(deps: EvalDeps, caller: EvalCaller, rec: AiFu
     return 'INPUT_SHAPE: the case prompt is not a JSON object';
   }
   try {
-    const run = await runAiFunction(deps, { session: caller.session, ai: aiCallerOfPrincipal(caller.principal) }, rec, input, { version: rec.current, noCache: true });
+    const run = await runAiFunction(deps, { session: caller.session, ai: aiCallerOfPrincipal(caller.principal), aiAllowed: caller.session.has('ai:use') }, rec, input, { version: rec.current, noCache: true });
     return JSON.stringify(run.output);
   } catch (err) {
     if (err instanceof FunctionRunError && (err.code === 'INPUT_SHAPE' || err.code === 'OUTPUT_SHAPE' || err.code === 'INPUT_TOO_LARGE')) {

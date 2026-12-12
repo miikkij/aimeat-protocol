@@ -14,6 +14,7 @@
  *   StartAiJobInput · AiJobError · AiJobResultRead · AiJobStarter
  * @usage import type { AiJobRecord } from './types.js';
  * @version-history
+ *   v1.15.0 -- 2026-12-12 -- `function` on the record and the start input: an AI function run as the job (AI functions phase 1).
  *   v1.14.0 -- 2026-11-08 -- `waiting`: a queued job of a deactivated account says why it does not run
  *     (secaudit2026nov08 round 14, reclaimJobs:restarts-deactivated-account-job).
  *   v1.13.0 -- 2026-11-04 -- `stopped_at` and `requeued_after_stop`: a job the node stopped is queued
@@ -50,6 +51,7 @@
  *   v1.0.0 — 2026-08-31 — Initial.
  */
 import type { AiOp } from './op.js';
+import type { AiJobFunction } from '../ai-functions/job.js';
 import type { warningsNote } from '../classification/reader.js';
 import type { AiCallLimitMark } from '../account/limits.js';
 import type { MemoryRecord } from '../../storage/interface.js';
@@ -87,6 +89,8 @@ export interface AiJobRecord {
     input_keys?: string[];
     model?: string;
     system_prompt?: string;
+    /** An AI function the job runs in place of a prompt (services/ai-functions/job.ts), its version pinned at the start. */
+    function?: AiJobFunction;
     /** Which model call the job makes. Absent on a record written before V5, which means `text`. */
     op?: AiOp;
     /** A provider the job names, an id or a type. Naming one turns fallback off (route-plan.ts). */
@@ -225,6 +229,8 @@ export const visibleToViewer = (job: { created_by: string }, viewer?: AiJobViewe
 /** What a caller asks for. `owner` and `created_by` are resolved server-side and are never read
  *  from a request body — see the routes and services/ai-jobs/service.ts. */
 export interface StartAiJobInput {
+    /** An AI function to run in place of a prompt: { id, version?, input }. Checked by aiOpRefusal and startFunctionJob. */
+    function?: { id?: unknown; version?: unknown; input?: unknown };
     prompt?: string;
     prompt_key?: string;
     input_keys?: string[];
