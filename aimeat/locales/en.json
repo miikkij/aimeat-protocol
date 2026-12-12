@@ -10015,6 +10015,7 @@
   "capspage.fn.outside.sub": "A text that looks like instructions to an AI is held before any model gets it, and the person whose text it was gets an open item.",
   "capspage.fn.ran.k": "Where the data went",
   "capspage.fn.ran.v": "{n} runs in 30 days: {places}",
+  "capspage.fn.ran.one": "1 run in 30 days: {places}",
   "capspage.fn.ran.none": "No runs in 30 days",
   "capspage.fn.ran.noFindings": "Nothing differs from what it says.",
   "capspage.fn.ran.unknown": "a place AIMEAT cannot tell",

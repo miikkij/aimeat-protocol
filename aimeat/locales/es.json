@@ -9554,6 +9554,7 @@
   "capspage.fn.outside.sub": "Un texto que parece instrucciones para una IA se detiene antes de que ningún modelo lo reciba, y quien escribió el texto recibe un asunto abierto.",
   "capspage.fn.ran.k": "Adónde fueron los datos",
   "capspage.fn.ran.v": "{n} ejecuciones en 30 días: {places}",
+  "capspage.fn.ran.one": "1 ejecución en 30 días: {places}",
   "capspage.fn.ran.none": "Sin ejecuciones en 30 días",
   "capspage.fn.ran.noFindings": "Nada difiere de lo que dice.",
   "capspage.fn.ran.unknown": "un lugar que AIMEAT no puede identificar",

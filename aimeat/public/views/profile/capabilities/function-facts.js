@@ -85,7 +85,7 @@ function mapFacts(def, computed) {
     const findings = [...new Set((computed.findings || []).map((f) => tOr('capspage.fn.finding.' + f.code, f.message)))];
     rows.push({
       k: x('fn.ran.k'),
-      v: computed.runs ? x('fn.ran.v', { n: computed.runs, places: places || x('nothing') }) : x('fn.ran.none'),
+      v: computed.runs ? x(computed.runs === 1 ? 'fn.ran.one' : 'fn.ran.v', { n: computed.runs, places: places || x('nothing') }) : x('fn.ran.none'),
       sub: findings.length ? findings.join(' ') : x('fn.ran.noFindings'),
     });
   }
