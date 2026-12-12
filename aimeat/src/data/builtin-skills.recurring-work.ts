@@ -31,6 +31,7 @@
  * @usage
  *   import { RECURRING_WORK_SKILL_ENTRIES } from './builtin-skills.recurring-work.js';
  * @version-history
+ *   2026-12-12 — Section 3 offers `kind: "function"` too; `daily_limit` caps an `ai` schedule only.
  *   2026-12-12 — Section 5: `kind: "function"`, an AI function on a clock (AI functions phase 2).
  *   2026-12-02 — Section 4: the proposal's page lists every permission the agent will hold.
  *   2026-12-02 — Section 4: the approval is the person's OK, so the first run and the scheduled runs
@@ -180,6 +181,10 @@ Then offer what the node itself can do, cheapest first:
   Right when the recurring work is "keep this table up to date". Make it with the definition's own
   \`schedule\` (\`aimeat_dataproduct\` action \`define\`), which also removes it when the product goes;
   it runs as you and reads each source as you. Skill: aimeat-data-ownership, section 1.
+- **\`kind: "function"\`** — one run of an AI function (\`function\` its id, \`input\`, \`output_key\`) each fire,
+  on the payer's AI: the same named piece of work every time, its answer checked against the
+  function's output shape and written to \`output_key\`. Right when the recurring work is one task a
+  function already does ("score this week's offers"). It needs \`ai:use\`.
 
 Prefer the extension whenever the work does not need reasoning. A model called on a schedule to do
 something a script could do is a bill that arrives every week for no reason.
@@ -310,7 +315,8 @@ nobody should have to approve every morning.
 - A fire missed while the node was down is not made up later. A "every morning" job skips that
   morning; it does not run at noon.
 - The owner can cap a schedule: \`max_runs\` turns it off after that many runs, and \`daily_limit\`
-  caps the day's AI spend in US dollars.
+  caps the day's AI spend in US dollars (an \`ai\` schedule only; a \`function\` schedule is bounded
+  by the function's own limits and quota).
 - The maker is gone, or lost the permission the kind needs. A schedule acts as whoever made it, and
   the node asks again at each fire. An \`ai\` or \`function\` schedule whose maker no longer holds \`ai:use\`, an
   \`extension\` one whose maker no longer holds \`ext:invoke\`, an \`agent_task\` one whose maker no

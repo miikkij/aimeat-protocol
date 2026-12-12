@@ -11,6 +11,7 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-12 -- diagnose-a-workflow, step 6: a function step shares the run's spending limit like an ai step.
  *   2026-12-12 -- diagnose-a-workflow: a function step's failure codes and the function schedule's ai:use (AI functions phase 2).
  *   2026-12-11 -- aimeat-game-apps: creative coding is the p5v2 pack (p5.js 2, no preload(), an async
  *     setup()) with comp-p5-sketch as its start; the old p5 pack is v1 and kept for the sketches that name it.
@@ -811,11 +812,11 @@ metadata:
    with a failed step.
 6. **A run the node ended itself:** status \`stopped\` means the run stopped at its spending limit
    (\`maxCostUsd\`, US dollars per run): its \`reason\` and \`costCap\` say what the run had spent on
-   AI and which ai step did not start. When \`costCap.neededUsd\` is present, the run had not spent
+   AI and which ai or function step did not start. When \`costCap.neededUsd\` is present, the run had not spent
    the limit: that step was expected to cost \`neededUsd\` (its \`estimateUsd\`, the most one attempt
    of it cost in the workflow's last ten finished runs), and that did not fit in what was left. Each
    step has its own \`costUsd\`, and \`signalCostUsd\` is what the node's model cost judging the
-   run's \`llm\` signals. An ai step whose earlier steps are done and that stays \`pending\` while a
+   run's \`llm\` signals. An ai or function step whose earlier steps are done and that stays \`pending\` while a
    model call is open is waiting for room under the limit. A step's \`openCalls\` lists its calls
    still running, each with what it holds (\`reservedUsd\`) until it answers, even when the watchdog
    already moved the step on; a restart clears them on a run in flight. Raising the limit

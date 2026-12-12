@@ -33,6 +33,7 @@
  * @structure AGENT_CAPABILITY_SKILL_ENTRY
  * @usage import { AGENT_CAPABILITY_SKILL_ENTRY } from './builtin-skills.agent-capability.js';
  * @version-history
+ *   v1.7.9 — 2026-12-12 — ctx.ai: a function's author may pay, and its output returns to the script rather than staying private.
  *   v1.7.8 — 2026-12-12 — ctx.ai also runs an AI function by its id (ctx.ai.fn; AI functions phase 2).
  *   v1.7.7 — 2026-12-06 — What wakes an agent: in a place whose agents' work a lead stopped, a record wakes
  *     no agent and rows start no workflow (services/connect-tunnel/push.ts placeStopOf).
@@ -185,7 +186,7 @@ This is what an agent reaches through an app tool. The extension's manifest decl
 | \`ctx.workspace\` | Reads and writes workspace records, and reads and appends the rows of a row space that names the extension. |
 | \`ctx.memory\` | Keeps the extension's own data and reads public records. |
 | \`ctx.files\` | Reads and writes files in the node's storage. |
-| \`ctx.ai\` | Starts a model call that runs in the background (text, a picture, or the transcription of a stored audio file), or runs one AI function by its id and waits for its checked output (\`ctx.ai.fn\`). The extension's owner pays for both, and the answer stays private to the owner. |
+| \`ctx.ai\` | Starts a model call that runs in the background (text, a picture, or the transcription of a stored audio file), or runs one AI function by its id and waits for its checked output (\`ctx.ai.fn\`). The extension's owner pays, unless the function's author declared that the author pays. A background call's answer stays private to the owner; a function's output comes straight back to the script. |
 | \`ctx.email\`, \`ctx.notify\` | Sends an email through the node's mail service, or a notice to the owner. |
 | \`ctx.changed\` | Tells the open pages of named owners that the extension's data changed for them, so an app showing it reads again without a timer. It contains no data. |
 | \`ctx.buy\` | Buys one call of another app's tool, under a contract the extension's owner holds. |

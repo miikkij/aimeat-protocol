@@ -11,6 +11,7 @@
  * @structure CONTENT_PIPELINE_SKILL_ENTRY
  * @usage import { CONTENT_PIPELINE_SKILL_ENTRY } from './builtin-skills.content-pipeline.js';
  * @version-history
+ *   v1.7.2 -- 2026-12-12 -- A pipeline the team shares: function steps (one named member, `input` only, a function bound to the workflow) and sub-workflow steps; a function step waits for its doer's consent like an ai step.
  *   v1.7.1 -- 2026-12-12 -- A function step calls a model too: it counts under maxCostUsd like an ai step (AI functions phase 2).
  *   v1.7.0 -- 2026-12-09 -- Step 3 checks the workflow first (integrity in the save answer, aimeat_workflow_check and its
  *     graph) and points to the health's metrics once it runs (landing L6).
@@ -102,15 +103,17 @@ first one, or some of them, produced. \`aimeat_workflow_preflight\` says \`maxBr
 ## A pipeline the team shares
 
 When the pipeline belongs to a team rather than to one person, make it a workspace workflow: pass
-\`organism_id\` and \`ws\` to \`aimeat_workflow_save\`. Its steps are agent steps, ai steps and
-questions, and each names its doer in \`by\` (\`{ "owner": "<account>" }\`; a question may also name a
+\`organism_id\` and \`ws\` to \`aimeat_workflow_save\`. Its steps are agent steps, ai steps, function
+steps, questions and sub-workflow steps, and each but a sub-workflow step names its doer in \`by\` (\`{ "owner": "<account>" }\`; a question may also name a
 \`role\` or a \`group\`). Every key it reads or writes starts with the workspace's root
 (\`organism.<organism id>.w.<workspace id>.\`). It starts by hand, on a schedule, or with one run per
 new row in a row space of its own workspace. The save is a draft; a manager of the workspace
 publishes it with \`aimeat_workflow_publish\`, and \`owner\` in the definition names the member who
-answers for it. An agent step or an ai step given to another member waits (\`waiting-doer\`) until
-that member allows it with \`aimeat_workflow_consent_set\`. Extension, datapackage and the other
-step kinds that run on one account's own installs stay in a personal workflow.
+answers for it. An agent step, an ai step or a function step given to another member waits
+(\`waiting-doer\`) until that member allows it with \`aimeat_workflow_consent_set\`. A function step
+there names one member in \`by.owner\`, takes \`input\` (never \`input_key\`), and calls a function that
+is bound to this workflow. Extension, datapackage and the other step kinds that run on one
+account's own installs stay in a personal workflow.
 
 A big pipeline is built from smaller ones: a step with \`action: { kind: "workflow", workflow: "<id>",
 vars: { ... } }\` runs another workflow and waits for it (a sub-workflow step, which names no doer).
