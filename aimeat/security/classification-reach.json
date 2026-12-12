@@ -3186,9 +3186,10 @@
     },
     "src/services/packages/sale/package-place-refund.ts": {
       "reads": {
-        "getMemory": 1
+        "getMemory": 1,
+        "listMemory": 1
       },
-      "why": "Reviewed 2026-12-12 (app catalogue B5, refund), the node's own read: which payment paid for which place's package, in the package-place-payments system namespace no principal addresses, read when the seller's Stripe tells of a full refund. Commercial records, not anybody's content."
+      "why": "Reviewed 2026-12-12 (app catalogue B5, refund), the node's own read: which payment paid for which place's package, in the package-place-payments system namespace no principal addresses, read when the seller's Stripe tells of a full refund, and its month keys listed to remove those past the refund window. Commercial records, not anybody's content."
     },
     "src/services/packages/sale/package-seller-profile.ts": {
       "reads": {
