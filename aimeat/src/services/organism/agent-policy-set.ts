@@ -110,8 +110,9 @@ export async function agentPolicyChangeHold(
         orgId: where.orgId, wsId: where.wsId, act: loosens ? 'escalate' : 'structure',
         // The whole manifest after the change, so the approval passes this change and no other: the
         // policy alone was fingerprinted until 2026-12-12, and an approval then passed any manifest the
-        // same agent sent with the same AI rules.
-        parts: { key, after: valueDigest(after) },
+        // same agent sent with the same AI rules. The manifest stored now is in it too: the description
+        // compares with it, so a change made to the manifest after the approval asks again.
+        parts: { key, before: valueDigest(before), after: valueDigest(after) },
         change,
         summary: loosens
             ? `let AIs do more without asking in this ${place}; ${manifestChangeSummary(change, place)}`

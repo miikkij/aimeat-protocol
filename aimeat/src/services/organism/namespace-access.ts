@@ -406,7 +406,9 @@ export async function checkOrganismNamespaceAccess(
             const place = wsId ? 'workspace' : 'organism';
             const held = await agentActHold({ storage, config }, caller, {
                 orgId: organismId, wsId,
-                parts: after !== undefined ? { key: base, after: valueDigest(after) }
+                // A manifest write is bound to the manifest stored now as well, which its description
+                // compares with: a manifest changed after the approval asks again.
+                parts: after !== undefined ? { key: base, ...(isManifestKey ? { before: valueDigest(before) } : {}), after: valueDigest(after) }
                     : draft ? { key: base, draft: { owner: draft.owner, version: draft.version, digest: draft.digest } } : base,
                 // A workspace item's key, for the approval inbox to describe it to the approver.
                 ...(wsId && base.startsWith(`organism.${organismId}.w.${wsId}.`) && !base.startsWith(`organism.${organismId}.w.${wsId}.meta.`) ? { target: { key: base } } : {}),

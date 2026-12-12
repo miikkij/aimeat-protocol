@@ -13,11 +13,12 @@
  *   may not read the workspace sees it without the description.
  *   An agent's structure change names the objective it adds by its statement and measures, to a
  *   reader of the workspace only; the approval passes that manifest and no other, through the
- *   workspace update and through the memory write.
- * @structure t01..t17 in order; each later test reads what the earlier ones made.
+ *   workspace update and through the memory write, and only while the stored manifest is the one it
+ *   was compared with.
+ * @structure t01..t18 in order; each later test reads what the earlier ones made.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=approval-context
  * @version-history
- *   v1.2.0 — 2026-12-12 — t13..t17: an agent's structure change is described and bound to its whole
+ *   v1.2.0 — 2026-12-12 — t13..t18: an agent's structure change is described and bound to its whole
  *     manifest (wish-hyv-ksynt-pyynt-n-ytt-muutoksen-ja-kelpaa-vain-siihen).
  *   v1.1.0 — 2026-12-07 — t09..t12: a held delete is described (wish-poistopyynt-kertoo-mit-poistetaan).
  *     The agent holds memory:delete and memory:purge for them.
@@ -293,6 +294,22 @@ await test('t17 a manifest written through the memory write is bound to its valu
     expectRefusal(r2, 403, 'AGENT_APPROVAL_REQUIRED');
     const r3 = await write(first);
     assert(r3.status === 200 || r3.status === 201, `the approved value is written: ${r3.status} ${JSON.stringify(r3.body.error ?? '')}`);
+});
+
+await test('t18 refused: an approved change waits again when the manifest changed after the approval, and keeps what was added', async () => {
+    const now = await manifestNow();
+    const asked = { ...now, objectives: [...((now.objectives as any[]) ?? []), { id: 'fourth', statement: `Fourth ${stamp}` }] };
+    const r1 = await putManifest(asked);
+    expectRefusal(r1, 403, 'AGENT_APPROVAL_REQUIRED');
+    assert((await approve(r1.body.error.details.approval_id)).status === 200, 'alice approves');
+    // Alice in person adds a space before the agent uses the approval (change-prover run, 2026-12-12).
+    const added = await json(`/v1/organisms/${orgId}/workspace?ws=${wsId}`, { method: 'PUT', headers: auth(alice.token), body: JSON.stringify({ add_spaces: [{ name: 'extra', namespace: 'shared.extra', mode: 'records' }] }) });
+    assert(added.status === 200, `alice adds a space: ${added.status} ${JSON.stringify(added.body.error ?? '')}`);
+    const r2 = await putManifest(asked);
+    expectRefusal(r2, 403, 'AGENT_APPROVAL_REQUIRED');
+    const waiting = (await structuresAs(alice.token)).find(x => x.id === r2.body.error.details.approval_id);
+    assert(JSON.stringify(waiting?.context?.change?.spaces?.removed) === JSON.stringify(['extra']), `it names the space it would remove: ${JSON.stringify(waiting?.context?.change)}`);
+    assert(((await manifestNow()).objectTypes as any[]).some(o => o.name === 'extra'), 'the space alice added stays');
 });
 
 finish();
