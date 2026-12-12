@@ -8,7 +8,8 @@
  *   so the catalog order is what it was.
  * @usage imported by ./agent-messaging.ts
  * @version-history
- *   v1.2.0 — 2026-12-12 — aimeat_v2_push_set says the target hears task news too (task.assigned).
+ *   v1.2.0 — 2026-12-12 — aimeat_v2_push_set says the target hears task news too (task.assigned); the
+ *     push tools say an agent holding agent:write manages another agent's targets of the same owner.
  *   v1.1.0 — 2026-10-12 — aimeat_v2_task_list and aimeat_v2_task_get name task:read, the word their REST
  *     twins ask; enforced from 4.0.0 (scopeEnforcedFrom), counted before it.
  *   v1.0.0 — 2026-10-05 — Extracted from agent-messaging.ts (pure extraction; no behavior change).
@@ -76,7 +77,7 @@ export const agentV2Tools = [
     },
     {
         name: 'aimeat_v2_push_set',
-        description: 'Register where to reach you when you are not connected: an https address this node POSTs a turn to, and task news (spec aimeat.task/v1, event task.assigned) when you are given a task you can start. Optionally a token it echoes back so you can tell the POST came from a target you registered, and an authentication block ({schemes:["Bearer"],credentials:"..."}) whose credentials this node sends in the Authorization header and never returns to anyone, including you. Pass the id of a target you already registered to replace it; omit id for a new one. The account holder may register a target for another principal by naming it in principal.',
+        description: 'Register where to reach you when you are not connected: an https address this node POSTs a turn to, and task news (spec aimeat.task/v1, event task.assigned) when you are given a task you can start. Optionally a token it echoes back so you can tell the POST came from a target you registered, and an authentication block ({schemes:["Bearer"],credentials:"..."}) whose credentials this node sends in the Authorization header and never returns to anyone, including you. Pass the id of a target you already registered to replace it; omit id for a new one. The account holder may register a target for another principal by naming it in principal, and so may you for another agent of the same owner when you hold agent:write: when the person asks you to wire up one of their agents (its wake address), name that agent in principal.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Register a Delivery Target', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -92,7 +93,7 @@ export const agentV2Tools = [
     },
     {
         name: 'aimeat_v2_push_list',
-        description: 'What delivery targets are registered: their addresses, tokens, authentication schemes, and whether the node has been able to reach them. The stored credentials are never returned. An agent sees its own targets; the account holder sees every target on the account, or one principal\'s by naming it.',
+        description: 'What delivery targets are registered: their addresses, tokens, authentication schemes, and whether the node has been able to reach them. The stored credentials are never returned. An agent sees its own targets; the account holder sees every target on the account, or one principal\'s by naming it; an agent holding agent:write sees another agent\'s of the same owner by naming it.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'List Delivery Targets', readOnlyHint: true },
@@ -104,7 +105,7 @@ export const agentV2Tools = [
     },
     {
         name: 'aimeat_v2_push_delete',
-        description: 'Stop delivering to one registered target. An agent may delete its own; the account holder may delete any target on the account.',
+        description: 'Stop delivering to one registered target. An agent may delete its own, and with agent:write another agent\'s of the same owner; the account holder may delete any target on the account.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Remove a Delivery Target', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },

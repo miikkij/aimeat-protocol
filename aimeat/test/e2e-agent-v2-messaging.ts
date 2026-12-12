@@ -19,6 +19,9 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-v2-messaging
  * @version-history
+ *   v1.2.0 — 2026-12-12 — An agent holding agent:write sets, lists and removes a sibling agent's target
+ *     (the person's own AI wiring up an agent); without it, or for the owner or another account, it is
+ *     refused; an agent naming the owner's target id cannot take it over.
  *   v1.1.0 — 2026-12-12 — A task given to the agent (agent task and Agent v2 task) reaches its target as
  *     task news (spec aimeat.task/v1); a stopped agent's target is not woken for one.
  *   v1.0.0 — 2026-09-01 — Initial, with the feature.
@@ -131,6 +134,10 @@ async function run(): Promise<void> {
     const stranger = await addAgent(b.owner, b.ownerToken, 'stranger');
     const authEditor = { Authorization: `Bearer ${editor.token}` };
     const authWorker = { Authorization: `Bearer ${worker.token}` };
+    // An agent of the same owner WITHOUT agent:write: it may manage only its own delivery targets.
+    const reader = await addAgent(a.owner, a.ownerToken, 'reader', ['messages:read', 'messages:send']);
+    const authReader = { Authorization: `Bearer ${reader.token}` };
+    const authStranger = { Authorization: `Bearer ${stranger.token}` };
 
     let contextId = '';
     let firstMessageId = '';
@@ -377,12 +384,56 @@ async function run(): Promise<void> {
         }
     });
 
-    await test('an agent cannot register a delivery target for a sibling', async () => {
+    await test('an agent without agent:write cannot register a delivery target for a sibling', async () => {
         const r = await json('/v1/agents/v2/push-config', {
-            method: 'PUT', headers: authEditor,
+            method: 'PUT', headers: authReader,
             body: JSON.stringify({ url: hook.url, principal: worker.gaii }),
         });
         assert(r.status === 403, `expected 403, got ${r.status}`);
+    });
+
+    await test('an agent holding agent:write registers one for a sibling agent: the person\'s own AI wires it up in a conversation', async () => {
+        const r = await json('/v1/agents/v2/push-config', {
+            method: 'PUT', headers: authEditor,
+            body: JSON.stringify({ url: hook.url, principal: reader.gaii, token: 'set-by-a-sibling' }),
+        });
+        assert(r.status === 201, `expected 201, got ${r.status}: ${JSON.stringify(r.body?.error)}`);
+        assert(r.body.data.push_config.principal === reader.gaii, 'and it belongs to the agent that was named');
+        const listed = await json(`/v1/agents/v2/push-config?principal=${encodeURIComponent(reader.gaii)}`, { headers: authEditor });
+        assert((listed.body.data.push_configs as any[]).some(c => c.id === r.body.data.push_config.id), 'it lists the sibling\'s targets when it names it');
+        const gone = await json(`/v1/agents/v2/push-config/${encodeURIComponent(r.body.data.push_config.id)}`, { method: 'DELETE', headers: authEditor });
+        assert(gone.status === 200, `and removes it, got ${gone.status}`);
+    });
+
+    await test('an agent holding agent:write still cannot register one for the owner, or for an agent of another account', async () => {
+        const forOwner = await json('/v1/agents/v2/push-config', {
+            method: 'PUT', headers: authEditor,
+            body: JSON.stringify({ url: hook.url, principal: a.ghii }),
+        });
+        assert(forOwner.status === 403, `for the owner: expected 403, got ${forOwner.status}`);
+        const crossOwner = await json('/v1/agents/v2/push-config', {
+            method: 'PUT', headers: authStranger,
+            body: JSON.stringify({ url: hook.url, principal: worker.gaii }),
+        });
+        assert(crossOwner.status === 403 || crossOwner.status === 404, `across accounts: expected a refusal, got ${crossOwner.status}`);
+    });
+
+    await test('an agent cannot take over the owner\'s target by naming its id', async () => {
+        const own = await json('/v1/agents/v2/push-config', {
+            method: 'PUT', headers: authA,
+            body: JSON.stringify({ url: hook.url, principal: a.ghii, token: 'the-owners' }),
+        });
+        assert(own.status === 201, `the owner registers one for themselves, got ${own.status}: ${JSON.stringify(own.body?.error)}`);
+        const ownerId = own.body.data.push_config.id;
+        const r = await json('/v1/agents/v2/push-config', {
+            method: 'PUT', headers: authEditor,
+            body: JSON.stringify({ id: ownerId, url: 'https://elsewhere.example.test/hook' }),
+        });
+        assert(r.status === 403, `expected 403, got ${r.status}`);
+        const still = await json(`/v1/agents/v2/push-config?principal=${encodeURIComponent(a.ghii)}`, { headers: authA });
+        const c = (still.body.data.push_configs as any[]).find(x => x.id === ownerId);
+        assert(c?.principal === a.ghii && c?.url === hook.url, `and the owner's target is untouched, got ${JSON.stringify(c)}`);
+        await json(`/v1/agents/v2/push-config/${encodeURIComponent(ownerId)}`, { method: 'DELETE', headers: authA });
     });
 
     await test('the account holder can, which is how an agent that is not running yet gets one', async () => {
@@ -400,9 +451,9 @@ async function run(): Promise<void> {
         assert(ids.every(p => p === worker.gaii), `an agent sees its own, got ${JSON.stringify(ids)}`);
 
         // Naming somebody else is not refused, it is simply not a question this door answers for an
-        // agent: it gets its own back.
-        const asked = await json(`/v1/agents/v2/push-config?principal=${encodeURIComponent(editor.gaii)}`, { headers: authWorker });
-        assert((asked.body.data.push_configs as any[]).every(c => c.principal === worker.gaii),
+        // agent that may not manage them (no agent:write): it gets its own back.
+        const asked = await json(`/v1/agents/v2/push-config?principal=${encodeURIComponent(editor.gaii)}`, { headers: authReader });
+        assert((asked.body.data.push_configs as any[]).every(c => c.principal === reader.gaii),
             'asking for a sibling\'s targets returns its own, not theirs');
 
         const all = await json('/v1/agents/v2/push-config', { headers: authA });
@@ -432,8 +483,8 @@ async function run(): Promise<void> {
         assert(c?.url === hook.url, `and the target is untouched, got ${c?.url}`);
     });
 
-    await test('an agent cannot delete a sibling\'s target, and can delete its own', async () => {
-        const nope = await json(`/v1/agents/v2/push-config/${encodeURIComponent(configId)}`, { method: 'DELETE', headers: authEditor });
+    await test('an agent without agent:write cannot delete a sibling\'s target, and the agent can delete its own', async () => {
+        const nope = await json(`/v1/agents/v2/push-config/${encodeURIComponent(configId)}`, { method: 'DELETE', headers: authReader });
         assert(nope.status === 403, `expected 403, got ${nope.status}`);
         const yes = await json(`/v1/agents/v2/push-config/${encodeURIComponent(configId)}`, { method: 'DELETE', headers: authWorker });
         assert(yes.status === 200, `expected 200, got ${yes.status}`);

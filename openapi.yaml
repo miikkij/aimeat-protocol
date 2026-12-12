@@ -15076,7 +15076,10 @@ paths:
 
         A principal may register a target for ITSELF. The account holder may register one for any
         principal on the account by naming it in `principal`, which is how a person wires up an agent
-        that is not running yet.
+        that is not running yet. Another agent of the same owner that holds `agent:write` may do the
+        same for an agent (never for the owner or an ecosystem app), so the person's own AI wires one
+        up in a conversation; the same rule applies to reading one by `principal` and to removing one.
+        A replace by `id` is refused when the target belongs to a principal the caller may not manage.
 
         WHAT IS POSTED. A turn for the principal arrives as `{ spec: "aimeat.message/v1", message, token? }`.
         A task given to it that it can start (an agent task created, approved or given by a schedule,

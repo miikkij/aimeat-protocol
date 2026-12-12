@@ -21,6 +21,10 @@
  *   · listPushTargets() · deletePushTarget()
  * @usage const out = await sendTurn(storage, config, req.auth!, req.body);
  * @version-history
+ *   v1.1.0 — 2026-12-12 — An agent holding agent:write may set, list and remove another agent's delivery
+ *     targets on the same account (mayManageTargetsOf), so the person's own AI wires up an agent in a
+ *     conversation; a replace by id is refused when the row belongs to a principal the caller may not
+ *     manage, which an agent naming a sibling's id could do before.
  *   v1.0.1 — 2026-11-15 — The cross-account refusal says "Agent messages carry turns", not "This road carries turns".
  *   v1.0.0 — 2026-09-01 — Initial (Agent v2, V4).
  *   v1.0.1 — 2026-09-26 — resolveRecipient names the recipient's account with localAccountName, so a
@@ -31,7 +35,8 @@
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentV2MessageRecord, AgentV2PushConfigRecord } from '../../storage/interface.js';
-import { resolveIdentity, localAccountName, isGEAI, isOwnerInPerson } from '../../utils/gaii.js';
+import { resolveIdentity, localAccountName, isGEAI, isOwnerInPerson, isValidGAII, isSameOwner } from '../../utils/gaii.js';
+import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { validateMessageInput, validatePushConfigInput, publicPushConfig } from '../../models/agent-v2-message.js';
 import { sendAgentV2Message } from './v2-messaging.js';
 
@@ -40,6 +45,8 @@ export interface Principal {
   sub: string;
   owner: string;
   roles: string[];
+  /** The caller's permission words; a sibling's delivery targets need agent:write (mayManageTargetsOf). */
+  scopes?: string[];
 }
 
 export type OpResult<T> =
@@ -156,10 +163,25 @@ export interface PushTargetResult {
 }
 
 /**
+ * May this caller manage the delivery targets of `target`, another principal of the same account?
+ * The account holder in person may, for any principal. Another AGENT of the same owner may for an
+ * agent when it holds `agent:write`: the word that already stops, starts and re-routes that agent
+ * (task-rules.ts mayManageSiblingTasks), so the person's own AI can wire up an agent in a conversation.
+ * Never for the owner, an ecosystem app or a principal of another owner.
+ */
+function mayManageTargetsOf(auth: Principal, self: string, target: string): boolean {
+  if (target === self) return true;
+  if (isOwnerInPerson(auth)) return true;
+  if (!isValidGAII(self) || !isValidGAII(target) || isGEAI(target) || !isSameOwner(self, target)) return false;
+  return Array.isArray(auth.scopes) && scopeIsCovered(auth.scopes, 'agent:write');
+}
+
+/**
  * Register or replace a delivery target.
  *
  * A principal may register one for ITSELF; the account holder may register one for any principal on
- * the account, which is how a person wires up an agent that is not running yet.
+ * the account, which is how a person wires up an agent that is not running yet; and an agent holding
+ * `agent:write` may register one for another agent of the same owner (mayManageTargetsOf).
  */
 export async function setPushTarget(
   storage: Storage, config: AimeatConfig, auth: Principal, body: unknown,
@@ -178,10 +200,10 @@ export async function setPushTarget(
     ? ((body as Record<string, string>).principal).trim() : '';
   const target = asked !== '' ? asked : self;
 
-  if (target !== self && !isOwnerInPerson(auth)) {
+  if (!mayManageTargetsOf(auth, self, target)) {
     return {
       ok: false, status: 403, code: 'ACCESS_DENIED',
-      message: 'A principal may register a delivery target for itself. Registering one for another principal is the account holder’s to do.',
+      message: 'A principal may register a delivery target for itself. For another principal it is the account holder’s to do, or another agent of the same owner’s that holds agent:write.',
     };
   }
   const recipient = await resolveRecipient(storage, config.nodeId, auth.owner, target);
@@ -196,6 +218,14 @@ export async function setPushTarget(
     return {
       ok: false, status: 409, code: 'ID_NOT_AVAILABLE',
       message: 'An id you send must be one already registered on this account. Omit `id` to be assigned one.',
+    };
+  }
+  // A replace takes over the row the id names: the caller must be one who may manage the targets of
+  // the principal that row belongs to now, or naming a sibling's id would move its target to the caller.
+  if (existing && !mayManageTargetsOf(auth, self, existing.principal)) {
+    return {
+      ok: false, status: 403, code: 'ACCESS_DENIED',
+      message: 'That delivery target belongs to another principal on this account.',
     };
   }
 
@@ -226,15 +256,18 @@ export async function setPushTarget(
 
 /**
  * What is registered. An agent sees its own targets; the account holder sees the account's, or one
- * principal's when they name it. An agent naming another principal gets its own back rather than a
- * refusal: "what is registered for somebody else" is not a question this door answers at all.
+ * principal's when they name it; an agent that may manage another agent's targets (mayManageTargetsOf)
+ * sees that agent's when it names it. Any other agent naming another principal gets its own back
+ * rather than a refusal: "what is registered for somebody else" is not a question it is answered.
  */
 export async function listPushTargets(
   storage: Storage, config: AimeatConfig, auth: Principal, askedPrincipal?: string,
 ): Promise<OpResult<ReturnType<typeof publicPushConfig>[]>> {
+  const self = resolveIdentity(auth, config.nodeId);
+  const asked = askedPrincipal && askedPrincipal.trim() !== '' ? askedPrincipal.trim() : undefined;
   const principal = isOwnerInPerson(auth)
-    ? (askedPrincipal && askedPrincipal.trim() !== '' ? askedPrincipal : undefined)
-    : resolveIdentity(auth, config.nodeId);
+    ? asked
+    : (asked && mayManageTargetsOf(auth, self, asked) ? asked : self);
   const configs = await storage.listAgentV2PushConfigs(auth.owner, principal);
   return { ok: true, value: configs.map(publicPushConfig) };
 }
@@ -244,7 +277,7 @@ export async function deletePushTarget(
 ): Promise<OpResult<string>> {
   const found = await storage.getAgentV2PushConfig(auth.owner, id);
   if (!found) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'No such delivery target on this account.' };
-  if (found.principal !== resolveIdentity(auth, config.nodeId) && !isOwnerInPerson(auth)) {
+  if (!mayManageTargetsOf(auth, resolveIdentity(auth, config.nodeId), found.principal)) {
     return {
       ok: false, status: 403, code: 'ACCESS_DENIED',
       message: 'That delivery target belongs to another principal on this account.',

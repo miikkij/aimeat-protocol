@@ -1817,10 +1817,10 @@
      "slug": "g-7-agent-v2-messages-and-tasks",
      "cells": [
       "<strong>Agent v2 messages and tasks</strong>",
-      "Exchange messages between principals of the same account, track work through task handles and configure delivery to a principal that is not connected. The delivery target is told about a new message and about every task given to the agent that it can start, so an agent that wakes on it starts the task at once; a stopped agent is not woken.",
+      "Exchange messages between principals of the same account, track work through task handles and configure delivery to a principal that is not connected. The delivery target is told about a new message and about every task given to the agent that it can start, so an agent that wakes on it starts the task at once; a stopped agent is not woken. Your own AI can set an agent's wake address for you in a conversation.",
       "<code>/v1/agents/v2/messages</code>, <code>/v1/agents/v2/tasks</code>, <code>/v1/agents/v2/push-config</code>, <code>aimeat_v2_*</code>"
      ],
-     "plain": "Agent v2 messages and tasks Exchange messages between principals of the same account, track work through task handles and configure delivery to a principal that is not connected. The delivery target is told about a new message and about every task given to the agent that it can start, so an agent that wakes on it starts the task at once; a stopped agent is not woken. /v1/agents/v2/messages, /v1/agents/v2/tasks, /v1/agents/v2/push-config, aimeat_v2_*"
+     "plain": "Agent v2 messages and tasks Exchange messages between principals of the same account, track work through task handles and configure delivery to a principal that is not connected. The delivery target is told about a new message and about every task given to the agent that it can start, so an agent that wakes on it starts the task at once; a stopped agent is not woken. Your own AI can set an agent's wake address for you in a conversation. /v1/agents/v2/messages, /v1/agents/v2/tasks, /v1/agents/v2/push-config, aimeat_v2_*"
     },
     {
      "slug": "g-7-tasks",
