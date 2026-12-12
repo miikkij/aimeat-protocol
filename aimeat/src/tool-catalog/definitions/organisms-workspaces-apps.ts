@@ -5,6 +5,7 @@
  * @description Public memory reads, organism + workspace lifecycle, wallet transactions, HTML apps, extensions, IAM design, and cortex tool definitions (incl. operator-only aimeat_admin_mint).
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-12 — member_visibility says that a public member list meets the cap and the publish gate.
  *   2026-12-08 — aimeat_workspace_update takes `workflow_agent_model` ('required' | 'optional'): whether an agent
  *     completing a step of the workspace's workflows must report its model (workflow pipelines plan, landing L2).
  *   2026-12-07 — aimeat_workspace_publish takes `note`, the agent's note to the person who approves a
@@ -137,7 +138,7 @@ const ORGANISM_PLACE_AND_ROSTER_INPUT = {
         geo: z.tuple([z.number(), z.number()]).optional(),
     }) },
     max_members: { type: 'number', description: 'How many members the organism takes at most (default 500).', zod: z.number().int().positive() },
-    member_visibility: { type: 'string', enum: ['public', 'authenticated', 'members', 'admins'], description: "Who sees the member list: anyone (public), any signed-in account (authenticated, the default), the members (members), or only the owners and admins (admins)." },
+    member_visibility: { type: 'string', enum: ['public', 'authenticated', 'members', 'admins'], description: "Who sees the member list: anyone (public), any signed-in account (authenticated, the default), the members (members), or only the owners and admins (admins). Making it public meets the organism's classification cap and, on a node that asks the owner, waits for the owner's approval like the organism's own visibility." },
 } as const;
 // Documents and rows: the two surfaces that edit PART of a workspace object rather than replace
 // one. Spread in place below, so the catalog order is exactly what it was before the extraction.

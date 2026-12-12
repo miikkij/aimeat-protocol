@@ -33602,6 +33602,11 @@ paths:
 
         The copy is validated against the schema lock of its key, like every memory write: a value
         that does not match answers 422 SCHEMA_VALIDATION_FAILED and nothing is stored.
+
+        The copy asks the owner what POST /v1/memory asks: with the node's publish gate on, a copied
+        `portfolio.config` that would make the caller's welcome page public, or a copied mail refinery
+        definition, by a caller the gate asks about is stored without that change and answers 202
+        with `publish_request`.
       tags: [Memory]
       security:
         - BearerAuth: []
@@ -58878,6 +58883,9 @@ paths:
                     listing). Unset = authenticated (any signed-in caller) — the anonymous internet
                     never sees rosters. 'public' is a deliberate opt-in. Creator + admins stay
                     visible at every tier (accountability); admins/operator always see the roster.
+                    'public' meets the organism label's cap (409 LABEL_CAPS_AUDIENCE) and asks the
+                    publish gate as `visibility` does: held back, the roster starts at the default and
+                    the answer is 202 with `publish_request`.
                 shape:
                   type: [string, 'null']
                   enum: [own-work, team, company, family, club, project, '', null]
@@ -59193,7 +59201,9 @@ paths:
                   description: >-
                     Who may see the member roster. 'public' = anyone (deliberate opt-in),
                     'authenticated' = signed-in callers (the default), 'members' = active members,
-                    'admins' = creator/admins only.
+                    'admins' = creator/admins only. Raising it to 'public' meets the organism label's
+                    cap and asks the publish gate as `visibility` does: held back, the roster keeps
+                    its level and the answer is 202 with `publish_request`.
                 agent_access:
                   type: string
                   enum: [all, listed]
