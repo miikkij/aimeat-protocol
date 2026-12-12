@@ -6629,7 +6629,6 @@
     },
     "page": {
       "kicker": "Comentarios para el autor",
-      "title1": "Envía comentarios sobre",
       "lead": "Tus palabras llegan directo a quien hizo esta aplicación. Su respuesta, y todo lo que haga con tus comentarios, llega a tus Mensajes.",
       "off": "Esta aplicación no recibe comentarios: su dueño no activó los comentarios.",
       "openApp": "Abrir la aplicación →",
@@ -6674,7 +6673,6 @@
       "missingTitle": "No hay página de comentarios",
       "missing": "Esta aplicación no está aquí, o no se te muestra.",
       "toCatalog": "Ver las aplicaciones públicas →",
-      "loading": "Leyendo la página de comentarios…",
       "status": {
         "new": "Enviado",
         "read": "Leído",

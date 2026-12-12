@@ -7695,7 +7695,6 @@
     },
     "page": {
       "kicker": "Palaute tekijälle",
-      "title1": "Anna palautetta:",
       "lead": "Sanasi menevät suoraan sille, joka teki tämän sovelluksen. Vastaus ja kaikki, mitä tekijä palautteellesi tekee, tulevat Viesteihisi.",
       "off": "Tämä sovellus ei ota vastaan palautetta, koska omistaja ei ole ottanut palautetta käyttöön.",
       "openApp": "Avaa sovellus →",
@@ -7740,7 +7739,6 @@
       "missingTitle": "Palautesivua ei ole",
       "missing": "Sovellusta ei ole täällä, tai sitä ei näytetä sinulle.",
       "toCatalog": "Katso julkiset sovellukset →",
-      "loading": "Luetaan palautesivua…",
       "status": {
         "new": "Lähetetty",
         "read": "Luettu",

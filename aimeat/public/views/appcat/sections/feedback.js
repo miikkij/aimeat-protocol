@@ -15,6 +15,8 @@
  * @structure meta · FeedbackRow · default export FeedbackSection({ d })
  * @usage const mod = await import('./sections/feedback.js'); html`<${mod.default} d=${d} />`
  * @version-history
+ *   v1.1.0 — 2026-12-13 — The items are a List (Row, Name, Doors, the handling form in the row's
+ *     panel) in place of the afb- classes, so the theme draws them; the sheet is gone.
  *   v1.0.0 — 2026-12-12 — Initial (wish-sovelluksen-palautekanava-k-ytt-j-tai-agentti-antaa-palautet).
  */
 import { h } from 'preact';
@@ -26,6 +28,9 @@ import { Note } from '/components/Note.js';
 import { Choice } from '/components/Choice.js';
 import { TextArea } from '/components/TextField.js';
 import { Action, Actions } from '/components/Action.js';
+import { List, Row, Name, Doors } from '/components/List.js';
+import { Mark, Code } from '/components/Mark.js';
+import { statusMark } from '/views/app-feedback.js';
 import { x } from '/views/appcat/i18n.js';
 import { patchApp, dateText, errorText, noticeKind } from '/views/appcat/sections/app-write.js';
 import { buildCtx } from '/views/appcat/sections/build-ctx.js';
@@ -54,35 +59,32 @@ function FeedbackRow({ item, version, busy, onChange, onRaise }) {
     ctx.lang ? x('feedback.ctxLang', { lang: ctx.lang }) : null,
     ctx.browser ? ctx.browser : null,
   ].filter(Boolean);
+  const marks = [statusMark(item.status, statusWords(item)), item.stale ? html`<${Mark} tone="dim">${x('feedback.stale')}<//>` : null];
+  const below = html`
+    ${seen.length ? html`<${Note} kind="meta" mono>${seen.join(' · ')}<//>` : null}
+    ${item.reply ? html`<${Note} kind="quiet"><b>${x('feedback.youSaid')}</b> ${item.reply}<//>` : null}
+    ${item.roadmap_entry_id ? html`<${Note} kind="meta">${x('feedback.onWishList')}<//>` : null}`;
+  const panel = html`
+    <${TextArea} label=${x('feedback.replyLabel')} rows=${3} value=${reply} onInput=${setReply} maxLength=${2000} hint=${x('feedback.replyHint')} />
+    <${Actions}>
+      <${Action} small disabled=${busy} onClick=${() => send({ status: 'read' })}>${x('feedback.do.read')}<//>
+      <${Action} small disabled=${busy} onClick=${() => send({ status: 'working' })}>${x('feedback.do.working')}<//>
+      <${Action} small disabled=${busy} onClick=${() => send({ status: 'fixed' })}>${x('feedback.do.fixed', { version })}<//>
+      <${Action} small disabled=${busy} onClick=${() => send({ status: 'fixed', version: 'next' })}>${x('feedback.do.fixedNext')}<//>
+      <${Action} small disabled=${busy} onClick=${() => send({ status: 'declined' })}>${x('feedback.do.declined')}<//>
+      <${Action} small disabled=${busy || !reply.trim()} onClick=${() => send({})}>${x('feedback.do.reply')}<//>
+      <${Action} small onClick=${() => setOpen(false)}>${x('feedback.do.cancel')}<//>
+    <//>`;
   return html`
-    <li class="afb-item">
-      <div class="afb-item-head">
-        <span class="afb-kind">${x(`feedback.kind.${item.kind}`)}</span>
-        <span class="afb-status afb-status--${item.status}">${statusWords(item)}</span>
-        ${item.stale ? html`<span class="afb-status">${x('feedback.stale')}</span>` : null}
-        <span class="afb-date">${item.by_account}${item.via_agent ? ` · ${x('feedback.viaAgent')}` : ''} · ${dateText(item.at)}</span>
-      </div>
-      <p class="afb-text">${item.text}</p>
-      ${seen.length ? html`<${Note} kind="meta" mono>${seen.join(' · ')}<//>` : null}
-      ${item.reply ? html`<p class="afb-reply"><b>${x('feedback.youSaid')}</b> ${item.reply}</p>` : null}
-      ${item.roadmap_entry_id ? html`<${Note} kind="meta">${x('feedback.onWishList')}<//>` : null}
-      ${open ? html`
-        <${TextArea} label=${x('feedback.replyLabel')} rows=${3} value=${reply} onInput=${setReply} maxLength=${2000} hint=${x('feedback.replyHint')} />
-        <${Actions}>
-          <${Action} small disabled=${busy} onClick=${() => send({ status: 'read' })}>${x('feedback.do.read')}<//>
-          <${Action} small disabled=${busy} onClick=${() => send({ status: 'working' })}>${x('feedback.do.working')}<//>
-          <${Action} small disabled=${busy} onClick=${() => send({ status: 'fixed' })}>${x('feedback.do.fixed', { version })}<//>
-          <${Action} small disabled=${busy} onClick=${() => send({ status: 'fixed', version: 'next' })}>${x('feedback.do.fixedNext')}<//>
-          <${Action} small disabled=${busy} onClick=${() => send({ status: 'declined' })}>${x('feedback.do.declined')}<//>
-          <${Action} small disabled=${busy || !reply.trim()} onClick=${() => send({})}>${x('feedback.do.reply')}<//>
-          <${Action} small onClick=${() => setOpen(false)}>${x('feedback.do.cancel')}<//>
-        <//>` : html`
-        <div class="afb-item-actions">
-          <${Action} small onClick=${() => setOpen(true)}>${x('feedback.handle')}<//>
-          ${item.roadmap_entry_id ? null : html`<${Action} small disabled=${busy} onClick=${() => onRaise(item)}>${x('feedback.raise')}<//>`}
-          ${item.thread ? html`<a class="showroom-door" href=${item.thread}>${x('feedback.openThread')}<//>` : null}
-        </div>`}
-    </li>`;
+    <${Row} open=${open} panel=${panel} below=${below}>
+      <${Name} tag=${marks} desc=${item.text}
+        meta=${`${item.by_account}${item.via_agent ? ` · ${x('feedback.viaAgent')}` : ''} · ${dateText(item.at)}`}>${x(`feedback.kind.${item.kind}`)}<//>
+      <${Doors}>
+        ${open ? null : html`<${Action} small onClick=${() => setOpen(true)}>${x('feedback.handle')}<//>`}
+        ${item.roadmap_entry_id ? null : html`<${Action} small disabled=${busy} onClick=${() => onRaise(item)}>${x('feedback.raise')}<//>`}
+        ${item.thread ? html`<${Action} small href=${item.thread}>${x('feedback.openThread')}<//>` : null}
+      <//>
+    <//>`;
 }
 
 export default function FeedbackSection({ d }) {
@@ -166,14 +168,14 @@ export default function FeedbackSection({ d }) {
       <${Choice} label=${x('feedback.modeLabel')} value=${data.mode} onChange=${setMode} disabled=${busy}
         options=${MODES.map((m) => ({ value: m, label: x(`feedback.mode.${m}`) }))} />
       <${Note} kind="hint" chapter>${x(`feedback.mode.${data.mode}Says`)}<//>
-      ${data.mode !== 'off' ? html`<${Note} kind="meta" mono>${x('feedback.pageAddress')} <span class="afb-addr">${data.feedback_page}</span><//>` : null}`
+      ${data.mode !== 'off' ? html`<${Note} kind="meta" mono>${x('feedback.pageAddress')} <${Code}>${data.feedback_page}<//><//>` : null}`
       : html`<${Note} kind="hint" chapter>${x(`feedback.mode.${data.mode}Says`)}<//>`}
     <${Note} kind="state" tone=${c.open ? 'attention' : undefined}>${x('feedback.counts', { open: c.open, total: c.total, stale: c.stale })}<//>
     ${c.total ? html`
       <${Choice} ariaLabel=${x('feedback.filterLabel')} tone="filter" value=${filter} onChange=${setFilter}
         options=${[['open', x('feedback.filterOpen')], ['all', x('feedback.filterAll')]]} />
       ${items.length
-        ? html`<ul class="afb-list">${items.map((item) => html`<${FeedbackRow} key=${item.id} item=${item} version=${data.app_version} busy=${busy} onChange=${change} onRaise=${raise} />`)}</ul>`
+        ? html`<${List} cols="name-doors">${items.map((item) => html`<${FeedbackRow} key=${item.id} item=${item} version=${data.app_version} busy=${busy} onChange=${change} onRaise=${raise} />`)}<//>`
         : html`<${Note} kind="quiet" chapter>${x('feedback.noneOpen')}<//>`}`
       : html`<${Note} kind="quiet" chapter>${x('feedback.none')}<//>`}`;
 }

@@ -29,6 +29,8 @@
  * @structure ThemeError · Theme · ThemeInput · ThemeService · themeSnapshot · INNER_PATHS
  * @usage const svc = new ThemeService(config, storage); await svc.offered();
  * @version-history
+ *   v2.9.0 — 2026-12-13 — An app's feedback page (/v1/feedback/<owner>/<file>) is an inner page, so
+ *     the theme reaches it (Jouni, 2026-12-13).
  *   v2.8.0 — 2026-12-03 — Selkeä is the default theme: first in the default offered list, before the
  *     theme with id `aimeat`, whose name is Poster now (it was AIMEAT). The id stays, so a person's
  *     saved choice, an operator's list and `?theme=aimeat` keep working (Jouni, 2026-12-03).
@@ -97,7 +99,7 @@ const SHIPPED: ReadonlyArray<{ id: string; theme: () => Theme }> = [
  * page, help, members, the change log, the showroom pages) keeps behaving as it did before themes
  * (Jouni, Q3 and 2026-09-24).
  */
-export const INNER_PATHS = ['/v1/home', '/v1/chat', '/v1/profile', '/v1/admin', '/v1/fleet', '/v1/appcat'];
+export const INNER_PATHS = ['/v1/home', '/v1/chat', '/v1/profile', '/v1/admin', '/v1/fleet', '/v1/appcat', '/v1/feedback'];
 
 export class ThemeError extends Error {
     constructor(public readonly code: string, message: string, public readonly httpStatus: number, public readonly details?: unknown) {

@@ -7556,7 +7556,6 @@
     },
     "page": {
       "kicker": "Feedback to the author",
-      "title1": "Give feedback on",
       "lead": "Your words go straight to the person who made this app. Their answer, and everything they do with your feedback, comes to your Messages.",
       "off": "This app takes no feedback: its owner has not turned feedback on.",
       "openApp": "Open the app →",
@@ -7601,7 +7600,6 @@
       "missingTitle": "No feedback page here",
       "missing": "This app is not here, or it is not shown to you.",
       "toCatalog": "See the public apps →",
-      "loading": "Reading the feedback page…",
       "status": {
         "new": "Sent",
         "read": "Read",
