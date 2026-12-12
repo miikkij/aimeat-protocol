@@ -37,6 +37,8 @@
  *   const held = await agentActHold(deps, caller, { orgId, wsId, act: 'write', parts: key, summary });
  *   if (held) → answer held.status with held.code, held.message and held.details
  * @version-history
+ *   v1.4.0 — 2026-12-12 — agentActHold stores what a structure change does (`change`), for the approver
+ *     (services/organism/manifest-change.ts; wish-hyv-ksynt-pyynt-n-ytt-muutoksen-ja-kelpaa-vain-siihen).
  *   v1.3.0 — 2026-12-07 — HeldTarget names a delete's items or its whole workspace too
  *     (wish-poistopyynt-kertoo-mit-poistetaan).
  *   v1.2.0 — 2026-12-07 — agentActHold stores what a workspace act is about (`target`) and the
@@ -56,6 +58,7 @@ import { readOrganismMetaValue } from './record-helpers.js';
 import { readWorkspaceMetaRecord } from '../workspace/meta-read.js';
 import { isOwnerInPerson, parseGAII, localAccountOf } from '../../utils/gaii.js';
 import { holdForApproval, type HeldRefusal } from './held-approval.js';
+import type { ManifestChange } from './manifest-change.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -225,6 +228,11 @@ export async function agentActHold(
         target?: HeldTarget;
         /** The requester's note to the approver, already checked (cleanApprovalNote). */
         note?: string;
+        /**
+         * What a structure change does to the manifest, by name (services/organism/manifest-change.ts),
+         * stored as `arguments.change`; the inbox shows it only to a reader who may read the place.
+         */
+        change?: ManifestChange;
     },
 ): Promise<HeldRefusal | null> {
     if (caller.roles && isOwnerInPerson({ roles: [...caller.roles] })) return null;
@@ -246,7 +254,10 @@ export async function agentActHold(
         // Stored as `admin` (an organism creator or admin); the agent's own person decides it as well
         // (mayDecideAgentAct, asked by the resolving route).
         approverRole: 'admin', decideUrl,
-        extraArguments: { act: where.act, reason: decision.reason, ...(ws ? { ws } : {}), ...(ws && where.target ? { target: where.target } : {}) },
+        extraArguments: {
+            act: where.act, reason: decision.reason, ...(ws ? { ws } : {}), ...(ws && where.target ? { target: where.target } : {}),
+            ...(where.change ? { change: where.change } : {}),
+        },
         ...(where.note ? { note: where.note } : {}),
         extraDetails: { act: where.act, reason: decision.reason, ...(ws ? { ws } : {}), ...(view.level ? { level: view.level } : {}) },
         codes: { required: 'AGENT_APPROVAL_REQUIRED', declined: 'AGENT_APPROVAL_DECLINED' },

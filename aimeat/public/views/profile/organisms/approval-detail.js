@@ -18,6 +18,9 @@
  *   const d = approvalDetail(a);
  *   html`<${Name} desc=${d.lines}>${d.name}<//>`
  * @version-history
+ *   v1.2.0 — 2026-12-12 — An agent's structure change of a workspace or the organism is named by what it
+ *     does: the spaces, objectives and AI rules it adds, removes or changes (`context.change`,
+ *     services/organism/manifest-change.ts; wish-hyv-ksynt-pyynt-n-ytt-muutoksen-ja-kelpaa-vain-siihen).
  *   v1.1.0 — 2026-12-07 — A delete is named by its items' titles (published, draft only, gone) or by
  *     the workspace when the whole workspace goes (wish-poistopyynt-kertoo-mit-poistetaan).
  *   v1.0.0 — 2026-12-07 — Initial (wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
@@ -87,6 +90,34 @@ function itemLines(item, mode, act) {
   return lines;
 }
 
+const RULE_WORDS = { level: 'ruleLevel', always_ask: 'ruleAlwaysAsk', rules: 'ruleRules' };
+
+/** The lines that say what an agent's structure change does, from the change the server stored. */
+function structureLines(change) {
+  const lines = [];
+  const names = (l) => namesOf(l);
+  const labels = (l) => namesOf(l.map((o) => o.label));
+  if (change.name) {
+    lines.push(change.name.before
+      ? t(k('renamed'), { before: change.name.before, after: change.name.after || '' })
+      : t(k('named'), { after: change.name.after || '' }));
+  }
+  if (change.spaces?.added?.length) lines.push(t(k('spacesAdded'), { names: names(change.spaces.added) }));
+  if (change.spaces?.removed?.length) lines.push(t(k('spacesRemoved'), { names: names(change.spaces.removed) }));
+  if (change.spaces?.changed?.length) lines.push(t(k('spacesChanged'), { names: names(change.spaces.changed) }));
+  for (const o of change.objectives?.added || []) {
+    lines.push(o.kpis?.length ? t(k('objectiveAddedKpis'), { label: o.label, kpis: namesOf(o.kpis) }) : t(k('objectiveAdded'), { label: o.label }));
+  }
+  if (change.objectives?.removed?.length) lines.push(t(k('objectivesRemoved'), { names: labels(change.objectives.removed) }));
+  if (change.objectives?.changed?.length) lines.push(t(k('objectivesChanged'), { names: labels(change.objectives.changed) }));
+  if (change.policy?.length) {
+    lines.push(t(k('rulesChanged'), { fields: namesOf(change.policy.map((f) => (RULE_WORDS[f] ? t(k(RULE_WORDS[f])) : f))) }));
+  }
+  if (change.other?.length) lines.push(t(k('settingsChanged'), { names: names(change.other) }));
+  if (change.more > 0) lines.push(t(k('structureMore'), { n: change.more }));
+  return lines.length ? lines : [t(k('structureNone'))];
+}
+
 /**
  * @param {{ action: string, prompt?: string, arguments?: Record<string, any>, context?: any }} a
  * @returns {{ name: string, lines: string[], open: { ws: string, namespace: string, id: string } | null, openLabel: string }}
@@ -95,6 +126,14 @@ export function approvalDetail(a) {
   const c = a.context;
   const note = typeof a.arguments?.note === 'string' && a.arguments.note ? t(k('note'), { note: a.arguments.note }) : null;
   const wsName = c?.workspace?.name || c?.workspace?.id || '';
+  // An agent's change of a workspace's or the organism's structure: what it adds, removes and changes.
+  if (c?.act === 'structure' && c.change) {
+    const escalate = String(a.action || '').endsWith(':escalate');
+    const name = c.workspace
+      ? t(k(escalate ? 'escalateWorkspace' : 'structureWorkspace'), { workspace: wsName })
+      : t(k(escalate ? 'escalateOrganism' : 'structureOrganism'));
+    return { name, lines: [...structureLines(c.change), ...(note ? [note] : [])], open: null, openLabel: '' };
+  }
   if (c?.act === 'delete' && c.whole_workspace) {
     return { name: t(k('deleteWorkspace'), { workspace: wsName }), lines: [t(k('deleteWorkspaceAll')), ...(note ? [note] : [])], open: null, openLabel: '' };
   }

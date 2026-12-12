@@ -99,6 +99,9 @@
  *   v1.17.0 — 2026-12-08 — The workspace's rule for its workflows' agents, `workflow_agent_model` ('required' |
  *     'optional', default 'optional'), a field of `…meta.rules`: updateWorkspaceMeta sets it (creator or admin
  *     only, as member_changes), readWorkflowAgentModelRule reads it (workflow pipelines plan, landing L2).
+ *   v1.18.0 — 2026-12-12 — The agent policy is asked about the manifest as it would be written: with a new
+ *     name, and for add_spaces the union, not the stored manifest; an add_spaces that adds nothing is not
+ *     held (wish-hyv-ksynt-pyynt-n-ytt-muutoksen-ja-kelpaa-vain-siihen).
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
@@ -551,10 +554,29 @@ export async function updateWorkspaceMeta(
   // always waits for a person. A person in person, an app's extension and a name or readme change
   // alone are not held.
   const policyOnly = policyInput && !manifest ? applyAgentPolicyInput(manRec?.value, policyInput) : undefined;
-  if (manifest || addObjectTypes || policyOnly) {
+  // The manifest as this call would write it, which the approval is bound to and describes: a full
+  // replacement with its new name, the union of add_spaces, or the AI rules alone. It was the stored
+  // manifest for add_spaces until 2026-12-12, so the approval named nothing that the call added.
+  // A full replacement is normalized as the write below normalizes it, so the description compares
+  // spaces with their defaults filled on both sides.
+  const stored = (manRec?.value && typeof manRec.value === 'object' && !Array.isArray(manRec.value)) ? manRec.value as Record<string, unknown> : null;
+  const unionAfter = !manifest && addObjectTypes && stored && Array.isArray(stored.objectTypes)
+    ? unionObjectTypes(stored, addObjectTypes) : null;
+  const replacement = manifest && Array.isArray((manifest as { objectTypes?: unknown }).objectTypes)
+    ? {
+      ...manifest, id: orgId, status: (manifest.status as string) || 'active',
+      objectTypes: normalizeObjectTypes(manifest.objectTypes as Array<Record<string, unknown>>, new Set(((stored?.objectTypes as Array<{ namespace?: unknown }> | undefined) ?? [])
+        .flatMap(o => (typeof o?.namespace === 'string' ? [o.namespace] : [])))),
+    }
+    : manifest;
+  const heldAfter = replacement ? (name ? { ...replacement, name } : replacement)
+    : unionAfter?.added.length ? { ...stored, objectTypes: unionAfter.objectTypes, ...(name ? { name } : {}) }
+    : policyOnly ? (name ? { ...policyOnly, name } : policyOnly)
+    : undefined;
+  if (heldAfter) {
     const held = await agentPolicyChangeHold({ storage, config },
       { principal: opts.caller.principal, roles: opts.caller.roles ?? [], ...(opts.caller.extension ? { extension: opts.caller.extension } : {}) },
-      { orgId, wsId: ws }, manRec?.value, manifest ?? policyOnly ?? manRec?.value, `${root}.meta.manifest`);
+      { orgId, wsId: ws }, manRec?.value, heldAfter, `${root}.meta.manifest`);
     if (held) throw new WorkspaceMetaError(held.code as 'AGENT_APPROVAL_REQUIRED', held.message, held.details);
   }
 

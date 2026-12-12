@@ -32,6 +32,9 @@
  *     (keyFormsOf), because GET, PUT, DELETE and restore of /v1/memory/:key decode it again: an
  *     `organism.` prefix encoded twice passed this check and was read as organism data (unit review
  *     2026-12-10, F-ea48329c9c).
+ *   v2.3.0 -- 2026-12-12 -- A PUT and a PATCH pass `valueFollows`: their services ask the agent policy
+ *     about a structure write with its value, so it is not held here without one
+ *     (wish-hyv-ksynt-pyynt-n-ytt-muutoksen-ja-kelpaa-vain-siihen).
  */
 import type { RequestHandler } from 'express';
 import type { AimeatConfig } from '../config.js';
@@ -74,7 +77,9 @@ export function workspaceAccessMiddleware(
       }, key, ['GET', 'HEAD'].includes(req.method) ? 'read' : 'write', undefined,
         // A write meets the agent policy here (services/organism/agent-policy.ts); a DELETE meets it in
         // the delete gate the route asks (services/team/action-gate.ts teamDeleteGate), as a delete.
-        ['GET', 'HEAD', 'DELETE'].includes(req.method) ? undefined : { act: 'auto' });
+        // A PUT and a PATCH ask again with the value they write (services/memory/write.ts,
+        // services/memory-patch/patch.ts), and a structure write is asked about its value there, once.
+        ['GET', 'HEAD', 'DELETE'].includes(req.method) ? undefined : { act: 'auto', valueFollows: ['PUT', 'PATCH'].includes(req.method) });
 
       if (refusal) {
         res.status(refusal.status).json(error(config.nodeId, refusal.code, refusal.message, refusal.status, refusal.details));

@@ -11,9 +11,14 @@
  *   publish review gate stores the note of a person's publish and is described too. An agent's held
  *   delete names its items (a published page, two drafts) or the whole workspace, and a member who
  *   may not read the workspace sees it without the description.
- * @structure t01..t12 in order; each later test reads what the earlier ones made.
+ *   An agent's structure change names the objective it adds by its statement and measures, to a
+ *   reader of the workspace only; the approval passes that manifest and no other, through the
+ *   workspace update and through the memory write.
+ * @structure t01..t17 in order; each later test reads what the earlier ones made.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=approval-context
  * @version-history
+ *   v1.2.0 — 2026-12-12 — t13..t17: an agent's structure change is described and bound to its whole
+ *     manifest (wish-hyv-ksynt-pyynt-n-ytt-muutoksen-ja-kelpaa-vain-siihen).
  *   v1.1.0 — 2026-12-07 — t09..t12: a held delete is described (wish-poistopyynt-kertoo-mit-poistetaan).
  *     The agent holds memory:delete and memory:purge for them.
  *   v1.0.0 — 2026-12-07 — Initial (wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
@@ -220,6 +225,74 @@ await test('t11 an agent\'s delete of the whole workspace is listed as the whole
 await test('t12 a member who may not read the workspace sees the delete approvals without their description', async () => {
     const held = await deletesAs(bob.token);
     assert(held.length >= 3 && held.every(x => x.context === undefined), `no description for bob: ${JSON.stringify(held.map(x => x.context))}`);
+});
+
+// An agent's change of the workspace's structure (services/organism/manifest-change.ts): held at L2,
+// described by name to a reader of the workspace, and bound to the whole manifest it would write.
+const STATEMENT = `Every plan is published within a week ${stamp}`;
+const structuresAs = async (token: string) => (await pendingAs(token)).list.filter(x => x.action === 'agent-policy:structure');
+const manifestNow = async () => (await json(`/v1/organisms/${orgId}/workspace?ws=${wsId}`, { headers: auth(alice.token) })).body.data.manifest;
+const putManifest = (m: unknown) => json(`/v1/organisms/${orgId}/workspace?ws=${wsId}`, { method: 'PUT', headers: auth(agent.token), body: JSON.stringify({ manifest: m }) });
+let withObjective: Record<string, unknown> = {};
+let structureId = '';
+
+await test('t13 an agent\'s structure change is listed with the objective it adds and its measures; its one line names no objective', async () => {
+    const now = await manifestNow();
+    withObjective = { ...now, objectives: [{ id: 'weekly', statement: STATEMENT, kpis: [{ name: 'Published plans', kind: 'outcome', unit: 'count', target: { op: '>=', value: 4 } }] }] };
+    const r = await putManifest(withObjective);
+    expectRefusal(r, 403, 'AGENT_APPROVAL_REQUIRED');
+    const a = (await structuresAs(alice.token))[0];
+    assert(a, 'a structure approval waits');
+    structureId = a.id;
+    const c = a.context;
+    assert(c?.act === 'structure' && c.workspace?.id === wsId && c.workspace?.name === manifest.name, `place: ${JSON.stringify(c)}`);
+    const added = c.change?.objectives?.added ?? [];
+    assert(added.length === 1 && added[0].id === 'weekly' && added[0].label === STATEMENT && JSON.stringify(added[0].kpis) === JSON.stringify(['Published plans']), `the objective: ${JSON.stringify(c.change)}`);
+    assert(c.change.spaces.added.length === 0 && c.change.spaces.removed.length === 0 && c.change.policy.length === 0, `nothing else: ${JSON.stringify(c.change)}`);
+    assert(a.arguments?.change === undefined, 'the stored copy is given as context, not as an argument');
+    assert(a.prompt === 'change this workspace: adds 1 objective' && !a.prompt.includes(stamp), `one line: ${a.prompt}`);
+});
+
+await test('t14 a member who may not read the workspace sees the structure approval without what it changes', async () => {
+    const a = (await structuresAs(bob.token)).find(x => x.id === structureId);
+    assert(a && a.context === undefined && a.arguments?.change === undefined, `bob: ${JSON.stringify(a).slice(0, 300)}`);
+    assert(!JSON.stringify(a).includes(STATEMENT), 'no objective text reaches bob');
+});
+
+await test('t15 refused: after the approval, another manifest with the same AI rules waits again and changes nothing', async () => {
+    assert((await approve(structureId)).status === 200, 'alice approves');
+    // Before 2026-12-12 the approval was bound to the manifest's AI rules alone, so this passed.
+    const other = { ...withObjective, objectTypes: (withObjective.objectTypes as any[]).filter(o => o.name !== 'item') };
+    const r = await putManifest(other);
+    expectRefusal(r, 403, 'AGENT_APPROVAL_REQUIRED');
+    assert(r.body.error?.details?.approval_id && r.body.error.details.approval_id !== structureId, `a new approval: ${JSON.stringify(r.body.error?.details)}`);
+    const now = await manifestNow();
+    assert((now.objectTypes as any[]).some(o => o.name === 'item') && !now.objectives, `the stored manifest is unchanged: ${JSON.stringify(now).slice(0, 300)}`);
+    const waiting = (await structuresAs(alice.token)).find(x => x.id === r.body.error.details.approval_id);
+    assert(JSON.stringify(waiting?.context?.change?.spaces?.removed) === JSON.stringify(['item']), `it names the space it removes: ${JSON.stringify(waiting?.context?.change)}`);
+});
+
+await test('t16 the approved manifest itself runs', async () => {
+    const r = await putManifest(withObjective);
+    assert(r.status === 200, `the approved change runs: ${r.status} ${JSON.stringify(r.body.error ?? '')}`);
+    const now = await manifestNow();
+    assert((now.objectives as any[])?.[0]?.statement === STATEMENT, `written: ${JSON.stringify(now.objectives)}`);
+});
+
+await test('t17 a manifest written through the memory write is bound to its value too', async () => {
+    const key = `organism.${orgId}.w.${wsId}.meta.manifest`;
+    const now = await manifestNow();
+    const write = (m: unknown) => json('/v1/memory', { method: 'POST', headers: auth(agent.token), body: JSON.stringify({ key, value: m, visibility: 'private' }) });
+    const first = { ...now, objectives: [...(now.objectives as any[]), { id: 'second', statement: `Second ${stamp}` }] };
+    const r1 = await write(first);
+    expectRefusal(r1, 403, 'AGENT_APPROVAL_REQUIRED');
+    const a = (await structuresAs(alice.token)).find(x => x.id === r1.body.error.details.approval_id);
+    assert(a?.context?.change?.objectives?.added?.[0]?.label === `Second ${stamp}`, `described: ${JSON.stringify(a?.context)}`);
+    assert((await approve(a.id)).status === 200, 'alice approves');
+    const r2 = await write({ ...first, objectives: [...(now.objectives as any[]), { id: 'third', statement: `Third ${stamp}` }] });
+    expectRefusal(r2, 403, 'AGENT_APPROVAL_REQUIRED');
+    const r3 = await write(first);
+    assert(r3.status === 200 || r3.status === 201, `the approved value is written: ${r3.status} ${JSON.stringify(r3.body.error ?? '')}`);
 });
 
 finish();

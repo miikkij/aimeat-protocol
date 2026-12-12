@@ -30,6 +30,10 @@
  *   if (refusal) return { ok: false, ...refusal };
  *   const shown = await organismReadableRecords({ storage, config }, callerContext, records);
  * @version-history
+ *   2026-12-12 — The agent policy's held structure write is asked about the value it writes (its digest)
+ *     beside its key, and a manifest write stores what it changes for the approver
+ *     (services/organism/manifest-change.ts); a code path that asks again with the value
+ *     (`valueFollows`) holds no structure write without one (wish-hyv-ksynt-pyynt-n-ytt-muutoksen-ja-kelpaa-vain-siihen).
  *   2026-12-12 — The agent policy's held publish is asked about the draft's holder, version and digest
  *     beside its key: a draft rewritten after the ask, even back to the same value, asks again (services/organism/draft-binding.ts; unit review
  *     2026-12-10, F-9d2fa4f7f9).
@@ -120,6 +124,7 @@ import { gatePolicyFromManifest, loosensPolicy } from '../gate-policy.js';
 import { readOrganismMetaValue } from './record-helpers.js';
 import { actOfKey, agentActHold, type AgentAct } from './agent-policy.js';
 import { readDraftBinding } from './draft-binding.js';
+import { describeManifestChange, manifestChangeSummary, valueDigest } from './manifest-change.js';
 import { placeStopOf } from '../agent/stop-rules.js';
 
 /** The session asking, in the terms this rule decides on. */
@@ -178,7 +183,14 @@ export async function checkOrganismNamespaceAccess(
      * (services/organism/agent-policy.ts). 'auto' reads the act from the key. `note` is the
      * requester's note to the approver when the act waits (services/organism/approval-context.ts).
      */
-    opts?: { act?: AgentAct | 'auto'; note?: string },
+    opts?: {
+        act?: AgentAct | 'auto'; note?: string;
+        /**
+         * The code path asks again with the value it writes (the PUT and PATCH routes of a memory key,
+         * whose services ask with it): a structure write without a value is then not held here.
+         */
+        valueFollows?: boolean;
+    },
 ): Promise<OrganismAccessRefusal | null> {
     const { storage, config } = deps;
 
@@ -377,15 +389,35 @@ export async function checkOrganismNamespaceAccess(
             // draft rewritten after the ask, even back to the same value, is a different ask, which
             // waits again (unit review 2026-12-10, F-9d2fa4f7f9; the version found by change-prover).
             const draft = act === 'publish' ? await readDraftBinding(storage, base) : null;
+            // A structure write is bound to the value it writes: an approval of one value passes no
+            // other (2026-12-12; the key alone was the ask before, so an approval passed any value the
+            // same agent wrote to that key). A code path that knows no value yet and asks again with it
+            // (`valueFollows`: the PUT and PATCH routes, whose services ask with the value) holds
+            // nothing here, so the person is asked once, about the value.
+            const after = act === 'structure' && write && 'after' in write ? write.after : undefined;
+            if (act === 'structure' && after === undefined && opts.valueFollows) return null;
+            const isManifestKey = act === 'structure' && after !== undefined
+                && base === (wsId ? `organism.${organismId}.w.${wsId}.meta.manifest` : `organism.${organismId}.meta.manifest`);
+            const before = isManifestKey ? await storedManifestOf({ storage, config }, organismId, wsId) : undefined;
+            const change = isManifestKey ? describeManifestChange(before, after) : undefined;
+            const loosens = act === 'structure' && isManifestKey
+                && loosensPolicy(gatePolicyFromManifest(before), gatePolicyFromManifest(after));
+            const shortKey = key.replace(/^organism\.[^.]+\.(w\.[^.]+\.)?/, '').replace(/\.(draft|latest)$/, '');
+            const place = wsId ? 'workspace' : 'organism';
             const held = await agentActHold({ storage, config }, caller, {
-                orgId: organismId, wsId, parts: draft ? { key: base, draft: { owner: draft.owner, version: draft.version, digest: draft.digest } } : base,
+                orgId: organismId, wsId,
+                parts: after !== undefined ? { key: base, after: valueDigest(after) }
+                    : draft ? { key: base, draft: { owner: draft.owner, version: draft.version, digest: draft.digest } } : base,
                 // A workspace item's key, for the approval inbox to describe it to the approver.
                 ...(wsId && base.startsWith(`organism.${organismId}.w.${wsId}.`) && !base.startsWith(`organism.${organismId}.w.${wsId}.meta.`) ? { target: { key: base } } : {}),
+                ...(change ? { change } : {}),
                 ...(opts.note ? { note: opts.note } : {}),
-                act: act === 'structure' && await loosensStoredPolicy({ storage, config }, organismId, wsId, key, write) ? 'escalate' : act,
-                // What the person reads on the approval: the record inside its workspace, without the
-                // organism and workspace ids, which the approval already names.
-                summary: `${act === 'structure' ? 'change the structure:' : act === 'write' ? 'write the draft' : act} ${key.replace(/^organism\.[^.]+\.(w\.[^.]+\.)?/, '').replace(/\.(draft|latest)$/, '')}`,
+                act: loosens ? 'escalate' : act,
+                // What the person reads on the approval: what a manifest change does, or the record
+                // inside its workspace, without the organism and workspace ids the approval names.
+                summary: change
+                    ? `${loosens ? `let AIs do more without asking in this ${place}; ` : ''}${manifestChangeSummary(change, place)}`
+                    : `${act === 'structure' ? 'change the structure:' : act === 'write' ? 'write the draft' : act} ${shortKey}`,
             });
             if (held) return { ...held, code: held.code as 'AGENT_APPROVAL_REQUIRED' | 'AGENT_APPROVAL_DECLINED' };
         }
@@ -395,20 +427,14 @@ export async function checkOrganismNamespaceAccess(
 }
 
 /**
- * True when a write of a manifest record would let agents do more than the stored one: the policy
- * after the write (`write.after`) against the policy now. A write that names no value is not read as
- * a loosening here; the manifest route asks updateWorkspaceMeta, which holds the value.
+ * The manifest that counts now, of the workspace or of the organism: what a write of the manifest
+ * record is compared with, for whether it lets agents do more and for what it changes. A write that
+ * names no value is not compared; the manifest route asks updateWorkspaceMeta, which holds the value.
  */
-async function loosensStoredPolicy(
-    deps: { storage: Storage; config: AimeatConfig }, orgId: string, wsId: string | null, key: string, write?: ManifestWrite,
-): Promise<boolean> {
-    if (!write || !('after' in write)) return false;
-    const isManifest = wsId ? key.startsWith(`organism.${orgId}.w.${wsId}.meta.manifest`) : key.startsWith(`organism.${orgId}.meta.manifest`);
-    if (!isManifest) return false;
-    const before = wsId
+async function storedManifestOf(deps: { storage: Storage; config: AimeatConfig }, orgId: string, wsId: string | null): Promise<unknown> {
+    return wsId
         ? (await readWorkspaceMetaRecord(deps.storage, orgId, wsId, 'meta.manifest', deps.config.nodeId))?.value
-        : await readOrganismMetaValue(deps.storage, orgId, 'meta.manifest');
-    return loosensPolicy(gatePolicyFromManifest(before), gatePolicyFromManifest(write.after));
+        : readOrganismMetaValue(deps.storage, orgId, 'meta.manifest');
 }
 
 /** The caller of organismReadableRecords: the session's CallerContext (services/caller-context.ts). */

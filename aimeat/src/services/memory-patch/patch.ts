@@ -23,6 +23,9 @@
  * @usage
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
+ *   2026-12-12 — A patch of an organism structure key (a `meta.` part) meets the agent policy with the
+ *     merged value, so an approval passes that value and no other
+ *     (wish-hyv-ksynt-pyynt-n-ytt-muutoksen-ja-kelpaa-vain-siihen).
  *   2026-12-03 — An organism key's patch meets the organism's and the workspace's agent policy
  *     (services/organism/agent-policy.ts).
  *   2026-12-01 — The key-limit refusal says that published workspace records hold keys too.
@@ -92,6 +95,7 @@ import { applyMergePatch } from '../../utils/json-merge-patch.js';
 import { mediaKindOfValue } from '../../models/ai-provenance-schemas.js';
 import { keepsHistory, HISTORY_KEEP } from '../context/history-keys.js';
 import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
+import { actOfKey } from '../organism/agent-policy.js';
 import { visibilityToZone, isAnonymousGaii } from '../../utils/visibility-words.js';
 import { memoryContentBytes } from '../../utils/memory-content.js';
 
@@ -175,11 +179,15 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
 
     // The organism namespace rule: the REST route ran it as middleware; the MCP door runs it here.
     if (!who.organismChecked && key.startsWith('organism.')) {
+        // A structure write is asked about below, with the merged value it writes (`valueFollows`).
         const refusal = await checkOrganismNamespaceAccess({ storage, config }, {
             principal: auth.sub, owner: auth.owner, roles: auth.roles, scopes: auth.scopes,
-        }, key, 'write', undefined, { act: 'auto' });
+        }, key, 'write', undefined, { act: 'auto', valueFollows: true });
         if (refusal) return fail(refusal.status, refusal.code, refusal.message, refusal.details);
     }
+    // An organism key under a `meta.` part is structure, and the agent policy binds an approval of it
+    // to the value written: asked with the merged value inside the write loop, before the write.
+    const structureKey = key.startsWith('organism.') && actOfKey(key, auth.owner) === 'structure';
 
     if (isServerWrittenKey(key)) {
         const refusal = serverWrittenKeyRefusal(key);
@@ -279,6 +287,12 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         if ('refused' in asked) return fail(asked.refused.status, asked.refused.code, asked.refused.message);
         writeAsks = asked.asks;
         if (writeAsks.length) merged = asked.value as typeof merged;
+        if (structureKey) {
+            const held = await checkOrganismNamespaceAccess({ storage, config }, {
+                principal: auth.sub, owner: auth.owner, roles: auth.roles, scopes: auth.scopes,
+            }, key, 'write', { after: merged }, { act: 'structure' });
+            if (held) return fail(held.status, held.code, held.message, held.details);
+        }
 
         mergedSize = Buffer.byteLength(JSON.stringify(merged), 'utf8');
         if (mergedSize > MAX_VALUE_SIZE) {

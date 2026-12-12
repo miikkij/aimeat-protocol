@@ -21,6 +21,11 @@
  *   const approvals = await describeApprovals({ storage, config }, { ...caller, sub }, organism, listed);
  *   const n = cleanApprovalNote(req.body?.note); if (!n.ok) → 400 INVALID_INPUT n.message
  * @version-history
+ *   v1.2.0 — 2026-12-12 — An agent's structure change is described from what it stored when it was filed
+ *     (`arguments.change`, services/organism/manifest-change.ts): the spaces, objectives and AI rules it
+ *     adds, removes or changes. The stored copy is given as `context.change` to a reader who may read
+ *     the workspace and taken out of the approval for anyone else
+ *     (wish-hyv-ksynt-pyynt-n-ytt-muutoksen-ja-kelpaa-vain-siihen).
  *   v1.1.0 — 2026-12-07 — A delete of the agent policy or the team's gate is described too: its items
  *     (published, draft only, missing) or the whole workspace. A row space is not described
  *     (wish-poistopyynt-kertoo-mit-poistetaan).
@@ -35,6 +40,7 @@ import { entryTitle } from '../structure/overview.js';
 import { checkOrganismNamespaceAccess, type OrganismAccessCaller } from './namespace-access.js';
 import { AGENT_POLICY_ACTION_PREFIX } from './agent-policy.js';
 import { TEAM_GATE_ACTIONS } from '../team/action-gate.js';
+import { isManifestChange, type ManifestChange } from './manifest-change.js';
 
 interface Deps { storage: Storage; config: AimeatConfig }
 
@@ -64,7 +70,7 @@ export interface ApprovalTarget {
 }
 
 /** The act an approval waits on, as the inbox describes it. */
-export type ApprovalAct = 'publish' | 'write' | 'delete';
+export type ApprovalAct = 'publish' | 'write' | 'delete' | 'structure';
 
 export interface ApprovalItemContext {
     id: string;
@@ -87,9 +93,15 @@ export interface ApprovalItemContext {
 }
 
 export interface ApprovalContext {
-    /** publish: the draft becomes the published version · write: a draft is written · delete: items or the workspace are removed. */
+    /**
+     * publish: the draft becomes the published version · write: a draft is written · delete: items or
+     * the workspace are removed · structure: an agent changes the manifest of a workspace or the organism.
+     */
     act: ApprovalAct;
-    workspace: { id: string; name: string };
+    /** The workspace; absent only for a structure change of the organism itself. */
+    workspace?: { id: string; name: string };
+    /** What a structure change does, by name, as stored when it was filed (manifest-change.ts). */
+    change?: ManifestChange;
     /** The space of the items; absent when the act is about the whole workspace. */
     space?: { name: string; namespace: string; mode: 'document' | 'records' };
     /** True when the act is about the whole workspace: then `items` is empty. */
@@ -303,7 +315,26 @@ export async function describeApprovals(
     const places = new Map<string, Promise<{ name: string; spaces: SpaceOf[] } | null>>();
     let described = 0;
     const out: Array<PendingApprovalRecord & { context?: ApprovalContext }> = [];
-    for (const a of approvals) {
+    for (const raw of approvals) {
+        // An agent's structure change stores what it does by name (`arguments.change`). The stored copy
+        // never leaves as it is: a reader who may read the workspace gets it as `context.change`, any
+        // other member the approval without it, as the inbox tells no more of a workspace than the
+        // workspace does. The organism's own manifest is read by every member, so its change is too.
+        // Only the node files an agent policy approval (approvals.ts refuses the action from a caller),
+        // so a `change` a caller put into another approval's arguments is never read as the node's.
+        const args = (raw.arguments ?? {}) as Record<string, unknown>;
+        if (raw.action.startsWith(AGENT_POLICY_ACTION_PREFIX) && 'change' in args) {
+            const { change, ...rest } = args;
+            const a = { ...raw, arguments: rest };
+            const ws = asString(rest.ws);
+            if (!isManifestChange(change) || described >= DESCRIBED_MAX || (ws && !(await mayRead(ws)))) { out.push(a); continue; }
+            described++;
+            if (ws && !places.has(ws)) places.set(ws, placeOf(deps, orgId, ws));
+            const place = ws ? await places.get(ws)! : null;
+            out.push({ ...a, context: { act: 'structure', ...(ws ? { workspace: { id: ws, name: place?.name ?? ws } } : {}), change, items: [], more: 0 } });
+            continue;
+        }
+        const a = raw;
         const act = actOf(a);
         const target = a.status === 'pending' && act ? approvalTargetOf(a) : null;
         if (!target || !act || described >= DESCRIBED_MAX) { out.push(a); continue; }

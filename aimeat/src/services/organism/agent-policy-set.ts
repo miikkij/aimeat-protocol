@@ -19,6 +19,9 @@
  *   const parsed = parseAgentPolicyInput(body.agent_policy);
  *   const out = await setOrganismAgentPolicy(deps, orgId, caller, parsed.input);
  * @version-history
+ *   v1.1.0 — 2026-12-12 — agentPolicyChangeHold fingerprints the whole manifest after the change, not
+ *     its policy alone, and stores and summarises what the change does (services/organism/manifest-change.ts;
+ *     wish-hyv-ksynt-pyynt-n-ytt-muutoksen-ja-kelpaa-vain-siihen).
  *   v1.0.0 — 2026-12-03 — Initial (wish-organismin-ja-ty-tilan-agenttis-nn-t-ja-kysy-ennen-kuin-toim).
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
@@ -27,6 +30,7 @@ import { gatePolicyFromManifest, loosensPolicy, AGENT_RULE_MAX_CHARS, AGENT_RULE
 import { readOrganismMetaValue } from './record-helpers.js';
 import { agentActHold, AGENT_ACTS, type AgentActCaller } from './agent-policy.js';
 import type { HeldRefusal } from './held-approval.js';
+import { describeManifestChange, manifestChangeSummary, valueDigest } from './manifest-change.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -100,13 +104,18 @@ export async function agentPolicyChangeHold(
     deps: Deps, caller: AgentActCaller, where: { orgId: string; wsId: string | null }, before: unknown, after: unknown, key: string,
 ): Promise<HeldRefusal | null> {
     const loosens = loosensPolicy(gatePolicyFromManifest(before), gatePolicyFromManifest(after));
-    const policyAfter = (after as { policy?: unknown } | null)?.policy ?? null;
+    const change = describeManifestChange(before, after);
+    const place = where.wsId ? 'workspace' : 'organism';
     return agentActHold(deps, caller, {
         orgId: where.orgId, wsId: where.wsId, act: loosens ? 'escalate' : 'structure',
-        parts: { key, policy: policyAfter },
+        // The whole manifest after the change, so the approval passes this change and no other: the
+        // policy alone was fingerprinted until 2026-12-12, and an approval then passed any manifest the
+        // same agent sent with the same AI rules.
+        parts: { key, after: valueDigest(after) },
+        change,
         summary: loosens
-            ? `let AIs do more without asking in ${where.wsId ? 'this workspace' : 'this organism'} (${JSON.stringify(policyAfter).slice(0, 150)})`
-            : `change the AI rules of ${where.wsId ? 'this workspace' : 'this organism'}`,
+            ? `let AIs do more without asking in this ${place}; ${manifestChangeSummary(change, place)}`
+            : manifestChangeSummary(change, place),
     });
 }
 
