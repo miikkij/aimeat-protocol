@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-12 -- e2e-help-limits.ts joins the list (not the guard tier): Ask someone who knows keeps its
+ *     limits per asker, per month's record and per reward, and an agent's thread reply follows the AI level.
  *   2026-12-12 -- e2e-guess-limits.ts joins the list (not the guard tier): wrong share passwords and pickup
  *     codes slow their target without locking out the right one, and a comment batch and an access
  *     request are bounded (unit review 2026-12-10, round 9).
@@ -1746,6 +1748,9 @@ const ALL_SUITES = [
     // answer, solved with thanks and morsels once, the kept answer found, a pass, the shared list,
     // the operator's report, and the feature switched off.
     'test/e2e-help.ts',
+    // Its limits: one member's questions a day, the month's topics without a helper, an agent's message
+    // in the helper's name, and rewards for questions solved at the same moment (unit review 2026-12-10).
+    'test/e2e-help-limits.ts',
     'test/e2e-organism-member-visibility.ts',
     // A board and a skill at organism:<id>: the members read, an outsider and anonymous do not.
     'test/e2e-audience-boards-skills.ts',

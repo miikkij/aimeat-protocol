@@ -25,6 +25,8 @@
  * @structure SendAsOwnerInput · SendAsOwnerResult · sendAsOwner(ctx, input)
  * @usage const r = await sendAsOwner(ctx, { agentGaii, scopes, to, body, pipeline: 'rest.messages_send_as_owner' });
  * @version-history
+ *   v1.2.0 — 2026-12-12 — The direct send passes the agent's scopes on (sentByAgentScopes), so a reply in a
+ *     question's thread counts as the helper's answer only with help:answer (F-ca19a903fa).
  *   v1.1.0 — 2026-11-15 — The team approval gate before the send turn (services/team/action-gate.ts, T7).
  *   v1.0.0 — 2026-10-17 — Initial, from the body of aimeat_dm_send_as_owner
  *     (wish-agentin-omistajan-nimiss-l-hett-m-viesti-n-ytt-mik-agentti-s).
@@ -137,6 +139,7 @@ export async function sendAsOwner(ctx: DeliveryCtx, input: SendAsOwnerInput): Pr
     // The message is the owner's, the files are the agent's: the send finds which holds each file.
     actingGaii: input.agentGaii,
     ...sentBy,
+    sentByAgentScopes: input.scopes,
     sendLimit: turn,
   });
   if (!result.ok) {

@@ -10,8 +10,10 @@
  *   read from the question's text. Matching is case-insensitive and starts at a word, so an inflected
  *   form finds its base ("Entralla" finds "Entra"), and "postgres" finds "PostgreSQL tuning".
  * @structure HelpDeps · HelpResult · refuse · limits · newQuestionId · newRouteId · normalizeTopic ·
- *   cleanTopics · topicsMatch · matchCount · topicsInText · addDays · addHours · monthStart
+ *   cleanTopics · topicsMatch · agentMaySend · matchCount · topicsInText · addDays · addHours · monthStart
  * @version-history
+ *   v1.1.0 — 2026-12-12 — agentMaySend, moved from respond.ts, so a reply in a question's thread asks
+ *     the same AI level as the answer route (F-ca19a903fa).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
  */
 import { randomBytes } from 'node:crypto';
@@ -91,6 +93,16 @@ export function topicsMatch(a: string, b: string): boolean {
   const y = normalizeTopic(b);
   if (!x || !y) return false;
   return x === y || containsWord(x, y) || containsWord(y, x);
+}
+
+/**
+ * May the helper's AI send an answer on its own, or does it become a draft the helper approves? Only
+ * at the level `auto`, when the operator allows it, and in the helper's own auto topics. The answer
+ * route and a reply in the question's thread both ask this (respond.ts, thread-reply.ts).
+ */
+export function agentMaySend(deps: HelpDeps, q: { topics: string[] }, aiMode: string, autoTopics: string[]): boolean {
+  if (aiMode !== 'auto' || !deps.config.helpAiAutoAllowed) return false;
+  return q.topics.some(t => autoTopics.some(a => topicsMatch(t, a)));
 }
 
 /** How many of `wanted` some topic in `offered` matches. */

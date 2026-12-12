@@ -16,6 +16,8 @@
  *   where any helper can take it; taking it sends it to them as an ordinary question.
  * @structure findHelp · askQuestion · takeFromBoard · listInbox · threadView · questionView
  * @version-history
+ *   v1.1.0 — 2026-12-12 — askQuestion counts one member's questions in 24 hours against help.ask_per_day
+ *     and answers 429 ASK_LIMIT past it, before anything is written (unit review 2026-12-10, F-9b33ff16f1).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
  */
 import type { HelpQuestionRecord, HelpRouteRecord, HelpAttachment, HelpParticipantRecord } from '../../storage/types/help.js';
@@ -33,6 +35,11 @@ import {
   MAX_ATTACHMENTS, MAX_HELPERS_AT_ONCE, MAX_QUESTION, MAX_SUBJECT, MAX_TRIED,
   type HelpDeps, type HelpResult,
 } from './rules.js';
+import { windowCounter } from '../ephemeral-claims.js';
+
+/** One member's questions in a window of 24 hours from their first (help.ask_per_day). */
+const ASK_WINDOW_MS = 24 * 60 * 60 * 1000;
+const askTurns = windowCounter('help-ask');
 
 /** What the asker sees of their question. Who passed is never in it. */
 export function questionView(q: HelpQuestionRecord, routes: HelpRouteRecord[], names: Map<string, string>) {
@@ -153,6 +160,15 @@ export async function askQuestion(deps: HelpDeps, caller: CallerContext, body: R
   const topics = cleanTopics(body.topics);
   const toBoard = body.to_board === true;
   if (toBoard && !deps.config.helpBoardEnabled) return refuse(409, 'BOARD_OFF', 'The shared list is switched off on this node.');
+  // One member's questions in 24 hours, their AIs' included and a question nobody was found for too:
+  // the helpers' weekly limits are shared by every asker (F-9b33ff16f1). Counted before anything is written.
+  const perDay = deps.config.helpAskPerDay;
+  if (perDay > 0) {
+    const turn = await askTurns.bump(caller.ownerGhii, { windowMs: ASK_WINDOW_MS });
+    if (turn.count > perDay) {
+      return refuse(429, 'ASK_LIMIT', `You have asked ${perDay} questions in 24 hours, the most one member may ask on this node (help.ask_per_day), so that the helpers' time stays shared. Ask again after ${new Date(turn.expiresAt).toISOString()}.`);
+    }
+  }
   const count = Math.min(MAX_HELPERS_AT_ONCE, Math.max(1, Number(body.helpers ?? 1) || 1));
 
   let named: string[] | undefined;

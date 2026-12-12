@@ -15,6 +15,7 @@
  *   _profile_set · _report_data · _report_write
  * @usage imported by tool-catalog/definitions.ts into the catalog
  * @version-history
+ *   v1.0.1 — 2026-12-12 — aimeat_help_ask names the ASK_LIMIT refusal (F-9b33ff16f1).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
  */
 import { z } from 'zod';
@@ -55,7 +56,7 @@ export const helpTools = [
         description: 'Ask a member of this node a question in your owner\'s name. Show your owner the question exactly as it will be sent, and send it only on their yes. The node sends it to the best matching helper (or `helpers: 2` for two at once, or the members named in `people`), as an ordinary message thread in their inbox; they answer themselves or through their AI. '
             + 'Write `question` so a colleague understands it without the conversation: what the person is doing, what they want, and in `tried` what they already tried. Attach files in the direct-message attachment shape (storage_key, mime, size, kind) only when your owner agreed. '
             + 'When nobody matches, the answer says `nobody_found: true` and nothing was sent: offer to put it on the shared list (`to_board: true`), where any helper can take it, or to name someone. '
-            + 'Refusals say what to do: ASKING_OFF (your owner switched asking off), AI_MAY_NOT_ASK (your owner has not let their AI send; show them the question so they send it themselves), NOT_A_HELPER (a named person cannot take it now). '
+            + 'Refusals say what to do: ASKING_OFF (your owner switched asking off), AI_MAY_NOT_ASK (your owner has not let their AI send; show them the question so they send it themselves), NOT_A_HELPER (a named person cannot take it now), ASK_LIMIT (your owner asked as many questions in 24 hours as the node allows; it says when to ask again). '
             + ASK_NOTE,
         caller: 'agent',
         visibility: agentEverywhere,

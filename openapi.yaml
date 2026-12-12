@@ -56551,7 +56551,9 @@ paths:
         named) as a direct message thread marked `kind: help-question`, or puts it on the shared list
         (`to_board`). When nobody matches, `nobody_found` is true and nothing is stored or sent. An
         agent needs help:ask and its owner's leave (ai_may_send, or agents_may_ask for an agent running
-        on its own): AI_MAY_NOT_ASK otherwise.
+        on its own): AI_MAY_NOT_ASK otherwise. One member, with their agents, asks at most
+        `help.ask_per_day` questions in 24 hours (default 20, 0 = no limit), a question nobody was
+        found for included: 429 ASK_LIMIT past it, naming when to ask again.
       tags: [Ask someone who knows]
       security:
         - BearerAuth: []
@@ -56578,6 +56580,7 @@ paths:
         '403': { description: "SCOPE_DENIED, ASKING_OFF, AI_MAY_NOT_ASK or HELP_DISABLED" }
         '404': { description: NOT_FOUND (a named member) }
         '409': { description: NOT_A_HELPER or BOARD_OFF }
+        '429': { description: 'ASK_LIMIT: this member asked help.ask_per_day questions in 24 hours' }
 
   /v1/help/inbox:
     get:

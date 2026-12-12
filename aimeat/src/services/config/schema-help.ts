@@ -8,6 +8,7 @@
  * @structure HELP_CONFIG_FIELDS
  * @usage import { HELP_CONFIG_FIELDS } from './schema-help.js';
  * @version-history
+ *   v1.1.0 — 2026-12-12 — help.ask_per_day (unit review 2026-12-10, F-9b33ff16f1).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
  */
 import type { HelpConfig } from '../../config/help.js';
@@ -28,6 +29,7 @@ export const HELP_CONFIG_FIELDS: ConfigFieldShape<keyof HelpConfig>[] = [
   { key: 'helpAskerDefault', dotPath: 'help.asker_default', envVar: 'AIMEAT_HELP_ASKER_DEFAULT', type: 'boolean', validate: bool, immutable: false, description: 'A member who has not chosen may ask' },
   { key: 'helpHelperDefault', dotPath: 'help.helper_default', envVar: 'AIMEAT_HELP_HELPER_DEFAULT', type: 'boolean', validate: bool, immutable: false, description: 'A member who has not chosen receives questions. Off by default: helping is the member\'s own choice' },
   { key: 'helpCapPerWeekDefault', dotPath: 'help.cap_per_week_default', envVar: 'AIMEAT_HELP_CAP_PER_WEEK_DEFAULT', type: 'number', validate: whole(1, 50), immutable: false, description: 'The most questions a new helper gets in seven days; each helper may change their own', range: '1-50' },
+  { key: 'helpAskPerDay', dotPath: 'help.ask_per_day', envVar: 'AIMEAT_HELP_ASK_PER_DAY', type: 'number', validate: whole(0, 1000), immutable: false, description: 'The most questions one member, with their AIs, may ask in 24 hours, so that one person cannot use up the helpers\' weekly limits; 0 is no limit', range: '0-1000' },
   { key: 'helpAiAutoAllowed', dotPath: 'help.ai_auto_allowed', envVar: 'AIMEAT_HELP_AI_AUTO_ALLOWED', type: 'boolean', validate: bool, immutable: false, description: 'A helper may let their AI answer on its own in topics they choose. Off: an AI only drafts, and the helper approves every answer' },
   { key: 'helpRewardEnabled', dotPath: 'help.reward_enabled', envVar: 'AIMEAT_HELP_REWARD_ENABLED', type: 'boolean', validate: bool, immutable: false, description: 'A helper gets morsels when a question they answered is solved. Morsels are not a payment' },
   { key: 'helpReward', dotPath: 'help.reward', envVar: 'AIMEAT_HELP_REWARD', type: 'number', validate: whole(0, 1000), immutable: false, description: 'Morsels for one solved question', range: '0-1000' },

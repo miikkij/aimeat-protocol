@@ -9,6 +9,7 @@
  * @structure GROUPS · SettingControl · HelpSettings
  * @usage html`<${HelpSettings} showOk=${showOk} showErr=${showErr} />` (views/admin/help-tab.js)
  * @version-history
+ *   v1.1.0 — 2026-12-12 — ask_per_day in the defaults group, after who may ask.
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
  */
 import { h } from 'preact';
@@ -33,7 +34,7 @@ const x = (key, vars) => t(`admin.help.${key}`, vars);
 /** The settings by group, in the order the operator reads them. */
 const GROUPS = [
   { id: 'general', keys: ['enabled', 'participation', 'board_enabled'] },
-  { id: 'defaults', keys: ['asker_default', 'helper_default', 'cap_per_week_default', 'ai_auto_allowed'] },
+  { id: 'defaults', keys: ['asker_default', 'ask_per_day', 'helper_default', 'cap_per_week_default', 'ai_auto_allowed'] },
   { id: 'morsels', keys: ['reward_enabled', 'reward', 'reward_knowledge', 'reward_ai', 'reward_monthly_cap', 'reward_pair_cap'] },
   { id: 'times', keys: ['question_days', 'reroute_hours', 'review_months', 'topic_review_days'] },
   { id: 'report', keys: ['report_cadence', 'report_writer', 'report_reads', 'report_recipients', 'report_retention_months', 'backlog_workspace', 'report_prompt'] },

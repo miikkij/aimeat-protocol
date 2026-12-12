@@ -17,19 +17,20 @@
  *   thread that belongs to a question (services/message/send.ts).
  * @structure routeOnward · respondToQuestion
  * @version-history
+ *   v1.1.0 — 2026-12-12 — agentMaySend moved to rules.ts and the draft write to thread-reply.ts
+ *     holdAsDraft, so a reply in the thread follows the same AI level (unit review 2026-12-10, F-ca19a903fa).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
  */
 import type { HelpQuestionRecord } from '../../storage/types/help.js';
 import type { CallerContext } from '../caller-context.js';
 import { HELP_ANSWER_SCOPE } from '../../utils/scope-coverage.js';
 import { localAccountName, parseGaiiLoose } from '../../utils/gaii.js';
-import { notify } from '../notify.js';
 import { effectiveParticipant, participationRefusal } from './participants.js';
 import { findCandidates } from './routing.js';
 import { sendAnswer, sendQuestion } from './delivery.js';
 import { emitHelpChange } from './events.js';
-import { updateQuestion, recordAnswer } from './thread-reply.js';
-import { refuse, text, topicsMatch, MAX_ANSWER, type HelpDeps, type HelpResult } from './rules.js';
+import { updateQuestion, recordAnswer, holdAsDraft } from './thread-reply.js';
+import { agentMaySend, refuse, text, MAX_ANSWER, type HelpDeps, type HelpResult } from './rules.js';
 
 type Action = 'answer' | 'approve' | 'pass' | 'refer' | 'confirm_kept';
 const ACTIONS: readonly Action[] = ['answer', 'approve', 'pass', 'refer', 'confirm_kept'];
@@ -48,12 +49,6 @@ export async function routeOnward(deps: HelpDeps, q: HelpQuestionRecord, named?:
   const r = await sendQuestion(deps, q, next.ghii, next.matched);
   if (r.ok) emitHelpChange(q.ownerGhii, next.ghii);
   return r.ok;
-}
-
-/** The answer an agent may send on its own, or null when it must be a draft. */
-function agentMaySend(deps: HelpDeps, q: HelpQuestionRecord, aiMode: string, autoTopics: string[]): boolean {
-  if (aiMode !== 'auto' || !deps.config.helpAiAutoAllowed) return false;
-  return q.topics.some(t => autoTopics.some(a => topicsMatch(t, a)));
 }
 
 export async function respondToQuestion(deps: HelpDeps, caller: CallerContext, questionId: string, body: Record<string, unknown>): Promise<HelpResult<{
@@ -119,14 +114,7 @@ export async function respondToQuestion(deps: HelpDeps, caller: CallerContext, q
   if (agent) {
     if (p.aiMode === 'off') return refuse(403, 'AI_OFF', 'This helper answers every question themselves. Tell them about the question instead of answering it.');
     if (!agentMaySend(deps, q, p.aiMode, p.autoTopics)) {
-      await deps.storage.updateHelpRoute({ ...route, draft: { answer, by: caller.principal, at: new Date().toISOString() } });
-      await notify(deps.storage, me, {
-        type: 'help_draft', title: `A draft answer waits for you: ${q.subject}`,
-        body: 'Your AI wrote a draft. Read it and send it, change it, or write your own.',
-        link: `/v1/profile#inbox/${route.conversationId}`,
-        i18n: { key: 'help_draft', vars: { subject: q.subject } },
-      });
-      emitHelpChange(me);
+      await holdAsDraft(deps, q, route, answer, caller.principal);
       return { ok: true, data: { outcome: 'drafted', question_id: q.id, conversation_id } };
     }
   }

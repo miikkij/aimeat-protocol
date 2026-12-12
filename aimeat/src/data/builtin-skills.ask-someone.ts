@@ -17,6 +17,8 @@
  * @structure ASK_SOMEONE_SKILL_ENTRY
  * @usage import { ASK_SOMEONE_SKILL_ENTRY } from './builtin-skills.ask-someone.js';
  * @version-history
+ *   v1.0.1 — 2026-12-12 — ASK_LIMIT among the refusals, and a message in the question's thread follows
+ *     the AI level (unit review 2026-12-10, F-9b33ff16f1 and F-ca19a903fa).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
  */
 import type { BuiltinSkill } from './builtin-skills.js';
@@ -77,7 +79,9 @@ owner feel otherwise.
 
 Refusals say what to do: ASKING_OFF (your owner switched asking off), AI_MAY_NOT_ASK (your owner has
 not let their AI send questions: show them the question so they send it themselves, from their home
-page), NOT_A_HELPER (that person does not take questions now; do not ask why).
+page), NOT_A_HELPER (that person does not take questions now; do not ask why), ASK_LIMIT (your owner,
+with their AIs, has asked as many questions in 24 hours as the operator allows; the refusal says when
+to ask again, so tell your owner that and keep the question for then).
 
 ## As the helper
 
@@ -93,6 +97,9 @@ When your owner looks at their questions, or you see questions waiting (\`aimeat
    - \`off\`: your owner answers everything themselves. Tell them about the question; do not answer.
    - \`draft\`: \`aimeat_help_respond { answer }\` stores a draft (\`outcome: "drafted"\`). Your owner reads
      it in the thread and approves, edits or rejects it.
+   - A message you send in the question's thread in your owner's name follows the same level: with
+     \`off\`, or without \`help:answer\`, it stays a message and the question still waits for your owner;
+     with \`draft\` it becomes a draft. Use \`aimeat_help_respond\`, which says what happened.
    - \`auto\`: in \`me.autoTopics\` your answer is sent on its own and marked as written by you; in every
      other topic it is a draft. Tell your owner afterwards what you answered on their behalf.
 4. **Passing is always fine.** \`action: "pass"\` sends the question to the next helper, and nobody is

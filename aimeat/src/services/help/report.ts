@@ -17,10 +17,13 @@
  *
  *   STORED under `system@<node>` as `help.report.<period>` (YYYY-MM or YYYY-Www), kept for
  *   `helpReportRetentionMonths`. Questions nobody was found for are counted per month in
- *   `help.unmatched.<YYYY-MM>`, topics only, because such a question is not stored.
+ *   `help.unmatched.<YYYY-MM>`, topics only, because such a question is not stored: at most 500 topics
+ *   by name a month, the rest counted together as "(other topics)".
  * @structure HelpReport · periodOf · noteUnmatched · buildReportData · readReport · listReports ·
  *   writeReportText · decideSuggestion · runHelpReportJob · reportPrompt
  * @version-history
+ *   v1.1.0 — 2026-12-12 — The month's unmatched record lists at most 500 topics; a topic past them is
+ *     counted under one key the report shows as "(other topics)" (unit review 2026-12-10, F-d76c1eba48).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
  */
 import type { HelpQuestionRecord } from '../../storage/types/help.js';
@@ -34,6 +37,12 @@ import { normalizeTopic, refuse, text, type HelpDeps, type HelpResult } from './
 
 const REPORT_PREFIX = 'help.report.';
 const UNMATCHED_PREFIX = 'help.unmatched.';
+/** The most topics one month's record lists by name. */
+const UNMATCHED_TOPICS_MAX = 500;
+/** Where the topics past UNMATCHED_TOPICS_MAX are counted: a key no topic has, a topic being trimmed. */
+const UNMATCHED_OTHER = ' other';
+/** How the report names the topics counted under UNMATCHED_OTHER. */
+const UNMATCHED_OTHER_LABEL = '(other topics)';
 const systemGhii = (nodeId: string) => `system@${nodeId}`;
 
 export interface HelpSuggestion { n: number; title: string; why: string; status: 'open' | 'queued' | 'rejected'; queued_ref?: string }
@@ -89,7 +98,17 @@ export async function noteUnmatched(deps: HelpDeps, topics: string[]): Promise<v
   const parse = (v: unknown): Record<string, number> => (v && typeof v === 'object' && !Array.isArray(v) ? { ...(v as Record<string, number>) } : {});
   await updateRecord(deps.storage, systemGhii(deps.config.nodeId), `${UNMATCHED_PREFIX}${month}`, parse, cur => {
     const next: Record<string, number> = { ...cur, '': (cur[''] ?? 0) + 1 };
-    for (const t of topics.slice(0, 10)) next[normalizeTopic(t)] = (next[normalizeTopic(t)] ?? 0) + 1;
+    // At most UNMATCHED_TOPICS_MAX topics a month: a topic past them is counted under UNMATCHED_OTHER,
+    // so one member's made-up topics cannot grow the record past what a write and the report read
+    // (F-d76c1eba48). The total ('') still counts every question.
+    let listed = Object.keys(next).filter(k => k !== '' && k !== UNMATCHED_OTHER).length;
+    for (const t of topics.slice(0, 10)) {
+      const k = normalizeTopic(t);
+      if (!k) continue;
+      if (k in next) { next[k] += 1; continue; }
+      if (listed < UNMATCHED_TOPICS_MAX) { next[k] = 1; listed++; continue; }
+      next[UNMATCHED_OTHER] = (next[UNMATCHED_OTHER] ?? 0) + 1;
+    }
     return next;
   }, { tag: 'help' });
 }
@@ -133,7 +152,10 @@ export async function buildReportData(deps: HelpDeps, kind: 'monthly' | 'weekly'
     const v = (rec?.value ?? {}) as Record<string, number>;
     for (const [k, n] of Object.entries(v)) {
       if (k === '') nobody += Number(n) || 0;
-      else unmatched.set(k, (unmatched.get(k) ?? 0) + (Number(n) || 0));
+      else {
+        const topic = k === UNMATCHED_OTHER ? UNMATCHED_OTHER_LABEL : k;
+        unmatched.set(topic, (unmatched.get(topic) ?? 0) + (Number(n) || 0));
+      }
     }
   }
   const kept = await storage.listHelpQuestions({ saved: true, states: ['solved'], limit: 1000 });

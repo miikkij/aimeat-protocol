@@ -21,6 +21,7 @@
  *   import { helpDefaults } from './help.js';
  *   const config = { ...helpDefaults(), ... };
  * @version-history
+ *   v1.1.0 — 2026-12-12 — helpAskPerDay: one member's questions in 24 hours (unit review 2026-12-10, F-9b33ff16f1).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
  */
 
@@ -38,6 +39,8 @@ export interface HelpConfig {
   helpHelperDefault: boolean;
   /** The weekly limit a new helper starts with. */
   helpCapPerWeekDefault: number;
+  /** The most questions one member, with their AIs, asks in 24 hours; 0 is no limit. Helpers' weekly limits are shared by all askers. */
+  helpAskPerDay: number;
   /** A helper may let their AI answer on its own in topics they pick. Off: an AI only drafts. */
   helpAiAutoAllowed: boolean;
   /** Morsels for a solved question at all. */
@@ -95,6 +98,7 @@ export function helpDefaults(): HelpConfig {
     helpAskerDefault: process.env.AIMEAT_HELP_ASKER_DEFAULT !== 'false',
     helpHelperDefault: process.env.AIMEAT_HELP_HELPER_DEFAULT === 'true',
     helpCapPerWeekDefault: int(process.env.AIMEAT_HELP_CAP_PER_WEEK_DEFAULT, 2),
+    helpAskPerDay: int(process.env.AIMEAT_HELP_ASK_PER_DAY, 20),
     helpAiAutoAllowed: process.env.AIMEAT_HELP_AI_AUTO_ALLOWED !== 'false',
     helpRewardEnabled: process.env.AIMEAT_HELP_REWARD_ENABLED !== 'false',
     helpReward: int(process.env.AIMEAT_HELP_REWARD, 5),
