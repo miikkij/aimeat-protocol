@@ -2,56 +2,91 @@
  * @file public/views/home/agents-page.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A person's agents on a page of their own: the home's agents band (agents-band.js)
- *   without the rest of the home. The header's Agents link opens it, so the band is one click away
- *   whatever the person's home layout hides or how far down it puts the band.
+ * @description The Agents page: every agent of the person in one place, as a messenger (canvas
+ *   "Rakenna agenttisi", pages Joulukuu and Joulukuu 2, accepted 2026-12-12; decision
+ *   decision-agenttij-rjestelm-nelj-lajia-yksi-agenttisivu-yksi-ty-n-mall).
  *
- *   The same read as the home's block (GET /v1/home/agents), with the route's largest limit, because
- *   this page exists to show the agents. More than that shows the band's own link to every agent.
- *   Unlike the home's block, it does not wait for a finished home: a person still on the first
- *   steps sees the sentence that makes an agent here too.
+ *   ONE PAGE IN PLACE OF THREE. The home's Agents page, the Agents page of Settings & Controls and the
+ *   Agent status page each listed the agents and each counted something else. This page lists every
+ *   agent in four groups on the left (views/agents-hub/hub-list.js), opens the overview first (what
+ *   waits for the person, what the agents did, the stop for all of them: hub-overview.js), and opens
+ *   one agent as a conversation with its panel beside it (hub-agent.js, hub-panel.js).
  *
- *   Composed from library components and the band; it has no sheet of its own.
+ *   THE ADDRESS stays /v1/home?agents=1, the header's Agents link; `&a=<name>` opens one agent, so a
+ *   link to an agent and the browser's Back work. The read is GET /v1/home/agents?all=1, the agent
+ *   list GET /v1/agents (permissions, task start, avatar) and the home's "Waiting for you"
+ *   (views/home/waiting-data.js, the same cache the top bar reads). Live changes arrive on the
+ *   node's event stream; nothing polls.
+ *
+ *   Composed from library components only; it has no sheet of its own.
  * @structure default AgentsPageView({ navigate })
  * @usage routed at /v1/home?agents=1 by spa.html; the header's Agents link
  * @version-history
+ *   v2.0.0 — 2026-12-12 — The Agents page as a messenger: the list in four groups, the overview, one
+ *     agent as a conversation with its panel (wish-agentit-sivu-kanvaksen-mukaan-lista-keskustelu-paneeli-verkk).
  *   v1.0.0 — 2026-10-18 — Initial (Jouni, 2026-10-18: Messages and Agents in the header).
  */
 import { h } from 'preact';
 import { useState, useEffect, useCallback, useRef } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
-import { t } from '/js/i18n.js';
 import { apiGet } from '/js/api.js';
 import { useSession } from '/js/use-session.js';
 import { getSession } from '/js/services/auth.js';
 import { relayLiveUpdates } from '/lib/live-updates.js';
 import { PageFrame } from '/components/PageFrame.js';
 import { PageIntro } from '/components/PageIntro.js';
-import { BackLink } from '/components/BackLink.js';
 import { Spinner } from '/components/Spinner.js';
 import { ErrorNote } from '/components/ErrorNote.js';
+import { Note } from '/components/Note.js';
 import { FormActions } from '/components/Field.js';
-import { Loud } from '/components/Action.js';
-import { AgentsBand } from '/views/home/agents-band.js';
+import { Loud, Action } from '/components/Action.js';
+import { Panes, Pane, PaneHead, PaneScroll } from '/components/ConversationPane.js';
+import { useWaiting } from '/views/home/waiting-data.js';
+import { StopAllSection } from '/views/profile/fleet-tab.stop-all.js';
+import { HubList } from '/views/agents-hub/hub-list.js';
+import { HubOverview } from '/views/agents-hub/hub-overview.js';
+import { HubAgent } from '/views/agents-hub/hub-agent.js';
+import { HubPanel } from '/views/agents-hub/hub-panel.js';
+import { useAgentWork } from '/views/agents-hub/hub-work.js';
+import { Beside } from '/components/Layout.js';
+import { w } from '/views/agents-hub/hub-words.js';
 
-const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
+const PAGE = '/v1/home?agents=1';
+/** The live-update domains that change what this page shows. */
+const DOMAINS = ['agents', 'agent-tasks', 'open-items', 'scheduler'];
 
-const HOME = '/v1/home';
-/** The most workers GET /v1/home/agents lists in one read (MAX_LIMIT in src/routes/home/agents.ts). */
-const LIMIT = 20;
-/** The live-update domains the home's block re-reads on (views/surface/blocks-home.js AgentsBlock). */
-const DOMAINS = ['agents', 'open-items', 'scheduler'];
+/** The agent the address opens, or null for the overview. */
+const openedName = () => new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').get('a') || null;
+
+/** Every agent as one row: the workers with their facts, the connected AIs with their record's picture. */
+function itemsOf(hub, records) {
+  const byName = new Map((records ?? []).map((r) => [r.name, r]));
+  const workers = (hub?.workers ?? []).map((x) => ({ ...x, avatar: x.avatar ?? byName.get(x.name)?.avatar ?? null }));
+  const connected = (hub?.connected ?? []).map((c) => {
+    const r = byName.get(c.name);
+    return { ...c, description: r?.description ?? '', avatar: r?.avatar ?? null };
+  });
+  return [...workers, ...connected];
+}
 
 export default function AgentsPageView({ navigate }) {
   const session = useSession();
-  const [data, setData] = useState(null);
+  const [hub, setHub] = useState(null);
+  const [records, setRecords] = useState(null);
   const [loadError, setLoadError] = useState('');
+  const [selected, setSelected] = useState(openedName());
+  const [toast, setToast] = useState(/** @type {{ ok: boolean, text: string }|null} */ (null));
+  const waiting = useWaiting(!!session);
+  // The open agent's work, read once for its conversation and its panel (views/agents-hub/hub-work.js).
+  const openItem = hub && records && selected ? itemsOf(hub, records).find((it) => it.name === selected) ?? null : null;
+  const work = useAgentWork(openItem);
 
   const load = useCallback(async () => {
     try {
-      const resp = await apiGet(`/v1/home/agents?limit=${LIMIT}`);
-      setData(resp?.data ?? null);
+      const [data, list] = await Promise.all([apiGet('/v1/home/agents?all=1'), apiGet('/v1/agents')]);
+      setHub(data?.data ?? null);
+      setRecords(list?.data?.agents ?? []);
       setLoadError('');
     } catch (err) { setLoadError(err?.message || String(err)); }
   }, []);
@@ -59,34 +94,71 @@ export default function AgentsPageView({ navigate }) {
   const loadRef = useRef(load);
   loadRef.current = load;
   useEffect(() => { if (session) loadRef.current(); }, [session]);
-  // The page is a route of its own, so it opens the live stream itself, as machines.js does.
+  // The page is a route of its own, so it opens the live stream itself (lib/live-updates.js).
   useEffect(() => (session ? relayLiveUpdates(() => getSession()?.jwt) : undefined), [session]);
   useEffect(() => {
     const handler = (e) => {
       const domains = e?.detail?.domains;
-      const touched = !domains || [...domains].some((d) => DOMAINS.includes(d));
-      if (session && touched) loadRef.current();
+      if (session && (!domains || [...domains].some((d) => DOMAINS.includes(d)))) loadRef.current();
     };
     window.addEventListener('aimeat-live-update', handler);
     return () => window.removeEventListener('aimeat-live-update', handler);
   }, [session]);
+  // The page stays mounted when only the query changes; it reads the agent from the address then.
+  useEffect(() => {
+    const follow = () => setSelected(openedName());
+    window.addEventListener('aimeat-navigated', follow);
+    window.addEventListener('popstate', follow);
+    return () => { window.removeEventListener('aimeat-navigated', follow); window.removeEventListener('popstate', follow); };
+  }, []);
 
-  const goHome = useCallback((e) => { e?.preventDefault?.(); navigate(HOME); }, [navigate]);
-  const back = html`<${BackLink} href=${HOME} onClick=${goHome}>↩ ${tr('home.history.back', 'Back to your home')}<//>`;
+  const open = useCallback((name) => { navigate(name ? `${PAGE}&a=${encodeURIComponent(name)}` : PAGE); }, [navigate]);
 
   if (!session) {
     return html`
       <${PageFrame}>
-        <${PageIntro} title=${tr('home.agents.title', 'Your agents')} sub=${tr('home.agents.signInDesc', 'Sign in to see your agents.')} />
-        <${FormActions}><${Loud} onClick=${() => navigate('/v1/portal')}>${tr('home.signIn', 'Sign in')}<//><//>
+        <${PageIntro} title=${w('title', 'Agents')} sub=${w('signIn', 'Sign in to see your agents.')} />
+        <${FormActions}><${Loud} onClick=${() => navigate('/v1/portal')}>${w('signInDo', 'Sign in')}<//><//>
       <//>`;
   }
-  if (loadError && !data) return html`<${PageFrame}>${back}<${ErrorNote} text=${loadError} /><//>`;
-  if (!data) return html`<${PageFrame} loading=${true}><${Spinner} /><//>`;
+  if (loadError && !hub) return html`<${PageFrame}><${ErrorNote} text=${loadError} /><//>`;
+  if (!hub || !records) return html`<${PageFrame} loading=${true}><${Spinner} /><//>`;
+
+  const items = itemsOf(hub, records);
+  const item = selected ? items.find((it) => it.name === selected) ?? null : null;
+  const record = item ? records.find((r) => r.name === item.name) ?? null : null;
+  const agentWaits = (waiting.data?.items ?? []).filter((x) => ['agent_proposal', 'agent_sign_in', 'agent_task', 'workflow_input'].includes(x.kind)).length;
+  const onComputers = (hub.connectors ?? []).filter((c) => c.online).length;
+
+  const pane = item
+    ? html`<${HubAgent} key=${item.name} item=${item} record=${record} work=${work} onChanged=${load} />`
+    : selected
+      ? html`<${Pane}><${Note} kind="quiet">${w('missing', 'You have no agent by that name.')}<//><//>`
+      : html`
+        <${Pane}>
+          <${PaneHead} name=${w('overview.title', 'Overview')} subject=${w('overview.sub', 'What waits for you and what your agents did')} />
+          <${PaneScroll}>
+            <${HubOverview} data=${hub} waiting=${waiting.data} items=${items} navigate=${navigate} onOpen=${open} />
+            <${StopAllSection} showToast=${(text, isError) => setToast({ ok: !isError, text })} />
+            ${toast ? html`<${Note} kind="message" error=${!toast.ok}>${toast.text}<//>` : null}
+          <//>
+        <//>`;
 
   return html`
     <${PageFrame}>
-      ${back}
-      <${AgentsBand} data=${data} navigate=${navigate} />
+      <${PageIntro} title=${w('title', 'Agents')}
+        sub=${w('sub', '{n} agents. {on} of your computers are on.').replace('{n}', String(items.length)).replace('{on}', String(onComputers))} />
+      <${FormActions}>
+        <${Loud} href="/v1/home?new-agent=1">${w('new', 'New agent')}<//>
+        <${Action} href="/v1/home?computers=1">${w('computers', 'Your computers')}<//>
+      <//>
+      <${Beside} narrow side=${item ? html`<${HubPanel} key=${'panel-' + item.name} item=${item} record=${record} tasks=${work.tasks}
+          onChanged=${() => { work.reload(); load(); }} />` : null}>
+        <${Panes} open=${!!selected} backLabel=${w('back', 'All agents')} onBack=${() => open(null)}
+          side=${html`<${HubList} items=${items} failing=${hub.failing ?? []} waitingCount=${agentWaits + (hub.failing ?? []).length}
+            selected=${selected} onOpen=${open} onOverview=${() => open(null)} />`}>
+          ${pane}
+        <//>
+      <//>
     <//>`;
 }

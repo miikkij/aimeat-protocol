@@ -22,9 +22,18 @@
  *   names workspace spaces it watches, `talk` when the definition listens for messages or DMs, else
  *   `ask`. The crew definition is read only for the agents that are listed, because it is one memory
  *   read each.
- * @structure HomeWorker · WatchedSpace · HomeAgentsView · readHomeAgents(deps, owner, limit, only?)
+ *
+ *   THE WHOLE LIST (`all`). The Agents page (canvas K1, 2026-12-12) lists every agent in four groups
+ *   (services/home/agent-kinds.ts), so `all` lists every worker and every connected agent, reads
+ *   each worker's definition to tell a routine from an agent, and adds the person's recent work
+ *   across all agents and the agents whose last two tasks failed (services/home/agent-work-feed.ts).
+ * @structure HomeWorker · WatchedSpace · HomeAgentsView · readHomeAgents(deps, owner, limit, only?, opts?)
  * @usage const view = await readHomeAgents({ config, storage }, owner, 5);
+ *        const page = await readHomeAgents({ config, storage }, owner, 0, undefined, { all: true });
  * @version-history
+ *   v1.7.0 — 2026-12-12 — `kind` on every worker and connected agent, the person's own grouping
+ *     (`home.agents.kinds`), and with `all`: every agent, `recent` and `failing`
+ *     (wish-agentit-sivu-kanvaksen-mukaan-lista-keskustelu-paneeli-verkk).
  *   v1.6.0 — 2026-12-10 — `connected`: the person's agents that are not workers, with the link to
  *     their card in Settings & Controls; `isWorker` and `agentPageHref` exported so the Overview
  *     links an agent to the page that shows it (wish-overview-open-opens-a-connected-agent-s-page).
@@ -52,6 +61,11 @@ import { logger } from '../../utils/logger.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { stoppedView } from '../agent/stop-rules.js';
+import { kindOfWorker, readKindOverrides, type AgentKind } from './agent-kinds.js';
+import { readRecentWork, failingAgents, type WorkItem } from './agent-work-feed.js';
+
+/** How many of the person's newest tasks the whole list reads for `recent` and `failing`. */
+const RECENT_WORK = 60;
 
 export type WorksWhen = 'ask' | 'clock' | 'talk' | 'always' | 'records';
 
@@ -61,6 +75,8 @@ export interface WatchedSpace { organism_id: string; ws: string; space: string }
 export interface HomeWorker {
   name: string;
   display_name: string;
+  /** Its group on the Agents page: agent, routine or app (or the person's own choice). */
+  kind: AgentKind;
   /** The agent's picture (services/agent/avatar.ts), null when it has none. */
   avatar: AvatarView | null;
   description: string;
@@ -112,9 +128,13 @@ export interface HomeAgentsView {
    * first, as many as `limit`. The home's agent page does not show them; `href` is their card in
    * Settings & Controls.
    */
-  connected: Array<{ name: string; display_name: string; client: string | null; last_seen: string | null; href: string }>;
+  connected: Array<{ name: string; display_name: string; client: string | null; last_seen: string | null; href: string; kind: AgentKind }>;
   /** How many such agents the person has in all. */
   connected_total: number;
+  /** With `all`: the person's newest tasks across all agents, newest change first; else empty. */
+  recent: WorkItem[];
+  /** With `all`: the agents whose two newest tasks both failed; else empty. */
+  failing: string[];
   connectors: Array<{
     id: string; name: string | null; online: boolean; last_seen: string;
     run_modes: string[] | null; features: string[] | null; agents: number; waiting: number;
@@ -165,17 +185,19 @@ function watchedSpaces(doc: Record<string, unknown> | undefined): WatchedSpace[]
  */
 export function readHomeAgents(
   deps: { config: AimeatConfig; storage: Storage }, owner: string, limit: number, only?: string,
+  opts: { all?: boolean } = {},
 ): Promise<HomeAgentsView> {
   // One read scope, so the agent list is read once and the connectors share it (loadOwnerAgents).
-  return runInReadScope(() => readHomeAgentsNow(deps, owner, limit, only));
+  return runInReadScope(() => readHomeAgentsNow(deps, owner, limit, only, opts.all === true && !only));
 }
 
 async function readHomeAgentsNow(
-  deps: { config: AimeatConfig; storage: Storage }, owner: string, limit: number, only?: string,
+  deps: { config: AimeatConfig; storage: Storage }, owner: string, limitAsked: number, only: string | undefined,
+  everything: boolean,
 ): Promise<HomeAgentsView> {
   const { config, storage } = deps;
   const ownerGhii = `${owner}@${config.nodeId}`;
-  const [agents, proposals, connectors, wanted, counts, jobs, ties] = await Promise.all([
+  const [agents, proposals, connectors, wanted, counts, jobs, ties, overrides] = await Promise.all([
     loadOwnerAgents(storage, owner),
     listProposals(deps, owner),
     listConnectors(deps, owner),
@@ -183,7 +205,9 @@ async function readHomeAgentsNow(
     storage.countTasksByOwner(ownerGhii),
     storage.listScheduledJobs({ ownerScope: ownerGhii }),
     readAgentTies(deps, owner),
+    readKindOverrides(storage, ownerGhii),
   ]);
+  const limit = everything ? Number.MAX_SAFE_INTEGER : limitAsked;
 
   const homeOf = new Map<string, string>();
   for (const c of connectors) for (const n of c.agents) homeOf.set(n, c.id);
@@ -213,11 +237,18 @@ async function readHomeAgentsNow(
     // on it; the page of one agent reads it always, to know whether a message would be heard.
     let hears: boolean | null = null;
     let watches: WatchedSpace[] | null = null;
-    if (only || (a.runMode !== 'resident' && !job)) {
-      const doc = (await readCrewState(storage, a)).published?.doc;
+    // The whole list reads every definition: a routine is told from an agent by what it hears.
+    let doc: Record<string, unknown> | undefined;
+    if (only || everything || (a.runMode !== 'resident' && !job)) {
+      doc = (await readCrewState(storage, a)).published?.doc;
       hears = doc ? listensToPeople(doc) : null;
       watches = doc ? watchedSpaces(doc) : null;
     }
+    const connector = connectorOf(a.name);
+    const kind = overrides[a.name] ?? kindOfWorker({
+      runMode: a.runMode, hasJob: !!job, hears, watches: watches?.length ?? 0,
+      hasDefinition: !!doc, hasConnector: !!connector,
+    });
     if (a.runMode === 'resident') when = 'always';
     else if (job) when = 'clock';
     else if (watches?.length) when = 'records';
@@ -226,13 +257,14 @@ async function readHomeAgentsNow(
     workers.push({
       name: a.name,
       display_name: a.displayName ?? a.name,
+      kind,
       avatar: avatars.get(a.gaii) ?? null,
       description: a.description ?? '',
       when,
       watches,
       hears_messages: hears,
       schedule: job ? { id: job.id, cron: job.cron, timezone: job.timezone || zone, next_run_at: job.nextRunAt ?? null } : null,
-      connector: connectorOf(a.name),
+      connector,
       has_key: !waits(a),
       stopped: stoppedView(a).stopped,
       stopped_at: stoppedView(a).stopped_at,
@@ -245,6 +277,8 @@ async function readHomeAgentsNow(
       work_goes_to: ties.workplaces[a.name] ?? null,
     });
   }
+
+  const recent = everything ? await readRecentWork(storage, ownerGhii, agents, RECENT_WORK) : [];
 
   return {
     proposals: proposals.filter(p => p.state === 'proposed').map(p => ({
@@ -259,9 +293,11 @@ async function readHomeAgentsNow(
       .slice(0, only ? undefined : limit)
       .map(a => ({
         name: a.name, display_name: a.displayName ?? a.name, client: a.mcpClient ?? a.platform ?? null,
-        last_seen: a.lastSeen || null, href: agentPageHref(a),
+        last_seen: a.lastSeen || null, href: agentPageHref(a), kind: overrides[a.name] ?? 'ai',
       })),
     connected_total: others.length,
+    recent,
+    failing: failingAgents(recent),
     connectors: connectors.map(c => ({
       id: c.id, name: c.name, online: c.online, last_seen: c.last_seen,
       run_modes: c.run_modes, features: c.features, agents: c.agents.length, waiting: c.waiting.length,

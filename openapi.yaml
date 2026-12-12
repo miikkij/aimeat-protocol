@@ -20522,6 +20522,13 @@ paths:
           in: query
           description: One agent's bare name. `workers` then holds that agent alone, or nothing when the account has no such worker.
           schema: { type: string }
+        - name: all
+          in: query
+          description: |
+            `1` lists every worker and every connected agent with no limit, reads every worker's crew
+            definition so `kind` can tell a routine from an agent, and fills `recent` and `failing`.
+            The Agents page reads this. Ignored with `agent`.
+          schema: { type: string, enum: ['1', 'true'] }
       responses:
         '200':
           description: Proposals, workers and machines
@@ -20559,6 +20566,15 @@ paths:
                               properties:
                                 name: { type: string }
                                 display_name: { type: string }
+                                kind:
+                                  type: string
+                                  enum: [ai, agent, routine, app]
+                                  description: |
+                                    The agent's group on the Agents page. `routine` when an enabled schedule names it and
+                                    it hears neither messages nor records; `app` when nothing on this node runs it (no run
+                                    mode, schedule, crew definition or computer: a key an app uses); else `agent`. The
+                                    person's own choice in the memory record `home.agents.kinds`
+                                    (`{ kinds: { <agent name>: <kind> } }`) wins.
                                 description: { type: string }
                                 when:
                                   type: string
@@ -20638,7 +20654,26 @@ paths:
                                 client: { type: string, nullable: true, description: "The program it connected through, as it named itself." }
                                 last_seen: { type: string, format: date-time, nullable: true }
                                 href: { type: string, description: "The page that shows the agent: its card in Settings & Controls." }
+                                kind: { type: string, enum: [ai, agent, routine, app], description: "`ai` unless the person moved it (memory record `home.agents.kinds`)." }
                           connected_total: { type: integer, description: How many such agents the account has in all. }
+                          recent:
+                            type: array
+                            description: With `all`, the account's newest tasks across all its agents, newest change first (at most 60); otherwise empty.
+                            items:
+                              type: object
+                              properties:
+                                id: { type: string }
+                                agent: { type: string }
+                                display_name: { type: string }
+                                title: { type: string }
+                                status: { type: string, enum: [draft, queued, revision_requested, active, paused, stalled, done, failed, declined] }
+                                origin: { type: string, enum: [schedule, workflow, goal, offer, work, person], description: Where the task came from, read from its scope. }
+                                created_at: { type: string, format: date-time }
+                                updated_at: { type: string, format: date-time }
+                          failing:
+                            type: array
+                            description: With `all`, the agents whose two newest tasks in `recent` both failed; otherwise empty.
+                            items: { type: string }
                           connectors:
                             type: array
                             items:

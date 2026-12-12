@@ -17,6 +17,8 @@
  * @structure registerHomeAgentsRoutes(router, ctx)
  * @usage registerHomeAgentsRoutes(router, ctx);
  * @version-history
+ *   v1.5.0 — 2026-12-12 — GET /v1/home/agents?all=1: every agent with its `kind`, `recent` and
+ *     `failing`, for the Agents page (wish-agentit-sivu-kanvaksen-mukaan-lista-keskustelu-paneeli-verkk).
  *   v1.4.0 — 2026-10-12 — GET /v1/home/agents/choices/spaces?include=counts: how many published
  *     records each watchable space holds now.
  *   v1.3.0 — 2026-10-12 — GET /v1/home/agents/choices/spaces: the record spaces of one workspace
@@ -50,7 +52,10 @@ export function registerHomeAgentsRoutes(router: Router, ctx: HomeRouteCtx): voi
         const asked = Number.parseInt(String(req.query.limit ?? ''), 10);
         const limit = Number.isFinite(asked) && asked > 0 ? Math.min(asked, MAX_LIMIT) : DEFAULT_LIMIT;
         const only = typeof req.query.agent === 'string' && req.query.agent.trim() ? req.query.agent.trim() : undefined;
-        const view = await readHomeAgents({ config, storage }, req.auth!.owner, limit, only);
+        // ?all=1: every agent in its group, the recent work across all of them and the failing ones,
+        // which the Agents page lists (services/home/agents.ts, THE WHOLE LIST).
+        const all = req.query.all === '1' || req.query.all === 'true';
+        const view = await readHomeAgents({ config, storage }, req.auth!.owner, limit, only, { all });
         res.json(success(config.nodeId, view, [
             { description: 'Every agent', method: 'GET', url: '/v1/agents?include=stats' },
             { description: 'The machines', method: 'GET', url: '/v1/agents/v2/connectors' },
