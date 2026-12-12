@@ -104,7 +104,7 @@
         "aimeat/src/routes/content.ts",
         "aimeat/src/services/open-items.ts"
       ],
-      "digest": "sha256:7a374656569fba382d0c2059"
+      "digest": "sha256:8601ca13b11b9d5537900923"
     },
     "6. Organisms, workspaces and knowledge": {
       "reviewedOn": "2026-12-12",
@@ -148,7 +148,7 @@
         "aimeat/src/routes/connect-tunnel.ts",
         "aimeat/src/services/basic-agents.ts"
       ],
-      "digest": "sha256:43b0247debc8f8ce169172d5"
+      "digest": "sha256:e0e11ab2e01860e72f76baac"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-12",
@@ -951,7 +951,7 @@
       "aimeat/src/routes/memory/history.ts": "2f1601e58a86e606",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/storage-files.ts": "8b2103ed04fde774",
-      "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "1bc873a9b26fe336",
+      "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "545713459cf67214",
       "aimeat/src/services/memory-bin-sweep.ts": "d6e51fe4277e7639",
       "aimeat/src/services/schema-lock-rule.ts": "cdd24287062eb450",
       "aimeat/src/services/librarian.ts": "894ec75b73852978",
@@ -1007,7 +1007,7 @@
       "aimeat/src/services/agent/stop.ts": "2a15259b1ac11e83",
       "aimeat/src/services/agent/proposals.ts": "b6b6f85852dafc13",
       "aimeat/src/services/task/start-op.ts": "3949c59a92fad2be",
-      "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "1bc873a9b26fe336",
+      "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "545713459cf67214",
       "aimeat/src/tool-catalog/definitions/goals.ts": "8928a974f31367bf",
       "aimeat/src/tool-catalog/definitions/crew.ts": "3c76fad00f358240",
       "aimeat/src/routes/agent-tasks/completion.ts": "06ce23d153f802c0",
