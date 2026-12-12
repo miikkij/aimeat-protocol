@@ -97,7 +97,7 @@
         "aimeat/src/services/sso/scim-agents.ts",
         "aimeat/src/services/agent/stop-all.ts"
       ],
-      "digest": "sha256:eb949a7ab3c91fdadba22781"
+      "digest": "sha256:6ceebc40df682d65012f8d59"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-12",
@@ -445,7 +445,7 @@
       "aimeat/src/mcp/oauth-jwt-bearer.ts": "f8fc6334dc106b4e",
       "aimeat/src/routes/scim/scim-agents.ts": "76da6b3a4b952b21",
       "aimeat/src/services/sso/scim-agents.ts": "2f807974bdb00125",
-      "aimeat/src/services/agent/stop-all.ts": "8745eabfe0425638"
+      "aimeat/src/services/agent/stop-all.ts": "cd6e0573b6425083"
     },
     "05-data-protection.md": {
       "aimeat/src/services/classification/defaults.ts": "851cf51b1f331380",
