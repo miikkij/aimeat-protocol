@@ -10,6 +10,7 @@
  * @version-history
  * v1.4.0 - 2026-12-12 - skippedTokenHash: the newer token a same-browser recovery skipped. The lookup
  *   finds a session by it, and a rotation writes it only when given (services/owner/session.ts).
+ *   rotateSessionRefresh takes expectRefreshTokenHash and answers whether it wrote.
  * v1.3.0 - 2026-09-09 - pruneExpiredSessions deleted: no caller.
  * v1.2.0 - 2026-08-13 - Add revokeSessionsByGaii: end one principal's sessions without touching its
  *   siblings', which is what deleting an agent needs.
@@ -69,7 +70,9 @@ export interface SessionRepository {
 
   /**
    * Rotate a session's refresh token and slide the idle window. `skippedTokenHash`, when given, is
-   * written too (a same-browser recovery); left out, the stored value stays.
+   * written too (a same-browser recovery); left out, the stored value stays. With
+   * `expectRefreshTokenHash`, the row is written only while its current hash is that value (null: no
+   * current hash), so of two refreshes that read the same row, one writes. Answers whether it wrote.
    */
   rotateSessionRefresh(sessionId: string, update: {
     refreshTokenHash: string;
@@ -79,7 +82,8 @@ export interface SessionRepository {
     expiresAt: string;
     lastUsedAt: string;
     skippedTokenHash?: string;
-  }): Promise<void>;
+    expectRefreshTokenHash?: string | null;
+  }): Promise<boolean>;
 
   revokeSession(sessionId: string): Promise<boolean>;
   revokeAllSessions(owner: string): Promise<number>;

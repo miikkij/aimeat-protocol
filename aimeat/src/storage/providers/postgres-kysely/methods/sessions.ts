@@ -8,6 +8,7 @@
  * @version-history
  *   v1.3.0 — 2026-12-12 — skippedTokenHash (migration 0160): read, matched by getSessionByRefreshHash,
  *     written by rotateSessionRefresh only when given (same-browser recovery, services/owner/session.ts).
+ *     rotateSessionRefresh writes only on expectRefreshTokenHash when given, and answers whether it wrote.
  *   v1.2.0 — 2026-09-09 — pruneExpiredSessions deleted: no caller.
  *   v1.1.0 — 2026-08-13 — revokeSessionsByGaii, matching the SQLite provider.
  *   v1.0.0 — 2026-07-15 — Phase 5: session domain on Postgres+Kysely.
@@ -70,13 +71,19 @@ export const sessionMethods = {
   async rotateSessionRefresh(this: PostgresKyselyStorage, sessionId: string, update: {
     refreshTokenHash: string; prevTokenHash: string | null; prevValidUntil: string | null;
     idleExpiresAt: string; expiresAt: string; lastUsedAt: string; skippedTokenHash?: string;
-  }): Promise<void> {
-    await this.db.updateTable('Session').set({
+    expectRefreshTokenHash?: string | null;
+  }): Promise<boolean> {
+    let q = this.db.updateTable('Session').set({
       refreshTokenHash: update.refreshTokenHash, prevTokenHash: update.prevTokenHash,
       prevValidUntil: update.prevValidUntil ? new Date(update.prevValidUntil) : null,
       idleExpiresAt: new Date(update.idleExpiresAt), expiresAt: new Date(update.expiresAt), lastUsedAt: new Date(update.lastUsedAt),
       ...(update.skippedTokenHash ? { skippedTokenHash: update.skippedTokenHash } : {}),
-    }).where('sessionId', '=', sessionId).execute();
+    }).where('sessionId', '=', sessionId);
+    const expect = update.expectRefreshTokenHash;
+    if (expect === null) q = q.where('refreshTokenHash', 'is', null);
+    else if (expect !== undefined) q = q.where('refreshTokenHash', '=', expect);
+    const r = await q.executeTakeFirst();
+    return Number(r.numUpdatedRows ?? 0) > 0;
   },
 
   async revokeSession(this: PostgresKyselyStorage, sessionId: string): Promise<boolean> {

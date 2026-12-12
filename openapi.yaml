@@ -12057,7 +12057,12 @@ paths:
             the old name; a personal access token under the old name is not read on https, and a
             request with two `aimeat_rt` values is read as having none. The refresh token is
             rotated one-time-use with a short grace window and a new cookie is set; replaying
-            a consumed token revokes the whole session. Returns `{ token, expires_in, display_name }`
+            a consumed token revokes the whole session. Once per session, the previous token past
+            its grace, from the User-Agent the session signed in with, renews instead (a browser
+            that lost a renewal answer); the newer token it skipped then revokes the session
+            whenever it is presented. Two renewals of one session at the same moment rotate it
+            once; one that cannot rotate after three tries answers `503 SESSION_BUSY`, which is not
+            a refusal: ask again. Returns `{ token, expires_in, display_name }`
             (the owner's current display name, so the client login pill picks up profile edits).
             A session whose account is gone, or was made after the session because the name was
             registered again, answers `401 SESSION_REVOKED` and ends; a deactivated account's
@@ -12123,6 +12128,8 @@ paths:
             credential made from a personal access token (renew at POST /v1/auth/token/exchange, named
             in details.renew_at), an app grant or a session from another node. A cookie refresh of a
             deactivated account answers ACCOUNT_DISABLED.
+        '503':
+          description: SESSION_BUSY when other renewals of the same session kept rotating it; the session holds, ask again
 
   /v1/auth/revoke:
     post:

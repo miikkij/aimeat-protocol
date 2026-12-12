@@ -10,6 +10,7 @@
  * @version-history
  *   v1.1.0 — 2026-12-12 — skippedTokenHash: read, matched by getSessionByRefreshHash, written by
  *     rotateSessionRefresh only when given (same-browser recovery, services/owner/session.ts).
+ *     rotateSessionRefresh writes only on expectRefreshTokenHash when given, and answers whether it wrote.
  *   v1.0.0 — 2026-10-05 — 10 methods (mapSessionRow, createSession, createOwnerSession, …) moved here from
  *     extensions-notify.ts so the file mirrors postgres-kysely/methods/sessions.ts (secaudit 2026-10, M8).
  */
@@ -82,15 +83,22 @@ export const sessionMethods = {
   async rotateSessionRefresh(this: SqliteStorage, sessionId: string, update: {
     refreshTokenHash: string; prevTokenHash: string | null; prevValidUntil: string | null;
     idleExpiresAt: string; expiresAt: string; lastUsedAt: string; skippedTokenHash?: string;
-  }): Promise<void> {
-    this.db.prepare(
-      `UPDATE sessions SET refreshTokenHash = ?, prevTokenHash = ?, prevValidUntil = ?,
+    expectRefreshTokenHash?: string | null;
+  }): Promise<boolean> {
+    const set = `UPDATE sessions SET refreshTokenHash = ?, prevTokenHash = ?, prevValidUntil = ?,
          idleExpiresAt = ?, expiresAt = ?, lastUsedAt = ?, skippedTokenHash = COALESCE(?, skippedTokenHash)
-       WHERE sessionId = ?`
-    ).run(
+       WHERE sessionId = ?`;
+    const values = [
       update.refreshTokenHash, update.prevTokenHash, update.prevValidUntil,
       update.idleExpiresAt, update.expiresAt, update.lastUsedAt, update.skippedTokenHash ?? null, sessionId,
-    );
+    ];
+    const expect = update.expectRefreshTokenHash;
+    const result = expect === undefined
+      ? this.db.prepare(set).run(...values)
+      : expect === null
+        ? this.db.prepare(`${set} AND refreshTokenHash IS NULL`).run(...values)
+        : this.db.prepare(`${set} AND refreshTokenHash = ?`).run(...values, expect);
+    return result.changes > 0;
   },
 
   async revokeSession(this: SqliteStorage, sessionId: string): Promise<boolean> {

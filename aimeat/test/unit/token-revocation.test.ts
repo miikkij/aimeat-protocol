@@ -367,7 +367,7 @@ describe('a credential counts only while the account it acts for holds its name'
             ...accounts,
             getSessionByRefreshHash: async () => session,
             revokeSession: async (id: string) => { ended.push(id); },
-            rotateSessionRefresh: async () => undefined,
+            rotateSessionRefresh: async () => true,
             getGHIIByOwner: async () => null,
         }) as unknown as Storage;
         const req = { headers: { cookie: 'aimeat_rt=raw', 'x-aimeat-refresh': '1' }, secure: false } as unknown as Request;

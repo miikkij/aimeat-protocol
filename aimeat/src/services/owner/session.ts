@@ -17,6 +17,8 @@
  *     ending the session, once per session (sameBrowserMayRecover). The skipped newer token is kept as
  *     skippedTokenHash (migration 0160) and is reuse whenever it comes back. The app-grant bridge still
  *     refuses the recovery. A browser that lost the refresh answer stayed signed out with a theft alarm.
+ *     A rotation is written only on the current hash it read; a refresh that loses that race checks
+ *     again, up to three times, then answers 503 SESSION_BUSY (change-prover, two refreshes at once).
  *   2026-11-08 — establishOwnerSession decides a code key's first sign-in for every sign-in road: the
  *     key stops being the password, and the new details go in the answer or wait for the session's
  *     screen (secaudit2026nov08 round 14, key-credentials:rotation-gated-on-login-count-not-pending-invitation).
@@ -485,7 +487,28 @@ export async function refreshOwnerSession(
     return { ok: false, status: 400, code: 'CSRF_REQUIRED', message: 'Missing X-AIMEAT-Refresh header' };
   }
 
+  // A rotation is written only on the current hash it read (rotateSessionRefresh's
+  // expectRefreshTokenHash). A refresh that loses that race to another refresh of the same session
+  // checks again against what the winner wrote: a sibling tab's token is then the previous one inside
+  // its grace, a token a recovery skipped is reuse, and a copy that lost to the owner is unknown.
   const presentedHash = hashToken(rawToken);
+  for (let attempt = 0; attempt < ROTATION_ATTEMPTS; attempt++) {
+    const out = await refreshOnce(storage, config, req, res, presentedHash);
+    if (out !== ROTATION_LOST) return out;
+  }
+  // Not a refusal: the browser keeps its session and asks again (sdk-libs/auth/refresh-failure.js).
+  return { ok: false, status: 503, code: 'SESSION_BUSY', message: 'The session was renewed by another request at the same moment; try again' };
+}
+
+/** How many times a refresh checks and rotates before it answers SESSION_BUSY. */
+const ROTATION_ATTEMPTS = 3;
+/** refreshOnce's answer when another refresh rotated the session between its read and its write. */
+const ROTATION_LOST = Symbol('rotation-lost');
+
+/** One check and rotation of refreshOwnerSession. */
+async function refreshOnce(
+  storage: Storage, config: AimeatConfig, req: Request, res: Response, presentedHash: string,
+): Promise<RefreshResult | typeof ROTATION_LOST> {
   const now = Date.now();
   const userAgent = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : undefined;
   const check = await checkRefreshSession(storage, presentedHash, now, config, { userAgent });
@@ -537,16 +560,11 @@ export async function refreshOwnerSession(
   // A same-browser recovery (sameBrowserMayRecover) rotates too, from the token the browser presented:
   // that token is the previous one, with the normal grace for the browser's other tabs that carry it,
   // and the never-used newer token is kept as skippedTokenHash for the rest of the session.
-  if (check.recovery) {
-    logger.info('owner-session: a refresh token past its grace window came back from the signed-in browser; the session continues', {
-      account: `${session.owner}@${config.nodeId}`, session: session.sessionId.slice(0, 8), ip: req.ip ?? '',
-    });
-  }
   const roles = await freshOwnerRoles(storage, session.owner);
   const displayName = await freshOwnerDisplayName(storage, session.owner);
   const newRawToken = newRefreshToken(req);
   const newIdle = new Date(absolute ? Math.min(now + config.refreshIdleDays * DAY_MS, absolute) : now + config.refreshIdleDays * DAY_MS).toISOString();
-  await storage.rotateSessionRefresh(session.sessionId, {
+  const rotated = await storage.rotateSessionRefresh(session.sessionId, {
     refreshTokenHash: hashToken(newRawToken),
     prevTokenHash: check.recovery ? presentedHash : session.refreshTokenHash ?? null,
     prevValidUntil: new Date(now + config.refreshGraceMs).toISOString(),
@@ -554,7 +572,14 @@ export async function refreshOwnerSession(
     expiresAt: newIdle,
     lastUsedAt: new Date(now).toISOString(),
     ...(check.recovery && session.refreshTokenHash ? { skippedTokenHash: session.refreshTokenHash } : {}),
+    expectRefreshTokenHash: session.refreshTokenHash ?? null,
   });
+  if (!rotated) return ROTATION_LOST;
+  if (check.recovery) {
+    logger.info('owner-session: a refresh token past its grace window came back from the signed-in browser; the session continues', {
+      account: `${session.owner}@${config.nodeId}`, session: session.sessionId.slice(0, 8), ip: req.ip ?? '',
+    });
+  }
   setRefreshCookie(req, res, config, newRawToken);
 
   const token = await issueJWT(
