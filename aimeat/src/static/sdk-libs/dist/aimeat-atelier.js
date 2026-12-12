@@ -1227,6 +1227,8 @@
       loadFailedHint: "Check your connection and try again.",
       signIn: "Log in to continue.",
       signInHint: "Use the account button in the top corner.",
+      consentAsk: "This app was updated and asks for a new permission.",
+      consentAskHint: "Allow it with the button in the top corner. You see first what it asks for.",
       required: "Required",
       optional: "Optional",
       fillFirst: "Complete or correct these first: {fields}.",
@@ -1401,6 +1403,8 @@
       loadFailedHint: "Tarkista yhteys ja yritä uudelleen.",
       signIn: "Kirjaudu sisään jatkaaksesi.",
       signInHint: "Käytä yläkulman tilinappia.",
+      consentAsk: "Sovellus on päivittynyt ja pyytää uuden oikeuden.",
+      consentAskHint: "Hyväksy se yläkulman painikkeesta. Näet ensin, mitä se pyytää.",
       required: "Pakollinen",
       optional: "Valinnainen",
       fillFirst: "Täydennä tai korjaa ensin: {fields}.",
@@ -1575,6 +1579,8 @@
       loadFailedHint: "Revisa tu conexión e inténtalo otra vez.",
       signIn: "Inicia sesión para continuar.",
       signInHint: "Usa el botón de cuenta en la esquina superior.",
+      consentAsk: "Esta aplicación se actualizó y pide un permiso nuevo.",
+      consentAskHint: "Acéptalo con el botón de la esquina superior. Antes verás qué pide.",
       required: "Obligatorio",
       optional: "Opcional",
       fillFirst: "Completa o corrige primero: {fields}.",
@@ -28526,9 +28532,11 @@ Known schemas:
         // The sign-in card PRESENTS THE APP: its own name as the title and, when the app gave one,
         // its tagline before the how-to — a first visitor learns what this is, not only that a
         // login exists. (The second AEB review met a bare system sentence on an empty page.)
+        // An app that was updated and asks for a new permission is not a signed-out page: the person
+        // is signed in on the node, so the card says what the app asks and where to allow it.
         signin: {
           title: o.title || state.title,
-          hint: o.hint != null ? o.hint : (spec.tagline ? spec.tagline + " " : "") + t("signIn") + " " + t("signInHint")
+          hint: o.hint != null ? o.hint : (spec.tagline ? spec.tagline + " " : "") + (consentAsked() ? t("consentAsk") + " " + t("consentAskHint") : t("signIn") + " " + t("signInHint"))
         }
       };
       const chosen2 = kinds[kind] || kinds.error;
@@ -28551,6 +28559,10 @@ Known schemas:
         window.AIMEAT
       );
       return ns2 && ns2.auth ? ns2.auth : null;
+    }
+    function consentAsked() {
+      const a = auth();
+      return !!(a && typeof a.pendingConsent === "function" && a.pendingConsent());
     }
     function tryBoot() {
       if (booted) return;
@@ -28593,6 +28605,16 @@ Known schemas:
             if (spec.onLogout) spec.onLogout();
             if (requireLogin) armPoll();
           }
+        });
+      }
+      if (a && typeof a.on === "function") {
+        a.on("consent-needed", function() {
+          if (booted || !requireLogin) return;
+          if (graceTimer) {
+            clearTimeout(graceTimer);
+            graceTimer = null;
+          }
+          status("signin");
         });
       }
       if (a && typeof a.on === "function" && spec.onOffline) {

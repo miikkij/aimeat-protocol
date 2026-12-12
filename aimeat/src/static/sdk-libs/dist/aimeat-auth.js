@@ -926,6 +926,20 @@
     return !!err && (err.status === 401 || err.status === 403) && typeof err.code === "string" && err.code !== "";
   }
 
+  // src/static/sdk-libs/auth/consent-ask.js
+  var ask = null;
+  function noteConsentAsk(r) {
+    if (!r || r.error !== "consent_required" || r.reason !== "app_updated") return;
+    ask = { app: r.app || null, appName: r.app_name || null, added: typeof r.added === "string" ? r.added : "" };
+    emit("consent-needed", Object.assign({}, ask));
+  }
+  function clearConsentAsk() {
+    ask = null;
+  }
+  function pendingConsent() {
+    return ask ? Object.assign({}, ask) : null;
+  }
+
   // src/static/sdk-libs/auth/session.js
   var currentSession = null;
   var refreshTimer = null;
@@ -998,6 +1012,7 @@
     session._appOrigin = true;
     session._app = appId || null;
     session._own = !!own;
+    clearConsentAsk();
     persistSession(session);
     currentSession = session;
     scheduleAutoRefresh(session);
@@ -1016,6 +1031,7 @@
         reportUngrantableScopes(r);
         return null;
       }
+      if (!grant) noteConsentAsk(r);
       if (!grant && interactive && r && r.app && (r.error === "consent_required" || r.error === "login_required")) {
         appId = r.app;
         grant = await requestConsentPopup(r.app, r.scope, false, prompt);
@@ -1350,6 +1366,8 @@
       }
       return loginInFlight;
     },
+    pendingConsent,
+    // what an updated app asks the person to allow, or null (consent-ask.js)
     /**
      * Sign in, interactively. Call it from a click handler: on an app origin it may open the consent
      * popup, and a browser opens a popup only inside a user gesture.
@@ -2596,8 +2614,8 @@
   }
   function wireLoginLinkStep(ctx) {
     var i = ctx.i;
-    var ask = document.getElementById("aimeat-login-link");
-    if (!ask) return { open: function() {
+    var ask2 = document.getElementById("aimeat-login-link");
+    if (!ask2) return { open: function() {
     } };
     var emailEl = (
       /** @type {any} */
@@ -2630,7 +2648,7 @@
         emailEl.focus();
       }, 30);
     }
-    ask.addEventListener("click", function(e) {
+    ask2.addEventListener("click", function(e) {
       e.preventDefault();
       open();
     });
@@ -4643,6 +4661,7 @@
       logoutBtn: "Log out",
       signInBtn: "❤️ Sign In",
       account: "Account",
+      consentBtn: "❤️ Allow new permission",
       federated: "Federated",
       manageAccess: "Manage permissions",
       lightMode: "Light mode",
@@ -4699,6 +4718,7 @@
       logoutBtn: "Kirjaudu ulos",
       signInBtn: "❤️ Kirjaudu",
       account: "Tili",
+      consentBtn: "❤️ Hyväksy uusi oikeus",
       federated: "Federoitu",
       manageAccess: "Hallitse oikeuksia",
       lightMode: "Vaalea tila",
@@ -4755,6 +4775,7 @@
       logoutBtn: "Cerrar sesión",
       signInBtn: "❤️ Entrar",
       account: "Cuenta",
+      consentBtn: "❤️ Aceptar permiso nuevo",
       federated: "Federado",
       manageAccess: "Gestionar permisos",
       lightMode: "Modo claro",
@@ -5128,7 +5149,7 @@
       } else {
         ensureAuthPillStyles();
         var clusterHtml = '<span class="aimeat-ctl">' + langSwitchHtml(i, locales) + modeSwitchHtml(i) + paletteControlHtml(i, autoRowHtml(i)) + "</span>";
-        container.innerHTML = '<span class="aimeat-auth-out">' + (useCompact ? '<span class="aimeat-auth-wrap"><button class="aimeat-auth-compact" id="aimeat-auth-compact" aria-haspopup="true" aria-expanded="false" aria-label="' + escHtml(i.pageSettings || "Settings") + '" title="' + escHtml(i.pageSettings || "Settings") + '">' + SETTINGS_ICON + '<span class="ccar" aria-hidden="true">▾</span></button>' + clusterHtml + "</span>" : clusterHtml) + '<button id="aimeat-login-btn" class="aimeat-sign-btn">' + (opts.buttonText || i.signInBtn || "❤️ Sign In") + "</button></span>";
+        container.innerHTML = '<span class="aimeat-auth-out">' + (useCompact ? '<span class="aimeat-auth-wrap"><button class="aimeat-auth-compact" id="aimeat-auth-compact" aria-haspopup="true" aria-expanded="false" aria-label="' + escHtml(i.pageSettings || "Settings") + '" title="' + escHtml(i.pageSettings || "Settings") + '">' + SETTINGS_ICON + '<span class="ccar" aria-hidden="true">▾</span></button>' + clusterHtml + "</span>" : clusterHtml) + '<button id="aimeat-login-btn" class="aimeat-sign-btn">' + (typeof auth2.pendingConsent === "function" && auth2.pendingConsent() && i.consentBtn || opts.buttonText || i.signInBtn || "❤️ Sign In") + "</button></span>";
         document.getElementById("aimeat-login-btn").addEventListener("click", () => {
           var signInOpts = {};
           for (var k in opts) if (k !== "onLogin" && k !== "onSession") signInOpts[k] = opts[k];
@@ -5208,11 +5229,13 @@
     auth2.on("login", onLoginEvent);
     auth2.on("logout", onLogoutEvent);
     auth2.on("session-updated", render);
+    auth2.on("consent-needed", redrawIfMounted);
     holder.__aimeatPillUnmount = () => {
       if (typeof auth2.off === "function") {
         auth2.off("login", onLoginEvent);
         auth2.off("logout", onLogoutEvent);
         auth2.off("session-updated", render);
+        auth2.off("consent-needed", redrawIfMounted);
       }
       window.removeEventListener("aimeat-lang-change", render);
       window.removeEventListener("aimeat-look-change", render);

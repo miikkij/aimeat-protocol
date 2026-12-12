@@ -18,6 +18,8 @@
  * @usage  AIMEAT.atelier.i18n.use({ fi: { addTask: 'Lisää tehtävä' }, en: { addTask: 'Add task' } });
  *         AIMEAT.atelier.i18n.t('addTask');
  * @version-history
+ *   v0.17.0 — 2026-12-12 — consentAsk and consentAskHint (en/fi/es): the shell's card when an updated
+ *     app asks for a new permission, in place of the sign-in words.
  *   v0.16.1 — 2026-12-07 — promptNoJson says "no JSON" (en/fi/es): an array is accepted too now.
  *   v0.16.0 — 2026-11-22 — aideShowAgain and aideSuggests (en/fi/es): the aide lights the places it
  *     tells the person to press, and the button that does what it proposes (tour.js point()).
@@ -91,6 +93,8 @@ const BASE = {
     loadFailedHint: 'Check your connection and try again.',
     signIn: 'Log in to continue.',
     signInHint: 'Use the account button in the top corner.',
+    consentAsk: 'This app was updated and asks for a new permission.',
+    consentAskHint: 'Allow it with the button in the top corner. You see first what it asks for.',
     required: 'Required',
     optional: 'Optional',
     fillFirst: 'Complete or correct these first: {fields}.',
@@ -237,6 +241,8 @@ const BASE = {
     loadFailedHint: 'Tarkista yhteys ja yritä uudelleen.',
     signIn: 'Kirjaudu sisään jatkaaksesi.',
     signInHint: 'Käytä yläkulman tilinappia.',
+    consentAsk: 'Sovellus on päivittynyt ja pyytää uuden oikeuden.',
+    consentAskHint: 'Hyväksy se yläkulman painikkeesta. Näet ensin, mitä se pyytää.',
     required: 'Pakollinen',
     optional: 'Valinnainen',
     fillFirst: 'Täydennä tai korjaa ensin: {fields}.',
@@ -383,6 +389,8 @@ const BASE = {
     loadFailedHint: 'Revisa tu conexión e inténtalo otra vez.',
     signIn: 'Inicia sesión para continuar.',
     signInHint: 'Usa el botón de cuenta en la esquina superior.',
+    consentAsk: 'Esta aplicación se actualizó y pide un permiso nuevo.',
+    consentAskHint: 'Acéptalo con el botón de la esquina superior. Antes verás qué pide.',
     required: 'Obligatorio',
     optional: 'Opcional',
     fillFirst: 'Completa o corrige primero: {fields}.',

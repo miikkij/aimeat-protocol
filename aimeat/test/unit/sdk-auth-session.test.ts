@@ -17,6 +17,8 @@
  *     too, so a page's own auth.login() and the pill's can overlap. They share one restore.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-auth-session.test.ts
  * @version-history
+ *   v1.4.0 — 2026-12-12 — An updated app that asks for a new scope (consent_required, app_updated) is
+ *     kept as pendingConsent() and heard as 'consent-needed'; a login_required answer is not.
  *   v1.3.0 — 2026-12-11 — A renewal with no answer about the session (a 502 page, a 429, a thrown fetch)
  *     keeps the stored session; the node's refusal still ends it. The two keep cases failed on
  *     session.js v1.10.1, which removed the stored session on every failure; the refusal case passed
@@ -229,6 +231,38 @@ describe('an aimeat-scopes word the node cannot grant', () => {
       expect(opened).toEqual([]);
     } finally {
       errors.mockRestore();
+    }
+  });
+});
+
+describe('an app that was updated and asks for a new permission', () => {
+  it('is kept as pendingConsent() with a consent-needed event, not read as a signed-out page', async () => {
+    g.location.origin = APP_ORIGIN;
+    bridgeAnswer = { ok: false, error: 'consent_required', reason: 'app_updated', app: 'bob/x.html', app_name: 'X', scope: 'memory:read organism:write', added: 'organism:write' };
+    const heard: any[] = [];
+    const listen = (d: any) => { heard.push(d); };
+    on('consent-needed', listen);
+    try {
+      expect(await auth.login()).toBeNull();
+      expect(heard).toEqual([{ app: 'bob/x.html', appName: 'X', added: 'organism:write' }]);
+      expect(auth.pendingConsent()).toEqual({ app: 'bob/x.html', appName: 'X', added: 'organism:write' });
+      expect(opened).toEqual([]);
+    } finally {
+      off('consent-needed', listen);
+    }
+  });
+
+  it('FAILURE: an app nobody granted yet (no app_updated reason) asks nothing new', async () => {
+    g.location.origin = APP_ORIGIN;
+    bridgeAnswer = { ok: false, error: 'login_required', app: 'bob/y.html' };
+    const heard: any[] = [];
+    const listen = (d: any) => { heard.push(d); };
+    on('consent-needed', listen);
+    try {
+      expect(await auth.login()).toBeNull();
+      expect(heard).toEqual([]);
+    } finally {
+      off('consent-needed', listen);
     }
   });
 });

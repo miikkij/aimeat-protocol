@@ -18,6 +18,8 @@
  * @usage import { pillStrings } from './pill-strings.js';
  *   const i = Object.assign({}, pillStrings(lang), opts.i18n);   // a caller's strings always win
  * @version-history
+ *   v1.7.0 — 2026-12-12 — `consentBtn`: the signed-out button of an updated app that asks for a new
+ *     permission ("Hyväksy uusi oikeus"), in place of "Kirjaudu".
  *   v1.6.0 — 2026-12-02 — The popup's first lines: the account's email and whether it is confirmed
  *     (`whoEmail`, `whoUnconfirmed`, `whoNoEmail`).
  *   v1.5.0 — 2026-11-07 — The words of the pill's AI state (ai-state.js): the light, the bolt and its
@@ -40,6 +42,7 @@
 export var PILL_STRINGS = {
   en: {
     loggedIn: 'logged in', logoutBtn: 'Log out', signInBtn: '❤️ Sign In', account: 'Account',
+    consentBtn: '❤️ Allow new permission',
     federated: 'Federated', manageAccess: 'Manage permissions',
     lightMode: 'Light mode', darkMode: 'Dark mode', themeLabel: 'Light or dark',
     autoMode: 'Automatic: follows your device', autoShort: 'Auto',
@@ -65,6 +68,7 @@ export var PILL_STRINGS = {
   },
   fi: {
     loggedIn: 'kirjautuneena', logoutBtn: 'Kirjaudu ulos', signInBtn: '❤️ Kirjaudu', account: 'Tili',
+    consentBtn: '❤️ Hyväksy uusi oikeus',
     federated: 'Federoitu', manageAccess: 'Hallitse oikeuksia',
     lightMode: 'Vaalea tila', darkMode: 'Tumma tila', themeLabel: 'Vaalea vai tumma',
     autoMode: 'Automaattinen: seuraa laitteesi asetusta', autoShort: 'Auto',
@@ -90,6 +94,7 @@ export var PILL_STRINGS = {
   },
   es: {
     loggedIn: 'sesión iniciada', logoutBtn: 'Cerrar sesión', signInBtn: '❤️ Entrar', account: 'Cuenta',
+    consentBtn: '❤️ Aceptar permiso nuevo',
     federated: 'Federado', manageAccess: 'Gestionar permisos',
     lightMode: 'Modo claro', darkMode: 'Modo oscuro', themeLabel: 'Claro u oscuro',
     autoMode: 'Automático: sigue el ajuste de tu dispositivo', autoShort: 'Auto',

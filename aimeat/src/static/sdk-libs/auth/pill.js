@@ -14,6 +14,9 @@
  *   container replaces the first.
  * @usage import { mountPill } from './pill.js';  (auth.mountLoginButton delegates here)
  * @version-history
+ *   v2.3.0 — 2026-12-12 — An updated app that asks for a new permission: the signed-out button says
+ *     that (`consentBtn`, "Allow new permission") instead of "Sign In", because the person is signed
+ *     in on the node and the click opens the grant page. Redrawn on the auth lib's 'consent-needed'.
  *   v2.2.0 — 2026-11-30 — The pill measures its ink against its paper after each draw and when the
  *     page's light, palette or theme changes (ink.js guardInk, watchInk): a light-only page in dark
  *     mode drew the pill and its AI panel in pale words on cream.
@@ -238,7 +241,10 @@ export function mountPill(auth, selector, opts = {}) {
             + clusterHtml + '</span>'
           : clusterHtml)
         + '<button id="aimeat-login-btn" class="aimeat-sign-btn">'
-        + (opts.buttonText || i.signInBtn || '❤️ Sign In') + '</button>'
+        // An updated app that asks for a new permission: the person is signed in on the node, so the
+        // button says what the click does (it opens the grant page), not "Sign In".
+        + ((typeof auth.pendingConsent === 'function' && auth.pendingConsent() && i.consentBtn)
+          || opts.buttonText || i.signInBtn || '❤️ Sign In') + '</button>'
         + '</span>';
       document.getElementById('aimeat-login-btn').addEventListener('click', () => {
         // The one public interactive sign-in (session.js auth.signIn), so the pill and an app's own
@@ -328,11 +334,13 @@ export function mountPill(auth, selector, opts = {}) {
   auth.on('login', onLoginEvent);
   auth.on('logout', onLogoutEvent);
   auth.on('session-updated', render); // live display-name (etc.) edits
+  auth.on('consent-needed', redrawIfMounted); // the button says the app asks for a new permission
   holder.__aimeatPillUnmount = () => {
     if (typeof auth.off === 'function') {
       auth.off('login', onLoginEvent);
       auth.off('logout', onLogoutEvent);
       auth.off('session-updated', render);
+      auth.off('consent-needed', redrawIfMounted);
     }
     window.removeEventListener('aimeat-lang-change', render);
     window.removeEventListener('aimeat-look-change', render);

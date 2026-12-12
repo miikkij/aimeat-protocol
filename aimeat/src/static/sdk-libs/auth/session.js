@@ -17,6 +17,10 @@
  *   v1.11.0 — 2026-12-11 — A renewal that got no answer about the session (the network, a 5xx, a 429)
  *     keeps the stored session and asks again in 30 s; only the node's refusal ends it
  *     (refresh-failure.js). generatedPassword moved to generated-password.js (800-line ceiling).
+ *   v1.11.0 — 2026-12-12 — pendingConsent() and the 'consent-needed' event: an app that was updated
+ *     and asks for a new scope no longer looks like a signed-out page. The silent bridge's answer
+ *     (consent_required, reason app_updated) is kept in consent-ask.js until a session is made, so the pill and the
+ *     Atelier shell say the app asks for a new permission instead of "Sign in".
  *   2026-11-28 — Comments only: getSession and mountLoginButton name their types (AuthSession and
  *     MountLoginOptions, on-login.js). mountLoginButton's JSDoc said onLogin runs on a restore; it
  *     does not. The text is served as the library reference (tools/build-lib-reference.ts).
@@ -84,6 +88,7 @@ import { hasSessionHint } from './session-hint.js';
 import { forgetLastIdentity, offlineIdentity } from './last-identity.js';
 import { generatedPassword } from './generated-password.js';
 import { refreshFailure, sessionRefused, RENEW_RETRY_MS } from './refresh-failure.js';
+import { noteConsentAsk, clearConsentAsk, pendingConsent } from './consent-ask.js';
 
 // The app-origin helpers moved to ./app-origin.js on 2026-09-04 (pure extraction, 800-line ceiling).
 // Re-exported from here because pill.js and the SDK's consumers import them from './session.js'.
@@ -173,6 +178,7 @@ export function _buildAppSession(accessToken, appId, own, displayName, restored)
   session._appOrigin = true;
   session._app = appId || null;
   session._own = !!own;
+  clearConsentAsk();
   persistSession(session);
   currentSession = session;
   scheduleAutoRefresh(session);
@@ -199,6 +205,7 @@ export function restoreSessionFromAppOrigin(interactive, prompt) {
       reportUngrantableScopes(r);
       return null;
     }
+    if (!grant) noteConsentAsk(r); // an updated app asking for more is not a signed-out page
     // consent_required → not granted yet, or the app now asks for more than was granted;
     // login_required → not logged into the apex. Both take the same visible popup, on a user gesture.
     if (!grant && interactive && r && r.app
@@ -607,6 +614,7 @@ export const auth = {
     }
     return loginInFlight;
   },
+  pendingConsent, // what an updated app asks the person to allow, or null (consent-ask.js)
 
   /**
    * Sign in, interactively. Call it from a click handler: on an app origin it may open the consent

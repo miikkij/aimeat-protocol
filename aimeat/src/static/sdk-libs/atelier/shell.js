@@ -26,6 +26,9 @@
  * @usage  const a = AIMEAT.atelier.app({ title: 'Errands', onReady(session) { render(a); } });
  *         a.main.appendChild(view);   // the main element is yours to fill
  * @version-history
+ *   v0.72.0 — 2026-12-12 — An app that was updated and asks for a new permission (AIMEAT.auth
+ *     pendingConsent(), the 'consent-needed' event) shows its card at once, saying the app asks for a
+ *     new permission and where to allow it, not "Sign in to continue": the person is signed in.
  *   v0.71.0 — 2026-11-21 — An app made with nav: 'side' and no entries gets a nav whose first
  *     set({ items }) builds the side column and the phone bar; it was null, so the column could
  *     never appear (appdev pitfall atelier/atelier-kit-migration-traps, part 1). Every other app's
@@ -507,10 +510,14 @@ export function app(spec) {
       // The sign-in card PRESENTS THE APP: its own name as the title and, when the app gave one,
       // its tagline before the how-to — a first visitor learns what this is, not only that a
       // login exists. (The second AEB review met a bare system sentence on an empty page.)
+      // An app that was updated and asks for a new permission is not a signed-out page: the person
+      // is signed in on the node, so the card says what the app asks and where to allow it.
       signin: {
         title: o.title || state.title,
         hint: o.hint != null ? o.hint
-          : (spec.tagline ? spec.tagline + ' ' : '') + t('signIn') + ' ' + t('signInHint'),
+          : (spec.tagline ? spec.tagline + ' ' : '') + (consentAsked()
+            ? t('consentAsk') + ' ' + t('consentAskHint')
+            : t('signIn') + ' ' + t('signInHint')),
       },
     };
     const chosen = kinds[kind] || kinds.error;
@@ -536,6 +543,12 @@ export function app(spec) {
   function auth() {
     const ns = /** @type {any} */ (window).AIMEAT;
     return ns && ns.auth ? ns.auth : null;
+  }
+
+  /** Whether the app was updated and asks for a permission the person has not given yet. */
+  function consentAsked() {
+    const a = auth();
+    return !!(a && typeof a.pendingConsent === 'function' && a.pendingConsent());
   }
 
   function tryBoot() {
@@ -572,6 +585,15 @@ export function app(spec) {
           if (spec.onLogout) spec.onLogout();
           if (requireLogin) armPoll();
         },
+      });
+    }
+    // The app was updated and asks for a new permission: the answer is known, so the card says so at
+    // once rather than after the sign-in grace. The poll keeps running; the grant boots the app.
+    if (a && typeof a.on === 'function') {
+      a.on('consent-needed', function () {
+        if (booted || !requireLogin) return;
+        if (graceTimer) { clearTimeout(graceTimer); graceTimer = null; }
+        status('signin');
       });
     }
     // The node gives no answer and somebody signed in on this browser before: an app that keeps a
