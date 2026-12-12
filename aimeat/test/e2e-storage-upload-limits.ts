@@ -12,6 +12,7 @@
  */
 import http from 'node:http';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { openSession, callTool, makeAgent } from './helpers/mcp-session.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -185,6 +186,26 @@ function rawPostPartial(token: string, key: string, declared: number, sent: numb
         assert(r.status === 400 && r.body.error?.code === 'INVALID_INPUT', `presigned workspace with no workspace: ${r.status} ${JSON.stringify(r.body.error ?? Object.keys(r.body.data ?? {}))}`);
         const ok = await json('/v1/storage', { method: 'POST', headers: auth(a.token), body: JSON.stringify({ key: `uplim-ps-${Date.now()}.txt`, mode: 'presigned', mime_type: 'text/plain', visibility: 'private' }) });
         assert(ok.status === 200 && typeof ok.body.data.upload_url === 'string', `presigned private: ${ok.status} ${JSON.stringify(ok.body.error)}`);
+    });
+
+    await test('another account reading a file by reference gets one answer whether the file exists or not; the owner\'s own agent still hears which', async () => {
+        // Before the fix a private file answered "denied" and a missing one "missing", so any account
+        // could test which keys another account holds (aimeat_storage_download, resolveFileRef).
+        const b = await setupOwner('b');
+        const key = `uplim-ref-${Date.now()}.txt`;
+        const up = await json('/v1/storage', { method: 'POST', headers: auth(a.token), body: JSON.stringify({ key, data: Buffer.from('private').toString('base64'), mime_type: 'text/plain', visibility: 'private' }) });
+        assert(up.status === 201, `upload ${up.status}`);
+        const bAgent = await makeAgent(BASE, { name: b.name, token: b.token }, ['storage:read'], 'uplimother');
+        const bs = await openSession(BASE, bAgent.token, 'e2e-uplim-ref');
+        const there = await callTool(bs, 'aimeat_storage_download', { key, owner: a.ghii });
+        const absent = await callTool(bs, 'aimeat_storage_download', { key: `${key}.nothing`, owner: a.ghii });
+        assert(there.isError && absent.isError, 'a refusal was expected for both');
+        assert(there.data?.access === absent.data?.access && there.data?.reason === absent.data?.reason,
+            `existing: ${there.data?.access}/${there.data?.reason}; missing: ${absent.data?.access}/${absent.data?.reason}`);
+        const agent = await makeAgent(BASE, { name: a.name, token: a.token }, ['storage:read'], 'uplimreader');
+        const as = await openSession(BASE, agent.token, 'e2e-uplim-ref-own');
+        const ownMissing = await callTool(as, 'aimeat_storage_download', { key: `${key}.nothing`, owner: a.ghii });
+        assert(ownMissing.isError && ownMissing.data?.access === 'missing', `the owner's agent on a missing file: ${ownMissing.text.slice(0, 200)}`);
     });
 
     console.log(`\n  ${passed} passed, ${failed} failed`);

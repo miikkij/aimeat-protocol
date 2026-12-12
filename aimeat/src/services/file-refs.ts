@@ -27,6 +27,10 @@
  *   const h = await fileHandleFor(storage, config, `${ownerGhii}/${key}`, { gaii: agentGaii });
  *   if (h.access !== 'granted') return refuse(h.reason);
  * @version-history
+ *   v1.5.0 — 2026-12-13 — resolveFileRef answers a caller of another account one 'denied' /
+ *     'not_permitted' for a missing, refused or hidden file alike, so it no longer says which keys
+ *     another account holds; the account and its own agents keep the exact verdict (review in
+ *     portions, unit M2).
  *   v1.4.0 — 2026-11-08 — A data package version's file resolves only for a reader the version's label
  *     source admits, as GET /v1/pub decides (secaudit2026nov08b round 15).
  *   v1.3.0 — 2026-11-06 — The accessor may carry `mailbox`, the mailbox it reads in its owner's name: an
@@ -135,10 +139,26 @@ export function fileRefFor(ownerGaii: string, key: string): string {
  * Locate the file a reference names and decide whether `accessor` may read it. Never throws: a
  * missing file, an unreadable one and a malformed reference all come back as a verdict, because
  * every caller here is a tool or a route that owes the agent a legible answer rather than a stack
- * trace. Existence is NOT disclosed to a caller who may not read the file — a denied read reports
- * 'denied' whether or not the bytes exist, matching GET /v1/pub.
+ * trace. Existence is NOT disclosed to a caller of another account: every verdict but 'granted' is
+ * the same 'denied', reason 'not_permitted', whether the file is missing, refused or hidden, as
+ * GET /v1/pub answers one 404 for all three. Until 2026-12-13 a missing file answered 'missing' and a
+ * refused one 'denied' with the guard's reason, so any account could test which keys another holds
+ * (review in portions, unit M2). The account itself and its own agents keep the exact verdict, which
+ * is what lets an agent correct a key it got wrong.
  */
 export async function resolveFileRef(
+    storage: Storage,
+    config: AimeatConfig,
+    ref: string,
+    accessor: FileRefAccessor,
+): Promise<ResolvedFileRef> {
+    const resolved = await resolveFileRefExact(storage, config, ref, accessor);
+    const accessorAccount = accessor.owner ?? localAccountName(accessor.gaii);
+    if (resolved.access === 'granted' || accessorAccount === localAccountName(resolved.ownerGaii)) return resolved;
+    return { access: 'denied', ref: resolved.ref, ownerGaii: resolved.ownerGaii, key: resolved.key, reason: 'not_permitted' };
+}
+
+async function resolveFileRefExact(
     storage: Storage,
     config: AimeatConfig,
     ref: string,
