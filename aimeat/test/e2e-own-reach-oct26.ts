@@ -502,6 +502,16 @@ await test('USE: carol continues her own subject thread with bob by its id, as b
     assert(more.status === 201 && more.body.data.message.conversationId === topic, `carol's next: ${more.status} ${more.body?.data?.message?.conversationId}`);
 });
 
+await test('USE: a third person carol put in her subject thread answers her in that thread, as before', async () => {
+    const opened = await call('POST', '/v1/messages', carol.token, { to: `${bob.name}@${NODE}`, subject: `shared ${stamp}`, body: `carol shares ${stamp}` });
+    assert(opened.status === 201, `carol opens: ${opened.status} ${JSON.stringify(opened.body?.error)}`);
+    const topic = opened.body.data.message.conversationId;
+    const toDan = await send(carol.token, `${dan.name}@${NODE}`, `carol adds dan ${stamp}`, topic);
+    assert(toDan.status === 201 && toDan.body.data.message.conversationId === topic, `carol to dan: ${toDan.status} ${toDan.body?.data?.message?.conversationId}`);
+    const answer = await send(dan.token, `${carol.name}@${NODE}`, `dan answers carol ${stamp}`, topic);
+    assert(answer.status === 201 && answer.body.data.message.conversationId === topic, `dan's answer: ${answer.status} ${answer.body?.data?.message?.conversationId}`);
+});
+
 await test('USE: the agent\'s own thread with dan holds dan\'s reply and alice\'s word in it, and dan answers alice in hers', async () => {
     const first = await send(dmBot.token, `${dan.name}@${NODE}`, `bot asks ${stamp}`);
     assert(first.status === 201, `bot to dan: ${first.status} ${JSON.stringify(first.body?.error)}`);

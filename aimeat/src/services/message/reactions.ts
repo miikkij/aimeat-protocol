@@ -40,7 +40,8 @@
  *   const out = await reactToMessage(ctx, actor, { messageId, reaction, remove });
  * @version-history
  *   v1.1.0 — 2026-12-12 — A person's different marks on one message and an account's new marks a
- *     minute are limited, asked before the write (unit review 2026-12-10, F-598a9c11db).
+ *     minute are limited, asked before the write (unit review 2026-12-10, F-598a9c11db). A mark past the
+ *     cap after its own write is taken back, so requests at one moment stay under it too.
  *   v1.0.0 — 2026-10-26 — Initial (wish-kuittausreaktiot-yksitt-isiin-viesteihin-viestit-ketjuissa).
  */
 import type { DirectMessageRecord, MessageReactionRecord, MessageReactionSummary, ConversationRecord } from '../../storage/interface.js';
@@ -78,13 +79,33 @@ type MarkRefusal = { status: 409 | 429; code: 'REACTION_LIMIT' | 'RATE_LIMITED';
  * passes uncounted.
  */
 async function newMarkRefusal(ctx: DeliveryCtx, messageId: string, reaction: string, reactorGhii: string): Promise<MarkRefusal | null> {
-  const mine = (await ctx.storage.listMessageReactions([messageId])).filter(r => r.reactorGhii === reactorGhii);
-  if (mine.some(r => r.reaction === reaction)) return null;
-  if (new Set(mine.map(r => r.reaction)).size >= REACTIONS_PER_PERSON) {
-    return { status: 409, code: 'REACTION_LIMIT', message: `${REACTIONS_PER_PERSON} different marks on one message is the most one person may give. Take one back to give another.` };
-  }
+  const mine = await marksOf(ctx, messageId, reactorGhii);
+  if (mine.has(reaction)) return null;
+  if (mine.size >= REACTIONS_PER_PERSON) return CAP_REFUSAL;
   const turn = await reactionLimiter(reactorGhii);
   return turn.ok ? null : { status: 429, code: 'RATE_LIMITED', message: turn.message, retryAfterSec: turn.retryAfterSec };
+}
+
+const CAP_REFUSAL: MarkRefusal = {
+  status: 409, code: 'REACTION_LIMIT',
+  message: `${REACTIONS_PER_PERSON} different marks on one message is the most one person may give. Take one back to give another.`,
+};
+
+/** The different marks one person has on one message now. */
+async function marksOf(ctx: DeliveryCtx, messageId: string, reactorGhii: string): Promise<Set<string>> {
+  return new Set((await ctx.storage.listMessageReactions([messageId])).filter(r => r.reactorGhii === reactorGhii).map(r => r.reaction));
+}
+
+/**
+ * After a new mark was written: when the person now has more than the cap, the mark is taken back and
+ * refused. Two requests at one moment both pass the check before the write, and storage gives no lock
+ * on the count. Each request reads after its own write, so the request that reads last sees every
+ * mark that stayed, and no more than the cap stays (change-prover run 2026-12-12).
+ */
+async function pastCapAfterWrite(ctx: DeliveryCtx, messageId: string, reaction: string, reactorGhii: string): Promise<boolean> {
+  if ((await marksOf(ctx, messageId, reactorGhii)).size <= REACTIONS_PER_PERSON) return false;
+  await ctx.storage.removeMessageReaction(messageId, reaction, reactorGhii);
+  return true;
 }
 
 /** The person's memory record that lists the symbols offered first, and what each means. */
@@ -296,6 +317,7 @@ export async function reactToMessage(
   if (removed && !changed) {
     return { ok: false, status: 404, code: 'NOT_FOUND', message: 'No such reaction from you on that message' };
   }
+  if (changed && !removed && await pastCapAfterWrite(ctx, copy.id, reaction, reactorGhii)) return { ok: false, ...CAP_REFUSAL };
   if (changed) await announce(ctx, copy, convo, { reaction, reactorGhii, byAgent, removed }, { federate: true });
   return { ok: true, changed, messageId: copy.id, reactions: summarizeReactions(await ctx.storage.listMessageReactions([copy.id])) };
 }
@@ -332,6 +354,9 @@ export async function applyRemoteReaction(
     const changed = removed
       ? await ctx.storage.removeMessageReaction(messageId, reaction, reactorGhii)
       : await ctx.storage.addMessageReaction({ messageId, reaction, reactorGhii, ...(byAgent ? { byAgent } : {}), createdAt: new Date().toISOString() });
+    if (changed && !removed && await pastCapAfterWrite(ctx, messageId, reaction, reactorGhii)) {
+      return { ok: false, status: CAP_REFUSAL.status, code: CAP_REFUSAL.code, message: CAP_REFUSAL.message };
+    }
     if (changed) await announce(ctx, copy, convo, { reaction, reactorGhii, byAgent, removed }, { federate: false });
     return { ok: true, changed };
   }
