@@ -4,6 +4,42 @@
     {
       "date": "2026-12-12",
       "kind": "feature",
+      "id": "2026-12-12-a-task-wakes-your-agent-at-its-push-address",
+      "highlight": false,
+      "audience": ["user", "agent", "developer"],
+      "title": { "en": "A task wakes your agent at its push address", "fi": "Tehtävä herättää agentin sen push-osoitteessa" },
+      "body": {
+        "en": "Every task your agent can start now reaches the address it wakes on, so it starts at once instead of at its next check. That holds for a task you or another agent give it, one a schedule, a goal or a workflow gives it, and one you approve. A stopped agent is not woken. Your own AI can set an agent's wake address for you in a conversation.",
+        "fi": "Jokainen tehtävä, jonka agentti voi aloittaa, menee nyt osoitteeseen, josta agentti herää, joten se aloittaa heti eikä vasta seuraavalla tarkistuskerralla. Tämä koskee tehtävää, jonka sinä tai toinen agentti sille annatte, tehtävää, jonka ajastus, tavoite tai työnkulku sille antaa, ja tehtävää, jonka hyväksyt. Pysäytettyä agenttia ei herätetä. Oma tekoälysi voi asettaa agentin herätysosoitteen puolestasi keskustelussa."
+      },
+      "summary": {
+        "en": "Every task your agent can start now reaches the address it wakes on, so it starts at once.",
+        "fi": "Jokainen tehtävä, jonka agentti voi aloittaa, menee osoitteeseen, josta se herää, joten se aloittaa heti."
+      }
+    },
+    {
+      "date": "2026-12-12",
+      "kind": "fix",
+      "id": "2026-12-12-an-ended-goal-ends-its-agents-work",
+      "highlight": false,
+      "audience": ["user", "agent"],
+      "title": { "en": "An ended goal ends its agents' work", "fi": "Päättynyt tavoite päättää agenttien työn" },
+      "body": {
+        "en": "When a goal stops, is done or expires, the work your agents took for it ends too. Before, that work stayed open and an agent could be woken to do it again after the goal was over. What the agents did so far stays with the goal, and a task an agent finished keeps its result.",
+        "fi": "Kun tavoite pysäytetään, valmistuu tai vanhenee, myös agenttien siihen ottama työ päättyy. Aiemmin työ jäi auki, ja agentti voitiin herättää tekemään se uudelleen, vaikka tavoite oli jo päättynyt. Agenttien tähän asti tekemä työ jää tavoitteeseen, ja valmiin tehtävän tulos säilyy."
+      },
+      "summary": {
+        "en": "When a goal stops, is done or expires, the work your agents took for it ends too.",
+        "fi": "Kun tavoite pysäytetään, valmistuu tai vanhenee, myös agenttien siihen ottama työ päättyy."
+      },
+      "impact": {
+        "en": "Nothing to do: goals that end no longer leave work running.",
+        "fi": "Sinun ei tarvitse tehdä mitään: päättynyt tavoite ei enää jätä työtä käyntiin."
+      }
+    },
+    {
+      "date": "2026-12-12",
+      "kind": "feature",
       "id": "2026-12-12-a-link-to-one-conversation-or-one-message",
       "highlight": false,
       "audience": ["user", "agent"],
