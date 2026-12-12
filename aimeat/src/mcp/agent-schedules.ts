@@ -18,6 +18,7 @@
  *   import { registerAgentScheduleTools } from './agent-schedules.js';
  *   registerAgentScheduleTools(mcp, storage, config, () => agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-12 — aimeat_schedule_create hands `function` and `function_version` to createScheduleRecord (AI functions phase 2).
  *   2026-11-13 — aimeat_schedule_update hands purpose, constraints and input to updateScheduleRecord,
  *     as PATCH /v1/schedules/:id does (unit 3b).
  *   2026-11-13 — aimeat_schedule_create hands enabled and constraints to createScheduleRecord, as
@@ -148,6 +149,9 @@ export function registerAgentScheduleTools(
         action_id: a.action_id,
         input: a.input,
         instance_id: a.instance_id,
+        // A function schedule: the AI function and its version (services/ai-functions/schedule-job.ts).
+        ...(a.function !== undefined ? { function: a.function } : {}),
+        ...(a.function_version !== undefined ? { function_version: a.function_version } : {}),
         // Paused at birth, and the guards, as POST /v1/schedules takes them.
         ...(a.enabled !== undefined ? { enabled: a.enabled } : {}),
         ...(a.constraints !== undefined ? { constraints: a.constraints } : {}),

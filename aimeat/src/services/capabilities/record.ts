@@ -126,6 +126,8 @@ export interface CapabilityCaller {
     gaii: string;
     /** Exempt from the publishing policy, and allowed to act on another owner's capability. */
     isOperator: boolean;
+    /** The caller may make model calls (the owner in person, or ai:use): an AI function's update plan runs its tests as it. */
+    aiAllowed?: boolean;
 }
 
 export type CapabilityResult<T> =

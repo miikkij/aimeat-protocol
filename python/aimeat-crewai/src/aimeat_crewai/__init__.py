@@ -211,6 +211,12 @@ from .files import (
     task_files,
     upload_file,
 )
+from .function_tools import (
+    call_function,
+    function_tool_name,
+    function_tools,
+    parse_function_selector,
+)
 from .liaison import (
     AimeatLiaisonError,
     create_liaison_agent,
@@ -367,6 +373,11 @@ __all__ = [  # noqa: RUF022 -- grouped by topic with the version each group arri
     "run_rule",
     "rule_tool_name",
     "parse_selector",
+    # One CrewAI tool per AI function; the crew JSON selects `function:<id>` or `functions` (0.43.0)
+    "function_tools",
+    "call_function",
+    "function_tool_name",
+    "parse_function_selector",
     # Direct mode — a run with no node, behind an explicit switch, keeping a local log
     "DECIDE_DIRECT_ENV",
     "direct_enabled",

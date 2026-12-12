@@ -6,6 +6,8 @@
  *   extension through the node's own route in process, a manual webhook, an ecosystem app over the connect-tunnel,
  *   or a tool on an MCP server this node has attached.
  * @version-history
+ *   2026-12-12 — `authority.functionOptions` (AI functions phase 2): dry_run answers the trace, compare_version
+ *     runs a second version on the same input, check_output checks a pasted result with no model call.
  *   2026-12-12 — `case 'ai-function'`: an AI function runs as its caller through
  *     services/ai-functions/run.ts, on the caller object the route or the MCP tool passes in
  *     `authority.functionCaller`; the answer carries `function` (version, model, cache, cost). Any
@@ -102,8 +104,8 @@ import { splitExtensionRef } from './extension-ref.js';
 import { resolveExtensionForCall } from '../component/versions.js';
 import { logger } from '../../utils/logger.js';
 import { PERSON_DECIDES } from '../extension/decision-mark.js';
-import { runAiFunction, FunctionRunError, type FunctionCaller } from '../ai-functions/run.js';
-import { loadFunctionForRow } from '../ai-functions/ops.js';
+import { runAiFunction, checkFunctionOutput, FunctionRunError, type FunctionCaller } from '../ai-functions/run.js';
+import { loadFunctionForRow } from '../ai-functions/store.js';
 
 export interface InvokeResult {
   capability: string;
@@ -113,8 +115,15 @@ export interface InvokeResult {
   mode: 'normal' | 'raw';
   /** What ran, for an AI function: the version, the model, whether the cache answered, the cost. */
   function?: {
-    version: string; model: string; cached: boolean; cached_at?: string; model_calls: number;
+    version: string; model?: string; cached?: boolean; cached_at?: string; model_calls: number;
     cost_usd: number; key_source?: string; provenance_id?: string;
+    /** A workflow body's run. */
+    run_id?: string;
+    /** check_output: the answer is the check, no model call. */
+    checked?: boolean;
+    dry_run?: boolean;
+    trace?: unknown[];
+    compare?: { version: string; output: Record<string, unknown>; model: string; model_calls: number; cost_usd: number };
   };
 }
 
@@ -135,6 +144,12 @@ export interface CallAuthority {
   functionCaller?: FunctionCaller;
   /** The function version the caller pinned; left out, the current one runs. */
   functionVersion?: string;
+  /**
+   * What else a function call asks (AI functions phase 2): a dry run (no cache, a sandbox workflow,
+   * the trace with what went to the model), a second version run on the same input to compare, or a
+   * pasted result to check against the output schema with no model call (the prompt export's way back).
+   */
+  functionOptions?: { dryRun?: boolean; compareVersion?: string; checkOutput?: unknown };
 }
 
 /**
@@ -524,14 +539,29 @@ export async function invokeCapability(
       }
       const rec = await loadFunctionForRow(storage, capability);
       if (!rec) throw Object.assign(new Error('The function behind this capability is gone.'), { statusCode: 404, code: 'NOT_FOUND' });
+      const fo = authority.functionOptions ?? {};
       try {
-        const run = await runAiFunction({ storage, config }, authority.functionCaller, rec, input, authority.functionVersion ? { version: authority.functionVersion } : {});
+        if (fo.checkOutput !== undefined) {
+          // The way back of the prompt export: what a person's own AI answered, checked, with no model call.
+          const checked = checkFunctionOutput(rec, fo.checkOutput, authority.functionVersion);
+          result = checked;
+          functionMeta = { version: checked.version, checked: true, model_calls: 0, cost_usd: 0 };
+          break;
+        }
+        const pin = authority.functionVersion ? { version: authority.functionVersion } : {};
+        const run = await runAiFunction({ storage, config }, authority.functionCaller, rec, input, { ...pin, ...(fo.dryRun ? { dryRun: true } : {}), ...(fo.compareVersion ? { noCache: true } : {}) });
         result = run.output;
         functionMeta = {
           version: run.version, model: run.model, cached: run.cached, ...(run.cachedAt ? { cached_at: run.cachedAt } : {}),
           model_calls: run.modelCalls, cost_usd: run.costUsd, ...(run.keySource ? { key_source: run.keySource } : {}),
-          ...(run.provenanceId ? { provenance_id: run.provenanceId } : {}),
+          ...(run.provenanceId ? { provenance_id: run.provenanceId } : {}), ...(run.runId ? { run_id: run.runId } : {}),
+          ...(fo.dryRun ? { dry_run: true, trace: run.trace } : {}),
         };
+        if (fo.compareVersion) {
+          // The other version on the same input, uncached, so the two answers are both fresh.
+          const other = await runAiFunction({ storage, config }, authority.functionCaller, rec, input, { version: fo.compareVersion, noCache: true, ...(fo.dryRun ? { dryRun: true } : {}) });
+          functionMeta.compare = { version: other.version, output: other.output, model: other.model, model_calls: other.modelCalls, cost_usd: other.costUsd };
+        }
       } catch (err) {
         if (err instanceof FunctionRunError) {
           throw Object.assign(new Error(err.message), { statusCode: err.statusCode, code: err.code, ...(err.details ? { details: err.details } : {}) });

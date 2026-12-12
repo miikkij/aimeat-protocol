@@ -31099,6 +31099,7 @@
   "profile.workflows.cover.kind.extension": "laajennus",
   "profile.workflows.cover.kind.datapackage": "datapaketti",
   "profile.workflows.cover.kind.workflow": "toinen työnkulku",
+  "profile.workflows.cover.kind.function": "tekoälyfunktio",
   "profile.workflows.cover.sig.none": "ei tarvitse mitään",
   "profile.workflows.cover.sig.and": " ja ",
   "profile.workflows.cover.sig.or": " tai ",

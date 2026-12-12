@@ -9,6 +9,8 @@
  *   - invoke, telemetry, vouch, test
  * @usage Mounted by mountRoutes(); the shared write lives in services/capabilities/record.ts.
  * @version-history
+ *   v1.9.0 — 2026-12-12 — AI functions phase 2: invoke takes dry_run, compare_version and check_output
+ *     (services/ai-functions/invoke-options.ts); a write's caller says whether it may make model calls (an update plan's tests).
  *   v1.8.0 — 2026-12-12 — AI functions: POST takes `function`, invoke takes `version` and runs a
  *     function as the caller (callerOf and aiCallerOf), its call log keeps the input's field names
  *     only, and GET shows the function behind a row (AI functions phase 1).
@@ -83,6 +85,7 @@ import { capabilityFor } from '../services/capabilities/capability-for.js';
 import { isCapabilityOwnersSide } from '../services/capabilities/reach.js';
 import { functionDetailFor } from '../services/ai-functions/ops.js';
 import { fieldNamesOf } from '../services/ai-functions/log-input.js';
+import { functionOptionsOf } from '../services/ai-functions/invoke-options.js';
 import { callerOf } from '../middleware/caller.js';
 import { aiCallerOf } from './ai-policy.js';
 
@@ -94,7 +97,8 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
   const router = Router();
   const resolve = (req: Request) => resolveIdentity(req.auth!, config.nodeId);
   /** Who is asking, in the shape the shared write expects. */
-  const caller = async (req: Request) => ({ gaii: resolve(req), isOperator: await isOperatorCaller(storage, req.auth) });
+  // `aiAllowed`: an AI function's update plan runs its tests as this writer (services/ai-functions/plan.ts).
+  const caller = async (req: Request) => ({ gaii: resolve(req), isOperator: await isOperatorCaller(storage, req.auth), aiAllowed: callerOf(req, config.nodeId, storage).has('ai:use') });
   // Who an AI function runs as: the caller object, who asks as the model policy reads it (an app
   // grant is its app), and whether it may call a model at all (the owner in person, or ai:use).
   const functionCallerOf = (req: Request) => {
@@ -227,10 +231,13 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
       // asks as the model policy reads it (an app grant is its app), and the version it pinned.
       const isFunction = cap.source.type === 'ai-function';
       const version = typeof req.body?.version === 'string' ? req.body.version as string : undefined;
+      // dry_run, compare_version and check_output (services/ai-functions/invoke-options.ts).
+      const opts = isFunction ? functionOptionsOf(req.body) : { ok: true as const, value: {} };
+      if (!opts.ok) return res.status(400).json(error(config.nodeId, 'INVALID_INPUT', opts.message));
       const result = await invokeCapability(config, storage, cap, input, callerGhii, jwt, mode,
         undefined, {
           ...callAuthority(req.auth!), principal: callerPrincipal(req.auth!, config.nodeId),
-          ...(isFunction ? { functionCaller: functionCallerOf(req), ...(version ? { functionVersion: version } : {}) } : {}),
+          ...(isFunction ? { functionCaller: functionCallerOf(req), ...(version ? { functionVersion: version } : {}), functionOptions: opts.value } : {}),
         });
 
       // The call log of a function keeps the input's field names only: its owner reads the log, and

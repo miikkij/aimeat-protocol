@@ -10,6 +10,8 @@
  * @usage Registered by mcp/index.ts per agent session; the shared write lives in
  *   services/capabilities/record.ts, which the REST routes call as well.
  * @version-history
+ *   2026-12-12 — AI functions phase 2: _invoke takes dry_run, compare_version and check_output, and a write's
+ *     caller says whether it may make model calls (an update plan's tests).
  *   2026-12-12 — AI functions: _create and _update take `function`, _invoke takes `version` and runs a
  *     function as this session (its call log keeps the input's field names only), and _get shows the
  *     function behind a row (AI functions phase 1).
@@ -65,6 +67,8 @@ import { aiCallerOfPrincipal } from '../services/ai/caller-context.js';
 import { isCapabilityOwnersSide } from '../services/capabilities/reach.js';
 import { functionDetailFor } from '../services/ai-functions/ops.js';
 import { fieldNamesOf } from '../services/ai-functions/log-input.js';
+import { functionOptionsOf } from '../services/ai-functions/invoke-options.js';
+import { toolError } from './tool-error.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { resolveOperatorAgentName } from '../services/operator/principal.js';
@@ -101,9 +105,11 @@ export function registerCapabilitiesTools(
      * agent holding operator:admin. The role lives on the human, and reading it off the owner record
      * handed it to every agent of the operator. mcp/boards.ts asks the same question the same way.
      */
-    async function caller(): Promise<{ gaii: string; isOperator: boolean }> {
+    async function caller(): Promise<{ gaii: string; isOperator: boolean; aiAllowed: boolean }> {
         const gaii = getAgentGaii();
-        return { gaii, isOperator: (await resolveOperatorAgentName(storage, gaii, scopes)) !== null };
+        const session = sessionCaller ? sessionCaller() : agentSessionCaller(gaii, '', scopes, config.nodeId, storage);
+        // aiAllowed: an AI function's update plan runs its tests as this writer (services/ai-functions/plan.ts).
+        return { gaii, isOperator: (await resolveOperatorAgentName(storage, gaii, scopes)) !== null, aiAllowed: session.has('ai:use') };
     }
 
     /**
@@ -197,10 +203,13 @@ export function registerCapabilitiesTools(
                 const { invokeCapability } = await import('../services/capabilities/invoke.js');
                 // An MCP session is an agent, never the owner in person: it holds its own scopes.
                 const session = sessionCaller ? sessionCaller() : agentSessionCaller(callerGhii, '', scopes, config.nodeId, storage);
+                // dry_run, compare_version and check_output, read as the REST twin reads them.
+                const opts = isFunction ? functionOptionsOf(args as Record<string, unknown>) : { ok: true as const, value: {} };
+                if (!opts.ok) return toolError('INVALID_INPUT', opts.message);
                 const result = await invokeCapability(config, storage, cap, input, callerGhii, getToken() ?? '',
                     args.mode || 'normal', undefined, {
                         scopes,
-                        ...(isFunction ? { functionCaller: { session, ai: aiCallerOfPrincipal(callerGhii), aiAllowed: session.has('ai:use') }, ...(args.version ? { functionVersion: args.version } : {}) } : {}),
+                        ...(isFunction ? { functionCaller: { session, ai: aiCallerOfPrincipal(callerGhii), aiAllowed: session.has('ai:use') }, ...(args.version ? { functionVersion: args.version } : {}), functionOptions: opts.value } : {}),
                     });
 
                 // Stats AND a line in the capability's call log. This door wrote the counters only,

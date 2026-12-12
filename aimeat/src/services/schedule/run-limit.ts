@@ -40,6 +40,8 @@ export const RUN_LIMIT_MS: Readonly<Record<JobKind | 'default', number>> = {
   'connections-publish': 5 * 60_000,
   // A data product build reads every source, an extension action among them, and publishes once.
   dataproduct: 10 * 60_000,
+  // An AI function may be a workflow of several model calls; its own limit is at most five minutes.
+  function: 10 * 60_000,
   default: 5 * 60_000,
 };
 

@@ -20,6 +20,7 @@
  *   · repeated(def, stepId) · maxPaidCalls(paid) · needsConfirmation(paid) · structureOf(def, paid) · maxAgentTasks(def)
  * @usage const paid = paidSteps(def, resolved); if (paidRepetitions(def, paid).length) { ... }
  * @version-history
+ *   v1.2.0 -- 2026-12-12 -- A function step is a paid step, priced from past runs (AI functions phase 2).
  *   v1.1.0 -- 2026-12-08 -- structureOf: what a cost confirmation holds for, so a moving price does not ask again; it
  *     names the model as it resolves and the judge model (security review of L4b, F3).
  *   v1.0.0 -- 2026-12-08 -- Initial (workflow pipelines plan, landing L4b).
@@ -84,7 +85,8 @@ export function paidSteps(def: DefLite, resolved: ResolvedLite[] = []): PaidStep
     const own = llmLeafCount(s.success_signal) + llmLeafCount(s.required_to_function) + llmLeafCount(s.when);
     const res = r ? llmLeafCount(r.success_signal) + llmLeafCount(r.required_to_function) + llmLeafCount(r.when) : 0;
     const llmLeaves = Math.max(own, res);
-    const ai = s.action?.kind === 'ai';
+    // A function step calls a model as the ai step does (engine-function-step.ts); its price comes from past runs.
+    const ai = s.action?.kind === 'ai' || s.action?.kind === 'function';
     if (!ai && llmLeaves === 0) continue;
     const around = loopsAround(def, s.id, blocks);
     out.push({

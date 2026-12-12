@@ -27,6 +27,7 @@
  *     8  removal: record and row together, and the name free again
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-functions.ts
  * @version-history
+ *   v1.1.0 — 2026-12-12 — 1e no longer lists `calls` and a workflow body, which phase 2 takes (e2e-ai-functions-compose.ts).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 1).
  */
 import { startAiStubNode, stopAiStubNode } from './helpers/ai-provider-stub-node.js';
@@ -159,8 +160,7 @@ const sentFor = (provider: FakeAiProvider, marker: string) => provider.requestsF
                 { payers: { allowed: ['owner'], default: 'owner' } },
                 { runAs: { allowed: ['owner'] } },
                 { externalContent: true },
-                { calls: [{ function: 'aifn:x/y', version: '1.0.0' }] },
-                { body: { kind: 'workflow', workflow: 'w' } },
+                // `calls` and a workflow or extension body arrived in phase 2 (e2e-ai-functions-compose.ts).
             ];
             for (const extra of later) {
                 const r = await createFn(alice.token, rateOffer(`later-${Object.keys(extra)[0]!.toLowerCase()}`, '1.0.0', 'x', extra));

@@ -8,6 +8,7 @@
  * @usage
  *   import { coreTools } from './tool-call-defs-core.js';
  * @version-history
+ *   2026-12-12 -- aimeat_capabilities_invoke forwards dry_run, compare_version and check_output (AI functions phase 2).
  *   2026-12-12 -- aimeat_capabilities_create and _update forward `function`; _invoke forwards `version`
  *     (AI functions phase 1).
  *   2026-12-05 -- aimeat_admin_sso_update forwards mcp_issuer, mcp_jwks_uri, mcp_groups, mcp_groups_claim
@@ -592,8 +593,14 @@ export const coreTools: ConnectCliToolDefinition[] = [
         handler: ({ client }, input) => client.post(
             `/v1/capabilities/${encodeURIComponent(requiredString(input, 'id'))}/invoke${query({ mode: optionalString(input, 'mode') })}`,
             // The route reads the capability's arguments from body.input, as the node's MCP passes them,
-            // and an AI function's pinned version from body.version.
-            { input: optionalRecord(input, 'input') ?? {}, ...(optionalString(input, 'version') ? { version: optionalString(input, 'version') } : {}) },
+            // and an AI function's pinned version, dry_run, compare_version and check_output from the body.
+            {
+                input: optionalRecord(input, 'input') ?? {},
+                ...(optionalString(input, 'version') ? { version: optionalString(input, 'version') } : {}),
+                ...(typeof input.dry_run === 'boolean' ? { dry_run: input.dry_run } : {}),
+                ...(optionalString(input, 'compare_version') ? { compare_version: optionalString(input, 'compare_version') } : {}),
+                ...(input.check_output !== undefined ? { check_output: input.check_output } : {}),
+            },
         ),
     },
     {

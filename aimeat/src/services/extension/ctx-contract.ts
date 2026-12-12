@@ -13,6 +13,7 @@
  * @structure MemoryWriteResult · ExtensionCtx · EXT_HASH_REFERENCE_JS · ExtensionLimits
  * @usage import type { ExtensionCtx } from './runtime.js';  // unchanged
  * @version-history
+ *   2026-12-12 — `ai.fn(ref, input, opts)`: an AI function by name, as the installer (AI functions phase 2).
  *   2026-12-08 — `fetch` takes `attest`: the node-signed caller claim in the AIMEAT-Caller header.
  *   2026-12-01 — ctx.caller.purchases: the paid purchases a call presented, of the gated app.
  *   2026-11-09 — ctx.changed({ owners }): the extension's live domain to named owners' open pages.
@@ -163,6 +164,17 @@ export interface ExtensionCtx {
          */
         result(jobId: string): Promise<
             | { ok: true; job_id: string; state: string; result_key: string; value?: unknown }
+            | { ok: false; code: string; message: string }
+        >;
+        /**
+         * Run one AI function by its id (`aifn:<owner>/<name>`) and wait for its output, checked
+         * against the function's output schema. It runs as the extension's installer, on the
+         * installer's AI, like `start`. Inside a function whose body is this extension, the call
+         * must be one the function declares in its `calls`, and runs the version locked there.
+         * Answers a decision, never a throw (services/ai-functions/ext-fn.ts).
+         */
+        fn?(ref: string, input: unknown, opts?: { version?: string }): Promise<
+            | { ok: true; output: Record<string, unknown>; function: string; version: string; model: string; cached: boolean; cost_usd: number }
             | { ok: false; code: string; message: string }
         >;
     };

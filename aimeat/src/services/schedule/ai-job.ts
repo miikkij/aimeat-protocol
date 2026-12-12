@@ -15,6 +15,7 @@
  * @structure runAiJob(storage, config, job)
  * @usage scheduler.registerKindExecutor('ai', (job) => runAiJob(storage, config, job));
  * @version-history
+ *   v1.4.2 -- 2026-12-12 -- answerWriteRefusal is exported for the `function` schedule kind (AI functions phase 2).
  *   v1.4.1 -- 2026-11-05 -- An answer at 'group' with no group on its record fails the run before the
  *     model is called: the memory write refuses it (storage/memory-sharing.ts).
  *   v1.4.0 -- 2026-10-31 -- What the memory write refuses whatever the answer is (an organism audience the
@@ -71,9 +72,9 @@ const MANIFEST_KEY = /^organism\.[^.]+\.w\.[^.]+\.meta\.manifest$/;
  * steps 1b' (an organism audience) and 1c (the organism namespace rule); the write asks both again.
  * The publish gate is not asked here: it refuses only an anonymous or visiting writer
  * (publish-gate.ts), and a schedule's maker is neither. A manifest record is left to the write,
- * because its rule reads the value.
+ * because its rule reads the value. The `function` schedule kind asks it too (ai-functions/schedule-job.ts).
  */
-async function answerWriteRefusal(
+export async function answerWriteRefusal(
   storage: Storage, config: AimeatConfig,
   writer: { principal: string; targetGaii: string; roles: string[]; scopes: string[] }, key: string, visibility: unknown,
 ): Promise<string | null> {

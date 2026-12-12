@@ -5,6 +5,7 @@
  * @description Capabilities, catalogue directories, consent, flags, sharing groups, chat instances, knowledge packages and skills registry tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-12 — aimeat_capabilities_invoke takes dry_run, compare_version and check_output (AI functions phase 2).
  *   2026-12-12 — aimeat_capabilities_create, _update and _invoke describe AI functions; _invoke takes `version` (AI functions phase 1).
  *   2026-12-10 — aimeat_secret_set says a secret stored with a host can serve everyone who calls the owner's extension (shared_vault_secrets).
  *   2026-12-04 — aimeat_skill_publish, aimeat_skill_update and aimeat_skill_delete ask skills:write (memory:write
@@ -136,6 +137,9 @@ export const capabilitiesGroupsSkillsTools = [
             input: { type: 'object', description: 'Input parameters.' },
             mode: { type: 'string', enum: ['normal', 'raw'], description: 'normal = normalized result, raw = original response.' },
             version: { type: 'string', description: 'For an AI function: the version to run (MAJOR.MINOR.PATCH), one its record still keeps. Left out, the current version runs.', zod: z.string().max(20) },
+            dry_run: { type: 'boolean', description: 'For an AI function: a development run. No cache is read or written, a workflow body runs as a sandbox run, and `function.trace` lists every function the run called with what each sent to the model.' },
+            compare_version: { type: 'string', description: 'For an AI function: also run this kept version on the same input, uncached; `function.compare` holds its output and cost beside the main answer.', zod: z.string().max(20) },
+            check_output: { type: 'object', description: 'For an AI function: no run. The answer a person\'s own AI gave for the function\'s exported prompt (the object, or the text holding it), checked against the output schema; `result` says valid and the errors.', zod: z.union([z.string().max(200_000), z.record(z.string(), z.unknown())]) },
         },
     },
     {

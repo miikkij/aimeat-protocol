@@ -8,6 +8,7 @@
  *   Node.js globals (process, require, Buffer, etc.) -- only a controlled
  *   `ctx` API proxy.
  * @version-history
+ *   2026-12-12 — `ctx.ai.fn(ref, input, opts)` on the `__ai_fn` host function: an AI function by name (AI functions phase 2).
  *   2026-11-09 — `ctx.changed(opts)` on the `__changed` host function.
  *   2026-10-18 — `ctx.ai.result(jobId)` on the `__ai_result` host function, beside `ctx.ai.start`.
  *   2026-10-16 — Every run has a wall-clock deadline (extensionWallClockMs: limits.wallClockMs, or
@@ -142,7 +143,7 @@ const GUEST_CALL_NAMES: Record<string, string> = {
     __cal_toInstant: 'ctx.calendar.toInstant', __cal_fromInstant: 'ctx.calendar.fromInstant',
     __cal_normalize: 'ctx.calendar.normalize', __cal_fromICS: 'ctx.calendar.fromICS', __cal_toICS: 'ctx.calendar.toICS',
     __wallet_consume: 'ctx.wallet.consume', __wallet_balance: 'ctx.wallet.getBalance',
-    __ext_buy: 'ctx.buy', __ai_start: 'ctx.ai.start', __ai_result: 'ctx.ai.result',
+    __ext_buy: 'ctx.buy', __ai_start: 'ctx.ai.start', __ai_result: 'ctx.ai.result', __ai_fn: 'ctx.ai.fn',
     __consent_check: 'ctx.consent.check', __consent_require: 'ctx.consent.require',
     __trust_getScore: 'ctx.trust.getScore', __notify: 'ctx.notify', __changed: 'ctx.changed', __email: 'ctx.email',
 };
@@ -348,6 +349,8 @@ const __aimeatCtx = (() => {
         ai: __ai_start ? {
             start: async (opts) => JSON.parse(await __call(__ai_start, [JSON.stringify(opts ?? {})])),
             result: async (jobId) => JSON.parse(await __call(__ai_result, [String(jobId ?? '')])),
+            // An AI function by name, answered when it ran: { ok, output, version, ... } or { ok: false, code, message }.
+            fn: __ai_fn ? (async (ref, input, opts) => __call(__ai_fn, [String(ref ?? ''), JSON.stringify(input ?? null), JSON.stringify(opts ?? null)])) : undefined,
         } : undefined,
         consent: {
             check:   __consent_check   ? (async (gaii, scope) => __call(__consent_check, [gaii, scope]))   : undefined,
@@ -700,6 +703,11 @@ async function runInSandbox(
             counter, limits.maxApiCalls, inflight);
         registerAsyncHostFn(vm, '__ai_result',
             ctx.ai ? async (jobId) => JSON.stringify(await ctx.ai!.result(jobId)) : null,
+            counter, limits.maxApiCalls, inflight);
+        // An AI function runs while the action waits, as ctx.fetch does: one counted call (ai-fn-hook.ts).
+        const aiFn = ctx.ai?.fn;
+        registerAsyncHostFn(vm, '__ai_fn',
+            aiFn ? async (ref, inputJson, optsJson) => aiFn(ref, JSON.parse(inputJson || 'null'), (JSON.parse(optsJson || 'null') ?? undefined) as { version?: string } | undefined) : null,
             counter, limits.maxApiCalls, inflight);
 
         // ── Consent API ───────────────────────────────────────

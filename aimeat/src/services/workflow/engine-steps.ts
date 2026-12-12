@@ -6,6 +6,7 @@
  *   human-input ask delivery, step-failure + finish notifications, agent-offline heads-up, and
  *   fresh-mode output clearing. Extracted from engine.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.24.0 — 2026-12-12 — dispatchStep runs a function step here (engine-function-step.ts; AI functions phase 2).
  *   v1.23.0 — 2026-12-09 — StepDeps.startChild, and dispatchStep starts a sub-workflow step's child run through it (L5);
  *     StepDeps.again and .treeAdmit for a fan-out's later child runs and a tree's spend record (security review of L5).
  *   v1.22.0 — 2026-12-08 — OnPushTerminal carries the branch of a fan-out step's answer, and dispatchStep takes the
@@ -121,6 +122,7 @@ import { reportOutcome, type ResultWrite } from './engine-answer.js';
 import { failureOf, feedbackScope, type AnswerInfo } from './step-outcome.js';
 import { usd, markCallOpen, callIdOf } from './run-cost.js';
 import { dispatchAiStep } from './engine-ai-step.js';
+import { dispatchFunctionStep } from './engine-function-step.js';
 import { dispatchInspector } from './engine-inspector.js';
 import { isAgentStep, anyAgentReachable, AGENT_OFFLINE_GRACE_MS } from './engine-reachability.js';
 import type { WorkflowRun, WorkflowRunStep, WorkflowStep } from '../../models/workflow-schemas.js';
@@ -168,7 +170,12 @@ export async function dispatchStep(deps: StepDeps, ownerGhii: string, run: Workf
   // The work of an ai, extension or datapackage step runs here, and its answer writes the step's
   // output. Its call is open until that answer comes: the watchdog leaves the step to it (engine.ts).
   const kind = step.action?.kind;
-  if ((kind === 'ai' || kind === 'extension' || kind === 'datapackage') && run.steps[step.id]) markCallOpen(run.steps[step.id]);
+  if ((kind === 'ai' || kind === 'function' || kind === 'extension' || kind === 'datapackage') && run.steps[step.id]) markCallOpen(run.steps[step.id]);
+  // A function step calls an AI function as the run's principal, here on this node (engine-function-step.ts).
+  if (step.action?.kind === 'function') {
+    dispatchFunctionStep(deps, ownerGhii, run, step, step.action, onAnswer);
+    return [];
+  }
   // An extension step runs HERE, on this node, in the QuickJS sandbox — no agent to reach, no
   // tunnel to cross, no model. Completion arrives through the same onPushTerminal path as an
   // ecosystem step, so its success_signal decides green or red the same way.

@@ -7,6 +7,7 @@
  * @structure WorkflowStepActionSchema
  * @usage import { WorkflowStepActionSchema } from './workflow-step-action-schema.js';
  * @version-history
+ *   v1.2.0 — 2026-12-12 — The `function` kind: call an AI function by name (workflow-function-step.ts; AI functions phase 2).
  *   v1.1.0 — 2026-12-09 — The `workflow` kind: run another workflow as a step (workflow-subflow.ts; landing L5).
  *   v1.0.0 — 2026-12-08 — Moved from workflow-schemas.ts unchanged (workflow pipelines plan, landing L2).
  */
@@ -15,6 +16,7 @@ import { INPUT_LIMITS } from './input-limits.js';
 import { WorkflowAiStepActionSchema } from './workflow-ai-step.js';
 import { StepDoerSchema } from './workflow-doer.js';
 import { WorkflowChildActionSchema } from './workflow-subflow.js';
+import { WorkflowFunctionStepActionSchema } from './workflow-function-step.js';
 
 // A step's action: absent ⇒ the default agent-dispatch (back-compat). The two ecosystem kinds push
 // to / invoke a GEAI over the tunnel and complete on the reply (onPushTerminal), never an agent task.
@@ -24,6 +26,8 @@ export const WorkflowStepActionSchema = z.discriminatedUnion('kind', [
   WorkflowAiStepActionSchema,
   // Another workflow, run at the version the step is bound to (workflow-subflow.ts).
   WorkflowChildActionSchema,
+  // One AI function, called by name as the run's principal (workflow-function-step.ts).
+  WorkflowFunctionStepActionSchema,
   z.object({
     kind: z.literal('export-out'),
     geai: z.string().min(1).max(200),                 // the target GEAI (eco:{app}#{owner}@{node})

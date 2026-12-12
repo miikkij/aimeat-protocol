@@ -849,6 +849,7 @@ environment variable it is stored in (`agent.key_env`) and never the key itself.
 | 0.40.x | Any node. `delivers_data` is read by node 4.2 and later. | 0.80+ |
 | 0.41.x | 0.41.2: creating a knowledge package and adding to one through the connector need node 4.4.0+; the rest works with the nodes 0.41.1 worked with. | 0.80+ |
 | 0.42.x | The nodes 0.41.2 worked with. The model shows in a run's log only on a node with the workflow run log. | 0.80+ |
+| 0.43.x | `function_tools()` needs a node with AI functions (`source_type` `ai-function`, node 4.6.0 after 2026-12-12) and an agent holding `work:request` and `ai:use`; the rest works with the nodes 0.42.0 worked with. | 0.80+ |
 
 ## License
 

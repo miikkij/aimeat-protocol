@@ -30326,6 +30326,7 @@
   "profile.workflows.cover.kind.extension": "an extension",
   "profile.workflows.cover.kind.datapackage": "a data package",
   "profile.workflows.cover.kind.workflow": "another workflow",
+  "profile.workflows.cover.kind.function": "an AI function",
   "profile.workflows.cover.sig.none": "nothing needed",
   "profile.workflows.cover.sig.and": " and ",
   "profile.workflows.cover.sig.or": " or ",

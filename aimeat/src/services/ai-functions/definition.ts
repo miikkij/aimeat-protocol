@@ -14,8 +14,13 @@
  *   principals, the openness levels Adjustable and Closed, bindings, outside content). A field the
  *   node would store and not enforce is a promise nobody keeps, so each one is refused here with the
  *   phase it arrives in, and the defaults (the caller runs it, the caller pays, level Open) are the
- *   only values taken. The body is a prompt: one model call through the same completion path as the
- *   workflow `ai` step.
+ *   only values taken.
+ *
+ *   THE BODY (phase 2) is one of three things the node already runs: a prompt (one model call through
+ *   the same completion path as the workflow `ai` step), a workflow of the owner's (a run of one saved
+ *   version, whose output key the function reads when the run ends), or an extension action. `calls`
+ *   is the lock: every function the body calls, at the version it was tested with. A body calls no
+ *   function its definition does not name, so the dependencies a card shows are the ones that run.
  *
  *   Pure: it reads no storage, so the doors, the store and the unit tests share it.
  * @structure AiFunctionDefinition · AiFunctionVersion · AiFunctionRecord · FUNCTION_NAME_RE ·
@@ -24,6 +29,9 @@
  *   const checked = checkDefinition(body.function, { name: body.name, summary: body.summary, ... });
  *   if (!checked.ok) return refuse(400, checked.code, checked.message);
  * @version-history
+ *   v1.1.0 — 2026-12-12 — Phase 2: body kinds workflow and extension, `calls` (the lock of the
+ *     functions the body calls) and `limits` (depth, time, the chain's cost ceiling); withDefaults
+ *     reads a phase-1 version as one with no calls and the default limits.
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 1, wish-teko-lyfunktiot-nimetty-sopimus-kehotteen-ty-nkulun-tai-laaj).
  */
 import { validateSchemaItself, exceedsMaxDepth } from '../schema-validator.js';
@@ -49,10 +57,52 @@ export const LIMITS = Object.freeze({
   /** How many versions a record keeps for callers who pinned one. */
   versionsKept: 20,
   tagsMax: 20,
+  /** How many functions one definition may call. */
+  callsMax: 20,
+  /** How deep a chain of functions may go: the default, and the most a definition may ask. */
+  depthDefault: 4,
+  depthMax: 8,
+  /** How long one run may take, the internal calls included, in milliseconds. */
+  timeoutDefaultMs: 120_000,
+  timeoutMinMs: 1_000,
+  timeoutMaxMs: 300_000,
+  /** The highest cost ceiling a definition may name for its whole chain, in USD. */
+  costCeilingMaxUsd: 100,
 });
+
+/** A workflow id, as the workflow store takes it (models/workflow-schemas.ts WORKFLOW_ID_RE). */
+const WORKFLOW_ID_RE = /^[a-z0-9][a-z0-9-]{0,98}[a-z0-9]$/;
+/** An extension name, `name` or `<owner>/<name>`, as an AI provider record takes it (ai/providers.ts). */
+const EXTENSION_NAME_RE = /^(?:[a-z0-9][a-z0-9-]{0,62}[a-z0-9]\/)?[a-z0-9][a-z0-9-]{1,126}[a-z0-9]$/;
+const ACTION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
+/** An output key template: a memory key with `{var}` placeholders. */
+const OUTPUT_KEY_RE = /^[A-Za-z0-9{}][A-Za-z0-9._{}:-]{0,299}$/;
 
 /** The openness levels of the spec (section 12). Phase 1 takes `open` alone. */
 export type OpennessLevel = 'open' | 'adjustable' | 'closed';
+
+/**
+ * What runs. `prompt`: one model call. `workflow`: one run of the owner's workflow at a saved
+ * version, started with the input's fields as its variables; when the run ends green, the record at
+ * `outputKey` (templated with the run's variables, `{run}` included) is the output. `extension`: one
+ * action of an extension installed in the owner's account, with the input as its input.
+ */
+export type FunctionBody =
+  | { kind: 'prompt'; prompt: string }
+  | { kind: 'workflow'; workflow: string; version: number; outputKey: string }
+  | { kind: 'extension'; extension: string; action: string };
+
+/** One function the body calls, at the version its tests passed with: the lock. */
+export interface FunctionCall { function: string; version: string }
+
+export interface FunctionLimits {
+  /** How many functions deep the chain below this one may go. */
+  maxDepth: number;
+  /** How long the whole run may take. */
+  timeoutMs: number;
+  /** The most the whole chain may cost in one run, in USD. Left out: no ceiling of its own. */
+  maxCostUsdPerRun?: number;
+}
 
 /** One version of a function: everything a run needs. */
 export interface AiFunctionDefinition {
@@ -70,7 +120,10 @@ export interface AiFunctionDefinition {
   input: Record<string, unknown>;
   /** JSON Schema of the output object the run must return. */
   output: Record<string, unknown>;
-  body: { kind: 'prompt'; prompt: string };
+  body: FunctionBody;
+  /** The functions the body calls, each at its locked version. Empty for a prompt. */
+  calls: FunctionCall[];
+  limits: FunctionLimits;
   /** `role` left out runs on the caller's default model; a named role is one of the caller's AI roles. */
   ai: { role?: string; maxOutputTokens?: number };
   /** 0 is no cache. A cached result is per caller (decision-ai-functions-a-per-caller-cache-...). */
@@ -167,7 +220,6 @@ function laterPhaseRefusal(raw: Record<string, unknown>): Checked<never> | null 
     ['payers', v => isObj(v) && !(Array.isArray(v.allowed) && v.allowed.every(x => x === 'caller') && (v.default === undefined || v.default === 'caller')), 'phase 3 (owner, node and buyer as payers)'],
     ['runAs', v => isObj(v) && !(Array.isArray(v.allowed) && v.allowed.every(x => x === 'caller') && (v.default === undefined || v.default === 'caller')), 'phase 3 (running in the owner\'s or an app\'s name)'],
     ['visibility', v => isObj(v) && (v.bindings !== undefined || v.grants !== undefined), 'phase 3 (grants and use bound to an app or a workflow); set visibility on the capability itself'],
-    ['calls', v => Array.isArray(v) && v.length > 0, 'phase 2 (a function that calls other functions)'],
     ['externalContent', v => v === true, 'phase 4 (the checked path for outside content)'],
   ];
   for (const [field, set, phase] of later) {
@@ -182,11 +234,81 @@ function laterPhaseRefusal(raw: Record<string, unknown>): Checked<never> | null 
       return bad('function.openness.level takes "open" in this phase. The levels Adjustable (Säädettävä) and Closed (Suljettu) arrive in phase 3.', 'NOT_YET_SUPPORTED');
     }
   }
-  const body = raw.body;
-  if (isObj(body) && body.kind !== undefined && body.kind !== 'prompt') {
-    return bad(`function.body.kind "${String(body.kind)}" arrives in phase 2 (a workflow or an extension as the body). This phase runs a prompt.`, 'NOT_YET_SUPPORTED');
-  }
   return null;
+}
+
+/** The body a request names: a prompt (`prompt` beside the body, or `body.prompt`), a workflow or an extension action. */
+function checkBody(raw: Record<string, unknown>): Checked<FunctionBody> {
+  const b = isObj(raw.body) ? raw.body : { kind: 'prompt', prompt: raw.prompt };
+  const kind = b.kind ?? 'prompt';
+  if (kind === 'prompt') {
+    const prompt = str(b.prompt ?? raw.prompt, 'function.prompt', LIMITS.promptChars, true);
+    if (!prompt.ok) return prompt;
+    return { ok: true, value: { kind: 'prompt', prompt: prompt.value! } };
+  }
+  if (kind === 'workflow') {
+    if (typeof b.workflow !== 'string' || !WORKFLOW_ID_RE.test(b.workflow)) return bad('function.body.workflow is the id of one of your workflows.');
+    const version = b.version;
+    if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) {
+      return bad('function.body.version is the saved version of the workflow the function runs (a whole number from 1): a function runs the version its tests passed with.');
+    }
+    const outputKey = b.output_key ?? b.outputKey;
+    if (typeof outputKey !== 'string' || !OUTPUT_KEY_RE.test(outputKey)) {
+      return bad('function.body.output_key is the memory key the workflow writes its result to, with {run} in it, for example fn.rate-offer.{run}.result.');
+    }
+    // Every run of the body is its own run, so its result is its own key: two calls at once never read each other's answer.
+    if (!outputKey.includes('{run}')) return bad('function.body.output_key holds {run}, so two runs of the function never read each other\'s result.');
+    return { ok: true, value: { kind: 'workflow', workflow: b.workflow, version, outputKey } };
+  }
+  if (kind === 'extension') {
+    if (typeof b.extension !== 'string' || !EXTENSION_NAME_RE.test(b.extension)) return bad('function.body.extension is the name of an extension installed in your account.');
+    if (typeof b.action !== 'string' || !ACTION_ID_RE.test(b.action)) return bad('function.body.action is the id of one of the extension\'s actions.');
+    return { ok: true, value: { kind: 'extension', extension: b.extension, action: b.action } };
+  }
+  return bad('function.body.kind is prompt, workflow or extension.');
+}
+
+/** The lock: every function the body calls, at the version it was tested with. */
+function checkCalls(v: unknown): Checked<FunctionCall[]> {
+  if (v === undefined || v === null) return { ok: true, value: [] };
+  if (!Array.isArray(v) || v.length > LIMITS.callsMax) return bad(`function.calls is a list of at most ${LIMITS.callsMax} { function, version }.`);
+  const out: FunctionCall[] = [];
+  for (const [i, c] of v.entries()) {
+    if (!isObj(c) || typeof c.function !== 'string' || !parseFunctionRef(c.function)) {
+      return bad(`function.calls[${i}].function is a function id, aifn:<owner>/<name>.`);
+    }
+    if (typeof c.version !== 'string' || !SEMVER_RE.test(c.version)) return bad(`function.calls[${i}].version is the version the call is locked to, MAJOR.MINOR.PATCH.`);
+    if (out.some(o => o.function === c.function)) return bad(`function.calls names ${c.function} twice. One function is locked to one version.`);
+    out.push({ function: c.function, version: c.version });
+  }
+  return { ok: true, value: out };
+}
+
+function checkLimits(v: unknown): Checked<FunctionLimits> {
+  const l = isObj(v) ? v : {};
+  const depth = l.maxDepth ?? LIMITS.depthDefault;
+  if (typeof depth !== 'number' || !Number.isInteger(depth) || depth < 1 || depth > LIMITS.depthMax) {
+    return bad(`function.limits.maxDepth is a whole number from 1 to ${LIMITS.depthMax}: how many functions deep the chain below this one may go.`);
+  }
+  const timeout = l.timeoutMs ?? LIMITS.timeoutDefaultMs;
+  if (typeof timeout !== 'number' || !Number.isInteger(timeout) || timeout < LIMITS.timeoutMinMs || timeout > LIMITS.timeoutMaxMs) {
+    return bad(`function.limits.timeoutMs is a whole number from ${LIMITS.timeoutMinMs} to ${LIMITS.timeoutMaxMs}.`);
+  }
+  const cost = l.maxCostUsdPerRun;
+  if (cost !== undefined && (typeof cost !== 'number' || !Number.isFinite(cost) || cost <= 0 || cost > LIMITS.costCeilingMaxUsd)) {
+    return bad(`function.limits.maxCostUsdPerRun is a number above 0 and at most ${LIMITS.costCeilingMaxUsd}: the most the whole chain may cost in one run, in USD.`);
+  }
+  return { ok: true, value: { maxDepth: depth, timeoutMs: timeout, ...(cost !== undefined ? { maxCostUsdPerRun: cost } : {}) } };
+}
+
+/** A stored version as phase 2 reads it: a phase-1 version has no calls and the default limits. */
+export function withDefaults(def: AiFunctionDefinition): AiFunctionDefinition {
+  const d = def as Partial<AiFunctionDefinition> & AiFunctionDefinition;
+  return {
+    ...d,
+    calls: Array.isArray(d.calls) ? d.calls : [],
+    limits: d.limits ?? { maxDepth: LIMITS.depthDefault, timeoutMs: LIMITS.timeoutDefaultMs },
+  };
 }
 
 /**
@@ -225,9 +347,15 @@ export function checkDefinition(
   const output = objectSchema(raw.output ?? head.outputSchema, 'function.output');
   if (!output.ok) return output;
 
-  const bodyRaw = isObj(raw.body) ? raw.body : { kind: 'prompt', prompt: raw.prompt };
-  const prompt = str(bodyRaw.prompt, 'function.prompt', LIMITS.promptChars, true);
-  if (!prompt.ok) return prompt;
+  const body = checkBody(raw);
+  if (!body.ok) return body;
+  const calls = checkCalls(raw.calls);
+  if (!calls.ok) return calls;
+  if (calls.value.length > 0 && body.value.kind === 'prompt') {
+    return bad('function.calls is for a workflow or an extension body: a prompt makes one model call and calls no function.');
+  }
+  const limits = checkLimits(raw.limits);
+  if (!limits.ok) return limits;
 
   const aiRaw = isObj(raw.ai) ? raw.ai : {};
   // No role is the caller's default model, as a plain AI call has it. A named role must be one the
@@ -262,7 +390,7 @@ export function checkDefinition(
       version: version.value!,
       ...(license.value ? { license: license.value } : {}),
       input: input.value, output: output.value,
-      body: { kind: 'prompt', prompt: prompt.value! },
+      body: body.value, calls: calls.value, limits: limits.value,
       ai: { ...(typeof role === 'string' ? { role } : {}), ...(maxOutputTokens ? { maxOutputTokens } : {}) },
       cache: { ttlSeconds: ttl },
       openness: { level: 'open' },

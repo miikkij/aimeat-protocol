@@ -40,6 +40,8 @@
  *   const out = await createScheduleRecord({ storage, config, scheduler }, caller, body);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-12 — Kind `function`: an AI function on a clock, its input checked against the version it runs
+ *     (services/ai-functions/schedule-job.ts; AI functions phase 2).
  *   2026-11-04 — The running scheduler is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveScheduler (codebase analysis 2026-11-03, item D-i).
  *   2026-11-02 — An agent_task schedule takes `deliver`: "owner" on create and edit ("none" on edit takes
@@ -123,6 +125,8 @@ import { dropNotifyOfAgent } from '../delivery-crew.js';
 import { agentTaskInput } from './agent-task-input.js';
 import { checkRefineryScheduleInput, refineryRunAs } from '../refinery/schedule-input.js';
 import { checkDataproductScheduleInput } from '../dataproduct/schedule-input.js';
+import { startFunctionJob } from '../ai-functions/job.js';
+import { FunctionRunError } from '../ai-functions/run-error.js';
 
 /** Fields an edit may change without changing what the schedule does: no word is asked for these. */
 const QUIET_EDIT_FIELDS: ReadonlySet<string> = new Set(['enabled', 'display_name', 'description', 'purpose']);
@@ -189,6 +193,8 @@ export type ScheduleWriteErrorCode =
     // A prompt edit on a kind that runs with structured input (services/schedule/prompt.ts).
     | 'NO_PROMPT'
     | 'INVALID_ECO_JOB' | 'ECO_APP_NOT_FOUND' | 'CAPABILITY_NOT_DECLARED'
+    // A function schedule (services/ai-functions/job.ts startFunctionJob): the function's own refusals, passed through.
+    | 'INVALID_FUNCTION_JOB' | 'CAPABILITY_GONE' | 'INPUT_SHAPE' | 'INPUT_TOO_LARGE' | 'VERSION_NOT_FOUND' | 'INVALID_BODY'
     | 'SCHEDULER_UNAVAILABLE' | 'TRIGGER_FAILED';
 
 export interface ScheduleWriteRefusal {
@@ -564,6 +570,28 @@ export async function createScheduleRecord(
             ...(raw.params && typeof raw.params === 'object' ? { params: raw.params } : {}),
             ...(typeof raw.ref === 'string' ? { ref: raw.ref.slice(0, 200) } : {}),
         };
+    } else if (kind === 'function') {
+        // One AI function on a clock (services/ai-functions/schedule-job.ts): the function the maker
+        // may run now, its input checked against the version it will run, and the output key under the
+        // same rules as an `ai` schedule's answer. The fire asks each of them again.
+        const id = typeof body.function === 'string' ? body.function : '';
+        if (!id) return { ok: false, status: 400, code: 'INVALID_FUNCTION_JOB', message: 'function is the AI function\'s id, aifn:<owner>/<name>, for a function schedule' };
+        const version = typeof body.function_version === 'string' ? body.function_version : undefined;
+        try {
+            const started = await startFunctionJob(storage, caller.identity, { id, version, input: body.input ?? {} });
+            const kept = aiJobKeyRefusal({ outputKey: body.output_key });
+            if (kept) return { ok: false, ...kept };
+            const badVisibility = await aiOutputVisibilityRefusal(storage, body.output_visibility, caller.identity, owner, body.output_key);
+            if (badVisibility) return badVisibility;
+            base.input = {
+                function: started.id, ...(version ? { version: started.version } : {}), input: started.input,
+                outputKey: typeof body.output_key === 'string' ? body.output_key : undefined,
+                outputVisibility: typeof body.output_visibility === 'string' ? body.output_visibility : 'private',
+            };
+        } catch (err) {
+            if (err instanceof FunctionRunError) return { ok: false, status: err.statusCode, code: err.code as ScheduleWriteErrorCode, message: err.message };
+            throw err;
+        }
     } else if (kind === 'refinery') {
         // Only the prefix: the definition lives in the owner's memory, where the app edits it.
         base.input = { prefix: String((body.input as { prefix?: unknown }).prefix).trim() };

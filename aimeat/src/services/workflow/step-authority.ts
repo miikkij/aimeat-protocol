@@ -23,6 +23,7 @@
  *   const missing = missingStepScopes(def, caller, 'full');
  *   if (missing.length > 0) return stepScopeRefusal(missing);   // 403 SCOPE_DENIED, the words named
  * @version-history
+ *   v1.8.0 — 2026-12-12 — A function step costs work:request and ai:use, and its input_key reads an owner record (AI functions phase 2).
  *   v1.7.0 — 2026-12-09 — A sub-workflow step costs workflow:write, the word that starts a workflow (landing L5).
  *   v1.6.0 — 2026-12-05 — A step's `when` reads owner records like its other signals, so it costs the same permissions.
  *   v1.5.1 — 2026-11-15 — The SCOPE_DENIED message says "its own endpoint", not "its own door".
@@ -52,7 +53,7 @@ import { isOwnerInPerson } from '../../utils/gaii.js';
 import type { WorkflowStep, Signal, WorkflowSaver } from '../../models/workflow-schemas.js';
 
 /** Every kind of step. A step with no `action` is an agent step. */
-export type StepKind = 'agent' | 'human-input' | 'ai' | 'extension' | 'datapackage' | 'export-out' | 'trigger-geai' | 'workflow';
+export type StepKind = 'agent' | 'human-input' | 'ai' | 'extension' | 'datapackage' | 'export-out' | 'trigger-geai' | 'workflow' | 'function';
 
 /**
  * The rules a workflow is saved under, kept on it as `authority`. 1, or absent, is a definition saved
@@ -87,6 +88,9 @@ export const STEP_KIND_SCOPES: Readonly<Record<StepKind, readonly string[]>> = {
     // Another workflow, started: POST /v1/workflows/:id/run. Its own steps cost their own words on top
     // (subflow-validation.ts asks them of the child's definition at save, engine-child.ts at the start).
     workflow: ['workflow:write'],
+    // An AI function, run as the run's principal on its AI: POST /v1/capabilities/:id/invoke asks
+    // work:request and the function asks ai:use (engine-function-step.ts).
+    function: ['work:request', 'ai:use'],
 };
 
 /**
@@ -140,6 +144,8 @@ function readsOwnerRecords(step: Pick<WorkflowStep, 'action' | 'success_signal' 
     // input_from hands owner records to the extension, which is a read like an ai step's input_keys.
     if (a.kind === 'extension') return !!a.result_to_key || Object.keys(a.input_from ?? {}).length > 0;
     if (a.kind === 'human-input') return !!a.answer_to_key;
+    // A function step's input_key hands an owner record to the function's model, as an ai step's input_keys does.
+    if (a.kind === 'function') return !!(a.input_key || a.result_to_key);
     return a.kind === 'datapackage' || a.kind === 'export-out';
 }
 

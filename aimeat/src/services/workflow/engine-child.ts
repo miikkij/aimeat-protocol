@@ -27,6 +27,8 @@
  * @structure ChildDeps · startChild · settleChildren · openChildren · orphanChildren · afterPersist
  * @usage await startChild(deps, ownerGhii, run, step);   // engine-steps.ts dispatchStep, engine-fanout.ts per branch
  * @version-history
+ *   v1.2.0 -- 2026-12-12 -- afterPersist also wakes whoever waits in this process for the run to end (run-end.ts): an
+ *     AI function whose body is a workflow (AI functions phase 2).
  *   v1.1.0 -- 2026-12-09 -- Security review of L5: no child below SUBFLOW_MAX_DEPTH at the start (finding 1); the tree's
  *     cost moved to tree-ledger.ts (2); an app's run starts its child as the app of the person who started it, with its
  *     grant (3); a workspace child's rule is asked before the child is looked up (4); a child of another workspace gives
@@ -53,6 +55,7 @@ import { findChild, childDefAt } from './subflow-validation.js';
 import { readRun } from './run-store.js';
 import { mayRunIn } from './team-store.js';
 import { principalActor } from '../publish-actors.js';
+import { notifyRunEnded } from './run-end.js';
 
 /** What the start of a child needs of the engine beside the step services: its start, and a word to the parent. */
 export interface ChildDeps extends StepDeps {
@@ -270,6 +273,7 @@ export function afterPersist(
   hooks: { onChildEnded: (p: WorkflowRunParent) => Promise<void>; cancelRun: (holderGhii: string, workflowId: string, runId: string) => Promise<boolean> },
   run: WorkflowRun, orphans: WorkflowChildRef[] = [],
 ): void {
+  notifyRunEnded(run); // an AI function's workflow body waits for its run (run-end.ts)
   const parent = run.parent;
   if (parent && !LIVE.has(run.status) && run.mode !== 'signals-only') setImmediate(() => { hooks.onChildEnded(parent).catch(err => logger.warn('workflow: a parent run was not told its child ended', { runId: parent.runId, error: String(err) })); });
   const open = orphans;

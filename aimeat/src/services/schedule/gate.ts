@@ -29,6 +29,7 @@
  *   const bad = checkScheduleGate({ kind, cron, timezone }, caller);
  *   if (bad) return renderRefusal(bad);   // each door renders its own way
  * @version-history
+ *   2026-12-12 — The `function` kind, which needs ai:use and memory:write (AI functions phase 2).
  *   2026-11-01 — The `dataproduct` kind, which needs storage:write and memory:write, the words a data
  *     package publish asks (plan doc-mvwxcas3dom3, D9.5).
  *   2026-10-20 — The `extension` kind asks `ext:invoke`, the word POST /v1/ext/:ext/:action asks, on
@@ -48,7 +49,7 @@ import { logger } from '../../utils/logger.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 
 /** Every schedule kind this node knows. */
-export type ScheduleKind = 'extension' | 'ai' | 'agent_task' | 'eco-capability' | 'connections-publish' | 'refinery' | 'dataproduct';
+export type ScheduleKind = 'extension' | 'ai' | 'agent_task' | 'eco-capability' | 'connections-publish' | 'refinery' | 'dataproduct' | 'function';
 
 /**
  * The scope a caller needs for the capability the schedule DRIVES, or every scope when it drives
@@ -72,6 +73,8 @@ export const SCHEDULE_KIND_SCOPE: Partial<Record<ScheduleKind, string | readonly
     refinery: ['connections:read-through', 'ai:use', 'organism:rows', 'memory:write'],
     // A data product build publishes a data package version: its bytes and its catalogue entry.
     dataproduct: ['storage:write', 'memory:write'],
+    // An AI function makes model calls as the maker and stores its output (ai-functions/schedule-job.ts).
+    function: ['ai:use', 'memory:write'],
 };
 
 export interface ScheduleCaller {
@@ -92,7 +95,7 @@ export interface ScheduleRefusal {
     message: string;
 }
 
-const VALID_KINDS: ScheduleKind[] = ['extension', 'ai', 'agent_task', 'eco-capability', 'connections-publish', 'refinery', 'dataproduct'];
+const VALID_KINDS: ScheduleKind[] = ['extension', 'ai', 'agent_task', 'eco-capability', 'connections-publish', 'refinery', 'dataproduct', 'function'];
 
 /** Validate a cron expression (or the @activate sentinel) using croner. Moved here from
  *  routes/schedules.ts so both doors judge the same string the same way. */

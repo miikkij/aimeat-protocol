@@ -1,0 +1,24 @@
+/**
+ * @file src/server-bootstrap/ai-functions.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description What the AI function service hands the rest of the node at boot, because each of
+ *   them is reached by the function service itself and so cannot import it without a cycle:
+ *     ctx.ai.fn    an extension's call of a function (services/ai-functions/ext-fn.ts)
+ *     function     the schedule kind that runs a function on a cron (services/ai-functions/schedule-job.ts)
+ * @structure registerAiFunctions(scheduler, storage, config)
+ * @usage registerAiFunctions(scheduler, storage, config);   // service-init.ts, beside registerScheduleKinds
+ * @version-history
+ *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
+ */
+import type { AimeatConfig } from '../config.js';
+import type { Storage } from '../storage/interface.js';
+import type { Scheduler } from '../services/scheduler.js';
+import { registerExtensionFnBuilder } from '../services/extension/ai-fn-hook.js';
+import { buildExtensionFnCall } from '../services/ai-functions/ext-fn.js';
+import { runFunctionScheduleJob } from '../services/ai-functions/schedule-job.js';
+
+export function registerAiFunctions(scheduler: Scheduler, storage: Storage, config: AimeatConfig): void {
+  registerExtensionFnBuilder(buildExtensionFnCall({ storage, config }));
+  scheduler.registerKindExecutor('function', (job) => runFunctionScheduleJob(storage, config, job));
+}

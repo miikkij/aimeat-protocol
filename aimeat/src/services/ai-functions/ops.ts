@@ -17,21 +17,29 @@
  * @structure FunctionCapabilityInput · createFunctionCapability · updateFunctionCapability ·
  *   deleteFunctionCapability · functionDetailFor · loadFunctionForRow
  * @version-history
+ *   v1.1.0 — 2026-12-12 — Phase 2: a create and an update check what the definition names (references.ts), a
+ *     publish starts the update plans of the functions that lock this one (plan.ts), and the detail carries the
+ *     calls, limits, dependencies both ways, the update plans and the prompt export. loadFunctionForRow is in store.ts.
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 1).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, CapabilityRecord } from '../../storage/interface.js';
 import { isValidGHII, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
-import { checkDefinition, functionRef, parseFunctionRef, type AiFunctionRecord } from './definition.js';
-import { createFunctionRecord, FunctionRecordRefusal, publishFunctionVersion, readFunction, removeFunction, rowFor, upsertRow } from './store.js';
+import { checkDefinition, functionRef, parseFunctionRef, type AiFunctionDefinition, type AiFunctionRecord } from './definition.js';
+import { createFunctionRecord, FunctionRecordRefusal, loadFunctionForRow, publishFunctionVersion, readFunction, removeFunction, rowFor, upsertRow } from './store.js';
 import { isCapabilityOwnersSide } from '../capabilities/reach.js';
-
+import { logger } from '../../utils/logger.js';
+import { checkReferences, dependentsOf } from './references.js';
+import { plansFor, startUpdatePlans } from './plan.js';
+import { promptTextOf } from './run.js';
+import { withDefaults } from './definition.js';
 type Refusal = { ok: false; status: number; code: string; message: string };
 type Result<T> = { ok: true; value: T } | Refusal;
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
 
 interface Deps { storage: Storage; config: AimeatConfig }
-interface Writer { gaii: string; isOperator: boolean }
+/** `aiAllowed`: the writer may make model calls (the owner in person, or ai:use), which an update plan's tests do. */
+interface Writer { gaii: string; isOperator: boolean; aiAllowed?: boolean }
 
 /** The capability fields a create carries beside `function`. */
 export interface FunctionCapabilityInput {
@@ -67,6 +75,8 @@ export async function createFunctionCapability(
   if (!checked.ok) return checked;
   const def = checked.value;
   const { ownerGhii, ownerName } = account.value;
+  const refs = await checkReferences(deps.storage, { ghii: ownerGhii, name: ownerName }, writer.gaii, def);
+  if (!refs.ok) return refs;
   const id = functionRef(ownerName, def.name);
   const exists = (current: string) => refuse(409, 'FUNCTION_EXISTS', `${id} exists at version ${current}. Publish a new version with aimeat_capabilities_update { id, function }.`);
   const existing = await readFunction(deps.storage, ownerGhii, def.name);
@@ -94,13 +104,6 @@ function mayChange(cap: CapabilityRecord, writer: Writer): boolean {
   return writer.isOperator || isCapabilityOwnersSide(cap, writer.gaii);
 }
 
-/** The record behind a function row, or null when the row is not a function's or the record is gone. */
-export async function loadFunctionForRow(storage: Storage, cap: CapabilityRecord): Promise<AiFunctionRecord | null> {
-  if (cap.source.type !== 'ai-function') return null;
-  const parsed = parseFunctionRef(cap.source.ref);
-  if (!parsed) return null;
-  return readFunction(storage, cap.ownerGhii, parsed.name);
-}
 
 /**
  * Change a function row. `function` publishes a new version, which must be newer than the current
@@ -126,6 +129,8 @@ export async function updateFunctionCapability(
     if (!checked.ok) return checked;
     const def = checked.value;
     if (def.name !== rec.name) return refuse(400, 'INVALID_INPUT', `function.name is ${rec.name}: a new version keeps the function's name.`);
+    const refs = await checkReferences(deps.storage, { ghii: rec.ownerGhii, name: ownerName }, writer.gaii, def);
+    if (!refs.ok) return refs;
     // The newer-version check runs on the record the write reads (store.ts publishFunctionVersion).
     let published: AiFunctionRecord;
     try {
@@ -138,6 +143,11 @@ export async function updateFunctionCapability(
     const currentDef = published.versions.find(v => v.version === published.current)?.def ?? def;
     const row = rowFor(ownerName, rec.ownerGhii, currentDef, { visibility, status, now, createdAt: cap.createdAt });
     const written = await upsertRow(deps.storage, row);
+    // The functions of this account that lock this one are tested with the new version (plan.ts).
+    if (published.current === def.version) {
+      await startUpdatePlans(deps, { principal: writer.gaii, ownerGhii: rec.ownerGhii, aiAllowed: writer.aiAllowed === true }, functionRef(ownerName, rec.name), def.version)
+        .catch(err => logger.warn('ai-function: the update plans did not start', { function: rec.name, error: String(err) }));
+    }
     return { ok: true, value: await patchLifecycle(deps.storage, written, patch) };
   }
   const updated = await deps.storage.updateCapability(cap.id, { visibility, status, updatedAt: now });
@@ -171,7 +181,8 @@ export async function functionDetailFor(storage: Storage, cap: CapabilityRecord,
   if (!rec) return null;
   const current = rec.versions.find(v => v.version === rec.current);
   const showsPrompt = ownersSide || current?.def.openness.level === 'open';
-  const def = current?.def;
+  const def = current ? withDefaults(current.def) : undefined;
+  const prompt = def && showsPrompt ? promptTextOf(def) : null;
   return {
     id: cap.id,
     current: rec.current,
@@ -181,8 +192,34 @@ export async function functionDetailFor(storage: Storage, cap: CapabilityRecord,
         name: def.name, title: def.title, summary: def.summary, version: def.version,
         ...(def.situation ? { situation: def.situation } : {}), ...(def.license ? { license: def.license } : {}),
         input: def.input, output: def.output, ai: def.ai, cache: def.cache, openness: def.openness, tags: def.tags,
-        ...(showsPrompt ? { body: def.body } : {}),
+        calls: def.calls, limits: def.limits,
+        body: showsPrompt ? def.body : { kind: def.body.kind },
+      },
+      // Both directions of the lock (spec section 17): what this version calls, and, on the owner's
+      // side, which of the account's functions call this one.
+      dependencies: {
+        calls: def.calls,
+        ...(ownersSide ? { called_by: (await dependentsOf(storage, rec.ownerGhii, cap.id)).map(r => ({ id: functionRef(localAccountOf(r.ownerGhii) ?? r.ownerGhii, r.name), version: r.current })) } : {}),
       },
     } : {}),
+    ...(ownersSide ? { update_plans: await plansFor(storage, rec.ownerGhii, rec.name) } : {}),
+    // For a person whose AI cannot reach MCP: the prompt to paste into their own chat, and the way back
+    // (aimeat_capabilities_invoke with check_output checks what they bring against the output schema).
+    ...(def && prompt ? { prompt_export: { text: exportText(def, prompt), check: `aimeat_capabilities_invoke { id: '${cap.id}', check_output: <the answer> }` } } : {}),
   };
+}
+
+/** The ready prompt of a prompt function: its instructions, a place for the input, and what to bring back. */
+function exportText(def: AiFunctionDefinition, prompt: string): string {
+  return [
+    prompt,
+    '',
+    'The input of this run, as JSON. Replace the placeholder with an object that matches this JSON Schema:',
+    JSON.stringify(def.input),
+    '```json',
+    '{ "replace": "with the input" }',
+    '```',
+    '',
+    'Answer with the one JSON object only, then copy it back to where this prompt came from: the node checks it against the output schema.',
+  ].join('\n');
 }

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Organism, federation/peering, notification, extension, scheduler, cortex, and knowledge record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-12 — ScheduledJobRecord.type and ExecutionLogEntry.type take `function` (AI functions phase 2).
  *   2026-11-29 — OrganismRecord.joinApps: the apps that may bring their signed-in person into the
  *     organism (migration 0139; services/organism/app-join.ts).
  *   2026-11-21 — An extension action's `decision: 'person'` (services/extension/person-decision.ts).
@@ -595,7 +596,7 @@ export interface ScheduledJobRecord {
    * 'refinery' runs one batch of a mail refinery definition — its `input` is `{ prefix }`, the
    * definition being the owner's memory record `<prefix>.config`.
    */
-  type: 'extension' | 'core' | 'ai' | 'agent_task' | 'workflow' | 'eco-capability' | 'connections-publish' | 'refinery' | 'dataproduct';
+  type: 'extension' | 'core' | 'ai' | 'agent_task' | 'workflow' | 'eco-capability' | 'connections-publish' | 'refinery' | 'dataproduct' | 'function';
   extensionName?: string;
   instanceId?: string;
   actionId?: string;
@@ -642,7 +643,7 @@ export interface ExecutionLogEntry {
   jobId: string;
   jobName: string;
   /** Mirrors ScheduledJobRecord['type'] — a run log that cannot name a kind cannot explain it. */
-  type: 'extension' | 'core' | 'ai' | 'agent_task' | 'workflow' | 'eco-capability' | 'connections-publish' | 'refinery' | 'dataproduct';
+  type: 'extension' | 'core' | 'ai' | 'agent_task' | 'workflow' | 'eco-capability' | 'connections-publish' | 'refinery' | 'dataproduct' | 'function';
   extensionName?: string;
   actionId?: string;
   trigger: 'cron' | 'manual' | 'activate';

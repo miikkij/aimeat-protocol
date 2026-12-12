@@ -69,6 +69,7 @@
  *   // after the pass: if (stopWhenNoRoomComes(run, [...waiting], now)) stopped = true;
  *   // when a call answers: aiCallAnswered(run.steps[stepId], attempt, costUsd);
  * @version-history
+ *   v1.10.0 — 2026-12-12 — spendsAi counts a function step (AI functions phase 2).
  *   v1.9.0 — 2026-12-09 — A run in a tree of sub-workflows (WorkflowRun.treeCost, engine-child.ts): spentUsd counts what
  *     the rest of the tree spent and holds, and runCapUsd is the lower of the run's own cap moved up by that amount and
  *     the root's cap, so a child's call that does not fit the root's cap does not start (landing L5). ownSpentUsd and
@@ -125,9 +126,9 @@ const FINISHED = new Set<WorkflowRun['status']>(['done', 'partial', 'red', 'stop
 /** Slack for adding up dollar amounts in floating point: a billionth of a dollar. */
 const EPSILON_USD = 1e-9;
 
-/** Does starting this step spend the owner's AI? An ai step calls the owner's model. */
+/** Does starting this step spend the owner's AI? An ai step calls the owner's model, and so does a function step (engine-function-step.ts). */
 export function spendsAi(step: Pick<WorkflowStep, 'action'>): boolean {
-  return step.action?.kind === 'ai';
+  return step.action?.kind === 'ai' || step.action?.kind === 'function';
 }
 
 /** A recorded cost that is an amount, else nothing. */

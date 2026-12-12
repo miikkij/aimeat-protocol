@@ -1,0 +1,35 @@
+/**
+ * @file src/services/extension/ai-fn-hook.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description Where an extension run finds `ctx.ai.fn`, the call of an AI function by name. The AI
+ *   function service builds it (services/ai-functions/ext-fn.ts) and registers it at boot, because
+ *   that service runs an extension action as a function body and so imports this module's invoke:
+ *   a direct import back would be a cycle (dependency-cruiser no-circular).
+ *
+ *   `chain` is opaque here: the chain of functions an extension body runs inside, which only the
+ *   function service reads.
+ * @structure ExtensionFnBuilder · registerExtensionFnBuilder · extensionFnBuilder
+ * @version-history
+ *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
+ */
+import type { ExtensionCtx } from './ctx-contract.js';
+
+export type ExtensionFnCall = NonNullable<NonNullable<ExtensionCtx['ai']>['fn']>;
+
+export type ExtensionFnBuilder = (args: {
+  extName: string;
+  /** The installer's GHII: whose AI pays, as for ctx.ai.start. */
+  installerGhii: string;
+  /** The code's writer invoking its own extension runs the function as itself (ext-capability.ts attendedReadAs). */
+  asPrincipal?: string;
+  /** The chain of functions this run is the body of, when it is one. */
+  chain?: unknown;
+}) => ExtensionFnCall;
+
+// Set once at boot (server-bootstrap/ai-functions.ts) and read by every extension run.
+// process-local: each process registers the same builder at its own boot, so a second process has its own
+let builder: ExtensionFnBuilder | null = null;
+
+export function registerExtensionFnBuilder(b: ExtensionFnBuilder): void { builder = b; }
+export function extensionFnBuilder(): ExtensionFnBuilder | null { return builder; }

@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.112.0 -- 2026-12-12 -- AI functions phase 2: dry_run, compare_version, check_output and the prompt export; the workflow step and the schedule kind.
  *   v1.111.0 -- 2026-12-12 -- A Get apps package renews automatically: catalogue_buy and catalogue_renew with auto_renew, catalogue_auto_renew.
  *   v1.110.0 -- 2026-12-12 -- AI functions: how an agent makes, versions, runs and tests one (AI functions phase 1).
  *   v1.109.0 -- 2026-12-11 -- A paid Get apps package bought for the whole AIMEAT: aimeat_package_buy catalogue_buy, catalogue_renew, catalogue_complete.
@@ -704,7 +705,8 @@ AI and key (it needs ai:use), and \`aimeat_ai_job_start\` with \`function: { id,
 the background: \`result\` is always an object that matches its output schema, \`version\` pins an older
 version, and a refusal starts with its code (INPUT_SHAPE, OUTPUT_SHAPE, VERSION_NOT_FOUND).
 \`aimeat_capabilities_list { source_type: 'ai-function' }\` finds them; an eval set of kind \`function\`
-tests one.
+tests one. \`dry_run: true\` answers a trace of every function the run called and what each sent to the model; \`compare_version\` runs a second version on the same input;
+\`check_output\` checks an answer someone's own AI gave for the exported prompt (\`prompt_export\` in \`aimeat_capabilities_get\`) without a model call. A workflow calls one with a step of kind \`function\`, a schedule with kind \`function\`.
 
 **Buying a package for your owner (scope commerce:buy).** \`aimeat_package_buy\` with action \`offer\`
 shows what this node sells it for, the renewal, the days of updates, the licence and who sells; tell

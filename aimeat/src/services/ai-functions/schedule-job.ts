@@ -1,0 +1,63 @@
+/**
+ * @file src/services/ai-functions/schedule-job.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The schedule kind `function`: run one AI function on a cron and store its output.
+ *   `input` is { function, version?, input, outputKey?, outputVisibility? }.
+ *
+ *   AS WHOEVER MADE THE SCHEDULE, asked at every fire (services/schedule/actor.ts), as the `ai` kind
+ *   asks it: a maker that is gone or lost ai:use stops the schedule, an agent's own key and cap come
+ *   first, and the owner's rules for that agent or app apply. The function must still be one the
+ *   maker may run. The output is written through the shared memory write as the maker, checked
+ *   before the function runs, so a key the maker may not write costs no model call.
+ * @structure runFunctionScheduleJob(storage, config, job)
+ * @version-history
+ *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 2).
+ */
+import type { AimeatConfig } from '../../config.js';
+import type { MemoryRecord, Storage, ScheduledJobRecord } from '../../storage/interface.js';
+import type { JobRunResult } from '../scheduler.js';
+import { scheduleActor } from '../schedule/actor.js';
+import { answerWriteRefusal } from '../schedule/ai-job.js';
+import { aiJobKeyRefusal } from '../ai/job-keys.js';
+import { writeMemoryRecord } from '../memory/write.js';
+import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
+import { principalCaller } from '../caller-facts.js';
+import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { reachableFunction } from './job.js';
+import { runAiFunction } from './run.js';
+
+export async function runFunctionScheduleJob(storage: Storage, config: AimeatConfig, job: ScheduledJobRecord): Promise<JobRunResult> {
+  const owner = job.ownerScope;
+  if (!owner) throw new Error(`function schedule "${job.id}" has no ownerScope`);
+  const cfg = (job.input ?? {}) as { function?: string; version?: string; input?: unknown; outputKey?: string; outputVisibility?: MemoryRecord['visibility'] };
+  if (typeof cfg.function !== 'string' || !cfg.function) throw new Error(`function schedule "${job.id}" names no function`);
+  const outputKey = cfg.outputKey || `scheduler.${job.id}.output`;
+  const kept = aiJobKeyRefusal({ outputKey });
+  if (kept) throw new Error(`function schedule "${job.id}": ${kept.message}`);
+
+  const actor = await scheduleActor(storage, job);
+  if (!actor.ok) throw new Error(actor.reason);
+  if (!actor.isOwner && !scopeIsCovered(actor.scopes, 'ai:use')) {
+    throw new Error('What made this schedule no longer holds ai:use, so it does not run. Approve it again, or delete this schedule.');
+  }
+  const writer = { principal: actor.principal, targetGaii: owner, scopes: [...actor.scopes], roles: [...actor.roles], ...(actor.appRef ? { app: actor.appRef } : {}) };
+  const visibility = cfg.outputVisibility || 'private';
+  const unwritable = await answerWriteRefusal(storage, config, writer, outputKey, visibility);
+  if (unwritable) throw new Error(`function schedule "${job.id}": ${unwritable} The function did not run. Change where this schedule stores its output, or delete it.`);
+
+  const rec = await reachableFunction(storage, actor.principal, cfg.function);
+  const session = { principal: actor.principal, ownerGhii: owner, payer: principalCaller(actor.principal).payer, visitor: false, anonymous: false };
+  const run = await runAiFunction({ storage, config }, { session, ai: actor.ai, aiAllowed: true, appId: `schedule:${job.id}` }, rec, cfg.input ?? {},
+    typeof cfg.version === 'string' ? { version: cfg.version } : {});
+
+  const written = await writeMemoryRecord({ storage, config }, writer, {
+    key: outputKey, value: run.output, visibility, tags: ['scheduler', 'ai-function-output'], ttlHours: null,
+    // The word the schedule kind's gate asks (schedule/gate.ts SCHEDULE_KIND_SCOPE function), checked above.
+    authorisingScope: 'ai:use', gatePublic: true, ownerScoped: true, pipeline: `schedule:${job.id}`,
+    ...(run.provenanceId ? { declaredProvenanceId: run.provenanceId } : {}),
+  });
+  if (!written.ok) throw new Error(`function schedule "${job.id}": ${written.message}`);
+  recordMemoryTouch({ ownerGaii: owner, key: outputKey, writerPrincipal: `schedule:${job.id}`, kind: 'write' });
+  return { reads: [], writes: [outputKey] };
+}

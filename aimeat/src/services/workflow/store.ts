@@ -19,6 +19,7 @@
  *   - the blueprint (buildBlueprint) is blueprint.ts
  * @usage import { saveWorkflow, getWorkflow } from '../workflow/store.js';
  * @version-history
+ *   2026-12-12 — A function step: its keys, its default output gate, and its version bound at save (function-step-validation.ts; AI functions phase 2).
  *   2026-12-09 — Integrity (workflow pipelines plan, L6): saveWorkflow asks integrity-graph.ts after the cost guard and
  *     answers its findings as `integrity`; a CHILD_INPUT_MISSING or CHILD_OUTPUT_MISSING of the workflow's own refuses
  *     the save with that code (409) unless it says accept_contract_change. `opts.mayRead` is the saver's workspace read
@@ -158,6 +159,7 @@ export const BUILTIN_VARS = ['run', 'date'] as const;
 
 // collectSignalKeys and collectVarRefs live in signal-keys.ts (moved unchanged, landing L5) and are re-exported here.
 import { collectSignalKeys, collectVarRefs } from './signal-keys.js';
+import { functionStepErrors, pinFunctionStepsAtSave } from './function-step-validation.js';
 export { collectSignalKeys, collectVarRefs };
 
 /** `after` ids that don't name an existing step. */
@@ -276,6 +278,7 @@ function mayNameReservedKey(pattern: string): boolean {
 function actionKeys(a: NonNullable<WorkflowStep['action']>): Array<string | undefined> {
   if (a.kind === 'ai') return [a.prompt_key, a.result_to_key, a.audio_key, ...(a.input_keys ?? [])];
   if (a.kind === 'human-input') return [a.answer_to_key, a.reviews_key, a.about_key];
+  if (a.kind === 'function') return [a.input_key, a.result_to_key];
   return [];
 }
 
@@ -328,6 +331,7 @@ export function reservedStepKeys(
     } else if (a?.kind === 'extension') {
       check(step.id, a.result_to_key, true);
       for (const k of Object.values(a.input_from ?? {})) check(step.id, k, true);
+    } else if (a?.kind === 'function') { check(step.id, a.input_key, true); check(step.id, a.result_to_key, true);
     } else if (a?.kind === 'datapackage') {
       check(step.id, a.from_key, true);
     } else if (a?.kind === 'export-out') {
@@ -505,6 +509,7 @@ export async function validateWorkflow(
           }
         }
       }
+      if (a.kind === 'function') { errors.push(...functionStepErrors(step, a, declaredVars)); deliverableKey = a.result_to_key; } // function-step-validation.ts
       // A sub-workflow step hands its child variables templated with this run's (subflow-validation.ts checks the rest).
       if (a.kind === 'workflow') {
         for (const v of collectVarRefs(Object.values(a.vars ?? {}))) if (!declaredVars.has(v)) errors.push(`step "${step.id}": vars references undeclared var "{${v}}"`);
@@ -515,7 +520,7 @@ export async function validateWorkflow(
       const keyDefaultSignal: Signal | undefined =
         a.kind === 'human-input' && a.answer_to_key ? { kind: 'deterministic', key: a.answer_to_key, op: 'nonempty' }
           : a.kind === 'extension' && a.result_to_key ? { kind: 'deterministic', key: a.result_to_key, op: 'nonempty' }
-            : a.kind === 'ai' && a.result_to_key ? { kind: 'deterministic', key: a.result_to_key, op: 'nonempty' }
+            : (a.kind === 'ai' || a.kind === 'function') && a.result_to_key ? { kind: 'deterministic', key: a.result_to_key, op: 'nonempty' }
               : undefined;
       resolved.push({
         stepId: step.id, agents: [], offerId: '',
@@ -696,6 +701,7 @@ export async function saveWorkflow(
     id: opts.scope?.id ?? id, input, resolved: v.resolved ?? [], prior, caller, mayRun: opts.mayRun, acceptBreaks: input.accept_contract_change === true,
   }) : null;
   if (sub && !sub.ok) return { ok: false, errors: [sub.message], refusal: sub };
+  const fnPin = await pinFunctionStepsAtSave(storage, caller?.principal ?? ownerGhii, input.steps, prior?.steps); if (!fnPin.ok) return { ok: false, errors: [fnPin.message] };
   const guard = await costGuardAtSave({ storage, config }, ownerGhii, id, input, v.resolved, prior?.cost_confirmation);
   if (!guard.ok) return { ok: false, errors: [guard.message], costRefusal: { code: guard.code, cost: guard.cost } };
   // The loose ends (integrity-graph.ts): answered as `integrity`; a sub-workflow's missing input or output refuses unless accepted.

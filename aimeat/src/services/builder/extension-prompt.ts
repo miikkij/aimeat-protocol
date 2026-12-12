@@ -18,6 +18,7 @@
  * @usage import { buildExtensionPrompt } from './extension-prompt.js';
  *   const { full, body } = buildExtensionPrompt(config, { lang: 'en', owner: 'alice' });
  * @version-history
+ *   2026-12-12 — `ctx.ai.fn`: an AI function by its id, as the extension's owner (AI functions phase 2).
  *   2026-12-10 — Secrets: one key for every caller stays in the installer's vault (shared_vault_secrets).
  *   2026-12-08 — `ctx.fetch(url, { attest: true })`: the node-signed caller claim
  *     (services/extension/caller-attestation.ts). Additive.
@@ -187,6 +188,7 @@ function sandboxSection(): string {
     '| `ctx.calendar.fromICS(text)` / `toICS(events, {name})` | An ICS calendar text to events and back (text of at most 1 MB). Every refusal of `ctx.calendar` is thrown as `CALENDAR: <what is wrong>`: catch it and answer the person in words |',
     '| `ctx.ai.start({prompt, result_key, on_done, model, system_prompt, json, prompt_key, input_keys, result_visibility, op, provider, audio_key, language, size})` | Start a BACKGROUND model call and get `{ok: true, job_id, queue_position}` back at once. `op`: text (default), image (a picture into storage) or transcribe (the audio at `audio_key`). The answer is written to `result_key`; `on_done: {extension, action}` then calls one of this extension\'s own actions. Billed to the extension\'s owner, never to the caller. A full queue answers `{ok: false, code, message}` instead of throwing. The `on_done` action gets `{job_id, state, result_key, result}`: `result` is the answer, or `result_too_large: true` stands in its place when the answer is over 64 kB. `ctx.memory.get(result_key)` does NOT reach it: the answer is in the owner\'s namespace, not this extension\'s |',
     '| `ctx.ai.result(job_id)` | The answer of a job this extension started, at any later time: `{ok: true, job_id, state, result_key, value}`, `value` present once the answer is written (already inside `on_done`). The answer stays private to the owner; never set `result_visibility: \'public\'` to read it. `{ok: false, code}`: AI_JOB_NOT_FOUND (not this extension\'s job), AI_JOB_RESULT_GONE (the record was deleted or written again) |',
+    '| `ctx.ai.fn(id, input, {version})` | Run one AI function by its id (`aifn:<owner>/<name>`) and wait for it: `{ok: true, output, function, version, model, cached, cost_usd}`, `output` checked against the function\'s output schema, or `{ok: false, code, message}`. Needs the capability `ai`. Runs as the extension\'s owner, on the owner\'s AI. When this action is itself an AI function\'s body, the call must be one that function lists in its `calls`, and runs the version locked there |',
     '| `ctx.buy(appRef, tool, input)` | Buy one call of another owner\'s app tool, billed to this extension\'s owner. Needs a contract they already hold, else `{ok: false, code: \'NO_CONTRACT\'}` |',
     '| `ctx.wallet.consume(amount, reason)` | Debit morsels of pacing from the CALLER; `{success}`. Throws on an amount that is not positive or is over the node\'s per-call ceiling |',
     '| `ctx.wallet.getBalance()` | The caller\'s morsel balance |',

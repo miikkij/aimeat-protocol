@@ -7601,7 +7601,7 @@ components:
       description: A recurring schedule owned by the server clock (reuses ScheduledJobRecord).
       properties:
         id: { type: string }
-        type: { type: string, enum: [extension, core, ai, agent_task, eco-capability, connections-publish, refinery, dataproduct] }
+        type: { type: string, enum: [extension, core, ai, agent_task, eco-capability, connections-publish, refinery, dataproduct, function] }
         cron: { type: string }
         enabled: { type: boolean }
         timezone: { type: string, description: IANA timezone }
@@ -7626,7 +7626,9 @@ components:
       type: object
       required: [kind, cron]
       properties:
-        kind: { type: string, enum: [ai, agent_task, extension, eco-capability, connections-publish, refinery, dataproduct] }
+        kind: { type: string, enum: [ai, agent_task, extension, eco-capability, connections-publish, refinery, dataproduct, function] }
+        function: { type: string, description: 'function: the AI function each fire runs, aifn:<owner>/<name>, one the caller may run; its output object is stored at output_key as the maker. `input` is its input, checked against its input schema at create. Needs ai:use and memory:write.' }
+        function_version: { type: string, description: 'function: the version each fire runs (MAJOR.MINOR.PATCH). Left out, each fire runs the current version.' }
         cron: { type: string, example: '0 7 * * *' }
         display_name: { type: string, description: 'The name the schedule is listed under. Without it, `title` is used, and without that "<kind> schedule".' }
         timezone: { type: string, example: Europe/Helsinki }
@@ -7819,7 +7821,7 @@ components:
             else's capability, API keys and quota.
           required: [kind]
           properties:
-            kind: { type: string, enum: [agent, export-out, trigger-geai, human-input, extension, datapackage, ai, workflow] }
+            kind: { type: string, enum: [agent, export-out, trigger-geai, human-input, extension, datapackage, ai, workflow, function] }
             workflow:
               type: string
               maxLength: 100
@@ -7830,10 +7832,16 @@ components:
                 workflow of its own workspace, or of the workspace `ws` names in the same organism, which runs
                 there with that workspace's rights and its doers' consent. A cycle (A runs B runs A) and more
                 than 5 levels of sub-workflows are refused at save.
+            function: { type: string, description: 'function: the AI function the step calls, aifn:<owner>/<name>, as the run''s principal on that principal''s AI. Costs work:request and ai:use. Its `input` is an object whose strings are templated with the run''s variables, or `input_key` names an owner record whose value is the input; its output object is written to `result_to_key`. A workspace workflow takes no function step.' }
+            input_key: { type: string, maxLength: 400, description: 'function: an owner-namespace key whose record is the input object (under the run''s key prefix).' }
             version:
-              type: integer
-              minimum: 1
+              oneOf:
+                - { type: integer, minimum: 1 }
+                - { type: string }
               description: >-
+                function: the version of the AI function the step runs (MAJOR.MINOR.PATCH), bound at save
+                to the function's version then unless the step names one; inside an AI function's workflow
+                body the function's lock wins.
                 workflow: the version of the child the step is bound to (a personal workflow's version, a
                 workspace workflow's published version). Left out, the save binds it to the version the stored
                 definition had, else to the version published now, writes it into the definition and answers it
@@ -76821,10 +76829,14 @@ paths:
                     holds once it is visible to others (`disabled` refuses owner and public,
                     `self_only` refuses public); a private function is allowed under every policy word.
                     Fields that later phases enforce (other payers, running in another's name, the
-                    levels adjustable and closed, bindings, calls, outside content, a body that is not
-                    a prompt) are 400 NOT_YET_SUPPORTED. On PUT, `function` publishes a new version,
-                    which must be higher than the current one (409 VERSION_NOT_NEWER) and keep the name.
-                  required: [name, version, prompt, input, output]
+                    levels adjustable and closed, bindings, outside content) are 400 NOT_YET_SUPPORTED.
+                    On PUT, `function` publishes a new version, which must be higher than the current
+                    one (409 VERSION_NOT_NEWER) and keep the name; the account's functions whose `calls`
+                    lock this one are then tested with the new version, and each one's lock moves (a
+                    new patch version of it) only when all its tests pass. GET /v1/capabilities/{id}
+                    lists those update plans, the dependencies both ways and, for a prompt, the
+                    exported prompt.
+                  required: [name, version, input, output]
                   properties:
                     name: { type: string, pattern: '^[a-z0-9][a-z0-9-]{1,59}$' }
                     version: { type: string, description: MAJOR.MINOR.PATCH }
@@ -76832,7 +76844,45 @@ paths:
                     summary: { type: string, maxLength: 1000 }
                     situation: { type: string, maxLength: 500 }
                     license: { type: string, maxLength: 80 }
-                    prompt: { type: string, maxLength: 20000, description: The instructions the model follows; the caller's input reaches it as data. }
+                    prompt: { type: string, maxLength: 20000, description: "The instructions the model follows; the caller's input reaches it as data. Required unless `body` names a workflow or an extension." }
+                    body:
+                      type: object
+                      description: >-
+                        What runs, when it is not a prompt. `workflow`: one run of the owner's workflow
+                        at a saved `version`, with the input's fields as its declared variables (and
+                        `input` as the whole input in JSON); the record at `output_key` (holding {run})
+                        is the output. `extension`: one action of an extension installed in the owner's
+                        account, with the input as its input. Both run only for the owner's account and
+                        its agents; the output is checked against the output schema with no retry.
+                      properties:
+                        kind: { type: string, enum: [prompt, workflow, extension] }
+                        prompt: { type: string, maxLength: 20000 }
+                        workflow: { type: string }
+                        version: { type: integer, minimum: 1 }
+                        output_key: { type: string, maxLength: 300 }
+                        extension: { type: string }
+                        action: { type: string }
+                    calls:
+                      type: array
+                      maxItems: 20
+                      description: >-
+                        The lock: every function the body calls (a workflow step of kind function, or
+                        ctx.ai.fn in an extension), each at the version it was tested with, which runs
+                        whatever the step pinned. A call the lock does not name is refused at run
+                        (CALL_NOT_DECLARED). Checked at save: each one the writer may run, at a kept
+                        version, and no cycle back (409 FUNCTION_CYCLE). Not on a prompt body.
+                      items:
+                        type: object
+                        required: [function, version]
+                        properties:
+                          function: { type: string, description: 'aifn:<owner>/<name>' }
+                          version: { type: string, description: MAJOR.MINOR.PATCH }
+                    limits:
+                      type: object
+                      properties:
+                        maxDepth: { type: integer, minimum: 1, maximum: 8, description: How many functions deep the chain below this one may go (default 4). }
+                        timeoutMs: { type: integer, minimum: 1000, maximum: 300000, description: How long the whole run may take (default 120000). }
+                        maxCostUsdPerRun: { type: number, exclusiveMinimum: 0, maximum: 100, description: The most the whole chain may cost in one run. }
                     input: { type: object, description: JSON Schema of the input object (type object). }
                     output: { type: object, description: JSON Schema of the output object (type object). }
                     ai:
@@ -77071,6 +77121,28 @@ paths:
                   description: >-
                     For an AI function: the version to run, one its record still keeps (404
                     VERSION_NOT_FOUND otherwise). Left out, the current version runs.
+                dry_run:
+                  type: boolean
+                  description: >-
+                    For an AI function: a development run. No cache is read or written, a workflow
+                    body runs as a sandbox run, and `function.trace` lists every function the run
+                    called, top first, with its version, body, model, model calls, cost, the names of
+                    the fields it sent and, for a prompt, the messages the model got.
+                compare_version:
+                  type: string
+                  description: >-
+                    For an AI function: also run this kept version on the same input, uncached.
+                    `function.compare` holds its version, output, model, model calls and cost.
+                check_output:
+                  description: >-
+                    For an AI function: no run and no model call. The answer a person's own AI gave
+                    for the function's exported prompt (`function.prompt_export` on the capability),
+                    as the object or the text holding it; `result` is { valid, version, output } or
+                    { valid: false, errors }. At most 200 000 characters, and not with dry_run or
+                    compare_version (400 INVALID_INPUT).
+                  oneOf:
+                    - type: string
+                    - type: object
       responses:
         '200':
           description: >-
@@ -77080,7 +77152,13 @@ paths:
             provenance record. The function runs as the caller: the caller's role settings and model
             policy apply and the caller's key pays. 502 OUTPUT_SHAPE when the model's answer missed the
             output schema twice; 403 FUNCTION_CALLER_NOT_SUPPORTED for a session of another node or
-            the anonymous principal; an AI call's refusal keeps its own status and code.
+            the anonymous principal; an AI call's refusal keeps its own status and code. A function
+            whose body is a workflow or an extension action runs only for the function's own account
+            and its agents (403 BODY_RUNS_IN_OWNER_ACCOUNT), and its calls of other functions are held
+            to the versions its `calls` lock: a call it does not declare is 409 CALL_NOT_DECLARED, a
+            cycle 409 FUNCTION_CYCLE, a chain deeper than its limits 409 DEPTH_EXCEEDED, past its cost
+            ceiling 409 COST_CEILING, past its time 504 FUNCTION_TIMEOUT. `function.run_id` names a
+            workflow body's run.
           content:
             application/json:
               schema:

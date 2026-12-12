@@ -29029,6 +29029,7 @@
   "profile.workflows.cover.kind.extension": "una extensión",
   "profile.workflows.cover.kind.datapackage": "un paquete de datos",
   "profile.workflows.cover.kind.workflow": "otro flujo de trabajo",
+  "profile.workflows.cover.kind.function": "una función de IA",
   "profile.workflows.cover.sig.none": "no necesita nada",
   "profile.workflows.cover.sig.and": " y ",
   "profile.workflows.cover.sig.or": " o ",

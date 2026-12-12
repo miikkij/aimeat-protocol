@@ -106,6 +106,8 @@
  *   v1.29.0 — 2026-12-09 — Workflow pipelines plan, landing L5 (models/workflow-subflow.ts): the step action
  *     `workflow` (run another workflow at a bound version), WorkflowRunStep.child, WorkflowRun.parent and .treeCost,
  *     and the save's `accept_contract_change`.
+ *   v1.30.0 — 2026-12-12 — AI functions phase 2 (models/workflow-function-step.ts): the step action `function`
+ *     and WorkflowRun.fnChain.
  */
 import { z } from 'zod';
 import { WorkflowCostConfirmationSchema, ON_COST_LIMIT, ON_NO_PROGRESS, type WorkflowCostConfirmation, type WorkflowRunCostGuard, type WorkflowCostHold } from './workflow-cost.js';
@@ -116,6 +118,7 @@ import { StepDoerSchema, type StepDoer } from './workflow-doer.js';
 import { WorkflowStepActionSchema } from './workflow-step-action-schema.js';
 import { WorkflowJoinSchema, WorkflowForEachSchema, type WorkflowJoin, type WorkflowForEach, type WorkflowRunBranch } from './workflow-fanout.js';
 import type { WorkflowChildAction, WorkflowChildRef, WorkflowRunParent, WorkflowRunTreeCost, WorkflowTreeLedger } from './workflow-subflow.js';
+import type { WorkflowFunctionStepAction, WorkflowRunFunctionChain } from './workflow-function-step.js';
 
 // ── Localized string ─────────────────────────────────────────────────────────
 // A plain string, or a { locale: text } map (e.g. { en_US: "…", fi_FI: "…" }).
@@ -163,6 +166,7 @@ export type WorkflowStepAction =
   | WorkflowAiStepAction
   /** Run another workflow, at the version the step is bound to, as this step (workflow-subflow.ts). */
   | WorkflowChildAction
+  | WorkflowFunctionStepAction // one AI function by name, its output to a key (workflow-function-step.ts)
   | { kind: 'export-out'; geai: string; capability?: string; from: string }
   | { kind: 'trigger-geai'; geai: string; capability: string; input?: Record<string, unknown> }
   // human-input: park the run (StepState 'waiting-human') until the owner answers via
@@ -792,6 +796,7 @@ export interface WorkflowRun {
   parent?: WorkflowRunParent;
   /** A run in a tree of sub-workflows: what the rest of the tree spent and holds, and the root's cap (run-cost.ts). */
   treeCost?: WorkflowRunTreeCost;
+  fnChain?: WorkflowRunFunctionChain; // a run an AI function's workflow body started: its chain (services/ai-functions/chain.ts)
   /** The root run of a tree: the tree's spend record, written only by tree-ledger.ts with compare-and-set. */
   treeLedger?: WorkflowTreeLedger;
   startedAt: string;

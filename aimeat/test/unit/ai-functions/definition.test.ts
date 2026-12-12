@@ -6,6 +6,7 @@
  *   refusal of fields later phases enforce), the semver order, the function id, the parse of a
  *   model's answer, the cache's input hash and the call log's field names.
  * @version-history
+ *   v1.1.0 — 2026-12-12 — `calls` and a workflow or extension body are phase 2's and leave the later-phase list (chain.test.ts covers them).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 1).
  */
 import { describe, it, expect } from 'vitest';
@@ -67,9 +68,7 @@ describe('checkDefinition', () => {
     { payers: { allowed: ['caller', 'owner'] } },
     { runAs: { allowed: ['app'] } },
     { visibility: { bindings: [{ app: 'a/b' }] } },
-    { calls: [{ function: 'aifn:a/b' }] },
     { externalContent: true },
-    { body: { kind: 'extension', extension: 'x', action: 'y' } },
   ])('refuses the later-phase field %j with NOT_YET_SUPPORTED', (patch) => {
     const r = checkDefinition({ ...base, ...patch });
     expect(r.ok).toBe(false);

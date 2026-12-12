@@ -207,6 +207,7 @@ import { refreshOpenings } from '../services/internet-opening/opening-registry.j
 import { refreshAppDomains } from '../services/app-domains/registry.js';
 import { startAgentStop } from '../services/agent/stop-drill.js';
 import { registerScheduleKinds } from './schedule-kinds.js';
+import { registerAiFunctions } from './ai-functions.js';
 import { bindLegacyExtensionSecrets } from '../services/extension/secrets.js';
 import { sealLegacyTransportSecrets } from '../services/mcp-client/transport-secrets.js';
 import { removeDeletedAgentsConnections } from '../services/connections/agent-orphans.js';
@@ -287,6 +288,8 @@ export async function initializeServices(
   await startAgentStop({ storage, config });
   // The refinery, ai and dataproduct kinds (./schedule-kinds.ts).
   registerScheduleKinds(scheduler, storage, config);
+  // ctx.ai.fn and the schedule kind `function` (./ai-functions.ts).
+  registerAiFunctions(scheduler, storage, config);
 
   // Seed standardized profile schemas — Phase 0.4
   bootSeeds.track(seedProfileSchemas(storage, `system@${config.nodeId}`)

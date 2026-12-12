@@ -27,6 +27,8 @@
  *   const out = await invokeExtensionAction({ config, storage, enforcePaywall, extRef, actionId, input, caller, paywall: { res } });
  *   if (out.kind === 'ok') ... else if (out.kind === 'refused') ... // 'paywall': the responder already holds the answer
  * @version-history
+ *   2026-12-12 — ctx.ai.fn beside ctx.ai.start, as the installer (ai-fn-hook.ts), and `functionChain`: a run that is an
+ *     AI function's body holds its calls to the function's lock (AI functions phase 2).
  *   v1.5.1 -- 2026-12-03 -- Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-12-01 — ctx.caller.purchases: the paid purchases a call presented, of the app the extension
  *     gates, for a visitor too (commerce/product-sale.ts).
@@ -121,6 +123,7 @@ import { isPersonDecision, waitsForPerson, personDecidesText, PERSON_DECIDES } f
 import { askPersonToDecide } from './person-decision.js';
 import { wherePersonDecides } from './decision-where.js';
 import { purchasesForCall } from '../../commerce/product-sale.js';
+import { extensionFnBuilder } from './ai-fn-hook.js';
 
 /**
  * What kind of principal runs the action: the caller object's kind (services/caller-context.ts), or
@@ -214,6 +217,19 @@ export interface ExtensionInvokeArgs {
    * The run reads the paid ones of the app the extension gates as ctx.caller.purchases.
    */
   purchases?: string[];
+  /**
+   * The chain of AI functions this run is the body of (services/ai-functions/body-extension.ts): its
+   * ctx.ai.fn calls are held to the function's declared calls and locks. Opaque here.
+   */
+  functionChain?: unknown;
+}
+
+/** ctx.ai with ctx.ai.fn beside start and result, when the AI function service registered its builder. */
+function withFunctionCall(
+  ai: ExtensionCtx['ai'], args: { extName: string; installerGhii: string; asPrincipal?: string; chain?: unknown },
+): ExtensionCtx['ai'] {
+  const build = extensionFnBuilder();
+  return ai && build ? { ...ai, fn: build(args) } : ai;
 }
 
 /** The one answer a party gets for an extension that is not its app's member check, or does not exist. */
@@ -441,11 +457,16 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
         trail,
       }),
       // Background model calls are billed to the INSTALLER, read from the record, never the caller.
-      ai: maybeExtensionAi({
+      ai: withFunctionCall(maybeExtensionAi({
         service: nodeContext().aiJobs, extName: ext.name, extOwner: ext.installedBy,
         nodeId: config.nodeId, createdBy: caller.gaii,
         // The code's writer invoking its own extension: its jobs read what it may read (v75).
         installedByPrincipal: ext.installedByPrincipal, caller,
+      }), {
+        // ctx.ai.fn, as the installer like ctx.ai.start; the code's writer invoking its own extension runs as itself.
+        extName: ext.name, installerGhii: `${ext.installedBy}@${config.nodeId}`,
+        ...(ext.installedByPrincipal?.includes('#') && ext.installedByPrincipal === caller.gaii ? { asPrincipal: caller.gaii } : {}),
+        ...(args.functionChain !== undefined ? { chain: args.functionChain } : {}),
       }),
       buy: async (appRef: string, tool: string, buyInput?: Record<string, unknown>) => {
         const { buyForExtension } = await import('./purchase.js');

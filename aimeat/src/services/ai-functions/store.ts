@@ -20,12 +20,13 @@
  * @usage
  *   const rec = await readFunction(storage, ownerGhii, 'rate-offer');
  * @version-history
+ *   v1.1.0 — 2026-12-12 — loadFunctionForRow moved here from ops.ts unchanged, so the run, the job and the plan read it without an import cycle (phase 2).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 1).
  */
 import { createHash } from 'node:crypto';
 import type { Storage, CapabilityRecord } from '../../storage/interface.js';
 import { serviceRecords } from '../service-records.js';
-import { compareSemver, functionRef, LIMITS, type AiFunctionDefinition, type AiFunctionRecord } from './definition.js';
+import { compareSemver, functionRef, parseFunctionRef, LIMITS, type AiFunctionDefinition, type AiFunctionRecord } from './definition.js';
 
 /** The record prefix in the account's service namespace. */
 export const FUNCTION_RECORD_PREFIX = 'aifn.';
@@ -118,6 +119,14 @@ export function rowFor(
     tags: [...new Set(['ai-function', ...def.tags])],
     createdAt: meta.createdAt ?? meta.now, updatedAt: meta.now,
   };
+}
+
+/** The record behind a function row, or null when the row is not a function's or the record is gone. */
+export async function loadFunctionForRow(storage: Storage, cap: CapabilityRecord): Promise<AiFunctionRecord | null> {
+  if (cap.source.type !== 'ai-function') return null;
+  const parsed = parseFunctionRef(cap.source.ref);
+  if (!parsed) return null;
+  return readFunction(storage, cap.ownerGhii, parsed.name);
 }
 
 /** Write the row of the current version: a new row, or the fields that follow the version on the old one. */

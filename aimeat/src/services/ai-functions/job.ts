@@ -27,7 +27,7 @@ import type { AiCallerContext } from '../ai/caller-context.js';
 import { principalCaller } from '../caller-facts.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { capabilityHiddenFrom } from '../capabilities/reach.js';
-import { loadFunctionForRow } from './ops.js';
+import { loadFunctionForRow } from './store.js';
 import { assertFunctionInput, pickVersion, runAiFunction, FunctionRunError, type FunctionRunResult } from './run.js';
 import type { AiFunctionRecord } from './definition.js';
 
@@ -40,8 +40,8 @@ export interface AiJobFunction {
   input: Record<string, unknown>;
 }
 
-/** The function behind `id` when `principal` may run it, or the refusal a call would get. */
-async function reachableFunction(storage: Storage, principal: string, id: string): Promise<AiFunctionRecord> {
+/** The function behind `id` when `principal` may run it, or the refusal a call would get. Shared by every caller that is not a door. */
+export async function reachableFunction(storage: Storage, principal: string, id: string): Promise<AiFunctionRecord> {
   const cap = await storage.getCapability(id);
   // A private function of another account answers as a missing id, as the invoke route does.
   if (!cap || cap.source.type !== 'ai-function' || capabilityHiddenFrom(cap, principal)) {

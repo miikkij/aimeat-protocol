@@ -176,6 +176,8 @@
  *     Security review of L5: a paid call in a tree is held in the root's spend record (tree-ledger.ts treeAdmit,
  *     treeAnswered) and the runs that waited for room are passed again (later); a child's first pass is its own,
  *     after the parent's; a child nothing waits for is cancelled after the save (orphanChildren); cancelOpenRuns.
+ *   2026-12-12 — startRun takes `pinned` and `fnChain` (AI functions phase 2): an AI function's workflow body runs the
+ *     version the function is locked to, does not wait for another run in flight, and carries the chain of functions.
  */
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
@@ -360,7 +362,8 @@ export class WorkflowEngine {
   // ── start a run ──────────────────────────────────────────────────────────────
   async startRun(ownerGhii: string, ownerName: string, workflowId: string, opts: StartRunOpts): Promise<StartRunResult> {
     // A sub-workflow step's child runs the version its step is bound to, not the stored one (engine-child.ts).
-    const stored = opts.child ? { def: opts.child.def, version: opts.child.version } : await readWorkflow(this.storage, ownerGhii, workflowId);
+    const pinned = opts.child ?? opts.pinned; // an AI function's workflow body runs its locked version (ai-functions/body-workflow.ts)
+    const stored = pinned ? { def: pinned.def, version: pinned.version } : await readWorkflow(this.storage, ownerGhii, workflowId);
     if (!stored) return { error: [`workflow "${workflowId}" not found`] };
     const def = stored.def;
 
@@ -403,7 +406,7 @@ export class WorkflowEngine {
     // saying the keys distinguish runs (a case reference in vars, the built-in {run}); the
     // validator refuses it beside `fresh`, which wipes the produced keys at start and would take the
     // other run's work with it. signals-only is read-only and never overlaps anything.
-    if (opts.mode === 'full-live' && !def.parallel && !opts.eachEvent && !opts.child) {
+    if (opts.mode === 'full-live' && !def.parallel && !opts.eachEvent && !opts.child && !opts.fnChain) {
       const active = await readActiveRuns(this.storage, this.config.nodeId);
       const inFlight = active.find(a => a.workflowId === workflowId && a.ownerGhii === ownerGhii);
       if (inFlight) {
@@ -437,7 +440,7 @@ export class WorkflowEngine {
       // Asked again before every dispatch (dispatch-authority.ts): the starter, or the trigger's saver.
       principal: runPrincipalAtStart(def, opts.caller, ownerGhii),
       ...(def.scope && opts.startedBy ? { startedBy: opts.startedBy } : {}),
-      ...(loops.loops ? { loops: loops.loops } : {}), ...(opts.child ? { parent: opts.child.parent } : {}),
+      ...(loops.loops ? { loops: loops.loops } : {}), ...(opts.child ? { parent: opts.child.parent } : {}), ...(opts.fnChain ? { fnChain: opts.fnChain } : {}),
     };
 
     if (opts.mode === 'signals-only') {
