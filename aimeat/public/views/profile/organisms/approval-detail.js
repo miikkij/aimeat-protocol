@@ -18,6 +18,7 @@
  *   const d = approvalDetail(a);
  *   html`<${Name} desc=${d.lines}>${d.name}<//>`
  * @version-history
+ *   v1.2.1 — 2026-12-12 — An objective's statement loses its closing stop in the line, which ends with one.
  *   v1.2.0 — 2026-12-12 — An agent's structure change of a workspace or the organism is named by what it
  *     does: the spaces, objectives and AI rules it adds, removes or changes (`context.change`,
  *     services/organism/manifest-change.ts; wish-hyv-ksynt-pyynt-n-ytt-muutoksen-ja-kelpaa-vain-siihen).
@@ -96,7 +97,10 @@ const RULE_WORDS = { level: 'ruleLevel', always_ask: 'ruleAlwaysAsk', rules: 'ru
 function structureLines(change) {
   const lines = [];
   const names = (l) => namesOf(l);
-  const labels = (l) => namesOf(l.map((o) => o.label));
+  // An objective's statement is a sentence of its own: its closing stop is dropped, because the
+  // line the statement goes into ends with one.
+  const label = (o) => String(o.label || '').replace(/[.!?。]+\s*$/, '');
+  const labels = (l) => namesOf(l.map(label));
   if (change.name) {
     lines.push(change.name.before
       ? t(k('renamed'), { before: change.name.before, after: change.name.after || '' })
@@ -106,7 +110,7 @@ function structureLines(change) {
   if (change.spaces?.removed?.length) lines.push(t(k('spacesRemoved'), { names: names(change.spaces.removed) }));
   if (change.spaces?.changed?.length) lines.push(t(k('spacesChanged'), { names: names(change.spaces.changed) }));
   for (const o of change.objectives?.added || []) {
-    lines.push(o.kpis?.length ? t(k('objectiveAddedKpis'), { label: o.label, kpis: namesOf(o.kpis) }) : t(k('objectiveAdded'), { label: o.label }));
+    lines.push(o.kpis?.length ? t(k('objectiveAddedKpis'), { label: label(o), kpis: namesOf(o.kpis) }) : t(k('objectiveAdded'), { label: label(o) }));
   }
   if (change.objectives?.removed?.length) lines.push(t(k('objectivesRemoved'), { names: labels(change.objectives.removed) }));
   if (change.objectives?.changed?.length) lines.push(t(k('objectivesChanged'), { names: labels(change.objectives.changed) }));
