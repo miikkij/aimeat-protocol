@@ -17,9 +17,10 @@
  * @structure MESSAGES_PAGE_PATH · conversationPath · readAddress · showAddress · findConversation · pointAtMessage
  * @usage const asked = readAddress(); if (asked) openAddressed(asked);
  * @version-history
+ *   v1.1.0 — 2026-12-12 — A message taller than the thread's pane comes into view at its start: centred,
+ *     a long message showed its middle, with its sender and first words above the pane (seen on aimeat.io).
  *   v1.0.0 — 2026-12-12 — Initial (TARGET-098).
  */
-import { flashMessage } from '/components/Message.js';
 import { swallowed } from '/js/swallowed.js';
 
 /** The Messages page itself. */
@@ -71,9 +72,21 @@ export function findConversation(conversations, id) {
   return null;
 }
 
+/** The nearest element above `el` that scrolls, or null. */
+function scrollerOf(el) {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const y = getComputedStyle(p).overflowY;
+    if ((y === 'auto' || y === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+  }
+  return null;
+}
+
 /**
  * Scroll one message of the open thread into view and mark it, once it is drawn. An instant scroll,
- * so the thread's own pin to its newest message (use-thread-ux.js) sees a move and stops.
+ * so the thread's own pin to its newest message (use-thread-ux.js) sees a move and stops. A message
+ * taller than the thread's pane comes into view at its start, where its sender and first words are;
+ * a shorter one is centred. The mark is flashMessage's, without its centring scroll, which would put a
+ * tall message's start out of view again.
  * @param {string} messageId
  * @param {number} [tries]
  */
@@ -84,6 +97,9 @@ export function pointAtMessage(messageId, tries = 20) {
     if (tries > 0) setTimeout(() => pointAtMessage(messageId, tries - 1), 100);
     return;
   }
-  el.scrollIntoView({ block: 'center' });
-  flashMessage(domId);
+  const pane = scrollerOf(el);
+  const tall = el.getBoundingClientRect().height > (pane ? pane.clientHeight : window.innerHeight) - 24;
+  el.scrollIntoView({ block: tall ? 'start' : 'center' });
+  el.classList.add('message--flash');
+  setTimeout(() => el.classList.remove('message--flash'), 1400);
 }
