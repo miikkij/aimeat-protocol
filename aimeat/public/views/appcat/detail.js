@@ -332,7 +332,8 @@ function DetailView({ given, onClose }) {
     const id = wantedSection.current;
     if (!id || !visible.some(({ mod }) => mod.meta.id === id)) return;
     wantedSection.current = null;
-    setTimeout(() => d.scrollTo(id), 0);
+    // Brought up again as the sections above it load their own content and grow.
+    for (const ms of [0, 700, 1600]) setTimeout(() => d.scrollTo(id), ms);
     const url = new URL(location.href);
     url.searchParams.delete('section');
     history.replaceState(history.state, '', url.pathname + url.search + url.hash);

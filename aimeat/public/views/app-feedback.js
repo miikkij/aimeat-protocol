@@ -118,13 +118,19 @@ export default function AppFeedback({ navigate }) {
   const [aiOpen, setAiOpen] = useState(false);
 
   useEffect(() => {
-    try { setSignedIn(!!getSession()); } catch (err) { swallowed('app-feedback: session', err); }
+    const read = () => { try { setSignedIn(!!getSession()); } catch (err) { swallowed('app-feedback: session', err); } };
+    read();
+    // A sign-in from the page header changes the session without this page asking for it.
+    window.addEventListener('aimeat-auth-change', read);
+    return () => window.removeEventListener('aimeat-auth-change', read);
   }, []);
 
   const path = where ? `/v1/apps/${encodeURIComponent(where.owner)}/${encodeURIComponent(where.file)}/feedback` : '';
+  // The page lists what this person gave, also when they build the app and could read every item.
+  const readPath = `${path}?mine=1`;
   const load = () => {
     if (!where) { setFailed(true); return; }
-    const read = signedIn ? apiGet(path) : fetch(path).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`feedback ${r.status}`))));
+    const read = signedIn ? apiGet(readPath) : fetch(readPath).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`feedback ${r.status}`))));
     read.then((b) => setState((b && b.data) || null)).catch((err) => { swallowed('app-feedback: read', err); setFailed(true); });
   };
   useEffect(load, [signedIn, path]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -168,7 +174,7 @@ export default function AppFeedback({ navigate }) {
 
   const withdraw = async (item) => {
     if (!window.confirm(tr('withdrawConfirm'))) return;
-    try { await apiDelete(`${path}/${encodeURIComponent(item.id)}`); load(); }
+    try { await apiDelete(`${path}/${encodeURIComponent(item.id)}`); setMessage(null); load(); }
     catch (err) { setMessage({ error: true, text: (err && err.message) || tr('notSent') }); }
   };
 

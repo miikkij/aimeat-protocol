@@ -135,6 +135,8 @@ await test('the build reads every item; the giver reads their own; a stranger re
     assert(g.body.data.inside_the_build === false && g.body.data.items.length === 1 && g.body.data.items[0].id === first.id, `giver ${show(g)}`);
     const s = await read(stranger.token);
     assert(s.body.data.items.length === 0 && s.body.data.counts === undefined, `stranger ${show(s)}`);
+    const mine = await json(`/v1/apps/${owner.name}/${APP}/feedback?mine=1`, { headers: auth(owner.token) });
+    assert(mine.status === 200 && mine.body.data.items.length === 0, `mine=1 lists only what the caller gave, also inside the build: ${show(mine)}`);
 });
 
 await test('the owner\'s overview names the app with its open feedback; a visitor who is not signed in gets none', async () => {

@@ -51403,6 +51403,7 @@ paths:
         - { name: owner, in: path, required: true, schema: { type: string } }
         - { name: filename, in: path, required: true, schema: { type: string } }
         - { name: status, in: query, required: false, schema: { type: string } }
+        - { name: mine, in: query, required: false, schema: { type: string, enum: ['1', 'true'] }, description: Only the items the caller gave, also for a caller inside the build. }
       responses:
         '200':
           description: OK

@@ -149,7 +149,7 @@ function counts(items: AppFeedbackItem[], now: number) {
 
 /** GET .../feedback: the switch for anybody, every item for the build, a giver's own items for them. */
 export async function readFeedbackFor(
-  storage: Storage, config: AimeatConfig, caller: MaybeCaller | null | undefined, ref: FeedbackRef, query: { status?: unknown } = {},
+  storage: Storage, config: AimeatConfig, caller: MaybeCaller | null | undefined, ref: FeedbackRef, query: { status?: unknown; mine?: unknown } = {},
 ): Promise<AppOpOutcome> {
   const found = await feedbackApp(storage, config, caller, ref);
   if (!found.ok) return found;
@@ -159,7 +159,9 @@ export async function readFeedbackFor(
   const now = Date.now();
   const all = liveItems(await readAppFeedback(storage, appId), now);
   const me = signedIn(caller) && !isForeignPrincipal(caller) ? ownerCoordinate(caller, config.nodeId) : null;
-  let items = inside ? all : me ? all.filter(i => i.by === me) : [];
+  // `mine`: only what this caller gave, whoever they are (the feedback page lists a person's own).
+  const mineOnly = query.mine === true || query.mine === '1' || query.mine === 'true';
+  let items = inside && !mineOnly ? all : me ? all.filter(i => i.by === me) : [];
   const status = typeof query.status === 'string' ? query.status : '';
   if (status === 'open') items = items.filter(isOpen);
   else if ((FEEDBACK_STATUSES as readonly string[]).includes(status)) items = items.filter(i => i.status === status);

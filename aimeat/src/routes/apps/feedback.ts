@@ -71,7 +71,7 @@ export function registerFeedbackRoutes(router: Router, config: AimeatConfig, sto
 
   // ── GET .../feedback — whether the app takes feedback, and the items this caller may read ──
   router.get('/v1/apps/:owner/:filename/feedback', optionalAuth(), async (req, res) =>
-    sendAppOp(res, config.nodeId, await readFeedbackFor(storage, config, req.auth ?? null, refOf(req), { status: req.query.status })));
+    sendAppOp(res, config.nodeId, await readFeedbackFor(storage, config, req.auth ?? null, refOf(req), { status: req.query.status, mine: req.query.mine })));
 
   // ── POST .../feedback — give feedback ──
   router.post('/v1/apps/:owner/:filename/feedback', requireAuth(), requireScope('social:write'), validateBody(SendSchema, config.nodeId), async (req, res) =>

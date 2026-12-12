@@ -7673,12 +7673,12 @@
     },
     "msg": {
       "subject": "Palaute sovelluksesta {{app}}: {{kind}}",
-      "opening": "Palaute sovelluksestasi {{app}} ({{kind}}):",
+      "opening": "Palaute sovelluksesta {{app}} ({{kind}}):",
       "version": "versio {{version}}",
       "view": "sivu {{view}}",
       "lang": "kieli {{lang}}",
       "browser": "{{browser}}",
-      "handle": "Vastaa tähän tai käsittele palaute sovelluksen Palaute-osiossa: {{url}}",
+      "handle": "Sovelluksen kehittäjät vastaavat tähän ja käsittelevät palautteen sovelluksen Palaute-osiossa: {{url}}",
       "follow": "Palautteesi sovelluksesta {{app}}: {{url}}",
       "status": {
         "read": "Tekijä on lukenut palautteesi sovelluksesta {{app}}.",

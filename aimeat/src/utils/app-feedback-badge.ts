@@ -87,7 +87,7 @@ export function feedbackBadgeSnippet(spec: FeedbackBadgeSpec): string {
     + `#${id}>span{display:none!important;position:fixed!important;left:${left}!important;right:auto!important;`
     + 'bottom:52px!important;top:auto!important;z-index:2147483647!important;flex-direction:column!important;'
     + 'gap:4px!important;box-sizing:border-box!important;margin:0!important;padding:10px 14px!important;'
-    + `max-width:min(320px,calc(100vw - 24px))!important;border-radius:14px!important;color:#fff!important;${surface}`
+    + `max-width:min(320px,calc(100vw - 12px - ${left}))!important;border-radius:14px!important;color:#fff!important;${surface}`
     + `font-size:13px!important;line-height:1.35!important;${font}text-align:left!important}`
     // The 8px between panel and button, made hoverable, so the pointer reaches the link.
     + `#${id}>span::after{content:""!important;position:absolute!important;left:0!important;right:0!important;`

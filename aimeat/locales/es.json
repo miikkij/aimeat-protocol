@@ -6607,12 +6607,12 @@
     },
     "msg": {
       "subject": "Comentarios sobre {{app}}: {{kind}}",
-      "opening": "Comentarios sobre tu aplicación {{app}} ({{kind}}):",
+      "opening": "Comentarios sobre {{app}} ({{kind}}):",
       "version": "versión {{version}}",
       "view": "página {{view}}",
       "lang": "idioma {{lang}}",
       "browser": "{{browser}}",
-      "handle": "Responde aquí o atiéndelos en la sección Comentarios de la aplicación: {{url}}",
+      "handle": "Los desarrolladores de la aplicación responden aquí y los atienden en la sección Comentarios de la aplicación: {{url}}",
       "follow": "Tus comentarios sobre {{app}}: {{url}}",
       "status": {
         "read": "El autor leyó tus comentarios sobre {{app}}.",

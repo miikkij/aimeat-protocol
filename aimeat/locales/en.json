@@ -7534,12 +7534,12 @@
     },
     "msg": {
       "subject": "Feedback on {{app}}: {{kind}}",
-      "opening": "Feedback on your app {{app}} ({{kind}}):",
+      "opening": "Feedback on {{app}} ({{kind}}):",
       "version": "version {{version}}",
       "view": "page {{view}}",
       "lang": "language {{lang}}",
       "browser": "{{browser}}",
-      "handle": "Answer it here, or handle it in the app's Feedback section: {{url}}",
+      "handle": "The app's builders answer here and handle it in the app's Feedback section: {{url}}",
       "follow": "Your feedback on {{app}}: {{url}}",
       "status": {
         "read": "The author has read your feedback on {{app}}.",

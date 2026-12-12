@@ -100,7 +100,8 @@ export default function FeedbackSection({ d }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by the app on purpose
   useEffect(() => { setData(null); load(); }, [d.ref]);
   useEffect(() => {
-    const onLive = (e) => { const ds = e && e.detail && e.detail.domains; if (!ds || ds.includes('app-feedback') || ds.includes('apps')) load(); };
+    // detail.domains is a Set (lib/live-updates.js relayLiveUpdates).
+    const onLive = (e) => { const ds = e.detail?.domains; if (ds && !ds.has('app-feedback') && !ds.has('apps')) return; load(); };
     window.addEventListener('aimeat-live-update', onLive);
     return () => window.removeEventListener('aimeat-live-update', onLive);
   }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -165,7 +166,7 @@ export default function FeedbackSection({ d }) {
       <${Choice} label=${x('feedback.modeLabel')} value=${data.mode} onChange=${setMode} disabled=${busy}
         options=${MODES.map((m) => ({ value: m, label: x(`feedback.mode.${m}`) }))} />
       <${Note} kind="hint" chapter>${x(`feedback.mode.${data.mode}Says`)}<//>
-      ${data.mode !== 'off' ? html`<${Note} kind="meta" mono>${x('feedback.pageAddress')} ${data.feedback_page}<//>` : null}`
+      ${data.mode !== 'off' ? html`<${Note} kind="meta" mono>${x('feedback.pageAddress')} <span class="afb-addr">${data.feedback_page}</span><//>` : null}`
       : html`<${Note} kind="hint" chapter>${x(`feedback.mode.${data.mode}Says`)}<//>`}
     <${Note} kind="state" tone=${c.open ? 'attention' : undefined}>${x('feedback.counts', { open: c.open, total: c.total, stale: c.stale })}<//>
     ${c.total ? html`
