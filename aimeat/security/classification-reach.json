@@ -3184,6 +3184,12 @@
       },
       "why": "Reviewed 2026-12-11 (app catalogue B5), the node's own read: a place's purchase record in the package-place-purchase system namespace no principal addresses, read to complete it and swept after 30 days. Commercial records, not anybody's content."
     },
+    "src/services/packages/sale/package-place-refund.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-12 (app catalogue B5, refund), the node's own read: which payment paid for which place's package, in the package-place-payments system namespace no principal addresses, read when the seller's Stripe tells of a full refund. Commercial records, not anybody's content."
+    },
     "src/services/packages/sale/package-seller-profile.ts": {
       "reads": {
         "getMemory": 1

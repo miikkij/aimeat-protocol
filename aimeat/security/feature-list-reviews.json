@@ -293,7 +293,7 @@
         "aimeat/src/routes/agents/purchase-limit.ts",
         "aimeat/src/commerce/session-record.ts"
       ],
-      "digest": "sha256:e87ea869f5a494195dd6be0f"
+      "digest": "sha256:947e3508385bca30ea7326e5"
     },
     "15. Bookkeeping and business": {
       "reviewedOn": "2026-12-10",
@@ -1194,7 +1194,7 @@
     "14. Economy, marketplace and payments": {
       "aimeat/src/tool-catalog/definitions/commerce.ts": "fe3973cca7b5fff7",
       "aimeat/src/tool-catalog/definitions/exchange.ts": "c3c1c9721aefc495",
-      "aimeat/src/routes/commerce-webhooks.ts": "ce395f13440bf188",
+      "aimeat/src/routes/commerce-webhooks.ts": "eb7d6fb62c9695f2",
       "aimeat/src/services/morsel.ts": "3d5e33c362495127",
       "aimeat/src/routes/commerce.ts": "56b0065a54d36e24",
       "aimeat/src/routes/exchange.ts": "24b56cee74596649",
