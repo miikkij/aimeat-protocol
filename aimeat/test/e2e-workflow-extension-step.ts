@@ -20,6 +20,7 @@
  *       is refused at save too — the second because such a step would green on any return at all.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workflow-extension-step
  * @version-history
+ *   2026-12-12 -- Test 11: a refused read answers 404 NOT_FOUND since 2026-12-11 (the memory read's existence fix); it asserted 403.
  *   2026-12-08 -- Test 13e drops the principal through helpers/run-record.ts (runs are table rows now).
  *   v1.3.0 -- 2026-10-21 -- Test 13e: a run with no recorded principal (started before 2026-10-20) is
  *     not asked again; the owner's run of a workflow its deleted agent saved dispatches as before.
@@ -454,9 +455,10 @@ await test('11. A stranger cannot read the result key the engine wrote for the o
   // The engine lands the action's return value in the OWNER's namespace so the owner's signals can
   // read it. That is the owner's data, and a second owner with a valid token of their own is
   // refused rather than served.
+  // 2026-12-11: was 403; a refused read is the 404 of a missing record (f-2026-11-26-public-memory-read-private-record-existence).
   const path = `/v1/memory/${encodeURIComponent(owner.gaii)}/${encodeURIComponent(RESULT_KEY)}`;
   const denied = await json(path, { headers: auth(stranger.token) });
-  assert(denied.status === 403, `a second owner must be refused, got ${denied.status}`);
+  assert(denied.status === 404 && denied.body?.error?.code === 'NOT_FOUND', `a second owner must be refused as a missing record, got ${denied.status}`);
 });
 
 await test('12. THE BINDING: a producer step and a datapackage step make a repeating package', async () => {
