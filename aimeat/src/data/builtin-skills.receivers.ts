@@ -71,7 +71,9 @@ Choose the target:
 | an event an agent must act on (an alarm, an order, a request) | \`{ organism_id, ws, space }\` naming a record space: each message is one published record, and an agent that watches the space wakes on it |
 
 The node tells the two from the workspace's space: a row space takes rows, a record space takes
-records, and a document space is refused (\`DOCUMENT_SPACE\`, 422). Into a record space the program
+records, and a document space is refused (\`DOCUMENT_SPACE\`, 422). A record space whose
+manifest names extensions takes a program's write only through that app's own tool, so a webhook
+into it is refused (403, reason \`FENCED_SPACE\`): give the program a space without extensions. Into a record space the program
 sends one JSON object per call with POST or PUT; the record's id is the address's last part, else
 one made from the Idempotency-Key, so a retry replaces it. PATCH, GET and DELETE are not offered
 there: the members read and remove records in the workspace. To make an agent act on the program's

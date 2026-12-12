@@ -10,6 +10,8 @@
  *   router, the builder, billing, rating, and a delivery's content.
  * @structure default OffersTab({ session, showToast }) — state, loads, handlers, the ctx bag, render
  * @version-history
+ *   v2.8.1 -- 2026-12-12 -- saveBilling passes who may buy (buyersWithoutAccount) and the daily limit for
+ *     one such buyer on to setOfferBilling; the selling editor's two new fields were dropped here.
  *   v2.8.0 -- 2026-11-27 -- Ask, build, the need search, the price and visibility, and a rating say a refusal in
  *     the page's language by its code (js/refusal-words.js, offers.refusal.*), each with its own sentence when the
  *     code has none, and as an error; the server's English sentence for an AI is no longer shown. A schedule-born
@@ -206,9 +208,9 @@ export default function OffersTab({ session, showToast }) {
     }
   };
   const clearAi = () => setAiResult(null);
-  const saveBilling = async (it, { tollMorsels, priceMoney, visibility }) => {
+  const saveBilling = async (it, { tollMorsels, priceMoney, visibility, buyersWithoutAccount, perBuyerDailyLimit }) => {
     try {
-      const r = await offersService.setOfferBilling(it.agent, it.offer.id, { tollMorsels, priceMoney, visibility });
+      const r = await offersService.setOfferBilling(it.agent, it.offer.id, { tollMorsels, priceMoney, visibility, buyersWithoutAccount, perBuyerDailyLimit });
       if (r?.ok === false) refused(r, 'offers.refusal.billFailed');
       else { showToast(t('profile.offers.billSaved')); load(); }
     } catch (e) { refused(e, 'offers.refusal.billFailed'); }

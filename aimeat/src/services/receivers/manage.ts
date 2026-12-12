@@ -28,6 +28,9 @@
  *   operatorSetStopped · operatorDecide · mintReceiverKey · receiversUsingCsm
  * @usage const out = await createOrPropose(deps, caller, body, { propose: false });
  * @version-history
+ *   v1.3.0 — 2026-12-12 — A workspace target is told by its space: a row space, a record space (published
+ *     records), a document space refused (422 DOCUMENT_SPACE), a missing one 404, and a record space
+ *     that names extensions refused (403 ACCESS_DENIED, reason FENCED_SPACE), since a program is not a person.
  *   v1.2.1 — 2026-11-08 — The messages a person or an agent reads say incoming webhook and API key;
  *     every code, scope and field stays as it was (secaudit2026nov08b round 15b).
  *   v1.2.0 — 2026-11-08 — Making, approving and rotating record who was answered the key
@@ -60,7 +63,8 @@ import {
 import { flushReceiverLogs, flushAllReceiverLogs, readReceiverLog, deleteReceiverLog, type ReceiverLog } from './deliveries.js';
 import { receiversModeOf } from './policy.js';
 import { readWorkspaceManifest } from '../workspace/meta.js';
-import { isRowBackedSpace } from '../workspace/meta-read.js';
+import { isRowBackedSpace, type WorkspaceManifest } from '../workspace/meta-read.js';
+import { fencesOf } from '../fenced-space.js';
 
 export interface ReceiverDeps { storage: Storage; config: AimeatConfig }
 
@@ -182,6 +186,13 @@ async function spaceKindOf(deps: ReceiverDeps, target: { organismId: string; ws:
         throw new ReceiverError(422, 'DOCUMENT_SPACE', `"${target.space}" holds pages. An incoming webhook writes data: name a row space or a record space.`);
     }
     const namespace = typeof ot.namespace === 'string' && ot.namespace ? ot.namespace : target.space;
+    // A space that names extensions takes a program's write only through the app's tool, so a webhook
+    // into it is refused before its key exists (receive.ts asks the same rule on every send).
+    const fence = fencesOf(manifest as WorkspaceManifest | null).find(f => f.namespace === namespace);
+    if (fence) {
+        throw new ReceiverError(403, 'ACCESS_DENIED', `"${target.space}" takes writes only through the app's own tool. An incoming webhook cannot write it; send the program's data to a space without extensions, or through the app.`,
+            { reason: 'FENCED_SPACE', space: fence.space, extensions: [...fence.extensions] });
+    }
     return { kind: 'records', organismId: target.organismId, ws: target.ws, space: namespace };
 }
 

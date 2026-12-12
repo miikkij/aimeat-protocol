@@ -287,6 +287,24 @@ await test('Target: a document space → 422 DOCUMENT_SPACE at create, and a spa
     assert(!names.includes('pages') && !names.includes('nowhere'), `neither was made: ${names.join(', ')}`);
 });
 
+// A record space that names extensions takes a write that is not the person's in person only through
+// the app's own tool (services/fenced-space.ts), and a program writing through a webhook is not a person.
+await test('Fence: a record space that names extensions refuses a webhook, at create and on a send after the fence is set', async () => {
+    const { key } = await make({ name: 'minutes', target: { organism_id: orgId, ws: WS, space: 'alerts' } });
+    const mkey = `organism.${orgId}.w.${WS}.meta.manifest`;
+    const manifest = (await readMemory(mkey))!.value;
+    const fenced = { ...manifest, objectTypes: (manifest.objectTypes as Body[]).map(o => (o.name === 'alerts' ? { ...o, extensions: [`${A.name}/minutes-tool`] } : o)) };
+    const set = await call('/v1/memory', { token: A.token, body: { key: mkey, value: fenced, visibility: 'private' } });
+    assert(set.status === 201 || set.status === 200, `the fence is set: ${show(set)}`);
+    const sent = await send(A.name, 'minutes', key, { level: 'high' });
+    const fencedOf = (r: Answer) => r.status === 403 && codeOf(r) === 'ACCESS_DENIED' && r.body?.error?.details?.reason === 'FENCED_SPACE';
+    assert(fencedOf(sent), `a send into the fenced space is refused: ${show(sent)}`);
+    const made = await call('/v1/receivers', { token: A.token, body: { name: 'minutes2', target: { organism_id: orgId, ws: WS, space: 'alerts' } } });
+    assert(fencedOf(made), `a webhook into the fenced space is not made: ${show(made)}`);
+    const back = await call('/v1/memory', { token: A.token, body: { key: mkey, value: manifest, visibility: 'private' } });
+    assert(back.status === 201 || back.status === 200, `the fence is taken off again: ${show(back)}`);
+});
+
 // Regression (found by this suite on 2026-11-07, fixed in src/middleware/idempotency.ts): the node-wide
 // idempotency cache ran before the receiver's key check and keyed every program as 'anon'.
 await test('Idempotency: a request with no key and the program\'s Idempotency-Key gets 401, never the program\'s cached answer', async () => {

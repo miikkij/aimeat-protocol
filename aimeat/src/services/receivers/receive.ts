@@ -25,6 +25,8 @@
  * @structure ReceiveRequest · ReceiveAnswer · receive · describeReceiver · mergePatch
  * @usage const out = await receive(fanout, ctx, { method, sub, body, contentType, bytes, idempotencyKey, ifMatch, dryRun });
  * @version-history
+ *   v1.2.2 — 2026-12-12 — A record space that names extensions refuses the webhook (403, the fence's own refusal),
+ *     asked on every send with the webhook's own principal: it published as the owner in person.
  *   v1.2.1 — 2026-12-12 — A PATCH into a record space is refused (405): the record is published whole,
  *     so the partial body would have replaced it.
  *   v1.2.0 — 2026-12-12 — A record space target: one message is one published record, through the
@@ -45,6 +47,7 @@ import { deleteMemoryRecord } from '../memory/bin.js';
 import { validateValueAgainstSchema } from '../schema-validator.js';
 import { appendRows, readRows, deleteRow, WorkspaceRowError, type RowCaller } from '../workspace-rows/row-service.js';
 import { readerForCaller } from '../classification/reader.js';
+import { fencedSpaceRefusal } from '../fenced-space.js';
 import { RECEIVER_SUB_RE, verbOfMethod, receiverAddress, type ReceiverVerb } from './contract.js';
 import { ReceiverError } from './store.js';
 import { logDelivery, takeMinuteSlot, takeDaySlot } from './deliveries.js';
@@ -272,6 +275,13 @@ async function runRecords(deps: MemoryWriteFanout, ctx: ReceiverContext, rq: Rec
     const body = rq.body;
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new ReceiverError(400, 'INVALID_INPUT', 'Send one record as a JSON object.');
     checkShape(ctx, body);
+    // A program is not a person: a record space that names extensions takes its write only through
+    // the app's own tool, as for every caller that is not the account holder in person
+    // (services/fenced-space.ts). Asked on every send, because the fence may be set after the webhook.
+    const fenced = await fencedSpaceRefusal({ storage: deps.storage, config: deps.config },
+        { principal: ctx.principal, owner: ctx.owner, roles: ['receiver'], scopes: [] },
+        t.organismId, t.ws, { subtree: `organism.${t.organismId}.w.${t.ws}.${t.space}` });
+    if (fenced) throw new ReceiverError(fenced.status, fenced.code, fenced.message, 'details' in fenced ? fenced.details : undefined);
     if (rq.dryRun) return { status: 200, data: { dry_run: true, records: 1 } };
     const named = rq.sub && rq.sub !== '_self' ? rq.sub : null;
     const id = named

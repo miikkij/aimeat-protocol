@@ -34,6 +34,8 @@
  * @structure ForeignA2AHandler
  * @usage new ForeignA2AHandler(storage, config, agent, peer, card, payment)
  * @version-history
+ *   2026-12-12 -- The daily limit is counted again when a quote is paid, after the payment claim and
+ *     with work being paid counted, so quotes taken before paying cannot all be paid.
  *   2026-12-12 -- The seller's choice per offer: an offer sold only to buyers with an account refuses a
  *     stranger (ACCOUNT_REQUIRED, -32043), and one buyer's paid purchases of one offer in 24 hours stop at
  *     the offer's perBuyerDailyLimit, 20 by default (DAILY_LIMIT, -32044)
@@ -246,17 +248,9 @@ export class ForeignA2AHandler implements A2ARequestHandler {
     }
     const offering = found.offering;
 
-    // The seller's daily limit for one buyer, counted on the work this buyer has PAID for in the last
-    // 24 hours (a quote nobody paid for spends nothing). Paid work goes back to `open` for the provider
-    // (settleWorkPayment), so paid is read from what was charged. Refused before any work is quoted.
-    const limit = offering.perBuyerDailyLimit ?? A2A_FOREIGN_DAILY_DEFAULT;
-    const since = Date.now() - 86_400_000;
-    const paidToday = (await listWorkByProvider(this.storage, offering.providerOwner)).filter(w =>
-      w.consumerGaii === this.peer.gaii && w.offeringId === offering.offeringId
-      && w.chargedUnits > 0 && w.state !== 'cancelled' && Date.parse(w.createdAt) >= since).length;
-    if (paidToday >= limit) {
-      throw rpcError(A2A_FOREIGN_CODE.DAILY_LIMIT, `You have bought this offer ${paidToday} times in 24 hours, which is as many as its seller allows one buyer. Try again tomorrow.`);
-    }
+    // The seller's daily limit for one buyer, refused before any work is quoted. A quote does not
+    // count; the payment step counts again (continueWork), so quotes taken first cannot all be paid.
+    await this.refuseOverDailyLimit(offering);
 
     const parts = [];
     for (const p of message.parts) {
@@ -312,6 +306,23 @@ export class ForeignA2AHandler implements A2ARequestHandler {
    * The quote is re-read every time rather than remembered, so a price that changed between the
    * quote and the payment is caught by the facilitator rather than honoured from a stale record.
    */
+  /**
+   * The seller's daily limit for one buyer: the work this buyer has paid for, or is paying for now,
+   * of this offering in the last 24 hours. Paid work goes back to `open` for the provider
+   * (settleWorkPayment), so paid is read from what was charged; work being paid is in `paying`.
+   * `except` leaves out the work the caller is paying for itself.
+   */
+  private async refuseOverDailyLimit(offering: { offeringId: string; providerOwner: string; perBuyerDailyLimit?: number | null }, except?: string): Promise<void> {
+    const limit = offering.perBuyerDailyLimit ?? A2A_FOREIGN_DAILY_DEFAULT;
+    const since = Date.now() - 86_400_000;
+    const bought = (await listWorkByProvider(this.storage, offering.providerOwner)).filter(w =>
+      w.workId !== except && w.consumerGaii === this.peer.gaii && w.offeringId === offering.offeringId
+      && (w.chargedUnits > 0 || w.state === 'paying') && w.state !== 'cancelled' && Date.parse(w.createdAt) >= since).length;
+    if (bought >= limit) {
+      throw rpcError(A2A_FOREIGN_CODE.DAILY_LIMIT, `You have bought this offer ${bought} times in 24 hours, which is as many as its seller allows one buyer. Try again tomorrow.`);
+    }
+  }
+
   private async continueWork(work: AgentWork, _message: Message): Promise<Task> {
     if (!isOpenForPayment(work)) return workAsTask(work);
 
@@ -366,6 +377,15 @@ export class ForeignA2AHandler implements A2ARequestHandler {
       if (current && current.state !== 'paying') return workAsTask(current);
       throw rpcError(A2A_FOREIGN_CODE.PAYMENT_UNAVAILABLE,
         'Another payment for this work is being settled now. Nothing was taken for this message. Read the task with GetTask before you pay again.');
+    }
+    // The daily limit again, after the claim: other quotes of this buyer may have been paid since this
+    // one was quoted, and two payments at the same moment each see the other's claim. The claim is
+    // released and nothing is collected.
+    try {
+      await this.refuseOverDailyLimit(found.offering, work.workId);
+    } catch (limitErr) {
+      await releaseWorkPayment(this.storage, claimed).catch(e => logger.warn('a2a: could not release a payment claim', { workId: work.workId, error: String(e) }));
+      throw limitErr;
     }
 
     // Set once the collect returned: from there on the money has moved, and a failure is handled as a

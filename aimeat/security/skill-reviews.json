@@ -528,7 +528,7 @@
         "aimeat/src/services/receivers/manage.ts",
         "aimeat/src/tool-catalog/definitions/receivers.ts"
       ],
-      "digest": "sha256:571bfb6fada9cf498f52be13"
+      "digest": "sha256:57d030ab616795b498c1fb04"
     },
     "node:aimeat-agent-capability": {
       "reviewedOn": "2026-12-08",
@@ -1134,8 +1134,8 @@
     },
     "node:aimeat-receivers": {
       "aimeat/src/services/receivers/contract.ts": "ba3f29299e233dfc",
-      "aimeat/src/services/receivers/receive.ts": "6fa8d401c2265306",
-      "aimeat/src/services/receivers/manage.ts": "111bdf35f52e1231",
+      "aimeat/src/services/receivers/receive.ts": "ed81056a1e0bfa45",
+      "aimeat/src/services/receivers/manage.ts": "ee0ef5e8e89201bd",
       "aimeat/src/tool-catalog/definitions/receivers.ts": "b432b33e2687b4d6"
     },
     "node:aimeat-context": {
