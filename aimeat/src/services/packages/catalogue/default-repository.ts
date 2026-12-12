@@ -22,7 +22,6 @@
  *   fetchPrivateListing(deps, repo) · catalogueFor(deps, owner) · catalogueLine(e) · forgetCatalogue()
  * @usage const view = await catalogueFor({ storage, config }, owner);
  * @version-history
- *   2026-12-12 — `place_sale.bought.renews_by`: whose card the seller keeps for the automatic renewal.
  *   v1.5.0 — 2026-12-11 — A package a selling node sells this AIMEAT carries `place_sale` (the seller's price,
  *     renewal and details, and who here bought it; place-buy.ts); a bought package listed publicly keeps its
  *     `distribution`, and once its updates ended a newer version is `updates_ended`, not an update
@@ -273,7 +272,7 @@ export interface CatalogueState {
  * renewal, the seller's details, `held` with the update date when this AIMEAT holds it) and who here
  * bought it.
  */
-export type PlaceSale = Record<string, unknown> & { bought?: { by: string; at: string; renews_by?: string } | null };
+export type PlaceSale = Record<string, unknown> & { bought?: { by: string; at: string } | null };
 
 export type CatalogueView = CatalogueEntry & { source: 'repository'; state: CatalogueState; distribution?: Distribution; place_sale?: PlaceSale };
 
@@ -358,8 +357,7 @@ async function repositoryEntries(
             if (!offer) continue;
             const buy = await placeBuyOf(deps.storage, e.group_id);
             const by = buy?.bought_by ?? (offer.held ? buy?.opened_by : undefined);
-            // `renews_by`: whose card the seller keeps for the automatic renewal (place-buy.ts).
-            e.place_sale = { ...offer, bought: by ? { by, at: buy?.bought_at ?? buy?.opened_at ?? '', ...(buy?.renews_by ? { renews_by: buy.renews_by } : {}) } : null };
+            e.place_sale = { ...offer, bought: by ? { by, at: buy?.bought_at ?? buy?.opened_at ?? '' } : null };
         }
     }
     return {

@@ -29,7 +29,8 @@
  * @version-history
  *   2026-12-12 — A renewal paid with automatic renewal asked keeps the card and turns automatic renewal on;
  *     before, the card the checkout kept was dropped, so "renew by hand once with automatic renewal on" did
- *     nothing. A sale for a node keeps the node's key on the subscription (`node_key`).
+ *     nothing. A sale for a node keeps the node's key on the subscription (`node_key`), and a place's
+ *     payment that kept the card names its payer there (`payer` → `renews_by`).
  *   2026-12-11 — priceSale: the resolver's checks and price as one function, so a place's purchase
  *     (package-place-purchase.ts) prices a line by the same rules; Deps and the offer views exported
  *     (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
@@ -198,6 +199,8 @@ export async function carryOutSale(
         buyerIdentity?: string;
         /** The handler that collected, and the card it kept when the buyer turned automatic renewal on. */
         payment?: { handler: string; saved?: { customer?: string; payment_method?: string } };
+        /** On a place's purchase: the person who paid, as the place named them, kept as `renews_by` with the card. */
+        payer?: string;
     },
 ): Promise<Record<string, unknown>> {
     const { entry, offer, line, buyer, order, input } = args;
@@ -229,6 +232,7 @@ export async function carryOutSale(
             next.auto_renew = true;
             next.payment = { handler: args.payment.handler, ...saved };
             if (args.buyerIdentity && isValidGAII(args.buyerIdentity)) next.auto_renew_by = args.buyerIdentity; else delete next.auto_renew_by;
+            if (args.payer) next.renews_by = args.payer; else delete next.renews_by;
         }
         await putSubscription(deps.storage, next);
         return { ...record, renewed: true, updates_until: until, entitlement: data.entitlement, ...(saved ? { auto_renew: true } : {}) };
@@ -287,6 +291,7 @@ export async function carryOutSale(
             ...(autoRenew && args.buyerIdentity && isValidGAII(args.buyerIdentity) ? { auto_renew_by: args.buyerIdentity } : {}),
             ...(saved && args.payment ? { payment: { handler: args.payment.handler, ...saved } } : {}),
             ...(input.node?.public_key ? { node_key: input.node.public_key } : {}),
+            ...(autoRenew && args.payer ? { renews_by: args.payer } : {}),
             last_order: order, createdAt: now, updatedAt: now,
         };
         await putSubscription(deps.storage, sub);

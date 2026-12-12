@@ -68,7 +68,9 @@ export async function autoRenewFromCatalogue(
     if (!a.groupId) return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'group_id names the package.' };
     const read = await fetchCatalogue(deps);
     if (!read.ok) return read;
-    const out = await setAutoRenewAt(deps, read.repository.nodeId, a.groupId, a.autoRenew, who);
+    const entry = read.entries.find(e => e.group_id === a.groupId);
+    if (!entry) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Get apps lists no package ${a.groupId}.` };
+    const out = await setAutoRenewAt(deps, read.repository.nodeId, entry, a.autoRenew, who);
     // The seller's answer about the renewal shows on the next read of Get apps.
     if (out.ok) forgetCatalogue();
     return out;

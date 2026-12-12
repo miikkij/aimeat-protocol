@@ -38,7 +38,8 @@
  * @version-history
  *   v1.1.0 — 2026-12-12 — Automatic renewal for a place: setPlaceAutoRenew stops it or turns it on again with
  *     a request signed by the key the package was granted to; a renewal by hand may keep the card; the offer
- *     says whether a card is kept (`held.card_kept`).
+ *     says whether a card is kept and whose (`held.card_kept`, `held.renews_by`), so the place decides who may
+ *     change it from this node's record, also when this node's webhook finished the payment.
  *   v1.0.1 — 2026-12-11 — Of two purchases a place opened before either was paid, the second carried out
  *     is refunded with 409 ALREADY_HELD instead of charged and granted again: the node's holder is claimed
  *     before the grant (change-prover finding, wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
@@ -140,7 +141,7 @@ export async function placeOffers(deps: Deps, node: PlaceNode, repository: strin
         out.push({
             group_id: groupId, state, price: entry.price, renewal: entry.renewal, updates_included_days: included,
             seller: sellerView(await readSellerProfile(deps.storage, entry.seller_of_record)),
-            ...(holder ? { held: { updates_until: sub?.updates_until ?? null, auto_renew: sub?.auto_renew === true, renewable: !!sub?.renewal, card_kept: !!sub?.payment?.payment_method } } : {}),
+            ...(holder ? { held: { updates_until: sub?.updates_until ?? null, auto_renew: sub?.auto_renew === true, renewable: !!sub?.renewal, card_kept: !!sub?.payment?.payment_method, renews_by: sub?.renews_by ?? null } } : {}),
         });
     }
     return out;
@@ -306,7 +307,7 @@ export async function completePlacePurchase(
     try {
         result = await carryOutSale(deps, {
             entry: priced.entry, offer: priced.offer, line, buyer: p.buyer, order: p.id,
-            input: { node: p.node, ...(p.autoRenew ? { auto_renew: true } : {}) },
+            input: { node: p.node, ...(p.autoRenew ? { auto_renew: true } : {}) }, payer: p.by || undefined,
             paid: { amount: p.amount, currency: p.currency },
             payment: { handler: handler.id, ...(collected.saved ? { saved: collected.saved } : {}) },
         });

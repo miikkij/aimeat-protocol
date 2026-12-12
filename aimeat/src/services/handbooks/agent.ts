@@ -722,7 +722,7 @@ owner the card page \`url\` it answers; they pay there, and the package's page o
 \`catalogue_renew\` renews its updates the same way; \`catalogue_complete\` finishes a test-money purchase.
 With \`auto_renew: true\` on either, the seller keeps the card and renews before the updates end; ask
 your owner first. \`catalogue_auto_renew\` with \`auto_renew: false\` stops it, and only the person whose
-card it is (\`place_sale.bought.renews_by\`) or the operator may change it.
+card it is (\`place_sale.held.renews_by\`) or the operator may change it.
 A package that brings a shared place and a workspace is a set install: \`aimeat_package_instances\`
 names it under \`sets\`. \`aimeat_package_instance_set\` with \`set_id\` and \`clear_examples: true\` takes
 away the example rows still in it and no other row (the skill \`aimeat-package-fill\` replaces them with

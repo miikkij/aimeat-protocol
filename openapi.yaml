@@ -74261,8 +74261,8 @@ paths:
         POST /v1/packages/{local_group_id}/install. A paid entry a selling node sells this AIMEAT carries
         `place_sale` (the seller's `state`, `price`, `renewal`, `updates_included_days`, `seller` { legal_name,
         business_id, address, contact_email, terms_url, refund_terms_url } or null, `held` { updates_until,
-        auto_renew, renewable, card_kept } when this AIMEAT holds it, and `bought` { by, at, renews_by } or null;
-        `renews_by` is the person whose card the seller keeps for the automatic renewal); buy it with POST
+        auto_renew, renewable, card_kept, renews_by } when this AIMEAT holds it, where `renews_by` is the person
+        whose card the seller keeps for the automatic renewal, and `bought` { by, at } or null); buy it with POST
         /v1/package-catalogue/buy, and stop or start its automatic renewal with POST /v1/package-catalogue/auto-renew. A bought package whose updates ended has `state.updates_ended` true, and a
         newer version is then not an update.
       tags: [Packages]
@@ -74396,7 +74396,7 @@ paths:
         For a package this AIMEAT bought from its seller. `auto_renew: false` stops it: the updates paid for
         stay until their date. `true` turns it on again with the card the seller keeps (409
         NO_SAVED_PAYMENT when none; a renewal by hand with `auto_renew` true keeps one). The card is the
-        person's who paid it (`place_sale.bought.renews_by`), so only that person or the operator may change
+        person's who paid it (`place_sale.held.renews_by`, as the seller records it), so only that person or the operator may change
         it (403 NOT_YOUR_CARD). Requires commerce:buy.
       tags: [Packages]
       security:

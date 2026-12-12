@@ -24,9 +24,9 @@
  *     node's grant at the repository stays and another buyer may renew it;
  *   - the sale requests (package-sales, `requests`): a waiting request of the person is dropped, and a
  *     settled one names the pseudonym, so the selling node's history stays.
- *   - this AIMEAT's purchases from Get apps (package-place-buys, `buys.<group>`): who opened, who
- *     paid and whose card renews it (`renews_by`) take the pseudonym; the purchase is the node's and stays.
- *     The card is kept by the selling node, which this node does not erase in; the operator stops its
+ *   - this AIMEAT's purchases from Get apps (package-place-buys, `buys.<group>`): who opened and who
+ *     paid take the pseudonym; the purchase is the node's and stays. The card that renews it, and whose
+ *     it is, are kept by the selling node, which this node does not erase in; the operator stops its
  *     automatic renewal in Get apps.
  *   The node's grants at a repository (package-entitlements, keyed by group and node) stay: a customer
  *   node keeps the versions it was given. A selling node's record of a place's purchase names the
@@ -35,7 +35,7 @@
  * @structure PackageErasure · erasePackageRecordsOf(storage, person, pseudonym)
  * @usage const c = await erasePackageRecordsOf(storage, { name, identities: [ghii, ...agentGaiis] }, pseudonym);
  * @version-history
- *   2026-12-12 — `renews_by` of a Get apps purchase takes the pseudonym too.
+ *   2026-12-12 — The header says that the selling node keeps whose card renews a Get apps purchase.
  *   2026-12-11 — This AIMEAT's purchases from Get apps (`placeBuys`) name the pseudonym for the erased buyer
  *     (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  *   v1.0.0 — 2026-11-27 — Initial (secaudit2026nov26, package records keyed by a released name).
@@ -117,18 +117,16 @@ export async function erasePackageRecordsOf(
   }
 
   // This AIMEAT's purchases from Get apps (package-place-buys, `buys.<group>`): the purchase is the
-  // node's and stays; who opened, who paid and whose card renews it take the pseudonym. The card itself
-  // is kept by the selling node, not here; the operator stops its renewal in Get apps.
+  // node's and stays; who opened and who paid take the pseudonym. Whose card renews it is the selling
+  // node's record, not this node's; the operator stops its renewal in Get apps.
   for (const row of await storage.listMemory(NS_PLACE_BUYS, { prefix: 'buys.' })) {
     const v = row.value as PlaceBuy | undefined;
     const opens = Object.values(v?.open ?? {}).some(o => mine.has(o.by));
-    const renews = v?.renews_by !== undefined && mine.has(v.renews_by);
-    if (!v || !(mine.has(v.opened_by) || opens || renews || (v.bought_by !== undefined && mine.has(v.bought_by)))) continue;
+    if (!v || !(mine.has(v.opened_by) || opens || (v.bought_by !== undefined && mine.has(v.bought_by)))) continue;
     await updateRecord<PlaceBuy | null>(storage, NS_PLACE_BUYS, row.key, x => (x && typeof (x as PlaceBuy).group_id === 'string' ? x as PlaceBuy : null), cur => {
       if (!cur) return UNCHANGED;
       return {
         ...cur, opened_by: swap(cur.opened_by)!, ...(cur.bought_by !== undefined ? { bought_by: swap(cur.bought_by) } : {}),
-        ...(cur.renews_by !== undefined ? { renews_by: swap(cur.renews_by) } : {}),
         ...(cur.open ? { open: Object.fromEntries(Object.entries(cur.open).map(([id, o]) => [id, { ...o, by: swap(o.by)! }])) } : {}),
       };
     }, { tag: 'package-place-buy' });

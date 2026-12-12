@@ -186,10 +186,10 @@ export const placeBuyable = (e) => {
 export const placeRenewsAuto = (e) => !!e?.place_sale?.held?.auto_renew;
 /**
  * Whether the reader may stop the automatic renewal or turn it on again: the card is the payer's
- * (`bought.renews_by`), so only they or the operator (place-buy.ts setAutoRenewAt).
+ * as the seller names them (`held.renews_by`), so only they or the operator (place-buy.ts setAutoRenewAt).
  */
 export const placeMayChangeRenewal = (e, me, operator) => {
-  const by = e?.place_sale?.bought?.renews_by;
+  const by = e?.place_sale?.held?.renews_by;
   return !!operator || (!!me && typeof by === 'string' && by.startsWith(`${me}@`));
 };
 /** What renewing the updates costs, in words: "6,00 € a month". */

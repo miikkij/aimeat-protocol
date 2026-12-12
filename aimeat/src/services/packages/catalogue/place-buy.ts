@@ -19,14 +19,16 @@
  *   node it is: the seller is linked as a packages-only peer the first time, by the same card check
  *   every package path uses, and the body names this node's id, address and key.
  *   AUTOMATIC RENEWAL. A purchase with automatic renewal has the seller keep the card of the person who
- *   paid (`renews_by`); the seller charges it before each period ends. Because the card is theirs, only
- *   they or the operator stop it or turn it on again (setAutoRenewAt); anybody else here renews by hand.
+ *   paid; the seller charges it before each period ends and names the payer in its offer (`held.renews_by`).
+ *   Because the card is theirs, only they or the operator stop it or turn it on again (setAutoRenewAt);
+ *   anybody else here renews by hand. The seller's record decides, never one kept here: the seller's
+ *   webhook finishes a payment nobody came back from, and an old purchase finished again is no new payment.
  * @structure NS_PLACE_BUYS · PlaceBuy · sellerOf · placeOffers · openBuy · completeBuy · setAutoRenewAt ·
  *   placeBuyOf · forgetPlaceOffers
  * @version-history
- *   v1.1.0 — 2026-12-12 — Automatic renewal: `renews_by` names whose card the seller keeps, and
- *     setAutoRenewAt stops it or turns it on again at the seller. A renewal no longer names its payer as
- *     the buyer (`bought_by`).
+ *   v1.1.0 — 2026-12-12 — Automatic renewal: setAutoRenewAt stops it or turns it on again at the seller,
+ *     for the payer the seller names or the operator. A renewal no longer names its payer as the buyer
+ *     (`bought_by`).
  *   v1.0.0 — 2026-12-11 — Initial (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -63,8 +65,6 @@ export interface PlaceBuy {
     /** The person whose payment was carried out, and when. */
     bought_by?: string; bought_at?: string;
     updates_until?: string | null;
-    /** The person whose card the seller keeps for the automatic renewal, set when a payment kept it. */
-    renews_by?: string;
 }
 
 const OPEN_KEEP_MS = 24 * 3_600_000;
@@ -180,7 +180,7 @@ export async function completeBuy(
     const out = await ask(deps, rec.seller, `/v1/federation/package-place/purchases/${encodeURIComponent(purchase)}/complete`,
         payment.testInstrument ? { handler: TEST_MONEY_HANDLER_ID, instrument: payment.testInstrument } : { stripe_session: payment.stripeSession ?? '' });
     if (!out.ok) return out;
-    const result = (out.data.result ?? {}) as { updates_until?: string | null; auto_renew?: boolean };
+    const result = (out.data.result ?? {}) as { updates_until?: string | null };
     // The person who paid is the one who opened this purchase; whoever finishes it (the page they came
     // back to, or their AI) is named only when the purchase was opened before this record kept openers.
     // Written on the record's version, so a purchase opened meanwhile stays open. A finished one stays
@@ -189,8 +189,6 @@ export async function completeBuy(
         ...(cur ?? rec), updates_until: result.updates_until ?? null, open: openWith(cur),
         // A purchase names its buyer; a renewal keeps who bought it.
         ...(opened.act === 'buy' || !(cur ?? rec).bought_by ? { bought_by: opened.by || by, bought_at: new Date().toISOString() } : {}),
-        // This payment kept the card: its payer's card renews it from now on.
-        ...(result.auto_renew === true ? { renews_by: opened.by || by } : {}),
     }));
     // The seller's prices are asked again; the caller forgets the repository's listing too
     // (default-repository.ts forgetCatalogue), which imports this file.
@@ -199,20 +197,23 @@ export async function completeBuy(
 }
 
 /**
- * Stop the automatic renewal of `groupId` at its seller, or turn it on again. The kept card is the
- * payer's (`renews_by`), so only they or the operator change it. Turning it on needs a kept card; the
- * seller refuses with NO_SAVED_PAYMENT when there is none, and a renewal by hand with automatic renewal
- * on keeps one.
+ * Stop the automatic renewal of `entry` at its seller, or turn it on again. The kept card is the payer's,
+ * whom the seller names (`held.renews_by`, read fresh), so only they or the operator change it. Turning it
+ * on needs a kept card; the seller refuses with NO_SAVED_PAYMENT when there is none, and a renewal by hand
+ * with automatic renewal on keeps one.
  */
 export async function setAutoRenewAt(
-    deps: Deps, repository: string, groupId: string, autoRenew: boolean, who: { by: string; operator: boolean },
+    deps: Deps, repository: string, entry: Pick<CatalogueEntry, 'group_id' | 'sellers'>, autoRenew: boolean, who: { by: string; operator: boolean },
 ): Promise<{ ok: true; auto_renew: boolean; updates_until: string | null } | Fail> {
-    const rec = await placeBuyOf(deps.storage, groupId);
-    if (!rec?.bought_at) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'This AIMEAT has not bought this package.' };
-    if (!who.operator && (!rec.renews_by || rec.renews_by !== who.by)) {
+    const seller = sellerOf(entry);
+    if (!seller) return { ok: false, status: 409, code: 'NOT_SOLD_HERE', message: 'No node sells this package to this AIMEAT.' };
+    const offer = (await placeOffers(deps, repository, [entry], { fresh: true }))[entry.group_id];
+    const held = offer?.held as { renews_by?: string | null } | undefined;
+    if (!held) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'This AIMEAT has not bought this package.' };
+    if (!who.operator && (!held.renews_by || held.renews_by !== who.by)) {
         return { ok: false, status: 403, code: 'NOT_YOUR_CARD', message: 'The automatic renewal charges the card of the person who paid it, so only they or the operator change it. Renew it by hand instead.' };
     }
-    const out = await ask(deps, rec.seller, '/v1/federation/package-place/auto-renew', { repository, group_id: groupId, auto_renew: autoRenew });
+    const out = await ask(deps, seller, '/v1/federation/package-place/auto-renew', { repository, group_id: entry.group_id, auto_renew: autoRenew });
     if (!out.ok) return out;
     forgetPlaceOffers();
     return { ok: true, auto_renew: out.data.auto_renew === true, updates_until: typeof out.data.updates_until === 'string' ? out.data.updates_until : null };
