@@ -65,6 +65,16 @@ These exist on older pages and are migration debt, not examples:
 
 ## Writing the words
 
+**A label uses the word other applications use for the same thing.** Input, Output, Type,
+Description, Delete, Settings, Data map, Usage, Cost: a person arrives knowing these from other
+software and finds them at once, and a rewording makes them stop and translate it back. "Speak
+human" (skill `aimeat-writing`) is for AIMEAT's own vocabulary, which needs explaining; it never
+turns a common interface word into a phrase or a question ("What it takes", "What it gives", "Who
+pays", "In whose name" all reached a page on 2026-12-12 and each had to be corrected). A label is
+the common noun; what it means for this thing goes in the value or the line under it. Before naming
+a label, ask what a mainstream application (a cloud console, an office suite, a no-code tool) calls
+the same thing, and use that word (Jouni, 2026-12-12).
+
 Lead with what the person gets, then how. A use case names a real situation and the question the
 person then asks their own AI. Facts come from the code, never from the page's old text. Terms come
 from the language context (skill `aimeat-writing`, `references/language-context.md`); a new term gets

@@ -15,12 +15,15 @@
  * @structure dataTable(ctx, g) · functionFlow(g, detail)
  * @usage import { dataTable, functionFlow } from './how-it-works.js';
  * @version-history
+ *   v1.1.0 — 2026-12-12 — The data map and the diagram each stand in a box of their own, named Data map
+ *     and How it works; the table says Input, Output, Type and Description, the words other
+ *     applications use.
  *   v1.0.0 — 2026-12-12 — Initial: the fields as a table instead of a schema line, and the run as a lane diagram (WorkflowFlow).
  */
 import { h } from 'preact';
 import htm from 'htm';
 const html = htm.bind(h);
-import { Label } from '/components/Mark.js';
+import { Box } from '/components/Box.js';
 import { Facts } from '/components/Facts.js';
 import { List, Row, Name, Cell, Desc, Group } from '/components/List.js';
 import { WorkflowFlow } from '/components/WorkflowFlow.js';
@@ -71,14 +74,16 @@ export function dataTable(ctx, g) {
   const ins = rows(d.inputSchema);
   const outs = rows(d.outputSchema);
   if (!ins.length && !outs.length && !def) return null;
+  // A box of its own, so the data map reads apart from the facts above it.
   return html`
-    <${Label} block>${x('dataK')}<//>
-    ${def ? html`<${Facts} rows=${mapFacts(def)} />` : null}
-    ${ins.length || outs.length ? html`
-      <${List} cols="name-kind-words" labels apart head=${[x('field.col.name'), x('field.col.kind'), x('field.col.what')]}>
-        ${ins.length ? html`<${Group} title=${x('field.in')}>${ins}<//>` : null}
-        ${outs.length ? html`<${Group} title=${x('field.out')}>${outs}<//>` : null}
-      <//>` : null}`;
+    <${Box} name=${x('dataK')}>
+      ${def ? html`<${Facts} rows=${mapFacts(def)} />` : null}
+      ${ins.length || outs.length ? html`
+        <${List} cols="name-kind-words" labels apart head=${[x('field.col.name'), x('field.col.kind'), x('field.col.what')]}>
+          ${ins.length ? html`<${Group} title=${x('field.in')}>${ins}<//>` : null}
+          ${outs.length ? html`<${Group} title=${x('field.out')}>${outs}<//>` : null}
+        <//>` : null}
+    <//>`;
 }
 
 /** The required input fields, then the rest, as a short line for a step's box. */
@@ -120,6 +125,7 @@ export function functionFlow(g, detail) {
   nodes.push({ id: 'out', lane: 'you', kind: 'event', title: x('flow.out'), sub: fieldLine(detail.outputSchema) || undefined, beside: 'checkOut' });
   const edges = nodes.slice(1).map((n, i) => ({ from: nodes[i].id, to: n.id }));
   return html`
-    <${Label} block>${x('flow.k')}<//>
-    <${WorkflowFlow} ariaLabel=${x('flow.aria', { name: g.name })} lanes=${lanes} nodes=${nodes} edges=${edges} />`;
+    <${Box} name=${x('flow.k')}>
+      <${WorkflowFlow} ariaLabel=${x('flow.aria', { name: g.name })} lanes=${lanes} nodes=${nodes} edges=${edges} />
+    <//>`;
 }
