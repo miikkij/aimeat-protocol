@@ -9,6 +9,7 @@
  *   (.workflow-flow-*). The svg scrolls sideways inside its wrapper so it stays readable on a phone.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.1.0 — 2026-12-12 — .workflow-flow-link: a step's title that opens what it names, underlined.
  *   v1.0.2 — 2026-12-09 — The start and end boxes are on the ink ground again. Since v1.0.1 the
  *     :not(.poster-chip--sun) rule outranked .workflow-flow-box--event, so they got the card ground
  *     with their light words, and showed empty wherever the card is light (Selkeä, AIMEAT light). The
@@ -44,6 +45,9 @@
 .workflow-flow-box--danger { border-color: var(--danger-fg); }
 .workflow-flow-box--off { border-color: var(--text-dim); }
 .workflow-flow-title { font-size: var(--text-xs); font-weight: var(--weight-heavy); line-height: 1.25; overflow-wrap: anywhere; }
+/* A step that opens what it names (a node's `href`): underlined, coral under the pointer. */
+.workflow-flow-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.workflow-flow-link:hover, .workflow-flow-link:focus-visible { color: var(--accent); }
 .workflow-flow-num { font-family: var(--font-mono); font-weight: var(--weight-regular); color: var(--accent); }
 .workflow-flow-box--human .workflow-flow-num,
 .workflow-flow-box--event .workflow-flow-num { color: inherit; }

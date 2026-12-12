@@ -12,6 +12,8 @@
  * @structure CapabilitiesTab() — state (caps, policy, details, filters, queries, expanded, tech, test, form) + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'capabilities'.
  * @version-history
+ *   v3.5.0 -- 2026-12-12 -- One entry opens from elsewhere (useOpenItem, also ?tab=capabilities&open=<id>
+ *     in a new tab): its row opens and the page scrolls to it.
  *   v3.4.0 -- 2026-12-12 -- An opened AI function that a workflow does also reads that workflow
  *     (GET /v1/workflows/:id, the owner's side only), so its diagram shows the workflow's own steps.
  *   v3.3.2 -- 2026-12-12 -- Remove asks in the danger dialog with its title and a "Remove" button, and a
@@ -48,9 +50,10 @@ import { copyToClipboard } from '/js/utils.js';
 import { onLiveUpdate } from '/lib/live-updates.js';
 import { swallowed } from '/js/swallowed.js';
 import { renderPage } from './capabilities/page.js';
-import { x, groupCapabilities, agentTextFor, schemaProps, refusalText } from './capabilities/frame.js';
+import { x, groupCapabilities, agentTextFor, schemaProps, refusalText, rowAnchor } from './capabilities/frame.js';
 import { manualCreateBody, visibilityPatch, waitsForReview } from './capabilities/publish.js';
 import { refusalMessage } from '/js/refusal-words.js';
+import { useOpenItem, scrollToElementSoon } from '/js/open-item.js';
 
 const emptyFilter = () => ({ who: '', use: '', priced: false, vouched: false });
 // Unticked when the form opens: ticked publishes at once (capabilities/publish.js), so it is a choice
@@ -219,6 +222,15 @@ export default function CapabilitiesTab({ session, showToast }) {
   };
 
   const groups = caps ? groupCapabilities(caps, ownerGhii) : null;
+  // One entry asked for from elsewhere (a step of a function's diagram, in a new tab): its row opens,
+  // its shelf shows every row so it is drawn, and the page scrolls to it.
+  useOpenItem('capabilities', (id) => {
+    const g = (groups || []).find((x) => x.key === id || x.members.some((m) => m.id === id));
+    if (!g) { showToast?.(x('refusal.NOT_FOUND'), true); return; }
+    setShownState((s) => ({ ...s, [g.shelf]: Math.max(s[g.shelf] || 0, 1000) }));
+    if (!expanded[g.key]) toggle(g);
+    scrollToElementSoon(`#${rowAnchor(g.key)}`);
+  }, !!groups);
   const ctx = {
     nodeUrl: getNodeUrl(), showToast, ConfirmUI,
     groups, policy, details, expanded, tech, toggleTech, test, vouched, busy, filters, queries, shown, form, otherOpen, aiOpen,

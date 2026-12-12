@@ -76,7 +76,7 @@ import { FoldRow } from '/components/Folds.js';
 import { Space } from '/components/Layout.js';
 import { TextArea } from '/components/TextField.js';
 import { List, Row, Name, Desc, Num, Doors, Panel } from '/components/List.js';
-import { x, ownerName, authWord, costWord, memberSummary, agentTextFor, schemaWords, callsWord, vouchesWord, statusWord, typeWord, openTab, functionEditPrompt, shortText } from './frame.js';
+import { x, ownerName, authWord, costWord, memberSummary, agentTextFor, schemaWords, callsWord, vouchesWord, statusWord, typeWord, openTab, functionEditPrompt, shortText, rowAnchor } from './frame.js';
 import { shownToAgents } from './publish.js';
 import { functionFacts } from './function-facts.js';
 import { dataTable, functionFlow } from './how-it-works.js';
@@ -107,7 +107,7 @@ export function providerRow(ctx, g) {
   // What needs the person: an entry of their own the operator rejected, which no agent finds.
   const rejected = g.own && g.status === 'rejected';
   return html`
-    <${Row} key=${g.key} open=${open} onToggle=${() => ctx.toggle(g)} rail=${rejected ? 'warn' : undefined}>
+    <${Row} key=${g.key} id=${rowAnchor(g.key)} open=${open} onToggle=${() => ctx.toggle(g)} rail=${rejected ? 'warn' : undefined}>
       <${Name} dot=${g.status === 'active' ? 'active' : 'inactive'} tag=${g.version && g.shelf === 'ext' ? 'v' + g.version : null}
         end=${html`<${Chevron} down=${open} />`} desc=${open ? g.summary : shortText(g.summary)} marks=${marksOf(g)}
         attention=${rejected} note=${rejected ? x('rejectedNote') : undefined}>${g.name}<//>

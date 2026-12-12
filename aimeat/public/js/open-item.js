@@ -10,11 +10,15 @@
  *   (`ready`), so an item asked for before its list arrived still opens. A shared place and its
  *   workspaces keep the Organisms page's own way in (openOrganism). First user: the menu find
  *   (components/MenuFind.js).
- * @structure openItem(tabId, id) · useOpenItem(tabId, open, ready) · openOrganism(orgId, wsId) ·
- *   scrollToElementSoon(selector)
+ * @structure openItem(tabId, id) · itemUrl(tabId, id) · useOpenItem(tabId, open, ready) ·
+ *   openOrganism(orgId, wsId) · scrollToElementSoon(selector)
  * @usage openItem('scheduler', scheduleId);
  *        useOpenItem('scheduler', (id) => pickView({ kind: 'detail', id }), !loading);
+ *        html`<a href=${itemUrl('capabilities', id)} target="_blank" rel="noopener">…</a>`
  * @version-history
+ *   v1.1.0 — 2026-12-12 — itemUrl, and useOpenItem reads `open` from the address when `tab` is its
+ *     page: a link opens one item in a new tab (a step of a function's diagram opens the function it
+ *     calls).
  *   v1.0.0 — 2026-10-16 — Initial (the menu find finds your own things; Jouni searched an agent's
  *     name and the find found nothing).
  */
@@ -36,7 +40,17 @@ export function openItem(tabId, id) {
 }
 
 /**
- * A page takes the item asked for: primed before it mounted, or sent while it is open.
+ * The address of one item on a Settings page, for a link that opens it in a new tab.
+ * @param {string} tabId the page (profile tab id)
+ * @param {string} id the item's id on that page
+ */
+export function itemUrl(tabId, id) {
+  return `/v1/profile?tab=${encodeURIComponent(tabId)}&open=${encodeURIComponent(id)}`;
+}
+
+/**
+ * A page takes the item asked for: primed before it mounted, sent while it is open, or named in the
+ * address of a new tab (?tab=<page>&open=<id>).
  * @param {string} tabId this page's tab id
  * @param {(id: string) => void} open opens the item
  * @param {boolean} [ready] the page's data has loaded; the item waits until then
@@ -53,6 +67,18 @@ export function useOpenItem(tabId, open, ready = true) {
       const v = raw ? JSON.parse(raw) : null;
       if (v && v.tabId === tabId) { sessionStorage.removeItem(KEY); pending.current = String(v.id); setAsked((n) => n + 1); }
     } catch (err) { swallowed('open-item: read', err); }
+    // A link opened in a new tab carries the item in its address (?tab=<page>&open=<id>, itemUrl),
+    // since a new tab starts with an empty sessionStorage. The parameter leaves the address once read.
+    try {
+      const url = new URL(window.location.href);
+      const fromUrl = url.searchParams.get('open');
+      if (fromUrl && url.searchParams.get('tab') === tabId) {
+        url.searchParams.delete('open');
+        window.history.replaceState(window.history.state, '', url);
+        pending.current = fromUrl;
+        setAsked((n) => n + 1);
+      }
+    } catch (err) { swallowed('open-item: address', err); }
     const onItem = (e) => {
       if (e.detail?.tabId !== tabId) return;
       try { sessionStorage.removeItem(KEY); } catch (err) { swallowed('open-item: consume', err); }

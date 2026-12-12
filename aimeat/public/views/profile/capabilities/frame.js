@@ -116,6 +116,9 @@ export function functionEditPrompt(g) {
   ].join('\n');
 }
 
+/** The element id of a provider's row, for scrolling to it: its key with every character an id may not hold replaced. */
+export const rowAnchor = (key) => 'cap-' + String(key).replace(/[^A-Za-z0-9_-]/g, '-');
+
 /** A long summary cut for a closed row, at a word, with … ; the opened row shows all of it. */
 export function shortText(s, max = 180) {
   const text = String(s || '');

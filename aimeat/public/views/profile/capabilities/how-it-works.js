@@ -15,6 +15,8 @@
  * @structure dataTable(ctx, g) · functionFlow(g, detail)
  * @usage import { dataTable, functionFlow } from './how-it-works.js';
  * @version-history
+ *   v1.3.0 — 2026-12-12 — A step that calls an AI function is a link that opens that function on this
+ *     page in a new tab (itemUrl, js/open-item.js).
  *   v1.2.0 — 2026-12-12 — A function a workflow does draws that workflow's own steps, each in the lane
  *     of what it does (a question to you, an agent, the AI, AIMEAT), in the order its `after` gives;
  *     the calls line goes, since a call is one of those steps.
@@ -32,6 +34,7 @@ import { Facts } from '/components/Facts.js';
 import { List, Row, Name, Cell, Desc, Group } from '/components/List.js';
 import { WorkflowFlow } from '/components/WorkflowFlow.js';
 import { localText } from '/js/i18n.js';
+import { itemUrl } from '/js/open-item.js';
 import { x, schemaProps } from './frame.js';
 
 const KINDS = new Set(['string', 'number', 'integer', 'boolean', 'array', 'object']);
@@ -128,7 +131,10 @@ function stepGraph(wf) {
   const nodes = steps.map((s) => {
     const kind = s.action?.kind || 'agent';
     const lane = STEP_LANE[kind] || 'node';
-    return { id: id(s), lane, kind: lane === 'you' ? 'human' : 'auto', title: shortTitle(localText(s.description) || s.id), sub: stepSub(s, kind) };
+    // A step that calls an AI function opens that function in a new tab, so the flow can be followed.
+    const fn = kind === 'function' ? s.action?.function : null;
+    return { id: id(s), lane, kind: lane === 'you' ? 'human' : 'auto', title: shortTitle(localText(s.description) || s.id), sub: stepSub(s, kind),
+      href: fn ? itemUrl('capabilities', fn) : undefined, hrefTitle: fn ? x('flow.openFunction', { id: fn }) : undefined };
   });
   const dag = steps.some((s) => Array.isArray(s.after) && s.after.length);
   let edges;

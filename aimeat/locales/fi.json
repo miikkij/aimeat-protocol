@@ -10924,6 +10924,7 @@
   "capspage.flow.checkOut": "Tarkistaa vastauksen",
   "capspage.flow.checkOutSub": "ja kirjaa ajon ilman sisältöä",
   "capspage.flow.out": "Saa vastauksen",
+  "capspage.flow.openFunction": "Avaa {id} uudessa välilehdessä",
   "capspage.flow.laneAgent": "Agentti",
   "capspage.flow.step.function": "kutsuu funktiota",
   "capspage.flow.step.extension": "ajaa laajennuksen",

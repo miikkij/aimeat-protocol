@@ -9696,6 +9696,7 @@
   "capspage.flow.checkOut": "Comprueba la respuesta",
   "capspage.flow.checkOutSub": "y registra la ejecución, sin su contenido",
   "capspage.flow.out": "Recibe la respuesta",
+  "capspage.flow.openFunction": "Abrir {id} en una pestaña nueva",
   "capspage.flow.laneAgent": "Agente",
   "capspage.flow.step.function": "llama a una función",
   "capspage.flow.step.extension": "ejecuta una extensión",

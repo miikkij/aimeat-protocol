@@ -15,6 +15,8 @@
  * @usage html`<${WorkflowFlow} ariaLabel=${t('wf.flow')} lanes=${[{ id: 'ws', title: 'Workspace' }]}
  *          nodes=${[{ id: 'a', lane: 'ws', kind: 'event', title: 'Invoice arrives' }]} edges=${[]} />`
  * @version-history
+ *   v1.2.0 — 2026-12-12 — A node's `href` (with `hrefTitle`) makes its title a link that opens in a new
+ *     tab (.workflow-flow-link): a step of an AI function's diagram opens the function it calls. Additive.
  *   v1.1.1 — 2026-12-05 — A person's step and its swatch take the sun from poster.css (.poster-chip--sun); the look is unchanged.
  *   v1.1.0 — 2026-12-05 — Drawn at its own size (one unit is one pixel) with a tighter grid, so the words stay readable and a wide diagram scrolls; a step may stand in another step's column (`beside`: the start over the first step, a question that moved on under its question).
  *   v1.0.0 — 2026-12-05 — Initial: the lane diagram the developer approved in a design canvas.
@@ -50,7 +52,7 @@ const PLATE_GAP = 5;
  * @typedef {{ id: string, title: any, sub?: any }} FlowLane
  * @typedef {{ word: any, tone?: 'fine'|'attention'|'danger'|'off' }} FlowState
  * @typedef {{ id: string, lane: string, kind: 'event'|'auto'|'human', title: any, sub?: any, num?: any,
- *   after?: string[], beside?: string, state?: FlowState }} FlowNode
+ *   after?: string[], beside?: string, state?: FlowState, href?: string, hrefTitle?: string }} FlowNode
  * @typedef {{ from: string, to: string, label?: any, dashed?: boolean }} FlowEdge
  * @typedef {{ kind: 'event'|'auto'|'human', label: any }} FlowLegendItem
  * @typedef {{ node: FlowNode, col: number, x: number, y: number }} FlowBox
@@ -247,7 +249,9 @@ export function WorkflowFlow({ ariaLabel, lanes = [], nodes = [], edges, legend 
             return html`
               <foreignObject key=${n.id} x=${b.x} y=${b.y} width=${FLOW_BOX_W} height=${FLOW_BOX_H}>
                 <div class=${`workflow-flow-box workflow-flow-box--${n.kind || 'auto'}${n.kind === 'human' ? ' poster-chip--sun' : ''}${tone}`}>
-                  <b class="workflow-flow-title">${n.num !== undefined && n.num !== null && n.num !== '' ? html`<span class="workflow-flow-num">${n.num}</span> ` : null}${n.title}</b>
+                  <b class="workflow-flow-title">${n.num !== undefined && n.num !== null && n.num !== '' ? html`<span class="workflow-flow-num">${n.num}</span> ` : null}${n.href
+                    ? html`<a class="workflow-flow-link" href=${n.href} target="_blank" rel="noopener" title=${n.hrefTitle}>${n.title}</a>`
+                    : n.title}</b>
                   ${n.sub ? html`<span class="workflow-flow-sub">${n.sub}</span>` : null}
                   ${n.state ? html`<span class="workflow-flow-state">${n.state.word}</span>` : null}
                 </div>
