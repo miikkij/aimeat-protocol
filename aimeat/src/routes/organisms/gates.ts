@@ -6,6 +6,9 @@
  *   publish-gate + change-guard), revert-to-draft, and human approval resolution. Extracted from
  *   src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-12 — A publish approval stores the draft it was asked for (holder, version, digest), and
+ *     approving it after the draft changed answers 409 DRAFT_CHANGED and publishes nothing; the
+ *     approval stays pending (unit review 2026-12-10, F-9d2fa4f7f9).
  *   v1.14.0 — 2026-12-07 — POST /v1/organisms/:id/publish takes `note`, the requester's note to the
  *     approver (at most 500 characters), stored on the approval the publish review gate or the agent
  *     policy files; GET /approvals describes each publish (services/organism/approval-context.ts;
@@ -99,9 +102,10 @@ import { isTeamGateAction } from '../../services/team/action-gate.js';
 import { isAgentPolicyAction, mayDecideAgentAct } from '../../services/organism/agent-policy.js';
 import { siemEmit } from '../../services/node-admin/siem-export.js';
 import { cleanApprovalNote } from '../../services/organism/approval-context.js';
+import { draftBindingOf } from '../../services/organism/draft-binding.js';
 
 export function registerOrganismGateRoutes(router: Router, config: AimeatConfig, storage: Storage, H: OrganismHelpers): void {
-  const { memberRole, requireMember, writeDecision, readConfig, canWriteNamespace, draftedInstances, reopenRefusal, publishDraft, revertToDraft } = H;
+  const { memberRole, requireMember, writeDecision, readConfig, canWriteNamespace, draftedInstances, draftBinding, reopenRefusal, publishDraft, revertToDraft } = H;
   /** The session as the suggestion service takes it: its full identity, owner and roles. */
   const suggestionCaller = (req: Request) => ({
     principal: resolveIdentity(req.auth!, config.nodeId), owner: (req.auth!.owner as string) ?? '', roles: req.auth!.roles ?? [],
@@ -243,9 +247,11 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
       const approverRole = ['owner', 'admin', 'member'].includes(pg.approverRole as string) ? pg.approverRole! : 'owner';
       const now = new Date().toISOString();
       const aid = uuidv4();
+      // The draft the approver is asked about: the approval publishes it and no later one (F-9d2fa4f7f9).
+      const draft = await draftBinding(id, wsId, namespace, instance);
       const record: PendingApprovalRecord = {
         id: aid, organismId: id, actor: publisher, action: 'publish',
-        arguments: { namespace, instance, ws: wsId, expected_version: expectedVersion, ...(note ? { note } : {}) }, risk: 'medium',
+        arguments: { namespace, instance, ws: wsId, expected_version: expectedVersion, ...(draft ? { draft } : {}), ...(note ? { note } : {}) }, risk: 'medium',
         approverRole: approverRole as PendingApprovalRecord['approverRole'],
         prompt: `Publish ${namespace}.${instance}?`, status: 'pending', createdAt: now, updatedAt: now,
       };
@@ -483,12 +489,16 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
       const pws = typeof pargs?.ws === 'string' ? pargs.ws : undefined;
       if (ns && inst) {
         const pexp = typeof pargs?.expected_version === 'number' ? pargs.expected_version : null;
-        const pub = await publishDraft(id, pws, ns, inst, decider, pexp);
+        // An approval filed with its draft's binding publishes that draft only; one filed before the
+        // binding existed names none and publishes as it did.
+        const pub = await publishDraft(id, pws, ns, inst, decider, pexp, draftBindingOf(pargs?.draft));
         if (!pub.ok) {
           // The approval stays pending on every refusal, an undeclared space included: the space can
           // be declared and the same approval approved again.
           if (pub.code === 'UNDECLARED_SPACE') {
             sendRefusal(res, pub.refusal);
+          } else if (pub.code === 'DRAFT_CHANGED') {
+            res.status(409).json(error(config.nodeId, 'DRAFT_CHANGED', `The draft at ${ns}.${inst} changed after this approval was asked for, so nothing was published. Read the draft again, then reject this approval and ask the writer to request the publish again.`));
           } else if (pub.code === 'NO_DRAFT') {
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No draft to publish at ${ns}.${inst}`));
           } else {

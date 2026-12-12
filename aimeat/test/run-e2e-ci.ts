@@ -12,6 +12,9 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-12 -- e2e-publish-approval-binding.ts joins the list (not the guard tier): a held workspace
+ *     publish publishes the approved draft, and a batch checks each record against its own lock and
+ *     names the draft's author to the content risk read (unit review 2026-12-10).
  *   2026-12-12 -- e2e-publish-gate-copy-roster.ts joins the list (not the guard tier): a memory copy of
  *     the welcome page's switch and a public member list ask the publish gate, and a create with a
  *     public member list meets the label's cap (unit review 2026-12-10).
@@ -1209,6 +1212,9 @@ const ALL_SUITES = [
     // A memory copy of the welcome page's switch and a public member list ask the publish gate, and
     // a create with a public member list meets the label's cap (unit review 2026-12-10).
     'test/e2e-publish-gate-copy-roster.ts',
+    // A held workspace publish publishes the draft that was approved, and a batch checks each record
+    // against its own lock and names the draft's author to the content risk read (unit review 2026-12-10).
+    'test/e2e-publish-approval-binding.ts',
     // Where a mail refinery reads and files mail waits for the owner when an app or an agent that may
     // not run it changes it (secaudit2026oct26).
     'test/e2e-refinery-definition-ask.ts',

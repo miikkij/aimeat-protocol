@@ -11,6 +11,10 @@
  * @structure createOrganismGate(config, storage) · OrganismGate · BatchPublishItemResult
  * @usage const H = createOrganismGate(config, storage); await H.writeDecision(organismId, by, summary, refs);
  * @version-history
+ *   2026-12-12 — A publish approval is bound to the draft it was filed for (draftBinding: holder,
+ *     version, digest), and publishDraft answers DRAFT_CHANGED for another; publishDraftsBatch checks
+ *     each record against the lock of its own key and names the draft's author to the content risk
+ *     read, as publishDraft does (unit review 2026-12-10, F-9d2fa4f7f9, F-2af498464b, F-4c5000ef59).
  *   2026-12-11 — publishDraftsBatch takes `bindLinkedFiles: false`: a public form's submission no
  *     longer opens the files a visitor's text links (unit review 2026-12-10, X-7e6a6818e3, F-6c30a43fe7).
  *   2026-12-06 — canReadWsManifest reads a grant where it is filed (access-guard.ts grantOwnerOf): under
@@ -129,7 +133,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import type { IncomingHttpHeaders } from 'node:http';
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, MemoryRecord } from '../../storage/interface.js';
+import type { Storage, MemoryRecord, SchemaRecord } from '../../storage/interface.js';
 import type { VerifiedToken } from '../../auth/jwt.js';
 import { verifyShareToken, shareTokenVersionOf } from '../share/token.js';
 import { emitMemoryWritten } from '../event-bus.js';
@@ -161,6 +165,7 @@ import { checkMemoryQuotaAlarmFromTotals } from '../quota-alarm.js';
 import { valueBytes } from '../value/signal-buffer.js';
 import { holderLivingStatus } from '../living/config-publish.js';
 import { contentRiskAfterWrite } from '../content/risk-intake.js';
+import { draftBindingOfRecord, readDraftBinding, sameDraftBinding, type DraftBinding } from './draft-binding.js';
 import { archiveTrimmedDecisions, dropExpiredArchive } from './decision-archive.js';
 
 export type OrganismGate = ReturnType<typeof createOrganismGate>;
@@ -289,10 +294,21 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
   const reopenRefusal = (organismId: string, ws: string | undefined, namespace: string, instance: string): Promise<'DRAFT_EXISTS' | 'NO_LATEST' | null> =>
     reopenRefusalOf(storage, organismId, ws, namespace, instance);
 
+  /**
+   * The draft a publish of this record would take, as publishDraft picks it (the freshest copy): who
+   * holds it, its version and the digest of its value. A publish approval stores it when it is
+   * filed, so the approval publishes only the draft the approver was asked about (unit review
+   * 2026-12-10, F-9d2fa4f7f9). Null when there is no draft.
+   */
+  const draftBinding = (organismId: string, ws: string | undefined, namespace: string, instance: string): Promise<DraftBinding | null> =>
+    readDraftBinding(storage, `${ws ? `organism.${organismId}.w.${ws}` : `organism.${organismId}`}.${namespace}.${instance}`);
+
   const publishDraft = async (
     organismId: string, ws: string | undefined, namespace: string, instance: string, publisher: string,
     expectedVersion?: number | null,
-  ): Promise<{ ok: true; version: number; skipped?: boolean } | { ok: false; code: 'NO_DRAFT' | 'INVALID'; violations?: unknown } | { ok: false; code: 'UNDECLARED_SPACE'; refusal: UndeclaredSpaceRefusal }> => {
+    // The draft an approval was filed for (draftBinding): another draft is not published.
+    expectDraft?: DraftBinding | null,
+  ): Promise<{ ok: true; version: number; skipped?: boolean } | { ok: false; code: 'NO_DRAFT' | 'INVALID' | 'DRAFT_CHANGED'; violations?: unknown } | { ok: false; code: 'UNDECLARED_SPACE'; refusal: UndeclaredSpaceRefusal }> => {
     const wsRoot = ws ? `organism.${organismId}.w.${ws}` : `organism.${organismId}`;
     const base = `${wsRoot}.${namespace}.${instance}`;
     const ownerGhii = ownerGhiiOf(publisher);
@@ -305,6 +321,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     const { items } = await storage.listAllMemory({ prefix: `${base}.`, limit: 2000, excludeVersionRows: true });
     const draft = items.filter(r => r.key === `${base}.draft`).reduce<MemoryRecord | null>((best, r) => fresherRec(best, r), null);
     if (!draft) return { ok: false, code: 'NO_DRAFT' };
+    if (expectDraft && !sameDraftBinding(draftBindingOfRecord(draft), expectDraft)) return { ok: false, code: 'DRAFT_CHANGED' };
 
     // Scope embedded document images to this workspace (members-only) + rewrite to /v1/pub before the
     // draft becomes the published copy — so a shared doc's images load for members without going public.
@@ -457,15 +474,26 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     const policy = pubOt && (pubOt.create_only === true || pubOt.requires_expected_version === true)
       ? { createOnly: pubOt.create_only === true, requiresExpectedVersion: pubOt.requires_expected_version === true }
       : null;
-    const schemaRec = instances.length ? await storage.findApplicableSchema(`${nsPrefix}${instances[0]}.latest`) : null;
-    // The lock's mode applied by the one function the single write uses (effectiveSchemaOf), so a
-    // batch and a single publish refuse the same fields and explain a strict lock the same way.
-    const schemaToValidate: Record<string, unknown> | null = schemaRec ? effectiveSchemaOf(schemaRec) : null;
+    // The lock that governs each record's own key, as a single publish finds it (validateMemoryWrite):
+    // one record's key can fall under a more specific lock than another's, so the first record's lock
+    // does not decide the batch (unit review 2026-12-10, F-2af498464b). The lock set is cached in
+    // memory by the storage, and each lock is compiled once per batch. The lock's mode is applied by
+    // the one function the single write uses (effectiveSchemaOf), so a batch and a single publish
+    // refuse the same fields and explain a strict lock the same way.
+    const compiled = new Map<string, { rec: SchemaRecord; schema: Record<string, unknown> }>();
+    const lockFor = async (key: string): Promise<{ rec: SchemaRecord; schema: Record<string, unknown> } | null> => {
+      const rec = await storage.findApplicableSchema(key);
+      if (!rec) return null;
+      const id = `${rec.applyTo}:${rec.keyPattern}`;
+      let hit = compiled.get(id);
+      if (!hit) { hit = { rec, schema: effectiveSchemaOf(rec) }; compiled.set(id, hit); }
+      return hit;
+    };
 
     const now = new Date().toISOString();
     const toUpsert: MemoryRecord[] = [];
     const toDelete: { ownerGaii: string; key: string }[] = [];
-    const toEmit: Array<{ owner: string; key: string; value: unknown }> = [];
+    const toEmit: Array<{ owner: string; key: string; value: unknown; writer: string }> = [];
     // The values of the records that passed every refusal, whose embedded files are opened to the
     // workspace's members once the batch has written (see the loop).
     const toScope: unknown[] = [];
@@ -548,12 +576,13 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
           continue;
         }
       }
-      // Schema (in-memory, from the ONCE-compiled schema) — no per-record findApplicableSchema round-trip.
-      if (schemaToValidate) {
+      // Schema: the lock of this record's own key, compiled once per lock.
+      const lock = await lockFor(`${base}.latest`);
+      if (lock) {
         // An HTML page is checked without the node's own page fields (services/html-page.ts).
-        const sv = validateValueAgainstSchema(schemaViewOfDocument(draftValue, docSpace), schemaToValidate);
+        const sv = validateValueAgainstSchema(schemaViewOfDocument(draftValue, docSpace), lock.schema);
         if (!sv.ok) {
-          const violations = sv.violations ? explainStrictClose(sv.violations, schemaRec!) : (sv.errors ?? []).map(m => ({ message: m }));
+          const violations = sv.violations ? explainStrictClose(sv.violations, lock.rec) : (sv.errors ?? []).map(m => ({ message: m }));
           results.push({ instance, ok: false, code: 'INVALID', violations }); continue;
         }
       }
@@ -574,7 +603,8 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       for (const r of items) if (r.key === `${base}.latest` && r.ownerGaii !== latestOwner) toDelete.push({ ownerGaii: r.ownerGaii, key: r.key });
       // Consume the draft (none for a direct import) — EVERY copy of it, see draftCopies.
       if (!direct) for (const d of draftCopies(items, base)) toDelete.push({ ownerGaii: d.ownerGaii, key: `${base}.draft` });
-      toEmit.push({ owner: latestOwner, key: `${base}.latest`, value: draftValue });
+      // The writer the content risk reads is the draft's author, as publishDraft names it (F-4c5000ef59).
+      toEmit.push({ owner: latestOwner, key: `${base}.latest`, value: draftValue, writer: draft.ownerGaii || publisher });
       toScope.push(draftValue);
       results.push({ instance, ok: true, version: n });
     }
@@ -604,7 +634,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       recordMemoryTouch({ ownerGaii: e.owner, key: e.key, writerPrincipal: publisher, kind: 'write', bytes: valueBytes(e.value) });
       emitMemoryWritten(e.owner, e.key);
       classifyAfterWrite({ storage, config }, e.owner, e.key, e.value);
-      contentRiskAfterWrite({ storage, config }, { kind: 'memory', owner: e.owner, key: e.key }, { point: 'shared-write', writer: publisher });
+      contentRiskAfterWrite({ storage, config }, { kind: 'memory', owner: e.owner, key: e.key }, { point: 'shared-write', writer: e.writer });
     }
     // The memory bands for every principal the batch wrote keys for (see publishDraft).
     if (toUpsert.length) void checkMemoryQuotaAlarmFromTotals(config, storage, toUpsert.map(r => r.ownerGaii));
@@ -799,7 +829,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
   // requireWsManager, requireOrgAdmin, codeInviteGuards, requireOrgMember and archiveHandler take an
   // Express request and response: routes/organisms/shared.ts adds them for the route groups.
   return {
-    memberRole, readManifest, writeDecision, readConfig, canWriteNamespace, draftedInstances, reopenRefusal, publishDraft, publishDraftsBatch, revertToDraft,
+    memberRole, readManifest, writeDecision, readConfig, canWriteNamespace, draftedInstances, draftBinding, reopenRefusal, publishDraft, publishDraftsBatch, revertToDraft,
     wsRegPrefix, bareOwner, findWsEntry, canReadWs, canReadWsManifest, readWsManifests, workspaceCountsByOrg, workspaceNamesByOrg, ensureConsent,
     setWorkspaceRole, revokeWorkspaceRole, memberRolesForWs,
     readShareMeta, redactShare, shareGateDenied, isDocPublic, readWsManifestValue, collectPublicDocs, collectPublicRecords, collectWsRecords, docsToMarkdown,

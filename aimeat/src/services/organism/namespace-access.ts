@@ -30,6 +30,9 @@
  *   if (refusal) return { ok: false, ...refusal };
  *   const shown = await organismReadableRecords({ storage, config }, callerContext, records);
  * @version-history
+ *   2026-12-12 — The agent policy's held publish is asked about the draft's digest beside its key: a
+ *     draft rewritten after the approval asks again (services/organism/draft-binding.ts; unit review
+ *     2026-12-10, F-9d2fa4f7f9).
  *   2026-12-07 — An approval the agent policy files for a workspace key stores the key it is about
  *     (`target`) and takes the requester's note (`opts.note`), so the approver reads what it is
  *     (services/organism/approval-context.ts; wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
@@ -116,6 +119,7 @@ import { readWorkspaceMetaRecord } from '../workspace/meta-read.js';
 import { gatePolicyFromManifest, loosensPolicy } from '../gate-policy.js';
 import { readOrganismMetaValue } from './record-helpers.js';
 import { actOfKey, agentActHold, type AgentAct } from './agent-policy.js';
+import { readDraftBinding } from './draft-binding.js';
 import { placeStopOf } from '../agent/stop-rules.js';
 
 /** The session asking, in the terms this rule decides on. */
@@ -369,8 +373,11 @@ export async function checkOrganismNamespaceAccess(
         const act = opts.act === 'auto' ? actOfKey(key, caller.owner) : opts.act;
         if (act) {
             const base = key.replace(/\.(draft|latest|version\.\d+)$/, '');
+            // A publish is asked about the draft as it is now: a draft rewritten after the person's
+            // yes is a different ask, which waits again (unit review 2026-12-10, F-9d2fa4f7f9).
+            const draft = act === 'publish' ? await readDraftBinding(storage, base) : null;
             const held = await agentActHold({ storage, config }, caller, {
-                orgId: organismId, wsId, parts: base,
+                orgId: organismId, wsId, parts: draft ? { key: base, draft: draft.digest } : base,
                 // A workspace item's key, for the approval inbox to describe it to the approver.
                 ...(wsId && base.startsWith(`organism.${organismId}.w.${wsId}.`) && !base.startsWith(`organism.${organismId}.w.${wsId}.meta.`) ? { target: { key: base } } : {}),
                 ...(opts.note ? { note: opts.note } : {}),
