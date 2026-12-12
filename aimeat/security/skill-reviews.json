@@ -2,7 +2,7 @@
   "about": "When each skill (node:, project:) and each subagent (agent:, .claude/agents) was last read against the code it describes, and which files that code is. pnpm check:skill-reviews fails when a watched file changes after the review, so whoever changed the code re-reads the skill. Re-stamp after reading with: pnpm check:skill-reviews --record <name>. Reasoning: aimeat/scripts/check-skill-reviews.ts.",
   "skills": {
     "node:aimeat-handover": {
-      "reviewedOn": "2026-12-07",
+      "reviewedOn": "2026-12-12",
       "watches": [
         "aimeat/src/services/handover/contract.ts",
         "aimeat/src/services/handover/topics.ts",
@@ -10,7 +10,7 @@
         "aimeat/src/routes/handover/handover.ts",
         "aimeat/src/tool-catalog/definitions/help.ts"
       ],
-      "digest": "sha256:5b1a5e869c5900f789faeb9a"
+      "digest": "sha256:51a49ee3d34761a6c4ffc9f2"
     },
     "node:aimeat-package-fill": {
       "reviewedOn": "2026-12-12",
@@ -170,7 +170,7 @@
       "note": "It names the recommended models; the rest is how to talk, which no file decides."
     },
     "node:aimeat-ask-someone-who-knows": {
-      "reviewedOn": "2026-12-10",
+      "reviewedOn": "2026-12-12",
       "watches": [
         "aimeat/src/services/help/questions.ts",
         "aimeat/src/services/help/respond.ts",
@@ -178,7 +178,7 @@
         "aimeat/src/services/help/participants.ts",
         "aimeat/src/services/help/report.ts"
       ],
-      "digest": "sha256:5f4efc34a5666fca5d524099",
+      "digest": "sha256:02c0a3f4d1d3b6dabf23384d",
       "note": "The order an AI follows (find, show, ask), the AI level the node enforces on an answer, the close with thanks and keep, the owner's choices an AI may only lower, and the operator's report tools are decided in these five files."
     },
     "node:aimeat-guided-journey": {
@@ -742,7 +742,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:2c6806c576270a11a8041db3",
+      "digest": "sha256:6b35f15d210140bb8e1a7185",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -769,7 +769,7 @@
         "aimeat/scripts/lib/ready-train.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:733f1de81e77f61d58df802a",
+      "digest": "sha256:0cb8c127f3a275a45df3b6da",
       "note": "It is the step-2 runner: pnpm check:fast once, vitest --changed and the suites the change reaches on the claimed port; never pnpm gate, pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1167,15 +1167,15 @@
       "aimeat/public/views/appcat.js": "f4e6c7bcdc90cef5"
     },
     "node:aimeat-ask-someone-who-knows": {
-      "aimeat/src/services/help/questions.ts": "48bd731a5654dfa6",
-      "aimeat/src/services/help/respond.ts": "81a6d1f4c7c1f5d3",
-      "aimeat/src/services/help/close.ts": "a99dba60abb4f220",
+      "aimeat/src/services/help/questions.ts": "a2140a5ef464e342",
+      "aimeat/src/services/help/respond.ts": "e3250218fe94ab81",
+      "aimeat/src/services/help/close.ts": "805970380a80274b",
       "aimeat/src/services/help/participants.ts": "57ad699a6aeaecd7",
-      "aimeat/src/services/help/report.ts": "cf9d739e7771cd37"
+      "aimeat/src/services/help/report.ts": "48cb06a031c1ab19"
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "5612d6ac3e2bdde0"
+      "aimeat/test/run-e2e-ci.ts": "e899013f741632ca"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "4a9dcd85e9615499"
@@ -1183,7 +1183,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "bfab8a02cb686f71",
       "aimeat/scripts/lib/ready-train.ts": "e56dcb611953e335",
-      "aimeat/test/run-e2e-ci.ts": "5612d6ac3e2bdde0"
+      "aimeat/test/run-e2e-ci.ts": "e899013f741632ca"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
@@ -1235,7 +1235,7 @@
       "aimeat/src/services/handover/topics.ts": "fe876944a59418bf",
       "aimeat/src/services/handover/place.ts": "977445876d2e1f5b",
       "aimeat/src/routes/handover/handover.ts": "7afa58627ba20a8f",
-      "aimeat/src/tool-catalog/definitions/help.ts": "4e00c257a8ff735c"
+      "aimeat/src/tool-catalog/definitions/help.ts": "3da22946984d8eb7"
     },
     "node:aimeat-package-fill": {
       "aimeat/src/services/install/set-view.ts": "acb84d42db3e482a",

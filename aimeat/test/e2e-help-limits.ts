@@ -115,6 +115,9 @@ await h.test('34b. an agent without help:answer does not answer the question at 
     assert(m.status === 201, `delivered ${err(m)}`);
     const q = await state(alice.token, aiOffConv);
     assert(q?.state === 'open', `still waiting: ${q?.state}`);
+    // The same agent is refused on the answer route, for the same reason.
+    const direct = await post(bobSender.token, `/v1/help/questions/${q.id}/respond`, { action: 'answer', answer: 'Suoraan' });
+    assert(direct.status === 403 && direct.body.error?.code === 'SCOPE_DENIED', `the answer route ${err(direct)}`);
 });
 
 await h.test('34c. at the level "draft", an agent\'s message becomes a draft bob approves', async () => {
@@ -146,6 +149,14 @@ await h.test('34e. USE: with "AI answers on its own" in the topic, an agent hold
     const q = await state(alice.token, conv);
     assert(q?.state === 'answered' && q.answered_by_ai === true, `answered by bob's AI: ${JSON.stringify({ state: q?.state, ai: q?.answered_by_ai })}`);
     await put(bob.token, '/v1/help/me', { ai_mode: 'off' });
+});
+
+await h.test('34f. another member neither reads the question\'s thread nor closes the question (404)', async () => {
+    const read = await get(carol.token, `/v1/help/threads/${aiOffConv}`);
+    assert(read.status === 404, `carol reads alice's question ${err(read)}`);
+    const q = await state(alice.token, aiOffConv);
+    const close = await post(carol.token, `/v1/help/questions/${q.id}/close`, { action: 'solved' });
+    assert(close.status === 404, `carol closes alice's question ${err(close)}`);
 });
 
 // ── 36. Rewards for questions solved at the same moment ─────────────────────────────────────────
