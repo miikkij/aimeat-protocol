@@ -11,6 +11,9 @@
  * @structure functionFacts(g, detail)
  * @usage import { functionFacts } from './function-facts.js';
  * @version-history
+ *   v1.3.0 — 2026-12-12 — Cost is said to the reader ("You pay for your runs"); the access row says
+ *     what the function can reach of the user's data (a prompt function: nothing but its input); the
+ *     runs row is drawn only when there were runs, and a finding is a row "To fix" of its own.
  *   v1.2.0 — 2026-12-12 — The rows are named for people (Openness, Cost, Data handling, Permissions,
  *     Purpose, Runs) in the locale; who pays and in whose name keep no explaining line of their own
  *     unless it says something (a quota, a workflow or an extension behind the function).
@@ -26,7 +29,8 @@ const list = (xs) => (Array.isArray(xs) && xs.length ? xs.join(', ') : '');
 function payerFacts(def, g) {
   const payer = def.payers?.default || 'caller';
   const v = payer === 'owner' ? (g.own ? x('fn.payer.you') : x('fn.payer.owner', { owner: ownerName(g.ownerGhii) }))
-    : payer === 'node' ? x('fn.payer.node') : x('fn.payer.caller');
+    // The caller pays: said to the reader as their own cost, and to the owner as every user's.
+    : payer === 'node' ? x('fn.payer.node') : g.own ? x('fn.payer.caller') : x('fn.payer.callerYou');
   const q = def.quota;
   const month = q?.period === 'month';
   const quota = q ? x(month ? 'fn.quota.month' : 'fn.quota.day', { n: q.perCaller }) + ' · ' + x(q.overflow === 'caller-pays' ? 'fn.quota.thenCaller' : month ? 'fn.quota.thenStopMonth' : 'fn.quota.thenStopDay') : '';
@@ -63,10 +67,14 @@ export function functionFacts(g, detail) {
   const levelSub = level === 'adjustable' ? x('fn.level.adjustableSub', { models: list(def.openness?.models) || x('nothing') })
     : level === 'closed' ? (def.openness?.directCall === false ? x('fn.level.closedBoundSub') : x('fn.level.closedSub'))
       : x('fn.level.openSub');
-  const runAs = def.runAs?.default === 'owner'
-    ? { k: x('fn.runAs.k'), v: x('fn.runAs.owner'), sub: list(def.runAs.ownerScopes) }
-    // What the line under it says matters only when a workflow or an extension does the work.
-    : { k: x('fn.runAs.k'), v: x('fn.runAs.caller'), sub: def.body && def.body.kind !== 'prompt' ? x('fn.runAs.callerSub') : undefined };
+  // What it can reach of the user's data. A prompt function reaches nothing: the model gets only the
+  // input. A workflow or an extension behind it works either with the user's own rights or in its
+  // author's account with the listed rights only.
+  const body = def.body && def.body.kind !== 'prompt';
+  const runAs = !body ? { k: x('fn.runAs.k'), v: x('fn.runAs.prompt') }
+    : def.runAs?.default === 'owner'
+      ? { k: x('fn.runAs.k'), v: x('fn.runAs.owner'), sub: list(def.runAs.ownerScopes) }
+      : { k: x('fn.runAs.k'), v: x('fn.runAs.caller'), sub: x('fn.runAs.callerSub') };
   return [
     { k: x('fn.level.k'), v: x('fn.level.' + level), sub: levelSub },
     payerFacts(def, g),
@@ -88,11 +96,9 @@ function mapFacts(def, computed) {
     const places = list((computed.places || []).map((p) => (p === 'unknown' ? x('fn.ran.unknown') : p === 'node' ? x('fn.ran.node') : p)));
     // A finding in the page's words by its code; the server's sentence is for an AI and stays in English.
     const findings = [...new Set((computed.findings || []).map((f) => tOr('capspage.fn.finding.' + f.code, f.message)))];
-    rows.push({
-      k: x('fn.ran.k'),
-      v: computed.runs ? x(computed.runs === 1 ? 'fn.ran.one' : 'fn.ran.v', { n: computed.runs, places: places || x('nothing') }) : x('fn.ran.none'),
-      sub: findings.length ? findings.join(' ') : x('fn.ran.noFindings'),
-    });
+    // Where the last 30 days' runs sent their data, when there were runs; what to fix, when there is something.
+    if (computed.runs) rows.push({ k: x('fn.ran.k'), v: x(computed.runs === 1 ? 'fn.ran.one' : 'fn.ran.v', { n: computed.runs, places: places || x('nothing') }) });
+    if (findings.length) rows.push({ k: x('fn.fix.k'), v: findings.join(' ') });
   }
   return rows;
 }

@@ -6,6 +6,7 @@
  * @usage
  *   pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-capabilities
  * @version-history
+ *   2026-12-12 -- GET /v1/capabilities?view=list leaves out the schemas, usage, exports and examples; the full list and /:id keep them.
  *   2026-11-15 -- Audit M126, M127: a non-operator is refused the admin list and override; a stranger's unvouch keeps another person's vouch.
  *   v1.3.0 -- 2026-11-08 -- Phase 10b and two tests on the second node: the page's hand-added form
  *     with "Visible to agents" ticked publishes the entry, and another account lists, opens and calls
@@ -254,6 +255,18 @@ await test('GET /v1/capabilities — list', async () => {
     const { body } = await json('/v1/capabilities');
     assert(body.ok === true, 'ok');
     assert(body.data.capabilities.length >= 1, 'at least one capability');
+});
+
+await test('GET /v1/capabilities?view=list — rows without schemas, usage and examples; the full list and /:id keep them', async () => {
+    const light = await json(`/v1/capabilities?per_page=500&view=list`);
+    const row = light.body.data.capabilities.find((c: any) => c.id === capId);
+    assert(row, 'the capability is listed with view=list');
+    for (const k of ['inputSchema', 'outputSchema', 'usage', 'exports', 'examples']) assert(!(k in row), `view=list row must not carry ${k}`);
+    assert(row.name && row.summary && row.whenToUse === 'For testing' && row.source?.type === 'manual', `view=list keeps what a list draws: ${JSON.stringify(row)}`);
+    const full = (await json(`/v1/capabilities?per_page=500`)).body.data.capabilities.find((c: any) => c.id === capId);
+    assert(full?.inputSchema?.required?.[0] === 'q' && full.examples?.length === 1, 'the list without view keeps every field');
+    const one = await json(`/v1/capabilities/${capId}`);
+    assert(one.body.data.inputSchema?.required?.[0] === 'q', 'GET /:id keeps the schema');
 });
 
 await test('GET /v1/capabilities?search=Updated — search', async () => {

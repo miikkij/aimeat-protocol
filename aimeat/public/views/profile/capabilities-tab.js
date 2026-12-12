@@ -12,6 +12,8 @@
  * @structure CapabilitiesTab() — state (caps, policy, details, filters, queries, expanded, tech, test, form) + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'capabilities'.
  * @version-history
+ *   v3.3.1 -- 2026-12-12 -- The registry is read with view=list (no schemas or usage in the list rows;
+ *     an opened row reads them from its detail).
  *   v3.3.0 -- 2026-12-12 -- A row opens and closes from a press on it, and several stay open at once
  *     (`expanded` is a map by group key); each opened row keeps its technical details folded until
  *     the person opens them (`tech`). The AI functions shelf has its own filters, search and count.
@@ -78,13 +80,14 @@ export default function CapabilitiesTab({ session, showToast }) {
 
   const load = useCallback(async () => {
     try {
-      // Every page at once: the registry is a few hundred rows of a kilobyte each, and the grouping
-      // by provider needs all of them to count right.
-      const first = await apiGet('/v1/capabilities?per_page=500');
+      // Every page at once, since the grouping by provider needs all of them to count right; view=list
+      // leaves out the schemas and usage an opened row reads from its detail (2206 rows on one node
+      // were 4.9 MB in full).
+      const first = await apiGet('/v1/capabilities?per_page=500&view=list');
       let rows = first?.data?.capabilities || [];
       const total = first?.data?.total || rows.length;
       for (let page = 2; rows.length < total && page < 20; page++) {
-        const more = await apiGet(`/v1/capabilities?per_page=500&page=${page}`);
+        const more = await apiGet(`/v1/capabilities?per_page=500&view=list&page=${page}`);
         const batch = more?.data?.capabilities || [];
         if (!batch.length) break;
         rows = rows.concat(batch);

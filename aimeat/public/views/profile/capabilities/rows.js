@@ -17,6 +17,9 @@
  * @structure marksOf · providerRow · providerOpen · technical
  * @usage import { providerRow } from './rows.js';
  * @version-history
+ *   v2.1.0 -- 2026-12-12 -- "Who can use it" shows a price only when there is one (no "free" beside
+ *     an AI function whose runs cost a model call); "Uses" says how often, and the failed uses move to
+ *     the technical details, for the owner only.
  *   v2.0.0 -- 2026-12-12 -- A row for people: the marks stand as tags in their own line (they had
  *     wrapped mid-phrase as one grey line), the summary under the name in full width, and the "For
  *     the agent" column, the Open and the Close buttons go: a press on the row opens and closes it,
@@ -136,8 +139,10 @@ function providerOpen(ctx, g) {
       <${Facts} rows=${[
         when && { k: x('whenK'), v: when },
         many && { k: x('membersK'), v: g.members.map((c) => c.member || c.id).join(', ') },
-        { k: x('whoMayCall'), v: first ? `${authWord(first)} · ${g.priced ? x('pricedLong') : x('cost.free')}` : '', sub: g.priced ? x('whoMayCallSub') : undefined },
-        { k: x('calls'), v: g.calls ? x('callsLong', { n: g.calls, errors: g.errors }) : x('callsNone') },
+        // A price only when it has one: an AI function costs a model call whoever pays, which its own Cost row says.
+        { k: x('whoMayCall'), v: first ? `${authWord(first)}${g.priced ? ` · ${costWord(first)}` : ''}` : '', sub: g.priced ? x('whoMayCallSub') : undefined },
+        // How often it was used; how many of those failed is the maker's to read, in the technical details.
+        { k: x('calls'), v: g.calls ? callsWord(g.calls) : x('callsNone') },
         { k: x('trust'), v: `${g.vouches ? vouchesWord(g.vouches) : x('noVouches')} · ${g.members.some((c) => c.trust?.operatorReviewed) ? x('reviewed') : x('notReviewed')}`,
           sub: html`${x('trustSub')}${!g.own && first ? html` · <${Action} tone="more" onClick=${toggleVouch}>${g.members.some((c) => ctx.vouched[c.id]) ? x('unvouch') : x('vouch')}<//>` : null}` },
         ...(g.type === 'ai-function' && first ? functionFacts(g, ctx.details[first.id]) : []),
@@ -179,6 +184,7 @@ function technical(ctx, g, agentText) {
       g.callable
         ? { k: x('forAgent'), v: x('forAgentSub', { id: first?.id || '' }), sub: copyAgent }
         : { k: x('forAgent'), v: x('usageWords.' + (g.shelf === 'app' || g.shelf === 'agent' ? g.shelf : 'other')), sub: html`${x('discoveryOnlySub')} · ${copyAgent}` },
+      g.own && g.errors && { k: x('failedK'), v: x('failedV', { n: g.errors, total: g.calls }) },
       { k: x('countingK'), v: ctx.policy?.call_counting ? x('callsCounted') : x('callsProxyOnly') },
       g.type === 'manual' && first && { k: x('webhook'), v: ctx.details[first.id]?.webhookUrl || first.webhookUrl || x('webhookNone'), sub: x('webhookSub') },
     ]} />

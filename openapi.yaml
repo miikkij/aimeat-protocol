@@ -76750,6 +76750,10 @@ paths:
         - name: per_page
           in: query
           schema: { type: integer, default: 20 }
+        - name: view
+          in: query
+          description: "list: each row without inputSchema, outputSchema, usage, exports and examples; GET /v1/capabilities/{id} gives them."
+          schema: { type: string, enum: [list] }
       responses:
         '200':
           description: Capability list

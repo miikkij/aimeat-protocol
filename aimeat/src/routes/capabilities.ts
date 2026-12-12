@@ -9,6 +9,9 @@
  *   - invoke, telemetry, vouch, test
  * @usage Mounted by mountRoutes(); the shared write lives in services/capabilities/record.ts.
  * @version-history
+ *   v1.10.0 — 2026-12-12 — GET /v1/capabilities takes view=list: each row without its input and
+ *     output schema, usage, exports and examples, which /:id still gives. The Capabilities page reads
+ *     the whole registry at once, and those fields were about 40 % of it (4.9 MB for 2206 rows).
  *   v1.9.0 — 2026-12-12 — AI functions phase 2: invoke takes dry_run, compare_version and check_output
  *     (services/ai-functions/invoke-options.ts); a write's caller says whether it may make model calls (an update plan's tests).
  *   v1.8.0 — 2026-12-12 — AI functions: POST takes `function`, invoke takes `version` and runs a
@@ -137,8 +140,13 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
     }
 
     const result = await storage.listCapabilities(filters);
+    // view=list: the rows a list draws, without the fields a reader opens one entry for.
+    const capabilities = req.query.view === 'list'
+      ? result.capabilities.map(({ inputSchema: _i, outputSchema: _o, usage: _u, exports: _e, examples: _x, ...row }) => row)
+      : result.capabilities;
     res.json(success(config.nodeId, {
       ...result,
+      capabilities,
       policy: {
         publishing: config.capabilityPublishing,
         webhooks: config.capabilityWebhooks,
