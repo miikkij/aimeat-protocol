@@ -17,6 +17,9 @@
  * @structure marksOf · providerRow · providerOpen · technical
  * @usage import { providerRow } from './rows.js';
  * @version-history
+ *   v2.2.0 -- 2026-12-12 -- An opened row with one member shows what it handles as a table (each
+ *     field, its kind of data, required, personal, its description) with an AI function's data map,
+ *     and an AI function shows how it works as a lane diagram (how-it-works.js).
  *   v2.1.0 -- 2026-12-12 -- "Who can use it" shows a price only when there is one (no "free" beside
  *     an AI function whose runs cost a model call); "Uses" says how often, and the failed uses move to
  *     the technical details, for the owner only.
@@ -76,6 +79,7 @@ import { List, Row, Name, Desc, Num, Doors, Panel } from '/components/List.js';
 import { x, ownerName, authWord, costWord, memberSummary, agentTextFor, schemaWords, callsWord, vouchesWord, statusWord, typeWord, openTab, functionEditPrompt, shortText } from './frame.js';
 import { shownToAgents } from './publish.js';
 import { functionFacts } from './function-facts.js';
+import { dataTable, functionFlow } from './how-it-works.js';
 
 /** Whose it is, in the page's words: yours, the node's own, or another person's. */
 const ownerWord = (g) => (g.own ? x('own') : ownerName(g.ownerGhii) === 'system' ? x('ownedBySystem') : x('ownedBy', { owner: ownerName(g.ownerGhii) }));
@@ -148,6 +152,8 @@ function providerOpen(ctx, g) {
         ...(g.type === 'ai-function' && first ? functionFacts(g, ctx.details[first.id]) : []),
         sourceTab && { k: x('sourceK'), v: html`<${Action} tone="more" onClick=${() => openTab(sourceTab)}>${x('sourceLink.' + g.shelf, { name: g.name })}<//>`, sub: x('sourceSub.' + g.shelf) },
       ]} />
+      ${dataTable(ctx, g)}
+      ${g.type === 'ai-function' && first ? functionFlow(g, ctx.details[first.id]) : null}
       <${Space} above="large">
         <${FoldRow} kind="toggle" name=${x('techK')} right=${x('techSub')} open=${!!ctx.tech[g.key]} onToggle=${() => ctx.toggleTech(g)} />
       <//>

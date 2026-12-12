@@ -87,10 +87,8 @@ export function functionFacts(g, detail) {
 
 /** What the function says about its data, and, to its owner, where its runs' data went and what does not match (phase 4). */
 function mapFacts(def, computed) {
+  // What it says about its data is the data table's (how-it-works.js), beside the fields it takes and gives.
   const rows = [];
-  if (def.dataMap) {
-    rows.push({ k: x('fn.map.k'), v: def.dataMap.usedFor, sub: list(def.dataMap.regions) ? x('fn.map.regions', { regions: list(def.dataMap.regions) }) : x('fn.map.noRegions') });
-  }
   if (def.externalContent) rows.push({ k: x('fn.outside.k'), v: x('fn.outside.v'), sub: x('fn.outside.sub') });
   if (computed) {
     const places = list((computed.places || []).map((p) => (p === 'unknown' ? x('fn.ran.unknown') : p === 'node' ? x('fn.ran.node') : p)));

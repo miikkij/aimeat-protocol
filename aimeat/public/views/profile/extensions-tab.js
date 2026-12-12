@@ -13,6 +13,9 @@
  * @structure ExtensionsTab
  * @usage <ExtensionsTab session={session} showToast={showToast} />
  * @version-history
+ *   v2.3.1 — 2026-12-12 — Removing an extension or a cortex and deleting an instance work: each awaited
+ *     useConfirm with its options where the action to run goes, so the dialog had no title and no
+ *     danger tone and its yes threw instead of deleting. The action now runs on yes.
  *   v2.3.0 — 2026-12-10 — An own extension's secrets for everyone who uses it: the person's vault is read
  *     when an own extension opens (vault), a picker per extension (sharedPick), and setShared sends the list.
  *   v2.2.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
@@ -203,9 +206,12 @@ export default function ExtensionsTab({ session, showToast }) {
   const removeExt = async (ext) => {
     const deps = await dependentsOf('extension', ext.name);
     const body = deps.length ? x('confirmRemoveDeps', { name: ext.name, list: deps.join(', ') }) : x('confirmRemove', { name: ext.name });
-    if (!await confirm(body, { title: x('removeExt'), danger: true })) return;
-    if (expanded === 'ext:' + ext.name) setExpanded(null);
-    await withBusy('ext:' + ext.name, () => v8Ext.deleteV8Extension(ext.name), x('toastRemoved', { name: ext.name }));
+    // useConfirm takes the action to run on yes (components/Modal.js): awaited with its options in
+    // that place, the dialog had no title and no danger tone, and its yes removed nothing.
+    confirm(body, async () => {
+      if (expanded === 'ext:' + ext.name) setExpanded(null);
+      await withBusy('ext:' + ext.name, () => v8Ext.deleteV8Extension(ext.name), x('toastRemoved', { name: ext.name }));
+    }, { title: x('removeExt'), confirmLabel: x('removeExt'), danger: true });
   };
   const createInstance = async (ext) => {
     const id = newInstanceId.trim();
@@ -213,11 +219,10 @@ export default function ExtensionsTab({ session, showToast }) {
     const ok = await withBusy('ext:' + ext.name, () => v8Ext.createInstance(ext.name, id), x('toastInstanceCreated', { id }));
     if (ok) { setNewInstanceId(''); loadExtDetail(ext); }
   };
-  const deleteInstance = async (ext, id) => {
-    if (!await confirm(x('confirmDeleteInstance', { id }), { title: x('deleteInstance', { id }), danger: true })) return;
+  const deleteInstance = (ext, id) => confirm(x('confirmDeleteInstance', { id }), async () => {
     const ok = await withBusy('ext:' + ext.name, () => v8Ext.deleteInstance(ext.name, id), x('toastInstanceDeleted', { id }));
     if (ok) loadExtDetail(ext);
-  };
+  }, { title: x('deleteInstance', { id }), confirmLabel: x('deleteInstance', { id }), danger: true });
 
   /* ── The test panel: one action, an input, the answer and the time it took ──────────────── */
 
@@ -253,9 +258,10 @@ export default function ExtensionsTab({ session, showToast }) {
   const removeCortex = async (cx) => {
     const deps = await dependentsOf('cortex', cx.name);
     const body = deps.length ? x('confirmRemoveDeps', { name: cx.name, list: deps.join(', ') }) : x('confirmRemove', { name: cx.name });
-    if (!await confirm(body, { title: x('removeCortex'), danger: true })) return;
-    if (expanded === 'cx:' + cx.name) setExpanded(null);
-    await withBusy('cx:' + cx.name, () => cortexService.uninstallExtension(cx.name), x('toastRemoved', { name: cx.name }));
+    confirm(body, async () => {
+      if (expanded === 'cx:' + cx.name) setExpanded(null);
+      await withBusy('cx:' + cx.name, () => cortexService.uninstallExtension(cx.name), x('toastRemoved', { name: cx.name }));
+    }, { title: x('removeCortex'), confirmLabel: x('removeCortex'), danger: true });
   };
 
   /* ── The install form: a manifest and its files, as an extension or as a cortex ─────────── */

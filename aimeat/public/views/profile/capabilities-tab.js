@@ -12,6 +12,8 @@
  * @structure CapabilitiesTab() — state (caps, policy, details, filters, queries, expanded, tech, test, form) + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'capabilities'.
  * @version-history
+ *   v3.3.2 -- 2026-12-12 -- Remove asks in the danger dialog with its title and a "Remove" button, and a
+ *     yes removes: useConfirm takes the action to run, and the old call passed its options there.
  *   v3.3.1 -- 2026-12-12 -- The registry is read with view=list (no schemas or usage in the list rows;
  *     an opened row reads them from its detail).
  *   v3.3.0 -- 2026-12-12 -- A row opens and closes from a press on it, and several stay open at once
@@ -176,8 +178,12 @@ export default function CapabilitiesTab({ session, showToast }) {
       load();
     } catch (e) { fail(e); } finally { setBusy(null); }
   };
-  const remove = async (g) => {
-    if (!await confirm(x('confirmRemove', { name: g.name }), { title: x('remove'), danger: true })) return;
+  // The confirm takes the action to run on yes (components/Modal.js useConfirm): the call that awaited
+  // it passed its options as that action, so the dialog had no title and no danger tone, and its
+  // Confirm removed nothing.
+  const remove = (g) => confirm(x('confirmRemove', { name: g.name }), () => removeNow(g),
+    { title: x('confirmRemoveTitle', { name: g.name }), confirmLabel: x('remove'), danger: true });
+  const removeNow = async (g) => {
     setBusy(g.key);
     try {
       for (const c of g.members) {
