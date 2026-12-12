@@ -32,6 +32,10 @@
  *   const r = await createOrganismRecord({ storage, config }, ownerName, { name, visibility });
  *   if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
  * @version-history
+ *   2026-12-12 — A member list raised to anyone asks what the organism's own level asks, on create as
+ *     on update: the label's cap (409 LABEL_CAPS_AUDIENCE) and the publish gate. Held back, the list
+ *     keeps its level and the request asks for it, with the organism's own request when both are held
+ *     (rosterRaise, fileOrganismAsks; unit review 2026-12-10, F-2e3968a51c, F-dd805dccdc).
  *   2026-12-08 — An organism's apps: a leaver's bound apps go into custody 'organism', and a delete
  *     unbinds every bound app first (services/app/organism-binding/hooks.ts; app space phase 3b).
  *   2026-12-05 — deleteOrganismRecords removes what the organism holds under its own namespace beside
@@ -99,7 +103,7 @@ import { recordAccountEvent } from '../account/events.js';
 import { updateOrganismStructure } from '../structure/snapshot.js';
 import { resolveShape, applyOrganismShape, type ShapedWorkspace, type ShapedWorkspaceFailure } from './shape-apply.js';
 import { getOrganismReadme, setOrganismReadme } from './readme.js';
-import { MEMBER_VISIBILITY_VALUES } from './privacy.js';
+import { MEMBER_VISIBILITY_VALUES, memberVisibilityOf } from './privacy.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { isOrganismOwner } from './ownership.js';
@@ -210,17 +214,62 @@ async function organismCapRefusal(
 
 /** File the request to make the organism public, once it exists at `from` (plan doc-mvcn6c7e4e5q, V4). */
 async function fileOrganismAsk(
-  deps: OrganismDeps, gate: PublishGateInput, ask: Extract<PublishAsk, { kind: 'ask' }>, id: string, from: string,
+  deps: OrganismDeps, gate: PublishGateInput, ask: Extract<PublishAsk, { kind: 'ask' }>, id: string, from: string, withRoster: boolean,
 ): Promise<DoorAsk> {
   const current = await deps.storage.getOrganism(id);
   if (!current) return {};
   return fileAskForDoor(deps, gate, ask.requester, {
     kind: 'organism',
     // updatedAt is the organism's version: an approval of an organism edited since is outdated.
-    target: { organism_id: id, updated_at: current.updatedAt },
-    title: `the organism ${current.name}`, name: current.name,
+    // `member_list` asks for the member list shown to anyone too, approved with the same press.
+    target: { organism_id: id, updated_at: current.updatedAt, ...(withRoster ? { member_list: 'public' } : {}) },
+    title: withRoster ? `the organism ${current.name} and its member list` : `the organism ${current.name}`, name: current.name,
     change: { field: 'visibility', from, to: 'public' },
   }, from);
+}
+
+/**
+ * A member list raised to anyone (unit review 2026-12-10, F-2e3968a51c, F-dd805dccdc). The node counts
+ * it as the organism shown to anyone, so the organism's label caps it and the publish gate asks about
+ * it before the first write. Null when nothing is raised or the caller may raise it alone; the ask
+ * when the list is to be held back; or the refusal to answer.
+ */
+async function rosterRaise(
+  deps: OrganismDeps, gate: PublishGateInput | undefined, id: string,
+  from: OrganismRecord['memberVisibility'], to: OrganismRecord['memberVisibility'],
+): Promise<OrganismRefusal | { ok: true; ask: Extract<PublishAsk, { kind: 'ask' }> } | null> {
+  if (to !== 'public' || from === 'public') return null;
+  const capped = await organismCapRefusal(deps, gate, id, undefined, 'public');
+  if (capped) return capped;
+  const ask = organismPublishAsk(deps, gate, from ?? DEFAULT_ROSTER, 'public');
+  if (!ask) return null;
+  if (ask.kind === 'refused') return refuse(ask.status, ask.code, ask.message);
+  return { ok: true, ask };
+}
+
+/** The member list's level when none is set (privacy.ts memberVisibilityOf). */
+const DEFAULT_ROSTER = 'authenticated';
+
+/**
+ * File what a create or an update held back: the organism made public (with its member list, when
+ * that was held too) as one request, or the member list alone. A request for the member list alone
+ * binds the list's level, not the organism's version, so another edit does not outdate it.
+ */
+async function fileOrganismAsks(
+  deps: OrganismDeps, gate: PublishGateInput | undefined, ask: Extract<PublishAsk, { kind: 'ask' | 'refused' }> | null,
+  roster: { ok: true; ask: Extract<PublishAsk, { kind: 'ask' }> } | null, id: string, from: string, rosterFrom: string,
+): Promise<DoorAsk> {
+  if (!gate) return {};
+  if (ask?.kind === 'ask') return fileOrganismAsk(deps, gate, ask, id, from, !!roster);
+  if (!roster) return {};
+  const current = await deps.storage.getOrganism(id);
+  if (!current) return {};
+  return fileAskForDoor(deps, gate, roster.ask.requester, {
+    kind: 'organism',
+    target: { organism_id: id, member_list: 'public' },
+    title: `the member list of the organism ${current.name}`, name: current.name,
+    change: { field: 'member_visibility', from: rosterFrom, to: 'public' },
+  }, rosterFrom);
 }
 
 /**
@@ -259,9 +308,15 @@ export async function createOrganismRecord(
   if (ask?.kind === 'refused') return refuse(ask.status, ask.code, ask.message);
   if (ask) visibility = 'private';
   // Roster privacy tier; unset = 'authenticated' (see services/organism/privacy.ts).
-  const memberVisibility = MEMBER_VISIBILITY_VALUES.includes(input.memberVisibility as OrganismRecord['memberVisibility'] & string)
+  let memberVisibility = MEMBER_VISIBILITY_VALUES.includes(input.memberVisibility as OrganismRecord['memberVisibility'] & string)
     ? (input.memberVisibility as OrganismRecord['memberVisibility'])
     : undefined;
+  // A member list shown to anyone is the organism shown to anyone: the same cap and the same gate as
+  // the update asks (unit review 2026-12-10, F-2e3968a51c, F-dd805dccdc). Held back, the list starts
+  // at the default level and the request asks for it.
+  const roster = await rosterRaise(deps, input.publishGate, id, undefined, memberVisibility);
+  if (roster && !roster.ok) return roster;
+  if (roster) memberVisibility = undefined;
   const maxMembers = Number(input.maxMembers) > 0 ? Number(input.maxMembers) : 500;
 
   const now = new Date().toISOString();
@@ -342,7 +397,7 @@ export async function createOrganismRecord(
     if (made.length) emitChange('organisms');
     shaped = { workspaces: made, workspacesNotCreated: notCreated };
   }
-  const asked = ask && input.publishGate ? await fileOrganismAsk(deps, input.publishGate, ask, id, visibility) : {};
+  const asked = await fileOrganismAsks(deps, input.publishGate, ask, roster, id, visibility, DEFAULT_ROSTER);
   // The detection rules written for organisms read its name and description (off the request path).
   classifyContainerAfterWrite(deps, organismTarget(id), organism.name, organism.description);
   return { ok: true, organism, ...(shaped ?? {}), ...asked };
@@ -486,14 +541,14 @@ export async function updateOrganismRecord(
     const capped = await organismCapRefusal(deps, input.publishGate, organism.id, organism.visibility, updates.visibility);
     if (capped) return capped;
   }
-  // A member list shown to anyone is the organism shown to anyone, as the exposure report counts it.
-  if (updates.memberVisibility === 'public' && organism.memberVisibility !== 'public') {
-    const capped = await organismCapRefusal(deps, input.publishGate, organism.id, undefined, 'public');
-    if (capped) return capped;
-  }
+  // A member list shown to anyone is the organism shown to anyone, as the exposure report counts it:
+  // its label's cap and the publish gate, as for the organism's own level (F-2e3968a51c).
+  const roster = await rosterRaise(deps, input.publishGate, organism.id, organism.memberVisibility, updates.memberVisibility);
+  if (roster && !roster.ok) return roster;
   const ask = organismPublishAsk(deps, input.publishGate, organism.visibility, updates.visibility);
   if (ask?.kind === 'refused') return refuse(ask.status, ask.code, ask.message);
   if (ask) delete updates.visibility;
+  if (roster) delete updates.memberVisibility;
 
   // The README stays owned by the organism's creator so it does not fork into a second copy under
   // whichever admin edited it last.
@@ -505,7 +560,7 @@ export async function updateOrganismRecord(
   await followOrganismVisibility(storage, organism, updates.visibility);
   const readme = await getOrganismReadme(storage, organism.id);
   emitChange('organisms');
-  const asked = ask && input.publishGate ? await fileOrganismAsk(deps, input.publishGate, ask, organism.id, organism.visibility) : {};
+  const asked = await fileOrganismAsks(deps, input.publishGate, ask, roster, organism.id, organism.visibility, memberVisibilityOf(organism));
   const now = updated ?? { ...organism, ...updates };
   if (updates.name !== undefined || updates.description !== undefined) classifyContainerAfterWrite(deps, organismTarget(organism.id), now.name, now.description);
   return { ok: true, organism: now, readme, readmeSet, ...asked, ...(agentPolicy ? { agentPolicy } : {}) };

@@ -12,12 +12,17 @@
  * @structure applyOrganismPublish(ctx, ownerGhii, request)
  * @usage PUBLISH_APPLIERS.organism (appliers.ts)
  * @version-history
+ *   2026-12-12 — A request for the member list (change.field 'member_visibility') shows it to anyone
+ *     while it is at the level the request named; an organism request that names `member_list` shows
+ *     the list to anyone with the organism (unit review 2026-12-10, F-2e3968a51c).
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvcn6c7e4e5q, V4).
  */
 import type { PublishApplyResult, PublishRequest, PublishStoreCtx } from './store.js';
 import { updateOrganismRecord } from '../organism/lifecycle.js';
 import { isOrganismOwner } from '../organism/ownership.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { memberVisibilityOf } from '../organism/privacy.js';
+import type { OrganismRecord } from '../../storage/interface.js';
 
 export async function applyOrganismPublish(ctx: PublishStoreCtx, ownerGhii: string, request: PublishRequest): Promise<PublishApplyResult> {
   const id = String(request.target.organism_id ?? '');
@@ -26,10 +31,26 @@ export async function applyOrganismPublish(ctx: PublishStoreCtx, ownerGhii: stri
   // The same right PUT /v1/organisms/:id asks: an owner or an admin of the organism.
   const account = localAccountName(ownerGhii);
   if (!isOrganismOwner(organism, account) && !organism.admins.includes(account)) return { ok: false, reason: 'the organism is not managed by this account' };
+  if (request.change.field === 'member_visibility') return applyMemberListPublish(ctx, organism, request);
   if (organism.updatedAt !== String(request.target.updated_at)) return { ok: false, reason: 'the organism changed after the request was made' };
-  if (organism.visibility === 'public') return { ok: true };
-  if (organism.visibility !== request.change.from) return { ok: false, reason: 'who may see the organism changed after the request was made' };
+  // The member list asked for with the organism, approved with the same press.
+  const roster = request.target.member_list === 'public' && memberVisibilityOf(organism) !== 'public';
+  if (organism.visibility === 'public' && !roster) return { ok: true };
+  if (organism.visibility !== 'public' && organism.visibility !== request.change.from) return { ok: false, reason: 'who may see the organism changed after the request was made' };
   // The owner in person approved it: no publish gate, and the person's own rights.
-  const out = await updateOrganismRecord(ctx, organism, { visibility: 'public', callerIsPerson: true });
+  const out = await updateOrganismRecord(ctx, organism, {
+    ...(organism.visibility !== 'public' ? { visibility: 'public' } : {}),
+    ...(roster ? { memberVisibility: 'public' } : {}),
+    callerIsPerson: true,
+  });
+  return out.ok ? { ok: true } : { ok: false, reason: out.message };
+}
+
+/** The member list alone made visible to anyone, while it is still at the level the request named. */
+async function applyMemberListPublish(ctx: PublishStoreCtx, organism: OrganismRecord, request: PublishRequest): Promise<PublishApplyResult> {
+  const now = memberVisibilityOf(organism);
+  if (now === 'public') return { ok: true };
+  if (now !== request.change.from) return { ok: false, reason: 'who may see the member list changed after the request was made' };
+  const out = await updateOrganismRecord(ctx, organism, { memberVisibility: 'public', callerIsPerson: true });
   return out.ok ? { ok: true } : { ok: false, reason: out.message };
 }

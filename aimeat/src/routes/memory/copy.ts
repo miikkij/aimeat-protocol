@@ -8,6 +8,10 @@
  * @structure registerCopyRoute(router, ctx)
  * @usage registerCopyRoute(router, ctx)   // from registerBulkRoutes, at the position the route had
  * @version-history
+ *   2026-12-12 — The copy asks the owner's other questions as POST /v1/memory does
+ *     (services/memory/write-asks.ts): a copied welcome page switch that would make the page public,
+ *     or a copied mail refinery definition, by a caller the node asks the owner about, is stored
+ *     without that change and answers 202 with `publish_request` (unit review 2026-12-10, F-05a91f4298).
  *   2026-11-28 — A copied knowledge package manifest that newly names an organism the copier is not in
  *     is refused 400 NOT_ORGANISM_MEMBER, and the schema exemption asks the stored record's tags
  *     (services/knowledge/manifest-write.ts; secaudit2026nov26 F5, F9).
@@ -63,6 +67,7 @@ import { organismVisibilityRefusal } from '../../services/organism/visibility.js
 import { memoryGroupRefusal } from '../../storage/memory-sharing.js';
 import { isRaiseToPublic } from '../../services/publish-gate.js';
 import { keptMemoryLevel, fileMemoryPublishRequest, memoryCapRefusal } from '../../services/memory/publish-gate.js';
+import { memoryWriteAsks, fileMemoryWriteAsks } from '../../services/memory/write-asks.js';
 import { callerOf } from '../../middleware/caller.js';
 import { organismWriteRefusalFor, routePublishAsk } from './batch-guards.js';
 import { closedNodeLevel, closedNodeWarnings } from '../../services/closed-node-level.js';
@@ -204,6 +209,19 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
         level = { visibility: kept.visibility, ...(kept.groupId ? { groupId: kept.groupId } : {}), ...(kept.workspaceRef ? { workspaceRef: kept.workspaceRef } : {}) };
       }
     }
+    // The owner's other questions, as POST /v1/memory asks them (services/memory/write-asks.ts): a
+    // copied welcome page switch or mail refinery definition stores everything but the change asked
+    // about, and the request is filed after the write (unit review 2026-12-10, F-05a91f4298).
+    const who = callerOf(req, config.nodeId, storage);
+    const asked = await memoryWriteAsks({ storage, config }, {
+      principal: who.principal, targetGaii: callerGaii, roles: who.roles, scopes: who.scopes, federated: who.visitor,
+      ...(req.auth!.app ? { app: req.auth!.app } : {}),
+    }, key, sourceRecord.value);
+    if ('refused' in asked) {
+      res.status(asked.refused.status).json(error(config.nodeId, 'PUBLISH_NOT_ALLOWED', asked.refused.message));
+      return;
+    }
+    const value = asked.value;
 
     // The copy keeps its source's classification (never lower), set before the bytes land so the
     // copy is never readable under a lower label. A label the copy's policy lacks refuses the copy.
@@ -219,7 +237,7 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     await storage.setMemory({
       key,
       ownerGaii: callerGaii,
-      value: sourceRecord.value,
+      value,
       ...level,
       tags: sourceRecord.tags || [],
       ttlHours: null,
@@ -230,7 +248,7 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
 
     recordMemoryTouch({ ownerGaii: callerGaii, key, writerPrincipal: callerGaii, kind: 'write' });
     // Write-time classification of the copy (TARGET-082 V3): scheduled, never awaited.
-    classifyAfterWrite({ storage, config }, callerGaii, key, sourceRecord.value);
+    classifyAfterWrite({ storage, config }, callerGaii, key, value);
 
     emitResourceUpdated(callerGaii, `aimeat://memory/${encodeURIComponent(key)}`);
     emitResourceListChanged(callerGaii);
@@ -239,15 +257,18 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     const filed = requester
       ? await fileMemoryPublishRequest({ storage, config }, requester, { ownerGaii: callerGaii, key, version: newVersion, visibility: level.visibility })
       : null;
+    const filedAsks = asked.asks.length ? await fileMemoryWriteAsks({ storage, config }, asked.asks) : null;
+    const publishRequest = (filed?.ok ? filed.publishRequest : undefined) ?? filedAsks?.publishRequest;
+    const notAsked = [...(filed && !filed.ok ? [filed.warning] : []), ...(filedAsks?.warnings ?? [])];
 
-    res.status(filed?.ok ? 202 : 200).json(success(config.nodeId, {
-      ...(filed?.ok ? { publish_request: filed.publishRequest } : {}),
+    res.status(publishRequest ? 202 : 200).json(success(config.nodeId, {
+      ...(publishRequest ? { publish_request: publishRequest } : {}),
       key,
       copied_from: source_gaii,
       version: newVersion,
       visibility: level.visibility,
       ...(carried ? { classification: carried } : {}),
-      ...(filed && !filed.ok ? { warnings: [filed.warning] } : closedNodeWarnings(closed.warning)),
+      ...(notAsked.length ? { warnings: notAsked } : closedNodeWarnings(closed.warning)),
     }));
     emitRecordChange('memory', callerGaii, level.visibility, ...(existing ? [existing.visibility] : []));
   });

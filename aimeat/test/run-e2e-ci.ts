@@ -12,6 +12,9 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-12 -- e2e-publish-gate-copy-roster.ts joins the list (not the guard tier): a memory copy of
+ *     the welcome page's switch and a public member list ask the publish gate, and a create with a
+ *     public member list meets the label's cap (unit review 2026-12-10).
  *   2026-12-11 -- e2e-package-place-purchase.ts joins the list (not the guard tier): a place buys a paid
  *     package from Get apps at the store's selling node (app catalogue B5).
  *   2026-12-11 -- e2e-realtime-echat-signin.ts joins the list (not the guard tier): encrypted chat for a
@@ -1203,6 +1206,9 @@ const ALL_SUITES = [
     // The welcome page's switch written through a memory door asks the publish gate as
     // PUT /v1/portfolio/config does (secaudit2026oct26).
     'test/e2e-portfolio-memory-gate.ts',
+    // A memory copy of the welcome page's switch and a public member list ask the publish gate, and
+    // a create with a public member list meets the label's cap (unit review 2026-12-10).
+    'test/e2e-publish-gate-copy-roster.ts',
     // Where a mail refinery reads and files mail waits for the owner when an app or an agent that may
     // not run it changes it (secaudit2026oct26).
     'test/e2e-refinery-definition-ask.ts',

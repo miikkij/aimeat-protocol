@@ -21,6 +21,8 @@
  *   const capped = await requestCapRefusal(ctx, ownerGhii, request, { principal: by, kind: 'human' });
  *   if (capped) → settle outdated, answer 409 LABEL_CAPS_AUDIENCE
  * @version-history
+ *   2026-12-12 — An organism's member list request is held to the cap from nothing, as the update that
+ *     asked for it is (unit review 2026-12-10, F-2e3968a51c).
  *   2026-11-01 — shareAfter merges the request's end dates, so the recheck sees a page whose passed end
  *     the request removes or moves as opened (secaudit2026oct31w2 round 12, openTargets ended-until).
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvdipuyqraas, L3.3).
@@ -98,7 +100,9 @@ export async function requestCapRefusal(
     case 'organism': {
       const organism = await ctx.storage.getOrganism(String(t.organism_id ?? ''));
       if (!organism) return null;
-      return capRefusalOf(await audienceCapOf(ctx, organismTarget(organism.id), 'public', { from: audienceOfOrganism(organism.visibility), by, where }));
+      // The member list alone is held to the cap from nothing, as the update that asked for it was.
+      const from = request.change.field === 'member_visibility' ? null : audienceOfOrganism(organism.visibility);
+      return capRefusalOf(await audienceCapOf(ctx, organismTarget(organism.id), 'public', { from, by, where }));
     }
     case 'app': {
       const filename = String(t.filename ?? '');
