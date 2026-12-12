@@ -28,6 +28,8 @@
  * @structure MICROSERVICES_RECORD_KEY · centralUrl(v) · storesFirst(config) · microservicesFor(storage, config, ownerGhii, view, reader)
  * @usage import { microservicesFor } from './appdev/microservices.js'; (services/appdev/overview.ts)
  * @version-history
+ *   v1.2.0 — 2026-12-12 — `next`: on a Central with people, the AI gets its key with a device code
+ *     the person approves (wish-microservices-central-omistajan-kirjautuminen-ilman-api-avai).
  *   v1.1.0 — 2026-12-08 — `stores_first`: memory records, a workspace row space and an app space row
  *     space with this node's limits, and the rule that a limit is answered with these before a
  *     service; the volume criterion and `stay_with_extension` name the row spaces.
@@ -106,7 +108,7 @@ export async function microservicesFor(
     stores_first: storesFirst(config),
     stay_with_extension: 'When an extension, memory records and row spaces cover the work, stay with them: a service is one more thing that runs, costs and needs looking after. Suggest one in a sentence that says why, and build it only on the person\'s yes.',
     next: central
-      ? `Have the person connect ${central.mcp} to their AI with their own key (claude mcp add --transport http msc ${central.mcp} --header "Authorization: Bearer <their key>"), then call msc_guide and msc_whoami there and follow them.`
+      ? `Have the person connect ${central.mcp} to their AI with their own key (claude mcp add --transport http msc ${central.mcp} --header "Authorization: Bearer <their key>"), then call msc_guide and msc_whoami there and follow them. When they have no key and the Central has people (GET ${central.url}/v1/auth/config answers), ask for one with a device code (POST ${central.url}/v1/device/code), give them the address it returns to approve, and poll /v1/device/token: nobody copies a key.`
       : 'No Central is named for this person. When a service would fit, tell them so and that they need a Microservices Central: the operator can name one for the node (AIMEAT_MSC_CENTRAL_URL), or they ask one for access and keep its address in the memory record named in `record`. Never build the service somewhere else.',
     record: `aimeat_memory_write { key: "${MICROSERVICES_RECORD_KEY}", value: { url, project }, visibility: "owner" } names the person's own Central and their project there. Never a key in it.`,
     skill: 'node:aimeat-extension-builder, section 11 (when an extension is not enough): the access request, the keys, the extension that calls the service, the data map',

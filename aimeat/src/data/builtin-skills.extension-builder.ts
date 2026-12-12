@@ -27,6 +27,8 @@
  * @structure EXTENSION_BUILDER_SKILL_ENTRY
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
+ *   2026-12-12 — Section 11: on a Central with people, the access request carries the person's email
+ *     and becomes an invitation, and the AI gets its key with a device code the person approves.
  *   2026-12-10 — Section 9: one key for every caller, the installer's own vault secret named with
  *     shared_vault_secrets (services/extension/shared-vault-secrets.ts).
  *   2026-12-08 — Section 11: the extension calls the service with `attest: true`, the node-signed
@@ -482,6 +484,22 @@ POST <url>/v1/access-requests/<id>/claim  { "token": "..." }
 
 Then write the record, so the next build finds it: \`aimeat_memory_write { key: "microservices.central",
 value: { url, project }, visibility: "owner" }\`. Never a key in it.
+
+**On a Central with people** (its \`GET <url>/v1/auth/config\` answers), the person signs in on the
+Central's page with a code mailed to them, and nobody copies a key. Put their email in the request
+(\`"email": "<their address>"\`): the admin's approval then mails them an invitation, and the claim step
+is not needed. Their AI gets its own key with a device code, which the person approves:
+
+\`\`\`
+POST <url>/v1/device/code  { "client_name": "<this AI, e.g. Claude Code>" }
+  → { "device_code", "user_code", "verification_uri_complete", "interval", "expires_in" }
+      give the person verification_uri_complete; they sign in, pick the rights and approve
+POST <url>/v1/device/token { "device_code": "..." }   every \`interval\` seconds
+  → 400 authorization_pending until they decide; then { "key", "name", "role", "expiresAt" }, once
+\`\`\`
+
+The key belongs to the person: it never has more rights than they have, and it ends when they are
+closed. Connect it to the AI's own MCP client and keep it nowhere else.
 
 **Building the service.** In the Central's MCP, call \`msc_guide\` and \`msc_whoami\` first and follow
 them. Make the service in the person's project (\`msc_service_create { name, mode, project }\`), and
