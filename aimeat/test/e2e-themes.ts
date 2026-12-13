@@ -12,6 +12,8 @@
  *   Q2), and nobody but the operator writes a theme.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=themes
  * @version-history
+ *   v1.6.1 — 2026-12-13 — The built-in theme's pages are every page, the public pages included
+ *     (INNER_PATHS '/' and '/v1'); the assertion that held it to the inner pages follows.
  *   v1.6.0 — 2026-12-07 — Selkeä has three styles with a dark mode (Luumu the default, Yösini,
  *     Petrooli; decided 2026-12-07): the three assertions that held it to one light-only style now
  *     hold three styles in both modes, and the copy keeps all three.
@@ -102,7 +104,8 @@ await test('GET /v1/themes — public: the AIMEAT theme with its six styles, the
     assert(!!aimeat, 'the built-in theme is offered');
     assert(aimeat.styles.map((s: any) => s.id).join(',') === 'aimeat,paper,circuit,contrast,mist,voltage', `styles ${aimeat.styles.map((s: any) => s.id)}`);
     assert(aimeat.sheet === null, 'the built-in theme has no sheet of its own');
-    assert(body.data.inner.includes('/v1/home') && !body.data.inner.includes('/v1/help'), 'inner pages only');
+    // Every page wears the chosen theme since 2026-12-13, the public pages included: '/' and '/v1'.
+    assert(body.data.inner.includes('/') && body.data.inner.includes('/v1'), `every page: ${body.data.inner}`);
 });
 
 await test('The built-in theme is read only → 409 READ_ONLY', async () => {
