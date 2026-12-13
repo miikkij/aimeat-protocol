@@ -8,6 +8,8 @@
  *   also checked against the workspace manifest's write guards (services/write-guards.ts)
  *   here, so one call site covers the REST, MCP and publish surfaces alike.
  * @version-history
+ *   2026-12-13 — explainStrictClose() folds the extra fields a strict lock closed into one refusal that
+ *     names them all and says once what the writer can do; it named a schemaMode "open" no tool takes.
  *   2026-12-08 — fromCache returns a cached entry only when it is a function (CodeQL alerts 1865-1867).
  *   2026-11-21 — explainStrictClose(): a refused extra field under a strict lock whose schema says
  *     additionalProperties: true says the lock closed it, on the write path and the batch publish.
@@ -268,16 +270,46 @@ function strictClosesOpenSchema(lock: { schemaJson: Record<string, unknown>; sch
   return lock.schemaMode === 'strict' && lock.schemaJson.type === 'object' && lock.schemaJson.additionalProperties === true;
 }
 
-const STRICT_CLOSES = ' (the lock on this key is strict, which closes the object to fields its schema does not list, '
-  + 'although the schema says additionalProperties: true; list the field in the schema, or lock it with schemaMode "open")';
+/**
+ * What the writer can do about fields a strict lock closed, said once. A workspace's lock comes from
+ * the space's schema in the workspace (services/workspace/provision.ts, always strict), and a manager
+ * of the workspace changes that schema with aimeat_workspace_update `schemas`; isWorkspaceLock in
+ * services/workspace/schema-relock.ts reads the key pattern the same way. Any other lock is its
+ * holder's. No tool takes a lock mode, so the sentence names none.
+ */
+function strictClosesWords(keyPattern: string | undefined): string {
+  const head = ' (the lock on this key is strict, which closes the record to fields its schema does not list, '
+    + 'although the schema says additionalProperties: true. Write the record without these fields';
+  return /^organism\.[^.]+\.w\.[^.]+\.[^.]/.test(keyPattern ?? '')
+    ? `${head}, or a manager of the workspace lists them in the space's schema with aimeat_workspace_update \`schemas\`.)`
+    : `${head}, or whoever set the lock lists them in its schema.)`;
+}
 
-/** The violations, with a top-level extra-field refusal explained when a strict lock closed an open schema. */
-export function explainStrictClose<V extends { path?: string; message: string; schema_rule?: string }>(
-  violations: V[], lock: { schemaJson: Record<string, unknown>; schemaMode?: string },
+/**
+ * The violations, with the top-level extra-field refusals folded into one when a strict lock closed an
+ * open schema: one message names every refused field and then says, once, what to do. Each refusal
+ * carried the whole explanation, so a caller that shortens the answer (an app tool that keeps the first
+ * 300 characters) saw one field per try and found the rest one batch at a time.
+ */
+export function explainStrictClose<V extends { path?: string; message: string; schema_rule?: string; params?: Record<string, unknown> }>(
+  violations: V[], lock: { schemaJson: Record<string, unknown>; schemaMode?: string; keyPattern?: string },
 ): V[] {
   if (!strictClosesOpenSchema(lock)) return violations;
-  return violations.map(v => (v.schema_rule === 'additionalProperties' && (v.path ?? '/') === '/'
-    ? { ...v, message: v.message + STRICT_CLOSES } : v));
+  const isExtra = (v: V) => v.schema_rule === 'additionalProperties' && (v.path ?? '/') === '/';
+  const extras = violations.filter(isExtra);
+  if (extras.length === 0) return violations;
+  const names = extras.map(v => v.params?.additionalProperty).filter((n): n is string => typeof n === 'string');
+  const message = (names.length === extras.length
+    ? `must NOT have additional properties: ${names.map(n => JSON.stringify(n)).join(', ')}`
+    : extras.map(v => v.message).join('; ')) + strictClosesWords(lock.keyPattern);
+  const folded = {
+    ...extras[0], message,
+    ...(names.length ? { params: { ...(extras[0].params ?? {}), additionalProperties: names } } : {}),
+  } as V;
+  // The folded refusal stands where the first extra field stood; the other violations keep their order.
+  const at = violations.indexOf(extras[0]);
+  const rest = violations.filter(v => !isExtra(v));
+  return [...rest.slice(0, at), folded, ...rest.slice(at)];
 }
 
 export interface ValidationResult {

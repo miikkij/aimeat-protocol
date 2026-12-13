@@ -11,6 +11,8 @@
  *   refusal's message had no word about the lock.
  * @usage cd aimeat && pnpm exec vitest run test/unit/no-silent-drops.test.ts
  * @version-history
+ *   2026-12-13 — Several extra fields are one refusal naming them all, and it names only what the
+ *     writer can do (a workspace's manager, or the lock's holder), never a schemaMode no tool takes.
  *   v1.0.0 — 2026-11-21 — Initial.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -66,6 +68,33 @@ describe('a strict lock over an open schema says it closed the field', () => {
     expect(r.valid).toBe(false);
     expect(r.errors?.[0].message).toContain('"colour"');
     expect(r.errors?.[0].message).toContain('strict');
+  });
+
+  it('names every extra field in one refusal, says what to do once, and names no lock mode', async () => {
+    await lock('organism.o.w.ws-d.goals', { type: 'object', properties: { id: { type: 'string' }, n: { type: 'number' } }, additionalProperties: true }, 'strict');
+    const r = await validateMemoryWrite('organism.o.w.ws-d.goals.g1', { id: 'g1', n: 'x', tili: 1, teksti: 'a', luoja: 'b' }, storage);
+    expect(r.valid).toBe(false);
+    const extra = (r.errors ?? []).filter(e => e.schema_rule === 'additionalProperties');
+    expect(extra).toHaveLength(1);
+    expect(extra[0].message).toMatch(/^must NOT have additional properties: "tili", "teksti", "luoja" \(/);
+    expect(extra[0].params).toMatchObject({ additionalProperties: ['tili', 'teksti', 'luoja'] });
+    expect(extra[0].message).toContain('aimeat_workspace_update');
+    expect(extra[0].message.match(/strict/g)).toHaveLength(1);
+    expect(extra[0].message).not.toMatch(/schemaMode|schema_mode/);
+    // The type error on n is still there, on its own.
+    expect((r.errors ?? []).some(e => e.path === '/n' && e.schema_rule === 'type')).toBe(true);
+  });
+
+  it('sends the writer to the lock\'s holder when the lock is not a workspace\'s', () => {
+    const extras = [
+      { path: '/', message: 'must NOT have additional properties: "a"', schema_rule: 'additionalProperties', params: { additionalProperty: 'a' } },
+      { path: '/', message: 'must NOT have additional properties: "b"', schema_rule: 'additionalProperties', params: { additionalProperty: 'b' } },
+    ];
+    const out = explainStrictClose(extras, { schemaJson: { type: 'object', additionalProperties: true }, schemaMode: 'strict', keyPattern: 'notes.contacts' });
+    expect(out).toHaveLength(1);
+    expect(out[0].message).toContain('"a", "b"');
+    expect(out[0].message).toContain('whoever set the lock');
+    expect(out[0].message).not.toContain('aimeat_workspace_update');
   });
 
   it('keeps the plain message when the schema itself does not say additionalProperties: true', async () => {

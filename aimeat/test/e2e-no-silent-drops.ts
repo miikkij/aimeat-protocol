@@ -13,6 +13,8 @@
  *   Seen red first: before the change neither answer had `ignored_fields` and the batch refusal had
  *   no word about the lock.
  * @version-history
+ *   2026-12-13 — Three extra fields in one record are one refusal naming all three, with the workspace's
+ *     own remedy (aimeat_workspace_update `schemas`) and no lock mode.
  *   v1.1.0 — 2026-11-21 — The shared harness (test/helpers/harness.ts), and a second owner who is no
  *     member is refused a publish into the strict space.
  *   v1.0.0 — 2026-11-21 — Initial.
@@ -98,6 +100,24 @@ await test('A batch publish under the strict lock refuses the extra field and sa
     assert(refused?.ok === false && refused.code === 'INVALID', `d2 should be refused: ${short(refused)}`);
     const msg = String(refused.violations?.[0]?.message ?? '');
     assert(msg.includes('"colour"') && msg.includes('strict'), `the refusal should name the field and the strict lock: ${msg}`);
+});
+
+await test('Three extra fields are one refusal that names all three and what a writer can do', async () => {
+    const r = await json(`/v1/organisms/${encodeURIComponent(org)}/workspace/records/publish`, {
+        method: 'POST', headers: auth(ownerTok),
+        body: JSON.stringify({ ws, namespace: 'deals', records: [
+            { id: 'd4', value: { id: 'd4', title: 'Three extras', tili: 'a', teksti: 'b', luoja: 'c' } },
+        ] }),
+    });
+    const results: any[] = r.body.data?.results ?? r.body.error?.details?.results ?? [];
+    const refused = results.find(x => x.instance === 'd4');
+    assert(refused?.ok === false && refused.code === 'INVALID', `d4 should be refused: ${short(refused)}`);
+    const extra = (refused.violations ?? []).filter((v: any) => v.schema_rule === 'additionalProperties');
+    assert(extra.length === 1, `one refusal for the extra fields: ${short(refused.violations)}`);
+    const msg = String(extra[0].message);
+    // The first 120 characters carry every name, so an app tool that shortens the answer still shows them.
+    assert(['"tili"', '"teksti"', '"luoja"'].every(n => msg.slice(0, 120).includes(n)), `every field named first: ${msg}`);
+    assert(msg.includes('aimeat_workspace_update') && !/schemaMode|schema_mode/.test(msg), `what a writer can do, and no lock mode: ${msg}`);
 });
 
 const otherName = `dropsb${stamp}`;
