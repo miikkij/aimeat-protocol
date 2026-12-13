@@ -26,12 +26,13 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { sign, verify } from '../../../auth/keypair.js';
 import { NODE_ID_SCHEMA } from '../../../tool-catalog/member-node.js';
+import { INPUT_LIMITS } from '../../../models/input-limits.js';
 
 /** The largest tool input a forwarded call carries, as JSON. The same as one memory value. */
 export const ACT_INPUT_MAX_BYTES = 1024 * 1024;
 
 export const actBodySchema = z.object({
-  request_id: z.string().regex(/^fa-[a-z0-9]{8,64}$/),
+  request_id: z.string().max(INPUT_LIMITS.id).regex(/^fa-[a-z0-9]{8,64}$/),
   /** The person, a GHII of the sending node. */
   ghii: z.string().min(3).max(320),
   /** Who acts at home: the agent's GAII, or the person's GHII when they act in person. */
@@ -78,8 +79,10 @@ export interface ActReceipt {
 }
 
 export const receiptSchema = z.object({
-  request_id: z.string(), node: NODE_ID_SCHEMA, home: NODE_ID_SCHEMA, ghii: z.string(), agent: z.string(),
-  tool: z.string(), status: z.number().int(), result_hash: z.string(), at: z.string(), signature: z.string(),
+  request_id: z.string().max(INPUT_LIMITS.id), node: NODE_ID_SCHEMA, home: NODE_ID_SCHEMA,
+  ghii: z.string().max(INPUT_LIMITS.id), agent: z.string().max(INPUT_LIMITS.id), tool: z.string().max(INPUT_LIMITS.name),
+  status: z.number().int(), result_hash: z.string().max(INPUT_LIMITS.id), at: z.string().max(INPUT_LIMITS.name),
+  signature: z.string().max(INPUT_LIMITS.key),
 });
 
 /** The string a receipt's signature covers. The key order is the wire format. */

@@ -241,8 +241,7 @@ organism edit its role rows. On the other node: \`join\` with the hub's address 
 stands (\`member_status\`: version, health, the rules it holds, its last sync) and names the members
 \`behind\`, so "which servers are behind" is one call. \`distribution\` with \`group\` (a group id, \`new\`
 or \`none\`) ties an AIMEAT group to the network: its live members are then the group's members by
-themselves, and a package or an install bundle distributed to it (\`aimeat_package_distribution\`)
-reaches every member, whose operator applies an install set with \`aimeat_admin_install_set\`.
+themselves, and a package or an install bundle its author distributes to that group reaches every member, whose operator applies an install set with \`aimeat_admin_install_set\`.
 
 **Classification (operator).** Content on this node can have a classification (public, internal,
 confidential, highly confidential, or a level an owner or an organism adds), which decides which

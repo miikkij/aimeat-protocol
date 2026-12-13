@@ -132,6 +132,7 @@ try {
             ['POST', `/v1/federation/networks/${NET}/publish`, {}],
             ['POST', `/v1/federation/networks/${NET}/invites`, { role: 'sisainen' }],
             ['DELETE', `/v1/federation/networks/${NET}/members/${A_ID}`],
+            ['PUT', `/v1/federation/networks/${NET}/distribution`, { group: 'new' }],
             ['POST', '/v1/federation/network/join', { hub_url: K.baseUrl, code: 'x' }],
             ['POST', '/v1/federation/network/connect-to', { network: NET, member_url: B.baseUrl }],
             ['POST', '/v1/federation/network/leave', { network: NET }],

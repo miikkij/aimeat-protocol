@@ -499,6 +499,10 @@
       }
     },
     "caller-built": {
+      "src/services/federation/member-act/act.ts": {
+        "count": 1,
+        "why": "The claims of the token a forwarded call runs with, not a caller: the role list stays literal (agent, never owner) so this mint can be diffed against the other mints (security.md: a role is granted, never inherited at mint time; federation phase 3, FED-37)."
+      },
       "src/mcp/commerce.ts": {
         "count": 1,
         "why": "The claims of a token being minted, not a caller. The role list stays literal so this mint can be diffed against the other mints (security.md: a role is granted, never inherited at mint time)."
@@ -736,6 +740,10 @@
       }
     },
     "token-mint": {
+      "src/services/federation/member-act/act.ts": {
+        "count": 1,
+        "why": "A forwarded call of a member account: a 60-second token for the account's relay agent (its own GAII, role agent only), scopes the home sent narrowed to the peer's federation_auth_scopes and without operator words, and the relay claim naming the home node. Minted only after memberActRefusal checked the peer's signature and the member account (federation phase 3, FED-36, FED-37); it never leaves the process."
+      },
       "src/mcp/commerce.ts": {
         "count": 1,
         "why": "The fulfilment call's token for the calling agent itself: its own sub and role, the scopes on its record."

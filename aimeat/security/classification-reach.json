@@ -2700,6 +2700,18 @@
       },
       "why": "Reviewed 2026-12-13 (federation phase 1), the node's own read: the network records under the system identity __federation_network__ (a network this node runs as hub, a membership it holds). Signed rules, credentials and node ids; no person's content."
     },
+    "src/services/federation/network/member-status.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-13 (federation phase 3), the node's own read: the hub's status record of a network under the system identity __federation_network__, the rules and withdrawal versions each member holds and when it synced. Node ids and numbers; no person's content."
+    },
+    "src/services/federation/member-act/memberships.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-13 (federation phase 3), the node's own read: the person's membership map (federation.memberships), which peer node each of their organisms is on, read to route a forwarded call; organism ids and names the peer sent, never content, and nothing of it is shown to another principal."
+    },
     "src/services/federation/network/roles-organism.ts": {
       "reads": {
         "listWorkspaceRows": 1

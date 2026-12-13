@@ -21,6 +21,7 @@ import { logger } from '../utils/logger.js';
 
 type MembershipChangeHook = (storage: object, ghii: string) => void;
 
+// process-local: every process registers the same hook at its own boot, so a second process has its own.
 let hook: MembershipChangeHook | null = null;
 
 /** Set the one hook every membership change is handed to (null removes it). */

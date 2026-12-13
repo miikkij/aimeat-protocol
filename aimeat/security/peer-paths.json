@@ -75,6 +75,14 @@
     }
   },
   "readers": {
+    "src/services/federation/member-act/forward.ts": {
+      "count": 2,
+      "why": "forwardToolCall reads the url and the pinned Ed25519 key of the peer the caller named, only when that peer is active: it sends the person's call through peerFetch to that url, signed by this node, and verifies the receipt of the answer against the pinned key before anything of the answer is used (BAD_RECEIPT otherwise). The url carries nothing this node trusts (federation phase 3, 2026-12-13)."
+    },
+    "src/services/federation/member-act/memberships.ts": {
+      "count": 3,
+      "why": "membershipNoticeRefusal reads the pinned Ed25519 and ML-DSA-65 keys only of the peer the request names in x-source-node, only when that peer is active, and checkNodeRequest verifies the request against them before the person's map is touched; the notice changes only that peer's entry. sendMembershipNotice reads the url of the member account's managing peer, only when it is active, to send it a signed list through peerFetch; nothing it answers is trusted (federation phase 3, 2026-12-13)."
+    },
     "src/services/federation/member-account/notice.ts": {
       "count": 3,
       "why": "accountNoticeRefusal reads the pinned Ed25519 and ML-DSA-65 keys only of the peer the request names in x-source-node, only when that peer is active and is the node the notice's GHII names, and checkNodeRequest verifies the request against them, unconditionally, before anything is read or changed. tellPeersAboutAccount reads the url of every active peer to send it a signed notice through peerFetch; nothing it answers is trusted (federation phase 2, 2026-12-13)."

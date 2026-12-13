@@ -5039,11 +5039,11 @@ components:
             properties:
               node_id: { type: string }
               software_version: { type: [string, 'null'] }
-              health: { type: [string, 'null'], description: The link's status from the heartbeat, such as active, degraded or offline. }
+              health: { type: [string, 'null'], description: "The link's status from the heartbeat, such as active, degraded or offline." }
               last_sync_at: { type: [string, 'null'], format: date-time }
               rules_version: { type: [integer, 'null'] }
               revocations_version: { type: [integer, 'null'] }
-              rules_behind: { type: boolean, description: The member holds older rules or withdrawals than the hub, or has never synced. }
+              rules_behind: { type: boolean, description: "The member holds older rules or withdrawals than the hub, or has never synced." }
               versions_behind: { type: [integer, 'null'], description: How many released versions behind the newest among the members and this node. }
         behind:
           type: array
@@ -43630,7 +43630,7 @@ paths:
               properties:
                 node: { type: string, description: The other node's id. }
                 tool: { type: string, description: 'The tool name, such as aimeat_workspace_read.' }
-                input: { type: object, additionalProperties: true, description: The tool's own input, without `node`. }
+                input: { type: object, additionalProperties: true, description: "The tool's own input, without `node`." }
       responses:
         '200':
           description: '`node`, `request_id` and `result`: the tool''s answer on the other node.'
@@ -43689,7 +43689,7 @@ paths:
               properties:
                 request_id: { type: string, pattern: '^fa-[a-z0-9]{8,64}$' }
                 ghii: { type: string, description: 'The person, `<account>@<the home node>`.' }
-                agent: { type: string, description: The acting agent's GAII at home, or the person's GHII. }
+                agent: { type: string, description: "The acting agent's GAII at home, or the person's GHII." }
                 scopes: { type: array, items: { type: string }, maxItems: 200 }
                 tool: { type: string }
                 input: { type: object, additionalProperties: true }

@@ -35,6 +35,7 @@ import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { checkNodeRequest, signNodeRequest } from '../../signed-node-request.js';
 import { peerFetch } from '../../../utils/peer-fetch.js';
 import { logger } from '../../../utils/logger.js';
+import { localAccountName } from '../../../utils/gaii.js';
 import { FEDERATION_PROVIDER } from '../member-account/lookup.js';
 
 /** The person's own record on their home node. */
@@ -107,8 +108,7 @@ export async function forgetMemberNode(storage: Storage, ownerGhii: string, node
 
 /** The account name in `nameOrGhii`: a membership row holds the bare name, a sign-in the GHII of this node. */
 function accountNameOf(nameOrGhii: string): string {
-  const at = nameOrGhii.lastIndexOf('@');
-  return at > 0 ? nameOrGhii.slice(0, at) : nameOrGhii;
+  return localAccountName(nameOrGhii);
 }
 
 /** The organisms the account `account` (its name here) is an active member of, as the list a notice carries. */
@@ -164,6 +164,7 @@ interface NoticeDeps { storage: Storage; config: Pick<AimeatConfig, 'nodeId' | '
 
 /** Each node's storage, config and peers, by its storage object (the hook is handed the storage). */
 const byStorage = new WeakMap<object, NoticeDeps>();
+// process-local: a change made in a second process is sent from that process; two processes may each send the list once.
 const pending = new Map<string, ReturnType<typeof setTimeout>>();
 /** A burst of changes (an import, a member added to several organisms) is sent once. */
 const NOTICE_DELAY_MS = 1500;
