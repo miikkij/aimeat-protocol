@@ -74,7 +74,7 @@ This edition adds; it does not change or remove a requirement of 2026-11. A node
 | The reference node lists `2026-11` in `protocol_versions_accepted`, because it accepts messages from peers on that edition (DISC-02). | §11.6 |
 | Erratum E1 of 2026-11 (MCP-03) is part of the text. | §11.4 |
 | Added 2026-12-13: networks of nodes under one hub. The hub signs a membership credential for each member, the network's rules and its revocations; members link to each other by the rules. Requirements FED-26 to FED-31, which apply only to a node that runs or joins a network. | §0.3, §9.8 |
-| Added 2026-12-13: member accounts. A node may give a person of a peer an account of its own, keyed by the home GHII, and the home's notices of erasure, closing and opening reach it. Requirements FED-32 to FED-34, which apply only to a node that gives member accounts. | §9.5 |
+| Added 2026-12-13: member accounts. A node may give a person of a peer an account of its own, keyed by the home GHII, and the home's notices of erasure, closing and opening reach it. Requirements FED-32 to FED-35, which apply only to a node that gives member accounts. | §9.5 |
 
 The reasons for the profile: a large quantum computer could break X25519 and Ed25519, the public-key methods the rest of this edition uses. Traffic recorded today could then be decrypted later, which the transport answers with a hybrid key exchange (PQ-16), with no change to the protocol. And signatures could be forged later, which only the protocol can answer: a node, an agent or a seal that signs with a second, post-quantum key. The two signatures stand side by side rather than as one composite signature, so that a verifier that knows only Ed25519 reads the half it knows.
 
@@ -746,7 +746,7 @@ A node that also claims Post-quantum signs every request to a peer a second time
 
 A person with an account on node A can sign in on node B, a peer, and act on B under their home identity. The person signs in on A, in whatever way A signs them in, and A vouches for them to B with a signed attestation; their password never reaches B (amended 2026-12-13).
 
-**The attestation.** A, for a person signed in on A, signs with its node key the JSON text `{kind: "aimeat.home-sign-in/v1", verified: true, ghii, owner, display_name, home_node, home_url, audience, issued_at, expires_at}`, where `audience` is B's node id and `expires_at` is at most five minutes after `issued_at`. The person's browser or client hands B the text as signed and the signature. In the reference node A signs at `POST /v1/federation/auth/attest`, B takes it at `POST /v1/ghii/login/federated`, and a browser travels between the two with the attestation in the address fragment.
+**The attestation.** A, for a person signed in on A, signs with its node key the JSON text `{kind: "aimeat.home-sign-in/v1", verified: true, ghii, owner, display_name, home_node, home_url, ghii_created_at, audience, issued_at, expires_at}`, where `audience` is B's node id, `expires_at` is at most five minutes after `issued_at`, and `ghii_created_at` is when the person's account on A was made (added 2026-12-13; an attestation from an older A has no such field). The person's browser or client hands B the text as signed and the signature. In the reference node A signs at `POST /v1/federation/auth/attest`, B takes it at `POST /v1/ghii/login/federated`, and a browser travels between the two with the attestation in the address fragment.
 
 **The password relay of the previous edition is deprecated.** B sent the person's password and second-factor code to A, which checked them (`POST /v1/federation/auth/verify`). A node MAY still use it only with a peer that does not offer the attestation, and the reference node uses it only with a peer whose signed heartbeat names a release older than 4.7.0, until its own 4.8.0, after which it neither sends nor checks a relayed password.
 
@@ -760,6 +760,7 @@ A person with an account on node A can sign in on node B, a peer, and act on B u
 - **FED-32** Node B MUST find a member account by the home GHII of an attestation that it verified (FED-16), never by a name that the person or another node gives, and MUST NOT give the account the name of a local account or the local part of the home GHII. B MUST NOT credit a welcome or pacing balance to a member account. FED-17 applies to the visitor session; a member account is an account of B.
 - **FED-33** Node B MUST apply an account notice only when the request is signed (§9.3) by an active peer with the key that B pinned for it, only when the notice's GHII names a person of that peer, and only to the member account whose recorded manager is that peer. B MUST refuse the notice before it reads or changes an account.
 - **FED-34** On a notice that the person's home account was erased, node B MUST erase the member account as it erases each of its own accounts (ID-11). On a notice that it was opened again, B MUST NOT open a member account that B's own operator closed.
+- **FED-35** Node B MUST record the `ghii_created_at` of the attestation with the member account. When a later attestation for the same home GHII gives a different time, B MUST NOT open that account for it: the name was freed on A and somebody else holds it now. B MUST close the old account and give the newcomer a member account of their own. When either time is missing, B MAY open the account it found.
 
 ### 9.6 Replication
 
@@ -1216,6 +1217,7 @@ One line per requirement. The profile column says which profile the line belongs
 | FED-32 | 9.5 | Federation | A member account is found by the verified home GHII, has a name of its own and no welcome balance |
 | FED-33 | 9.5 | Federation | Apply an account notice only from an active, signing peer about its own person, to the account it manages; refuse first |
 | FED-34 | 9.5 | Federation | Erase the member account on the home's erasure; never lift the local operator's closing |
+| FED-35 | 9.5 | Federation | A home account made at another time is another person: close the old member account, make a new one |
 | PROV-01 | 10.1 | Transparency | Publish the record schema at its versioned URL |
 | PROV-02 | 10.1 | Transparency | Readers branch on `spec`; unknown or missing means unstated |
 | PROV-03 | 10.1 | Transparency | `humanInvolvement` above `none` only after a person read and could reject |

@@ -30,6 +30,10 @@
  *   if (!checked.ok) return res.status(checked.status).json(error(config.nodeId, checked.code, checked.message));
  *   res.json(success(config.nodeId, await visitorSession(config, checked.peer, checked.attestation)));
  * @version-history
+ *   v1.1.0 — 2026-12-13 — `ghii_created_at`: when the person's account on the home node was made. A
+ *     member account on the visited node compares it, so a new person who took a freed name at home
+ *     does not open the account of the person who held that name before (member-account/account.ts).
+ *     Absent from an attestation of an older home node, and then nothing is compared.
  *   v1.0.1 — 2026-12-13 — The attestation's owner must be a bare account name: one carrying an '@'
  *     named the visitor as the visited node's own account or a third node's person (change-prover).
  *   v1.0.0 — 2026-12-13 — Initial (decision 2026-12-13, P5).
@@ -58,6 +62,12 @@ export interface HomeAttestation {
   display_name: string;
   home_node: string;
   home_url: string;
+  /**
+   * When the person's account on the home node was made (ISO). An account name freed by an erasure
+   * can be registered again by somebody else, and this time tells the two apart. Optional: a home
+   * node before 2026-12-13 does not send it.
+   */
+  ghii_created_at?: string;
   /** The visited node: the only node that takes this attestation. */
   audience: string;
   issued_at: string;
@@ -73,7 +83,7 @@ export interface AttestationRefusal { ok: false; status: number; code: string; m
  */
 export async function signHomeAttestation(
   storage: Pick<Storage, 'getNodeKey'>, config: Pick<AimeatConfig, 'nodeId' | 'baseUrl'>,
-  input: { ghiiRecord: Pick<GHIIRecord, 'ghii' | 'ownerName' | 'displayName'>; audience: string; now?: number },
+  input: { ghiiRecord: Pick<GHIIRecord, 'ghii' | 'ownerName' | 'displayName' | 'createdAt'>; audience: string; now?: number },
 ): Promise<{ attestation: string; signature: string; expires_at: string } | null> {
   const nodeKey = await storage.getNodeKey();
   if (!nodeKey) return null;
@@ -86,6 +96,7 @@ export async function signHomeAttestation(
     display_name: input.ghiiRecord.displayName ?? input.ghiiRecord.ownerName,
     home_node: config.nodeId,
     home_url: config.baseUrl,
+    ...(input.ghiiRecord.createdAt ? { ghii_created_at: input.ghiiRecord.createdAt } : {}),
     audience: input.audience,
     issued_at: new Date(now).toISOString(),
     expires_at: new Date(now + HOME_ATTESTATION_TTL_MS).toISOString(),
@@ -154,6 +165,10 @@ export async function homeAttestationRefusal(
   // node (change-prover run on P5, 2026-12-13).
   if (!owner || validateOwnerName(owner) !== null || ghii !== `${owner}@${peer.nodeId}`) {
     return refuse(401, 'INVALID_ATTESTATION', 'The attestation names a person who is not of the node that signed it.');
+  }
+  if (parsed.ghii_created_at !== undefined
+      && (typeof parsed.ghii_created_at !== 'string' || !Number.isFinite(Date.parse(parsed.ghii_created_at)))) {
+    return refuse(401, 'INVALID_ATTESTATION', 'The attestation gives no readable time for when your home account was made.');
   }
   const expires = Date.parse(String(parsed.expires_at ?? ''));
   if (!Number.isFinite(expires) || expires <= now) {

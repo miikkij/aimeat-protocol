@@ -18,13 +18,23 @@
  *   WHEN. Only when this node's operator switched member accounts on (federation.member_accounts), and
  *   only for a person whose home is a peer at member tier or higher. Anyone else who signs in through
  *   their home gets the one-hour visitor session, as before (FED-17).
- * @structure FEDERATION_PROVIDER · memberAccountsAllowed() · memberAccountName() · findMemberAccount() ·
- *   ensureMemberAccount()
+ *
+ *   THE SAME PERSON, NOT ONLY THE SAME NAME. A home node can erase a person and later let somebody
+ *   else register the freed name. The erasure notice closes the member account here, but a notice
+ *   can be lost (this node was down, the link was off). So the account keeps the time the person's
+ *   home account was made (`federation_since`, from the attestation's `ghii_created_at`), and a
+ *   sign-in whose time differs is a different person: the old account is closed and loses the home
+ *   GHII (kept as `federation_former`, evidence only), and the newcomer gets an account of their own.
+ *   A home node that sends no time (a release before 2026-12-13) is taken at its word, as before.
+ * @structure FEDERATION_PROVIDER · FEDERATION_SINCE_KEY · FEDERATION_FORMER_KEY · memberAccountsAllowed()
+ *   · memberAccountName() · findMemberAccount() · ensureMemberAccount()
  * @usage
  *   if (memberAccountsAllowed(config, peer)) {
- *     const account = await ensureMemberAccount(storage, config, peer, { ghii, display_name });
+ *     const account = await ensureMemberAccount(storage, config, peer, { ghii, display_name, since });
  *   }
  * @version-history
+ *   v1.1.0 — 2026-12-13 — The home account's creation time: a new person under a freed name gets a
+ *     new account, and the old one is closed (change-prover run, question Q2).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 2, member accounts).
  */
 import { createHash } from 'node:crypto';
@@ -38,6 +48,42 @@ import { logger } from '../../../utils/logger.js';
 
 /** The external-identity provider a member account is found by. */
 export const FEDERATION_PROVIDER = 'federation';
+/**
+ * The externalIdentities key that holds when the person's home account was made. Evidence only: no
+ * sign-in looks an account up by it (like `scimadopted:` in services/sso/adoption-notice.ts).
+ */
+export const FEDERATION_SINCE_KEY = 'federation_since';
+/** The key a closed member account keeps its former home GHII under, once a newcomer took the name. */
+export const FEDERATION_FORMER_KEY = 'federation_former';
+
+/** Whether two ISO texts, which may be written differently, name the same instant; null when either is missing or unreadable. */
+function sameTime(a: string | undefined, b: string | undefined): boolean | null {
+  const x = Date.parse(a ?? '');
+  const y = Date.parse(b ?? '');
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  return x === y;
+}
+
+/**
+ * Close `account`, the member account of somebody who held `homeGhii` before: it gives the home
+ * GHII up (kept under FEDERATION_FORMER_KEY) so the newcomer is not found as it, and no credential
+ * acts in its name any more. Its data stays for this node's operator to decide on, since its own
+ * person's erasure notice never arrived. A second request for the same newcomer finds it given up
+ * already and does nothing.
+ */
+async function retireFormerAccount(storage: Storage, account: GHIIRecord, homeGhii: string, homeNode: string): Promise<void> {
+  const current = await storage.getGHII(account.ghii);
+  if (!current || current.externalIdentities?.[FEDERATION_PROVIDER] !== homeGhii) return;
+  const ids: Record<string, string> = { ...(current.externalIdentities ?? {}), [FEDERATION_FORMER_KEY]: homeGhii };
+  delete ids[FEDERATION_PROVIDER];
+  await storage.updateGHII(current.ghii, { externalIdentities: ids });
+  // Loaded when used: owner/lifecycle.ts tells peers through notice.ts, which reads this file.
+  const { deactivateOwner } = await import('../../owner/lifecycle.js');
+  await deactivateOwner(storage, current.ownerName, `federation:${homeNode}`);
+  logger.warn('A member account was closed: its home GHII now belongs to a person whose home account is newer', {
+    home: homeGhii, account: current.ownerName,
+  });
+}
 
 /** Whether a person whose home is `peer` gets a member account here (else a visitor session). */
 export function memberAccountsAllowed(config: Pick<AimeatConfig, 'federationMemberAccounts'>, peer: Pick<PeerInfo, 'status' | 'tier'>): boolean {
@@ -64,12 +110,26 @@ export async function findMemberAccount(storage: Pick<Storage, 'getGHIIByExterna
  */
 export async function ensureMemberAccount(
   storage: Storage, config: AimeatConfig, homePeer: Pick<PeerInfo, 'nodeId'>,
-  vouched: { ghii: string; display_name?: string },
+  vouched: { ghii: string; display_name?: string; since?: string },
 ): Promise<{ ghii: GHIIRecord; owner: OwnerRecord; created: boolean }> {
   const found = await findMemberAccount(storage, vouched.ghii);
   if (found) {
-    const owner = await storage.getOwner(found.ownerName);
-    if (owner) return { ghii: found, owner, created: false };
+    const same = sameTime(found.externalIdentities?.[FEDERATION_SINCE_KEY], vouched.since);
+    if (same === false) {
+      await retireFormerAccount(storage, found, vouched.ghii, homePeer.nodeId);
+    } else {
+      const owner = await storage.getOwner(found.ownerName);
+      if (owner) {
+        // An account made before the home node sent the time learns it at the next sign-in.
+        if (same === null && vouched.since && Number.isFinite(Date.parse(vouched.since))) {
+          const ghii = await storage.updateGHII(found.ghii, {
+            externalIdentities: { ...(found.externalIdentities ?? {}), [FEDERATION_SINCE_KEY]: vouched.since },
+          });
+          return { ghii: ghii ?? found, owner, created: false };
+        }
+        return { ghii: found, owner, created: false };
+      }
+    }
   }
   for (let extra = 0; extra < 4; extra++) {
     const username = memberAccountName(vouched.ghii, extra);
@@ -86,7 +146,10 @@ export async function ensureMemberAccount(
         via: 'provisioning',
         username,
         displayName: (vouched.display_name || vouched.ghii).slice(0, 120),
-        externalIdentities: { [FEDERATION_PROVIDER]: vouched.ghii },
+        externalIdentities: {
+          [FEDERATION_PROVIDER]: vouched.ghii,
+          ...(vouched.since && Number.isFinite(Date.parse(vouched.since)) ? { [FEDERATION_SINCE_KEY]: vouched.since } : {}),
+        },
         noWelcomeBonus: true,
         managedBy: `federation:${homePeer.nodeId}`,
       });

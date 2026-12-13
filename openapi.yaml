@@ -43275,7 +43275,7 @@ paths:
                         properties:
                           attestation:
                             type: string
-                            description: 'The JSON text this node signed: { kind: "aimeat.home-sign-in/v1", verified, ghii, owner, display_name, home_node, home_url, audience, issued_at, expires_at }. Pass it on unchanged.'
+                            description: 'The JSON text this node signed: { kind: "aimeat.home-sign-in/v1", verified, ghii, owner, display_name, home_node, home_url, ghii_created_at, audience, issued_at, expires_at }, where ghii_created_at is when the person''s account on this node was made. Pass it on unchanged.'
                           signature:
                             type: string
                             description: Ed25519 signature over the attestation text

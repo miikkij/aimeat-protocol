@@ -18,6 +18,8 @@
  * @structure registerFederatedLoginRoutes(router, config, storage, peers)
  * @usage registerFederatedLoginRoutes(router, config, storage, peers) from routes/ghii.ts
  * @version-history
+ *   v1.1.1 — 2026-12-13 — The attestation's `ghii_created_at` goes to the member account, so a new
+ *     person under a freed home name gets an account of their own (FED-35).
  *   v1.1.0 — 2026-12-13 — With member accounts on (federation.member_accounts) and a home peer at member
  *     tier, the sign-in is an owner session of the person's member account here, found by their home
  *     GHII (services/federation/member-account/account.ts); otherwise the visitor session, as before.
@@ -93,7 +95,7 @@ export function registerFederatedLoginRoutes(
       // A member account when this node's operator allows them for that peer (federation phase 2):
       // the person's own account here, found by their home GHII, with an ordinary owner session.
       if (memberAccountsAllowed(config, peer)) {
-        const account = await ensureMemberAccount(storage, config, peer, { ghii: a.ghii, display_name: a.display_name });
+        const account = await ensureMemberAccount(storage, config, peer, { ghii: a.ghii, display_name: a.display_name, since: a.ghii_created_at });
         logger.info(`Federated sign-in to a member account: ${a.ghii} as ${account.owner.name}, vouched for by ${peer.nodeId}`);
         await completeOwnerLogin(config, storage, req, res, {
           ghiiRecord: account.ghii, loginName: account.owner.name, wantsOwnerKey: false,

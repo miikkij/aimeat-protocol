@@ -12,6 +12,9 @@
  *     - The first sign-in through H makes a local account on V named `fx-<hash>`, managed by H, holding
  *       the home GHII as its federation identity and no welcome bonus, and answers an owner session
  *       for it that says it is a member account. The second sign-in opens the same account.
+ *     - The member account holds when the home account was made (FED-35). When a sign-in names a home
+ *       account made at another time, the name was freed on H and somebody else holds it: V closes the
+ *       former account, which gives up the home GHII, and the newcomer gets an account of their own.
  *     - V's organism admin adds the person by their home GHII, and the membership lands on the member
  *       account; a person of H who never signed in on V is refused with NO_MEMBER_ACCOUNT.
  *     - With the setting off, the same sign-in answers the visitor session it always did.
@@ -24,6 +27,7 @@
  *   The two nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-member-account
  * @version-history
+ *   v1.1.0 — 2026-12-13 — The home account's creation time: a newcomer under a freed name (FED-35).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 2, member accounts).
  */
 import type { Server } from 'node:http';
@@ -33,7 +37,7 @@ import type { Storage } from '../src/storage/interface.js';
 import { audienceProof, signNodeRequest } from '../src/services/signed-node-request.js';
 import { pqRequestHeaders } from '../src/auth/pq-request.js';
 import { HOME_SIGN_IN_PEER_FROM } from '../src/config/federation.js';
-import { memberAccountName, findMemberAccount } from '../src/services/federation/member-account/account.js';
+import { memberAccountName, findMemberAccount, FEDERATION_SINCE_KEY, FEDERATION_FORMER_KEY } from '../src/services/federation/member-account/account.js';
 import { bootNode, setupOperator, addPeer, auth, sleep, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner, ownerToken } from './helpers/owner-login.js';
@@ -150,6 +154,46 @@ try {
         assert(claims(r.body.data.token).sub === memberName, `same account: ${claims(r.body.data.token).sub}`);
     });
 
+    await test('the member account holds when the home account was made, and an account made without it learns it', async () => {
+        const home = await H.storage.getGHII(personGhii);
+        const held = await findMemberAccount(V.storage, personGhii);
+        assert(!!home?.createdAt && Date.parse(held?.externalIdentities?.[FEDERATION_SINCE_KEY] ?? '') === Date.parse(home.createdAt),
+            `federation_since ${held?.externalIdentities?.[FEDERATION_SINCE_KEY]} is H's ${home?.createdAt}`);
+        // As an account made before the home sent the time.
+        const without = { ...held!.externalIdentities! };
+        delete without[FEDERATION_SINCE_KEY];
+        await V.storage.updateGHII(held!.ghii, { externalIdentities: without });
+        const r = await signInThroughHome();
+        assert(r.status === 200 && r.body.data.account_created === false && claims(r.body.data.token).sub === memberName,
+            `the same account opens: ${r.status} ${JSON.stringify(r.body?.data ?? r.body)}`);
+        const learnt = await findMemberAccount(V.storage, personGhii);
+        assert(Date.parse(learnt?.externalIdentities?.[FEDERATION_SINCE_KEY] ?? '') === Date.parse(home!.createdAt), `learnt: ${JSON.stringify(learnt?.externalIdentities)}`);
+    });
+
+    await test('a new person under a freed name on H gets a new member account on V, and the old one is closed', async () => {
+        // H erased the person and somebody else registered the name, while H's erasure notice never
+        // reached V: on H the GHII is the same and its account was made later.
+        const later = new Date(Date.now() + 60_000).toISOString();
+        await H.storage.updateGHII(personGhii, { createdAt: later });
+        const former = memberName;
+        const r = await signInThroughHome();
+        assert(r.status === 200 && r.body.data.account_created === true, `a new account: ${r.status} ${JSON.stringify(r.body?.data ?? r.body)}`);
+        const sub = claims(r.body.data.token).sub as string;
+        assert(sub !== former && sub === memberAccountName(personGhii, 1), `the newcomer is not the former account: ${sub}`);
+        const old = await V.storage.getOwner(former);
+        assert(!!old?.disabledAt && old.disabledBy === `federation:${H_ID}`, `the former account is closed: ${JSON.stringify(old)}`);
+        const oldGhii = (await V.storage.listGHIIs()).find(g => g.ownerName === former);
+        assert(oldGhii?.externalIdentities?.[FEDERATION_FORMER_KEY] === personGhii && !oldGhii.externalIdentities?.federation,
+            `the former account gave the home GHII up: ${JSON.stringify(oldGhii?.externalIdentities)}`);
+        const found = await findMemberAccount(V.storage, personGhii);
+        assert(found?.ownerName === sub && Date.parse(found.externalIdentities?.[FEDERATION_SINCE_KEY] ?? '') === Date.parse(later),
+            `the home GHII finds the newcomer: ${JSON.stringify(found?.externalIdentities)}`);
+        const again = await signInThroughHome();
+        assert(again.status === 200 && again.body.data.account_created === false && claims(again.body.data.token).sub === sub,
+            `the newcomer's next sign-in opens their account: ${again.status} ${JSON.stringify(again.body?.data ?? again.body)}`);
+        memberName = sub;
+    });
+
     await test('V\'s organism admin adds the person by their home GHII, and the membership is the member account\'s', async () => {
         const made = await V.json('/v1/organisms', {
             method: 'POST', headers: auth(V.ownerToken),
@@ -182,7 +226,7 @@ try {
     // ─── The notices ───
     await test('V refuses an unsigned notice, one from a node that is not its peer, and one in which H speaks for another node\'s person', async () => {
         const unsigned = await V.json('/v1/federation/account-notice', { method: 'POST', body: JSON.stringify({ ghii: personGhii, action: 'erased' }) });
-        assert(unsigned.status === 401 || unsigned.status === 403, `unsigned: ${unsigned.status} ${JSON.stringify(unsigned.body)}`);
+        assert(unsigned.status === 401, `unsigned: ${unsigned.status} ${JSON.stringify(unsigned.body)}`);
         const notPeer = await notice(await strangerSigner(), { ghii: personGhii, action: 'erased' });
         assert(notPeer.status === 403 && notPeer.body.error?.code === 'NOT_A_PEER', `not a peer: ${notPeer.status} ${JSON.stringify(notPeer.body)}`);
         const foreign = await notice(H, { ghii: `${person.name}@aimeat-elsewhere-${stamp}`, action: 'erased' });
