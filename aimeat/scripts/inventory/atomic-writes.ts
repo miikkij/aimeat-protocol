@@ -48,11 +48,18 @@
  *   read in one function and the write in its caller; a key computed inside a wrapper from a
  *   parameter (`subscriptionsOf(storage, buyer)` reads `subscriptions.${buyer}`); reads through other
  *   storage methods (`listMemory`, `getMemoryByKeys`) and writes through table methods (balances,
- *   ledger rows), which have their own atomic operations.
+ *   ledger rows), which have their own atomic operations. A record taken from a list read and written
+ *   back is the sibling rule's, atomic-writes-lists.ts (check:atomic-writes-lists), with its own
+ *   baseline. A wrapper whose version parameter is optional counts here as conditional at every call,
+ *   the calls that leave the version out included; the sibling rule does not.
  * @structure
  *   - AtomicWriteHit: one unit, one key
  *   - atomicWriteHits(program, files, root): the hits, with the wrapper table built first
+ *   - exported for atomic-writes-lists.ts: siteOf, buildWrappers, calleeDecl, paramIndex, sameKey,
+ *     keyText, unwrap, nearestFn, inTransaction, lineOf, METADATA, insideMetadataProperty
  * @version-history
+ *   v1.1.0 — 2026-12-14 — The site, wrapper and bookkeeping helpers are exported for the list rule
+ *     (atomic-writes-lists.ts); this rule's hits are unchanged.
  *   v1.0.0 — 2026-10-18 — Initial (wish wish-tarkistus-ei-atomiselle-kirjoitukselle-uudessa-koodissa).
  */
 import ts from 'typescript';
@@ -73,7 +80,7 @@ export interface AtomicWriteHit {
     inTransaction: boolean;
 }
 
-type Kind = 'read' | 'write' | 'cas';
+export type Kind = 'read' | 'write' | 'cas';
 
 interface Site {
     kind: Kind;
@@ -87,14 +94,14 @@ interface Site {
 }
 
 /** `ownerIndex` is -1 when the owner is not one of the wrapper's parameters. */
-interface Wrapper { kind: Kind; keyIndex: number; ownerIndex: number }
+export interface Wrapper { kind: Kind; keyIndex: number; ownerIndex: number }
 
 const READ = 'getMemory';
 const WRITE = 'setMemory';
 const CAS = new Set(['setMemoryIfVersion', 'createMemoryIfAbsent']);
 const SERVICE_WRITE = 'writeMemoryRecord';
 
-function unwrap(e: ts.Expression): ts.Expression {
+export function unwrap(e: ts.Expression): ts.Expression {
     let n = e;
     while (ts.isParenthesizedExpression(n) || ts.isAsExpression(n) || ts.isNonNullExpression(n)
         || ts.isSatisfiesExpression(n) || ts.isAwaitExpression(n) || ts.isTypeAssertionExpression(n)) n = n.expression;
@@ -142,7 +149,7 @@ function keyVariables(checker: ts.TypeChecker, e: ts.Expression): (ts.Symbol | u
     return out;
 }
 
-function sameKey(checker: ts.TypeChecker, a: ts.Expression, b: ts.Expression): boolean {
+export function sameKey(checker: ts.TypeChecker, a: ts.Expression, b: ts.Expression): boolean {
     if (keyText(a) !== keyText(b)) return false;
     const va = keyVariables(checker, a);
     const vb = keyVariables(checker, b);
@@ -207,7 +214,7 @@ function recordKey(checker: ts.TypeChecker, expr: ts.Expression, depth = 0): { k
 }
 
 /** The function a call goes to, as the node the wrapper table is keyed by. */
-function calleeDecl(checker: ts.TypeChecker, call: ts.CallExpression): ts.Node | undefined {
+export function calleeDecl(checker: ts.TypeChecker, call: ts.CallExpression): ts.Node | undefined {
     const target = ts.isPropertyAccessExpression(call.expression) ? call.expression.name : call.expression;
     let sym = checker.getSymbolAtLocation(target);
     if (sym && (sym.flags & ts.SymbolFlags.Alias)) sym = checker.getAliasedSymbol(sym);
@@ -231,7 +238,7 @@ function mentionsExpectedVersion(input: ts.ObjectLiteralExpression): boolean {
     return found;
 }
 
-function siteOf(checker: ts.TypeChecker, call: ts.CallExpression, wrappers: Map<ts.Node, Wrapper>): Site | undefined {
+export function siteOf(checker: ts.TypeChecker, call: ts.CallExpression, wrappers: Map<ts.Node, Wrapper>): Site | undefined {
     const args = call.arguments;
     const callee = call.expression;
     if (ts.isPropertyAccessExpression(callee)) {
@@ -255,17 +262,17 @@ function siteOf(checker: ts.TypeChecker, call: ts.CallExpression, wrappers: Map<
     return undefined;
 }
 
-type FnLike = ts.FunctionDeclaration | ts.MethodDeclaration | ts.ArrowFunction | ts.FunctionExpression;
+export type FnLike = ts.FunctionDeclaration | ts.MethodDeclaration | ts.ArrowFunction | ts.FunctionExpression;
 const isFnLike = (n: ts.Node): n is FnLike => ts.isFunctionDeclaration(n) || ts.isMethodDeclaration(n)
     || ts.isArrowFunction(n) || ts.isFunctionExpression(n);
 
-function nearestFn(n: ts.Node): FnLike | undefined {
+export function nearestFn(n: ts.Node): FnLike | undefined {
     for (let p = n.parent; p; p = p.parent) if (isFnLike(p)) return p;
     return undefined;
 }
 
 /** Inside the function argument of a `.transaction(…)` call. */
-function inTransaction(n: ts.Node): boolean {
+export function inTransaction(n: ts.Node): boolean {
     for (let p: ts.Node | undefined = n.parent; p; p = p.parent) {
         if (isFnLike(p) && p.parent && ts.isCallExpression(p.parent) && ts.isPropertyAccessExpression(p.parent.expression)
             && p.parent.expression.name.text === 'transaction' && p.parent.arguments.includes(p as ts.Expression)) return true;
@@ -274,7 +281,7 @@ function inTransaction(n: ts.Node): boolean {
 }
 
 /** The index of the parameter of `fn` this expression names, or -1. */
-function paramIndex(checker: ts.TypeChecker, fn: FnLike, e: ts.Expression | undefined): number {
+export function paramIndex(checker: ts.TypeChecker, fn: FnLike, e: ts.Expression | undefined): number {
     if (!e) return -1;
     const u = unwrap(e);
     if (!ts.isIdentifier(u)) return -1;
@@ -293,7 +300,7 @@ function paramIndex(checker: ts.TypeChecker, fn: FnLike, e: ts.Expression | unde
  * writes the key is a `cas` wrapper whatever else it does; one that reads and writes it without
  * a condition is a `write` (it is reported itself, and a caller's read before it is a second race).
  */
-function buildWrappers(checker: ts.TypeChecker, calls: ts.CallExpression[]): Map<ts.Node, Wrapper> {
+export function buildWrappers(checker: ts.TypeChecker, calls: ts.CallExpression[]): Map<ts.Node, Wrapper> {
     const wrappers = new Map<ts.Node, Wrapper>();
     for (let round = 0; round < 6; round++) {
         let changed = false;
@@ -368,9 +375,9 @@ function sameOwner(checker: ts.TypeChecker, a: Site, b: Site): boolean {
 }
 
 /** The stored record's bookkeeping, which a write copies over without deciding anything on it. */
-const METADATA = new Set(['version', 'createdAt', 'visibility', 'tags', 'ttlHours', 'ownerGaii', 'key', 'updatedAt', 'expiresAt']);
+export const METADATA = new Set(['version', 'createdAt', 'visibility', 'tags', 'ttlHours', 'ownerGaii', 'key', 'updatedAt', 'expiresAt']);
 
-function insideMetadataProperty(n: ts.Node): boolean {
+export function insideMetadataProperty(n: ts.Node): boolean {
     for (let p = n.parent; p && !ts.isStatement(p); p = p.parent) {
         if (ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && METADATA.has(p.name.text)) return true;
     }
@@ -406,7 +413,7 @@ function readsOnlyMetadata(checker: ts.TypeChecker, unit: ts.Node, call: ts.Call
     return metadataOnly && uses > 0;
 }
 
-function lineOf(source: ts.SourceFile, n: ts.Node): number {
+export function lineOf(source: ts.SourceFile, n: ts.Node): number {
     return source.getLineAndCharacterOfPosition(n.getStart(source)).line + 1;
 }
 

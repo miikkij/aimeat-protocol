@@ -272,6 +272,7 @@
     "check:open-writes:seed": "tsx scripts/check-open-writes.ts --seed",
     "check:atomic-writes": "tsx scripts/check-atomic-writes.ts --strict",
     "check:atomic-writes:report": "tsx scripts/check-atomic-writes.ts",
+    "check:atomic-writes-lists": "tsx scripts/check-atomic-writes.ts --lists --strict",
     "check:first-copy-reads": "tsx scripts/check-first-copy-reads.ts --strict"
   },
   "keywords": [

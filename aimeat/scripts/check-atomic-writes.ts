@@ -23,6 +23,13 @@
  *   one record through two different key expressions, or split across a function and its caller,
  *   are not seen. A green run is a statement about this pattern, never about the class.
  *
+ *   SECOND MODE, `--lists` (check:atomic-writes-lists). scripts/inventory/atomic-writes-lists.ts:
+ *   a record taken from a list read (listAllMemory, listMemory and the other listing methods, or a
+ *   reader that returns records it listed) and written back by spread, by its key or through a
+ *   wrapper, with no conditional write of that record in the unit. The security review of 2026-12-13
+ *   (portion 6, C4 to C6) found this shape three times where the first mode saw none. Its hits have
+ *   their own baseline, security/atomic-write-list-baseline.json, under the same ratchet rules.
+ *
  *   SCOPE. All of src/, minus the shared GATE_SCAN_EXCLUDE and EXCLUDED: new directories are covered
  *   without anyone adding them.
  *
@@ -32,12 +39,16 @@
  *   non-public note that holds the reason. The repository is public, so an open site's line never
  *   says what two requests could gain there (.claude/rules/gates-ratchets.md). A new hit fails the
  *   gate, and so does a listed hit that is gone, until its line is removed. The list only shrinks.
- * @structure EXCLUDED · BASELINE · main(): report, --list, --seed, --strict
+ * @structure EXCLUDED · KEY_MODE, LIST_MODE · main(): report, --list, --seed, --strict, --lists
  * @usage
  *   cd aimeat && pnpm check:atomic-writes            # the gate (strict)
  *   cd aimeat && pnpm check:atomic-writes:report     # report only
  *   cd aimeat && pnpm exec tsx scripts/check-atomic-writes.ts --list   # every hit with its lines
+ *   cd aimeat && pnpm check:atomic-writes-lists      # the list-read gate (strict)
+ *   cd aimeat && pnpm exec tsx scripts/check-atomic-writes.ts --lists --list
  * @version-history
+ *   v1.1.0 — 2026-12-14 — `--lists`: a record from a list read written back unversioned, its own
+ *     baseline (security review portion 6, coherence findings C4 to C6).
  *   v1.0.1 — 2026-10-18 — A DEBT line names where its reason lives, not what the site lets a caller
  *     do; the reasons moved to Platform Development Notes doc-mve1mtynyrma.
  *   v1.0.0 — 2026-10-18 — Initial (wish wish-tarkistus-ei-atomiselle-kirjoitukselle-uudessa-koodissa).
@@ -46,11 +57,31 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { atomicWriteHits, type AtomicWriteHit } from './inventory/atomic-writes.js';
+import { atomicListWriteHits } from './inventory/atomic-writes-lists.js';
 import { inGateScope, srcProgram } from './inventory/program.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const AIMEAT = resolve(HERE, '..');
-const BASELINE = join(AIMEAT, 'security', 'atomic-write-baseline.json');
+
+/** The two rules, each with its own baseline and its own words. `--lists` picks the second. */
+interface Mode {
+    baseline: string;
+    hits: typeof atomicWriteHits;
+    title: string;
+    seedNote: string;
+}
+const KEY_MODE: Mode = {
+    baseline: 'atomic-write-baseline.json',
+    hits: atomicWriteHits,
+    title: 'Read, then write the same key, with no version condition',
+    seedNote: 'Units that read a stored record and later write the same key unconditionally. Each line says why it is safe or which wish fixes it. The list only shrinks: a new hit fails check:atomic-writes.',
+};
+const LIST_MODE: Mode = {
+    baseline: 'atomic-write-list-baseline.json',
+    hits: atomicListWriteHits,
+    title: 'A record from a list read, written back with no version condition',
+    seedNote: 'Units that take a record from a list read and later write it back unconditionally. The list only shrinks: a new hit fails check:atomic-writes-lists.',
+};
 
 /**
  * What is not scanned, and why. Everything else under src/ is.
@@ -74,8 +105,11 @@ const REASON = /^(Safe|DEBT): \S/;
 export const hitKey =(h: AtomicWriteHit): string => `${h.file}:${h.unit}|${h.key}`;
 
 export function main(): boolean {
+    const mode = process.argv.includes('--lists') ? LIST_MODE : KEY_MODE;
+    const BASELINE = join(AIMEAT, 'security', mode.baseline);
+    const baselineName = `security/${mode.baseline}`;
     const { program, files } = srcProgram();
-    const hits = atomicWriteHits(program, files.filter(f => scanned(f.fileName)), AIMEAT);
+    const hits = mode.hits(program, files.filter(f => scanned(f.fileName)), AIMEAT);
 
     if (process.argv.includes('--list')) {
         for (const h of hits) {
@@ -89,7 +123,7 @@ export function main(): boolean {
     if (process.argv.includes('--seed')) {
         const prior = (() => { try { return JSON.parse(readFileSync(BASELINE, 'utf-8')) as BaselineFile; } catch { return null; } })();
         const file: BaselineFile = {
-            note: prior?.note ?? 'Units that read a stored record and later write the same key unconditionally. Each line says why it is safe or which wish fixes it. The list only shrinks: a new hit fails check:atomic-writes.',
+            note: prior?.note ?? mode.seedNote,
             exempt: Object.fromEntries(hits.map(h => [hitKey(h), prior?.exempt[hitKey(h)] ?? 'UNREVIEWED'])),
         };
         writeFileSync(BASELINE, JSON.stringify(file, null, 2) + '\n', 'utf-8');
@@ -106,7 +140,7 @@ export function main(): boolean {
     const unreasoned = listed.filter(k => !REASON.test(baseline.exempt[k] ?? ''));
 
     console.log('');
-    console.log('  Read, then write the same key, with no version condition');
+    console.log(`  ${mode.title}`);
     console.log('  ' + '─'.repeat(62));
     console.log(`  hits                ${String(hits.length).padStart(3)}   in ${new Set(hits.map(h => h.file)).size} files`);
     console.log(`  of those, in a transaction ${String(hits.filter(h => h.inTransaction).length).padStart(3)}   (not a guard on PostgreSQL)`);
@@ -121,7 +155,7 @@ export function main(): boolean {
     }
 
     if (fresh.length > 0) {
-        console.log('  NEW: reads a record and writes the same key back with no version condition:');
+        console.log('  NEW: reads a record and writes it back with no version condition:');
         for (const h of fresh) {
             console.log(`    ${h.file}:${h.readLine} → ${h.writeLine}  ${h.unit}  key ${h.key}`);
             console.log(`      ${h.text}`);
@@ -131,19 +165,19 @@ export function main(): boolean {
         console.error('  overwrites the first. Write with a condition: updateRecord() in');
         console.error('  src/services/record-cas.ts, storage.setMemoryIfVersion / createMemoryIfAbsent, or');
         console.error('  writeMemoryRecord with expectedVersion. If the unit is safe without one, add it to');
-        console.error('  security/atomic-write-baseline.json with the sentence that says why.');
+        console.error(`  ${baselineName} with the sentence that says why.`);
         return false;
     }
 
     // A listed hit that is gone fails, as in check:identity-resolution: a line left behind would
     // clear, unread, a new unit that later gets the same name and key.
     if (gone.length > 0) {
-        console.error(`✖ ${gone.length} listed hit${gone.length === 1 ? '' : 's'} gone. Remove from security/atomic-write-baseline.json:`);
+        console.error(`✖ ${gone.length} listed hit${gone.length === 1 ? '' : 's'} gone. Remove from ${baselineName}:`);
         for (const k of gone) console.error(`    ${k}`);
         return false;
     }
 
-    console.log(`  ✓ no read-then-write without a version condition, beyond the ${listed.length} listed`);
+    console.log(`  ✓ no ${mode === LIST_MODE ? 'list ' : ''}read-then-write without a version condition, beyond the ${listed.length} listed`);
     return true;
 }
 

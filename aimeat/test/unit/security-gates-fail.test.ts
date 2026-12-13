@@ -20,6 +20,9 @@
  *   v1.x, findings()).
  * @usage cd aimeat && pnpm exec vitest run test/unit/security-gates-fail.test.ts
  * @version-history
+ *   2026-12-14 — check:atomic-writes --lists reports a record taken from a list read (a for-of, a find,
+ *     an index, a reader that lists the copies) and written back by spread, by its key or through a
+ *     wrapper, passes the same written on its version, and passes a bookkeeping-only read.
  *   2026-11-23 — A gate script may run 170 s (was 60 s) and the python group's test holds three such
  *     runs; a killed run says so in its output. Under pnpm ready beside other sessions a run passed
  *     60 s and the test went red with code -1 (incident ...-security-gates-fail-unit-test-red-once-...).
@@ -63,6 +66,7 @@ import { scopeParityFindings, scopeParitySources } from '../../scripts/check-sco
 import { readVocabulary } from '../../scripts/inventory/scope-vocabulary.js';
 import { callsInText, routeDifferences } from '../../scripts/inventory/browser-lib-routes.js';
 import { atomicWriteHits } from '../../scripts/inventory/atomic-writes.js';
+import { atomicListWriteHits } from '../../scripts/inventory/atomic-writes-lists.js';
 
 const AIMEAT = fileURLToPath(new URL('../..', import.meta.url));
 const TSX = import.meta.resolve('tsx');
@@ -560,5 +564,71 @@ const subKey = (b: string) => 'subscriptions.' + b;
     });
     it('stays blind to one record named by two different key expressions (its documented limit)', () => {
         expect(hits.find(h => h.unit === 'twoNames')).toBeUndefined();
+    });
+});
+
+// ── check:atomic-writes --lists ──
+describe('check:atomic-writes --lists finds a record taken from a list read and written back with no version condition', () => {
+    const STORE = `
+interface MemoryRecord { key: string; ownerGaii: string; value: Record<string, unknown>; version: number; createdAt: string }
+type Rec = MemoryRecord;
+interface Page { items: Rec[]; total: number }
+interface Storage {
+  getMemory(o: string, k: string): Promise<Rec | null>; setMemory(r: Rec): Promise<Rec>;
+  setMemoryIfVersion(r: Rec, v: number): Promise<Rec | null>;
+  listAllMemory(o?: { prefix?: string }): Promise<Page>; listMemory(o: string, opts?: { prefix?: string }): Promise<Rec[]>;
+}
+declare function writeMemoryRecord(d: unknown, c: unknown, i: { key: string; value: unknown; expectedVersion?: number }): Promise<void>;
+async function readMetaRecord(s: Storage, org: string, rel: string): Promise<Rec | null> {
+  const { items } = await s.listAllMemory({ prefix: org + '.' + rel });
+  return items.find(r => r.key === org + '.' + rel) ?? null;
+}
+async function writeMeta(s: Storage, key: string, owner: string, value: Record<string, unknown>, prev: Rec | null, ifVersion?: number) {
+  const record = { key, ownerGaii: owner, value, version: (prev?.version ?? 0) + 1, createdAt: prev?.createdAt ?? '' };
+  if (ifVersion === undefined) { await s.setMemory(record); return; }
+  await s.setMemoryIfVersion(record, ifVersion);
+}
+async function updateRecord(s: Storage, owner: string, key: string, fn: (v: Record<string, unknown>) => Record<string, unknown>) {
+  const cur = await s.getMemory(owner, key);
+  if (cur) await s.setMemoryIfVersion({ ...cur, value: fn(cur.value) }, cur.version);
+}
+async function rewrite(s: Storage, rec: Rec, patch: { value: Record<string, unknown> }) { await s.setMemory({ ...rec, ...patch }); }
+const putMeta = (s: Storage, key: string, owner: string, value: Record<string, unknown>, prev: Rec | null) => writeMeta(s, key, owner, value, prev);
+`;
+    let hits: ReturnType<typeof atomicListWriteHits>;
+    beforeAll(() => {
+        const t = typed({ 'src/services/fixture-lists.ts': STORE + [
+            "export async function forOfSpread(s: Storage) { for (const rec of (await s.listAllMemory({ prefix: 'a.' })).items) await s.setMemory({ ...rec, value: { n: 1 } }); }",
+            "export async function findByKey(s: Storage, k: string) { const { items } = await s.listAllMemory({ prefix: k }); const rec = items.find(r => r.key === k); if (!rec) return; await s.setMemory({ key: rec.key, ownerGaii: rec.ownerGaii, value: { ...rec.value, x: 1 }, version: rec.version + 1, createdAt: rec.createdAt }); }",
+            "export async function indexFilter(s: Storage) { const recs = await s.listMemory('o', { prefix: 'p.' }); const r = recs.filter(x => x.value.open)[0]; await writeMemoryRecord({}, {}, { key: r.key, value: { ...r.value, open: false } }); }",
+            // The shape of coherence finding C4 (portion 6, 2026-12-13): a meta reader that lists the
+            // copies, and the meta write with its version left out.
+            "export async function viaReader(s: Storage, org: string) { const man = await readMetaRecord(s, org, 'meta'); if (!man) return; await writeMeta(s, org + '.meta', man.ownerGaii, { ...man.value, x: 1 }, man); }",
+            "export async function viaWrapperOfMeta(s: Storage, org: string) { const man = await readMetaRecord(s, org, 'readme'); await putMeta(s, org + '.readme', 'o', { ...(man?.value ?? {}), y: 1 }, man); }",
+            "export async function viaRecordWrapper(s: Storage) { const { items } = await s.listAllMemory({ prefix: 'f.' }); for (const rec of items) await rewrite(s, rec, { value: { moved: true } }); }",
+            "export async function viaReaderCas(s: Storage, org: string) { const man = await readMetaRecord(s, org, 'meta'); if (!man) return; await writeMeta(s, org + '.meta', man.ownerGaii, { ...man.value, x: 1 }, man, man.version); }",
+            "export async function casFallback(s: Storage) { const { items } = await s.listAllMemory({ prefix: 'b.' }); for (const rec of items) { const next = { ...rec, value: { ...rec.value, n: 2 } }; if (s.setMemoryIfVersion) await s.setMemoryIfVersion(next, rec.version); else await s.setMemory(next); } }",
+            "export async function viaUpdateRecord(s: Storage) { const { items } = await s.listAllMemory({ prefix: 'c.' }); for (const rec of items) await updateRecord(s, rec.ownerGaii, rec.key, v => ({ ...v, x: 1 })); }",
+            "export async function viaService(s: Storage) { const recs = await s.listMemory('o'); for (const r of recs) await writeMemoryRecord({}, {}, { key: r.key, value: { ...r.value }, expectedVersion: r.version }); }",
+            "export async function bookkeepingOnly(s: Storage) { const { items } = await s.listAllMemory({ prefix: 'd.' }); for (const rec of items) await s.setMemory({ key: rec.key, ownerGaii: rec.ownerGaii, value: { reset: true }, version: rec.version + 1, createdAt: rec.createdAt }); }",
+            "export async function keyRead(s: Storage, k: string) { const r = await s.getMemory('o', k); if (!r) return; await s.setMemory({ ...r, value: {} }); }",
+        ].join('\n') });
+        hits = atomicListWriteHits(t.program, t.files, t.root);
+    });
+    it('reports a record from a list read written back by spread, by its key, through a reader and through a record wrapper', () => {
+        expect(hits.find(h => h.unit === 'forOfSpread')).toMatchObject({ key: 'rec' });
+        expect(hits.find(h => h.unit === 'findByKey')).toMatchObject({ key: 'rec' });
+        expect(hits.find(h => h.unit === 'indexFilter')).toMatchObject({ key: 'r' });
+        expect(hits.find(h => h.unit === 'viaReader')).toMatchObject({ key: 'man' });
+        expect(hits.find(h => h.unit === 'viaRecordWrapper')).toMatchObject({ key: 'rec' });
+        // atomic-writes.ts counts putMeta as conditional, because writeMeta can be; it never passes the version.
+        expect(hits.find(h => h.unit === 'viaWrapperOfMeta')).toMatchObject({ key: 'man' });
+    });
+    it('passes the same with the version: setMemoryIfVersion, expectedVersion, updateRecord or the wrapper\'s version argument', () => {
+        for (const unit of ['viaReaderCas', 'casFallback', 'viaUpdateRecord', 'viaService']) expect(hits.find(h => h.unit === unit)).toBeUndefined();
+    });
+    it('does not report a list read used only for the record\'s bookkeeping, nor a getMemory pair (check:atomic-writes has those)', () => {
+        expect(hits.find(h => h.unit === 'bookkeepingOnly')).toBeUndefined();
+        expect(hits.find(h => h.unit === 'keyRead')).toBeUndefined();
     });
 });

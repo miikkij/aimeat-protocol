@@ -44,6 +44,8 @@
  *   - main(): the table
  * @usage cd aimeat && pnpm debt
  * @version-history
+ *   2026-12-14 — The records taken from a list read and written back without their version join the
+ *     report (check:atomic-writes-lists, security review portion 6).
  *   2026-11-15 — The picture-word baselines of check:locales (locale-<word>-baseline.json) and of
  *     check:picture-words (picture-words-baseline.json) join the report.
  *   2026-11-15 — The "door" ratchet's baseline joins the report; its entries are answers, so none is open.
@@ -169,6 +171,7 @@ const RATCHETS: Ratchet[] = [
     { file: 'aimeat/security/owner-principal-exemptions.json', label: 'Refusals on the owner name', check: 'check:owner-principal', count: exemptMap, open: exemptOpen, due: stampedDue },
     { file: 'aimeat/security/open-write-exemptions.json', label: 'Writes admitting no credential', check: 'check:open-writes', count: exemptMap, open: exemptOpen },
     { file: 'aimeat/security/atomic-write-baseline.json', label: 'Reads written back unversioned', check: 'check:atomic-writes', count: exemptMap, open: exemptOpen },
+    { file: 'aimeat/security/atomic-write-list-baseline.json', label: 'List reads written back unversioned', check: 'check:atomic-writes-lists', count: exemptMap, open: exemptOpen },
     {
         file: 'aimeat/security/first-copy-reads-baseline.json', label: 'First-copy reads across holders', check: 'check:first-copy-reads',
         count: raw => Object.values((JSON.parse(raw) as { files: Record<string, { count: number }> }).files).reduce((n, f) => n + f.count, 0),

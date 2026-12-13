@@ -2,6 +2,7 @@
  * @file check-registry.mjs
  * @description Canonical read-only checks for check:fast, audit reports and SARIF.
  * @version-history
+ *  - 2026-12-14: check:atomic-writes-lists (slow), a record taken from a list read and written back without its version (security/atomic-write-list-baseline.json).
  *  - 2026-11-27: check:ui-library is no longer `slow`, so the plain check:fast runs it (about 30 s). A view that starts to use a catalogued class makes facts.generated.ts stale; the plain run stayed green and `pnpm ready` refused the work 12 minutes later (Jouni, 2026-11-27).
  *  - 2026-11-22: check:quotes, no tracked file quotes the developer's own words; check:picture-words reads the Markdown a person or an AI reads too.
  *  - 2026-11-22: check:app-catalog leaves FAST_CHECKS with the old /app-catalog.html and its build script.
@@ -168,6 +169,9 @@ export const FAST_CHECKS = [
     // Wish wish-tarkistus-ei-atomiselle-kirjoitukselle-uudessa-koodissa (2026-10-18): the version
     // condition existed and new code wrote without it, sixteen times, most on money routes.
     { script: 'check:atomic-writes', label: 'No code reads a record and writes the same key back without a version condition, beyond the listed ones; the list only shrinks', slow: true },
+    // Security review 2026-12-13, portion 6, C4 to C6: a record taken from a list read and written
+    // back without its version, which check:atomic-writes does not see.
+    { script: 'check:atomic-writes-lists', label: 'No code takes a record from a list read and writes it back without a version condition, beyond the listed ones; the list only shrinks', slow: true },
     // Round "Tiimin tietuekopiot ja poistetun pääsy" (2026-12-11): eleven readers took the first copy of
     // a key several identities hold, after the readers of the copy that counts existed.
     { script: 'check:first-copy-reads', label: 'No code takes the first holder\'s copy of a key listed across holders, beyond the listed ones; the list only shrinks' },
