@@ -20,6 +20,11 @@
  *   origins provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-gate
  * @version-history
+ *   2026-12-13 — The federation network routes join the open list: they are open in the gate as every
+ *     federation POST is. The operator's eight (networks, invites, publish, join, connect-to, leave,
+ *     sync) refuse a stranger with requireAuth and requireOperator; a member's leave and renew and a
+ *     member's connect take only a signed request (acceptCredential 'network-member' and
+ *     'network-connect'), and e2e-federation-network holds the refusal of a forged one.
  *   2026-12-13 — The federated sign-in that keeps the password at home (617f4c5f6) joins the open list:
  *     GET /v1/ghii/login/federated/start and POST /v1/ghii/login/federated are a visitor's sign-in
  *     steps, which a person without an account here must reach, and the second takes only a signed
@@ -151,6 +156,9 @@ const OPEN_CODE_ROUTES = new Set<string>([
     'POST /v1/federation/cross-node/work', 'POST /v1/federation/genesis-catalogue-ingest', 'POST /v1/federation/genesis-memory-read', 'POST /v1/federation/genesis-peer',
     'POST /v1/federation/heartbeat', 'POST /v1/federation/key-exchange', 'POST /v1/federation/link-invites', 'POST /v1/federation/memory/list', 'POST /v1/federation/message',
     'POST /v1/federation/message/receipt', 'POST /v1/federation/message/reaction','POST /v1/federation/network-policy/pull', 'POST /v1/federation/package-claims/{}', 'POST /v1/federation/packages/pull',
+    'POST /v1/federation/network/connect', 'POST /v1/federation/network/connect-to', 'POST /v1/federation/network/join', 'POST /v1/federation/network/leave',
+    'POST /v1/federation/network/sync', 'POST /v1/federation/networks', 'POST /v1/federation/networks/{}/invites', 'POST /v1/federation/networks/{}/leave',
+    'POST /v1/federation/networks/{}/publish', 'POST /v1/federation/networks/{}/renew',
     'POST /v1/federation/package-place/auto-renew', 'POST /v1/federation/package-place/offers', 'POST /v1/federation/package-place/purchases', 'POST /v1/federation/package-place/purchases/{}/complete',
     'POST /v1/federation/peer/activate', 'POST /v1/federation/peer/introduce', 'POST /v1/federation/peer/request', 'POST /v1/federation/peers', 'POST /v1/federation/peers/{}/promote',
     'POST /v1/federation/ping', 'POST /v1/federation/presence', 'POST /v1/federation/replicate', 'POST /v1/federation/retract', 'POST /v1/federation/route', 'POST /v1/federation/settle',
