@@ -115,6 +115,7 @@ export const adminCliTools: ConnectCliToolDefinition[] = [
                 case 'join': return client.post('/v1/federation/network/join', { hub_url: requiredString(input, 'hub_url'), code: requiredString(input, 'code') });
                 case 'connect': return client.post('/v1/federation/network/connect-to', { network: requiredString(input, 'network'), member_url: requiredString(input, 'member_url') });
                 case 'sync': return client.post('/v1/federation/network/sync', {});
+                case 'leave': return client.post('/v1/federation/network/leave', { network: requiredString(input, 'network') });
                 default: throw new Error(`INVALID_INPUT: unknown action "${action}".`);
             }
         },

@@ -29,6 +29,7 @@ import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
+import type { AppliedLink } from './links.js';
 import {
   MEMBERSHIP_KIND, RULES_KIND, REVOCATIONS_KIND, defaultRoles, signDocument,
   type MembershipCredential, type NetworkRevocations, type NetworkRole, type NetworkRules, type SignedDocument,
@@ -50,6 +51,12 @@ export interface HubMember {
   issuedAt: string;
   expiresAt: string;
   revokedAt?: string;
+  /**
+   * A renewal issued a newer credential to the same node. The old one is not revoked: it still holds
+   * until its own expiry, so the links other members made with it stay up while the member shows
+   * them the new one (member.ts renewOwnCredential).
+   */
+  supersededAt?: string;
 }
 
 /** A network this node runs as hub. */
@@ -87,6 +94,10 @@ export interface Membership {
   revocations?: SignedDocument;
   joinedAt: string;
   renewedAt?: string;
+  /** The join made this node's link to the hub (not an operator's own link from before). */
+  hubLinkMadeByNetwork?: boolean;
+  /** What the network last applied to that link (links.ts). */
+  hubLinkApplied?: AppliedLink;
   /** The members this node connected to through the network, by the credential each showed. */
   connections?: MemberConnection[];
 }
@@ -94,14 +105,18 @@ export interface Membership {
 /** One relation a member made through the network. */
 export interface MemberConnection {
   nodeId: string;
+  /** Where the member answers, so a renewal can show it the new credential. */
+  nodeUrl?: string;
   role: string;
+  /** The tier and flags the network last applied to the link (links.ts). */
+  applied?: AppliedLink;
   serial: string;
   expiresAt: string;
   at: string;
   /** The network made the peer row; false when an operator's own link was already there and stands. */
   madeByNetwork: boolean;
   droppedAt?: string;
-  droppedWhy?: 'revoked' | 'expired' | 'left';
+  droppedWhy?: 'revoked' | 'expired' | 'left' | 'rules';
 }
 
 export class NetworkStoreError extends Error {
@@ -187,12 +202,15 @@ export async function publishRoles(
 const serial = (): string => randomBytes(16).toString('base64url');
 
 /**
- * Issue a membership credential to `member` under `role`, and record the member. A node already a
- * member gets a new credential (its old serial is revoked, so only the newest one holds).
+ * Issue a membership credential to `member` under `role`, and record the member. A node admitted
+ * again (a new code) has its earlier credentials revoked, so only the newest one holds. A RENEWAL
+ * supersedes the earlier one without revoking it: it holds until its own expiry, while the member
+ * shows the new one to the members it is linked to.
  */
 export async function issueCredential(
   storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'baseUrl'>, id: string,
   member: { nodeId: string; nodeUrl: string; publicKey: string; role: string; tags?: string[] },
+  opts: { renewal?: boolean } = {},
 ): Promise<{ network: HubNetwork; credential: SignedDocument; member: HubMember }> {
   let issued: { credential: SignedDocument; member: HubMember } | null = null;
   const network = await updateHub(storage, id, async cur => {
@@ -210,11 +228,14 @@ export async function issueCredential(
       rules_version: cur.rulesVersion, issued_at: entry.issuedAt, expires_at: entry.expiresAt,
     };
     const credential = await signOrThrow(storage, credentialDoc);
-    const previous = cur.members.filter(m => m.nodeId === entry.nodeId && !m.revokedAt);
-    const members = cur.members.map(m => (m.nodeId === entry.nodeId && !m.revokedAt ? { ...m, revokedAt: entry.issuedAt } : m));
+    const earlier = (m: HubMember) => m.nodeId === entry.nodeId && !m.revokedAt && !m.supersededAt;
+    const previous = cur.members.filter(earlier);
+    const members = cur.members.map(m => (earlier(m)
+      ? (opts.renewal ? { ...m, supersededAt: entry.issuedAt } : { ...m, revokedAt: entry.issuedAt })
+      : m));
     members.push(entry);
     issued = { credential, member: entry };
-    if (previous.length === 0) return { ...cur, members };
+    if (previous.length === 0 || opts.renewal) return { ...cur, members };
     const version = cur.revocationsVersion + 1;
     return { ...cur, members, revocationsVersion: version, revocations: await signOrThrow(storage, revocationsDoc(config, cur.id, version, members)) };
   });
@@ -246,11 +267,11 @@ export async function renewCredential(
 ): Promise<{ credential: SignedDocument; member: HubMember; network: HubNetwork }> {
   const net = await getHubNetwork(storage, id);
   if (!net) throw new NetworkStoreError(404, 'NETWORK_NOT_FOUND', `This node runs no network "${id}".`);
-  const live = net.members.find(m => m.nodeId === nodeId && !m.revokedAt && Date.parse(m.expiresAt) > Date.now());
+  const live = net.members.find(m => m.nodeId === nodeId && !m.revokedAt && !m.supersededAt && Date.parse(m.expiresAt) > Date.now());
   if (!live || live.publicKey !== publicKey) {
     throw new NetworkStoreError(403, 'NOT_A_MEMBER', 'This node holds no live membership of the network under this key. Join again with a new code.');
   }
-  return issueCredential(storage, config, id, { nodeId, nodeUrl: live.nodeUrl, publicKey, role: live.role, tags: live.tags });
+  return issueCredential(storage, config, id, { nodeId, nodeUrl: live.nodeUrl, publicKey, role: live.role, tags: live.tags }, { renewal: true });
 }
 
 /* ------------------------------------------------------------------ member side */

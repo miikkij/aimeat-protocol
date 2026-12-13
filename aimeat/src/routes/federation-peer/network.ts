@@ -13,9 +13,12 @@
  *     POST /v1/federation/network/connect             'network-connect': another member's credential
  *     GET  /v1/federation/networks/:id/documents      'network-member': the rules and revocations that moved
  *     POST /v1/federation/networks/:id/renew          'network-member': a new credential for a live member
+ *     POST /v1/federation/networks/:id/leave          'network-member': the member leaves
  * @structure registerNetworkRoutes()
  * @usage registerNetworkRoutes(router, config, storage, peers) from ../federation-peer.ts
  * @version-history
+ *   v1.1.0 — 2026-12-13 — A member leaves a network: POST /v1/federation/network/leave (its operator)
+ *     and POST /v1/federation/networks/:id/leave (the member node at its hub).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 1, network membership).
  */
 import type { Router, Response } from 'express';
@@ -29,7 +32,7 @@ import { validateBody } from '../../models/schemas.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
 import {
-  connectOp, createNetworkOp, inviteOp, joinOp, networkStatus, publishRolesOp, publishRulesOp, revokeOp, syncOp, type NetworkDeps,
+  connectOp, createNetworkOp, inviteOp, joinOp, leaveOp, networkStatus, publishRolesOp, publishRulesOp, revokeOp, syncOp, type NetworkDeps,
 } from '../../services/federation/network/operations.js';
 import { acceptConnection } from '../../services/federation/network/member.js';
 import { renewCredential, NetworkStoreError } from '../../services/federation/network/store.js';
@@ -107,6 +110,10 @@ export function registerNetworkRoutes(router: Router, config: AimeatConfig, stor
     answer(res, await connectOp(deps, { network: b.network, memberUrl: b.member_url }));
   });
 
+  router.post('/v1/federation/network/leave', requireAuth(), requireOperator(storage), validateBody(RenewBody, config.nodeId), async (req, res) => {
+    answer(res, await leaveOp(deps, { network: (req.body as z.infer<typeof RenewBody>).network }));
+  });
+
   router.post('/v1/federation/network/sync', requireAuth(), requireOperator(storage), async (_req, res) => {
     answer(res, await syncOp(deps));
   });
@@ -132,6 +139,14 @@ export function registerNetworkRoutes(router: Router, config: AimeatConfig, stor
         ...(network.rulesVersion > heldRules ? { rules: network.rules } : {}),
         ...(network.revocationsVersion > heldRevocations ? { revocations: network.revocations } : {}),
       }));
+    });
+
+  // Node to node: a member leaves; the hub withdraws its membership as its operator's withdraw does.
+  router.post('/v1/federation/networks/:id/leave', nodeRate, validateBody(RenewBody, config.nodeId),
+    acceptCredential('network-member', { storage, config, peers }),
+    async (req, res) => {
+      const { network, member } = credentialOf(req, 'network-member');
+      answer(res, await revokeOp(deps, { network: network.id, nodeId: member.nodeId }));
     });
 
   // Node to node: a live member renews its credential under the same key.

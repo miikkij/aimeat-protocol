@@ -18,6 +18,8 @@
  *   const card = await readNodeCard(url, config.federationTimeoutMs);
  *   if (card.ok && card.nodeId === nodeId && card.publicKey === key) ...
  * @version-history
+ *   v1.1.0 — 2026-12-13 — Also answers the node's ML-DSA-65 key when the card lists one, so a network
+ *     member checks the hub's post-quantum signature (services/federation/network/member.ts).
  *   v1.0.0 — 2026-10-01 — Initial, for proving a packages-only peer before it is registered (the
  *     peer-registration incident, finding F of https://aimeat-pages.apps.aimeat.io/#org=fbb51de5-56d5-4143-9871-b998a1187655&ws=ws-mq664uyfz21&doc=doc-mv44ppuzmw8e).
  */
@@ -28,7 +30,7 @@ import { readBodyCapped } from '../../utils/read-capped.js';
 const MAX_NODE_CARD_BYTES = 64 * 1024;
 
 export type NodeCardRead =
-    | { ok: true; nodeId: string; publicKey: string }
+    | { ok: true; nodeId: string; publicKey: string; pqPublicKey?: string | null }
     /** The url is not one this node may reach (a private address on a public node, a bad scheme). */
     | { ok: false; reason: 'blocked'; detail: string }
     /** Nothing usable answered: down, a timeout, an error status, or a body that is not a card. */
@@ -51,7 +53,7 @@ export async function readNodeCard(url: string, timeoutMs: number): Promise<Node
     }
     const raw = await readBodyCapped(res, MAX_NODE_CARD_BYTES);
     if (!raw) return { ok: false, reason: 'unreachable', detail: 'The card is larger than a card can be.' };
-    let body: { data?: { node_id?: unknown; public_key?: unknown } } | null;
+    let body: { data?: { node_id?: unknown; public_key?: unknown; public_keys?: unknown } } | null;
     try { body = JSON.parse(raw.toString('utf8')); } catch (err) {
         return { ok: false, reason: 'unreachable', detail: `The card is not JSON: ${String(err).slice(0, 120)}` };
     }
@@ -60,5 +62,8 @@ export async function readNodeCard(url: string, timeoutMs: number): Promise<Node
     if (typeof nodeId !== 'string' || !nodeId || typeof publicKey !== 'string' || !publicKey) {
         return { ok: false, reason: 'unreachable', detail: 'The answer has no node id and key.' };
     }
-    return { ok: true, nodeId, publicKey };
+    // The node's ML-DSA-65 key, when its card lists one (routes/wellknown.ts public_keys).
+    const keys = Array.isArray(body?.data?.public_keys) ? body!.data!.public_keys as Array<{ alg?: unknown; public_key?: unknown }> : [];
+    const pq = keys.find(k => k?.alg === 'ML-DSA-65' && typeof k.public_key === 'string' && k.public_key);
+    return { ok: true, nodeId, publicKey, pqPublicKey: (pq?.public_key as string | undefined) ?? null };
 }

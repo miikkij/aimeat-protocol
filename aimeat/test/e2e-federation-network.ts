@@ -181,6 +181,38 @@ try {
         expectRefusal(replayedBy, 401);
     });
 
+    await test('A member checks the hub\'s post-quantum signature: A kept K\'s ML-DSA-65 key from K\'s card', async () => {
+        const m = await getMembership(A.storage, NET);
+        assert(typeof m?.hubPqPublicKey === 'string' && m.hubPqPublicKey.length > 100, `A holds K's ML-DSA-65 key: ${String(m?.hubPqPublicKey).slice(0, 20)}`);
+    });
+
+    await test('A renews while linked to B: A shows B the new credential, and B keeps the link through its sync round', async () => {
+        const before = await getMembership(A.storage, NET);
+        const renewed = await renewOwnCredential({ storage: A.storage, config: A.config, peers: new Map() }, before!);
+        assert(renewed.ok, `renew: ${JSON.stringify(renewed)}`);
+        const aNow = await getMembership(A.storage, NET);
+        assert(aNow!.serial !== before!.serial, 'A holds a new serial');
+        const bView = (await getMembership(B.storage, NET))!.connections!.find(c => c.nodeId === A_ID);
+        assert(bView?.serial === aNow!.serial, `B's record of A moved to the new serial: ${bView?.serial} vs ${aNow!.serial}`);
+        const sync = await B.json('/v1/federation/network/sync', { method: 'POST', headers: auth(B.ownerToken) });
+        assert(sync.status === 200, `B sync: ${sync.status}`);
+        assert((await peerOf(B, A_ID))?.status === 'active', 'B keeps its link to A after A renewed');
+        const kMembers = (await status(K)).hub[0].members.filter((x: any) => x.node_id === A_ID);
+        assert(kMembers.length === 1, `K lists A once after the renewal: ${kMembers.length}`);
+    });
+
+    await test('New rules reach links that exist: the partner role loses settlement, and both K\'s and A\'s links to B lose it', async () => {
+        assert((await peerOf(A, B_ID))!.allowSettlement === true && (await peerOf(K, B_ID))!.allowSettlement === true, 'settlement is on before');
+        const roles = (await status(K)).hub[0].roles.map((r: any) => (r.id === 'kumppani' ? { ...r, flags: { ...r.flags, allowSettlement: false } } : r));
+        const put = await K.json(`/v1/federation/networks/${NET}/roles`, { method: 'PUT', headers: auth(K.ownerToken), body: JSON.stringify({ roles }) });
+        assert(put.status === 200, `publish: ${put.status} ${JSON.stringify(put.body)}`);
+        assert((await peerOf(K, B_ID))!.allowSettlement === false, 'K\'s own link to B follows the new rules at once');
+        const sync = await A.json('/v1/federation/network/sync', { method: 'POST', headers: auth(A.ownerToken) });
+        assert(sync.status === 200, `A sync: ${sync.status}`);
+        const ab = await peerOf(A, B_ID);
+        assert(ab?.status === 'active' && ab.allowSettlement === false && ab.allowMessaging === true, `A's link to B follows the new rules: ${JSON.stringify({ s: ab?.status, settle: ab?.allowSettlement, msg: ab?.allowMessaging })}`);
+    });
+
     await test('K withdraws B: K parks its link at once, A drops the network\'s link to B at its sync round, and B is no member to K', async () => {
         const rev = await K.json(`/v1/federation/networks/${NET}/members/${B_ID}`, { method: 'DELETE', headers: auth(K.ownerToken) });
         assert(rev.status === 200 && rev.body.data.revocations_version >= 2, `revoke: ${rev.status} ${JSON.stringify(rev.body)}`);
@@ -197,16 +229,21 @@ try {
         expectRefusal(asked, 403, 'NOT_A_MEMBER');
     });
 
-    await test('A live member renews its credential under the same key, through the step the sync round runs; a withdrawn one cannot', async () => {
-        const before = await getMembership(A.storage, NET);
-        const renewed = await renewOwnCredential({ storage: A.storage, config: A.config, peers: new Map() }, before!);
-        assert(renewed.ok, `renew: ${JSON.stringify(renewed)}`);
-        const after = await getMembership(A.storage, NET);
-        assert(after!.serial !== before!.serial && after!.renewedAt, `A keeps the new credential: ${before!.serial} → ${after!.serial}`);
+    await test('A withdrawn member cannot renew', async () => {
         const body = JSON.stringify({ network: NET });
         const bHeaders = await signNodeRequest(B.storage, B.config, K_ID, { network: NET });
         const refused = await K.json(`/v1/federation/networks/${NET}/renew`, { method: 'POST', body, headers: { ...bHeaders, ...pqRequestHeaders(`${K.baseUrl}/v1/federation/networks/${NET}/renew`, { method: 'POST', body }) } });
         expectRefusal(refused, 403, 'NOT_A_MEMBER');
+    });
+
+    await test('A leaves the network: K withdraws it, A forgets the membership and parks the link the join made', async () => {
+        const left = await A.json('/v1/federation/network/leave', { method: 'POST', headers: auth(A.ownerToken), body: JSON.stringify({ network: NET }) });
+        assert(left.status === 200 && left.body.data.hub_told === true, `leave: ${left.status} ${JSON.stringify(left.body)}`);
+        assert(!(await getMembership(A.storage, NET)), 'A no longer holds the membership');
+        assert((await peerOf(A, K_ID))?.status === 'suspended', 'A parks its link to K');
+        assert(!(await status(K)).hub[0].members.some((x: any) => x.node_id === A_ID), 'K no longer lists A');
+        assert((await peerOf(K, A_ID))?.status === 'suspended', 'K parks its link to A');
+        expectRefusal(await A.json('/v1/federation/network/leave', { method: 'POST', headers: auth(A.ownerToken), body: JSON.stringify({ network: NET }) }), 404, 'NOT_A_MEMBER');
     });
 } finally {
     for (const s of servers) s.close();

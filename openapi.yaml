@@ -72534,6 +72534,75 @@ paths:
         '502':
           description: MEMBER_UNREACHABLE — the member did not answer; INVALID_CREDENTIAL — the member answered a membership that is not its own
 
+  /v1/federation/network/leave:
+    post:
+      operationId: leaveFederationNetwork
+      summary: Leave a network this node belongs to (operator)
+      description: |
+        Tells the hub (POST /v1/federation/networks/{id}/leave), which withdraws this node's
+        membership so the other members cut their links at their next round; parks the links the
+        network made, the one to the hub included; and forgets the membership. A hub that does not
+        answer does not keep this node in (`hub_told: false`): the membership is forgotten here anyway
+        and its credential runs out at its expiry. The same as `aimeat_federation_network` with action
+        `leave`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [network]
+              additionalProperties: false
+              properties:
+                network: { type: string, description: The network id }
+      responses:
+        '200':
+          description: '`hub_told`: whether the hub took the leave; `parked`: how many links were parked.'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          hub_told: { type: boolean }
+                          parked: { type: integer }
+        '401': { description: No session }
+        '403': { description: Not the operator }
+        '404': { description: NOT_A_MEMBER, this node is not a member of that network }
+  /v1/federation/networks/{id}/leave:
+    post:
+      operationId: leaveFederationNetworkAtHub
+      summary: A member node leaves the network (node to node)
+      description: |
+        The member node sends this to its hub, signed with its node key over the network id
+        (credential 'network-member'). The hub withdraws every live credential of the node, publishes
+        the next revocations version and parks its own link to it, as its operator's withdraw does.
+      tags: [Federation]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, description: The network id }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [network]
+              additionalProperties: false
+              properties:
+                network: { type: string }
+      responses:
+        '200':
+          description: '`revoked`: credentials withdrawn; `revocations_version`: the new version.'
+        '401': { description: UNAUTHORIZED, the request is not signed with the member's key }
+        '403': { description: NOT_A_MEMBER, no live membership for the node that signed }
+        '404': { description: NETWORK_NOT_FOUND }
   /v1/federation/network/sync:
     post:
       operationId: syncFederationNetworks

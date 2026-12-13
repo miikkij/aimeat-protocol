@@ -10,10 +10,12 @@
  *   join · connect. The hub's revoke also parks the hub's own link to that member, so a withdrawn
  *   member loses the hub at once and the other members at their next sync round.
  * @structure NetworkDeps · networkStatus() · createNetworkOp() · publishRolesOp() · publishRulesOp() · inviteOp() ·
- *   revokeOp() · joinOp() · connectOp() · syncOp() · rolesProblem()
+ *   revokeOp() · joinOp() · connectOp() · leaveOp() · syncOp() · rolesProblem()
  * @usage
  *   const out = await inviteOp(deps, { network: 'acme', role: 'sisainen', createdBy: 'alice' });
  * @version-history
+ *   v1.1.0 — 2026-12-13 — A published rules version reaches the hub's own links to its members; a
+ *     member leaves a network (leaveOp); a renewal's superseded credential is not listed.
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 1, network membership).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -28,7 +30,22 @@ import {
   createNetwork, getHubNetwork, listHubNetworks, listMemberships, publishRoles, revokeMember, NetworkStoreError,
   type HubNetwork, type Membership,
 } from './store.js';
-import { connectToMember, joinNetwork, syncMemberships } from './member.js';
+import { connectToMember, joinNetwork, leaveNetwork, syncMemberships } from './member.js';
+import { hubSideFlags } from './admission.js';
+import { applyRelation, appliedOf } from './links.js';
+
+/**
+ * A published rules version reaches the hub's own links to its members: each gets the relation its
+ * role now gives, or is parked when its role is gone. The relation the earlier rules gave counts as
+ * what the network applied, so an operator's own change to such a link is kept (links.ts).
+ */
+async function applyRulesToHubLinks(deps: NetworkDeps, before: HubNetwork, after: HubNetwork): Promise<void> {
+  for (const member of after.members.filter(m => !m.revokedAt && !m.supersededAt)) {
+    const was = before.roles.find(r => r.id === member.role);
+    const now = after.roles.find(r => r.id === member.role);
+    await applyRelation(deps, member.nodeId, was ? appliedOf(hubSideFlags(was)) : undefined, now ? hubSideFlags(now) : null);
+  }
+}
 
 export interface NetworkDeps {
   storage: Storage;
@@ -47,8 +64,8 @@ const hubSummary = (n: HubNetwork) => ({
   id: n.id, name: n.name, created_at: n.createdAt, rules_version: n.rulesVersion, revocations_version: n.revocationsVersion,
   organism_id: n.organismId ?? null, roles_workspace: n.rolesWorkspace ?? null,
   roles: n.roles,
-  members: n.members.filter(m => !m.revokedAt).map(m => ({ node_id: m.nodeId, node_url: m.nodeUrl, role: m.role, tags: m.tags, expires_at: m.expiresAt })),
-  withdrawn: n.members.filter(m => m.revokedAt).length,
+  members: n.members.filter(m => !m.revokedAt && !m.supersededAt).map(m => ({ node_id: m.nodeId, node_url: m.nodeUrl, role: m.role, tags: m.tags, expires_at: m.expiresAt })),
+  withdrawn: new Set(n.members.filter(m => m.revokedAt).map(m => m.nodeId)).size,
 });
 
 /** The network's name and role names from the rules text this member stored after verifying it. */
@@ -150,6 +167,7 @@ export async function publishRulesOp(
   if (p) return refuse(400, 'VALIDATION_ERROR', `The roles in the network's workspace are not ready to publish: ${p}`);
   try {
     const published = await publishRoles(deps.storage, deps.config, net.id, cleanRoles(rows));
+    await applyRulesToHubLinks(deps, net, published);
     emitChange('federation');
     return { ok: true, network: hubSummary(published) };
   } catch (err) { return fromStore(err); }
@@ -168,6 +186,7 @@ export async function publishRolesOp(
       await writeRoleRows(deps, { organismId: current.organismId, wsId: current.rolesWorkspace, owner: current.createdBy, roles: cleanRoles(input.roles) });
     }
     const net = await publishRoles(deps.storage, deps.config, input.network, cleanRoles(input.roles));
+    await applyRulesToHubLinks(deps, current, net);
     emitChange('federation');
     return { ok: true, network: hubSummary(net) };
   } catch (err) { return fromStore(err); }
@@ -218,6 +237,14 @@ export async function joinOp(deps: NetworkDeps, input: { hubUrl: string; code: s
   if (!joined.ok) return joined;
   emitChange('federation');
   return { ok: true, network: memberSummary(joined.membership) };
+}
+
+/** Leave a network this node belongs to (member.ts leaveNetwork). */
+export async function leaveOp(deps: NetworkDeps, input: { network: string }): Promise<{ ok: true; hub_told: boolean; parked: number } | Refusal> {
+  const out = await leaveNetwork(deps, input.network);
+  if (!out.ok) return out;
+  emitChange('federation');
+  return { ok: true, hub_told: out.hubTold, parked: out.parked };
 }
 
 /** Run the members' sync round now, and answer the status after it. */

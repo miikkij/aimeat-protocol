@@ -83,6 +83,9 @@ describe('aimeat_federation_network reaches the network routes from /local/call'
     it('sync posts to the sync route', async () => {
         expect((await run({ action: 'sync' }))[0]).toMatchObject({ method: 'POST', path: '/v1/federation/network/sync' });
     });
+    it('leave posts the network to the leave route', async () => {
+        expect((await run({ action: 'leave', network: 'acme' }))[0]).toMatchObject({ method: 'POST', path: '/v1/federation/network/leave', body: { network: 'acme' } });
+    });
     it('an action without its required field sends nothing', async () => {
         await expect(run({ action: 'join', hub_url: 'https://hub.example.org' })).rejects.toThrow(/code/);
     });

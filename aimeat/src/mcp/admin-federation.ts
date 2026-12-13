@@ -58,7 +58,7 @@ import { removePeer } from '../services/federation/peer-remove.js';
 import { setPeerSettlementCeiling } from '../services/settlement-ceiling.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import {
-  connectOp, createNetworkOp, inviteOp, joinOp, networkStatus, publishRolesOp, publishRulesOp, revokeOp, syncOp, type NetworkDeps,
+  connectOp, createNetworkOp, inviteOp, joinOp, leaveOp, networkStatus, publishRolesOp, publishRulesOp, revokeOp, syncOp, type NetworkDeps,
 } from '../services/federation/network/operations.js';
 import type { NetworkRole } from '../services/federation/network/documents.js';
 
@@ -150,6 +150,7 @@ export function registerAdminFederationTools(
         case 'join': return need({ hub_url, code }) ?? answer(await joinOp(deps, { hubUrl: hub_url!, code: code! }));
         case 'connect': return need({ network, member_url }) ?? answer(await connectOp(deps, { network: network!, memberUrl: member_url! }));
         case 'sync': return answer(await syncOp(deps));
+        case 'leave': return need({ network }) ?? answer(await leaveOp(deps, { network: network! }));
         default: return toolError('VALIDATION_ERROR', `Unknown action "${String(action)}".`);
       }
     });

@@ -1,6 +1,6 @@
 # 16 Known limitations
 
-> Checked against AIMEAT node 4.6.0 (commit e28f4c111) on 2026-12-13. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.6.0 (commit 7cc37e824) on 2026-12-13. Maintained with the code: see the README for how.
 
 Every known limitation of AIMEAT in one place, for the IT, security and data protection staff deciding whether to run it. Each row says what the limitation is, what follows from it, what the organisation can do about it, and where it is recorded. A limitation that has a setting is listed with that setting; "off by default" means the protection exists and the organisation must turn it on. The pages of this package have their own `## Limits`; those the tables do not already list are in the section "From the other pages" below.
 
@@ -83,7 +83,7 @@ Every known limitation of AIMEAT in one place, for the IT, security and data pro
 |---|---|---|---|
 | Relay-fee shares on a multi-hop settlement are computed and paid to nobody (GAP-001, low) | A node that forwards settlements earns nothing for it | Not relevant for a standalone node | [known gaps](../known_gaps.md#gap-001-relay-fee-shares-on-a-multi-hop-settlement-are-computed-and-paid-to-nobody) |
 | The `relay` and `mirror` node types are accepted, but working replication, stateless operation and a tested resource budget are not established | Do not rely on them for redundancy | Use `full` | [environment examples](../coding-guidelines/environment-configs.md#relay-and-mirror-types) |
-| In a network of nodes, a member checks the hub's Ed25519 signature only, a new rules version changes no link already made, a member cannot leave by itself, and a member that renews its membership loses its links to the other members until they link again | A role tightened in the rules does not reach the links already made; after a renewal, the other members' links to that member stay suspended until it links again | Withdraw a member to end its links; link again after a renewal or a rules change | [18 Scope and deployment patterns](18-scope-and-deployment-patterns.md#limits) |
+| A network of nodes holds a few thousand members, because the hub keeps them in one record | A network much larger than that does not fit | Split it into several networks, each with its own hub | [18 Scope and deployment patterns](18-scope-and-deployment-patterns.md#limits) |
 
 ## From the other pages
 

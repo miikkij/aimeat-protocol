@@ -52,7 +52,7 @@ export const federationNetworkTools = [
         scope: 'operator:admin',
         surfaces: ['admin'],
         input: {
-            action: { type: 'string', enum: ['status', 'create', 'roles', 'publish_rules', 'invite', 'revoke', 'join', 'connect', 'sync'], description: 'What to do. "status" (the default), "create", "roles", "publish_rules", "invite" and "revoke" run on the hub; "join", "connect" and "sync" on the joining or member node.' },
+            action: { type: 'string', enum: ['status', 'create', 'roles', 'publish_rules', 'invite', 'revoke', 'join', 'connect', 'sync', 'leave'], description: 'What to do. "status" (the default), "create", "roles", "publish_rules", "invite" and "revoke" run on the hub; "join", "connect", "sync" and "leave" on the joining or member node.' },
             network: { type: 'string', description: 'The network id: 2 to 48 lowercase letters, digits and hyphens. For create it is the new id; for roles, publish_rules, invite, revoke and connect it names the network.', zod: NETWORK_ID },
             name: { type: 'string', description: 'For create: the network\'s name, as people read it.', zod: z.string().min(1).max(120) },
             roles: { type: 'array', description: 'For create (optional) and roles (required): the whole role list, 1 to 50 roles. Each role has `id`, `name`, `tier` (member, visiting or contact), `flags` (true or false for shareCatalogue, replicateMemory, allowRouting, allowMessaging, allowBroadcast, allowSettlement, allowFederatedAuth), `ttl_days` (1 to 365: how long a membership holds before it is renewed) and `connects_to` ("*" or a list of role ids).', zod: z.array(ROLE).min(1).max(50) },

@@ -19,7 +19,8 @@ vi.mock('../../src/utils/logger.js', () => ({
 }));
 
 import { generateKeyPair } from '../../src/auth/keypair.js';
-import { initNodeKeys, getNodeMlDsaKey } from '../../src/auth/jwt.js';
+import { initNodeKeys } from '../../src/auth/jwt.js';
+import { deriveNodeMlDsaKey } from '../../src/auth/node-pq-key.js';
 import {
   MEMBERSHIP_KIND, RULES_KIND, checkMembership, defaultRoles, readSignedDocument, relationBetween, signDocument,
   type MembershipCredential, type NetworkRules,
@@ -46,7 +47,7 @@ describe('a signed network document is read only as the hub signed it', () => {
   it('reads a document the hub signed, with its post-quantum signature checked when the key is held', async () => {
     const signed = await signDocument(storage, rules());
     expect(signed?.pq_signature).toBeTruthy();
-    const read = await readSignedDocument<NetworkRules>(signed, RULES_KIND, { publicKey: hub.publicKey, pqPublicKey: getNodeMlDsaKey().publicKey });
+    const read = await readSignedDocument<NetworkRules>(signed, RULES_KIND, { publicKey: hub.publicKey, pqPublicKey: deriveNodeMlDsaKey(hub.privateKey).publicKey });
     expect(read.ok && read.document.network).toBe('acme');
   });
 
@@ -60,7 +61,7 @@ describe('a signed network document is read only as the hub signed it', () => {
     const stranger = await generateKeyPair();
     const otherKey = await readSignedDocument(signed, RULES_KIND, { publicKey: stranger.publicKey });
     expect(!otherKey.ok && otherKey.code).toBe('INVALID_SIGNATURE');
-    const noPq = await readSignedDocument({ text: signed.text, signature: signed.signature }, RULES_KIND, { publicKey: hub.publicKey, pqPublicKey: getNodeMlDsaKey().publicKey });
+    const noPq = await readSignedDocument({ text: signed.text, signature: signed.signature }, RULES_KIND, { publicKey: hub.publicKey, pqPublicKey: deriveNodeMlDsaKey(hub.privateKey).publicKey });
     expect(!noPq.ok && noPq.code).toBe('INVALID_SIGNATURE');
   });
 });

@@ -31,15 +31,16 @@
  *   const checked = checkMembership(read.document, { network, hub, rules, revocations, now });
  *   const relation = relationBetween(rules, myRole, checked.credential.role);
  * @version-history
+ *   v1.0.1 — 2026-12-13 — The ML-DSA-65 signature is made with the key derived from the node's own key,
+ *     the one its card publishes: the process-wide key it used was another node's, or none, when
+ *     several nodes run in one process, so no signature was made.
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 1, network membership).
  */
 import type { Storage } from '../../../storage/interface.js';
 import { sign, verify } from '../../../auth/keypair.js';
-import { getNodeMlDsaKey } from '../../../auth/jwt.js';
-import { mlDsaSign, mlDsaVerify } from '../../../auth/node-pq-key.js';
+import { deriveNodeMlDsaKey, mlDsaSign, mlDsaVerify } from '../../../auth/node-pq-key.js';
 import type { PeerTier, TierFlags } from '../tiers.js';
 import { clampFlagsToTier, coerceTier, deriveTierFlags, tierRank } from '../tiers.js';
-import { logger } from '../../../utils/logger.js';
 
 export const MEMBERSHIP_KIND = 'aimeat.network-membership/v1';
 export const RULES_KIND = 'aimeat.network-rules/v1';
@@ -122,15 +123,9 @@ export async function signDocument(
   const nodeKey = await storage.getNodeKey();
   if (!nodeKey) return null;
   const text = JSON.stringify(document);
-  const signed: SignedDocument = { text, signature: await sign(nodeKey.privateKey, text) };
-  try {
-    signed.pq_signature = mlDsaSign(getNodeMlDsaKey(), text);
-  } catch (err) {
-    // A node whose ML-DSA key is not derived yet signs Ed25519 alone; a verifier that pinned the
-    // hub's ML-DSA key then refuses the document, which is the safe side.
-    logger.warn('network document signed without ML-DSA', { error: (err as Error).message });
-  }
-  return signed;
+  // The ML-DSA-65 key derived from this node's own key, the one its card publishes (routes/wellknown.ts),
+  // so a member that read the card checks this signature too.
+  return { text, signature: await sign(nodeKey.privateKey, text), pq_signature: mlDsaSign(deriveNodeMlDsaKey(nodeKey.privateKey), text) };
 }
 
 /**

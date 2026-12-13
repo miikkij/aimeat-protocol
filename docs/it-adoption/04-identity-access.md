@@ -1,6 +1,6 @@
 # 04 Identity and access
 
-> Checked against AIMEAT node 4.6.0 (commit e28f4c111) on 2026-12-13. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.6.0 (commit 7cc37e824) on 2026-12-13. Maintained with the code: see the README for how.
 
 This page answers how people, AI agents and apps sign in to a node, who may get an account, what each role may do, and what happens when a person leaves. It is for the identity and access management owner and the security officer. The setup steps for Entra, SAML and SCIM stay in [Organisation node sign-in](../organisation-node-sign-in.md); this page says what to decide and what the code does.
 
@@ -165,7 +165,7 @@ A network is a set of nodes under one hub node. Each member links to the other m
 - **What a member is.** The hub signs a membership for the member node: its node id, address, Ed25519 node key, role and expiry. A member proves it is that node by signing its requests with that key (`aimeat/src/services/federation/network/documents.ts`, `aimeat/src/services/federation/network/hub-requests.ts`).
 - **What a link may do.** The role gives a link a tier (`member`, `visiting` or `contact`, never `genesis`) and permission words, and two members get the lower tier and only the words both roles allow. A role can allow cross-node sign-in on its links; a person still signs in on another node only when this node's `AIMEAT_FEDERATION_AUTH_POLICY` allows it and the person allowed that node (see the visitor row above). A link an operator made before stays as the operator set it (`aimeat/src/services/federation/network/member.ts`).
 - **Who administers.** The hub makes a private, invite-only organism for each network, owned by the operator who created it. Its workspace "Network" holds the roles as rows, and people of that organism with write access edit them there. Nothing reaches the members until the hub's operator publishes the rules (`aimeat/src/services/federation/network/roles-organism.ts`).
-- **How membership ends.** The hub's operator withdraws a member: the hub suspends its own link to that member at once, and every other member suspends its link at its next round, within five minutes. A membership also ends when it expires (`ttl_days`, 1 to 365, from the role) and the member did not renew it; a member renews by itself while it is a member. A withdrawn member comes back only with a new code (`aimeat/src/services/federation/network/store.ts`, `aimeat/src/services/federation/network/operations.ts`).
+- **How membership ends.** The hub's operator withdraws a member: the hub suspends its own link to that member at once, and every other member suspends its link at its next round, within five minutes. A membership also ends when it expires (`ttl_days`, 1 to 365, from the role) and the member did not renew it; a member renews by itself while it is a member. A member's operator can leave the network: the hub withdraws the member and the member parks the links the network made. A withdrawn member comes back only with a new code (`aimeat/src/services/federation/network/store.ts`, `aimeat/src/services/federation/network/operations.ts`).
 - **What crosses between nodes.** The signed membership, the rules and the list of withdrawn serials. No person's data, and no record of the network's organism.
 
 ## Passkeys and the domain

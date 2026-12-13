@@ -23,11 +23,15 @@
  *   rules and revocations when their versions moved, drops the relations whose credential the hub
  *   withdrew or that expired, and renews its own credential when a third of its time is left.
  * @structure MemberDeps · ConnectingMember · joinNetwork() · connectToMember() ·
- *   connectRequestRefusal() · acceptConnection() · renewOwnCredential() · syncMemberships()
+ *   connectRequestRefusal() · acceptConnection() · renewOwnCredential() · leaveNetwork() · syncMemberships()
  * @usage
  *   const joined = await joinNetwork(deps, { hubUrl, code });
  *   const linked = await connectToMember(deps, { network: 'acme', memberUrl });
  * @version-history
+ *   v1.1.0 — 2026-12-13 — The hub's ML-DSA-65 key from its card is checked on every document; a renewal
+ *     shows the new credential to the linked members (the old one is superseded, not revoked, so
+ *     their links stay up); a new rules version reaches the links the network made (links.ts); a
+ *     member leaves a network (leaveNetwork); an operator's parked link is never brought back.
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 1, network membership).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -46,9 +50,11 @@ import {
 } from './documents.js';
 import { hubSideFlags } from './admission.js';
 import {
-  getMembership, listMemberships, markConnectionsDropped, recordConnection, saveMembership, updateMembershipDocuments,
-  type Membership,
+  dropMembership, getMembership, listMemberships, markConnectionsDropped, recordConnection, saveMembership, updateMembershipDocuments,
+  type MemberConnection, type Membership,
 } from './store.js';
+import { applyRelation, appliedOf, type AppliedLink } from './links.js';
+import { coerceTier, type TierFlags } from '../tiers.js';
 
 export interface MemberDeps {
   storage: Storage;
@@ -70,27 +76,41 @@ async function memberDocuments(m: Membership): Promise<{ rules: NetworkRules; re
   return rev.ok ? { rules: rules.document, revocations: rev.document } : rev;
 }
 
+/** Statuses an operator sets to park a link; the network never brings such a link back by itself. */
+const OPERATOR_PARKED = new Set(['suspended', 'depeering']);
+
 /**
- * Make the peer row for a member, or keep the operator's own. Refuses when this node holds that node
- * id under another key: that is somebody else's link (introduce.ts refuses the same).
+ * Make the peer row for a member, keep the operator's own, or bring the relation of a link the
+ * network made up to date (links.ts). `prior` is this node's record of an earlier relation with the
+ * same node through this network. Refuses when this node holds that node id under another key (that
+ * is somebody else's link, as introduce.ts refuses), and when an operator parked their own link.
  */
 async function linkPeer(
-  deps: MemberDeps, peer: { nodeId: string; url: string; publicKey: string; tier: PeerInfo['tier']; flags: Partial<PeerInfo> },
-): Promise<{ ok: true; madeByNetwork: boolean } | Refusal> {
+  deps: MemberDeps, peer: { nodeId: string; url: string; publicKey: string; tier: PeerInfo['tier']; flags: TierFlags },
+  prior?: MemberConnection,
+): Promise<{ ok: true; madeByNetwork: boolean; applied?: AppliedLink } | Refusal> {
   const held = deps.peers.get(peer.nodeId) ?? await deps.storage.getFederationPeer(peer.nodeId) as PeerInfo | null;
   if (held?.publicKey && held.publicKey !== peer.publicKey) {
     return refuse(409, 'PEER_KEY_MISMATCH', `This node holds ${peer.nodeId} as a peer under another key. Its operator decides.`);
   }
-  if (held && held.status === 'active') return { ok: true, madeByNetwork: false };
+  const relation = { tier: coerceTier(peer.tier), flags: peer.flags };
+  if (held && held.status === 'active') {
+    if (!prior?.madeByNetwork) return { ok: true, madeByNetwork: false };
+    const out = await applyRelation(deps, peer.nodeId, prior.applied, relation);
+    return { ok: true, madeByNetwork: true, applied: out.applied ?? prior.applied };
+  }
+  if (held && OPERATOR_PARKED.has(held.status) && !prior?.madeByNetwork) {
+    return refuse(409, 'PEER_PARKED', `This node's operator parked the link to ${peer.nodeId}. They bring it back; the network does not.`);
+  }
   const now = new Date().toISOString();
   const row = {
     ...(held ?? {}), nodeId: peer.nodeId, url: peer.url, publicKey: peer.publicKey, status: 'active',
-    addedAt: held?.addedAt ?? now, lastSeen: now, ...peer.flags, tier: peer.tier,
+    addedAt: held?.addedAt ?? now, lastSeen: now, ...peer.flags, tier: relation.tier,
   } as PeerInfo;
   deps.peers.set(peer.nodeId, row);
   await deps.storage.saveFederationPeer(row);
   emitChange('federation');
-  return { ok: true, madeByNetwork: true };
+  return { ok: true, madeByNetwork: true, applied: appliedOf(relation) };
 }
 
 /** Join the network the hub at `hubUrl` runs, with the one-time code its operator gave. */
@@ -129,7 +149,9 @@ export async function joinNetwork(
     return refuse(answer.status >= 400 ? answer.status : 502, data?.error?.code ?? 'JOIN_REFUSED', data?.error?.message ?? 'The hub did not admit this node to a network.');
   }
   // Every document is checked against the key the hub's card named before anything is stored.
-  const hubKeys: HubKeys = { publicKey: card.publicKey, pqPublicKey: null };
+  // Both of the hub's keys from its card: a hub that publishes an ML-DSA-65 key has every document
+  // checked against it too, from this first answer on.
+  const hubKeys: HubKeys = { publicKey: card.publicKey, pqPublicKey: card.pqPublicKey ?? null };
   const cred = await readSignedDocument<MembershipCredential>(net.membership, MEMBERSHIP_KIND, hubKeys);
   if (!cred.ok) return cred;
   const rules = await readSignedDocument<NetworkRules>(net.rules, RULES_KIND, hubKeys);
@@ -146,11 +168,12 @@ export async function joinNetwork(
   const linked = await linkPeer(deps, { nodeId: card.nodeId, url: hubUrl, publicKey: card.publicKey, tier: side.tier, flags: side.flags });
   if (!linked.ok) return linked;
   const membership: Membership = {
-    network: c.network, hub: card.nodeId, hubUrl, hubPublicKey: card.publicKey, hubPqPublicKey: null,
+    network: c.network, hub: card.nodeId, hubUrl, hubPublicKey: card.publicKey, hubPqPublicKey: hubKeys.pqPublicKey,
     role: c.role, serial: c.serial, expiresAt: c.expires_at, credential: cred.signed,
     rulesVersion: rules.document.version, rules: rules.signed,
     revocationsVersion: rev.document.version, revocations: rev.signed,
-    joinedAt: new Date().toISOString(), connections: [],
+    joinedAt: new Date().toISOString(), connections: [], hubLinkMadeByNetwork: linked.madeByNetwork,
+    ...(linked.applied ? { hubLinkApplied: linked.applied } : {}),
   };
   return { ok: true, membership: await saveMembership(deps.storage, membership) };
 }
@@ -200,11 +223,12 @@ export async function acceptConnection(
   const { membership: m, rules, credential: theirs } = checked;
   const relation = relationBetween(rules, m.role, theirs.role);
   if (!relation) return refuse(403, 'ROLES_DO_NOT_CONNECT', `The network's rules do not connect the role ${theirs.role} to ${m.role}.`);
-  const linked = await linkPeer(deps, { nodeId: theirs.node_id, url: theirs.node_url, publicKey: theirs.public_key, tier: relation.tier, flags: relation.flags });
+  const prior = m.connections?.find(c => c.nodeId === theirs.node_id);
+  const linked = await linkPeer(deps, { nodeId: theirs.node_id, url: theirs.node_url, publicKey: theirs.public_key, tier: relation.tier, flags: relation.flags }, prior);
   if (!linked.ok) return linked;
   await recordConnection(deps.storage, m.network, {
-    nodeId: theirs.node_id, role: theirs.role, serial: theirs.serial, expiresAt: theirs.expires_at,
-    at: new Date().toISOString(), madeByNetwork: linked.madeByNetwork,
+    nodeId: theirs.node_id, nodeUrl: theirs.node_url, role: theirs.role, serial: theirs.serial, expiresAt: theirs.expires_at,
+    at: new Date().toISOString(), madeByNetwork: linked.madeByNetwork, ...(linked.applied ? { applied: linked.applied } : {}),
   });
   return { ok: true, answer: { network: m.network, credential: m.credential, tier: relation.tier } };
 }
@@ -240,11 +264,12 @@ export async function connectToMember(
   }
   const relation = relationBetween(docs.rules, m.role, theirs.role);
   if (!relation) return refuse(403, 'ROLES_DO_NOT_CONNECT', `The network's rules do not connect the role ${theirs.role} to ${m.role}.`);
-  const linked = await linkPeer(deps, { nodeId: theirs.node_id, url, publicKey: theirs.public_key, tier: relation.tier, flags: relation.flags });
+  const prior = m.connections?.find(c => c.nodeId === theirs.node_id);
+  const linked = await linkPeer(deps, { nodeId: theirs.node_id, url, publicKey: theirs.public_key, tier: relation.tier, flags: relation.flags }, prior);
   if (!linked.ok) return linked;
   await recordConnection(deps.storage, m.network, {
-    nodeId: theirs.node_id, role: theirs.role, serial: theirs.serial, expiresAt: theirs.expires_at,
-    at: new Date().toISOString(), madeByNetwork: linked.madeByNetwork,
+    nodeId: theirs.node_id, nodeUrl: url, role: theirs.role, serial: theirs.serial, expiresAt: theirs.expires_at,
+    at: new Date().toISOString(), madeByNetwork: linked.madeByNetwork, ...(linked.applied ? { applied: linked.applied } : {}),
   });
   return { ok: true, nodeId: theirs.node_id, tier: relation.tier, madeByNetwork: linked.madeByNetwork };
 }
@@ -262,8 +287,25 @@ async function parkNetworkPeers(deps: MemberDeps, m: Membership, nodeIds: string
   if (nodeIds.length) emitChange('federation');
 }
 
+/** Apply `rules` to every live link the network made, and to the link to the hub. */
+async function applyRulesToLinks(deps: MemberDeps, m: Membership, rules: NetworkRules, skip: Set<string>): Promise<void> {
+  const dropped: string[] = [];
+  for (const c of (m.connections ?? []).filter(x => !x.droppedAt && x.madeByNetwork && !skip.has(x.nodeId))) {
+    const out = await applyRelation(deps, c.nodeId, c.applied, relationBetween(rules, m.role, c.role));
+    if (out.outcome === 'parked') dropped.push(c.nodeId);
+    else if (out.applied) await recordConnection(deps.storage, m.network, { ...c, applied: out.applied });
+  }
+  await markConnectionsDropped(deps.storage, m.network, dropped, 'rules');
+  if (m.hubLinkMadeByNetwork) {
+    const mine = rules.roles.find(r => r.id === m.role);
+    const out = await applyRelation(deps, m.hub, m.hubLinkApplied, mine ? hubSideFlags(mine) : null);
+    if (out.applied) await saveMembership(deps.storage, { ...(await getMembership(deps.storage, m.network) ?? m), hubLinkApplied: out.applied });
+  }
+}
+
 /** One round for one membership: fetch moved documents, drop withdrawn and expired relations, renew. */
 async function syncOne(deps: MemberDeps, m: Membership): Promise<void> {
+  let rulesMoved = false;
   const headers = await signNodeRequest(deps.storage, deps.config, m.hub, { network: m.network });
   const answer = await peerFetch(`${m.hubUrl}/v1/federation/networks/${encodeURIComponent(m.network)}/documents`
     + `?rules_version=${m.rulesVersion}&revocations_version=${m.revocationsVersion}`, { headers }, { timeoutMs: deps.config.federationTimeoutMs });
@@ -279,6 +321,7 @@ async function syncOne(deps: MemberDeps, m: Membership): Promise<void> {
       if (r.ok && r.document.network === m.network) update.revocations = { version: r.document.version, signed: r.signed };
     }
     if (update.rules || update.revocations) m = (await updateMembershipDocuments(deps.storage, m.network, update)) ?? m;
+    rulesMoved = !!update.rules;
   } else if (answer.ok && answer.status === 403) {
     logger.warn('The network hub no longer counts this node as a member', { network: m.network, hub: m.hub });
   }
@@ -292,6 +335,10 @@ async function syncOne(deps: MemberDeps, m: Membership): Promise<void> {
   await parkNetworkPeers(deps, m, [...withdrawn, ...expired]);
   await markConnectionsDropped(deps.storage, m.network, withdrawn, 'revoked');
   await markConnectionsDropped(deps.storage, m.network, expired, 'expired');
+  // A new rules version reaches the links the network made: each gets the relation the new rules
+  // give, or is parked when the roles no longer connect (links.ts says how an operator's own change
+  // to such a link is kept).
+  if (rulesMoved) await applyRulesToLinks(deps, m, docs.rules, new Set([...withdrawn, ...expired]));
   // Renew when a third of the credential's time is left.
   const cred = await readSignedDocument<MembershipCredential>(m.credential, MEMBERSHIP_KIND, hubKeysOf(m));
   if (!cred.ok) return;
@@ -321,7 +368,42 @@ export async function renewOwnCredential(deps: MemberDeps, m: Membership): Promi
     return refuse(502, 'INVALID_CREDENTIAL', 'The hub answered a credential that is not this node\'s.');
   }
   await updateMembershipDocuments(deps.storage, m.network, { credential: { signed: r.signed, serial: r.document.serial, expiresAt: r.document.expires_at } });
+  // Show the new credential to every member this node is linked to, so their record of it moves to
+  // the new serial and expiry before the old one runs out. A member that does not answer now gets it
+  // at a later renewal or connect; the old credential still holds until its own expiry.
+  for (const c of (m.connections ?? []).filter(x => !x.droppedAt)) {
+    const url = c.nodeUrl ?? deps.peers.get(c.nodeId)?.url;
+    if (!url) continue;
+    const again = await connectToMember(deps, { network: m.network, memberUrl: url });
+    if (!again.ok) logger.warn('A linked member did not take the renewed credential', { network: m.network, node: c.nodeId, code: again.code });
+  }
   return { ok: true, expiresAt: r.document.expires_at };
+}
+
+/**
+ * Leave the network: tell the hub (it withdraws this node's membership, so the other members cut
+ * their links at their next round), park the links the network made, and forget the membership. A
+ * hub that does not answer does not keep this node in: the membership is forgotten here anyway, and
+ * its credential runs out at its expiry.
+ */
+export async function leaveNetwork(deps: MemberDeps, network: string): Promise<{ ok: true; hubTold: boolean; parked: number } | Refusal> {
+  const m = await getMembership(deps.storage, network);
+  if (!m) return refuse(404, 'NOT_A_MEMBER', `This node is not a member of the network "${network}".`);
+  const headers = await signNodeRequest(deps.storage, deps.config, m.hub, { network: m.network });
+  const told = await peerFetch(`${m.hubUrl}/v1/federation/networks/${encodeURIComponent(m.network)}/leave`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ network: m.network }),
+  }, { timeoutMs: deps.config.federationTimeoutMs });
+  const hubTold = told.ok && told.status === 200;
+  if (!hubTold) logger.warn('The network hub was not told that this node left', { network: m.network, status: told.ok ? told.status : told.reason });
+  const ids = (m.connections ?? []).filter(c => !c.droppedAt && c.madeByNetwork).map(c => c.nodeId);
+  if (m.hubLinkMadeByNetwork) ids.push(m.hub);
+  let parked = 0;
+  for (const id of ids) {
+    const out = await applyRelation(deps, id, undefined, null);
+    if (out.outcome === 'parked') parked++;
+  }
+  await dropMembership(deps.storage, m.network);
+  return { ok: true, hubTold, parked };
 }
 
 /** One round over every network this node belongs to. A hub that does not answer is asked next round. */
