@@ -1,6 +1,6 @@
 # 18 Scope and deployment patterns
 
-> Checked against AIMEAT node 4.7.0 (commit 37c97fd0e) on 2026-12-13. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.7.0 (commit bceaca0fb) on 2026-12-13. Maintained with the code: see the README for how.
 
 This page is for the architect, IT and the system owner of the adopting organisation. It says what an AIMEAT node is built to do and what it leaves to other systems, and the deployment patterns that follow from that: one node, several node processes on one database, many separate nodes, a node of one's own, and the services that run beside a node. It then states availability and operator access from that architecture. Read it before [02 Architecture](02-architecture.md) when the question is "how big must this be, and how many".
 
@@ -139,6 +139,7 @@ Several processes of one node can run against one PostgreSQL database with the s
 | An AI function whose body is a workflow: the call that waits for its run to end, and the chain of functions the run belongs to | A run another process advances wakes no waiter here, so the waiter reads the run's record every few seconds and answers a little later; a function step dispatched in another process rebuilds the chain from the run's record, with the same locks and limits, and its cost stays in that run | Nothing | `aimeat/src/services/workflow/run-end.ts`, `aimeat/src/services/ai-functions/chain.ts` |
 | How many PDFs the process reads at once in a child process of their own (two; the rest wait in order) | Each process runs its own two, so N active processes read up to 2 × N such PDFs at once, each with the memory limit `pdf_text_memory_mb` | Count on 2 × `pdf_text_memory_mb` of memory per process for them | `aimeat/src/services/file-text/pdf-bounded.ts` |
 | Which AI program sightings the process already wrote today | A second process reads the inventory once more and finds nothing to write | Nothing | `aimeat/src/services/ai-tools-inventory/sightings.ts` |
+| A member account's membership notice to its person's home node, held for 1.5 s so a burst of changes is sent once | A change made through a second process is sent from that process, so the home node may get the same list twice, which writes nothing new | Nothing | `aimeat/src/services/federation/member-act/memberships.ts` |
 | The mail transport's newest failure and last send, and with `AIMEAT_EMAIL_TRANSPORT=graph` the app's Entra ID token | The admin Email page shows what the process that answered it saw; each process fetches and renews its own token | Nothing; a test mail from the Email page checks the process it reached | `aimeat/src/services/email/transport-health.ts`, `aimeat/src/services/email/entra-app-token.ts` |
 | A data export's ZIP files, on the disk of the process that wrote them (`AIMEAT_EXPORT_DIR`) | A download that reaches another process answers 404, and that process's sweep cannot see the files to remove them | Put `AIMEAT_EXPORT_DIR` on a volume every process mounts, or route `/v1/exports/download/` with affinity | `aimeat/src/services/owner-export/folders.ts` |
 
