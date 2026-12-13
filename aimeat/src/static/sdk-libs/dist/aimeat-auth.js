@@ -5053,6 +5053,9 @@
   }
 
   // src/static/sdk-libs/auth/palette.js
+  function lookName(x) {
+    return x && x.names && x.names[currentModalLang()] || x && x.name || "";
+  }
   var AIMEAT_PALETTE_KEY = "aimeat-palette";
   var PALETTES = [
     { id: "aimeat", label: "AIMEAT", swatch: {
@@ -5106,7 +5109,7 @@
     var th = s ? currentTheme(s) : null;
     if (!th) return PALETTES;
     return th.styles.map(function(x) {
-      return { id: x.id, label: x.name, swatch: x.swatch };
+      return { id: x.id, label: lookName(x), swatch: x.swatch };
     });
   }
   function aimeatReadPalette() {
@@ -5187,7 +5190,7 @@
       var def = t.styles.find(function(x) {
         return x.id === t.defaultStyle;
       }) || t.styles[0];
-      return '<button type="button" role="option" data-look-theme="' + esc(t.id) + '" aria-label="' + esc(t.name) + '" aria-pressed="' + (t.id === s.theme) + '" aria-selected="' + (t.id === s.theme) + '">' + (def ? chipHtml(def.swatch[mode]) : "") + esc(t.name) + "</button>";
+      return '<button type="button" role="option" data-look-theme="' + esc(t.id) + '" aria-label="' + esc(lookName(t)) + '" aria-pressed="' + (t.id === s.theme) + '" aria-selected="' + (t.id === s.theme) + '">' + (def ? chipHtml(def.swatch[mode]) : "") + esc(lookName(t)) + "</button>";
     }).join("") + head(i && i.lookStyles || "Styles in this theme") : "") + list.map(function(p) {
       return '<button type="button" role="option" data-palette="' + esc(p.id) + '" aria-label="' + esc(p.label) + '" aria-pressed="' + (p.id === cur) + '" aria-selected="' + (p.id === cur) + '">' + chipHtml(p.swatch[mode]) + esc(p.label) + "</button>";
     }).join("") + "</span></span>";

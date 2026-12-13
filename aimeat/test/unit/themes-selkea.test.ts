@@ -8,6 +8,8 @@
  *   are served by the node; and the theme service holds it as a shipped theme (read only, its id
  *   reserved, offered when the operator lists it, giving way to a custom record that already has its id).
  * @version-history
+ *   v1.3.0 — 2026-12-13 — The offered list names Selkeä, Tiilitaivas, Poster and their styles in en,
+ *     fi and es (names.ts); a copy of Selkeä carries no names.
  *   v1.2.0 — 2026-12-07 — Selkeä has three styles with a dark mode (decided 2026-12-07): the two
  *     assertions that held it to one light-only style now hold three styles and both modes.
  *   v1.1.0 — 2026-12-03 — Selkeä is the default on a node with no list of its own; Poster is the
@@ -193,5 +195,25 @@ describe('Selkeä in the theme service', () => {
         expect(listed).toHaveLength(1);
         expect(listed[0].name).toBe('Our own');
         expect((await svc.get(SELKEA_ID))?.builtin).toBe(false);
+    });
+
+    it('names itself and its styles in en, fi and es; an operator\'s own theme keeps only its name', async () => {
+        const { themes } = await service().offered();
+        const selkea = themes.find((t) => t.id === SELKEA_ID)!;
+        expect(selkea.names).toEqual({ en: 'Clear', fi: 'Selkeä', es: 'Nítido' });
+        expect(selkea.styles.map((s) => s.names?.es)).toEqual(['Ciruela', 'Azul medianoche', 'Petróleo']);
+        expect(themes.find((t) => t.id === 'tiilitaivas')?.names?.en).toBe('Brick sky');
+        const poster = themes.find((t) => t.id === 'aimeat')!;
+        expect(poster.names?.es).toBe('Poster');
+        expect(poster.styles.find((s) => s.id === 'paper')?.names).toEqual({ en: 'Paper', fi: 'Paperi', es: 'Papel' });
+        expect(themes.find((t) => t.id === 'tiilitaivas')?.styles[0].names?.es).toBe('Cielo de ladrillo');
+        // A copy of Selkeä keeps its style ids, and still has no names: they belong to the shipped theme.
+        const storage = memoryStorage();
+        const made = await new ThemeService({ nodeId: NODE } as unknown as AimeatConfig, storage).create({ name: 'Our house look', basedOn: SELKEA_ID }, 'op') as any;
+        const id = made.theme?.id ?? made.id;
+        const mine = (await new ThemeService({ nodeId: NODE, themesOffered: `${SELKEA_ID},${id}` } as unknown as AimeatConfig, storage).offered()).themes.find((t) => t.id === id);
+        expect(mine?.name).toBe('Our house look');
+        expect(mine?.names).toBeUndefined();
+        expect(mine?.styles.every((s) => s.names === undefined)).toBe(true);
     });
 });

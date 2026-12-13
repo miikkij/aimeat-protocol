@@ -66288,6 +66288,13 @@ paths:
                               properties:
                                 id: { type: string }
                                 name: { type: string }
+                                names:
+                                  type: object
+                                  description: A shipped theme's name in each language (en, fi, es); absent on an operator's own theme. Each style carries the same field.
+                                  properties:
+                                    en: { type: string }
+                                    fi: { type: string }
+                                    es: { type: string }
                                 builtin: { type: boolean }
                                 defaultStyle: { type: string }
                                 sheet: { type: string, nullable: true }

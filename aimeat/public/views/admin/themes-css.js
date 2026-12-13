@@ -17,6 +17,7 @@ import { h } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import htm from 'htm';
 import { t } from '/js/i18n.js';
+import { lookName } from '/js/theme-choice.js';
 import { apiGet, apiPut } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { Band } from '/components/Band.js';
@@ -107,7 +108,7 @@ export default function ThemeCssTab({ theme, readOnly, onSaved }) {
       confirmLabel=${t('themes.saveAnyway')} cancelLabel=${t('themes.cancel')}
       onConfirm=${() => { setConfirming(false); save(css); }} />`}
     ${removing && html`<${ConfirmDialog} open=${true} onClose=${() => setRemoving(false)} danger=${true}
-      title=${t('themes.removeCss')} message=${t('themes.removeThemeCssConfirm', { name: theme.name })}
+      title=${t('themes.removeCss')} message=${t('themes.removeThemeCssConfirm', { name: lookName(theme) })}
       confirmLabel=${t('themes.removeCss')} cancelLabel=${t('themes.cancel')}
       onConfirm=${() => { setRemoving(false); setCss(''); save(''); }} />`}`;
 }

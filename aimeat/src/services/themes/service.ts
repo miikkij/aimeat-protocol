@@ -29,6 +29,9 @@
  * @structure ThemeError · Theme · ThemeInput · ThemeService · themeSnapshot · INNER_PATHS
  * @usage const svc = new ThemeService(config, storage); await svc.offered();
  * @version-history
+ *   v2.10.0 — 2026-12-13 — The offered list and the catalogue carry a shipped theme's and style's
+ *     `names` in en, fi and es (names.ts), so a page names Selkeä and its styles in the reader's
+ *     language; an operator's own theme has none and keeps its name.
  *   v2.9.0 — 2026-12-13 — An app's feedback page (/v1/feedback/<owner>/<file>) is an inner page, so
  *     the theme reaches it (Jouni, 2026-12-13).
  *   v2.8.0 — 2026-12-03 — Selkeä is the default theme: first in the default offered list, before the
@@ -78,6 +81,7 @@ import { applyConfigChanges } from '../config/apply.js';
 import { isSealed, sealRefusal } from '../config/sealing.js';
 import { operatorName, type OperatorCaller } from '../operator/principal.js';
 import { THEME_WRITE_SCOPE } from '../../utils/scope-coverage.js';
+import { THEME_NAMES, STYLE_NAMES, type ThemeNames } from './names.js';
 
 export const THEME_KEY_PREFIX = 'ui.theme.';
 export const THEME_CHOICE_KEY = 'settings.theme';
@@ -136,8 +140,20 @@ export interface ThemeInput { name?: string; css?: string | null; defaultStyle?:
 /** The warnings that go back with a save or a check. */
 export interface ThemeWarnings { css: CssWarning[]; components: Record<string, ComponentCssState>; contrast: Record<string, ContrastResult[]> }
 
-export interface OfferedStyle { id: string; name: string; onlyMode: string | null; swatch: ReturnType<typeof swatchOf> }
-export interface OfferedTheme { id: string; name: string; builtin: boolean; defaultStyle: string; sheet: string | null; styles: OfferedStyle[] }
+/** `names` (names.ts): a shipped theme's or style's name in en, fi and es; absent on an operator's own. */
+export interface OfferedStyle { id: string; name: string; names?: ThemeNames; onlyMode: string | null; swatch: ReturnType<typeof swatchOf> }
+export interface OfferedTheme { id: string; name: string; names?: ThemeNames; builtin: boolean; defaultStyle: string; sheet: string | null; styles: OfferedStyle[] }
+
+/** The names of a shipped theme, or nothing for a theme an operator made. */
+const themeNames = (t: Pick<Theme, 'id' | 'builtin'>): { names?: ThemeNames } =>
+    (t.builtin && THEME_NAMES[t.id] ? { names: THEME_NAMES[t.id] } : {});
+/** The names of a style of a shipped theme, or nothing. */
+const styleNames = (t: Pick<Theme, 'id' | 'builtin'>, styleId: string): { names?: ThemeNames } =>
+    (t.builtin && THEME_NAMES[t.id] && STYLE_NAMES[styleId] ? { names: STYLE_NAMES[styleId] } : {});
+/** A theme record with the names of a shipped theme and its styles, for GET /v1/themes/:id. */
+export function withNames<T extends Pick<Theme, 'id' | 'builtin'> & { styles: Array<{ id: string }> }>(t: T): T {
+    return { ...t, ...themeNames(t), styles: t.styles.map((s) => ({ ...s, ...styleNames(t, s.id) })) };
+}
 export interface ThemePolicy { personalChoice: boolean; offered: string[]; default: string }
 /** `builtin`: the built-in style ids, which the pages outside the inner interface keep offering as before. */
 export interface ThemeSnapshot { policy: ThemePolicy; themes: OfferedTheme[]; inner: string[]; builtin: string[] }
@@ -274,10 +290,10 @@ export class ThemeService {
             inner: INNER_PATHS,
             builtin: builtinStyles().map((s) => s.id),
             themes: shown.map((id) => themes.find((t) => t.id === id)!).filter(Boolean).map((t) => ({
-                id: t.id, name: t.name, builtin: t.builtin, defaultStyle: t.defaultStyle,
+                id: t.id, name: t.name, ...themeNames(t), builtin: t.builtin, defaultStyle: t.defaultStyle,
                 sheet: t.id === BUILTIN_THEME ? null : `/v1/themes/${t.id}/theme.css?v=${hash(themeSheet(t))}`,
                 styles: (policy.personalChoice ? this.offeredStylesOf(t) : t.styles.filter((s) => s.id === t.defaultStyle))
-                    .map((s) => ({ id: s.id, name: s.name, onlyMode: s.onlyMode, swatch: swatchOf(s) })),
+                    .map((s) => ({ id: s.id, name: s.name, ...styleNames(t, s.id), onlyMode: s.onlyMode, swatch: swatchOf(s) })),
             })),
         };
         return snapshotCache;
@@ -311,10 +327,10 @@ export class ThemeService {
             policy: snap.policy,
             themes: themes.map((t) => {
                 const w = this.warningsOf(t);
-                const styles = t.styles.map((s) => ({ ...(summary ? { id: s.id, name: s.name, builtin: s.builtin, retired: s.retired, onlyMode: s.onlyMode, faces: s.faces,
+                const styles = t.styles.map((s) => ({ ...styleNames(t, s.id), ...(summary ? { id: s.id, name: s.name, builtin: s.builtin, retired: s.retired, onlyMode: s.onlyMode, faces: s.faces,
                     core: { light: Object.fromEntries(CORE_TOKENS.map((k) => [k, s.light[k]])), dark: Object.fromEntries(CORE_TOKENS.map((k) => [k, s.dark[k]])) } } : s),
                     swatch: swatchOf(s), contrastMissing: w.contrast[s.id].filter((r) => !r.ok) }));
-                return { ...(summary ? { id: t.id, name: t.name, builtin: t.builtin, retired: t.retired, defaultStyle: t.defaultStyle, offeredStyles: t.offeredStyles, basedOn: t.basedOn,
+                return { ...themeNames(t), ...(summary ? { id: t.id, name: t.name, builtin: t.builtin, retired: t.retired, defaultStyle: t.defaultStyle, offeredStyles: t.offeredStyles, basedOn: t.basedOn,
                     shapes: t.shapes || {}, componentCss: Object.keys(t.componentCss || {}), hasThemeCss: !!t.css } : { ...t, shapes: t.shapes || {} }), styles, componentCssState: w.components, cssWarnings: w.css };
             }),
             // `shapes`: every shape value a theme may set, with the built-in theme's value.

@@ -20,6 +20,7 @@ import { h } from 'preact';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
 import { t } from '/js/i18n.js';
+import { lookName } from '/js/theme-choice.js';
 import { apiGet, apiPost, apiPut } from '/js/api.js';
 import { Band } from '/components/Band.js';
 import { NamedRow } from '/components/NamedRow.js';
@@ -59,8 +60,8 @@ function StylesTab({ theme, readOnly, onOpen, onChange, onRename }) {
         <${Action} onClick=${onRename}>${t('themes.renameTheme')}<//>
       <//>`}
       ${theme.styles.map((s) => html`
-        <${NamedRow} key=${s.id} label=${s.name}><div>
-          <${StyleMarks} swatch=${s.swatch} name=${s.name} />
+        <${NamedRow} key=${s.id} label=${lookName(s)}><div>
+          <${StyleMarks} swatch=${s.swatch} name=${lookName(s)} />
           <${Note} kind="meta">${[
             // The switch below says whether the look picker offers it. Without a switch (a built-in
             // theme) only the exception is said: a style the picker leaves out.
@@ -131,7 +132,7 @@ export default function ThemeScreen({ themeId, policy, vocabulary, onBack, onCop
   const change = async (fn) => { try { await fn(); await load(); } catch (e) { setError(e.message || String(e)); } };
   const copyTheme = async () => {
     try {
-      const r = await apiPost('/v1/themes', { name: t('themes.copyName', { name: theme.name }), basedOn: theme.id });
+      const r = await apiPost('/v1/themes', { name: t('themes.copyName', { name: lookName(theme) }), basedOn: theme.id });
       onCopied(r.data.theme.id);
     } catch (e) { setError(e.message || String(e)); }
   };
@@ -153,7 +154,7 @@ export default function ThemeScreen({ themeId, policy, vocabulary, onBack, onCop
   ].filter(Boolean).join(' · ');
   return html`
     ${back}
-    <${PageIntro} title=${theme.name} sub=${facts} />
+    <${PageIntro} title=${lookName(theme)} sub=${facts} />
     ${readOnly
       ? html`<${Hint}>${t('themes.builtinHint')}<//>
         <${Actions}><${Loud} control onClick=${copyTheme}>${t('themes.copyToChange')}<//><//>`

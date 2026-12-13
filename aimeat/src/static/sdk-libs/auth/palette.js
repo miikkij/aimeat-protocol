@@ -21,6 +21,8 @@
  * @usage import { PALETTES, aimeatApplyPalette, aimeatRestorePalette } from './palette.js';
  *   In the app: nothing — the login pill renders the picker and the CSS follows.
  * @version-history
+ *   v1.5.0 — 2026-12-13 — A shipped theme's and style's name in the page's language (`names` from the
+ *     node, lookName), so the picker says Clear or Claro, not Selkeä, on an English or Spanish page.
  *   v1.4.1 — 2026-11-21 — esc() is the shared escape (_core/escape.js): it goes into title,
  *     aria-label and data-* attributes, where the DOM form left quotes as they were.
  *   v1.4.0 — 2026-11-07 — The trigger is a painter's palette icon, its first blob the active accent (the
@@ -42,6 +44,12 @@
  *     aimeat-theme.css v2.
  */
 import { escapeHtml } from '../_core/escape.js';
+import { currentModalLang } from './i18n.js';
+
+/** A shipped theme's or style's name in the page's language (`names`, services/themes/names.ts); an operator's own keeps its name. */
+function lookName(x) {
+  return (x && x.names && x.names[currentModalLang()]) || (x && x.name) || '';
+}
 
 /** The one palette key on this platform (the mode key is 'aimeat-theme' in theme.js). */
 export var AIMEAT_PALETTE_KEY = 'aimeat-palette';
@@ -102,7 +110,7 @@ export function paletteRegistry() {
   var s = innerState();
   var th = s ? currentTheme(s) : null;
   if (!th) return PALETTES;
-  return th.styles.map(function (x) { return { id: x.id, label: x.name, swatch: x.swatch }; });
+  return th.styles.map(function (x) { return { id: x.id, label: lookName(x), swatch: x.swatch }; });
 }
 
 /** The palette in effect: stored choice if valid, else the default (first in PALETTES). */
@@ -223,8 +231,8 @@ export function paletteControlHtml(i, autoRow) {
       ? head((i && i.lookThemes) || 'Themes')
         + themes.map(function (t) {
           var def = t.styles.find(function (x) { return x.id === t.defaultStyle; }) || t.styles[0];
-          return '<button type="button" role="option" data-look-theme="' + esc(t.id) + '" aria-label="' + esc(t.name) + '" aria-pressed="' + (t.id === s.theme) + '" aria-selected="' + (t.id === s.theme) + '">'
-            + (def ? chipHtml(def.swatch[mode]) : '') + esc(t.name) + '</button>';
+          return '<button type="button" role="option" data-look-theme="' + esc(t.id) + '" aria-label="' + esc(lookName(t)) + '" aria-pressed="' + (t.id === s.theme) + '" aria-selected="' + (t.id === s.theme) + '">'
+            + (def ? chipHtml(def.swatch[mode]) : '') + esc(lookName(t)) + '</button>';
         }).join('')
         // "Styles in this theme": the built-in theme and its first style share the name AIMEAT.
         + head((i && i.lookStyles) || 'Styles in this theme')

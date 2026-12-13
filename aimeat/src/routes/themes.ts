@@ -37,6 +37,7 @@
  * @structure themesRouter(config, storage, requireNotLb?, provenance?)
  * @usage router.use(themesRouter(config, storage, requireNotLb));  (mounted by routes/site.ts)
  * @version-history
+ *   2026-12-13 — GET /v1/themes/:id gives a shipped theme's and its styles' `names` in en, fi and es.
  *   2026-12-02 — GET /v1/themes/choice is a part of GET /v1/shell (routes/shell/shell.ts); same answer.
  *   v2.1.0 — 2026-10-03 — The font manager's five routes; /v1/themes/all carries `fonts`, the
  *     operator's view for the operator.
@@ -51,7 +52,7 @@ import { requireAuth, requireRole, requireOperatorPrincipal } from '../auth/midd
 import { success, error } from '../middleware/envelope.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { THEME_WRITE_SCOPE } from '../utils/scope-coverage.js';
-import { ThemeService, ThemeError, type ThemeInput, type Theme } from '../services/themes/service.js';
+import { ThemeService, ThemeError, withNames, type ThemeInput, type Theme } from '../services/themes/service.js';
 import { FontError, type FontInput } from '../services/themes/fonts.js';
 import type { StyleInput } from '../services/themes/styles.js';
 import type { ConfigProvenance } from '../services/config/provenance.js';
@@ -188,7 +189,7 @@ export function themesRouter(config: AimeatConfig, storage: Storage, requireNotL
         try {
             const theme = await svc.get(String(req.params.id));
             if (!theme) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `There is no theme "${String(req.params.id)}".`)); return; }
-            res.json(success(config.nodeId, { theme, warnings: svc.warningsOf(theme), versions: await svc.versions(theme.id) }));
+            res.json(success(config.nodeId, { theme: withNames(theme), warnings: svc.warningsOf(theme), versions: await svc.versions(theme.id) }));
         } catch (err) { sendError(res, err); }
     });
 

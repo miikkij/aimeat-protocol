@@ -20,6 +20,7 @@ import { h } from 'preact';
 import { useState } from 'preact/hooks';
 import htm from 'htm';
 import { t } from '/js/i18n.js';
+import { lookName } from '/js/theme-choice.js';
 import { apiPut } from '/js/api.js';
 import { Band } from '/components/Band.js';
 import { ActionRow } from '/components/ActionRow.js';
@@ -119,8 +120,8 @@ export default function StyleScreen({ theme, styleId, vocabulary, readOnly, onBa
   const frame = (mode) => componentFrame({ id: 'theme:sampler', mode, key: 'style', style: styleId });
 
   return html`
-    <${BackLink} href="#" onClick=${(e) => { e.preventDefault(); onBack(); }}>↩ ${t('themes.backToTheme', { name: theme.name })}<//>
-    <${PageIntro} title=${name} sub=${readOnly ? t('themes.builtinStyle') : t('themes.styleOf', { name: theme.name })} />
+    <${BackLink} href="#" onClick=${(e) => { e.preventDefault(); onBack(); }}>↩ ${t('themes.backToTheme', { name: lookName(theme) })}<//>
+    <${PageIntro} title=${readOnly ? lookName(saved) : name} sub=${readOnly ? t('themes.builtinStyle') : t('themes.styleOf', { name: lookName(theme) })} />
     ${readOnly && html`<${Hint}>${t('themes.builtinHint')}<//>`}
     ${!readOnly && html`<${FormField} label=${t('themes.name')} hint=${t('themes.nameHint')}>
       <${TextInput} id="style-name" maxLength="60" value=${name} onInput=${(e) => setName(e.target.value)} />

@@ -31,6 +31,7 @@ import { h } from 'preact';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
 import { t } from '/js/i18n.js';
+import { lookName } from '/js/theme-choice.js';
 import { apiGet, apiPost, apiPut } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { Band } from '/components/Band.js';
@@ -87,11 +88,11 @@ function WhoChooses({ policy, themes, onSaved }) {
       ${live.map((th) => html`
         <${SettingsSwitch} key=${th.id} checked=${policy.offered.includes(th.id)} onChange=${() => toggle(th.id)}
           disabled=${state.busy || (policy.offered.includes(th.id) && available.length === 1)}>
-          ${t('themes.available', { name: th.name })}
+          ${t('themes.available', { name: lookName(th) })}
         <//>`)}
       ${available.length === 1 && html`<${Hint}>${t('themes.lastTheme')}<//>`}
       <${Choice} label=${t('themes.default')} hint=${t('themes.defaultHint')} value=${policy.default}
-        choices=${available.map((th) => ({ value: th.id, label: th.name }))} onChoose=${(id) => save({ ...policy, default: id })} />
+        choices=${available.map((th) => ({ value: th.id, label: lookName(th) }))} onChoose=${(id) => save({ ...policy, default: id })} />
       <${SettingsSwitch} checked=${policy.personalChoice} onChange=${() => save({ ...policy, personalChoice: !policy.personalChoice })}>${t('themes.personalChoice')}<//>
       <${Hint}>${policy.personalChoice ? t('themes.personalOn') : t('themes.personalOff')}<//>
       ${state.saved && html`<${Note} kind="meta">${t('themes.savedNextLoad')}<//>`}
@@ -110,8 +111,8 @@ function ThemeRow({ theme, policy, versions, onOpen, onCopy, onRetire, onRestore
   ].filter(Boolean).join(' · ');
   const last = versions?.[0];
   return html`
-    <${NamedRow} label=${theme.name}><div>
-      <span>${theme.styles.filter((s) => !s.retired).map((s) => html`<${StyleMarks} key=${s.id} swatch=${s.swatch} name=${s.name} /> `)}</span>
+    <${NamedRow} label=${lookName(theme)}><div>
+      <span>${theme.styles.filter((s) => !s.retired).map((s) => html`<${StyleMarks} key=${s.id} swatch=${s.swatch} name=${lookName(s)} /> `)}</span>
       <${Note} kind="meta">${facts}<//>
       <${ActionRow}>
         <${Action} onClick=${onOpen}>${t('themes.open')}<//>
@@ -133,7 +134,7 @@ function NewThemeDialog({ themes, basedOn, onClose, onMade }) {
   const make = async () => {
     setState({ busy: true, error: '' });
     try {
-      const r = await apiPost('/v1/themes', { name: name.trim() || t('themes.copyName', { name: base.name }), basedOn: from });
+      const r = await apiPost('/v1/themes', { name: name.trim() || t('themes.copyName', { name: lookName(base) }), basedOn: from });
       onMade(r.data.theme.id);
     } catch (e) {
       setState({ busy: false, error: e.message || String(e) });
@@ -144,8 +145,8 @@ function NewThemeDialog({ themes, basedOn, onClose, onMade }) {
     <${Loud} control disabled=${state.busy} onClick=${make}>${t('themes.makeIt')}<//>`;
   return html`<${Modal} open=${true} onClose=${onClose} size="sm" title=${t('themes.newTheme')} footer=${footer}>
     <${Choice} label=${t('themes.copyOf')} hint=${t('themes.copyOfHint')} value=${from}
-      choices=${themes.map((th) => ({ value: th.id, label: th.name }))} onChoose=${setFrom} />
-    <${FormField} label=${t('themes.name')} hint=${t('themes.newNameHint', { name: t('themes.copyName', { name: base.name }) })}>
+      choices=${themes.map((th) => ({ value: th.id, label: lookName(th) }))} onChoose=${setFrom} />
+    <${FormField} label=${t('themes.name')} hint=${t('themes.newNameHint', { name: t('themes.copyName', { name: lookName(base) }) })}>
       <${TextInput} id="theme-new-name" maxLength="60" value=${name} onInput=${(e) => setName(e.target.value)} />
     <//>
     ${state.error && html`<${ErrorNote} text=${state.error} />`}

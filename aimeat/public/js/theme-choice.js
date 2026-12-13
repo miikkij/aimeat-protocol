@@ -10,10 +10,11 @@
  *
  *   It changes nothing when the operator decides the look for everybody, or when the account's
  *   choice is a theme the node no longer offers: then the node's own rule stands.
- * @structure loadThemeChoice() · watchThemeChoice()
+ * @structure loadThemeChoice() · watchThemeChoice() · lookName()
  * @usage import { loadThemeChoice, watchThemeChoice } from '/js/theme-choice.js';
  *   watchThemeChoice(); loadThemeChoice(); window.addEventListener('aimeat-auth-change', loadThemeChoice);
  * @version-history
+ *   v2.1.0 — 2026-12-13 — lookName: a shipped theme's or style's name in the reader's language.
  *   v2.0.0 — 2026-09-24 — The choice is { theme, style } (07: a theme holds styles), read and worn
  *     through the shell's look script (window.__aimeatLook).
  *   v1.0.0 — 2026-09-24 — Initial (UI consolidation phase 4, Themes & Styles).
@@ -21,6 +22,15 @@
 import { apiGet, apiPut } from '/js/api.js';
 import { getSession } from '/js/services/auth.js';
 import { swallowed } from '/js/swallowed.js';
+import { getLocale } from '/js/i18n.js';
+
+/**
+ * A theme's or a style's name in the reader's language: a shipped one carries `names` in en, fi
+ * and es (services/themes/names.ts); an operator's own keeps the name its maker gave it.
+ */
+export function lookName(x) {
+  return (x && x.names && x.names[getLocale()]) || (x && x.name) || '';
+}
 
 /** True while this file itself applies the account's choice, so that is not saved straight back. */
 let applying = false;

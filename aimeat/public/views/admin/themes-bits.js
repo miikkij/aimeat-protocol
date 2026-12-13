@@ -18,6 +18,7 @@ import { h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { t } from '/js/i18n.js';
+import { lookName } from '/js/theme-choice.js';
 import { dateTime } from '/js/format.js';
 import { NamedRow } from '/components/NamedRow.js';
 import { Hint } from '/components/Hint.js';
@@ -106,7 +107,7 @@ export function StylePicker({ theme, value, onChoose, title }) {
   const live = theme.styles.filter((s) => !s.retired);
   const cur = live.find((s) => s.id === value) || live[0];
   return html`<${Choice} label=${title || t('themes.showIn')} hint=${t('themes.showInHint')} value=${cur?.id}
-    choices=${live.map((s) => ({ value: s.id, label: s.name }))} onChoose=${onChoose} />`;
+    choices=${live.map((s) => ({ value: s.id, label: lookName(s) }))} onChoose=${onChoose} />`;
 }
 
 /** Light or dark, as two tabs. */
