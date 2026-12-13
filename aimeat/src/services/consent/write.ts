@@ -502,8 +502,10 @@ export async function consentGranted(
  * Grant `ownerGaii`'s consent of `dataPattern` to `recipient` unless an active one with the same
  * pattern and recipient is already in place, and run consentGranted for a new one. For the paths
  * that write a consent with their own gate: an organism share of a knowledge package, a workspace
- * contribution share. A second call writes no second active row, so one withdrawal in the Data Wallet
- * ends the share (coherence review C2). The answer is the consent in place and whether it is new.
+ * contribution share. A second call made after the first one ended writes no second active row, so
+ * one withdrawal in the Data Wallet ends the share (coherence review C2). Two calls at the same moment
+ * can still both write, because the read and the create are two steps; the person then sees two rows
+ * and withdraws both. The answer is the consent in place and whether it is new.
  */
 export async function ensureConsentGranted(
     deps: Pick<ConsentWriteDeps, 'storage' | 'config'>,

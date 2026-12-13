@@ -10,6 +10,8 @@
  *   revokeChildrenOf.
  * @usage import { resolvePat, PAT_PREFIX } from '../services/access-token.js'
  * @version-history
+ * v1.3.1 - 2026-12-13 - revokeChildrenOf reads the list again until a pass finds no new child, so a
+ *   token minted two levels down while the revoke runs is revoked too (change-prover run).
  * v1.3.0 - 2026-12-13 - A token made by a token's session records that token (patParentOf), never
  *   expires after it, and is revoked with it (revokePatAndChildren). Before, a Full token's session
  *   made Full tokens that kept working after the person revoked the first one (security review M3).
@@ -102,19 +104,21 @@ export async function revokePatAndChildren(storage: Storage, id: string, owner: 
   return true;
 }
 
-/** Revoke the live tokens made under `id`, and theirs, without touching `id` itself. */
+/**
+ * Revoke the live tokens made under `id`, and theirs, without touching `id` itself. The list is read
+ * again after each pass that revoked something, until a pass finds no new child: a session on a
+ * child being revoked can mint a grandchild after one read, and that mint re-reads only its direct
+ * parent, which may still be live at that moment. The next read finds the grandchild. Each pass
+ * revokes at least one token, so the walk ends.
+ */
 export async function revokeChildrenOf(storage: Storage, id: string, owner: string): Promise<void> {
-  const live = await storage.listPats(owner);
   const gone = new Set([id]);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const p of live) {
-      if (p.parentId && gone.has(p.parentId) && !gone.has(p.id)) {
-        gone.add(p.id);
-        grew = true;
-        await storage.revokePat(p.id, owner);
-      }
+  for (;;) {
+    const fresh = (await storage.listPats(owner)).filter((p) => p.parentId && gone.has(p.parentId) && !gone.has(p.id));
+    if (fresh.length === 0) return;
+    for (const p of fresh) {
+      gone.add(p.id);
+      await storage.revokePat(p.id, owner);
     }
   }
 }
