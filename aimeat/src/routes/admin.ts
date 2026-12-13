@@ -12,6 +12,8 @@
  *   - imports adminConfig/Monitoring/Agents/Maintenance/Economy/Memory sub-routers
  *
  * @version-history
+ *   2026-12-13 -- DELETE /v1/admin/owners/:name: the operator erases an account that is already
+ *     deactivated (services/owner/operator-erase.ts); an active account answers 409 ACCOUNT_ACTIVE.
  *   2026-12-02 -- The dashboard's burn-mint ratio is not applicable (`applicable: false`, no warning, no
  *     effect on the status) when nothing was minted in 30 days or on a store place (Solo walk, B10).
  *   2026-11-15 -- adminTestMoneyRouter mounted: GET /v1/admin/test-money/ledger, the test money books (audit M139).
@@ -94,6 +96,7 @@ import type { ConsulConfigService } from '../services/consul-config.js';
 import { emitChange } from '../services/event-bus.js';
 import { deactivateOwnerByOperator, reactivateOwnerByOperator } from '../services/owner/lifecycle.js';
 import { resetTotpByOperator } from '../services/totp-recovery.js';
+import { eraseOwnerByOperator } from '../services/owner/operator-erase.js';
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -614,6 +617,22 @@ export function adminRouter(
         }
         emitChange('ghii');
         res.json(success(config.nodeId, { name, disabled: false }));
+    });
+
+    // DELETE /v1/admin/owners/:name — erase an account the operator has already deactivated.
+    // Two steps on purpose: an active account answers 409 ACCOUNT_ACTIVE, so no single call removes
+    // the account of a person still using it. Never on yourself. The refusals live in the service,
+    // shared with the MCP tool aimeat_admin_owner_delete.
+    router.delete('/v1/admin/owners/:name', requireAuth(), requireOperator(storage), async (req, res) => {
+        const name = req.params.name as string;
+        const r = await eraseOwnerByOperator(storage, config, name, req.auth!.owner as string, resolveIdentity(req.auth!, config.nodeId));
+        if (!r.ok) {
+            res.status(r.status).json(error(config.nodeId, r.code, r.message, r.status, r.details));
+            return;
+        }
+        emitChange('owners');
+        emitChange('ghii');
+        res.json(success(config.nodeId, { deleted: true, owner: name, agents_deleted: r.agentsDeleted, deletion_log: r.deletionLog }));
     });
 
     // DELETE /v1/admin/owners/:name/totp — take two-step sign-in off an account, without a code.

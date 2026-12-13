@@ -21,6 +21,7 @@
  * @structure decorate · summarise · counts · search · FILTERS · PAGE
  * @usage imported by owners-tab.js; tested by test/unit/owners-tab-model.test.ts
  * @version-history
+ *   2026-12-13 — canErase: an account already deactivated can be erased (DELETE /v1/admin/owners/:name).
  *   v1.0.0 — 2026-09-12 — Initial (the Owners page in the poster face).
  */
 
@@ -68,6 +69,8 @@ export function decorate(owners, me) {
         // The node refuses deactivating yourself.
         canDisable: !you && !disabledAt,
         canEnable: !you && !!disabledAt,
+        // The node erases only an account already deactivated, and never yours.
+        canErase: !you && !!disabledAt,
       };
     })
     .sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));

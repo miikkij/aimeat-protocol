@@ -11,6 +11,8 @@
  *   are the node's own and are proved in test/e2e-admin-doors-2.ts; they are not repeated here.
  *   What is new is that a trimmed response would take the page's figures with it silently.
  * @version-history
+ *   2026-12-13 -- The erase the page offers on a deactivated row (DELETE /v1/admin/owners/:name): an
+ *     active account, a non-operator and the operator's own account are refused; a deactivated one goes.
  *   v1.0.0 -- 2026-09-12 -- Initial (the Owners page in the poster face).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=admin-owners-page
@@ -135,6 +137,42 @@ await test('The list is orderable by registration: the later owner registered la
     const first = Date.parse(row(list, opName).created_at);
     const later = Date.parse(row(list, offName).created_at);
     assert(later >= first, `the third owner registered before the first: ${later} < ${first}`);
+});
+
+// ─── The erase of a deactivated account (DELETE /v1/admin/owners/:name) ───
+const goneName = `owngone${stamp}`;
+let goneToken = '';
+
+await test('Erase: an active account is refused with ACCOUNT_ACTIVE, and it stays on the list', async () => {
+    goneToken = await registerAndToken(goneName);
+    const r = await json(`/v1/admin/owners/${goneName}`, { method: 'DELETE', headers: auth(opToken) });
+    assert(r.status === 409 && r.body.error?.code === 'ACCOUNT_ACTIVE', `expected 409 ACCOUNT_ACTIVE, got ${r.status} ${JSON.stringify(r.body.error)}`);
+    assert(row(await owners(opToken), goneName), 'the refused erase removed the account');
+});
+
+await test('Erase: an owner who is not an operator is refused, also on a deactivated account', async () => {
+    const off = await json(`/v1/admin/owners/${goneName}/disable`, { method: 'POST', headers: auth(opToken) });
+    assert(off.status === 200, `disable ${off.status}: ${JSON.stringify(off.body.error)}`);
+    const r = await json(`/v1/admin/owners/${goneName}`, { method: 'DELETE', headers: auth(plainToken) });
+    assert(r.status === 403, `expected 403, got ${r.status}`);
+    assert(row(await owners(opToken), goneName), 'the refused erase removed the account');
+});
+
+await test('Erase: the operator cannot erase their own account here', async () => {
+    const r = await json(`/v1/admin/owners/${opName}`, { method: 'DELETE', headers: auth(opToken) });
+    assert(r.status === 400 && r.body.error?.code === 'INVALID_INPUT', `expected 400 INVALID_INPUT, got ${r.status} ${JSON.stringify(r.body.error)}`);
+    assert(row(await owners(opToken), opName), 'the operator\'s own account is gone');
+});
+
+await test('Erase: the operator erases the deactivated account, it leaves the list, and its old session ends', async () => {
+    const r = await json(`/v1/admin/owners/${goneName}`, { method: 'DELETE', headers: auth(opToken) });
+    assert(r.status === 200 && r.body.data?.deleted === true && r.body.data?.owner === goneName, `erase ${r.status}: ${JSON.stringify(r.body.error ?? r.body.data)}`);
+    assert(Array.isArray(r.body.data.deletion_log), 'the answer has no deletion_log');
+    assert(!row(await owners(opToken), goneName), 'the erased account is still on the list');
+    const me = await json('/v1/ghii/me', { headers: auth(goneToken) });
+    assert(me.status === 401 || me.status === 403 || me.status === 404, `the erased account's session still answers: ${me.status}`);
+    const again = await json(`/v1/admin/owners/${goneName}`, { method: 'DELETE', headers: auth(opToken) });
+    assert(again.status === 404, `a second erase: expected 404, got ${again.status}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed\n`);

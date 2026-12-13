@@ -6,6 +6,7 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   v1.54.0 -- 2026-12-13 -- Account lifecycle: aimeat_admin_owner_delete erases an account already deactivated.
  *   v1.53.0 -- 2026-12-13 -- Networks of nodes: aimeat_federation_network, what runs on the hub and what on
  *     the joining node (federation phase 1).
  *   v1.52.0 -- 2026-12-10 -- Records of processing: the parts tias and anonymisations, and a DPIA's fria section.
@@ -568,6 +569,10 @@ person back in without resurrecting the old credentials. Never works on your own
 the manual offboarding action; a connected directory does the same automatically over SCIM. While the
 account is deactivated, its schedules, workflow triggers and unattended extension runs are skipped
 with a log line that names the deactivation; nothing is deleted, and they run again after enable.
+\`aimeat_admin_owner_delete\` erases an account that is already deactivated, for good: the account,
+its agents, memory and sessions go, and an app others use stays in operator custody. An active
+account answers ACCOUNT_ACTIVE (deactivate it first), and your own account is refused. It cannot be
+undone, so confirm the name with the person who asked before you call it.
 
 **Security incidents that name records (operator).** Some incidents list \`entries\`, each with an
 \`id\`, an \`action\` ("clear", "delete", "app_only", "uncount" or "pseudonymise") and a status: the records the shared anonymous agent wrote

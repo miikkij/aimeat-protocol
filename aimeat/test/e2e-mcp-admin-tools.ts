@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description The operator's administration tools and the account's own vault, access and usage
  *   tools, called over MCP and refused: SSO connections and the SCIM token (aimeat_admin_sso_*),
- *   deactivating and reactivating an account (aimeat_admin_owner_disable / _enable), the node's
+ *   deactivating, reactivating and erasing an account (aimeat_admin_owner_disable / _enable /
+ *   _delete), the node's
  *   statistics and AI spend (aimeat_admin_statistics, aimeat_admin_usage), the disputes that wait for
  *   a ruling (aimeat_admin_disputes, aimeat_admin_dispute_rule), the hook bindings
  *   (aimeat_admin_hooks, aimeat_admin_hook_set), a person's CORS list (aimeat_admin_cors_set), the
@@ -39,6 +40,8 @@
  *   - The account's own tools: secrets, access, usage report, agent statistics
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-admin-tools
  * @version-history
+ *   v1.4.0 — 2026-12-13 — aimeat_admin_owner_delete: refused to the ordinary owner's agent, for an active
+ *     account and for the operator's own; the operator's agent erases a deactivated account, NOT_FOUND after.
  *   v1.3.0 — 2026-11-15 — aimeat_admin_disputes and aimeat_admin_dispute_rule: refused to the ordinary
  *     owner's agent, read by the operator's, an unknown dispute NOT_FOUND on both.
  *   v1.2.1 — 2026-11-15 — aimeat_admin_hooks: the overview is held to the node's own moment list
@@ -226,6 +229,24 @@ await test("aimeat_admin_owner_enable: refused to the ordinary owner's agent, th
     assert(await canSignIn(target), 'the reactivated account does not sign in');
     const miss = await callTool(opAdmin, 'aimeat_admin_owner_enable', { name: `nobody${STAMP}` });
     assert(miss.isError && /NOT_FOUND/.test(miss.text), `an unknown account: ${miss.text.slice(0, 200)}`);
+});
+
+await test("aimeat_admin_owner_delete: refused to the ordinary owner's agent and for an active account; the operator's agent erases a deactivated one", async () => {
+    const gone = await registerOwner(BASE, `mcpadmgone${STAMP}`);
+    assertHandlerRefusal(await callTool(memAdmin, 'aimeat_admin_owner_delete', { name: gone.name }), 'member owner_delete');
+    const active = await callTool(opAdmin, 'aimeat_admin_owner_delete', { name: gone.name });
+    assert(active.isError && /^ACCOUNT_ACTIVE:/.test(active.text), `an active account: ${active.text.slice(0, 200)}`);
+    assert(await canSignIn(gone), 'the refused erase touched the active account');
+    const self = await callTool(opAdmin, 'aimeat_admin_owner_delete', { name: op.name });
+    assert(self.isError && /^INVALID_INPUT:/.test(self.text), `the operator erasing themselves: ${self.text.slice(0, 200)}`);
+    const off = await callTool(opAdmin, 'aimeat_admin_owner_disable', { name: gone.name });
+    assert(!off.isError, `deactivate first: ${off.text.slice(0, 200)}`);
+    const r = await callTool(opAdmin, 'aimeat_admin_owner_delete', { name: gone.name });
+    assert(!r.isError && r.data.deleted === true && r.data.owner === gone.name, `operator owner_delete: ${r.text.slice(0, 300)}`);
+    const owners = await json('/v1/admin/owners', { headers: bearer(op.token) });
+    assert(owners.status === 200 && !(owners.body.data.owners as any[]).some(o => o.name === gone.name), 'the erased account is still listed');
+    const again = await callTool(opAdmin, 'aimeat_admin_owner_delete', { name: gone.name });
+    assert(again.isError && /^NOT_FOUND:/.test(again.text), `a second erase: ${again.text.slice(0, 200)}`);
 });
 
 // ─── Numbers ───

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Admin Owners page in the poster face (design canvas "AIMEAT Admin Owners"). Three
  *   sections in the order an operator asks: who can act as operator, every owner, and what the two
- *   acts cost. The four writes go through the same routes as before.
+ *   acts cost. The writes go through the admin routes, the erase only for a deactivated account.
  *
  *   THE ROLE COLUMN IS GONE. Every one of the sixty-one rows said "owner", so the name cell now
  *   carries only the exception — the operator chip, the deactivation stamp, the directory that
@@ -23,8 +23,11 @@
  *   - OwnersTab({ data, session, reload, switchPage }) — the three sections
  *   - OwnerRow — one row of the list, its chips and its doors
  *   - askGrant / askRevoke / askDisable / askEnable — the question each act asks first
+ *   - EraseOwnerDialog (owners-tab.erase.js) — the typed confirmation before an erase
  *
  * @version-history
+ *   v3.2.0 — 2026-12-13 — A deactivated account's row offers the erase, behind a typed confirmation
+ *     (owners-tab.erase.js, DELETE /v1/admin/owners/:name).
  *   v3.1.0 — 2026-12-05 — The deactivate question says whether the person's handover is unfinished
  *     (owners-tab.handover.js); it does not stop the act (NextGen 2026-12, feature 18).
  *   v3.0.0 — 2026-09-27 — Library components only (the admin pages on the shared set): Section,
@@ -66,9 +69,10 @@ import { Facts } from '/components/Facts.js';
 import { TextField } from '/components/TextField.js';
 import { Tabs } from '/components/Tabs.js';
 import { Row as Line, Stack } from '/components/Layout.js';
-import { grantRole, revokeRole, disableOwner, enableOwner } from '/js/services/admin.js';
+import { grantRole, revokeRole, disableOwner, enableOwner, eraseOwner } from '/js/services/admin.js';
 import { decorate, summarise, counts, search, FILTERS, PAGE } from './owners-tab.model.js';
 import { HandoverBeforeClose } from './owners-tab.handover.js';
+import { EraseOwnerDialog } from './owners-tab.erase.js';
 
 const R = (key, params) => t('dashboard.roster.' + key, params);
 
@@ -88,12 +92,13 @@ function agentWords(count) {
 }
 
 /** One row: the numeral, the name with its chips, the agent count, the day, the doors. */
-function OwnerRow({ row, index, open, onOpen, onGrant, onRevoke, onDisable, onEnable }) {
+function OwnerRow({ row, index, open, onOpen, onGrant, onRevoke, onDisable, onEnable, onErase }) {
   const doors = [];
   if (row.canGrant) doors.push(html`<${Action} small key="grant" onClick=${() => onGrant(row)}>${R('grantLabel')}<//>`);
   if (row.canRevoke) doors.push(html`<${Action} small key="revoke" onClick=${() => onRevoke(row)}>${R('askRevokeBtn')}<//>`);
   if (row.canDisable) doors.push(html`<${Action} small key="off" tone="danger" onClick=${() => onDisable(row)}>${R('offLabel')}<//>`);
   if (row.canEnable) doors.push(html`<${Action} small key="on" onClick=${() => onEnable(row)}>${R('askOnBtn')}<//>`);
+  if (row.canErase) doors.push(html`<${Action} small key="erase" tone="danger" onClick=${() => onErase(row)}>${R('eraseBtn')}<//>`);
 
   const marks = html`
     ${row.you && html`<${Mark} tone="sun">${R('you').toLowerCase()}<//>`}
@@ -121,6 +126,7 @@ export default function OwnersTab({ data, session, reload, switchPage }) {
   const [newestFirst, setNewestFirst] = useState(false);
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState(null);
+  const [erasing, setErasing] = useState(null);
 
   const me = session?.owner || null;
   const rows = useMemo(() => decorate(data.owners, me), [data.owners, me]);
@@ -241,7 +247,8 @@ export default function OwnersTab({ data, session, reload, switchPage }) {
               index=${newestFirst ? found.length - i : i + 1}
               open=${open === row.name}
               onOpen=${() => setOpen(open === row.name ? null : row.name)}
-              onGrant=${askGrant} onRevoke=${askRevoke} onDisable=${askDisable} onEnable=${askEnable} />`)}
+              onGrant=${askGrant} onRevoke=${askRevoke} onDisable=${askDisable} onEnable=${askEnable}
+              onErase=${setErasing} />`)}
         <//>
 
         ${found.length > PAGE && html`
@@ -259,10 +266,16 @@ export default function OwnersTab({ data, session, reload, switchPage }) {
             <p>${R('offBody')}</p>
             <p><b>${R('offRule')}</b></p>
           <//>
+          <${SettingBox} label=${R('eraseBtn')} irreversible>
+            <p>${R('eraseBody')}</p>
+            <p><b>${R('eraseRule')}</b></p>
+          <//>
         <//>
       <//>
 
       <${ConfirmUI} />
+      <${EraseOwnerDialog} row=${erasing} onClose=${() => setErasing(null)}
+        onErase=${(row) => act(() => eraseOwner(row.name))} />
     <//>
   `;
 }

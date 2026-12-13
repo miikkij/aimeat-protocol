@@ -13,6 +13,7 @@
  *   - federation/peering helpers: cross-node peer management
  *
  * @version-history
+ *   2026-12-13 — eraseOwner (DELETE /v1/admin/owners/:name): erase an account already deactivated.
  *   2026-12-13 — Networks: getNetworks, inviteToNetwork, withdrawNetworkMember, publishNetworkRules, syncNetworks.
  *   2026-12-05 — The inventory of AI tools: getAiTools, importAiTools, inviteToAiTool, getAiToolsQuestion,
  *     askAiToolsQuestion (GET /v1/admin/ai-tools and its import, invite and question routes).
@@ -88,6 +89,7 @@ export const revokeRole      = (owner, role) => apiPost('/v1/admin/roles/revoke'
 // Account lifecycle (BR-04): deactivate ends every credential now; reactivate lets the person back in.
 export const disableOwner    = (name) => apiPost(`/v1/admin/owners/${encodeURIComponent(name)}/disable`);
 export const enableOwner     = (name) => apiPost(`/v1/admin/owners/${encodeURIComponent(name)}/enable`);
+export const eraseOwner      = (name) => apiDelete(`/v1/admin/owners/${encodeURIComponent(name)}`);
 
 // ── Organism ownership: the operator's break-glass over an organism nobody inside can repair ──
 export const getAdminOrganisms   = (archived) => apiGet(`/v1/admin/organisms${archived ? '?archived=include' : ''}`);

@@ -5,6 +5,7 @@
  * @description Catalogue/discovery, action execution, work inbox, wallet balance, storage, admin read, and notification-board tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-13 — aimeat_admin_owner_delete: the operator erases an account already deactivated.
  *   2026-12-05 — aimeat_admin_sso_update takes mcp_issuer, mcp_jwks_uri, mcp_groups, mcp_groups_claim and
  *     mcp_tenant: the identity provider this server trusts for MCP access (services/sso/ema/trust.ts).
  *   2026-12-05 — aimeat_admin_sso_list names agents_visible: the security events of the kind agent and
@@ -623,6 +624,18 @@ export const discoveryWorkBoardsTools = [
         surfaces: ['admin'],
         input: {
             name: { type: 'string', required: true, description: 'The owner name to reactivate.' },
+        },
+    },
+    {
+        name: 'aimeat_admin_owner_delete',
+        description: 'Operator-only. Erase an account that is already deactivated (aimeat_admin_owner_disable first): the account, its agents, its memory and its sessions go for good, and each of its apps follows its other users. An active account is refused with ACCOUNT_ACTIVE, so no single call removes the account of a person still using it. You cannot erase your own account. When the node keeps legal records only with the person\'s own confirmation, the erase is refused with LEGAL_RECORDS_CONSENT_REQUIRED and nothing is erased. Cannot be undone: confirm the name with the person who asked.',
+        caller: 'operator',
+        visibility: agentEverywhere,
+        annotations: { title: 'Admin: Erase Deactivated Account', readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+        scope: 'operator:admin',
+        surfaces: ['admin'],
+        input: {
+            name: { type: 'string', required: true, description: 'The owner name of the deactivated account to erase.' },
         },
     },
     {

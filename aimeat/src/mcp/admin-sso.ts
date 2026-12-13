@@ -4,13 +4,15 @@
  * SPDX-License-Identifier: MIT
  * @description The operator's SSO administration over MCP (BR-04): connect an organisation's
  *   identity provider, read and change connections, mint the SCIM token, and offboard by hand
- *   (deactivate/reactivate an account) — the chat path for the same work the admin dashboard's
+ *   (deactivate/reactivate an account, and erase one already deactivated) — the chat path for the same work the admin dashboard's
  *   Organisation sign-in tab does. Every tool checks the operator role at call time and calls the
  *   ONE implementation in services/sso/connections.ts and services/owner/lifecycle.ts; none of
  *   them reads storage records directly, which is what check:shared-impl holds this directory to.
- * @structure registerAdminSsoTools(mcp, storage, config, getAgentGaii, scopes) — ten operator tools.
+ * @structure registerAdminSsoTools(mcp, storage, config, getAgentGaii, scopes) — the operator tools.
  * @usage registerAdminSsoTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-13 — aimeat_admin_owner_delete: the operator erases an account already deactivated
+ *     (services/owner/operator-erase.ts, the same service as DELETE /v1/admin/owners/:name).
  *   2026-12-05 — aimeat_admin_sso_update passes no person's credential to the service: the MCP half of a
  *     connection is not changed by an AI while mcp.enterprise_managed_auth is on.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
@@ -38,7 +40,9 @@ import {
   resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL, deactivateOwnerByOperator, reactivateOwnerByOperator,
 } from '../services/owner/lifecycle.js';
 import { resetTotpByOperator } from '../services/totp-recovery.js';
+import { eraseOwnerByOperator } from '../services/owner/operator-erase.js';
 import { emitChange } from '../services/event-bus.js';
+import { toolError } from './tool-error.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 
 const text = (payload: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(payload) }] });
@@ -151,6 +155,21 @@ export function registerAdminSsoTools(
       if (!r.ok) return refuse(`${r.code}: ${r.message}`);
       emitChange('ghii');
       return text({ name, disabled: false });
+    });
+
+  // The erase of an account already deactivated: the same service as DELETE /v1/admin/owners/:name,
+  // so an active account, your own account and a missing one are refused here with the same codes.
+  mcp.registerTool('aimeat_admin_owner_delete', { description: descriptionFor('aimeat_admin_owner_delete'),
+    inputSchema: zodShapeFor('aimeat_admin_owner_delete'),
+    annotations: annotationsFor('aimeat_admin_owner_delete') },
+    async ({ name }) => {
+      const by = await operatorName();
+      if (!by) return refuse(OPERATOR_AGENT_REFUSAL);
+      const r = await eraseOwnerByOperator(storage, config, name, by, agentGaii);
+      if (!r.ok) return toolError(r.code, r.message);
+      emitChange('owners');
+      emitChange('ghii');
+      return text({ deleted: true, owner: name, agents_deleted: r.agentsDeleted, deletion_log: r.deletionLog });
     });
 
   mcp.registerTool('aimeat_admin_totp_reset', { description: descriptionFor('aimeat_admin_totp_reset'),

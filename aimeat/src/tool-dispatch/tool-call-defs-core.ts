@@ -8,6 +8,7 @@
  * @usage
  *   import { coreTools } from './tool-call-defs-core.js';
  * @version-history
+ *   2026-12-13 -- aimeat_admin_owner_delete: a proxy over DELETE /v1/admin/owners/:name.
  *   2026-12-12 -- The app feedback tools: tool-call-defs-app-feedback.ts.
  *   2026-12-12 -- aimeat_capabilities_invoke forwards dry_run, compare_version and check_output (AI functions phase 2).
  *   2026-12-12 -- aimeat_capabilities_create and _update forward `function`; _invoke forwards `version`
@@ -542,6 +543,10 @@ export const coreTools: ConnectCliToolDefinition[] = [
     {
         name: 'aimeat_admin_owner_enable',
         handler: ({ client }, input) => client.post(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'name'))}/enable`),
+    },
+    {
+        name: 'aimeat_admin_owner_delete',
+        handler: ({ client }, input) => client.delete(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'name'))}`),
     },
     {
         name: 'aimeat_admin_totp_reset',

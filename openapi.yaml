@@ -59060,6 +59060,31 @@ paths:
         '403': { description: Operator role required }
         '404': { description: Owner not found }
 
+  /v1/admin/owners/{name}:
+    delete:
+      operationId: adminOwnerDelete
+      summary: Erase a deactivated account (operator)
+      description: |
+        Erases an account the operator has already deactivated (/disable), with the same erasure the
+        person's own DELETE /v1/owners/{name} runs: the account, its agents, memory and sessions go,
+        and each of its apps follows its other users. Two steps on purpose: an active account answers
+        409 ACCOUNT_ACTIVE, so no single call removes the account of a person still using it. An
+        operator cannot erase their own account here. When the node keeps legal records only with the
+        person's own confirmation (apps.legal_records "export-and-consent"), the answer is 409
+        LEGAL_RECORDS_CONSENT_REQUIRED and nothing is erased. The act writes the operator trail.
+      tags: [Admin]
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: 'Erased: deleted, owner, agents_deleted and deletion_log' }
+        '400': { description: You cannot erase your own account here }
+        '403': { description: Operator role required }
+        '404': { description: Owner not found }
+        '409': { description: 'ACCOUNT_ACTIVE (deactivate it first) or LEGAL_RECORDS_CONSENT_REQUIRED' }
+
   /v1/admin/owners/{name}/totp:
     delete:
       operationId: adminTotpReset

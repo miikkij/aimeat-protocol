@@ -5050,10 +5050,10 @@
      "slug": "g-19-people-and-roles",
      "cells": [
       "<strong>People and roles</strong>",
-      "Disable or enable an account, grant or revoke roles, reset two-step sign-in.",
-      "<code>aimeat_admin_owner_*</code>, <code>/v1/admin/roles/*</code>"
+      "Disable or enable an account, erase an account that is already disabled (&quot;Erase for good&quot; on its row, after typing its name), grant or revoke roles, reset two-step sign-in. Limits: an active account and your own account cannot be erased this way.",
+      "<code>aimeat_admin_owner_*</code>, <code>/v1/admin/owners/*</code>, <code>/v1/admin/roles/*</code>"
      ],
-     "plain": "People and roles Disable or enable an account, grant or revoke roles, reset two-step sign-in. aimeat_admin_owner_*, /v1/admin/roles/*"
+     "plain": "People and roles Disable or enable an account, erase an account that is already disabled (\"Erase for good\" on its row, after typing its name), grant or revoke roles, reset two-step sign-in. Limits: an active account and your own account cannot be erased this way. aimeat_admin_owner_*, /v1/admin/owners/*, /v1/admin/roles/*"
     },
     {
      "slug": "g-19-security-overview",
