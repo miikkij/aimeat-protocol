@@ -8,6 +8,8 @@
  *   sub-workflow's own graph and its Mermaid text, and the metrics from run log events (first-pass rate with a loop that
  *   repeats, p90, failures by code, cost).
  * @version-history
+ *   v1.2.1 -- 2026-12-13 -- The too-many-keys case's time bound is five seconds: one second measured the machine's load
+ *     (incident-unit-flaky-workflow-integrity-test-ts-red-under-parallel-loa-mxl445c6 and seven before it).
  *   v1.2.0 -- 2026-12-09 -- A doer's first-pass rate is over the steps it did, never past 100 % (a doer of two steps read 200 %).
  *   v1.1.0 -- 2026-12-09 -- Security review of L6: the key comparison's budget and CHECK_TOO_LARGE on the audit probe's
  *     shape (finding 2), the metrics of a run of 10 000 rounds in linear time, and checkWorkflow's required mayRead.
@@ -309,17 +311,22 @@ describe('a definition with too many long keys to compare (security review of L6
     expect(m.meet('a.{x}.c', 'a.b.d')).toBe(false);
   });
 
-  it('saves and checks within a second, with CHECK_TOO_LARGE and no finding made by comparing keys', async () => {
+  // The bound is for a comparison that runs away (the probe's shape compared pair by pair takes minutes),
+  // not for this machine's load: one second failed whenever other runs shared the machine (eight
+  // [unit-flaky] incidents from 2026-12-10, measured 1069 to 2423 ms), so five seconds is the line.
+  const BOUND_MS = 5000;
+
+  it('saves and checks within the bound, with CHECK_TOO_LARGE and no finding made by comparing keys', async () => {
     let t = Date.now();
     const saved = await save('heavy', heavy());
     const saveMs = Date.now() - t;
     expect(saved.errors ?? []).toEqual([]);
-    expect(saveMs).toBeLessThan(1000);
+    expect(saveMs).toBeLessThan(BOUND_MS);
     expect(saved.integrity?.some(f => f.code === 'CHECK_TOO_LARGE' && f.severity === 'warning')).toBe(true);
     expect(saved.integrity?.some(f => f.code === 'DANGLING_INPUT' || f.code === 'UNUSED_OUTPUT')).toBe(false);
     t = Date.now();
     const report = await checkWorkflow({ storage, config }, OWNER, 'alice', 'heavy', { mayRead: readsNone });
-    expect(Date.now() - t).toBeLessThan(1000);
+    expect(Date.now() - t).toBeLessThan(BOUND_MS);
     expect(report?.findings.filter(f => f.code === 'CHECK_TOO_LARGE')).toHaveLength(1);
     expect(report?.graph.findings?.some(f => f.code === 'CHECK_TOO_LARGE')).toBe(true);
   });

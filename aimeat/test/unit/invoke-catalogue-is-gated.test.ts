@@ -94,7 +94,13 @@ describe('the invoke catalogue is a gated surface', () => {
         // 20 since 2026-10-04: aimeat_task_decline, beside aimeat_task_fail and for its reason: an agent
         // ends its OWN task (isOwnTask on the node, canAccessTask on POST …/decline through invoke), and
         // a refusal is not a permission an agent should be able to lack.
-        expect(exempt.length).toBeLessThanOrEqual(20);
+        // 21 since 2026-12-13 (the count had fallen to 19): aimeat_agent_identities and
+        // aimeat_hello_test, the rule of aimeat_agent_tags_set once more. Each acts only on the calling
+        // agent's own record (its identities elsewhere, its capability test), keyed to the session's
+        // agentGaii on the node; through invoke the REST endpoints admit the agent itself without a
+        // word and anyone else with agent:write (auth/self-or-scope.ts), and removing an identity is
+        // the owner's in person.
+        expect(exempt.length).toBeLessThanOrEqual(21);
         expect(mutating.length).toBeGreaterThan(100);
     });
 });
