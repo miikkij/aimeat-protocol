@@ -22,7 +22,8 @@
  *   await revokeDepartedMemberAccess(storage, config, { organism, departing });
  * @version-history
  *   2026-12-13 — A name invitation by a home GHII of another node goes to that person's member account
- *     here (federation phase 2); one with no member account yet is refused with NO_MEMBER_ACCOUNT.
+ *     here (federation phase 2); one with no member account yet is refused with NO_MEMBER_ACCOUNT on a
+ *     node that gives member accounts, and with the old 400 INVALID_INPUT on a node that does not.
  *   2026-12-11 — A departing member's access request is withdrawn on their own row, not on another
  *     account's copy of the request key.
  *   2026-11-15 — The accepted and member-added notices open the shared place (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
@@ -572,6 +573,11 @@ async function resolveInvitee(
     // account here (services/federation/member-account/account.ts). One who never signed in here has
     // none yet, and the answer says how they get one.
     const account = await findMemberAccount(storage, inviteeRaw.trim().toLowerCase());
+    // A node that gives no member accounts answers as it always did: a person of another node is
+    // not a name it can invite.
+    if (!account && !config.federationMemberAccounts) {
+      throw new InvitationError(400, 'INVALID_INPUT', 'Invitee belongs to another node — name-invites work for local owners only');
+    }
     if (!account) {
       throw new InvitationError(404, 'NO_MEMBER_ACCOUNT', `${inviteeRaw.trim()} has no account on this node yet. They get one by signing in here once through their own AIMEAT, when this node takes member accounts from theirs; invite them after that.`);
     }
