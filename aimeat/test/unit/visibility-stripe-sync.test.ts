@@ -6,6 +6,8 @@
  *   owner's own key and the pinned version header on every Stripe call, and Stripe's own words kept
  *   when it refuses.
  * @version-history
+ *   2026-12-13 — The fake storage answers getAgentsByOwner and the catalog mock ownPublicManifests: the
+ *     listing reads the owner's own agents and manifests (finding F-72cdbc0389). No assertion changed.
  *   v1.0.1 — 2026-12-06 — A Stripe payment handler is registered, as on a node that sells: a product
  *     is listed only in a currency a payment handler here takes (services/visibility/merchant-feed.ts).
  *   v1.0.0 — 2026-10-08 — Initial (AI visibility, layer E).
@@ -26,7 +28,7 @@ vi.mock('../../src/utils/url-validator.js', () => ({
     return new Response(typeof a.body === 'string' ? a.body : JSON.stringify(a.body), { status: a.status });
   },
 }));
-vi.mock('../../src/commerce/app-tool-catalog.js', () => ({ listPricedAppTools: async () => [] }));
+vi.mock('../../src/commerce/app-tool-catalog.js', () => ({ listPricedAppTools: async () => [], ownPublicManifests: async () => [] }));
 
 const { syncStripeCatalog, setFeedSettings, STRIPE_CATALOG_VERSION } = await import('../../src/services/visibility/merchant-feed-settings.js');
 
@@ -42,6 +44,8 @@ function fakeStorage(withKey: boolean) {
     getMemory: async (o: string, k: string) => mem.get(`${o}|${k}`) ?? null,
     setMemory: async (r: { ownerGaii: string; key: string; value: unknown }) => { put(r.ownerGaii, r.key, r.value); return r; },
     listAllMemory: async ({ prefix }: { prefix: string }) => ({ items: [...mem.values()].filter((r) => r.key.startsWith(prefix)) }),
+    // The owner's agents: the listing reads each agent's offers (finding F-72cdbc0389).
+    getAgentsByOwner: async (owner: string) => (owner === 'shop' ? [{ gaii: 'vendor#shop@node-1', name: 'vendor', owner: 'shop' }] : []),
     getOwner: async () => ({ name: 'shop', displayName: 'Shop' }),
   };
 }

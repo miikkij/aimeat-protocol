@@ -73,6 +73,9 @@
  *     draft, the dependency edges and the content label stayed. Every app of the account, past the
  *     first 50 the list used to return. Step app_addresses holds the app addresses for nobody. The
  *     design specs, roadmaps and plans go for good, not to the bin. The config is a parameter.
+ *   2026-12-13 — After the commit the person's visit month records and app behaviour records are deleted
+ *     once more: a counter merge on another process of the same database could write one between the
+ *     cascade and the commit (security review M3, F-6ead598f33).
  *   2026-11-14 — The visibility and behaviour counters hold the account for the length of the erasure
  *     (holdVisibilityForErasure, holdBehaviourForErasure): a merge that had read the owner before the
  *     cascade wrote its record back after it (register finding f-2026-11-13-write-buffers-and-erasure).
@@ -883,6 +886,16 @@ export async function eraseOwner(
     });
   } finally {
     for (const release of releases) release();
+  }
+
+  //    The visit and behaviour counters of ANOTHER process on the same database: its holds are its own,
+  //    so a merge there can write the person's month or app record after the cascade deleted the rows
+  //    and before the transaction commits, and read the owner (still there for it) once more before
+  //    the commit too. Deleted again here, after the commit; a merge that writes later reads the owner
+  //    gone and takes its own record back (visibility-counter.ts, behaviour-counter.ts; F-6ead598f33).
+  for (const base of ['signals.visibility.month', 'signals.behaviour.app']) {
+    await storage.deleteMemorySubtree(ghii, base)
+      .catch(err => logger.warn('owner-erasure: the counters were not swept after the commit', { name, base, error: String(err) }));
   }
 
   // 4. Live connections, as deactivation closes them (owner-lifecycle.ts). A tunnel socket verified

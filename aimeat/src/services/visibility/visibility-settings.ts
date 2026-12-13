@@ -16,6 +16,10 @@
  *   resetVisibilitySettingsCache (tests)
  * @usage const s = await cachedVisibilitySettings(storage, ownerGhii); if (s.enabled) …
  * @version-history
+ *   2026-12-13 — A settings write no longer starts a node-wide scan of every owner's settings each
+ *     time. A service the write turns on counts as in use at once; a removal asks for one scan at most
+ *     every second, and every caller shares the scan in progress (finding F-b36ee8255d). The privacy
+ *     page still drops its paragraph within a few seconds of the last removal (e2e-ai-visibility 18d).
  *   2026-11-04 — listMemoryKeysByPrefix called without optional chaining: it is required on Storage
  *     (codebase analysis 2026-11-03, item D-e).
  *   v1.1.1 — 2026-10-19 — setVisibilitySettings changes the record on its version (updateRecord)
@@ -113,8 +117,10 @@ export async function setVisibilitySettings(
     }),
     { tag: 'signal-visibility', visibility: 'owner' });
   cache.set(ownerGhii, { settings, until: Date.now() + SETTINGS_TTL_MS });
-  // The privacy page says whether any account holder uses analytics tags; a change shows there at once.
-  void refreshTagsInUse(storage);
+  // The privacy page says whether any account holder uses analytics tags. A service this write turns
+  // on shows there at once, from the written settings; a removal is read by one node-wide scan at most
+  // every TAGS_REFRESH_MIN_MS, however many writes ask (finding F-b36ee8255d).
+  noteTagsWritten(storage, settings, clarity === null || clarity === '' || ga4 === null || ga4 === '');
   return settings;
 }
 
@@ -124,17 +130,19 @@ export async function setVisibilitySettings(
 export interface TagsInUse { clarity: boolean; ga4: boolean }
 
 const TAGS_IN_USE_TTL_MS = 10 * 60_000;
+/** The shortest time between two node-wide scans a settings write asks for. */
+const TAGS_REFRESH_MIN_MS = 1_000;
 let tagsInUse: TagsInUse = { clarity: false, ga4: false };
 let tagsInUseAt = 0;
 let tagsInUseStorage: Storage | null = null;
+/** The one scan in progress, which every caller in the meantime shares. */
+// process-local: each process runs its own scans; a second process scans on its own, at most one at a time.
+let tagsScan: Promise<TagsInUse> | null = null;
+/** The one scan a settings write asked for, waiting for TAGS_REFRESH_MIN_MS since the last answer. */
+// process-local: a removal written on another process is read here at the next TTL scan, within TAGS_IN_USE_TTL_MS.
+let tagsScanTimer: NodeJS.Timeout | null = null;
 
-/**
- * Read every owner's settings record and note which services are in use. One key listing and one
- * read per owner who changed a visibility setting; called at start, after a settings change, and
- * when the answer is older than TAGS_IN_USE_TTL_MS. Never throws.
- */
-export async function refreshTagsInUse(storage: Storage): Promise<TagsInUse> {
-  tagsInUseStorage = storage;
+async function scanTagsInUse(storage: Storage): Promise<TagsInUse> {
   try {
     const found: TagsInUse = { clarity: false, ga4: false };
     for (const { ownerGaii, key } of await storage.listMemoryKeysByPrefix(VISIBILITY_SETTINGS_KEY)) {
@@ -152,6 +160,54 @@ export async function refreshTagsInUse(storage: Storage): Promise<TagsInUse> {
   return tagsInUse;
 }
 
+/** The scan in progress, or a new one. One at a time on this process. */
+function sharedTagsScan(storage: Storage): Promise<TagsInUse> {
+  tagsInUseStorage = storage;
+  if (!tagsScan) {
+    tagsScan =scanTagsInUse(storage).finally(() => { tagsScan = null; });
+  }
+  return tagsScan;
+}
+
+/**
+ * Read every owner's settings record and note which services are in use. One key listing and one
+ * read per owner who changed a visibility setting; called at start and when the answer is older than
+ * TAGS_IN_USE_TTL_MS. The answer is from a scan that started after this call: a scan already in
+ * progress is waited for, and the next one is shared by every caller that waited. Never throws.
+ */
+export async function refreshTagsInUse(storage: Storage): Promise<TagsInUse> {
+  if (tagsScan) await tagsScan;
+  return sharedTagsScan(storage);
+}
+
+/**
+ * After a settings write: a service the written settings use is in use from now on, and when the
+ * write removed an id, one scan reads whether any other owner still uses it. That scan waits until
+ * TAGS_REFRESH_MIN_MS has passed since the last one, and every write meanwhile shares it, so a run
+ * of settings writes costs one node-wide scan (finding F-b36ee8255d).
+ */
+function noteTagsWritten(storage: Storage, settings: VisibilitySettings, removed: boolean): void {
+  tagsInUseStorage = storage;
+  tagsInUse = {
+    clarity: tagsInUse.clarity || !!settings.clarityProjectId,
+    ga4: tagsInUse.ga4 || !!settings.ga4MeasurementId,
+  };
+  if (removed) scheduleTagsScan(storage);
+}
+
+/** One scan, TAGS_REFRESH_MIN_MS after the last answer was read; a scan already waiting covers this call. */
+function scheduleTagsScan(storage: Storage): void {
+  if (tagsScanTimer) return;
+  const wait = Math.max(0, tagsInUseAt + TAGS_REFRESH_MIN_MS - Date.now());
+  tagsScanTimer = setTimeout(() => {
+    tagsScanTimer = null;
+    // A scan in progress may have read the written record before the write: one more after it.
+    if (tagsScan) void tagsScan.then(() => scheduleTagsScan(storage));
+    else void sharedTagsScan(storage);
+  }, wait);
+  tagsScanTimer.unref?.();
+}
+
 /**
  * Which analytics services account holders use on this node, as last read. Synchronous, for a page
  * that is rendered without waiting (the privacy page); an old answer starts a fresh read.
@@ -159,7 +215,7 @@ export async function refreshTagsInUse(storage: Storage): Promise<TagsInUse> {
 export function tagsInUseOnNode(): TagsInUse {
   if (tagsInUseStorage && Date.now() - tagsInUseAt > TAGS_IN_USE_TTL_MS) {
     tagsInUseAt = Date.now();
-    void refreshTagsInUse(tagsInUseStorage);
+    void sharedTagsScan(tagsInUseStorage);
   }
   return tagsInUse;
 }
@@ -180,4 +236,7 @@ export function resetVisibilitySettingsCache(): void {
   tagsInUse = { clarity: false, ga4: false };
   tagsInUseAt = 0;
   tagsInUseStorage = null;
+  if (tagsScanTimer) clearTimeout(tagsScanTimer);
+  tagsScanTimer = null;
+  tagsScan = null;
 }

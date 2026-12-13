@@ -37,6 +37,10 @@
  *   feedCurrencies · feedIdOf · oneLine · moneyString · listOwnerProducts · resolveFeedId
  * @usage const { products, skipped } = await listOwnerProducts(storage, config, ownerGhii, settings, 'EUR');
  * @version-history
+ *   2026-12-13 — The offers are read per agent of this owner and the app tools from this owner's own
+ *     manifests. Both were read from a node-wide window (2000 records, 2000 tools) and kept the owner's
+ *     afterwards, so other accounts' records could push the owner's products out of every feed and
+ *     make a purchase by feed id fail (finding F-72cdbc0389).
  *   v2.0.0 — 2026-12-05 — The euro beside the dollar (a listing is made for one currency), an app's
  *     one-time products and a shop extension's items beside offers and app tools, a reason code on
  *     every product left out, and the feed writers moved to merchant-feed-formats.ts.
@@ -50,7 +54,8 @@ import { createHash } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { Offer } from '../../models/offer-schemas.js';
-import { listPricedAppTools } from '../../commerce/app-tool-catalog.js';
+import { ownPublicManifests } from '../../commerce/app-tool-catalog.js';
+import { isToolOffered, toolMoneyPrices } from '../../models/app-tool-schemas.js';
 import { listPaymentHandlers } from '../../commerce/payment-handlers.js';
 import { MONEY_CURRENCIES, moneyPricesOf, type MoneyCurrency } from '../../commerce/money.js';
 import { ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
@@ -255,10 +260,13 @@ export async function listOwnerProducts(
   const appPage = (appId: string): string => `${base}/v1/apps/${encodeURIComponent(owner)}/${encodeURIComponent(appId)}?mode=inline`;
   const found: Candidate[] = [];
 
-  // Offers of the owner's agents: `agents.<name>.offers`, written under the agent's own GAII.
-  const { items } = await storage.listAllMemory({ prefix: 'agents.', limit: 2000 });
-  for (const rec of items) {
-    if (!/^agents\.[^.]+\.offers$/.test(rec.key) || ownerGhiiOf(rec.ownerGaii) !== ownerGhii) continue;
+  // Offers of the owner's agents: `agents.<name>.offers`, written under the agent's own GAII. Read
+  // per agent of this owner, so other accounts' records never crowd them out of a node-wide window
+  // (finding F-72cdbc0389).
+  const agents = (await storage.getAgentsByOwner(owner)).filter((a) => ownerGhiiOf(a.gaii) === ownerGhii);
+  const offerRecords = await Promise.all(agents.map((a) => storage.getMemory(a.gaii, `agents.${a.name}.offers`)));
+  for (const rec of offerRecords) {
+    if (!rec) continue;
     for (const offer of ((rec.value as { offers?: Offer[] } | undefined)?.offers) ?? []) {
       if ((offer.visibility ?? 'private') !== 'public') continue;
       const sku = `offer:${rec.ownerGaii}:${offer.id}`;
@@ -270,14 +278,24 @@ export async function listOwnerProducts(
     }
   }
 
-  // Priced app tools on the owner's public apps.
-  for (const t of await listPricedAppTools(storage, config, FEED_CAP)) {
-    if (t.ownerName !== owner) continue;
-    found.push({
-      sku: t.sku, kind: 'app-tool', title: oneLine(`${appDisplayName(t.appId)}: ${t.name}`, 150),
-      description: oneLine(t.description || t.name, 5000), ...linkFor(t.sku, appPage(t.appId)),
-      rawPrices: moneyPricesOf(t.priceMoney, t.pricesMoney), agentCheckout: true, inStock: true, physical: false,
-    });
+  // Priced app tools on the owner's public apps: the owner's own manifests, under the same gates as
+  // the node-wide catalog (public and well-formed, offered, the app not hidden by the operator), so
+  // other owners' tools never crowd them out of a node-wide window (finding F-72cdbc0389).
+  const manifests = await ownPublicManifests(storage, ownerGhii, config);
+  const hidden = manifests.length === 0 ? new Set<string>() : new Set((await storage.findOperatorHiddenApps(
+    manifests.map((m) => ({ ownerName: m.ownerName, filename: m.appId })),
+  )).map((a) => `${a.ownerName}\u0000${a.filename}`));
+  for (const m of manifests) {
+    if (hidden.has(`${m.ownerName}\u0000${m.appId}`)) continue;
+    for (const tool of m.tools) {
+      if (!isToolOffered(tool)) continue;
+      const sku = `app-tool:${m.ownerName}/${m.appId}:${tool.name}`;
+      found.push({
+        sku, kind: 'app-tool', title: oneLine(`${appDisplayName(m.appId)}: ${tool.name}`, 150),
+        description: oneLine(tool.description || tool.name, 5000), ...linkFor(sku, appPage(m.appId)),
+        rawPrices: toolMoneyPrices(tool), agentCheckout: true, inStock: true, physical: false,
+      });
+    }
   }
 
   // The products the owner's apps sell once (services/app/products.ts).

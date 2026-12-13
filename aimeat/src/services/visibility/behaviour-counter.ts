@@ -20,6 +20,10 @@
  *   holdBehaviourForErasure
  * @usage recordBehaviour(storage, { ownerGhii, app, optedOut, vc, scroll, heat, dead, rage });
  * @version-history
+ *   2026-12-13 — A merge reads the owner again after its write and deletes the app record it wrote
+ *     when the owner is gone: an erasure on another process of the same database is not seen by this
+ *     process's holds, and its cascade could run between the owner check and the write (finding
+ *     F-6ead598f33).
  *   2026-11-14 — holdBehaviourForErasure: before the erasure cascade, a merge in progress answers, the
  *     owner's waiting views are dropped, and none of the owner's views is kept or merged until it ends.
  *     A merge that had read the owner before the cascade wrote the app record back after it (register
@@ -244,6 +248,10 @@ export async function flushBehaviour(storage: Storage, onlyOwner?: string): Prom
         const name = localAccountOf(owner);
         if (!name || !(await storage.getOwner(name))) return;
         await mergeApp(storage, owner, app, days);
+        // The erasure holds are per process, so an erasure on another process of the same database
+        // can run its cascade between the owner check and the write. Read the owner again and take
+        // back what this merge wrote when the owner is gone (finding F-6ead598f33).
+        if (!(await storage.getOwner(name))) await storage.deleteMemorySubtree(owner, behaviourAppKey(app));
       })());
     } catch (e) {
       logger.warn('behaviour: a merge failed; these counts are lost', { owner, app, error: String(e) });

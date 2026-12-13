@@ -1857,6 +1857,14 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/visibility/visibility-settings.ts :: let :: tagsScan": {
+      "count": 1,
+      "reason": "The scan of which analytics services account holders use that is in progress on this process, shared by its callers. A second process runs its own scans, at most one at a time, and keeps its own answer, as it already does for tagsInUse."
+    },
+    "src/services/visibility/visibility-settings.ts :: let :: tagsScanTimer": {
+      "count": 1,
+      "reason": "The one scan a settings write on this process asked for after it removed an analytics id. A removal written on a second process is read here by the next scan the answer's age starts, within ten minutes; a service turned on there shows here at the same scan."
+    },
     "src/services/visibility/visibility-settings.ts :: map :: cache": {
       "count": 1,
       "reason": "DEBT"

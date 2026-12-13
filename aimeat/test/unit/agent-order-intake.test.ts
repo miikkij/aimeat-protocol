@@ -6,6 +6,8 @@
  *   its feed id, the order and one fulfilment task are written once, the purchase is counted under
  *   the agent, and a checkout that is not from the feed is left alone.
  * @version-history
+ *   2026-12-13 — The fake storage answers getAgentsByOwner and the catalog mock ownPublicManifests: the
+ *     listing reads the owner's own agents and manifests (finding F-72cdbc0389). No assertion changed.
  *   v1.1.1 — 2026-12-06 — A Stripe payment handler is registered, as on a node that sells: a product
  *     is listed only in a currency a payment handler here takes (services/visibility/merchant-feed.ts).
  *   v1.1.0 — 2026-10-10 — Two concurrent deliveries create one set of tasks (secaudit 2026-10-10 I1).
@@ -28,7 +30,7 @@ vi.mock('../../src/utils/url-validator.js', () => ({
     return new Response(JSON.stringify(stripeSession), { status: 200 });
   },
 }));
-vi.mock('../../src/commerce/app-tool-catalog.js', () => ({ listPricedAppTools: async () => [] }));
+vi.mock('../../src/commerce/app-tool-catalog.js', () => ({ listPricedAppTools: async () => [], ownPublicManifests: async () => [] }));
 vi.mock('../../src/commerce/fulfillment.js', () => ({
   createFulfillmentTask: async (_s: unknown, _o: unknown, item: { kind: string; agent: string; offerId: string }, assignee?: string) => {
     tasks.push({ item, assignee });
@@ -60,6 +62,8 @@ function fakeStorage() {
       return r;
     },
     listAllMemory: async ({ prefix }: { prefix: string }) => ({ items: [...mem.values()].filter((r) => r.key.startsWith(prefix)) }),
+    // The owner's agents: the listing reads each agent's offers (finding F-72cdbc0389).
+    getAgentsByOwner: async (owner: string) => (owner === 'shop' ? [{ gaii: AGENT, name: 'vendor', owner: 'shop' }] : []),
     getOwner: async () => ({ name: 'shop', displayName: 'Shop' }),
   };
 }

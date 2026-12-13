@@ -26,6 +26,10 @@
  *   flushVisibility · mergeDay · resetVisibilityState (tests) · holdVisibilityForErasure
  * @usage countVisit(storage, config, { ownerGaii, target: app.filename, ...visit });
  * @version-history
+ *   2026-12-13 — A merge reads the owner again after its writes and deletes the month records it
+ *     wrote when the owner is gone: an erasure on another process of the same database is not seen by
+ *     this process's holds, and its cascade could run between the owner check and the write
+ *     (finding F-6ead598f33).
  *   2026-11-14 — holdVisibilityForErasure: before the erasure cascade, a merge in progress answers, the
  *     owner's waiting counts are dropped, and none of the owner's counts is kept or merged until it
  *     ends. A merge that had read the owner before the cascade wrote the month record back after it
@@ -481,9 +485,10 @@ export async function flushVisibility(storage: Storage, onlyOwner?: string): Pro
 async function mergeTaken(storage: Storage, owner: string, days: Map<string, VisibilityDay>): Promise<void> {
   // An account erased while its counts waited here gets no record back: a merge would recreate
   // data the erasure removed. One key read per owner per merge.
+  const name = localAccountOf(owner);
+  if (!name) return;
   try {
-    const name = localAccountOf(owner);
-    if (!name || !(await storage.getOwner(name))) return;
+    if (!(await storage.getOwner(name))) return;
   } catch (e) {
     logger.warn('visibility: the owner could not be read before a merge', { owner, error: String(e) });
     return;
@@ -500,6 +505,15 @@ async function mergeTaken(storage: Storage, owner: string, days: Map<string, Vis
     } catch (e) {
       logger.warn('visibility: merging counts failed', { owner, month, error: String(e) });
     }
+  }
+  // The erasure holds are per process, so an erasure on another process of the same database can
+  // run its cascade between the owner check above and the writes. Read the owner again and take
+  // back what this merge wrote when the owner is gone (finding F-6ead598f33).
+  try {
+    if (await storage.getOwner(name)) return;
+    for (const month of byMonth.keys()) await storage.deleteMemorySubtree(owner, visibilityMonthKey(month));
+  } catch (e) {
+    logger.warn('visibility: the owner could not be read again after a merge', { owner, error: String(e) });
   }
 }
 
