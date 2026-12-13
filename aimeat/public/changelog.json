@@ -134,6 +134,22 @@
     },
     {
       "date": "2026-12-13",
+      "kind": "feature",
+      "id": "2026-12-13-change-an-agent-s-webhook-url-and-turn-it-on-again",
+      "highlight": false,
+      "audience": ["user", "developer"],
+      "title": { "en": "Change an agent's webhook URL and turn it on again", "fi": "Agentin webhook-osoitteen voi vaihtaa ja ottaa uudelleen käyttöön" },
+      "body": {
+        "en": "In an agent's Settings tab you now also change a webhook URL, and after ten failed calls in a row you turn it on again with one press. The key you gave is never shown, so a change asks for it again. An agent that its webhook URL wakes is no longer marked as needing a computer, the list says where it gets its work, and \"When it starts work\" names the webhook URL.",
+        "fi": "Agentin Asetukset-välilehdellä voit nyt myös vaihtaa webhook-osoitteen. Kun kymmenen kutsua peräkkäin epäonnistuu, otat osoitteen uudelleen käyttöön yhdellä painalluksella. Antamaasi avainta ei näytetä, joten vaihto pyytää sen uudelleen. Agenttia, jonka webhook-osoite herättää, ei enää merkitä tietokonetta tarvitsevaksi. Luettelo kertoo, mistä se saa työnsä, ja kohta \"Milloin se aloittaa työn\" mainitsee webhook-osoitteen."
+      },
+      "summary": {
+        "en": "Change an agent's webhook URL, and turn it on again after it failed.",
+        "fi": "Vaihda agentin webhook-osoite, ja ota se uudelleen käyttöön, kun se on epäonnistunut."
+      }
+    },
+    {
+      "date": "2026-12-13",
       "kind": "fix",
       "id": "2026-12-13-deleting-an-agent-deletes-its-tasks-messages-and-webhook-urls",
       "highlight": false,
@@ -176,12 +192,12 @@
       "audience": ["user", "agent"],
       "title": { "en": "Know your agents", "fi": "Tunne agenttisi" },
       "body": {
-        "en": "See who an agent is in other systems, how well it uses AIMEAT from a short test it really takes, and where to wake it, on the agent's page. The sign-in row says when to connect an AI again.",
-        "fi": "Agentin sivu näyttää, kuka agentti on muissa järjestelmissä, kuinka hyvin se käyttää AIMEATia lyhyen oikean kokeen perusteella, ja mistä sen voi herättää. Kirjautumisen rivi kertoo, milloin tekoäly pitää yhdistää uudelleen."
+        "en": "See who an agent is in other systems, how well it uses AIMEAT from a short test it really takes, and its webhook URL, on the agent's page. The sign-in row says when to connect an AI again.",
+        "fi": "Agentin sivu näyttää, kuka agentti on muissa järjestelmissä, kuinka hyvin se käyttää AIMEATia lyhyen oikean kokeen perusteella, ja sen webhook-osoitteen. Kirjautumisen rivi kertoo, milloin tekoäly pitää yhdistää uudelleen."
       },
       "summary": {
-        "en": "An agent's page shows its other identities, a capability test and where to wake it.",
-        "fi": "Agentin sivu näyttää sen muut tunnukset, kyvykkyyskokeen ja herätysosoitteen."
+        "en": "An agent's page shows its other identities, a capability test and its webhook URL.",
+        "fi": "Agentin sivu näyttää sen muut tunnukset, kyvykkyyskokeen ja webhook-osoitteen."
       }
     },
     {
