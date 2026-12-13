@@ -22,6 +22,8 @@
  * @structure ShowroomHero · WallIntro · ShowroomClose · AgentDoor (private)
  * @usage import { ShowroomHero, WallIntro, ShowroomClose } from '/views/landing-showroom.js';
  * @version-history
+ *   2026-12-13 -- The hero shows the product film (landing-film.js) in place of the ribbon-cutting
+ *     picture; `picture` still turns it off.
  *   2026-11-28 -- The connect link reads common.connectAiCta, the one name of that action on every
  *     public page; landing.showConnect is gone.
  *   2026-11-07 -- The hero's position line is the story's one line (aimeatStory.oneLine; docs/AIMEAT-Story.md), not "the Linux of AI".
@@ -46,6 +48,7 @@ import { showLoginModal } from '/js/services/auth.js';
 import { CopyButton } from '/components/CopyButton.js';
 import { WishBox } from '/views/landing-doors.js';
 import { swallowed } from '/js/swallowed.js';
+import { HeroFilm } from '/views/landing-film.js';
 
 // t() echoes the key when a translation is missing — fall back to readable English.
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
@@ -133,12 +136,7 @@ export function ShowroomHero({ navigate, picture = true }) {
           <${AgentDoor} open=${agentOpen && !session} />
         </div>
       </div>
-      ${picture ? html`
-        <div class="ld-sh-picture">
-          <img class="ld-sh-picture-img" src="/img/frontdemo/hero.jpg" width="1100" height="471"
-            alt=${tr('landing.showPictureAlt', 'A grand-opening showroom: a beaming host cuts a giant ribbon while people and retro robots celebrate among glowing machines')} />
-          <span class="ld-sh-sticker ld-sh-sticker--live">${tr('landing.showLive', 'Live · all real')}</span>
-        </div>` : ''}
+      ${picture ? html`<${HeroFilm} />` : ''}
     </section>`;
 }
 

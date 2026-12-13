@@ -21,6 +21,8 @@
  * @structure Hero2 · Steps2 · WishBox2 · TenSeconds · LinuxLine · Close2
  * @usage import { Hero2, TenSeconds, LinuxLine, Close2 } from '/views/landing-v2.js';
  * @version-history
+ *   v1.7.0 - 2026-12-13 - The hero shows the product film (landing-film.js) in place of the
+ *     ribbon-cutting picture; `picture` still turns it off.
  *   v1.6.0 - 2026-11-28 - The connect action has one name on every public page (common.connectAiCta,
  *     "Connect the AI you already use"), and the note under the steps is the one statement of which
  *     AIs connect over MCP and which work only with a copied prompt (common.aiWorksWith), which the
@@ -56,6 +58,7 @@ import { showLoginModal } from '/js/services/auth.js';
 import { storeWish, wishPath } from './landing-doors.js';
 import { swallowed } from '/js/swallowed.js';
 import { desktopDownloadUrl } from '/js/desktop-download.js';
+import { HeroFilm } from '/views/landing-film.js';
 
 // t() echoes the key when a translation is missing — fall back to readable English.
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
@@ -178,12 +181,7 @@ export function Hero2({ navigate, picture = true }) {
           <${StoreDoor} class="ld-sh-door showroom-door" label=${tr('landing2.getOwn', 'Get your own AIMEAT →')} />
         </div>
       </div>
-      ${picture ? html`
-        <div class="ld-sh-picture">
-          <img class="ld-sh-picture-img" src="/img/frontdemo/hero.jpg" width="1100" height="471"
-            alt=${tr('landing.showPictureAlt', 'A grand-opening showroom: a beaming host cuts a giant ribbon while people and retro robots celebrate among glowing machines')} />
-          <span class="ld-sh-sticker ld-sh-sticker--live">${tr('landing.showLive', 'Live · all real')}</span>
-        </div>` : ''}
+      ${picture ? html`<${HeroFilm} />` : ''}
     </section>`;
 }
 
@@ -200,7 +198,8 @@ const MORE = ['landing2.tenMore', 'And more. But why should you care?'];
 const ANSWER = ['landing2.tenAnswer', 'Because your AI gets these capabilities, and you get them through it.'];
 /** The last frame: this very page, as the proof of the claim. The picture is scripts/projector-shots.ts --only front. */
 const SELF = ['landing2.tenSelf', 'Including this page. Built here, with itself.'];
-const SELF_SHOT = '/img/frontdemo/front-page.png';
+// The `v` is the day the picture was taken: the server lets a browser keep it for a week.
+const SELF_SHOT = '/img/frontdemo/front-page.png?v=2026-12-13';
 const TEN_STEP_MS = 1400;
 
 /**

@@ -29,8 +29,13 @@
  *     [--width 1600] [--height 1000] [--settle 1800] [--show <path to a show.json>]
  *   The sign-in comes from scripts/.env (AIMEAT_APP_LOGIN_USER / _PASSWORD) unless AIMEAT_SHOT_USER
  *   and AIMEAT_SHOT_PASSWORD are set; AIMEAT_SHOT_ENV names another env file.
- * @structure SETTINGS · ADMIN · SLOW_MS · arg · launchBrowser · readShow · loginFromEnvFile · main
+ * @structure SETTINGS · ADMIN · SLOW_MS · FILL · arg · launchBrowser · readShow · loginFromEnvFile · main
  * @version-history
+ *   v1.6.0 — 2026-12-13 — The menu pages follow the menus again: twelve Settings & Controls pages and
+ *     eight admin pages added since 2026-10-12, the admin list in the menu's order. The signed-in
+ *     session reads an empty tour index, so no picture carries a guided tour's invitation. A menu
+ *     page may name fields to type into before the shutter (FILL): the admin memory list is taken
+ *     narrowed to one key prefix, because its first rows carry the machine's host name.
  *   v1.5.1 — 2026-11-22 — A show entry's `detailOf` is removed: it called window._launcher, which only
  *     the old /app-catalog.html defined, and no entry used it. `click` opens a detail view on /v1/appcat.
  *   v1.5.0 — 2026-10-12 — Visibility, aimeat-design-lab and Themes & Styles join the menu pages, and
@@ -55,22 +60,24 @@ import { fileURLToPath } from 'node:url';
 
 /** The same ids views/landing-v2-projector.js lists; a tab added there is added here. */
 const SETTINGS = [
-  'messages', 'contacts', 'discover', 'portfolio', 'fleet', 'agents', 'ecosystem', 'offers', 'scheduler',
-  'workflows', 'chatsessions', 'mcp', 'wallet', 'usage', 'visibility', 'pnl', 'companies', 'knowledge', 'skills',
-  'organisms', 'memory', 'notebook', 'living', 'work', 'actions', 'boards', 'apps', 'appdev', 'extensions',
-  'capabilities', 'federation', 'nodes', 'access', 'dataWallet', 'nodeStats', 'security', 'email',
-  'notifications', 'ai', 'calibrator', 'packages', 'libraries',
+  'messages', 'contacts', 'help', 'discover', 'portfolio', 'fleet', 'agents', 'ecosystem', 'offers', 'scheduler',
+  'workflows', 'receivers', 'goals', 'chatsessions', 'mcp', 'wallet', 'usage', 'reports', 'visibility', 'pnl',
+  'companies', 'knowledge', 'skills', 'organisms', 'memory', 'contexts', 'notebook', 'living', 'work', 'actions',
+  'boards', 'apps', 'appdev', 'extensions', 'capabilities', 'federation', 'nodes', 'access', 'vault', 'exposure',
+  'agreements', 'sharedData', 'dataWallet', 'kyc', 'storage', 'nodeStats', 'security', 'email', 'notifications',
+  'ai', 'calibrator', 'packages', 'libraries', 'cultivar',
 ];
+/** In the order of the admin menu's groups (views/admin.js NAV_GROUPS), as the view lists them. */
 const ADMIN = [
-  'overview', 'economy', 'config', 'security', 'compliance', 'cors', 'maintenance', 'hooks', 'portal',
-  'discovery', 'subdomains', 'stats', 'database', 'metrics', 'usage', 'prompts',
-  'owners', 'agents', 'ghii', 'agent-integration', 'org-ownership', 'sso',
-  'actions', 'boards', 'chatInstances', 'realtime', 'work', 'messages', 'memory-admin', 'agent-tasks',
-  'sharing-groups', 'capabilities', 'apps',
-  'email', 'push', 'consul', 'scheduler',
-  'directory', 'extensions', 'cortex', 'csm', 'knowledge', 'skills', 'packages',
-  'msm',
-  'federation', 'genesis',
+  'overview', 'config', 'security', 'compliance', 'portal', 'owners',
+  'agents', 'ghii', 'agent-integration', 'sso', 'org-ownership', 'sharing-groups', 'aml',
+  'internet-openings', 'app-domains', 'subdomains', 'cors', 'discovery', 'receivers',
+  'email', 'push', 'messages', 'help', 'chatInstances', 'boards', 'realtime',
+  'memory-admin', 'knowledge', 'work', 'agent-tasks', 'actions', 'capabilities',
+  'apps', 'packages', 'skills', 'extensions', 'cortex', 'cultivar', 'csm', 'msm', 'prompts',
+  'stats', 'usage', 'value', 'economy', 'metrics',
+  'maintenance', 'database', 'file-stores', 'scheduler', 'hooks', 'consul',
+  'federation', 'genesis', 'directory',
   'design-lab', 'themes',
 ];
 
@@ -94,6 +101,16 @@ const SLOW_MS: Record<string, number> = {
   // loads every theme first.
   'admin:design-lab': 60_000,
   'admin:themes': 8_000,
+};
+
+/**
+ * Fields typed into before the shutter, for a menu page whose unfiltered first screen shows
+ * something that must not go on a public page: [Playwright selector, text], in order. The admin
+ * memory list starts with the server's own lease records, whose names carry the machine's host
+ * name, so the picture is taken narrowed to one key prefix.
+ */
+const FILL: Record<string, [string, string][]> = {
+  'admin:memory-admin': [['input[placeholder="any key"]', 'onboarding']],
 };
 
 type Name = string | Record<string, string>;
@@ -222,6 +239,10 @@ async function main(): Promise<void> {
     await ctx.addInitScript((s: unknown) => {
       try { localStorage.setItem('aimeat_session', JSON.stringify(s)); } catch { /* storage blocked */ }
     }, session);
+    // A slide shows the page, not the invitation to its guided tour: the session reads an empty
+    // tour index (public/data/tours.json), so no page offers one and nothing is written to the
+    // operator's record of seen tours.
+    await ctx.route('**/data/tours.json*', (route) => route.fulfill({ json: { tours: [] } }));
 
     const page = await ctx.newPage();
     // The front page is taken as a visitor sees it: a second context with no session at all.
@@ -232,6 +253,10 @@ async function main(): Promise<void> {
       try {
         await tab.goto(tgt.url, { waitUntil: 'load', timeout: 60_000 });
         await tab.waitForTimeout(tgt.settle);
+        for (const [sel, text] of FILL[`${tgt.where}:${tgt.id}`] ?? []) {
+          await tab.locator(sel).first().fill(text, { timeout: 15_000 });
+          await tab.waitForTimeout(3_000);
+        }
         // A view with no address of its own on a page of the SPA: press the controls that open it,
         // in order (a catalogue row first, then its Details button).
         for (const sel of tgt.click ? [tgt.click].flat() : []) {

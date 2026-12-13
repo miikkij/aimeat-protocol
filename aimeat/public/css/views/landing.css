@@ -5,6 +5,8 @@
  * @description Logged-out landing + pricing pages (ld- prefix). Theme tokens only;
  *   path cards stack on mobile, ticker truncates to one line.
  * @version-history
+ *   v2.3.0 -- 2026-12-13 -- How it works: the map in HTML boxes (.hiw-map, .hiw-box, .hiw-life) in
+ *     place of the two SVG drawings, and the three ways to use it (.hiw-ways).
  *   v2.2.1 -- 2026-09-27 -- The contact card's rules (.ld-contact*) leave with components/ContactCard.js
  *     under its own names (css/components/contact-card.css, a move).
  *   2026-09-13 -- Compose shared aside cuts; normalize one-off geometry under brief 10.7.
@@ -181,13 +183,39 @@
    the store is its own AIMEAT instance and the one place a price exists. */
 
 /* ── How it works ── */
-.hiw-diagram { margin: 2.75rem 0 0; }
-.hiw-svg { width: 100%; height: auto; display: block; }
-.hiw-svg--tall { display: none; max-width: 360px; margin: 0 auto; }
-@media (max-width: 700px) { .hiw-svg--wide { display: none; } .hiw-svg--tall { display: block; } }
+/* The map (how-it-works.js Diagram): you and your AI on the left, your AIMEAT in the middle,
+   the others on the right, the life of a piece of knowledge under them. Boxes and arrows are
+   HTML, so the theme reaches them and a narrow screen stacks them top to bottom. */
+.hiw-diagram { margin: 4rem 0 0; display: flex; flex-direction: column; gap: 1.75rem; }
+.hiw-map { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.7fr) auto minmax(0, 1fr); align-items: center; gap: .9rem; padding: 0 6px 6px 0; }
+.hiw-col { display: flex; flex-direction: column; gap: 1rem; }
+.hiw-box { border: 3px solid var(--text); background: var(--card-bg); padding: .9rem 1rem; box-shadow: 6px 6px 0 var(--text); display: flex; flex-direction: column; gap: .35rem; }
+.hiw-box--hot { box-shadow: 6px 6px 0 var(--accent); }
+.hiw-box--node { gap: .9rem; }
+.hiw-parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.hiw-part { border: 2px solid var(--text); background: var(--bg); padding: .6rem .7rem; display: flex; flex-direction: column; gap: .25rem; }
+.hiw-gate { border: 3px dashed var(--accent); padding: .55rem .7rem; }
 /* The diagram's words: the box titles in the display face, the lines under them in Archivo. */
-.hiw-block-title { font-family: var(--font-showroom); font-weight: 400; text-transform: uppercase; letter-spacing: .01em; }
-.hiw-block-line, .hiw-caption { font-family: var(--font-showroom-body); }
+.hiw-block-title { margin: 0; font-family: var(--font-showroom); font-weight: 400; text-transform: uppercase; letter-spacing: .01em; font-size: 1.05rem; line-height: 1.15; color: var(--text); }
+.hiw-block-line { margin: 0; font-family: var(--font-showroom-body); font-size: .85rem; line-height: 1.45; color: var(--text-dim); }
+.hiw-link { display: flex; flex-direction: column; align-items: center; gap: .3rem; color: var(--text); }
+.hiw-link-arrow { font-size: 1.6rem; line-height: 1; }
+.hiw-link-label { font-family: var(--font-showroom-body); font-size: var(--text-2xs); font-weight: 600; color: var(--text-dim); text-align: center; max-width: 9ch; }
+.hiw-life { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .9rem; }
+.hiw-life-step { position: relative; border-top: 3px solid var(--text); padding-top: .55rem; display: flex; flex-direction: column; gap: .2rem; }
+.hiw-life-head { margin: 0; font-family: var(--font-showroom-body); font-size: .8rem; font-weight: 700; color: var(--accent); }
+@media (max-width: 900px) {
+  .hiw-map { grid-template-columns: minmax(0, 1fr); }
+  .hiw-link { flex-direction: row; justify-content: center; }
+  .hiw-link-arrow { transform: rotate(90deg); }
+  .hiw-link-label { max-width: none; }
+  .hiw-life { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) { .hiw-parts, .hiw-life { grid-template-columns: minmax(0, 1fr); } }
+/* "Three ways to use it": three plain boxes under one heading. */
+.hiw-ways { margin: 4rem 0 0; display: flex; flex-direction: column; gap: 1rem; }
+.hiw-ways-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; }
+@media (max-width: 900px) { .hiw-ways-list { grid-template-columns: minmax(0, 1fr); } }
 .ld-ctarow { display: flex; gap: 2rem; align-items: center; justify-content: center; flex-wrap: wrap; margin: 4rem 0 1rem; }
 .ld-ctarow a { text-decoration: none; }
 

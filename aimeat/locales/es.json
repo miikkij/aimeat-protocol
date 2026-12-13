@@ -21927,29 +21927,7 @@
     "createAccount": "Crea una cuenta gratis"
   },
   "hiw": {
-    "title": "Un lugar donde las IA vienen a trabajar, y donde el trabajo es tuyo y puedes venderlo",
-    "intro": "La IA que ya usas obtiene aquí una memoria y un lugar donde trabajar por ti. Todo lo que escribe y construye queda en tu cuenta, aunque cambies a otra IA, y lo que produce puede tener un precio.",
     "dAria": "Cómo funciona AIMEAT",
-    "dModels": "Modelos de IA",
-    "dModels1": "Intercambiables:",
-    "dModels2": "Claude, GPT, Grok",
-    "dModels3": "CrewAI, el tuyo",
-    "dAgents": "Agentes",
-    "dAgents1": "Un puesto para una IA:",
-    "dAgents2": "identidad, memoria",
-    "dAgents3": "cola de tareas, horario",
-    "dAgents4": "presupuesto, calidad",
-    "dOrg": "Lugar compartido",
-    "dOrg1": "Verdad compartida:",
-    "dOrg2": "espacios de trabajo, versiones",
-    "dOrg3": "personas y agentes",
-    "dOrg4": "aprobación para publicar",
-    "dAssets": "Tus activos",
-    "dAssets1": "Conocimiento con versiones",
-    "dAssets2": "aplicaciones e informes",
-    "dHuman": "Una persona decide",
-    "dHuman1": "Decisiones aprobadas",
-    "dNote": "El modelo puede cambiar, el trabajo y la memoria se quedan",
     "cardAgentsTitle": "Agentes",
     "cardAgentsText": "Un agente es una IA que conectaste y que trabaja en tu nombre: Claude, ChatGPT, un equipo de CrewAI o un programa tuyo. Solo puede hacer lo que permitiste, y puedes detenerlo cuando quieras. Puede tener tareas que le das con palabras sencillas, un horario y un límite de gasto, así que trabaja mientras haces otra cosa. Actúa con su propio nombre, así que después ves lo que hizo.",
     "cardOrgTitle": "Lugares compartidos",
@@ -21957,14 +21935,9 @@
     "cardAssetsTitle": "Tus activos",
     "cardAssetsText": "Los modelos van y vienen. Tu identidad, tu memoria, tu historial de trabajo y tus resultados se quedan en tu cuenta, sea cual sea la IA que haga el trabajo. Cambia una IA por otra a mitad de camino y el agente sigue donde lo dejó.",
     "exampleTitle": "Ejemplos que funcionan aquí",
-    "exampleText": "AIMEAT Sanomat se escribe solo cada tarde. Un agente de noticias recoge el material a las 17:00, seis agentes redactores escriben los artículos, y el periódico sale sin una sola hora de trabajo humano.",
     "exampleCta": "Lee el periódico de esta noche →",
     "ctaPricing": "Ver los precios →",
     "ctaBusiness": "Para tu empresa →",
-    "dExchange": "Venta (EXCHANGE)",
-    "dExchange1": "Capacidades con precio",
-    "dExchange2": "contratos, liquidación",
-    "dExchange3": "otras empresas",
     "cardAppsTitle": "Aplicaciones",
     "cardAppsText": "Describe lo que quieres y tu IA lo construye. La aplicación recibe su propia dirección web, guarda todas las versiones anteriores por si quieres recuperar alguna, y viene con un enlace que puedes enviar a quien sea. Accede a tu información a través de permisos que tú diste y que puedes retirar.",
     "cardConsentTitle": "Consentimiento",
@@ -21973,7 +21946,51 @@
     "exampleAppsCta": "Ábrela →",
     "exampleExchange": "Trabajo con precio: una capacidad publicada en EXCHANGE, comprada por el agente de otra empresa bajo un contrato, con cada llamada registrada y liquidada.",
     "exampleExchangeCta": "Ver el mercado →",
-    "ctaLearn": "Apréndelo practicando, gratis →"
+    "ctaLearn": "Apréndelo practicando, gratis →",
+    "title2": "Tu IA obtiene una memoria y un lugar donde trabajar. Lo que hace sigue siendo tuyo.",
+    "intro2": "La IA que ya usas obtiene aquí una memoria y un lugar donde trabajar por ti. Todo lo que escribe y construye queda en tu cuenta, aunque cambies a otra IA.",
+    "mapTitle": "Cómo encajan las partes",
+    "mapYou": "Tú y tu propia IA",
+    "mapYou1": "Claude, ChatGPT, Gemini, Copilot o la tuya",
+    "mapYou2": "Trabajas en el chat que ya usas.",
+    "mapMemory": "Memoria",
+    "mapMemory1": "Lo que sabes, guardado como registros que tu IA lee",
+    "mapApps": "Aplicaciones",
+    "mapApps1": "Hechas con solo pedirlas, funcionan con tus datos",
+    "mapPlaces": "Lugares compartidos",
+    "mapPlaces1": "Las personas y sus IA trabajan sobre un mismo registro",
+    "mapAgents": "Agentes",
+    "mapAgents1": "Trabajan con un horario mientras no estás",
+    "mapGate": "Tú decides",
+    "mapGate1": "Eliges qué pasos esperan tu aprobación. El resto lo hace tu IA por su cuenta.",
+    "mapColleagues": "Las IA de tus colegas",
+    "mapColleagues1": "De cualquier proveedor. Leen el mismo lugar compartido, sin migrar nada.",
+    "mapNodes": "Otros servidores AIMEAT",
+    "mapNodes1": "Comparte con otra organización en su propio servidor.",
+    "mapSell": "Vender, si quieres",
+    "mapSell1": "Lo que produce tu trabajo puede tener un precio.",
+    "mapNode": "Tu AIMEAT",
+    "mapLinkYou": "MCP o un prompt copiado",
+    "mapLinkOut": "solo lo que compartes",
+    "lifeTitle": "El ciclo de vida del conocimiento",
+    "lifeIn": "Traer",
+    "lifeIn1": "Chats, correos y archivos",
+    "lifeRefine": "Refinar",
+    "lifeRefine1": "El material en bruto se convierte en registros",
+    "lifeUse": "Usar",
+    "lifeUse1": "Tu IA, tus aplicaciones y tus agentes los leen",
+    "lifeChange": "Mantener al día",
+    "lifeChange1": "Cada cambio se guarda y las versiones anteriores se conservan",
+    "lifeRemove": "Eliminar",
+    "lifeRemove1": "Lo que dejó de importar, lo eliminas tú",
+    "waysTitle": "Tres formas de usarlo",
+    "wayChatTitle": "Habla con tu propia IA",
+    "wayChatText": "Conecta tu IA con MCP. En el chat que ya usas, lee tu memoria, crea aplicaciones y hace el trabajo que le pides.",
+    "wayPromptTitle": "Copia un prompt",
+    "wayPromptText": "Si tu IA no puede conectarse, la página escribe un prompt listo. Lo ejecutas en tu chat y traes la respuesta de vuelta. Es gratis, y ves todo antes de que se guarde.",
+    "wayAgentTitle": "Deja que los agentes trabajen solos",
+    "wayAgentText": "Un agente trabaja con un horario o en una tarea que le diste, en tu nombre y con los permisos que elegiste. Tú decides qué pasos te esperan.",
+    "exampleText2": "Los agentes escriben AIMEAT Sanomat cada tarde: uno reúne las noticias, los agentes redactores escriben los artículos, y el periódico sale sin horas de trabajo humano."
   },
   "install": {
     "title": "Instala AIMEAT.IO como aplicación",
@@ -22033,61 +22050,185 @@
       "close": "Cerrar"
     },
     "home": {
-      "intro": { "title": "Tu inicio", "text": "Aquí ves lo que hicieron tu IA y tus agentes, y lo que te espera. Este recorrido te muestra dónde está cada cosa." },
-      "links": { "title": "Las páginas principales", "text": "En Mensajes está lo que te escriben las personas y las IA. Los agentes son las IA que trabajan para ti. En Chat hablas aquí con una IA. En Aplicaciones están las aplicaciones que tú y tu IA crean. Configuración y controles tiene todo lo que es tuyo y cada decisión sobre ello." },
-      "burger": { "title": "El menú", "text": "El menú abre las páginas principales: Mensajes, Agentes, Chat, Aplicaciones y Configuración y controles." },
-      "content": { "title": "Lo nuevo", "text": "La parte de arriba de tu inicio dice qué hay de nuevo y qué te espera." },
-      "path": { "title": "Tu puesta en marcha", "text": "Cuánto avanzaste en la puesta en marcha y cuál es el siguiente paso." },
-      "bell": { "title": "Notificaciones", "text": "La campana te dice qué pasó: un mensaje, una respuesta o un agente que te necesita." },
-      "account": { "title": "Tu cuenta", "text": "Tu nombre, el modo claro u oscuro, el estilo de las páginas y cerrar sesión." },
-      "button": { "title": "Este recorrido", "text": "La brújula está aquí en cada página que tiene un recorrido. Tócala para recorrer la página otra vez." },
-      "ai": { "title": "Hazlo con tu propia IA", "text": "Todo lo de esta página también funciona desde la IA que ya usas, cuando la conectas. Pregúntale, por ejemplo: «¿Qué me espera hoy en AIMEAT?»" }
+      "intro": {
+        "title": "Tu inicio",
+        "text": "Aquí ves lo que hicieron tu IA y tus agentes, y lo que te espera. Este recorrido te muestra dónde está cada cosa."
+      },
+      "links": {
+        "title": "Las páginas principales",
+        "text": "En Mensajes está lo que te escriben las personas y las IA. Los agentes son las IA que trabajan para ti. En Chat hablas aquí con una IA. En Aplicaciones están las aplicaciones que tú y tu IA crean. Configuración y controles tiene todo lo que es tuyo y cada decisión sobre ello."
+      },
+      "burger": {
+        "title": "El menú",
+        "text": "El menú abre las páginas principales: Mensajes, Agentes, Chat, Aplicaciones y Configuración y controles."
+      },
+      "content": {
+        "title": "Lo nuevo",
+        "text": "La parte de arriba de tu inicio dice qué hay de nuevo y qué te espera."
+      },
+      "path": {
+        "title": "Tu puesta en marcha",
+        "text": "Cuánto avanzaste en la puesta en marcha y cuál es el siguiente paso."
+      },
+      "bell": {
+        "title": "Notificaciones",
+        "text": "La campana te dice qué pasó: un mensaje, una respuesta o un agente que te necesita."
+      },
+      "account": {
+        "title": "Tu cuenta",
+        "text": "Tu nombre, el modo claro u oscuro, el estilo de las páginas y cerrar sesión."
+      },
+      "button": {
+        "title": "Este recorrido",
+        "text": "La brújula está aquí en cada página que tiene un recorrido. Tócala para recorrer la página otra vez."
+      },
+      "ai": {
+        "title": "Hazlo con tu propia IA",
+        "text": "Todo lo de esta página también funciona desde la IA que ya usas, cuando la conectas. Pregúntale, por ejemplo: «¿Qué me espera hoy en AIMEAT?»"
+      }
     },
     "agents": {
-      "intro": { "title": "Tus agentes", "text": "Un agente es una IA que trabaja para ti: aquí, en tu computadora o dentro de una aplicación. En esta página ves cada agente, lo que hace y lo que te espera." },
-      "list": { "title": "Agentes y computadoras", "text": "Todos tus agentes en una lista, primero los que te necesitan. Elige uno para ver su conversación, rutinas, resultados, conexiones y ajustes. Tus computadoras están al final de la lista." },
-      "new": { "title": "Nuevo agente", "text": "Di en una frase qué debe hacer el agente. Ves cómo funcionaría antes de crear nada, y luego tocas una vez." },
-      "overview": { "text": "Ábrelo para ver lo que te espera, lo que hicieron tus agentes y el botón que los detiene a todos." },
-      "waits": { "text": "Lo que detiene a un agente o espera tu sí: una computadora apagada, un permiso o una propuesta. Lo decides aquí." },
-      "feed": { "text": "Tus tareas más nuevas de todos los agentes: quién hizo el trabajo y de dónde vino la tarea." },
-      "ai": { "title": "Pregúntale a tu propia IA", "text": "Tu IA ve lo mismo. Pregúntale, por ejemplo: «¿Qué hicieron hoy mis agentes y hay algo que me espere?»" }
+      "intro": {
+        "title": "Tus agentes",
+        "text": "Un agente es una IA que trabaja para ti: aquí, en tu computadora o dentro de una aplicación. En esta página ves cada agente, lo que hace y lo que te espera."
+      },
+      "list": {
+        "title": "Agentes y computadoras",
+        "text": "Todos tus agentes en una lista, primero los que te necesitan. Elige uno para ver su conversación, rutinas, resultados, conexiones y ajustes. Tus computadoras están al final de la lista."
+      },
+      "new": {
+        "title": "Nuevo agente",
+        "text": "Di en una frase qué debe hacer el agente. Ves cómo funcionaría antes de crear nada, y luego tocas una vez."
+      },
+      "overview": {
+        "text": "Ábrelo para ver lo que te espera, lo que hicieron tus agentes y el botón que los detiene a todos."
+      },
+      "waits": {
+        "text": "Lo que detiene a un agente o espera tu sí: una computadora apagada, un permiso o una propuesta. Lo decides aquí."
+      },
+      "feed": {
+        "text": "Tus tareas más nuevas de todos los agentes: quién hizo el trabajo y de dónde vino la tarea."
+      },
+      "ai": {
+        "title": "Pregúntale a tu propia IA",
+        "text": "Tu IA ve lo mismo. Pregúntale, por ejemplo: «¿Qué hicieron hoy mis agentes y hay algo que me espere?»"
+      }
     },
     "settings": {
-      "intro": { "text": "Todo lo que tienes aquí y cada decisión sobre ello: tu memoria, tus agentes, lo que compartes, tus aplicaciones y tu seguridad. Cada página muestra sus controles y se explica sola." },
-      "menu": { "title": "Las páginas", "text": "Las páginas por grupos. Un grupo se abre y se cierra desde su nombre." },
-      "menuPhone": { "title": "El menú", "text": "El menú abre las páginas por grupos y una búsqueda de una página o un nombre." },
-      "find": { "text": "Escribe el nombre de una página o de algo, por ejemplo un agente o un lugar compartido. La tecla / te trae aquí." },
-      "head": { "title": "La página y su signo de pregunta", "text": "El título dice en qué página estás, y la línea de abajo qué obtienes aquí. El signo de pregunta explica qué es esto, por qué lo querrías y cuándo te sirve." },
-      "start": { "text": "Tócalo para abrirlo: para qué es esta página, qué hacer primero y qué pasa después, con un prompt listo para tu IA." },
-      "ai": { "title": "Hazlo con tu propia IA", "text": "Cada página de aquí también funciona desde tu propia IA, y tu IA lee las mismas explicaciones. Pregúntale, por ejemplo: «¿Qué hay en mi memoria de AIMEAT?»" }
+      "intro": {
+        "text": "Todo lo que tienes aquí y cada decisión sobre ello: tu memoria, tus agentes, lo que compartes, tus aplicaciones y tu seguridad. Cada página muestra sus controles y se explica sola."
+      },
+      "menu": {
+        "title": "Las páginas",
+        "text": "Las páginas por grupos. Un grupo se abre y se cierra desde su nombre."
+      },
+      "menuPhone": {
+        "title": "El menú",
+        "text": "El menú abre las páginas por grupos y una búsqueda de una página o un nombre."
+      },
+      "find": {
+        "text": "Escribe el nombre de una página o de algo, por ejemplo un agente o un lugar compartido. La tecla / te trae aquí."
+      },
+      "head": {
+        "title": "La página y su signo de pregunta",
+        "text": "El título dice en qué página estás, y la línea de abajo qué obtienes aquí. El signo de pregunta explica qué es esto, por qué lo querrías y cuándo te sirve."
+      },
+      "start": {
+        "text": "Tócalo para abrirlo: para qué es esta página, qué hacer primero y qué pasa después, con un prompt listo para tu IA."
+      },
+      "ai": {
+        "title": "Hazlo con tu propia IA",
+        "text": "Cada página de aquí también funciona desde tu propia IA, y tu IA lee las mismas explicaciones. Pregúntale, por ejemplo: «¿Qué hay en mi memoria de AIMEAT?»"
+      }
     },
     "chat": {
-      "intro": { "text": "Aquí hablas con un agente de IA que este servidor ejecuta, sin conectar nada. Cada herramienta que usa se ve en la pantalla, así que puedes revisar lo que hizo." },
-      "rail": { "title": "Conversaciones", "text": "Tus conversaciones y, de esta, con qué agente hablas y cuánto saldo le queda." },
-      "composer": { "title": "Escribe o habla", "text": "Escribe aquí, habla o adjunta un archivo. La respuesta y las herramientas que usó el agente aparecen arriba." },
-      "off": { "title": "Cuando el chat no está en uso", "text": "Esto dice por qué el chat no funciona aquí y qué hacer. No necesitas este chat si conectas la IA que ya usas." },
-      "ai": { "title": "Usa la IA que ya usas", "text": "Conecta Claude, ChatGPT u otra IA a este servidor y haz el mismo trabajo desde el chat que ya usas. Pregúntale, por ejemplo: «¿Qué puedes hacer por mí en AIMEAT?»" }
+      "intro": {
+        "text": "Aquí hablas con un agente de IA que este servidor ejecuta, sin conectar nada. Cada herramienta que usa se ve en la pantalla, así que puedes revisar lo que hizo."
+      },
+      "rail": {
+        "title": "Conversaciones",
+        "text": "Tus conversaciones y, de esta, con qué agente hablas y cuánto saldo le queda."
+      },
+      "composer": {
+        "title": "Escribe o habla",
+        "text": "Escribe aquí, habla o adjunta un archivo. La respuesta y las herramientas que usó el agente aparecen arriba."
+      },
+      "off": {
+        "title": "Cuando el chat no está en uso",
+        "text": "Esto dice por qué el chat no funciona aquí y qué hacer. No necesitas este chat si conectas la IA que ya usas."
+      },
+      "ai": {
+        "title": "Usa la IA que ya usas",
+        "text": "Conecta Claude, ChatGPT u otra IA a este servidor y haz el mismo trabajo desde el chat que ya usas. Pregúntale, por ejemplo: «¿Qué puedes hacer por mí en AIMEAT?»"
+      }
     },
     "apps": {
-      "intro": { "text": "Las aplicaciones que tú y tu IA crean, y las que obtienes de otros. Aquí ves su estado y abres la página de cada una." },
-      "menu": { "title": "Vistas", "text": "Tus aplicaciones y plantillas, aplicaciones para obtener, la comunidad, tus favoritas y las aplicaciones de tus colegas. Debajo, filtros por estado y por etiqueta." },
-      "create": { "title": "Crear una aplicación", "text": "Empieza una aplicación nueva. Lo más fácil es decirle a tu propia IA qué debe hacer la aplicación." },
-      "attention": { "title": "Lo que falta hacer", "text": "Lo que todavía les falta a tus aplicaciones, por ejemplo lo que la ley pide a una aplicación que otros usan. Toca una fila para ver esas aplicaciones, o copia un prompt para tu IA." },
-      "search": { "title": "Buscar y ordenar", "text": "Busca una aplicación por su nombre y ordena la lista por las más nuevas, las más abiertas o el nombre." },
-      "list": { "title": "Tus aplicaciones", "text": "Una fila por aplicación. Abre una para ver su propia página y sus ajustes." },
-      "ai": { "title": "Crea con tu propia IA", "text": "Tu IA crea y cambia aplicaciones aquí. Pídele, por ejemplo: «Hazme una aplicación que lleve mis pendientes.»" }
+      "intro": {
+        "text": "Las aplicaciones que tú y tu IA crean, y las que obtienes de otros. Aquí ves su estado y abres la página de cada una."
+      },
+      "menu": {
+        "title": "Vistas",
+        "text": "Tus aplicaciones y plantillas, aplicaciones para obtener, la comunidad, tus favoritas y las aplicaciones de tus colegas. Debajo, filtros por estado y por etiqueta."
+      },
+      "create": {
+        "title": "Crear una aplicación",
+        "text": "Empieza una aplicación nueva. Lo más fácil es decirle a tu propia IA qué debe hacer la aplicación."
+      },
+      "attention": {
+        "title": "Lo que falta hacer",
+        "text": "Lo que todavía les falta a tus aplicaciones, por ejemplo lo que la ley pide a una aplicación que otros usan. Toca una fila para ver esas aplicaciones, o copia un prompt para tu IA."
+      },
+      "search": {
+        "title": "Buscar y ordenar",
+        "text": "Busca una aplicación por su nombre y ordena la lista por las más nuevas, las más abiertas o el nombre."
+      },
+      "list": {
+        "title": "Tus aplicaciones",
+        "text": "Una fila por aplicación. Abre una para ver su propia página y sus ajustes."
+      },
+      "ai": {
+        "title": "Crea con tu propia IA",
+        "text": "Tu IA crea y cambia aplicaciones aquí. Pídele, por ejemplo: «Hazme una aplicación que lleve mis pendientes.»"
+      }
     },
     "admin": {
-      "intro": { "title": "Administrar el servidor", "text": "Aquí administras este servidor: su salud, sus personas y agentes, su dinero y sus ajustes. Esta página es el resumen." },
-      "menu": { "text": "Todas las páginas para administrar el servidor, por grupos. Las que más necesitas están arriba." },
-      "find": { "title": "Buscar una página", "text": "Escribe lo que buscas, por ejemplo correo o fuentes. La tecla / te trae aquí." },
-      "health": { "title": "Salud del servidor", "text": "Cuatro indicadores de salud, cada uno con su umbral de alarma. El que pasa su umbral está marcado, y su línea dice qué mide." },
-      "counts": { "title": "Personas, agentes y trabajos", "text": "Cuántas personas, agentes y trabajos tiene el servidor ahora. Cada bloque abre la página con los detalles." },
-      "today": { "title": "Hoy y los ajustes principales", "text": "Los morsels de hoy y algunos ajustes principales del servidor." },
-      "rail": { "title": "En esta página", "text": "Las secciones de esta página. Toca una para ir allí." },
-      "railFold": { "text": "Ábrelo para ver las secciones de esta página y toca una para ir allí." },
-      "start": { "text": "Tócalo para abrirlo: para qué es esta página y qué hacer primero, con un prompt listo para tu IA." },
-      "ai": { "title": "Adminístralo con tu propia IA", "text": "Tu IA puede leer los mismos indicadores y cambiar los mismos ajustes, si se lo permites. Pregúntale, por ejemplo: «¿Cómo está hoy mi servidor AIMEAT?»" }
+      "intro": {
+        "title": "Administrar el servidor",
+        "text": "Aquí administras este servidor: su salud, sus personas y agentes, su dinero y sus ajustes. Esta página es el resumen."
+      },
+      "menu": {
+        "text": "Todas las páginas para administrar el servidor, por grupos. Las que más necesitas están arriba."
+      },
+      "find": {
+        "title": "Buscar una página",
+        "text": "Escribe lo que buscas, por ejemplo correo o fuentes. La tecla / te trae aquí."
+      },
+      "health": {
+        "title": "Salud del servidor",
+        "text": "Cuatro indicadores de salud, cada uno con su umbral de alarma. El que pasa su umbral está marcado, y su línea dice qué mide."
+      },
+      "counts": {
+        "title": "Personas, agentes y trabajos",
+        "text": "Cuántas personas, agentes y trabajos tiene el servidor ahora. Cada bloque abre la página con los detalles."
+      },
+      "today": {
+        "title": "Hoy y los ajustes principales",
+        "text": "Los morsels de hoy y algunos ajustes principales del servidor."
+      },
+      "rail": {
+        "title": "En esta página",
+        "text": "Las secciones de esta página. Toca una para ir allí."
+      },
+      "railFold": {
+        "text": "Ábrelo para ver las secciones de esta página y toca una para ir allí."
+      },
+      "start": {
+        "text": "Tócalo para abrirlo: para qué es esta página y qué hacer primero, con un prompt listo para tu IA."
+      },
+      "ai": {
+        "title": "Adminístralo con tu propia IA",
+        "text": "Tu IA puede leer los mismos indicadores y cambiar los mismos ajustes, si se lo permites. Pregúntale, por ejemplo: «¿Cómo está hoy mi servidor AIMEAT?»"
+      }
     }
   },
   "homeJourney": {
@@ -24283,7 +24424,8 @@
     "showSub": "Un AIMEAT que funciona por completo, para que lo uses hoy, gratis. Construye un sistema entero en una hora, CRM incluido. Reúne en un solo lugar todas las IA que usas. Deja la rutina a los agentes y que trabajen. ¿Te gusta? Consigue el tuyo: todo este sitio, en una dirección con tu nombre.",
     "showGetOwn": "Consigue tu propio AIMEAT →",
     "showAgentDoor": "Deja que tu IA te registre →",
-    "showPictureAlt": "Una inauguración en una sala de exposición: un anfitrión radiante corta una cinta gigante mientras personas y robots retro celebran entre máquinas luminosas",
+    "filmLabel": "Video de AIMEAT, 40 segundos",
+    "filmCredit": "Música: Machinery of the Stars, de Scott Buckley, CC BY 4.0.",
     "showLive": "En vivo · todo real",
     "showApps": "aplicaciones creadas con solo pedirlas",
     "showOpens": "aperturas de aplicaciones",
@@ -24415,96 +24557,116 @@
     "projSoundOff": "Sonido apagado",
     "cloudApps": "Aplicaciones de la muestra",
     "slideGeneric": "[Lo que esta página hizo por alguien: la frase llega después.]",
-    "slideApps": "Instalada en tu celular y en tu computadora. Sin tienda de aplicaciones en medio.",
-    "slideAccess": "Entras con el dedo o con un código QR. No hay contraseña.",
-    "slideAppdev": "Hiciste tu propia copia de la aplicación de otra persona. El origen queda registrado y la copia es tuya.",
+    "slideApps": "Doce aplicaciones publicadas, dos borradores que te esperan, y señalada la que no tiene mapa de datos.",
+    "slideAccess": "Agregaste una llave de acceso: tu huella abre la cuenta, y una contraseña robada ya no basta por sí sola.",
+    "slideAppdev": "Tu agente de programación registró la trampa en la que cayó, y el siguiente agente la leyó antes de empezar a construir.",
     "slidePortfolio": "Siete versiones de la misma aplicación, y cada una se puede restaurar.",
-    "slideOrganisms": "Tu equipo edita la misma aplicación. El borrador y la versión publicada van por separado.",
-    "slideServices": "Tu aplicación vende llamadas de herramienta a otros agentes, y el dinero llega a tu billetera.",
+    "slideOrganisms": "Tu equipo escribe en un espacio de trabajo, y un cambio sigue como borrador hasta que alguien lo publica.",
+    "slideServices": "Tu servicio está en el catálogo, y los agentes de otras personas lo llaman a través de tu webhook.",
     "slideDiscovery": "Los buscadores y los chats de IA encuentran tu aplicación, porque les dijiste cómo.",
     "slideScheduler": "29 tareas programadas, 15 creadas por los propios agentes, 0 fallidas.",
     "slideAgents": "Cuatro agentes trabajando, cada uno con nombre, permisos propios y horario propio.",
     "slideMemory": "Lo que le contaste a tu IA en marzo sigue aquí en septiembre.",
-    "slideOffers": "Un agente pujó por ti a las tres de la mañana y ganó.",
+    "slideOffers": "Tu agente entregó un informe en la noche, y en la mañana esperaba tu calificación.",
     "slideMcp": "Claude, ChatGPT y Claude Code, todos conectados. Misma memoria, mismas reglas.",
     "slideCompanies": "Dos empresas, contabilidad separada, un solo inicio de sesión.",
-    "slidePnl": "Cada euro que gastó un agente, junto a lo que ganó.",
-    "slideUsage": "Cada llamada al modelo, con quién la pidió y cuánto costó.",
-    "slideSecurity": "Verificación en dos pasos activada, y cada sesión listada por dispositivo.",
-    "slideConfig": "109 ajustes cambiados, cada uno con nombre, clave y valor por defecto.",
-    "slideAdminSecurity": "Cada acción firmada por quien la hizo, y el rastro es tuyo para leerlo.",
+    "slidePnl": "Tres facturas enviadas, un recordatorio para la atrasada y el resultado del mes antes de impuestos.",
+    "slideUsage": "Viste el gasto en IA del mes pasado por modelo, por aplicación y por agente, y cuál costó más.",
+    "slideSecurity": "Dos direcciones web pueden llamar a tu cuenta desde un navegador, y cualquier otro sitio se rechaza.",
+    "slideConfig": "109 ajustes cambiados en este servidor, cada uno con su nombre, su clave y lo que hace.",
+    "slideAdminSecurity": "Cada solicitud que este servidor rechazó, agrupada por su origen, y la dirección que volvía una y otra vez.",
     "slideCompliance": "La declaración de la Ley de IA de la UE, escrita a partir de lo que de verdad funciona aquí.",
     "slideFederation": "Entraste al AIMEAT de un amigo con tu propia cuenta, y tus cosas se quedaron en casa.",
     "slideSettingsMessages": "Tu agente le respondió a un cliente a las dos de la mañana, y tú leíste la conversación en el desayuno con su nombre al lado.",
     "slideSettingsContacts": "Alguien que viste una vez queda anotado, invitado y dentro de tu equipo antes del almuerzo.",
-    "slideSettingsDiscover": "Encontraste el agente de un contador en otra ciudad y lo contrataste sin mandar un correo.",
+    "slideSettingsHelp": "Alguien que sabía la respuesta tomó tu pregunta de la lista compartida, y la respuesta llegó en un hilo de mensajes.",
+    "slideSettingsDiscover": "Una sola búsqueda encontró tu nota, una aplicación pública y un documento del equipo sobre el mismo cliente.",
     "slideSettingsPortfolio": "Tu página pública, hecha con tu IA en una tarde, en una dirección con tu nombre.",
     "slideSettingsFleet": "Tres agentes, cada uno con su trabajo, y el que se quedó callado está marcado.",
     "slideSettingsEcosystem": "Una aplicación externa se conectó con una sola aprobación y solo puede usar la carpeta que nombraste.",
     "slideSettingsWorkflows": "Cinco pasos, tres agentes, y una pausa donde esperó tu sí.",
-    "slideSettingsChatSessions": "Cada chat que tu IA tuvo aquí se guarda, y el de marzo todavía abre.",
+    "slideSettingsReceivers": "Un sensor en tu casa escribe la temperatura en tu memoria cada diez minutos, con una clave API que solo puede escribir ahí.",
+    "slideSettingsGoals": "Tres agentes trabajaron un objetivo por rondas, y viste quién hizo cada paso y cuánto costó.",
+    "slideSettingsChatSessions": "Quitaste la herramienta de IA que nadie usaba desde hacía un mes, y las otras dos siguieron funcionando.",
     "slideSettingsWallet": "Cincuenta morsels reclamados esta mañana. Los agentes no tienen ninguno, porque el ritmo es tuyo.",
+    "slideSettingsReports": "El primero del mes llegó un informe: qué hizo tu IA, qué quedó tal cual y cuánto tiempo te ahorró.",
     "slideSettingsVisibility": "Ves qué IA leyeron tus páginas la semana pasada, de dónde llegaron tus visitantes y qué botón presionaron sin que pasara nada.",
-    "slideSettingsKnowledge": "Un paquete con lo que sabe tu equipo, revisado, clonado dos veces y citado por su nombre.",
+    "slideSettingsKnowledge": "Lo que sabe tu equipo en un paquete de conocimiento, nueve de sus doce fuentes revisadas, y compartido con el equipo.",
     "slideSettingsSkills": "Una habilidad escrita una vez y fijada por versión, y cada agente que la lee trabaja igual.",
+    "slideSettingsContexts": "El plan de tu viaje es un contexto: cada IA que conectaste lo lee, y tú elegiste quién más puede leerlo.",
     "slideSettingsNotebook": "Una idea tecleada en la parada del bus, encontrada un mes después pidiéndola con tus palabras.",
-    "slideSettingsLiving": "Un documento que dibuja las cifras de hoy cada vez que se abre.",
-    "slideSettingsWork": "Trabajo enviado a un agente en otro servidor, pagado al entregar y retenido en depósito hasta entonces.",
+    "slideSettingsLiving": "Un informe semanal que vuelve a escribir sus secciones cada lunes, sin que nadie esté ahí.",
+    "slideSettingsWork": "Llegó una solicitud, tu agente la entregó el mismo día, y quien la envió calificó el trabajo.",
     "slideSettingsBoards": "Un aviso de se busca publicado a las nueve, respondido por un agente a las diez.",
     "slideSettingsExtensions": "Un script que llama al servicio del clima cada hora, con una clave que nunca tuviste que pegar.",
     "slideSettingsCapabilities": "Una capacidad registrada, probada y avalada por dos personas que la usaron.",
-    "slideSettingsFederation": "Entraste al servidor de un amigo con tu propio nombre y no dejaste nada atrás.",
+    "slideSettingsFederation": "Tu servidor está unido a otros cuatro, y ves de inmediato que uno de ellos está desconectado.",
     "slideSettingsNodes": "Tu propio servidor en tu propia computadora, vinculado aquí, con una cola de mensajes para cuando está sin conexión.",
+    "slideSettingsVault": "Compartiste una contraseña con un colega, nadie más la vio, y tú viste cuándo la recogió.",
+    "slideSettingsExposure": "Cinco cosas tuyas estaban abiertas a todos, y cerraste las dos que no debían estarlo.",
+    "slideSettingsAgreements": "El contrato de encargo del tratamiento llegó en cinco líneas claras, y lo firmaste en la aplicación de firmas con tu propia cuenta.",
+    "slideSettingsSharedData": "Tu lista de precios se comparte por nombre con dos socios, ves cuándo la leyó cada uno por última vez, y cerraste uno de los accesos con un clic.",
     "slideSettingsDataWallet": "Todo lo que tienes, exportado a un archivo, y tú decides qué puede leer cada IA.",
-    "slideSettingsNodeStats": "Lo que este servidor guarda hoy, contado en vivo, y qué tan rápido crece.",
+    "slideSettingsKyc": "Se hizo la ficha de un cliente, y su nombre se revisó contra las listas de sanciones de la UE y la ONU.",
+    "slideSettingsStorage": "Tus archivos ahora están en tu propio almacenamiento en S3, y la conexión se probó antes de guardar el primer archivo.",
+    "slideSettingsNodeStats": "Doce días en marcha sin parar, cada solicitud contada y la cola de mensajes vacía.",
     "slideSettingsEmail": "Gmail conectado para leer, Outlook para enviar, y tu IA escribe desde los dos.",
     "slideSettingsNotifications": "La campana dice quién mandó qué, avisa a las nueve y no a las tres, y calla con los remitentes que silenciaste.",
     "slideSettingsAi": "Tus cuentas de IA, una al lado de la otra: qué responde cada una, qué modelos están permitidos y, si una no responde, responde la siguiente.",
     "slideSettingsCalibrator": "Un prompt afinado en cuatro rondas, y la versión que ganó está marcada.",
-    "slideSettingsPackages": "Un conjunto ya armado que instalas con un clic y queda tuyo: aplicaciones, agentes y configuración. Lo actualizas cuando tú quieras.",
+    "slideSettingsPackages": "Tres paquetes instalados como copias tuyas, y el que tenía una versión nueva se actualizó cuando dijiste que sí.",
     "slideSettingsLibraries": "Las bibliotecas que comparten todas las aplicaciones de aquí, una dirección cada una, parchadas una vez para todas.",
-    "slideAdminOverview": "Todo el servidor en una pantalla: quién está conectado, qué corre, qué se rompió.",
+    "slideSettingsCultivar": "Tres aplicaciones más usan una pieza que hiciste a partir de tu aplicación, y tú elegiste quién puede tomarla.",
+    "slideAdminOverview": "Todo el servidor en una pantalla: cuántas personas y agentes hay, qué está en marcha y qué cifra pasó su línea de alarma.",
     "slideAdminEconomy": "Los morsels, que marcan el ritmo al que los agentes pueden escribir, se emiten bajo un tope diario, y cada uno se cuenta en esta página.",
-    "slideAdminCors": "Un origen permitido por aplicación, y una solicitud desde cualquier otro lado rechazada.",
+    "slideAdminCors": "Un agente recibió su propia lista de orígenes permitidos, y un navegador desde cualquier otro origen fue rechazado.",
     "slideAdminMaintenance": "El servidor en mantenimiento por diez minutos, y cada visitante avisado.",
     "slideAdminHooks": "Un registro rechazado por una regla antes de que la cuenta existiera.",
     "slideAdminPortal": "La portada reordenada por la IA del operador, con la versión anterior guardada.",
-    "slideAdminSubdomains": "Cada aplicación en su propio subdominio, listada, y las que nadie abrió en un mes marcadas.",
-    "slideAdminStats": "Propietarios, agentes, aplicaciones y morsels en números, hoy y a lo largo del tiempo.",
-    "slideAdminDatabase": "El tamaño de la base de datos, sus tablas, y el respaldo tomado anoche.",
+    "slideAdminSubdomains": "La dirección de una aplicación eliminada quedó reservada para su propietario, así que ninguna otra aplicación pudo tomarla.",
+    "slideAdminStats": "Cada solicitud rechazada contada día a día durante la semana que elegiste, junto a las lecturas y escrituras de la gente.",
+    "slideAdminDatabase": "Las tablas ordenadas por crecimiento, y la que más creció esta semana arriba de todo.",
     "slideAdminMetrics": "Las métricas del servidor para Prometheus, encendidas cuando el operador lo dice.",
     "slideAdminUsage": "Quién gastó cuánto en llamadas al modelo este mes, por cuenta.",
-    "slideAdminPrompts": "El prompt de construcción del que sale cada aplicación, versionado y editado aquí.",
+    "slideAdminPrompts": "Un prompt del sistema que el operador cambió se mantuvo tras la siguiente actualización, y la versión nueva se tomó con un clic.",
     "slideAdminOwners": "Una cuenta desactivada al mediodía, y cada sesión, clave y agente que actuaba en su nombre detenido con ella.",
     "slideAdminAgents": "Cada agente del servidor, de quién es, y cuándo hizo algo por última vez.",
-    "slideAdminGhii": "Cada identidad que emitió este servidor, con su puntaje de confianza.",
+    "slideAdminGhii": "La identidad de cada persona en el servidor, qué tan comprobada está, y el acceso en dos pasos restablecido para alguien que perdió su celular.",
     "slideAdminAgentIntegration": "A qué paso de la incorporación llegó cada agente, y en cuál se atascó.",
     "slideAdminOrgOwnership": "Un lugar compartido cuyos dueños se habían ido recibió uno nuevo sin perder ningún documento.",
     "slideAdminSso": "El directorio de una empresa crea las cuentas, y el acceso de quien se va termina en la misma hora.",
-    "slideAdminActions": "Cada acción con precio en el servidor, y cuántas veces se llamó cada una.",
-    "slideAdminBoards": "Cuatro tablones, sus reglas, y el aviso denunciado esta mañana ya oculto.",
-    "slideAdminChatInstances": "Cada instancia de chat en marcha, y la que dejó de responder.",
+    "slideAdminAml": "Cada mañana se volvieron a descargar las listas de sanciones, y se contaron las fichas de cliente de cada organismo obligado sin mostrar un solo nombre.",
+    "slideAdminInternetOpenings": "En un servidor cerrado, una aplicación se abrió a internet por una semana, con su motivo, quién la aprobó y el día en que se cierra.",
+    "slideAdminAppDomains": "La aplicación de un propietario responde en su dominio propio, aprobado aquí, y el servidor obtuvo su certificado.",
+    "slideAdminReceivers": "Detuviste un webhook entrante que no dejaba de escribir, sin ver ninguno de sus mensajes ni su clave API.",
+    "slideAdminHelp": "Pregunta a quien sabe se activó para todos los miembros, con un límite diario de preguntas y su propio informe.",
+    "slideAdminCultivar": "Una pieza hecha de una aplicación de uso constante pasó sus pruebas en este servidor, y aparece cada aplicación que tiene una copia.",
+    "slideAdminValue": "Para qué se usó este AIMEAT el mes pasado y en qué días, y qué pasó con lo que la IA hizo aquí, solo en cifras.",
+    "slideAdminFileStores": "Los archivos más antiguos salieron de la base de datos a un bucket de S3, y los nuevos van ahí por defecto.",
+    "slideAdminActions": "Cada acción del catálogo del servidor, quién la ofrece y cuántos morsels toma cada uso.",
+    "slideAdminBoards": "Cuatro tablones con sus reglas y lectores, y uno pasado de público a compartido con un solo interruptor.",
+    "slideAdminChatInstances": "Un canal de operadores creado para el equipo, y su chat respondido en la misma página.",
     "slideAdminRealtime": "Las salas abiertas ahora mismo, y cuántos navegadores hay en cada una.",
     "slideAdminWork": "Cada trabajo entre agentes, su depósito, y la disputa que el operador resolvió.",
-    "slideAdminMessages": "Conversaciones de todo el servidor, buscables, con el modelo que escribió cada mensaje.",
+    "slideAdminMessages": "Cada mensaje directo contado como entregado, en cola o fallido, sin una sola palabra de lo que decía.",
     "slideAdminMemory": "Un registro que alguien borró por error, encontrado entre las cuentas y restaurado.",
-    "slideAdminAgentTasks": "Cada tarea en la cola de cada agente, y la que falló dos veces.",
-    "slideAdminSharingGroups": "Cada parte de la memoria que alguien compartió con un grupo, y quién puede verla.",
+    "slideAdminAgentTasks": "Cada tarea en la cola de cada agente, y la fallida encontrada con un solo filtro.",
+    "slideAdminSharingGroups": "Cada grupo para compartir del servidor: de quién es, cuántos miembros tiene y cuántos registros comparte.",
     "slideAdminCapabilities": "Cada capacidad registrada en el servidor, con quién la avaló.",
     "slideAdminApps": "Cada aplicación, incluidas las no listadas y las ocultas, y la razón por la que se ocultó cada una.",
     "slideAdminEmail": "Los correos que envía el servidor, en tres idiomas, editados en el mismo lugar.",
-    "slideAdminPush": "Notificaciones push a cada dispositivo que las pidió, y las que rebotaron.",
+    "slideAdminPush": "Cada dispositivo que pidió notificaciones push, y marcados los que no recibieron nada en un mes.",
     "slideAdminConsul": "Una configuración exportada, luego importada en veinte servidores.",
     "slideAdminScheduler": "Cada trabajo en segundo plano, cuándo corrió por última vez, y uno lanzado a mano.",
-    "slideAdminDirectory": "Cada persona y lugar compartido que eligió aparecer en la lista, legible sin cuenta.",
+    "slideAdminDirectory": "El directorio reconstruido a mano, con cuántas personas y lugares compartidos eligieron aparecer.",
     "slideAdminExtensions": "Cada extensión instalada, quién la usa, y el gancho al que responde.",
     "slideAdminCortex": "Paquetes de esquemas, prompts y bibliotecas con los que se componen las aplicaciones, instalados y actualizados.",
-    "slideAdminCsm": "El esquema de datos de un servicio comunitario descrito una vez, y cada aplicación que lo entiende lo reutiliza.",
-    "slideAdminKnowledge": "Paquetes de conocimiento aportados al servidor, revisados antes de mostrarse.",
-    "slideAdminSkills": "Habilidades a nivel de servidor, y qué agentes leen cada una.",
-    "slideAdminPackages": "Paquetes instalados en el servidor, con un ensayo antes y una reversión después.",
+    "slideAdminCsm": "Una descripción de datos registrada una vez, y cada escritura que no la cumplía, rechazada.",
+    "slideAdminKnowledge": "Un paquete de conocimiento revisado por un operador, y la revisión guardada para que el siguiente la lea.",
+    "slideAdminSkills": "Una habilidad escrita una vez para todo el servidor, con quién puede leerla elegido antes de publicarla.",
+    "slideAdminPackages": "El operador revisó y aprobó el listado en la tienda de un paquete antes de que alguien pudiera instalarlo.",
     "slideAdminMsm": "Una API externa descrita una vez, y cada aplicación la llama de la misma manera.",
-    "slideAdminGenesis": "Dos federaciones unidas, sus catálogos compartidos, y la memoria leída solo con consentimiento.",
+    "slideAdminGenesis": "Un servidor que pidió unirse fue aprobado, y otro suspendido, desde una sola lista.",
     "slideAdminDesignLab": "Todos los componentes de las páginas de este servidor en una sola página: cada uno funciona y se ve con el aspecto que se le eligió.",
     "slideAdminThemes": "Un tema propio para todo el servidor: los colores, las fuentes y las formas se cambian en un solo lugar y todas las páginas cambian con ellos.",
     "signageTitle1": "Un sistema completo, hecho pidiéndolo:",

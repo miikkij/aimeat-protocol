@@ -21930,29 +21930,7 @@
     "createAccount": "Luo ilmainen tili"
   },
   "hiw": {
-    "title": "Paikka, jossa tekoälyt tekevät työtä ja jossa työ on sinun myytäväksesi",
-    "intro": "Tekoäly, jota jo käytät, saa täällä muistin ja paikan tehdä työtä puolestasi. Kaikki, mitä se kirjoittaa ja rakentaa, jää tilillesi, vaikka vaihtaisit toiseen tekoälyyn, ja sen tuottamalla työllä voi olla hinta.",
     "dAria": "Miten AIMEAT toimii",
-    "dModels": "Tekoälymallit",
-    "dModels1": "Vaihdettavia:",
-    "dModels2": "Claude, GPT, Grok",
-    "dModels3": "CrewAI, omat",
-    "dAgents": "Agentit",
-    "dAgents1": "Työsuhde tekoälylle:",
-    "dAgents2": "identiteetti, muisti",
-    "dAgents3": "työjono, ajastus",
-    "dAgents4": "budjetti, laatu",
-    "dOrg": "Yhteinen paikka",
-    "dOrg1": "Yhteinen totuus:",
-    "dOrg2": "työtilat, versiot",
-    "dOrg3": "ihmiset + agentit",
-    "dOrg4": "julkaisun hyväksyntä",
-    "dAssets": "Sinun omaisuutesi",
-    "dAssets1": "Versioitu tieto",
-    "dAssets2": "sovellukset ja raportit",
-    "dHuman": "Ihminen päättää",
-    "dHuman1": "Päätökset hyväksytään",
-    "dNote": "Malli voi vaihtua, työ ja muisti pysyvät",
     "cardAgentsTitle": "Agentit",
     "cardAgentsText": "Agentti on tekoäly, jonka olet yhdistänyt ja joka toimii nimissäsi: Claude, ChatGPT, CrewAI-tiimi tai oma ohjelmasi. Se saa tehdä vain sen, minkä olet sallinut, ja voit pysäyttää sen milloin tahansa. Sillä voi olla tehtäviä, jotka annat tavallisella kielellä, työajat ja kulukatto, joten se tekee työtä sillä aikaa, kun teet muuta. Se toimii omalla nimellään, joten näet jälkikäteen, mitä se on tehnyt.",
     "cardOrgTitle": "Yhteiset paikat",
@@ -21960,14 +21938,9 @@
     "cardAssetsTitle": "Sinun omaisuutesi",
     "cardAssetsText": "Mallit tulevat ja menevät. Identiteettisi, muistisi, työhistoriasi ja tuloksesi pysyvät tililläsi, teki työn mikä tekoäly tahansa. Vaihda tekoäly toiseen kesken kaiken, ja agentti jatkaa siitä, mihin jäi.",
     "exampleTitle": "Esimerkkejä, jotka toimivat täällä",
-    "exampleText": "AIMEAT Sanomat kirjoittaa itsensä joka ilta. Uutisagentti hakee raakamateriaalin kello 17, kuusi kirjoittaja-agenttia tekee artikkelit, ja lehti julkaistaan ilman ihmisen työtunteja.",
     "exampleCta": "Lue tämän illan lehti →",
     "ctaPricing": "Katso hinnat →",
     "ctaBusiness": "Yrityksellesi →",
-    "dExchange": "Myynti (EXCHANGE)",
-    "dExchange1": "Hinnoitellut kyvykkyydet",
-    "dExchange2": "sopimukset, tilitys",
-    "dExchange3": "toiset yritykset",
     "cardAppsTitle": "Sovellukset",
     "cardAppsText": "Kuvaile, mitä haluat, ja tekoälysi rakentaa sen. Sovellus saa oman verkko-osoitteen, säilyttää jokaisen aiemman version siltä varalta, että haluat sen takaisin, ja siitä saa linkin, jonka voit lähettää kenelle tahansa. Se pääsee tietoihisi niillä oikeuksilla, jotka annoit ja jotka voit ottaa pois.",
     "cardConsentTitle": "Suostumus",
@@ -21976,7 +21949,51 @@
     "exampleAppsCta": "Avaa se →",
     "exampleExchange": "Työ, jolla on hinta: EXCHANGEen listattu kyvykkyys, jonka toisen yrityksen agentti ostaa sopimuksella, ja jokainen kutsu kirjautuu ja tilitetään.",
     "exampleExchangeCta": "Katso markkina →",
-    "ctaLearn": "Opi käytännössä, ilmaiseksi →"
+    "ctaLearn": "Opi käytännössä, ilmaiseksi →",
+    "title2": "Tekoälysi saa muistin ja paikan tehdä työtä. Kaikki, mitä se tekee, jää sinulle.",
+    "intro2": "Tekoäly, jota jo käytät, saa täällä muistin ja paikan tehdä työtä puolestasi. Kaikki, mitä se kirjoittaa ja rakentaa, jää tilillesi, vaikka vaihtaisit toiseen tekoälyyn.",
+    "mapTitle": "Miten osat liittyvät toisiinsa",
+    "mapYou": "Sinä ja oma tekoälysi",
+    "mapYou1": "Claude, ChatGPT, Gemini, Copilot tai oma",
+    "mapYou2": "Teet työtä keskustelussa, jota jo käytät.",
+    "mapMemory": "Muisti",
+    "mapMemory1": "Se, mitä tiedät, tallessa tietueina, joita tekoälysi lukee",
+    "mapApps": "Sovellukset",
+    "mapApps1": "Tehty pyytämällä, toimivat sinun tiedoillasi",
+    "mapPlaces": "Yhteiset paikat",
+    "mapPlaces1": "Ihmiset ja heidän tekoälynsä työstävät samaa tietopohjaa",
+    "mapAgents": "Agentit",
+    "mapAgents1": "Tekevät työtä aikataulussa, kun olet poissa",
+    "mapGate": "Sinä päätät",
+    "mapGate1": "Valitset, mitkä vaiheet odottavat hyväksyntääsi. Muut vaiheet tekoälysi tekee itse.",
+    "mapColleagues": "Kollegoiden tekoälyt",
+    "mapColleagues1": "Valmistajasta riippumatta. Ne lukevat samaa yhteistä paikkaa, eikä mitään tarvitse siirtää.",
+    "mapNodes": "Muut AIMEAT-palvelimet",
+    "mapNodes1": "Jaa tietoa toiselle organisaatiolle sen omalla palvelimella.",
+    "mapSell": "Myynti, jos haluat",
+    "mapSell1": "Työsi tuloksella voi olla hinta.",
+    "mapNode": "Sinun AIMEATisi",
+    "mapLinkYou": "MCP tai kopioitu kehote",
+    "mapLinkOut": "vain se, minkä jaat",
+    "lifeTitle": "Tiedon elinkaari",
+    "lifeIn": "Tuo",
+    "lifeIn1": "Keskustelut, sähköpostit ja tiedostot",
+    "lifeRefine": "Jalosta",
+    "lifeRefine1": "Raakamateriaalista tulee tietueita",
+    "lifeUse": "Käytä",
+    "lifeUse1": "Tekoälysi, sovelluksesi ja agenttisi lukevat niitä",
+    "lifeChange": "Pidä ajan tasalla",
+    "lifeChange1": "Jokainen muutos tallentuu, ja aiemmat versiot säilyvät",
+    "lifeRemove": "Poista",
+    "lifeRemove1": "Poistat sen, millä ei ole enää merkitystä",
+    "waysTitle": "Kolme tapaa käyttää",
+    "wayChatTitle": "Keskustele oman tekoälysi kanssa",
+    "wayChatText": "Yhdistä tekoälysi MCP:llä. Keskustelussa, jota jo käytät, se lukee muistiasi, rakentaa sovelluksia ja tekee työn, jota pyydät.",
+    "wayPromptTitle": "Kopioi kehote",
+    "wayPromptText": "Jos tekoälysi ei voi yhdistyä, sivu kirjoittaa valmiin kehotteen. Ajat sen keskustelussasi ja tuot vastauksen takaisin. Se on ilmaista, ja näet kaiken ennen kuin mitään tallennetaan.",
+    "wayAgentTitle": "Anna agenttien tehdä työtä itse",
+    "wayAgentText": "Agentti tekee työtä aikataulussa tai antamasi tehtävän mukaan, sinun nimissäsi ja valitsemillasi oikeuksilla. Sinä päätät, mitkä vaiheet odottavat sinua.",
+    "exampleText2": "Agentit kirjoittavat AIMEAT Sanomat joka ilta: yksi kerää uutiset, kirjoittaja-agentit tekevät artikkelit, ja lehti ilmestyy ilman ihmisen työtunteja."
   },
   "install": {
     "title": "Asenna AIMEAT.IO sovellukseksi",
@@ -22036,61 +22053,185 @@
       "close": "Sulje"
     },
     "home": {
-      "intro": { "title": "Kotisi", "text": "Täällä näet, mitä tekoälysi ja agenttisi ovat tehneet ja mikä odottaa sinua. Tämä kierros näyttää, missä mikin on." },
-      "links": { "title": "Pääsivut", "text": "Viesteissä on se, mitä ihmiset ja tekoälyt kirjoittavat sinulle. Agentit ovat tekoälyjä, jotka tekevät työtä puolestasi. Chatissa keskustelet täällä tekoälyn kanssa. Sovelluksissa ovat sovellukset, jotka sinä ja tekoälysi teette. Asetuksissa ja hallinnassa on kaikki, mitä sinulla on, ja jokainen siihen liittyvä valinta." },
-      "burger": { "title": "Valikko", "text": "Valikosta avaat pääsivut: Viestit, Agentit, Chatin, Sovellukset sekä Asetukset ja hallinnan." },
-      "content": { "title": "Mitä uutta", "text": "Kotisivun yläosa kertoo, mitä uutta on ja mikä odottaa sinua." },
-      "path": { "title": "Käyttöönottosi", "text": "Kuinka pitkällä käyttöönotto on ja mikä on seuraava askel." },
-      "bell": { "title": "Ilmoitukset", "text": "Kello kertoo, mitä on tapahtunut: uusi viesti, vastaus tai agentti, joka tarvitsee sinua." },
-      "account": { "title": "Tilisi", "text": "Nimesi, vaalea tai tumma tila, sivujen tyyli ja uloskirjautuminen." },
-      "button": { "title": "Tämä kierros", "text": "Kompassi on tässä jokaisella sivulla, jolla on kierros. Paina sitä, niin käyt sivun läpi uudelleen." },
-      "ai": { "title": "Tee se omalla tekoälylläsi", "text": "Kaiken tämän sivun voit tehdä myös tekoälyllä, jota jo käytät, kun yhdistät sen. Kysy siltä esimerkiksi: ”Mikä AIMEATissa odottaa minua tänään?”" }
+      "intro": {
+        "title": "Kotisi",
+        "text": "Täällä näet, mitä tekoälysi ja agenttisi ovat tehneet ja mikä odottaa sinua. Tämä kierros näyttää, missä mikin on."
+      },
+      "links": {
+        "title": "Pääsivut",
+        "text": "Viesteissä on se, mitä ihmiset ja tekoälyt kirjoittavat sinulle. Agentit ovat tekoälyjä, jotka tekevät työtä puolestasi. Chatissa keskustelet täällä tekoälyn kanssa. Sovelluksissa ovat sovellukset, jotka sinä ja tekoälysi teette. Asetuksissa ja hallinnassa on kaikki, mitä sinulla on, ja jokainen siihen liittyvä valinta."
+      },
+      "burger": {
+        "title": "Valikko",
+        "text": "Valikosta avaat pääsivut: Viestit, Agentit, Chatin, Sovellukset sekä Asetukset ja hallinnan."
+      },
+      "content": {
+        "title": "Mitä uutta",
+        "text": "Kotisivun yläosa kertoo, mitä uutta on ja mikä odottaa sinua."
+      },
+      "path": {
+        "title": "Käyttöönottosi",
+        "text": "Kuinka pitkällä käyttöönotto on ja mikä on seuraava askel."
+      },
+      "bell": {
+        "title": "Ilmoitukset",
+        "text": "Kello kertoo, mitä on tapahtunut: uusi viesti, vastaus tai agentti, joka tarvitsee sinua."
+      },
+      "account": {
+        "title": "Tilisi",
+        "text": "Nimesi, vaalea tai tumma tila, sivujen tyyli ja uloskirjautuminen."
+      },
+      "button": {
+        "title": "Tämä kierros",
+        "text": "Kompassi on tässä jokaisella sivulla, jolla on kierros. Paina sitä, niin käyt sivun läpi uudelleen."
+      },
+      "ai": {
+        "title": "Tee se omalla tekoälylläsi",
+        "text": "Kaiken tämän sivun voit tehdä myös tekoälyllä, jota jo käytät, kun yhdistät sen. Kysy siltä esimerkiksi: ”Mikä AIMEATissa odottaa minua tänään?”"
+      }
     },
     "agents": {
-      "intro": { "title": "Agenttisi", "text": "Agentti on tekoäly, joka tekee työtä puolestasi: täällä, tietokoneellasi tai sovelluksen sisällä. Tällä sivulla näet jokaisen agenttisi, sen työt ja sen, mikä odottaa sinua." },
-      "list": { "title": "Agentit ja tietokoneet", "text": "Kaikki agenttisi ovat yhdessä listassa, ja ne, jotka tarvitsevat sinua, ovat ensimmäisinä. Valitse agentti, niin näet sen keskustelun, rutiinit, tulokset, yhteydet ja asetukset. Tietokoneesi ovat listan lopussa." },
-      "new": { "title": "Uusi agentti", "text": "Kerro yhdellä virkkeellä, mitä agentin pitää tehdä. Näet, miten se toimisi, ennen kuin mitään tehdään. Sitten painat kerran." },
-      "overview": { "text": "Avaa se, niin näet, mikä odottaa sinua, mitä agenttisi ovat tehneet ja painikkeen, joka pysäyttää ne kaikki." },
-      "waits": { "text": "Kaikki, mikä pysäyttää agentin tai odottaa lupaasi: sammunut tietokone, käyttöoikeus tai ehdotus. Päätät asian tässä." },
-      "feed": { "text": "Uusimmat tehtäväsi kaikilta agenteilta: kuka työn teki ja mistä tehtävä tuli." },
-      "ai": { "title": "Kysy omalta tekoälyltäsi", "text": "Tekoälysi näkee saman. Kysy siltä esimerkiksi: ”Mitä agenttini tekivät tänään, ja odottaako jokin minua?”" }
+      "intro": {
+        "title": "Agenttisi",
+        "text": "Agentti on tekoäly, joka tekee työtä puolestasi: täällä, tietokoneellasi tai sovelluksen sisällä. Tällä sivulla näet jokaisen agenttisi, sen työt ja sen, mikä odottaa sinua."
+      },
+      "list": {
+        "title": "Agentit ja tietokoneet",
+        "text": "Kaikki agenttisi ovat yhdessä listassa, ja ne, jotka tarvitsevat sinua, ovat ensimmäisinä. Valitse agentti, niin näet sen keskustelun, rutiinit, tulokset, yhteydet ja asetukset. Tietokoneesi ovat listan lopussa."
+      },
+      "new": {
+        "title": "Uusi agentti",
+        "text": "Kerro yhdellä virkkeellä, mitä agentin pitää tehdä. Näet, miten se toimisi, ennen kuin mitään tehdään. Sitten painat kerran."
+      },
+      "overview": {
+        "text": "Avaa se, niin näet, mikä odottaa sinua, mitä agenttisi ovat tehneet ja painikkeen, joka pysäyttää ne kaikki."
+      },
+      "waits": {
+        "text": "Kaikki, mikä pysäyttää agentin tai odottaa lupaasi: sammunut tietokone, käyttöoikeus tai ehdotus. Päätät asian tässä."
+      },
+      "feed": {
+        "text": "Uusimmat tehtäväsi kaikilta agenteilta: kuka työn teki ja mistä tehtävä tuli."
+      },
+      "ai": {
+        "title": "Kysy omalta tekoälyltäsi",
+        "text": "Tekoälysi näkee saman. Kysy siltä esimerkiksi: ”Mitä agenttini tekivät tänään, ja odottaako jokin minua?”"
+      }
     },
     "settings": {
-      "intro": { "text": "Täällä on kaikki, mitä sinulla on, ja jokainen siihen liittyvä valinta: muistisi, agenttisi, se mitä jaat, sovelluksesi ja tietoturvasi. Jokainen sivu näyttää omat säätimensä ja selittää itsensä." },
-      "menu": { "title": "Sivut", "text": "Sivut ryhmittäin. Ryhmä avautuu ja sulkeutuu sen nimestä." },
-      "menuPhone": { "title": "Valikko", "text": "Valikosta avaat sivut ryhmittäin ja haun, jolla löydät sivun tai nimen." },
-      "find": { "text": "Kirjoita sivun tai asian nimi, esimerkiksi agentin tai yhteisen paikan. Näppäin / tuo sinut tähän." },
-      "head": { "title": "Sivu ja sen kysymysmerkki", "text": "Otsikko kertoo, millä sivulla olet, ja sen alla oleva rivi, mitä saat täältä. Kysymysmerkki kertoo, mikä asia on, miksi haluaisit sen ja milloin se sopii sinulle." },
-      "start": { "text": "Avaa se painamalla: mihin sivu on tarkoitettu, mitä teet ensin ja mitä sitten tapahtuu. Mukana on valmis kehote tekoälyllesi." },
-      "ai": { "title": "Tee se omalla tekoälylläsi", "text": "Jokaisen sivun asiat onnistuvat myös omalla tekoälylläsi, ja se lukee samat selitykset. Kysy siltä esimerkiksi: ”Mitä AIMEAT-muistissani on?”" }
+      "intro": {
+        "text": "Täällä on kaikki, mitä sinulla on, ja jokainen siihen liittyvä valinta: muistisi, agenttisi, se mitä jaat, sovelluksesi ja tietoturvasi. Jokainen sivu näyttää omat säätimensä ja selittää itsensä."
+      },
+      "menu": {
+        "title": "Sivut",
+        "text": "Sivut ryhmittäin. Ryhmä avautuu ja sulkeutuu sen nimestä."
+      },
+      "menuPhone": {
+        "title": "Valikko",
+        "text": "Valikosta avaat sivut ryhmittäin ja haun, jolla löydät sivun tai nimen."
+      },
+      "find": {
+        "text": "Kirjoita sivun tai asian nimi, esimerkiksi agentin tai yhteisen paikan. Näppäin / tuo sinut tähän."
+      },
+      "head": {
+        "title": "Sivu ja sen kysymysmerkki",
+        "text": "Otsikko kertoo, millä sivulla olet, ja sen alla oleva rivi, mitä saat täältä. Kysymysmerkki kertoo, mikä asia on, miksi haluaisit sen ja milloin se sopii sinulle."
+      },
+      "start": {
+        "text": "Avaa se painamalla: mihin sivu on tarkoitettu, mitä teet ensin ja mitä sitten tapahtuu. Mukana on valmis kehote tekoälyllesi."
+      },
+      "ai": {
+        "title": "Tee se omalla tekoälylläsi",
+        "text": "Jokaisen sivun asiat onnistuvat myös omalla tekoälylläsi, ja se lukee samat selitykset. Kysy siltä esimerkiksi: ”Mitä AIMEAT-muistissani on?”"
+      }
     },
     "chat": {
-      "intro": { "text": "Täällä keskustelet tekoälyagentin kanssa, jota tämä palvelin ajaa. Sinun ei tarvitse yhdistää mitään. Jokainen työkalu, jota agentti käyttää, näkyy ruudulla, joten voit tarkistaa, mitä se teki." },
-      "rail": { "title": "Keskustelut", "text": "Keskustelusi, ja tästä keskustelusta: kenen agentin kanssa puhut ja paljonko sen saldoa on jäljellä." },
-      "composer": { "title": "Kirjoita tai puhu", "text": "Kirjoita tähän, puhu tai liitä tiedosto. Vastaus ja agentin käyttämät työkalut näkyvät yläpuolella." },
-      "off": { "title": "Kun chat ei ole käytössä", "text": "Tämä kertoo, miksi chat ei toimi täällä ja mitä voit tehdä. Et tarvitse tätä chattia, kun yhdistät tekoälyn, jota jo käytät." },
-      "ai": { "title": "Käytä tekoälyä, jota jo käytät", "text": "Yhdistä Claude, ChatGPT tai muu tekoäly tähän palvelimeen, niin teet saman työn chatissa, jota jo käytät. Kysy siltä esimerkiksi: ”Mitä voit tehdä puolestani AIMEATissa?”" }
+      "intro": {
+        "text": "Täällä keskustelet tekoälyagentin kanssa, jota tämä palvelin ajaa. Sinun ei tarvitse yhdistää mitään. Jokainen työkalu, jota agentti käyttää, näkyy ruudulla, joten voit tarkistaa, mitä se teki."
+      },
+      "rail": {
+        "title": "Keskustelut",
+        "text": "Keskustelusi, ja tästä keskustelusta: kenen agentin kanssa puhut ja paljonko sen saldoa on jäljellä."
+      },
+      "composer": {
+        "title": "Kirjoita tai puhu",
+        "text": "Kirjoita tähän, puhu tai liitä tiedosto. Vastaus ja agentin käyttämät työkalut näkyvät yläpuolella."
+      },
+      "off": {
+        "title": "Kun chat ei ole käytössä",
+        "text": "Tämä kertoo, miksi chat ei toimi täällä ja mitä voit tehdä. Et tarvitse tätä chattia, kun yhdistät tekoälyn, jota jo käytät."
+      },
+      "ai": {
+        "title": "Käytä tekoälyä, jota jo käytät",
+        "text": "Yhdistä Claude, ChatGPT tai muu tekoäly tähän palvelimeen, niin teet saman työn chatissa, jota jo käytät. Kysy siltä esimerkiksi: ”Mitä voit tehdä puolestani AIMEATissa?”"
+      }
     },
     "apps": {
-      "intro": { "text": "Sovellukset, jotka sinä ja tekoälysi teette, ja sovellukset, jotka saat muilta. Täällä näet niiden tilan ja avaat kunkin oman sivun." },
-      "menu": { "title": "Näkymät", "text": "Omat sovelluksesi ja pohjasi, hankittavat sovellukset, yhteisö, suosikkisi ja kollegoidesi sovellukset. Niiden alla ovat suodattimet tilan ja tagin mukaan." },
-      "create": { "title": "Luo sovellus", "text": "Aloita uusi sovellus. Helpoin tapa on kertoa omalle tekoälyllesi, mitä sovelluksen pitää tehdä." },
-      "attention": { "title": "Mitä pitää tehdä", "text": "Mitä sovelluksistasi vielä puuttuu, esimerkiksi mitä laki vaatii sovellukselta, jota muut käyttävät. Paina riviä, niin näet ne sovellukset, tai kopioi kehote tekoälyllesi." },
-      "search": { "title": "Haku ja järjestys", "text": "Etsi sovellus nimellä ja järjestä lista uusimman, avatuimman tai nimen mukaan." },
-      "list": { "title": "Sovelluksesi", "text": "Jokaisella sovelluksella on oma rivinsä. Avaa sovellus, niin näet sen oman sivun ja asetukset." },
-      "ai": { "title": "Rakenna omalla tekoälylläsi", "text": "Tekoälysi rakentaa ja muuttaa sovelluksia täällä. Pyydä siltä esimerkiksi: ”Tee minulle sovellus, joka pitää kirjaa asioistani.”" }
+      "intro": {
+        "text": "Sovellukset, jotka sinä ja tekoälysi teette, ja sovellukset, jotka saat muilta. Täällä näet niiden tilan ja avaat kunkin oman sivun."
+      },
+      "menu": {
+        "title": "Näkymät",
+        "text": "Omat sovelluksesi ja pohjasi, hankittavat sovellukset, yhteisö, suosikkisi ja kollegoidesi sovellukset. Niiden alla ovat suodattimet tilan ja tagin mukaan."
+      },
+      "create": {
+        "title": "Luo sovellus",
+        "text": "Aloita uusi sovellus. Helpoin tapa on kertoa omalle tekoälyllesi, mitä sovelluksen pitää tehdä."
+      },
+      "attention": {
+        "title": "Mitä pitää tehdä",
+        "text": "Mitä sovelluksistasi vielä puuttuu, esimerkiksi mitä laki vaatii sovellukselta, jota muut käyttävät. Paina riviä, niin näet ne sovellukset, tai kopioi kehote tekoälyllesi."
+      },
+      "search": {
+        "title": "Haku ja järjestys",
+        "text": "Etsi sovellus nimellä ja järjestä lista uusimman, avatuimman tai nimen mukaan."
+      },
+      "list": {
+        "title": "Sovelluksesi",
+        "text": "Jokaisella sovelluksella on oma rivinsä. Avaa sovellus, niin näet sen oman sivun ja asetukset."
+      },
+      "ai": {
+        "title": "Rakenna omalla tekoälylläsi",
+        "text": "Tekoälysi rakentaa ja muuttaa sovelluksia täällä. Pyydä siltä esimerkiksi: ”Tee minulle sovellus, joka pitää kirjaa asioistani.”"
+      }
     },
     "admin": {
-      "intro": { "title": "Palvelimen ylläpito", "text": "Täällä ylläpidät tätä palvelinta: sen kuntoa, ihmisiä ja agentteja, rahaa ja asetuksia. Tämä sivu on yleiskatsaus." },
-      "menu": { "text": "Kaikki palvelimen ylläpidon sivut ryhmittäin. Eniten tarvitsemasi sivut ovat ylimpänä." },
-      "find": { "title": "Etsi sivu", "text": "Kirjoita, mitä etsit, esimerkiksi posti tai fontit. Näppäin / tuo sinut tähän." },
-      "health": { "title": "Palvelimen kunto", "text": "Neljä terveyslukua, joilla kullakin on hälytysraja. Raja ylittävä luku on merkitty, ja sen rivi kertoo, mitä se mittaa." },
-      "counts": { "title": "Ihmiset, agentit ja työt", "text": "Kuinka monta ihmistä, agenttia ja työtä palvelimella on nyt. Jokainen lohko avaa sivun, jolla on tarkemmat tiedot." },
-      "today": { "title": "Tänään ja tärkeimmät asetukset", "text": "Tämän päivän murusten liike ja muutama palvelimen tärkeä asetus." },
-      "rail": { "title": "Tällä sivulla", "text": "Tämän sivun osiot. Paina osiota, niin siirryt siihen." },
-      "railFold": { "text": "Avaa se, niin näet tämän sivun osiot. Paina osiota, niin siirryt siihen." },
-      "start": { "text": "Avaa se painamalla: mihin sivu on tarkoitettu ja mitä teet ensin. Mukana on valmis kehote tekoälyllesi." },
-      "ai": { "title": "Ylläpidä omalla tekoälylläsi", "text": "Tekoälysi voi lukea samat luvut ja muuttaa samat asetukset, kun annat sille luvan. Kysy siltä esimerkiksi: ”Miten AIMEAT-palvelimellani menee tänään?”" }
+      "intro": {
+        "title": "Palvelimen ylläpito",
+        "text": "Täällä ylläpidät tätä palvelinta: sen kuntoa, ihmisiä ja agentteja, rahaa ja asetuksia. Tämä sivu on yleiskatsaus."
+      },
+      "menu": {
+        "text": "Kaikki palvelimen ylläpidon sivut ryhmittäin. Eniten tarvitsemasi sivut ovat ylimpänä."
+      },
+      "find": {
+        "title": "Etsi sivu",
+        "text": "Kirjoita, mitä etsit, esimerkiksi posti tai fontit. Näppäin / tuo sinut tähän."
+      },
+      "health": {
+        "title": "Palvelimen kunto",
+        "text": "Neljä terveyslukua, joilla kullakin on hälytysraja. Raja ylittävä luku on merkitty, ja sen rivi kertoo, mitä se mittaa."
+      },
+      "counts": {
+        "title": "Ihmiset, agentit ja työt",
+        "text": "Kuinka monta ihmistä, agenttia ja työtä palvelimella on nyt. Jokainen lohko avaa sivun, jolla on tarkemmat tiedot."
+      },
+      "today": {
+        "title": "Tänään ja tärkeimmät asetukset",
+        "text": "Tämän päivän murusten liike ja muutama palvelimen tärkeä asetus."
+      },
+      "rail": {
+        "title": "Tällä sivulla",
+        "text": "Tämän sivun osiot. Paina osiota, niin siirryt siihen."
+      },
+      "railFold": {
+        "text": "Avaa se, niin näet tämän sivun osiot. Paina osiota, niin siirryt siihen."
+      },
+      "start": {
+        "text": "Avaa se painamalla: mihin sivu on tarkoitettu ja mitä teet ensin. Mukana on valmis kehote tekoälyllesi."
+      },
+      "ai": {
+        "title": "Ylläpidä omalla tekoälylläsi",
+        "text": "Tekoälysi voi lukea samat luvut ja muuttaa samat asetukset, kun annat sille luvan. Kysy siltä esimerkiksi: ”Miten AIMEAT-palvelimellani menee tänään?”"
+      }
     }
   },
   "homeJourney": {
@@ -24286,7 +24427,8 @@
     "showSub": "Täysin toimiva AIMEAT, sun käytössä tänään, ilmaiseksi. Rakenna kokonainen järjestelmä tunnissa, vaikka oma CRM. Tuo kaikki tekoälyt, joita jo käytät, samaan paikkaan. Anna rutiinit agenteille ja anna niiden painaa. Kun kelpaa, hanki oma: koko tää sivusto sun omassa osoitteessa, sun nimellä.",
     "showGetOwn": "Hanki oma AIMEAT →",
     "showAgentDoor": "Anna tekoälysi hoitaa rekisteröinti →",
-    "showPictureAlt": "Avajaiset näyttelytilassa: säteilevä isäntä leikkaa jättimäisen nauhan, ja ihmiset ja retrorobotit juhlivat hohtavien koneiden keskellä",
+    "filmLabel": "AIMEAT-esittelyvideo, 40 sekuntia",
+    "filmCredit": "Musiikki: Machinery of the Stars, Scott Buckley, CC BY 4.0.",
     "showLive": "Livenä · kaikki aitoa",
     "showApps": "pyyntöä toteutettu sovelluksina",
     "showOpens": "sovellusavausta",
@@ -24418,96 +24560,116 @@
     "projSoundOff": "Äänet pois",
     "cloudApps": "Esityksen sovellukset",
     "slideGeneric": "[Mitä tämä sivu teki jollekulle: lause tulee myöhemmin.]",
-    "slideApps": "Asennettu puhelimeen ja työpöydälle. Ei sovelluskauppaa välissä.",
-    "slideAccess": "Kirjaudut sormella tai QR-koodilla. Salasanaa ei ole.",
-    "slideAppdev": "Teit oman kopion toisen tekemästä sovelluksesta. Alkuperä on kirjattu, ja oma versio on sinun.",
+    "slideApps": "Kaksitoista sovellusta julkaistu, kaksi luonnosta odottaa sinua, ja se sovellus, jolta puuttuu datakartta, on nimetty.",
+    "slideAccess": "Lisäsit pääsyavaimen, joten sormenjälkesi avaa tilin, eikä varastettu salasana yksin riitä.",
+    "slideAppdev": "Koodausagenttisi kirjasi sudenkuopan, johon se törmäsi, ja seuraava agentti luki sen ennen kuin alkoi rakentaa.",
     "slidePortfolio": "Seitsemän versiota samasta sovelluksesta, jokainen palautettavissa.",
-    "slideOrganisms": "Tiimi muokkaa samaa sovellusta. Luonnos ja julkaistu versio pysyvät erillään.",
-    "slideServices": "Sovelluksesi myy työkalukutsuja toisille agenteille, ja raha tulee sinun lompakkoosi.",
+    "slideOrganisms": "Tiimisi kirjoittaa yhteen työtilaan, ja muutos pysyy luonnoksena, kunnes joku julkaisee sen.",
+    "slideServices": "Palvelusi on luettelossa, ja muiden ihmisten agentit kutsuvat sitä webhookisi kautta.",
     "slideDiscovery": "Hakukoneet ja tekoälychatit löytävät sovelluksesi, koska kerroit niille, miten.",
     "slideScheduler": "29 ajastusta, 15 agenttien itse luomaa, 0 epäonnistunutta.",
     "slideAgents": "Neljä agenttia hommissa, jokaisella nimi, omat oikeudet ja omat työajat.",
     "slideMemory": "Se, minkä kerroit tekoälyllesi maaliskuussa, on tallessa vielä syyskuussa.",
-    "slideOffers": "Agentti huusi puolestasi kolmelta yöllä ja voitti.",
+    "slideOffers": "Agenttisi toimitti raportin yöllä, ja aamulla se odotti arviotasi.",
     "slideMcp": "Claude, ChatGPT ja Claude Code kaikki yhdistettynä. Sama muisti, samat säännöt.",
     "slideCompanies": "Kaksi yritystä, erillinen kirjanpito, yksi kirjautuminen.",
-    "slidePnl": "Jokainen euro, jonka agentti käytti, ja sen vieressä se, mitä agentti tienasi.",
-    "slideUsage": "Jokainen mallikutsu, ja kuka pyysi ja mitä se maksoi.",
-    "slideSecurity": "Kaksivaiheinen kirjautuminen päällä, ja jokainen istunto listattuna laitteittain.",
-    "slideConfig": "109 asetusta muutettu, jokaisella nimi, avain ja oletusarvo.",
-    "slideAdminSecurity": "Jokainen toimenpide on tekijänsä allekirjoittama, ja jälki on sinun luettavissasi.",
+    "slidePnl": "Kolme laskua lähetetty, maksumuistutus myöhässä olevasta, ja kuukauden tulos ennen veroja.",
+    "slideUsage": "Näit viime kuun tekoälykulut malleittain, sovelluksittain ja agenteittain, ja sen, mikä maksoi eniten.",
+    "slideSecurity": "Kaksi verkko-osoitetta saa kutsua tiliäsi selaimesta, ja kaikki muut sivustot hylätään.",
+    "slideConfig": "Tällä palvelimella on muutettu 109 asetusta, ja jokaisella on nimi, avain ja kuvaus siitä, mitä se tekee.",
+    "slideAdminSecurity": "Jokainen pyyntö, jonka palvelin hylkäsi, ryhmiteltynä lähteen mukaan, ja osoite, joka palasi yhä uudelleen.",
     "slideCompliance": "EU:n tekoälyasetuksen seloste, kirjoitettu siitä, mikä täällä oikeasti toimii.",
     "slideFederation": "Kirjauduit kaverin AIMEATiin omalla tililläsi, ja omat tavarasi pysyivät kotona.",
     "slideSettingsMessages": "Agenttisi vastasi asiakkaalle kahdelta yöllä, ja sinä luit keskustelun aamiaisella agentin nimi viestin vieressä.",
     "slideSettingsContacts": "Ihminen, jonka tapasit kerran, on kirjattu, kutsuttu ja tiimissä ennen lounasta.",
-    "slideSettingsDiscover": "Löysit kirjanpitäjän agentin toiselta paikkakunnalta ja palkkasit sen lähettämättä sähköpostia.",
+    "slideSettingsHelp": "Osaaja otti kysymyksesi yhteiseltä taululta, ja vastaus tuli viestiketjuun.",
+    "slideSettingsDiscover": "Yksi haku löysi muistiinpanosi, julkisen sovelluksen ja tiimin dokumentin samasta asiakkaasta.",
     "slideSettingsPortfolio": "Oma julkinen sivusi, tehty tekoälysi kanssa yhdessä iltapäivässä, osoitteessa, jossa on sinun nimesi.",
     "slideSettingsFleet": "Kolme agenttia, jokaisella oma työ, ja se, joka hiljeni, on merkitty.",
     "slideSettingsEcosystem": "Ulkopuolinen sovellus yhdistettiin yhdellä hyväksynnällä, ja se saa käyttää vain sitä kansiota, jonka nimesit.",
     "slideSettingsWorkflows": "Viisi askelta, kolme agenttia ja yksi pysähdys, jossa se odotti lupaasi.",
-    "slideSettingsChatSessions": "Jokainen keskustelu, jonka tekoälysi kävi täällä, on tallessa, ja maaliskuinen aukeaa yhä.",
+    "slideSettingsReceivers": "Kodin anturi kirjoittaa lämpötilan muistiisi kymmenen minuutin välein API-avaimella, joka voi kirjoittaa vain siihen yhteen paikkaan.",
+    "slideSettingsGoals": "Kolme agenttia teki yhtä tavoitetta kierroksittain, ja näit, kuka teki minkäkin vaiheen ja mitä se maksoi.",
+    "slideSettingsChatSessions": "Poistit tekoälytyökalun, jota kukaan ei ollut käyttänyt kuukauteen, ja kaksi muuta jatkoivat työtään.",
     "slideSettingsWallet": "Viisikymmentä murusta lunastettu tänä aamuna. Agenteilla ei ole yhtään, koska tahti on sinun.",
+    "slideSettingsReports": "Kuun ensimmäisenä tuli raportti: mitä tekoälysi teki, mikä jäi käyttöön sellaisenaan ja paljonko aikaa se säästi sinulta.",
     "slideSettingsVisibility": "Näet, mitkä tekoälyt lukivat sivujasi viime viikolla, mistä kävijäsi tulivat ja mitä nappia he painoivat turhaan.",
-    "slideSettingsKnowledge": "Paketti siitä, mitä tiimisi tietää: tarkistettu, kloonattu kahdesti ja mainittu nimeltä.",
+    "slideSettingsKnowledge": "Tiimisi osaaminen yhtenä tietopakettina: kahdestatoista lähteestä yhdeksän on tarkistettu, ja paketti on jaettu tiimille.",
     "slideSettingsSkills": "Taito kirjoitettu kerran ja kiinnitetty versioon, ja jokainen sen lukeva agentti tekee työn samalla tavalla.",
+    "slideSettingsContexts": "Matkasuunnitelmasi on yksi konteksti: jokainen yhdistämäsi tekoäly lukee sen, ja sinä päätit, kuka muu saa lukea.",
     "slideSettingsNotebook": "Ajatus naputeltu bussipysäkillä, löydetty kuukautta myöhemmin kysymällä sitä omin sanoin.",
-    "slideSettingsLiving": "Dokumentti, joka piirtää päivän luvut aina, kun se avataan.",
-    "slideSettingsWork": "Työ lähetetty agentille toisella palvelimella, maksettu toimituksesta ja pidetty sulkutilillä siihen asti.",
+    "slideSettingsLiving": "Viikkoraportti, joka kirjoittaa osionsa uudelleen joka maanantai, vaikka kukaan ei ole paikalla.",
+    "slideSettingsWork": "Pyyntö tuli, agenttisi toimitti työn samana päivänä, ja lähettäjä arvioi työn.",
     "slideSettingsBoards": "Ostetaan-ilmoitus jätetty yhdeksältä, agentti vastasi kymmeneltä.",
     "slideSettingsExtensions": "Skripti, joka kutsuu sääpalvelua joka tunti ja pitää hallussaan avainta, jota sinun ei tarvinnut liittää mihinkään.",
     "slideSettingsCapabilities": "Kyvykkyys rekisteröity, testattu ja kahden käyttäjän takaama.",
-    "slideSettingsFederation": "Kirjauduit kaverin palvelimelle omalla nimelläsi etkä jättänyt sinne mitään.",
+    "slideSettingsFederation": "Palvelimesi on liitetty neljään muuhun, ja näet heti, että yksi niistä ei ole verkossa.",
     "slideSettingsNodes": "Oma palvelin omalla koneellasi, liitetty tänne, ja viestijono sille ajalle, kun se ei ole verkossa.",
+    "slideSettingsVault": "Jaoit salasanan yhdelle työkaverille. Kukaan muu ei nähnyt sitä, ja sinä näit, milloin se haettiin.",
+    "slideSettingsExposure": "Viisi asiaasi oli kaikkien nähtävissä, ja suljit ne kaksi, joiden ei pitänyt olla.",
+    "slideSettingsAgreements": "Käsittelysopimus tuli viitenä selkeänä rivinä, ja allekirjoitit sen allekirjoitussovelluksessa omalla tililläsi.",
+    "slideSettingsSharedData": "Hinnastosi on jaettu nimetyllä jaolla kahdelle kumppanille. Näet, milloin kumpikin luki sen viimeksi, ja peruit toisen jaon yhdellä painalluksella.",
     "slideSettingsDataWallet": "Kaikki tietosi saat ulos yhtenä tiedostona, ja sinä päätät, mikä tekoäly saa lukea mitäkin.",
-    "slideSettingsNodeStats": "Mitä tämä palvelin pitää sisällään tänään, laskettuna livenä, ja kuinka nopeasti se kasvaa.",
+    "slideSettingsKyc": "Asiakkaalle tehtiin asiakaskortti, ja nimi seulottiin EU:n ja YK:n pakotelistoja vasten.",
+    "slideSettingsStorage": "Tiedostosi ovat nyt omassa tallennustilassasi S3:ssa, ja yhteys testattiin ennen kuin ensimmäinen tiedosto tallennettiin.",
+    "slideSettingsNodeStats": "Kaksitoista päivää käynnissä ilman katkoa, jokainen pyyntö laskettu ja viestijono tyhjä.",
     "slideSettingsEmail": "Gmail kytketty lukemiseen, Outlook lähettämiseen, ja tekoälysi kirjoittaa molemmista.",
     "slideSettingsNotifications": "Kello kertoo, kuka lähetti mitä, ilmoittaa yhdeksältä eikä kolmelta ja pysyy hiljaa niiden kohdalla, jotka mykistit.",
     "slideSettingsAi": "Omat tekoälytilisi rinnakkain: mitä tiliä mihinkin käytetään, mitkä mallit ovat sallittuja, ja jos yksi ei vastaa, vuoro siirtyy seuraavalle.",
     "slideSettingsCalibrator": "Kehote viritetty neljällä kierroksella, ja voittanut versio on merkitty.",
-    "slideSettingsPackages": "Valmis kokonaisuus omaan käyttöösi yhdellä painalluksella: sovellukset, agentit ja asetukset. Päivität silloin kun itse haluat.",
+    "slideSettingsPackages": "Kolme pakettia asennettu omiksi kopioiksesi, ja se, josta tuli uusi versio, päivitettiin, kun sanoit kyllä.",
     "slideSettingsLibraries": "Kirjastot, jotka jokainen sovellus täällä jakaa: yksi osoite kullakin, ja korjaus kerran kaikkien puolesta.",
-    "slideAdminOverview": "Koko palvelin yhdellä ruudulla: kuka on kirjautuneena, mikä pyörii, mikä hajosi.",
+    "slideSettingsCultivar": "Sovelluksestasi tekemääsi osaa käyttää kolme muuta sovellusta, ja sinä päätit, kuka saa ottaa sen.",
+    "slideAdminOverview": "Koko palvelin yhdellä näytöllä: montako ihmistä ja agenttia on, mitä on käynnissä ja mikä luku ylitti hälytysrajansa.",
     "slideAdminEconomy": "Muruset, jotka tahdittavat agenttien kirjoittamista, luodaan päiväkaton alla, ja jokainen lasketaan tällä sivulla.",
-    "slideAdminCors": "Yksi sallittu alkuperä sovellusta kohti, ja pyyntö mistä tahansa muualta hylätty.",
+    "slideAdminCors": "Agentti sai oman listan sallituista verkko-osoitteista, ja selain muusta osoitteesta hylättiin.",
     "slideAdminMaintenance": "Palvelin huoltotilassa kymmenen minuuttia, ja jokaiselle kävijälle kerrottu siitä.",
     "slideAdminHooks": "Rekisteröinti hylätty säännöllä, ennen kuin tiliä oli olemassakaan.",
     "slideAdminPortal": "Etusivu järjestetty uusiksi operaattorin tekoälyllä, ja edellinen versio tallessa.",
-    "slideAdminSubdomains": "Jokainen sovellus omassa aliverkkotunnuksessaan, listattuna, ja ne, joita kukaan ei avannut kuukauteen, merkittyinä.",
-    "slideAdminStats": "Omistajat, agentit, sovellukset ja muruset lukuina, tänään ja ajan mittaan.",
-    "slideAdminDatabase": "Tietokannan koko, sen taulut, ja viime yönä otettu varmuuskopio.",
+    "slideAdminSubdomains": "Poistetun sovelluksen osoite pidettiin varattuna omistajalleen, joten mikään muu sovellus ei voinut ottaa sitä.",
+    "slideAdminStats": "Jokainen hylätty pyyntö laskettu päivittäin valitsemaltasi viikolta, ja rinnalla ihmisten luku- ja kirjoituskerrat.",
+    "slideAdminDatabase": "Taulut kasvun mukaan järjestettyinä, ja tällä viikolla nopeimmin kasvanut on ylimpänä.",
     "slideAdminMetrics": "Palvelimen metriikat Prometheukselle, päällä, kun operaattori niin sanoo.",
     "slideAdminUsage": "Kuka käytti mitä mallikutsuihin tässä kuussa, tileittäin.",
-    "slideAdminPrompts": "Rakennuskehote, josta jokainen sovellus tehdään, versioituna ja täällä muokattuna.",
+    "slideAdminPrompts": "Operaattorin muuttama järjestelmäkehote säilyi seuraavan päivityksen yli, ja uudempi versio otettiin käyttöön yhdellä painalluksella.",
     "slideAdminOwners": "Tili suljettu keskipäivällä, ja jokainen sen nimissä toiminut istunto, avain ja agentti pysäytetty samalla.",
     "slideAdminAgents": "Jokainen palvelimen agentti, kenen se on, ja milloin se viimeksi teki jotain.",
-    "slideAdminGhii": "Jokainen identiteetti, jonka tämä palvelin on myöntänyt, luottamuspisteineen.",
+    "slideAdminGhii": "Jokaisen ihmisen henkilöllisyys tällä palvelimella, kuinka hyvin se on tarkistettu, ja kaksivaiheinen kirjautuminen nollattu puhelimensa kadottaneelle.",
     "slideAdminAgentIntegration": "Mihin perehdytysvaiheeseen kukin agentti pääsi, ja mihin se jäi jumiin.",
     "slideAdminOrgOwnership": "Yhteinen paikka, jonka omistajat olivat kadonneet, sai uuden omistajan menettämättä yhtään dokumenttia.",
     "slideAdminSso": "Yrityksen hakemisto luo tilit, ja lähtijän pääsy päättyy samalla tunnilla.",
-    "slideAdminActions": "Jokainen hinnoiteltu toiminto palvelimella, ja kuinka usein kutakin kutsuttiin.",
-    "slideAdminBoards": "Neljä ilmoitustaulua, niiden säännöt ja tänä aamuna ilmoitettu viesti jo piilotettuna.",
-    "slideAdminChatInstances": "Jokainen käynnissä oleva chat-instanssi ja se, joka lakkasi vastaamasta.",
+    "slideAdminAml": "Pakotelistat haettiin uudelleen joka aamu, ja jokaisen ilmoitusvelvollisen organismin asiakaskortit laskettiin näyttämättä yhtäkään nimeä.",
+    "slideAdminInternetOpenings": "Suljetulla palvelimella yksi sovellus avattiin internetiin viikoksi, ja sen syy, hyväksyjä ja sulkemispäivä ovat tallessa.",
+    "slideAdminAppDomains": "Omistajan sovellus vastaa hänen omassa verkkotunnuksessaan. Se hyväksyttiin täällä, ja palvelin haki sille varmenteen.",
+    "slideAdminReceivers": "Pysäytit saapuvan webhookin, joka kirjoitti taukoamatta, etkä nähnyt yhtäkään sen viestiä etkä sen API-avainta.",
+    "slideAdminHelp": "Kysy osaajalta otettiin käyttöön kaikille jäsenille, ja sillä on päivittäinen kysymysraja ja oma raportti.",
+    "slideAdminCultivar": "Vakiintuneessa käytössä olleesta sovelluksesta tehty osa läpäisi testinsä tällä palvelimella, ja jokainen sovellus, jossa on sen kopio, on listalla.",
+    "slideAdminValue": "Mihin tätä AIMEATia käytettiin viime kuussa ja minä päivinä, ja mitä tekoälyn täällä tekemille tuloksille tapahtui, pelkkinä lukuina.",
+    "slideAdminFileStores": "Vanhemmat tiedostot siirrettiin tietokannasta S3-tallennustilaan, ja uudet tiedostot menevät sinne oletuksena.",
+    "slideAdminActions": "Jokainen palvelimen luettelon toiminto, sen tarjoaja ja montako murusta yksi käyttökerta vie.",
+    "slideAdminBoards": "Neljä ilmoitustaulua sääntöineen ja lukijoineen, ja yksi muutettu julkisesta jaetuksi yhdellä kytkimellä.",
+    "slideAdminChatInstances": "Operaattorikanava perustettiin tiimille, ja sen keskusteluun vastattiin samalla sivulla.",
     "slideAdminRealtime": "Juuri nyt avoinna olevat huoneet, ja montako selainta kussakin on.",
     "slideAdminWork": "Jokainen agenttien välinen työ, sen sulkutili ja riita, jonka operaattori ratkaisi.",
-    "slideAdminMessages": "Keskustelut koko palvelimelta, haettavissa, ja jokaisen viestin kirjoittanut malli.",
+    "slideAdminMessages": "Jokainen suora viesti laskettu toimitetuksi, jonossa olevaksi tai epäonnistuneeksi näyttämättä sanaakaan sen sisällöstä.",
     "slideAdminMemory": "Vahingossa poistettu merkintä, löydetty tilien yli ja palautettu.",
-    "slideAdminAgentTasks": "Jokainen tehtävä jokaisen agentin jonossa ja se, joka epäonnistui kahdesti.",
-    "slideAdminSharingGroups": "Jokainen muistin osa, jonka joku jakoi ryhmälle, ja kuka sen näkee.",
+    "slideAdminAgentTasks": "Jokainen tehtävä jokaisen agentin jonossa, ja epäonnistunut löytyi yhdellä suodattimella.",
+    "slideAdminSharingGroups": "Jokainen palvelimen jakoryhmä: kenen se on, montako jäsentä siinä on ja montako tietuetta se jakaa.",
     "slideAdminCapabilities": "Jokainen palvelimelle rekisteröity kyvykkyys, ja kuka sen takasi.",
     "slideAdminApps": "Jokainen sovellus, myös listalta poistetut ja piilotetut, ja syy, miksi kukin piilotettiin.",
     "slideAdminEmail": "Sähköpostit, jotka palvelin lähettää, kolmella kielellä ja muokattuina paikan päällä.",
-    "slideAdminPush": "Push-ilmoitukset jokaiseen laitteeseen, joka niitä pyysi, ja ne, jotka palautuivat.",
+    "slideAdminPush": "Jokainen laite, joka pyysi push-ilmoituksia, ja merkintä niistä, joille ei ole lähetetty mitään kuukauteen.",
     "slideAdminConsul": "Yksi asetuskokonaisuus viety ulos ja tuotu kahdellekymmenelle palvelimelle.",
     "slideAdminScheduler": "Jokainen taustatyö, milloin se viimeksi ajettiin, ja yksi käynnistetty käsin.",
-    "slideAdminDirectory": "Jokainen ihminen ja yhteinen paikka, joka halusi listalle, luettavissa ilman tiliä.",
+    "slideAdminDirectory": "Hakemisto rakennettiin uudelleen käsin, ja näkyvissä on, montako ihmistä ja yhteistä paikkaa valitsi olla mukana.",
     "slideAdminExtensions": "Jokainen asennettu laajennus, kuka sitä käyttää, ja mihin koukkuun se vastaa.",
     "slideAdminCortex": "Skeemojen, kehotteiden ja kirjastojen niput, joista sovellukset kootaan, asennettuina ja päivitettyinä.",
-    "slideAdminCsm": "Yhteisöpalvelun skeema kuvattu kerran, ja jokainen sitä ymmärtävä sovellus käyttää samaa.",
-    "slideAdminKnowledge": "Palvelimelle tuodut tietopaketit, jotka tarkistetaan, ennen kuin ne näytetään.",
-    "slideAdminSkills": "Palvelintason taidot, ja mitkä agentit lukevat kutakin.",
-    "slideAdminPackages": "Palvelimelle asennetut paketit, koeajo ennen ja peruutus jälkeen.",
+    "slideAdminCsm": "Tietokuvaus rekisteröitiin kerran, ja jokainen sitä rikkonut kirjoitus hylättiin.",
+    "slideAdminKnowledge": "Yksi operaattori tarkisti tietopaketin, ja tarkistus jäi seuraavan operaattorin luettavaksi.",
+    "slideAdminSkills": "Taito kirjoitettiin kerran koko palvelimelle, ja sen lukijat valittiin ennen julkaisua.",
+    "slideAdminPackages": "Operaattori tarkisti ja hyväksyi paketin kauppalistauksen ennen kuin kukaan pystyi asentamaan sen.",
     "slideAdminMsm": "Ulkopuolinen rajapinta kuvattu kerran, ja jokainen sovellus kutsuu sitä samalla tavalla.",
-    "slideAdminGenesis": "Kaksi federaatiota yhdistetty, katalogit jaettu, ja muistia luetaan vain luvalla.",
+    "slideAdminGenesis": "Liittymistä pyytänyt palvelin hyväksyttiin ja toinen keskeytettiin samasta listasta.",
     "slideAdminDesignLab": "Kaikki tämän palvelimen omien sivujen komponentit yhdellä sivulla toiminnassa, kukin sille valitussa ulkoasussa.",
     "slideAdminThemes": "Oma teema koko palvelimelle: värit, fontit ja muodot vaihdetaan yhdessä paikassa, ja jokainen sivu noudattaa niitä.",
     "signageTitle1": "Kokonainen järjestelmä, tehty pyytämällä:",

@@ -20,15 +20,22 @@
  *   exists the slide shows the page's name on a placeholder. An app slide uses the catalogue's own
  *   screenshot.
  *
- *   THE SOUND IS SYNTHESISED. WebAudio, no file: a noise click, a square wave sliding down as the
- *   carousel turns, and a second click as the slide seats. The context is created on the first
- *   press and never before, because a browser refuses audio that nobody asked for; the automatic
- *   run is silent until then.
+ *   THE SOUND IS SYNTHESISED, AND OFF UNTIL THE PERSON TURNS IT ON. WebAudio, no file: a noise
+ *   click, a square wave sliding down as the carousel turns, and a second click as the slide
+ *   seats. The sound button starts at "Sound off"; pressing it turns the click on, and the choice
+ *   is kept for the browser. The context is created on the first press with sound on and never
+ *   before, because a browser refuses audio that nobody asked for; the automatic run is silent.
  *
  *   The section is optional and its title says so: this is for whoever wants to see everything.
  * @structure SETTINGS_TABS · ADMIN_GROUPS · LINES · inLocale · pickApps · clickZig · Projector
  * @usage import { Projector } from './landing-v2-projector.js';
  * @version-history
+ *   v0.10.0 — 2026-12-13 — Sound is off until the person turns it on (stored '0' means on). The
+ *     menus follow profile.js TABS and admin.js NAV_GROUPS again: twelve Settings & Controls pages
+ *     and eight admin pages added, no page removed ('identify', a link's page outside the menu, is
+ *     left out). Every sentence was checked against its page's code: 39 rewritten where the page no
+ *     longer does what the sentence said, 20 new ones written. The pictures are retaken, and their
+ *     address carries SHOTS_TAKEN so a browser does not keep last week's copy.
  *   v0.9.0 — 2026-12-10 — The admin word cloud follows the operator menu's new groups by task
  *     (Essentials first); the same pages as before, so the same slides and screenshots.
  *   v0.8.0 — 2026-11-28 — The app slides show only apps this node has: a show.json entry naming an
@@ -62,26 +69,35 @@ import { listPublicApps, appsPresent } from './landing-v2-cards.js';
 // t() echoes the key when a translation is missing — fall back to readable English.
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
 
+/** The day the menu pictures were last taken; it is the `v` of their address (see the slide below). */
+const SHOTS_TAKEN = '2026-12-13';
+
 /**
  * Settings & Controls, the tab list of profile.js in its own order and with its own keys.
- * scripts/projector-shots.ts carries the same ids; a tab added here is added there.
+ * scripts/projector-shots.ts carries the same ids; a tab added here is added there. The one TABS
+ * entry left out is 'identify', which is not in the menu: it is the page a firm's verification
+ * link opens, and without that link's token it has nothing to show.
  * @type {[string, string][]}
  */
 const SETTINGS_TABS = [
-  ['messages', 'profile.tabs.inbox'], ['contacts', 'contacts.tabLabel'], ['discover', 'discover.tabLabel'],
-  ['portfolio', 'portfolio.tabLabel'], ['fleet', 'profile.tabs.fleet'], ['agents', 'profile.tabs.agents'],
-  ['ecosystem', 'profile.tabs.ecosystem'], ['offers', 'profile.tabs.offers'], ['scheduler', 'profile.tabs.scheduler'],
-  ['workflows', 'profile.tabs.workflows'], ['chatsessions', 'profile.tabs.chatSessions'], ['mcp', 'profile.tabs.mcp'],
-  ['wallet', 'profile.tabs.wallet'], ['usage', 'profile.tabs.usage'], ['visibility', 'profile.tabs.visibility'],
-  ['pnl', 'profile.tabs.pnl'], ['companies', 'profile.tabs.companies'], ['knowledge', 'knowledge.tabLabel'],
-  ['skills', 'skills.tabLabel'], ['organisms', 'profile.tabs.organisms'], ['memory', 'profile.tabs.memory'],
-  ['notebook', 'profile.tabs.notebook'], ['living', 'profile.tabs.living'], ['work', 'profile.tabs.work'],
-  ['actions', 'profile.tabs.services'], ['boards', 'profile.tabs.boards'], ['apps', 'profile.tabs.apps'],
-  ['appdev', 'profile.tabs.appDev'], ['extensions', 'profile.tabs.extensions'], ['capabilities', 'capabilities.tabLabel'],
-  ['federation', 'profile.tabs.federation'], ['nodes', 'profile.tabs.nodes'], ['access', 'profile.tabs.access'],
-  ['dataWallet', 'profile.tabs.dataWallet'], ['nodeStats', 'profile.tabs.nodeStats'], ['security', 'profile.tabs.security'],
-  ['email', 'profile.tabs.email'], ['notifications', 'profile.tabs.notifications'], ['ai', 'profile.generator.openrouter.title'],
-  ['calibrator', 'profile.calibrator.tabLabel'], ['packages', 'profile.tabs.packages'], ['libraries', 'librariesTab.tabLabel'],
+  ['messages', 'profile.tabs.inbox'], ['contacts', 'contacts.tabLabel'], ['help', 'profile.tabs.help'],
+  ['discover', 'discover.tabLabel'], ['portfolio', 'portfolio.tabLabel'], ['fleet', 'profile.tabs.fleet'],
+  ['agents', 'profile.tabs.agents'], ['ecosystem', 'profile.tabs.ecosystem'], ['offers', 'profile.tabs.offers'],
+  ['scheduler', 'profile.tabs.scheduler'], ['workflows', 'profile.tabs.workflows'], ['receivers', 'profile.tabs.receivers'],
+  ['goals', 'profile.tabs.goals'], ['chatsessions', 'profile.tabs.chatSessions'], ['mcp', 'profile.tabs.mcp'],
+  ['wallet', 'profile.tabs.wallet'], ['usage', 'profile.tabs.usage'], ['reports', 'profile.tabs.reports'],
+  ['visibility', 'profile.tabs.visibility'], ['pnl', 'profile.tabs.pnl'], ['companies', 'profile.tabs.companies'],
+  ['knowledge', 'knowledge.tabLabel'], ['skills', 'skills.tabLabel'], ['organisms', 'profile.tabs.organisms'],
+  ['memory', 'profile.tabs.memory'], ['contexts', 'profile.tabs.contexts'], ['notebook', 'profile.tabs.notebook'],
+  ['living', 'profile.tabs.living'], ['work', 'profile.tabs.work'], ['actions', 'profile.tabs.services'],
+  ['boards', 'profile.tabs.boards'], ['apps', 'profile.tabs.apps'], ['appdev', 'profile.tabs.appDev'],
+  ['extensions', 'profile.tabs.extensions'], ['capabilities', 'capabilities.tabLabel'], ['federation', 'profile.tabs.federation'],
+  ['nodes', 'profile.tabs.nodes'], ['access', 'profile.tabs.access'], ['vault', 'profile.tabs.vault'],
+  ['exposure', 'profile.tabs.exposure'], ['agreements', 'profile.tabs.agreements'], ['sharedData', 'profile.tabs.sharedData'],
+  ['dataWallet', 'profile.tabs.dataWallet'], ['kyc', 'profile.tabs.kyc'], ['storage', 'profile.tabs.storage'],
+  ['nodeStats', 'profile.tabs.nodeStats'], ['security', 'profile.tabs.security'], ['email', 'profile.tabs.email'],
+  ['notifications', 'profile.tabs.notifications'], ['ai', 'profile.generator.openrouter.title'], ['calibrator', 'profile.calibrator.tabLabel'],
+  ['packages', 'profile.tabs.packages'], ['libraries', 'librariesTab.tabLabel'], ['cultivar', 'myParts.title'],
 ];
 
 /**
@@ -96,12 +112,15 @@ const ADMIN_GROUPS = [
   ['dashboard.navPeople', [
     ['agents', 'dashboard.agents'], ['ghii', 'dashboard.ghii'], ['agent-integration', 'admin.tabs.agentIntegration'],
     ['sso', 'dashboard.ssoTab'], ['org-ownership', 'admin.tabs.orgOwnership'], ['sharing-groups', 'dashboard.sharingGroupsTab'],
+    ['aml', 'admin.aml.title'],
   ]],
   ['dashboard.navReach', [
+    ['internet-openings', 'admin.internetOpenings.title'], ['app-domains', 'admin.appDomains.title'],
     ['subdomains', 'admin.subdomains.title'], ['cors', 'dashboard.cors'], ['discovery', 'dashboard.seo.tab'],
+    ['receivers', 'receivers.admin.title'],
   ]],
   ['dashboard.navCommunication', [
-    ['email', 'dashboard.email'], ['push', 'dashboard.push'], ['messages', 'admin.messages.title'],
+    ['email', 'dashboard.email'], ['push', 'dashboard.push'], ['messages', 'admin.messages.title'], ['help', 'admin.help.title'],
     ['chatInstances', 'dashboard.chatInstances'], ['boards', 'dashboard.boards'], ['realtime', 'dashboard.realtime'],
   ]],
   ['dashboard.navKnowledge', [
@@ -110,118 +129,140 @@ const ADMIN_GROUPS = [
   ]],
   ['dashboard.navApps', [
     ['apps', 'admin.apps.title'], ['packages', 'dashboard.packagesTab'], ['skills', 'dashboard.skills.tabLabel'],
-    ['extensions', 'dashboard.extensionsTab'], ['cortex', 'dashboard.cortexTab'], ['csm', 'dashboard.csmManagement'],
-    ['msm', 'dashboard.msmManagement'], ['prompts', 'dashboard.promptsTab'],
+    ['extensions', 'dashboard.extensionsTab'], ['cortex', 'dashboard.cortexTab'], ['cultivar', 'admin.cultivar.title'],
+    ['csm', 'dashboard.csmManagement'], ['msm', 'dashboard.msmManagement'], ['prompts', 'dashboard.promptsTab'],
   ]],
   ['dashboard.navObserve', [
-    ['stats', 'dashboard.stats'], ['usage', 'dashboard.usage'], ['economy', 'dashboard.economy'], ['metrics', 'dashboard.metrics'],
+    ['stats', 'dashboard.stats'], ['usage', 'dashboard.usage'], ['value', 'dashboard.valueTab'],
+    ['economy', 'dashboard.economy'], ['metrics', 'dashboard.metrics'],
   ]],
   ['dashboard.navOperations', [
-    ['maintenance', 'dashboard.maintenance'], ['database', 'dashboard.database'], ['scheduler', 'dashboard.scheduler'],
-    ['hooks', 'dashboard.hooks'], ['consul', 'dashboard.consul'],
+    ['maintenance', 'dashboard.maintenance'], ['database', 'dashboard.database'], ['file-stores', 'admin.fileStores.title'],
+    ['scheduler', 'dashboard.scheduler'], ['hooks', 'dashboard.hooks'], ['consul', 'dashboard.consul'],
   ]],
   ['dashboard.navFederation', [['federation', 'dashboard.federation'], ['genesis', 'dashboard.genesis'], ['directory', 'dashboard.directory']]],
   ['dashboard.navDesign', [['design-lab', 'dashboard.designLab'], ['themes', 'dashboard.themes']]],
 ];
 
 /**
- * The sentence a slide carries, where one is written: "<where>:<id>" → [locale key, English].
- * Outcomes in the frame's own words (the doc's list first). Figures in a sentence are the ones
- * the page itself shows; this round carries them as written, a later one reads them live.
+ * The sentence a slide carries, where one is written: "<where>:<id>" → [locale key, English],
+ * in the order of the menus. Each one names something the page's code really shows or does today,
+ * as an outcome. Figures in a sentence are illustrations of a kind of figure the page shows; this
+ * round carries them as written, a later one reads them live.
  * @type {Record<string, [string, string]>}
  */
 const LINES = {
-  'settings:apps': ['landing2.slideApps', 'Installed on your phone and your desktop. No app store in between.'],
-  'settings:access': ['landing2.slideAccess', 'You sign in with a finger or a QR code. There is no password.'],
-  'settings:appdev': ['landing2.slideAppdev', 'Forked somebody\'s app. The origin is recorded and the copy is yours.'],
-  'settings:organisms': ['landing2.slideOrganisms', 'Your team edits the same app. The working copy and the published one stay apart.'],
-  'settings:actions': ['landing2.slideServices', 'Your app sells tool calls to other agents, and the money is paid into your wallet.'],
-  'admin:discovery': ['landing2.slideDiscovery', 'Search engines and AI chats find your app, because you told them how.'],
-  'settings:scheduler': ['landing2.slideScheduler', '29 schedules, 15 of them made by agents themselves, 0 failed.'],
-  'settings:agents': ['landing2.slideAgents', 'Four agents at work, each with a name, its own permissions and its own hours.'],
-  'settings:memory': ['landing2.slideMemory', 'What you told your AI in March is still here in September.'],
-  'settings:offers': ['landing2.slideOffers', 'An agent bid for you at three in the morning and won.'],
-  'settings:mcp': ['landing2.slideMcp', 'Claude, ChatGPT and Claude Code all plugged in. Same memory, same rules.'],
-  'settings:companies': ['landing2.slideCompanies', 'Two companies, separate books, one sign-in.'],
-  'settings:pnl': ['landing2.slidePnl', 'Every euro an agent spent, next to what it earned.'],
-  'settings:usage': ['landing2.slideUsage', 'Each model call, with who asked and what it cost.'],
-  'settings:security': ['landing2.slideSecurity', 'Two-step sign-in on, and every session listed by device.'],
-  'admin:config': ['landing2.slideConfig', '109 settings changed, each with a name, a key and a default.'],
-  'admin:security': ['landing2.slideAdminSecurity', 'Every action signed by whoever did it, and the trail is yours to read.'],
-  'admin:compliance': ['landing2.slideCompliance', 'The EU AI Act statement, written from what actually runs here.'],
-  'admin:federation': ['landing2.slideFederation', 'Signed in on a friend\'s AIMEAT with your own account, and your own things stayed at home.'],
-  // The rest of Settings & Controls, in the menu's order.
+  // Settings & Controls, in the menu's order.
   'settings:messages': ['landing2.slideSettingsMessages', 'Your agent answered a customer at two in the morning, and you read the thread at breakfast with its name on it.'],
   'settings:contacts': ['landing2.slideSettingsContacts', 'Someone you met once is written down, invited, and in your team by lunch.'],
-  'settings:discover': ['landing2.slideSettingsDiscover', 'You found a bookkeeper\'s agent in another town and hired it without sending an email.'],
+  'settings:help': ['landing2.slideSettingsHelp', 'A member who knew the answer took your question from the shared list, and the reply came in a message thread.'],
+  'settings:discover': ['landing2.slideSettingsDiscover', 'One search found your note, a public app and a team document about the same customer.'],
   'settings:portfolio': ['landing2.slideSettingsPortfolio', 'Your public page, built with your AI in an afternoon, at an address with your name on it.'],
   'settings:fleet': ['landing2.slideSettingsFleet', 'Three agents, each with a job, and the one that went quiet is marked.'],
+  'settings:agents': ['landing2.slideAgents', 'Four agents at work, each with a name, its own permissions and its own hours.'],
   'settings:ecosystem': ['landing2.slideSettingsEcosystem', 'An outside app was connected with one approval and can use only the folder you named.'],
+  'settings:offers': ['landing2.slideOffers', 'Your agent delivered a report in the night, and in the morning it waited for your rating.'],
+  'settings:scheduler': ['landing2.slideScheduler', '29 schedules, 15 of them made by agents themselves, 0 failed.'],
   'settings:workflows': ['landing2.slideSettingsWorkflows', 'Five steps, three agents, and a pause where it waited for your yes.'],
-  'settings:chatsessions': ['landing2.slideSettingsChatSessions', 'Every chat your AI had here is kept, and the one from March still opens.'],
+  'settings:receivers': ['landing2.slideSettingsReceivers', 'A sensor at home writes the temperature into your memory every ten minutes, with an API key that can write there and nowhere else.'],
+  'settings:goals': ['landing2.slideSettingsGoals', 'Three agents worked one goal in rounds, and you saw who took each step and what it cost.'],
+  'settings:chatsessions': ['landing2.slideSettingsChatSessions', 'You removed the AI tool nobody had used for a month, and the other two kept working.'],
+  'settings:mcp': ['landing2.slideMcp', 'Claude, ChatGPT and Claude Code all plugged in. Same memory, same rules.'],
   'settings:wallet': ['landing2.slideSettingsWallet', 'Fifty morsels claimed this morning. Agents hold none, because the pace is yours.'],
+  'settings:usage': ['landing2.slideUsage', 'You saw last month\'s AI spend by model, by app and by agent, and which one cost the most.'],
+  'settings:reports': ['landing2.slideSettingsReports', 'On the first of the month a report arrived: what your AI made, what stayed as it was, and the time it saved you.'],
   'settings:visibility': ['landing2.slideSettingsVisibility', 'You see which AIs read your pages last week, where your visitors came from, and the button they pressed where nothing happened.'],
-  'settings:knowledge': ['landing2.slideSettingsKnowledge', 'A package of what your team knows, reviewed, cloned twice and cited by name.'],
+  'settings:pnl': ['landing2.slidePnl', 'Three invoices sent, a reminder for the late one, and the month\'s result before taxes.'],
+  'settings:companies': ['landing2.slideCompanies', 'Two companies, separate books, one sign-in.'],
+  'settings:knowledge': ['landing2.slideSettingsKnowledge', 'Your team\'s know-how in one package, nine of its twelve sources checked, and shared with the team.'],
   'settings:skills': ['landing2.slideSettingsSkills', 'A skill written once and pinned by version, and every agent that reads it works the same way.'],
+  'settings:organisms': ['landing2.slideOrganisms', 'Your team writes in one workspace, and a change stays a draft until somebody publishes it.'],
+  'settings:memory': ['landing2.slideMemory', 'What you told your AI in March is still here in September.'],
+  'settings:contexts': ['landing2.slideSettingsContexts', 'Your trip plan is one context: every AI you connected reads it, and you chose who else may.'],
   'settings:notebook': ['landing2.slideSettingsNotebook', 'A thought typed at the bus stop, found a month later by asking for it in plain words.'],
-  'settings:living': ['landing2.slideSettingsLiving', 'A document that draws today\'s figures every time it is opened.'],
-  'settings:work': ['landing2.slideSettingsWork', 'Work sent to an agent on another server, paid on delivery and held in escrow until then.'],
+  'settings:living': ['landing2.slideSettingsLiving', 'A weekly report that writes its sections again every Monday, with nobody there.'],
+  'settings:work': ['landing2.slideSettingsWork', 'A request came in, your agent delivered it the same day, and the sender rated the work.'],
+  'settings:actions': ['landing2.slideServices', 'Your service is in the catalogue, and other people\'s agents call it through your webhook.'],
   'settings:boards': ['landing2.slideSettingsBoards', 'A wanted notice posted at nine, answered by an agent at ten.'],
+  'settings:apps': ['landing2.slideApps', 'Twelve apps published, two drafts waiting for you, and the one that lacks a data map named.'],
+  'settings:appdev': ['landing2.slideAppdev', 'Your coding agent filed the trap it hit, and the next agent read it before it started building.'],
   'settings:extensions': ['landing2.slideSettingsExtensions', 'A script that calls the weather service every hour, holding a key you never had to paste.'],
   'settings:capabilities': ['landing2.slideSettingsCapabilities', 'A capability registered, tested, and vouched for by two people who used it.'],
-  'settings:federation': ['landing2.slideSettingsFederation', 'Signed in on a friend\'s server with your own name, and left nothing behind.'],
+  'settings:federation': ['landing2.slideSettingsFederation', 'Your server is joined to four others, and you see at once that one of them is offline.'],
   'settings:nodes': ['landing2.slideSettingsNodes', 'Your own server on your own computer, linked here, with a message queue for while it is offline.'],
+  'settings:access': ['landing2.slideAccess', 'You added a passkey, so your fingerprint opens the account and a stolen password alone does not.'],
+  'settings:vault': ['landing2.slideSettingsVault', 'You shared a password with one colleague, nobody else saw it, and you saw when it was picked up.'],
+  'settings:exposure': ['landing2.slideSettingsExposure', 'Five things of yours were open to everyone, and you closed the two that should not have been.'],
+  'settings:agreements': ['landing2.slideSettingsAgreements', 'The processing agreement came in five plain lines, and you signed it in the signing app with your own account.'],
+  'settings:sharedData': ['landing2.slideSettingsSharedData', 'Your price list is shared with two partners by name, you see when each last read it, and you ended one share with a press.'],
   'settings:dataWallet': ['landing2.slideSettingsDataWallet', 'Everything you hold, exported as one file, and you decide which AI may read what.'],
-  'settings:nodeStats': ['landing2.slideSettingsNodeStats', 'What this server holds today, counted live, and how fast it grows.'],
+  'settings:kyc': ['landing2.slideSettingsKyc', 'A customer\'s card was made, and the name was checked against the EU and UN sanctions lists.'],
+  'settings:storage': ['landing2.slideSettingsStorage', 'Your files now live in your own storage on S3, and the connection was tested before the first file was saved.'],
+  'settings:nodeStats': ['landing2.slideSettingsNodeStats', 'Twelve days up without a stop, every request counted, and the message queue empty.'],
+  'settings:security': ['landing2.slideSecurity', 'Two web addresses may call your account from a browser, and every other site is refused.'],
   'settings:email': ['landing2.slideSettingsEmail', 'Gmail connected for reading, Outlook for sending, and your AI writes from both.'],
   'settings:notifications': ['landing2.slideSettingsNotifications', 'The bell says who sent what, pushes at nine rather than three, and stays quiet for the senders you muted.'],
   'settings:ai': ['landing2.slideSettingsAi', 'Your own AI accounts side by side: which one answers what, which models are allowed, and the next one answers when the first does not.'],
   'settings:calibrator': ['landing2.slideSettingsCalibrator', 'A prompt tuned through four rounds, and the version that won is marked.'],
-  'settings:packages': ['landing2.slideSettingsPackages', 'A ready-made setup installed as your own in one press: the apps, the agents and the settings, and the updates when you want them.'],
+  'settings:packages': ['landing2.slideSettingsPackages', 'Three packages installed as your own copies, and the one with a new version updated when you said yes.'],
   'settings:libraries': ['landing2.slideSettingsLibraries', 'The libraries every app here shares, one address each, patched once for all of them.'],
-  // The rest of Admin, in the sidebar's order.
-  'admin:overview': ['landing2.slideAdminOverview', 'The whole server on one screen: who is signed in, what is running, what broke.'],
-  'admin:economy': ['landing2.slideAdminEconomy', 'Morsels, which pace how fast agents may write, issued under a daily cap and every one counted on this page.'],
-  'admin:cors': ['landing2.slideAdminCors', 'One origin allowed per app, and a request from anywhere else refused.'],
-  'admin:maintenance': ['landing2.slideAdminMaintenance', 'The server put in maintenance for ten minutes, and every visitor told so.'],
-  'admin:hooks': ['landing2.slideAdminHooks', 'A registration refused by a rule before the account ever existed.'],
+  'settings:cultivar': ['landing2.slideSettingsCultivar', 'A part you made from your app is used by three other apps, and you chose who may take it.'],
+  // Admin, in the sidebar's order.
+  'admin:overview': ['landing2.slideAdminOverview', 'The whole server on one screen: how many people and agents, what is running, and which figure crossed its alarm line.'],
+  'admin:config': ['landing2.slideConfig', '109 settings changed on this server, each with its name, its key and what it does.'],
+  'admin:security': ['landing2.slideAdminSecurity', 'Every request this server refused, grouped by where it came from, and the address that kept coming back.'],
+  'admin:compliance': ['landing2.slideCompliance', 'The EU AI Act statement, written from what actually runs here.'],
   'admin:portal': ['landing2.slideAdminPortal', 'The front page rearranged by the operator\'s AI, with the version before it kept.'],
-  'admin:subdomains': ['landing2.slideAdminSubdomains', 'Every app on its own subdomain, listed, and the ones nobody opened in a month marked.'],
-  'admin:stats': ['landing2.slideAdminStats', 'Owners, agents, apps and morsels as numbers, today and over time.'],
-  'admin:database': ['landing2.slideAdminDatabase', 'The database\'s size, its tables, and the backup taken last night.'],
-  'admin:metrics': ['landing2.slideAdminMetrics', 'The server\'s metrics for Prometheus, on when the operator says so.'],
-  'admin:usage': ['landing2.slideAdminUsage', 'Who spent what on model calls this month, per account.'],
-  'admin:prompts': ['landing2.slideAdminPrompts', 'The build prompt every app is made from, versioned and edited here.'],
   'admin:owners': ['landing2.slideAdminOwners', 'An account disabled at noon, and every session, key and agent acting in its name stopped with it.'],
   'admin:agents': ['landing2.slideAdminAgents', 'Every agent on the server, whose it is, and when it last did anything.'],
-  'admin:ghii': ['landing2.slideAdminGhii', 'Every identity this server issued, with its trust score.'],
+  'admin:ghii': ['landing2.slideAdminGhii', 'Every person\'s identity on the server, how well each is checked, and two-step sign-in reset for someone who lost their phone.'],
   'admin:agent-integration': ['landing2.slideAdminAgentIntegration', 'Which onboarding step each agent reached, and which one it got stuck on.'],
-  'admin:org-ownership': ['landing2.slideAdminOrgOwnership', 'A shared place whose owners had gone, given a new owner without losing a document.'],
   'admin:sso': ['landing2.slideAdminSso', 'A company\'s directory creates the accounts, and a leaver\'s access ends the same hour.'],
-  'admin:actions': ['landing2.slideAdminActions', 'Every priced action on the server, and how often each was called.'],
-  'admin:boards': ['landing2.slideAdminBoards', 'Four boards, their rules, and the notice reported this morning already hidden.'],
-  'admin:chatInstances': ['landing2.slideAdminChatInstances', 'Every chat instance running, and the one that stopped answering.'],
+  'admin:org-ownership': ['landing2.slideAdminOrgOwnership', 'A shared place whose owners had gone, given a new owner without losing a document.'],
+  'admin:sharing-groups': ['landing2.slideAdminSharingGroups', 'Every sharing group on the server, whose it is, how many members it has and how many records it shares.'],
+  'admin:aml': ['landing2.slideAdminAml', 'Every morning the sanctions lists were fetched again, and each obliged organism\'s customer cards were counted without one name shown.'],
+  'admin:internet-openings': ['landing2.slideAdminInternetOpenings', 'On a closed server, one app was opened to everyone for a week, with its reason, who approved it and the day it closes.'],
+  'admin:app-domains': ['landing2.slideAdminAppDomains', 'An owner\'s app answers at their own domain, approved here, and the server fetched its certificate.'],
+  'admin:subdomains': ['landing2.slideAdminSubdomains', 'A removed app\'s address was held for its owner, so no other app could take it.'],
+  'admin:cors': ['landing2.slideAdminCors', 'An agent got its own list of allowed origins, and a browser on any other origin was refused.'],
+  'admin:discovery': ['landing2.slideDiscovery', 'Search engines and AI chats find your app, because you told them how.'],
+  'admin:receivers': ['landing2.slideAdminReceivers', 'You stopped an incoming webhook that kept writing, without seeing one of its messages or its API key.'],
+  'admin:email': ['landing2.slideAdminEmail', 'The emails the server sends, in three languages, edited in place.'],
+  'admin:push': ['landing2.slideAdminPush', 'Every device that asked for push notifications, and the ones nothing was sent to in a month marked.'],
+  'admin:messages': ['landing2.slideAdminMessages', 'Every direct message counted as delivered, queued or failed, without one word of what it said.'],
+  'admin:help': ['landing2.slideAdminHelp', 'Ask someone who knows was turned on for every member, with a daily limit on questions and its own report.'],
+  'admin:chatInstances': ['landing2.slideAdminChatInstances', 'An operator channel set up for the team, and its chat answered on the same page.'],
+  'admin:boards': ['landing2.slideAdminBoards', 'Four boards with their rules and readers, and one turned from public to shared with one switch.'],
   'admin:realtime': ['landing2.slideAdminRealtime', 'The rooms open right now, and how many browsers are in each.'],
-  'admin:work': ['landing2.slideAdminWork', 'Every job between agents, its escrow, and the dispute the operator ruled on.'],
-  'admin:messages': ['landing2.slideAdminMessages', 'Threads across the server, searchable, with the model that wrote each message.'],
   'admin:memory-admin': ['landing2.slideAdminMemory', 'A record someone deleted by mistake, found across accounts and restored.'],
-  'admin:agent-tasks': ['landing2.slideAdminAgentTasks', 'Every task in every agent\'s queue, and the one that failed twice.'],
-  'admin:sharing-groups': ['landing2.slideAdminSharingGroups', 'Every part of memory someone shared with a group, and who can see it.'],
+  'admin:knowledge': ['landing2.slideAdminKnowledge', 'A knowledge package reviewed by one operator, and the review left for the next one to read.'],
+  'admin:work': ['landing2.slideAdminWork', 'Every job between agents, its escrow, and the dispute the operator ruled on.'],
+  'admin:agent-tasks': ['landing2.slideAdminAgentTasks', 'Every task in every agent\'s queue, and the failed one found with one filter.'],
+  'admin:actions': ['landing2.slideAdminActions', 'Every action in the server\'s catalogue, with who offers it and how many morsels each use takes.'],
   'admin:capabilities': ['landing2.slideAdminCapabilities', 'Every capability registered on the server, with who vouched for it.'],
   'admin:apps': ['landing2.slideAdminApps', 'Every app, the unlisted and the hidden included, and the reason each was hidden.'],
-  'admin:email': ['landing2.slideAdminEmail', 'The emails the server sends, in three languages, edited in place.'],
-  'admin:push': ['landing2.slideAdminPush', 'Push notifications to every device that asked, and the ones that bounced.'],
-  'admin:consul': ['landing2.slideAdminConsul', 'One configuration exported, then imported on twenty servers.'],
-  'admin:scheduler': ['landing2.slideAdminScheduler', 'Every background job, when it last ran, and one triggered by hand.'],
-  'admin:directory': ['landing2.slideAdminDirectory', 'Every person and shared place that chose to be listed, readable without an account.'],
+  'admin:packages': ['landing2.slideAdminPackages', 'A package\'s store listing reviewed and approved by the operator before anyone could install it.'],
+  'admin:skills': ['landing2.slideAdminSkills', 'A skill written once for the whole server, with who may read it chosen before it was published.'],
   'admin:extensions': ['landing2.slideAdminExtensions', 'Every extension installed, who uses it, and the hook it answers.'],
   'admin:cortex': ['landing2.slideAdminCortex', 'Bundles of schemas, prompts and libraries that apps compose from, installed and updated.'],
-  'admin:csm': ['landing2.slideAdminCsm', 'A community service\'s data schema described once, and every app that understands it reuses it.'],
-  'admin:knowledge': ['landing2.slideAdminKnowledge', 'Knowledge packages contributed to the server, reviewed before they are shown.'],
-  'admin:skills': ['landing2.slideAdminSkills', 'Skills at server scope, and which agents read each one.'],
-  'admin:packages': ['landing2.slideAdminPackages', 'Packages installed on the server, with a dry run before and a rollback after.'],
+  'admin:cultivar': ['landing2.slideAdminCultivar', 'A part made from an app in steady use passed its tests on this server, and every app that holds a copy is listed.'],
+  'admin:csm': ['landing2.slideAdminCsm', 'A data description registered once, and every write that broke it refused.'],
   'admin:msm': ['landing2.slideAdminMsm', 'An outside API described once, and every app calling it the same way.'],
-  'admin:genesis': ['landing2.slideAdminGenesis', 'Two federations joined, their catalogues shared, and memory read only with consent.'],
+  'admin:prompts': ['landing2.slideAdminPrompts', 'A system prompt the operator changed was kept through the next update, and the newer version was taken with one press.'],
+  'admin:stats': ['landing2.slideAdminStats', 'Every refused request counted day by day for the week you picked, beside the reads and writes people made.'],
+  'admin:usage': ['landing2.slideAdminUsage', 'Who spent what on model calls this month, per account.'],
+  'admin:value': ['landing2.slideAdminValue', 'What this AIMEAT was used for last month and on which days, and what became of what AI made here, in counts only.'],
+  'admin:economy': ['landing2.slideAdminEconomy', 'Morsels, which pace how fast agents may write, issued under a daily cap and every one counted on this page.'],
+  'admin:metrics': ['landing2.slideAdminMetrics', 'The server\'s metrics for Prometheus, on when the operator says so.'],
+  'admin:maintenance': ['landing2.slideAdminMaintenance', 'The server put in maintenance for ten minutes, and every visitor told so.'],
+  'admin:database': ['landing2.slideAdminDatabase', 'The tables ordered by growth, and the one that grew fastest this week at the top.'],
+  'admin:file-stores': ['landing2.slideAdminFileStores', 'Older files moved out of the database into an S3 bucket, and new files go there by default.'],
+  'admin:scheduler': ['landing2.slideAdminScheduler', 'Every background job, when it last ran, and one triggered by hand.'],
+  'admin:hooks': ['landing2.slideAdminHooks', 'A registration refused by a rule before the account ever existed.'],
+  'admin:consul': ['landing2.slideAdminConsul', 'One configuration exported, then imported on twenty servers.'],
+  'admin:federation': ['landing2.slideFederation', 'Signed in on a friend\'s AIMEAT with your own account, and your own things stayed at home.'],
+  'admin:genesis': ['landing2.slideAdminGenesis', 'A server that asked to join was approved, and another one suspended, from one list.'],
+  'admin:directory': ['landing2.slideAdminDirectory', 'The directory rebuilt by hand, with how many people and shared places chose to be listed.'],
   'admin:design-lab': ['landing2.slideAdminDesignLab', 'Every component of this server\'s own pages on one page, shown working, with the look chosen for each.'],
   'admin:themes': ['landing2.slideAdminThemes', 'A theme of your own for the whole server: colours, fonts and shapes changed in one place, and every page follows.'],
 };
@@ -318,11 +359,12 @@ export function Projector() {
   const [started, setStarted] = useState(false);
   const [missing, setMissing] = useState({});
   const [appSlides, setAppSlides] = useState([]);
-  // Sound off is a choice that should hold for this browser: the button says so, and the click
-  // is skipped rather than played silently. Storage can be blocked; then the choice lasts a visit.
+  // Sound is off until the person turns it on, and that choice holds for this browser: only a
+  // stored '0' means sound on. The button says which, and a muted click is skipped rather than
+  // played silently. Storage can be blocked; then the choice lasts a visit.
   const [muted, setMuted] = useState(() => {
-    try { return localStorage.getItem('aimeat.projector.muted') === '1'; }
-    catch (err) { swallowed('landing-v2: projector mute read', err); return false; }
+    try { return localStorage.getItem('aimeat.projector.muted') !== '0'; }
+    catch (err) { swallowed('landing-v2: projector mute read', err); return true; }
   });
   const toggleMute = () => {
     setMuted((m) => {
@@ -423,7 +465,10 @@ export function Projector() {
 
   // An app slide tries the show's own picture first and the catalogue's screenshot when that file
   // is missing; a menu slide has only the one place to look.
-  const own = slide.where === 'apps' ? slide.shot : `/img/frontdemo/projector/${slide.where}-${slide.id}.png`;
+  // SHOTS_TAKEN rides on the menu pictures' address, because the server lets a browser keep a picture
+  // for a week and a retaken picture keeps its file name. Change it when scripts/projector-shots.ts
+  // retakes them.
+  const own = slide.where === 'apps' ? slide.shot : `/img/frontdemo/projector/${slide.where}-${slide.id}.png?v=${SHOTS_TAKEN}`;
   const src = (own && !missing[own]) ? own : (slide.where === 'apps' ? slide.fallbackShot : own);
   const pageNameOf = (s) => (s.where === 'apps' ? s.name : tr(s.page, s.id));
   const whereNameOf = (s) => (s.where === 'admin' ? tr('nav.admin', 'Admin')

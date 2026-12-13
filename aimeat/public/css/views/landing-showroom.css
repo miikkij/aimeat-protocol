@@ -13,6 +13,7 @@
  *   The blocks the showroom restyled but did not replace (the wish box, the app wall, the counters,
  *   the change log) keep their rules in landing.css.
  * @version-history
+ *   v1.5.0 -- 2026-12-13 -- The product film in the hero: square, uncropped, with its music credit.
  *   v1.4.1 -- 2026-12-11 -- The safety line's colour has a plain value for Safari before 16.2.
  *   v1.4.0 -- 2026-09-13 -- Compose the agent registration aside from poster.css.
  *   v1.3.0 -- 2026-09-13 -- V2: the safety band and room frames compose shared shapes.
@@ -83,6 +84,12 @@
   border: 4px solid var(--text); box-shadow: 16px 16px 0 var(--accent);
 }
 .ld-sh-sticker--live { top: -.9rem; right: 1.2rem; }
+
+/* The product film in the hero (landing-film.js): square, as it was cut, never cropped. */
+.ld-sh-film { margin: 1.25rem auto 1rem; align-self: center; width: min(100%, 640px); display: flex; flex-direction: column; gap: .6rem; }
+.ld-sh-picture-img.ld-sh-film-video { aspect-ratio: 1 / 1; object-fit: contain; background: var(--card-bg); }
+.ld-sh-film-credit { margin: 0; font-family: var(--font-showroom-body); font-size: var(--text-2xs); line-height: 1.5; color: var(--text-dim); }
+.ld-sh-film-credit a { color: inherit; }
 @media (max-width: 600px) {
   .ld-sh-hero { gap: 1rem; padding-top: 1.5rem; }
   .ld-sh-picture-img { box-shadow: 8px 8px 0 var(--accent); }
