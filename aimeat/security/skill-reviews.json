@@ -282,7 +282,7 @@
       "digest": "sha256:a1d97905ba6ccb7c7de85021"
     },
     "node:aimeat-app-space": {
-      "reviewedOn": "2026-12-09",
+      "reviewedOn": "2026-12-13",
       "watches": [
         "aimeat/src/services/app-space/adopt.ts",
         "aimeat/src/services/app-space/adopt-sources.ts",
@@ -291,7 +291,7 @@
         "aimeat/src/tool-catalog/definitions/app-space.ts",
         "aimeat/src/static/sdk-libs/app-space/index.js"
       ],
-      "digest": "sha256:7594707d79130faeded84a3f"
+      "digest": "sha256:7b81d553b3afc4141c293281"
     },
     "node:aimeat-phaser-assets": {
       "reviewedOn": "2026-12-09",
@@ -1275,7 +1275,7 @@
     "node:aimeat-app-space": {
       "aimeat/src/services/app-space/adopt.ts": "02a2007b13b342c7",
       "aimeat/src/services/app-space/adopt-sources.ts": "db3e82d921af8708",
-      "aimeat/src/services/app-space/access.ts": "a7124f5fa1f7a00d",
+      "aimeat/src/services/app-space/access.ts": "da2ca632ecd11b9f",
       "aimeat/src/services/app-space/quota.ts": "ed75804b7a1e85fd",
       "aimeat/src/tool-catalog/definitions/app-space.ts": "f701092ab1542cf1",
       "aimeat/src/static/sdk-libs/app-space/index.js": "4e67604a6dbe9626"

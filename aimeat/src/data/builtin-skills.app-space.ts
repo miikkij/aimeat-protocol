@@ -13,6 +13,8 @@
  * @structure APP_SPACE_SKILL_ENTRY
  * @usage import { APP_SPACE_SKILL_ENTRY } from './builtin-skills.app-space.js';
  * @version-history
+ *   v1.1.0 — 2026-12-13 — The upload address: the REST route, its hour, and the right asked again when
+ *     the bytes arrive (services/upload/principal.ts).
  *   v1.0.0 — 2026-12-09 — Initial (app space phase 5).
  */
 import type { BuiltinSkill } from './builtin-skills.js';
@@ -59,11 +61,14 @@ Every call names the app by its stable id, \`stable_id\` in the answer of \`aime
 
 - **MCP** (for you, in the chat): \`aimeat_app_space_write\` (a key, one JSON value),
   \`aimeat_app_space_upload\` (a file: \`content\` for text up to 1 kB, else PUT the bytes to the
-  \`upload_url\` it answers), \`aimeat_app_space_list\`, \`aimeat_app_space_read\`,
+  \`upload_url\` it answers, within the hour and with no sign-in header; when the bytes arrive the
+  node asks again whether you still write that side, and an agent whether it still holds
+  \`app:write\`), \`aimeat_app_space_list\`, \`aimeat_app_space_read\`,
   \`aimeat_app_space_delete\`, \`aimeat_app_space_promote\`, \`aimeat_app_space_usage\`, the row tools
   \`aimeat_app_space_rows_append\`, \`aimeat_app_space_rows_read\`, \`aimeat_app_space_rows_delete\`,
   and \`aimeat_app_space_adopt\` (below).
-- **REST**: \`/v1/apps/{appId}/space/keys/{key}\`, \`/space/files/{path}\`, \`/space/rows/{name}\`,
+- **REST**: \`/v1/apps/{appId}/space/keys/{key}\`, \`/space/files/{path}\`, \`/space/upload-url\`,
+  \`/space/rows/{name}\`,
   \`/space/promote\`, \`/space/usage\`, \`/space/overview\`, \`/space/adopt\`.
 - **In the app's page**: \`aimeat-app-space.js\` after \`aimeat-auth.js\` gives \`AIMEAT.appSpace\`
   (\`get\`, \`set\`, \`remove\`, \`list\`, \`fileUrl\`, \`upload\`, \`files\`, \`removeFile\`, \`usage\`,
