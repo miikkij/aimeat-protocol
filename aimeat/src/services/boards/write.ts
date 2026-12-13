@@ -47,6 +47,8 @@
  *   const out = await createBoard({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-13 -- boardVisibleTo: the person sees a board their own agent keeps, in the list and when
+ *     subscribing, as boardReadRefusal now reads it (security review M3, decision 4).
  *   2026-11-21 -- A deleted board's posts' content risk marks go with it (content/risk-keys.ts).
  *   2026-11-13 -- A comment names services/cortex/activation.ts, where the cortex activation moved
  *     (structure programme 2026-11, unit 4).
@@ -88,7 +90,7 @@
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, BoardRecord, BoardRules, BoardSubscriptionRecord } from '../../storage/interface.js';
-import { isSameOwner, ownerGhiiOf } from '../../utils/gaii.js';
+import { isSameOwner, ownerGhiiOf, personOwnsPrincipal } from '../../utils/gaii.js';
 import { dropPersonRiskPrefix } from '../content/risk-keys.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
@@ -213,6 +215,8 @@ export function boardVisibleTo(
     if (board.visibility === 'public' || board.visibility === 'system') return true;
     if (board.ownerGaii === gaii) return true;
     if (boardOrganismAudience(board.visibility)) return false;
+    // The person sees a board their own agent keeps (the 2026-09-08 rule; one direction).
+    if (personOwnsPrincipal(gaii, board.ownerGaii)) return true;
     if (board.visibility === 'shared' && isSameOwner(board.ownerGaii, gaii)) return true;
     return board.allowedGaiis.includes(gaii);
 }

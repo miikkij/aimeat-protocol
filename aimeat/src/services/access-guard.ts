@@ -20,6 +20,8 @@
  *   });
  *   if (!r.allowed) { res.status(403)...; return; }
  * @version-history
+ *   v1.9.3 -- 2026-12-13 -- isOwnerOf is utils/gaii.ts personOwnsPrincipal, moved there unchanged so the
+ *     board reads ask the same rule (security review M3, decision 4).
  *   v1.9.2 -- 2026-12-06 -- Both workspace read gates read a grant where it is filed (grantOwnerOf): under
  *     the organism when it holds the workspace, also when the creator's own manifest copy counts.
  *   v1.9.1 -- 2026-12-06 -- canReadWorkspaceRecords keeps the ruling of 2026-10-25 for a workspace the
@@ -71,7 +73,7 @@ import type { Storage, OrganismRecord, MemoryRecord } from '../storage/interface
 import type { AimeatConfig } from '../config.js';
 import { checkConsentForRead, auditDataAccess } from './consent.js';
 import { isKeyShared } from './group-shares.js';
-import { parseGaiiLoose, localAccountOf, currentNodeId, isGEAI, localAccountName } from '../utils/gaii.js';
+import { personOwnsPrincipal, localAccountOf, currentNodeId, isGEAI, localAccountName } from '../utils/gaii.js';
 import { ecoMayReadKey } from './ecosystem/access.js';
 import { readWorkspaceMetaRecord } from './workspace/meta.js';
 import { readsAsWorkspaceCreator, findWorkspaceRegistration } from './workspace/meta-read.js';
@@ -93,18 +95,8 @@ function namesAnotherNode(identity: string): boolean {
   return localAccountOf(identity) === null;
 }
 
-/**
- * Is `accessor` the HUMAN behind `resourceOwner`? True for `alice@n` reading something owned by
- * `bot#alice@n` or `eco:app#alice@n`; false in the other direction, false between two agents, and
- * false across nodes. The accessor must be the bare GHII: a principal with a `#` in it is acting
- * under a grant, not as the account.
- */
-function isOwnerOf(accessor: string, resourceOwner: string): boolean {
-  if (accessor.includes('#')) return false;
-  if (!resourceOwner.includes('#')) return false;
-  const a = parseGaiiLoose(accessor), r = parseGaiiLoose(resourceOwner);
-  return a.owner === r.owner && a.node === r.node;
-}
+/** Is `accessor` the HUMAN behind `resourceOwner`? utils/gaii.ts personOwnsPrincipal, one direction. */
+const isOwnerOf = personOwnsPrincipal;
 
 export interface AuthorizeReadArgs {
   /** GAII/GHII that owns the resource. */

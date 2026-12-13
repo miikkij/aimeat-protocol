@@ -30,6 +30,8 @@
  *   const out = await grantConsent({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-13 — The ceiling of CONSENT_QUOTA counts the consents in force, not every row ever made
+ *     (security review M3, decision 3).
  *   2026-12-13 — consentGranted: the trail row, the directory and live refresh and the feed event after
  *     a stored consent, which grantConsent and every path with its own gate now run; ensureConsentGranted
  *     (from services/organism/gate.ts) grants once and runs it for a knowledge package shared with an
@@ -422,7 +424,10 @@ export async function grantConsent(
     const notOurs = await wildcardPublishRefusal(deps, caller, input, reach);
     if (notOurs) return notOurs;
 
-    const existing = await storage.listConsents(fileUnder);
+    // The ceiling counts the consents in force, as the Data Wallet shows them: a revoked or ended
+    // consent grants nothing, and nothing deletes its row, so counting every row refused a person
+    // who had withdrawn many while the page said "5 / 100" (security review M3, decision 3).
+    const existing = await storage.listConsents(fileUnder, { status: 'active' });
     if (existing.length >= CONSENT_QUOTA) {
         return {
             ok: false, status: 413, code: 'QUOTA_EXCEEDED',

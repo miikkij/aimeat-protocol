@@ -35,6 +35,8 @@
  *   if (refusal) return fail(refusal.message);
  *   const shown = await classifiedBoardPosts(readerFor({ storage, config }, req.auth), board, posts);
  * @version-history
+ *   v1.3.0 — 2026-12-13 — The person reads a private board their own agent keeps (personOwnsPrincipal,
+ *     the 2026-09-08 rule); before, it answered 403 CONSENT_REQUIRED (security review M3, decision 4).
  *   v1.2.0 — 2026-10-18 — classifiedBoardPosts: a post reads as its board's classification (plan
  *     doc-mvdipuyqraas, L1.3).
  *   v1.1.0 — 2026-10-17 — The organism level: boardOrganismAudience, organismBoardAdmits, and
@@ -46,7 +48,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, BoardRecord, BoardPostRecord } from '../../storage/interface.js';
 import type { ContentReader } from '../classification/reader.js';
 import { boardPostTarget } from '../classification/containers.js';
-import { isSameOwner } from '../../utils/gaii.js';
+import { isSameOwner, personOwnsPrincipal } from '../../utils/gaii.js';
 import { checkConsentForRead, auditDataAccess } from '../consent.js';
 import { parseAudience, audienceAllows, type Audience, type AudienceAuth } from '../audience.js';
 
@@ -104,9 +106,12 @@ export async function boardReadRefusal(
         return { status: 403, code: 'ACCESS_DENIED', message: 'This board is for the members of one organisation. Ask to join it to read the board.' };
     }
 
-    // isSameOwner only grants access on shared boards — a private board is strictly owner-only.
+    // isSameOwner only grants access on shared boards: another agent of the same person does not read
+    // a private board. The PERSON does: a board their agent keeps is theirs (personOwnsPrincipal, the
+    // rule services/access-guard.ts reads, ruled 2026-09-08; one direction, never agent to person).
     const sameOwnerAccess = board.visibility === 'shared' && isSameOwner(board.ownerGaii, gaii);
-    if (board.ownerGaii === gaii || sameOwnerAccess || board.allowedGaiis.includes(gaii)) return null;
+    if (board.ownerGaii === gaii || personOwnsPrincipal(gaii, board.ownerGaii) || sameOwnerAccess
+        || board.allowedGaiis.includes(gaii)) return null;
 
     if (!config.consentEnabled) {
         return { status: 403, code: 'ACCESS_DENIED', message: 'You do not have access to this board' };

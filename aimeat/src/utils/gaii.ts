@@ -20,6 +20,8 @@
  *   - Chat instance + device-auth user-code helpers
  * @usage import { resolveIdentity, parseGEAI, isGEAI } from '../utils/gaii.js';
  * @version-history
+ *   2026-12-13 -- personOwnsPrincipal, moved here from services/access-guard.ts (isOwnerOf) so the board
+ *     reads ask the same rule (security review M3, decision 4).
  *   2026-10-19 -- appSlug trims the hyphens with a one-pass scan instead of `/^-+|-+$/g`, which is
  *     quadratic on a long run of hyphens (CodeQL 1752). Same slugs.
  *   2026-10-15 — appGranteeAsGeai: an MCP grant written for `app:{owner}/{file}` names the GEAI the
@@ -549,6 +551,20 @@ export function isSameOwner(gaiiA: string, gaiiB: string): boolean {
   const a = parseGaiiLoose(gaiiA);
   const b = parseGaiiLoose(gaiiB);
   return a.owner === b.owner && a.node === b.node;
+}
+
+/**
+ * Is `accessor` the HUMAN behind `resourceOwner`? True for `alice@n` reading something owned by
+ * `bot#alice@n` or `eco:app#alice@n`; false in the other direction, false between two agents, and
+ * false across nodes. The accessor must be the bare GHII: a principal with a `#` in it is acting
+ * under a grant, not as the account. The rule "a person sees what their own agents hold" (ruled
+ * 2026-09-08) asks this, one direction only: services/access-guard.ts and the board reads.
+ */
+export function personOwnsPrincipal(accessor: string, resourceOwner: string): boolean {
+  if (accessor.includes('#')) return false;
+  if (!resourceOwner.includes('#')) return false;
+  const a = parseGaiiLoose(accessor), r = parseGaiiLoose(resourceOwner);
+  return a.owner === r.owner && a.node === r.node;
 }
 
 /**
