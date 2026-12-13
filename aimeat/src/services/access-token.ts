@@ -7,11 +7,11 @@
  *   the owner's CURRENT roles so a token never grants more than the owner holds). Used by the
  *   auth middleware (Bearer header), the exchange endpoint, and the PAT-backed refresh cookie.
  * @structure PAT_PREFIX; ResolvedPat; resolvePat(storage, rawToken); patParentOf; revokePatAndChildren
- *   (with the approvals of services/pat-approvals.ts); revokeChildrenOf.
+ *   (with the approvals of services/owner/pat-approvals.ts); revokeChildrenOf.
  * @usage import { resolvePat, PAT_PREFIX } from '../services/access-token.js'
  * @version-history
  * v1.4.0 - 2026-12-13 - revokePatAndChildren also ends what a session on each revoked token approved:
- *   an agent, an app grant, an ecosystem app (services/pat-approvals.ts). Before, those approvals kept
+ *   an agent, an app grant, an ecosystem app (services/owner/pat-approvals.ts). Before, those approvals kept
  *   working after the person revoked the token (security review M3).
  * v1.3.1 - 2026-12-13 - revokeChildrenOf reads the list again until a pass finds no new child, so a
  *   token minted two levels down while the revoke runs is revoked too (change-prover run).
@@ -29,7 +29,7 @@ import type { Storage } from '../storage/interface.js';
 import { hashToken } from './owner/session.js';
 import { isOperatorAccount } from '../utils/operator-account.js';
 import { ownerRefuses, recordIssuedAt } from '../auth/credential-age.js';
-import { endApprovalsOfPats, type PatApprovalHooks } from './pat-approvals.js';
+import { endApprovalsOfPats, type PatApprovalHooks } from './owner/pat-approvals.js';
 
 /** Raw PATs carry this prefix so they're distinguishable from JWTs / session tokens. */
 export const PAT_PREFIX = 'aimeat_pat_';
@@ -101,7 +101,7 @@ export async function patParentOf(
  * Revoke a personal access token and every token made under it (patParentOf), at any depth. Returns
  * false when the token itself was not the owner's live token. The owner's live tokens are read once;
  * an owner holds a handful, so the walk stays in memory. After the tokens, what a session on any of
- * them approved ends too: an agent, an app grant, an ecosystem app (services/pat-approvals.ts). The
+ * them approved ends too: an agent, an app grant, an ecosystem app (services/owner/pat-approvals.ts). The
  * approvals are read after every token is revoked, so each approval route's re-read of its token
  * after its write covers an approval written later.
  */

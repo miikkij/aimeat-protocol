@@ -14,7 +14,7 @@
  * @usage const { grantId, rawRefresh, scopes } = await upsertAppGrant(storage, spec, existing);
  * @version-history
  *   v1.1.0 — 2026-12-13 — GrantSpec.approvedByPat: the access token whose session approved, written on
- *     the grant so revoking that token revokes it (services/pat-approvals.ts; security review M3).
+ *     the grant so revoking that token revokes it (services/owner/pat-approvals.ts; security review M3).
  *   v1.0.0 — 2026-10-04 — Extracted verbatim from routes/app-grants.ts (upsertGrant).
  */
 import { createHash, randomBytes } from 'node:crypto';
@@ -29,7 +29,7 @@ export function hashGrantToken(token: string): string {
 export interface GrantSpec {
   app: string; appName: string; appOrigin: string; owner: string; gaii: string; scopes: string[]; shown?: string[];
   /**
-   * The approval's access token (services/pat-approvals.ts): its id, or null for the person's own
+   * The approval's access token (services/owner/pat-approvals.ts): its id, or null for the person's own
    * sign-in, which clears an earlier token's mark. Left out (the silent bridge, the install set), the
    * grant keeps what it had.
    */

@@ -25,7 +25,7 @@
  * @version-history
  *   2026-12-13 — An approval by a session on a personal access token records that token on the agent,
  *     and revoking the token ends the agent's credentials; a token revoked while the agent is written
- *     answers 401, takes the agent back and leaves the proposal open (services/pat-approvals.ts;
+ *     answers 401, takes the agent back and leaves the proposal open (services/owner/pat-approvals.ts;
  *     security review M3).
  *   2026-12-05 — An approval is sent as a security event of the kind `agent` (services/agent/lifecycle-events.ts).
  *   2026-12-02 — GET lists each waiting proposal with `holds` and `place_default`: every permission its
@@ -106,7 +106,7 @@ import { serviceNameRefusal } from '../../services/operator-services/service-key
 import { mayLoosenStart } from '../../services/agent/task-rules.js';
 import { startCallerOf } from '../agent-tasks/helpers.js';
 import { agentApproved } from '../../services/agent/lifecycle-events.js';
-import { approvingPat, patStillLive, PAT_GONE } from '../../services/pat-approvals.js';
+import { approvingPat, patStillLive, PAT_GONE } from '../../services/owner/pat-approvals.js';
 
 const VALID_MODES = ['autonomous', 'interactive', 'task-runner', 'coordinator', 'workstation'];
 const VALID_RUN_MODES = ['resident', 'spawn'];
@@ -292,7 +292,7 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
 
     // A session on a personal access token approves and stays able to; the agent records the token,
     // so revoking it ends the agent's credentials, and the enrolment refuses it once the token is
-    // gone (services/pat-approvals.ts). The person's own sign-in records null.
+    // gone (services/owner/pat-approvals.ts). The person's own sign-in records null.
     const viaPat = await approvingPat(storage, req.auth);
     if (viaPat === false) {
       res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', PAT_GONE));

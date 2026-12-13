@@ -39,7 +39,7 @@ export interface OAuthRepository {
   deleteOAuthRefreshTokensByGaii(gaii: string): Promise<number>;
   /**
    * Delete `owner`'s refresh tokens whose consent a session on one of the personal access tokens
-   * `patIds` gave (services/pat-approvals.ts). Returns how many went.
+   * `patIds` gave (services/owner/pat-approvals.ts). Returns how many went.
    */
   deleteOAuthRefreshTokensApprovedByPats(owner: string, patIds: readonly string[]): Promise<number>;
 

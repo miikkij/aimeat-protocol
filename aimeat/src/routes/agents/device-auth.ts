@@ -7,7 +7,7 @@
  *   2026-12-13 — An approval given by a session on a personal access token (POST /v1/agents/verify, or
  *     the same-owner approval of device-authorize) records that token on the agent, and revoking the
  *     token ends the agent's credentials; a token revoked while the approval is written answers 401
- *     and ends what it gave (services/pat-approvals.ts; security review M3).
+ *     and ends what it gave (services/owner/pat-approvals.ts; security review M3).
  *   2026-11-28 — device-authorize refuses a display_name that is not text of at most 256 characters and a
  *     description that is not text of at most 25 000 with 400 INVALID_INPUT, before anything is stored;
  *     a value that was not text answered 500 (services/agent/sign-in-text.ts; secaudit2026nov26).
@@ -173,8 +173,8 @@ import { isOperatorServiceAgent } from '../../services/operator-services/agent-c
 import { serviceKeyRefusal, serviceNameRefusal } from '../../services/operator-services/service-key.js';
 import { approveForOperatorService } from './device-auth-operator-service.js';
 import { signInTextRefusal } from '../../services/agent/sign-in-text.js';
-import { approvingPat, patStillLive, endAgentApproval } from '../../services/pat-approvals.js';
-import { patApprovalHooks } from '../pat-approval-hooks.js';
+import { approvingPat, patStillLive, endAgentApproval } from '../../services/owner/pat-approvals.js';
+import { patApprovalHooks } from './pat-approval-hooks.js';
 
 /**
  * Same-owner auto-approval eligibility: the request must be authenticated (never anonymous)
@@ -488,7 +488,7 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
       } else {
         const approvedByGaii = principal.kind === 'agent' ? req.auth!.sub : ownerName;
         // A session on a personal access token approves and stays able to; the approval records the
-        // token, so revoking it ends the agent's credentials (services/pat-approvals.ts).
+        // token, so revoking it ends the agent's credentials (services/owner/pat-approvals.ts).
         const viaPat = await approvingPat(storage, req.auth);
         if (viaPat === false) {
           await storage.updateDeviceAuth(deviceCode, { status: 'denied' });
@@ -814,7 +814,7 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
     const takeover = !!existingAgent
       && !(await returnProven(storage, `${request.ownerName}@${config.nodeId}`, request.userCode, existingAgent.gaii));
     // A session on a personal access token approves as the owner and stays able to; the approval
-    // records that token, so revoking it ends the agent's credentials (services/pat-approvals.ts).
+    // records that token, so revoking it ends the agent's credentials (services/owner/pat-approvals.ts).
     // The person's own sign-in records null, which also clears an earlier token's mark.
     const viaPat = await approvingPat(storage, ownerPayload);
     if (viaPat === false) {

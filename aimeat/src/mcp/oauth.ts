@@ -16,7 +16,7 @@
  *     carries it, the access tokens minted from it carry its id (`pat`, refused per request once it is
  *     revoked), and the refresh token keeps it, renews only while it stands and is deleted when it is
  *     revoked. A token revoked while the code or the refresh row is written answers 401 or
- *     invalid_grant (services/pat-approvals.ts; security review M3). POST /v1/mcp/token/revoke moved
+ *     invalid_grant (services/owner/pat-approvals.ts; security review M3). POST /v1/mcp/token/revoke moved
  *     unchanged to mcp/oauth-token-revoke.ts (max-file-lines).
  *   2026-12-08 — The token endpoint reads the client's credentials from an HTTP Basic header too
  *     (client_secret_basic, mcp/oauth-client-auth.ts v1.1.0), on both grants; a refused Basic client
@@ -118,7 +118,7 @@ import { serviceKeyRefusal } from '../services/operator-services/service-key.js'
 import {
     hasUnknownResource, mcpOAuthLaxLive, mcpResourceOf, noteLaxUse, pkceRefusal, resourceRefusal, resourceValues,
 } from './oauth-binding.js';
-import { approvingPat, patStillLive, PAT_GONE } from '../services/pat-approvals.js';
+import { approvingPat, patStillLive, PAT_GONE } from '../services/owner/pat-approvals.js';
 import { registerOAuthTokenRevokeRoute } from './oauth-token-revoke.js';
 
 // OAuth 2.1: an authorization code lives 10 minutes and is used once. Its row is kept a day past
@@ -144,7 +144,7 @@ interface AuthorizationCode {
      * redeemed for an agent an operator service made, whose key is the service's (S2).
      */
     keyProof?: boolean;
-    /** The personal access token whose session gave the consent, if one did (services/pat-approvals.ts). */
+    /** The personal access token whose session gave the consent, if one did (services/owner/pat-approvals.ts). */
     viaPat?: string | null;
 }
 
@@ -548,7 +548,7 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
         }
 
         // A session on a personal access token consents and stays able to; the code carries the token,
-        // and what it mints ends with it (services/pat-approvals.ts).
+        // and what it mints ends with it (services/owner/pat-approvals.ts).
         const viaPat = await approvingPat(storage, ownerPayload);
         if (viaPat === false) {
             res.status(401).json({ error: 'access_denied', error_description: PAT_GONE });
@@ -724,7 +724,7 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
             }
             // A consent a session on an access token gave mints only while that token stands, and what it
             // mints names it: the access token carries `pat`, which the per-request check reads
-            // (auth/credential-revoked.ts patGone), and the refresh token keeps it (services/pat-approvals.ts).
+            // (auth/credential-revoked.ts patGone), and the refresh token keeps it (services/owner/pat-approvals.ts).
             const viaPat = authCode.viaPat ?? null;
             if (viaPat && !await patStillLive(storage, viaPat)) {
                 res.status(400).json({ error: 'invalid_grant', error_description: PAT_GONE });
@@ -817,7 +817,7 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
                 res.status(400).json({ error: 'invalid_grant', error_description: serviceKey.message });
                 return;
             }
-            // A consent a session on an access token gave renews only while that token stands (services/pat-approvals.ts).
+            // A consent a session on an access token gave renews only while that token stands (services/owner/pat-approvals.ts).
             const viaPat = existing.approvedByPat ?? null;
             if (viaPat && !await patStillLive(storage, viaPat)) {
                 res.status(400).json({ error: 'invalid_grant', error_description: PAT_GONE });

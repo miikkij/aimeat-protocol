@@ -25,7 +25,7 @@
  * @usage registerAgentAttachRoute(router, config, storage);
  * @version-history
  *   2026-12-13 — The attach records the access token whose session pressed on the agent (null for the
- *     person's own sign-in), so revoking that token ends the key it gave (services/pat-approvals.ts;
+ *     person's own sign-in), so revoking that token ends the key it gave (services/owner/pat-approvals.ts;
  *     security review M3).
  *   v1.0.0 — 2026-09-08 — Initial, with the approve route that shares its service.
  */
@@ -37,7 +37,7 @@ import { success, error } from '../../middleware/envelope.js';
 import { offerEnrolment } from '../../services/agent/enrolment-offer.js';
 import { emitChange } from '../../services/event-bus.js';
 import { logger } from '../../utils/logger.js';
-import { approvingPat, PAT_GONE } from '../../services/pat-approvals.js';
+import { approvingPat, PAT_GONE } from '../../services/owner/pat-approvals.js';
 
 export function registerAgentAttachRoute(router: Router, config: AimeatConfig, storage: Storage): void {
   router.post('/v1/agents/v2/agents/:name/attach', requireAuth(), requireOwnerPrincipal(), async (req, res) => {
@@ -66,7 +66,7 @@ export function registerAgentAttachRoute(router: Router, config: AimeatConfig, s
 
     // This press is the approval the key comes from: the agent records the access token whose session
     // pressed, or null for the person's own sign-in. Revoking that token ends the agent's credentials,
-    // and the enrolment refuses the agent once the token is gone (services/pat-approvals.ts).
+    // and the enrolment refuses the agent once the token is gone (services/owner/pat-approvals.ts).
     const viaPat = await approvingPat(storage, req.auth);
     if (viaPat === false) {
       res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', PAT_GONE));

@@ -36,7 +36,7 @@
  * @version-history
  *   2026-12-13 — An agent whose approval a session on a now revoked or expired access token gave is
  *     refused as a card defect, and one whose token is revoked while its key is pinned gets no
- *     credential (`approval_ended`) and has the key ended (services/pat-approvals.ts; security review M3).
+ *     credential (`approval_ended`) and has the key ended (services/owner/pat-approvals.ts; security review M3).
  *   2026-12-03 — Pinning an agent's Ed25519 key clears its ML-DSA-65 pin (pqPublicKey, pqPinnedAt): the
  *     agent pins its new post-quantum key on its next token exchange (routes/agents-v2/token.ts).
  *   2026-11-26 — A card for an agent an operator service made is refused, whatever grant names it: its key
@@ -71,8 +71,8 @@ import { emitChange } from '../../services/event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { serviceKeyRefusal } from '../../services/operator-services/service-key.js';
-import { patStillLive, endAgentApproval } from '../../services/pat-approvals.js';
-import { patApprovalHooks } from '../pat-approval-hooks.js';
+import { patStillLive, endAgentApproval } from '../../services/owner/pat-approvals.js';
+import { patApprovalHooks } from '../agents/pat-approval-hooks.js';
 
 /**
  * More cards than any grant can legitimately carry. A bound, not a policy.
@@ -216,7 +216,7 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
         if (serviceKey) defects.push({ field: 'name', reason: serviceKey.message });
       }
       // The approval this key comes from was given by a session on an access token that is revoked or
-      // expired now: that approval has ended, so it gives no key (services/pat-approvals.ts).
+      // expired now: that approval has ended, so it gives no key (services/owner/pat-approvals.ts).
       if (defects.length === 0 && record?.approvedByPat && !await patStillLive(storage, record.approvedByPat)) {
         defects.push({ field: 'name', reason: 'The approval of this agent was given with an access token that has since been revoked. The owner approves the agent again.' });
       }

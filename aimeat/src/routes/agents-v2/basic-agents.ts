@@ -38,7 +38,7 @@
  * @version-history
  *   2026-12-13 — A press by a session on a personal access token records that token on each agent it
  *     offers, and revoking the token ends their credentials; a token revoked while they are written
- *     answers 401 and takes back what the press made (services/pat-approvals.ts; security review M3).
+ *     answers 401 and takes back what the press made (services/owner/pat-approvals.ts; security review M3).
  *   2026-11-05 — On a store place a basic agent gets the place's default when the owner's press makes it
  *     (codebase analysis 2026-11-03, decision 8b of 2026-11-05).
  *   2026-10-19 — The GET gives each basic agent that exists as an agent record its `avatar`, null otherwise, read in services/basic-agents.ts so aimeat_agent_basics_get answers it too.
@@ -77,8 +77,8 @@ import { logger } from '../../utils/logger.js';
 import { agentListingTags } from '../../services/content-defaults.js';
 import { newAgentClearance } from '../../services/agent/clearance.js';
 import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
-import { approvingPat, patStillLive, endAgentApproval, PAT_GONE } from '../../services/pat-approvals.js';
-import { patApprovalHooks } from '../pat-approval-hooks.js';
+import { approvingPat, patStillLive, endAgentApproval, PAT_GONE } from '../../services/owner/pat-approvals.js';
+import { patApprovalHooks } from '../agents/pat-approval-hooks.js';
 
 // The capability name and the wait live with the sequence that uses them
 // (services/agent/enrolment-offer.ts). Re-exported here because the migration route imported them
@@ -157,7 +157,7 @@ export function registerBasicAgentsRoutes(router: Router, config: AimeatConfig, 
 
     // A session on a personal access token presses and stays able to; each agent this press offers
     // records the token, so revoking it ends their credentials and the enrolment refuses them once the
-    // token is gone (services/pat-approvals.ts). The person's own sign-in records null.
+    // token is gone (services/owner/pat-approvals.ts). The person's own sign-in records null.
     const viaPat = await approvingPat(storage, req.auth);
     if (viaPat === false) {
       res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', PAT_GONE));
@@ -190,7 +190,7 @@ export function registerBasicAgentsRoutes(router: Router, config: AimeatConfig, 
           skipped.push({ name: template.name, reason: 'name_taken_by_existing_agent' });
           continue;
         }
-        // This press is now the agent's approval: it records who pressed (services/pat-approvals.ts).
+        // This press is now the agent's approval: it records who pressed (services/owner/pat-approvals.ts).
         await storage.updateAgent(have.gaii, { approvedByPat: viaPat });
         reused.push(template.name);
         toEnrol.push(template.name);

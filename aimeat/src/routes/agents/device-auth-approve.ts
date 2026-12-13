@@ -12,7 +12,7 @@
  * @usage import { approveDeviceAuth, scopesExceedNodeMax } from './device-auth-approve.js';
  * @version-history
  *   2026-12-13 — `approvedByPat`: the access token whose session approves is written on the agent, so
- *     revoking that token ends the agent's credentials (services/pat-approvals.ts; security review M3).
+ *     revoking that token ends the agent's credentials (services/owner/pat-approvals.ts; security review M3).
  *   2026-12-05 — An approval is sent as a security event of the kind `agent` (services/agent/lifecycle-events.ts).
  *   2026-11-28 — A new agent takes the request's display_name and description within the sign-in text
  *     limits (256 and 25 000 characters, text only; services/agent/sign-in-text.ts; secaudit2026nov26).
@@ -127,7 +127,7 @@ export async function approveDeviceAuth(
     /**
      * The personal access token whose session approves, or null when the person approves in another
      * way: written on the agent (`approvedByPat`), so revoking that token ends the agent's
-     * credentials (services/pat-approvals.ts). Left out, a new agent records null and an existing
+     * credentials (services/owner/pat-approvals.ts). Left out, a new agent records null and an existing
      * agent keeps what it had.
      */
     approvedByPat?: string | null;

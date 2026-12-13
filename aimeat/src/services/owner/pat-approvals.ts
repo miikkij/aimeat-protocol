@@ -1,5 +1,5 @@
 /**
- * @file src/services/pat-approvals.ts
+ * @file src/services/owner/pat-approvals.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The approvals a session on a personal access token gives end when that token is
@@ -46,18 +46,21 @@
  *   refreshTokenHash), EcosystemApp / ecosystem_apps (status).
  * @structure PAT_GONE · approvingPat · patStillLive · endAgentApproval · endAppGrantApproval · endEcosystemAppApproval ·
  *   endApprovalsOfPats
- * @usage await endApprovalsOfPats(storage, owner, revokedIds, patApprovalHooks);  // routes/pat-approval-hooks.ts
+ * @usage await endApprovalsOfPats(storage, owner, revokedIds, patApprovalHooks);  // routes/agents/pat-approval-hooks.ts
  * @version-history
+ *   v1.0.1 — 2026-12-13 — Moved from src/services/ into owner/ (check:services-flat); the owner's agents
+ *     are read through loadOwnerAgents (services/db/owner-identity.ts; check:owner-agent-reads).
  *   v1.0.0 — 2026-12-13 — Initial. Before, an agent, an app grant or an ecosystem app a Full token's
  *     session approved kept working after the person revoked that token (security review M3).
  */
-import type { Storage } from '../storage/interface.js';
-import { generateKeyPair } from '../auth/keypair.js';
-import { logger } from '../utils/logger.js';
+import type { Storage } from '../../storage/interface.js';
+import { generateKeyPair } from '../../auth/keypair.js';
+import { logger } from '../../utils/logger.js';
+import { loadOwnerAgents } from '../db/owner-identity.js';
 
 /**
  * What closes a principal's live connections: its connector tunnel and its open MCP sessions, which
- * verified their credential once. Handed in by the route (routes/pat-approval-hooks.ts), because a
+ * verified their credential once. Handed in by the route (routes/agents/pat-approval-hooks.ts), because a
  * service does not import the MCP layer, and the node context would close an import cycle through
  * access-token.ts.
  */
@@ -142,7 +145,7 @@ export async function endApprovalsOfPats(
   // (auth/credential-revoked.ts patGone). The agent it acts as is not touched.
   ended.mcpRefreshTokens = await storage.deleteOAuthRefreshTokensApprovedByPats(owner, [...patIds]);
   const by = (id: string | null | undefined) => !!id && patIds.has(id);
-  for (const a of await storage.getAgentsByOwner(owner)) {
+  for (const a of await loadOwnerAgents(storage, owner)) {
     if (!by(a.approvedByPat)) continue;
     await endAgentApproval(storage, a.gaii, hooks);
     ended.agents++;

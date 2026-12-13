@@ -12,7 +12,7 @@
  * @usage app.use(accessTokensRouter(config, storage));
  * @version-history
  * 2026-12-13 - DELETE also ends what a session on the revoked tokens approved: an agent's credentials,
- *   an app grant, an ecosystem app (services/pat-approvals.ts). Their data stays (security review M3).
+ *   an app grant, an ecosystem app (services/owner/pat-approvals.ts). Their data stays (security review M3).
  * 2026-12-13 - A token made by a session that runs on a token is part of that token: it never expires
  *   after it, and DELETE revokes it with it, at any depth. Before, a Full token's session made Full
  *   tokens that kept working after the person revoked the first one (security review M3).
@@ -43,7 +43,7 @@ import { issueJWT } from '../auth/jwt.js';
 import { buildGAII } from '../utils/gaii.js';
 import { hashToken } from '../services/owner/session.js';
 import { resolvePat, patParentOf, revokePatAndChildren } from '../services/access-token.js';
-import { patApprovalHooks } from './pat-approval-hooks.js';
+import { patApprovalHooks } from './agents/pat-approval-hooks.js';
 import { createAccessTabService } from '../services/db/access-tab-db-service.js';
 import { ACCOUNT_SECURITY_SCOPE, exceedsCeiling } from '../utils/scope-coverage.js';
 import { presetById, TOKEN_PRESETS } from '../services/scope/token-presets.js';
@@ -206,7 +206,7 @@ export function accessTokensRouter(config: AimeatConfig, storage: Storage): Rout
   router.delete('/v1/access/tokens/:id', requireAuth(), requireRole('owner'), async (req, res) => {
     const id = req.params.id as string;
     // The tokens a session on this one made are revoked with it (services/access-token.ts), and what
-    // those sessions approved ends: an agent, an app grant, an ecosystem app (services/pat-approvals.ts).
+    // those sessions approved ends: an agent, an app grant, an ecosystem app (services/owner/pat-approvals.ts).
     const ok = await revokePatAndChildren(storage, id, req.auth!.owner, patApprovalHooks);
     if (!ok) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Token not found or already revoked'));

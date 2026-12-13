@@ -33,7 +33,7 @@
  * @version-history
  *   2026-12-13 — A migration press records the access token whose session pressed on each agent it
  *     offers (null for the person's own sign-in), so revoking that token ends the keys it gave
- *     (services/pat-approvals.ts; security review M3).
+ *     (services/owner/pat-approvals.ts; security review M3).
  *   2026-11-26 — An agent an operator service made, required or not, is skipped with the reason and
  *     never moved (services/operator-services/service-key.ts, OPERATOR_SERVICE_KEY).
  *   2026-11-13 — cardUri and jwksUri come from services/agent-card.ts, where they moved from ./card.ts
@@ -64,7 +64,7 @@ import { MAX_CARDS_PER_SUBMIT } from './enrolment.js';
 import { cardUri, jwksUri } from '../../services/agent/card.js';
 import { logger } from '../../utils/logger.js';
 import { serviceKeyRefusal } from '../../services/operator-services/service-key.js';
-import { approvingPat, PAT_GONE } from '../../services/pat-approvals.js';
+import { approvingPat, PAT_GONE } from '../../services/owner/pat-approvals.js';
 
 /** The same wait the basic-agents button allows: keypairs, signatures and one round trip. */
 const ENROL_INVOKE_TIMEOUT_MS = 45_000;
@@ -263,7 +263,7 @@ export function registerAgentV2MigrateRoutes(router: Router, config: AimeatConfi
 
     // This press is the approval the new keys come from: each agent records the access token whose
     // session pressed, or null for the person's own sign-in. Revoking that token ends their
-    // credentials, and the enrolment refuses them once the token is gone (services/pat-approvals.ts).
+    // credentials, and the enrolment refuses them once the token is gone (services/owner/pat-approvals.ts).
     const viaPat = await approvingPat(storage, req.auth);
     if (viaPat === false) {
       res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', PAT_GONE));

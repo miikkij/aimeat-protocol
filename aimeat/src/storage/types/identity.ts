@@ -353,7 +353,7 @@ export interface AgentRecord {
   /**
    * The personal access token whose session approved this agent's current key (POST
    * /v1/agents/verify), or null when the person approved it in another way. Revoking that token
-   * ends the agent's credentials (services/pat-approvals.ts); the agent and its data stay
+   * ends the agent's credentials (services/owner/pat-approvals.ts); the agent and its data stay
    * (migration 0163).
    */
   approvedByPat?: string | null;
@@ -521,7 +521,7 @@ export interface EcosystemAppRecord {
    * The personal access token whose session gave the current approval (POST
    * /v1/ecosystem-apps/:userCode/approve), or null when the person approved it in another way.
    * Revoking that token sets `status` to 'revoked' and ends the app's sessions; the record and
-   * what the app stored stay (services/pat-approvals.ts, migration 0163).
+   * what the app stored stay (services/owner/pat-approvals.ts, migration 0163).
    */
   approvedByPat?: string | null;
   createdAt: string;

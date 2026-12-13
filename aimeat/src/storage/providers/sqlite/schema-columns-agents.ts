@@ -97,7 +97,7 @@ export function applyAgentRuntimeColumns(safeAddColumn: SafeAddColumn): void {
   safeAddColumn('agents', 'helloFacts', 'TEXT');
   safeAddColumn('agents', 'capabilityMap', 'TEXT');
   // The personal access token whose session approved the agent's current key, or NULL; revoking
-  // that token ends the agent's credentials (migration 0163; services/pat-approvals.ts).
+  // that token ends the agent's credentials (migration 0163; services/owner/pat-approvals.ts).
   safeAddColumn('agents', 'approvedByPat', 'TEXT');
 
   // The other principal kind beside agents: an outside (ecosystem) app. Which capabilities of other
@@ -105,6 +105,6 @@ export function applyAgentRuntimeColumns(safeAddColumn: SafeAddColumn): void {
   // JSON list, '[]' when none. Mirrors Postgres migration 0112.
   safeAddColumn('ecosystem_apps', 'capabilityApprovals', "TEXT NOT NULL DEFAULT '[]'");
   // The personal access token whose session gave the outside app's current approval, or NULL
-  // (migration 0163; services/pat-approvals.ts).
+  // (migration 0163; services/owner/pat-approvals.ts).
   safeAddColumn('ecosystem_apps', 'approvedByPat', 'TEXT');
 }

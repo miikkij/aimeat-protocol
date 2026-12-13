@@ -11,7 +11,7 @@
  * @version-history
  *   2026-12-13 — A rekey by a session on a personal access token records that token on the agent, and
  *     revoking the token ends the new key's credentials; the person's own sign-in records null. A token
- *     revoked while the key is written answers 401 and hands out no key (services/pat-approvals.ts;
+ *     revoked while the key is written answers 401 and hands out no key (services/owner/pat-approvals.ts;
  *     security review M3).
  *   2026-12-03 — The rekey clears the agent's ML-DSA-65 pin with its old Ed25519 key (Core 2026-12 PQ-10).
  *   2026-11-26 — An agent an operator service made, required or not, is not rekeyed by the person: 403
@@ -35,8 +35,8 @@ import { nodeContext } from '../../services/node/context.js';
 import { closeMcpSessionsForGaii } from '../../mcp/session-registry.js';
 import { logger } from '../../utils/logger.js';
 import { serviceKeyRefusal } from '../../services/operator-services/service-key.js';
-import { approvingPat, patStillLive, endAgentApproval, PAT_GONE } from '../../services/pat-approvals.js';
-import { patApprovalHooks } from '../pat-approval-hooks.js';
+import { approvingPat, patStillLive, endAgentApproval, PAT_GONE } from '../../services/owner/pat-approvals.js';
+import { patApprovalHooks } from './pat-approval-hooks.js';
 
 /** What the answer tells the owner, in plain words. */
 const REKEY_NOTE = 'New keys generated. Store the private key securely. Every token issued to this agent before now has stopped working. '
@@ -65,7 +65,7 @@ export function registerRekeyRoute(router: Router, config: AimeatConfig, storage
 
     // A session on a personal access token rotates the key and stays able to; the agent records the
     // token, so revoking it ends the new key's credentials. The person's own sign-in records null,
-    // which also clears an earlier token's mark (services/pat-approvals.ts).
+    // which also clears an earlier token's mark (services/owner/pat-approvals.ts).
     const viaPat = await approvingPat(storage, req.auth);
     if (viaPat === false) {
       res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', PAT_GONE));

@@ -6,7 +6,7 @@
  * @version-history
  *   2026-12-13 — POST /v1/agents/import by a session on a personal access token records that token on
  *     the agent, and revoking the token ends the agent's credentials; a token revoked while the agent
- *     is written answers 401 and ends what it gave (services/pat-approvals.ts; security review M3).
+ *     is written answers 401 and ends what it gave (services/owner/pat-approvals.ts; security review M3).
  *   2026-12-05 — PATCH /v1/agents/:name/scopes refuses, for an agent an organisation's identity provider
  *     connected, a list with a permission its groups do not give: 403 ORGANISATION_MANAGED.
  *   2026-11-27 — POST /v1/agents/import refuses an operator service entry's id with 403 OPERATOR_SERVICE_KEY.
@@ -135,8 +135,8 @@ import { legacyMorselFieldsLive, MORSEL_PRICE_DEPRECATION } from '../../config/p
 import { agentListingTags } from '../../services/content-defaults.js';
 import { newAgentClearance } from '../../services/agent/clearance.js';
 import { applyPlaceDefault } from '../../services/place-agent-scopes.js';
-import { approvingPat, patStillLive, endAgentApproval, PAT_GONE } from '../../services/pat-approvals.js';
-import { patApprovalHooks } from '../pat-approval-hooks.js';
+import { approvingPat, patStillLive, endAgentApproval, PAT_GONE } from '../../services/owner/pat-approvals.js';
+import { patApprovalHooks } from './pat-approval-hooks.js';
 
 /** Why the read-through doors are the owner's in person: letting an agent read mail is consent. */
 const READ_IN_PERSON = 'Letting an agent read your mail is your own decision, so only you, signed in yourself, can make it here.';
@@ -255,7 +255,7 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
     }
 
     // A session on a personal access token imports an agent and stays able to; the agent records the
-    // token, so revoking it ends the agent's credentials (services/pat-approvals.ts).
+    // token, so revoking it ends the agent's credentials (services/owner/pat-approvals.ts).
     const viaPat = await approvingPat(storage, req.auth);
     if (viaPat === false) {
       res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', PAT_GONE));

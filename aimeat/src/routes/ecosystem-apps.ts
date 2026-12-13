@@ -25,7 +25,7 @@
  *   2026-12-13 — An approval by a session on a personal access token records that token on the app
  *     (`approvedByPat`); revoking the token sets the app's status to 'revoked' and ends its sessions,
  *     and keeps its record and data. A token revoked while the approval is written answers 401 and
- *     stops what it gave. The person's own sign-in records null (services/pat-approvals.ts; security
+ *     stops what it gave. The person's own sign-in records null (services/owner/pat-approvals.ts; security
  *     review M3).
  *   v1.13.1 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-19 — GET /v1/ecosystem-apps and DELETE /v1/ecosystem-apps/:app admit the owner's own
@@ -114,8 +114,8 @@ import { ecoHelloProofVerifies, markReturnProven, returnProven } from '../servic
 import { reconnectView } from './ecosystem-apps-reconnect.js';
 import { approvalScopes, ownTickWords } from '../services/ecosystem/own-tick-scopes.js';
 import { approvableDataAreas } from '../services/ecosystem/access.js';
-import { approvingPat, patStillLive, endEcosystemAppApproval } from '../services/pat-approvals.js';
-import { patApprovalHooks } from './pat-approval-hooks.js';
+import { approvingPat, patStillLive, endEcosystemAppApproval } from '../services/owner/pat-approvals.js';
+import { patApprovalHooks } from './agents/pat-approval-hooks.js';
 
 /** Hello-integration request codes expire after 30 minutes (parallel to device-auth). */
 const ECO_AUTH_EXPIRY_MS = 1_800_000;
@@ -438,7 +438,7 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
     const appPublicKey = request.publicKey ?? existing?.publicKey ?? '';
     const now = new Date().toISOString();
     // A session on a personal access token approves as the owner and stays able to; the record keeps
-    // the token, so revoking it stops the app (services/pat-approvals.ts). The person's own sign-in
+    // the token, so revoking it stops the app (services/owner/pat-approvals.ts). The person's own sign-in
     // records null, which also clears an earlier token's mark.
     const viaPat = await approvingPat(storage, req.auth);
     if (viaPat === false) {

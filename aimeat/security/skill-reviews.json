@@ -152,14 +152,14 @@
       "digest": "sha256:b8a29017c777bc76a792afe6"
     },
     "node:aimeat-recurring-work": {
-      "reviewedOn": "2026-12-12",
+      "reviewedOn": "2026-12-13",
       "watches": [
         "aimeat/src/services/schedule/gate.ts",
         "aimeat/src/mcp/agent-schedules.ts",
         "aimeat/src/routes/agents-v2/agent-proposals.ts",
         "aimeat/src/services/schedule/write.ts"
       ],
-      "digest": "sha256:70ed5bbfde2d3348b113f070"
+      "digest": "sha256:ed223faa3c3d0b53549f8633"
     },
     "node:aimeat-first-conversation": {
       "reviewedOn": "2026-11-08",
@@ -378,7 +378,7 @@
         "aimeat/src/routes/ghii/register-login.ts",
         "aimeat/src/services/first-steps.ts"
       ],
-      "digest": "sha256:69d6a922a93f254db765645b"
+      "digest": "sha256:d9c1edac603b9db7fcf044eb"
     },
     "node:ai-transparency": {
       "reviewedOn": "2026-11-15",
@@ -411,7 +411,7 @@
       "digest": "sha256:4c41735e286441cee00507fc"
     },
     "node:add-a-crew-agent": {
-      "reviewedOn": "2026-12-05",
+      "reviewedOn": "2026-12-13",
       "watches": [
         "aimeat/src/routes/agents/device-auth.ts",
         "aimeat/src/tool-catalog/scopes.ts",
@@ -419,7 +419,7 @@
         "aimeat/src/routes/agents-v2/agent-proposals.ts",
         "aimeat/src/data/basic-agents.ts"
       ],
-      "digest": "sha256:910f61663395f7758e7155bf"
+      "digest": "sha256:387d9c8e236e0e073aec357c"
     },
     "node:set-up-content-pipeline": {
       "reviewedOn": "2026-12-12",
@@ -711,7 +711,7 @@
       "note": "Most of it is about records on the node and Lifecycle Central; the code it makes claims about is the ODPS descriptor and its completeness list (which fields a validator reports missing), the known-gaps rule, and the decision_record call it shares with agent note-writer. Its frontmatter also carries a review-by date."
     },
     "project:aimeat-coherence-review": {
-      "reviewedOn": "2026-12-12",
+      "reviewedOn": "2026-12-13",
       "watches": [
         "aimeat/src/services/caller-context.ts",
         "aimeat/src/utils/gaii.ts",
@@ -720,7 +720,7 @@
         "aimeat/.dependency-cruiser.cjs",
         ".claude/skills/security-audit/AIMEAT-PURPOSE.md"
       ],
-      "digest": "sha256:1686981370f605bcc4004919",
+      "digest": "sha256:1dadc68393247a272eabc5ea",
       "note": "Written 2026-12-12 for the review in portions. It names the one-home helpers a unit's code should use and the gates that hold them; when one of those helpers changes its role, the skill's list of shared homes is re-read."
     },
     "project:aimeat-pages-links": {
@@ -912,7 +912,7 @@
       "aimeat/src/static/sdk-libs/phaser/chiptune.js": "4305c95f9370f982"
     },
     "node:aimeat-node-guide": {
-      "aimeat/src/routes/agents/device-auth.ts": "6b07804216f48974",
+      "aimeat/src/routes/agents/device-auth.ts": "1c77515a5cc53f0f",
       "aimeat/src/routes/ghii/register-login.ts": "c8ad9af254745cf5",
       "aimeat/src/services/first-steps.ts": "9deda60684db661e"
     },
@@ -931,10 +931,10 @@
       "aimeat/src/routes/memory/shared.ts": "de90c22e1cf64e0a"
     },
     "node:add-a-crew-agent": {
-      "aimeat/src/routes/agents/device-auth.ts": "6b07804216f48974",
+      "aimeat/src/routes/agents/device-auth.ts": "1c77515a5cc53f0f",
       "aimeat/src/tool-catalog/scopes.ts": "f499b8c05ac25a9e",
       "aimeat/src/tool-catalog/definitions/crew.ts": "3c76fad00f358240",
-      "aimeat/src/routes/agents-v2/agent-proposals.ts": "807ebea3398373b4",
+      "aimeat/src/routes/agents-v2/agent-proposals.ts": "956f60cf71d13bbe",
       "aimeat/src/data/basic-agents.ts": "f324574fb3eba46f"
     },
     "node:set-up-content-pipeline": {
@@ -1021,7 +1021,7 @@
     "node:aimeat-recurring-work": {
       "aimeat/src/services/schedule/gate.ts": "7da4e953229cd9b2",
       "aimeat/src/mcp/agent-schedules.ts": "1b4bda30f4a90b9f",
-      "aimeat/src/routes/agents-v2/agent-proposals.ts": "807ebea3398373b4",
+      "aimeat/src/routes/agents-v2/agent-proposals.ts": "956f60cf71d13bbe",
       "aimeat/src/services/schedule/write.ts": "bb94a2a90bab0085"
     },
     "node:aimeat-decide": {
@@ -1286,7 +1286,7 @@
     },
     "project:aimeat-coherence-review": {
       "aimeat/src/services/caller-context.ts": "1673acdb0dc27cad",
-      "aimeat/src/utils/gaii.ts": "c8327bcbbe1790e4",
+      "aimeat/src/utils/gaii.ts": "498cfe3348e69004",
       "aimeat/src/services/record-cas.ts": "51609bc63a6bca70",
       "aimeat/src/utils/scope-coverage.ts": "67471249b45c88eb",
       "aimeat/.dependency-cruiser.cjs": "9b4924b6efd13a26",

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description What a session on a personal access token approved ends when the token is revoked
- *   (services/pat-approvals.ts). On each provider: revoking a token and its child ends the agent, the
+ *   (services/owner/pat-approvals.ts). On each provider: revoking a token and its child ends the agent, the
  *   app grant and the ecosystem app marked with either token, keeps their records, and leaves the
  *   approvals the person gave in another way alone; an MCP client's refresh token the token's session
  *   consented to is deleted and the person's own stays. And the race: a revoke whose pass over the

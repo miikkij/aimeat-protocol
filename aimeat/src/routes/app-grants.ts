@@ -23,7 +23,7 @@
  *   2026-12-13 — POST /authorize-consent by a session on a personal access token records that token on
  *     the code and the code exchange writes it on the grant (`approvedByPat`), so revoking the token
  *     revokes the grant; a token revoked while either step writes answers 401 and takes back what it
- *     wrote. The person's own sign-in records null (services/pat-approvals.ts; security review M3).
+ *     wrote. The person's own sign-in records null (services/owner/pat-approvals.ts; security review M3).
  *   2026-12-08 — A token minted for the app's draft origin (the silent bridge on unpublished code, the
  *     code exchange of a redirect on the draft origin, a refresh from it) carries `app_space: 'draft'`.
  *   2026-12-01 — /authorize takes a redirect on an app's own address (services/app-domains/) and binds it
@@ -183,7 +183,7 @@ import { isPackageApp } from '../services/packages/install/package-approvals.js'
 import { LOCALES } from '../i18n.js';
 import { oneTimeStore, type ClaimEntry } from '../services/ephemeral-claims.js';
 import { resolveOwnerAppRef } from '../services/app/app-ref.js';
-import { approvingPat, patStillLive, endAppGrantApproval } from '../services/pat-approvals.js';
+import { approvingPat, patStillLive, endAppGrantApproval } from '../services/owner/pat-approvals.js';
 export { APP_GRANTABLE_SCOPES, PORTFOLIO_GRANT_SCOPES };
 
 /**
@@ -267,7 +267,7 @@ interface AuthCode {
   codeChallenge: string;
   codeChallengeMethod: 'S256' | 'plain';
   own: boolean;         // origin-bound request approved by the app's own owner (parity with the silent bridge's `own`)
-  /** The personal access token whose session approved, or null (services/pat-approvals.ts). Absent on a code from before 2026-12-13. */
+  /** The personal access token whose session approved, or null (services/owner/pat-approvals.ts). Absent on a code from before 2026-12-13. */
   viaPat?: string | null;
   expiresAt: number;
 }
@@ -535,7 +535,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
     const appOwner = pending.app.includes('/') ? pending.app.slice(0, pending.app.indexOf('/')) : '';
     const own = pending.originBound && !!appOwner && owner === appOwner && !pending.packageApp;
     // A session on a personal access token approves as the owner and stays able to; the code carries
-    // the token, the grant records it, and revoking the token revokes the grant (services/pat-approvals.ts).
+    // the token, the grant records it, and revoking the token revokes the grant (services/owner/pat-approvals.ts).
     const viaPat = await approvingPat(storage, req.auth);
     if (viaPat === false) {
       return res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', PAT_GONE));
@@ -776,7 +776,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
       // hash, the leftovers stayed revoked=false and the Access tab showed dead grants as live
       // access. One live grant per (owner, app) — a partial unique index enforces it in the DB too.
       // The approval this code carries decides the grant's mark: the access token whose session
-      // approved, or null for the person's own sign-in (services/pat-approvals.ts).
+      // approved, or null for the person's own sign-in (services/owner/pat-approvals.ts).
       const viaPat = ac.viaPat ?? null;
       const { grantId, rawRefresh, scopes } = await upsertGrant(
         { app: ac.app, appName: ac.appName, appOrigin: ac.appOrigin, owner: ac.owner, gaii: ac.gaii, scopes: ac.scopes, shown: ac.shown, approvedByPat: viaPat },

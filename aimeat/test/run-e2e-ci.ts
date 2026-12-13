@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-13 -- e2e-access-token-approvals.ts joins the list (not the guard tier): Phase 11 and 11b of e2e-access-tokens.ts, moved out (security review M3).
  *   2026-12-13 -- e2e-ai-functions-federation.ts joins the list (not the guard tier): AI functions phase 5, a function on another node, two nodes of its own.
  *   2026-12-13 -- e2e-ai-functions-sale.ts joins the list (not the guard tier): AI functions phase 5, selling, its own node.
  *   2026-12-13 -- e2e-federated-sign-in-at-home.ts joins the list (not the guard tier): a federated sign-in
@@ -789,6 +790,7 @@ const ALL_SUITES = [
     'test/e2e-oauth-login.ts',
     'test/e2e-session-refresh.ts',
     'test/e2e-access-tokens.ts',
+    'test/e2e-access-token-approvals.ts',   // what a token's session approves ends with the token (security review M3)
     // The owner's secrets vault. Starts a real receiver on 127.0.0.1:28672 (E2E_SECRETS_PORT),
     // reachable because the runner pins AIMEAT_ALLOW_PRIVATE_EGRESS — so the header that arrives is
     // the header the node actually built, which is the only way to prove the resolution at all.

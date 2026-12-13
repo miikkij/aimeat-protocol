@@ -2,7 +2,7 @@
   "about": "When each section of docs/AIMEAT-Feature-List.md was last read against the code it describes, which files or folders that code is (a folder means every file git tracks under it), and which promises of a refusal or a limit a test holds. pnpm check:feature-list fails when a watched file changes after the review, so whoever changed the code re-reads the section; and when a promise's sentence, its test file or the string the test must contain is gone. The watches are the folders and files the section's rows describe: the routes, services and tool catalog entries behind them, chosen so that the code under one section changes on at most about four days a week (measured with git log over 30 days on 2026-11-19), with a specific subfolder or file preferred to a whole services folder. Re-stamp after reading with: pnpm check:feature-list --record \"<section heading>\". A promise no test holds is rewritten in the list to what the code does, never listed here. Reasoning: aimeat/scripts/check-feature-list.ts.",
   "sections": {
     "1. Connecting an AI": {
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-13",
       "watches": [
         "aimeat/src/mcp/oauth.ts",
         "aimeat/src/mcp/oauth-consent-info.ts",
@@ -15,7 +15,7 @@
         "aimeat/src/tool-catalog/definitions/mcp-proxy.ts",
         "aimeat/src/routes/connect-install.ts"
       ],
-      "digest": "sha256:220bd2222aaf24ea92151614"
+      "digest": "sha256:c424bdff3506dede07b80c64"
     },
     "2. Accounts and sign-in": {
       "reviewedOn": "2026-12-10",
@@ -65,7 +65,7 @@
         "aimeat/src/routes/docsign-wallet.ts",
         "aimeat/src/services/agent/sign-in-text.ts"
       ],
-      "digest": "sha256:432f5301a2e54c0154cc7f8f"
+      "digest": "sha256:92625c6378b90c4b216306af"
     },
     "4. Access, consent and sharing": {
       "reviewedOn": "2026-12-13",
@@ -87,7 +87,7 @@
         "aimeat/src/routes/account-events.ts",
         "aimeat/src/routes/permissions.ts"
       ],
-      "digest": "sha256:246daaaace53f212e8c7ddef"
+      "digest": "sha256:0ddf061a49dd8d7f60badc39"
     },
     "5. Memory, files and search": {
       "reviewedOn": "2026-12-12",
@@ -130,7 +130,7 @@
       "digest": "sha256:830945d9359fec86624fe36e"
     },
     "7. The agent fleet": {
-      "reviewedOn": "2026-12-12",
+      "reviewedOn": "2026-12-13",
       "watches": [
         "aimeat/src/services/agent/task-rules.ts",
         "aimeat/src/services/agent/task-start-write.ts",
@@ -148,7 +148,7 @@
         "aimeat/src/routes/connect-tunnel.ts",
         "aimeat/src/services/basic-agents.ts"
       ],
-      "digest": "sha256:4a71de50e605462dbeb2d6a6"
+      "digest": "sha256:6ed7cafbb44388ad25d3fb60"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-12",
@@ -256,7 +256,7 @@
       "digest": "sha256:d4773508adc0a4c609e63539"
     },
     "13. Notifications, boards and live updates": {
-      "reviewedOn": "2026-12-11",
+      "reviewedOn": "2026-12-13",
       "watches": [
         "aimeat/src/tool-catalog/definitions/boards.ts",
         "aimeat/src/routes/sse.ts",
@@ -275,7 +275,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:4496eb22283a723102df045a"
+      "digest": "sha256:351e76301339a4337f6f1732"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2026-12-12",
@@ -816,7 +816,7 @@
   ],
   "fileDigests": {
     "1. Connecting an AI": {
-      "aimeat/src/mcp/oauth.ts": "7c7d7db0ca23b5c7",
+      "aimeat/src/mcp/oauth.ts": "83eafe789812b363",
       "aimeat/src/mcp/oauth-consent-info.ts": "36d3fc455b40c6ee",
       "aimeat/src/mcp/protocol-version.ts": "f57eb3836e14df1e",
       "aimeat/src/routes/bootstrap.ts": "329ddb96744c4f0d",
@@ -881,13 +881,13 @@
       "aimeat/src/services/vc-issuer.ts": "6b33be8b5159fca5"
     },
     "3. Agents and machine identity": {
-      "aimeat/src/routes/agents/device-auth.ts": "6b07804216f48974",
-      "aimeat/src/routes/agents/rekey.ts": "87322ba718ad8469",
+      "aimeat/src/routes/agents/device-auth.ts": "1c77515a5cc53f0f",
+      "aimeat/src/routes/agents/rekey.ts": "b5cfbec10a90a636",
       "aimeat/src/routes/agents/avatar.ts": "3763b0fbaf724693",
       "aimeat/src/routes/agents/permission-allow.ts": "4ee99fbff4d77629",
       "aimeat/src/services/agent/refusals.ts": "cd046987204ede6f",
       "aimeat/src/services/place-agent-scopes.ts": "6f5199b53f5ed860",
-      "aimeat/src/routes/ecosystem-apps.ts": "a16ed9955782e075",
+      "aimeat/src/routes/ecosystem-apps.ts": "2275a24781b2749a",
       "aimeat/src/routes/ecosystem-apps-reconnect.ts": "fe3694c59c04e72b",
       "aimeat/src/services/ecosystem/access.ts": "5116793e3d6ff610",
       "aimeat/src/services/ecosystem/automation-advisories.ts": "ca57bc645a9e1fb5",
@@ -901,7 +901,7 @@
       "aimeat/src/routes/ecosystem-apps-capability-approvals.ts": "eb04114d3b453d71",
       "aimeat/src/tool-catalog/definitions/ecosystem-apps.ts": "c4caa827e051b133",
       "aimeat/src/routes/agents-v2.ts": "bfce91f673f63f62",
-      "aimeat/src/routes/access-tokens.ts": "3f582e1b882d7ac3",
+      "aimeat/src/routes/access-tokens.ts": "9993cb763a4e69a4",
       "aimeat/src/routes/attestations.ts": "81a336094c62e110",
       "aimeat/src/services/attestation.ts": "1ce47b437d52d71c",
       "aimeat/src/routes/docsign.ts": "8945cb9ba608bf56",
@@ -909,14 +909,14 @@
       "aimeat/src/services/agent/sign-in-text.ts": "6d870107735810c0"
     },
     "4. Access, consent and sharing": {
-      "aimeat/src/services/access-guard.ts": "005f61a5ac75c4fd",
+      "aimeat/src/services/access-guard.ts": "1125a41d3631ebfb",
       "aimeat/src/services/consent.ts": "d8f25c1e04b5db3e",
       "aimeat/src/services/consent/audit-buffer.ts": "efb1d0fadb122b98",
       "aimeat/src/services/consent/audit-groups.ts": "dae6b6547b1e6acf",
       "aimeat/src/services/consent/consent-read.ts": "8a079a718fdd191b",
-      "aimeat/src/services/consent/write.ts": "b156275b88139e4f",
+      "aimeat/src/services/consent/write.ts": "e74c0ec2baeccbb7",
       "aimeat/src/routes/consent.ts": "70e28e2387a4ad34",
-      "aimeat/src/routes/app-grants.ts": "b813aa82b4071563",
+      "aimeat/src/routes/app-grants.ts": "e3c5729206a4dbb7",
       "aimeat/src/tool-catalog/definitions/exposure.ts": "95757219276e7f53",
       "aimeat/src/services/publish-gate.ts": "cd5ee0a0b03ff157",
       "aimeat/src/services/internet-opening/opening-door.ts": "41a835d8a373d62d",
@@ -1016,7 +1016,7 @@
       "aimeat/src/routes/agent-tasks/helpers.ts": "8e532f5f296ce335",
       "aimeat/src/routes/agent-tasks/lifecycle.ts": "e721781e12c40bd8",
       "aimeat/src/routes/agents/stop-start.ts": "d9c17e5b1bf8b183",
-      "aimeat/src/routes/agents-v2/agent-proposals.ts": "807ebea3398373b4",
+      "aimeat/src/routes/agents-v2/agent-proposals.ts": "956f60cf71d13bbe",
       "aimeat/src/routes/agent-webhook.ts": "6bff12ebcc7bddd9",
       "aimeat/src/routes/agent-telemetry.ts": "5ef1103a905f5c2a",
       "aimeat/src/routes/connect-tunnel.ts": "537a868bfc4b94fe",
@@ -1168,10 +1168,10 @@
       "aimeat/src/services/boards/moderation.ts": "3658fc553a798e10",
       "aimeat/src/services/boards/post.ts": "3639379c0c9877eb",
       "aimeat/src/services/boards/posts-page.ts": "d1e7457b67cd3988",
-      "aimeat/src/services/boards/read-access.ts": "a723e9b721ecc8bf",
+      "aimeat/src/services/boards/read-access.ts": "aa584334603ce155",
       "aimeat/src/services/boards/subscribers.ts": "f07428e93c3a4415",
       "aimeat/src/services/boards/visibility.ts": "4266a45bd03cc0d0",
-      "aimeat/src/services/boards/write.ts": "46e10f6ff5c7d3b3",
+      "aimeat/src/services/boards/write.ts": "159e8dc0951c5439",
       "aimeat/src/routes/notifications.ts": "0d57974cdbaffe12",
       "aimeat/src/services/notifications/agent-gone.ts": "6aa32d5ef5b9254e",
       "aimeat/src/services/notifications/answers.ts": "e8bcccb7bd187a61",
