@@ -2673,9 +2673,22 @@
     "src/services/link-invites.ts": {
       "reads": {
         "listMemory": 2,
-        "getMemory": 1
+        "getMemory": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The node's link-invite records."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The node's link-invite records. 2026-12-13: peekInviteNetwork reads the same record to refuse a network code whose network or role is gone before it is spent."
+    },
+    "src/services/federation/network/store.ts": {
+      "reads": {
+        "getMemory": 3,
+        "listMemory": 2
+      },
+      "why": "Reviewed 2026-12-13 (federation phase 1), the node's own read: the network records under the system identity __federation_network__ (a network this node runs as hub, a membership it holds). Signed rules, credentials and node ids; no person's content."
+    },
+    "src/services/federation/network/roles-organism.ts": {
+      "reads": {
+        "listWorkspaceRows": 1
+      },
+      "why": "Reviewed 2026-12-13 (federation phase 1): readRoleRows reads the role rows of the network's own organism, which the hub made for the network and whose rows hold role definitions only (name, tier, flags, days, roles it connects to), so the hub's operator can publish them as the next rules version. No person's content."
     },
     "src/services/live/node-totals.ts": {
       "reads": {

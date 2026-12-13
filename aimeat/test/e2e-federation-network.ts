@@ -35,6 +35,7 @@ import { getMembership } from '../src/services/federation/network/store.js';
 import { bootNode, setupOperator, auth, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { BASE as RUNNER_BASE, test, assert, expectRefusal, finish } from './helpers/harness.js';
 
 const stamp = Date.now().toString(36);
@@ -115,6 +116,34 @@ try {
         expectRefusal(await K.json(`/v1/federation/networks/${NET}/invites`, { method: 'POST', headers: auth(person.token), body: JSON.stringify({ role: 'sisainen' }) }), 403);
         expectRefusal(await K.json('/v1/federation/networks', { method: 'POST', headers: auth(K.ownerToken), body: JSON.stringify({ id: 'Bad Id!', name: 'X' }) }), 400);
         expectRefusal(await invite('nonexistent-role'), 400, 'ROLE_UNKNOWN');
+    });
+
+    await test('Every operator route refuses a person who is not the operator, and the MCP tool answers the operator and refuses that person', async () => {
+        const person = await registerOwner(K.baseUrl, `kp2${stamp}`);
+        const calls: Array<[string, string, unknown?]> = [
+            ['GET', '/v1/federation/networks'],
+            ['POST', '/v1/federation/networks', { id: 'x-net', name: 'X' }],
+            ['PUT', `/v1/federation/networks/${NET}/roles`, { roles: [] }],
+            ['POST', `/v1/federation/networks/${NET}/publish`, {}],
+            ['POST', `/v1/federation/networks/${NET}/invites`, { role: 'sisainen' }],
+            ['DELETE', `/v1/federation/networks/${NET}/members/${A_ID}`],
+            ['POST', '/v1/federation/network/join', { hub_url: K.baseUrl, code: 'x' }],
+            ['POST', '/v1/federation/network/connect-to', { network: NET, member_url: B.baseUrl }],
+            ['POST', '/v1/federation/network/leave', { network: NET }],
+            ['POST', '/v1/federation/network/sync', {}],
+        ];
+        for (const [method, path, body] of calls) {
+            const r = await K.json(path, { method, headers: auth(person.token), ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+            expectRefusal(r, 403);
+        }
+        const opAgent = await makeAgent(K.baseUrl, { name: K.ownerName, token: K.ownerToken }, ['operator:admin']);
+        const op = await openSession(K.baseUrl, opAgent.token, 'hub operator');
+        const st = await callTool(op, 'aimeat_federation_network', { action: 'status' });
+        assert(!st.isError && st.data?.hub?.some((n: any) => n.id === NET), `the tool answers the operator's agent: ${st.text.slice(0, 300)}`);
+        const personAgent = await makeAgent(K.baseUrl, person, ['memory:read']);
+        const ps = await openSession(K.baseUrl, personAgent.token, 'not the operator');
+        const refused = await callTool(ps, 'aimeat_federation_network', { action: 'invite', network: NET, role: 'sisainen' });
+        assert(refused.isError || !refused.offered, `the tool refuses a person who is not the operator: ${refused.text.slice(0, 300)}`);
     });
 
     await test('A joins with a code naming the internal role: both hold an active link, A keeps the hub-signed credential', async () => {

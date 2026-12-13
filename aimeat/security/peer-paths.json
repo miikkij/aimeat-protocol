@@ -163,6 +163,18 @@
       "count": 3,
       "why": "homeAttestationRefusal reads the pinned key of the peer an attestation names as its home only after the node's sign-in policy, an active status and the tier ceiling admitted it, and verifies the attestation text as received against that key, unconditionally, before anything in it is trusted; a peer with no key is refused (401 PEER_KEY_MISSING). visitorSession reads the url of that verified peer as the visitor's home url when the attestation names none; nothing is fetched from it (decision 2026-12-13, P5)."
     },
+    "src/services/federation/network/links.ts": {
+      "count": 2,
+      "why": "applyRelation writes a peer row only for a link the network made (the caller passes it only for a connection recorded madeByNetwork, or the hub's own link to a member it admitted), only while it is active, and only the tier and flags a hub-signed rules document gives, held by clampFlagsToTier, or status suspended; it never writes a url or a key (federation phase 1, 2026-12-13)."
+    },
+    "src/services/federation/network/member.ts": {
+      "count": 5,
+      "why": "linkPeer writes the peer row of a member only after the member's hub-signed credential verified against the hub key this node pinned at join (readSignedDocument), the credential is live (checkMembership), and the request was signed with the node key the credential names (checkNodeRequest); the key written is the one the credential names, and a node id held under another key is refused (409 PEER_KEY_MISMATCH). joinNetwork writes the hub's row with the key the hub's card named, and every document the hub answered is verified against that key before anything is stored. Readers: the pinned ML-DSA key of the peer a connect request names (checkNodeRequest), the url of a linked member to show it a renewed credential (connectToMember, validateOutboundUrl and the member's card first), and the url and status of a link to park (federation phase 1, 2026-12-13)."
+    },
+    "src/services/federation/network/operations.ts": {
+      "count": 1,
+      "why": "revokeOp parks (status suspended) the hub's own link to the member its operator withdrew, behind requireOperator on REST and the operator check of the MCP tool; it writes no url or key (federation phase 1, 2026-12-13)."
+    },
     "src/services/federation/book.ts": {
       "count": 3,
       "why": "Assembling the book reads node cards from active, non-private peers through safeFetch; verifying a book uses the issuer peer's pinned key, else the key cache, which is now written only under the node a key exchange asked. readPeerOperators (2026-11-15, E2E audit M181, approved by the developer) reads the node card of an active peer whose broadcast already passed gatePeer('allowBroadcast') and the signature, through safeFetch with validateOutboundUrl, to learn whether the sender is that node's operator."

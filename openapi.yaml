@@ -72575,7 +72575,7 @@ paths:
                           parked: { type: integer }
         '401': { description: No session }
         '403': { description: Not the operator }
-        '404': { description: NOT_A_MEMBER, this node is not a member of that network }
+        '404': { description: "NOT_A_MEMBER, this node is not a member of that network" }
   /v1/federation/networks/{id}/leave:
     post:
       operationId: leaveFederationNetworkAtHub
@@ -72600,8 +72600,8 @@ paths:
       responses:
         '200':
           description: '`revoked`: credentials withdrawn; `revocations_version`: the new version.'
-        '401': { description: UNAUTHORIZED, the request is not signed with the member's key }
-        '403': { description: NOT_A_MEMBER, no live membership for the node that signed }
+        '401': { description: "UNAUTHORIZED, the request is not signed with the member's key" }
+        '403': { description: "NOT_A_MEMBER, no live membership for the node that signed" }
         '404': { description: NETWORK_NOT_FOUND }
   /v1/federation/network/sync:
     post:

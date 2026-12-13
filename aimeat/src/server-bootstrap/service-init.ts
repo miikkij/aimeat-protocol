@@ -627,6 +627,7 @@ export async function initializeServices(
       syncMemberships({ storage, config, peers }).catch(err => logger.warn('Network sync failed', { error: String(err) }));
     });
     setTimeout(networkTick, 20_000);
+    // process-local: nothing; each process ticks, and claimedSweep lets one of them run the round.
     setInterval(networkTick, NETWORK_SYNC_MS);
   }
 

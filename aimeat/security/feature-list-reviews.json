@@ -360,7 +360,7 @@
         "aimeat/src/services/federation/network",
         "aimeat/src/tool-catalog/definitions/federation-network.ts"
       ],
-      "digest": "sha256:6bbc2e54cf58bcb093708ae4"
+      "digest": "sha256:71b26ae5b1b6920dc219b73c"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-12-07",
@@ -1306,6 +1306,7 @@
       "aimeat/src/services/federation/network/admission.ts": "a8d89b0b5bb92b7b",
       "aimeat/src/services/federation/network/documents.ts": "d2edcf268492a7f7",
       "aimeat/src/services/federation/network/hub-requests.ts": "9ac1acaee345519e",
+      "aimeat/src/services/federation/network/links.ts": "c9b5446bbafde090",
       "aimeat/src/services/federation/network/member.ts": "2c0a6b7472085247",
       "aimeat/src/services/federation/network/operations.ts": "1a306964d35126c8",
       "aimeat/src/services/federation/network/roles-organism.ts": "3a7c4ab9809cb419",
