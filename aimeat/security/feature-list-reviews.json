@@ -225,7 +225,7 @@
       "digest": "sha256:8c958b4a7b0268049803b9e0"
     },
     "11. Served libraries and the Design Book": {
-      "reviewedOn": "2026-12-12",
+      "reviewedOn": "2026-12-13",
       "watches": [
         "aimeat/src/data/library-packs",
         "aimeat/src/tool-catalog/definitions/designbook.ts",
@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:5bd767946dc44c9068492bc7"
+      "digest": "sha256:93814ce67d92a1437f2012b1"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-13",
@@ -1137,7 +1137,7 @@
       "aimeat/src/tool-catalog/definitions/designbook.ts": "a749a4a99ff66fbe",
       "aimeat/src/services/design-book/grown-genre.ts": "2c90599723ca8b18",
       "aimeat/src/services/design-book/kit-defaults.ts": "65653540823c7163",
-      "aimeat/src/routes/themes.ts": "0b0e5675bb6d0595",
+      "aimeat/src/routes/themes.ts": "c8d53d1a264821ff",
       "aimeat/src/routes/ui-components.ts": "812106b2987756e5"
     },
     "12. Messages, contacts and email": {
