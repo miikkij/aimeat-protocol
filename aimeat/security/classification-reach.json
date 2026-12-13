@@ -3390,6 +3390,12 @@
       },
       "why": "Reviewed 2026-12-13 (f-portionm2-public-bytes-replace), the node's own read: on the owner's approval of a grouped public-update request, the held change (under the node's system identity) and the owner's public record or file are read to compare the version the change was made against and to write the held content into the same record or file; nothing is returned to anyone."
     },
+    "src/services/publish-requests/public-update.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-13 (f-portionm2-public-bytes-replace, change-prover run 19), the node's own read: heldMemoryChangeFor reads the requester's own held change (under the node's system identity) so that a merge patch applies to it; the value goes back into the same held change and is returned only to the agent that wrote it, as its own pending change."
+    },
     "src/services/publish-requests/public-update-content.ts": {
       "reads": {
         "listMemory": 2,
