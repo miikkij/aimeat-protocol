@@ -9,6 +9,8 @@
  * @structure AI_TRANSPARENCY_SKILL_ENTRY · CONFIGURE_ROUTING_SKILL_ENTRY · AI_MODEL_POLICY_SKILL_ENTRY · AI_GEN_RULES_SKILL_ENTRY
  * @usage import { AI_TRANSPARENCY_SKILL_ENTRY, CONFIGURE_ROUTING_SKILL_ENTRY } from './builtin-skills.ai.js';
  * @version-history
+ *   2026-12-13 — ai-transparency: a refused declaration carries the address where the person allows
+ *     provenance:write with one press; hand it over and repeat the call.
  *   2026-11-20 — A gen-rules exception names the app as "<owner>/<app>", without `.html`.
  *   2026-11-20 — configure-routing: a provider's own model, aimeat_ai_provider_model_set (propose-then-confirm).
  *   2026-11-19 — configure-routing, aimeat-ai-model-policy, aimeat-gen-rules: an applied change leaves
@@ -110,7 +112,9 @@ force and the directive to put into your prompt. A rule in force you do not name
 Declaring needs the \`provenance:write\` scope, because a declaration can assert that a
 person wrote or reviewed something. You must hold it in your grant AND in the session you write
 with: a session the owner gave fewer permissions does not get it from your grant. If you do not
-hold it, the call is refused with that message; omit the block and the node records what it observed instead. Recording is never
+hold it, the call is refused, and the refusal carries the address where your person allows it with
+one press: give them that address in their own words and repeat the call when they have allowed it.
+Or omit the block and the node records what it observed instead. Recording is never
 gated — only asserting is.
 
 ## \`level\` — how much of the content a model made
