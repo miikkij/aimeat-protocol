@@ -150,7 +150,7 @@ describe("the exceptions list's client (decided 2026-09-30)", () => {
     const listOf = (v: any) => [...walk(v)].find(n => n.props?.cols === 'name-score-desc-doors');
     const base = { list: [], filter: 'all', setFilter: () => undefined, busy: false, withdraw: vi.fn(), making: null };
     for (const admin of [false, true]) {
-      expect(listOf(exceptionsGroup({ ...base, filter: 'apps' }, { admin })).props.empty).toBe('Sovellukset eivät ole tehneet poikkeuksia.');
+      expect(listOf(exceptionsGroup({ ...base, filter: 'apps' }, { admin })).props.empty).toBe('Yksikään sovellus ei ole toiminut luokitusta vastaan.');
       expect(listOf(exceptionsGroup({ ...base, filter: 'people' }, { admin })).props.empty).toBe('Kukaan ei ole tehnyt poikkeusta.');
     }
     expect(listOf(exceptionsGroup(base)).props.empty).toBe(W('empty'));
@@ -159,6 +159,6 @@ describe("the exceptions list's client (decided 2026-09-30)", () => {
     const onlyPeople = [{ id: 'p', at: '2026-09-30T08:00:00Z', by: 'alice@n', byKind: 'human', scope: 'alice@n', target: { kind: 'memory', key: 'a' }, action: 'leave', reason: 'x', auto: false, until: null }];
     const apps = listOf(exceptionsGroup({ ...base, list: onlyPeople, filter: 'apps' }));
     expect(apps.props.rows).toEqual([]);
-    expect(apps.props.empty).toBe('Sovellukset eivät ole tehneet poikkeuksia.');
+    expect(apps.props.empty).toBe('Yksikään sovellus ei ole toiminut luokitusta vastaan.');
   });
 });
