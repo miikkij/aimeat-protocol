@@ -6,6 +6,8 @@
  *   including the Federation switch of a knowledge package: a consent to everyone opens no entry
  *   that is not public, and the public entries stay eligible to travel to peers.
  * @version-history
+ *   2026-12-13 — A 'domain:*' or 'domain:**' consent is a consent to everyone for a package entry too;
+ *     a named domain still opens it (security review F-3ffedad7ec).
  *   2026-11-08 — The Federation switch of a knowledge package (guide audit 2026-11-08, k1-federation).
  */
 import { describe, it, expect } from 'vitest';
@@ -189,5 +191,32 @@ describe('checkConsentForRead — the Federation switch of a knowledge package',
     expect(bob).toEqual({ allowed: true, consentId: 'named1', reason: 'consent_granted' });
     const carol = await checkConsentForRead(storage, `${PKG}/private-notes`, OWNER, 'carol@node', 'private');
     expect(carol.allowed).toBe(false);
+  });
+
+  // Security review F-3ffedad7ec: 'domain:*' and 'domain:**' admit every principal of every node, so
+  // they are a consent to everyone as '*' is. Red before consentToEveryoneKeptOut read them so.
+  it('a "domain:*" or "domain:**" consent opens no private entry of the package either', async () => {
+    const storage = new SqliteStorage(':memory:');
+    for (const [id, recipient] of [['dom1', 'domain:*'], ['dom2', 'domain:**']]) {
+      await storage.createConsent({
+        id, ownerGaii: OWNER, dataPattern: `${PKG}/*`, recipient, purpose: 'every node',
+        scope: 'local', expires: null, status: 'active', grantedAt: now, revokedAt: null,
+      });
+    }
+    for (const reader of ['bob@node', 'agent2#bob@node', 'carol@other-node']) {
+      const r = await checkConsentForRead(storage, `${PKG}/private-notes`, OWNER, reader, 'private');
+      expect(r, reader).toEqual({ allowed: false, reason: 'no_matching_consent' });
+    }
+  });
+
+  it('USE KEPT: a consent to a named domain still opens a private entry of the package to that node', async () => {
+    const storage = new SqliteStorage(':memory:');
+    await storage.createConsent({
+      id: 'named-dom', ownerGaii: OWNER, dataPattern: `${PKG}/*`, recipient: 'domain:other-*', purpose: 'one network',
+      scope: 'local', expires: null, status: 'active', grantedAt: now, revokedAt: null,
+    });
+    const carol = await checkConsentForRead(storage, `${PKG}/private-notes`, OWNER, 'carol@other-node', 'private');
+    expect(carol).toEqual({ allowed: true, consentId: 'named-dom', reason: 'consent_granted' });
+    expect((await checkConsentForRead(storage, `${PKG}/private-notes`, OWNER, 'bob@node', 'private')).allowed).toBe(false);
   });
 });

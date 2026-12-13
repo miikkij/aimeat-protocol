@@ -13,6 +13,8 @@
  *   - GET /v1/consent/audit: pending consent-audit buffer entries
  *
  * @version-history
+ *   2026-12-13 — POST /v1/consent answers a PUBLISH_REQUESTED refusal with publish_request beside the
+ *     error, as aimeat_consent_grant does; the status and the code stay (coherence review C6).
  *   2026-11-19 — GET /v1/data-wallet and GET /v1/consent/audit read the consents and the trail of the
  *     holder GET /v1/consent lists (consentHolderOf): the person in person sees the ones their agents
  *     gave too, and revokes them from the page (feature audit 2026-11-19, 1.4).
@@ -93,7 +95,12 @@ export function consentRouter(config: AimeatConfig, storage: Storage, stats?: St
       collectionMethod: consentCollectionMethod('rest', callerOf(req, config.nodeId, storage)),
     }, { recipient, dataPattern: data_pattern, purpose, scope, expires, metadata, role });
     if (!granted.ok) {
-      res.status(granted.status).json(error(config.nodeId, granted.code, granted.message));
+      // PUBLISH_REQUESTED: nothing was granted and the owner was asked. The answer names the request,
+      // as the MCP tool's does, so the caller can tell the owner which one (coherence review C6).
+      res.status(granted.status).json({
+        ...error(config.nodeId, granted.code, granted.message),
+        ...(granted.publishRequest ? { publish_request: granted.publishRequest } : {}),
+      });
       return;
     }
     const consent = granted.value;

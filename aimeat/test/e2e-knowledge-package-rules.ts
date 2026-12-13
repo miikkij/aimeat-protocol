@@ -19,6 +19,9 @@
  *   publish gate. Agents are registered with every scope, the default lane's value.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-knowledge-package-rules
  * @version-history
+ *   2026-12-13 — C1 to C3 (coherence review): a contribute and an import share leave a grant row in the
+ *     owner's trail, a second contribute adds no second share, and an in-person share is in the members'
+ *     list. Each was red before its fix.
  *   v1.0.0 — 2026-11-28 — Initial: the F2 to F9 steps moved from e2e-knowledge.ts, which stays under
  *     its line baseline, with the fixtures they read (secaudit2026nov26).
  */
@@ -211,6 +214,59 @@ await test('F9: a malformed manifest over a plain record is 422, and the public 
   } finally {
     await json(`/v1/memory/${encodeURIComponent(key)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${plainToken}` } });
   }
+});
+
+// ─── The organism share a contribute or an import grants (coherence review C1, C2, C3) ───
+const ownerAuth = { Authorization: `Bearer ${ownerToken}` };
+/** The owner's active consents that open package `id` to the organism (GET /v1/consent is account-wide). */
+async function organismShares(id: string): Promise<Array<{ id: string }>> {
+  const r = await json('/v1/consent?status=active', { headers: ownerAuth });
+  return (r.body.data?.consents as Array<{ id: string; data_pattern: string; recipient: string; status: string }> ?? [])
+    .filter(c => c.data_pattern === `packages/${id}/*` && c.recipient === `organism.${organismId}` && c.status === 'active');
+}
+async function inTrail(consentId: string): Promise<boolean> {
+  const a = await json(`/v1/consent/audit?days=1&consent_id=${encodeURIComponent(consentId)}`, { headers: ownerAuth });
+  return a.status === 200 && (a.body.data?.entries as Array<{ consent_id: string; action: string }>).some(e => e.consent_id === consentId && e.action === 'grant');
+}
+const listedIn = async (id: string): Promise<number> => {
+  const r = await json(`/v1/knowledge/organism/${organismId}`, { headers: { Authorization: `Bearer ${member.agentToken}` } });
+  return (r.body.data?.packages as Array<{ key: string }> ?? []).filter(p => p.key === `packages/${id}/manifest`).length;
+};
+
+let c1PackageId = '';
+await test('C1: a package the agent contributes to the organism leaves a grant row in the owner\'s trail', async () => {
+  const imp = await json('/v1/knowledge/import', { method: 'POST', headers: { Authorization: `Bearer ${agentToken}` }, body: JSON.stringify({ package: nov26Pkg('c1 contributed') }) });
+  assert(imp.status === 201, `import ${imp.status}`);
+  c1PackageId = imp.body.data.package_id;
+  const c = await json(`/v1/knowledge/${c1PackageId}/contribute`, { method: 'POST', headers: { Authorization: `Bearer ${agentToken}` }, body: JSON.stringify({ organism_id: organismId }) });
+  assert(c.status === 201 && c.body.data?.contributed === true, `contribute ${c.status} ${JSON.stringify(c.body?.error)}`);
+  const shares = await organismShares(c1PackageId);
+  assert(shares.length === 1, `one share: ${JSON.stringify(shares)}`);
+  assert(await inTrail(shares[0]!.id), 'the contribution is not in the owner\'s trail');
+});
+
+await test('C1: an import shared with the organism leaves a grant row in the owner\'s trail', async () => {
+  const imp = await json('/v1/knowledge/import', { method: 'POST', headers: { Authorization: `Bearer ${agentToken}` }, body: JSON.stringify({ package: nov26Pkg('c1 imported'), overrides: { organism_share: organismId } }) });
+  assert(imp.status === 201, `import ${imp.status}`);
+  const shares = await organismShares(imp.body.data.package_id);
+  assert(shares.length === 1 && await inTrail(shares[0]!.id), `the import's share is not in the owner's trail: ${JSON.stringify(shares)}`);
+});
+
+await test('C2: contributing the same package again answers as before and adds no second share', async () => {
+  const again = await json(`/v1/knowledge/${c1PackageId}/contribute`, { method: 'POST', headers: { Authorization: `Bearer ${agentToken}` }, body: JSON.stringify({ organism_id: organismId }) });
+  assert(again.status === 201 && again.body.data?.contributed === true, `second contribute ${again.status} ${JSON.stringify(again.body?.error)}`);
+  const shares = await organismShares(c1PackageId);
+  assert(shares.length === 1, `a second active share was written: ${shares.length}`);
+  assert(await listedIn(c1PackageId) === 1, `the organism lists the package ${await listedIn(c1PackageId)} times`);
+});
+
+await test('C3: a package the owner shares with the organism in person is in the members\' list', async () => {
+  const imp = await json('/v1/knowledge/import', { method: 'POST', headers: ownerAuth, body: JSON.stringify({ package: nov26Pkg('c3 in person'), overrides: { organism_share: organismId } }) });
+  assert(imp.status === 201, `import ${imp.status} ${JSON.stringify(imp.body?.error)}`);
+  const id = imp.body.data.package_id as string;
+  const read = await json(`/v1/memory/${encodeURIComponent(owner.ghii)}/${encodeURIComponent(`packages/${id}/manifest`)}`, { headers: { Authorization: `Bearer ${member.agentToken}` } });
+  assert(read.status === 200, `a member reads the shared manifest: ${read.status}`);
+  assert(await listedIn(id) === 1, 'the in-person share is not in the organism\'s package list');
 });
 
 finish();

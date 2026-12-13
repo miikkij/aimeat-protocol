@@ -28,6 +28,9 @@
  *   const ctx = buildExtensionCtx({ config, storage, extMemoryOwner, caller, extConfig, log, files });
  *   await executeExtensionAction(script, ctx, …);
  * @version-history
+ *   2026-12-13 — ctx.consent.check and ctx.consent.require compare the consent's end time: a row stays
+ *     active until the expiry job runs, and an ended consent counted for up to ten minutes (coherence
+ *     review C8).
  *   2026-12-10 — ctx.fetch fills `{{secret:NAME}}` from the installer's vault for a name the installer
  *     shares for every caller, to its bound host only (services/extension/shared-vault-secrets.ts).
  *   2026-12-08 — ctx.fetch takes `attest: true` and sends the node-signed caller claim
@@ -458,6 +461,13 @@ async function resolveOutboundSecrets(
     return { values: resolved.headers, sensitive, inserted: [...resolved.values, ...sensitive.map(k => resolved.headers[k] ?? '')] };
 }
 
+/** Whether `gaii` holds an active consent of `purpose` whose end time has not passed. */
+async function holdsConsentOf(storage: Storage, gaii: string, purpose: string): Promise<boolean> {
+    const now = Date.now();
+    return (await storage.listConsents(gaii, { status: 'active' }))
+        .some(c => c.purpose === purpose && (c.expires === null || !(Date.parse(c.expires) <= now)));
+}
+
 /**
  * Build the sandbox context. The three capabilities in the core are the ones that carry a guard, and
  * they are built here precisely so no road can be given a context without them.
@@ -728,14 +738,12 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
         wallet: deps.wallet ?? {},
 
         // consent and trust were byte-identical in all four copies and have no per-road variance.
+        // A row stays 'active' until the consent-expiry job runs, so the end time is compared here, as
+        // extensionConsentHolds does (coherence review C8).
         consent: {
-            check: async (gaii, scope) => {
-                const consents = await storage.listConsents(gaii, { status: 'active' });
-                return consents.some(c => c.purpose === scope);
-            },
+            check: (gaii, scope) => holdsConsentOf(storage, gaii, scope),
             require: async (gaii, scope) => {
-                const consents = await storage.listConsents(gaii, { status: 'active' });
-                if (!consents.some(c => c.purpose === scope)) {
+                if (!(await holdsConsentOf(storage, gaii, scope))) {
                     throw new Error(`CONSENT_REQUIRED: ${scope}`);
                 }
             },

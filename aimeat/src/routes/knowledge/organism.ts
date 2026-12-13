@@ -6,6 +6,10 @@
  *   list packages shared with an organism, and read a package's reputation/quality signals.
  *   Extracted from src/routes/knowledge.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — POST /v1/knowledge/:id/contribute grants through ensureConsentGranted: a second
+ *     contribute of the same package writes no second share, and a new share leaves its grant row in the
+ *     trail and its event in the person's feed (coherence review C1, C2). GET /v1/knowledge/organism/:id
+ *     reads the active members' own shares too, not only their agents' (coherence review C3).
  *   2026-11-28 — GET /v1/knowledge/organism/:id lists a contributed package only while its author's
  *     account is an active member of the organism (secaudit2026nov26 F5, stored shares).
  *   2026-11-28 — POST /v1/knowledge/:id/contribute asks services/knowledge/organism-contribute.ts, the
@@ -29,7 +33,6 @@
  *   v1.1.0 — 2026-07-16 — organism-packages + reputation batch the per-agent scans (listConsentsForAgents / listMemoryForOwners)
  */
 import type { Router } from 'express';
-import { v4 as uuidv4 } from 'uuid';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, KnowledgeManifest, MemoryRecord } from '../../storage/interface.js';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
@@ -47,6 +50,7 @@ import { memoryTarget } from '../../services/classification/labels.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { presentKnowledgeManifest } from '../../services/toll-morsels-names.js';
 import { holdsOldestPackageCopy } from '../../services/knowledge/review-reach.js';
+import { ensureConsentGranted } from '../../services/consent/write.js';
 
 export function registerOrganismRoutes(
   router: Router,
@@ -85,20 +89,13 @@ export function registerOrganismRoutes(
       return;
     }
 
-    const now = new Date().toISOString();
-
-    // Create consent grant for the organism
-    await storage.createConsent({
-      id: uuidv4(),
+    // The consent for the organism, once: a second contribute finds it in place and writes no second
+    // row (C2). A new one leaves its grant row in the trail and its event in the person's feed (C1).
+    await ensureConsentGranted({ storage, config }, ownerGaii, {
       ownerGaii,
       dataPattern: `packages/${packageId}/*`,
       recipient: `organism.${organism_id}`,
       purpose: `Knowledge package contributed to organism: ${organism.name || organism_id}`,
-      scope: 'local',
-      expires: null,
-      status: 'active',
-      grantedAt: now,
-      revokedAt: null,
     });
 
     // Tag the manifest with the organism: on the stored manifest's version (record-cas.ts), so a
@@ -135,24 +132,29 @@ export function registerOrganismRoutes(
     }
 
     // Find consents granted to this organism for package data — one IN query for every agent's
-    // consents (was listConsents PER agent = O(agents) node-scan).
+    // consents (was listConsents PER agent = O(agents) node-scan), and the active members' own: a
+    // person who imports in person files the share under their GHII, which members read through but
+    // this list never named (coherence review C3; services/directory.ts read the same on 2026-09-08).
     const allAgents = await storage.listAgents();
+    const memberGhiis = (await storage.listMembers(organismId, { status: 'active' }))
+      .map(m => (m.ghii.includes('@') ? m.ghii : `${m.ghii}@${config.nodeId}`));
+    const holders = [...new Set([...allAgents.map(a => a.gaii), ...memberGhiis])];
     const consentsByAgent = await storage.listConsentsForAgents(
-      allAgents.map(a => a.gaii), { recipient: `organism.${organismId}`, status: 'active' },
+      holders, { recipient: `organism.${organismId}`, status: 'active' },
     );
     const found: Array<{ record: MemoryRecord; contributedAt: string }> = [];
 
-    for (const agent of allAgents) {
-      const consents = consentsByAgent[agent.gaii] ?? [];
+    for (const holder of holders) {
+      const consents = consentsByAgent[holder] ?? [];
       // A share counts while its author's account is an active member, as a manifest's organism
       // audience does (services/knowledge/audience.ts): an import before 2026-11-28 granted the
       // consent without asking membership (F2), and a member who left takes their shares along
       // (secaudit2026nov26 F5).
-      if (!consents.length || !(await authorIsActiveMember(storage, organismId, localAccountName(agent.gaii)))) continue;
+      if (!consents.length || !(await authorIsActiveMember(storage, organismId, localAccountName(holder)))) continue;
       for (const consent of consents) {
         if (consent.dataPattern.startsWith('packages/') && consent.dataPattern.endsWith('/*')) {
           const prefix = consent.dataPattern.replace('/*', '/manifest');
-          const manifest = await storage.getMemory(agent.gaii, prefix);
+          const manifest = await storage.getMemory(holder, prefix);
           if (manifest && (manifest.value as { type?: string })?.type === 'knowledge-package') {
             found.push({ record: manifest, contributedAt: consent.grantedAt });
           }

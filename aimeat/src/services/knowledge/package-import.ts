@@ -30,6 +30,9 @@
  *   const out = await importKnowledgePackage({ storage, config }, callerOf(req, nodeId, storage), req.auth?.app, req.body);
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message, undefined, out.details));
  * @version-history
+ *   2026-12-13 — overrides.organism_share grants through ensureConsentGranted (services/consent/write.ts):
+ *     the share leaves its grant row in the person's trail and its event in their feed, which it did not
+ *     (coherence review C1).
  *   v1.1.0 — 2026-11-28 — The manifest and entries are written through writeMemoryRecord after one
  *     measure of the memory ceilings over the whole package (F1); overrides.organism_share asks the
  *     contribute route's check first (F2); overrides.catalog_listed is read as a boolean (F3); an inline
@@ -60,6 +63,7 @@ import { isAnonymousPrincipal, ANONYMOUS_PRINCIPAL_REFUSAL } from '../../auth/an
 import { isForeignPrincipal } from '../../utils/gaii.js';
 import { organismContributeRefusal } from './organism-contribute.js';
 import { writePackageRecords } from './package-write.js';
+import { ensureConsentGranted } from '../consent/write.js';
 
 /** The request: what POST /v1/knowledge/import reads from its body, and the MCP tool's input. */
 export interface KnowledgeImportBody {
@@ -328,19 +332,14 @@ export async function importKnowledgePackage(
     }, ownerGaii);
   }
 
-  // The organism consent, checked above (F2).
+  // The organism consent, checked above (F2), through the same function the contribute route asks:
+  // its grant row and the person's feed event follow (coherence review C1, C2).
   if (typeof overrides?.organism_share === 'string') {
-    await storage.createConsent({
-      id: uuidv4(),
+    await ensureConsentGranted(deps, ownerGaii, {
       ownerGaii,
       dataPattern: `packages/${packageId}/*`,
       recipient: `organism.${overrides.organism_share}`,
       purpose: 'Knowledge package shared with organism',
-      scope: 'local',
-      expires: null,
-      status: 'active',
-      grantedAt: now,
-      revokedAt: null,
     });
   }
 

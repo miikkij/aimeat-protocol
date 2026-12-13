@@ -861,6 +861,10 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/consent/audit-buffer.ts :: let :: denialsByAccessor": {
+      "count": 1,
+      "reason": "How many denials each accessor has waiting in this process's own audit queue, so a full queue drops the heaviest accessor's denials first. A second process counts and drops from its own queue; nothing is lost that its own queue would keep."
+    },
     "src/services/consent/audit-buffer.ts :: let :: storageRef": {
       "count": 1,
       "reason": "DEBT"

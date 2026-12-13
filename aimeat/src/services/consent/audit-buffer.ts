@@ -24,6 +24,10 @@
  * @usage
  *   import { bufferConsentAudit } from './audit-buffer.js';
  * @version-history
+ *   2026-12-13 -- A full queue drops denials only, the newest of the accessor with the most denials
+ *     waiting, and never a grant or a revoke. It dropped the oldest entries of every owner, so one
+ *     caller's run of refused reads while storage was slow pushed other owners' grants and revokes out
+ *     of the trail (security review F-7a21496b63).
  *   v1.2.0 -- 2026-11-14 -- holdConsentAuditForErasure: the erasure drops the account's waiting entries
  *     and waits for a write in progress before its cascade, and no entry of the account is kept until
  *     it ends. An entry that waited was stored after the cascade had deleted the account's audit rows
@@ -41,7 +45,8 @@ const FLUSH_INTERVAL_MS = 60_000;
 /** How soon a recorded entry is written. The most a process that ends without stopping can lose;
  *  a stop (SIGTERM) loses nothing. Entries recorded within it go in one flush. */
 const FLUSH_SOON_MS = 1_000;
-/** Hard cap so a wedged DB can't grow the queue unbounded; oldest entries drop first. */
+/** Hard cap so a wedged DB can't grow the queue unbounded. Past it a denial drops, the newest of the
+ *  accessor with the most denials waiting; a grant or a revoke never drops (shedDenial). */
 const MAX_QUEUE = 10_000;
 
 let storageRef: Storage | null = null;
@@ -51,6 +56,45 @@ let soonTimer: ReturnType<typeof setTimeout> | null = null;
 let flushing = false;
 let queue: ConsentAuditEntry[] = [];
 let dropped = 0;
+/** How many denials each accessor has waiting in `queue`; rebuilt by recount() when the queue is replaced. */
+// process-local: counts this process's own queue only; a second process counts and drops its own.
+let denialsByAccessor = new Map<string, number>();
+
+/** A denied read, list or search. A grant or a revoke is a consent change and is never dropped. */
+const isDenial = (e: ConsentAuditEntry): boolean => !e.allowed && e.action !== 'grant' && e.action !== 'revoke';
+
+function countDenial(e: ConsentAuditEntry, by: 1 | -1): void {
+  if (!isDenial(e)) return;
+  const n = (denialsByAccessor.get(e.accessorGaii) ?? 0) + by;
+  if (n > 0) denialsByAccessor.set(e.accessorGaii, n);
+  else denialsByAccessor.delete(e.accessorGaii);
+}
+
+function recount(): void {
+  denialsByAccessor = new Map();
+  for (const e of queue) countDenial(e, 1);
+}
+
+/**
+ * Drop one denial from a full queue: the newest of the accessor with the most denials waiting, so one
+ * caller's run of refused reads cannot push another owner's entries, or any grant or revoke, out of the
+ * trail (security review F-7a21496b63). False when no denial waits.
+ */
+function shedDenial(): boolean {
+  let heaviest: string | null = null;
+  let most = 0;
+  for (const [accessor, n] of denialsByAccessor) if (n > most) { most = n; heaviest = accessor; }
+  if (heaviest === null) return false;
+  for (let i = queue.length - 1; i >= 0; i--) {
+    const e = queue[i]!;
+    if (e.accessorGaii === heaviest && isDenial(e)) {
+      queue.splice(i, 1);
+      countDenial(e, -1);
+      return true;
+    }
+  }
+  return false;
+}
 /** The accounts whose erasure runs now, whose entries are not kept, and the write in progress
  *  an erasure waits for (holdConsentAuditForErasure). */
 const erasing = new ErasureHolds();
@@ -68,11 +112,12 @@ export function bufferConsentAudit(entry: ConsentAuditEntry): void {
   if (erasing.covers(entry.ownerGaii)) return;
   flushSoon();
   queue.push(entry);
-  if (queue.length > MAX_QUEUE) {
-    queue.splice(0, queue.length - MAX_QUEUE);
+  countDenial(entry, 1);
+  // Past the cap a denial drops; with none waiting, the grants and revokes stay over it.
+  while (queue.length > MAX_QUEUE && shedDenial()) {
     dropped++;
     if (dropped === 1 || dropped % 100 === 0) {
-      logger.warn(`consent-audit buffer over ${MAX_QUEUE}; dropping oldest entries (storage slow/down?)`, { dropped });
+      logger.warn(`consent-audit buffer over ${MAX_QUEUE}; dropping the newest denials of the busiest accessor (storage slow/down?)`, { dropped });
     }
   }
 }
@@ -111,6 +156,7 @@ export async function flushConsentAudit(): Promise<void> {
   const storage = storageRef;
   const batch = queue;
   queue = [];
+  recount();
 
   const failed: ConsentAuditEntry[] = [];
   try {
@@ -125,7 +171,7 @@ export async function flushConsentAudit(): Promise<void> {
       }
     })());
   } finally {
-    if (failed.length > 0) queue.unshift(...failed);
+    if (failed.length > 0) { queue.unshift(...failed); recount(); }
     flushing = false;
     // What arrived during this flush goes soon too; a failed write waits for the interval.
     if (failed.length === 0 && queue.length > 0) flushSoon();
@@ -143,6 +189,7 @@ export async function holdConsentAuditForErasure(account: ErasedAccount): Promis
   const release = erasing.hold(account);
   await erasing.writesSettled();
   queue = queue.filter(e => !ErasureHolds.isOf(e.ownerGaii, account));
+  recount();
   return release;
 }
 

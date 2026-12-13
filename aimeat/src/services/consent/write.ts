@@ -24,10 +24,20 @@
  *   - VALID_RECIPIENT_PATTERNS — the eight shapes a recipient may take
  *   - CONSENT_PUBLISH_KIND — the publish-request kind a consent to everyone is filed as
  *   - grantConsent() / revokeConsent() — the whole sequence, gate first
+ *   - consentGranted() — what follows a stored consent, on every path that stores one
+ *   - ensureConsentGranted() — grant once, for a path with its own gate (organism and workspace shares)
  * @usage
  *   const out = await grantConsent({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-13 — consentGranted: the trail row, the directory and live refresh and the feed event after
+ *     a stored consent, which grantConsent and every path with its own gate now run; ensureConsentGranted
+ *     (from services/organism/gate.ts) grants once and runs it for a knowledge package shared with an
+ *     organism and a workspace contribution share, which left no trace and wrote a second row on a
+ *     second contribute (coherence review C1, C2).
+ *   2026-12-13 — accountConsentHolders also names the account's scoped access tokens and ecosystem apps:
+ *     a consent one of them gave was missing from the person's consent list, Data Wallet and trail
+ *     (security review F-61ff514be6). The person could already revoke it by its id.
  *   2026-12-06 — A workspace the organism holds: its creator and the organism's managers give a role
  *     with a consent again (filed under the organism, where the write check reads it), see those
  *     grants in the account's list (managedPlaceConsents) and withdraw them (managesPlaceConsent).
@@ -93,7 +103,7 @@ import { callerFromAuth } from '../caller-context.js';
 import { fileAsk, publishAskOf, publishRequestedBody } from '../publish-requests/ask.js';
 import { isNamedShare, normalizePartyShare, normalizeVisitorShare, packageOfPattern, sharesEnded } from '../parties/shares.js';
 import { consentWsRole, WS_ROLE_KEY } from '../workspace/roles.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
+import { loadOwnerAgents, loadOwnerEcoApps } from '../db/owner-identity.js';
 import { organismNamespace, isOrganismNamespace, isAnOrganismNamespace } from '../organism/own-namespace.js';
 import { findWorkspaceRegistration } from '../workspace/meta-read.js';
 
@@ -129,13 +139,23 @@ export function accountHoldsConsent(account: string, consentOwner: string): bool
 
 /**
  * The identities a consent of the account is filed under: the account itself and, for a person's
- * GHII, every agent of theirs (one query, whatever the number of agents). An agent's GAII names
- * itself only.
+ * GHII, every agent of theirs, every scoped access token of theirs (its own `apptester-…` identity)
+ * and every ecosystem app of theirs. Each of them can give a consent under its own identity, and the
+ * person's list, Data Wallet and trail read exactly these holders, so one left out is a grant the
+ * person cannot see (security review F-61ff514be6). One query per kind, whatever the number of each.
+ * An agent's, a token's or an app's identity names itself only.
  */
 export async function accountConsentHolders(storage: Storage, account: string): Promise<string[]> {
     const name = localAccountName(account);
-    const agents = name && !account.includes('#') ? await loadOwnerAgents(storage, name) : [];
-    return [account, ...agents.map(a => a.gaii)];
+    if (!name || account.includes('#')) return [account];
+    const [agents, pats, ecoApps] = await Promise.all([
+        // Revoked tokens too: a consent a token gave stays the person's grant after the token ends,
+        // so it stays in their list, where they can withdraw it.
+        loadOwnerAgents(storage, name), storage.listPats(name, { includeRevoked: true }), loadOwnerEcoApps(storage, name),
+    ]);
+    // A full-access token acts as the account itself (its gaii is the GHII), so only the others add one.
+    const others = [...agents.map(a => a.gaii), ...pats.map(p => p.gaii), ...ecoApps.map(e => e.geai)];
+    return [account, ...new Set(others.filter(g => g && g !== account))];
 }
 
 /**
@@ -439,9 +459,24 @@ export async function grantConsent(
         ...(metadata ? { metadata } : {}),
     });
 
-    // The trail that answers "who was given access to what, and when". The MCP door wrote nothing
+    await consentGranted(deps, caller.ownerGaii, consent);
+    return { ok: true, value: consent };
+}
+
+/**
+ * What follows a stored consent, whichever code path stored it: the grant row in the trail, the
+ * directory refresh for a federation consent, the live refresh and the `consent_granted` event in the
+ * person's feed. grantConsent runs it, and so does every path that writes a consent with its own gate
+ * (a knowledge package contributed or imported to an organism, a workspace contribution share), which
+ * left no trace before (coherence review C1). `actorGaii` is the identity that gave it.
+ */
+export async function consentGranted(
+    deps: Pick<ConsentWriteDeps, 'storage' | 'config'>, actorGaii: string, consent: ConsentRecord,
+): Promise<void> {
+    const { storage } = deps;
+    // The trail that answers "who was given access to what, and when". The MCP tool wrote nothing
     // here, so a consent granted by an agent was invisible to it.
-    await auditDataAccess(storage, consent.id, fileUnder, consent.recipient, consent.dataPattern, 'grant', true);
+    await auditDataAccess(storage, consent.id, consent.ownerGaii, consent.recipient, consent.dataPattern, 'grant', true);
 
     // A federation consent decides who is in the member directory, so the index hears it from the
     // change itself. It depended on the caller passing onDirectoryChange, which only the REST route did.
@@ -454,15 +489,37 @@ export async function grantConsent(
     // GHII, so the event is filed under ownerGhiiOf() on both, whichever identity the consent itself
     // is filed under (feature-list audit #44).
     void recordAccountEvent(storage, {
-        ownerGhii: ownerGhiiOf(caller.ownerGaii),
+        ownerGhii: ownerGhiiOf(actorGaii),
         kind: 'consent_granted',
-        actorGaii: caller.ownerGaii,
+        actorGaii,
         subject: consent.id,
         link: '/v1/profile?tab=datawallet',
         data: { who: consent.recipient, what: consent.dataPattern },
     }, deps.config);
+}
 
-    return { ok: true, value: consent };
+/**
+ * Grant `ownerGaii`'s consent of `dataPattern` to `recipient` unless an active one with the same
+ * pattern and recipient is already in place, and run consentGranted for a new one. For the paths
+ * that write a consent with their own gate: an organism share of a knowledge package, a workspace
+ * contribution share. A second call writes no second active row, so one withdrawal in the Data Wallet
+ * ends the share (coherence review C2). The answer is the consent in place and whether it is new.
+ */
+export async function ensureConsentGranted(
+    deps: Pick<ConsentWriteDeps, 'storage' | 'config'>,
+    actorGaii: string,
+    want: { ownerGaii: string; dataPattern: string; recipient: string; purpose: string },
+): Promise<{ consent: ConsentRecord; created: boolean }> {
+    const existing = (await deps.storage.listConsents(want.ownerGaii, { status: 'active' }))
+        .find(c => c.dataPattern === want.dataPattern && c.recipient === want.recipient);
+    if (existing) return { consent: existing, created: false };
+    const consent = await deps.storage.createConsent({
+        id: randomUUID(), ownerGaii: want.ownerGaii, dataPattern: want.dataPattern, recipient: want.recipient,
+        purpose: want.purpose, scope: 'local', expires: null, status: 'active',
+        grantedAt: new Date().toISOString(), revokedAt: null,
+    });
+    await consentGranted(deps, actorGaii, consent);
+    return { consent, created: true };
 }
 
 /** Revoke one consent. Ownership is checked here rather than by the caller, for the same reason. */

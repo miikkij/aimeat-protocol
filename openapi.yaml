@@ -55335,7 +55335,9 @@ paths:
             `consent:manage` (SCOPE_DENIED), or the recipient is `*` and the
             publish gate asked the owner first (PUBLISH_REQUESTED), or `role`
             is `write` and the caller is not the workspace's creator
-            (WRITE_NOT_SUPPORTED).
+            (WRITE_NOT_SUPPORTED). With PUBLISH_REQUESTED the body carries
+            `publish_request` beside `error`: the request the owner decides,
+            as aimeat_consent_grant returns it.
           content:
             application/json:
               schema:
@@ -55348,6 +55350,18 @@ paths:
                         properties:
                           code:
                             example: PUBLISH_REQUESTED
+                      publish_request:
+                        type: object
+                        description: Present with PUBLISH_REQUESTED only.
+                        properties:
+                          request_id: { type: string }
+                          status: { type: string, enum: [awaiting_owner] }
+                          kind: { type: string }
+                          title: { type: string }
+                          expires_at: { type: string, format: date-time }
+                          already_waiting: { type: boolean }
+                          approve_url: { type: string }
+                          next_step: { type: string }
         '422':
           description: Invalid consent grant
           content:

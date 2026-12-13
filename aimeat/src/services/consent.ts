@@ -7,16 +7,21 @@
  *   audit-entry writing, and the consent-expiry background job. Used by the shared
  *   access-guard and every identity-scoped read path (memory, storage, knowledge).
  *   A knowledge package's records (keys under packages/) answer to their own visibility: a consent
- *   whose recipient is `*` never opens one that is not public (consentToEveryoneKeptOut).
+ *   whose recipient is everyone (`*`, `domain:*`, recipientMeansEveryone) never opens one that is not
+ *   public (consentToEveryoneKeptOut).
  * @structure
  *   - matchesRecipient() — pure recipient-pattern matcher (sync; organism.* resolved elsewhere)
  *   - consentToEveryoneKeptOut() — a consent to everyone does not open a knowledge package record
+ *   - recipientMeansEveryone() — `*`, `domain:*` and `domain:**`: the recipients that name no reader
  *   - checkConsentForRead() — full read decision incl. async organism-membership resolution
  *   - auditDataAccess() — write a ConsentAuditEntry
  *   - expireConsents() / startConsentExpiryJob() — periodic expiry of stale grants
  * @usage
  *   import { checkConsentForRead, auditDataAccess } from '../services/consent.js';
  * @version-history
+ *   2026-12-13 — recipientMeansEveryone: `domain:*` and `domain:**` match every node, so they are a
+ *     consent to everyone too, and no longer open a knowledge package record that is not public to
+ *     every signed-in principal of every node (security review F-3ffedad7ec).
  *   2026-11-08 — A consent whose recipient is `*` does not open a record under packages/ that is not
  *     public. The knowledge package page's Federation switch grants exactly that consent, to send the
  *     public entries to peers and list the owner in the directory, and it opened every private entry
@@ -59,7 +64,19 @@ const KNOWLEDGE_PACKAGE_PREFIX = 'packages/';
  * organism, a person, an agent, a party) still opens what it names.
  */
 export function consentToEveryoneKeptOut(recipient: string, memoryKey: string): boolean {
-  return recipient === '*' && memoryKey.startsWith(KNOWLEDGE_PACKAGE_PREFIX);
+  return recipientMeansEveryone(recipient) && memoryKey.startsWith(KNOWLEDGE_PACKAGE_PREFIX);
+}
+
+/**
+ * Whether a consent recipient names no reader at all: `*`, or a `domain:` glob made only of `*`
+ * (`domain:*`, `domain:**`), which globMatchSimple matches against every node id, so it admits every
+ * principal of every node (storage/consent-recipient.ts; only the anonymous reader stays out). The
+ * one test of "a consent to everyone" for every check that treats such a grant differently from a
+ * named recipient (security review F-3ffedad7ec). A named domain (`domain:*.example.org`) or node is
+ * a named recipient.
+ */
+export function recipientMeansEveryone(recipient: string): boolean {
+  return recipient === '*' || /^domain:\*+$/.test(recipient);
 }
 
 /**

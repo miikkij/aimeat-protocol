@@ -25,6 +25,8 @@
  *   - Phase 4 the owner's approval grants it; the owner in person is unchanged
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-consent-publish-gate
  * @version-history
+ *   2026-12-13 — Phase 5: the REST refusal carries publish_request, as the MCP tool's does (coherence
+ *     review C6; red before the route passed it on).
  *   2026-10-24 — Phase 3b: a 'domain:*' consent admits a signed-in owner of this node and never the
  *     anonymous reader (secaudit2026oct22, domain-recipient-matches-anonymous-reader).
  *   2026-10-20 — Initial (secaudit 2026-10, grantConsent:wildcard-recipient-skips-publish-gate).
@@ -248,6 +250,21 @@ await test('approving the request grants the consent the agent asked for, and th
     const anon = await json(`/v1/memory/${encodeURIComponent(agentGaii)}/${encodeURIComponent(AGENT_KEY)}`);
     assert(anon.status === 200, `the approved consent did not open the read: ${anon.status} ${short(anon.body)}`);
     assert(anon.body.data?.value?.note === 'the agent\'s own private record', `value: ${short(anon.body.data?.value)}`);
+});
+
+console.log('\nPhase 5 — the refusal names the request it filed, as the MCP tool does');
+
+await test('the 403 PUBLISH_REQUESTED body carries publish_request with the id the owner sees', async () => {
+    const r = await json('/v1/consent', {
+        method: 'POST', headers: bearer(agentToken),
+        body: JSON.stringify({ data_pattern: 'cpgnamed.*', recipient: '*', purpose: 'open it to anyone' }),
+    });
+    assert(r.status === 403 && r.body.error?.code === 'PUBLISH_REQUESTED', `status and code unchanged: ${r.status} ${short(r.body.error)}`);
+    const asked = r.body.publish_request;
+    assert(typeof asked?.request_id === 'string' && asked.status === 'awaiting_owner', `no publish_request on the REST refusal: ${short(r.body)}`);
+    const list = await json('/v1/publish-requests', { headers: bearer(ownerToken) });
+    const found = (list.body.data?.requests ?? []).find((q: any) => q.id === asked.request_id);
+    assert(found?.kind === 'consent' && found.name === 'cpgnamed.*', `the owner's list has that request: ${short(found)}`);
 });
 
 console.log(`\n${passed + failed} tests: ${passed} passed, ${failed} failed\n`);

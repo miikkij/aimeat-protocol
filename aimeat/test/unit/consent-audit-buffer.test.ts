@@ -86,3 +86,46 @@ describe('consent-audit-buffer', () => {
     expect(written.some(e => e.memoryKey === 'retryme')).toBe(true);
   });
 });
+
+// Security review F-7a21496b63: denied reads from one accessor filled the node-wide queue while
+// storage was slow, and the oldest entries of every owner were dropped, grants and revokes included.
+// Red before the full queue dropped only denials, the heaviest accessor's newest first.
+describe('consent-audit-buffer, full queue', () => {
+  const CAP = 10_000; // MAX_QUEUE in services/consent/audit-buffer.ts
+
+  it('drops denials only, the heaviest accessor\'s newest first, and keeps every grant and revoke', async () => {
+    const { storage, written } = makeStorage();
+    initConsentAuditBuffer(storage);
+    await flushConsentAudit();
+    const tag = `${Date.now()}-full`;
+    const owner = `o#x@n-${tag}`, other = `p@n-${tag}`;
+    const flooder = `flood#z@n-${tag}`, quiet = `quiet#w@n-${tag}`;
+    bufferConsentAudit(entry(owner, { action: 'grant', allowed: true, accessorGaii: 'r@n', memoryKey: 'notes.*' }));
+    bufferConsentAudit(entry(other, { accessorGaii: quiet, memoryKey: 'quiet.first' }));
+    for (let i = 0; i < CAP; i++) bufferConsentAudit(entry(other, { accessorGaii: flooder, memoryKey: `flood.${i}` }));
+    bufferConsentAudit(entry(owner, { action: 'revoke', allowed: true, accessorGaii: 'r@n', memoryKey: 'notes.*' }));
+
+    expect(pendingConsentAuditCount()).toBe(CAP);
+    expect(getPendingConsentAudit(owner).map(e => e.action)).toEqual(['grant', 'revoke']);
+    expect(getPendingConsentAudit(other, { accessorGaii: quiet }).map(e => e.memoryKey)).toEqual(['quiet.first']);
+    const flood = getPendingConsentAudit(other, { accessorGaii: flooder });
+    expect(flood.length).toBe(CAP - 3);
+    expect(flood[0]!.memoryKey).toBe('flood.0');
+    expect(flood.some(e => e.memoryKey === `flood.${CAP - 1}`)).toBe(false);
+
+    await flushConsentAudit();
+    expect(written.filter(e => e.ownerGaii === owner).map(e => e.action)).toEqual(['grant', 'revoke']);
+    expect(pendingConsentAuditCount()).toBe(0);
+  });
+
+  it('USE KEPT: below the limit a grant, a revoke and a denial are each written', async () => {
+    const { storage, written } = makeStorage();
+    initConsentAuditBuffer(storage);
+    const owner = `o#x@n-${Date.now()}-kept`;
+    bufferConsentAudit(entry(owner, { action: 'grant', allowed: true, memoryKey: 'notes.*' }));
+    bufferConsentAudit(entry(owner, { memoryKey: 'notes.a' }));
+    bufferConsentAudit(entry(owner, { action: 'revoke', allowed: true, memoryKey: 'notes.*' }));
+    await flushConsentAudit();
+    expect(written.filter(e => e.ownerGaii === owner).map(e => e.action)).toEqual(['grant', 'read', 'revoke']);
+  });
+});

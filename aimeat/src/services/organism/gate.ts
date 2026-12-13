@@ -11,6 +11,9 @@
  * @structure createOrganismGate(config, storage) · OrganismGate · BatchPublishItemResult
  * @usage const H = createOrganismGate(config, storage); await H.writeDecision(organismId, by, summary, refs);
  * @version-history
+ *   2026-12-13 — ensureConsent is services/consent/write.ts ensureConsentGranted: a workspace
+ *     contribution share leaves its grant row in the trail and its event in the person's feed, as a
+ *     consent given on the consent routes does (coherence review C1).
  *   2026-12-12 — A publish approval is bound to the draft it was filed for (draftBinding: holder,
  *     version, digest), and publishDraft answers DRAFT_CHANGED for another; publishDraftsBatch checks
  *     each record against the lock of its own key and names the draft's author to the content risk
@@ -137,6 +140,7 @@ import type { Storage, MemoryRecord, SchemaRecord } from '../../storage/interfac
 import type { VerifiedToken } from '../../auth/jwt.js';
 import { verifyShareToken, shareTokenVersionOf } from '../share/token.js';
 import { emitMemoryWritten } from '../event-bus.js';
+import { ensureConsentGranted } from '../consent/write.js';
 import { normalizeDocValueImages, scopeDocImagesToWorkspace } from '../doc-images.js';
 import { scopeRecordFilesToWorkspace } from '../record-files.js';
 import { isGEAI, localAccountName } from '../../utils/gaii.js';
@@ -754,12 +758,11 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     return out;
   };
 
-  /** Create a consent grant if an equivalent active one doesn't already exist (idempotent). */
+  /** Create a consent grant if an equivalent active one doesn't already exist (idempotent). The one
+   *  implementation is services/consent/write.ts ensureConsentGranted, which the knowledge shares ask
+   *  too: a new grant leaves its row in the trail and its event in the person's feed (coherence C1). */
   const ensureConsent = async (ownerGaii: string, dataPattern: string, recipient: string, purpose: string): Promise<void> => {
-    const existing = await storage.listConsents(ownerGaii, { status: 'active' });
-    if (existing.some(c => c.dataPattern === dataPattern && c.recipient === recipient)) return;
-    const now = new Date().toISOString();
-    await storage.createConsent({ id: uuidv4(), ownerGaii, dataPattern, recipient, purpose, scope: 'local', expires: null, status: 'active', grantedAt: now, revokedAt: null });
+    await ensureConsentGranted({ storage, config }, ownerGaii, { ownerGaii, dataPattern, recipient, purpose });
   };
 
   // Workspace member roles delegate to the ONE shared service (services/workspace/roles.ts) so the REST
