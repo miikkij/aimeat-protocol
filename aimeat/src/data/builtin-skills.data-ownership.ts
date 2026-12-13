@@ -27,6 +27,11 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   v1.3.18 — 2026-12-13 — Section 1: an AI's organism or workspace export leaves out a record or row held
+ *     from AI readers for its content risk marks and names it under left_out (services/workspace/export.ts,
+ *     transfer-rows.ts leaveHeld); one workspace's export reads up to 200 000 records, not 10 000.
+ *     Section 4: removing rows needs organism:write beside memory:purge on MCP as on REST
+ *     (mcp/workspace-rows.ts).
  *   v1.3.17 — 2026-12-13 — Section 1: the account export carries every record the erasure removes as the
  *     person's own, names no reporter of a flag, and the queue takes exports in turns by account
  *     (services/owner-export/erasure-map.ts, runner.ts; decisions 4 to 6 of the M4 security review).
@@ -253,7 +258,11 @@ What an export leaves out, and why:
 - **Records under an organism's classification** are left behind by the memory export and the
   organism export and listed under \`left_out\`: they belong to the group's rules, not to one member.
   The account export includes them and names them, because the law gives a person their own records.
-- **A very large workspace**: one workspace's export reads at most 10 000 records, and at most as many
+- **Held content stays behind for an AI.** When an AI exports an organism or a workspace, a record
+  or row that is held from AI readers for its content risk marks is left out of the bundle and listed
+  under \`left_out\`, unless the AI's own person wrote it. A person who exports signed in themselves
+  gets it.
+- **A very large workspace**: one workspace's export reads at most 200 000 records, and at most as many
   rows as a workspace may hold. When it reaches a limit, the answer lists it under \`truncated\`; tell
   the person the backup is not whole. The rows of a workspace's row spaces are in the export and come
   back with the import.
@@ -374,7 +383,7 @@ What an export leaves out, and why:
 **Deleted at once, with no bin.** Say this before you do it, and ask the person to confirm in words:
 
 - workspace rows (\`aimeat_workspace_rows_delete\`) and a whole workspace: these need
-  \`memory:purge\`;
+  \`memory:purge\`, and rows need \`organism:write\` beside it;
 - a stored file (\`aimeat_storage_delete\`);
 - a data package withdrawn with \`purge: true\` (\`aimeat_datapackage_withdraw\`): every stored version
   goes. Without \`purge\` a withdrawal stops every read of the package and takes it out of the

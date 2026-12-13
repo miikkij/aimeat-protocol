@@ -803,7 +803,7 @@ export async function restoreRowRevision(
   const { storage, config } = deps;
   const space = await loadSpace(deps, organismId, wsId, spaceName);
   await gate(deps, caller, organismId, wsId, space, 'write');
-  const stored =await storage.getWorkspaceRowRevision(organismId, wsId, space.namespace, revisionId);
+  const stored = await storage.getWorkspaceRowRevision(organismId, wsId, space.namespace, revisionId);
   const [rev] = stored && stored.rowId === rowId
     ? await reader.show([stored], v => rowTarget(organismId, wsId, space.name, v.rowId)) : [];
   if (!rev) {

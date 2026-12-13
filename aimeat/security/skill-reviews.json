@@ -497,7 +497,7 @@
       "digest": "sha256:84d5aa46bccd5133af357625"
     },
     "node:aimeat-workspace-contracts": {
-      "reviewedOn": "2026-12-12",
+      "reviewedOn": "2026-12-13",
       "watches": [
         "aimeat/src/services/connect-tunnel/push.ts",
         "aimeat/src/cli/connect/mcp/local-server.ts",
@@ -506,7 +506,7 @@
         "aimeat/src/services/agent/profile-write.ts",
         "aimeat/src/services/agent/task-rules.ts"
       ],
-      "digest": "sha256:0ab9afb289830a6f16b8ed2f"
+      "digest": "sha256:d853eb52cdfb895fd477ede4"
     },
     "node:aimeat-html-page": {
       "reviewedOn": "2026-12-13",
@@ -531,7 +531,7 @@
       "digest": "sha256:57d030ab616795b498c1fb04"
     },
     "node:aimeat-agent-capability": {
-      "reviewedOn": "2026-12-12",
+      "reviewedOn": "2026-12-13",
       "watches": [
         "aimeat/src/models/app-tool-schemas.ts",
         "aimeat/src/commerce/app-tool-catalog.ts",
@@ -541,7 +541,7 @@
         "aimeat/src/services/refinery/pipeline.ts",
         "aimeat/src/routes/outbound.ts"
       ],
-      "digest": "sha256:bfe5293b684787ab2e598f2c"
+      "digest": "sha256:eae6f561bbb909640f6a0b89"
     },
     "node:aimeat-data-ownership": {
       "reviewedOn": "2026-12-13",
@@ -555,7 +555,7 @@
         "aimeat/src/services/archive.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:37c3182cad8d3ddbedfa5149",
+      "digest": "sha256:81902d62241838cc8ec92f09",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -724,11 +724,11 @@
       "note": "Written 2026-12-12 for the review in portions. It names the one-home helpers a unit's code should use and the gates that hold them; when one of those helpers changes its role, the skill's list of shared homes is re-read."
     },
     "project:aimeat-pages-links": {
-      "reviewedOn": "2026-12-12",
+      "reviewedOn": "2026-12-13",
       "watches": [
         "aimeat/src/routes/organisms/workspace-ops.ts"
       ],
-      "digest": "sha256:e0505797ac32d8481a9dac68"
+      "digest": "sha256:1f4272a82057ce6b781ce381"
     },
     "project:aimeat-video": {
       "reviewedOn": "2026-12-11",
@@ -1007,7 +1007,7 @@
       ".claude/agents/note-writer.md": "dbf4b72419761c22"
     },
     "project:aimeat-pages-links": {
-      "aimeat/src/routes/organisms/workspace-ops.ts": "49629ddaa13dfa83"
+      "aimeat/src/routes/organisms/workspace-ops.ts": "2792624b462cd205"
     },
     "project:aimeat-video": {
       "assets/video/youtube-metadata.md": "a67b79f918d196ef"
@@ -1062,7 +1062,7 @@
     "node:aimeat-workspace-contracts": {
       "aimeat/src/services/connect-tunnel/push.ts": "263149a9f27191fa",
       "aimeat/src/cli/connect/mcp/local-server.ts": "08faddbcbf3f5498",
-      "aimeat/src/routes/organisms/workspace-ops.ts": "49629ddaa13dfa83",
+      "aimeat/src/routes/organisms/workspace-ops.ts": "2792624b462cd205",
       "aimeat/src/routes/organisms/workspace-access.ts": "45934d92bf63b641",
       "aimeat/src/services/agent/profile-write.ts": "b8edc82af3d42d1a",
       "aimeat/src/services/agent/task-rules.ts": "7d71da3211ee4cbd"
@@ -1077,7 +1077,7 @@
       "aimeat/src/services/extension/schedules.ts": "94948c01d41b79b4"
     },
     "node:aimeat-data-ownership": {
-      "aimeat/src/routes/memory/bulk.ts": "85cd06800b39bece",
+      "aimeat/src/routes/memory/bulk.ts": "b8888825b0ca7028",
       "aimeat/src/routes/memory/key.ts": "a0760a3629ff0194",
       "aimeat/src/services/memory/bin.ts": "7c9b93b188e714c0",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
@@ -1114,7 +1114,7 @@
       "aimeat/src/commerce/app-tool-catalog.ts": "7eae407ca57d59bf",
       "aimeat/src/services/extension/ctx-contract.ts": "4a5c365ef8eaf08e",
       "aimeat/src/services/connect-tunnel/push.ts": "263149a9f27191fa",
-      "aimeat/src/services/workspace-rows/row-service.ts": "11acaf16f9b1a69c",
+      "aimeat/src/services/workspace-rows/row-service.ts": "8373d5c6ccb0220f",
       "aimeat/src/services/refinery/pipeline.ts": "b91d4de89456baf3",
       "aimeat/src/routes/outbound.ts": "bdb77e334bc4bd61"
     },

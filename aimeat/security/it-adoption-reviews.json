@@ -157,7 +157,7 @@
       "digest": "sha256:006ae13f671c245b402705ab"
     },
     "08-threat-model.md": {
-      "reviewedOn": "2026-12-11",
+      "reviewedOn": "2026-12-13",
       "watches": [
         "docs/security/threat-model.md",
         "aimeat/src/cli/connect/command-trust.ts",
@@ -167,7 +167,7 @@
         "aimeat/src/services/html-page.ts",
         "aimeat/src/services/visibility/analytics-tags.ts"
       ],
-      "digest": "sha256:9a3b5e6add37c0aecdcc0ca8"
+      "digest": "sha256:353b751f6a362754ae8bb899"
     },
     "09-hardening-guide.md": {
       "reviewedOn": "2026-12-13",
@@ -315,7 +315,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:e0243c5f4e7b7c55b130087e"
+      "digest": "sha256:47fe2fba22557668d4b30140"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",
@@ -508,7 +508,7 @@
       "docs/security/threat-model.md": "10cf3cf1952417f9",
       "aimeat/src/cli/connect/command-trust.ts": "7efcc9beee90a0ce",
       "aimeat/src/services/content/risk-core.ts": "ba8e62f541b1f519",
-      "aimeat/src/services/content/risk-read.ts": "9785c2578c185713",
+      "aimeat/src/services/content/risk-read.ts": "861385183255e81d",
       "aimeat/src/utils/app-csp.ts": "2d2e9080a83cc428",
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
       "aimeat/src/services/visibility/analytics-tags.ts": "bb3ece7c0f7292e7"
@@ -628,7 +628,7 @@
       "aimeat/src/services/federation/network/member.ts": "1a82142d789c5819",
       "aimeat/src/services/schedule/fire-claim.ts": "14edbd2baeff4580",
       "aimeat/src/services/once-only-step.ts": "afaf629df6d5f1cc",
-      "aimeat/src/services/event-bus.ts": "a6f53fd4bc7683f5",
+      "aimeat/src/services/event-bus.ts": "b17b703d73e09e97",
       "aimeat/src/mcp/oauth.ts": "83eafe789812b363",
       "aimeat/src/mcp/legacy-sessions.ts": "00cf232e02a68804",
       "aimeat/src/services/passkeys.ts": "a28dcaca79e198b0",

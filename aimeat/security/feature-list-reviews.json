@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:a5be96fec6d6e0abc00378c4"
+      "digest": "sha256:032f2a98a8bf54cd30874f6f"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-13",
@@ -968,7 +968,7 @@
       "aimeat/src/tool-catalog/definitions/workspace-spaces.ts": "56d1206ca672b86d",
       "aimeat/src/services/organism-join-requests/access-targets.ts": "e65a66f0ad193e20",
       "aimeat/src/services/organism-join-requests/requests.ts": "f3e492962906414a",
-      "aimeat/src/routes/organisms/membership.ts": "83d42d742bf09a5d",
+      "aimeat/src/routes/organisms/membership.ts": "66f475a284422abe",
       "aimeat/src/routes/organisms/workspace-rows.ts": "18f4d61b9bef92a9",
       "aimeat/src/routes/organisms/intake.ts": "197abc8f16bb0320",
       "aimeat/src/routes/organisms/workspace-transfer.ts": "5521d9b90560f93c",
@@ -978,9 +978,10 @@
       "aimeat/src/services/workspace/share-input.ts": "704c313c49d49621",
       "aimeat/src/services/organism/approvals.ts": "1496e355ec83fe8d",
       "aimeat/src/tool-catalog/definitions/organism-approvals.ts": "5644a92e75ef5b49",
-      "aimeat/src/services/workspace-rows/row-revisions.ts": "08cbb1f05bc1c057",
+      "aimeat/src/services/workspace-rows/row-quota.ts": "82a2c74bebc0d262",
+      "aimeat/src/services/workspace-rows/row-revisions.ts": "1a4b65426b012b66",
       "aimeat/src/services/workspace-rows/row-schema.ts": "5c448dcfce431d20",
-      "aimeat/src/services/workspace-rows/row-service.ts": "11acaf16f9b1a69c",
+      "aimeat/src/services/workspace-rows/row-service.ts": "8373d5c6ccb0220f",
       "aimeat/src/services/workspace-rows/row-space.ts": "bbcfc29e1cc0a741",
       "aimeat/src/services/knowledge/audience.ts": "8c94baddaa15ed72",
       "aimeat/src/services/knowledge/link-owner-keep.ts": "822037c470099c01",
@@ -997,7 +998,7 @@
       "aimeat/src/services/knowledge/publish-ask.ts": "1b743e7f5fc92eee",
       "aimeat/src/services/knowledge/restrict-audience-keep.ts": "a02ed75567223728",
       "aimeat/src/services/knowledge/review-reach.ts": "9f91f2540d55f3a9",
-      "aimeat/src/services/knowledge/shared.ts": "235897be852e6893",
+      "aimeat/src/services/knowledge/shared.ts": "0b3433f142b984b4",
       "aimeat/src/services/knowledge/sharing.ts": "272f248c13c730f4",
       "aimeat/src/services/living/author-prompt.ts": "bff6c29be56cd5fc",
       "aimeat/src/services/living/author.ts": "5b762b1d6a7c7009",
