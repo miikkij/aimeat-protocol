@@ -26,6 +26,9 @@
  * @structure SELKEA_ID · SELKEA_COLOURS · styleTokens · SHAPES · themeCss · selkeaTheme
  * @usage import { selkeaTheme, SELKEA_ID } from './selkea.js';
  * @version-history
+ *   v1.6.0 — 2026-12-13 — The theme reaches every page (service.ts INNER_PATHS), so the theme CSS ends
+ *     with the rules for the public pages, the classic shell, the account controls and the operator
+ *     menu (selkea-public.ts publicCss), appended last so they override what comes before.
  *   v1.5.1 — 2026-12-12 — A deleting action's slab (.poster-slab--danger) is red with light words, the red
  *     darkened a fifth so the words reach 4.5:1: the
  *     rule that fills every slab with ink came later and covered it, so every delete dialog asked in ink.
@@ -75,6 +78,7 @@ import type { Style } from './styles.js';
 import type { TokenMap } from './builtin.js';
 import type { ShippedTheme } from './tiilitaivas.js';
 import { SELKEA_DARK, selkeaDarkTokens, type SelkeaDarkName } from './selkea-dark.js';
+import { publicCss } from './selkea-public.js';
 
 export const SELKEA_ID = 'selkea';
 
@@ -395,7 +399,7 @@ function themeCss(): string {
   .poster-band, .poster-chooser, .open-items { padding: 14px 12px; }
   .poster-chooser { box-shadow: 4px 4px 0 var(--sun); }
 }
-`;
+${publicCss()}`;
 }
 
 /** The theme as a record. `builtin` is false on the style so the theme's sheet draws it (sheet.ts). */

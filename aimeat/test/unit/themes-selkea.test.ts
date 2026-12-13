@@ -8,6 +8,8 @@
  *   are served by the node; and the theme service holds it as a shipped theme (read only, its id
  *   reserved, offered when the operator lists it, giving way to a custom record that already has its id).
  * @version-history
+ *   v1.4.0 — 2026-12-13 — Text and the accent on the surface ground, which the public pages' bands use
+ *     (selkea-public.ts).
  *   v1.3.0 — 2026-12-13 — The offered list names Selkeä, Tiilitaivas, Poster and their styles in en,
  *     fi and es (names.ts); a copy of Selkeä carries no names.
  *   v1.2.0 — 2026-12-07 — Selkeä has three styles with a dark mode (decided 2026-12-07): the two
@@ -47,6 +49,8 @@ const PAIRS: ReadonlyArray<[Name, Name, number, string]> = [
     ['ink', 'chosen', 4.5, 'text on the chosen ground'],
     ['ink', 'paperSoft', 4.5, 'text on the alternate card ground'],
     ['textMuted', 'paperDeep', 4.5, 'dim text on the surface ground'],
+    ['ink', 'paperDeep', 4.5, 'text on a public page\'s surface band (selkea-public.ts)'],
+    ['accent', 'paperDeep', 4.5, 'an accent link on a public page\'s surface band (selkea-public.ts)'],
 ];
 
 /** A storage that keeps memory records in a map: enough for ThemeService's reads and writes. */

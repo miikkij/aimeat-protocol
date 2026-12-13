@@ -99,11 +99,13 @@ const SHIPPED: ReadonlyArray<{ id: string; theme: () => Theme }> = [
     { id: SELKEA_ID, theme: selkeaTheme },
 ];
 /**
- * AIMEAT's own interface: the pages a theme reaches. Everything else the shell serves (the front
- * page, help, members, the change log, the showroom pages) keeps behaving as it did before themes
- * (Jouni, Q3 and 2026-09-24).
+ * The pages a theme reaches: every page the shell serves, the front page, the showroom pages, help,
+ * members, the change log and the pages that ask a person to allow or open something included, so
+ * the node has one look (Jouni, 2026-12-13). Until then only AIMEAT's own interface wore the theme
+ * and every other page kept the built-in look (Jouni, Q3 and 2026-09-24). The admin Themes view
+ * still holds its page in the built-in theme while it previews a draft (spa.html hold()).
  */
-export const INNER_PATHS = ['/v1/home', '/v1/chat', '/v1/profile', '/v1/admin', '/v1/fleet', '/v1/appcat', '/v1/feedback'];
+export const INNER_PATHS = ['/', '/v1'];
 
 export class ThemeError extends Error {
     constructor(public readonly code: string, message: string, public readonly httpStatus: number, public readonly details?: unknown) {

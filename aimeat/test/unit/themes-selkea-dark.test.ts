@@ -9,6 +9,8 @@
  *   on: a filled button (card words on the text colour), the accent as a filled button ground (card
  *   words on the accent), the dark band and the frame of a box against a card.
  * @version-history
+ *   v1.1.0 — 2026-12-13 — The accent on the surface ground and on a card: the public pages put links
+ *     and a feature's tag there (selkea-public.ts).
  *   v1.0.0 — 2026-12-07 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -29,6 +31,8 @@ const PAIRS: ReadonlyArray<[string, string, number, string]> = [
     ['--text', '--bg-surface', 4.5, 'text on the surface ground'],
     ['--text-dim', '--bg-surface', 4.5, 'dim text on the surface ground'],
     ['--text', '--card-bg-hover', 4.5, 'text on a row under the pointer'],
+    ['--accent', '--bg-surface', 4.5, 'an accent link on a public page\'s surface band (selkea-public.ts)'],
+    ['--accent', '--card-bg', 4.5, 'accent words on a card, and a new feature\'s tag (card words on the accent)'],
     ['--card-border', '--card-bg', 3, 'the frame of a box against the card'],
     ['--control-border', '--bg', 3, 'the frame of a control against the page'],
 ];
