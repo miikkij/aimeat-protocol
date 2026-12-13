@@ -33,6 +33,10 @@
  *   cd aimeat && pnpm check:federation-signatures            # report
  *   cd aimeat && pnpm check:federation-signatures --strict   # the hook/CI gate
  * @version-history
+ *   2026-12-13 — 'account-notice' is a signature strategy: it calls checkNodeRequest with the pinned
+ *     key of the active peer the request names, and refuses a peer that speaks for another node's
+ *     person (services/federation/member-account/notice.ts accountNoticeRefusal), with no option to
+ *     skip it. POST /v1/federation/account-notice, which declares it, is peer-signed.
  *   2026-12-13 — 'network-member' and 'network-connect' are signature strategies: each calls
  *     checkNodeRequest with the key the hub admitted (services/federation/network/hub-requests.ts) or
  *     the key the hub-signed credential names (services/federation/network/member.ts), with no option
@@ -86,6 +90,10 @@ const SIGNATURE_STRATEGIES = [
     // A network member's request to its hub, and another member's connect request: both verify with
     // checkNodeRequest before the handler runs (credential-strategies-node.ts networkMember, networkConnect).
     'network-member', 'network-connect',
+    // A person's home telling this node their account was erased, closed or opened: accountNoticeRefusal
+    // verifies it with checkNodeRequest against the pinned key of the peer that sent it, before the
+    // handler runs (credential-strategies-node.ts accountNotice; services/federation/member-account/notice.ts).
+    'account-notice',
 ];
 
 /** Whether a route call declares one of SIGNATURE_STRATEGIES on its chain. */

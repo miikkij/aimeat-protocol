@@ -11,6 +11,7 @@
  * @structure VisitorHome({ session })
  * @usage if (session.federated) return html`<${VisitorHome} session=${session} />`;   // views/home/index.js
  * @version-history
+ *   v1.0.1 — 2026-12-13 — The home address is checked without URL.canParse, which Safari 15.4 lacks.
  *   v1.0.0 — 2026-12-13 — Initial (incident: a visitor from another node lands on /v1/home and sees
  *     "Your home could not be loaded").
  */
@@ -18,6 +19,7 @@ import { h } from 'preact';
 import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
+import { swallowed } from '/js/swallowed.js';
 import { PageFrame } from '/components/PageFrame.js';
 import { PageIntro } from '/components/PageIntro.js';
 import { ActionRow } from '/components/ActionRow.js';
@@ -33,9 +35,14 @@ const tr = (key, fallback, vars) => {
 /** Only an address of the web, never a script or another scheme, for the way back home. */
 function safeHomeUrl(value) {
   const text = String(value || '');
-  if (!URL.canParse(text)) return '';
-  const u = new URL(text);
-  return u.protocol === 'https:' || u.protocol === 'http:' ? u.toString() : '';
+  if (!/^https?:\/\/\S+$/i.test(text)) return '';
+  try {
+    return new URL(text).toString();
+  } catch (err) {
+    // An address the session holds that no browser can read: no way home is drawn.
+    swallowed('visitor home: home address', err);
+    return '';
+  }
 }
 
 /** @param {{ session: { ghii?: string, homeNode?: string, homeUrl?: string } }} props */
