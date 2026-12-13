@@ -2450,6 +2450,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Onboarding marker records."
     },
+    "src/services/home/package-starts.ts": {
+      "reads": {
+        "listMemory": 1
+      },
+      "why": "Written 2026-12-13 (wish-omistajan-kotin-kym-paketin-paikalla-paketin-aloitus-ensin-e), the node's own read: the owner's own install records in the install-sets system namespace, which no principal writes, read for the landing path the apply recorded. A path and the package's name reach the answer, no content."
+    },
     "src/services/home/state.ts": {
       "reads": {
         "listMemoryForOwners": 1
