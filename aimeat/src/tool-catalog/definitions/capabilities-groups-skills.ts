@@ -5,6 +5,7 @@
  * @description Capabilities, catalogue directories, consent, flags, sharing groups, chat instances, knowledge packages and skills registry tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-13 — aimeat_capabilities_invoke runs an AI function on another node (aifn:<owner>@<node>/<name>) through the node the caller attached.
  *   2026-12-12 — aimeat_capabilities_invoke takes dry_run, compare_version and check_output (AI functions phase 2).
  *   2026-12-12 — aimeat_capabilities_create, _update and _invoke describe AI functions; _invoke takes `version` (AI functions phase 1).
  *   2026-12-10 — aimeat_secret_set says a secret stored with a host can serve everyone who calls the owner's extension (shared_vault_secrets).
@@ -125,7 +126,7 @@ export const capabilitiesGroupsSkillsTools = [
     },
     {
         name: 'aimeat_capabilities_invoke',
-        description: 'Invoke a callable capability by id. Extension and manual-webhook capabilities run server-side and return results immediately; cortex capabilities are browser-only and return an error with usage instructions. An AI function (source type ai-function, id aifn:<owner>/<name>) runs as you on your own AI: your role settings and model policy apply and your key pays; `input` must match its input schema, `result` is always an object that matches its output schema, and `function` in the answer says the version, the model, whether your cache answered and the cost. A refusal starts with its code: INPUT_SHAPE, OUTPUT_SHAPE, VERSION_NOT_FOUND, or the AI call\'s own code. Discover invokable capabilities via aimeat_capabilities_list (callable=true).',
+        description: 'Invoke a callable capability by id. Extension and manual-webhook capabilities run server-side and return results immediately; cortex capabilities are browser-only and return an error with usage instructions. An AI function (source type ai-function, id aifn:<owner>/<name>) runs as you on your own AI: your role settings and model policy apply and your key pays; `input` must match its input schema, `result` is always an object that matches its output schema, and `function` in the answer says the version, the model, whether your cache answered and the cost. A refusal starts with its code: INPUT_SHAPE, OUTPUT_SHAPE, VERSION_NOT_FOUND, or the AI call\'s own code. A function on another AIMEAT node (id aifn:<owner>@<node>/<name>) runs on that node as you there, through the node you attached with aimeat_mcp_attach and peer (signed in as an agent of yours there); PEER_NOT_ATTACHED says to attach it first. Discover invokable capabilities via aimeat_capabilities_list (callable=true).',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Invoke Capability', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },

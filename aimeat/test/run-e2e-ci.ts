@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-13 -- e2e-ai-functions-federation.ts joins the list (not the guard tier): AI functions phase 5, a function on another node, two nodes of its own.
  *   2026-12-13 -- e2e-ai-functions-sale.ts joins the list (not the guard tier): AI functions phase 5, selling, its own node.
  *   2026-12-13 -- e2e-federated-sign-in-at-home.ts joins the list (not the guard tier): a federated sign-in
  *     in which the password stays at home (decision 2026-12-13, P5).
@@ -1452,6 +1453,9 @@ const ALL_SUITES = [
     // AI functions, phase 5: a function sold per run on the EXCHANGE, the contract drawn and given back.
     // Its own node on 28001 and the provider stub on 28002.
     'test/e2e-ai-functions-sale.ts',
+    // AI functions, phase 5: a function on another node, run there through the attached peer. Two nodes
+    // booted in process on 28003 and 28004, and the provider stub on 28005.
+    'test/e2e-ai-functions-federation.ts',
     // The decision provider (TARGET-080): its own node on 28436 and a TypeSafe stand-in on an
     // ephemeral port, so what the scrubber let out is read from the bytes that arrived.
     'test/e2e-ai-decide.ts',

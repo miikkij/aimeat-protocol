@@ -77587,6 +77587,14 @@ paths:
         capability; `operators` (default) lets a capability whose publisher holds the operator role run
         without asking and asks for every other account's; `off` asks nobody. The refusal includes
         `details: { setting: "mcp.capability_use_approval", value, requestId }`.
+
+
+        An AI function on another AIMEAT node is named `aifn:<owner>@<node>/<name>` and runs on that
+        node, as the caller there: this node calls that node's aimeat_capabilities_invoke through the
+        MCP server the caller attached for it (POST /v1/mcp-servers with `peer`, signed in as an agent
+        of theirs on that node). Without one, 404 PEER_NOT_ATTACHED and nothing is sent; an agent needs
+        mcp:use and ai:use here; a refusal from the other node keeps its code (502, details.peer_code).
+        The answer is that node's, plus `node`.
       security:
         - BearerAuth: []
       parameters:

@@ -82,6 +82,8 @@ import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { requireAuth, requireRole, requireScope } from '../auth/middleware.js';
 import { callAuthority } from '../auth/effective-scopes.js';
+import { remoteFunctionRef, remoteCallerOf, runRemoteFunction } from '../services/ai-functions/remote.js';
+import { FunctionRunError } from '../services/ai-functions/run-error.js';
 import { resolveIdentity, callerPrincipal } from '../utils/gaii.js';
 import { isOperatorCaller, operatorOverride } from '../services/operator/override.js';
 import { capabilityFor } from '../services/capabilities/capability-for.js';
@@ -223,6 +225,22 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
 
   router.post('/v1/capabilities/:id/invoke', requireAuth(), requireScope('work:request'), async (req, res) => {
     const callerGhii = resolve(req);
+    // An AI function on another node (`aifn:<owner>@<node>/<name>`) runs there, as the caller's own
+    // account on that node, through the node they attached (services/ai-functions/remote.ts).
+    const remote = remoteFunctionRef(req.params.id as string, config.nodeId);
+    if (remote) {
+      try {
+        const who = remoteCallerOf(callerOf(req, config.nodeId, storage), callAuthority(req.auth!));
+        const out = await runRemoteFunction({ storage, config }, who, remote, req.body?.input ?? {}, {
+          ...(typeof req.body?.version === 'string' ? { version: req.body.version as string } : {}),
+          ...(req.body?.dry_run === true ? { dryRun: true } : {}),
+        });
+        return res.json(success(config.nodeId, out));
+      } catch (err) {
+        if (!(err instanceof FunctionRunError)) throw err;
+        return res.status(err.statusCode).json(error(config.nodeId, err.code, err.message, undefined, err.details));
+      }
+    }
     // Ownership (SECURITY): what the read route hides, invoke hides too, with the same 404: a private
     // capability, an unknown visibility word, and a capability never published reach the owner's side
     // and the operator only (services/capabilities/reach.ts; secaudit2026oct22). The same function

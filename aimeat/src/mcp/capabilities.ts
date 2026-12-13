@@ -68,6 +68,8 @@ import { isCapabilityOwnersSide } from '../services/capabilities/reach.js';
 import { functionDetailFor } from '../services/ai-functions/ops.js';
 import { fieldNamesOf } from '../services/ai-functions/log-input.js';
 import { functionOptionsOf } from '../services/ai-functions/invoke-options.js';
+import { remoteFunctionRef, remoteCallerOf, runRemoteFunction } from '../services/ai-functions/remote.js';
+import { FunctionRunError } from '../services/ai-functions/run-error.js';
 import { toolError } from './tool-error.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
@@ -176,6 +178,23 @@ export function registerCapabilitiesTools(
         },
         async (args) => {
             const callerGhii = getAgentGaii();
+
+            // An AI function on another node runs there, as the caller's own account on that node, through
+            // the node they attached (services/ai-functions/remote.ts), as on the REST twin.
+            const remote = remoteFunctionRef(args.id, config.nodeId);
+            if (remote) {
+                try {
+                    const session = sessionCaller ? sessionCaller() : agentSessionCaller(callerGhii, '', scopes, config.nodeId, storage);
+                    // An MCP session is an agent, never the owner in person.
+                    const out = await runRemoteFunction({ storage, config }, remoteCallerOf(session, { scopes, ownerInPerson: false }), remote, args.input ?? {}, {
+                        ...(args.version ? { version: args.version } : {}), ...((args as { dry_run?: unknown }).dry_run === true ? { dryRun: true } : {}),
+                    });
+                    return { content: [{ type: 'text' as const, text: JSON.stringify(out) }] };
+                } catch (err) {
+                    if (err instanceof FunctionRunError) return toolError(err.code, err.message);
+                    return withCaughtError({ content: [{ type: 'text' as const, text: `Invoke failed: ${err instanceof Error ? err.message : String(err)}` }], isError: true }, err);
+                }
+            }
 
             // What the read path hides, invoke hides too, and it answers "not found" rather than
             // "forbidden" so the id is not confirmed: a private capability, an unknown visibility word
