@@ -19,9 +19,16 @@
  *   ONE WRITE BESIDE IT: aimeat_admin_federation_relay_claim_set keeps one peer on its own answer to
  *   `federation.relay_claim`, through services/relay-claim-policy.ts, the one implementation
  *   PUT /v1/federation/peers/:nodeId/relay-claim calls too.
- * @structure registerAdminFederationTools(mcp, storage, config, peers, getAgentGaii, scopes) — one read, one write.
+ *
+ *   NETWORKS: aimeat_federation_network creates and runs networks of nodes on the hub and joins and
+ *   connects them on a member, through services/federation/network/operations.ts, the functions the
+ *   routes in routes/federation-peer/network.ts call too.
+ * @structure registerAdminFederationTools(mcp, storage, config, peers, getAgentGaii, scopes) — one read, four writes, the networks tool.
  * @usage registerAdminFederationTools(mcp, storage, config, peers, () => agentGaii, scopes);
  * @version-history
+ *   v1.5.0 — 2026-12-13 — aimeat_federation_network: status, create, roles, publish_rules, invite and
+ *     revoke on the hub, join, connect and sync on a member, through services/federation/network/
+ *     operations.ts (federation phase 1, network membership).
  *   v1.4.0 — 2026-10-31 — aimeat_admin_federation_settlement_ceiling_set: how many morsels one peer's
  *     settlements may add a day, through services/settlement-ceiling.ts, the one implementation
  *     PUT /v1/federation/peers/:nodeId/settlement-ceiling calls too (secaudit2026oct31w2 round 10).
@@ -50,6 +57,10 @@ import { emitChange } from '../services/event-bus.js';
 import { removePeer } from '../services/federation/peer-remove.js';
 import { setPeerSettlementCeiling } from '../services/settlement-ceiling.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
+import {
+  connectOp, createNetworkOp, inviteOp, joinOp, networkStatus, publishRolesOp, publishRulesOp, revokeOp, syncOp, type NetworkDeps,
+} from '../services/federation/network/operations.js';
+import type { NetworkRole } from '../services/federation/network/documents.js';
 
 const text = (payload: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(payload) }] });
 const refuse = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
@@ -103,5 +114,43 @@ export function registerAdminFederationTools(
       const out = await removePeer({ config, storage, peers }, node_id, { emergency: emergency === true, ...(reason ? { reason } : {}) });
       if (!out.ok) return toolError(out.code, out.message);
       return text(out.body);
+    });
+
+  // Networks of nodes: one tool, nine actions, each one function of services/federation/network/
+  // operations.ts, which the routes in routes/federation-peer/network.ts call too. The account the
+  // operator test answers is what the routes take from req.auth.owner as `createdBy`.
+  mcp.registerTool('aimeat_federation_network', { description: descriptionFor('aimeat_federation_network'),
+    inputSchema: zodShapeFor('aimeat_federation_network'),
+    annotations: annotationsFor('aimeat_federation_network') },
+    async ({ action, network, name, roles, role, ttl_hours, label, node_id, hub_url, code, member_url }) => {
+      const operator = await resolveOperatorAgentName(storage, agentGaii, scopes);
+      if (!operator) return refuse(OPERATOR_AGENT_REFUSAL);
+      const deps: NetworkDeps = { storage, config, peers };
+      const need = (fields: Record<string, unknown>): ReturnType<typeof toolError> | null => {
+        const missing = Object.entries(fields).filter(([, v]) => v === undefined || (typeof v === 'string' && !v.trim())).map(([k]) => k);
+        return missing.length ? toolError('VALIDATION_ERROR', `Action "${action}" needs ${missing.join(' and ')}.`) : null;
+      };
+      const answer = (out: { ok: true } & Record<string, unknown> | { ok: false; code: string; message: string }) => {
+        if (!out.ok) return toolError(out.code, out.message);
+        const data: Record<string, unknown> = { ...out };
+        delete data.ok;
+        return text(data);
+      };
+      switch (action ?? 'status') {
+        case 'status': return text(await networkStatus(deps));
+        case 'create': return need({ network, name }) ?? answer(await createNetworkOp(deps, {
+          id: network!, name: name!, createdBy: operator, roles: roles as NetworkRole[] | undefined,
+        }));
+        case 'roles': return need({ network, roles }) ?? answer(await publishRolesOp(deps, { network: network!, roles: roles as NetworkRole[] }));
+        case 'publish_rules': return need({ network }) ?? answer(await publishRulesOp(deps, { network: network! }));
+        case 'invite': return need({ network, role }) ?? answer(await inviteOp(deps, {
+          network: network!, role: role!, createdBy: operator, ttlHours: ttl_hours, label, nodeId: node_id?.trim() || undefined,
+        }));
+        case 'revoke': return need({ network, node_id }) ?? answer(await revokeOp(deps, { network: network!, nodeId: node_id! }));
+        case 'join': return need({ hub_url, code }) ?? answer(await joinOp(deps, { hubUrl: hub_url!, code: code! }));
+        case 'connect': return need({ network, member_url }) ?? answer(await connectOp(deps, { network: network!, memberUrl: member_url! }));
+        case 'sync': return answer(await syncOp(deps));
+        default: return toolError('VALIDATION_ERROR', `Unknown action "${String(action)}".`);
+      }
     });
 }

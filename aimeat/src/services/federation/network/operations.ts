@@ -51,11 +51,25 @@ const hubSummary = (n: HubNetwork) => ({
   withdrawn: n.members.filter(m => m.revokedAt).length,
 });
 
-const memberSummary = (m: Membership) => ({
-  id: m.network, hub: m.hub, hub_url: m.hubUrl, role: m.role, expires_at: m.expiresAt, rules_version: m.rulesVersion,
-  revocations_version: m.revocationsVersion, joined_at: m.joinedAt,
-  connections: (m.connections ?? []).map(c => ({ node_id: c.nodeId, role: c.role, since: c.at, dropped: c.droppedWhy ?? null })),
-});
+/** The network's name and role names from the rules text this member stored after verifying it. */
+function rulesNames(m: Membership): { name: string; roles: Map<string, string> } {
+  try {
+    const rules = JSON.parse(m.rules.text) as { name?: string; roles?: { id: string; name: string }[] };
+    return { name: rules.name ?? m.network, roles: new Map((rules.roles ?? []).map(r => [r.id, r.name])) };
+  } catch (err) {
+    // The stored text was verified when it arrived; a text that does not parse shows the ids.
+    return { name: `${m.network} (${(err as Error).message})`, roles: new Map() };
+  }
+}
+
+const memberSummary = (m: Membership) => {
+  const names = rulesNames(m);
+  return {
+    id: m.network, name: names.name, hub: m.hub, hub_url: m.hubUrl, role: m.role, role_name: names.roles.get(m.role) ?? m.role,
+    expires_at: m.expiresAt, rules_version: m.rulesVersion, revocations_version: m.revocationsVersion, joined_at: m.joinedAt,
+    connections: (m.connections ?? []).map(c => ({ node_id: c.nodeId, role: c.role, role_name: names.roles.get(c.role) ?? c.role, since: c.at, dropped: c.droppedWhy ?? null })),
+  };
+};
 
 /** The networks this node runs and the networks it belongs to. */
 export async function networkStatus(deps: NetworkDeps): Promise<{ hub: ReturnType<typeof hubSummary>[]; member: ReturnType<typeof memberSummary>[] }> {

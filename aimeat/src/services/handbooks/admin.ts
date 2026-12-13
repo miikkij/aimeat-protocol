@@ -6,6 +6,8 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   v1.53.0 -- 2026-12-13 -- Networks of nodes: aimeat_federation_network, what runs on the hub and what on
+ *     the joining node (federation phase 1).
  *   v1.52.0 -- 2026-12-10 -- Records of processing: the parts tias and anonymisations, and a DPIA's fria section.
  *   v1.51.1 -- 2026-12-08 -- workflow_run_move_left: which kept key still works, and no memory route writes or restores
  *     a `workflows.` key (security review of L2).
@@ -227,6 +229,13 @@ under another key and the operator confirms the held peer is not the real node. 
 settlements add morsels nobody here paid, so they fit in what is left of the node's daily ceiling
 on new morsels; one past it adds nothing and shows on the Security page. For a peer the operator
 trusts, \`aimeat_admin_federation_settlement_ceiling_set\` gives it a ceiling of its own or none.
+
+**Networks of nodes (operator).** \`aimeat_federation_network\` — a network is a set of nodes under one
+hub node. The hub gives each node a signed membership with a role, and the members then connect to
+each other by themselves. On the hub: \`create\`, \`invite\` (a one-time code with a role, answered only
+once, for the other node's operator), \`revoke\`, and \`publish_rules\` after the owners of the network's
+organism edit its role rows. On the other node: \`join\` with the hub's address and the code, then
+\`connect\` to another member. \`status\` (the default) lists both sides.
 
 **Classification (operator).** Content on this node can have a classification (public, internal,
 confidential, highly confidential, or a level an owner or an organism adds), which decides which

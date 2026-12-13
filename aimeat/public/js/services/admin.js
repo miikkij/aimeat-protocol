@@ -13,6 +13,7 @@
  *   - federation/peering helpers: cross-node peer management
  *
  * @version-history
+ *   2026-12-13 — Networks: getNetworks, inviteToNetwork, withdrawNetworkMember, publishNetworkRules, syncNetworks.
  *   2026-12-05 — The inventory of AI tools: getAiTools, importAiTools, inviteToAiTool, getAiToolsQuestion,
  *     askAiToolsQuestion (GET /v1/admin/ai-tools and its import, invite and question routes).
  *   2026-11-19 — setHookWhenMissing (PUT /v1/admin/hooks/:hook with when_missing).
@@ -155,6 +156,12 @@ export const getFederationOverview = () => apiGet('/v1/admin/federation/overview
 export const getFederationBook = () => apiGet('/v1/federation/book');
 export const rebuildFederationBook = () => apiPost('/v1/federation/book/rebuild', {});
 export const pullFederationBook = () => apiPost('/v1/federation/book/pull', {});
+/** Networks this node runs and belongs to (routes/federation-peer/network.ts). */
+export const getNetworks = () => apiGet('/v1/federation/networks');
+export const inviteToNetwork = (network, role, label) => apiPost(`/v1/federation/networks/${encodeURIComponent(network)}/invites`, { role, ...(label ? { label } : {}) });
+export const withdrawNetworkMember = (network, nodeId) => apiDelete(`/v1/federation/networks/${encodeURIComponent(network)}/members/${encodeURIComponent(nodeId)}`);
+export const publishNetworkRules = (network) => apiPost(`/v1/federation/networks/${encodeURIComponent(network)}/publish`, {});
+export const syncNetworks = () => apiPost('/v1/federation/network/sync', {});
 export const joinGenesisNetwork = (genesisUrl, role) => apiPost('/v1/admin/federation/join', { genesis_url: genesisUrl, role: role || 'contributor' });
 
 // ── Hooks ──

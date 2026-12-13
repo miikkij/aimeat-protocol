@@ -26,6 +26,8 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2026-12-13 — aimeat_federation_network is probed on "invite"; name, roles, hub_url, code and member_url
+ *     ride on other actions and are measured in federation-network-dispatch.test.ts.
  *   2026-12-11 — aimeat_package_buy's purchase, stripe_session and test_money ride only on catalogue_complete
  *     (measured in package-sale-dispatch.test.ts).
  *   2026-12-08 — aimeat_app_space_usage is probed with by_part, which sends `side`; aimeat_app_organism's
@@ -182,6 +184,9 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
     // view='agents' (the default) carries only limit; 'inventory' carries state, q, limit and cursor in
     // the query of GET /v1/admin/ai-tools.
     aimeat_admin_agents: { always: { view: 'inventory' } },
+    // action='status' (the default) is a GET with nothing; 'invite' carries the network in the path and
+    // role, ttl_hours, label and node_id in the body of POST /v1/federation/networks/:id/invites.
+    aimeat_federation_network: { always: { action: 'invite', network: 'zqxnetworkzqx', role: 'zqxrolezqx' } },
     // `account` names whose request an operator reads or answers, so it rides on one request (request_id);
     // the list is always the caller's own account.
     aimeat_publish_requests: { always: { request_id: 'zqxrequest_idzqx' } },
@@ -266,6 +271,14 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
  * first; that is the move that would have hidden every defect this file exists to catch.
  */
 const UNREACHABLE: Record<string, Record<string, string>> = {
+    aimeat_federation_network: {
+        name: "Conditional, not dropped: it rides only on action='create', in the body of POST /v1/federation/networks, "
+            + "and the probe holds `action` at 'invite'. Every action is measured in test/unit/federation-network-dispatch.test.ts.",
+        roles: "Same test: it rides on action='create' and 'roles' (PUT /v1/federation/networks/:id/roles).",
+        hub_url: "Same test: it rides only on action='join' (POST /v1/federation/network/join).",
+        code: "Same condition (action='join') and the same test.",
+        member_url: "Same test: it rides only on action='connect' (POST /v1/federation/network/connect-to).",
+    },
     aimeat_skill_list: {
         organism_id: 'Conditional, not dropped: only sent with view="workspace", which is the only listing that scopes to one workspace.',
         workspace_id: 'Same condition.',

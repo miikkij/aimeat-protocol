@@ -1,0 +1,89 @@
+/**
+ * @file test/unit/federation-network-dispatch.test.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description What `aimeat_federation_network` puts on the wire from the CLI dispatch, the code path a
+ *   fleet daemon and the connector MCP call, for each of its nine actions.
+ *
+ *   WHY IT IS ITS OWN FILE. cli-tool-param-forwarding.test.ts probes one parameter at a time with
+ *   `action` held at "invite", and name, roles, hub_url, code and member_url belong to other actions.
+ *   One probe run cannot exercise every branch, so they are listed there as conditional and measured here.
+ * @usage cd aimeat && pnpm exec vitest run test/unit/federation-network-dispatch.test.ts
+ * @version-history
+ *   v1.0.0 — 2026-12-13 — Initial (federation phase 1, network membership).
+ */
+import { describe, it, expect } from 'vitest';
+import { CONNECT_CLI_TOOLS } from '../../src/cli/connect/tool-call.js';
+import type { JsonObject } from '../../src/tool-dispatch/tool-call-helpers.js';
+
+interface Sent { method: string; path: string; body?: unknown }
+
+function run(input: JsonObject): Promise<Sent[]> {
+    const sent: Sent[] = [];
+    const ok = { ok: true, data: {} } as never;
+    const push = (method: string, path: string, body?: unknown) => { sent.push({ method, path, body }); return Promise.resolve(ok); };
+    const ctx = {
+        client: {
+            get: (p: string) => push('GET', p),
+            post: (p: string, b?: unknown) => push('POST', p, b),
+            put: (p: string, b?: unknown) => push('PUT', p, b),
+            patch: (p: string, b?: unknown) => push('PATCH', p, b),
+            delete: (p: string) => push('DELETE', p),
+        },
+        config: { agent: 'probe', owner: 'prober', node_url: 'http://node.test' },
+        agentPath: 'probe',
+    };
+    const tool = CONNECT_CLI_TOOLS.find(t => t.name === 'aimeat_federation_network');
+    if (!tool) throw new Error('aimeat_federation_network is not in the CLI dispatch table');
+    return Promise.resolve(tool.handler(ctx as never, input)).then(() => sent);
+}
+
+const ROLE = { id: 'staff', name: 'Staff', tier: 'member', flags: { allowMessaging: true }, ttl_days: 30, connects_to: '*' };
+
+describe('aimeat_federation_network reaches the network routes from /local/call', () => {
+    it('status is the default and a GET', async () => {
+        expect(await run({})).toEqual([{ method: 'GET', path: '/v1/federation/networks', body: undefined }]);
+    });
+    it('create posts the id, the name and the roles', async () => {
+        expect(await run({ action: 'create', network: 'acme', name: 'Acme', roles: [ROLE] as never })).toEqual([{
+            method: 'POST', path: '/v1/federation/networks', body: { id: 'acme', name: 'Acme', roles: [ROLE] },
+        }]);
+    });
+    it('create without roles sends none', async () => {
+        expect((await run({ action: 'create', network: 'acme', name: 'Acme' }))[0]!.body).toEqual({ id: 'acme', name: 'Acme' });
+    });
+    it('roles is a PUT of the whole list', async () => {
+        expect(await run({ action: 'roles', network: 'acme', roles: [ROLE] as never })).toEqual([{
+            method: 'PUT', path: '/v1/federation/networks/acme/roles', body: { roles: [ROLE] },
+        }]);
+    });
+    it('publish_rules posts to the publish route', async () => {
+        expect((await run({ action: 'publish_rules', network: 'acme' }))[0]).toMatchObject({ method: 'POST', path: '/v1/federation/networks/acme/publish' });
+    });
+    it('invite carries the role and the optional fields', async () => {
+        expect(await run({ action: 'invite', network: 'acme', role: 'staff', ttl_hours: 24, label: 'for bob', node_id: 'node-b' })).toEqual([{
+            method: 'POST', path: '/v1/federation/networks/acme/invites', body: { role: 'staff', ttl_hours: 24, label: 'for bob', node_id: 'node-b' },
+        }]);
+    });
+    it('revoke is a DELETE with the node id path-encoded', async () => {
+        expect(await run({ action: 'revoke', network: 'acme', node_id: 'node b' })).toEqual([{
+            method: 'DELETE', path: '/v1/federation/networks/acme/members/node%20b', body: undefined,
+        }]);
+    });
+    it('join posts the hub address and the code', async () => {
+        expect(await run({ action: 'join', hub_url: 'https://hub.example.org', code: 'abc' })).toEqual([{
+            method: 'POST', path: '/v1/federation/network/join', body: { hub_url: 'https://hub.example.org', code: 'abc' },
+        }]);
+    });
+    it('connect posts the network and the member address to connect-to', async () => {
+        expect(await run({ action: 'connect', network: 'acme', member_url: 'https://b.example.org' })).toEqual([{
+            method: 'POST', path: '/v1/federation/network/connect-to', body: { network: 'acme', member_url: 'https://b.example.org' },
+        }]);
+    });
+    it('sync posts to the sync route', async () => {
+        expect((await run({ action: 'sync' }))[0]).toMatchObject({ method: 'POST', path: '/v1/federation/network/sync' });
+    });
+    it('an action without its required field sends nothing', async () => {
+        await expect(run({ action: 'join', hub_url: 'https://hub.example.org' })).rejects.toThrow(/code/);
+    });
+});

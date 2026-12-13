@@ -4926,6 +4926,132 @@ components:
           type: string
           format: date-time
 
+    # === Networks of nodes (federation phase 1) ===
+    FederationSignedDocument:
+      type: object
+      description: >-
+        A document a node signed: `text` is the document as JSON text, `signature` its Ed25519
+        signature by the signing node's key, and `pq_signature` its ML-DSA-65 signature when the node
+        has a post-quantum key. A reader checks the signature against the key it already holds for the
+        signer (for a network, the hub's key from its node card) before it reads `text`.
+      required: [text, signature]
+      properties:
+        text:
+          type: string
+          maxLength: 65536
+        signature:
+          type: string
+          maxLength: 512
+        pq_signature:
+          type: string
+          maxLength: 16384
+    FederationNetworkRole:
+      type: object
+      description: >-
+        One role of a network. `tier` is the trust level the link between two members gets, `flags`
+        what the link allows (each flag is clamped to what the tier allows), `ttl_days` how long a
+        membership with this role holds before it is renewed, and `connects_to` the roles a member with
+        this role links to by itself ("*" for every role).
+      required: [id, name, tier, flags, ttl_days, connects_to]
+      properties:
+        id:
+          type: string
+          minLength: 2
+          maxLength: 48
+          description: Lowercase letters, digits and hyphens, starting with a letter or digit.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        tier:
+          type: string
+          enum: [member, visiting, contact]
+        flags:
+          type: object
+          description: True or false for each named flag; a flag left out is false.
+          properties:
+            shareCatalogue: { type: boolean }
+            replicateMemory: { type: boolean }
+            allowRouting: { type: boolean }
+            allowMessaging: { type: boolean }
+            allowBroadcast: { type: boolean }
+            allowSettlement: { type: boolean }
+            allowFederatedAuth: { type: boolean }
+          additionalProperties: false
+        ttl_days:
+          type: integer
+          minimum: 1
+          maximum: 365
+        connects_to:
+          oneOf:
+            - type: string
+              enum: ['*']
+            - type: array
+              maxItems: 50
+              items:
+                type: string
+                maxLength: 48
+    FederationHubNetwork:
+      type: object
+      description: A network this node runs as hub.
+      properties:
+        id: { type: string }
+        name: { type: string }
+        created_at: { type: string, format: date-time }
+        rules_version:
+          type: integer
+          description: The version of the signed rules (the role list) the members hold.
+        revocations_version:
+          type: integer
+          description: The version of the signed list of withdrawn members.
+        organism_id:
+          type: [string, 'null']
+          description: The network's own organism, where its owners edit the roles as rows.
+        roles_workspace:
+          type: [string, 'null']
+          description: The workspace of that organism that holds the role rows.
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/FederationNetworkRole'
+        members:
+          type: array
+          description: The live members.
+          items:
+            type: object
+            properties:
+              node_id: { type: string }
+              node_url: { type: string }
+              role: { type: string }
+              tags: { type: array, items: { type: string } }
+              expires_at: { type: string, format: date-time }
+        withdrawn:
+          type: integer
+          description: How many members the hub withdrew.
+    FederationNetworkMembership:
+      type: object
+      description: A network this node belongs to, and the links it made through it.
+      properties:
+        id: { type: string }
+        hub: { type: string, description: The hub's node id. }
+        hub_url: { type: string }
+        role: { type: string }
+        expires_at: { type: string, format: date-time }
+        rules_version: { type: integer }
+        revocations_version: { type: integer }
+        joined_at: { type: string, format: date-time }
+        connections:
+          type: array
+          items:
+            type: object
+            properties:
+              node_id: { type: string }
+              role: { type: string }
+              since: { type: string, format: date-time }
+              dropped:
+                type: [string, 'null']
+                description: Why the link was dropped (for example `revoked`), null while it holds.
+
     # === Phase 3.4: Cross-Federation ===
     GenesisPeerRecord:
       type: object
@@ -71783,6 +71909,12 @@ paths:
         THIS NODE'S OWN ID. A `node_id` equal to this node's own id is refused with 400 SELF_NODE_ID,
         before an invite is used or a request is stored.
 
+        A NETWORK CODE. An invite minted with POST /v1/federation/networks/{id}/invites admits the
+        caller to a network this node runs as hub: the role the code names decides the tier and the
+        flags of the link, and the 200 answer carries `network` with the signed membership, rules and
+        revocations (POST /v1/federation/network/join is the caller's side). A code whose network or
+        role this node no longer has is refused with 409 NETWORK_ROLE_GONE while it is still unused.
+
         BOUNDS. A `message` is stored up to 10 000 characters. A repeated introduction from the same
         node id and key while its request is pending keeps one request: from the same address it
         answers with the waiting request's id, from a new address it replaces it. Introductions that end in
@@ -71812,13 +71944,45 @@ paths:
                   description: A note for the receiving operator. Stored up to 10 000 characters.
       responses:
         '200':
-          description: Auto-admitted (open join, or a valid invite) — returns the tier admitted at
+          description: Auto-admitted (open join, or a valid invite) — returns the tier admitted at, and `network` when the invite was a network code
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          status:
+                            type: string
+                          tier:
+                            type: string
+                          network:
+                            type: object
+                            description: Only for a network code. The caller checks each document against this node's key before it stores anything.
+                            required: [id, name, role, membership, rules, revocations]
+                            properties:
+                              id:
+                                type: string
+                              name:
+                                type: string
+                              role:
+                                type: string
+                                description: The role the code gave.
+                              membership:
+                                $ref: '#/components/schemas/FederationSignedDocument'
+                              rules:
+                                $ref: '#/components/schemas/FederationSignedDocument'
+                              revocations:
+                                $ref: '#/components/schemas/FederationSignedDocument'
         '202':
           description: Pending operator approval (default; also an unknown/expired/used invite, an invite that names another node, or an invite that names no node presented for a node id held under another key)
         '400':
           description: SELF_NODE_ID — the node id is this node's own; INVALID_PEER_KEY — `public_key` is not an Ed25519 public key (32 bytes of base64 that decode to a point on the curve) or is a small-order key, refused before the signature is checked against it; or a missing field, a stale timestamp or an address this node does not take
         '409':
-          description: CONFLICT — an active peer holds the node id; PEER_KEY_MISMATCH — a peer holds it under another key and nothing that names this node decided otherwise
+          description: CONFLICT — an active peer holds the node id; PEER_KEY_MISMATCH — a peer holds it under another key and nothing that names this node decided otherwise; NETWORK_ROLE_GONE — a network code names a network or a role this node no longer has, and the code stays unused
         '429':
           description: TOO_MANY_INTRODUCTIONS — this address left as many pending requests this hour as `federation.introductions_per_hour` allows; `details.retry_after_seconds` says when to try again
 
@@ -71871,13 +72035,50 @@ paths:
     get:
       operationId: listLinkInvites
       summary: List link invitations
-      description: Every invite this node has minted, newest first, with its state (open, consumed, expired) and the node it names (`node_id`, null for none). Never includes a token.
+      description: Every invite this node has minted, newest first, with its state (open, consumed, expired), the node it names (`node_id`, null for none), and for a network code the network and the role it gives (`network` and `role`, null for an ordinary invite). Never includes a token.
       tags: [Federation]
       security:
         - BearerAuth: []
       responses:
         '200':
-          $ref: '#/components/responses/AimeatSuccess'
+          description: The invites and their count.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          invites:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                id: { type: string }
+                                tier: { type: string }
+                                label: { type: [string, 'null'] }
+                                node_id: { type: [string, 'null'] }
+                                network:
+                                  type: [string, 'null']
+                                  description: The network this code admits to, when this node runs it as hub.
+                                role:
+                                  type: [string, 'null']
+                                  description: The role the network code gives.
+                                created_by: { type: string }
+                                created_at: { type: string, format: date-time }
+                                expires_at: { type: string, format: date-time }
+                                consumed_at: { type: [string, 'null'], format: date-time }
+                                consumed_by_node_id: { type: [string, 'null'] }
+                                state:
+                                  type: string
+                                  enum: [open, consumed, expired]
+                          total:
+                            type: integer
+        '403':
+          description: Not an operator
 
   /v1/federation/link-invites/{id}:
     delete:
@@ -71898,6 +72099,647 @@ paths:
           $ref: '#/components/responses/AimeatSuccess'
         '404':
           description: NOT_FOUND — no invite by that id
+
+  /v1/federation/networks:
+    get:
+      operationId: listFederationNetworks
+      summary: The networks this node runs and belongs to (operator)
+      description: |
+        A network is a set of nodes under one hub node. The hub gives each node a signed membership
+        with a role, and the members connect to each other by themselves. `hub` lists the networks
+        this node runs, with their roles and live members; `member` lists the networks this node
+        belongs to, with the links it made through each. The same read as `aimeat_federation_network`
+        with action `status`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Both lists.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          hub:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/FederationHubNetwork'
+                          member:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/FederationNetworkMembership'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not an operator
+    post:
+      operationId: createFederationNetwork
+      summary: Start a network with this node as hub (operator)
+      description: |
+        Creates the network, signs its first rules and revocations with this node's key, and makes
+        the network's own organism, where the roles are kept as rows: the operator is its owner, and
+        anyone made an owner of it may edit the rows. Without `roles` the network starts with template
+        roles. Edits to the rows take effect when they are published (POST
+        /v1/federation/networks/{id}/publish). The same as `aimeat_federation_network` with action
+        `create`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, name]
+              additionalProperties: false
+              properties:
+                id:
+                  type: string
+                  minLength: 2
+                  maxLength: 48
+                  description: The network id. Lowercase letters, digits and hyphens, starting with a letter or digit.
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                roles:
+                  type: array
+                  maxItems: 50
+                  items:
+                    $ref: '#/components/schemas/FederationNetworkRole'
+      responses:
+        '201':
+          description: '`network`: the new network.'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          network:
+                            $ref: '#/components/schemas/FederationHubNetwork'
+        '400':
+          description: VALIDATION_ERROR — a bad id, name or role list (a role named twice, an unknown flag, a `connects_to` naming a role the list does not have). Nothing is written.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not an operator
+        '409':
+          description: NETWORK_EXISTS — this node already runs a network with that id
+        '503':
+          description: NODE_KEY_MISSING — this node has no node key yet to sign with
+
+  /v1/federation/networks/{id}/roles:
+    put:
+      operationId: publishFederationNetworkRoles
+      summary: Replace a network's roles and publish them (operator)
+      description: |
+        Replaces the role list, writes the same roles to the network's organism rows, and signs them
+        as the next rules version. Members fetch the new rules at their next sync round. A code made
+        earlier for a role that is gone is refused when it is used. The same as
+        `aimeat_federation_network` with action `roles`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [roles]
+              additionalProperties: false
+              properties:
+                roles:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    $ref: '#/components/schemas/FederationNetworkRole'
+      responses:
+        '200':
+          description: '`network`: the network with its new `rules_version`.'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          network:
+                            $ref: '#/components/schemas/FederationHubNetwork'
+        '400':
+          description: VALIDATION_ERROR — the role list is not valid. Nothing is signed.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not an operator
+        '404':
+          description: NETWORK_NOT_FOUND — this node runs no network with that id
+
+  /v1/federation/networks/{id}/publish:
+    post:
+      operationId: publishFederationNetworkRules
+      summary: Publish the roles the network's organism holds now (operator)
+      description: |
+        Reads the role rows of the network's organism, checks them as a role list sent to PUT
+        /v1/federation/networks/{id}/roles is checked, and signs them as the next rules version. An
+        edit to a row changes nothing for the members until this is called. The same as
+        `aimeat_federation_network` with action `publish_rules`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: '`network`: the network with its new `rules_version` and roles.'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          network:
+                            $ref: '#/components/schemas/FederationHubNetwork'
+        '400':
+          description: VALIDATION_ERROR — the rows are not a valid role list yet (the message names the row). Nothing is signed.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not an operator
+        '404':
+          description: NETWORK_NOT_FOUND — this node runs no network with that id
+        '409':
+          description: NO_ROLES_ORGANISM — the network keeps its roles in its own record only; publish them with PUT /v1/federation/networks/{id}/roles
+
+  /v1/federation/networks/{id}/invites:
+    post:
+      operationId: inviteToFederationNetwork
+      summary: A one-time code that admits a node to a network with a role (operator)
+      description: |
+        Makes a one-time link invitation that names the network and the role. The other node's
+        operator joins with it (POST /v1/federation/network/join). The code is answered here and
+        nowhere else; GET /v1/federation/link-invites lists the invitation without it. The same as
+        `aimeat_federation_network` with action `invite`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              additionalProperties: false
+              properties:
+                role:
+                  type: string
+                  minLength: 2
+                  maxLength: 48
+                  description: The role id the code gives.
+                ttl_hours:
+                  type: number
+                  exclusiveMinimum: 0
+                  maximum: 720
+                  default: 72
+                  description: How long the unused code holds.
+                label:
+                  type: string
+                  maxLength: 200
+                  description: A note for the operator, such as who the code is for.
+                node_id:
+                  type: string
+                  maxLength: 200
+                  description: The only node the code admits. Optional.
+      responses:
+        '201':
+          description: The code, answered once. Sent with Cache-Control no-store.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          code: { type: string }
+                          expires_at: { type: string, format: date-time }
+                          hub_url:
+                            type: string
+                            description: This node's address, which the joining node gives with the code.
+                          network: { type: string }
+                          role: { type: string }
+        '400':
+          description: ROLE_UNKNOWN — the network has no such role; SELF_NODE_ID — `node_id` is this node's own; VALIDATION_ERROR — a bad `ttl_hours` or field
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not an operator
+        '404':
+          description: NETWORK_NOT_FOUND — this node runs no network with that id
+
+  /v1/federation/networks/{id}/members/{nodeId}:
+    delete:
+      operationId: revokeFederationNetworkMember
+      summary: Withdraw a member from a network (operator)
+      description: |
+        Adds the member to the network's signed revocations and parks this node's own link to it
+        (status `suspended`). The other members drop their links to it at their next sync round. The
+        same as `aimeat_federation_network` with action `revoke`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: nodeId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: '`revoked` (how many memberships were withdrawn) and the new `revocations_version`.'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          revoked: { type: integer }
+                          revocations_version: { type: integer }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not an operator
+        '404':
+          description: NETWORK_NOT_FOUND — this node runs no network with that id; NOT_A_MEMBER — the node holds no live membership of it
+
+  /v1/federation/network/join:
+    post:
+      operationId: joinFederationNetwork
+      summary: Join a network with the hub's one-time code (operator)
+      description: |
+        Reads the hub's node card at `hub_url`, introduces this node to the hub with the code (POST
+        /v1/federation/peer/introduce), and checks the signed membership, rules and revocations the
+        hub answers against the key its card names before anything is stored. The hub becomes a peer
+        with the tier and flags of the role. The same as `aimeat_federation_network` with action
+        `join`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [hub_url, code]
+              additionalProperties: false
+              properties:
+                hub_url:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                code:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+      responses:
+        '201':
+          description: '`network`: the membership.'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          network:
+                            $ref: '#/components/schemas/FederationNetworkMembership'
+        '400':
+          description: INVALID_URL — the hub's address is not allowed; INVALID_CODE — the hub did not accept the code (unknown, used or expired); VALIDATION_ERROR — a missing field, or the hub is this node
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not an operator
+        '409':
+          description: PEER_KEY_MISMATCH — this node holds the hub as a peer under another key than its card names; NETWORK_ROLE_GONE — the hub no longer has the network or role the code named
+        '502':
+          description: HUB_UNREACHABLE — the hub did not answer; INVALID_CREDENTIAL — the hub answered a membership that is not for this node or not signed with its key
+        '503':
+          description: NODE_KEY_MISSING — this node has no node key yet
+
+  /v1/federation/network/connect-to:
+    post:
+      operationId: connectToFederationNetworkMember
+      summary: Link to another member of a network (operator)
+      description: |
+        Reads the member's node card at `member_url`, shows it this node's membership in a signed
+        request (POST /v1/federation/network/connect on the member), and checks the membership it
+        answers. The link gets the tier and flags the network's rules give to the two roles. The same
+        as `aimeat_federation_network` with action `connect`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [network, member_url]
+              additionalProperties: false
+              properties:
+                network:
+                  type: string
+                  minLength: 2
+                  maxLength: 48
+                member_url:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+      responses:
+        '200':
+          description: '`node_id` and `tier` of the new link, and `made_by_network` (false when an existing peer link was kept as it was).'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          node_id: { type: string }
+                          tier: { type: string }
+                          made_by_network: { type: boolean }
+        '400':
+          description: INVALID_URL — the member's address is not allowed; VALIDATION_ERROR — a missing field
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not an operator; ROLES_DO_NOT_CONNECT — the rules do not connect the two roles; MEMBERSHIP_EXPIRED or MEMBERSHIP_REVOKED — the member's membership is not live
+        '404':
+          description: NOT_A_MEMBER — this node is not a member of that network
+        '502':
+          description: MEMBER_UNREACHABLE — the member did not answer; INVALID_CREDENTIAL — the member answered a membership that is not its own
+
+  /v1/federation/network/sync:
+    post:
+      operationId: syncFederationNetworks
+      summary: Fetch the newest rules and withdrawals from the hubs now (operator)
+      description: |
+        Runs the members' sync round at once: for each network this node belongs to, it asks the hub
+        for the rules and revocations newer than the versions it holds (GET
+        /v1/federation/networks/{id}/documents), renews a membership near its end, and drops the links
+        to members the hub withdrew. The round also runs by itself. The same as
+        `aimeat_federation_network` with action `sync`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: '`member`: the networks this node belongs to, after the round.'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          member:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/FederationNetworkMembership'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not an operator
+
+  /v1/federation/network/connect:
+    post:
+      operationId: acceptFederationNetworkConnection
+      summary: Another member shows its membership to connect (node to node)
+      description: |
+        Called by another member of a network this node belongs to (POST
+        /v1/federation/network/connect-to on that member). The body carries its membership, signed by
+        the hub; the request is signed by the member with the key the membership names (x-source-node,
+        x-timestamp, x-signature, and the ML-DSA-65 signature once that key is pinned). Both are checked
+        before anything is written. The link gets the tier and flags the network's rules give to the
+        two roles, and the answer carries this node's own membership.
+      tags: [Federation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [network, credential]
+              additionalProperties: false
+              properties:
+                network:
+                  type: string
+                  minLength: 2
+                  maxLength: 48
+                credential:
+                  $ref: '#/components/schemas/FederationSignedDocument'
+      responses:
+        '200':
+          description: '`network`, this node''s own membership as `credential`, and the `tier` of the link.'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          network: { type: string }
+                          credential:
+                            $ref: '#/components/schemas/FederationSignedDocument'
+                          tier: { type: string }
+        '400':
+          description: VALIDATION_ERROR — a bad body or document, or a node connecting to itself; STALE_TIMESTAMP — the request's timestamp is too old
+        '401':
+          description: UNAUTHORIZED — the request is not signed by the node the membership names; INVALID_SIGNATURE — the membership is not signed by the hub; PEER_KEY_MISSING; REPLAYED; PQ_SIGNATURE_REQUIRED or PQ_SIGNATURE_INVALID
+        '403':
+          description: NOT_A_MEMBER, MEMBERSHIP_EXPIRED, MEMBERSHIP_REVOKED or ROLE_UNKNOWN — the membership is not live under the rules this node holds; ROLES_DO_NOT_CONNECT — the rules do not connect the two roles
+        '404':
+          description: NOT_A_MEMBER — this node is not a member of that network
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v1/federation/networks/{id}/documents:
+    get:
+      operationId: getFederationNetworkDocuments
+      summary: The rules and revocations newer than a member holds (node to node)
+      description: |
+        Called by a member of a network this node runs as hub, in a request signed with the key the
+        member was admitted with (x-source-node, x-timestamp, x-signature). Answers the current
+        versions, and the signed rules and revocations only when they are newer than the versions the
+        member names.
+      tags: [Federation]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: rules_version
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+          description: The rules version the member holds. 0 or left out answers the rules.
+        - name: revocations_version
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+          description: The revocations version the member holds. 0 or left out answers the revocations.
+      responses:
+        '200':
+          description: The versions, and the documents that moved.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          network: { type: string }
+                          rules_version: { type: integer }
+                          revocations_version: { type: integer }
+                          rules:
+                            $ref: '#/components/schemas/FederationSignedDocument'
+                          revocations:
+                            $ref: '#/components/schemas/FederationSignedDocument'
+        '400':
+          description: STALE_TIMESTAMP — the request's timestamp is too old
+        '401':
+          description: UNAUTHORIZED — a missing or bad request signature; REPLAYED; PQ_SIGNATURE_REQUIRED or PQ_SIGNATURE_INVALID
+        '403':
+          description: NOT_A_MEMBER — the signing node holds no live membership of the network
+        '404':
+          description: NETWORK_NOT_FOUND — this node runs no network with that id
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v1/federation/networks/{id}/renew:
+    post:
+      operationId: renewFederationNetworkMembership
+      summary: A live member renews its membership (node to node)
+      description: |
+        Called by a member of a network this node runs as hub, in a request signed with the key the
+        member was admitted with. Answers a new membership under the same key, for the role the
+        member holds, with a new end date. A withdrawn member is refused.
+      tags: [Federation]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [network]
+              additionalProperties: false
+              properties:
+                network:
+                  type: string
+                  minLength: 2
+                  maxLength: 48
+      responses:
+        '200':
+          description: The new membership.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          network: { type: string }
+                          credential:
+                            $ref: '#/components/schemas/FederationSignedDocument'
+                          expires_at: { type: string, format: date-time }
+        '400':
+          description: VALIDATION_ERROR — a bad body; ROLE_UNKNOWN — the member's role is gone from the rules; STALE_TIMESTAMP
+        '401':
+          description: UNAUTHORIZED — a missing or bad request signature; REPLAYED; PQ_SIGNATURE_REQUIRED or PQ_SIGNATURE_INVALID
+        '403':
+          description: NOT_A_MEMBER — the signing node holds no live membership of the network
+        '404':
+          description: NETWORK_NOT_FOUND — this node runs no network with that id
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          description: NODE_KEY_MISSING — this node has no node key yet to sign with
 
   /v1/federation/peer/introduce/{id}/status:
     get:

@@ -23,7 +23,7 @@
  *   rules and revocations when their versions moved, drops the relations whose credential the hub
  *   withdrew or that expired, and renews its own credential when a third of its time is left.
  * @structure MemberDeps · ConnectingMember · joinNetwork() · connectToMember() ·
- *   connectRequestRefusal() · acceptConnection() · syncMemberships()
+ *   connectRequestRefusal() · acceptConnection() · renewOwnCredential() · syncMemberships()
  * @usage
  *   const joined = await joinNetwork(deps, { hubUrl, code });
  *   const linked = await connectToMember(deps, { network: 'acme', memberUrl });
@@ -297,17 +297,31 @@ async function syncOne(deps: MemberDeps, m: Membership): Promise<void> {
   if (!cred.ok) return;
   const issued = Date.parse(cred.document.issued_at);
   const expires = Date.parse(cred.document.expires_at);
-  if (!(expires - at < (expires - issued) / 3)) return;
-  const renewHeaders = await signNodeRequest(deps.storage, deps.config, m.hub, { network: m.network });
+  if (expires - at < (expires - issued) / 3) await renewOwnCredential(deps, m);
+}
+
+/**
+ * Ask the hub for a new credential under the same key and keep it after checking it. The sync round
+ * calls this when a third of the credential's time is left. Answers the new expiry, or the refusal.
+ */
+export async function renewOwnCredential(deps: MemberDeps, m: Membership): Promise<{ ok: true; expiresAt: string } | Refusal> {
+  const headers = await signNodeRequest(deps.storage, deps.config, m.hub, { network: m.network });
   const renewed = await peerFetch(`${m.hubUrl}/v1/federation/networks/${encodeURIComponent(m.network)}/renew`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', ...renewHeaders }, body: JSON.stringify({ network: m.network, serial: m.serial }),
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify({ network: m.network }),
   }, { timeoutMs: deps.config.federationTimeoutMs });
-  const fresh = renewed.ok && renewed.status === 200 ? (renewed.json as { data?: { credential?: unknown } } | undefined)?.data?.credential : null;
-  if (!fresh) return;
-  const r = await readSignedDocument<MembershipCredential>(fresh, MEMBERSHIP_KIND, hubKeysOf(m));
-  if (r.ok && r.document.node_id === deps.config.nodeId && r.document.network === m.network) {
-    await updateMembershipDocuments(deps.storage, m.network, { credential: { signed: r.signed, serial: r.document.serial, expiresAt: r.document.expires_at } });
+  if (!renewed.ok) return refuse(502, 'HUB_UNREACHABLE', renewed.message);
+  const data = renewed.json as { data?: { credential?: unknown }; error?: { code?: string; message?: string } } | undefined;
+  if (renewed.status !== 200 || !data?.data?.credential) {
+    logger.warn('The network hub did not renew this node\'s membership', { network: m.network, status: renewed.status, code: data?.error?.code });
+    return refuse(renewed.status, data?.error?.code ?? 'RENEW_REFUSED', data?.error?.message ?? 'The hub did not renew the membership.');
   }
+  const r = await readSignedDocument<MembershipCredential>(data.data.credential, MEMBERSHIP_KIND, hubKeysOf(m));
+  if (!r.ok) return r;
+  if (r.document.node_id !== deps.config.nodeId || r.document.network !== m.network) {
+    return refuse(502, 'INVALID_CREDENTIAL', 'The hub answered a credential that is not this node\'s.');
+  }
+  await updateMembershipDocuments(deps.storage, m.network, { credential: { signed: r.signed, serial: r.document.serial, expiresAt: r.document.expires_at } });
+  return { ok: true, expiresAt: r.document.expires_at };
 }
 
 /** One round over every network this node belongs to. A hub that does not answer is asked next round. */

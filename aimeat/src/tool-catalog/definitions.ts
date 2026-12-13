@@ -13,6 +13,8 @@
  * @usage
  *   import { CLI_FALLBACK_TOOL_DEFINITIONS } from './definitions.js';
  * @version-history
+ *   v1.x -- 2026-12-13 -- federationNetworkTools: aimeat_federation_network, the operator's networks of nodes
+ *     (definitions/federation-network.ts).
  *   v1.x -- 2026-12-12 -- appFeedbackTools: the app feedback tools (definitions/app-feedback.ts).
  *   v1.x -- 2026-12-08 -- appOrganismTools: an organism's app (definitions/app-organism.ts).
  *   v1.x -- 2026-12-08 -- appTransferTools: moving an app to another owner, the erasure plan (definitions/app-transfer.ts).
@@ -189,6 +191,7 @@ import { csmTools } from './definitions/csm.js';
 import { kycTools } from './definitions/kyc.js';
 import { financeTools } from './definitions/finance.js';
 import { operatorServiceTools } from './definitions/operator-services.js';
+import { federationNetworkTools } from './definitions/federation-network.js';
 
 // Typed by CatalogTool below, a union that names each group: inferred, the whole array's literal
 // type grew past what the compiler writes into a declaration file (TS7056, 2026-11-19).
@@ -277,6 +280,7 @@ const CATALOG: CatalogTool[] = [
     ...kycTools,
     ...operatorServiceTools,
     ...financeTools,
+    ...federationNetworkTools,
 ];
 
 export const CLI_FALLBACK_TOOL_DEFINITIONS: AimeatToolDefinition[] = CATALOG;
@@ -311,7 +315,7 @@ export type CatalogTool =
     | (typeof ecosystemAppTools)[number] | (typeof moderationTools)[number] | (typeof broadcastSummaryTools)[number]
     | (typeof siteTemplateTools)[number] | (typeof livingTools)[number] | (typeof calibratorTools)[number]
     | (typeof kycTools)[number] | (typeof operatorServiceTools)[number] | (typeof cultivarTools)[number]
-    | (typeof financeTools)[number];
+    | (typeof financeTools)[number] | (typeof federationNetworkTools)[number];
 
 const definitionByName = new Map(CLI_FALLBACK_TOOL_DEFINITIONS.map(definition => [definition.name, definition]));
 

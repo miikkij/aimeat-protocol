@@ -30,6 +30,8 @@ import { sign } from '../src/auth/keypair.js';
 import { signNodeRequest } from '../src/services/signed-node-request.js';
 import { pqRequestHeaders } from '../src/auth/pq-request.js';
 import { MEMBERSHIP_KIND } from '../src/services/federation/network/documents.js';
+import { renewOwnCredential } from '../src/services/federation/network/member.js';
+import { getMembership } from '../src/services/federation/network/store.js';
 import { bootNode, setupOperator, auth, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
@@ -93,14 +95,14 @@ try {
         assert(listed.status === 200 && (listed.body.data.rows ?? []).length === net.roles.length, `one row per role: ${listed.status} ${JSON.stringify(listed.body).slice(0, 300)}`);
         const sisainen = net.roles.find((r: any) => r.id === 'sisainen');
         const edit = await K.json(rowsPath, { method: 'POST', headers: auth(K.ownerToken), body: JSON.stringify({ row_id: 'sisainen', body: { name: 'Internal staff', tier: sisainen.tier, ttl_days: 20, connects_to: sisainen.connects_to, flags: sisainen.flags } }) });
-        assert(edit.status === 201 || edit.status === 200, `edit the role row: ${edit.status} ${JSON.stringify(edit.body)}`);
+        assert(edit.status === 200, `edit the role row: ${edit.status} ${JSON.stringify(edit.body)}`);
         assert((await status(K)).hub[0].rules_version === 1, 'an edit alone does not publish');
         const pub = await K.json(`/v1/federation/networks/${NET}/publish`, { method: 'POST', headers: auth(K.ownerToken) });
         assert(pub.status === 200 && pub.body.data.network.rules_version === 2, `publish: ${pub.status} ${JSON.stringify(pub.body)}`);
         const after = pub.body.data.network.roles.find((r: any) => r.id === 'sisainen');
         assert(after.name === 'Internal staff' && after.ttl_days === 20, `the published role is the row: ${JSON.stringify(after)}`);
         const bad = await K.json(rowsPath, { method: 'POST', headers: auth(K.ownerToken), body: JSON.stringify({ row_id: 'broken', body: { name: 'Broken', tier: 'member', ttl_days: 5, connects_to: ['no-such-role'], flags: {} } }) });
-        assert(bad.status === 201 || bad.status === 200, `a row naming an unknown role is stored: ${bad.status}`);
+        assert(bad.status === 200, `a row naming an unknown role is stored: ${bad.status}`);
         const refused = await K.json(`/v1/federation/networks/${NET}/publish`, { method: 'POST', headers: auth(K.ownerToken) });
         expectRefusal(refused, 400, 'VALIDATION_ERROR');
         assert((await status(K)).hub[0].rules_version === 2, 'a refused publish signs nothing');
@@ -132,8 +134,9 @@ try {
 
     await test('A code is used once: B cannot join with A\'s code', async () => {
         const j = await join(B, codeA);
-        assert(j.status >= 400 && !j.body.data, `second use: ${j.status} ${JSON.stringify(j.body)}`);
-        assert(!(await peerOf(K, B_ID)) || (await peerOf(K, B_ID))!.status !== 'active', 'B is not admitted with a used code');
+        expectRefusal(j, 400, 'INVALID_CODE');
+        const kb = await peerOf(K, B_ID);
+        assert(kb?.status !== 'active', `B is not admitted with a used code: ${kb?.status}`);
     });
 
     await test('A code whose role is removed before use is refused, and stays unused', async () => {
@@ -194,11 +197,13 @@ try {
         expectRefusal(asked, 403, 'NOT_A_MEMBER');
     });
 
-    await test('A live member renews its credential under the same key; a withdrawn one cannot', async () => {
+    await test('A live member renews its credential under the same key, through the step the sync round runs; a withdrawn one cannot', async () => {
+        const before = await getMembership(A.storage, NET);
+        const renewed = await renewOwnCredential({ storage: A.storage, config: A.config, peers: new Map() }, before!);
+        assert(renewed.ok, `renew: ${JSON.stringify(renewed)}`);
+        const after = await getMembership(A.storage, NET);
+        assert(after!.serial !== before!.serial && after!.renewedAt, `A keeps the new credential: ${before!.serial} → ${after!.serial}`);
         const body = JSON.stringify({ network: NET });
-        const aHeaders = await signNodeRequest(A.storage, A.config, K_ID, { network: NET });
-        const renewed = await K.json(`/v1/federation/networks/${NET}/renew`, { method: 'POST', body, headers: { ...aHeaders, ...pqRequestHeaders(`${K.baseUrl}/v1/federation/networks/${NET}/renew`, { method: 'POST', body }) } });
-        assert(renewed.status === 200 && renewed.body.data.credential?.text, `renew: ${renewed.status} ${JSON.stringify(renewed.body)}`);
         const bHeaders = await signNodeRequest(B.storage, B.config, K_ID, { network: NET });
         const refused = await K.json(`/v1/federation/networks/${NET}/renew`, { method: 'POST', body, headers: { ...bHeaders, ...pqRequestHeaders(`${K.baseUrl}/v1/federation/networks/${NET}/renew`, { method: 'POST', body }) } });
         expectRefusal(refused, 403, 'NOT_A_MEMBER');

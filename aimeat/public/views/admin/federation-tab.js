@@ -23,6 +23,7 @@
  *   - FederationTab (default) — one read, six sections, and the actions
  * @usage Mounted by the admin dashboard tab router.
  * @version-history
+ *   v3.1.0 — 2026-12-13 — Section 08, networks (federation-tab.networks.js).
  *   v3.0.0 — 2026-09-27 — The page and its parts draw library components and write no class;
  *     admin-federation.css goes. Section 07's paste stands in the settings box with its own line
  *     breaks, and its copy is the action link that says it copied.
@@ -65,6 +66,7 @@ import { WhereWeStand, WhoMaySignIn } from './federation-tab.stands.js';
 import { PeerTable, AskingToJoin } from './federation-tab.peers.js';
 import { TheBook, WhatIsOffered, Reference, AddPeerForm, TestNodeForm } from './federation-tab.book.js';
 import { buildFederationPrompt } from './federation-tab.prompt.js';
+import { Networks } from './federation-tab.networks.js';
 
 const S = (key, params) => t('admin.fed.' + key, params);
 
@@ -267,6 +269,7 @@ export default function FederationTab({ data, reload }) {
     <${WhatIsOffered} entries=${dirEntries} loading=${dirLoading} q=${dirQ} onQ=${setDirQ} />
 
     <${AskAi} overview=${overview} />
+    <${Networks} />
     <${Reference} />
     <${ConfirmUI} />`;
 }

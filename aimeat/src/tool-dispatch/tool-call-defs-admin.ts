@@ -9,6 +9,9 @@
  * @structure adminCliTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { adminCliTools } from './tool-call-defs-admin.js';
  * @version-history
+ *   2026-12-13 -- aimeat_federation_network: each action one route of routes/federation-peer/network.ts
+ *     (GET and POST /v1/federation/networks, PUT .../roles, POST .../publish and .../invites, DELETE
+ *     .../members/:nodeId, POST /v1/federation/network/join, /connect-to and /sync).
  *   2026-11-26 -- aimeat_admin_service_access actions account_off and account_on (PUT
  *     /v1/operator-services/:id/accounts/:account, body on and reason).
  *   2026-11-26 -- aimeat_admin_service_access (GET /v1/operator-services, GET /v1/operator-services/:id/accounts
@@ -86,6 +89,35 @@ export const adminCliTools: ConnectCliToolDefinition[] = [
             emergency: optionalBoolean(input, 'emergency') === true ? 'true' : undefined,
             reason: optionalString(input, 'reason'),
         })}`),
+    },
+    {
+        // Networks of nodes: each action is one route of routes/federation-peer/network.ts, with its
+        // parameters forwarded as given; the route validates them and answers the refusal codes.
+        name: 'aimeat_federation_network',
+        handler: ({ client }, input) => {
+            const action = optionalString(input, 'action') ?? 'status';
+            const net = () => encodeURIComponent(requiredString(input, 'network'));
+            switch (action) {
+                case 'status': return client.get('/v1/federation/networks');
+                case 'create': return client.post('/v1/federation/networks', {
+                    id: requiredString(input, 'network'), name: requiredString(input, 'name'),
+                    ...(input.roles !== undefined ? { roles: input.roles } : {}),
+                });
+                case 'roles': return client.put(`/v1/federation/networks/${net()}/roles`, { roles: requiredValue(input, 'roles') });
+                case 'publish_rules': return client.post(`/v1/federation/networks/${net()}/publish`, {});
+                case 'invite': return client.post(`/v1/federation/networks/${net()}/invites`, {
+                    role: requiredString(input, 'role'),
+                    ...(optionalNumber(input, 'ttl_hours') !== undefined ? { ttl_hours: optionalNumber(input, 'ttl_hours') } : {}),
+                    ...(optionalString(input, 'label') ? { label: optionalString(input, 'label') } : {}),
+                    ...(optionalString(input, 'node_id') ? { node_id: optionalString(input, 'node_id') } : {}),
+                });
+                case 'revoke': return client.delete(`/v1/federation/networks/${net()}/members/${encodeURIComponent(requiredString(input, 'node_id'))}`);
+                case 'join': return client.post('/v1/federation/network/join', { hub_url: requiredString(input, 'hub_url'), code: requiredString(input, 'code') });
+                case 'connect': return client.post('/v1/federation/network/connect-to', { network: requiredString(input, 'network'), member_url: requiredString(input, 'member_url') });
+                case 'sync': return client.post('/v1/federation/network/sync', {});
+                default: throw new Error(`INVALID_INPUT: unknown action "${action}".`);
+            }
+        },
     },
     {
         // THE THIRD SURFACE forwards all three, and forwards each date WHETHER OR NOT its partner
