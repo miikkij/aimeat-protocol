@@ -10,7 +10,9 @@
  *   THE RULE (the developer's choice, 2026-12-13). When the gate asks this caller, the write does not
  *   change the public item: the new content is held, and the caller gets 202 with ONE grouped request
  *   per (owner, asking agent or app). Each further change joins that request; the same key again
- *   replaces its item, the latest wins. The owner approves or declines all of them with one press
+ *   replaces its item, the latest wins. A merge patch is a change TO the held value, so it merges onto
+ *   the writer's held change of that key (heldMemoryChangeFor) rather than onto the public value, and
+ *   a full write replaces it. The owner approves or declines all of them with one press
  *   (decide.ts, apply-public-update.ts). Until then the public version stays as it was. When the gate
  *   allows the caller (the gate off, the owner in person, publish:public, "Allow always"), nothing
  *   changes: the write goes through as before. A write that makes the item less open never waits.
@@ -19,16 +21,21 @@
  *   a record, a file's bytes as a stored file. The owner's lists and key budget see neither. The write
  *   path runs every check the write would have run (schema, label cap, size and quota, provenance)
  *   before it holds anything.
- * @structure publicUpdateAsker · memoryContentChanges · holdMemoryUpdate · holdFileUpdate ·
- *   pendingPublishRequestFor · sweepPublicUpdates · PublicUpdateHeld · PublicUpdateBody
+ * @structure publicUpdateAsker · memoryContentChanges · holdMemoryUpdate · holdMemoryMerge ·
+ *   heldMemoryChangeFor · holdFileUpdate · pendingPublishRequestFor · sweepPublicUpdates · PublicUpdateHeld ·
+ *   PublicMergeHeld · PublicUpdateBody · HeldMemoryChange
  * @usage
  *   const asker = publicUpdateAsker(ctx, caller, app);
  *   if (asker && existing?.visibility === 'public' && visibility === 'public' && memoryContentChanges(existing, value, tags)) {
  *     const held = await holdMemoryUpdate(ctx, asker, { ... });   // 202 with held.publishRequest
  *   }
  * @version-history
+ *   v1.1.0 — 2026-12-13 — A merge patch merges onto the writer's held change of the key
+ *     (heldMemoryChangeFor), and holds only while that held item is unchanged (holdMemoryMerge, the item's
+ *     `rev`): two patches in a row lost the first one's fields.
  *   v1.0.0 — 2026-12-13 — Initial (finding f-portionm2-public-bytes-replace).
  */
+import { randomUUID } from 'node:crypto';
 import type { MemoryRecord, StorageFileRecord } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
@@ -68,6 +75,12 @@ export type PublicUpdateBody = ReturnType<typeof publicUpdateBody>;
 export type PublicUpdateHeld =
   | { ok: true; publishRequest: PublicUpdateBody }
   | { ok: false; status: 409; code: 'TOO_MANY_REQUESTS' | 'TOO_MANY_ITEMS'; message: string };
+/** What a merge patch's hold answers (holdMemoryMerge): also HELD_CHANGED, when the held change it
+ *  merged onto was replaced meanwhile. The patch reads again and merges again. */
+export type PublicMergeHeld = PublicUpdateHeld | { ok: false; status: 409; code: 'HELD_CHANGED'; message: string };
+
+/** The revision of a held item, as heldMemoryChangeFor() answers it and holdMemoryUpdate() compares it. */
+const revOf = (item: PublicUpdateItem): string => item.rev ?? item.at;
 
 function publicUpdateBody(ctx: PublishStoreCtx, r: PublishRequest, alreadyWaiting: boolean, key: string) {
   const n = r.updates?.length ?? 0;
@@ -90,13 +103,22 @@ function publicUpdateBody(ctx: PublishStoreCtx, r: PublishRequest, alreadyWaitin
 
 /**
  * File (or join) the grouped request for one item, and store its content once the request id is known.
- * `put` stores the content at the held key it is given.
+ * `put` stores the content at the held key it is given. With `expectRev` (a merge patch), the item is
+ * held only while what waits for its key is still the held item of that revision (null: none).
  */
+type HeldItemInput = Omit<PublicUpdateItem, 'id' | 'at' | 'rev'>;
+function holdItem(ctx: PublishStoreCtx, ownerGhii: string, requester: PublishRequester,
+  item: HeldItemInput, put: (heldKey: string) => Promise<void>): Promise<PublicUpdateHeld>;
+function holdItem(ctx: PublishStoreCtx, ownerGhii: string, requester: PublishRequester,
+  item: HeldItemInput, put: (heldKey: string) => Promise<void>, expectRev: string | null): Promise<PublicMergeHeld>;
 async function holdItem(
   ctx: PublishStoreCtx, ownerGhii: string, requester: PublishRequester,
-  item: Omit<PublicUpdateItem, 'id' | 'at'>, put: (heldKey: string) => Promise<void>,
-): Promise<PublicUpdateHeld> {
-  const full: PublicUpdateItem = { ...item, id: publicUpdateItemId(item.kind, item.namespace, item.key), at: new Date().toISOString() };
+  item: HeldItemInput, put: (heldKey: string) => Promise<void>,
+  expectRev?: string | null,
+): Promise<PublicMergeHeld> {
+  const full: PublicUpdateItem = {
+    ...item, id: publicUpdateItemId(item.kind, item.namespace, item.key), at: new Date().toISOString(), rev: randomUUID(),
+  };
   const filed = await filePublishRequest(ctx, ownerGhii, {
     kind: 'public-update',
     // The same target for every change by this asker, so the next one finds this request (store.ts fingerprint).
@@ -112,6 +134,12 @@ async function holdItem(
     const r = await readPublishRequest(ctx.storage, ownerGhii, filed.request.id);
     if (!r || effectiveState(r) !== 'awaiting_owner') return null;
     const others = (r.updates ?? []).filter(u => u.id !== full.id);
+    if (expectRev !== undefined) {
+      // A merge onto the held change (or onto the public value, with null) lands only while that is
+      // still what waits for this key. `full` itself is in a request the filing above has just made.
+      const cur = (r.updates ?? []).find(u => u.id === full.id && u.rev !== full.rev);
+      if ((cur ? revOf(cur) : null) !== expectRev) return 'moved' as const;
+    }
     if (others.length >= PUBLIC_UPDATE_MAX_ITEMS) return 'full' as const;
     await put(full.kind === 'memory' ? heldMemoryKey(r.id, full.id) : heldFileKey(r.id, full.id));
     const updates = [...others, full];
@@ -119,11 +147,14 @@ async function holdItem(
     await putRequest(ctx.storage, ownerGhii, next);
     return next;
   });
+  if (joined === 'moved') {
+    return { ok: false, status: 409, code: 'HELD_CHANGED', message: 'Your held change to this key was replaced while this one was merged. Read the key and write again.' };
+  }
   if (joined === 'full') {
     return { ok: false, status: 409, code: 'TOO_MANY_ITEMS', message: `${PUBLIC_UPDATE_MAX_ITEMS} changes to public items already wait for your owner in one request. The public version stays as it is; write it again once they have answered.` };
   }
   // Decided or expired between the filing and the join: the next filing opens a new request.
-  if (!joined) return holdItem(ctx, ownerGhii, requester, item, put);
+  if (!joined) return expectRev === undefined ? holdItem(ctx, ownerGhii, requester, item, put) : holdItem(ctx, ownerGhii, requester, item, put, expectRev);
   if (filed.alreadyWaiting) await refreshPublicUpdateNotice(ctx.storage, ownerGhii, joined, requesterName(requester));
   return { ok: true, publishRequest: publicUpdateBody(ctx, joined, filed.alreadyWaiting, item.key) };
 }
@@ -133,12 +164,30 @@ async function holdItem(
  * would have run, in place of the write. `existing` is the public record as the change was made against.
  */
 export async function holdMemoryUpdate(
-  ctx: PublishStoreCtx, requester: PublishRequester, existing: MemoryRecord,
-  change: { value: unknown; tags: string[]; ttlHours: number | null; aiProvenanceId?: string },
+  ctx: PublishStoreCtx, requester: PublishRequester, existing: MemoryRecord, change: MemoryChange,
 ): Promise<PublicUpdateHeld> {
+  const [item, put] = memoryItem(ctx, existing, change);
+  return holdItem(ctx, ownerGhiiOf(existing.ownerGaii), requester, item, put);
+}
+
+/**
+ * Hold a merge patch's result for a public memory record: as holdMemoryUpdate, and only while the held
+ * change the merge was made onto is still the one waiting (`heldRev`, from heldMemoryChangeFor).
+ */
+export async function holdMemoryMerge(
+  ctx: PublishStoreCtx, requester: PublishRequester, existing: MemoryRecord, change: MemoryChange, heldRev: string | null,
+): Promise<PublicMergeHeld> {
+  const [item, put] = memoryItem(ctx, existing, change);
+  return holdItem(ctx, ownerGhiiOf(existing.ownerGaii), requester, item, put, heldRev);
+}
+
+/** The new content of a public memory record, as the write path checked it. */
+interface MemoryChange { value: unknown; tags: string[]; ttlHours: number | null; aiProvenanceId?: string }
+
+function memoryItem(ctx: PublishStoreCtx, existing: MemoryRecord, change: MemoryChange): [HeldItemInput, (heldKey: string) => Promise<void>] {
   const system = systemNamespace(ctx.config.nodeId);
   const size = Buffer.byteLength(JSON.stringify(change.value ?? null), 'utf8');
-  return holdItem(ctx, ownerGhiiOf(existing.ownerGaii), requester, {
+  return [{
     kind: 'memory', namespace: existing.ownerGaii, key: existing.key, size,
     base: { version: existing.version, digest: memoryValueDigest(existing.value) },
   }, async heldKey => {
@@ -149,7 +198,36 @@ export async function holdMemoryUpdate(
       },
       visibility: 'private', tags: ['publish-pending'], ttlHours: HELD_HOURS,
     }));
-  });
+  }];
+}
+
+/** A held memory change as a merge patch reads it: the value, tags and lifetime the writer asked for. */
+export interface HeldMemoryChange { value: unknown; tags?: string[]; ttl_hours?: number | null }
+
+/**
+ * What a merge patch by `requester` merges onto when the public record `existing` already has a change
+ * of theirs waiting: the held value, so two patches in a row (`{a:2}`, then `{b:2}`) wait as `{a:2,b:2}`
+ * and neither is lost. `rev` names the held item the answer was read from (null: none), and the patch
+ * passes it to holdMemoryMerge as `heldRev`, which holds only while that item is still the one waiting.
+ * `held` is null when there is no held change, or when the public record moved after it was made (the
+ * held change would be skipped as outdated, so the patch merges onto the public value).
+ */
+export async function heldMemoryChangeFor(
+  ctx: PublishStoreCtx, requester: PublishRequester, existing: Pick<MemoryRecord, 'ownerGaii' | 'key' | 'version' | 'value'>,
+): Promise<{ rev: string | null; held: HeldMemoryChange | null }> {
+  const now = Date.now();
+  for (const r of await listPublishRequests(ctx.storage, ownerGhiiOf(existing.ownerGaii))) {
+    if (r.kind !== 'public-update' || r.requested_by.principal !== requester.principal || effectiveState(r, now) !== 'awaiting_owner') continue;
+    const item = r.updates?.find(u => u.kind === 'memory' && u.namespace === existing.ownerGaii && u.key === existing.key);
+    if (!item) continue;
+    const rev = revOf(item);
+    if (item.base.version !== existing.version || (item.base.digest && item.base.digest !== memoryValueDigest(existing.value))) {
+      return { rev, held: null };
+    }
+    const held = (await ctx.storage.getMemory(systemNamespace(ctx.config.nodeId), heldMemoryKey(r.id, item.id)))?.value as HeldMemoryChange | undefined;
+    return { rev, held: held && typeof held === 'object' && 'value' in held ? held : null };
+  }
+  return { rev: null, held: null };
 }
 
 /**

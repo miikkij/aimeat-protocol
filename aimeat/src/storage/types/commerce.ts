@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Memory, action/work/wallet, boards, disputes, files, and flags record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.9.1 — 2026-12-13 — StorageFileBytesMove.content: an approved change to a public file replaces its
+ *     bytes, type, provenance and tags in one conditional write (finding f-portionm2-public-bytes-replace).
  *   v1.9.0 — 2026-12-08 — MemoryRecord.writtenByApp: the stable id of the app whose grant wrote the value.
  *   v1.8.1 — 2026-12-13 — ChunkedUploadRecord.storeByOperator: whether the store's chooser was an operator
  *     at init, so complete asks the choice with the writer's rights and not an operator's (review in
@@ -337,6 +339,10 @@ export interface StorageFileBytesMove {
   data: Buffer;
   size: number;
   utf8Verified?: boolean;
+  /** New content rather than the same bytes moved: the same conditional write also replaces what the
+   *  bytes are (their type, the provenance statement about them, which an absent id clears, the tags and
+   *  the creation time), as a re-upload under the key would. Absent: those columns stay as they are. */
+  content?: { mimeType: string; aiProvenanceId?: string; tags: string[]; createdAt: string };
 }
 
 export interface ChunkedUploadRecord {

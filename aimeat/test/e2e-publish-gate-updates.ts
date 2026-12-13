@@ -12,11 +12,14 @@
  *     - the same for a public file's bytes, on POST /v1/storage and aimeat_storage_upload;
  *     - decline drops the held content, and the public items stay as they were;
  *     - an item the owner changed in between is skipped as outdated, and the others are applied;
+ *     - two merge patches in a row wait as one change with both fields, and a full write after a
+ *       patch replaces it;
  *     - the uses that stay: gate off, an agent with publish:public and the owner in person write at
  *       once; a new public record still gets its own request of kind `memory`; a write that lowers a
  *       public record to private does not wait;
  *     - erasing the owner removes the held content.
  * @version-history
+ *   v1.1.0 — 2026-12-13 — Two merge patches in a row: the second merges onto the first held change.
  *   v1.0.0 — 2026-12-13 — Initial (finding f-portionm2-public-bytes-replace).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-publish-gate-updates
@@ -224,6 +227,30 @@ await test('An item the owner changed in between is skipped as outdated, and the
     assert(Array.isArray(skipped) && skipped.includes(k('four')) && !skipped.includes(k('five')), `skipped: ${short(d.body.data.request.outcome)}`);
     assert((await anonRecord(A.ghii, k('four'))).body.data.value.v === 'owner four', 'the owner\'s change stays');
     assert((await anonRecord(A.ghii, k('five'))).body.data.value.v === 'agent five', 'the other item is applied');
+});
+
+await test('Two merge patches in a row wait as one change with both fields; a full write after a patch replaces it', async () => {
+    for (const n of ['seven', 'eight']) {
+        const o = await ownerWrite(A, k(n), { a: 1, b: 1 });
+        assert(o.status === 201 && o.body.data.visibility === 'public', `${n}: ${o.status} ${short(o.body)}`);
+    }
+    const patch = (n: string, body: unknown) => call(`/v1/memory/${encodeURIComponent(k(n))}`, { token: asker.token, method: 'PATCH', body: { patch: body, owner_scope: true } });
+    const p1 = await patch('seven', { a: 2 });
+    assert(p1.status === 202, `first patch: ${p1.status} ${short(p1.body)}`);
+    const id = p1.body.data.publish_request.request_id as string;
+    const p2 = await patch('seven', { b: 2 });
+    assert(p2.status === 202 && p2.body.data.publish_request.request_id === id && p2.body.data.publish_request.item_count === 1, `second patch: ${p2.status} ${short(p2.body)}`);
+    const p3 = await patch('eight', { a: 2 });
+    const w = await agentWrite(asker.token, k('eight'), { c: 3 });
+    assert(p3.status === 202 && w.status === 202 && w.body.data.publish_request.request_id === id && w.body.data.publish_request.item_count === 2, `eight: ${p3.status} ${w.status} ${short(w.body)}`);
+    const r = await anonRecord(A.ghii, k('seven'));
+    assert(r.status === 200 && r.body.data.value.a === 1 && r.body.data.value.b === 1, `the public read is unchanged while it waits: ${short(r.body)}`);
+    const d = await decide(id, 'approve');
+    assert(d.status === 200 && d.body.data.request.state === 'approved', `approve: ${d.status} ${short(d.body)}`);
+    const seven = (await anonRecord(A.ghii, k('seven'))).body.data.value;
+    assert(JSON.stringify(seven) === JSON.stringify({ a: 2, b: 2 }), `both patches are public: ${short(seven)}`);
+    const eight = (await anonRecord(A.ghii, k('eight'))).body.data.value;
+    assert(JSON.stringify(eight) === JSON.stringify({ c: 3 }), `the full write replaced the held patch: ${short(eight)}`);
 });
 
 await test('Kept: an agent with publish:public changes a public record at once', async () => {

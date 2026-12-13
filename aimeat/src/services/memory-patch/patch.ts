@@ -23,6 +23,9 @@
  * @usage
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
+ *   2026-12-13 — A merge into a public record whose writer already has a change of it waiting merges onto
+ *     that held change (two patches in a row lost the first one's fields), and holds only while that
+ *     held change is still the one waiting; a lost race reads again within the merge attempts.
  *   2026-12-13 — A merge into a record that is public already, by a caller the publish gate asks the owner
  *     about, is held in the writer's grouped request and answers 202; the record stays as it is
  *     (services/publish-requests/public-update.ts; finding f-portionm2-public-bytes-replace).
@@ -60,7 +63,7 @@ import { memoryVisibilityDefault } from '../content-defaults.js';
 import { closedNodeLevel, type ClosedNodeWarning } from '../closed-node-level.js';
 import { signedInOnly } from '../../config/visibility.js';
 import { publishAskOf, fileAsk, publishRequestedBody } from '../publish-requests/ask.js';
-import { holdMemoryUpdate, memoryContentChanges, publicUpdateAsker } from '../publish-requests/public-update.js';
+import { heldMemoryChangeFor, holdMemoryMerge, memoryContentChanges, publicUpdateAsker } from '../publish-requests/public-update.js';
 import { memoryCapRefusal } from '../memory/publish-gate.js';
 import { memoryTarget } from '../classification/label-rows.js';
 import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
@@ -283,7 +286,21 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
                 { holds: typeName(existing.value) });
         }
 
-        let merged = applyMergePatch(existing?.value ?? {}, patch);
+        // A record that is public already, by a caller the publish gate asks the owner about: the patch
+        // is a change to what this writer has waiting for the key, so it merges onto that held change,
+        // and the hold below lands only while that held change is still the one waiting.
+        const publicAsker = existing?.visibility === 'public' && levelAfter === 'public'
+            ? publicUpdateAsker({ storage, config }, capCaller, auth.app) : null;
+        const heldChange = publicAsker && existing ? await heldMemoryChangeFor({ storage, config }, publicAsker, existing) : null;
+        const heldBase = heldChange?.held ?? null;
+        const tagsAfter = Array.isArray(tags) ? tags : (heldBase && Array.isArray(heldBase.tags) ? heldBase.tags : existing?.tags);
+        if (heldBase && (typeof heldBase.value !== 'object' || heldBase.value === null || Array.isArray(heldBase.value))) {
+            return fail(409, 'NOT_AN_OBJECT',
+                `Your change to "${key}" that waits for the owner holds a ${typeName(heldBase.value)}, and a patch merges into an object. Write the whole new value instead (POST /v1/memory, or aimeat_memory_write with value).`,
+                { holds: typeName(heldBase.value) });
+        }
+
+        let merged = applyMergePatch(heldBase ? heldBase.value : (existing?.value ?? {}), patch);
         const asked = await memoryWriteAsks({ storage, config }, {
             principal: writer, targetGaii: gaii, roles: capCaller.roles, scopes: capCaller.scopes, federated: capCaller.visitor,
             ...(auth.app ? { app: auth.app } : {}),
@@ -329,10 +346,10 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         if (odps) return fail(odps.status, odps.code, odps.message, odps.details);
         const legacyPacing = legacyPacingWriteRefusal(key, merged);
         if (legacyPacing) return fail(legacyPacing.status, legacyPacing.code, legacyPacing.message);
-        const badManifest = knowledgeManifestWriteRefusal(key, merged, Array.isArray(tags) ? tags : existing?.tags, existing?.value, existing?.tags);
+        const badManifest = knowledgeManifestWriteRefusal(key, merged, tagsAfter, existing?.value, existing?.tags);
         if (badManifest) return fail(badManifest.status, badManifest.code, badManifest.message, badManifest.details);
         // A merged manifest names only an organism its writer is in (secaudit2026nov26 F5).
-        const badAudience = await knowledgeManifestAudienceRefusal(storage, key, merged, Array.isArray(tags) ? tags : existing?.tags,
+        const badAudience = await knowledgeManifestAudienceRefusal(storage, key, merged, tagsAfter,
             { sub: writer, owner: localAccountName(writer), federated: isForeignPrincipal(auth) }, existing?.value, existing?.tags);
         if (badAudience) return fail(badAudience.status, badAudience.code, badAudience.message);
         const decisionTool = await decisionToolRefusal(storage, gaii, key, merged);
@@ -364,8 +381,8 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
             ...(aiProvenanceId ? { aiProvenanceId } : {}),
             ...(writtenByApp ? { writtenByApp } : {}),
             visibility: levelAfter,
-            tags: Array.isArray(tags) ? tags : (existing?.tags ?? []),
-            ttlHours: ttl_hours ?? existing?.ttlHours ?? null,
+            tags: tagsAfter ?? [],
+            ttlHours: ttl_hours ?? (heldBase ? heldBase.ttl_hours ?? null : existing?.ttlHours ?? null),
             version: existing ? existing.version + 1 : 1,
             createdAt: existing?.createdAt ?? now,
             updatedAt: now,
@@ -376,24 +393,24 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         };
         // New content for a record that is public already, by a caller the publish gate asks the owner
         // about: held in the writer's grouped request instead of written (publish-requests/public-update.ts).
-        if (existing?.visibility === 'public' && levelAfter === 'public'
-            && memoryContentChanges(existing, merged, Array.isArray(tags) ? tags : undefined)) {
-            const asker = publicUpdateAsker({ storage, config }, capCaller, auth.app);
-            if (asker) {
-                await storeHeldProvenance(storage, held);
-                const out = await holdMemoryUpdate({ storage, config }, asker, existing, {
-                    value: merged, tags: candidate.tags, ttlHours: candidate.ttlHours ?? null,
-                    ...(aiProvenanceId ? { aiProvenanceId } : {}),
-                });
-                if (!out.ok) return fail(out.status, out.code, out.message);
-                return { ok: true, status: 202, data: {
-                    publish_request: out.publishRequest,
-                    key: existing.key, owner_gaii: existing.ownerGaii,
-                    value: hiddenFromWriter ? null : (await presentMemory(who.reader, existing))?.value ?? null,
-                    visibility: existing.visibility, zone: visibilityToZone(existing.visibility), tags: existing.tags,
-                    version: existing.version, created_at: existing.createdAt, updated_at: existing.updatedAt,
-                } };
-            }
+        // A held change already waiting is replaced even when the merge leaves the public value as it
+        // was: the latest change is the one that waits.
+        if (existing && publicAsker && (heldChange?.rev || memoryContentChanges(existing, merged, Array.isArray(tags) ? tags : undefined))) {
+            const out = await holdMemoryMerge({ storage, config }, publicAsker, existing, {
+                value: merged, tags: candidate.tags, ttlHours: candidate.ttlHours ?? null,
+                ...(aiProvenanceId ? { aiProvenanceId } : {}),
+            }, heldChange?.rev ?? null);
+            // The held change this merge was made onto was replaced meanwhile: read again and merge again.
+            if (!out.ok && out.code === 'HELD_CHANGED') continue;
+            if (!out.ok) return fail(out.status, out.code, out.message);
+            await storeHeldProvenance(storage, held);
+            return { ok: true, status: 202, data: {
+                publish_request: out.publishRequest,
+                key: existing.key, owner_gaii: existing.ownerGaii,
+                value: hiddenFromWriter ? null : (await presentMemory(who.reader, existing))?.value ?? null,
+                visibility: existing.visibility, zone: visibilityToZone(existing.visibility), tags: existing.tags,
+                version: existing.version, created_at: existing.createdAt, updated_at: existing.updatedAt,
+            } };
         }
         if (existing) {
             record = await storage.setMemoryIfVersion(candidate, existing.version);

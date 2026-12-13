@@ -20,12 +20,16 @@
  *   row names and removes it then. The sweep is also what removes the objects of an erased account,
  *   whose rows go by a cascade that runs in each provider and never passes through here.
  * @structure FileStoreTarget · FileStoreResolver · wrapStorageWithFileStores · directUploadTarget ·
- *   storedObjectFacts · discardStorageObject · adoptStorageObject · directDownloadUrl · RelocateOptions ·
+ *   storedObjectFacts · discardStorageObject · adoptStorageObject · replaceStorageFileContent ·
+ *   directDownloadUrl · RelocateOptions ·
  *   RELOCATE_ATTEMPTS · relocateStorageFile
  * @usage wrapStorageWithFileStores(storage, resolver);   // once, right after createStorage
  *   await relocateStorageFile(storage, owner, key, target);   // the move actions
  *   const up = await directUploadTarget(storage, owner, undefined, 'image/png', 3600);   // client PUTs to up.url
  * @version-history
+ *   v1.5.0 — 2026-12-13 — replaceStorageFileContent: new content for a file, written only while the row
+ *     is the version that was checked (an approved change to a public file; finding
+ *     f-portionm2-public-bytes-replace).
  *   v1.4.0 — 2026-11-08 — A move writes only where the bytes are, and only while the row is the one it
  *     read (moveStorageFileBytes, the row's version): a visibility, tags or provenance change between
  *     the read and the write stays, and a re-upload in between keeps its bytes. A write that did not
@@ -269,6 +273,50 @@ export async function adoptStorageObject(storage: Storage, file: StorageFileReco
     if (out === 'moved') return { ...written, blobRef: undefined };
   }
   return written;
+}
+
+/**
+ * Give an existing file new content, only while the row is still the version `expect` names (an approved
+ * change to a public file, services/publish-requests/apply-public-update.ts). The bytes go where a new
+ * write of this owner would put them: a new object in the owner's store when the store takes the file,
+ * else the row. The row write is conditional (moveStorageFileBytes with `content`): when the row changed
+ * after it was checked, nothing is written, the new object is removed, and the answer is false. When it
+ * landed, the object the row named before is removed; it is no longer named, and the daily sweep removes
+ * it when that removal fails. The new object is never one another row names, so removing the row the
+ * bytes came from leaves this file's bytes in place.
+ */
+export async function replaceStorageFileContent(storage: Storage, ownerGaii: string, key: string,
+  expect: { rowVersion?: string; blobRef?: string },
+  file: { data: Buffer; mimeType: string; aiProvenanceId?: string; tags: string[]; createdAt: string }): Promise<boolean> {
+  const raw = rawOf(storage);
+  const resolved = raw ? await raw.resolver.forWrite(ownerGaii) : null;
+  const target = resolved && targetTakes(resolved, file.data.length, file.mimeType) ? resolved : null;
+  let blobRef: string | undefined;
+  if (target) {
+    const objectKey = `${target.prefix}${randomUUID()}`;
+    await target.store.put(objectKey, file.data, file.mimeType);
+    blobRef = formatBlobRef(target.storeId, objectKey);
+  }
+  const content = {
+    mimeType: file.mimeType, tags: file.tags, createdAt: file.createdAt,
+    ...(file.aiProvenanceId ? { aiProvenanceId: file.aiProvenanceId } : {}),
+  };
+  let landed: boolean;
+  try {
+    landed = await storage.moveStorageFileBytes(ownerGaii, key, {
+      expect, ...(blobRef ? { blobRef } : {}), data: blobRef ? Buffer.alloc(0) : file.data, size: file.data.length,
+      utf8Verified: utf8VerdictFor(file) ?? undefined, content,
+    });
+  } catch (err) {
+    await raw?.discard(blobRef, 'the row write failed');
+    throw err;
+  }
+  if (!landed) {
+    await raw?.discard(blobRef, 'the file changed after the change was checked');
+    return false;
+  }
+  if (expect.blobRef && expect.blobRef !== blobRef) await raw?.discard(expect.blobRef, 'replaced by an approved change');
+  return true;
 }
 
 /**

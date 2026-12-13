@@ -10,19 +10,24 @@
  *   public version moved since (the owner or someone else wrote it, deleted it or made it less open) is
  *   left as it is and named in the answer as `skipped`; the others are applied. A memory record is
  *   written as the owner, on that version (a compare-and-swap), keeping the provenance statement the
- *   new value was held with. A file's held bytes replace the public file's row, which keeps its key.
+ *   new value was held with. A file's held bytes replace the public file's content in one write that
+ *   lands only on the row version that was checked (replaceStorageFileContent), so a write of the
+ *   public file made while the approval runs is never overwritten by the older held change.
  *   When no item could be applied, the request is settled outdated (decide.ts).
  *
  *   The held content is removed by store.ts settlePublishRequest once the request is settled.
  * @structure applyPublicUpdate(ctx, ownerGhii, request)
  * @usage PUBLISH_APPLIERS['public-update'] (appliers.ts)
  * @version-history
+ *   v1.0.1 — 2026-12-13 — A held file is written on the row version that was checked, and answers
+ *     outdated when the public file changed in between (was an unconditional upsert).
  *   v1.0.0 — 2026-12-13 — Initial (finding f-portionm2-public-bytes-replace).
  */
 import { memoryValueDigest, type PublishApplyResult, type PublishRequest, type PublishStoreCtx } from './store.js';
 import { namespaceOfOwner } from './apply-memory.js';
 import { writeMemoryRecord } from '../memory/write.js';
 import { fileStored } from '../stored-files/hooks.js';
+import { replaceStorageFileContent } from '../../storage/blob/file-store-wrap.js';
 import { emitRecordChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { HELD_OWNER_TAG } from './public-update-content.js';
@@ -71,16 +76,16 @@ async function applyFileItem(ctx: PublishStoreCtx, requestId: string, item: Publ
   const held = await ctx.storage.getStorageFile(system, heldKey);
   if (!held) return 'outdated';
   const tags = (held.tags ?? []).filter(t => !t.startsWith(HELD_OWNER_TAG));
-  // The same row write an upload makes (both providers upsert on the key): the public file keeps its
-  // key and level and gets the held bytes, their type and their provenance.
-  await ctx.storage.createStorageFile({
-    key: item.key, ownerGaii: item.namespace, visibility: 'public',
-    mimeType: held.mimeType, size: held.size, data: held.data,
-    ...(tags.length ? { tags } : {}),
-    federate: current.federate === true,
-    createdAt: new Date().toISOString(),
-    ...(held.aiProvenanceId ? { aiProvenanceId: held.aiProvenanceId } : {}),
-  });
+  // Written only on the row version checked above: a write of the public file that lands while the
+  // held bytes are read is newer than this change, so the item is outdated, never overwritten. The
+  // public file keeps its key, level and binding and gets the held bytes, their type, tags and provenance.
+  const landed = await replaceStorageFileContent(ctx.storage, item.namespace, item.key,
+    { rowVersion: current.rowVersion, blobRef: current.blobRef },
+    {
+      data: held.data, mimeType: held.mimeType, tags, createdAt: new Date().toISOString(),
+      ...(held.aiProvenanceId ? { aiProvenanceId: held.aiProvenanceId } : {}),
+    });
+  if (!landed) return 'outdated';
   emitRecordChange('files', item.namespace, 'public', 'public');
   emitRecordChange('memory', item.namespace, 'public', 'public');
   fileStored({ storage: ctx.storage, config: ctx.config }, item.namespace, item.key);

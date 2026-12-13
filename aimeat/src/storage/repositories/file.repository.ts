@@ -11,6 +11,8 @@
  *   - chunked-upload methods: create/get/addChunk/delete for resumable uploads
  *
  * @version-history
+ *   2026-12-13 — moveStorageFileBytes takes `content` for new content on a checked version
+ *     (finding f-portionm2-public-bytes-replace).
  *   2026-12-08 — listStorageFilesPage: one page under a prefix, for an app space's files (services/app-space/files.ts).
  *   2026-11-09 — storageFileHolders: which identities hold a key, in one query (the home state's
  *     per-agent welcome-page check, 81 reads at 79 agents).
@@ -82,7 +84,9 @@ export interface FileRepository {
   /** Move a file's bytes: write only where they are (`blobRef`, `data`, `size`, `utf8Verified`) and
    *  give the row a new version, only while the row's version and reference are still the ones in
    *  `move.expect`. Visibility, tags, provenance and the rest are not written, so a change to them is
-   *  never undone by a move. False when the row changed since it was read, or is gone. */
+   *  never undone by a move. With `move.content` the same write also replaces the type, provenance,
+   *  tags and creation time (new content for the key, on the version it was checked against).
+   *  False when the row changed since it was read, or is gone. */
   moveStorageFileBytes(ownerGaii: string, key: string, move: StorageFileBytesMove): Promise<boolean>;
   /** Of these object references, the ones some row still holds. The orphan sweep asks this for each
    *  page of objects it lists, so an object no row names can be removed. */

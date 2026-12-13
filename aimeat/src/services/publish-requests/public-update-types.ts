@@ -17,6 +17,7 @@
  *   publicUpdateName · publicUpdateListVar · publicUpdateSentence · publicUpdateItemView
  * @usage const key = heldMemoryKey(request.id, publicUpdateItemId('memory', ns, k));
  * @version-history
+ *   v1.0.1 — 2026-12-13 — PublicUpdateItem.rev: the token a merge patch holds against.
  *   v1.0.0 — 2026-12-13 — Initial (finding f-portionm2-public-bytes-replace).
  */
 import { createHash } from 'node:crypto';
@@ -33,6 +34,10 @@ export interface PublicUpdateItem {
   size: number;
   /** When this content was held. */
   at: string;
+  /** A new random token for each content held under this item; a merge patch holds only while the
+   *  item it merged onto still has it (public-update.ts heldMemoryChangeFor). Absent on items held
+   *  before it existed, which compare by `at`. */
+  rev?: string;
   /** The public item as the change was made against: applied only while it is still this version. */
   base: { version?: number; digest?: string; created_at?: string; row_version?: string };
 }

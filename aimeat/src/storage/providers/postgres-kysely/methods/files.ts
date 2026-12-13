@@ -7,6 +7,8 @@
  *   create is upsert (re-upload replaces), sumStorageBytesForOwners is one cross-identity aggregate,
  *   listStorageFiles omits the bytes.
  * @version-history
+ *   2026-12-13 — moveStorageFileBytes takes `content`: the same conditional write also replaces the type,
+ *     provenance, tags and creation time (finding f-portionm2-public-bytes-replace).
  *   2026-12-08 — listStorageFilesPage: one page under a prefix, compared as characters.
  *   2026-11-09 — storageFileHolders: which identities hold a key, in one query.
  *   2026-11-08 — `rowVersion` (migration 0128): every write of a row gives it a new random token, and
@@ -263,10 +265,13 @@ export const fileMethods = {
     // workspace binding) are not written at all, and the compare on the version keeps a move from
     // landing on a row that changed after it was read. NULL compares as a value: a row from before
     // migration 0128 has no version until its first write.
+    // New content (an approved change to a public file) also replaces what the bytes are, in the same write.
+    const c = move.content;
     const r = await this.db.updateTable('StorageFile')
       .set({
         blobRef: move.blobRef ?? null, data: move.data, size: move.size,
         utf8Verified: move.utf8Verified ?? null, rowVersion: randomUUID(),
+        ...(c ? { mimeType: c.mimeType, aiProvenanceId: c.aiProvenanceId ?? null, tags: c.tags, createdAt: new Date(c.createdAt) } : {}),
       })
       .where('ownerGaii', '=', ownerGaii).where('key', '=', key)
       .where(sql<boolean>`"rowVersion" IS NOT DISTINCT FROM ${move.expect.rowVersion ?? null}`)

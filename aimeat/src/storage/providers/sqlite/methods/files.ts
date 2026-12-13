@@ -8,6 +8,8 @@
  * @structure fileMethods
  * @usage Object.assign(SqliteStorage.prototype, fileMethods) in ../index.ts
  * @version-history
+ *   2026-12-13 — moveStorageFileBytes takes `content`: the same conditional write also replaces the type,
+ *     provenance, tags and creation time (finding f-portionm2-public-bytes-replace).
  *   2026-12-08 — listStorageFilesPage: one page under a prefix, compared as characters.
  *   2026-11-09 — storageFileHolders: which identities hold a key, in one query.
  *   2026-11-08 — `rowVersion` (Postgres 0128): every write of a row gives it a new random token, and
@@ -248,10 +250,14 @@ export const fileMethods = {
     // Only the columns that say where the bytes are, and only while the row is the one the move read.
     // `IS` compares NULL as a value: a row from before the rowVersion column has none until its first write.
     const v = move.utf8Verified;
+    // New content (an approved change to a public file) also replaces what the bytes are, in the same write.
+    const c = move.content;
+    const contentSet = c ? ', mimeType = ?, aiProvenanceId = ?, tags = ?, createdAt = ?' : '';
+    const contentArgs = c ? [c.mimeType, c.aiProvenanceId ?? null, JSON.stringify(c.tags), c.createdAt] : [];
     const result = this.db.prepare(
-      `UPDATE storage_files SET blobRef = ?, data = ?, size = ?, utf8Verified = ?, rowVersion = ?
+      `UPDATE storage_files SET blobRef = ?, data = ?, size = ?, utf8Verified = ?, rowVersion = ?${contentSet}
        WHERE ownerGaii = ? AND key = ? AND rowVersion IS ? AND blobRef IS ?`,
-    ).run(move.blobRef ?? null, move.data, move.size, v === undefined ? null : (v ? 1 : 0), randomUUID(),
+    ).run(move.blobRef ?? null, move.data, move.size, v === undefined ? null : (v ? 1 : 0), randomUUID(), ...contentArgs,
       ownerGaii, key, move.expect.rowVersion ?? null, move.expect.blobRef ?? null);
     return result.changes > 0;
   },
