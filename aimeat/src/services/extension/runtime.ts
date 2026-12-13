@@ -8,6 +8,8 @@
  *   Node.js globals (process, require, Buffer, etc.) -- only a controlled
  *   `ctx` API proxy.
  * @version-history
+ *   2026-12-14 — `ctx.workspace.createWorkspace` and `addSpace` on two host functions, bridged only
+ *     when the capability carries them (services/extension/workspace.ts).
  *   2026-12-12 — `ctx.ai.fn(ref, input, opts)` on the `__ai_fn` host function: an AI function by name (AI functions phase 2).
  *   2026-11-09 — `ctx.changed(opts)` on the `__changed` host function.
  *   2026-10-18 — `ctx.ai.result(jobId)` on the `__ai_result` host function, beside `ctx.ai.start`.
@@ -139,6 +141,7 @@ const GUEST_CALL_NAMES: Record<string, string> = {
     __ws_archiveRecords: 'ctx.workspace.archiveRecords',
     __ws_appendRows: 'ctx.workspace.appendRows', __ws_readRows: 'ctx.workspace.readRows',
     __ws_readRow: 'ctx.workspace.readRow',
+    __ws_createWorkspace: 'ctx.workspace.createWorkspace', __ws_addSpace: 'ctx.workspace.addSpace',
     __cal_occurrences: 'ctx.calendar.occurrences', __cal_freeSlots: 'ctx.calendar.freeSlots',
     __cal_toInstant: 'ctx.calendar.toInstant', __cal_fromInstant: 'ctx.calendar.fromInstant',
     __cal_normalize: 'ctx.calendar.normalize', __cal_fromICS: 'ctx.calendar.fromICS', __cal_toICS: 'ctx.calendar.toICS',
@@ -321,6 +324,11 @@ const __aimeatCtx = (() => {
             appendRows: async (org, ws, space, rows)  => __call(__ws_appendRows, [org, ws, space, JSON.stringify(rows ?? [])]),
             readRows:   async (org, ws, space, opts)  => __call(__ws_readRows,   [org, ws, space, JSON.stringify(opts || {})]),
             readRow:    async (org, ws, space, rowId) => __call(__ws_readRow,    [org, ws, space, rowId]),
+            // Structure, as the caller: only with manifest workspace.structure, else absent.
+            ...(__ws_createWorkspace ? {
+                createWorkspace: async (org, spec)               => __call(__ws_createWorkspace, [org, JSON.stringify(spec ?? {})]),
+                addSpace:        async (org, ws, spaces, opts)   => __call(__ws_addSpace, [org, ws, JSON.stringify(spaces ?? null), JSON.stringify(opts || {})]),
+            } : {}),
         } : undefined,
         // The calendar library, computed on the host: the sandbox has no time-zone data. Every
         // argument crosses as JSON, so a missing one is refused by the host in its own words.
@@ -655,6 +663,14 @@ async function runInSandbox(
             counter, limits.maxApiCalls, inflight);
         registerAsyncHostFn(vm, '__ws_readRow',
             wsCap ? async (org, ws, space, rowId) => wsCap.readRow(org, ws, space, rowId) : null,
+            counter, limits.maxApiCalls, inflight);
+        // Present only when the capability carries them (manifest workspace.structure, a real caller).
+        const createWs = wsCap?.createWorkspace, addSpace = wsCap?.addSpace;
+        registerAsyncHostFn(vm, '__ws_createWorkspace',
+            createWs ? async (org, specJson) => createWs(org, JSON.parse(specJson || '{}') as Parameters<typeof createWs>[1]) : null,
+            counter, limits.maxApiCalls, inflight);
+        registerAsyncHostFn(vm, '__ws_addSpace',
+            addSpace ? async (org, ws, spacesJson, optsJson) => addSpace(org, ws, JSON.parse(spacesJson || 'null'), JSON.parse(optsJson || '{}') as { schemas?: Record<string, unknown> }) : null,
             counter, limits.maxApiCalls, inflight);
 
         // ── Calendar computation (services/extension/calendar.ts) ──

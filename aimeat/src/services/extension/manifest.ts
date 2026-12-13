@@ -5,6 +5,8 @@
  * @description Shared extension-manifest validator/builder — validates a YAML manifest + scripts map
  *   and builds the ExtensionRecord it describes. Extracted from src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-14 — `workspace.structure`: the scripts may create a workspace and add a space, as the
+ *     caller (services/extension/workspace.ts).
  *   2026-11-21 — A refused manifest names every shape problem at once, and the missing identity
  *     fields one by one, saying when they sit at the top level instead of under metadata: (curated
  *     appdev pitfall ext-manifest-strict). The first problem's sentence opens the message as before.
@@ -608,22 +610,24 @@ export function buildExtensionRecordFromManifest(
   if (manifest.workspace !== undefined) {
     const w = manifest.workspace;
     if (typeof w !== 'object' || w === null || Array.isArray(w)) {
-      return { ok: false, status: 400, code: 'INVALID_MANIFEST', message: 'workspace must be a map with read, write and/or rows booleans, e.g. workspace: { read: true, write: true }' };
+      return { ok: false, status: 400, code: 'INVALID_MANIFEST', message: 'workspace must be a map with read, write, rows and/or structure booleans, e.g. workspace: { read: true, write: true }' };
     }
     const decl = w as Record<string, unknown>;
-    for (const field of ['read', 'write', 'rows'] as const) {
+    const fields = ['read', 'write', 'rows', 'structure'] as const;
+    for (const field of fields) {
       if (decl[field] !== undefined && typeof decl[field] !== 'boolean') {
         return { ok: false, status: 400, code: 'INVALID_MANIFEST', message: `workspace.${field} must be a boolean, got ${describeYamlValue(decl[field])}` };
       }
     }
-    const unknown = Object.keys(decl).filter(k => k !== 'read' && k !== 'write' && k !== 'rows');
+    const unknown = Object.keys(decl).filter(k => !(fields as readonly string[]).includes(k));
     if (unknown.length) {
-      return { ok: false, status: 400, code: 'INVALID_MANIFEST', message: `workspace declares unknown field(s) ${unknown.join(', ')}; only read, write and rows exist` };
+      return { ok: false, status: 400, code: 'INVALID_MANIFEST', message: `workspace declares unknown field(s) ${unknown.join(', ')}; only read, write, rows and structure exist` };
     }
     // `rows: true` lets the scripts append to and read the row spaces that name this extension
     // (objectTypes[].extensions), also on a schedule or a workflow step (extension-workspace.ts).
-    if (decl.read === true || decl.write === true || decl.rows === true) {
-      workspaceDecl = { read: decl.read === true, write: decl.write === true, rows: decl.rows === true };
+    // `structure: true` adds createWorkspace and addSpace, as the caller, on a call only.
+    if (decl.read === true || decl.write === true || decl.rows === true || decl.structure === true) {
+      workspaceDecl = { read: decl.read === true, write: decl.write === true, rows: decl.rows === true, structure: decl.structure === true };
     }
   }
 

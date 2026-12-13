@@ -56,6 +56,11 @@ ctx.workspace.{appendRows,readRows,readRow}
                                 → a ROW space that names this extension (manifest `workspace.rows`):
                                   append up to 500 rows, read a page, read one row; appendRows also
                                   works on a schedule and a workflow step
+ctx.workspace.{createWorkspace,addSpace}
+                                → create a workspace in an organism, add a space to one, as the caller,
+                                  through the functions POST /v1/organisms/:id/workspaces and
+                                  POST /v1/organisms/:id/workspace/spaces run (manifest
+                                  `workspace.structure`; a token needs organism:write; on a call only)
 ```
 
 The full contract is `ExtensionCtx` in `src/services/extension/ctx-contract.ts`.

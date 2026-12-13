@@ -24,6 +24,8 @@
  *   const caps = packageCapabilities(pkg.components, config, owner);
  *   if (caps.carriesCode) ...   // an extension, app, cortex or skill part
  * @version-history
+ *   2026-12-14 — An extension's `workspace.structure` is a capability (`extension:<c>:workspace-structure`),
+ *     so an update that adds it asks the installer again.
  *   2026-12-03 — An extension component's content is read by extension/component-content.ts, which puts its `shared` code before each script (app catalogue, B10).
  *   v1.4.1 — 2026-10-27 — widenedItems reports `extension:<c>:network-any-host` when an update drops
  *     every host item of an extension that keeps network access, so an auto-update that removes a
@@ -60,8 +62,9 @@ import { hostFieldsOf, type NetworkHostField } from '../../extension/network-hos
 export interface ExtensionCapabilities {
   component: string; name: string; actions: string[];
   network: boolean; ai: boolean; email: boolean; payments: boolean;
-  /** `rows`: appends to the row spaces that name it, also on a schedule (manifest workspace.rows). */
-  workspace?: { read: boolean; write: boolean; rows?: boolean };
+  /** `rows`: appends to the row spaces that name it, also on a schedule (manifest workspace.rows).
+   *  `structure`: creates workspaces and adds spaces as the caller (manifest workspace.structure). */
+  workspace?: { read: boolean; write: boolean; rows?: boolean; structure?: boolean };
   ai_provider_hosts?: string[];
   /** The only hostnames ctx.fetch may reach (manifest network.hosts). Absent: any public address. */
   network_hosts?: string[];
@@ -105,7 +108,7 @@ function extensionCapabilities(comp: PackageComponent, config: AimeatConfig, own
   // differs per install and would make one bundle's approval differ per buyer.
   const declaredHosts = declaredHostsOf(cfg);
   const hostFields = hostFieldsOf(cfg);
-  const ws = cfg[WORKSPACE_DECLARATION_KEY] as { read?: boolean; write?: boolean; rows?: boolean } | undefined;
+  const ws = cfg[WORKSPACE_DECLARATION_KEY] as { read?: boolean; write?: boolean; rows?: boolean; structure?: boolean } | undefined;
   const ap = cfg[AI_PROVIDER_DECLARATION_KEY] as { hosts?: string[] } | undefined;
   const schedules = Array.isArray(cfg.__schedules) ? (cfg.__schedules as Array<Record<string, unknown>>) : [];
   return {
@@ -116,7 +119,8 @@ function extensionCapabilities(comp: PackageComponent, config: AimeatConfig, own
     ai: can.ai,
     email: can.email,
     payments: can.payments,
-    ...(ws && (ws.read || ws.write || ws.rows) ? { workspace: { read: !!ws.read, write: !!ws.write, rows: !!ws.rows } } : {}),
+    // `structure` only when declared, so an approval recorded before it keeps its exact shape.
+    ...(ws && (ws.read || ws.write || ws.rows || ws.structure) ? { workspace: { read: !!ws.read, write: !!ws.write, rows: !!ws.rows, ...(ws.structure ? { structure: true } : {}) } } : {}),
     ...(can.hosts ? { network_hosts: [...(declaredHosts ?? [])] } : {}),
     ...(hostFields.length ? { network_host_fields: hostFields } : {}),
     ...(ap?.hosts?.length ? { ai_provider_hosts: [...ap.hosts].sort() } : {}),
@@ -178,6 +182,7 @@ export function packageCapabilities(components: PackageComponent[], config: Aime
     if (e.workspace?.read) items.push(`extension:${e.component}:workspace-read`);
     if (e.workspace?.write) items.push(`extension:${e.component}:workspace-write`);
     if (e.workspace?.rows) items.push(`extension:${e.component}:workspace-rows`);
+    if (e.workspace?.structure) items.push(`extension:${e.component}:workspace-structure`);
     for (const h of e.network_hosts ?? []) items.push(`extension:${e.component}:network-host:${h}`);
     for (const f of e.network_host_fields ?? []) items.push(`extension:${e.component}:network-host-field:${f.field}`);
     for (const h of e.ai_provider_hosts ?? []) items.push(`extension:${e.component}:ai-host:${h}`);

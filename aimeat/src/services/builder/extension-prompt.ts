@@ -18,6 +18,7 @@
  * @usage import { buildExtensionPrompt } from './extension-prompt.js';
  *   const { full, body } = buildExtensionPrompt(config, { lang: 'en', owner: 'alice' });
  * @version-history
+ *   2026-12-14 — ADDITIVE: ctx.workspace.createWorkspace and addSpace (manifest `workspace.structure`).
  *   2026-12-12 — `ctx.ai.fn`: an AI function by its id, as the extension's owner (AI functions phase 2).
  *   2026-12-10 — Secrets: one key for every caller stays in the installer's vault (shared_vault_secrets).
  *   2026-12-08 — `ctx.fetch(url, { attest: true })`: the node-signed caller claim
@@ -181,6 +182,8 @@ function sandboxSection(): string {
     '| `ctx.workspace.appendRows(orgId, ws, space, [{body, rowId, occurredAt}])` | Append up to 500 rows to a ROW space that names this extension (manifest `workspace: { rows: true }`). A repeated `rowId` replaces the stored row, which is how an ingest removes duplicates. Answers `{written, rowIds, pruned}`. Works on a schedule and a workflow step too |',
     '| `ctx.workspace.readRows(orgId, ws, space, {where, since, until, changedSince, limit, cursor, order})` | One page of such a row space, newest first: `{rows, cursor, indexed}`. `where` takes only the space\'s `indexOn` fields |',
     '| `ctx.workspace.readRow(orgId, ws, space, rowId)` | One row of such a row space by its id, in the shape `readRows` gives a row; `null` when there is no such row. One call, whatever the size of the space: use it whenever you hold the id, and never page through `readRows` to find one |',
+    '| `ctx.workspace.createWorkspace(orgId, {name, manifest, objectTypes, kind, purpose, schemas, readme})` | Create a workspace in an organism the CALLER is an active member of, as the caller (manifest `workspace: { structure: true }`). Give `manifest`, or `objectTypes` (with `kind` and `purpose`), and `schemas` to lock each records space; with neither the workspace starts empty. Answers `{created, ws, types, schemas_locked}`; keep `ws`. A token needs `organism:write` |',
+    '| `ctx.workspace.addSpace(orgId, ws, spaces, {schemas})` | Add one space `{name, namespace, mode}` or a list of them, as the caller (`workspace.structure`). Answers `{status, added, skipped, suggestion}`: `applied` when the caller manages the workspace, `pending_approval` when they only contribute (its creator approves the suggestion), `unchanged` when every space already exists. A token needs `organism:write` |',
     '| `ctx.calendar.occurrences(events, {from, to, limit})` | Calendar arithmetic, computed on the node with the code the browser library `aimeat-calendar` runs. Your script has no `Intl` and no time-zone data, so never compute a time zone, a daylight-saving change or a recurrence yourself. `events` are in the library\'s Event shape (`id`, `start` and `end` as local `YYYY-MM-DDTHH:mm:ss` or `YYYY-MM-DD` for all-day, `timeZone`, `rrule`, `rdates`, `exdates`, `overrides`, `cancelled`); `from` and `to` are instants (`2026-10-12T00:00:00Z`). Answers each occurrence with `eventId`, `localStart`, `localEnd`, `start` and `end` (instants), `timeZone`, `allDay`, `title`. At most 2000 event series and 5000 occurrences in one call |',
     '| `ctx.calendar.freeSlots(busy, {from, to, minMinutes, windows})` | The free intervals `[{start, end}]` (instants) that the busy ones leave inside the range, or inside `windows` (working hours as instants) when you give them. `busy` takes occurrences as `occurrences` answers them; a `transparent` or `cancelled` one blocks nothing |',
     '| `ctx.calendar.toInstant(local, timeZone)` / `fromInstant(instant, timeZone)` | A zone\'s local time to an instant and back. `toInstant` throws for a local time that does not exist in the zone (the hour a clock skips in spring) |',
@@ -298,6 +301,15 @@ function sandboxSection(): string {
     'thrown `CODE: message`. Let it propagate and the caller gets the service\'s status and code; catch',
     'it and answer in your own words. A scheduled run has only the two row calls below. Every call costs one API call. A',
     'record written this way has provenance naming your extension, because a script produced it.',
+    '',
+    '**Setting up a workspace.** `workspace: { structure: true }` adds `ctx.workspace.createWorkspace` and',
+    '`addSpace` (without it they are absent). A setup action calls them instead of answering the chat with',
+    'an aimeat_workspace_create or aimeat_workspace_update call to run. They act AS THE CALLER, with the',
+    'rules of POST /v1/organisms/{id}/workspaces and POST /v1/organisms/{id}/workspace/spaces: the caller',
+    'must be an active member of the organism, a token needs `organism:write`, and a space a contributor',
+    'adds waits for the workspace\'s creator (`status: \'pending_approval\'`). Tell the person that, in words.',
+    'A stranger who calls a public action creates only what they could create themselves, and a',
+    'schedule or a workflow step never has these calls.',
     '',
     '**Rows on a schedule.** `workspace: { rows: true }` gives `ctx.workspace.appendRows`, `readRows` and `readRow`',
     'on a ROW space whose manifest names your extension: `objectTypes[].extensions: [installer/your-extension-name]`,',

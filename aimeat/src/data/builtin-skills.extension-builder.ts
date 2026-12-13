@@ -27,6 +27,7 @@
  * @structure EXTENSION_BUILDER_SKILL_ENTRY
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
+ *   2026-12-14 — Section 3: `workspace.structure`, createWorkspace and addSpace as the caller.
  *   2026-12-12 — Section 11: on a Central with people, the access request carries the person's email
  *     and becomes an invitation, and the AI gets its key with a device code the person approves.
  *   2026-12-10 — Section 9: one key for every caller, the installer's own vault secret named with
@@ -186,6 +187,11 @@ name answers 409 AMBIGUOUS_NAME and the full name is the one to use.
   button, and a line that is only an https address a link.
 - \`workspace: { read: true, write: true }\` gives \`ctx.workspace\`, which acts on the caller's
   organism workspace as the caller.
+- \`workspace: { structure: true }\` adds \`ctx.workspace.createWorkspace(orgId, { name, objectTypes,
+  kind, purpose, schemas })\` and \`ctx.workspace.addSpace(orgId, wsId, spaces)\`, also as the caller:
+  a setup action makes the workspace itself instead of handing the chat a create or update call to
+  run. The caller must be a member of the organism and a token needs \`organism:write\`. A space a
+  contributor adds answers \`status: 'pending_approval'\` until the workspace's creator approves it.
 - Write it in YAML **block style**. A flow mapping with a comma inside a value breaks the value and
   the install fails; quote a description that contains \`: \`.
 - \`federation.advertise\` is stored with the extension and read by nothing yet.

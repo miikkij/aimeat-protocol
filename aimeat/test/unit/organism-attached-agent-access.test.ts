@@ -20,6 +20,7 @@
  *   - the draft write's refusal carries the rule's own code and reason
  * @usage cd aimeat && pnpm exec vitest run test/unit/organism-attached-agent-access.test.ts
  * @version-history
+ *   2026-12-14 — The workspace declaration carries `structure` (manifest workspace.structure).
  *   v1.2.0 — 2026-11-11 — The organism's agent list through services/organism-agents/attach.ts, which
  *     the route and aimeat_organism_agent_attach / _detach call: an agent acting for the person lists a
  *     member's agent under "listed"; without account:security it is refused and told why.
@@ -207,7 +208,7 @@ describe('the doors an agent writes through', () => {
         await setAccess('all');
         const cap = buildExtensionWorkspace({
             config, storage, extName: 'pipeline', actionId: 'advance',
-            declaration: { read: true, write: true, rows: false }, installer: 'alice',
+            declaration: { read: true, write: true, rows: false, structure: false }, installer: 'alice',
             caller: { gaii: agentOf('alice'), owner: 'alice', roles: ['agent'], scopes: ['memory:write', 'organism:read'] },
             reachesModel: false,
         });
@@ -221,7 +222,7 @@ describe('the doors an agent writes through', () => {
         // owner is an active admin; the agent was simply not on the organism's list.
         const cap = () => buildExtensionWorkspace({
             config, storage, extName: 'pipeline', actionId: 'status',
-            declaration: { read: true, write: true, rows: false }, installer: 'alice',
+            declaration: { read: true, write: true, rows: false, structure: false }, installer: 'alice',
             caller: { gaii: agentOf('alice', 'helper'), owner: 'alice', roles: ['agent'], scopes: ['memory:write', 'organism:read'] },
             reachesModel: false,
         });

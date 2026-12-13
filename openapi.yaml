@@ -5257,6 +5257,16 @@ components:
                 and within the space's writeRole. The caller of the action does not enter the
                 decision, so the two calls work the same on a call, a schedule and a workflow step.
                 A row records `ext:<name>` as its writer.
+            structure:
+              type: boolean
+              description: |
+                `ctx.workspace.createWorkspace(orgId, { name, manifest | objectTypes, kind, purpose,
+                schemas, readme })` and `ctx.workspace.addSpace(orgId, wsId, spaces, { schemas })`, as
+                the CALLER: what POST /v1/organisms/{id}/workspaces and
+                POST /v1/organisms/{id}/workspace/spaces do, with the same membership rule and the
+                same answer (a contributor's space waits as pending_approval). A token needs
+                `organism:write`; an owner session needs no scope. On a call only, never on a
+                schedule or a workflow step.
         installedBy:
           type: string
         installedByPrincipal:
@@ -68190,6 +68200,8 @@ paths:
                     write or publish, an owner session needs neither). `workspace: { rows: true }`
                     adds `ctx.workspace.appendRows` / `readRows` on row spaces that name the
                     extension as `installer/name` (`objectTypes[].extensions`), also on a schedule or a workflow step.
+                    `workspace: { structure: true }` adds `ctx.workspace.createWorkspace` and
+                    `addSpace`, as the caller, on a call only (a token needs `organism:write`).
                     A top-level `network: { hosts: [api.example.com] }` limits `ctx.fetch` to those
                     exact hostnames, on every redirect hop too; the package approval lists them.
                     An action may say `decision: person` (any other value is refused 400

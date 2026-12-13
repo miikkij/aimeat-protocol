@@ -18,9 +18,10 @@
  *   own words. There is no loopback HTTP call and no `storage.*` access in this file.
  *
  *   THE GUARDS, all of them, in the order they apply:
- *     1. The manifest declares it (`workspace: { read, write }`), validated on install and stored
+ *     1. The manifest declares it (`workspace: { read, write, structure }`), validated on install and stored
  *        as `config.__workspace`, a key a manifest's own `config:` cannot set. Undeclared means
- *        `ctx.workspace` is undefined; read-only means the writers throw PERMISSION.
+ *        `ctx.workspace` is undefined; read-only means the writers throw PERMISSION. Without
+ *        `structure`, createWorkspace and addSpace are absent.
  *     2. There is a real caller. A scheduled run and a workflow step have nobody present, so those
  *        code paths attach only the two row calls (extension-workspace-rows.ts), and only
  *        when the manifest declares `workspace.rows`.
@@ -36,6 +37,7 @@
  *        (deleteRecords) and `organism:read` to read — the words the
  *        REST routes and aimeat_workspace_write enforce for the same acts — and the test is the
  *        same scopeIsCovered() requireScope asks, so a wildcard is read the same way on this door.
+ *        createWorkspace and addSpace ask `organism:write`, as their two routes do.
  *     4. Every call counts against the sandbox's maxApiCalls, like a fetch (extension-runtime.ts).
  *     5. A written record carries provenance: level 'ai-generated', method 'fully-generated', the
  *        pipeline `ext.<name>.<action>` naming the extension, stamped by the NODE (it ran the
@@ -48,6 +50,7 @@
  * @structure
  *   - workspaceDeclarationOf() — the manifest's declaration, read from the record
  *   - buildExtensionWorkspace() — the capability plus a recorder of the last refusal
+ *   - buildStructureCalls() — createWorkspace and addSpace (manifest workspace.structure)
  *   - attachExtensionWorkspace() — what a road passes to buildExtensionCtx, or nothing
  *   - workspaceRefusalFor() — turn a script's thrown refusal back into the service's status and code
  * @usage
@@ -55,6 +58,9 @@
  *   const ctx = buildExtensionCtx({ …, workspace: wsCap.workspace });
  *   … catch (err) { const r = workspaceRefusalFor(err, wsCap); if (r) res.status(r.status).json(error(…, r.code, r.message)); }
  * @version-history
+ *   v1.9.0 — 2026-12-14 — createWorkspace and addSpace (manifest `workspace.structure`), as the
+ *     caller, through the functions the REST routes and the MCP tools run. A setup extension in a
+ *     package handed the chat a create or update call to run instead.
  *   2026-11-08 — archiveRecords hands archiveRecordsBatchOp the config, for the archived-key ceiling
  *     (secaudit2026nov08b round 15b).
  *   v1.8.0 — 2026-11-08 — `trail`: get() and the row calls record the label addresses of what they
@@ -113,6 +119,13 @@ import { emitChange, emitWorkspaceChange } from '../event-bus.js';
 import { isNonHumanPrincipal } from '../ai/provenance.js';
 import { capabilitiesOfRecord } from './capability-declaration.js';
 import { tracedReader, type LabelTrail } from '../datapackage/label-trail.js';
+import type { WorkspaceCreateSpec } from './ctx-contract.js';
+import { organismMemberGate } from '../organism-read/member.js';
+import { provisionWorkspace, registerEmptyWorkspace, WorkspaceProvisionError } from '../workspace/provision.js';
+import { WorkspaceMetaError } from '../workspace/meta.js';
+import { addWorkspaceSpaces, isRefusal as isChangeRefusal } from '../workspace/member-changes.js';
+import { updateOrganismStructure } from '../structure/snapshot.js';
+import { logger } from '../../utils/logger.js';
 
 // The declaration itself (WorkspaceDeclaration, WORKSPACE_DECLARATION_KEY, workspaceDeclarationOf)
 // is the leaf module extension-workspace-declaration.ts, so the manifest builder and the CRUD
@@ -130,6 +143,9 @@ export const WORKSPACE_DELETE_SCOPE = 'memory:delete';
 /** The scope such a token needs to ARCHIVE records (archiveRecords): what
  *  POST /v1/organisms/:id/archive asks. */
 export const WORKSPACE_ARCHIVE_SCOPE = 'organism:write';
+/** The scope such a token needs to CREATE a workspace or ADD a space (createWorkspace, addSpace):
+ *  what POST /v1/organisms/:id/workspaces and POST /v1/organisms/:id/workspace/spaces ask. */
+export const WORKSPACE_STRUCTURE_SCOPE = 'organism:write';
 
 /** A refusal the capability made, kept so the road can answer with the service's status and code
  *  rather than a generic EXTENSION_ERROR 500. Declared in extension-workspace-rows.ts. */
@@ -293,9 +309,88 @@ export function buildExtensionWorkspace(deps: ExtensionWorkspaceDeps): Extension
             return settle(r);
         },
         ...buildRowCalls({ config, storage, extName, installer: deps.installer, declaration, reader: contentReader, refuse }),
+        ...(declaration.structure ? buildStructureCalls({ config, storage, extName, caller, refuse }) : {}),
     };
 
     return { workspace, lastRefusal: () => last };
+}
+
+/**
+ * createWorkspace and addSpace (manifest `workspace.structure`), AS THE CALLER, through the functions
+ * the REST routes and the MCP tools run: the membership read organismMemberGate, provisionWorkspace
+ * (registerEmptyWorkspace with no structure) for POST /v1/organisms/:id/workspaces and
+ * aimeat_workspace_create, and addWorkspaceSpaces for POST /v1/organisms/:id/workspace/spaces and
+ * aimeat_workspace_space_add, which decides applied or pending_approval by the caller's standing.
+ * A token needs organism:write, the word both routes ask; an owner in person needs none. An app
+ * grant passes on that word as it does on the routes, and these two calls reach nothing else, so
+ * the app limits hold (no whole-structure replace, no organism edit).
+ */
+function buildStructureCalls(args: {
+    config: AimeatConfig; storage: Storage; extName: string;
+    caller: ExtensionWorkspaceDeps['caller'];
+    refuse: (status: number, code: string, message: string) => never;
+}): Pick<NonNullable<ExtensionCtx['workspace']>, 'createWorkspace' | 'addSpace'> {
+    const { config, storage, extName, caller, refuse } = args;
+    const allow = (act: string): void => {
+        if (isOwnerInPerson(caller)) return;
+        if (!scopeIsCovered(caller.scopes, WORKSPACE_STRUCTURE_SCOPE)) {
+            refuse(403, 'SCOPE_DENIED', `Scope "${WORKSPACE_STRUCTURE_SCOPE}" required to ${act} through extension "${extName}". Caller scopes: [${caller.scopes.join(', ')}]`);
+        }
+    };
+    const actor = caller.gaii;
+    const ownerGhii = `${caller.owner}@${config.nodeId}`;
+    return {
+        createWorkspace: async (organismId, spec) => {
+            allow('create a workspace');
+            const s = (spec && typeof spec === 'object' ? spec : {}) as Partial<WorkspaceCreateSpec>;
+            const name = typeof s.name === 'string' ? s.name.trim() : '';
+            if (!name) refuse(400, 'INVALID_INPUT', 'name is required');
+            // The membership read and its words, as POST /v1/organisms/:id/workspaces answers them.
+            const gate = await organismMemberGate(storage, organismId, { sub: caller.gaii, owner: caller.owner });
+            if (!gate.ok) {
+                if (gate.code === 'NOT_FOUND') refuse(404, 'NOT_FOUND', 'Organism not found');
+                refuse(403, 'ACCESS_DENIED', 'Not an active member of this organism');
+            }
+            // The browser library's shorthand (findOrCreateWorkspace): objectTypes with kind and
+            // purpose make the manifest when none is given. Neither: an empty workspace, as the route.
+            const manifest: Record<string, unknown> | undefined = s.manifest && typeof s.manifest === 'object' && !Array.isArray(s.manifest) ? { ...s.manifest }
+                : Array.isArray(s.objectTypes) ? { name, objectTypes: s.objectTypes } : undefined;
+            if (manifest && typeof s.kind === 'string' && s.kind && !manifest.kind) manifest.kind = s.kind;
+            if (manifest && typeof s.purpose === 'string' && s.purpose && !manifest.summary) manifest.summary = s.purpose;
+            const readme = typeof s.readme === 'string' ? s.readme : (typeof s.purpose === 'string' && s.purpose ? `# ${name}\n\n${s.purpose}` : undefined);
+            const timeline = () => void updateOrganismStructure(storage, config, organismId, { event: 'workspace created', actor })
+                .catch((err: unknown) => { logger.warn('ctx.workspace.createWorkspace: the timeline is best-effort', { error: String(err) }); });
+            try {
+                if (!manifest) {
+                    const made = await registerEmptyWorkspace(storage, { orgId: organismId, ownerName: caller.owner, ownerGhii, name });
+                    emitChange('organisms'); timeline();
+                    return { created: true, ws: made.ws, entry: made.entry, types: [], schemas_locked: [] };
+                }
+                const result = await provisionWorkspace(storage, config, {
+                    orgId: organismId, ownerName: caller.owner, ownerGhii, name, manifest,
+                    ...(s.schemas && typeof s.schemas === 'object' ? { schemas: s.schemas } : {}),
+                    ...(readme !== undefined ? { readme } : {}),
+                });
+                emitChange('organisms'); timeline();
+                return { created: true, ...result };
+            } catch (e) {
+                if (e instanceof WorkspaceProvisionError || e instanceof WorkspaceMetaError) {
+                    return refuse(400, (e as WorkspaceMetaError).code ?? 'INVALID_MANIFEST', e.message);
+                }
+                throw e;
+            }
+        },
+        addSpace: async (organismId, ws, spaces, opts) => {
+            allow('add a space to a workspace');
+            const wsId = typeof ws === 'string' ? ws.trim() : '';
+            if (!wsId) refuse(400, 'WS_REQUIRED', 'Name the workspace: addSpace(organismId, wsId, spaces).');
+            const r = await addWorkspaceSpaces({ storage, config },
+                { principal: caller.gaii, owner: caller.owner, roles: caller.roles, scopes: caller.scopes },
+                { orgId: organismId, ws: wsId, spaces, schemas: opts?.schemas });
+            if (isChangeRefusal(r)) return refuse(r.status, r.code, r.message);
+            return r;
+        },
+    };
 }
 
 export interface AttachExtensionWorkspaceArgs {

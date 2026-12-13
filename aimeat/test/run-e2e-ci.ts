@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-14 -- e2e-extension-workspace-create.ts joins the list (not the guard tier): an extension creates
+ *     a workspace and adds a space as its caller (manifest workspace.structure).
  *   2026-12-14 -- e2e-chat-library-calls.ts joins the list (not the guard tier): a library's guide through
  *     aimeat_invoke, and the answer to a guess at the library's file.
  *   2026-12-13 -- e2e-federation-member-act.ts joins the list (not the guard tier): a forwarded tool call
@@ -1048,6 +1050,8 @@ const ALL_SUITES = [
     'test/e2e-extension-workspace.ts',
     // Its batch: 500 records published in one action and removed in one, under the default limits.
     'test/e2e-extension-workspace-batch.ts',
+    // Its structure calls: createWorkspace and addSpace as the caller (manifest workspace.structure).
+    'test/e2e-extension-workspace-create.ts',
     // Its row calls: a row space that names the extension, on a call and on a schedule, and the
     // hosts a manifest names as the only ones ctx.fetch reaches (aimeat-soc core).
     'test/e2e-extension-rows.ts',

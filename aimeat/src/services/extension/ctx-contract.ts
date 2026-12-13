@@ -13,6 +13,8 @@
  * @structure MemoryWriteResult · ExtensionCtx · EXT_HASH_REFERENCE_JS · ExtensionLimits
  * @usage import type { ExtensionCtx } from './runtime.js';  // unchanged
  * @version-history
+ *   2026-12-14 — `workspace.createWorkspace` and `workspace.addSpace`, as the caller, with manifest
+ *     `workspace.structure` (services/extension/workspace.ts).
  *   2026-12-12 — `ai.fn(ref, input, opts)`: an AI function by name, as the installer (AI functions phase 2).
  *   2026-12-08 — `fetch` takes `attest`: the node-signed caller claim in the AIMEAT-Caller header.
  *   2026-12-01 — ctx.caller.purchases: the paid purchases a call presented, of the gated app.
@@ -65,6 +67,18 @@ export interface MemoryWriteResult {
      * does exist, so this is a number there).
      */
     version: number | null;
+}
+
+/** What ctx.workspace.createWorkspace takes: the body of POST /v1/organisms/:id/workspaces, plus the
+ *  shorthand the browser library's findOrCreateWorkspace takes (`kind`, `purpose`, `objectTypes`). */
+export interface WorkspaceCreateSpec {
+    name: string;
+    manifest?: Record<string, unknown>;
+    kind?: string;
+    purpose?: string;
+    objectTypes?: unknown[];
+    schemas?: Record<string, Record<string, unknown>>;
+    readme?: string;
 }
 
 export interface ExtensionCtx {
@@ -293,6 +307,21 @@ export interface ExtensionCtx {
         readRows(organismId: string, ws: string, space: string, opts?: { where?: Record<string, unknown>; since?: string; until?: string; changedSince?: string; limit?: number; cursor?: string; order?: 'asc' | 'desc' }): Promise<unknown>;
         /** One row of such a row space by its id, in the shape `readRows` gives a row; null when there is none. */
         readRow(organismId: string, ws: string, space: string, rowId: string): Promise<unknown>;
+        /**
+         * Create a workspace in an organism, as the caller: what POST /v1/organisms/:id/workspaces and
+         * aimeat_workspace_create do. `manifest` is used as given; without it, `objectTypes` (with
+         * `kind` and `purpose`) makes one; with neither, the workspace starts empty. Answers
+         * `{ created, ws, types, schemas_locked, ignored_fields? }`. Present only with manifest
+         * `workspace.structure` on a call with somebody present.
+         */
+        createWorkspace?(organismId: string, spec: WorkspaceCreateSpec): Promise<unknown>;
+        /**
+         * Add one space or several to a workspace, as the caller: what
+         * POST /v1/organisms/:id/workspace/spaces?ws= does. Answers `{ status: 'applied' |
+         * 'pending_approval' | 'unchanged', added, skipped, suggestion? }`: a contributor's change
+         * waits for the workspace's manager under its rule. Present only with `workspace.structure`.
+         */
+        addSpace?(organismId: string, ws: string, spaces: unknown, opts?: { schemas?: Record<string, unknown> }): Promise<unknown>;
     };
     /**
      * The calendar library's computation (aimeat-calendar), run on the node: the sandbox has no
