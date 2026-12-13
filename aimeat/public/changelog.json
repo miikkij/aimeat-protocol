@@ -3,6 +3,22 @@
   "entries": [
     {
       "date": "2026-12-13",
+      "kind": "feature",
+      "id": "2026-12-13-a-guided-tour-of-every-main-page",
+      "highlight": true,
+      "audience": ["user", "operator", "agent"],
+      "title": { "en": "A guided tour of every main page", "fi": "Opastettu kierros jokaisella pääsivulla" },
+      "body": {
+        "en": "A compass at the top shows Home, Agents, Chat, Apps, Settings & Controls and the admin overview one place at a time, in your language, on a computer and on a phone. The first visit to each page offers its tour once, and your account remembers your answer. Your own AI can show you a page too: it reads the same tours and gives you a link that starts the tour.",
+        "fi": "Yläreunan kompassi näyttää Kodin, Agentit, Chatin, Sovellukset, Asetukset ja hallinnan sekä ylläpidon yleisnäkymän kohta kerrallaan, omalla kielelläsi, koneella ja puhelimella. Ensimmäisellä käynnillä jokainen sivu tarjoaa kierrostaan kerran, ja tilisi muistaa vastauksesi. Myös oma tekoälysi voi näyttää sinulle sivun: se lukee samat kierrokset ja antaa linkin, joka aloittaa kierroksen."
+      },
+      "summary": {
+        "en": "A compass at the top walks you through each main page, one place at a time.",
+        "fi": "Yläreunan kompassi näyttää jokaisen pääsivun kohta kerrallaan."
+      }
+    },
+    {
+      "date": "2026-12-13",
       "kind": "fix",
       "id": "2026-12-13-an-agent-reads-the-task-it-gave-over-rest-too",
       "highlight": false,
