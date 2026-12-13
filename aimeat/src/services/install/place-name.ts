@@ -9,45 +9,61 @@
  *
  *   The front page of a node the store sold (public/views/owner-start.js) shows it as its title, so a
  *   person invited to the place sees the place's own name, not the server's address.
- * @structure placeName(storage) · placeNameFor(storage, config, auth)
- * @usage const name = await placeNameFor(storage, config, req.auth);   // null: not sold, no place, or a stranger on a closed node
+ *
+ *   WHO SEES IT. The store makes the place private, and its name is often a family's or a person's
+ *   name ("Annan ja Jarin perhe"). So the name goes to the place's own active members, and to anyone
+ *   else only when the owner has made the place public. Everyone else gets no name, and the front page
+ *   shows a neutral title (Jouni, 2026-12-13).
+ * @structure placeOrganism(storage) · placeName(storage) · placeNameFor(storage, config, auth)
+ * @usage const name = await placeNameFor(storage, config, req.auth);   // null: not sold, no place, or not for this caller
  * @version-history
+ *   v1.1.0 — 2026-12-13 — The name goes to a caller who is not a member only when the place is public;
+ *     a private place names itself to its own members alone (Jouni, 2026-12-13).
  *   v1.0.0 — 2026-12-13 — Initial.
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage } from '../../storage/interface.js';
+import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import { signedInOnly } from '../../config/visibility.js';
-import { isNodeAccount, type AudienceAuth } from '../audience.js';
+import { isNodeAccount, isOrganismMember, type AudienceAuth } from '../audience.js';
 import { listAppliedSets } from './set-apply.js';
 
 /**
- * The current name of the first shared place the earliest start-up install made, or null when no
- * start-up install made one, or every one it made is gone or archived. An install a person ran later
- * from Get apps is not the place's own and does not name it.
+ * The first shared place the earliest start-up install made that still exists, is not archived and has
+ * a name, or null when there is none. An install a person ran later from Get apps is not the place's
+ * own and does not name it.
  */
-export async function placeName(storage: Storage): Promise<string | null> {
+export async function placeOrganism(storage: Storage): Promise<OrganismRecord | null> {
   const startup = (await listAppliedSets(storage))
     .filter(s => s.via === 'startup')
     .sort((a, b) => a.created_at.localeCompare(b.created_at));
   for (const set of startup) {
     for (const made of Object.values(set.organisms ?? {})) {
       const org = await storage.getOrganism(made.id);
-      const name = org && !org.archived ? org.name.trim() : '';
-      if (name) return name;
+      if (org && !org.archived && org.name.trim()) return org;
     }
   }
   return null;
 }
 
+/** The current name of the place (placeOrganism), trimmed, or null when there is none. */
+export async function placeName(storage: Storage): Promise<string | null> {
+  return (await placeOrganism(storage))?.name.trim() ?? null;
+}
+
 /**
  * The place's name as the front page may show it to this caller: only on a node the store sold
- * (site.purchase_plan set), and on a node that shows its content to its own accounts only, to such
- * an account alone. GET /v1/site/header-nav is open on that node too, so a stranger gets null.
+ * (site.purchase_plan set); to an active member of the place; to anyone else only when the place is
+ * public, and on a node that shows its content to its own accounts only, to such an account alone.
+ * GET /v1/site/header-nav is open to everyone, so a stranger on a private place gets null.
  */
 export async function placeNameFor(
   storage: Storage, config: Pick<AimeatConfig, 'siteLinks' | 'contentAccess'>, auth: AudienceAuth | null | undefined,
 ): Promise<string | null> {
   if (!(config.siteLinks?.purchasePlan ?? '').trim()) return null;
   if (signedInOnly(config) && !isNodeAccount(auth)) return null;
-  return placeName(storage);
+  const org = await placeOrganism(storage);
+  if (!org) return null;
+  const name = org.name.trim();
+  if (org.visibility === 'public') return name;
+  return (await isOrganismMember(storage, org.id, auth, org)) ? name : null;
 }

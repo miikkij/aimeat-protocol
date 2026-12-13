@@ -8,6 +8,8 @@
  *   exist, and the front page showed the server's address to everyone (walk of 2026-12-13).
  * @usage cd aimeat && pnpm exec vitest run test/unit/place-name.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-13 — A stranger gets the name only when the place is public; a member of a private
+ *     place gets it (Jouni, 2026-12-13).
  *   v1.0.0 — 2026-12-13 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -15,7 +17,7 @@ import { placeName, placeNameFor } from '../../src/services/install/place-name.j
 import { RECORD_SPEC } from '../../src/services/install/set-record-key.js';
 import type { Storage } from '../../src/storage/interface.js';
 
-type Org = { id: string; name: string; archived?: boolean };
+type Org = { id: string; name: string; archived?: boolean; visibility?: 'public' | 'listed' | 'private' };
 
 function setRecord(createdAt: string, organisms: Record<string, string>, via?: 'startup') {
   return {
@@ -26,11 +28,16 @@ function setRecord(createdAt: string, organisms: Record<string, string>, via?: '
   };
 }
 
-function storageWith(records: unknown[], orgs: Org[]): Storage {
+/** `members` are the accounts with an active membership; `invited` hold an invitation not yet taken. */
+function storageWith(records: unknown[], orgs: Org[], members: string[] = [], invited: string[] = []): Storage {
   const byId = new Map(orgs.map(o => [o.id, o]));
   return {
     listMemory: async () => records.map((value, n) => ({ key: `install-sets.${n}`, value })),
     getOrganism: async (id: string) => byId.get(id) ?? null,
+    getMembership: async (organismId: string, ghii: string) =>
+      members.includes(ghii) ? { id: `m-${ghii}`, organismId, ghii, role: 'member', status: 'active' }
+        : invited.includes(ghii) ? { id: `m-${ghii}`, organismId, ghii, role: 'member', status: 'invited' }
+          : null,
   } as unknown as Storage;
 }
 
@@ -62,20 +69,44 @@ describe('the place\'s name', () => {
 });
 
 describe('who reads the place\'s name', () => {
-  const s = storageWith([setRecord('2026-12-10T10:00:00Z', { perhe: 'org-1' }, 'startup')], [{ id: 'org-1', name: 'Family' }]);
-  const account = { sub: 'alice', owner: 'alice' };
+  const sets = [setRecord('2026-12-10T10:00:00Z', { perhe: 'org-1' }, 'startup')];
+  // The store makes the place private (services/install/set-apply.ts); a name such as a family's
+  // must not reach a stranger (Jouni, 2026-12-13). FIRST FAIL: anyone on an open node got it.
+  const priv = storageWith(sets, [{ id: 'org-1', name: 'Annan ja Jarin perhe', visibility: 'private' }], ['alice'], ['bob']);
+  const pub = storageWith(sets, [{ id: 'org-1', name: 'Family', visibility: 'public' }], ['alice']);
+  const member = { sub: 'alice', owner: 'alice' };
+  const invitedOnly = { sub: 'bob', owner: 'bob' };
+  const otherAccount = { sub: 'carol', owner: 'carol' };
 
-  it('anyone on an open node the store sold', async () => {
-    expect(await placeNameFor(s, SOLD, undefined)).toBe('Family');
+  it('a member of a private place, and nobody else there', async () => {
+    expect(await placeNameFor(priv, SOLD, member)).toBe('Annan ja Jarin perhe');
+    expect(await placeNameFor(priv, SOLD, undefined)).toBeNull();
+    expect(await placeNameFor(priv, SOLD, { anonymous: true })).toBeNull();
+    expect(await placeNameFor(priv, SOLD, otherAccount)).toBeNull();
+    expect(await placeNameFor(priv, SOLD, invitedOnly)).toBeNull();
+    expect(await placeNameFor(priv, SOLD, { sub: 'alice', owner: 'alice', federated: true })).toBeNull();
+  });
+
+  it('a listed place is not public: a stranger gets no name', async () => {
+    const listed = storageWith(sets, [{ id: 'org-1', name: 'Family', visibility: 'listed' }], ['alice']);
+    expect(await placeNameFor(listed, SOLD, undefined)).toBeNull();
+    expect(await placeNameFor(listed, SOLD, member)).toBe('Family');
+  });
+
+  it('anyone on an open node when the place is public', async () => {
+    expect(await placeNameFor(pub, SOLD, undefined)).toBe('Family');
+    expect(await placeNameFor(pub, SOLD, otherAccount)).toBe('Family');
   });
 
   it('only an account of a node that shows its content to its own accounts only', async () => {
-    expect(await placeNameFor(s, SOLD_CLOSED, undefined)).toBeNull();
-    expect(await placeNameFor(s, SOLD_CLOSED, { anonymous: true })).toBeNull();
-    expect(await placeNameFor(s, SOLD_CLOSED, account)).toBe('Family');
+    expect(await placeNameFor(pub, SOLD_CLOSED, undefined)).toBeNull();
+    expect(await placeNameFor(pub, SOLD_CLOSED, { anonymous: true })).toBeNull();
+    expect(await placeNameFor(pub, SOLD_CLOSED, otherAccount)).toBe('Family');
+    expect(await placeNameFor(priv, SOLD_CLOSED, otherAccount)).toBeNull();
+    expect(await placeNameFor(priv, SOLD_CLOSED, member)).toBe('Annan ja Jarin perhe');
   });
 
   it('nobody on a node the store did not sell', async () => {
-    expect(await placeNameFor(s, NOT_SOLD, account)).toBeNull();
+    expect(await placeNameFor(pub, NOT_SOLD, member)).toBeNull();
   });
 });

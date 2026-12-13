@@ -7,6 +7,8 @@
  *              the operator-authored portal template).
  * @usage Mounted in server.ts via siteRouter(config, storage).
  * @version-history
+ *   2026-12-13 — SECURITY: `place_name` goes to a caller who is not a member of the place only when the
+ *     place is public; the store makes it private, and its name is often a family's (Jouni, 2026-12-13).
  *   2026-12-13 — GET /v1/site/header-nav says `place_name` on a node the store sold: the current name of
  *     the place its start-up install made, to an account only when the node is signed-in only.
  *   2026-12-11 — GET /v1/site/header-nav says `support`: upstream, mail or null, for the bar's Support item.
@@ -218,8 +220,8 @@ export function siteRouter(config: AimeatConfig, storage: Storage, siteService?:
     // `support`: how a person here reaches support, for the bar's Support item (upstream, mail or null;
     // services/federation/support-upstream.ts supportKind). Only the kind, never the support node's id.
     // `place_name`: on a node the store sold, the name of the place the sale set up (services/install/
-    // place-name.ts), which its front page shows as its title. A node that shows its content to its own
-    // accounts only names it to them alone: the route is open there, and a stranger gets no name.
+    // place-name.ts), which its front page shows as its title. The route is open to everyone, so the name
+    // goes to the place's own members, and to anyone else only when the place is public.
     const headerNavAnswer = async (req: Request) => {
         const place = await placeNameFor(storage, config, req.auth);
         return { status: 200, body: success(config.nodeId, {

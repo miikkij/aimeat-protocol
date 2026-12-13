@@ -67150,9 +67150,10 @@ paths:
                                 description: |
                                   On a node the store sold (site.purchase_plan set), the current name of the
                                   shared place (organism) the node's start-up install made, which the front
-                                  page shows as its title. Absent when there is none. On a node that shows its
-                                  content to signed-in accounts only, absent for a caller who is not an
-                                  account of the node.
+                                  page shows as its title. Absent when there is none. Present for an active
+                                  member of that place; for any other caller only when the place is public.
+                                  On a node that shows its content to signed-in accounts only, absent for a
+                                  caller who is not an account of the node.
     put:
       operationId: setSiteHeaderNav
       summary: Update header navigation config

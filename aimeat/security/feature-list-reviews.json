@@ -327,7 +327,7 @@
         "aimeat/src/routes/admin/seo.ts",
         "aimeat/src/tool-catalog/definitions/site-template.ts"
       ],
-      "digest": "sha256:99ae1ec0e28fc0f716251a47"
+      "digest": "sha256:374b6486914e093ac222c12c"
     },
     "17. AI transparency and compliance": {
       "reviewedOn": "2026-12-13",
@@ -1247,7 +1247,7 @@
     },
     "16. Public presence and discovery": {
       "aimeat/src/routes/sitemaps.ts": "de1f64880faaab28",
-      "aimeat/src/routes/site.ts": "1a3965aa3436874b",
+      "aimeat/src/routes/site.ts": "c7705941f9b5057b",
       "aimeat/src/routes/site-layout.ts": "4c36c62c38626493",
       "aimeat/src/routes/portfolio.ts": "03f972de922c4f0f",
       "aimeat/src/routes/markdown-mirrors.ts": "7f3e3fbe90805fbb",

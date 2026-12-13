@@ -3,10 +3,10 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The front page of a node the store sold, until its owner puts a page of their own
- *   there: "This is your own AIMEAT <address>", a sign-in by email link, and where the site's content
- *   is changed. It replaces the public demo front page (the demo texts, the store's call to buy, the
- *   developer slides) on such a node, because a buyer opening their own address met an advert for the
- *   thing they had just bought (Jouni, v27 P3, 2026-10-31).
+ *   there: the place's name (or "Oma AIMEAT"), a sign-in by email link, and, for the buyer, where the
+ *   site's content is changed. It replaces the public demo front page (the demo texts, the store's call
+ *   to buy, the developer slides) on such a node, because a buyer opening their own address met an
+ *   advert for the thing they had just bought (Jouni, v27 P3, 2026-10-31).
  *
  *   WHEN IT SHOWS. landing.js renders it on a customer's node (site.js customerNode(): the store set
  *   site.purchase_plan) while the portal layout is the built-in one. The owner's own page replaces it
@@ -22,6 +22,10 @@
  * @structure OwnerStart({ navigate })
  * @usage html`<${OwnerStart} navigate=${navigate} />` (landing.js)
  * @version-history
+ *   v1.5.0 — 2026-12-13 — Without the place's name the title is a neutral "Oma AIMEAT", with no address:
+ *     the server names the place to its members, and to others only when the place is public. The row
+ *     about changing this page and its admin address show to the buyer alone (home/place-buyer.js); a
+ *     person the buyer invited has no admin rights here (Jouni, 2026-12-13).
  *   v1.4.0 — 2026-12-13 — The title names the place by its own name when the sale set one up (GET
  *     /v1/site/header-nav place_name), and the sign-in line fits anyone with an account here, the
  *     people the buyer invited too.
@@ -45,6 +49,8 @@ import { Band, BandNote } from '/components/Band.js';
 import { NamedRow } from '/components/NamedRow.js';
 import { TextField } from '/components/TextField.js';
 import { Action, Actions, Loud } from '/components/Action.js';
+import { getSession } from '/js/services/auth.js';
+import { placeBuyer } from './home/place-buyer.js';
 
 /** True when this browser holds a session for the node. */
 function signedIn() {
@@ -88,8 +94,9 @@ export function OwnerStart({ navigate }) {
     return () => document.documentElement.classList.remove('owner-start-signin');
   }, [inside]);
 
-  const host = window.location.host;
   const admin = `${window.location.origin}/v1/admin?tab=portal`;
+  // Changing this page is the buyer's: a person the buyer invited has no admin rights here.
+  const buyer = inside && placeBuyer(getSession());
 
   const send = async () => {
     const address = email.trim();
@@ -101,7 +108,7 @@ export function OwnerStart({ navigate }) {
 
   return html`
     <div class="owner-start">
-      <${Band} title=${place ? t('siteStart.titlePlace', { name: place }) : t('siteStart.title', { host })}>
+      <${Band} title=${place ? t('siteStart.titlePlace', { name: place }) : t('siteStart.title')}>
         <${BandNote}>${t('siteStart.intro')}<//>
         ${inside
           ? html`
@@ -123,7 +130,7 @@ export function OwnerStart({ navigate }) {
             ${state === 'failed' && html`<${BandNote}>${t('siteStart.linkFailed')}<//>`}
             <${BandNote}>${t('siteStart.next')}<//>`}
 
-        ${inside && html`
+        ${buyer && html`
           <${NamedRow} stack label=${t('siteStart.contentLabel')}>
             <p class="owner-start-line">${t('siteStart.contentNote')}</p>
             <${Actions}>

@@ -642,24 +642,25 @@ await test('A new node started with an install set links the repository, waits f
     dOperatorToken = dToken;
 });
 
-await test('The front page of a node the store sold names the place by its current name, to a stranger only on an open node', async () => {
-    // The front page showed the server's address, though the place had been renamed (walk of 2026-12-13).
-    const nav = async (headers: Record<string, string> = {}) => (await D!.json('/v1/site/header-nav', { headers })).body.data;
+await test('A sold node names its place by its current name to the place\'s members, to a stranger only when the place is public', async () => {
+    // The address showed, not the renamed place; then a private place's name (a family's) reached strangers (Jouni, 2026-12-13).
+    const nav = async (headers: Record<string, string> = {}) => (await D!.json('/v1/site/header-nav', { headers })).body.data, op = auth(dOperatorToken);
     assert(!('place_name' in await nav()), 'a node the store did not sell names no place');
-    const site = D!.config.siteLinks, access = D!.config.contentAccess;
+    const site = D!.config.siteLinks, access = D!.config.contentAccess, family = 'Carol and Dave\'s family';
+    const id = (await D!.json('/v1/install-sets', { headers: op })).body.data.install_sets[0].organisms.team.id as string;
+    const m = await D!.storage.createMembership({ id: `m-place-${ts}`, organismId: id, ghii: `dops${ts}`, role: 'member', status: 'active', joinedAt: new Date().toISOString() });
     try {
         site.purchasePlan = 'Solo';
-        assert((await nav()).place_name === 'Acme team', `the name the set gave: ${JSON.stringify(await nav())}`);
-        const sets = (await D!.json('/v1/install-sets', { headers: auth(dOperatorToken) })).body.data.install_sets;
-        await D!.storage.updateOrganism(sets[0].organisms.team.id, { name: 'Carol and Dave\'s family' });
-        assert((await nav()).place_name === 'Carol and Dave\'s family', 'the name after a rename');
+        assert(!('place_name' in await nav()) && (await nav(op)).place_name === 'Acme team', `private: a stranger gets no name, a member does: ${JSON.stringify(await nav())}`);
+        await D!.storage.updateOrganism(id, { name: family });
+        assert((await nav(op)).place_name === family, 'the name after a rename');
+        await D!.storage.deleteMembership(m.id);
+        assert(!('place_name' in await nav(op)), 'an account that is not a member gets no name of a private place');
+        await D!.storage.updateOrganism(id, { visibility: 'public' });
+        assert((await nav()).place_name === family, 'a stranger gets the name of a public place');
         D!.config.contentAccess = 'signed-in';   // a signed-in-only node names the place to its accounts alone
-        assert(!('place_name' in await nav()), 'a stranger on a signed-in-only node gets no name');
-        assert((await nav(auth(dOperatorToken))).place_name === 'Carol and Dave\'s family', 'an account on a signed-in-only node gets the name');
-    } finally {
-        site.purchasePlan = '';
-        D!.config.contentAccess = access;
-    }
+        assert(!('place_name' in await nav()) && (await nav(op)).place_name === family, 'signed-in only: accounts alone');
+    } finally { site.purchasePlan = ''; D!.config.contentAccess = access; await D!.storage.deleteMembership(m.id); await D!.storage.updateOrganism(id, { visibility: 'private' }); }
 });
 
 await test('When D\'s bundle update period is over, the repository says so, and D\'s owner is told once in plain words', async () => {
