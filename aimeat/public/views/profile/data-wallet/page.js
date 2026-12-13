@@ -19,6 +19,8 @@
  * @structure renderPage · federated · head · strip · secTargets · secTrail · secGrant · secExport
  * @usage import { renderPage } from './data-wallet/page.js';
  * @version-history
+ *   v1.35.1 — 2026-12-13 — The access list by recipient heads its first column Recipient (form.who); col.who
+ *     stays the actor of an event list.
  *   v1.35.0 — 2026-12-05 — 04 ends with what stays if the person erases their account: each shared
  *     place with the workspaces, documents, records and comments of theirs it keeps (data-wallet/stays.js).
  *   v1.34.0 — 2026-12-05 — 05 where your data is (where.js) and 06 the privacy proof for your customer
@@ -237,7 +239,7 @@ function secTargets(ctx) {
           ${ctx.revokedList.map((c) => revokedRow(ctx, c))}
         <//>`
       : f === 'people' ? html`
-        <${List} cols="name-desc-since-doors" keepCols head=${[x('col.who'), x('col.reaches'), x('col.since'), '']}
+        <${List} cols="name-desc-since-doors" keepCols head=${[x('form.who'), x('col.reaches'), x('col.since'), '']}
           empty=${html`<${Note} kind="quiet"><b>${x('noGrantsTitle')}</b> ${x('noGrantsBody')}<//>`}>
           ${shown.map((p) => personRow(ctx, p))}
           ${foldedIds.size ? foldedRow(ctx, ctx.folded) : null}
