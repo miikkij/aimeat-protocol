@@ -158,17 +158,7 @@
     "src/routes/finance-ledger.ts": {
       "listVatCodes": 1
     },
-    "src/routes/knowledge/admin.ts": {
-      "listAgents": 2
-    },
-    "src/routes/knowledge/helpers.ts": {
-      "listOwners": 1,
-      "listAgents": 1
-    },
     "src/routes/knowledge/organism.ts": {
-      "listAgents": 1
-    },
-    "src/routes/knowledge/sharing.ts": {
       "listAgents": 1
     },
     "src/routes/libs.ts": {
@@ -328,7 +318,8 @@
       "listOwners": 1,
       "listAgents": 1
     },
-    "src/services/knowledge/overview.ts": {
+    "src/services/knowledge/package-copy.ts": {
+      "listOwners": 1,
       "listAgents": 1
     },
     "src/services/mail-read-consent.ts": {

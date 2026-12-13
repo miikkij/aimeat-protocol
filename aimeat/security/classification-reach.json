@@ -433,11 +433,10 @@
     },
     "src/routes/knowledge/admin.ts": {
       "reads": {
-        "listMemoryForOwners": 2,
-        "listMemory": 2,
+        "listMemory": 1,
         "getMemory": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Manifest lookup for delete, operator review (read-to-update) and an ownership existence check."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Manifest lookup for delete, operator review (read-to-update) and an ownership existence check. 2026-12-13: the copy lookup moved to services/knowledge/package-copy.ts."
     },
     "src/routes/knowledge/helpers.ts": {
       "reads": {
@@ -454,11 +453,11 @@
     },
     "src/routes/knowledge/packages-core.ts": {
       "reads": {
-        "getMemory": 3,
+        "getMemory": 4,
         "listMemoryForOwners": 1,
         "getMemoryByKeysAnyOwner": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: the reads here are read-to-update and an ownership check. Since 2026-10-15 the manifest of GET /:id comes from helpers.ts findReadableManifest, which passes presentMemory. Reviewed 2026-10-22 (secaudit 2026-10, v79), the node's own read: GET /:id/broken-links reads the link's source and target only to learn whether a record is there (in the package's account, or public on this node), and answers the link rows, never a record's value."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: the reads here are read-to-update and an ownership check. 2026-12-13: POST /:id/link reads the manifest once more to write it on its version through the memory writer; nothing of it is returned. Since 2026-10-15 the manifest of GET /:id comes from helpers.ts findReadableManifest, which passes presentMemory. Reviewed 2026-10-22 (secaudit 2026-10, v79), the node's own read: GET /:id/broken-links reads the link's source and target only to learn whether a record is there (in the package's account, or public on this node), and answers the link rows, never a record's value."
     },
     "src/routes/knowledge/sharing.ts": {
       "reads": {
@@ -2584,22 +2583,28 @@
     },
     "src/services/knowledge/overview.ts": {
       "reads": {
-        "listMemoryForOwners": 1,
-        "listMemory": 1
+        "listMemoryForOwners": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Manifests pass presentMemories."
     },
+    "src/services/knowledge/package-copy.ts": {
+      "reads": {
+        "listMemoryForOwners": 1
+      },
+      "why": "Written 2026-12-13 (security review M4), the node's own read: finds the copies of one package manifest key in every namespace that can hold a package, to choose the one an operator action or a reader applies to (the oldest-copy rule). Nothing is returned from here; a reader's manifest passes presentMemory in routes/knowledge/helpers.ts."
+    },
     "src/services/knowledge/package-entry.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 3,
+        "listMemoryForOwners": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Manifest existence check and read-to-update of an entry."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Manifest existence check and read-to-update of an entry. 2026-12-13: an agent's own package lookup reads its owner's and sibling agents' copies of the manifest key under the owner-scope visibility rule (ownerScopeView) to decide where the entry is written; no manifest content is returned."
     },
     "src/services/knowledge/package-links.ts": {
       "reads": {
-        "getMemoryByKeysAnyOwner": 1
+        "getMemoryByKeysAnyOwner": 2
       },
-      "why": "Written 2026-11-14 (structure programme 2026-11, unit 2b, B15), passes the reader at the point of use: packageLinksFor reads the copies of one package manifest key by that key, chooses the one the caller may read (its own account, a public copy, or an audience that admits it) and returns it only through presentMemory with the caller's classification reader, as GET /v1/knowledge/:id/links and aimeat_knowledge_links answer it."
+      "why": "Written 2026-11-14 (structure programme 2026-11, unit 2b, B15), passes the reader at the point of use: packageLinksFor reads the copies of one package manifest key by that key, chooses the one the caller may read (its own account, a public copy, or an audience that admits it) and returns it only through presentMemory with the caller's classification reader, as GET /v1/knowledge/:id/links and aimeat_knowledge_links answer it. 2026-12-13 (security review M4): a second read of the source packages' manifests decides whether the reader may read each incoming row's source; a row whose source it may not read loses the source id and the linker, and no manifest content is returned."
     },
     "src/services/knowledge/package-write.ts": {
       "reads": {

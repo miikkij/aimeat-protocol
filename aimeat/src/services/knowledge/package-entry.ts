@@ -56,7 +56,8 @@ import { CAS_ATTEMPTS } from '../record-cas.js';
 import { ownerScopeView } from '../owner/scope-read.js';
 import { hasWriteAsOwner } from '../write-target.js';
 import { scopeIsCovered, READ_AS_OWNER_SCOPE, WRITE_AS_OWNER_SCOPE } from '../../utils/scope-coverage.js';
-import { localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
+import { localAccountOf, ownerGhiiOf, isGEAI } from '../../utils/gaii.js';
+import { loadOwnerAgents } from '../db/owner-identity.js';
 
 /** An entry reference stored in a knowledge-package manifest's `entries` list. */
 export interface KnowledgeEntryRef {
@@ -131,9 +132,11 @@ async function packageForEntry(
     if (own) return { ok: true, manifest: own, holder: caller.targetGaii };
     // Only an agent of this node writing into its own namespace looks further.
     const owner = localAccountOf(caller.principal);
-    if (!owner || caller.federated || !caller.roles.includes('agent') || caller.targetGaii !== caller.principal || !caller.principal.includes('#')) return null;
+    // An agent is told by its identity: a name with '#' that is not an ecosystem app's eco: name.
+    if (!owner || caller.federated || !caller.principal.includes('#') || isGEAI(caller.principal)
+        || caller.targetGaii !== caller.principal) return null;
     const ownerGhii = ownerGhiiOf(caller.principal);
-    const order = [ownerGhii, ...(await storage.getAgentsByOwner(owner)).map(a => a.gaii).filter(g => g !== caller.principal)];
+    const order = [ownerGhii, ...(await loadOwnerAgents(storage, owner)).map(a => a.gaii).filter(g => g !== caller.principal)];
     const rows = (await storage.listMemoryForOwners(order, { prefix: manifestKey })).filter(r => r.key === manifestKey);
     const shown = ownerScopeView(rows, caller.principal, scopeIsCovered(caller.scopes, READ_AS_OWNER_SCOPE));
     const copy = order.map(g => shown.find(r => r.ownerGaii === g)).find((r): r is MemoryRecord => !!r);

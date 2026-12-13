@@ -113,7 +113,7 @@
       "digest": "sha256:b6ee458c6d631fcc933942fc"
     },
     "node:aimeat-context": {
-      "reviewedOn": "2026-11-28",
+      "reviewedOn": "2026-12-13",
       "watches": [
         "aimeat/src/services/context/index-line.ts",
         "aimeat/src/services/mcp/build-inputs.ts",
@@ -121,7 +121,7 @@
         "aimeat/src/services/context/check.ts",
         "aimeat/src/services/memory-versions/history.ts"
       ],
-      "digest": "sha256:fbbd0379ccef760bfcfe06a3"
+      "digest": "sha256:730d9f4519eb087cb35a34ef"
     },
     "node:aimeat-goal-recipes": {
       "reviewedOn": "2026-12-12",
@@ -555,7 +555,7 @@
         "aimeat/src/services/archive.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:b44e0645e2aa003a60eb5fef",
+      "digest": "sha256:78f4a88e674ad0898c41e7a6",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -1077,7 +1077,7 @@
       "aimeat/src/services/extension/schedules.ts": "94948c01d41b79b4"
     },
     "node:aimeat-data-ownership": {
-      "aimeat/src/routes/memory/bulk.ts": "8afb778c45a68e25",
+      "aimeat/src/routes/memory/bulk.ts": "9f07ff125578605f",
       "aimeat/src/routes/memory/key.ts": "a0760a3629ff0194",
       "aimeat/src/services/memory/bin.ts": "7c9b93b188e714c0",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
@@ -1152,8 +1152,8 @@
       "aimeat/src/tool-catalog/definitions/receivers.ts": "b432b33e2687b4d6"
     },
     "node:aimeat-context": {
-      "aimeat/src/services/context/index-line.ts": "635f3d9f01f7cc1d",
-      "aimeat/src/services/mcp/build-inputs.ts": "90e8d9b1ac1006ce",
+      "aimeat/src/services/context/index-line.ts": "baff948c35385ae4",
+      "aimeat/src/services/mcp/build-inputs.ts": "81bb6d2cc72efab4",
       "aimeat/src/services/context/history-keys.ts": "80323e7765ecfc68",
       "aimeat/src/services/context/check.ts": "04a1a93ae63315a5",
       "aimeat/src/services/memory-versions/history.ts": "905cb4c62ee88564"

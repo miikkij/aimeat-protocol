@@ -87,7 +87,7 @@
         "aimeat/src/routes/account-events.ts",
         "aimeat/src/routes/permissions.ts"
       ],
-      "digest": "sha256:0ddf061a49dd8d7f60badc39"
+      "digest": "sha256:30cd3e00eae556e887d4326a"
     },
     "5. Memory, files and search": {
       "reviewedOn": "2026-12-12",
@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:830945d9359fec86624fe36e"
+      "digest": "sha256:f8f11d8e93dbb5712fcf21c7"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-13",
@@ -912,7 +912,7 @@
     },
     "4. Access, consent and sharing": {
       "aimeat/src/services/access-guard.ts": "1125a41d3631ebfb",
-      "aimeat/src/services/consent.ts": "d8f25c1e04b5db3e",
+      "aimeat/src/services/consent.ts": "68d09aeef5c5ce48",
       "aimeat/src/services/consent/audit-buffer.ts": "efb1d0fadb122b98",
       "aimeat/src/services/consent/audit-groups.ts": "dae6b6547b1e6acf",
       "aimeat/src/services/consent/consent-read.ts": "8a079a718fdd191b",
@@ -984,15 +984,16 @@
       "aimeat/src/services/knowledge/link-owner-keep.ts": "822037c470099c01",
       "aimeat/src/services/knowledge/manifest-entry-values.ts": "8e07115b6b59b4ff",
       "aimeat/src/services/knowledge/manifest-validator.ts": "fa85443c34ad69dc",
-      "aimeat/src/services/knowledge/manifest-write.ts": "a613fd04cbd0efe6",
+      "aimeat/src/services/knowledge/manifest-write.ts": "db818224d12561d6",
       "aimeat/src/services/knowledge/organism-contribute.ts": "c02d4fd6f36a3699",
-      "aimeat/src/services/knowledge/overview.ts": "84801f43db62b464",
-      "aimeat/src/services/knowledge/package-entry.ts": "c873ea18af7f1374",
+      "aimeat/src/services/knowledge/overview.ts": "d69a09b67c4efbab",
+      "aimeat/src/services/knowledge/package-copy.ts": "d399265a72e66eb3",
+      "aimeat/src/services/knowledge/package-entry.ts": "dcfe464f1bb06296",
       "aimeat/src/services/knowledge/package-import.ts": "c585e3ef02995979",
-      "aimeat/src/services/knowledge/package-links.ts": "d1f532ced747c653",
+      "aimeat/src/services/knowledge/package-links.ts": "61e3dcc0099066bf",
       "aimeat/src/services/knowledge/package-write.ts": "e918c5087bb154b7",
       "aimeat/src/services/knowledge/publish-ask.ts": "1b743e7f5fc92eee",
-      "aimeat/src/services/knowledge/review-reach.ts": "54a2a3a7fd25e9fe",
+      "aimeat/src/services/knowledge/review-reach.ts": "9f91f2540d55f3a9",
       "aimeat/src/services/knowledge/shared.ts": "433d48b92f2d504d",
       "aimeat/src/services/knowledge/sharing.ts": "272f248c13c730f4",
       "aimeat/src/services/living/author-prompt.ts": "bff6c29be56cd5fc",
