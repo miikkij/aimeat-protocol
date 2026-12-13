@@ -40,20 +40,14 @@ import { getSoftwareVersion, versionAtLeast } from '../src/utils/version.js';
 import { bootNode, setupOperator, addPeer, auth, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
+import { BASE as RUNNER_BASE, test, assert, expectRefusal, finish } from './helpers/harness.js';
 
-const RUNNER_BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now().toString(36);
 const H_ID = `aimeat-home-h-${stamp}`;
 const V_ID = `aimeat-visit-v-${stamp}`;
 /** The relay is still a format on this build only before PASSWORD_RELAY_REMOVED_IN. */
 const windowOpen = !versionAtLeast(getSoftwareVersion(), PASSWORD_RELAY_REMOVED_IN);
 
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (e) { failed++; console.log(`  ❌ ${name}\n     ${(e as Error).message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
 function claims(token: string): Record<string, any> {
     return JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
 }
@@ -116,7 +110,8 @@ try {
     // ─── H: the attestation ───
     await test('H refuses an attestation to a caller with no session', async () => {
         const r = await H.json('/v1/federation/auth/attest', { method: 'POST', body: JSON.stringify({ audience: V_ID }) });
-        assert(r.status === 401, `no session: ${r.status} ${JSON.stringify(r.body)}`);
+        expectRefusal(r, 401);
+        assert(!r.body?.data?.attestation, 'nothing signed for a caller with no session');
     });
 
     await test('H refuses until the person has let V sign them in, and names the consent to make', async () => {
@@ -261,14 +256,13 @@ try {
         await heartbeat(H, V, '4.6.0');
         await heartbeat(V, H, '4.6.0');
         const r = await V.json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: `${personName}@${H_ID}`, password: personPassword }) });
-        if (windowOpen) {
-            assert(r.status === 200 && r.body.data?.federated === true, `relay inside the window: ${r.status} ${JSON.stringify(r.body)}`);
-            assert(claims(r.body.data.token).sub === `${personName}@${H_ID}`, 'the same visitor the attestation mints');
-        } else {
-            assert(r.status === 409 && r.body.error?.code === 'FEDERATED_SIGN_IN_AT_HOME', `relay past the window: ${r.status} ${JSON.stringify(r.body)}`);
-            const h = await verifyAsV();
-            assert(h.status === 403 && h.body.error?.code === 'PASSWORD_RELAY_CLOSED', `verify past the window: ${h.status}`);
-        }
+        // Inside the window the relay signs the same visitor the attestation mints; past it, both ends refuse.
+        const relayed = r.status === 200 && r.body.data?.federated === true && claims(r.body.data.token).sub === `${personName}@${H_ID}`;
+        const refusedOnV = r.status === 409 && r.body.error?.code === 'FEDERATED_SIGN_IN_AT_HOME';
+        assert(windowOpen ? relayed : refusedOnV, `relay ${windowOpen ? 'inside' : 'past'} the window: ${r.status} ${JSON.stringify(r.body)}`);
+        const h = await verifyAsV();
+        const refusedOnH = h.status === 403 && h.body.error?.code === 'PASSWORD_RELAY_CLOSED';
+        assert(windowOpen ? !refusedOnH : refusedOnH, `verify ${windowOpen ? 'inside' : 'past'} the window: ${h.status} ${JSON.stringify(h.body?.error)}`);
     });
 
     // ─── The start route ───
@@ -278,8 +272,9 @@ try {
         const r = await start(`home=${H_ID}&back=%2Fv1%2Fhome`);
         assert(r.status === 302, `status ${r.status}`);
         const where = r.headers.get('location') ?? '';
-        if (windowOpen) assert(where === `${V.baseUrl}/v1/home?auth_error=HOME_SIGN_IN_UNAVAILABLE`, `location: ${where}`);
-        else assert(where.startsWith(`${H.baseUrl}/?auth_step=federated_start`), `past the window it starts at home: ${where}`);
+        const backHere = where === `${V.baseUrl}/v1/home?auth_error=HOME_SIGN_IN_UNAVAILABLE`;
+        const atHome = where.startsWith(`${H.baseUrl}/?auth_step=federated_start`);
+        assert(windowOpen ? backHere : atHome, `location ${windowOpen ? 'inside' : 'past'} the window: ${where}`);
     });
 
     await test('the start route sends the browser to H\'s front page with the step, V\'s node id and the path back', async () => {
@@ -301,5 +296,4 @@ try {
     for (const s of servers) await new Promise<void>(r => s.close(() => r()));
 }
 
-console.log(`\n${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

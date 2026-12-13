@@ -24,9 +24,14 @@
  *
  *   A PACKAGE CLAIMANT. A node that redeems a claim code signs with the key its own body names
  *   (verifyRequestWithKey), and its body's node_id must be the signer.
- * @structure Refusal · FederationPeer · FederationPeerOptions · federationPeer · PackageSeller ·
- *   packageSeller · PackageClaimant · packageClaimant
+ *
+ *   A HOME ATTESTATION. A visitor hands this node what their home node signed for it after they signed
+ *   in there (services/federation/home-attestation.ts, the one verifier).
+ * @structure Refusal · FederationPeer · FederationPeerOptions · federationPeer · HomeAttested ·
+ *   homeAttestation · PackageSeller · packageSeller · PackageClaimant · packageClaimant
  * @version-history
+ *   2026-12-13 — 'home-attestation': a visitor's attestation from their home node, the federated sign-in
+ *     that carries no password (decision 2026-12-13, P5).
  *   2026-12-11 — 'package-claimant' takes `anyNode`: a place's package purchase at a selling node, signed with
  *     the key its body names, as a claim is (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  *   v1.1.0 — 2026-12-03 — A federation peer's ML-DSA-65 request signature is checked after the
@@ -46,6 +51,7 @@ import { error } from '../middleware/envelope.js';
 import { verify } from './keypair.js';
 import type { PqSignedRequest } from './pq-request.js';
 import { pqPeerRefusal } from '../services/federation/pq-peer.js';
+import { homeAttestationRefusal, type HomeAttestation } from '../services/federation/home-attestation.js';
 
 /** A refusal a door gives before or around the signature: its status, code, sentence and details. */
 export interface Refusal { status: number; code: string; message: string; details?: unknown }
@@ -166,6 +172,21 @@ export const packageSeller = ({ config, storage, peers }: PackageDeps) => async 
         });
     }
     return { author: pkg.author, seller: who.nodeId, groupId };
+};
+
+/** A visitor vouched for by their home node: the peer that signed, and what it signed. */
+export interface HomeAttested { peer: PeerInfo; attestation: HomeAttestation }
+
+/**
+ * A visitor's attestation from their home node (services/federation/home-attestation.ts
+ * homeAttestationRefusal, the one verifier). Its answers are never cached.
+ */
+export const homeAttestation = ({ config, peers }: { config: AimeatConfig; peers: Map<string, PeerInfo> | undefined }) => async (req: Request, res: Response): Promise<Verdict<HomeAttested>> => {
+    res.setHeader('Cache-Control', 'no-store');
+    const body = bodyOf(req);
+    const checked = await homeAttestationRefusal(config, peers, body.attestation, body.signature);
+    if (!checked.ok) return send(res, config, checked);
+    return { peer: checked.peer, attestation: checked.attestation };
 };
 
 /** A node that holds the key its claim names. */

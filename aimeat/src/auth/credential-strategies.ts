@@ -31,6 +31,8 @@
  *     const participant = credentialOf(req, 'dsp-participant');
  *   });
  * @version-history
+ *   2026-12-13 — 'home-attestation' (credential-strategies-node.ts, services/federation/home-attestation.ts):
+ *     a visitor's attestation from their home node, in the body (decision 2026-12-13, P5).
  *   2026-12-11 — 'package-claimant' takes `anyNode`: a place's package purchase at a selling node, signed with
  *     the key its body names, as a claim is (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
  *   v1.8.0 — 2026-12-05 — 'docsign-link' (services/docsign/email-link.ts): the one-time link of a signing
@@ -74,8 +76,8 @@ import { verifyDepositToken } from '../services/secret-shares/service.js';
 import { getPending, type PendingBooking } from '../services/company-public/booking-store.js';
 import { logger } from '../utils/logger.js';
 import {
-    federationPeer, packageSeller, packageClaimant,
-    type FederationPeer, type FederationPeerOptions, type PackageSeller, type PackageClaimant, type Verdict,
+    federationPeer, packageSeller, packageClaimant, homeAttestation,
+    type FederationPeer, type FederationPeerOptions, type PackageSeller, type PackageClaimant, type HomeAttested, type Verdict,
 } from './credential-strategies-node.js';
 
 /** The principal each kind puts on the request. */
@@ -99,6 +101,8 @@ export interface CredentialPrincipals {
     'docsign-link': OpenedLink;
     /** The token and the booking request it opens, as read before the handler takes it out. */
     'booking-link': { token: string; pending: PendingBooking };
+    /** The home peer that signed, and the attestation it signed for this node. */
+    'home-attestation': HomeAttested;
 }
 
 /** A UCP platform: the profile its UCP-Agent header names, whose keys verified the signature when one was sent. */
@@ -136,6 +140,8 @@ export interface StrategyOptions {
     'docsign-link': { storage: Storage; config: AimeatConfig };
     /** The token is the body's `token`. */
     'booking-link': { config: AimeatConfig };
+    /** The attestation and signature are the body's. */
+    'home-attestation': { config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
 }
 
 /** A principal on the request, tagged with its kind. */
@@ -356,6 +362,7 @@ const STRATEGIES: { [K in CredentialKind]: Strategy<K> } = {
     'docsign-link': docsignLink,
     receiver: receiverKey,
     'booking-link': bookingLink,
+    'home-attestation': homeAttestation,
     'app-domains-task': appDomainsTask,
     'secret-share-code': secretShareCode,
     'secret-share-deposit': secretShareDeposit,

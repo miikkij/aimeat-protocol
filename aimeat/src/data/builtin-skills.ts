@@ -11,6 +11,8 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-13 -- aimeat-node-guide: a person from another node signs in at home and hands the home
+ *     node's attestation here (POST /v1/federation/auth/attest, POST /v1/ghii/login/federated).
  *   2026-12-12 -- diagnose-a-workflow, step 6: a function step shares the run's spending limit like an ai step.
  *   2026-12-12 -- diagnose-a-workflow: a function step's failure codes and the function schedule's ai:use (AI functions phase 2).
  *   2026-12-11 -- aimeat-game-apps: creative coding is the p5v2 pack (p5.js 2, no preload(), an async
@@ -418,6 +420,12 @@ Fetch these in order of depth; each is self-describing:
   and so does a request that a proxy or tunnel on the same machine passes on.
   Once it has an operator, no account needs it.
 - Log in (web/API): \`POST /v1/ghii/login\` with \`{ username, password }\` → a session JWT.
+- A person whose account is on another node (\`name@their-node\`) signs in at home and their home node
+  vouches for them here; the password never comes here. Signed in at home, \`POST
+  /v1/federation/auth/attest\` there with \`{ audience: "<this node's id>" }\` gives \`attestation\` and
+  \`signature\`, and \`POST /v1/ghii/login/federated\` here with both gives a visitor session (role
+  \`federated\`). \`POST /v1/ghii/login\` with \`name@their-node\` answers 409 \`FEDERATED_SIGN_IN_AT_HOME\`
+  when the home node signs attestations.
 - Sign in with the password, as above. The older sign-in with the account's Ed25519 key
   (\`POST /v1/auth/token\` with \`owner\`) is removed in node 4.0.0; a script uses a personal access
   token or device authorization instead.

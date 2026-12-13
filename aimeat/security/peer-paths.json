@@ -76,8 +76,8 @@
       "why": "Peer app search for an operator: active peers only, url checked with validateOutboundUrl first; reads public app listings and sends nothing private."
     },
     "src/routes/federation-auth.ts": {
-      "count": 1,
-      "why": "POST /v1/federation/auth/verify, the home node's answer to a federated sign-in: gatePeer admits only an active peer with a key, the tier ceiling must allow sign-ins, and the request's signature is verified against that peer's pinned key before any account is read. The key is read, never the url (secaudit 2026-10, D1). The audience check reads the same pinned key again, after the message's own signature verified against it: it verifies the second signature that names this node (secaudit 2026-10 follow-up, A7)."
+      "count": 3,
+      "why": "POST /v1/federation/auth/verify, the home node's answer to a federated sign-in: gatePeer admits only an active peer with a key, the tier ceiling must allow sign-ins, and the request's signature is verified against that peer's pinned key before any account is read. The key is read, never the url (secaudit 2026-10, D1). The audience check reads the same pinned key again, after the message's own signature verified against it: it verifies the second signature that names this node (secaudit 2026-10 follow-up, A7). POST /v1/federation/auth/attest reads the url of the peer the person asks to sign in on, only after it found that peer active and linkCarriesSignIn true and the person's sign-in consent for it: the url builds continue_url and the hint, the address the operator linked, and nothing is sent to it from here (decision 2026-12-13, P5)."
     },
     "src/routes/federation-genesis-memory-read.ts": {
       "count": 2,
@@ -132,8 +132,12 @@
       "why": "Template listing: inbound verified with the pinned key after gatePeer('shareCatalogue'); the outbound sync moved to services/federation/remote-templates.ts (2026-10-16); the listing GET reads the pinned key for its own signature, its audience check and its pin. The audience check reads the same pinned key again, after the message's own signature verified against it: it verifies the second signature that names this node (secaudit 2026-10 follow-up, A7)."
     },
     "src/routes/ghii/register-login.ts": {
-      "count": 8,
-      "why": "Federated sign-in: the home node must be an active peer whose tier can carry federated sign-in (member or genesis; contact, visiting and packages-only refused under every policy) and, under specific_peers, have allowFederatedAuth; the reply is verified with its pinned key and the visitor's home is the signing peer (2026-10-01)."
+      "count": 6,
+      "why": "Federated sign-in: the home node must be an active peer whose tier can carry federated sign-in (member or genesis; contact, visiting and packages-only refused under every policy) and, under specific_peers, have allowFederatedAuth; the reply is verified with its pinned key and the visitor's home is the signing peer (2026-10-01). The password is sent only inside the relay window (config/federation.ts passwordRelayAllowed, 2026-12-13)."
+    },
+    "src/routes/ghii/login-federated.ts": {
+      "count": 1,
+      "why": "GET /v1/ghii/login/federated/start reads the url of the home peer only after it found that peer active and allowed to carry a sign-in under the node's policy (the same three checks as the password relay): the browser is sent to that url's front page, the address the operator linked, and nothing is fetched from it here (decision 2026-12-13, P5)."
     },
     "src/routes/memory/federation.ts": {
       "count": 7,
@@ -154,6 +158,10 @@
     "src/services/catalogue-sync.ts": {
       "count": 2,
       "why": "Catalogue sync goes to peers sharing the catalogue, with validateOutboundUrl first."
+    },
+    "src/services/federation/home-attestation.ts": {
+      "count": 3,
+      "why": "homeAttestationRefusal reads the pinned key of the peer an attestation names as its home only after the node's sign-in policy, an active status and the tier ceiling admitted it, and verifies the attestation text as received against that key, unconditionally, before anything in it is trusted; a peer with no key is refused (401 PEER_KEY_MISSING). visitorSession reads the url of that verified peer as the visitor's home url when the attestation names none; nothing is fetched from it (decision 2026-12-13, P5)."
     },
     "src/services/federation/book.ts": {
       "count": 3,

@@ -777,8 +777,8 @@
         "why": "An ecosystem app approved by its owner: role ecosystem, the scopes approved."
       },
       "src/routes/ghii/register-login.ts": {
-        "count": 2,
-        "why": "Registration (the owner record's roles, or owner) and the federated sign-in (role federated, the visitor's home name, the peer's granted scopes)."
+        "count": 1,
+        "why": "Registration (the owner record's roles, or owner). The federated sign-in's mint moved to services/federation/home-attestation.ts visitorSession (2026-12-13)."
       },
       "src/routes/ghii/web-verify.ts": {
         "count": 1,
@@ -791,6 +791,10 @@
       "src/services/chat/agent.ts": {
         "count": 1,
         "why": "The node chat's own agent (mintChatAgentToken): role agent, the scopes of its identity, an MCP or REST audience."
+      },
+      "src/services/federation/home-attestation.ts": {
+        "count": 1,
+        "why": "visitorSession, the one visitor session of a federated sign-in, for the password relay and the home attestation alike: role federated only, the visitor's home GHII as sub and owner, the scopes THIS node's peer record grants (or federation.default_scopes), at most one hour; nothing from the home node's word but the person's name (decision 2026-12-13, P5)."
       },
       "src/services/owner/session.ts": {
         "count": 3,

@@ -11,7 +11,8 @@
  *   the sign-in dialog posts it to the route below. A refusal comes back as `?auth_error=<CODE>`, as
  *   a provider sign-in's does (routes/oauth-login.ts).
  *
- *   POST /v1/ghii/login/federated { attestation, signature } takes the attestation, checks it, and
+ *   POST /v1/ghii/login/federated { attestation, signature } declares the credential kind
+ *   'home-attestation' (auth/credential-strategies-node.ts), which checks the attestation, and
  *   answers with the same visitor session the password relay answered with. An API client that
  *   signed in on its home node posts here directly with what POST /v1/federation/auth/attest gave it.
  * @structure registerFederatedLoginRoutes(router, config, storage, peers)
@@ -23,13 +24,22 @@ import type { Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../../services/federation.js';
-import { success, error } from '../../middleware/envelope.js';
+import { success } from '../../middleware/envelope.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { loginTarpit } from '../../middleware/login-tarpit.js';
 import { coerceTier, tierCeiling } from '../../services/federation/tiers.js';
-import { homeAttestationRefusal, visitorSession } from '../../services/federation/home-attestation.js';
+import { visitorSession } from '../../services/federation/home-attestation.js';
 import { passwordRelayAllowed } from '../../config/federation.js';
+import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
+import { validateBody } from '../../models/schemas.js';
 import { logger } from '../../utils/logger.js';
+import { z } from 'zod';
+
+/** The attestation as the home node gave it, and its signature. Bounded: an attestation is a few hundred bytes. */
+const FederatedLoginBody = z.object({
+  attestation: z.string().min(1).max(8192),
+  signature: z.string().min(1).max(512),
+}).strict();
 
 /** A path on this node to return to, or '/'. Never an address: a full URL would send the person away. */
 function safeBack(value: unknown): string {
@@ -69,17 +79,16 @@ export function registerFederatedLoginRoutes(
   router.post('/v1/ghii/login/federated',
     loginTarpit(config),
     rateLimit(() => ({ max: config.loginRateLimitMax, windowMs: config.loginRateLimitWindowMs })),
+    validateBody(FederatedLoginBody, config.nodeId),
+    // The attestation is the credential: verified, for this node, unexpired and taken once, before
+    // anything is minted (services/federation/home-attestation.ts homeAttestationRefusal).
+    acceptCredential('home-attestation', { config, peers }),
     async (req, res) => {
-      const checked = await homeAttestationRefusal(config, peers, req.body?.attestation, req.body?.signature);
-      if (!checked.ok) {
-        res.status(checked.status).json(error(config.nodeId, checked.code, checked.message));
-        return;
-      }
-      const a = checked.attestation;
-      const session = await visitorSession(config, checked.peer, {
+      const { peer, attestation: a } = credentialOf(req, 'home-attestation');
+      const session = await visitorSession(config, peer, {
         owner: a.owner, ghii: a.ghii, display_name: a.display_name, home_url: a.home_url,
       });
-      logger.info(`Federated sign-in: ${a.ghii} vouched for by ${checked.peer.nodeId}`);
+      logger.info(`Federated sign-in: ${a.ghii} vouched for by ${peer.nodeId}`);
       res.set('Cache-Control', 'no-store');
       res.set('Pragma', 'no-cache');
       res.json(success(config.nodeId, session));

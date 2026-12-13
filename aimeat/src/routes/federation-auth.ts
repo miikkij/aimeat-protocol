@@ -68,6 +68,8 @@ import { passwordRelayAllowed } from '../config/federation.js';
 import { requireAuth } from '../auth/middleware.js';
 import { requireOwnerPrincipal } from '../auth/account-security.js';
 import { callerOf } from '../middleware/caller.js';
+import { validateBody } from '../models/schemas.js';
+import { z } from 'zod';
 import { federationAuthPayload } from '../services/federation/auth-payload.js';
 import { checkPassword, checkSecondFactor } from '../services/password-check.js';
 import { sign } from '../auth/keypair.js';
@@ -76,6 +78,12 @@ import { rateLimit } from '../middleware/rate-limit.js';
 import { logger } from '../utils/logger.js';
 import { passwordSignInRefusal, passwordWayInRefusal, twoStepCovers, TWO_STEP_SETUP_REQUIRED } from '../services/sign-in-policy.js';
 import { twoStepArmed } from '../services/passkeys.js';
+
+/** POST /v1/federation/auth/attest: the node to sign in on, and a path on it to return to. */
+const AttestBody = z.object({
+    audience: z.string().min(3).max(64),
+    back: z.string().max(512).optional(),
+}).strict();
 
 /** Moved to services/federation/auth-consent.ts (v1.5.0); exported here too for its existing importers. */
 export { authConsentEnded } from '../services/federation/auth-consent.js';
@@ -268,6 +276,7 @@ export function federationAuthRouter(config: AimeatConfig, storage: Storage, pee
         requireAuth(),
         requireOwnerPrincipal('Signing you in on another node vouches for you as the account holder, so only you can ask for it. '
             + 'An agent needs the "account:security" permission, which the owner grants per agent.'),
+        validateBody(AttestBody, config.nodeId),
         async (req, res) => {
             const audience = req.body?.audience;
             const back = req.body?.back;

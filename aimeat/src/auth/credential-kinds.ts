@@ -19,6 +19,8 @@
  *     the right code still opens the share; the address's 429 is unchanged (X-407c1294ba).
  *   2026-12-11 — 'package-claimant' takes `anyNode`: a place's package purchase at a selling node, signed with
  *     the key its body names, as a claim is (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
+ *   v1.6.0 — 2026-12-13 — 'home-attestation': a visitor's attestation from their home node, the federated
+ *     sign-in that carries no password (decision 2026-12-13, P5).
  *   v1.5.0 — 2026-12-05 — 'docsign-link': the one-time link of a signing request's email party (NextGen 2026-12 #10).
  *   v1.5.0 — 2026-12-05 — 'booking-link': the one-time token in a booking's confirmation mail
  *     (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
@@ -147,6 +149,14 @@ export const CREDENTIAL_KINDS = {
             + '(services/company-public/booking-store.ts getPending), which is sealed under the token and deleted on '
             + 'first use or when its time runs out. No token, a used one, an expired one and an unknown one are the same '
             + '404 LINK_NOT_VALID.',
+        admitsNoCredential: false,
+    },
+    'home-attestation': {
+        credential: 'A visitor from another node: the attestation their home node signed for this node after they signed in '
+            + 'there, the JSON text and its Ed25519 signature in the body, verified against the key this node pinned for '
+            + 'that peer, naming this node as audience, unexpired and taken once (services/federation/home-attestation.ts '
+            + 'homeAttestationRefusal). The node\'s federated sign-in policy and the peer\'s switch are asked first. None, '
+            + 'a forged one, another node\'s, an expired one and a second one are refused before anything is minted.',
         admitsNoCredential: false,
     },
 } as const satisfies Record<string, CredentialKindInfo>;
