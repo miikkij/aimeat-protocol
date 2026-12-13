@@ -70,6 +70,38 @@ pnpm test:e2e:purpose:postgres-kysely
 
 Every new feature or significant change includes E2E tests: the happy path and at least one failure mode. Test the critical paths and the edge cases; quality over quantity.
 
+### Rule 2b: A test runs the use case to the step that delivers the result
+
+A test that proves only the first step of a flow is a stub: it stays green while the use case is
+broken. Every E2E test of a write, a hand-off or a flow with more than one step does all five of
+these, or says in a comment which one cannot apply and why. Written 2026-12-14, after a scan found
+about 130 such tests and four live defects behind them (wish-find-the-stub-tests-in-aimeat-protocol),
+on the developer's instruction that E2E tests cover the whole use case with no assumptions
+(Jouni, 2026-12-14).
+
+1. **The step that delivers.** A minted URL is used (the presigned PUT, then a read of the bytes), an
+   invitation is accepted, a proposal is approved and declined, a job reaches `done`, an allow is
+   followed by the call it allowed, a returned `rows_url` or `download_url` is fetched. Stopping at
+   "the answer carries a URL" proves the URL exists, not that the flow works.
+2. **A read-back of what was written**, through the route or tool a person or another agent reads
+   with, as the reader who needs it: the recipient reads the message, the buyer reads the offer, the
+   owner reads what the agent stored. A status 200, an echo of the input or `typeof id === 'string'`
+   is not a read-back.
+3. **Every principal the feature serves**: the owner in person, the owner's agent (signed in with
+   its key, by device authorization and over MCP OAuth: the three tokens behave differently), an app
+   grant where the feature reaches apps, and another owner's refusal.
+4. **Every surface it is offered on**: REST, the node MCP and the CLI dispatch behind
+   `/local/call/<tool>`, which is what a fleet daemon and the connector MCP run. A CLI handler is
+   run as itself (`CONNECT_CLI_TOOLS.find(...).handler` with an `AimeatClient` against the test node,
+   as `e2e-organism-bulk-delete.ts` does), never only against a recording client: a recording
+   client proves the request leaves the process, not that the node does the work.
+5. **A failure that changes nothing**: the refused call is followed by a read that shows the stored
+   state is as it was.
+
+The test must fail on the code before the fix. Run it once on the old source (copy the new files
+aside, `git checkout HEAD -- src`, run the suite, copy them back) and name in the report which step
+failed. A test that passes on both is not evidence.
+
 ### Rule 3: Test Before Claiming Done
 
 Never claim a feature is "done" or "working" without running the relevant suites. Evidence before assertions.
