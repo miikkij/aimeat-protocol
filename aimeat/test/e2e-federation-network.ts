@@ -134,7 +134,7 @@ try {
         ];
         for (const [method, path, body] of calls) {
             const r = await K.json(path, { method, headers: auth(person.token), ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
-            expectRefusal(r, 403);
+            assert(r.status === 403, `${method} ${path} refuses a person who is not the operator: ${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
         }
         const opAgent = await makeAgent(K.baseUrl, { name: K.ownerName, token: K.ownerToken }, ['operator:admin']);
         const op = await openSession(K.baseUrl, opAgent.token, 'hub operator');
