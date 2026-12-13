@@ -16,6 +16,11 @@
  * @structure default HomeView; shared HomeJourney and HomeSettingsDialog
  * @usage routed at /v1/home by spa.html (and portal.ts spaRoutes, or F5 is a 404)
  * @version-history
+ *   2026-12-13: A visitor from another server (session `federated`) gets the visitor's page
+ *     (visitor.js) in place of the account's home, whose owner-only reads answered the visitor
+ *     "Your home could not be loaded". The account's home is keyed by the account: signing in on this
+ *     page left it loading, because its reads had run signed out and did not run again. Signed out,
+ *     the way in is drawn without the account's home, so none of its refused reads run.
  *   2026-12-13: "Rakennamme kanssasi" (build-with-you.js) stands after the layout's blocks, above the
  *     system updates: on a sold place it was the first block, above what waits for the owner.
  *   2026-12-10: A new account's welcome on every node, above the next step (welcome.js, which replaces
@@ -122,6 +127,7 @@ import { SurfaceRenderer, useSurfaceLayout } from '/views/surface/renderer.js';
 import { useHomeFold } from '/views/surface/home-fold.js';
 import { useHomeState } from '/views/surface/home-state.js';
 import { Welcome } from './welcome.js';
+import { VisitorHome } from './visitor.js';
 import { WishTask, useWaitingWish } from './wish-task.js';
 import { NextStep } from './journey-roads.js';
 import { customerNode } from '/js/site.js';
@@ -152,7 +158,30 @@ function rememberHome(owner, initialized) {
 }
 
 
+/** The home: the visitor's page for a person of another server, the account's home for everyone else. */
 export default function HomeView({ navigate }) {
+  const session = useSession();
+  // Signed out: the way in, and none of the account's reads, which would only be refused.
+  if (!session) {
+    return html`
+      <${PageFrame}>
+        <${PageIntro} title=${tr('home.signInTitle', 'Step into your home')}
+          sub=${tr('home.signInDesc', 'Sign in to see where you left off.')} />
+        <${ActionRow}>
+          <${Loud} onClick=${() => navigate('/v1/portal')}>
+            ${tr('home.signIn', 'Sign in')}
+          <//>
+        <//>
+      <//>`;
+  }
+  // A visitor holds no account here, and the account's home reads only an account's data.
+  if (session.federated) return html`<${VisitorHome} session=${session} />`;
+  // Keyed by the account, so a sign-in made on this page starts the home again with the account's
+  // reads; its hooks read once when they mount, and the signed-out reads had been refused.
+  return html`<${AccountHome} key=${session.owner || ''} navigate=${navigate} />`;
+}
+
+function AccountHome({ navigate }) {
   const session = useSession();
   const { state, journey, ready: stateReady } = useHomeState();
   // The page asks to connect an AI until one has: by the same test the getting-started steps tick
@@ -234,19 +263,6 @@ export default function HomeView({ navigate }) {
       disconnect();
     };
   }, [session]);
-
-  if (!session) {
-    return html`
-      <${PageFrame}>
-        <${PageIntro} title=${tr('home.signInTitle', 'Step into your home')}
-          sub=${tr('home.signInDesc', 'Sign in to see where you left off.')} />
-        <${ActionRow}>
-          <${Loud} onClick=${() => navigate('/v1/portal')}>
-            ${tr('home.signIn', 'Sign in')}
-          <//>
-        <//>
-      <//>`;
-  }
 
   // A first visit in this browser has nothing remembered, and waits for the state as before.
   if ((!stateReady && initialized === null) || !surface.ready) {

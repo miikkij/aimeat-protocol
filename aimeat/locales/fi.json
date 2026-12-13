@@ -22534,6 +22534,13 @@
     "signInTitle": "Astu kotiisi",
     "signInDesc": "Kirjaudu sisään, niin näet, mihin jäit.",
     "signIn": "Kirjaudu kotiisi",
+    "visitor": {
+      "title": "Olet vierailulla palvelimella {node}",
+      "sub": "Kirjauduit oman AIMEAT-palvelimesi {homeNode} kautta tunnuksella {ghii}. Kotisi on siellä. Täällä näet sen, minkä tämän palvelimen ihmiset jakavat sinulle.",
+      "links": "Avaa linkki, jonka joku täällä lähetti sinulle. Jaettu sivu, työtila tai sovellus avautuu sinulle.",
+      "member": "Jos haluat työskennellä tiimissä tällä palvelimella, pyydä tämän palvelimen ylläpitäjältä jäsentili. Silloin sinulla on täällä oma tili, ja kirjaudut samalla tavalla kuin nyt.",
+      "goHome": "Siirry kotiisi"
+    },
     "readyTitle": "Kotisi on valmis.",
     "readySub": "Esittelysivusi on valmis ja ensimmäinen agenttisi on paikallaan.",
     "matCompact": "Esittelysivusi:",

@@ -15,9 +15,10 @@
  *   WHAT DROPS THE ANSWERS. A write through api() (the answer may be what it changed), an
  *   `aimeat-live-update` event (the node said a domain changed) and a session change. A dropped
  *   answer means one more request, never a stale value.
- * @structure SHELL_PATHS · FRESH_MS · primedAnswer(path, sessionKey, load) · dropPrimed()
+ * @structure SHELL_PATHS · ACCOUNT_PATHS · FRESH_MS · primedAnswer(path, sessionKey, load) · dropPrimed()
  * @usage In api.js: `const primed = await primedAnswer(path, key, () => api('/v1/shell', …)); if (primed) return primed;`
  * @version-history
+ *   2026-12-13 — ACCOUNT_PATHS: the shell paths a visitor from another server is not asked for.
  *   2026-12-02 — Initial.
  */
 
@@ -34,6 +35,13 @@ export const SHELL_PATHS = new Set([
   '/v1/site/header-nav',
   '/v1/wallet',
 ]);
+
+/**
+ * The shell paths that read the signed-in account's own records. A visitor from another server
+ * (session `federated`) holds no account here, so api.js answers these for it without a request:
+ * the routes would only refuse it. The header's navigation is the node's, and a visitor reads it.
+ */
+export const ACCOUNT_PATHS = new Set([...SHELL_PATHS].filter((p) => p !== '/v1/site/header-nav'));
 
 /** How long the answers serve after they arrive: the page's first render, not its life. */
 export const FRESH_MS = 5000;

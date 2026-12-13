@@ -4477,7 +4477,7 @@
   }
   var account = { key: null, email: null, confirmed: false };
   function readAccount(session) {
-    if (!session || session._app || !session.jwt) return;
+    if (!session || session._app || !session.jwt || session.federated) return;
     var key = keyOf2(session);
     if (account.key === key) return;
     account.key = key;

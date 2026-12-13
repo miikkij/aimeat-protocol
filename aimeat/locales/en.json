@@ -21643,6 +21643,13 @@
     "signInTitle": "Step into your home",
     "signInDesc": "Sign in to see where you left off.",
     "signIn": "Sign in",
+    "visitor": {
+      "title": "You are visiting {node}",
+      "sub": "You signed in through your own AIMEAT, {homeNode}, as {ghii}. Your home stays there. Here you see what the people of this server share with you.",
+      "links": "Open a link that somebody here sent you: a shared page, workspace or app opens for you.",
+      "member": "To work in a team on this server, ask whoever runs this server for a member account. With one you have an account of your own here, and you sign in the same way as now.",
+      "goHome": "Go to your home"
+    },
     "readyTitle": "Your home is up and running.",
     "readySub": "Your introduction page is up and your first agent is in place.",
     "matCompact": "Your introduction page:",

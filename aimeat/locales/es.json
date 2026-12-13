@@ -22529,6 +22529,13 @@
     },
     "welcomeSub": "Antes de que tu AIMEAT pueda hacer algo por ti, hay un par de cosas que hacer.",
     "signInTitle": "Entra en tu hogar",
+    "visitor": {
+      "title": "Estás de visita en {node}",
+      "sub": "Iniciaste sesión a través de tu propio servidor de AIMEAT, {homeNode}, como {ghii}. Tu hogar sigue allí. Aquí ves lo que las personas de este servidor comparten contigo.",
+      "links": "Abre un enlace que alguien de aquí te envió: se abre para ti una página, un espacio de trabajo o una aplicación compartidos.",
+      "member": "Para trabajar en un equipo en este servidor, pide una cuenta de miembro a quien gestiona este servidor. Con ella tienes una cuenta propia aquí e inicias sesión igual que ahora.",
+      "goHome": "Ir a tu hogar"
+    },
     "signInDesc": "Inicia sesión para ver dónde te quedaste.",
     "signIn": "Iniciar sesión",
     "readyTitle": "Tu hogar está en marcha.",

@@ -14,6 +14,9 @@
  *   - parseJwtPayload/sleep: internal helpers (unverified JWT expiry check, backoff delay)
  *
  * @version-history
+ *   v1.10.0 -- 2026-12-13 -- A visitor from another server (session `federated`) is not sent to the
+ *     header's account reads (ACCOUNT_PATHS in shell-prime.js): the call throws 403 NOT_AN_ACCOUNT
+ *     here, as the route would, without a request the console shows as refused.
  *   v1.9.0 -- 2026-12-12 -- A 503 whose code names a node setting (SETTING_503_CODES: FEATURE_DISABLED and
  *     the not-configured codes) throws at once instead of being retried; a retry cannot change a setting.
  *   v1.8.0 -- 2026-12-03 -- A refusal whose code has shared words (`refusal.<CODE>`) throws with those
@@ -38,7 +41,7 @@
  */
 import { getSession } from '/js/services/auth.js';
 import { swallowed } from '/js/swallowed.js';
-import { SHELL_PATHS, primedAnswer, dropPrimed } from '/js/shell-prime.js';
+import { SHELL_PATHS, ACCOUNT_PATHS, primedAnswer, dropPrimed } from '/js/shell-prime.js';
 
 /**
  * Make an authenticated API call.
@@ -107,7 +110,15 @@ export async function api(path, opts = {}) {
   // may change what that answer said, so it is dropped.
   if (method === 'GET' && !opts.rawText && SHELL_PATHS.has(path)) {
     const s = getSession();
-    const primed = await primedAnswer(path, s?.jwt ? (s.owner || s.jwt) : null,
+    // A visitor holds no account here: the account's own reads would only be refused.
+    if (s?.federated && ACCOUNT_PATHS.has(path)) {
+      const err = new Error('A visitor from another server has no account on this server.');
+      err.code = 'NOT_AN_ACCOUNT';
+      err.status = 403;
+      throw err;
+    }
+    // GET /v1/shell answers an account; a visitor reads the one path left (the navigation) directly.
+    const primed = s?.federated ? undefined : await primedAnswer(path, s?.jwt ? (s.owner || s.jwt) : null,
       () => api('/v1/shell', { retries: 0, timeoutMs: 15_000 }));
     if (primed) return primed;
   } else if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {

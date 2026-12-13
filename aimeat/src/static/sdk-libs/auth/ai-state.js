@@ -23,6 +23,8 @@
  *   pillHtml += aiStatusHtml(st, i, 'led') + name + aiStatusHtml(st, i, 'bolt');
  *   wireAiState(container);
  * @version-history
+ *   v1.1.2 — 2026-12-13 — A visitor from another server (session `federated`) has no account email
+ *     here, so it is not read: GET /v1/ghii/me only refused it.
  *   v1.1.1 — 2026-12-02 — The account email is read through own-profile.js, so it shares one
  *     GET /v1/ghii/me with display-prefs.js; a refused read keeps the email unread as before.
  *   v1.1.0 — 2026-12-02 — The popup starts with who is signed in: the GHII (not on a node the store
@@ -67,7 +69,7 @@ function keyOf(session) { return session && session.jwt ? session.jwt + '|' + (s
 var account = { key: null, email: null, confirmed: false };
 
 function readAccount(session) {
-  if (!session || session._app || !session.jwt) return;
+  if (!session || session._app || !session.jwt || session.federated) return;
   var key = keyOf(session);
   if (account.key === key) return;
   account.key = key; account.email = null; account.confirmed = false;
