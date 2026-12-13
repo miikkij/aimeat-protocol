@@ -9,6 +9,9 @@
  * @structure c · words · who · leftWords · standingWords · followedOf · boardRows · noticeRow · crumb · renderPage
  * @usage import { renderPage, boardRows, noticeRow } from './frame.js';
  * @version-history
+ *   v1.15.1 -- 2026-12-13 -- boardSub leaves out the description the node wrote for a shared place's
+ *     own board, which repeated the kind ("a shared place's board · the board of the shared place X"),
+ *     and the boards table gives the clipped line as the name cell's tooltip.
  *   v1.15.0 -- 2026-11-27 -- boardName, boardDesc: an organism's own board is said in the reader's
  *     language while its stored name and description are still the node's English words ("<name> —
  *     Discussion", "Discussion board for <name>"); the stored text is unchanged.
@@ -125,8 +128,12 @@ export function boardSub(ctx, b) {
   if (String(bid(b)).startsWith('org-')) parts.push(c('organismBoard'));
   else if (ctx.isMine(b)) parts.push(c('ownBoard'));
   else if (b.owner_gaii) parts.push(c('keptBy', { name: ownerOf(b.owner_gaii) }));
+  // A shared place's own board keeps the description the node wrote for it ("Discussion board for
+  // <name>"), which only says the kind again, so the line leaves it out; a description its keeper
+  // wrote stays.
+  const generated = isOrgBoard(b) && ORG_DESC.test(String(b.description || ''));
   if (b.rules?.categories?.length) parts.push(b.rules.categories.join(', '));
-  else if (b.description) parts.push(boardDesc(b));
+  else if (b.description && !generated) parts.push(boardDesc(b));
   return parts.join(' · ');
 }
 
@@ -158,9 +165,11 @@ export function boardRows(ctx, list, door, { head = false } = {}) {
     const lastAt = latest?.created_at || b.last_post_at || null;
     const posters = postersOf(page);
     const open = () => ctx.pickView({ kind: 'board', id });
+    // The line is clipped to one row, so the whole of it is the cell's tooltip.
+    const sub = boardSub(ctx, b);
     return html`
       <${Row} key=${id}>
-        <${Name} onOpen=${open} meta=${boardSub(ctx, b)} clip>${boardName(b)}<//>
+        <${Name} onOpen=${open} meta=${sub} title=${sub || undefined} clip>${boardName(b)}<//>
         <${Desc}><${AudienceBadge} value=${b.visibility} /><//>
         <${Desc} faint=${!n} sub=${n && posters ? posters : undefined}>${n === null ? html`<${Note} kind="loading" inline>${t('common.loading')}<//>` : n ? html`<b>${n}</b> ${c('noticesWord', { n })}` : c('noNotices')}<//>
         <${Desc} faint=${!lastAt} clip sub=${latest ? `${who(latest.author_gaii).label} · ${rel(latest.created_at)}` : undefined}>${latest ? html`<b>${latest.title || c('untitled')}</b>` : lastAt ? rel(lastAt) : '·'}<//>

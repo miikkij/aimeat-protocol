@@ -325,7 +325,7 @@ function fieldEditor(p, e, val, editable, pending, onChange, bad) {
     const state = e.value ? html`<${Badge} type="healthy" /> ${t('dashboard.yesLabel')}` : html`<${Badge} type="critical" /> ${t('dashboard.noLabel')}`;
     return html`${state} <${TextField} unmanaged size="medium" value=${pending[p] ?? ''} invalid=${bad}
       ariaLabel=${tr('dashboard.cfgSecretNew', '{name}: type a new value to replace it').replace('{name}', label(p))}
-      placeholder=${tr('dashboard.cfgSecretPlaceholder', 'Type a new value to replace it')}
+      placeholder=${tr('dashboard.cfgSecretPlaceholder', 'Type the new value')}
       onInput=${(v) => onChange(p, v === '' ? undefined : v)} />`;
   }
   if (!e.mutable) {
