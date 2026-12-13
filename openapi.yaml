@@ -15174,20 +15174,22 @@ paths:
               type: object
               required: [url]
               properties:
-                url: { type: string, description: An http or https address to POST a turn to. }
-                token: { type: string, description: An opaque string echoed back inside every delivery. }
+                url: { type: string, maxLength: 2048, description: An http or https address to POST a turn to. }
+                token: { type: string, maxLength: 2048, description: An opaque string echoed back inside every delivery. }
                 authentication:
                   type: object
                   required: [schemes]
                   properties:
                     schemes:
                       type: array
-                      items: { type: string }
+                      maxItems: 8
+                      items: { type: string, maxLength: 64 }
                       description: 'e.g. ["Bearer"]. The first names the Authorization header prefix.'
                     credentials:
                       type: string
+                      maxLength: 8192
                       description: Stored and sent, never returned.
-                id: { type: string, description: Replace this existing target. Must already be registered on this account. }
+                id: { type: string, maxLength: 256, description: Replace this existing target. Must already be registered on this account. }
                 principal: { type: string, description: 'Whose deliveries these are. Defaults to the caller; naming another principal is the account holder''s to do.' }
       responses:
         '200':

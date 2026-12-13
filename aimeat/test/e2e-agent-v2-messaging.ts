@@ -19,6 +19,9 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-v2-messaging
  * @version-history
+ *   v1.3.0 — 2026-12-13 — A push target's url, token, scheme names and key, and a turn's `to`, file
+ *     address and metadata, are refused past their limit by field, and nothing is stored; a key at the
+ *     limit is taken.
  *   v1.2.0 — 2026-12-12 — An agent holding agent:write sets, lists and removes a sibling agent's target
  *     (the person's own AI wiring up an agent); without it, or for the owner or another account, it is
  *     refused; an agent naming the owner's target id cannot take it over.
@@ -287,6 +290,36 @@ async function run(): Promise<void> {
 
         const list = await json('/v1/agents/v2/push-config', { headers: authWorker });
         assert(!JSON.stringify(list.body).includes('the-secret'), 'nor in the listing');
+    });
+
+    await test('a target or a turn with a string past its limit is refused by field, and nothing is stored', async () => {
+        const long = (n: number) => 'x'.repeat(n);
+        const push = (body: Record<string, unknown>) => json('/v1/agents/v2/push-config', { method: 'PUT', headers: authWorker, body: JSON.stringify(body) });
+        const cases: Array<[string, Record<string, unknown>]> = [
+            ['url', { url: `${hook.url}?q=${long(2100)}` }],
+            ['token', { url: hook.url, token: long(2049) }],
+            ['authentication.credentials', { url: hook.url, authentication: { schemes: ['Bearer'], credentials: long(8193) } }],
+            ['authentication.schemes', { url: hook.url, authentication: { schemes: [long(65)] } }],
+        ];
+        for (const [field, body] of cases) {
+            const r = await push(body);
+            assert(r.status === 400 && JSON.stringify(r.body?.error).includes(field), `${field}: ${r.status} ${JSON.stringify(r.body?.error).slice(0, 300)}`);
+        }
+        const listed = await json('/v1/agents/v2/push-config', { headers: authWorker });
+        assert((listed.body.data.push_configs as any[]).length === 1, `only the first target is stored: ${listed.body.data.push_configs.length}`);
+        const atLimit = await push({ id: configId, url: hook.url, token: 'echo-me-back', authentication: { schemes: ['Bearer'], credentials: long(8192) } });
+        assert(atLimit.status === 200, `a key at the limit is taken: ${atLimit.status}`);
+        await push({ id: configId, url: hook.url, token: 'echo-me-back', authentication: { schemes: ['Bearer'], credentials: 'the-secret' } });
+        const send = (body: Record<string, unknown>) => json('/v1/agents/v2/messages', { method: 'POST', headers: authEditor, body: JSON.stringify(body) });
+        const turns: Array<[string, Record<string, unknown>]> = [
+            ['to', { to: long(1025), contextId, parts: [{ kind: 'text', text: 'x' }] }],
+            ['parts[0].file.uri', { to: worker.gaii, contextId, parts: [{ kind: 'file', file: { uri: `https://files.example/${long(2100)}` } }] }],
+            ['metadata', { to: worker.gaii, contextId, parts: [{ kind: 'text', text: 'x' }], metadata: { blob: long(16_001) } }],
+        ];
+        for (const [field, body] of turns) {
+            const r = await send(body);
+            assert(r.status === 400 && JSON.stringify(r.body?.error).includes(field), `${field}: ${r.status} ${JSON.stringify(r.body?.error).slice(0, 300)}`);
+        }
     });
 
     await test('a turn for an absent principal is POSTed to its target, with the token and the header', async () => {

@@ -18,9 +18,14 @@
  *   validatePushConfigInput · publicPushConfig
  * @usage const { ok, defects, parts } = validateMessageInput(req.body);
  * @version-history
+ *   v1.1.0 — 2026-12-13 — Every string a caller sends has a length limit: a push target's url, id, token,
+ *     scheme names and credentials (PUSH_LIMITS), and a turn's `to`, a file part's uri, name and media
+ *     type, and the metadata of a part and of the turn (MESSAGE_LIMITS). Until now only the text and data
+ *     parts and the two ids were bounded, so a stored push address took whatever the body allowed.
  *   v1.0.0 — 2026-09-01 — Initial (Agent v2, V4).
  */
 import type { MessagePart, AgentV2PushConfigRecord } from '../storage/interface.js';
+import { INPUT_LIMITS } from './input-limits.js';
 
 /** What a stored turn says it is, for a reader that meets one on its own. */
 export const MESSAGE_SPEC = 'aimeat.message/v1';
@@ -39,6 +44,25 @@ export const MESSAGE_LIMITS = {
   maxDataBytes: 64_000,
   /** Characters in a contextId or taskId a caller chooses. */
   maxIdChars: 128,
+  /** Characters in a file part's address and a push target's address. */
+  maxUrlChars: INPUT_LIMITS.url,
+  /** Characters in a file part's name. */
+  maxFileNameChars: INPUT_LIMITS.title,
+  /** Characters in a file part's media type. */
+  maxMimeTypeChars: INPUT_LIMITS.name,
+  /** Characters in the principal a turn is addressed to. */
+  maxToChars: INPUT_LIMITS.key,
+  /** Serialized bytes of the metadata of one part, or of the turn. */
+  maxMetadataBytes: 16_000,
+} as const;
+
+/** What a push target may hold. The credentials are a bearer secret: a JWT with its claims is a few kB. */
+export const PUSH_LIMITS = {
+  maxIdChars: INPUT_LIMITS.id,
+  maxTokenChars: INPUT_LIMITS.line,
+  maxSchemes: 8,
+  maxSchemeChars: 64,
+  maxCredentialChars: 8192,
 } as const;
 
 export interface MessageDefect {
@@ -60,6 +84,14 @@ function isHttpUrl(v: unknown): boolean {
   } catch { return false; }
 }
 
+/** The first of these string fields past its limit, as a defect; null when all fit or are absent. */
+function tooLongField(at: string, fields: Array<[string, unknown, number]>): MessageDefect | null {
+  for (const [name, value, max] of fields) {
+    if (typeof value === 'string' && value.length > max) return { field: `${at}.${name}`, reason: `At most ${max} characters.` };
+  }
+  return null;
+}
+
 function validatePart(p: unknown, i: number, defects: MessageDefect[], field = 'parts'): MessagePart | null {
   const at = `${field}[${i}]`;
   if (!p || typeof p !== 'object' || Array.isArray(p)) {
@@ -69,6 +101,10 @@ function validatePart(p: unknown, i: number, defects: MessageDefect[], field = '
   const o = p as Record<string, unknown>;
   const metadata = (o.metadata && typeof o.metadata === 'object' && !Array.isArray(o.metadata))
     ? o.metadata as Record<string, unknown> : undefined;
+  if (metadata && JSON.stringify(metadata).length > MESSAGE_LIMITS.maxMetadataBytes) {
+    defects.push({ field: `${at}.metadata`, reason: `At most ${MESSAGE_LIMITS.maxMetadataBytes} bytes serialized.` });
+    return null;
+  }
 
   if (o.kind === 'text') {
     const text = typeof o.text === 'string' ? o.text : null;
@@ -87,6 +123,11 @@ function validatePart(p: unknown, i: number, defects: MessageDefect[], field = '
       defects.push({ field: `${at}.file.uri`, reason: 'Required: an http or https address for the file. A part contains a pointer, never bytes.' });
       return null;
     }
+    const tooLong = tooLongField(`${at}.file`, [
+      ['uri', f.uri, MESSAGE_LIMITS.maxUrlChars], ['name', f.name, MESSAGE_LIMITS.maxFileNameChars],
+      ['mimeType', f.mimeType, MESSAGE_LIMITS.maxMimeTypeChars],
+    ]);
+    if (tooLong) { defects.push(tooLong); return null; }
     const file: { name?: string; mimeType?: string; uri: string } = { uri: f.uri as string };
     if (str(f.name)) file.name = f.name as string;
     if (str(f.mimeType)) file.mimeType = f.mimeType as string;
@@ -164,6 +205,7 @@ export function validateMessageInput(value: unknown): { ok: boolean; defects: Me
 
   const to = str(b.to);
   if (!to) defects.push({ field: 'to', reason: 'Required: the principal this turn is addressed to.' });
+  else if (to.length > MESSAGE_LIMITS.maxToChars) defects.push({ field: 'to', reason: `At most ${MESSAGE_LIMITS.maxToChars} characters.` });
 
   const parts = validatePartsArray(b.parts, 'parts', defects);
 
@@ -179,6 +221,8 @@ export function validateMessageInput(value: unknown): { ok: boolean; defects: Me
   if (b.metadata !== undefined && b.metadata !== null
     && (typeof b.metadata !== 'object' || Array.isArray(b.metadata))) {
     defects.push({ field: 'metadata', reason: 'Must be a JSON object when given.' });
+  } else if (b.metadata && JSON.stringify(b.metadata).length > MESSAGE_LIMITS.maxMetadataBytes) {
+    defects.push({ field: 'metadata', reason: `At most ${MESSAGE_LIMITS.maxMetadataBytes} bytes serialized.` });
   }
 
   if (defects.length > 0) return { ok: false, defects };
@@ -223,6 +267,10 @@ export function validatePushConfigInput(value: unknown): { ok: boolean; defects:
   if (b.token !== undefined && b.token !== null && !str(b.token)) {
     defects.push({ field: 'token', reason: 'Must be a non-empty string when given.' });
   }
+  const tooLong = tooLongField('', [
+    ['url', b.url, MESSAGE_LIMITS.maxUrlChars], ['id', b.id, PUSH_LIMITS.maxIdChars], ['token', b.token, PUSH_LIMITS.maxTokenChars],
+  ]);
+  if (tooLong) defects.push({ ...tooLong, field: tooLong.field.slice(1) });
 
   let schemes: string[] = [];
   let credentials: string | null = null;
@@ -236,10 +284,15 @@ export function validatePushConfigInput(value: unknown): { ok: boolean; defects:
         defects.push({ field: 'authentication.schemes', reason: 'Required inside `authentication`: a non-empty array of scheme names, e.g. ["Bearer"].' });
       } else {
         schemes = a.schemes as string[];
+        if (schemes.length > PUSH_LIMITS.maxSchemes || schemes.some(s => s.length > PUSH_LIMITS.maxSchemeChars)) {
+          defects.push({ field: 'authentication.schemes', reason: `At most ${PUSH_LIMITS.maxSchemes} scheme names of at most ${PUSH_LIMITS.maxSchemeChars} characters each.` });
+        }
       }
       if (a.credentials !== undefined && a.credentials !== null) {
         if (!str(a.credentials)) defects.push({ field: 'authentication.credentials', reason: 'Must be a non-empty string when given.' });
-        else credentials = a.credentials as string;
+        else if ((a.credentials as string).length > PUSH_LIMITS.maxCredentialChars) {
+          defects.push({ field: 'authentication.credentials', reason: `At most ${PUSH_LIMITS.maxCredentialChars} characters.` });
+        } else credentials = a.credentials as string;
       }
     }
   }

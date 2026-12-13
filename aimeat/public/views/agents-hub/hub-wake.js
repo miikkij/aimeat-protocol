@@ -136,8 +136,8 @@ export function HubWake({ item, record, onChanged }) {
       ${adding
         ? html`<${Fields}>
             <${TextField} label=${w('wake.url', 'Address (https)')} value=${url} onInput=${setUrl} maxLength=${2048} placeholder="https://" />
-            <${TextField} label=${w('wake.token', 'Token (optional)')} value=${token} onInput=${setToken} maxLength=${256} />
-            <${TextField} label=${w('wake.key', 'Bearer key (optional)')} value=${key} onInput=${setKey} maxLength=${4096} secret
+            <${TextField} label=${w('wake.token', 'Token (optional)')} value=${token} onInput=${setToken} maxLength=${2048} />
+            <${TextField} label=${w('wake.key', 'Bearer key (optional)')} value=${key} onInput=${setKey} maxLength=${8192} secret
               hint=${editing?.authentication ? w('wake.keyAgain', 'Type the key again. If you save without it, the stored key is removed.') : undefined} />
             <${FormActions}>
               <${Loud} control disabled=${busy || !url.trim()} onClick=${add}>${w('wake.addDo', 'Save the address')}<//>
