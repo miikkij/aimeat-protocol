@@ -435,10 +435,14 @@ async function closeWaitingRequests(deps: CapabilityTestDeps, agentGaii: string,
     return { tasks: [] as AgentTaskRecord[] };
   });
   const requests = tasks.filter(t => t.title === HELLO_TEST_TASK.title && t.description.includes('aimeat_hello_test'));
+  let closed = 0;
   for (const t of requests) {
     const now = new Date().toISOString();
     try {
-      await deps.storage.updateAgentTask(t.id, { status: 'done', completedAt: now, lastEventAt: now, updatedAt: now });
+      // One conditioned write: an owner's Start between the list and here keeps the task active for
+      // its runtime (found by the change proof of 2026-12-13).
+      if (!await deps.storage.completeAgentTaskIfQueued(t.id, now)) continue;
+      closed++;
       await deps.storage.appendTaskEvent({
         id: randomUUID(), taskId: t.id, type: 'completed', timestamp: now,
         message: `The capability test is finished: ${result}. Closed by the node, because this task never started.`,
@@ -447,7 +451,7 @@ async function closeWaitingRequests(deps: CapabilityTestDeps, agentGaii: string,
       logger.warn('capability-test: waiting request not closed', { agent: agentGaii, task: t.id, error: String(err) });
     }
   }
-  if (requests.length) emitChange('agent-tasks');
+  if (closed) emitChange('agent-tasks');
 }
 
 const WHERE = new Set(['computer', 'this_node', 'another_service']);

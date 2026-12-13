@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Repository interface for agent task CRUD, events, and stall detection
  * @version-history
+ *   2026-12-13 — completeAgentTaskIfQueued: done only while the task is queued, in one statement.
  *   2026-12-12 — endAgentTaskUnlessEnded: end a task only while it has not ended, in one statement.
  *   2026-10-31 — countTasksByOwner rows are OwnerTaskCounts and carry done24h and done30d, done tasks
  *     of the last 24 hours and the last 30 days, rolling (the overview's activity counts).
@@ -52,6 +53,11 @@ export interface AgentTaskRepository {
    * True when this call ended it.
    */
   endAgentTaskUnlessEnded(id: string, status: 'failed' | 'declined', updatedAt: string): Promise<boolean>;
+  /**
+   * Mark a task done only while it is still queued, in one statement (the capability test closing an
+   * owner's request that never started). True when the row changed; false when a Start got there first.
+   */
+  completeAgentTaskIfQueued(id: string, at: string): Promise<boolean>;
   deleteAgentTask(id: string): Promise<boolean>;
 
   appendTaskEvent(event: AgentTaskEventRecord): Promise<AgentTaskEventRecord>;

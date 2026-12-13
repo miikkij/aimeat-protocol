@@ -8,6 +8,7 @@
  * @structure agentTaskMethods
  * @usage Object.assign(SqliteStorage.prototype, agentTaskMethods) in ../index.ts
  * @version-history
+ *   2026-12-13 — completeAgentTaskIfQueued (repos/agent-task.ts).
  *   2026-12-12 — endAgentTaskUnlessEnded (repos/agent-task.ts).
  *   2026-10-31 — countTasksByOwner returns OwnerTaskCounts (done24h and done30d added).
  *   v1.0.0 — 2026-10-05 — 12 methods (createAgentTask, getAgentTask, findLiveTaskByDedupeKey, …) moved here
@@ -51,6 +52,10 @@ export const agentTaskMethods = {
 
   async endAgentTaskUnlessEnded(this: SqliteStorage, id: string, status: 'failed' | 'declined', updatedAt: string): Promise<boolean> {
     return agentTaskRepo.endAgentTaskUnlessEnded(this.db, id, status, updatedAt);
+  },
+
+  async completeAgentTaskIfQueued(this: SqliteStorage, id: string, at: string): Promise<boolean> {
+    return agentTaskRepo.completeAgentTaskIfQueued(this.db, id, at);
   },
 
   async deleteAgentTask(this: SqliteStorage, id: string): Promise<boolean> {
