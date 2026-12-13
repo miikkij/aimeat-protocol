@@ -51,7 +51,7 @@
         "aimeat/src/services/packages/catalogue/place-buy.ts",
         "aimeat/src/services/agent/identities.ts"
       ],
-      "digest": "sha256:e5c9772a0bc40a56869e69a8"
+      "digest": "sha256:eac1e416bb56c091e6a1764d"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
