@@ -75,7 +75,7 @@ export function HubCapability({ item }) {
     } catch (err) { setSaid({ ok: false, text: err?.message || String(err) }); } finally { setBusy(false); }
   };
 
-  const head = html`<${SubHeading} level=${3}><${HelpLabel} term="concept.capability_map">${w('cap.title', 'How well it uses AIMEAT')}<//><//>`;
+  const head = html`<${SubHeading} level=${3}><${HelpLabel} term="concept.capability_map">${w('cap.title', 'Capability map')}<//><//>`;
   if (data === undefined) return head;
   const askButton = html`<${Actions}><${Action} small disabled=${busy} onClick=${ask}>${data?.finishedAt ? w('cap.again', 'Run the test again') : w('cap.ask', 'Ask it to take the test')}<//><//>`;
   const done = data && data.finishedAt && Array.isArray(data.items) && data.items.length;

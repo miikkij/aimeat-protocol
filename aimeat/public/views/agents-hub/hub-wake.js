@@ -96,7 +96,7 @@ export function HubWake({ item, record }) {
 
   return html`
     <${Stack} gap="small">
-      <${SubHeading} level=${3}><${HelpLabel} term="agent.wake_address">${w('wake.title', 'Where to wake it')}<//><//>
+      <${SubHeading} level=${3}><${HelpLabel} term="agent.wake_address">${w('wake.title', 'Wake address')}<//><//>
       ${list === null ? null : list.length === 0
         ? html`<${Note} kind="quiet">${w('wake.none', 'No wake address. It sees new work when it connects next time.')}<//>`
         : html`<${Facts} rows=${list.map((row) => ({
@@ -107,8 +107,8 @@ export function HubWake({ item, record }) {
       ${adding
         ? html`<${Fields}>
             <${TextField} label=${w('wake.url', 'Address (https)')} value=${url} onInput=${setUrl} maxLength=${2048} placeholder="https://" />
-            <${TextField} label=${w('wake.token', 'Token it sends back (optional)')} value=${token} onInput=${setToken} maxLength=${256} />
-            <${TextField} label=${w('wake.key', 'Bearer key the address asks for (optional)')} value=${key} onInput=${setKey} maxLength=${4096} secret />
+            <${TextField} label=${w('wake.token', 'Token (optional)')} value=${token} onInput=${setToken} maxLength=${256} />
+            <${TextField} label=${w('wake.key', 'Bearer key (optional)')} value=${key} onInput=${setKey} maxLength=${4096} secret />
             <${FormActions}>
               <${Loud} control disabled=${busy || !url.trim()} onClick=${add}>${w('wake.addDo', 'Save the address')}<//>
               <${Action} disabled=${busy} onClick=${() => setAdding(false)}>${w('wake.cancel', 'Cancel')}<//>

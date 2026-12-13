@@ -88,7 +88,7 @@ export function HubIdentities({ item }) {
 
   return html`
     <${Stack} gap="small">
-      <${SubHeading} level=${3}><${HelpLabel} term="concept.agent_other_identities">${w('ids.title', 'Its identities in other systems')}<//><//>
+      <${SubHeading} level=${3}><${HelpLabel} term="concept.agent_other_identities">${w('ids.title', 'Identities in other systems')}<//><//>
       ${list === null ? null : list.length === 0
         ? html`<${Note} kind="quiet">${w('ids.none', 'It has told of no identity in another system, and you have added none.')}<//>`
         : html`<${Facts} rows=${list.map((row) => ({
@@ -103,8 +103,8 @@ export function HubIdentities({ item }) {
         ? html`<${Fields}>
             <${Select} label=${w('ids.system', 'System')} value=${system} onChange=${setSystem}
               options=${SYSTEMS.map((s) => [s, systemName(s)])} />
-            <${TextField} label=${w('ids.id', 'Its identity there')} value=${id} onInput=${setId} maxLength=${300} />
-            <${TextField} label=${w('ids.url', 'Address of its card or key (https), for the check')} value=${url} onInput=${setUrl} maxLength=${500} placeholder="https://" />
+            <${TextField} label=${w('ids.id', 'Identifier')} value=${id} onInput=${setId} maxLength=${300} />
+            <${TextField} label=${w('ids.url', 'Card or key address (https)')} value=${url} onInput=${setUrl} maxLength=${500} placeholder="https://" />
             <${FormActions}>
               <${Loud} control disabled=${busy || !id.trim()} onClick=${add}>${w('ids.addDo', 'Add the identity')}<//>
               <${Action} disabled=${busy} onClick=${() => setAdding(false)}>${w('ids.cancel', 'Cancel')}<//>
