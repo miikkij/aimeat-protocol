@@ -27,6 +27,8 @@
  * @structure registerAgentMoveRoute(router, config, storage)
  * @usage registerAgentMoveRoute(router, config, storage);
  * @version-history
+ *   2026-12-13 — A failed move puts the agent's earlier token mark back: no key was given, so the
+ *     person's own approval stays theirs (change-prover run).
  *   2026-12-13 — A move records the access token whose session pressed on the agent (null for the
  *     person's own sign-in), so revoking that token ends the key it gave (services/owner/pat-approvals.ts;
  *     security review M3).
@@ -119,6 +121,7 @@ export function registerAgentMoveRoute(router: Router, config: AimeatConfig, sto
       res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', PAT_GONE));
       return;
     }
+    const markBefore = record.approvedByPat ?? null;
     await storage.updateAgent(record.gaii, { approvedByPat: viaPat });
 
     // A waiting agent's order is changed first, so the connector it was ordered to before is no
@@ -149,6 +152,9 @@ export function registerAgentMoveRoute(router: Router, config: AimeatConfig, sto
         emitChange('agents');
         return;
       }
+      // Nothing was approved: the agent keeps the key and the mark it had, so a later revoke of this
+      // token does not end an approval the person gave in another way.
+      await storage.updateAgent(record.gaii, { approvedByPat: markBefore });
       logger.warn('Agent move failed', { event: 'agent_v2.move_failed', owner, name, code: out.code });
       res.status(out.status).json(error(config.nodeId, out.code, out.message, undefined, out.details));
       return;

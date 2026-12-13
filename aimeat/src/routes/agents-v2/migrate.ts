@@ -31,6 +31,8 @@
  * @structure registerAgentV2MigrateRoutes(router, config, storage)
  * @usage registerAgentV2MigrateRoutes(router, config, storage);
  * @version-history
+ *   2026-12-13 — An agent the press did not move gets its earlier token mark back, on a failed and on a
+ *     partial migration (change-prover run).
  *   2026-12-13 — A migration press records the access token whose session pressed on each agent it
  *     offers (null for the person's own sign-in), so revoking that token ends the keys it gave
  *     (services/owner/pat-approvals.ts; security review M3).
@@ -269,7 +271,13 @@ export function registerAgentV2MigrateRoutes(router: Router, config: AimeatConfi
       res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', PAT_GONE));
       return;
     }
+    const marksBefore = new Map(batch.map(a => [a.gaii, a.approvedByPat ?? null]));
     for (const a of batch) await storage.updateAgent(a.gaii, { approvedByPat: viaPat });
+    // An agent that did not move keeps its old key, so it keeps the mark it had: a later revoke of
+    // this token must not end an approval the person gave in another way.
+    const restoreMarks = async (gaiis: string[]) => {
+      for (const g of gaiis) await storage.updateAgent(g, { approvedByPat: marksBefore.get(g) ?? null });
+    };
 
     const grantId = randomBytes(16).toString('hex');
     await storage.createAgentEnrolmentGrant({
@@ -320,6 +328,7 @@ export function registerAgentV2MigrateRoutes(router: Router, config: AimeatConfi
     } catch (err) {
       const code = (err as { code?: string }).code ?? 'ENROL_FAILED';
       logger.warn('migrate: the daemon did not complete the enrolment', { owner, grantId, error: String(err) });
+      await restoreMarks(batch.map(a => a.gaii));
       res.status(502).json(error(config.nodeId, code,
         'Your connector did not finish the move. Nothing changed: the agents are exactly as they were. Check that it is up to date and press again.',
         undefined, { would_move: batch.map(a => a.name) }));
@@ -328,6 +337,7 @@ export function registerAgentV2MigrateRoutes(router: Router, config: AimeatConfi
 
     if (!enrolResult.ok) {
       logger.warn('migrate: the enrolment was refused', { owner, grantId, result: enrolResult.result });
+      await restoreMarks(batch.map(a => a.gaii));
       // NAME THE PARTY THAT ACTUALLY REFUSED. This said "your connector refused the move" whatever
       // came back, and the refusal a real owner hit had been made HERE — the enrol route's own card
       // limit — so the sentence sent them to look at a daemon that had done nothing wrong.
@@ -348,6 +358,7 @@ export function registerAgentV2MigrateRoutes(router: Router, config: AimeatConfi
       .filter(a => after.find(x => x.gaii === a.gaii)?.identityVersion === 2)
       .map(a => a.name);
     const stillStuck = batch.map(a => a.name).filter(n => !moved.includes(n));
+    await restoreMarks(batch.filter(a => stillStuck.includes(a.name)).map(a => a.gaii));
 
     // NO ACCOUNT EVENT. The kinds are a closed union and adding one is a locale key in three
     // languages plus a call site — worth it for something a person needs told about without asking,
