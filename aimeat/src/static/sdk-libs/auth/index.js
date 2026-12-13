@@ -10,6 +10,8 @@
  *   listeners; attach('auth', auth) + version.
  * @usage <script src="/v1/libs/aimeat-auth.js"></script>  const s = await AIMEAT.auth.login();
  * @version-history
+ *   v1.12.1 — 2026-12-13 — The bundle version moves: a checked emailed link closed unposted comes back
+ *     to the next sign-in dialog (modal-link-confirm.js heldLoginLink).
  *   v1.12.0 — 2026-12-13 — A federated sign-in in which the password stays at home (decision
  *     2026-12-13, P5): `?auth_step=federated_start` opens the home node's confirm step
  *     (modal-federated.js), and `?auth_step=federated_signin` with the attestation in the fragment
@@ -220,4 +222,4 @@ if (typeof document !== 'undefined' && document.readyState === 'loading' && docu
 }
 
 const ns = attach('auth', auth);
-ns.version = '2026-12-13-001';
+ns.version = '2026-12-13-002';

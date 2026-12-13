@@ -23,7 +23,12 @@
  *   THE PRESS (2026-12-01): an emailed link the node checked without spending opens the dialog on
  *   one Sign in button whose form posts the token (modal-link-confirm.js), read from the fragment
  *   (auth-error.js readLoginLinkFragment). FIRST FAIL: neither existed before.
+ *
+ *   THE HELD LINK (2026-12-13): a checked link closed unposted comes back to the next dialog that opens
+ *   without a step of its own. FIRST FAIL: against modal.js v1.32.0 the second dialog opened on the
+ *   password form and the email form.
  * @version-history
+ *   2026-12-13 -- A checked link closed unposted comes back to the next dialog.
  *   2026-12-01 -- The press that spends a checked link, and the fragment it is read from.
  *   2026-12-01 -- The emailed-link step's send cases.
  *   2026-11-08 -- Initial (secaudit2026nov08b round 15b).
@@ -37,7 +42,7 @@ const h = vi.hoisted(() => ({
 }));
 
 const DICTS: Record<string, Record<string, string>> = {
-  en: { keyCredTitle: 'Your sign-in details', twoStepTitle: 'Set up two-step sign-in', loginLinkSent: 'We sent a link.', totpTitle: 'Two-step sign-in' },
+  en: { keyCredTitle: 'Your sign-in details', twoStepTitle: 'Set up two-step sign-in', loginLinkSent: 'We sent a link.', totpTitle: 'Two-step sign-in', linkConfirmTitle: 'Sign in with your emailed link' },
   fi: { keyCredTitle: 'Kirjautumistietosi', twoStepTitle: 'Ota kaksivaiheinen kirjautuminen käyttöön', loginLinkSent: 'Lähetimme linkin.', totpTitle: 'Kaksivaiheinen kirjautuminen' },
 };
 
@@ -73,6 +78,8 @@ function makeElement(tag: string, id: string, hidden: boolean, attrs: string): a
     setSelectionRange() {},
     querySelectorAll: () => [],
     click() { if (!this.disabled) (listeners.click ?? []).forEach(fn => fn({ preventDefault() {}, stopPropagation() {} })); },
+    /** The browser's submit of a form, without the navigation. */
+    submit() { (listeners.submit ?? []).forEach(fn => fn({ preventDefault() {} })); },
   };
 }
 
@@ -271,6 +278,11 @@ describe('the sign-in dialog\'s language switch keeps the view on screen', () =>
 
 describe('an emailed link the node checked waits for the person\'s press (2026-12-01)', () => {
   const TOKEN = 'ab'.repeat(32);
+  // The page holds a checked link until it is posted; post it so the next case starts with none.
+  afterEach(async () => {
+    await open({});
+    if ($('aimeat-link-confirm-view')?.style.display === '') $('aimeat-lc-form').submit();
+  });
 
   it('the fragment the GET hands on is read once and removed from the address', async () => {
     const { readLoginLinkFragment } = await import('../../src/static/sdk-libs/auth/auth-error.js');
@@ -296,6 +308,39 @@ describe('an emailed link the node checked waits for the person\'s press (2026-1
     await pressLang('fi');
     expect($('aimeat-link-confirm-view').style.display).toBe('');
     expect($('aimeat-lc-token').value).toBe(TOKEN);
+  });
+
+  it('closed unposted, the link comes back to any sign-in button, never a new email sign-in (2026-12-13)', async () => {
+    await open({ loginLink: { token: TOKEN, back: '/v1/home' } });
+    modalEl.remove();
+    // The signed-in-only node's sign-in page opens the dialog with no step; a node the store sold
+    // opens it on the email form (linkFirst). Both return to the link's press.
+    for (const opts of [{}, { linkFirst: true }]) {
+      await open(opts);
+      expect($('aimeat-link-confirm-view').style.display, JSON.stringify(opts)).toBe('');
+      expect($('aimeat-lc-token').value).toBe(TOKEN);
+      expect($('aimeat-lc-redirect').value).toBe('/v1/home');
+      // Opened with no dictionary, it is redrawn in the one that loads, still on the press.
+      expect(modalEl.innerHTML).toContain('Sign in with your emailed link');
+      modalEl.remove();
+    }
+    expect(h.calls.filter(p => p.includes('magic-link'))).toHaveLength(0);
+  });
+
+  it('a caller that opens a step of its own keeps it, and a posted link is not offered again', async () => {
+    await open({ loginLink: { token: TOKEN } });
+    await open({ tab: 'register' });
+    expect($('aimeat-link-confirm-view').style.display).toBe('none');
+    expect($('aimeat-tab-register').style.display).toBe('');
+    await open({ linkFirst: true, authError: 'INVALID_TOKEN' });
+    expect($('aimeat-link-confirm-view').style.display).toBe('none');
+
+    await open({});
+    expect($('aimeat-link-confirm-view').style.display).toBe('');
+    $('aimeat-lc-form').submit();
+    await open({});
+    expect($('aimeat-link-confirm-view').style.display).toBe('none');
+    expect($('aimeat-modal-body').style.display).toBe('');
   });
 });
 

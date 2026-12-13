@@ -2295,7 +2295,7 @@
   }
   function wireTotpStep(ctx) {
     var i = ctx.i;
-    var pending = null;
+    var pending2 = null;
     var codeEl = (
       /** @type {any} */
       document.getElementById("aimeat-totp-code")
@@ -2318,7 +2318,7 @@
       errEl.style.display = "block";
     }
     function forget() {
-      pending = null;
+      pending2 = null;
       codeEl.value = "";
       backupEl.value = "";
     }
@@ -2342,7 +2342,7 @@
       ctx.showView("login");
     });
     goBtn.addEventListener("click", async function() {
-      if (!pending) {
+      if (!pending2) {
         ctx.showView("login");
         return;
       }
@@ -2362,14 +2362,14 @@
       goBtn.disabled = true;
       var secondFactor = code ? { totpCode: code } : { backupCode: backup };
       try {
-        if (pending.link) {
+        if (pending2.link) {
           var done = await submitLinkCode(secondFactor, ctx.restoreSession);
           forget();
           ctx.onSuccess(done.session);
           if (done.redirect) goTo(done.redirect);
           return;
         }
-        var session = await ctx.submit(pending.username, pending.password, secondFactor);
+        var session = await ctx.submit(pending2.username, pending2.password, secondFactor);
         forget();
         ctx.onSuccess(session);
       } catch (e) {
@@ -2384,7 +2384,7 @@
       }
     });
     function open(next) {
-      pending = next;
+      pending2 = next;
       codeEl.value = "";
       backupEl.value = "";
       errEl.style.display = "none";
@@ -2398,8 +2398,8 @@
     return {
       /** What the step holds while it is on screen, for the language switch (modal-view-keep.js). */
       keep: function() {
-        if (!pending) return null;
-        return { pending, code: codeEl.value, backup: backupEl.value };
+        if (!pending2) return null;
+        return { pending: pending2, code: codeEl.value, backup: backupEl.value };
       },
       /** Draw the step again with what keep() returned: the same sign-in waits for its code. */
       resume: function(state) {
@@ -3250,6 +3250,12 @@
   }
 
   // src/static/sdk-libs/auth/modal-link-confirm.js
+  var HOLD_MS = 15 * 60 * 1e3;
+  var pending = null;
+  function heldLoginLink() {
+    if (pending && Date.now() - pending.at > HOLD_MS) pending = null;
+    return pending ? pending.link : null;
+  }
   function linkConfirmViewHtml(i) {
     return '<div id="aimeat-link-confirm-view" class="aimeat-body" style="display:none"><h3 class="aimeat-sub-title">' + escHtml(i.linkConfirmTitle || "Sign in with your link") + '</h3><p class="aimeat-sub-desc">' + escHtml(i.linkConfirmDesc || "Press the button to sign in on this device. The link works once.") + '</p><form id="aimeat-lc-form" class="aimeat-lc-form" method="POST" action="' + escHtml(NODE_URL + "/v1/ghii/magic-link/open") + '"><input type="hidden" name="token" id="aimeat-lc-token"><input type="hidden" name="redirect" id="aimeat-lc-redirect"><div class="aimeat-actions"><button type="submit" id="aimeat-lc-go" class="aimeat-go">' + escHtml(i.linkConfirmGo || "Sign in") + "</button></div></form></div>";
   }
@@ -3272,6 +3278,7 @@
     function open(link) {
       if (!link || !link.token) return;
       held = link;
+      if (!pending || pending.link.token !== link.token) pending = { link, at: Date.now() };
       tokenEl.value = link.token;
       backEl.value = link.back || "";
       ctx.showView("link-confirm");
@@ -3281,6 +3288,7 @@
     }
     if (form) {
       form.addEventListener("submit", function() {
+        pending = null;
         goBtn.textContent = i.working || "Working...";
         goBtn.disabled = true;
       });
@@ -3454,10 +3462,10 @@
         emailInput.focus();
       }, 50);
     }
-    function attachEmail(pending, email) {
+    function attachEmail(pending2, email) {
       return api2("/v1/ghii/login/attach-email", {
         method: "POST",
-        body: JSON.stringify({ username: pending.username, password: pending.password, email })
+        body: JSON.stringify({ username: pending2.username, password: pending2.password, email })
       });
     }
     async function sendEmailCode() {
@@ -3482,17 +3490,17 @@
       );
       btn.textContent = i.working || "Working...";
       btn.disabled = true;
-      var pending = pendingEmailLogin;
+      var pending2 = pendingEmailLogin;
       try {
         var res;
-        if (pending.mode === "register") {
+        if (pending2.mode === "register") {
           res = await api2("/v1/ghii", {
             method: "POST",
             credentials: "include",
             body: JSON.stringify({
-              username: pending.username,
-              display_name: pending.displayName,
-              password: pending.password,
+              username: pending2.username,
+              display_name: pending2.displayName,
+              password: pending2.password,
               email,
               // The account's locale, so the verification code arrives in the language the
               // person is reading right now. Without it every account was created locale-less
@@ -3501,18 +3509,18 @@
             })
           }).catch(function(e) {
             if (e.code !== "NAME_TAKEN") throw e;
-            return attachEmail(pending, email).catch(function(e2) {
+            return attachEmail(pending2, email).catch(function(e2) {
               if (e2.code === "ALREADY_VERIFIED") return null;
               throw e;
             });
           });
           if (res === null) {
             try {
-              await auth2.loginWithPassword(pending.username, pending.password);
+              await auth2.loginWithPassword(pending2.username, pending2.password);
             } catch (le) {
               if (twoStepAsked(le)) return;
               if (le.code !== "TOTP_REQUIRED") throw le;
-              totpStep.openTotpStep(pending.username, pending.password);
+              totpStep.openTotpStep(pending2.username, pending2.password);
               return;
             }
             pendingEmailLogin = null;
@@ -3520,9 +3528,9 @@
             return;
           }
         } else {
-          res = await attachEmail(pending, email);
+          res = await attachEmail(pending2, email);
         }
-        pending.verificationId = res.data && res.data.verification_id;
+        pending2.verificationId = res.data && res.data.verification_id;
         document.getElementById("aimeat-em-step1").style.display = "none";
         document.getElementById("aimeat-em-step2").style.display = "";
         setTimeout(function() {
@@ -3530,7 +3538,7 @@
         }, 50);
       } catch (e) {
         var emailRefusal = e.code === "EMAIL_TAKEN" ? i.errEmailTaken || "That email is already in use on another account. Give another address." : (e.code === "VALIDATION_ERROR" || e.code === "INVALID_INPUT") && /email/i.test(JSON.stringify(e.details || "") + " " + (e.message || "")) ? i.errEmailInvalid || "Please enter a valid email address." : "";
-        if (emailRefusal && pending.optional && ctx.refuseEmail) {
+        if (emailRefusal && pending2.optional && ctx.refuseEmail) {
           pendingEmailLogin = null;
           ctx.refuseEmail(emailRefusal);
           return;
@@ -3752,6 +3760,10 @@
   })();
   function showLoginModal2(opts, renderBtn, onClosed) {
     if (signupInProgress()) return;
+    if (!opts.loginLink && !opts.authError && !opts.secondFactorLink && !opts.twoStepSetup && !opts.keyCredentials && !opts.federatedStart && opts.tab !== "register") {
+      var heldLink = heldLoginLink();
+      if (heldLink) opts.loginLink = heldLink;
+    }
     var i = opts.i18n || {};
     var lang = currentModalLang();
     var signInOnly = !!opts.signInOnly;
@@ -3798,6 +3810,11 @@
     }
     function busyOrAway() {
       var body = document.getElementById("aimeat-modal-body"), away = !!body && body.style.display === "none";
+      var press = document.getElementById("aimeat-link-confirm-view");
+      if (away && press && press.style.display !== "none" && steps["link-confirm"] && steps["link-confirm"].keep()) {
+        opts.loginLink = steps["link-confirm"].keep();
+        return !!modal.querySelector("button:disabled");
+      }
       if (away && linkFirst && !opts.linkFirstRedrawn) {
         opts.linkFirstRedrawn = true;
         opts.linkFirstOpened = false;
@@ -5509,13 +5526,13 @@
     var cancelEl = document.getElementById("aimeat-sn-cancel");
     if (cancelEl) cancelEl.addEventListener("click", close);
   }
-  function showGoogleSignupModal(pending, i) {
+  function showGoogleSignupModal(pending2, i) {
     i = i || {};
-    if (pending && pending.mode === "link_existing") {
-      var hint = pending.existing_hint ? " " + fillTemplate(i.signupLinkHint || "(Username hint: {hint}.)", { hint: pending.existing_hint }) : "";
+    if (pending2 && pending2.mode === "link_existing") {
+      var hint = pending2.existing_hint ? " " + fillTemplate(i.signupLinkHint || "(Username hint: {hint}.)", { hint: pending2.existing_hint }) : "";
       showSignupNoticeModal(i, {
         title: i.signupLinkTitle || "This email already has an account",
-        body: fillTemplate(i.signupLinkIntro || "An AIMEAT account already uses {email}, but its email has not been verified yet. Sign in with your username and password once: that verifies your email, and after that this sign-in connects to your account automatically.", { email: pending.email || "" }) + hint,
+        body: fillTemplate(i.signupLinkIntro || "An AIMEAT account already uses {email}, but its email has not been verified yet. Sign in with your username and password once: that verifies your email, and after that this sign-in connects to your account automatically.", { email: pending2.email || "" }) + hint,
         primaryLabel: i.signupLinkSignInBtn || "Sign in with password",
         showCancel: true,
         onPrimary: function() {
@@ -5530,8 +5547,8 @@
     var modal = document.createElement("div");
     modal.id = "aimeat-modal";
     document.body.appendChild(modal);
-    var emailNote = pending.email ? '<p style="margin:0 0 14px;font-size:13px;color:#6B7280">' + escHtml(fillTemplate(i.signupEmailNote || "Signing up as {email}", { email: pending.email })) + "</p>" : "";
-    modal.innerHTML = '<style>.aimeat-inp{width:100%;padding:11px 14px;border:1.5px solid #E5E7EB;border-radius:10px;font-family:DM Sans,system-ui,sans-serif;font-size:15px;color:#1A1A2E;background:#FAFAF8;box-sizing:border-box;transition:all .15s;outline:none}.aimeat-inp:focus{border-color:#E8564A;box-shadow:0 0 0 3px rgba(232,86,74,.1)}.aimeat-go{flex:1;padding:12px;background:linear-gradient(135deg,#E8564A,#D4493F);color:#fff;border:none;border-radius:10px;cursor:pointer;font-weight:700;font-size:15px;font-family:DM Sans,system-ui,sans-serif;box-shadow:0 2px 8px rgba(232,86,74,.25);transition:transform .15s,box-shadow .15s}.aimeat-go:disabled{opacity:.55;cursor:not-allowed;box-shadow:none}.aimeat-label{display:block;margin-bottom:5px;font-size:12px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:#6B7280}.aimeat-cancel{padding:12px 20px;background:none;color:#1A1A2E;border:1px solid #E5E7EB;border-radius:10px;cursor:pointer;font-size:15px;font-weight:500;font-family:DM Sans,system-ui,sans-serif;transition:background .15s}.aimeat-cancel:hover{background:#F3F4F6}</style><div style="position:fixed;inset:0;background:rgba(26,26,46,.4);backdrop-filter:blur(8px);display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;z-index:99999;font-family:DM Sans,system-ui,sans-serif;padding:24px"><div style="background:#FFFFFF;border-radius:16px;max-width:440px;width:100%;margin:auto;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.15),0 0 0 1px rgba(0,0,0,.05)"><div style="padding:28px 32px 24px"><h2 style="margin:0 0 8px;font-size:21px;font-weight:800;color:#1A1A2E">' + escHtml(i.signupTitle || "Choose your username") + '</h2><p style="margin:0 0 6px;font-size:14px;color:#6B7280;line-height:1.5">' + escHtml(i.signupIntro || "You're signing in for the first time. Pick the username for your AIMEAT account.") + "</p>" + emailNote + '<label class="aimeat-label" for="aimeat-su-name">' + escHtml(i.signupUsernameLabel || "Username") + '</label><input id="aimeat-su-name" class="aimeat-inp" autocomplete="off" autocapitalize="none" spellcheck="false" value="' + escHtml(pending.suggested || "") + '"><p id="aimeat-su-status" style="margin:6px 0 0;font-size:13px;min-height:18px"></p><p style="margin:8px 0 0;font-size:12px;color:#9CA3AF;line-height:1.45">' + escHtml(i.signupSuggestedHint || "We suggested one from your account. Change it to anything you like.") + '</p><div style="margin:16px 0 0;padding:12px 14px;background:#FFF7ED;border:1px solid #FED7AA;border-radius:10px;font-size:13px;color:#9A3412;line-height:1.5">' + escHtml(i.signupPermanentWarning || "This username is permanent. It identifies you across AIMEAT and cannot be changed later — the only way to change it is to delete your account and create a new one.") + '</div><label class="aimeat-label" for="aimeat-su-display" style="margin-top:16px">' + escHtml(i.signupDisplayNameLabel || "Display name") + '</label><input id="aimeat-su-display" class="aimeat-inp" autocomplete="off" maxlength="80" value="' + escHtml(pending.displayName || "") + '"><p style="margin:6px 0 0;font-size:12px;color:#9CA3AF;line-height:1.45">' + escHtml(i.signupDisplayNameHint || "Shown to others. Not permanent, you can change it anytime later.") + '</p><div style="display:flex;gap:10px;margin-top:20px"><button id="aimeat-su-create" class="aimeat-go">' + escHtml(i.signupCreateBtn || "Create my account") + '</button><button id="aimeat-su-cancel" class="aimeat-cancel">' + escHtml(i.signupCancelBtn || "Cancel") + '</button></div><p id="aimeat-su-err" style="margin:10px 0 0;font-size:13px;color:#ef4444;display:none"></p></div></div></div>';
+    var emailNote = pending2.email ? '<p style="margin:0 0 14px;font-size:13px;color:#6B7280">' + escHtml(fillTemplate(i.signupEmailNote || "Signing up as {email}", { email: pending2.email })) + "</p>" : "";
+    modal.innerHTML = '<style>.aimeat-inp{width:100%;padding:11px 14px;border:1.5px solid #E5E7EB;border-radius:10px;font-family:DM Sans,system-ui,sans-serif;font-size:15px;color:#1A1A2E;background:#FAFAF8;box-sizing:border-box;transition:all .15s;outline:none}.aimeat-inp:focus{border-color:#E8564A;box-shadow:0 0 0 3px rgba(232,86,74,.1)}.aimeat-go{flex:1;padding:12px;background:linear-gradient(135deg,#E8564A,#D4493F);color:#fff;border:none;border-radius:10px;cursor:pointer;font-weight:700;font-size:15px;font-family:DM Sans,system-ui,sans-serif;box-shadow:0 2px 8px rgba(232,86,74,.25);transition:transform .15s,box-shadow .15s}.aimeat-go:disabled{opacity:.55;cursor:not-allowed;box-shadow:none}.aimeat-label{display:block;margin-bottom:5px;font-size:12px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;color:#6B7280}.aimeat-cancel{padding:12px 20px;background:none;color:#1A1A2E;border:1px solid #E5E7EB;border-radius:10px;cursor:pointer;font-size:15px;font-weight:500;font-family:DM Sans,system-ui,sans-serif;transition:background .15s}.aimeat-cancel:hover{background:#F3F4F6}</style><div style="position:fixed;inset:0;background:rgba(26,26,46,.4);backdrop-filter:blur(8px);display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;z-index:99999;font-family:DM Sans,system-ui,sans-serif;padding:24px"><div style="background:#FFFFFF;border-radius:16px;max-width:440px;width:100%;margin:auto;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.15),0 0 0 1px rgba(0,0,0,.05)"><div style="padding:28px 32px 24px"><h2 style="margin:0 0 8px;font-size:21px;font-weight:800;color:#1A1A2E">' + escHtml(i.signupTitle || "Choose your username") + '</h2><p style="margin:0 0 6px;font-size:14px;color:#6B7280;line-height:1.5">' + escHtml(i.signupIntro || "You're signing in for the first time. Pick the username for your AIMEAT account.") + "</p>" + emailNote + '<label class="aimeat-label" for="aimeat-su-name">' + escHtml(i.signupUsernameLabel || "Username") + '</label><input id="aimeat-su-name" class="aimeat-inp" autocomplete="off" autocapitalize="none" spellcheck="false" value="' + escHtml(pending2.suggested || "") + '"><p id="aimeat-su-status" style="margin:6px 0 0;font-size:13px;min-height:18px"></p><p style="margin:8px 0 0;font-size:12px;color:#9CA3AF;line-height:1.45">' + escHtml(i.signupSuggestedHint || "We suggested one from your account. Change it to anything you like.") + '</p><div style="margin:16px 0 0;padding:12px 14px;background:#FFF7ED;border:1px solid #FED7AA;border-radius:10px;font-size:13px;color:#9A3412;line-height:1.5">' + escHtml(i.signupPermanentWarning || "This username is permanent. It identifies you across AIMEAT and cannot be changed later — the only way to change it is to delete your account and create a new one.") + '</div><label class="aimeat-label" for="aimeat-su-display" style="margin-top:16px">' + escHtml(i.signupDisplayNameLabel || "Display name") + '</label><input id="aimeat-su-display" class="aimeat-inp" autocomplete="off" maxlength="80" value="' + escHtml(pending2.displayName || "") + '"><p style="margin:6px 0 0;font-size:12px;color:#9CA3AF;line-height:1.45">' + escHtml(i.signupDisplayNameHint || "Shown to others. Not permanent, you can change it anytime later.") + '</p><div style="display:flex;gap:10px;margin-top:20px"><button id="aimeat-su-create" class="aimeat-go">' + escHtml(i.signupCreateBtn || "Create my account") + '</button><button id="aimeat-su-cancel" class="aimeat-cancel">' + escHtml(i.signupCancelBtn || "Cancel") + '</button></div><p id="aimeat-su-err" style="margin:10px 0 0;font-size:13px;color:#ef4444;display:none"></p></div></div></div>';
     var input = (
       /** @type {any} */
       document.getElementById("aimeat-su-name")
@@ -5610,13 +5627,13 @@
       createBtn.textContent = i.signupCreating || "Creating account...";
       errEl.style.display = "none";
       try {
-        var res = await api("/v1/ghii/login/" + (pending.provider || "google").split(":").join("/") + "/finalize", {
+        var res = await api("/v1/ghii/login/" + (pending2.provider || "google").split(":").join("/") + "/finalize", {
           method: "POST",
           credentials: "include",
           body: JSON.stringify({ username: name, displayName })
         });
         cleanSignupParam();
-        var redirect = res && res.data && res.data.redirect || pending.redirect || "/";
+        var redirect = res && res.data && res.data.redirect || pending2.redirect || "/";
         location.href = NODE_URL + redirect;
       } catch (e) {
         var msg = e && e.message ? e.message : "Could not create account";
@@ -5653,15 +5670,15 @@
       });
     }
     api("/v1/ghii/login/pending", { credentials: "include" }).then(function(res) {
-      var pending = res && res.data;
-      if (!pending) {
+      var pending2 = res && res.data;
+      if (!pending2) {
         showExpired();
         return;
       }
       loadModalI18n(currentModalLang()).then(function(i) {
-        showGoogleSignupModal(pending, i || {});
+        showGoogleSignupModal(pending2, i || {});
       }).catch(function() {
-        showGoogleSignupModal(pending, {});
+        showGoogleSignupModal(pending2, {});
       });
     }).catch(function() {
       showExpired();
@@ -5909,5 +5926,5 @@
     });
   }
   var ns = attach("auth", auth);
-  ns.version = "2026-12-13-001";
+  ns.version = "2026-12-13-002";
 })();

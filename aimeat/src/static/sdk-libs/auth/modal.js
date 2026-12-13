@@ -14,6 +14,9 @@
  *   openEmailCompletion (modal-email-step.js), showView, capture/restoreInputs, keep/resumeView }.
  * @usage import { showLoginModal } from './modal.js';
  * @version-history
+ *   v1.33.0 — 2026-12-13 — A dialog opened without a step of its own while the page holds a checked,
+ *     unposted emailed link opens on that link's press (heldLoginLink): the sign-in page's own button
+ *     behind the closed link dialog started a new email sign-in.
  *   v1.32.0 — 2026-12-13 — A federated address (`name@other-node`) signs in on the person's home node:
  *     with no password typed, or when this node answers FEDERATED_SIGN_IN_AT_HOME, the dialog sends
  *     the browser to GET /v1/ghii/login/federated/start. opts.federatedStart opens the home node's
@@ -147,7 +150,7 @@ import { EMAIL_RE, OWNER_NAME_RE, passwordRefusalText, foreignAddressText, opera
 import { captureInputs, restoreInputs, wireUsernameRules, wireEnterSubmits } from './modal-fields.js';
 import { twoStepViewHtml, wireTwoStepStep } from './modal-two-step.js';
 import { keyCredentialsViewHtml, wireKeyCredentialsStep } from './modal-key-credentials.js';
-import { linkConfirmViewHtml, wireLinkConfirmStep } from './modal-link-confirm.js';
+import { heldLoginLink, linkConfirmViewHtml, wireLinkConfirmStep } from './modal-link-confirm.js';
 import { federatedStartViewHtml, wireFederatedStartStep } from './modal-federated.js';
 import { wireEmailStep } from './modal-email-step.js';
 import { keepView, resumeView } from './modal-view-keep.js';
@@ -164,6 +167,14 @@ export function showLoginModal(opts, renderBtn, onClosed) {
   // sign-in dialog now would replace that step and send the person round to the provider again
   // (signup-state.js). The sign-up finishes by loading the page it started from, signed in.
   if (signupInProgress()) return;
+  // An emailed link this page checked and has not posted yet: a dialog opened by any other sign-in
+  // button (the signed-in-only node's sign-in page, the pill) returns to the link's press instead of
+  // starting a new sign-in. A caller that opens a step of its own keeps it.
+  if (!opts.loginLink && !opts.authError && !opts.secondFactorLink && !opts.twoStepSetup && !opts.keyCredentials
+    && !opts.federatedStart && opts.tab !== 'register') {
+    var heldLink = heldLoginLink();
+    if (heldLink) opts.loginLink = heldLink;
+  }
   var i = opts.i18n || {};
   var lang = currentModalLang();
   // Which of the two tabs is showing. One modal, two separate jobs: signing in needs an identifier
@@ -226,6 +237,13 @@ export function showLoginModal(opts, renderBtn, onClosed) {
   /** True when the person has left the two tabs for a step, or a button is waiting on a request. */
   function busyOrAway() {
     var body = document.getElementById('aimeat-modal-body'), away = !!body && body.style.display === 'none';
+    // The press of a checked link holds nothing typed: it is redrawn in the page's words and opened
+    // again with the same link. A dialog opened with no dictionary showed it in English.
+    var press = document.getElementById('aimeat-link-confirm-view');
+    if (away && press && press.style.display !== 'none' && steps['link-confirm'] && steps['link-confirm'].keep()) {
+      opts.loginLink = steps['link-confirm'].keep();
+      return !!modal.querySelector('button:disabled');
+    }
     // The emailed-link step a linkFirst dialog opened by itself is not "away": it is redrawn in the
     // page's words and opened again, once (v27 P1; it stayed English on a Finnish page).
     if (away && linkFirst && !opts.linkFirstRedrawn) { opts.linkFirstRedrawn = true; opts.linkFirstOpened = false; away = false; }
