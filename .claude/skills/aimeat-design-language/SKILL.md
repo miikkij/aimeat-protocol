@@ -12,7 +12,9 @@ metadata:
 One product, two faces. The **showroom** is what a visitor sees before signing in: the front page,
 how it works, for your business, help, members, the change log. The **poster** is what a person sees
 once inside: the home, every profile tab, the chat, the sign-in dialog, the app catalog. They share
-the type, the colours, the shapes and the rules; they differ in how loud they are. A third register,
+the type, the colours, the shapes and the rules; they differ in how loud they are. These two faces
+are the base sheets' look, which the Poster theme shows; a theme restyles both, and the default
+theme, Selkeä, does (below). A third register,
 the **classic shell** (rounded controls, cards), remains under the admin dashboard and the oldest
 views and is not extended; it reads the same type tokens. Its rules (buttons, cards, badges, the
 segmented control, the toast, the top bar) are in `aimeat/public/css/components/`, one sheet each.
@@ -78,7 +80,10 @@ goes on the list in that file.
 **The default theme is Selkeä** (`src/services/themes/selkea.ts`), read only, and first in the list
 a node with an empty `themes.offered` offers, before Poster and Tiilitaivas (since 2026-12-03; it
 shipped as an optional theme on 2026-11-25, and the theme with id `aimeat` was named AIMEAT until
-then). An operator's own `themes.offered` and `themes.default` still decide on their node. It is a businesslike look for Settings & Controls and every inner page: a
+then). An operator's own `themes.offered` and `themes.default` still decide on their node. Since
+2026-12-13 every page wears the chosen theme, the public pages included (`INNER_PATHS` in
+`src/services/themes/service.ts`), so a signed-out visitor sees Selkeä too; the public pages' parts get
+its rules from `selkea-public.ts`, and the outside face described above is what Poster shows. It is a businesslike look for every page: a
 paper ground, white boxes with an ink frame, corners of 3 to 4 px, and the sun as a solid colour on a
 number tile, a label and the chosen item. It has three styles that share that light look and differ
 in the dark, each on a coloured ground, never a grey-black (`src/services/themes/selkea-dark.ts`):

@@ -25,8 +25,9 @@
  * @usage import { publicCss } from './selkea-public.js'; selkea.ts appends publicCss() to its theme CSS.
  * @version-history
  *   v1.0.0 — 2026-12-13 — Initial: the public pages, the classic shell's corners and shadows, the account
- *     controls, the operator menu, the fleet page title and the shut card; the how-it-works map
- *     (.hiw-box, .hiw-part, .hiw-gate, .hiw-life-step) and the hero's product film.
+ *     controls, the operator menu, the fleet page title and the shut card. The how-it-works map and
+ *     the hero's product film need no rule here: they compose poster.css shapes, which read the tokens.
+ *   v1.0.1 — 2026-12-13 — The front page's line under the headline is a sentence in ink, not a label.
  */
 
 /** The theme CSS for the public pages and the parts of the inner pages selkea.ts does not reach. */
@@ -63,7 +64,7 @@ html:root { --radius: 4px; --radius-md: 4px; --radius-lg: 4px; --radius-xl: 4px;
 :root :is(.bs-track-name, .bs-door-title) { text-transform: none; letter-spacing: 0; font-size: 1.05rem; font-weight: 800; }
 
 /* A box is white with a thin ink frame and the theme's corner: no offset shadow and no tilt. */
-:root :is(.showroom-section, .ld-path, .hiw-box, .hiw-part, .ld-app-card, .ld-case, .ld-sh-tier, .ld-v2-card, .ld-v2-stage, .bs-ideabox, .bs-track, .bs-promptbox, .bs-door, .bs-card, .bs-builder, .cs-step, .cs-door, .chg-entry, .mbr-card, .hlp-questions .collapsible,
+:root :is(.showroom-section, .ld-path, .ld-app-card, .ld-case, .ld-sh-tier, .ld-v2-card, .ld-v2-stage, .bs-ideabox, .bs-track, .bs-promptbox, .bs-door, .bs-card, .bs-builder, .cs-step, .cs-door, .chg-entry, .mbr-card, .hlp-questions .collapsible,
   .ld-invite .collapsible, .mgd-note, .os-step, .tp-limits, .st-opt, .st-verdict-card, .st-pb-section, .st-door, .cl-welcome-section, .cl-board-list, .cl-card, .cl-prompt-box, .cl-return-section, .cl-connect-section, .ld-askai-box, .ld-gen-idea, .ld-gen-preview, .ld-gen-trackcard) {
   border: var(--shape-frame) solid var(--card-border); border-radius: var(--shape-corner); box-shadow: none; transform: none;
 }
@@ -72,9 +73,6 @@ html:root { --radius: 4px; --radius-md: 4px; --radius-lg: 4px; --radius-xl: 4px;
 :root :is(.tp-facts, .tp-code, .gl-form, .cl-anon-banner, .cl-card-icon, .cl-launcher-cta, .ld-loop, .pa-panel, .collapsible) { border-radius: var(--shape-corner); box-shadow: none; }
 :root .cl-anon-banner { color: var(--text); }
 :root .os-step:hover { box-shadow: none; }
-/* How it works: the approval box is a thin dashed accent frame, the life of knowledge a thin rule. */
-:root .hiw-gate { border: var(--shape-frame) dashed var(--accent); border-radius: var(--shape-corner); }
-:root .hiw-life-step { border-top-width: var(--shape-frame); }
 
 /* A picture has the thin ink frame and the corner, standing straight with no offset shadow. */
 :root :is(.ld-sh-picture-img, .ld-sh-wallintro-img, .ld-sh-store-img, .ld-sh-room-img, .bs-picture, .bs-card-shot, .ld-app-shot, .ld-bhero-img, .ld-example-img, .ld-v2-signage-iframe, .ld-hero2-shot, .ld-v2-slide-frame, .ld-v2-card-shot) {

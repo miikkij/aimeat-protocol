@@ -53,7 +53,7 @@ import { swallowed } from '/js/swallowed.js';
 const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
 
 /** One box of the map: a title and its short lines. */
-function Box({ title, lines, cls = 'hiw-box' }) {
+function Box({ title, lines, cls = 'hiw-box poster-frame' }) {
   return html`
     <div class=${cls}>
       <h3 class="hiw-block-title">${title}</h3>
@@ -104,26 +104,26 @@ function Diagram() {
     <section class="hiw-diagram" aria-label=${tr('hiw.dAria', 'How AIMEAT works')}>
       <h2 class="ld-h2">${tr('hiw.mapTitle', 'How the parts fit together')}</h2>
       <div class="hiw-map">
-        <div class="hiw-col"><${Box} ...${you} cls="hiw-box" /></div>
+        <div class="hiw-col"><${Box} ...${you} /></div>
         <${Link} label=${tr('hiw.mapLinkYou', 'MCP or a copied prompt')} />
         <div class="hiw-col">
-          <div class="hiw-box hiw-box--hot hiw-box--node">
+          <div class="hiw-box hiw-box--node poster-box poster-box--raised">
             <h3 class="hiw-block-title">${tr('hiw.mapNode', 'Your AIMEAT')}</h3>
             <div class="hiw-parts">
-              ${parts.map((p) => html`<${Box} key=${p.title} ...${p} cls="hiw-part" />`)}
+              ${parts.map((p) => html`<${Box} key=${p.title} ...${p} cls="hiw-part poster-box" />`)}
             </div>
-            <${Box} ...${gate} cls="hiw-gate" />
+            <${Box} ...${gate} cls="hiw-gate poster-aside poster-aside--small" />
           </div>
         </div>
         <${Link} label=${tr('hiw.mapLinkOut', 'only what you share')} />
         <div class="hiw-col">
-          ${out.map((o) => html`<${Box} key=${o.title} ...${o} cls="hiw-box" />`)}
+          ${out.map((o) => html`<${Box} key=${o.title} ...${o} />`)}
         </div>
       </div>
       <h3 class="hiw-block-title">${tr('hiw.lifeTitle', 'The life of a piece of knowledge')}</h3>
       <ol class="hiw-life">
         ${life.map(([head, line]) => html`
-          <li class="hiw-life-step" key=${head}>
+          <li class="hiw-life-step poster-row--thing" key=${head}>
             <p class="hiw-life-head">${head}</p>
             <p class="hiw-block-line">${line}</p>
           </li>`)}
