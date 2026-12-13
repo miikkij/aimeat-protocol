@@ -6,6 +6,12 @@
  *   POST /v1/ghii/login (password + federated + TOTP), POST /v1/ghii/login/attach-email. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — A federated sign-in sends the password to the home node only inside the window
+ *     config/federation.ts names (passwordRelayAllowed): with a home peer on 4.7.0 or newer, and
+ *     with every peer from 4.8.0, POST /v1/ghii/login answers 409 FEDERATED_SIGN_IN_AT_HOME with
+ *     the address that starts the sign-in on the home node (routes/ghii/login-federated.ts), and
+ *     reads no password. The visitor session is minted by services/federation/home-attestation.ts
+ *     visitorSession, the one mint both ways share (decision 2026-12-13, P5).
  *   2026-11-19 — eraseOwner takes the config: the erasure removes each app as the owner's delete does.
  *   2026-11-02 — The sign-in policy (services/sign-in-policy.ts). POST /v1/ghii/login answers 403
  *     PASSWORD_SIGN_IN_OFF before the password is read when password sign-in is off (a federated
@@ -89,12 +95,14 @@ import { fromNodeMachine } from '../../auth/loopback-pass.js';
 import { audienceProof } from '../../services/signed-node-request.js';
 import { success, error } from '../../middleware/envelope.js';
 import { emitChange } from '../../services/event-bus.js';
-import { validateOwnerName, FEDERATED_ROLE, homeIdentityOf } from '../../utils/gaii.js';
+import { validateOwnerName } from '../../utils/gaii.js';
 import { issueJWT } from '../../auth/jwt.js';
 import { createHash } from 'node:crypto';
 import { hashPassword } from '../../services/password.js';
 import { checkPassword, checkSecondFactor } from '../../services/password-check.js';
 import { federationAuthPayload } from '../../services/federation/auth-payload.js';
+import { visitorSession } from '../../services/federation/home-attestation.js';
+import { passwordRelayAllowed } from '../../config/federation.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { completeOwnerLogin } from './owner-session.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
@@ -448,6 +456,19 @@ export function registerRegisterLoginRoutes(
                 return;
             }
 
+            // The password stays with the person and their home node: a home peer that signs
+            // attestations itself, and every peer once the window closes, gets the person sent to it
+            // instead (decision 2026-12-13, P5). The password is not read or sent on.
+            if (!passwordRelayAllowed(homePeer.softwareVersion).allowed) {
+                res.status(409).json(error(config.nodeId, 'FEDERATED_SIGN_IN_AT_HOME',
+                    `Sign in on your home node, ${homePeer.nodeId}. It vouches for you to this node, and your password stays there.`,
+                    409, {
+                        home_node: homePeer.nodeId,
+                        start_url: `/v1/ghii/login/federated/start?home=${encodeURIComponent(homePeer.nodeId)}`,
+                    }));
+                return;
+            }
+
             // Send verification request to the home node, signed with this node's key (the home node
             // verifies it, secaudit 2026-10 D1). The address is the peer record's, which the operator
             // approved; peerFetch refuses a redirect, so the password does not follow one anywhere else.
@@ -573,14 +594,11 @@ export function registerRegisterLoginRoutes(
                     return;
                 }
 
-                // Determine scopes from RECEIVING node policy (not home node attestation)
-                const fedScopes = (homePeer.federationAuthScopes?.length > 0)
-                    ? homePeer.federationAuthScopes
-                    : config.federationDefaultScopes;
-                const fedTtl = Math.min(config.jwtTtlSeconds, 3600); // max 1 hour
-                // A VISITOR, named by its home GHII and holding no local role. `loginName` alone is
-                // the local part, which a LOCAL account can share; a role of 'owner' made every door
-                // that asks the role take the visitor for that account (secaudit 2026-09, F-1).
+                // Scopes come from the RECEIVING node's policy, not the home node's attestation, and
+                // the session is a VISITOR, named by its home GHII and holding no local role. `loginName`
+                // alone is the local part, which a LOCAL account can share; a role of 'owner' made every
+                // endpoint that asks the role take the visitor for that account (secaudit 2026-09, F-1).
+                // Both are visitorSession's (services/federation/home-attestation.ts).
                 // The node that signed is the visitor's home. An attestation naming another home node
                 // is a peer vouching for users that are not its own.
                 if (attestation.home_node !== undefined && attestation.home_node !== homePeer.nodeId) {
@@ -591,34 +609,13 @@ export function registerRegisterLoginRoutes(
                         'The reply names another home node than the one it came from.'));
                     return;
                 }
-                const homeNode = homePeer.nodeId;
-                const visitor = homeIdentityOf({ owner: loginName, homeNode });
-                const token = await issueJWT({
-                    sub: visitor,
-                    owner: visitor,
-                    node: config.nodeId,
-                    roles: [FEDERATED_ROLE],
-                    scopes: fedScopes,
-                    federated: true,
-                    homeNode,
-                    homeUrl: attestation.home_url ?? homePeer.url,
-                }, fedTtl);
-
+                const session = await visitorSession(config, homePeer, {
+                    owner: loginName, ghii: attestation.ghii,
+                    display_name: attestation.display_name, home_url: attestation.home_url,
+                });
                 res.set('Cache-Control', 'no-store');
                 res.set('Pragma', 'no-cache');
-                res.json(success(config.nodeId, {
-                    ghii: {
-                        ghii: attestation.ghii,
-                        username: loginName,
-                        display_name: attestation.display_name,
-                    },
-                    owner: { name: loginName },
-                    token,
-                    expires_at: new Date(Date.now() + fedTtl * 1000).toISOString(),
-                    federated: true,
-                    home_node: homeNode,
-                    home_url: attestation.home_url ?? homePeer.url,
-                }));
+                res.json(success(config.nodeId, session));
                 return;
             } catch (err) {
                 if (err instanceof Error && err.name === 'TimeoutError') {

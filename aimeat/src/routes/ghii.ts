@@ -12,6 +12,7 @@
  *   - ghiiRouter(config, storage, emailService, onDirectoryChange, peers): registers all /v1/ghii/* routes
  *   - Route handlers live in sibling modules under ./ghii/ (registered in original order):
  *     - ghii/register-login.ts — POST /v1/ghii, /v1/ghii/login, /v1/ghii/login/attach-email
+ *     - ghii/login-federated.ts — GET /v1/ghii/login/federated/start, POST /v1/ghii/login/federated
  *     - ghii/web-verify.ts — /v1/ghii/register-web, /verify-email, /magic-link, /magic-link/verify
  *     - ghii/recovery.ts — /v1/ghii/email/*, /password/*, /account/recover
  *     - ghii/profile.ts — /v1/ghii/list, /directory, /cors, /me, /:ghii, PUT, DELETE
@@ -19,6 +20,9 @@
  * @usage app.use(ghiiRouter(config, storage, emailService)) from server.ts
  *
  * @version-history
+ *   2026-12-13 — GET /v1/ghii/login/federated/start and POST /v1/ghii/login/federated
+ *     (ghii/login-federated.ts): a federated sign-in in which the password stays with the home node
+ *     (decision 2026-12-13, P5).
  *   2026-11-08 — POST /v1/ghii/key-credentials (ghii/key-credentials-screen.ts): a code key's first
  *     sign-in by a link or a provider shows its new sign-in details (secaudit2026nov08 round 14).
  *   2026-11-02 — POST /v1/ghii/login/two-step/start and /finish (ghii/login-two-step.ts): the enrolment of
@@ -40,6 +44,7 @@ import type { EmailService } from '../services/email.js';
 import { rateLimit } from '../middleware/rate-limit.js';
 import type { PeerInfo } from '../services/federation.js';
 import { registerRegisterLoginRoutes } from './ghii/register-login.js';
+import { registerFederatedLoginRoutes } from './ghii/login-federated.js';
 import { registerAttachEmailRoute } from './ghii/attach-email.js';
 import { registerLoginTwoStepRoutes } from './ghii/login-two-step.js';
 import { registerWebVerifyRoutes } from './ghii/web-verify.js';
@@ -59,6 +64,7 @@ export function ghiiRouter(config: AimeatConfig, storage: Storage, emailService?
     const registrationLimit = rateLimit(() => ({ max: config.registrationRateLimitMax, windowMs: config.registrationRateLimitWindowMs, keyBy: 'ip' }));
 
     registerRegisterLoginRoutes(router, config, storage, emailService, peers, registrationLimit);
+    registerFederatedLoginRoutes(router, config, storage, peers);
     registerAttachEmailRoute(router, config, storage, emailService);
     registerLoginTwoStepRoutes(router, config, storage);
     registerWebVerifyRoutes(router, config, storage, emailService, onDirectoryChange, registrationLimit);

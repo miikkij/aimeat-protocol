@@ -742,9 +742,13 @@ A node that also claims Post-quantum signs every request to a peer a second time
 
 ### 9.5 Cross-node identity
 
-A person with an account on node A can sign in on node B, a peer, with the credentials A holds, and act on B under their home identity.
+A person with an account on node A can sign in on node B, a peer, and act on B under their home identity. The person signs in on A, in whatever way A signs them in, and A vouches for them to B with a signed attestation; their password never reaches B (amended 2026-12-13).
 
-- **FED-16** Node A MUST answer a sign-in check only for an active peer whose tier and permission words allow federated sign-in, only on a signed request (§9.3), and only when the person holds a consent with reach `auth` that names node B. It MUST give one answer for a missing consent, a missing account and a wrong password, and MUST apply the same account lock and second factor as its own sign-in.
+**The attestation.** A, for a person signed in on A, signs with its node key the JSON text `{kind: "aimeat.home-sign-in/v1", verified: true, ghii, owner, display_name, home_node, home_url, audience, issued_at, expires_at}`, where `audience` is B's node id and `expires_at` is at most five minutes after `issued_at`. The person's browser or client hands B the text as signed and the signature. In the reference node A signs at `POST /v1/federation/auth/attest`, B takes it at `POST /v1/ghii/login/federated`, and a browser travels between the two with the attestation in the address fragment.
+
+**The password relay of the previous edition is deprecated.** B sent the person's password and second-factor code to A, which checked them (`POST /v1/federation/auth/verify`). A node MAY still use it only with a peer that does not offer the attestation, and the reference node uses it only with a peer whose signed heartbeat names a release older than 4.7.0, until its own 4.8.0, after which it neither sends nor checks a relayed password.
+
+- **FED-16** Node A MUST sign an attestation, and MUST answer a relayed sign-in check where it still answers one, only for an active peer whose tier and permission words allow federated sign-in, and only when the person holds a consent with reach `auth` that names node B. A relayed check MUST come on a signed request (§9.3); A MUST give one answer for a missing consent, a missing account and a wrong password, and MUST apply the same account lock and second factor as its own sign-in. Node B MUST verify an attestation against the key it pinned for A, over the text as received, and MUST refuse one that names another audience, that has expired, that names a person of another node, or that it has taken before. Node B MUST NOT ask a person for their home password when A offers the attestation.
 - **FED-17** Node B MUST treat the signed-in visitor as a visitor: never as the local account of the same name, never with the owner's scope bypass, and with only the scopes B grants.
 - **FED-18** A node MUST authorize a visitor's reads through the same read decision (§5.5) and consent as a local principal's.
 - **FED-19** (with profile Agent Keys) A node that accepts a call from an agent of another node MUST verify the agent's signed assertion against the key published in the agent's card on its home node, and MUST accept each assertion once.
@@ -1260,6 +1264,13 @@ Totals: 231 lines. 222 contain at least one MUST or MUST NOT; 9 are SHOULD only 
 |---|---|---|
 | Sending the unsigned service summary request to a peer on 4.0.2 or older, or to a peer of unknown version | nodes 4.0.4 to 4.1.x | node 4.2.0: from that release the node sends only the signed form, to every peer |
 | Answering the unsigned service summary request from a peer whose signed heartbeat named 4.0.2 or older | nodes 4.0.4 to 4.1.x | node 4.2.0: from that release the node answers only the signed form (401 otherwise) |
+
+**Deprecated on 2026-12-13: the federated sign-in's password relay** (§9.5, FED-16). The visited node sent the person's home password and second-factor code to the home node, which checked them at `POST /v1/federation/auth/verify`. The person now signs in on the home node, which signs an attestation for the visited node alone.
+
+| What | Kept by | Stops in |
+|---|---|---|
+| Sending a visitor's password to a home node whose signed heartbeat named a release older than 4.7.0, or none | the reference node from the release with the attestation, through 4.7.x | node 4.8.0: 409 `FEDERATED_SIGN_IN_AT_HOME` with the address that starts the sign-in at home, and the password is not sent |
+| Checking a password a visited node sends, when its signed heartbeat named a release older than 4.7.0, or none | the same | node 4.8.0: 403 `PASSWORD_RELAY_CLOSED` before the password is read |
 
 **Removed earlier**, listed so that a v4.0 reader finds them.
 

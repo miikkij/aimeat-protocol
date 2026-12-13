@@ -19,10 +19,16 @@
  *   its new sign-in details wait for this browser (modal-key-credentials.js).
  *   The fourth is `login_link`: an emailed sign-in link the node checked and did not spend, its token
  *   in the fragment, and the dialog asks for the press that spends it (modal-link-confirm.js).
+ *   The fifth and sixth are a federated sign-in's (decision 2026-12-13, P5): `federated_start` on the
+ *   person's home node, with `audience` and `back` in the query (modal-federated.js), and
+ *   `federated_signin` back on the visited node, with the attestation in the fragment, which the
+ *   session posts to POST /v1/ghii/login/federated.
  * @structure takeParam(name) · readAuthError() · readAuthStep() · readTwoStepToken() · readLoginLinkFragment() ·
- *   authErrorText(i, code) · showAuthErrorIn(i, code)
+ *   readFederatedStart() · readFederatedFragment() · authErrorText(i, code) · showAuthErrorIn(i, code)
  * @usage import { readAuthError, readAuthStep, showAuthErrorIn } from './auth-error.js';
  * @version-history
+ *   v1.7.0 — 2026-12-13 — readAuthStep() knows `federated_start` and `federated_signin`;
+ *     readFederatedStart() and readFederatedFragment(); sentences for the federated sign-in's refusals.
  *   v1.6.0 — 2026-12-01 — readAuthStep() knows `login_link`, and readLoginLinkFragment() reads the
  *     checked link from the fragment.
  *   v1.5.0 — 2026-12-01 — showAuthErrorIn() writes the emailed-link step's line too: a dialog that
@@ -64,7 +70,51 @@ export function readAuthError() {
 /** The sign-in step the server asks for, removed from the address; null for none or an unknown one. */
 export function readAuthStep() {
   var step = takeParam('auth_step');
-  return step === 'second_factor' || step === 'two_step_setup' || step === 'key_credentials' || step === 'login_link' ? step : null;
+  return step === 'second_factor' || step === 'two_step_setup' || step === 'key_credentials' || step === 'login_link'
+    || step === 'federated_start' || step === 'federated_signin' ? step : null;
+}
+
+/**
+ * The node that asks this one to vouch for the person, and the path on it to return to
+ * (`?audience=<node id>&back=<path>`), both removed from the address; null when the node id is not one.
+ * @returns {{ audience: string, back: string } | null}
+ */
+export function readFederatedStart() {
+  var audience = takeParam('audience') || '';
+  var back = takeParam('back') || '';
+  if (!/^(?=[a-z0-9-]{3,64}$)[a-z0-9]+(?:-[a-z0-9]+)+$/.test(audience)) return null;
+  return { audience: audience, back: back.charAt(0) === '/' && back.charAt(1) !== '/' ? back : '' };
+}
+
+/**
+ * The attestation a home node sent back (`#fed=<base64url text>&sig=<signature>&back=<path>`),
+ * removed from the address; null when there is none. The fragment never reaches a server's log.
+ * @returns {{ attestation: string, signature: string, back: string } | null}
+ */
+export function readFederatedFragment() {
+  if (!/^#fed=/.test(location.hash || '')) return null;
+  var params = new URLSearchParams(location.hash.slice(1));
+  replaceAddress(location.pathname + location.search);
+  var fed = params.get('fed') || '';
+  var sig = params.get('sig') || '';
+  if (!/^[A-Za-z0-9_-]{16,12000}$/.test(fed) || !sig) return null;
+  try {
+    var b64 = fed.replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    var bin = atob(b64);
+    var bytes = new Uint8Array(bin.length);
+    for (var n = 0; n < bin.length; n++) bytes[n] = bin.charCodeAt(n);
+    var back = params.get('back') || '';
+    return {
+      attestation: new TextDecoder().decode(bytes),
+      signature: sig,
+      back: back.charAt(0) === '/' && back.charAt(1) !== '/' ? back : '/',
+    };
+  } catch (e) {
+    // A mangled address: no sign-in happens, and the console says why.
+    console.warn('[aimeat-auth] The confirmation from the home AIMEAT in the address could not be read:', e && /** @type {any} */ (e).message);
+    return null;
+  }
 }
 
 /**
@@ -102,6 +152,9 @@ export function authErrorText(i, code) {
   if (code === 'EXPIRED') return i.authErrorExpired || 'This sign-in link has expired. Ask for a new one below.';
   if (code === 'ACCOUNT_DISABLED') return i.authErrorDisabled || 'This account has been deactivated. Contact the administrator of this service.';
   if (code === 'SECOND_FACTOR_EXPIRED') return i.authErrorSecondFactorExpired || 'The time to enter the code has run out. Sign in again.';
+  if (code === 'HOME_SIGN_IN_UNAVAILABLE') return i.authErrorHomeSignInUnavailable || 'Your own AIMEAT runs an older version that cannot sign you in here yet. Type your full address and the password of your own AIMEAT below, and this server asks your own AIMEAT to check them.';
+  if (code === 'FEDERATION_AUTH_DISABLED' || code === 'FEDERATION_AUTH_NOT_ALLOWED' || code === 'FEDERATION_UNREACHABLE') return i.authErrorFederationClosed || 'This server does not accept sign-ins from your own AIMEAT. Sign in on your own AIMEAT instead.';
+  if (code === 'ATTESTATION_USED' || code === 'ATTESTATION_EXPIRED') return i.authErrorAttestationUsed || 'The confirmation from your own AIMEAT was already used or has expired. Sign in again.';
   return i.authErrorGeneric || 'Sign-in did not go through. Try again, or choose another way to sign in.';
 }
 

@@ -14,6 +14,11 @@
  *   openEmailCompletion (modal-email-step.js), showView, capture/restoreInputs, keep/resumeView }.
  * @usage import { showLoginModal } from './modal.js';
  * @version-history
+ *   v1.32.0 — 2026-12-13 — A federated address (`name@other-node`) signs in on the person's home node:
+ *     with no password typed, or when this node answers FEDERATED_SIGN_IN_AT_HOME, the dialog sends
+ *     the browser to GET /v1/ghii/login/federated/start. opts.federatedStart opens the home node's
+ *     confirm step (modal-federated.js), after the sign-in when nobody is signed in yet (decision
+ *     2026-12-13, P5).
  *   v1.31.0 — 2026-12-02 — The band that names the server (auth.sign_in_band) stands at the dialog's left
  *     when the operator set one (modal-band.js); without it the markup is as before.
  *   v1.30.1 — 2026-12-02 — "Forgot password" carries a typed email into the reset field too: the reset
@@ -124,7 +129,7 @@
  *     a display name to sign in, never mentioned email until a create attempt had already failed, and
  *     turned a mistyped username into a second empty account.
  */
-import { auth, api, restoreSessionFromCookie } from './session.js';
+import { auth, api, authApi, restoreSessionFromCookie } from './session.js';
 import { escHtml } from './theme.js';
 import { currentModalLang, loadModalI18n, MODAL_LANGS } from './i18n.js';
 import { writeLang } from '../_core/lang.js';
@@ -142,6 +147,7 @@ import { captureInputs, restoreInputs, wireUsernameRules, wireEnterSubmits } fro
 import { twoStepViewHtml, wireTwoStepStep } from './modal-two-step.js';
 import { keyCredentialsViewHtml, wireKeyCredentialsStep } from './modal-key-credentials.js';
 import { linkConfirmViewHtml, wireLinkConfirmStep } from './modal-link-confirm.js';
+import { federatedStartViewHtml, wireFederatedStartStep } from './modal-federated.js';
 import { wireEmailStep } from './modal-email-step.js';
 import { keepView, resumeView } from './modal-view-keep.js';
 import { bandOpenHtml, bandCloseHtml, bandCss } from './modal-band.js';
@@ -412,6 +418,7 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       + loginLinkViewHtml(i, field, linkFirst, lang)
       // The press that spends an emailed link the node checked (modal-link-confirm.js).
       + linkConfirmViewHtml(i)
+      + federatedStartViewHtml(i)
       // Second-factor sub-view (hidden) — opened when the login answers TOTP_REQUIRED.
       + totpViewHtml(i, field)
       // Two-step enrolment (hidden): the operator requires two-step sign-in (modal-two-step.js).
@@ -510,9 +517,11 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       document.getElementById('aimeat-key-view').style.display = view === 'key' ? '' : 'none';
       var ll = document.getElementById('aimeat-login-link-view'); if (ll) ll.style.display = view === 'login-link' ? '' : 'none';
       document.getElementById('aimeat-link-confirm-view').style.display = view === 'link-confirm' ? '' : 'none';
-      // The code step, the two-step enrolment, the sign-in details, the link's press and the two
-      // recovery views carry their own heading, so "Welcome back." and the tabs leave while they are open.
-      var step = view === 'totp' || view === 'two-step' || view === 'key' || view === 'link-confirm' || view === 'forgot-pw' || view === 'forgot-user';
+      document.getElementById('aimeat-fed-start-view').style.display = view === 'fed-start' ? '' : 'none';
+      // The code step, the two-step enrolment, the sign-in details, the link's press, the federated
+      // confirm and the two recovery views carry their own heading, so "Welcome back." and the tabs
+      // leave while they are open.
+      var step = view === 'totp' || view === 'two-step' || view === 'key' || view === 'link-confirm' || view === 'fed-start' || view === 'forgot-pw' || view === 'forgot-user';
       modal.querySelectorAll('.aimeat-headline, .aimeat-line, .aimeat-tabs').forEach(function (el) { /** @type {any} */ (el).style.display = step ? 'none' : ''; });
     }
 
@@ -523,6 +532,8 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       var s = /** @type {any} */ (typeof auth.getSession === 'function' ? auth.getSession() : null);
       var kc = s && s._keyCredentials;
       if (kc && kc.password) { s._keyCredentials = null; keyStep.open({ credentials: kc, jwt: s.jwt }); return; }
+      // Another node sent the person here to vouch for them: signed in now, so the question follows.
+      if (pendingFed) { var fedNext = pendingFed; pendingFed = null; fedStart.open(fedNext); return; }
       modal.remove();
       renderBtn();
     }
@@ -543,6 +554,19 @@ export function showLoginModal(opts, renderBtn, onClosed) {
     // An emailed link the node checked and did not spend: one press posts it (modal-link-confirm.js).
     var linkConfirm = wireLinkConfirmStep({ i: i, showView: showView });
     if (opts.loginLink) { var checkedLink = opts.loginLink; opts.loginLink = null; linkConfirm.open(checkedLink); }
+    // Another node asks this one to vouch for the person (modal-federated.js): the question at once
+    // when they are signed in here, otherwise after the sign-in (finishLogin).
+    /** @type {{ audience: string, back?: string } | null} */ var pendingFed = null;
+    var fedStart = wireFederatedStartStep({
+      i: i, showView: showView, authApi: authApi,
+      jwt: function () { var fs = /** @type {any} */ (auth.getSession()); return (fs && fs.jwt) || null; },
+      onCancel: function () { modal.remove(); renderBtn(); },
+    });
+    if (opts.federatedStart) {
+      var fedReq = opts.federatedStart; opts.federatedStart = null;
+      var signedIn = /** @type {any} */ (auth.getSession());
+      if (signedIn && signedIn.jwt) fedStart.open(fedReq); else pendingFed = fedReq;
+    }
 
     // The second-factor step. It holds the password for its own call and drops it when it closes.
     var totpStep = wireTotpStep({
@@ -624,7 +648,7 @@ export function showLoginModal(opts, renderBtn, onClosed) {
 
     // The steps of this drawing, by view name, for the language switch (modal-view-keep.js).
     steps = {
-      key: keyStep, 'two-step': twoStep, totp: totpStep, 'login-link': linkStep, 'link-confirm': linkConfirm, email: emailStep,
+      key: keyStep, 'two-step': twoStep, totp: totpStep, 'login-link': linkStep, 'link-confirm': linkConfirm, 'fed-start': fedStart, email: emailStep,
       'forgot-pw': recovery.forgotPw, 'forgot-user': recovery.forgotUser,
     };
 
@@ -665,6 +689,16 @@ export function showLoginModal(opts, renderBtn, onClosed) {
         errEl.style.display = 'block';
         return;
       }
+      // A federated address signs in on its home node, where the password stays, and the dialog goes
+      // there before any password is sent (GET /v1/ghii/login/federated/start). Only a home node on an
+      // older release, which that route answers with HOME_SIGN_IN_UNAVAILABLE, still has its people
+      // type the home password here, inside the window config/federation.ts names.
+      var homeNode = isFederated ? raw.substring(raw.indexOf('@') + 1) : '';
+      function signInAtHome() {
+        var back = encodeURIComponent(location.pathname + location.search + location.hash);
+        location.href = NODE_URL + '/v1/ghii/login/federated/start?home=' + encodeURIComponent(homeNode) + '&back=' + back;
+      }
+      if (isFederated && !(password && opts.authError === 'HOME_SIGN_IN_UNAVAILABLE')) { signInAtHome(); return; }
       if (!password) {
         errEl.textContent = i.errPassRequired || 'Enter your password.';
         errEl.style.display = 'block';
@@ -679,6 +713,8 @@ export function showLoginModal(opts, renderBtn, onClosed) {
         await auth.loginWithPassword(isEmail || isFederated ? raw : localName, password);
         finishLogin();
       } catch (e) {
+        // The home node vouches for its people itself, and this node did not send the password on.
+        if (isFederated && e.code === 'FEDERATED_SIGN_IN_AT_HOME') { signInAtHome(); return; }
         // Password correct but the account still needs a verified email — finish that here.
         if (e.code === 'EMAIL_NOT_VERIFIED' && !isFederated) {
           releaseBtn('aimeat-go-btn', signInLabel);

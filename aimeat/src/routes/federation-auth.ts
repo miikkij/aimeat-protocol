@@ -13,7 +13,15 @@
  *   and a missing consent, a missing account and a wrong password get one answer. The password goes
  *   through services/password-check.ts, with the same per-account lock as the sign-in route, and an
  *   account with two-step sign-in needs its code here too.
+ *
+ *   POST /v1/federation/auth/attest is the way that carries no password: a person signed in on this
+ *   node asks it to vouch for them to a peer, and gets an attestation signed for that peer alone
+ *   (services/federation/home-attestation.ts), which the peer takes at POST /v1/ghii/login/federated.
+ *   The verify endpoint answers only a peer inside the password-relay window (config/federation.ts
+ *   passwordRelayAllowed); every other peer gets 403 PASSWORD_RELAY_CLOSED before a password is read.
  * @version-history
+ *   2026-12-13 — POST /v1/federation/auth/attest, and the verify endpoint closed to peers on 4.7.0 or
+ *     newer and to every peer from 4.8.0 (decision 2026-12-13, P5).
  *   2026-11-05 -- The requesting node and its signature are verified by the 'federation-peer' credential strategy after the input checks, in the same order with the same refusals (codebase analysis 2026-11-03, decision 2 of 2026-11-05).
  *   2026-11-04 -- The single use of a signed verify request is spent in the node's storage (signedMessageRefusalOnNode), so another process refuses a replay too (codebase analysis 2026-11-03, HA stage 2).
  *   v1.6.0 -- 2026-11-02 -- The sign-in policy (services/sign-in-policy.ts): with password sign-in off
@@ -54,7 +62,12 @@ import { success, error } from '../middleware/envelope.js';
 import type { PeerInfo } from '../services/federation.js';
 import { acceptCredential, credentialOf } from '../auth/credential-strategies.js';
 import { badInput, bodyOf } from '../auth/credential-strategies-node.js';
-import { hasNodeAuthConsent, linkCarriesSignIn } from '../services/federation/auth-consent.js';
+import { hasNodeAuthConsent, linkCarriesSignIn, accountDisabledRefusal, signInConsentRefusal } from '../services/federation/auth-consent.js';
+import { signHomeAttestation } from '../services/federation/home-attestation.js';
+import { passwordRelayAllowed } from '../config/federation.js';
+import { requireAuth } from '../auth/middleware.js';
+import { requireOwnerPrincipal } from '../auth/account-security.js';
+import { callerOf } from '../middleware/caller.js';
 import { federationAuthPayload } from '../services/federation/auth-payload.js';
 import { checkPassword, checkSecondFactor } from '../services/password-check.js';
 import { sign } from '../auth/keypair.js';
@@ -123,6 +136,15 @@ export function federationAuthRouter(config: AimeatConfig, storage: Storage, pee
                 publicKey: peer.publicKey, thisNodeId: config.nodeId, required: config.federationAudienceRequired, provenSince,
             })) ?? await signedMessageRefusalOnNode(requesting_node, timestamp, signature);
             if (replayed) { res.status(replayed.status).json(error(config.nodeId, replayed.code, replayed.message)); return; }
+
+            // The password relay holds only inside its window: a peer that signs attestations itself,
+            // and every peer once the window closes, sends the person here to sign in instead. Refused
+            // before the consent or the password is read (decision 2026-12-13, P5).
+            if (!passwordRelayAllowed(peer.softwareVersion).allowed) {
+                res.status(403).json(error(config.nodeId, 'PASSWORD_RELAY_CLOSED',
+                    `${config.nodeId} no longer checks passwords another node sends. Send the person to sign in on ${config.nodeId}; it gives them an attestation signed for you (POST /v1/federation/auth/attest).`));
+                return;
+            }
 
             // Password sign-in policy (services/sign-in-policy.ts): with it off, this node vouches for
             // no password, before the person's consent or password is read.
@@ -229,6 +251,74 @@ export function federationAuthRouter(config: AimeatConfig, storage: Storage, pee
             logger.info(`Federation auth success: ${ghii} verified for node ${requesting_node}`);
 
             res.json(success(config.nodeId, { ...attestation, signature: attestationSignature }));
+        },
+    );
+
+    /**
+     * POST /v1/federation/auth/attest
+     *
+     * A person signed in on this node asks it to vouch for them to the peer `audience`. The answer is
+     * an attestation signed for that peer alone, valid for five minutes and once, and the address on
+     * the peer that takes it. The password never leaves this node.
+     *
+     * Body: { audience, back? }   `back` is a path on the peer to return to after the sign-in.
+     */
+    router.post('/v1/federation/auth/attest',
+        rateLimit(() => ({ max: config.loginRateLimitMax, windowMs: config.loginRateLimitWindowMs })),
+        requireAuth(),
+        requireOwnerPrincipal('Signing you in on another node vouches for you as the account holder, so only you can ask for it. '
+            + 'An agent needs the "account:security" permission, which the owner grants per agent.'),
+        async (req, res) => {
+            const audience = req.body?.audience;
+            const back = req.body?.back;
+            if (typeof audience !== 'string' || !/^(?=[a-z0-9-]{3,64}$)[a-z0-9]+(?:-[a-z0-9]+)+$/.test(audience)) {
+                res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', 'audience is required: the node id of the node to sign in on.'));
+                return;
+            }
+            // A path on the peer, never an address: the peer's own address comes from its peer record.
+            if (back !== undefined && (typeof back !== 'string' || back.length > 512 || !back.startsWith('/') || back.startsWith('//') || back.includes('\\'))) {
+                res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', 'back must be a path on that node, starting with one slash.'));
+                return;
+            }
+            const peer = peers.get(audience);
+            if (!peer || peer.status !== 'active') {
+                res.status(404).json(error(config.nodeId, 'PEER_NOT_FOUND', `${config.nodeId} has no active link to ${audience}, so it cannot sign you in there.`));
+                return;
+            }
+            if (!linkCarriesSignIn(peer)) {
+                res.status(403).json(error(config.nodeId, 'FEDERATION_AUTH_NOT_ALLOWED',
+                    `${config.nodeId} does not allow sign-ins to ${audience}. Its operator turns on "Allow Federated Login" for ${audience} on the Federation page.`));
+                return;
+            }
+            const caller = callerOf(req, config.nodeId, storage);
+            const ghii = caller.ownerGhii;
+            if (!await hasNodeAuthConsent(storage, ghii, audience, new Date())) {
+                res.status(403).json(error(config.nodeId, 'CONSENT_REQUIRED', signInConsentRefusal(ghii, audience, config.nodeId), 403, {
+                    consent: { data_pattern: '_identity', recipient: `node:${audience}`, scope: 'auth', purpose: 'federation_login' },
+                }));
+                return;
+            }
+            const disabled = await accountDisabledRefusal(storage, ghii, config.nodeId);
+            if (disabled) { res.status(403).json(error(config.nodeId, disabled.code, disabled.message)); return; }
+            const ghiiRecord = await storage.getGHII(ghii);
+            if (!ghiiRecord) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Your account record was not found on this node.')); return; }
+
+            const signed = await signHomeAttestation(storage, config, { ghiiRecord, audience });
+            if (!signed) { res.status(500).json(error(config.nodeId, 'INTERNAL', 'Node keys not available')); return; }
+            const fragment = new URLSearchParams({ fed: Buffer.from(signed.attestation).toString('base64url'), sig: signed.signature });
+            if (typeof back === 'string') fragment.set('back', back);
+            logger.info(`Federation auth: ${ghii} vouched for at ${audience}`);
+            res.set('Cache-Control', 'no-store');
+            res.json(success(config.nodeId, {
+                attestation: signed.attestation,
+                signature: signed.signature,
+                expires_at: signed.expires_at,
+                audience,
+                // The peer's address from its peer record, which the operator approved.
+                continue_url: `${peer.url.replace(/\/+$/, '')}/?auth_step=federated_signin#${fragment.toString()}`,
+            }, [
+                { description: 'Hand the attestation to the node it names (an API client posts it there)', method: 'POST', url: `${peer.url.replace(/\/+$/, '')}/v1/ghii/login/federated` },
+            ]));
         },
     );
 

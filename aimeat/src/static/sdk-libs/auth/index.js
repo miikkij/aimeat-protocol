@@ -10,6 +10,10 @@
  *   listeners; attach('auth', auth) + version.
  * @usage <script src="/v1/libs/aimeat-auth.js"></script>  const s = await AIMEAT.auth.login();
  * @version-history
+ *   v1.12.0 — 2026-12-13 — A federated sign-in in which the password stays at home (decision
+ *     2026-12-13, P5): `?auth_step=federated_start` opens the home node's confirm step
+ *     (modal-federated.js), and `?auth_step=federated_signin` with the attestation in the fragment
+ *     posts it to POST /v1/ghii/login/federated and adopts the visitor session it answers.
  *   v1.11.0 — 2026-12-01 — `?auth_step=login_link` with the checked link in the fragment opens the
  *     dialog on the press that spends it (modal-link-confirm.js). The surface apps see stays the same.
  *   v1.10.2 — 2026-11-28 — The owed sign-in details step restores the session with auth._restore(), so
@@ -57,7 +61,9 @@
  */
 import { auth, refreshOnFocus, authApi } from './auth.js';
 import { maybeShowGoogleSignup } from './signup.js';
-import { readAuthError, readAuthStep, readTwoStepToken, readLoginLinkFragment } from './auth-error.js';
+import { readAuthError, readAuthStep, readTwoStepToken, readLoginLinkFragment, readFederatedStart, readFederatedFragment } from './auth-error.js';
+import { api } from './http.js';
+import { FED_PENDING_KEY, keepPendingFederatedStart, takePendingFederatedStart } from './modal-federated.js';
 import { showLoginModal } from './modal.js';
 import { currentModalLang, loadModalI18n } from './i18n.js';
 import { attach } from '../_core/namespace.js';
@@ -105,6 +111,50 @@ function maybeShowAuthError() {
       showLoginModal({ i18n: i18n || {}, loginLink: checkedLink }, function () {});
     });
   }
+  // Another node asks this one, the person's home, to vouch for them (modal-federated.js): the
+  // session is restored first, so a signed-in person sees the question at once.
+  var fedStart = step === 'federated_start' ? readFederatedStart() : null;
+  if (fedStart) {
+    Promise.all([loadModalI18n(currentModalLang()), auth._restore()]).then(function (got) {
+      var signedIn = /** @type {any} */ (got[1]);
+      // Not signed in here yet: the sign-in may lead to another page, where the step resumes.
+      if (!signedIn || !signedIn.jwt) keepPendingFederatedStart(fedStart);
+      showLoginModal({ i18n: got[0] || {}, federatedStart: fedStart }, function () {});
+    });
+  } else {
+    resumeFederatedStart();
+  }
+  // Back on the node the person signs in on, with the attestation their home node signed for it.
+  var fedBack = step === 'federated_signin' ? readFederatedFragment() : null;
+  if (fedBack) finishFederatedSignIn(fedBack);
+}
+
+/** A request another node made before the person signed in here: the step opens once they are. */
+function resumeFederatedStart() {
+  var raw;
+  try { raw = sessionStorage.getItem(FED_PENDING_KEY); } catch { return; }
+  if (!raw) return;
+  Promise.all([loadModalI18n(currentModalLang()), auth._restore()]).then(function (got) {
+    var signedIn = /** @type {any} */ (got[1]);
+    if (!signedIn || !signedIn.jwt) return;
+    var req = takePendingFederatedStart();
+    if (req) showLoginModal({ i18n: got[0] || {}, federatedStart: req }, function () {});
+  });
+}
+
+/** Hand the home node's attestation to this node and adopt the visitor session it answers. */
+function finishFederatedSignIn(fed) {
+  api('/v1/ghii/login/federated', {
+    method: 'POST', credentials: 'include',
+    body: JSON.stringify({ attestation: fed.attestation, signature: fed.signature }),
+  }).then(function (data) {
+    auth.adoptLoginAnswer(data);
+    location.replace(fed.back || '/');
+  }).catch(function (e) {
+    loadModalI18n(currentModalLang()).then(function (i18n) {
+      showLoginModal({ i18n: i18n || {}, authError: (e && e.code) || 'UNKNOWN' }, function () {});
+    });
+  });
 }
 
 function showOwedKeyCredentials() {
@@ -170,4 +220,4 @@ if (typeof document !== 'undefined' && document.readyState === 'loading' && docu
 }
 
 const ns = attach('auth', auth);
-ns.version = '2026-11-08-001';
+ns.version = '2026-12-13-001';

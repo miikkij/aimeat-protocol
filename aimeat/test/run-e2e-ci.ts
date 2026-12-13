@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-13 -- e2e-federated-sign-in-at-home.ts joins the list (not the guard tier): a federated sign-in
+ *     in which the password stays at home (decision 2026-12-13, P5).
  *   2026-12-13 -- e2e-publish-gate-updates.ts joins the list (not the guard tier): a change to an item that is
  *     public already waits in one grouped request per agent while the publish gate asks that agent.
  *   2026-12-13 -- e2e-storage-upload-limits.ts joins the list (not the guard tier): stored file uploads keep
@@ -1271,6 +1273,10 @@ const ALL_SUITES = [
     // settlement lands, cross-node work is refused honestly, and the three outbound senders are
     // accepted by a real receiver.
     'test/e2e-federation-two-real-nodes.ts',
+    // A federated sign-in in which the password stays at home, between two real nodes: the home node
+    // signs an attestation for the visited node alone, the visited node takes it once, and the
+    // password relay is closed with a peer on 4.7.0 or newer (decision 2026-12-13, P5).
+    'test/e2e-federated-sign-in-at-home.ts',
     // A direct-message attachment crosses to another node, and to another person on one node, as the
     // file that was sent and as nothing else (secaudit 2026-10 wave 3, v81 and v82).
     'test/e2e-federation-dm-attachment-grant.ts',

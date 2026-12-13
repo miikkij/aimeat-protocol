@@ -2194,7 +2194,38 @@
   }
   function readAuthStep() {
     var step = takeParam("auth_step");
-    return step === "second_factor" || step === "two_step_setup" || step === "key_credentials" || step === "login_link" ? step : null;
+    return step === "second_factor" || step === "two_step_setup" || step === "key_credentials" || step === "login_link" || step === "federated_start" || step === "federated_signin" ? step : null;
+  }
+  function readFederatedStart() {
+    var audience = takeParam("audience") || "";
+    var back = takeParam("back") || "";
+    if (!/^(?=[a-z0-9-]{3,64}$)[a-z0-9]+(?:-[a-z0-9]+)+$/.test(audience)) return null;
+    return { audience, back: back.charAt(0) === "/" && back.charAt(1) !== "/" ? back : "" };
+  }
+  function readFederatedFragment() {
+    if (!/^#fed=/.test(location.hash || "")) return null;
+    var params = new URLSearchParams(location.hash.slice(1));
+    replaceAddress(location.pathname + location.search);
+    var fed = params.get("fed") || "";
+    var sig = params.get("sig") || "";
+    if (!/^[A-Za-z0-9_-]{16,12000}$/.test(fed) || !sig) return null;
+    try {
+      var b64 = fed.replace(/-/g, "+").replace(/_/g, "/");
+      while (b64.length % 4) b64 += "=";
+      var bin = atob(b64);
+      var bytes = new Uint8Array(bin.length);
+      for (var n = 0; n < bin.length; n++) bytes[n] = bin.charCodeAt(n);
+      var back = params.get("back") || "";
+      return {
+        attestation: new TextDecoder().decode(bytes),
+        signature: sig,
+        back: back.charAt(0) === "/" && back.charAt(1) !== "/" ? back : "/"
+      };
+    } catch (e) {
+      console.warn("[aimeat-auth] The confirmation from the home AIMEAT in the address could not be read:", e && /** @type {any} */
+      e.message);
+      return null;
+    }
   }
   function readLoginLinkFragment() {
     if (!/^#login_link=/.test(location.hash || "")) return null;
@@ -2216,6 +2247,9 @@
     if (code === "EXPIRED") return i.authErrorExpired || "This sign-in link has expired. Ask for a new one below.";
     if (code === "ACCOUNT_DISABLED") return i.authErrorDisabled || "This account has been deactivated. Contact the administrator of this service.";
     if (code === "SECOND_FACTOR_EXPIRED") return i.authErrorSecondFactorExpired || "The time to enter the code has run out. Sign in again.";
+    if (code === "HOME_SIGN_IN_UNAVAILABLE") return i.authErrorHomeSignInUnavailable || "Your own AIMEAT runs an older version that cannot sign you in here yet. Type your full address and the password of your own AIMEAT below, and this server asks your own AIMEAT to check them.";
+    if (code === "FEDERATION_AUTH_DISABLED" || code === "FEDERATION_AUTH_NOT_ALLOWED" || code === "FEDERATION_UNREACHABLE") return i.authErrorFederationClosed || "This server does not accept sign-ins from your own AIMEAT. Sign in on your own AIMEAT instead.";
+    if (code === "ATTESTATION_USED" || code === "ATTESTATION_EXPIRED") return i.authErrorAttestationUsed || "The confirmation from your own AIMEAT was already used or has expired. Sign in again.";
     return i.authErrorGeneric || "Sign-in did not go through. Try again, or choose another way to sign in.";
   }
   function showAuthErrorIn(i, code) {
@@ -3263,6 +3297,122 @@
     };
   }
 
+  // src/static/sdk-libs/auth/modal-federated.js
+  var FED_PENDING_KEY = "aimeat-fed-start";
+  var FED_PENDING_MS = 10 * 60 * 1e3;
+  function keepPendingFederatedStart(req) {
+    try {
+      sessionStorage.setItem(FED_PENDING_KEY, JSON.stringify({ audience: req.audience, back: req.back || "", at: Date.now() }));
+    } catch (e) {
+      console.warn("[aimeat-auth] The sign-in request could not be kept in this tab:", e && /** @type {any} */
+      e.message);
+    }
+  }
+  function takePendingFederatedStart() {
+    var raw;
+    try {
+      raw = sessionStorage.getItem(FED_PENDING_KEY);
+      sessionStorage.removeItem(FED_PENDING_KEY);
+    } catch (e) {
+      console.warn("[aimeat-auth] The kept sign-in request could not be read from this tab:", e && /** @type {any} */
+      e.message);
+      return null;
+    }
+    if (!raw) return null;
+    try {
+      var req = JSON.parse(raw);
+      if (!req || typeof req.audience !== "string" || Date.now() - Number(req.at) > FED_PENDING_MS) return null;
+      return { audience: req.audience, back: typeof req.back === "string" ? req.back : "" };
+    } catch (e) {
+      console.warn("[aimeat-auth] The kept sign-in request was not readable and was dropped:", e && /** @type {any} */
+      e.message);
+      return null;
+    }
+  }
+  function federatedStartViewHtml(i) {
+    return '<div id="aimeat-fed-start-view" class="aimeat-body" style="display:none"><h3 class="aimeat-sub-title" id="aimeat-fs-title">' + escHtml(i.fedStartTitle || "Sign in on another AIMEAT") + '</h3><p class="aimeat-sub-desc" id="aimeat-fs-desc"></p><div class="aimeat-actions"><button type="button" id="aimeat-fs-go" class="aimeat-go">' + escHtml(i.fedStartGo || "Continue") + '</button><button type="button" id="aimeat-fs-cancel" class="aimeat-cancel">' + escHtml(i.fedStartCancel || "Cancel") + '</button></div><p id="aimeat-fs-error" class="aimeat-err"></p></div>';
+  }
+  function wireFederatedStartStep(ctx) {
+    var i = ctx.i;
+    var desc = document.getElementById("aimeat-fs-desc");
+    var err = document.getElementById("aimeat-fs-error");
+    var go = (
+      /** @type {any} */
+      document.getElementById("aimeat-fs-go")
+    );
+    var cancel = document.getElementById("aimeat-fs-cancel");
+    var held = null;
+    var consentToMake = null;
+    function say(text) {
+      if (!err) return;
+      err.textContent = text || "";
+      err.style.display = text ? "block" : "none";
+    }
+    function open(req) {
+      if (!req || !req.audience) return;
+      held = req;
+      consentToMake = null;
+      say("");
+      if (desc) desc.textContent = (i.fedStartDesc || "{node} asks your own AIMEAT to confirm who you are. Your password stays here, and {node} gets only a signed confirmation that it is you.").split("{node}").join(req.audience);
+      go.textContent = i.fedStartGo || "Continue";
+      go.disabled = false;
+      ctx.showView("fed-start");
+      setTimeout(function() {
+        if (go && go.focus) go.focus();
+      }, 30);
+    }
+    async function attest() {
+      var jwt = ctx.jwt();
+      if (!jwt || !held) return;
+      takePendingFederatedStart();
+      go.disabled = true;
+      go.textContent = i.working || "Working...";
+      say("");
+      try {
+        if (consentToMake) {
+          await ctx.authApi("/v1/consent", jwt, { method: "POST", body: JSON.stringify(consentToMake) });
+          consentToMake = null;
+        }
+        var body = { audience: held.audience };
+        if (held.back) body.back = held.back;
+        var r = await ctx.authApi("/v1/federation/auth/attest", jwt, { method: "POST", body: JSON.stringify(body) });
+        location.href = r.data.continue_url;
+      } catch (e) {
+        var d = (
+          /** @type {any} */
+          e && e.details
+        );
+        if (e && e.code === "CONSENT_REQUIRED" && d && d.consent) {
+          consentToMake = d.consent;
+          say((i.fedStartConsent || "You have not allowed {node} to sign you in yet. Press the button to allow it. You can remove the permission later on the Access and security tab of your profile.").split("{node}").join(held.audience));
+          go.textContent = i.fedStartAllow || "Allow and continue";
+        } else {
+          say(e && e.message || i.authErrorGeneric || "Sign-in did not go through.");
+          go.textContent = i.fedStartGo || "Continue";
+        }
+        go.disabled = false;
+      }
+    }
+    if (go) go.addEventListener("click", function() {
+      attest();
+    });
+    if (cancel) cancel.addEventListener("click", function() {
+      takePendingFederatedStart();
+      held = null;
+      ctx.onCancel();
+    });
+    return {
+      open,
+      /** The request this step holds, for the language switch (modal-view-keep.js). */
+      keep: function() {
+        return held;
+      },
+      resume: function(state) {
+        open(state);
+      }
+    };
+  }
+
   // src/static/sdk-libs/auth/modal-email-step.js
   function wireEmailStep(ctx) {
     var i = ctx.i, api2 = ctx.api, auth2 = ctx.auth, showView = ctx.showView;
@@ -3516,7 +3666,8 @@
     "two-step": "aimeat-two-step-view",
     key: "aimeat-key-view",
     "login-link": "aimeat-login-link-view",
-    "link-confirm": "aimeat-link-confirm-view"
+    "link-confirm": "aimeat-link-confirm-view",
+    "fed-start": "aimeat-fed-start-view"
   };
   function viewOnScreen() {
     for (var name in VIEWS) {
@@ -3718,7 +3869,7 @@
         i2.displayNameOptional || "optional"
       ) + (EMAIL_REQUIRED || EMAIL_LOGIN ? "" : '<p class="aimeat-hint">' + escHtml(i2.registerNoEmailNote || "Add an email later in your settings: without one, a forgotten password cannot be reset.") + "</p>") + '<div class="aimeat-actions"><button type="submit" id="aimeat-reg-btn" class="aimeat-go">' + escHtml(i2.createAccountBtn || "Create account") + '</button><button type="button" id="aimeat-reg-cancel-btn" class="aimeat-cancel">' + escHtml(i2.cancelBtn || "Cancel") + '</button></div><p id="aimeat-reg-error" class="aimeat-err"></p></form></div>' + (AUTH_PROVIDERS.length ? '<div class="aimeat-or"><span></span><b>' + escHtml(i2.orLabel || "OR") + "</b><span></span></div>" + AUTH_PROVIDERS.map(function(p) {
         return '<button type="button" class="aimeat-oauth-btn" data-provider="' + escHtml(p.id) + '">' + (PROVIDER_ICONS[p.id] || "") + escHtml(i2[p.i18nKey] || p.label) + "</button>";
-      }).join("") : "") + "</div>" + recoveryViewsHtml(i2, field) + loginLinkViewHtml(i2, field, linkFirst, lang2) + linkConfirmViewHtml(i2) + totpViewHtml(i2, field) + twoStepViewHtml(i2, field) + keyCredentialsViewHtml(i2, field) + '<div id="aimeat-why" class="aimeat-why"' + (isReg ? "" : ' style="display:none"') + '><h4 class="aimeat-why-title">' + escHtml(i2.whyHeading || "Included in your account") + '</h4><div class="aimeat-why-row"><span class="aimeat-why-num">01</span><span>' + escHtml(i2.whyMemory || "A private memory of your own, which only you open with your password") + '</span></div><div class="aimeat-why-row"><span class="aimeat-why-num">02</span><span>' + escHtml(i2.whyAgentsNow || "Your AI connects here, remembers you and works on your behalf") + '</span></div><div class="aimeat-why-row"><span class="aimeat-why-num">03</span><span>' + escHtml(i2.whyOwn || "The account is yours: you decide who sees what, and you can remove any AI you connected") + '</span></div><div class="aimeat-why-row strong"><span class="aimeat-why-num">04</span><span>' + escHtml(i2.whyMorsels || "Your own AI-built apps and agents work for you: your own AI operating system.") + "</span></div></div></div>" + bandCloseHtml() + "</div>";
+      }).join("") : "") + "</div>" + recoveryViewsHtml(i2, field) + loginLinkViewHtml(i2, field, linkFirst, lang2) + linkConfirmViewHtml(i2) + federatedStartViewHtml(i2) + totpViewHtml(i2, field) + twoStepViewHtml(i2, field) + keyCredentialsViewHtml(i2, field) + '<div id="aimeat-why" class="aimeat-why"' + (isReg ? "" : ' style="display:none"') + '><h4 class="aimeat-why-title">' + escHtml(i2.whyHeading || "Included in your account") + '</h4><div class="aimeat-why-row"><span class="aimeat-why-num">01</span><span>' + escHtml(i2.whyMemory || "A private memory of your own, which only you open with your password") + '</span></div><div class="aimeat-why-row"><span class="aimeat-why-num">02</span><span>' + escHtml(i2.whyAgentsNow || "Your AI connects here, remembers you and works on your behalf") + '</span></div><div class="aimeat-why-row"><span class="aimeat-why-num">03</span><span>' + escHtml(i2.whyOwn || "The account is yours: you decide who sees what, and you can remove any AI you connected") + '</span></div><div class="aimeat-why-row strong"><span class="aimeat-why-num">04</span><span>' + escHtml(i2.whyMorsels || "Your own AI-built apps and agents work for you: your own AI operating system.") + "</span></div></div></div>" + bandCloseHtml() + "</div>";
     }
     function wireModal() {
       modal.querySelectorAll(".aimeat-lang").forEach(function(b) {
@@ -3792,7 +3943,8 @@
         var ll = document.getElementById("aimeat-login-link-view");
         if (ll) ll.style.display = view === "login-link" ? "" : "none";
         document.getElementById("aimeat-link-confirm-view").style.display = view === "link-confirm" ? "" : "none";
-        var step = view === "totp" || view === "two-step" || view === "key" || view === "link-confirm" || view === "forgot-pw" || view === "forgot-user";
+        document.getElementById("aimeat-fed-start-view").style.display = view === "fed-start" ? "" : "none";
+        var step = view === "totp" || view === "two-step" || view === "key" || view === "link-confirm" || view === "fed-start" || view === "forgot-pw" || view === "forgot-user";
         modal.querySelectorAll(".aimeat-headline, .aimeat-line, .aimeat-tabs").forEach(function(el) {
           el.style.display = step ? "none" : "";
         });
@@ -3806,6 +3958,12 @@
         if (kc && kc.password) {
           s._keyCredentials = null;
           keyStep.open({ credentials: kc, jwt: s.jwt });
+          return;
+        }
+        if (pendingFed) {
+          var fedNext = pendingFed;
+          pendingFed = null;
+          fedStart.open(fedNext);
           return;
         }
         modal.remove();
@@ -3835,6 +3993,33 @@
         var checkedLink = opts.loginLink;
         opts.loginLink = null;
         linkConfirm.open(checkedLink);
+      }
+      var pendingFed = null;
+      var fedStart = wireFederatedStartStep({
+        i,
+        showView,
+        authApi,
+        jwt: function() {
+          var fs = (
+            /** @type {any} */
+            auth.getSession()
+          );
+          return fs && fs.jwt || null;
+        },
+        onCancel: function() {
+          modal.remove();
+          renderBtn();
+        }
+      });
+      if (opts.federatedStart) {
+        var fedReq = opts.federatedStart;
+        opts.federatedStart = null;
+        var signedIn = (
+          /** @type {any} */
+          auth.getSession()
+        );
+        if (signedIn && signedIn.jwt) fedStart.open(fedReq);
+        else pendingFed = fedReq;
       }
       var totpStep = wireTotpStep({
         i,
@@ -3925,6 +4110,7 @@
         totp: totpStep,
         "login-link": linkStep,
         "link-confirm": linkConfirm,
+        "fed-start": fedStart,
         email: emailStep,
         "forgot-pw": recovery.forgotPw,
         "forgot-user": recovery.forgotUser
@@ -3964,6 +4150,15 @@
           errEl.style.display = "block";
           return;
         }
+        var homeNode = isFederated ? raw.substring(raw.indexOf("@") + 1) : "";
+        function signInAtHome() {
+          var back = encodeURIComponent(location.pathname + location.search + location.hash);
+          location.href = NODE_URL + "/v1/ghii/login/federated/start?home=" + encodeURIComponent(homeNode) + "&back=" + back;
+        }
+        if (isFederated && !(password && opts.authError === "HOME_SIGN_IN_UNAVAILABLE")) {
+          signInAtHome();
+          return;
+        }
         if (!password) {
           errEl.textContent = i.errPassRequired || "Enter your password.";
           errEl.style.display = "block";
@@ -3979,6 +4174,10 @@
           await auth.loginWithPassword(isEmail || isFederated ? raw : localName, password);
           finishLogin();
         } catch (e) {
+          if (isFederated && e.code === "FEDERATED_SIGN_IN_AT_HOME") {
+            signInAtHome();
+            return;
+          }
           if (e.code === "EMAIL_NOT_VERIFIED" && !isFederated) {
             releaseBtn("aimeat-go-btn", signInLabel);
             openEmailCompletion(localName, password, !!(e.details && e.details.has_email));
@@ -5595,6 +5794,56 @@
         });
       });
     }
+    var fedStart = step === "federated_start" ? readFederatedStart() : null;
+    if (fedStart) {
+      Promise.all([loadModalI18n(currentModalLang()), auth._restore()]).then(function(got) {
+        var signedIn = (
+          /** @type {any} */
+          got[1]
+        );
+        if (!signedIn || !signedIn.jwt) keepPendingFederatedStart(fedStart);
+        showLoginModal2({ i18n: got[0] || {}, federatedStart: fedStart }, function() {
+        });
+      });
+    } else {
+      resumeFederatedStart();
+    }
+    var fedBack = step === "federated_signin" ? readFederatedFragment() : null;
+    if (fedBack) finishFederatedSignIn(fedBack);
+  }
+  function resumeFederatedStart() {
+    var raw;
+    try {
+      raw = sessionStorage.getItem(FED_PENDING_KEY);
+    } catch {
+      return;
+    }
+    if (!raw) return;
+    Promise.all([loadModalI18n(currentModalLang()), auth._restore()]).then(function(got) {
+      var signedIn = (
+        /** @type {any} */
+        got[1]
+      );
+      if (!signedIn || !signedIn.jwt) return;
+      var req = takePendingFederatedStart();
+      if (req) showLoginModal2({ i18n: got[0] || {}, federatedStart: req }, function() {
+      });
+    });
+  }
+  function finishFederatedSignIn(fed) {
+    api("/v1/ghii/login/federated", {
+      method: "POST",
+      credentials: "include",
+      body: JSON.stringify({ attestation: fed.attestation, signature: fed.signature })
+    }).then(function(data) {
+      auth.adoptLoginAnswer(data);
+      location.replace(fed.back || "/");
+    }).catch(function(e) {
+      loadModalI18n(currentModalLang()).then(function(i18n) {
+        showLoginModal2({ i18n: i18n || {}, authError: e && e.code || "UNKNOWN" }, function() {
+        });
+      });
+    });
   }
   function showOwedKeyCredentials() {
     Promise.all([loadModalI18n(currentModalLang()), auth._restore()]).then(function(got) {
@@ -5660,5 +5909,5 @@
     });
   }
   var ns = attach("auth", auth);
-  ns.version = "2026-11-08-001";
+  ns.version = "2026-12-13-001";
 })();

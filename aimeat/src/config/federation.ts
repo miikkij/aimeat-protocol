@@ -24,16 +24,27 @@
  *   A package pulled from a peer must carry the signature over its component metadata when the peer
  *   reported PACKAGE_METADATA_SIGNATURE_PEER_FROM or newer, and from every peer from this node's own
  *   UNSIGNED_PACKAGE_METADATA_REMOVED_IN (unsignedPackageMetadataAccepted).
+ *
+ *   A federated sign-in carries the person's password through the visited node only with a peer that
+ *   reported a release older than HOME_SIGN_IN_PEER_FROM, or of unknown version, and only until this
+ *   node's own PASSWORD_RELAY_REMOVED_IN (passwordRelayAllowed). With every other peer the person signs
+ *   in on their home node, which hands the visited node a signed attestation
+ *   (services/federation/home-attestation.ts).
  * @structure FederationConfig · AUDIENCE_REQUIRED_BY_DEFAULT_IN · UNPROVEN_FORMAT_REMOVED_IN ·
  *   RELAY_CLAIM_OPTIONAL_REMOVED_IN · SIGNED_SERVICE_SUMMARY_PEER_FROM · UNSIGNED_SERVICE_SUMMARY_REMOVED_IN ·
  *   audienceRequiredByDefault(version?) · unprovenFormatLive(version?) · relayClaimOptionalLive(version?) ·
  *   serviceSummaryForm(peerVersion, ownVersion?) · unsignedServiceSummaryAccepted(heartbeatVersion, ownVersion?) ·
  *   PACKAGE_METADATA_SIGNATURE_PEER_FROM · UNSIGNED_PACKAGE_METADATA_REMOVED_IN ·
- *   unsignedPackageMetadataAccepted(peerVersion, ownVersion?) · federationDefaults()
+ *   unsignedPackageMetadataAccepted(peerVersion, ownVersion?) · HOME_SIGN_IN_PEER_FROM ·
+ *   PASSWORD_RELAY_REMOVED_IN · passwordRelayAllowed(peerVersion, ownVersion?) · federationDefaults()
  * @usage
  *   import { federationDefaults } from './federation.js';
  *   const config = { ...federationDefaults(), ... };
  * @version-history
+ *   2026-12-13 — HOME_SIGN_IN_PEER_FROM (4.7.0), PASSWORD_RELAY_REMOVED_IN (4.8.0) and
+ *     passwordRelayAllowed: the window in which a federated sign-in may still carry the password
+ *     through the visited node, read by both ends of POST /v1/federation/auth/verify (decision
+ *     2026-12-13, P5).
  *   2026-10-31 — PACKAGE_METADATA_SIGNATURE_PEER_FROM (4.2.1), UNSIGNED_PACKAGE_METADATA_REMOVED_IN
  *     (4.3.0) and unsignedPackageMetadataAccepted: the window for a package attestation without the
  *     metadata signature, read by the package pull (decision Jouni 2026-10-31; secaudit 2026-10-31 inv-26).
@@ -124,6 +135,42 @@ export function unsignedPackageMetadataAccepted(peerVersion: string | null | und
   return versionAtLeast(peerVersion.trim(), PACKAGE_METADATA_SIGNATURE_PEER_FROM)
     ? { accepted: false, reason: 'peer-new' }
     : { accepted: true, reason: 'peer-old' };
+}
+
+/**
+ * The first node release that signs a sign-in attestation for a person who signed in on it
+ * (POST /v1/federation/auth/attest) and takes one from a visitor (POST /v1/ghii/login/federated).
+ * A peer whose signed heartbeat named this release or a newer one never gets or gives a password
+ * (decision 2026-12-13, P5).
+ */
+export const HOME_SIGN_IN_PEER_FROM = '4.7.0';
+/**
+ * The release from which this node neither sends a visitor's password to a home node nor checks a
+ * password a visited node sends it, whatever the peer's version. Before it, a peer on an older
+ * release or of unknown version keeps the password relay, so its people can still sign in across
+ * while its operator upgrades (decision 2026-12-13, P5; the same shape as the windows above).
+ */
+export const PASSWORD_RELAY_REMOVED_IN = '4.8.0';
+
+/** Whether a federated sign-in with `peer` may carry the password through the visited node, and why. */
+export interface PasswordRelayAnswer {
+  allowed: boolean;
+  reason: 'window-closed' | 'peer-new' | 'peer-old' | 'peer-unknown';
+}
+
+/**
+ * The answer for a peer that reported `peerVersion` in its signed heartbeat (PeerInfo.softwareVersion).
+ * From PASSWORD_RELAY_REMOVED_IN never. Before it, refused with a peer on HOME_SIGN_IN_PEER_FROM or
+ * newer, which signs attestations itself, and allowed with an older peer or one of unknown version.
+ * Both ends ask it: the visited node before it sends a password, the home node before it checks one.
+ */
+export function passwordRelayAllowed(peerVersion: string | null | undefined, ownVersion: string = getSoftwareVersion()): PasswordRelayAnswer {
+  if (versionAtLeast(ownVersion, PASSWORD_RELAY_REMOVED_IN)) return { allowed: false, reason: 'window-closed' };
+  const known = typeof peerVersion === 'string' && /^\d+\.\d+\.\d+/.test(peerVersion.trim());
+  if (!known) return { allowed: true, reason: 'peer-unknown' };
+  return versionAtLeast(peerVersion.trim(), HOME_SIGN_IN_PEER_FROM)
+    ? { allowed: false, reason: 'peer-new' }
+    : { allowed: true, reason: 'peer-old' };
 }
 
 /** Which service summary request this node sends a peer, and why. */

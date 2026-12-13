@@ -42798,6 +42798,12 @@ paths:
         the consent or the password is read; with `operators` a non-operator gets the same answer
         after the password. An account this node's `auth.two_step_required` covers, with no
         authenticator app, gets 403 TWO_STEP_SETUP_REQUIRED instead of an attestation.
+
+        The password relay holds only inside a window (decision 2026-12-13, P5): this endpoint
+        answers 403 PASSWORD_RELAY_CLOSED, before the consent or the password is read, to a
+        requesting node whose signed heartbeat named 4.7.0 or newer, and to every node once this
+        node runs 4.8.0. Such a node sends the person here to sign in, and this node gives them an
+        attestation for it (POST /v1/federation/auth/attest).
       tags: [Federation]
       requestBody:
         required: true
@@ -42878,6 +42884,78 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '429':
           description: PASSWORD_LOCKED or TOTP_LOCKED, the account's own lock (only with `auth.sign_in_lockout` on, off by default), or the per-IP limit
+
+  /v1/federation/auth/attest:
+    post:
+      operationId: federationAuthAttest
+      summary: Vouch for the signed-in person to another node
+      description: |
+        A person signed in on this node asks it to vouch for them to the peer `audience`, so they
+        can sign in there without their password leaving this node (decision 2026-12-13, P5). The
+        answer is an attestation signed with this node's Ed25519 key for that peer alone, valid for
+        five minutes and once, and `continue_url`, the address on the peer that takes it in the
+        browser (the attestation travels in the fragment). An API client posts `attestation` and
+        `signature` to the peer's POST /v1/ghii/login/federated itself.
+
+        Refused: no session (401); a caller that is not the account holder, or an agent without
+        `account:security` (403 ACCESS_DENIED); a node this node has no active link to (404
+        PEER_NOT_FOUND); a link its operator has not let carry a sign-in (403
+        FEDERATION_AUTH_NOT_ALLOWED); a person who has not let the peer sign them in (403
+        CONSENT_REQUIRED, with the consent to make in `details.consent`, which POST /v1/consent
+        takes as it is); a deactivated account (403 ACCOUNT_DISABLED); a `back` that is not a path
+        starting with one slash (400 VALIDATION_ERROR).
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [audience]
+              properties:
+                audience:
+                  type: string
+                  description: The node id of the node to sign in on.
+                back:
+                  type: string
+                  description: A path on that node to return to after the sign-in. Never an address.
+      responses:
+        '200':
+          description: The signed attestation and where to take it
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          attestation:
+                            type: string
+                            description: 'The JSON text this node signed: { kind: "aimeat.home-sign-in/v1", verified, ghii, owner, display_name, home_node, home_url, audience, issued_at, expires_at }. Pass it on unchanged.'
+                          signature:
+                            type: string
+                            description: Ed25519 signature over the attestation text
+                          expires_at:
+                            type: string
+                            format: date-time
+                          audience:
+                            type: string
+                          continue_url:
+                            type: string
+                            description: The peer's front page with `?auth_step=federated_signin` and `#fed=<base64url attestation>&sig=<signature>&back=<path>`
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   # ── Federation Internal (node-to-node) ─────────────────────
   /v1/federation/ping:
@@ -95605,7 +95683,11 @@ paths:
       description: |
         Password login for a human identity from any device (no auth). Supports TOTP 2FA
         (`totp_code`/`backup_code`) and federated login when the username contains a remote
-        `@node-id`. Establishes an owner session (short-lived access JWT + rotating refresh
+        `@node-id`. A federated login sends the password to the home node only inside the
+        password-relay window (decision 2026-12-13, P5): with a home peer whose signed heartbeat named
+        4.7.0 or newer, and with every peer from 4.8.0, it answers 409 FEDERATED_SIGN_IN_AT_HOME with
+        `details.home_node` and `details.start_url` (GET /v1/ghii/login/federated/start) and does not
+        send the password on. Establishes an owner session (short-lived access JWT + rotating refresh
         cookie). A fresh owner signing key is minted only when the owner has none or the
         client sets `request_owner_key`. When the operator requires email confirmation and
         the account is unverified, responds 403 `EMAIL_NOT_VERIFIED` with `email_required`.
@@ -95693,6 +95775,106 @@ paths:
                               email_note: { type: string, description: Present with email_held. A sentence for the person about the email. }
                               agent_keys_ended: { type: integer, description: 'Present when agent keys that POST /v1/ghii/verify-email or GET /v1/ghii/magic-link/verify issued before this first sign-in stopped working at it (the agent was rekeyed and its earlier tokens end; the agent and its permissions stay): how many.' }
                               agent_keys_note: { type: string, description: Present with agent_keys_ended. A sentence for the person. }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: FEDERATED_SIGN_IN_AT_HOME. The person signs in on their home node, which vouches for them here; `details.home_node` and `details.start_url` say where. The password was not sent on.
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/ghii/login/federated/start:
+    get:
+      operationId: ghiiLoginFederatedStart
+      tags: [GHII]
+      summary: Start a federated sign-in on the person's home node
+      description: |
+        Sends the browser to the home node's front page with `?auth_step=federated_start`, this
+        node's id as `audience` and the path to return to as `back`. There the person signs in and
+        confirms, and the home node sends the browser back here with an attestation in the address
+        fragment, which the sign-in dialog posts to POST /v1/ghii/login/federated (decision
+        2026-12-13, P5). A refusal redirects to `back` with `?auth_error=<CODE>`:
+        FEDERATION_AUTH_DISABLED, FEDERATION_UNREACHABLE (no active link to that node),
+        FEDERATION_AUTH_NOT_ALLOWED, or HOME_SIGN_IN_UNAVAILABLE (the home node runs an older
+        release; inside the password-relay window its people type the home password in this node's
+        sign-in dialog). No auth.
+      parameters:
+        - name: home
+          in: query
+          required: true
+          schema: { type: string }
+          description: The home node's id.
+        - name: back
+          in: query
+          required: false
+          schema: { type: string }
+          description: A path on this node to return to; anything that is not a path starting with one slash reads as `/`.
+      responses:
+        '302':
+          description: To the home node's front page, or back here with `?auth_error=`
+  /v1/ghii/login/federated:
+    post:
+      operationId: ghiiLoginFederated
+      tags: [GHII]
+      summary: Sign in as a visitor with an attestation from the home node
+      description: |
+        Takes the attestation the person's home node signed for this node (POST
+        /v1/federation/auth/attest there) and answers with the visitor session the password relay
+        answered with: a JWT with role `federated`, the home GHII as `sub` and `owner`, this node's
+        scopes for that peer (or `federation.default_scopes`), at most one hour. The password never
+        reached this node (decision 2026-12-13, P5). No auth: the attestation is the credential.
+
+        Checked before anything is minted, in this order: the node's federated sign-in policy and
+        the peer's own switch (403 FEDERATION_AUTH_DISABLED, 403 FEDERATION_AUTH_NOT_ALLOWED), an
+        active peer (400 FEDERATION_UNREACHABLE), its pinned key (401 PEER_KEY_MISSING), the
+        signature over the text as received (401 INVALID_ATTESTATION), the kind and `verified` (401
+        INVALID_ATTESTATION), this node as the audience (401 WRONG_AUDIENCE), a person of the
+        signing node (401 INVALID_ATTESTATION), the end time (401 ATTESTATION_EXPIRED), and the single
+        use within five minutes of `issued_at` (401 ATTESTATION_USED).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [attestation, signature]
+              properties:
+                attestation:
+                  type: string
+                  description: The JSON text the home node signed, unchanged.
+                signature:
+                  type: string
+                  description: The home node's Ed25519 signature over that text.
+      responses:
+        '200':
+          description: The visitor session
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          ghii:
+                            type: object
+                            properties:
+                              ghii: { type: string }
+                              username: { type: string }
+                              display_name: { type: string }
+                          owner:
+                            type: object
+                            properties:
+                              name: { type: string }
+                          token: { type: string }
+                          expires_at: { type: string, format: date-time }
+                          federated: { type: boolean }
+                          home_node: { type: string }
+                          home_url: { type: string }
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
