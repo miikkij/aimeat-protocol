@@ -17,6 +17,8 @@
  * @structure registerNetworkRoutes()
  * @usage registerNetworkRoutes(router, config, storage, peers) from ../federation-peer.ts
  * @version-history
+ *   v1.2.0 — 2026-12-13 — PUT /v1/federation/networks/:id/distribution ties the network's AIMEAT group, and
+ *     a member's sync request is noted for the hub's view of its members (federation phase 3, V8 and V9).
  *   v1.1.0 — 2026-12-13 — A member leaves a network: POST /v1/federation/network/leave (its operator)
  *     and POST /v1/federation/networks/:id/leave (the member node at its hub).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 1, network membership).
@@ -32,8 +34,10 @@ import { validateBody } from '../../models/schemas.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
 import {
-  connectOp, createNetworkOp, inviteOp, joinOp, leaveOp, networkStatus, publishRolesOp, publishRulesOp, revokeOp, syncOp, type NetworkDeps,
+  connectOp, createNetworkOp, distributionOp, inviteOp, joinOp, leaveOp, networkStatus, publishRolesOp, publishRulesOp, revokeOp, syncOp, type NetworkDeps,
 } from '../../services/federation/network/operations.js';
+import { noteMemberSync } from '../../services/federation/network/member-status.js';
+import { logger } from '../../utils/logger.js';
 import { acceptConnection } from '../../services/federation/network/member.js';
 import { renewCredential, NetworkStoreError } from '../../services/federation/network/store.js';
 import type { NetworkRole } from '../../services/federation/network/documents.js';
@@ -57,6 +61,7 @@ const ConnectToBody = z.object({ network: z.string().min(2).max(48), member_url:
 const SignedDocumentSchema = z.object({ text: z.string().min(1).max(65536), signature: z.string().min(1).max(512), pq_signature: z.string().max(16384).optional() }).strict();
 const ConnectBody = z.object({ network: z.string().min(2).max(48), credential: SignedDocumentSchema }).strict();
 const RenewBody = z.object({ network: z.string().min(2).max(48) }).strict();
+const DistributionBody = z.object({ group: z.string().min(2).max(64) }).strict();
 
 type Out = { ok: true } & Record<string, unknown> | { ok: false; status: number; code: string; message: string };
 
@@ -96,6 +101,11 @@ export function registerNetworkRoutes(router: Router, config: AimeatConfig, stor
     }), 201);
   });
 
+  // The network's AIMEAT group: its live members are the group's members by themselves (decision V9).
+  router.put('/v1/federation/networks/:id/distribution', requireAuth(), requireOperator(storage), validateBody(DistributionBody, config.nodeId), async (req, res) => {
+    answer(res, await distributionOp(deps, { network: String(req.params.id), group: (req.body as z.infer<typeof DistributionBody>).group, by: req.auth!.owner }));
+  });
+
   router.delete('/v1/federation/networks/:id/members/:nodeId', requireAuth(), requireOperator(storage), async (req, res) => {
     answer(res, await revokeOp(deps, { network: String(req.params.id), nodeId: String(req.params.nodeId) }));
   });
@@ -129,9 +139,15 @@ export function registerNetworkRoutes(router: Router, config: AimeatConfig, stor
   router.get('/v1/federation/networks/:id/documents', nodeRate,
     acceptCredential('network-member', { storage, config, peers }),
     async (req, res) => {
-      const { network } = credentialOf(req, 'network-member');
+      const { network, member } = credentialOf(req, 'network-member');
       const heldRules = Number(req.query.rules_version ?? 0);
       const heldRevocations = Number(req.query.revocations_version ?? 0);
+      // What the member holds after this answer is kept for the hub's view of its members (decision V8):
+      // the answer carries every version newer than the one it named.
+      await noteMemberSync(storage, network.id, member.nodeId, {
+        rules: Math.max(heldRules, network.rulesVersion), revocations: Math.max(heldRevocations, network.revocationsVersion),
+      })
+        .catch(err => logger.warn('A member\'s sync could not be noted', { network: network.id, node: member.nodeId, error: (err as Error).message }));
       res.json(success(config.nodeId, {
         network: network.id,
         rules_version: network.rulesVersion,

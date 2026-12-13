@@ -26,6 +26,8 @@
  * @structure registerAdminFederationTools(mcp, storage, config, peers, getAgentGaii, scopes) — one read, four writes, the networks tool.
  * @usage registerAdminFederationTools(mcp, storage, config, peers, () => agentGaii, scopes);
  * @version-history
+ *   v1.6.0 — 2026-12-13 — aimeat_federation_network: "distribution" ties the network's AIMEAT group
+ *     (federation phase 3, V9).
  *   v1.5.0 — 2026-12-13 — aimeat_federation_network: status, create, roles, publish_rules, invite and
  *     revoke on the hub, join, connect and sync on a member, through services/federation/network/
  *     operations.ts (federation phase 1, network membership).
@@ -58,7 +60,7 @@ import { removePeer } from '../services/federation/peer-remove.js';
 import { setPeerSettlementCeiling } from '../services/settlement-ceiling.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import {
-  connectOp, createNetworkOp, inviteOp, joinOp, leaveOp, networkStatus, publishRolesOp, publishRulesOp, revokeOp, syncOp, type NetworkDeps,
+  connectOp, createNetworkOp, distributionOp, inviteOp, joinOp, leaveOp, networkStatus, publishRolesOp, publishRulesOp, revokeOp, syncOp, type NetworkDeps,
 } from '../services/federation/network/operations.js';
 import type { NetworkRole } from '../services/federation/network/documents.js';
 
@@ -122,7 +124,7 @@ export function registerAdminFederationTools(
   mcp.registerTool('aimeat_federation_network', { description: descriptionFor('aimeat_federation_network'),
     inputSchema: zodShapeFor('aimeat_federation_network'),
     annotations: annotationsFor('aimeat_federation_network') },
-    async ({ action, network, name, roles, role, ttl_hours, label, node_id, hub_url, code, member_url }) => {
+    async ({ action, network, name, roles, role, ttl_hours, label, node_id, hub_url, code, member_url, group }) => {
       const operator = await resolveOperatorAgentName(storage, agentGaii, scopes);
       if (!operator) return refuse(OPERATOR_AGENT_REFUSAL);
       const deps: NetworkDeps = { storage, config, peers };
@@ -147,6 +149,7 @@ export function registerAdminFederationTools(
           network: network!, role: role!, createdBy: operator, ttlHours: ttl_hours, label, nodeId: node_id?.trim() || undefined,
         }));
         case 'revoke': return need({ network, node_id }) ?? answer(await revokeOp(deps, { network: network!, nodeId: node_id! }));
+        case 'distribution': return need({ network, group }) ?? answer(await distributionOp(deps, { network: network!, group: group!, by: operator }));
         case 'join': return need({ hub_url, code }) ?? answer(await joinOp(deps, { hubUrl: hub_url!, code: code! }));
         case 'connect': return need({ network, member_url }) ?? answer(await connectOp(deps, { network: network!, memberUrl: member_url! }));
         case 'sync': return answer(await syncOp(deps));

@@ -19,10 +19,14 @@
  *       link to B at once, A's sync round fetches both documents and parks the link the network made
  *       to B, and B is no longer answered as a member by K.
  *     - A live member renews its credential; a withdrawn one cannot.
+ *     - The hub says in one call which members are behind (the rules they hold, their version and
+ *       health), and an AIMEAT group tied to the network holds its live members by itself: a withdrawn
+ *       member leaves it (federation phase 3, V8 and V9).
  *
  *   The three nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-network
  * @version-history
+ *   v1.1.0 — 2026-12-13 — The members behind, and the network's AIMEAT group (federation phase 3).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 1, network membership).
  */
 import type { Server } from 'node:http';
@@ -49,6 +53,7 @@ let A!: NodeState;
 let B!: NodeState;
 let codeA = '';
 let codeB = '';
+let groupId = '';
 
 const peerOf = async (node: NodeState, id: string) => node.storage.getFederationPeer(id);
 const invite = (role: string, extra: Record<string, unknown> = {}) =>
@@ -242,6 +247,30 @@ try {
         assert(ab?.status === 'active' && ab.allowSettlement === false && ab.allowMessaging === true, `A's link to B follows the new rules: ${JSON.stringify({ s: ab?.status, settle: ab?.allowSettlement, msg: ab?.allowMessaging })}`);
     });
 
+    await test('K sees in one call which members are behind: A synced the new rules, B did not', async () => {
+        const hub = (await status(K)).hub[0];
+        const a = hub.member_status.find((s: any) => s.node_id === A_ID);
+        const b = hub.member_status.find((s: any) => s.node_id === B_ID);
+        assert(a && a.rules_version === hub.rules_version && a.rules_behind === false && !!a.last_sync_at, `A holds the newest rules: ${JSON.stringify(a)}`);
+        assert(b && b.rules_behind === true, `B is behind: ${JSON.stringify(b)}`);
+        assert(hub.behind.includes(B_ID) && !hub.behind.includes(A_ID), `behind names B alone: ${JSON.stringify(hub.behind)}`);
+        const op = await makeAgent(K.baseUrl, { name: K.ownerName, token: K.ownerToken }, ['operator:admin'], `kstat${stamp}`.slice(0, 30));
+        const s = await openSession(K.baseUrl, op.token, 'k-status');
+        const r = await callTool(s, 'aimeat_federation_network', { action: 'status' });
+        assert(!r.isError && JSON.stringify(r.data).includes('"behind"'), `the MCP status answers the same: ${r.text.slice(0, 300)}`);
+    });
+
+    await test('K ties a new AIMEAT group to the network, and the live members are in it by themselves', async () => {
+        const r = await K.json(`/v1/federation/networks/${NET}/distribution`, { method: 'PUT', headers: auth(K.ownerToken), body: JSON.stringify({ group: 'new' }) });
+        assert(r.status === 200 && typeof r.body.data.group === 'string' && r.body.data.added === 2, `distribution: ${r.status} ${JSON.stringify(r.body)}`);
+        groupId = r.body.data.group;
+        const members = await K.storage.listDistributionMembers(groupId);
+        assert(members.some(m => m.nodeId === A_ID && m.addedBy === `network:${NET}`) && members.some(m => m.nodeId === B_ID), `group members: ${JSON.stringify(members)}`);
+        assert((await status(K)).hub[0].distribution_group === groupId, 'status names the group');
+        const bad = await K.json(`/v1/federation/networks/${NET}/distribution`, { method: 'PUT', headers: auth(K.ownerToken), body: JSON.stringify({ group: 'dg-nosuchgroup' }) });
+        assert(bad.status === 404, `an unknown group: ${bad.status} ${JSON.stringify(bad.body)}`);
+    });
+
     await test('K withdraws B: K parks its link at once, A drops the network\'s link to B at its sync round, and B is no member to K', async () => {
         const rev = await K.json(`/v1/federation/networks/${NET}/members/${B_ID}`, { method: 'DELETE', headers: auth(K.ownerToken) });
         assert(rev.status === 200 && rev.body.data.revocations_version >= 2, `revoke: ${rev.status} ${JSON.stringify(rev.body)}`);
@@ -256,6 +285,8 @@ try {
         const headers = await signNodeRequest(B.storage, B.config, K_ID, { network: NET });
         const asked = await K.json(`/v1/federation/networks/${NET}/documents`, { headers });
         expectRefusal(asked, 403, 'NOT_A_MEMBER');
+        const members = await K.storage.listDistributionMembers(groupId);
+        assert(!members.some(m => m.nodeId === B_ID) && members.some(m => m.nodeId === A_ID), `B left the network's group: ${JSON.stringify(members.map(m => m.nodeId))}`);
     });
 
     await test('A withdrawn member cannot renew', async () => {

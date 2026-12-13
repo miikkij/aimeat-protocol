@@ -16,13 +16,15 @@
  *   The rules a member works by are the signed text it last fetched, never a copy rebuilt locally,
  *   so a member cannot be made to act on rules the hub did not sign.
  * @structure NETWORK_GAII · HubNetwork · HubMember · Membership · createNetwork() · getHubNetwork() ·
- *   listHubNetworks() · publishRoles() · issueCredential() · revokeMember() · renewCredential() ·
+ *   listHubNetworks() · setNetworkDistributionGroup() · publishRoles() · issueCredential() · revokeMember() · renewCredential() ·
  *   saveMembership() · getMembership() · listMemberships() · updateMembershipDocuments() ·
  *   recordConnection() · markConnectionsDropped() · dropMembership()
  * @usage
  *   const net = await createNetwork(storage, config, { id: 'acme', name: 'Acme', createdBy: 'alice' });
  *   const credential = await issueCredential(storage, config, 'acme', { nodeId, nodeUrl, publicKey, role: 'sisainen' });
  * @version-history
+ *   v1.2.0 — 2026-12-13 — HubNetwork.distributionGroupId and setNetworkDistributionGroup: the package
+ *     distribution group a network's members are kept in (federation phase 3, V9).
  *   v1.1.0 — 2026-12-13 — A renewal supersedes the old credential instead of revoking it; it holds only
  *     while the member is still live in the same conditional write, so a withdraw at the same moment
  *     wins; an admission revokes every earlier credential, the superseded ones included (change-prover).
@@ -78,6 +80,8 @@ export interface HubNetwork {
   revocationsVersion: number;
   revocations: SignedDocument;
   members: HubMember[];
+  /** The package distribution group the network's live members are kept in (distribution.ts, decision V9). */
+  distributionGroupId?: string;
 }
 
 /** A network this node belongs to as member. */
@@ -189,6 +193,17 @@ async function updateHub(storage: Storage, id: string, mutate: (cur: HubNetwork)
   }, { tag: TAG });
   if (missing || !out) throw new NetworkStoreError(404, 'NETWORK_NOT_FOUND', `This node runs no network "${id}".`);
   return out;
+}
+
+/** Tie a distribution group to the network, or untie it with null (distribution.ts). */
+export async function setNetworkDistributionGroup(storage: Storage, id: string, groupId: string | null): Promise<HubNetwork> {
+  return updateHub(storage, id, cur => {
+    if ((cur.distributionGroupId ?? null) === groupId) return cur;
+    const next: HubNetwork = { ...cur };
+    if (groupId) next.distributionGroupId = groupId;
+    else delete next.distributionGroupId;
+    return next;
+  });
 }
 
 /** Replace the roles and publish the rules as the next version. */

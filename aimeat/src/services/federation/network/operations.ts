@@ -10,10 +10,13 @@
  *   join · connect. The hub's revoke also parks the hub's own link to that member, so a withdrawn
  *   member loses the hub at once and the other members at their next sync round.
  * @structure NetworkDeps · networkStatus() · createNetworkOp() · publishRolesOp() · publishRulesOp() · inviteOp() ·
- *   revokeOp() · joinOp() · connectOp() · leaveOp() · syncOp() · rolesProblem()
+ *   revokeOp() · joinOp() · connectOp() · leaveOp() · syncOp() · distributionOp() · rolesProblem()
  * @usage
  *   const out = await inviteOp(deps, { network: 'acme', role: 'sisainen', createdBy: 'alice' });
  * @version-history
+ *   v1.2.0 — 2026-12-13 — status shows each member's version, health and the rules it holds, and the
+ *     members behind (member-status.ts, V8); distributionOp ties the network's AIMEAT group, and a
+ *     withdrawn member leaves it (distribution.ts, V9; federation phase 3).
  *   v1.1.0 — 2026-12-13 — A published rules version reaches the hub's own links to its members; a
  *     member leaves a network (leaveOp); a renewal's superseded credential is not listed.
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 1, network membership).
@@ -33,6 +36,9 @@ import {
 import { connectToMember, joinNetwork, leaveNetwork, syncMemberships } from './member.js';
 import { hubSideFlags } from './admission.js';
 import { applyRelation, appliedOf } from './links.js';
+import { memberStatusRows } from './member-status.js';
+import { linkDistribution, syncNetworkGroup } from './distribution.js';
+import { getSoftwareVersion } from '../../../utils/version.js';
 
 /**
  * A published rules version reaches the hub's own links to its members: each gets the relation its
@@ -88,12 +94,41 @@ const memberSummary = (m: Membership) => {
   };
 };
 
-/** The networks this node runs and the networks it belongs to. */
-export async function networkStatus(deps: NetworkDeps): Promise<{ hub: ReturnType<typeof hubSummary>[]; member: ReturnType<typeof memberSummary>[] }> {
+/**
+ * A network this node runs, with how each member stands (member-status.ts, decision V8): its version
+ * and health, the rules and withdrawals it holds, and `behind`, the members that need attention.
+ */
+async function hubView(deps: NetworkDeps, n: HubNetwork) {
+  const status = await memberStatusRows(deps.storage, n, deps.peers, getSoftwareVersion());
   return {
-    hub: (await listHubNetworks(deps.storage)).map(hubSummary),
+    ...hubSummary(n),
+    distribution_group: n.distributionGroupId ?? null,
+    member_status: status,
+    behind: status.filter(s => s.rules_behind || (s.versions_behind ?? 0) > 0 || (s.health !== null && s.health !== 'active')).map(s => s.node_id),
+  };
+}
+
+/** The networks this node runs and the networks it belongs to. */
+export async function networkStatus(deps: NetworkDeps): Promise<{ hub: Awaited<ReturnType<typeof hubView>>[]; member: ReturnType<typeof memberSummary>[] }> {
+  return {
+    hub: await Promise.all((await listHubNetworks(deps.storage)).map(n => hubView(deps, n))),
     member: (await listMemberships(deps.storage)).map(memberSummary),
   };
+}
+
+/**
+ * Tie the network's AIMEAT group (distribution.ts, decision V9): `group` is a group id, `new` makes
+ * one, `none` unties it.
+ */
+export async function distributionOp(
+  deps: NetworkDeps, input: { network: string; group: string; by: string },
+): Promise<{ ok: true; network: string; group: string | null; added: number; removed: number } | Refusal> {
+  if (typeof input.group !== 'string' || !input.group.trim()) {
+    return refuse(400, 'VALIDATION_ERROR', 'group is an AIMEAT group id of this node, "new" to make one, or "none" to untie it.');
+  }
+  const out = await linkDistribution(deps, input);
+  if (out.ok) emitChange('federation');
+  return out;
 }
 
 /** What is wrong with a role list an operator sends, or null. */
@@ -224,6 +259,8 @@ export async function revokeOp(
       deps.peers.set(input.nodeId, parked);
       await deps.storage.saveFederationPeer(parked);
     }
+    // A withdrawn member leaves the network's AIMEAT group too (distribution.ts).
+    await syncNetworkGroup(deps, network);
     emitChange('federation');
     return { ok: true, revoked, revocations_version: network.revocationsVersion };
   } catch (err) { return fromStore(err); }

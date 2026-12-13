@@ -9,6 +9,7 @@
  * @structure adminCliTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { adminCliTools } from './tool-call-defs-admin.js';
  * @version-history
+ *   2026-12-13 -- aimeat_federation_network "distribution": PUT /v1/federation/networks/{id}/distribution.
  *   2026-12-13 -- aimeat_federation_network: each action one route of routes/federation-peer/network.ts
  *     (GET and POST /v1/federation/networks, PUT .../roles, POST .../publish and .../invites, DELETE
  *     .../members/:nodeId, POST /v1/federation/network/join, /connect-to and /sync).
@@ -112,6 +113,7 @@ export const adminCliTools: ConnectCliToolDefinition[] = [
                     ...(optionalString(input, 'node_id') ? { node_id: optionalString(input, 'node_id') } : {}),
                 });
                 case 'revoke': return client.delete(`/v1/federation/networks/${net()}/members/${encodeURIComponent(requiredString(input, 'node_id'))}`);
+                case 'distribution': return client.put(`/v1/federation/networks/${net()}/distribution`, { group: requiredString(input, 'group') });
                 case 'join': return client.post('/v1/federation/network/join', { hub_url: requiredString(input, 'hub_url'), code: requiredString(input, 'code') });
                 case 'connect': return client.post('/v1/federation/network/connect-to', { network: requiredString(input, 'network'), member_url: requiredString(input, 'member_url') });
                 case 'sync': return client.post('/v1/federation/network/sync', {});

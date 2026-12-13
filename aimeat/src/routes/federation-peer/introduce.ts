@@ -5,6 +5,8 @@
  * @description Federation peer directory + node-to-node introduction/handshake routes (directory,
  *   service-summary, signed introduce, peering-request CRUD, readiness test). Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — A node admitted to a network with an AIMEAT group joins the group at once
+ *     (services/federation/network/distribution.ts, federation phase 3).
  *   2026-12-13 — A code that names a network this node runs as hub admits the node with the role's
  *     tier and flags and answers its membership credential (services/federation/network/admission.ts);
  *     a code whose network or role is gone is refused while still unused.
@@ -78,6 +80,7 @@ import { computeServiceSummary } from '../../utils/service-summary.js';
 import { deriveTierFlags, type PeerTier } from '../../services/federation/tiers.js';
 import { consumeLinkInvite, peekInviteNetwork } from '../../services/link-invites.js';
 import { admitToNetwork } from '../../services/federation/network/admission.js';
+import { syncAllNetworkGroups } from '../../services/federation/network/distribution.js';
 import { getHubNetwork } from '../../services/federation/network/store.js';
 import { getActivePolicy, evaluateAutoAdmit } from '../../services/network-policy.js';
 import { logger } from '../../utils/logger.js';
@@ -457,6 +460,9 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
             };
             peers.set(node_id, admittedPeer);
             await storage.saveFederationPeer(admittedPeer);
+            // A new member of a network with an AIMEAT group joins the group now, not at the next round
+            // (services/federation/network/distribution.ts). Not awaited: the answer does not wait on it.
+            if (admission) void syncAllNetworkGroups({ storage, config, peers });
 
             // Record the (auto-approved) request for audit + reciprocal auto-add on key exchange.
             await storage.createPeeringRequest({

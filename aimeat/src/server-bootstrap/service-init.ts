@@ -220,6 +220,7 @@ import { sealPlaintextTotpSecrets } from '../services/totp.js';
 import { sealPlaintextConfigSecrets } from '../services/config/at-rest-rows.js';
 import { resumeReencryptAtBoot } from '../services/key-reencrypt/job.js';
 import { syncMemberships } from '../services/federation/network/member.js';
+import { syncAllNetworkGroups } from '../services/federation/network/distribution.js';
 import { registerAccountNoticePeers } from '../services/federation/member-account/notice.js';
 import { registerForwarding } from '../services/federation/member-act/forward.js';
 import { registerMembershipNotices } from '../services/federation/member-act/memberships.js';
@@ -638,6 +639,9 @@ export async function initializeServices(
     const NETWORK_SYNC_MS = 300_000;
     const networkTick = claimedSweep(storage, config, 'federation-network-sync', NETWORK_SYNC_MS, () => {
       syncMemberships({ storage, config, peers }).catch(err => logger.warn('Network sync failed', { error: String(err) }));
+      // On the hub: each network's AIMEAT group follows its live members, so an expired one leaves it
+      // (services/federation/network/distribution.ts, federation phase 3).
+      syncAllNetworkGroups({ storage, config, peers }).catch(err => logger.warn('Network group sync failed', { error: String(err) }));
     });
     setTimeout(networkTick, 20_000);
     // process-local: nothing; each process ticks, and claimedSweep lets one of them run the round.
