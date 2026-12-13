@@ -458,7 +458,7 @@
       "digest": "sha256:3bfeaef59953dc3bf05a49cc"
     },
     "node:aimeat-app-payments": {
-      "reviewedOn": "2026-12-08",
+      "reviewedOn": "2026-12-13",
       "watches": [
         "aimeat/src/services/app/products.ts",
         "aimeat/src/commerce/product-sale.ts",
@@ -468,7 +468,7 @@
         "aimeat/src/static/sdk-libs/_core/purchases.js",
         "aimeat/src/static/sdk-libs/iam/membership.js"
       ],
-      "digest": "sha256:3d5a17236f8bcd1d0fc74a93"
+      "digest": "sha256:48f3bedb68597fd73a16d3bc"
     },
     "node:aimeat-cultivar": {
       "reviewedOn": "2026-12-04",
@@ -517,7 +517,7 @@
         "aimeat/src/services/workspace/opened.ts",
         "aimeat/src/routes/page-host.ts"
       ],
-      "digest": "sha256:f75f231f665b2c1c8e12f201",
+      "digest": "sha256:24e030ed204878ec96ba2a5e",
       "note": "The page rules it states (size, files, libraries, no network) are enforced in html-page.ts and the page host's headers; the share default and the stale marker in workspace-share.ts and workspace-opened.ts."
     },
     "node:aimeat-receivers": {
@@ -555,7 +555,7 @@
         "aimeat/src/services/archive.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:d91b235f53a391d3bdea66f6",
+      "digest": "sha256:37c3182cad8d3ddbedfa5149",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -1077,13 +1077,13 @@
       "aimeat/src/services/extension/schedules.ts": "94948c01d41b79b4"
     },
     "node:aimeat-data-ownership": {
-      "aimeat/src/routes/memory/bulk.ts": "9f07ff125578605f",
+      "aimeat/src/routes/memory/bulk.ts": "85cd06800b39bece",
       "aimeat/src/routes/memory/key.ts": "a0760a3629ff0194",
       "aimeat/src/services/memory/bin.ts": "7c9b93b188e714c0",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
       "aimeat/src/services/owner/erasure.ts": "bb6ac9491588ce5f",
-      "aimeat/src/services/archive.ts": "6ddbae831830e2e9",
+      "aimeat/src/services/archive.ts": "42232bcf0d72eca3",
       "aimeat/src/mcp/organisms.ts": "cd09b99325c755df"
     },
     "node:aimeat-mcp-servers": {
@@ -1121,7 +1121,7 @@
     "node:aimeat-html-page": {
       "aimeat/src/services/html-page.ts": "d4537b6ebdc13a58",
       "aimeat/src/services/page/frame.ts": "51e6ff81e7d9ce73",
-      "aimeat/src/services/workspace/share.ts": "f094b9782dc16edd",
+      "aimeat/src/services/workspace/share.ts": "62bb70ac6fab798a",
       "aimeat/src/services/workspace/opened.ts": "589f61bfaeecb8f6",
       "aimeat/src/routes/page-host.ts": "7148857250a9f369"
     },
@@ -1226,8 +1226,8 @@
       "aimeat/src/static/sdk-libs/assets/upload.js": "3afe4382fb7a94cc"
     },
     "node:aimeat-app-payments": {
-      "aimeat/src/services/app/products.ts": "84a90b0a573d5c93",
-      "aimeat/src/commerce/product-sale.ts": "5255ce8e01c4a805",
+      "aimeat/src/services/app/products.ts": "d48a624f31317fc0",
+      "aimeat/src/commerce/product-sale.ts": "8832488729c7173d",
       "aimeat/src/services/app/sale-readiness.ts": "bc21e2ca79884f4b",
       "aimeat/src/routes/apps/products.ts": "73f8843cf555c615",
       "aimeat/src/static/sdk-libs/commerce/products.js": "dd9f3a32f721d34a",
