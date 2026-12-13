@@ -24,6 +24,7 @@
  *   rememberTool(id)
  * @usage html`<${SetupGuide} poster facts stepRows />` · html`<${InstructionsDialog} open=${o} onClose=${close} />`
  * @version-history
+ *   v1.4.1 — 2026-12-13 — Label fallbacks are common nouns: "Field values", "Organism".
  *   v1.4.0 — 2026-11-04 — A tool's `mcp.troubleshooting` lines show under "If it does not work".
  *   v1.3.0 — 2026-11-01 — On a node the store sold the tool tabs are the chat AIs, with "Other AI
  *     tools (N)" for the rest; `lead={false}` drops the question the MCP page already asks above it
@@ -117,13 +118,13 @@ function Params({ params, facts = false }) {
   if (facts) {
     return html`
       <div class="setup-guide-params">
-        <div class="setup-guide-params-head">${tr('setup.paramsTitle', 'What to put in each field')}</div>
+        <div class="setup-guide-params-head">${tr('setup.paramsTitle', 'Field values')}</div>
         <${Facts} rows=${params.map((prm, i) => ({ key: i, k: prm.label, v: paramValue(prm.value), sub: prm.note || undefined }))} />
       </div>`;
   }
   return html`
     <div class="setup-guide-params">
-      <div class="setup-guide-params-head">${tr('setup.paramsTitle', 'What to put in each field')}</div>
+      <div class="setup-guide-params-head">${tr('setup.paramsTitle', 'Field values')}</div>
       ${params.map((prm, i) => html`
         <div class="setup-guide-param" key=${i}>
           <div class="setup-guide-param-label">${prm.label}</div>
@@ -232,7 +233,7 @@ export function InstructionsDialog({ open, onClose }) {
         : orgs.length === 0 ? html`<p class="setup-guide-note">${tr('setup.noOrgs', 'You have no organism yet, and the block is generated from one. Create it first: the Hello MCP step on the MCP tab has a ready prompt for it.')}</p>`
         : html`
           ${orgs.length > 1 ? html`
-            <label class="setup-guide-label" for="setup-guide-org">${tr('setup.whichOrg', 'Which organism?')}</label>
+            <label class="setup-guide-label" for="setup-guide-org">${tr('setup.whichOrg', 'Organism')}</label>
             <select id="setup-guide-org" class="select-field setup-guide-select" value=${orgId} onChange=${(e) => setOrgId(e.target.value)}>
               ${orgs.map(o => html`<option value=${o.id} key=${o.id}>${o.name || o.id}</option>`)}
             </select>` : null}

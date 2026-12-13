@@ -15,6 +15,7 @@
  * @structure renderWorkspaceView (cover or page) · renderCover · renderPage · renderRail · renderTree
  * @usage import { renderWorkspaceView } from './workspace/cover.js';
  * @version-history
+ *   v2.3.1 -- 2026-12-13 -- The activity tab's fallback name is "Activity".
  *   v2.3.0 -- 2026-12-12 -- What waits for a decision is on the cover as its rows with Approve and Reject (panels.js renderApprovalList), in place of a one-line note whose small link sent the person to the Review tab.
  *   v2.2.0 -- 2026-12-05 -- The workspace's page explains itself (page-guidance.md): the title's question mark concept.workspace and the start row pageStart.workspace; the three spaces the Workflows page declares are named from the locale.
  *   v2.1.0 -- 2026-12-05 -- A row space lists its rows, newest first, a page at a time (row-space.js),
@@ -143,7 +144,7 @@ function renderTree(ctx, current) {
   const groups = [
     ...stacked(ctx).map(g => ({ key: g.id, label: g.label, count: g.count ?? '', items: g.spaces.map(spaceLine) })),
     { key: 'related', label: tr('organisms.groupRelated', 'Workspace'), items: [
-      { key: 'activity', label: tr('organisms.happened', 'What has happened'), count: ctx.wsEvents.length, on: current === 'activity', onClick: () => ctx.pickTab('activity') },
+      { key: 'activity', label: tr('organisms.happened', 'Activity'), count: ctx.wsEvents.length, on: current === 'activity', onClick: () => ctx.pickTab('activity') },
       ...panelDoors(ctx, current).map(({ key, label, count, on, onClick }) => ({ key, label, count, on, onClick })),
     ] },
   ];
@@ -311,7 +312,7 @@ export function renderWorkspaceView(ctx) {
   }
   const panel = PANELS(ctx).find(([id]) => id === activeTab);
   if (activeTab === 'activity') {
-    return renderPage(ctx, { id: 'activity', last: tr('organisms.activity', 'Activity'), title: tr('organisms.happened', 'What has happened'), sub: html`<span>${ctx.wsEvents.length}</span>`, children: renderActivityTab(ctx) });
+    return renderPage(ctx, { id: 'activity', last: tr('organisms.activity', 'Activity'), title: tr('organisms.happened', 'Activity'), sub: html`<span>${ctx.wsEvents.length}</span>`, children: renderActivityTab(ctx) });
   }
   if (panel) {
     const [id, label] = panel;

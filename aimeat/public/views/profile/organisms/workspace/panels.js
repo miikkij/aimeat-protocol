@@ -10,6 +10,7 @@
  * @structure renderSpacesAdd, renderSettingsPanel, renderShareTab, renderReviewTab, renderApprovalList, renderActivityTab
  * @usage import { renderSettingsPanel } from '/views/profile/organisms/workspace/panels.js';
  * @version-history
+ *   v2.31.1 -- 2026-12-13 -- The editing box's fallback name is "Editing".
  *   v2.31.0 -- 2026-12-12 -- The rows waiting for a decision are their own function, renderApprovalList, which the cover draws too, in the red decision box (Box tone 'decide') so they are not missed.
  *   v2.30.1 -- 2026-12-12 -- A review row gives the time beside the date (approval-detail.js v1.3.0).
  *   v2.30.0 -- 2026-12-07 -- A review row names the publish by the item's title, with its place, what
@@ -220,7 +221,7 @@ export function renderSettingsPanel(ctx) {
       <${Split}>
         <${Label} block><${HelpLabel} term="workspace.process" label=${t('organisms.formProcess')}>${t('organisms.formProcess') || 'Process'}<//><//>
         ${ws.manifest ? html`
-          <${Box} name=${t('organisms.editFlow') || 'How editing works here'}
+          <${Box} name=${t('organisms.editFlow') || 'Editing'}
             end=${html`<${Action} small expanded=${showFlow} onClick=${() => setShowFlow(s => !s)}>${showFlow ? (t('organisms.hide') || 'Hide') : (t('organisms.show') || 'Show')}<//>`}>
             ${showFlow ? html`<${Mermaid} chart=${orgService.buildEditFlowMermaid(ws.manifest, gateOn)} />` : null}
           <//>` : null}

@@ -8,6 +8,7 @@
  * @structure ParticipantsPanel
  * @usage import { ParticipantsPanel } from '/views/profile/organisms/participants-panel.js';
  * @version-history
+ *   v1.17.1 -- 2026-12-13 -- The box's fallback name is "Participants".
  *   v1.17.0 -- 2026-12-05 -- Your contract agents and Manage who can work here carry their question
  *     marks (workspace.contract_agents, workspace.member_role); the grey line about roles moved into
  *     the second.
@@ -239,7 +240,7 @@ export function ParticipantsPanel({ orgId, wsId, showToast }) {
   };
 
   return html`
-    <${Box} name=${t('organisms.participants') || 'Who works here'}
+    <${Box} name=${t('organisms.participants') || 'Participants'}
       end=${html`<${Action} small onClick=${() => setShow(s => !s)}>${show ? (t('organisms.hide') || 'Hide') : (t('organisms.show') || 'Show')}<//>`}>
       ${show ? html`
         ${contractAgents.length ? html`

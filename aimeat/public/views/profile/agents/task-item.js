@@ -7,6 +7,7 @@
  *   happened, details, memory entries, rating -- plus the actions row (start, request changes,
  *   triage, cancel, delete). The helpers it is built from live in ./task-item-parts.js.
  * @version-history
+ *   v2.23.2 -- 2026-12-13 -- The task log's fallback heading is "Activity".
  *   v2.23.1 -- 2026-11-27 -- The triage "Keep" action says its word alone; the star before it is gone
  *     (no emoji in the interface).
  *   v2.23.0 — 2026-10-04 — A declined task shows the agent's reason under its title, in the neutral
@@ -469,7 +470,7 @@ export function TaskItem({ task, agentName, showToast, onRefresh, autoOpen = 0 }
           ${!hasTodos && isQueued && html`<${Note} kind="quiet">${t('profile.agents.tasks.builder.waitingTodos')}<//>`}
           ${isRevisionRequested && html`<${Note} kind="quiet">${t('profile.agents.tasks.revisionWaiting')}<//>`}
 
-          ${showLog && part(tOr('profile.agents.tasks.whatHappened', 'What happened'), null, html`
+          ${showLog && part(tOr('profile.agents.tasks.whatHappened', 'Activity'), null, html`
             ${loadingEvents && html`<${Note} kind="loading" />`}
             ${events && events.length > 0 && html`
               <${TimelineList}>

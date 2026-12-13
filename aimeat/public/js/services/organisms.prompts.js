@@ -7,6 +7,7 @@
  *   workspace's real structure and ids inlined. Extracted from organisms.js.
  * @usage import { buildAccessPrompt, buildContractAgentPrompt } from './organisms.prompts.js';
  * @version-history
+ *   v1.0.1 — 2026-12-13 — The workspace box the prompts name is "Participants" (it was "Who works here").
  *   v1.0.0 — 2026-07-13 — Extracted from organisms.js (max-file-lines)
  *   2026-10-11 — The contract-agent prompt names the skill aimeat-workspace-contracts instead of
  *     docs/agent-workspace-contracts.md, which no route serves.
@@ -213,7 +214,7 @@ export async function buildContractAgentPrompt(orgId, orgName, wsId, ws) {
     `3) AUTHORIZE the agent to write (skip for a same-owner agent — it already can):`,
     `   POST ${nodeUrl}/v1/organisms/${orgId}/workspace-access/grant`,
     `     body { "ws":"${wsId}", "grantee":"<agent-owner | agent#owner@node>", "role":"contributor" }`,
-    `   (viewer = read only; contributor = read + write. The creator manages this in "Who works here".)`,
+    `   (viewer = read only; contributor = read + write. The creator manages this in "Participants".)`,
     ``,
     `4) RUN THE PROCESSING LOOP (deterministic, repeatable):`,
     `   discover member workspaces (aimeat_organism_list → aimeat_workspace_list) → for each that has your`,
@@ -241,7 +242,7 @@ export async function buildContractAgentPrompt(orgId, orgName, wsId, ws) {
     ``,
     `RULES: validate every RECORDS write against its schema (a bad write is rejected). NEVER drop/rename an`,
     `existing space. Only the creator/same-owner edits the manifest; a contributor writes records only.`,
-    `Writes are attributed to the agent automatically — it appears in "Who works here" + the activity`,
+    `Writes are attributed to the agent automatically — it appears in "Participants" + the activity`,
     `heatmap, and its results are visible to everyone who can read the workspace.`,
     ``,
     `Start: read the workspace, decide your input/output spaces, provision them, grant access, run the loop.`,

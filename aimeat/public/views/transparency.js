@@ -31,6 +31,8 @@
  *   - Facts({ stmt })            — operator + supervisory authority, straight off the statement
  * @usage routed at /v1/transparency by spa.html + src/routes/portal.ts
  * @version-history
+ *   v1.2.1 — 2026-12-13 — Headings are nouns and name the server, not a node: Marking of
+ *     AI-generated content, Limitations, Operator and supervisory authority.
  *   v1.2.0 — 2026-11-28 — The lead is two sentences on what a reader sees; the sentence on HTTP headers
  *     and the markdown and MCP surfaces moved to the developers' section (transparency.devMachines).
  *     The Finnish text says palvelin throughout, where it mixed node and palvelin.
@@ -167,7 +169,7 @@ export default function Transparency({ navigate }) {
   return html`
     <div class="ld tp">
       <section class="ld-hero tp-hero">
-        <h1 class="ld-h1">${tr('transparency.title', 'How this node marks AI-generated content')}</h1>
+        <h1 class="ld-h1">${tr('transparency.title', 'Marking of AI-generated content')}</h1>
         <p class="ld-hero-sub">${tr('transparency.intro',
           'When a model writes something here, this server records how it was made: which model, when, on whose account, and how much a person was involved. When you read that content on this server’s own pages, you see a label beside it: the EU AI Office icon, a short sentence and a link to the full record.')}</p>
       </section>
@@ -175,7 +177,7 @@ export default function Transparency({ navigate }) {
       <!-- The boundary comes before the boast. Anything below this section is easier to believe
            because this section is here, and burying it would cost exactly that. -->
       <section class="tp-limits">
-        <h2 class="tp-limits-title">${tr('transparency.limitsTitle', 'What this does not do')}</h2>
+        <h2 class="tp-limits-title">${tr('transparency.limitsTitle', 'Limitations')}</h2>
         <p class="tp-limits-lead">${tr('transparency.limitsLead', 'Read this before relying on anything above.')}</p>
         <ul class="tp-limits-list">
           <li>${tr('transparency.limit1', 'This node does not watermark text. It does not see the words as a model produces them, and that layer belongs to whoever runs the model. What the node does is record how a piece of content was made, and show it.')}</li>
@@ -199,7 +201,7 @@ export default function Transparency({ navigate }) {
         </p>` : null}
 
       <section class="tp-section">
-        <h2 class="tp-h2">${tr('transparency.opTitle', 'Who runs this node, and who supervises it')}</h2>
+        <h2 class="tp-h2">${tr('transparency.opTitle', 'Operator and supervisory authority')}</h2>
         <p class="tp-p">${tr('transparency.opLead',
           'These are read from this node’s own live statement as you load this page, so they are exactly the values a machine is given.')}</p>
         ${failed

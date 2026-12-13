@@ -16,6 +16,8 @@
  * @structure GoalsTab (default) · GoalRules({ goal, agents, onSaved, confirm, showToast }) · goalSections(goal)
  * @usage Registered in profile.js TABS as { id: 'goals', component: GoalsTab }.
  * @version-history
+ *   v1.5.1 — 2026-12-13 — Label fallbacks are common nouns (Division of work and participants,
+ *     Coordinator absence, Coordinator permissions, Schedule, Assignee).
  *   v1.5.0 — 2026-11-26 — The page is the SettingsPage and leads with where things stand. The list has
  *     a figure strip (how many goals run, how many wait for the person, how many are done, what they
  *     spent), the full crumb and the contents rail; every goal is read once and the filter is applied
@@ -136,13 +138,13 @@ function GoalRules({ goal, agents, onSaved, confirm, showToast }) {
   return html`
     ${err && html`<${ErrorNote} text=${err} />`}
 
-    <${PageSection} id="gl-share" num=${num['gl-share']} title=${label('concept.coordinator', g('shareTitle', 'How the work is shared, and who takes part'))}>
+    <${PageSection} id="gl-share" num=${num['gl-share']} title=${label('concept.coordinator', g('shareTitle', 'Division of work and participants'))}>
       <${Fields}>
       <${Choice} label=${g('mode', 'Way')} help="goals.mode" value=${mode} onChange=${setMode} options=${[
         ['single', g('modeSingle', 'One agent takes the whole goal')], ['coordinator', g('modeCoordinator', 'A coordinator leads')], ['plan', g('modePlan', 'A fixed plan')]]} />
       ${mode === 'coordinator' && html`
         <${Select} label=${g('coordinator', 'Coordinator')} value=${coordinator} onChange=${setCoordinator} options=${agentOptions} />
-        <${Choice} label=${g('substitute', 'When the coordinator is away')} help="goals.substitute" value=${substitute} onChange=${setSubstitute} options=${[
+        <${Choice} label=${g('substitute', 'Coordinator absence')} help="goals.substitute" value=${substitute} onChange=${setSubstitute} options=${[
           ['node', g('subNode', 'AIMEAT continues the work by its rules')], ['agent', g('subAgent', 'Another agent')], ['wait', g('subWait', 'Wait for the coordinator')]]} />
         ${substitute === 'agent' && html`<${Select} label=${g('substituteAgent', 'Substitute')} value=${subAgent} onChange=${setSubAgent} options=${agentOptions} />`}`}
       <${Check} checked=${anyAgent} onChange=${setAnyAgent}>${g('anyAgent', 'Any of my agents may take part')}<//>
@@ -157,7 +159,7 @@ function GoalRules({ goal, agents, onSaved, confirm, showToast }) {
       <//>
     <//>
 
-    ${goal.mode === 'coordinator' && html`<${PageSection} id="gl-perms" num=${num['gl-perms']} title=${label('concept.coordinator', g('permsTitle', 'What the coordinator may do without asking'))}>
+    ${goal.mode === 'coordinator' && html`<${PageSection} id="gl-perms" num=${num['gl-perms']} title=${label('concept.coordinator', g('permsTitle', 'Coordinator permissions'))}>
       ${PERMISSIONS.map(([k, key, fallback]) => html`
         <${Check} key=${k} ruled checked=${perms[k]} onChange=${(on) => setPerms((p) => ({ ...p, [k]: on }))}>${g(key, fallback)}<//>`)}
       <${Note} kind="quiet">${g('floor', 'Purchases, mail or posts in your name, and deleting always wait for you. A goal cannot change that.')}<//>
@@ -187,7 +189,7 @@ function GoalRules({ goal, agents, onSaved, confirm, showToast }) {
       <${Choice} label=${g('trigger', 'A round starts')} value=${trigger} onChange=${setTrigger} options=${[
         ['none', g('tNone', 'No rounds: the goal ends')], ['manual', g('tManual', 'When I start it')], ['clock', g('tClock', 'On a schedule')], ['condition', g('tCondition', 'On a schedule, only when a condition holds (a watch)')]]} />
       ${(trigger === 'clock' || trigger === 'condition') && html`
-        <${TextField} label=${g('cron', 'When (cron, for example 0 7 * * 1-5)')} value=${cron} onInput=${setCron} code help="goals.roundCron" />`}
+        <${TextField} label=${g('cron', 'Schedule (cron, for example 0 7 * * 1-5)')} value=${cron} onInput=${setCron} code help="goals.roundCron" />`}
       ${trigger === 'condition' && html`<${TextField} label=${g('condition', 'Act only when')} value=${condition} onInput=${setCondition} help="concept.watch" />`}
       ${/* The save names only the fields on this page. The server keeps what it leaves out (the time
             zone, the works per round), and an emptied field is sent empty, so an empty cron on a clock
@@ -215,7 +217,7 @@ function GoalRules({ goal, agents, onSaved, confirm, showToast }) {
     <//>
 
     <${PageSection} id="gl-chain" num=${num['gl-chain']} title=${g('chainTitle', 'The whole chain, work by work')} count=${goal.works.length}>
-      <${DataTable} scroll headers=${[g('hWork', 'Work'), g('hLink', 'Link'), g('hLoop', 'Back and forth'), g('hWho', 'Who'), g('hState', 'State'), g('hCost', 'Cost')]}
+      <${DataTable} scroll headers=${[g('hWork', 'Work'), g('hLink', 'Link'), g('hLoop', 'Back and forth'), g('hWho', 'Assignee'), g('hState', 'State'), g('hCost', 'Cost')]}
         rows=${goal.works.map((w) => [
           w.title, String(w.hop), String(w.loop),
           w.runner === 'model' ? g('modelName', 'AIMEAT\'s model') : w.claimed_by ?? w.agent ?? (w.kind === 'human' ? g('you', 'you') : (w.wants ?? []).join(', ')),
@@ -345,8 +347,8 @@ const SETTLED = new Set(['done', 'stopped', 'expired']);
  */
 function goalSections(goal) {
   return [
-    ['gl-share', g('shareTitle', 'How the work is shared, and who takes part')],
-    goal.mode === 'coordinator' ? ['gl-perms', g('permsTitle', 'What the coordinator may do without asking')] : null,
+    ['gl-share', g('shareTitle', 'Division of work and participants')],
+    goal.mode === 'coordinator' ? ['gl-perms', g('permsTitle', 'Coordinator permissions')] : null,
     ['gl-reactions', g('reactionsTitle', 'Reactions: when this is done, who continues'), goal.reactions.length || undefined],
     ['gl-rounds', g('roundsTitle', 'Rounds')],
     ['gl-limits', g('limitsTitle', 'Limits')],

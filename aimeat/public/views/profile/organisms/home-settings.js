@@ -17,6 +17,7 @@
  *   import { OrganismSettings } from '/views/profile/organisms/home-settings.js';
  *   <OrganismSettings org ghii isCreator isMember canEdit showToast confirm onBack onChanged onLeave onDeleted />
  * @version-history
+ *   v1.16.1 -- 2026-12-13 -- Section fallbacks are common nouns: "Joining" (was "Who gets in") and "Visibility" (was "Who sees").
  *   v1.16.0 -- 2026-12-03 -- Section 05 "AI rules" (agent-policy-setting.js): the AI autonomy level and the written rules every AI in the organism gets; Archive and delete is section 06.
  *   v1.15.0 -- 2026-11-20 -- "Who sees" has the check line that shows the value report per member to the creators and admins (per-member-setting.js), with its question mark organism.value_per_member; only a creator changes it.
  *   v1.15.0 -- 2026-11-29 -- "Who gets in" has the apps that may add members (join_apps), as tags
@@ -236,8 +237,8 @@ export function OrganismSettings({ org, isCreator, isMember, canEdit, showToast,
   // The rail: the five sections (links that scroll, the first one marked), then the way back.
   const sectionLinks = [
     ['og-set-name', '01', label('setNameDesc', 'Name and description')],
-    ['og-set-access', '02', label('setAccess', 'Who gets in')],
-    ['og-set-vis', '03', label('setVisibility', 'Who sees')],
+    ['og-set-access', '02', label('setAccess', 'Joining')],
+    ['og-set-vis', '03', label('setVisibility', 'Visibility')],
     ['og-set-records', '04', t('organisms.records.title')],
     ['og-set-ai', '05', t('organisms.agentPolicyTitle')],
     ['og-set-danger', '06', label('setDanger', 'Archive and delete')],
@@ -277,7 +278,7 @@ export function OrganismSettings({ org, isCreator, isMember, canEdit, showToast,
           <//>
         <//>
 
-        <${Section} id="og-set-access" num="02" title=${label('setAccess', 'Who gets in')}>
+        <${Section} id="og-set-access" num="02" title=${label('setAccess', 'Joining')}>
           <${Fields}>
           <${Choice} label=${label('setJoin', 'Joining')} value=${form.join_policy} onChange=${(id) => setForm(f => ({ ...f, join_policy: id }))}
             hint=${policyHint && !policyHint.startsWith('organisms.') ? policyHint : undefined}
@@ -294,7 +295,7 @@ export function OrganismSettings({ org, isCreator, isMember, canEdit, showToast,
           <//>
         <//>
 
-        <${Section} id="og-set-vis" num="03" title=${label('setVisibility', 'Who sees')}>
+        <${Section} id="og-set-vis" num="03" title=${label('setVisibility', 'Visibility')}>
           <${Fields} cols=${2}>
             <${Choice} label=${label('setOrganismVis', 'Organism')} value=${form.visibility} onChange=${(id) => setForm(f => ({ ...f, visibility: id }))}
               hint=${visHint && !visHint.startsWith('organisms.') ? visHint : undefined}

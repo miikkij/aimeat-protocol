@@ -17,6 +17,7 @@
  *   renderRecord · renderOther · renderPage · crumb · pageDoors · spaceTable · placeOfFile · fileRows
  * @usage import { renderMemoryView } from './memory-tab/cover.js';
  * @version-history
+ *   v1.37.2 -- 2026-12-13 -- Label fallbacks are common nouns: Activity, Other readers, Owner.
  *   v1.37.1 -- 2026-12-02 -- The choice of whose memory is read stands a section's step above the table
  *     of key spaces: its column heads stood right on the drop-down.
  *   v1.37.0 -- 2026-11-27 -- Usability round 3: Mine stays open; the shared places, files, what has
@@ -432,9 +433,9 @@ function renderCover(ctx) {
   const nOrg = draws.org ? sec('mp-org', c('orgs', 'Shared places’'), orgCount, opens('mp-org'), true) : null;
   const nSys = draws.sys ? sec('mp-sys', c('sys', 'System records'), sysCount, () => setSysOpen(true), true) : null;
   const nFiles = draws.rest ? sec('mp-files', c('files', 'Files'), filesCount, opens('mp-files')) : null;
-  const nHist = draws.rest ? sec('mp-history', c('happened', 'What has happened'), '→', opens('mp-history')) : null;
+  const nHist = draws.rest ? sec('mp-history', c('happened', 'Activity'), '→', opens('mp-history')) : null;
   const nStale = draws.rest ? sec('mp-stale', c('stale', 'Stale'), stale.count, opens('mp-stale'), true) : null;
-  const nSeen = draws.rest ? sec('mp-seen', c('seen', 'Who else sees'), seenRows.length, opens('mp-seen')) : null;
+  const nSeen = draws.rest ? sec('mp-seen', c('seen', 'Other readers'), seenRows.length, opens('mp-seen')) : null;
 
   const search = () => runServerSearch(searchInput, ctx.searchScopePrefix);
   const searchRow = (showSearch || searchResults !== null) ? html`
@@ -461,7 +462,7 @@ function renderCover(ctx) {
   // The field stands a section's step above the table it narrows: right on it, the table's column
   // heads read as part of the drop-down.
   const agentPick = agents.length > 1
-    ? html`<${Space} below="section"><${Select} label=${c('whoseMemory', 'Whose memory')} value=${selectedAgent} onChange=${(v) => setSelectedAgent(v)}
+    ? html`<${Space} below="section"><${Select} label=${c('whoseMemory', 'Owner')} value=${selectedAgent} onChange=${(v) => setSelectedAgent(v)}
         placeholder=${c('everyone', 'You and all your agents')} options=${agents.map(a => [a.gaii, agentLabel(a)])} /><//>`
     : null;
   const actions = html`
@@ -526,7 +527,7 @@ function renderCover(ctx) {
           onMore=${() => ctx.loadMoreFiles()} />` : null}
       <//>` : null}
 
-      ${draws.rest ? html`<${Section} ...${fold('mp-history')} id="mp-history" num=${nHist} title=${c('happened', 'What has happened')}
+      ${draws.rest ? html`<${Section} ...${fold('mp-history')} id="mp-history" num=${nHist} title=${c('happened', 'Activity')}
         sub=${changedToday ? c('changedToday', '{n} changed today').replace('{n}', String(changedToday)) : last ? c('lastChange', 'last change {when}').replace('{when}', formatRelativeTime(last.updated_at || last.created_at)) : null}>
         <${Actions}><${Action} small soft onClick=${() => pickView({ kind: 'page', id: 'all' })}>${c('allKeys', 'All as keys')} →<//><//>
         ${recent.length ? html`<${Folds}>${recent.map(m => {
@@ -551,7 +552,7 @@ function renderCover(ctx) {
         ${stale.count > 8 && !staleAll ? html`<${More} label=${c('showAll', 'show all {n}').replace('{n}', String(stale.count))} onMore=${() => setStaleAll(true)} />` : null}
       <//>` : null}
 
-      ${draws.rest ? html`<${Section} ...${fold('mp-seen')} id="mp-seen" num=${nSeen} title=${c('seen', 'Who else sees')}
+      ${draws.rest ? html`<${Section} ...${fold('mp-seen')} id="mp-seen" num=${nSeen} title=${c('seen', 'Other readers')}
         sub=${seenRows.length ? [
           store.publicCount ? tn('profile.memory.cover.publicKeys', store.publicCount) : null,
           store.membersCount ? tn('profile.memory.cover.membersKeys', store.membersCount) : null,

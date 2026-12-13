@@ -26,6 +26,7 @@
  *   import { DisplayPrefsFields } from '/components/DisplayPrefsFields.js';
  *   html`<${DisplayPrefsFields} region=${r} timezone=${z} onChange=${(k, v) => set(k, v)} />`
  * @version-history
+ *   v1.1.4 — 2026-12-13 — The region label's fallback is "Regional format".
  *   v1.1.3 — 2026-10-31 — The time zone search drops an input event no person made (typedByPerson,
  *     Field.js): LastPass ignored the attributes of v1.1.2 and still wrote the sign-in name in.
  *   v1.1.2 — 2026-10-29 — The time zone search is kept out of password managers (autocomplete off,
@@ -170,7 +171,7 @@ export function DisplayPrefsFields({ region, timezone, onChange }) {
 
   return html`
     <label class="display-prefs-field">
-      <span class="poster-label">${tr('profile.prefs.region', 'How your dates and numbers are written')}</span>
+      <span class="poster-label">${tr('profile.prefs.region', 'Regional format')}</span>
       <select class="select-field" value=${region || ''}
         onChange=${(e) => onChange('region', e.target.value)}>
         <option value="">${tr('profile.prefs.followBrowser', 'Follow my browser ({what})', { what: browserRegion })}</option>

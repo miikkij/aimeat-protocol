@@ -5,6 +5,7 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-13 — The workspace box an agent's writes appear in is named "Participants" (it was "Who works here").
  *   2026-12-12 — The app's feedback: the switch, the Feedback section and the tools that read and handle it.
  *   2026-12-12 — The uploaded icon is the installed icon on every device and the tab's icon, and a
  *     maskable icon keeps its subject inside the middle 80 %.
@@ -458,7 +459,7 @@ them into the manifest, skips any that already exist, fills defaults — no need
 manifest; creator-only, so a *same-owner* agent self-provisions, otherwise the creator does it, or the
 agent's owner, as a contributor, adds them with \`aimeat_workspace_space_add\` under the workspace's rule)
 + **grant** the agent the \`contributor\` role. Writes are attributed to the agent (it appears in
-"Who works here" + the activity heatmap) and are visible to the whole workspace. **Advertise the
+"Participants" + the activity heatmap) and are visible to the whole workspace. **Advertise the
 contract** with owner-managed tags (the owner sets them on the agent's profile, or the agent sets
 its own from the agent surface): \`workspace-contract\` (the discovery
 marker — the workspace UI surfaces such agents to their owner) + \`contract.<id>\` per contract served

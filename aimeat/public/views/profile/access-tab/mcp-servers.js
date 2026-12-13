@@ -21,6 +21,7 @@
  * @structure McpServersSection — GET /v1/mcp-servers, attach, switch off, remove, and the tool list
  *   on demand.
  * @version-history
+ *   v1.15.1 — 2026-12-13 — The name field's fallback label is "Display name (optional)".
  *   v1.15.0 — 2026-12-05 — "Show tools" lists each tool on its own line: its name, what it does (the
  *     server's own description, one sentence) and whether it reads or changes something when the
  *     server's annotations say so. It listed the bare names in one line, which told a person nothing.
@@ -483,8 +484,8 @@ export function McpServersSection({ showToast, inRow }) {
         <${TextField} placeholder=${t('profile.access.mcpUrl') || 'Address (https)'}
           ariaLabel=${t('profile.access.mcpUrl') || 'Address (https)'}
           value=${draft.url} onInput=${v => setDraft({ ...draft, url: v })} />
-        <${TextField} placeholder=${t('profile.access.mcpTitleField') || 'What to call it (optional)'}
-          ariaLabel=${t('profile.access.mcpTitleField') || 'What to call it (optional)'}
+        <${TextField} placeholder=${t('profile.access.mcpTitleField') || 'Display name (optional)'}
+          ariaLabel=${t('profile.access.mcpTitleField') || 'Display name (optional)'}
           value=${draft.title} onInput=${v => setDraft({ ...draft, title: v })} />
         <${Select} fit value=${draft.auth} onChange=${v => setDraft({ ...draft, auth: v })}
           options=${[['token', t('profile.access.mcpAuthToken') || 'It gave me a token'], ['oauth', t('profile.access.mcpAuthOauth') || 'I sign in to it']]} />

@@ -34,6 +34,7 @@
  *   html`<${CardMenu} state=${'open'} actions=${[{ label: 'Copy', run: copy }]} />`
  *   html`<${CardMenu} word=${x('action.backups')} framed actions=${[{ label: x('backup.exportAll'), run: exportAll }]} />`
  * @version-history
+ *   v1.6.4 — 2026-12-13 — The menu button's fallback hint is "Actions", the word other software uses.
  *   v1.6.3 — 2026-11-27 — The dots button draws the more Glyph (three drawn dots) instead of the ⋯ sign.
  *   v1.6.2 — 2026-11-27 — An action's optional `key` keys its row when its label is markup (a drawn
  *     Glyph before the words); without it the label keys the row, as before. Additive.
@@ -165,7 +166,7 @@ export function CardMenu({
     await a.run();
   }
 
-  const hint = label ?? tr('cardMenu.label', 'What you can do with this');
+  const hint = label ?? tr('cardMenu.label', 'Actions');
 
   return html`
     <div class=${'card-menu' + (inline ? ` card-menu--inline card-menu--from-${inline}` : '')} ref=${ref} onClick=${stop}>

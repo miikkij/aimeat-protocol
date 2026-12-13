@@ -19,6 +19,7 @@
  *   import OrganismsTab from '/views/profile/organisms-tab.js';
  *   <OrganismsTab session={session} showToast={showToast} onStats={onStats} />
  * @version-history
+ *   v2.43.1 -- 2026-12-13 -- The visibility select's fallback label is "Visibility".
  *   v2.43.0 -- 2026-12-05 -- A link from another page can open a workspace on one of its spaces (session key aimeat.ws.openSpace, read once).
  *   v2.42.2 -- 2026-11-27 -- An organism's counts (workspaces, members, agents) draw the folder,
  *     people and agent Glyph marks instead of emoji; Import says its word alone.
@@ -752,7 +753,7 @@ export default function OrganismsTab({ session, showToast, onStats }) {
               ['invite_only', t('organisms.policyInvite') || 'Invite only'],
             ]} />
             <${HelpTip} term="organism.joinPolicy" label=${t('organisms.policyLabel')} />
-            <${Select} fit name="visibility" value=${formVisibility} onChange=${setFormVisibility} ariaLabel=${t('organisms.setVisibility') || 'Who sees'} options=${[
+            <${Select} fit name="visibility" value=${formVisibility} onChange=${setFormVisibility} ariaLabel=${t('organisms.setVisibility') || 'Visibility'} options=${[
               ['public', t('organisms.visPublic') || 'Public'],
               ['listed', t('organisms.visListed') || 'Listed'],
               ['private', t('organisms.visPrivate') || 'Private'],

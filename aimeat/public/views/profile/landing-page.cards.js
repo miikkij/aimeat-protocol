@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Profile home dashboard cards, home sub-components, and the sidebar group model. Extracted from landing-page.js to satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — The AI spending group's fallback title is "Spending (30 d)".
  *   2026-12-04 — "My parts" (cultivar) in Build & Share after Libraries.
  *   2026-12-04 — The Packages item is named Packages again: Get apps is now the Apps page's view.
  *   2026-12-02 — The overview's head shows the account's email under the identity, on every node
@@ -428,7 +429,7 @@ export function AiSpendCard() {
             legend=${false} yFormat=${fmtUsd} />
         <//>`}
       ${topApps.length > 0 && html`
-        <${Group} title=${t('profile.landing.aiWhereMoney') || 'Where it went (30d)'}>
+        <${Group} title=${t('profile.landing.aiWhereMoney') || 'Spending (30 d)'}>
           <${List} cols="name-n-n" keepCols>
           ${topApps.map(([app, m]) => {
             const pct = totalCost > 0 ? Math.round((m.cost_usd / totalCost) * 100) : 0;
