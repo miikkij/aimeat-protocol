@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:032f2a98a8bf54cd30874f6f"
+      "digest": "sha256:8dd50e9a846428fb2c4482a7"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-13",
@@ -981,7 +981,7 @@
       "aimeat/src/services/workspace-rows/row-quota.ts": "82a2c74bebc0d262",
       "aimeat/src/services/workspace-rows/row-revisions.ts": "1a4b65426b012b66",
       "aimeat/src/services/workspace-rows/row-schema.ts": "5c448dcfce431d20",
-      "aimeat/src/services/workspace-rows/row-service.ts": "8373d5c6ccb0220f",
+      "aimeat/src/services/workspace-rows/row-service.ts": "1e6acdb79537f1fc",
       "aimeat/src/services/workspace-rows/row-space.ts": "bbcfc29e1cc0a741",
       "aimeat/src/services/knowledge/audience.ts": "8c94baddaa15ed72",
       "aimeat/src/services/knowledge/link-owner-keep.ts": "822037c470099c01",
