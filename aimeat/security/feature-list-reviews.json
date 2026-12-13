@@ -44,7 +44,7 @@
       "digest": "sha256:fdd5b00e665ad6f4f3b95f1a"
     },
     "3. Agents and machine identity": {
-      "reviewedOn": "2026-12-06",
+      "reviewedOn": "2026-12-13",
       "watches": [
         "aimeat/src/routes/agents/device-auth.ts",
         "aimeat/src/routes/agents/rekey.ts",
@@ -65,7 +65,7 @@
         "aimeat/src/routes/docsign-wallet.ts",
         "aimeat/src/services/agent/sign-in-text.ts"
       ],
-      "digest": "sha256:ea6bbe0c69b53116e5a93c4f"
+      "digest": "sha256:20daf248821eb3843fe1f16d"
     },
     "4. Access, consent and sharing": {
       "reviewedOn": "2026-12-12",
@@ -895,7 +895,7 @@
       "aimeat/src/services/ecosystem/automation.ts": "0b61c56d9a2e3a3d",
       "aimeat/src/services/ecosystem/events.ts": "1374e9573e3fd937",
       "aimeat/src/services/ecosystem/own-tick-scopes.ts": "29008c8458081c7a",
-      "aimeat/src/services/ecosystem/owner-apps.ts": "f473c450af3e1b1d",
+      "aimeat/src/services/ecosystem/owner-apps.ts": "5a9ca3d344d21486",
       "aimeat/src/services/ecosystem/refresh.ts": "5d44ceb0492ff97b",
       "aimeat/src/services/ecosystem/subscriptions-by-owner.ts": "a61b41227110bcee",
       "aimeat/src/routes/ecosystem-apps-capability-approvals.ts": "eb04114d3b453d71",
