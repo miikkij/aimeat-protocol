@@ -125,7 +125,7 @@ import { ROLES_KEY } from '../ai/roles.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import { reconcileOwnerOfferings } from '../exchange/projection.js';
 import { listSkillsByBinding, deleteSkill } from '../skills.js';
-import { appDataMapId } from './app-ref.js';
+import { appDataMapId, appDisplayName } from './app-ref.js';
 import { removeAppSpace } from '../app-space/remove.js';
 import { deleteAppFeedback } from './feedback.js';
 
@@ -181,7 +181,7 @@ async function refsOf(storage: Storage, owner: string | null, key: string, child
  */
 async function planRefs(c: SweepCtx): Promise<Ref[]> {
   const refs = await refsOf(c.storage, null, appPlanKey(c.appId));
-  const bare = c.t.filename.replace(/\.html?$/i, '');
+  const bare = appDisplayName(c.t.filename);
   if (bare !== c.t.filename && !(await c.storage.getAppByOwnerName(c.t.ownerName, bare))) {
     refs.push(...await refsOf(c.storage, null, appPlanKey(`${c.t.ownerName}/${bare}`)));
   }

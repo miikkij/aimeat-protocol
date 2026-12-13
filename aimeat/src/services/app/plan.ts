@@ -60,6 +60,7 @@
  */
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { appKeySegment, readAuthorAppRecord, eraseAppRecordsOfAuthor, appRecordsOfAuthor, equalAppId, canonicalAppId, listAppRecords } from './record-keys.js';
+import { appDisplayName, isHtmlAppFile } from './app-ref.js';
 import { UI_LAYOUT_PRESETS } from '../app-ui/layouts.js';
 import { NAV_MODES, LOOKS, APP_FRAMES, APP_MOMENTS } from '../app-ui/registry.js';
 
@@ -451,8 +452,8 @@ export async function deleteAppPlan(storage: Storage, appId: string): Promise<bo
 export async function adoptBarePlan(storage: Storage, appId: string): Promise<boolean> {
   const slash = appId.indexOf('/');
   const filename = slash < 0 ? '' : appId.slice(slash + 1);
-  if (!/\.html?$/i.test(filename)) return false;
-  const bareId = `${appId.slice(0, slash)}/${filename.replace(/\.html?$/i, '')}`;
+  if (!isHtmlAppFile(filename)) return false;
+  const bareId = `${appId.slice(0, slash)}/${appDisplayName(filename)}`;
   return storage.transaction(async () => {
     const bare = await readAuthorAppRecord(storage, NS_PLAN, appPlanKey(bareId), bareId);
     const barePlan = parsePlan(bare?.value, bareId);
