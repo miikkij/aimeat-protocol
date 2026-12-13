@@ -39,6 +39,7 @@ import { hostRequest, type HostResponse } from './helpers/host-request.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
+import { expectHiddenFromOther } from './helpers/harness.js';
 
 const PORT = process.env.E2E_PORTFOLIO_ORIGIN_PORT ?? '28263';
 const BASE = `http://localhost:${PORT}`;
@@ -230,7 +231,7 @@ async function main() {
             const otherToken = (await registerOwner(BASE, `pfother${Date.now() % 100000}`)).token;
             const other = await fetch(`${BASE}${pageFileUrl}`, { headers: { Authorization: `Bearer ${otherToken}` } });
             // 2026-12-13: was 403; GET /v1/pub answers a refused read with the 404 of a missing key (openapi getPublicFile).
-            assert(other.status === 404, `another owner read the page file: ${other.status}`);
+            expectHiddenFromOther(other, 'another owner read the page file');
         });
 
         await test('bare portfolio host (no label) 301s to the apex showcase', async () => {

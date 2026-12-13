@@ -36,6 +36,10 @@ describe('denialKinds (suite level)', () => {
     it('a status named only in the message does not count', () => {
         expect(denialKinds("assert(ok, 'expected 403 eventually');")).toEqual({ second: false, anonymous: false });
     });
+    it('a refused read answered as missing counts only through its helper, a bare 404 does not', () => {
+        expect(denialKinds("expectHiddenFromOther(r, 'another owner read the key');")).toEqual({ second: true, anonymous: false });
+        expect(denialKinds("assert(r.status === 404, 'not there');")).toEqual({ second: false, anonymous: false });
+    });
 });
 
 describe('isNegatedStatus', () => {

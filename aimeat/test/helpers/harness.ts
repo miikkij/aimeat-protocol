@@ -26,6 +26,7 @@
  *   });
  *   finish();
  * @version-history
+ *   v1.1.0 -- 2026-12-13 -- expectHiddenFromOther: a second principal's refused read answered as missing.
  *   v1.0.0 -- 2026-11-15 -- Initial (report of 2026-11-15, 5.2 and 5.4).
  */
 import { isSkip } from './skip.js';
@@ -98,6 +99,16 @@ export function expectRefusal(res: { status: number; body: any }, status: number
     if (res.status !== status || (code !== undefined && got !== code)) {
         throw new Error(`expected ${status}${code ? ` ${code}` : ''}, got ${res.status}${got ? ` ${got}` : ''}: ${JSON.stringify(res.body).slice(0, 300)}`);
     }
+}
+
+/**
+ * Hold a SECOND principal's refused read to the answer of a missing record: 404, so the refusal tells
+ * it nothing of whether the record exists (memory reads since 2026-12-11, GET /v1/pub, file references).
+ * Use it only for a refusal of another principal; a plain 404 also means "not there", so
+ * check:denial-coverage counts this helper as a second-principal refusal and a bare 404 as nothing.
+ */
+export function expectHiddenFromOther(res: { status: number }, what: string): void {
+    if (res.status !== 404) throw new Error(`${what}: expected the 404 of a missing record, got ${res.status}`);
 }
 
 /** Print the line the runner reads and exit: 1 when a test failed. */

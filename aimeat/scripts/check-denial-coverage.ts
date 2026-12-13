@@ -38,6 +38,9 @@
  *   cd aimeat && pnpm check:denial-coverage:report     # report
  *   cd aimeat && pnpm check:denial-coverage:seed       # rewrite `exempt` from today's state (a decision)
  * @version-history
+ *   2026-12-13 -- denialKinds counts the harness's expectHiddenFromOther as a second-principal refusal:
+ *     a refused read answers with the 404 of a missing record since 2026-12-11, and a bare 404 cannot
+ *     count because it also means "not there".
  *   2026-12-10 -- ROUTE_CEILING 386: GET /v1/admin/compliance/questionnaire and PUT
  *     /v1/admin/compliance/usecases are refused to a person who is not the operator by
  *     test/e2e-compliance-assessments.ts.
@@ -259,6 +262,9 @@ export function denialKinds(source: string): { second: boolean; anonymous: boole
     for (const hit of source.matchAll(/\bexpectRefusal\s*\([^,]+,\s*40([13])\b/g)) {
         if (hit[1] === '3') kinds.second = true; else kinds.anonymous = true;
     }
+    // A refused read that answers as a missing record (404) is a refusal of a second principal, but a
+    // bare 404 also means "not there", so only the harness helper that names the meaning counts.
+    if (/\bexpectHiddenFromOther\s*\(/.test(source)) kinds.second = true;
     return kinds;
 }
 

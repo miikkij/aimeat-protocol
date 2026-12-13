@@ -1173,8 +1173,7 @@
    "looseRefusal": 2
   },
   "test/e2e-federated-session.ts": {
-   "ownHarness": 1,
-   "lines": 1028
+   "lines": 1010
   },
   "test/e2e-federated-visitor-names.ts": {
    "ownHarness": 1
@@ -1389,9 +1388,6 @@
   "test/e2e-libs.ts": {
    "ownHarness": 1,
    "lines": 1348
-  },
-  "test/e2e-live-catchup.ts": {
-   "ownHarness": 1
   },
   "test/e2e-living-hooks.ts": {
    "ownHarness": 1,
@@ -1950,9 +1946,6 @@
   "test/e2e-portfolio-memory-gate.ts": {
    "ownHarness": 1
   },
-  "test/e2e-portfolio-origin.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-portfolio-read-hold.ts": {
    "ownHarness": 1,
    "deviceFlow": 1
@@ -2073,7 +2066,6 @@
    "ownHarness": 1
   },
   "test/e2e-remake-home.ts": {
-   "ownHarness": 1,
    "lines": 891
   },
   "test/e2e-rest-scope-gates.ts": {

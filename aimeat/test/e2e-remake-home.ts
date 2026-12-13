@@ -35,10 +35,10 @@
  *     agent can send, so without it aimeat_portfolio_publish had no connector half.
  *   v1.0.0 — 2026-08-07 — Initial (remake phases 2–3).
  */
-
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
+import { expectHiddenFromOther } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -372,8 +372,7 @@ await test('The first useful note appears for its owner and stays private to tha
     const other = await json('/v1/memory/home.first-note?soft=1', auth(tokenFail));
     assert(other.body.data.exists === false, 'another home must not see this private result');
     const direct = await json(`/v1/memory/${encodeURIComponent(`hmagent#${ownerAgent}@${NODE_ID}`)}/home.first-note`, auth(tokenFail));
-    // 2026-12-13: was 403; a refused read is the 404 of a missing key (f-2026-11-26-public-memory-read-private-record-existence).
-    assert(direct.status === 404, `a direct cross-owner read must be refused: ${direct.status}`);
+    expectHiddenFromOther(direct, 'a direct cross-owner read must be refused (f-2026-11-26-public-memory-read-private-record-existence)');
     const home = await json('/v1/home/state', auth(agentToken));
     assert(home.status === 403, `agent scope must not grant the account holder home: ${home.status}`);
 });

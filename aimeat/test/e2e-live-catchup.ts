@@ -9,8 +9,11 @@
  *   A position the node cannot answer for gives `domains: null`, which makes the page reload
  *   everything, as every reopen did before (performance work 2026-11, architecture item 6).
  * @version-history
+ *   v1.0.1 — 2026-12-13 — Another owner's read of a private key answers as a missing key (404).
  *   v1.0.0 — 2026-11-10 — Initial.
  */
+import { expectHiddenFromOther } from './helpers/harness.js';
+
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
@@ -142,7 +145,7 @@ await test('A position the node cannot answer for says reload everything (domain
 await test("Another owner cannot read the owner's private key (404, as a missing key)", async () => {
   const r = await json(`/v1/memory/${encodeURIComponent(`${A.name}@${NODE_ID}`)}/${encodeURIComponent(`lc.mine.${stamp}`)}`, { headers: auth(B.token) });
   // 2026-12-13: was 403; a refused read is the 404 of a missing key (f-2026-11-26-public-memory-read-private-record-existence).
-  assert(r.status === 404, `refused: ${r.status}`);
+  expectHiddenFromOther(r, 'another owner read the private key');
 });
 
 await test('Clean up', async () => {
