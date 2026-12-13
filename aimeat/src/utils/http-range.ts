@@ -388,6 +388,9 @@ export async function serveStoredFile(
     // pub-file-cache-stale-assets). Strong, because a new write is a new createdAt.
     const etag = storedFileEtag(file);
     if (etag) res.setHeader('ETag', etag);
+    // A route's own policy goes on the 304 and the 416 too, which answer before setStoredFileHeaders:
+    // a browser copies a 304's headers onto the copy it cached, so the page policy would replace it.
+    if (file.contentSecurityPolicy) res.setHeader('Content-Security-Policy', file.contentSecurityPolicy);
 
     // A conditional request that still holds is answered before anything is read, the legacy
     // charset read included, and before Range: RFC 9110 §13.2.2 evaluates the preconditions first,

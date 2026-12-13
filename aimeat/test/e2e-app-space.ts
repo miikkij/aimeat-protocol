@@ -209,8 +209,11 @@ const putTo = async (uploadUrl: string, bytes: Buffer, type = 'image/png') => {
     assert(!!etag, 'an ETag');
     const again = await fetch(url, { headers: { 'If-None-Match': etag! } });
     assert(again.status === 304, `revalidation answered ${again.status}, not 304`);
+    // A browser copies a 304's headers onto its cached copy, so the 304 carries the sandbox too.
+    assert(/sandbox/.test(again.headers.get('content-security-policy') ?? ''), `the 304 keeps the sandbox policy: ${again.headers.get('content-security-policy')}`);
     const past = await fetch(url, { headers: { Range: `bytes=${PNG.length + 10}-` } });
     assert(past.status === 416, `a range past the end answered ${past.status}, not 416`);
+    assert(/sandbox/.test(past.headers.get('content-security-policy') ?? ''), `the 416 keeps the sandbox policy: ${past.headers.get('content-security-policy')}`);
     // A builders part still refuses a stranger before any byte or range is read.
     const hidden = await fetch(`${BASE}${at('/files/notes/plan.png')}`, { method: 'PUT', headers: { ...auth(owner.token), 'Content-Type': 'image/png' }, body: PNG });
     assert(hidden.status === 201, `builders file: ${hidden.status}`);
