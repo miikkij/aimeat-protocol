@@ -502,6 +502,8 @@ await test('A full refund of P\'s payment, told by S\'s signed Stripe webhook, r
     assert(!(await grantsOn(desk)).some(g => g.nodeId === P.nodeId), `P still holds DESK on R: ${JSON.stringify(await grantsOn(desk))}`);
     const e = (await getApps()).find(p => p.group_id === desk);
     assert(!e.place_sale?.held, `P's Get apps still shows DESK held: ${JSON.stringify(e.place_sale)}`);
+    // P's own record still names the buyer, but nothing is held, so the entry no longer reads as bought.
+    assert(!e.place_sale?.bought, `P's Get apps still says DESK was bought: ${JSON.stringify(e.place_sale?.bought)}`);
     const out = await runAutoRenewals({ storage: S.storage, config: S.config, peers: await peersOf(S) }, Date.now() + 365 * DAY);
     assert(!out.some(o => o.node_id === P.nodeId && o.group_id === desk), `a refunded purchase still renews: ${JSON.stringify(out)}`);
     // The node is free again, so Buy is not refused as held. (S now has a Stripe key, so a new purchase

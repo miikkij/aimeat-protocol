@@ -22,6 +22,8 @@
  *   fetchPrivateListing(deps, repo) · catalogueFor(deps, owner) · catalogueLine(e) · forgetCatalogue()
  * @usage const view = await catalogueFor({ storage, config }, owner);
  * @version-history
+ *   v1.5.1 — 2026-12-13 — `place_sale.bought` only while the seller holds the purchase (or did not answer),
+ *     so a refunded purchase no longer reads as bought beside Buy.
  *   v1.5.0 — 2026-12-11 — A package a selling node sells this AIMEAT carries `place_sale` (the seller's price,
  *     renewal and details, and who here bought it; place-buy.ts); a bought package listed publicly keeps its
  *     `distribution`, and once its updates ended a newer version is `updates_ended`, not an update
@@ -356,7 +358,10 @@ async function repositoryEntries(
             const offer = sold[e.group_id];
             if (!offer) continue;
             const buy = await placeBuyOf(deps.storage, e.group_id);
-            const by = buy?.bought_by ?? (offer.held ? buy?.opened_by : undefined);
+            // Bought only while the seller holds it: a refunded purchase ends there and leaves this node's
+            // record behind (package-place-refund.ts). A seller that did not answer keeps the last word.
+            const holds = !!offer.held || offer.state === 'unanswered';
+            const by = holds ? buy?.bought_by ?? (offer.held ? buy?.opened_by : undefined) : undefined;
             e.place_sale = { ...offer, bought: by ? { by, at: buy?.bought_at ?? buy?.opened_at ?? '' } : null };
         }
     }
