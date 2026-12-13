@@ -24,6 +24,8 @@
  *   await noticeDeciders(storage, nodeId, deciders, facts);
  *   await noticeRequester(storage, approval, 'approved');
  * @version-history
+ *   2026-12-13 — The deciders' Approve action names the suggestion's revision, so it approves the
+ *     steps the notice described and not ones the member added later (F-2d7eca441f).
  *   2026-11-10 — The notices open the workspace the suggestion is for (organismLink), not the list of shared places (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   v1.0.0 — 2026-09-25 — Initial: the member change doors (workspace actions for plain members).
  *   v1.0.1 — 2026-09-26 — ownerNameOf takes the account name from localAccountName (utils/gaii.ts), which keeps an identity of another node whole, so it never names the local namesake (secaudit 2026-09, F-1).
@@ -60,6 +62,8 @@ export interface SuggestionNoticeFacts {
     who: string;
     /** sections: how many steps the change has. */
     count?: number;
+    /** The suggestion's revision when the notice is sent; its Approve action approves only that one. */
+    revision?: number;
 }
 
 /** The facts a stored suggestion carries, for a notice sent after it was made (a decision, an expiry). */
@@ -115,7 +119,9 @@ export async function noticeDeciders(
                 vars: { who: facts.who, ws: facts.wsName, space: facts.label, count: facts.count ?? 0 },
             },
             actions: [
-                { id: 'approve', label: 'Approve', kind: 'api', method: 'POST', endpoint, body: { decision: 'approve' }, style: 'primary' },
+                // The revision the notice describes: a member's later steps make it refuse rather than
+                // apply what the decider was not shown (F-2d7eca441f).
+                { id: 'approve', label: 'Approve', kind: 'api', method: 'POST', endpoint, body: { decision: 'approve', ...(facts.revision ? { revision: facts.revision } : {}) }, style: 'primary' },
                 { id: 'decline', label: 'Decline', kind: 'api', method: 'POST', endpoint, body: { decision: 'decline' }, style: 'danger', confirm: true },
             ],
         });

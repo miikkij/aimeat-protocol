@@ -25,6 +25,12 @@
  *   const share = await readShareMetaOf(storage, config, orgId, ws);
  *   if (!isDocPublicAt(share, 'docs', docId)) …
  * @version-history
+ *   v1.10.0 — 2026-12-13 — A share names at most SHARE_MAX_DOCS pages and SHARE_MAX_SPACES spaces, and
+ *     the record answers to the per-value ceiling; only a call that grows the share past them is
+ *     refused, so a share at the limit is still changed and closed. The HTML default reads the
+ *     manifest once per call, not once per page (F-2fb3bb847e). The share is written on the version
+ *     the call read, and a call another one overtook is decided again on the share as it is then:
+ *     two changes at the same moment lost one of them (coherence review 2026-12-13, C5).
  *   v1.9.0 — 2026-11-26 — shareOpensSomething: whether a share hands anything to anyone now, so the
  *     readers that look for what open shares serve skip a workspace that shares nothing.
  *   2026-11-13 — memberRoleOf asks the account's membership before the organism's agent list, so an
@@ -71,6 +77,7 @@ import { hashPassword } from '../password.js';
 import { shareAccessDefault } from '../content-defaults.js';
 import { newIcsKey } from '../calendar-feed.js';
 import { emitChange } from '../event-bus.js';
+import { CAS_ATTEMPTS } from '../record-cas.js';
 import { recordPublicActivity } from '../public-activity.js';
 import { isHtmlPageValue, HTML_PAGE_SHARE_DAYS } from '../html-page.js';
 import { logger } from '../../utils/logger.js';
@@ -192,12 +199,22 @@ const isBoolMap = (m: unknown): m is Record<string, boolean> =>
 /** A target an end date may name: the whole workspace, a space, or a page. */
 const UNTIL_KEY_RE = /^(\*|space:[^/\s]{1,200}|[^/\s]{1,200}\/[^/\s]{1,200})$/;
 
+/**
+ * The most pages and spaces one share names (F-2fb3bb847e). The maps had no limit, so one call stored
+ * a share record of any size the request body allowed, outside the memory ceilings, and every public
+ * read of the workspace resolves it. A page is named one at a time from the workspace page; 5 000 is
+ * the most published pages one space hands out (public-collectors PUBLISHED_ROWS), and 500 spaces is
+ * more than any manifest declares. Only a call that ADDS entries past the limit is refused, so a share
+ * at the limit is still changed and closed (the label cap lowers a share by naming every entry).
+ */
+export const SHARE_MAX_DOCS = 5000;
+export const SHARE_MAX_SPACES = 500;
+
 /** The page value at `<space>/<id>`, published copy first, for the HTML default. Null when it is not there. */
-async function pageValueOf(storage: Storage, config: AimeatConfig, orgId: string, ws: string, docKey: string): Promise<unknown> {
+async function pageValueOf(storage: Storage, objectTypes: ReadonlyArray<Record<string, unknown>>, orgId: string, ws: string, docKey: string): Promise<unknown> {
     const slash = docKey.indexOf('/');
     const type = docKey.slice(0, slash), id = docKey.slice(slash + 1);
-    const manifest = (await readWorkspaceMetaRecord(storage, orgId, ws, 'meta.manifest', config.nodeId))?.value as { objectTypes?: Array<Record<string, unknown>> } | undefined;
-    const ot = (manifest?.objectTypes ?? []).find(o => o && o.name === type && typeof o.namespace === 'string');
+    const ot = objectTypes.find(o => o && o.name === type && typeof o.namespace === 'string');
     if (!ot) return null;
     const base = `organism.${orgId}.w.${ws}.${ot.namespace as string}.${id}`;
     return (await findWorkspaceRecord(storage, `${base}.latest`))?.value ?? (await findWorkspaceRecord(storage, `${base}.draft`))?.value ?? null;
@@ -210,6 +227,10 @@ async function pageValueOf(storage: Storage, config: AimeatConfig, orgId: string
  *
  * `until` merges the same way: a date sets the end, null removes it. A page that this call opens and
  * that is an HTML page gets HTML_PAGE_SHARE_DAYS when the call and the stored share name no end for it.
+ *
+ * The share is written on the version the call read; a call another one overtook between its read
+ * and its write is decided again on the share as it is then, nothing having been written or filed
+ * before the write (coherence review 2026-12-13, C5).
  */
 export async function setWorkspaceShareOp(
     deps: { storage: Storage; config: AimeatConfig },
@@ -218,6 +239,22 @@ export async function setWorkspaceShareOp(
     /** The door's caller, for the publish gate. Absent (an approved request's applier): not asked. */
     publishGate?: PublishGateInput,
 ): Promise<SetShareResult> {
+    for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+        const r = await setWorkspaceShareOnce(deps, who, args, publishGate);
+        if (r !== SHARE_RACED) return r;
+    }
+    return { ok: false, status: 409, code: 'VERSION_CONFLICT', message: 'The share was changed by other calls every time this one tried to save it. Nothing was changed by this call; read the share and send the change again.' };
+}
+
+/** What setWorkspaceShareOnce answers when another call wrote the share between its read and its write. */
+const SHARE_RACED = Symbol('share-raced');
+
+async function setWorkspaceShareOnce(
+    deps: { storage: Storage; config: AimeatConfig },
+    who: { sub?: string; owner?: string },
+    args: { orgId: string; ws: string; body: SetShareBody },
+    publishGate?: PublishGateInput,
+): Promise<SetShareResult | typeof SHARE_RACED> {
     const { storage, config } = deps;
     const { orgId, ws } = args;
     const body = args.body ?? {};
@@ -270,6 +307,15 @@ export async function setWorkspaceShareOp(
         : body.password === null ? null : prev.passwordHash;
     const feedKey = body.ics_key === true ? newIcsKey() : null;
     const docsIn = (body.docs as Record<string, boolean> | undefined) ?? {};
+    // The entry limits, before any page is read for the HTML default (SHARE_MAX_DOCS).
+    const grownPast = (before: Record<string, boolean>, given: unknown, max: number): number | null => {
+        const after = Object.keys({ ...before, ...((given as Record<string, boolean> | undefined) ?? {}) }).length;
+        return after > max && after > Object.keys(before).length ? after : null;
+    };
+    const docsAfter = grownPast(prev.docs, docsIn, SHARE_MAX_DOCS);
+    if (docsAfter !== null) return refuse(400, 'INVALID_INPUT', `A share names at most ${SHARE_MAX_DOCS} pages, and this call would leave ${docsAfter}. Share the whole space with spaces: { "<space>": true } instead of naming its pages one by one.`);
+    const spacesAfter = grownPast(prev.spaces, body.spaces, SHARE_MAX_SPACES);
+    if (spacesAfter !== null) return refuse(400, 'INVALID_INPUT', `A share names at most ${SHARE_MAX_SPACES} spaces, and this call would leave ${spacesAfter}.`);
     const until: Record<string, string> = { ...prev.until };
     for (const [k, d] of Object.entries(untilIn)) { if (d === null) delete until[k]; else until[k] = d; }
     // A target that stops being shared keeps no end date: a later share of it starts fresh.
@@ -278,10 +324,14 @@ export async function setWorkspaceShareOp(
     if (body.public === false) delete until['*'];
     // The HTML page default: a page this call opens, with no end named for it anywhere.
     const defaultEnd = new Date(nowMs + HTML_PAGE_SHARE_DAYS * 86_400_000).toISOString();
+    // The manifest is read once for the call, not once per page.
+    let objectTypes: ReadonlyArray<Record<string, unknown>> | undefined;
+    const spacesDeclared = async (): Promise<ReadonlyArray<Record<string, unknown>>> =>
+        (objectTypes ??= ((await readWorkspaceMetaRecord(storage, orgId, ws, 'meta.manifest', config.nodeId))?.value as { objectTypes?: Array<Record<string, unknown>> } | undefined)?.objectTypes ?? []);
     for (const [k, v] of Object.entries(docsIn)) {
         if (v !== true || k in untilIn || until[k] || prev.docs[k] === true) continue;
         if (!/^[^/\s]+\/[^/\s]+$/.test(k)) continue;
-        if (isHtmlPageValue(await pageValueOf(storage, config, orgId, ws, k))) until[k] = defaultEnd;
+        if (isHtmlPageValue(await pageValueOf(storage, await spacesDeclared(), orgId, ws, k))) until[k] = defaultEnd;
     }
     const next: ResolvedShare = {
         public: typeof body.public === 'boolean' ? body.public : prev.public,
@@ -295,6 +345,13 @@ export async function setWorkspaceShareOp(
         until,
     };
     if (next.access === 'password' && !next.passwordHash) return refuse(400, 'INVALID_INPUT', "access 'password' requires a password to be set");
+    // The per-value ceiling every memory write answers to (services/memory/ceilings.ts), for a call
+    // that grows the record: the entry limits above count entries, not the length of their names.
+    const maxValueBytes = config.memoryMaxValueSizeKb * 1024;
+    const nextBytes = Buffer.byteLength(JSON.stringify(next), 'utf8');
+    if (nextBytes > maxValueBytes && nextBytes > Buffer.byteLength(JSON.stringify(stored?.value ?? null), 'utf8')) {
+        return refuse(413, 'QUOTA_EXCEEDED', `Value size ${nextBytes} bytes exceeds limit of ${maxValueBytes} bytes`);
+    }
 
     // A node that shows its content to signed-in accounts only stores a share asked to open to anyone
     // (named, or the starting level) at 'account', and says so (services/closed-node-level.ts, plan
@@ -330,10 +387,20 @@ export async function setWorkspaceShareOp(
     const existing = stored;
     const now =new Date(nowMs).toISOString();
     const version = existing ? existing.version + 1 : 1;
-    await storage.setMemory({
-        key, ownerGaii: existing?.ownerGaii ?? reg.record.ownerGaii, value: next, visibility: 'private', tags: ['share'], ttlHours: null,
+    // On the version this call read (coherence review 2026-12-13, C5): two calls at the same moment
+    // each merged into the share they read, and the later write dropped the earlier one's change.
+    // A call that lost the race is run again on the share as it is now (setWorkspaceShareOp).
+    const record = {
+        key, ownerGaii: existing?.ownerGaii ?? reg.record.ownerGaii, value: next, visibility: 'private' as const, tags: ['share'], ttlHours: null,
         version, createdAt: existing?.createdAt ?? now, updatedAt: now,
-    });
+    };
+    const written = existing ? await storage.setMemoryIfVersion(record, existing.version) : await storage.createMemoryIfAbsent(record);
+    if (!written) {
+        // A record under that identity that is not the copy that counts (none was read) is written
+        // over as before; anything else is a share another call changed meanwhile.
+        if (existing || await readWorkspaceMetaRecord(storage, orgId, ws, 'meta.share', config.nodeId)) return SHARE_RACED;
+        await storage.setMemory(record);
+    }
     emitChange('organisms');
     const requested = ask && held && publishGate
         ? await fileShareAsk(deps, publishGate, ask, { orgId, ws, wsName: reg.entry.name ?? ws, version, from: prev.access, opened }, held)
@@ -364,7 +431,7 @@ export async function setWorkspaceShareOp(
     const onePage = page && page.length === 2 ? publicViewerPath(orgId, ws, page[0], page[1]) : null;
     // An HTML page also has an address that shows it alone in the whole browser window (the viewer's
     // view=page): only the page and its AI label at the bottom-left, as full screen shows it.
-    const alone = onePage && isHtmlPageValue(await pageValueOf(storage, config, orgId, ws, sharedNow[0])) ? `${onePage}&view=page` : null;
+    const alone = onePage && isHtmlPageValue(await pageValueOf(storage, await spacesDeclared(), orgId, ws, sharedNow[0])) ? `${onePage}&view=page` : null;
     // A new feed key is in this answer and in no later one: only its hash is kept.
     return {
         ok: true,

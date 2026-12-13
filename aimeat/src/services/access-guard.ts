@@ -20,6 +20,10 @@
  *   });
  *   if (!r.allowed) { res.status(403)...; return; }
  * @version-history
+ *   v1.9.4 -- 2026-12-13 -- grantOwnerOf reads a workspace's role grants where the grant routes file
+ *     them and the write gate reads them (workspaceHolder: the organism, else the registered creator),
+ *     not under the owner of the manifest copy that counts; a creator's agent's copy took the read
+ *     from every viewer and contributor (coherence review 2026-12-13, C1).
  *   v1.9.3 -- 2026-12-13 -- isOwnerOf is utils/gaii.ts personOwnsPrincipal, moved there unchanged so the
  *     board reads ask the same rule (security review M3, decision 4).
  *   v1.9.2 -- 2026-12-06 -- Both workspace read gates read a grant where it is filed (grantOwnerOf): under
@@ -77,7 +81,7 @@ import { personOwnsPrincipal, localAccountOf, currentNodeId, isGEAI, localAccoun
 import { ecoMayReadKey } from './ecosystem/access.js';
 import { readWorkspaceMetaRecord } from './workspace/meta.js';
 import { readsAsWorkspaceCreator, findWorkspaceRegistration } from './workspace/meta-read.js';
-import { isOrganismNamespace } from './organism/own-namespace.js';
+import { isOrganismNamespace, workspaceHolder } from './organism/own-namespace.js';
 import { agentBarred } from './organism/agent-access.js';
 import { isOrganismVisibilityWord } from '../utils/visibility-words.js';
 import { organismVisibilityAdmits } from './organism/visibility.js';
@@ -340,7 +344,7 @@ export async function decideWorkspaceRead(
     allowed = true;
   } else {
     const decision = await authorizeRead(storage, config, {
-      ownerGaii: await grantOwnerOf(storage, organism.id, ws, manRec), accessorGaii: callerGaii, resourceKey: manRec.key,
+      ownerGaii: await grantOwnerOf(storage, organism.id, ws, manRec, config.nodeId), accessorGaii: callerGaii, resourceKey: manRec.key,
       visibility: manRec.visibility, groupId: manRec.groupId, action: 'read',
     });
     allowed = decision.allowed;
@@ -355,16 +359,17 @@ export async function decideWorkspaceRead(
 }
 
 /**
- * Whose consents decide a grant on this workspace: the holder of its registry entry when the organism
- * holds it (the grants are filed there, workspace/roles.ts grantHolder), else the owner of the manifest
- * copy that counts. The two differ when the creator of a workspace the organism holds wrote a manifest
- * copy of their own (the page's setup does): the copy counts for the shape, and the grants are still
- * the organism's.
+ * Whose consents decide a grant on this workspace: where the grants are filed, the one rule the write
+ * gate and the grant routes use (own-namespace.ts workspaceHolder, workspace/roles.ts grantHolder):
+ * the organism when it holds the workspace, else the registered creator's GHII. It was the owner of
+ * the manifest copy that counts, which is not the creator's GHII when the copy that counts is the
+ * creator's agent's: then every viewer and contributor lost the read while a contributor still wrote
+ * (coherence review 2026-12-13, C1). With no registration, the manifest copy's owner, as before.
  */
-export async function grantOwnerOf(storage: Storage, orgId: string, ws: string | null, manRec: MemoryRecord): Promise<string> {
+export async function grantOwnerOf(storage: Storage, orgId: string, ws: string | null, manRec: MemoryRecord, nodeId: string): Promise<string> {
   if (ws === null || isOrganismNamespace(manRec.ownerGaii, orgId)) return manRec.ownerGaii;
   const reg = await findWorkspaceRegistration(storage, orgId, ws);
-  return reg && isOrganismNamespace(reg.record.ownerGaii, orgId) ? reg.record.ownerGaii : manRec.ownerGaii;
+  return reg ? workspaceHolder(reg.record.ownerGaii, reg.creator, nodeId) : manRec.ownerGaii;
 }
 
 /**
@@ -418,14 +423,14 @@ export async function canReadWorkspaceRecords(
   if (!manRec || await readsAsWorkspaceCreator(storage, organism.id, manRec, callerGaii)) return false;
   // A grant opens these routes to a non-member only while the account that issued it is an active
   // member: a creator removed or banned from the organism no longer lets anyone in (ruled by the
-  // developer on 2026-10-25). The issuer is the owner of the manifest copy that counts, or, for a
-  // workspace the organism holds itself, the giver its grants name (`grantedBy`); the organism holding
-  // a departed member's grants keeps the members' roles, never an outsider's way in.
-  const holder = await grantOwnerOf(storage, organism.id, ws, manRec);
+  // developer on 2026-10-25). The issuer is the account the grants are filed under (grantOwnerOf), or,
+  // for a workspace the organism holds itself, the giver its grants name (`grantedBy`); the organism
+  // holding a departed member's grants keeps the members' roles, never an outsider's way in.
+  const holder = await grantOwnerOf(storage, organism.id, ws, manRec, config.nodeId);
   if (isOrganismNamespace(holder, organism.id)) {
     if (!(await placeGrantIssuerActive(storage, config, organism.id, ws, holder, callerOwner))) return false;
   } else {
-    const issuer = await storage.getMembership(organism.id, localAccountName(manRec.ownerGaii));
+    const issuer = await storage.getMembership(organism.id, localAccountName(holder));
     if (!issuer || issuer.status !== 'active') return false;
   }
   const decision = await authorizeRead(storage, config, {

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Public-memory, organism, workspace and schedule connect-call tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — aimeat_workspace_suggestions forwards revision on action 'decide' (F-2d7eca441f).
  *   2026-12-08 — aimeat_workspace_update forwards workflow_agent_model, the rule for the workspace workflows' agents.
  *   2026-12-07 — aimeat_workspace_publish forwards note, the note to the person who approves.
  *   2026-12-03 — aimeat_organism_update and aimeat_workspace_update forward agent_policy, the AI rules.
@@ -727,6 +728,7 @@ export const organismTools: ConnectCliToolDefinition[] = [
                 const body: JsonObject = {};
                 const decision = optionalString(input, 'decision'); if (decision !== undefined) body.decision = decision;
                 const note = optionalString(input, 'note'); if (note !== undefined) body.note = note;
+                const revision = optionalNumber(input, 'revision'); if (revision !== undefined) body.revision = revision;
                 return client.post(`${base}/${encodeURIComponent(sid)}`, body);
             }
             throw new Error("action must be 'list' or 'decide'.");

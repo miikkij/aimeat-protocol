@@ -10,6 +10,9 @@
  *   never leaves a copy under the member.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workspace-suggestions.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-13 — F-2d7eca441f: an approval names the revision the approver read; a member's
+ *     later step refuses it and changes nothing, an amendment before the decision is approved on its
+ *     own revision, and a decision with no revision is decided as before.
  *   v1.0.0 — 2026-09-25 — Initial (workspace actions for plain members).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -160,5 +163,64 @@ describe('a sections suggestion approved after the creator reorganised', () => {
         expect(!isRefusal(one) && !isRefusal(two) && two.suggestion?.id === one.suggestion?.id).toBe(true);
         const listed = await listSuggestions({ storage, config, now: at(T0) }, carol, { orgId: ORG, ws: WS });
         expect(isRefusal(listed) ? [] : listed.suggestions.length).toBe(1);
+    });
+});
+
+// F-2d7eca441f: a member's further changes join the suggestion already waiting, and approving ran
+// whatever it held at that moment, also steps added after the approver read it. The approval is bound
+// to the revision the approver read: the list carries it, the deciders' notice carries it in its
+// Approve action, and a decision on another revision changes nothing.
+describe('an approval is bound to the revision of the suggestion the approver read', () => {
+    const two = [{ id: 'sec-a', name: 'Drafts', parentId: null, documents: [] }, { id: 'sec-b', name: 'Final', parentId: null, documents: [] }];
+    const three = [...two, { id: 'sec-c', name: 'Gone', parentId: null, documents: [] }];
+    const sectionNames = async (storage: SqliteStorage) =>
+        (((await storage.getMemory(`alice@${NODE}`, `${root}.meta.sections.note`))?.value as { sections?: Array<{ name: string }> })?.sections ?? []).map(s => s.name);
+
+    it('refuses an approval of the revision the approver read once the member has extended it, and applies nothing', async () => {
+        const storage = await world();
+        const one = await setWorkspaceSections({ storage, config, now: at(T0) }, bob, { orgId: ORG, ws: WS, space: 'note', sections: two });
+        const sid = (!isRefusal(one) && one.suggestion?.id) as string;
+        const seen = await listSuggestions({ storage, config, now: at(T0) }, carol, { orgId: ORG, ws: WS });
+        const read = isRefusal(seen) ? undefined : seen.suggestions.find(s => s.id === sid);
+        expect(read?.revision).toBe(1);
+        // The deciders' notice carries the revision in its Approve action.
+        const notice = (await storage.listMemory(`carol@${NODE}`, { prefix: 'notif.' }))
+            .map(n => n.value as { type?: string; actions?: Array<{ id: string; body?: Record<string, unknown> }> })
+            .find(n => n.type === 'workspace_sections_suggested');
+        expect(notice?.actions?.find(a => a.id === 'approve')?.body).toEqual({ decision: 'approve', revision: 1 });
+        // The member adds a step after carol read it.
+        await setWorkspaceSections({ storage, config, now: at(T0) }, bob, { orgId: ORG, ws: WS, space: 'note', sections: three });
+        const d = await decideSuggestion({ storage, config, now: at(T0) }, carol, { orgId: ORG, id: sid, decision: 'approve', revision: read?.revision });
+        expect(isRefusal(d) && d.code).toBe('SUGGESTION_CHANGED');
+        expect(await sectionNames(storage)).toEqual(['Drafts']);
+        expect((await storage.getPendingApproval(sid))?.status).toBe('pending');
+    });
+
+    it('use kept: the member amends before anyone decides, and the approver approves the revision they read', async () => {
+        const storage = await world();
+        const one = await setWorkspaceSections({ storage, config, now: at(T0) }, bob, { orgId: ORG, ws: WS, space: 'note', sections: two });
+        const sid = (!isRefusal(one) && one.suggestion?.id) as string;
+        const amended = await setWorkspaceSections({ storage, config, now: at(T0) }, bob, { orgId: ORG, ws: WS, space: 'note', sections: three });
+        expect(!isRefusal(amended) && amended.merged && amended.suggestion?.revision).toBe(2);
+        const d = await decideSuggestion({ storage, config, now: at(T0) }, carol, { orgId: ORG, id: sid, decision: 'approve', revision: 2 });
+        expect(isRefusal(d) ? d.code : d.suggestion.status).toBe('approved');
+        expect(await sectionNames(storage)).toEqual(['Drafts', 'Final', 'Gone']);
+    });
+
+    it('use kept: a decision that names no revision is decided as before', async () => {
+        const storage = await world();
+        const one = await setWorkspaceSections({ storage, config, now: at(T0) }, bob, { orgId: ORG, ws: WS, space: 'note', sections: two });
+        const sid = (!isRefusal(one) && one.suggestion?.id) as string;
+        const d = await decideSuggestion({ storage, config, now: at(T0) }, carol, { orgId: ORG, id: sid, decision: 'approve' });
+        expect(isRefusal(d) ? d.code : d.suggestion.status).toBe('approved');
+        expect(await sectionNames(storage)).toEqual(['Drafts', 'Final']);
+    });
+
+    it('refuses a revision that is not a whole number', async () => {
+        const storage = await world();
+        const one = await setWorkspaceSections({ storage, config, now: at(T0) }, bob, { orgId: ORG, ws: WS, space: 'note', sections: two });
+        const sid = (!isRefusal(one) && one.suggestion?.id) as string;
+        const d = await decideSuggestion({ storage, config, now: at(T0) }, carol, { orgId: ORG, id: sid, decision: 'approve', revision: 'latest' });
+        expect(isRefusal(d) && d.code).toBe('INVALID_INPUT');
     });
 });

@@ -102,12 +102,18 @@
  *   v1.18.0 — 2026-12-12 — The agent policy is asked about the manifest as it would be written: with a new
  *     name, and for add_spaces the union, not the stored manifest; an add_spaces that adds nothing is not
  *     held (wish-hyv-ksynt-pyynt-n-ytt-muutoksen-ja-kelpaa-vain-siihen).
+ *   v1.18.1 — 2026-12-13 — updateWorkspaceMeta reads each meta record by its own key. One 200-row scan
+ *     of the meta records was filled by the comments, so a workspace with many comments lost its
+ *     manifest before the fence check, the version lock and the agent-policy hold (F-6a64ebb897).
+ *   v1.18.2 — 2026-12-13 — listOrganismWorkspaceEntries lists from the registry copy that counts,
+ *     archived copies included, and updateWorkspaceMeta asks the registration's creator, with its
+ *     fallback to the registry copy's owner (coherence review 2026-12-13, C2 and C4).
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { validateMemoryWrite } from '../schema-validator.js';
 import {
-  isRowBackedSpace, findWorkspaceRegistration, pickWorkspaceMetaCopy, readWorkspaceMetaRecord,
+  isRowBackedSpace, findWorkspaceRegistration, pickWorkspaceMetaCopy, readWorkspaceMetaRecord, workspaceRegistrations,
   type WorkspaceManifest, type WorkspaceRegistryEntry,
 } from './meta-read.js';
 import { fenceChangeRefusal, type FenceCaller } from '../fenced-space.js';
@@ -354,23 +360,13 @@ export function backfillManifestEnvelope(
 /** List every workspace of an organism, aggregated across ALL members' registry records. Each
  *  workspace is registered under its CREATOR's own GHII copy of `organism.{id}.meta.workspaces`,
  *  so any consumer that reads only one identity's record sees only the workspaces that member
- *  created (this exact bug produced empty workspace lists and empty organism exports). Dedupes by
- *  workspace id, first record wins. */
+ *  created (this exact bug produced empty workspace lists and empty organism exports). One entry per
+ *  workspace, from the registry copy that counts (workspaceRegistrations, archived copies included),
+ *  with `createdBy` the creator that copy names: the first copy in store order named a demoted admin
+ *  the creator, and an archived organism listed no workspaces here while GET …/workspaces listed them
+ *  (coherence review 2026-12-13, C2). */
 export async function listOrganismWorkspaceEntries(storage: Storage, orgId: string): Promise<WorkspaceRegistryEntry[]> {
-  const regKey = `organism.${orgId}.meta.workspaces`;
-  const { items } = await storage.listAllMemory({ prefix: regKey, limit: 1000 });
-  const seen = new Set<string>();
-  const out: WorkspaceRegistryEntry[] = [];
-  for (const rec of items) {
-    if (rec.key !== regKey) continue;
-    const list = ((rec.value as { workspaces?: WorkspaceRegistryEntry[] } | null)?.workspaces) ?? [];
-    for (const w of list) {
-      if (!w || typeof w.id !== 'string' || seen.has(w.id)) continue;
-      seen.add(w.id);
-      out.push(w);
-    }
-  }
-  return out;
+  return [...(await workspaceRegistrations(storage, orgId)).values()].map(r => ({ ...r.entry, createdBy: r.creator }));
 }
 
 // The registry lookup, the choice between copies and the one reader (workspaceRegistrations,
@@ -516,15 +512,21 @@ export async function updateWorkspaceMeta(
   if (!registration) throw new WorkspaceMetaError('WS_NOT_FOUND', 'Workspace not found');
   const regRec: MemoryRecord = registration.record;
   const entry = registration.entry;
-  if (entry.createdBy !== callerOwner && !isAdmin) {
+  // The creator the registration names (`createdBy`, else the registry copy's owner), as every other
+  // workspace rule reads it (coherence review 2026-12-13, C4).
+  if (registration.creator !== callerOwner && !isAdmin) {
     throw new WorkspaceMetaError('NOT_CREATOR', 'Only the workspace creator (or an org admin) can update it. A member adds a space with aimeat_workspace_space_add and changes the sections of a document space with aimeat_workspace_sections_set; the workspace\'s own rule decides whether that takes effect at once or waits for an admin to approve it.');
   }
 
-  const meta = (await storage.listAllMemory({ prefix: `${root}.meta.`, limit: 200 })).items;
   // The copies the readers read (workspaceMetaReader), so an edit lands where every reader looks.
+  // One read per meta record, by its own key: one 200-row scan of `<ws>.meta.` was filled by the
+  // comments (`meta.comments.*` sorts before `meta.manifest`), and the update then found no manifest
+  // and skipped the fence check, the version lock and the agent-policy hold (F-6a64ebb897).
   const roles = new Map<string, string | null>();
-  const pickMeta = (rel: string) => pickWorkspaceMetaCopy(storage, orgId,
-    meta.filter(r => r.key === `${root}.${rel}`), config.nodeId, registration, roles);
+  const copiesOf = async (rel: string): Promise<MemoryRecord[]> =>
+    (await storage.listAllMemory({ prefix: `${root}.${rel}`, limit: 100 })).items.filter(r => r.key === `${root}.${rel}`);
+  const pickMeta = async (rel: string) => pickWorkspaceMetaCopy(storage, orgId,
+    await copiesOf(rel), config.nodeId, registration, roles);
   const manRec = await pickMeta('meta.manifest');
   const readmeRec = await pickMeta('meta.readme');
   const appsRec = await pickMeta('meta.apps');
@@ -691,7 +693,7 @@ export async function updateWorkspaceMeta(
   }
 
   return {
-    updated, creator: entry.createdBy ?? '', name,
+    updated, creator: registration.creator, name,
     // The version the next expected_version names: the new one when the manifest was written, the
     // one read otherwise.
     manifest_version: manifestVersion ?? manRec?.version ?? 0,

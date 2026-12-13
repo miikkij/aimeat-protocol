@@ -12,9 +12,11 @@
  *   contributor grant.
  *   Findings: secaudit2026nov23 round "Tiimin tietuekopiot" items 5 to 9; unit review 2026-12-10
  *   F-d00271e76b, F-52703ee65b, F-b0c9c9fdcd, F-c0e2f94177, F-dffed8c1b9, F-354ee6fded.
- * @structure t01..t14 in order; each later test reads what the earlier ones made.
+ * @structure t01..t15 in order; each later test reads what the earlier ones made.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=organism-meta-copies
  * @version-history
+ *   v1.1.0 — 2026-12-13 — t15 (F-3d481db4d2): a demoted admin's own copy of the organism manifest
+ *     does not open the organism-level read; the admin before the demotion and the lead still read it.
  *   v1.0.0 — 2026-12-11 — Initial (wish-tietoturvakierros-tietuekopiot-poistetun-p-sy-ja-ty-tilan-me).
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
@@ -258,6 +260,37 @@ await test('t14 a member\'s suggestion in the workspace is not counted for C (F-
         ((await json('/v1/organisms/waiting', { headers: auth(who.token) })).body.data?.items ?? []).find((i: any) => i.kind === 'review' && i.orgId === orgId && i.wsId === wsId);
     assert(await reviewFor(lead), 'the creator sees it waiting');
     assert(!(await reviewFor(carol)), 'C does not see a count of it');
+});
+
+// F-3d481db4d2: the organism-level read (GET /v1/organisms/:id/workspace with no ws) decided on the
+// first stored copy of organism.<id>.meta.manifest. A0's name sorts first and its copy is written
+// first, Z's copy after it is the one that counts, so at A0's demotion Z's copy stays in charge and
+// A0's own stays under A0, where it opened the read to A0 as its "creator".
+await test('t15 a demoted admin\'s own copy of the organism manifest does not open the organism read (F-3d481db4d2)', async () => {
+    const ad = await json(`/v1/organisms/${orgId}/admins`, { method: 'POST', headers: auth(lead.token), body: JSON.stringify({ target_ghii: admin.name }) });
+    assert(ad.status === 200, `promote ${ad.status}`);
+    const manifest = { manifestVersion: '1.0', id: orgId, name: `Kopiot ${stamp}`, kind: 'project', status: 'active', objectTypes: [{ name: 'board', schemaRef: 'schema:board@1', namespace: 'shared.board', backing: 'memory', writeRole: 'admin', cardinality: 'many' }] };
+    const a0 = await memoryWrite(admin, `organism.${orgId}.meta.manifest`, manifest);
+    assert(a0.status === 201, `A0's copy ${a0.status} ${JSON.stringify(a0.body.error ?? '')}`);
+    const z = await memoryWrite(lead, `organism.${orgId}.meta.manifest`, manifest);
+    assert(z.status === 201, `Z's copy ${z.status} ${JSON.stringify(z.body.error ?? '')}`);
+    const rec = await memoryWrite(lead, `organism.${orgId}.shared.board.b1`, { id: 'b1', title: `Hallituksen muistio ${stamp}` });
+    assert(rec.status === 201, `record ${rec.status} ${JSON.stringify(rec.body.error ?? '')}`);
+    const boardOf = async (who: RegisteredOwner) => {
+        const r = await json(`/v1/organisms/${orgId}/workspace`, { headers: auth(who.token) });
+        return { status: r.status, ids: ((r.body.data?.objects?.board ?? []) as any[]).map(x => x.id) };
+    };
+    // Use kept: the admin and the lead read the organism-level record.
+    assert((await boardOf(admin)).ids.includes('b1'), 'the admin reads the board');
+    const dem = await json(`/v1/organisms/${orgId}/admins/${admin.name}`, { method: 'DELETE', headers: auth(lead.token) });
+    assert(dem.status === 200, `demote ${dem.status}`);
+    assert((await ownCopy(admin, `organism.${orgId}.meta.manifest`)).status === 200, 'A0 still holds its own copy (setup)');
+    const c = await boardOf(carol);
+    assert(!c.ids.includes('b1'), `a plain member reads the board: ${JSON.stringify(c)}`);
+    const former = await boardOf(admin);
+    assert(!former.ids.includes('b1'), `the demoted admin still reads the organism through their own copy: ${JSON.stringify(former)}`);
+    const l = await boardOf(lead);
+    assert(l.status === 200 && l.ids.includes('b1'), `the lead reads the board: ${JSON.stringify(l)}`);
 });
 
 finish();

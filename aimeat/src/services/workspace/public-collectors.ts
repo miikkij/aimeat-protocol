@@ -14,6 +14,9 @@
  *   // … the share gate …
  *   const docs = await found.release(readerFor({ storage, config }, req.auth));
  * @version-history
+ *   v1.6.1 — 2026-12-13 — The page asked for by id is served only when its key is a page of the space
+ *     it is asked from, as the listing reads it: an id with a dot reached a page of an unshared space
+ *     whose namespace is nested under the shared one (F-be8672829d).
  *   v1.6.0 — 2026-11-26 — A space is read by its published rows only (publishedRows, the keys ending
  *     in `.latest`). The whole space was listed, drafts and version rows with their values, and cut
  *     at 5 000 rows before the published ones were picked, so a space with a long history stopped
@@ -135,7 +138,13 @@ export function createPublicCollectors(storage: Storage, config: AimeatConfig) {
       // page ask for exactly one.
       if (filter?.id !== undefined) {
         if (!isDocPublic(share, name, filter.id)) continue;
-        const r = await findWorkspaceRecord(storage, `${root}.${namespace}.${filter.id}.latest`);
+        // The key built from the id is a page of THIS space only when the listing would read it as
+        // one (spaceRowAt): an id such as `old.p1` under `notes` names the page p1 of a space declared
+        // at `notes.old`, which this share never opened (F-be8672829d).
+        const pageKey = `${root}.${namespace}.${filter.id}.latest`;
+        const row = spaceRowAt(pageKey, `${root}.${namespace}.`, prefixes);
+        if (row?.copy !== 'latest' || row.id !== filter.id) continue;
+        const r = await findWorkspaceRecord(storage, pageKey);
         if (r) found.push({ rec: r, doc: toPublicDoc(name, namespace, filter.id, r) });
         continue;
       }

@@ -22,6 +22,8 @@
  *     changes none of their answers
  * @usage cd aimeat && pnpm exec vitest run test/unit/workspace-meta-copies.test.ts
  * @version-history
+ *   v1.3.0 — 2026-12-13 — F-6a64ebb897: a workspace with more than 200 comments keeps its fence check
+ *     and its version lock on update, and the creator still updates on the version they read.
  *   v1.2.1 — 2026-11-08 — The two contributor grants carry metadata.wsRole, as grantWorkspaceRole
  *     (services/workspace-roles.ts) has written every role grant since 2026-07-11: the write check
  *     reads the stamped role now, not the purpose word. The setup had stopped matching production;
@@ -251,6 +253,62 @@ describe('the update path writes the copy the read takes', () => {
     expect(names).toEqual(['ledger', 'journal']);
     const admins = await storage.getMemory(`carol@${NODE}`, manifestKey());
     expect(((admins?.value as { objectTypes?: unknown[] }).objectTypes ?? []).length, 'the admin\'s copy is left alone').toBe(1);
+  });
+});
+
+// F-6a64ebb897: the update read the meta copies through one 200-row scan of `<ws>.meta.`, and the
+// comments (`meta.comments.<space>~<id>.<commentId>`, one row each) sort before `meta.manifest`. With
+// enough comments the update found no manifest: the fence check, the version lock and the agent-policy
+// hold compared against nothing, and the write replaced the manifest as a new record.
+describe('the update finds the manifest however many comments the workspace holds', () => {
+  const fenced = () => ({
+    manifestVersion: '1', id: ORG, name: 'Ledger', kind: 'workspace', status: 'active',
+    objectTypes: [{ name: 'notes', schemaRef: 'schema:notes@1', namespace: 'shared.notes', backing: 'memory', writeRole: 'member', mode: 'document', extensions: ['alice/guard'] }],
+  });
+  async function withComments(): Promise<SqliteStorage> {
+    const storage = await world();
+    await put(storage, `alice@${NODE}`, manifestKey(), fenced());
+    await put(storage, `alice@${NODE}`, manifestKey(), fenced());   // version 2
+    for (let i = 0; i < 205; i++) {
+      await put(storage, `bob@${NODE}`, `organism.${ORG}.w.${WS}.meta.comments.notes~p1.c${String(i).padStart(4, '0')}`, { body: `comment ${i}` });
+    }
+    return storage;
+  }
+
+  it('refuses the creator\'s agent a manifest that drops a fenced space\'s extensions', async () => {
+    const storage = await withComments();
+    const unfenced = { ...fenced(), objectTypes: [{ ...fenced().objectTypes[0], extensions: [] }] };
+    await expect(updateWorkspaceMeta(storage as never, config, {
+      orgId: ORG, ws: WS, callerOwner: 'alice', isAdmin: false,
+      caller: { principal: `bot#alice@${NODE}`, roles: ['agent'], scopes: ['organism:write'] },
+      manifest: unfenced,
+    })).rejects.toMatchObject({ code: 'ACCESS_DENIED' });
+    const stored = await storage.getMemory(`alice@${NODE}`, manifestKey());
+    expect(stored?.version).toBe(2);
+    expect(((stored?.value as { objectTypes: Array<{ extensions?: string[] }> }).objectTypes[0]!.extensions)).toEqual(['alice/guard']);
+  });
+
+  it('refuses an update on a version other than the stored one, naming the stored version', async () => {
+    const storage = await withComments();
+    await expect(updateWorkspaceMeta(storage as never, config, {
+      orgId: ORG, ws: WS, callerOwner: 'alice', isAdmin: false,
+      caller: { principal: `alice@${NODE}`, roles: ['owner'], scopes: [] },
+      name: 'Renamed', expectedVersion: 7,
+    })).rejects.toMatchObject({ code: 'VERSION_CONFLICT', details: { currentVersion: 2 } });
+  });
+
+  it('use kept: the creator in person updates on the version they read, and the record keeps its version line', async () => {
+    const storage = await withComments();
+    const res = await updateWorkspaceMeta(storage as never, config, {
+      orgId: ORG, ws: WS, callerOwner: 'alice', isAdmin: false,
+      caller: { principal: `alice@${NODE}`, roles: ['owner'], scopes: [] },
+      addObjectTypes: [{ name: 'journal', namespace: 'books.journal', backing: 'rows' }], expectedVersion: 2,
+    });
+    expect(res.added).toEqual(['journal']);
+    expect(res.manifest_version).toBe(3);
+    const stored = await storage.getMemory(`alice@${NODE}`, manifestKey());
+    expect(stored?.version).toBe(3);
+    expect(((stored?.value as { objectTypes: Array<{ name: string }> }).objectTypes).map(o => o.name)).toEqual(['notes', 'journal']);
   });
 });
 

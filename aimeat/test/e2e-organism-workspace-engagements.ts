@@ -6,6 +6,9 @@
  *   retire → history, the legacy "retire with no prior active" path, and the ownership/authority
  *   failure modes (activate an agent you don't own; retire as a non-owner non-manager).
  * @version-history
+ *   v1.0.2 — 2026-12-13 — Test 10 (F-a68a9fd9d4): a row another member holds under an engagement key
+ *     of their own, naming A's agent in its value, is not listed as that agent's engagement; A's own
+ *     rows still are.
  *   v1.0.1 — 2026-11-15 — Audit M022, L100: B is refused A's agent's by-agent engagements by full GAII
  *     (403 ACCESS_DENIED); the re-adopt is read back from the stored roster.
  *   v1.0.0 — 2026-07-03 — Initial: engagement activate/retire lifecycle + authority checks.
@@ -179,6 +182,31 @@ await test('9. re-adopt flips research back to active + preserves original adopt
     const row = (after.body.data.engagements || []).find((x: any) => x.contract === 'research');
     assert(row?.state === 'active' && row.adoptedAt === prev.adoptedAt && row.retiredAt === null,
         `stored research row after re-adopt: ${JSON.stringify(row)}`);
+});
+
+// F-a68a9fd9d4: B stores a row under an engagement key in B's own name whose value names A's agent.
+// The key is in no one's own key space, so the memory write is accepted; the engagement reads must
+// not take it as an engagement of A's agent (a retired one stopped the node sending that agent the
+// workspace's records, services/connect-tunnel/push.ts).
+await test('10. FAIL: a row B holds that names A\'s agent is not listed as an engagement of A\'s agent', async () => {
+    const forgedKey = `wsengage.${orgId}.${WS}.${B.name}.decoy._none`;
+    const w = await json('/v1/memory', {
+        method: 'POST', headers: auth(B.token),
+        body: JSON.stringify({ key: forgedKey, visibility: 'private', value: {
+            organism_id: orgId, ws: WS, agent: agentGaii, agentName: 'decoy', contract: '', state: 'retired',
+            adoptedAt: new Date().toISOString(), adoptedBy: B.name, retiredAt: new Date().toISOString(), retiredBy: B.name,
+        } }),
+    });
+    assert(w.status === 201, `the setup write: ${w.status} ${JSON.stringify(w.body?.error)}`);
+    const r = await json(`${engUrl()}?ws=${WS}`, { headers: auth(A.token) });
+    assert(r.status === 200, `list ${r.status}`);
+    const forAgent = (r.body.data.engagements || []).filter((x: any) => x.agent === agentGaii);
+    assert(forAgent.every((x: any) => x.owner === A.name && x.agentName === agentName),
+        `a row B holds is listed as A's agent's engagement: ${JSON.stringify(forAgent)}`);
+    // Use kept: A's own two rows are still listed, research active.
+    assert(forAgent.length === 2 && forAgent.some((x: any) => x.contract === 'research' && x.state === 'active'),
+        `A's own engagements: ${JSON.stringify(forAgent)}`);
+    await json(`/v1/memory/${encodeURIComponent(forgedKey)}`, { method: 'DELETE', headers: auth(B.token) });
 });
 
 await test('Cleanup A + B', async () => {

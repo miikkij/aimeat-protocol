@@ -22,6 +22,8 @@
  *   read, and the labels' cap on a space shared whole. Each "Refused:" test of that section fails on
  *   the tree before round 10b; each "Usage:" test there passes on both trees.
  * @version-history
+ *   2026-12-13 — F-be8672829d: the single-page public read of a shared space does not serve a page of
+ *     an unshared space whose namespace is nested under it, and still serves the shared space's pages.
  *   2026-11-01 — The write side: a memory write of a dotted record key in a declared space is stored,
  *     and an undeclared space is still refused (secaudit2026oct31w2 round 10b).
  *   2026-11-01 — The readers outside the index: a second and a third workspace with plain and dotted
@@ -415,6 +417,54 @@ await test('Refused: a memory write of a dotted record key in a declared space i
 await test('Usage: a memory write into a space the manifest does not declare is still refused', async () => {
     const w = await post('/v1/memory', owner.token, { key: `${root()}.undeclared.x1.draft`, value: { title: 'Nowhere' }, visibility: 'private' });
     assert(w.status === 422 && w.body?.error?.code === 'UNDECLARED_SPACE', `undeclared ${w.status}: ${JSON.stringify(w.body?.error)}`);
+});
+
+// F-be8672829d: a fourth workspace whose shared space `page` (namespace `pages`) has an unshared
+// space nested under it, `archive` (namespace `pages.old`). The single-page public read builds the
+// key from `type` and `id`, so `type=page&id=old.a1` named the archive's page a1.
+const WS4 = `wsdot4${stamp}`;
+const root4 = () => `organism.${orgId}.w.${WS4}`;
+await test('Setup F-be8672829d: a shared space and an unshared space nested under its namespace', async () => {
+    const at = new Date().toISOString();
+    const r = await post('/v1/memory', owner.token, { key: `organism.${orgId}.meta.workspaces`, value: { workspaces: [
+        { id: WS, name: 'Dotted', createdAt: at, createdBy: owner.name },
+        { id: WS2, name: 'Dotted two', createdAt: at, createdBy: owner.name },
+        { id: WS3, name: 'Dotted three', createdAt: at, createdBy: owner.name },
+        { id: WS4, name: 'Dotted four', createdAt: at, createdBy: owner.name },
+    ] }, visibility: 'private' });
+    // The registry record exists since the first setup, so this write replaces it.
+    assert(r.status === 200, `registry ${r.status}: ${JSON.stringify(r.body?.error)}`);
+    const manifest = {
+        manifestVersion: '1.0', id: orgId, name: 'Dotted four', kind: 'project', status: 'active',
+        objectTypes: [
+            { name: 'page', schemaRef: 'schema:page@1', namespace: 'pages', backing: 'memory', writeRole: 'member', cardinality: 'many', mode: 'document', versioned: true },
+            { name: 'archive', schemaRef: 'schema:page@1', namespace: 'pages.old', backing: 'memory', writeRole: 'member', cardinality: 'many', mode: 'document', versioned: true },
+        ],
+    };
+    const m = await post('/v1/memory', owner.token, { key: `${root4()}.meta.manifest`, value: manifest, visibility: 'private' });
+    assert(m.status === 201, `manifest ${m.status}: ${JSON.stringify(m.body?.error)}`);
+    for (const [space, ns, id, title] of [['page', 'pages', 'intro', 'Shared intro'], ['page', 'pages', 'p1.2', 'Shared dotted'], ['archive', 'pages.old', 'a1', 'Archived secret']] as const) {
+        const w = await post(`/v1/organisms/${orgId}/workspace/drafts`, owner.token, { ws: WS4, space, id, value: { title, markdown: `# ${title}` } });
+        assert(w.status === 200, `draft ${space}/${id} ${w.status}: ${JSON.stringify(w.body?.error)}`);
+        const p = await post(`/v1/organisms/${orgId}/publish`, owner.token, { ws: WS4, namespace: ns, id });
+        assert(p.status === 200, `publish ${space}/${id} ${p.status}: ${JSON.stringify(p.body?.error)}`);
+    }
+    const s = await put(`/v1/organisms/${orgId}/workspace/share?ws=${WS4}`, owner.token, { spaces: { page: true }, access: 'open' });
+    assert(s.status === 200, `share ${s.status}: ${JSON.stringify(s.body?.error)}`);
+});
+
+await test('Refused (F-be8672829d): the single-page public read does not serve a page of the unshared nested space', async () => {
+    const r = await get(`/v1/organisms/${orgId}/workspace/public/document?ws=${WS4}&type=page&id=old.a1`);
+    assert(r.status === 404, `the archive's page through the shared space: ${r.status} ${JSON.stringify(r.body?.data?.document?.title ?? r.body?.error)}`);
+    const list = idsOf((await get(`/v1/organisms/${orgId}/workspace/public/documents?ws=${WS4}`)).body?.data?.documents);
+    assert(!list.includes('old.a1') && !list.includes('a1'), `the listing: ${JSON.stringify(list)}`);
+});
+
+await test('Usage (F-be8672829d): the shared space\'s pages, a dotted one included, are read one by one as before', async () => {
+    for (const id of ['intro', 'p1.2']) {
+        const r = await get(`/v1/organisms/${orgId}/workspace/public/document?ws=${WS4}&type=page&id=${encodeURIComponent(id)}`);
+        assert(r.status === 200 && r.body.data.document?.id === id, `page ${id}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    }
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

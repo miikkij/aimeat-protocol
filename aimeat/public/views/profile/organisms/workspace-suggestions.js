@@ -9,6 +9,8 @@
  * @structure useWorkspaceSuggestions(orgId, wsId, showToast)
  * @usage const { suggestions, decideSuggestion } = useWorkspaceSuggestions(orgId, wsId, showToast);
  * @version-history
+ *   v1.1.0 -- 2026-12-13 -- A decision names the revision the row showed; after a refusal the list
+ *     is read again, so a suggestion the member changed shows as it is now.
  *   v1.0.0 -- 2026-11-27 -- Initial: the cover says how many suggestions wait and decides them in place.
  */
 import { useState, useEffect, useCallback } from 'preact/hooks';
@@ -28,12 +30,16 @@ export function useWorkspaceSuggestions(orgId, wsId, showToast) {
     const off = onLiveUpdate(['organisms'], () => { clearTimeout(timer); timer = setTimeout(load, 1500); });
     return () => { clearTimeout(timer); off(); };
   }, [load]);
-  const decideSuggestion = useCallback(async (id, decision) => {
+  const decideSuggestion = useCallback(async (id, decision, revision) => {
     try {
-      await orgService.decideSuggestion(orgId, id, decision);
+      await orgService.decideSuggestion(orgId, id, decision, undefined, revision);
       showToast?.(decision === 'approve' ? t('organisms.approved') : t('organisms.ws.row.declined'));
       await load();
-    } catch (e) { showToast?.((e && e.message) || t('organisms.ws.row.decideFailed')); }
+    } catch (e) {
+      showToast?.((e && e.message) || t('organisms.ws.row.decideFailed'));
+      // A suggestion the member changed since the page read it shows again as it is now.
+      await load();
+    }
   }, [orgId, load, showToast]);
   return { suggestions, decideSuggestion };
 }

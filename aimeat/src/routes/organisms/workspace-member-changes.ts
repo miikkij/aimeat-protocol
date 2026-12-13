@@ -17,6 +17,8 @@
  * @structure registerOrganismWorkspaceMemberChangeRoutes(router, config, storage)
  * @usage registerOrganismWorkspaceMemberChangeRoutes(router, config, storage) in routes/organisms.ts
  * @version-history
+ *   2026-12-13 — POST …/suggestions/:sid passes `revision`, the suggestion's revision the decider read
+ *     (F-2d7eca441f).
  *   2026-12-10 — The rate limit reads its setting (rate_limits.workspace_writes; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   v1.0.1 — 2026-10-13 — The caller carries the session's scopes, which the fenced-space rule reads
  *     when a change writes the manifest (services/fenced-space.ts, ruled 2026-10-13).
@@ -107,13 +109,13 @@ export function registerOrganismWorkspaceMemberChangeRoutes(
             res.json(success(config.nodeId, { ...r, total: r.suggestions.length }));
         });
 
-    /** Approve or decline one suggestion. Body: { decision: 'approve' | 'decline', note? }. */
+    /** Approve or decline one suggestion. Body: { decision: 'approve' | 'decline', note?, revision? }. */
     router.post('/v1/organisms/:id/workspace/suggestions/:sid',
         requireAuth(), requireScope('organism:write'), rateLimit(usageLimitOptions(config, 'workspaceWrites')),
         async (req: Request, res: Response) => {
             const orgId = req.params.id as string;
             const body = req.body ?? {};
-            const r = await decideSuggestion(deps, callerOf(req), { orgId, id: req.params.sid as string, decision: body.decision, note: body.note });
+            const r = await decideSuggestion(deps, callerOf(req), { orgId, id: req.params.sid as string, decision: body.decision, note: body.note, revision: body.revision });
             if (isRefusal(r)) { refuse(res, r); return; }
             res.json(success(config.nodeId, r, [
                 { description: 'Read the workspace', method: 'GET', url: `/v1/organisms/${orgId}/workspace?ws=${r.suggestion.ws}` },

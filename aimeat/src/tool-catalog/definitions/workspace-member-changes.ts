@@ -9,6 +9,8 @@
  * @structure workspaceMemberChangeTools — three definitions
  * @usage import { workspaceMemberChangeTools } from './workspace-member-changes.js';  // spread in place
  * @version-history
+ *   2026-12-13 — aimeat_workspace_suggestions takes `revision` on action 'decide': the approval
+ *     applies only the revision the decider read (F-2d7eca441f).
  *   2026-10-05 — The group is declared `as const satisfies`, its exact field schemas are here, and each
  *     definition carries its annotations, scope and surfaces (secaudit 2026-10, M3).
  *   v1.0.0 — 2026-09-25 — Initial (workspace actions for plain members).
@@ -67,6 +69,7 @@ export const workspaceMemberChangeTools = [
             suggestion_id: { type: 'string', description: "action='decide': the suggestion's id, from action='list'." },
             decision: { type: 'string', enum: ['approve', 'decline'], description: "action='decide': 'approve' or 'decline'." },
             note: { type: 'string', description: "action='decide': an optional note the member reads." },
+            revision: { type: 'number', description: "action='decide': the `revision` the suggestion showed when you read it. A member's further changes join a waiting suggestion as a new revision; an approval naming the one you read is refused with SUGGESTION_CHANGED, and changes nothing, when the member changed it since. Pass it so you approve what you saw." },
         },
     },
 ] as const satisfies readonly AimeatToolDefinition[];

@@ -13,6 +13,7 @@
  *   recordSpacesOf(ctx) · recordsSection(ctx, num) · workspaceSection(ctx, num)
  * @usage import { docsSection, recordsSection, workspaceSection } from './cover-sections.js';
  * @version-history
+ *   v1.4.1 -- 2026-12-13 -- A suggestion row's Approve and Decline name the revision the row shows.
  *   v1.4.0 -- 2026-12-07 -- A document row has no "Open in Pages": a node page never links to an app,
  *     which a node may not have, and the document opens here. The address pointed at a subdomain
  *     label any owner could hold, and on a local node at another node.
@@ -212,8 +213,8 @@ export function workspaceSection(ctx, num) {
               <${Name} desc=${s.summary || undefined}>${s.label || s.kind}<//>
               <${Who} sub=${s.requested_at ? relTime(s.requested_at) : undefined}>${shortActor(s.requested_by)}<//>
               <${Doors}>${s.can_decide ? html`
-                <${Action} small row disabled=${ctx.busy} onClick=${() => ctx.decideSuggestion(s.id, 'approve')}>${t('organisms.approve')}<//>
-                <${Action} small row soft disabled=${ctx.busy} onClick=${() => ctx.decideSuggestion(s.id, 'decline')}>${t('organisms.ws.row.decline')}<//>` : null}<//>
+                <${Action} small row disabled=${ctx.busy} onClick=${() => ctx.decideSuggestion(s.id, 'approve', s.revision)}>${t('organisms.approve')}<//>
+                <${Action} small row soft disabled=${ctx.busy} onClick=${() => ctx.decideSuggestion(s.id, 'decline', s.revision)}>${t('organisms.ws.row.decline')}<//>` : null}<//>
             <//>`)}
         <//>`)}
       ${apps.length || wsCanEdit ? row(ctx, 'apps', 'ws-apps', t('organisms.ws.row.apps'),

@@ -6,6 +6,8 @@
  *   OKF overviews, structure graphs, dangling-refs scan, structure timeline, content search, and the
  *   comments/threads endpoints. Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — GET /:id/workspace with no ws builds its spaces from the organism manifest the read
+ *     was decided on, the copy that counts, not from the last copy the scan held (F-3d481db4d2).
  *   2026-12-12 — POST /:id/comments/batch takes at most 500 targets in 50 workspaces (400 past either)
  *     and 240 requests a minute per caller (unit review 2026-12-10, F-189411f890).
  *   2026-12-11 — GET /:id/structure/history reads the structure record that counts, and shows a
@@ -178,7 +180,9 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
     // rather than with the traffic, so the busiest workspaces paid the most. Empty on a workspace
     // nothing agent-written touched, which is the common case. What an open share serves to anyone
     // is public, and a member sees the label it owes there (sharedPublishedProvenanceIds).
-    const manifestRec = reader ? (canReadWorkspace ? manRec : undefined) : byKey.get(`${nsRoot}meta.manifest`);
+    // The manifest the read was decided on, on the organism root too: the root took the last copy
+    // the scan held, which could be a demoted admin's own copy and so name the spaces read (F-3d481db4d2).
+    const manifestRec = canReadWorkspace ? manRec : undefined;
     const manifest = (manifestRec?.value as Record<string, unknown> | undefined) ?? null;
     const alsoPublic = ws && manifest
       ? await sharedPublishedProvenanceIds(storage, config, id, ws, manifest, readable)

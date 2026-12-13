@@ -21,6 +21,10 @@
  *   const got = await loadWorkspaceContent({ storage, config }, reader, { sub, ownerName, accessorGaii }, { organismId, ws });
  *   if (!got.ok) return refuse(got.status, got.code, got.message);
  * @version-history
+ *   2026-12-13 — The organism-level read decides on the organism manifest's copy that counts
+ *     (readOrganismMetaCopy), not on the first copy stored, and leaves out the named workspaces'
+ *     rows, which each workspace's own read decides: a demoted admin's own copy opened the read and
+ *     every workspace's rows with it (F-3d481db4d2).
  *   2026-11-11 — An agent the organism does not admit hears the organism's own refusal
  *     (agentBarredMessage), not "Not an active member of this organism": the admin's own agent was
  *     refused an extension action's workspace read that way, and the owner is a member.
@@ -49,6 +53,7 @@ import { workspaceMetaReader, type WorkspaceMetaReader } from './meta.js';
 import { memoryTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
 import { shownMemoryValue } from '../secret/records.js';
+import { readOrganismMetaCopy } from '../organism/record-helpers.js';
 
 export interface WorkspaceContentArgs {
   organismId: string;
@@ -129,8 +134,11 @@ export async function loadWorkspaceContent(
   const window = lazy
     ? await storage.listAllMemoryMeta(listOpts).then(r => ({ items: r.items.map(metaAsRecord), total: r.total }))
     : await storage.listAllMemory(listOpts);
-  const all = window.items;
-  const truncated = window.total > all.length;
+  // The legacy root holds every named workspace's rows too (`organism.{id}.w.{ws}.…`). Those are read
+  // per workspace, each with its own decision, so the root's one decision admits none of them, as its
+  // schema and publish paths already treat them (F-3d481db4d2).
+  const all = ws ? window.items : window.items.filter(r => !r.key.startsWith(`${root}w.`));
+  const truncated = window.total > window.items.length;
   // Archived-only keeps the manifest and the readme so the workspace shell renders. EXACT keys, not
   // a `meta.` prefix: an objectType namespace can itself start with `meta.`.
   const loaded = args.archived === 'only'
@@ -142,9 +150,12 @@ export async function loadWorkspaceContent(
   /** One picked meta record, whole. */
   const whole = async (r: MemoryRecord | null): Promise<MemoryRecord | null> => (r ? (await hydrate([r]))[0] ?? null : null);
 
-  // The copy of the manifest that counts (services/workspace/meta.ts); the legacy root keeps its own.
+  // The copy of the manifest that counts (services/workspace/meta.ts). On the legacy root it is the
+  // organism manifest's copy that counts (readOrganismMetaCopy: the newest of a current creator or
+  // admin), never the first the store returns: a demoted admin's own copy stays under their
+  // identity, and taking it made them its creator here and opened the read (F-3d481db4d2).
   const meta = ws ? workspaceMetaReader(storage, organism.id, config.nodeId) : null;
-  const manifest = meta ? await whole(await meta.pick(ws!, 'meta.manifest', loaded)) : (loaded.find(r => r.key === `${root}meta.manifest`) ?? null);
+  const manifest = meta ? await whole(await meta.pick(ws!, 'meta.manifest', loaded)) : await readOrganismMetaCopy(storage, organism.id, 'meta.manifest');
   const decision = await decideWorkspaceRead(storage, config, organism, who.sub, who.ownerName, who.accessorGaii, ws, { manRec: manifest });
   if (!decision.member) {
     // An agent the organism does not admit (agentAccess 'listed', not on its list) is refused here as

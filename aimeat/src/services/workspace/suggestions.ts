@@ -35,6 +35,11 @@
  * @usage
  *   const r = await decideSuggestion({ storage, config }, caller, { orgId, id, decision: 'approve' });
  * @version-history
+ *   2026-12-13 — A suggestion carries its revision (1 when filed, one more each time the member's
+ *     further changes join it), shown in its view and in the deciders' notice; an approval that names
+ *     a revision other than the stored one is refused with 409 SUGGESTION_CHANGED and changes nothing.
+ *     A decision that names none is decided as before (F-2d7eca441f). An approved section change is
+ *     applied to the index as it is when written (writeSections on its version; coherence review C5).
  *   2026-12-11 — visibleApprovals takes any caller with a principal and an owner: the list of what
  *     waits in a person's organisms filters with it too (organism-read/waiting.ts, F-354ee6fded).
  *   2026-11-15 — The deciders' notice carries the workspace id, so it opens that workspace (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
@@ -56,7 +61,7 @@ import { findWorkspaceRegistration } from './meta.js';
 import { noticeDeciders, noticeRequester, ownerNameOf, MEMBER_CHANGE_ACTIONS, isMemberChangeAction } from './suggestion-notices.js';
 import {
     refusal, isRefusal, nowOf, workspaceStanding, refuseUnlessMayChange, validateSpaceRequest, applySpaces,
-    resolveDocumentSpace, readSections, writeSections,
+    resolveDocumentSpace, writeSections,
     type ChangeCaller, type ChangeDeps, type ChangeRefusal, type WorkspaceStanding, type SpaceRequest,
 } from './change-core.js';
 import { applySectionOps, summarizeSectionOps, validateSectionOps, MAX_SECTION_OPS, type SectionOp, type Section } from './sections.js';
@@ -84,6 +89,16 @@ interface SuggestionArgs {
     schemas?: Record<string, Record<string, unknown>>;
     space?: string;
     ops?: SectionOp[];
+    /**
+     * Which version of the suggestion this is: 1 when it is filed, one more each time the member's
+     * further changes join it. An approval that names a revision is applied only to that one.
+     */
+    revision?: number;
+}
+
+/** The revision of a stored suggestion; one filed before revisions were counted is at 1. */
+function revisionOf(args: SuggestionArgs | null): number {
+    return typeof args?.revision === 'number' && Number.isInteger(args.revision) && args.revision > 0 ? args.revision : 1;
 }
 
 function argsOf(a: PendingApprovalRecord): SuggestionArgs | null {
@@ -105,6 +120,8 @@ export interface SuggestionView {
     schemas?: Record<string, Record<string, unknown>>;
     space?: string;
     ops?: SectionOp[];
+    /** The revision this view shows; an approval names it to be applied to exactly this. */
+    revision: number;
     requested_by: string;
     requested_at: string;
     status: 'pending' | 'approved' | 'declined' | 'expired';
@@ -137,6 +154,7 @@ export function suggestionView(a: PendingApprovalRecord, canDecide?: boolean): S
         ...(kind === 'space'
             ? { spaces: args?.spaces ?? [], ...(args?.schemas ? { schemas: args.schemas } : {}) }
             : { space: args?.space, ops: args?.ops ?? [] }),
+        revision: revisionOf(args),
         requested_by: a.actor, requested_at: a.createdAt, status: statusOf(a),
         ...(a.decidedBy ? { decided_by: a.decidedBy } : {}),
         ...(a.decidedAt ? { decided_at: a.decidedAt } : {}),
@@ -167,7 +185,7 @@ async function fileSuggestion(
     const now = nowOf(deps);
     const record: PendingApprovalRecord = {
         id: uuidv4(), organismId: orgId, actor: caller.principal, action: MEMBER_CHANGE_ACTIONS[args.kind],
-        arguments: args as unknown as Record<string, unknown>, risk, approverRole: 'admin', prompt, status: 'pending',
+        arguments: { ...args, revision: 1 } as unknown as Record<string, unknown>, risk, approverRole: 'admin', prompt, status: 'pending',
         deadline: new Date(now.getTime() + SUGGESTION_TTL_DAYS * 86_400_000).toISOString(),
         createdAt: now.toISOString(), updatedAt: now.toISOString(),
     };
@@ -175,7 +193,7 @@ async function fileSuggestion(
     const deciders = await decidersOf(deps, orgId, standing, caller.owner);
     await noticeDeciders(deps.storage, deps.config.nodeId, deciders, {
         organismId: orgId, suggestionId: record.id, kind: args.kind, wsName: args.ws_name, ws: args.ws, label: args.label,
-        who: caller.owner, count: args.ops?.length,
+        who: caller.owner, count: args.ops?.length, revision: 1,
     });
     emitChange('organisms');
     return record;
@@ -226,8 +244,9 @@ export async function suggestSectionOps(
         if (all.length > MAX_SECTION_OPS) {
             return refusal(429, 'QUOTA_EXCEEDED', `Your suggested changes to "${spaceName}" already hold ${prev.ops?.length ?? 0} steps. Wait until the workspace's creator or an admin decides them.`);
         }
+        // A new revision: an approval of the one a decider read no longer applies this one.
         const updated = await deps.storage.updatePendingApproval(waiting.id, {
-            arguments: { ...(prev as unknown as Record<string, unknown>), ops: all },
+            arguments: { ...(prev as unknown as Record<string, unknown>), ops: all, revision: revisionOf(prev) + 1 },
             prompt: `${caller.owner} suggests changes to the sections of "${spaceName}" in workspace "${standing.wsName}": ${summarizeSectionOps(all)}.`,
             deadline: new Date(now.getTime() + SUGGESTION_TTL_DAYS * 86_400_000).toISOString(),
             updatedAt: now.toISOString(),
@@ -334,7 +353,7 @@ export interface DecisionResult {
  */
 export async function decideSuggestion(
     deps: ChangeDeps, caller: ChangeCaller,
-    args: { orgId: string; id: string; decision: unknown; note?: unknown },
+    args: { orgId: string; id: string; decision: unknown; note?: unknown; revision?: unknown },
 ): Promise<DecisionResult | ChangeRefusal> {
     const { storage, config } = deps;
     const { orgId, id } = args;
@@ -342,6 +361,10 @@ export async function decideSuggestion(
     if (!decision) return refusal(400, 'INVALID_INPUT', "decision is 'approve' or 'decline'. A suggestion is decided as it was sent; to change it, decline it and make the change yourself.");
     if (args.note !== undefined && (typeof args.note !== 'string' || args.note.length > 1000)) return refusal(400, 'INVALID_INPUT', 'note is text of at most 1000 characters.');
     const note = typeof args.note === 'string' && args.note.trim() ? args.note.trim() : undefined;
+    if (args.revision !== undefined && args.revision !== null && !(typeof args.revision === 'number' && Number.isInteger(args.revision) && args.revision > 0)) {
+        return refusal(400, 'INVALID_INPUT', 'revision is the whole number the suggestion showed when you read it (its `revision`).');
+    }
+    const seenRevision = typeof args.revision === 'number' ? args.revision : undefined;
     const nowIso = nowOf(deps).toISOString();
 
     await expireOverdueApprovals(storage, nowIso);
@@ -394,6 +417,13 @@ export async function decideSuggestion(
     }
 
     if (!stored) return refusal(409, 'INVALID_STATE', 'This suggestion cannot be read, so it cannot be applied. Decline it instead.');
+    // The approver approves what they read (F-2d7eca441f): a member's further changes join a waiting
+    // suggestion, and an approval of the revision the approver was shown, from the deciders' notice or
+    // a list, applied every step added after it. A decision that names no revision is decided as before.
+    if (seenRevision !== undefined && seenRevision !== revisionOf(stored)) {
+        const steps = stored.ops?.length ?? 0;
+        return refusal(409, 'SUGGESTION_CHANGED', `The member changed this suggestion after you read it: it is at revision ${revisionOf(stored)}${stored.kind === 'sections' ? ` and holds ${steps} step${steps === 1 ? '' : 's'}` : ''}, and you read revision ${seenRevision}. Nothing was changed. Read it again (aimeat_workspace_suggestions, action 'list') and decide what it holds now.`);
+    }
     const standing = await workspaceStanding(deps, caller, orgId, ws);
     if (isRefusal(standing)) return standing;
     // The member must still be able to change the workspace: approving runs THEIR change, stamped
@@ -416,9 +446,8 @@ export async function decideSuggestion(
         if (isRefusal(doc)) return doc;
         const ops = validateSectionOps(stored.ops);
         if (!ops) return refusal(409, 'INVALID_STATE', 'The steps of this suggestion cannot be read, so it cannot be applied. Decline it instead.');
-        const { record, sections } = await readSections(deps, orgId, ws, doc.name);
-        const merged = applySectionOps(sections, ops);
-        await writeSections(deps, { orgId, ws, spaceName: doc.name, sections: merged, prev: record, registrar: standing.registrarGaii, stamp: { changedBy: a.actor, changedAt: nowIso, ...approval } });
+        const merged = await writeSections(deps, { orgId, ws, spaceName: doc.name, next: cur => applySectionOps(cur, ops), registrar: standing.registrarGaii, stamp: { changedBy: a.actor, changedAt: nowIso, ...approval } });
+        if (isRefusal(merged)) return merged;
         result = { sections: merged };
     }
     const updated = await storage.updatePendingApproval(a.id, {

@@ -16,6 +16,7 @@
  * @structure registerWorkspaceMemberChangeTools(mcp, deps, caller)
  * @usage registerWorkspaceMemberChangeTools(mcp, { storage, config }, caller);
  * @version-history
+ *   2026-12-13 — aimeat_workspace_suggestions passes `revision` on action 'decide' (F-2d7eca441f).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
  *   2026-10-05 — The caller is the session's CallerContext (services/caller-context.ts) instead of an object built here (secaudit 2026-10, C9). The deps no longer carry agentGaii and ownerName.
@@ -77,13 +78,13 @@ export function registerWorkspaceMemberChangeTools(
     mcp.registerTool('aimeat_workspace_suggestions', { description: descriptionFor('aimeat_workspace_suggestions'),
         inputSchema: zodShapeFor('aimeat_workspace_suggestions'),
         annotations: annotationsFor('aimeat_workspace_suggestions') },
-        async ({ organism_id, action, ws, status, suggestion_id, decision, note }): Promise<TextResult> => {
+        async ({ organism_id, action, ws, status, suggestion_id, decision, note, revision }): Promise<TextResult> => {
             if (action === 'list') {
                 const r = await listSuggestions(svc, changeCaller(), { orgId: organism_id, ws, status });
                 return isRefusal(r) ? toolError(r.code, r.message) : ok(r);
             }
             if (!suggestion_id) return toolError('INVALID_INPUT', "action='decide' needs a suggestion_id: list them with action='list'.");
-            const r = await decideSuggestion(svc, changeCaller(), { orgId: organism_id, id: suggestion_id, decision, note });
+            const r = await decideSuggestion(svc, changeCaller(), { orgId: organism_id, id: suggestion_id, decision, note, revision });
             return isRefusal(r) ? toolError(r.code, r.message) : ok(r);
         });
 }

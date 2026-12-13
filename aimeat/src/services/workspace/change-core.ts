@@ -30,6 +30,9 @@
  *   const standing = await workspaceStanding(deps, caller, orgId, ws);
  *   if (isRefusal(standing)) return standing;
  * @version-history
+ *   2026-12-13 — applySpaces and writeSections write on the version they read, and make the change
+ *     again on the record as it is when another change came first; writeSections takes the change as
+ *     a function of the index it reads and answers the index written (coherence review 2026-12-13, C5).
  *   2026-12-05 — A space's schema lock is held where the workspace is held: by the organism's own
  *     namespace for a workspace the organism holds itself (services/organism/own-namespace.ts).
  *   2026-11-10 — workspaceStanding refuses an attached agent only when its owner is not an active
@@ -63,6 +66,7 @@ import { recordRowAt } from './record-key.js';
 import { attachedAsParticipant } from '../organism/agent-access.js';
 import { fenceChangeRefusal } from '../fenced-space.js';
 import { workspaceHolder } from '../organism/own-namespace.js';
+import { CAS_ATTEMPTS } from '../record-cas.js';
 
 /**
  * Who is asking, in the terms the rules decide on. `principal` is the full identity (GHII or GAII).
@@ -240,34 +244,58 @@ export async function applySpaces(
     const { storage, config } = deps;
     const { orgId, ws, request, stamp, caller } = args;
     const root = wsRoot(orgId, ws);
-    const man = await readWorkspaceMetaRecord(storage, orgId, ws, 'meta.manifest', config.nodeId);
-    const value = man?.value && typeof man.value === 'object' && !Array.isArray(man.value) ? man.value as Record<string, unknown> : null;
-    if (!man || !value || !Array.isArray(value.objectTypes)) {
-        return refusal(409, 'NO_STRUCTURE', 'This workspace has no structure yet, so there is nothing to add a space to. Its creator sets it up first.');
+    // The manifest is written on the version read here; when another change lands between the read
+    // and the write, the union is made again on the manifest as it is then. Two spaces added at the
+    // same moment each joined the manifest they read, and the later write dropped the other space
+    // (coherence review 2026-12-13, C5).
+    for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+        const man = await readWorkspaceMetaRecord(storage, orgId, ws, 'meta.manifest', config.nodeId);
+        const value = man?.value && typeof man.value === 'object' && !Array.isArray(man.value) ? man.value as Record<string, unknown> : null;
+        if (!man || !value || !Array.isArray(value.objectTypes)) {
+            return refusal(409, 'NO_STRUCTURE', 'This workspace has no structure yet, so there is nothing to add a space to. Its creator sets it up first.');
+        }
+        let union: ReturnType<typeof unionObjectTypes>;
+        try {
+            union = unionObjectTypes(value, request.spaces, stamp);
+        } catch (e) {
+            if (e instanceof WorkspaceMetaError) return refusal(400, 'INVALID_SPACE', e.message);
+            throw e;
+        }
+        if (!union.added.length) return { added: [], skipped: union.skipped };
+        const manifestValue: Record<string, unknown> = { ...value, objectTypes: union.objectTypes, id: orgId, status: (value.status as string) || 'active' };
+        // Before the schema locks and the write below, so a refused change writes nothing.
+        const changed = fenceChangeRefusal(value, manifestValue, { principal: caller.principal, roles: caller.roles, scopes: caller.scopes });
+        if (changed) return refusal(changed.status, changed.code, changed.message, changed.details);
+        const valid = await validateMemoryWrite(`${root}.meta.manifest`, manifestValue, storage);
+        if (!valid.valid) return refusal(422, 'INVALID_SPACE', 'The workspace structure would not be valid with this space: ' + JSON.stringify(valid.errors), { violations: valid.errors });
+        const now = nowOf(deps).toISOString();
+        const addedNs = request.spaces.filter(s => union.added.includes(String(s.name))).map(s => s.namespace as string);
+        for (const ns of addedNs) {
+            const schema = request.schemas[ns];
+            if (!schema || await storage.getSchema(`${root}.${ns}`, 'prefix')) continue;
+            await storage.setSchema({ keyPattern: `${root}.${ns}`, applyTo: 'prefix', schemaJson: schema, schemaMode: 'strict', lockedBy: workspaceHolder(standing.registrarGaii, standing.creator, config.nodeId), setAt: now, updatedAt: now });
+        }
+        if (await writtenOnVersion(() => writeWorkspaceMetaRecord(storage, `${root}.meta.manifest`, man.ownerGaii, manifestValue, man, man.version))) {
+            return { added: union.added, skipped: union.skipped };
+        }
     }
-    let union: ReturnType<typeof unionObjectTypes>;
+    return raced('structure');
+}
+
+/** Run a versioned meta write: true when it landed, false when another write came first. */
+async function writtenOnVersion(write: () => Promise<void>): Promise<boolean> {
     try {
-        union = unionObjectTypes(value, request.spaces, stamp);
+        await write();
+        return true;
     } catch (e) {
-        if (e instanceof WorkspaceMetaError) return refusal(400, 'INVALID_SPACE', e.message);
+        if (e instanceof WorkspaceMetaError && e.code === 'VERSION_CONFLICT') return false;
         throw e;
     }
-    if (!union.added.length) return { added: [], skipped: union.skipped };
-    const manifestValue: Record<string, unknown> = { ...value, objectTypes: union.objectTypes, id: orgId, status: (value.status as string) || 'active' };
-    // Before the schema locks and the write below, so a refused change writes nothing.
-    const changed = fenceChangeRefusal(value, manifestValue, { principal: caller.principal, roles: caller.roles, scopes: caller.scopes });
-    if (changed) return refusal(changed.status, changed.code, changed.message, changed.details);
-    const valid = await validateMemoryWrite(`${root}.meta.manifest`, manifestValue, storage);
-    if (!valid.valid) return refusal(422, 'INVALID_SPACE', 'The workspace structure would not be valid with this space: ' + JSON.stringify(valid.errors), { violations: valid.errors });
-    const now = nowOf(deps).toISOString();
-    const addedNs = request.spaces.filter(s => union.added.includes(String(s.name))).map(s => s.namespace as string);
-    for (const ns of addedNs) {
-        const schema = request.schemas[ns];
-        if (!schema || await storage.getSchema(`${root}.${ns}`, 'prefix')) continue;
-        await storage.setSchema({ keyPattern: `${root}.${ns}`, applyTo: 'prefix', schemaJson: schema, schemaMode: 'strict', lockedBy: workspaceHolder(standing.registrarGaii, standing.creator, config.nodeId), setAt: now, updatedAt: now });
-    }
-    await writeWorkspaceMetaRecord(storage, `${root}.meta.manifest`, man.ownerGaii, manifestValue, man);
-    return { added: union.added, skipped: union.skipped };
+}
+
+/** The refusal when other changes overtook every attempt; nothing of this change was written. */
+function raced(what: string): ChangeRefusal {
+    return refusal(409, 'VERSION_CONFLICT', `The workspace's ${what} was changed by others every time this change tried to save it. Nothing was changed; send it again.`);
 }
 
 /** A document space of the workspace, by its name or its namespace, from the manifest that counts. */
@@ -297,14 +325,26 @@ export async function readSections(
 /**
  * Write a section index into the record that counts, or, when there is none yet, under `registrar`:
  * the identity that registered the workspace. `stamp` records who changed it, when, and who approved it.
+ *
+ * `next` makes the index to write from the index as it is read here, and the record is written on
+ * that version; when another change lands between the read and the write, `next` runs again on the
+ * index as it is then. Two documents filed at the same moment each wrote the index they had read, and
+ * the later write dropped the other one (coherence review 2026-12-13, C5). Answers the index written.
  */
 export async function writeSections(
     deps: ChangeDeps,
-    args: { orgId: string; ws: string; spaceName: string; sections: Section[]; prev: MemoryRecord | null; registrar: string; stamp: Record<string, unknown> },
-): Promise<void> {
-    const { orgId, ws, spaceName, sections, prev, registrar, stamp } = args;
-    await writeWorkspaceMetaRecord(deps.storage, `${wsRoot(orgId, ws)}.meta.sections.${spaceName}`,
-        prev?.ownerGaii ?? registrar, { sections, ...stamp }, prev);
+    args: { orgId: string; ws: string; spaceName: string; next: (current: Section[]) => Section[]; registrar: string; stamp: Record<string, unknown> },
+): Promise<Section[] | ChangeRefusal> {
+    const { orgId, ws, spaceName, registrar, stamp } = args;
+    const key = `${wsRoot(orgId, ws)}.meta.sections.${spaceName}`;
+    for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+        const { record, sections } = await readSections(deps, orgId, ws, spaceName);
+        const next = args.next(sections);
+        if (await writtenOnVersion(() => writeWorkspaceMetaRecord(deps.storage, key, record?.ownerGaii ?? registrar, { sections: next, ...stamp }, record, record?.version ?? 0))) {
+            return next;
+        }
+    }
+    return raced('section index');
 }
 
 /**

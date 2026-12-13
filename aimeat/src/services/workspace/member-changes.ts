@@ -35,6 +35,9 @@
  *   const r = await addWorkspaceSpaces({ storage, config }, caller, { orgId, ws, spaces });
  *   if (!isRefusal(r)) res.status(r.status === 'pending_approval' ? 202 : 200).json(...);
  * @version-history
+ *   v1.0.2 — 2026-12-13 — A section change is applied to the index as it is when written
+ *     (writeSections on its version): two documents filed at the same moment both stay filed
+ *     (coherence review 2026-12-13, C5).
  *   v1.0.1 — 2026-10-13 — addWorkspaceSpaces hands its caller to applySpaces, which compares the
  *     manifest before and after with the fenced-space rule before it writes (ruled 2026-10-13).
  *   v1.0.0 — 2026-09-25 — Initial: the member change doors (workspace actions for plain members).
@@ -140,8 +143,10 @@ async function commitSectionChange(
         && (await existingDocIds(deps, orgId, ws, doc.namespace, ops.map(o => (o as { doc: string }).doc))).size === 0;
     if (writesAtOnce(standing) || housekeeping) {
         const at = nowOf(deps).toISOString();
-        const next = args.replacement && !housekeeping ? args.replacement : applySectionOps(current.sections, ops);
-        await writeSections(deps, { orgId, ws, spaceName: doc.name, sections: next, prev: current.record, registrar: standing.registrarGaii, stamp: { changedBy: caller.principal, changedAt: at } });
+        // A whole list sent is written as sent; steps are applied to the index as it is at the write.
+        const replacement = args.replacement && !housekeeping ? args.replacement : null;
+        const next = await writeSections(deps, { orgId, ws, spaceName: doc.name, next: cur => replacement ?? applySectionOps(cur, ops), registrar: standing.registrarGaii, stamp: { changedBy: caller.principal, changedAt: at } });
+        if (isRefusal(next)) return next;
         emitChange('organisms');
         return { status: 'applied', ...base, sections: next, changed_by: caller.principal, changed_at: at, ...(housekeeping ? { housekeeping: true } : {}) };
     }
@@ -221,9 +226,10 @@ export async function unfileDeletedDocument(
         const current = await readSections(deps, orgId, ws, doc.name);
         const holders = current.sections.filter(s => s.documents.includes(docId));
         if (!holders.length || (await existingDocIds(deps, orgId, ws, doc.namespace, [docId])).size) return { unfiled: false };
-        const next = applySectionOps(current.sections, holders.map(s => ({ op: 'unfile', id: s.id, doc: docId })));
-        await writeSections(deps, { orgId, ws, spaceName: doc.name, sections: next, prev: current.record, registrar: registration.record.ownerGaii,
+        const steps: SectionOp[] = holders.map(s => ({ op: 'unfile', id: s.id, doc: docId }));
+        const written = await writeSections(deps, { orgId, ws, spaceName: doc.name, next: cur => applySectionOps(cur, steps), registrar: registration.record.ownerGaii,
             stamp: { changedBy: caller.principal, changedAt: nowOf(deps).toISOString() } });
+        if (isRefusal(written)) return { unfiled: false };
         emitChange('organisms');
         return { unfiled: true };
     } catch (err) {

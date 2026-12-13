@@ -6,6 +6,8 @@
  *   PUBLISHED docs the share meta marks public are served, that drafts never leak, that per-doc
  *   overrides win over the space flag, and that the share write is creator/admin-gated.
  * @version-history
+ *   2026-12-13 — 23, 24 (F-2fb3bb847e): a share names at most 5 000 pages and 500 spaces; a call past
+ *     that is refused and stores nothing, and a call that adds no entry is stored at the limit.
  *   2026-10-25 — 14c: the search index holds no word of the share password hash, and the record is
  *     still found by its key (secaudit2026oct22, search-index-prefix-oracle-on-masked-fields).
  *   v1.5.0 — 2026-10-17 — 21b: a share for the organism's members: anonymous 401, a signed-in
@@ -354,6 +356,35 @@ await test('22. back to open + password cleared: anonymous reads work again, has
     assert(put.status === 200 && put.body.data.share.access === 'open' && put.body.data.share.has_password === false, `put: ${JSON.stringify(put.body.data?.share)}`);
     const r = await json(`/v1/organisms/${orgId}/workspace/public/documents?ws=${WS}`);
     assert(r.status === 200, `open read: ${r.status}`);
+});
+
+// F-2fb3bb847e: the docs and spaces maps had no entry limit, so one call could store a share record of
+// any size the request body allowed, which every public read of the workspace resolves. A share names
+// at most 5 000 pages (the most published pages one space hands out) and 500 spaces; a call that adds
+// no entry is never refused, so a share at the limit can still be changed and closed.
+const manyDocs = (n: number, from = 0, v = false) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`page/bulk${from + i}`, v]));
+const shareOf = async () => (await json(`/v1/organisms/${orgId}/workspace/share?ws=${WS}`, { headers: AH() })).body.data.share;
+
+await test('23. FAIL: a share call that would leave more than 5 000 pages in the share is refused, and nothing is stored', async () => {
+    const before = Object.keys((await shareOf()).docs ?? {}).length;
+    const r = await json(`/v1/organisms/${orgId}/workspace/share?ws=${WS}`, { method: 'PUT', headers: AH(), body: JSON.stringify({ docs: manyDocs(5001) }) });
+    assert(r.status === 400 && r.body.error?.code === 'INVALID_INPUT', `5 001 pages: ${r.status} ${JSON.stringify(r.body.error ?? r.body.data?.share?.public)}`);
+    assert(Object.keys((await shareOf()).docs ?? {}).length === before, 'the refused call stored entries');
+    const sp = await json(`/v1/organisms/${orgId}/workspace/share?ws=${WS}`, { method: 'PUT', headers: AH(), body: JSON.stringify({ spaces: Object.fromEntries(Array.from({ length: 501 }, (_, i) => [`space${i}`, false])) }) });
+    assert(sp.status === 400 && sp.body.error?.code === 'INVALID_INPUT', `501 spaces: ${sp.status} ${JSON.stringify(sp.body.error)}`);
+});
+
+await test('24. use kept: pages up to the limit are stored, a call that adds no page is stored at the limit, and one more page is refused', async () => {
+    const have = Object.keys((await shareOf()).docs ?? {}).length;
+    const fill = await json(`/v1/organisms/${orgId}/workspace/share?ws=${WS}`, { method: 'PUT', headers: AH(), body: JSON.stringify({ docs: manyDocs(5000 - have) }) });
+    assert(fill.status === 200, `fill to the limit: ${fill.status} ${JSON.stringify(fill.body.error)}`);
+    assert(Object.keys((await shareOf()).docs ?? {}).length === 5000, 'the share holds 5 000 pages');
+    const change = await json(`/v1/organisms/${orgId}/workspace/share?ws=${WS}`, { method: 'PUT', headers: AH(), body: JSON.stringify({ docs: { 'page/intro': true, 'page/bulk0': false } }) });
+    assert(change.status === 200, `a change at the limit: ${change.status} ${JSON.stringify(change.body.error)}`);
+    const more = await json(`/v1/organisms/${orgId}/workspace/share?ws=${WS}`, { method: 'PUT', headers: AH(), body: JSON.stringify({ docs: { 'page/onemore': true } }) });
+    assert(more.status === 400 && more.body.error?.code === 'INVALID_INPUT', `one more page: ${more.status} ${JSON.stringify(more.body.error)}`);
+    const r = await json(`/v1/organisms/${orgId}/workspace/public/document?ws=${WS}&type=page&id=intro`);
+    assert(r.status === 200, `the shared page is read: ${r.status}`);
 });
 
 await test('Cleanup owner A', async () => { const r = await json(`/v1/owners/${A.ownerName}`, { method: 'DELETE', headers: AH() }); assert(r.status === 200, `del ${r.status}`); });

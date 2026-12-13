@@ -11,6 +11,8 @@
  * @structure createOrganismGate(config, storage) · OrganismGate · BatchPublishItemResult
  * @usage const H = createOrganismGate(config, storage); await H.writeDecision(organismId, by, summary, refs);
  * @version-history
+ *   2026-12-13 — canReadWsManifest passes the node id to grantOwnerOf, which reads the grants where
+ *     they are filed (coherence review 2026-12-13, C1).
  *   2026-12-13 — ensureConsent is services/consent/write.ts ensureConsentGranted: a workspace
  *     contribution share leaves its grant row in the trail and its event in the person's feed, as a
  *     consent given on the consent routes does (coherence review C1).
@@ -684,7 +686,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       allowed = true;
     } else {
       // A grant is read where it is filed: under the organism when it holds the workspace (grantOwnerOf).
-      const owner = await grantOwnerOf(storage, orgOfKey, wsOfKey, man);
+      const owner = await grantOwnerOf(storage, orgOfKey, wsOfKey, man, config.nodeId);
       const d = await authorizeRead(storage, config, { ownerGaii: owner, accessorGaii: callerGaii, resourceKey: man.key, visibility: man.visibility, groupId: man.groupId, action: 'read' });
       allowed = d.allowed;
     }

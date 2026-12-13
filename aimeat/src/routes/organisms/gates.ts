@@ -6,6 +6,8 @@
  *   publish-gate + change-guard), revert-to-draft, and human approval resolution. Extracted from
  *   src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — A member's suggestion decided here takes the body's `revision` too, as its own route
+ *     does (F-2d7eca441f).
  *   2026-12-12 — A publish approval stores the draft it was asked for (holder, version, digest), and
  *     approving it after the draft changed answers 409 DRAFT_CHANGED and publishes nothing; the
  *     approval stays pending (unit review 2026-12-10, F-9d2fa4f7f9).
@@ -429,12 +431,12 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
     // approverRole says: the workspace's creator or an organism admin, never the member who made it,
     // and approving it runs the change again against the workspace as it is now.
     if (isMemberChangeAction(approval.action)) {
-      const { decision: sd, note: snote } = req.body ?? {};
+      const { decision: sd, note: snote, revision: srevision } = req.body ?? {};
       if (sd === 'edit') {
         res.status(400).json(error(config.nodeId, 'INVALID_INPUT', "A member's suggestion is approved or declined as it was sent. To change it, decline it and make the change yourself."));
         return;
       }
-      const decided = await decideSuggestion({ storage, config }, suggestionCaller(req), { orgId: id, id: aid, decision: sd, note: snote });
+      const decided = await decideSuggestion({ storage, config }, suggestionCaller(req), { orgId: id, id: aid, decision: sd, note: snote, revision: srevision });
       if ('ok' in decided && decided.ok === false) {
         res.status(decided.status).json(error(config.nodeId, decided.code, decided.message, decided.status, decided.details));
         return;

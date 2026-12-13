@@ -60912,7 +60912,7 @@ paths:
         - { name: ws, in: query, required: false, schema: { type: string }, description: Only this workspace }
         - { name: status, in: query, required: false, schema: { type: string, enum: [pending, approved, declined, expired, all] }, description: Which ones (default pending) }
       responses:
-        '200': { description: '{ suggestions: [{ id, ws, ws_name, kind, label, summary, spaces?, space?, ops?, requested_by, requested_at, status, decided_by?, note?, expires_at, can_decide }], total }' }
+        '200': { description: '{ suggestions: [{ id, ws, ws_name, kind, label, summary, spaces?, space?, ops?, revision, requested_by, requested_at, status, decided_by?, note?, expires_at, can_decide }], total }. `revision` is 1 when filed and one more each time the member''s further changes join it.' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: Not an active member of this organism }
         '404': { description: No such organism }
@@ -60944,13 +60944,14 @@ paths:
               properties:
                 decision: { type: string, enum: [approve, decline] }
                 note: { type: string, description: What the member reads with the outcome (at most 1000 characters) }
+                revision: { type: integer, minimum: 1, description: "The suggestion's `revision` the decider read. An approval naming another revision than the stored one answers 409 SUGGESTION_CHANGED and changes nothing; without it the suggestion is decided as it stands." }
       responses:
         '200': { description: '{ suggestion, added?, skipped?, sections? }' }
-        '400': { description: No valid `decision` }
+        '400': { description: No valid `decision`, or a `revision` that is not a whole number }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: "Not the workspace's creator or an organism admin, or the member who made the suggestion" }
         '404': { description: No such suggestion in this organism }
-        '409': { description: 'Already decided, expired, or the change no longer applies (the member lost the contributor role, the suggestion no longer describes a valid change)' }
+        '409': { description: 'Already decided, expired, the member changed it after the `revision` named (SUGGESTION_CHANGED), or the change no longer applies (the member lost the contributor role, the suggestion no longer describes a valid change)' }
 
   /v1/organisms/{id}/instruction-block:
     get:
@@ -62455,7 +62456,7 @@ paths:
                 docs:
                   type: object
                   additionalProperties: { type: boolean }
-                  description: Per-doc override, key is `${typeName}/${id}`
+                  description: Per-doc override, key is `${typeName}/${id}`. A share names at most 5 000 pages and 500 spaces; a call that would leave more is refused with 400 INVALID_INPUT and stores nothing, and a call that adds no entry is never refused for this.
                 access:
                   type: string
                   enum: [open, password, account, organism]
@@ -62477,6 +62478,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '413': { description: 'QUOTA_EXCEEDED: the share record this call would store is past the per-value ceiling (memory max value size)' }
 
   /v1/organisms/{id}/workspace/share/unlock:
     post:

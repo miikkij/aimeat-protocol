@@ -20,6 +20,9 @@
  *   v1.0.1 — 2026-09-26 — The agent's owner comes from localAccountName (utils/gaii.ts), which keeps an identity of another node whole, so it never names the local namesake (secaudit 2026-09, F-1).
  *   v1.2.0 — 2026-12-11 — Every read keeps only the row held by the account its key names
  *     (heldByItsOwner): another account's copy of the key could retire someone else's agent.
+ *   v1.2.1 — 2026-12-13 — heldByItsOwner also asks that the row's value names the agent its key
+ *     names: a row an account stored under its own name, naming another person's agent, retired
+ *     that agent from the workspace (F-a68a9fd9d4).
  */
 import type { Storage } from '../../storage/interface.js';
 import { parseGaiiLoose, localAccountName } from '../../utils/gaii.js';
@@ -68,11 +71,20 @@ function ownerNameOf(agentGaii: string, fallbackOwner: string): { owner: string;
  * one's own key space, so any account can store a row under another person's engagement key; such a
  * row could mark that person's agent retired, and the node then stopped sending it the workspace's
  * records (services/connect-tunnel/push.ts). Only the owner's own row, or its agent's, is read.
+ *
+ * The value must name the agent the key names, too: an account's row under its OWN name whose value
+ * named another person's agent passed the holder check, and the readers match an engagement to an
+ * agent by the value's `agent` (retiredFromWorkspace), so the row retired that agent (F-a68a9fd9d4).
+ * Every row writeEngagement stores names the same owner and agent name in its key and in its value.
  */
 function heldByItsOwner(r: { key: string; ownerGaii: string; value: unknown }): boolean {
-  const owner = r.key.split('.')[3];
+  const [, , , owner, agentName] = r.key.split('.');
   const v = r.value as Partial<WorkspaceEngagement> | null;
-  return !!owner && localAccountName(r.ownerGaii) === owner && (!v?.owner || v.owner === owner);
+  if (!owner || !agentName || localAccountName(r.ownerGaii) !== owner) return false;
+  if ((v?.owner && v.owner !== owner) || (v?.agentName && v.agentName !== agentName)) return false;
+  if (typeof v?.agent !== 'string' || !v.agent) return true;
+  const named = ownerNameOf(v.agent, owner);
+  return named.owner === owner && named.agentName === agentName;
 }
 
 /** Read one engagement by its coordinates, or null. */

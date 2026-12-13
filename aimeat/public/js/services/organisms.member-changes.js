@@ -16,6 +16,8 @@
  *   decideSuggestion · changeOutcome
  * @usage import { saveSections, changeOutcome } from '/js/services/organisms.js';
  * @version-history
+ *   v1.1.0 — 2026-12-13 — decideSuggestion sends the revision the page showed, so an approval never
+ *     applies steps the member added after the approver read the suggestion.
  *   v1.0.0 — 2026-09-25 — Moved addSpace and saveSections out of organisms.js onto the member change
  *     doors, with the rule and the suggestions beside them.
  */
@@ -69,9 +71,15 @@ export async function listSuggestions(orgId, wsId, status) {
   return r?.data?.suggestions || [];
 }
 
-/** Approve or decline one suggestion ('approve' | 'decline'), with an optional note for the member. */
-export async function decideSuggestion(orgId, suggestionId, decision, note) {
-  const r = await apiPost(`/v1/organisms/${enc(orgId)}/workspace/suggestions/${enc(suggestionId)}`, { decision, ...(note ? { note } : {}) });
+/**
+ * Approve or decline one suggestion ('approve' | 'decline'), with an optional note for the member.
+ * `revision` is the suggestion's revision as the page showed it: the server refuses the decision
+ * (409 SUGGESTION_CHANGED) when the member changed the suggestion after that.
+ */
+export async function decideSuggestion(orgId, suggestionId, decision, note, revision) {
+  const r = await apiPost(`/v1/organisms/${enc(orgId)}/workspace/suggestions/${enc(suggestionId)}`, {
+    decision, ...(note ? { note } : {}), ...(Number.isInteger(revision) ? { revision } : {}),
+  });
   return r?.data || null;
 }
 

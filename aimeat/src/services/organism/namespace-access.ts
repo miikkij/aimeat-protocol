@@ -30,6 +30,8 @@
  *   if (refusal) return { ok: false, ...refusal };
  *   const shown = await organismReadableRecords({ storage, config }, callerContext, records);
  * @version-history
+ *   2026-12-13 — A contributor grant's end date is asked through wsRoleInForce (workspace/roles.ts),
+ *     the test the role listing asks too (coherence review 2026-12-13, C3).
  *   2026-12-12 — The agent policy's held structure write is asked about the value it writes (its digest)
  *     beside its key, and a manifest write stores what it changes for the approver
  *     (services/organism/manifest-change.ts); a code path that asks again with the value
@@ -116,7 +118,7 @@ import { findWorkspaceRegistration } from '../workspace/meta.js';
 import { agentAccessOf, agentBarred, agentBarredMessage, attachedAsParticipant, participantRefusalMessage } from './agent-access.js';
 import { isOwnerInPerson, parseGaiiLoose } from '../../utils/gaii.js';
 import { fencedSpaceRefusal, type ManifestWrite } from '../fenced-space.js';
-import { wsRoleOf } from '../workspace/roles.js';
+import { wsRoleOf, wsRoleInForce } from '../workspace/roles.js';
 import { workspaceHolder } from './own-namespace.js';
 import type { CallerContext } from '../caller-context.js';
 import { readWorkspaceMetaRecord } from '../workspace/meta-read.js';
@@ -310,10 +312,10 @@ export async function checkOrganismNamespaceAccess(
                 const creatorGhii = wsGrantHolder;
                 const recipient = `ghii:${caller.owner}@${config.nodeId}`;
                 const pattern = `organism.${organismId}.w.${wsId}.**`;
-                const nowIso = new Date().toISOString();
+                const nowMs = Date.now();
                 const grants = await storage.listConsents(creatorGhii, { status: 'active' });
                 hasConsent = grants.some(c => c.dataPattern === pattern && c.recipient === recipient
-                    && wsRoleOf(c) === 'contributor' && (!c.expires || c.expires > nowIso));
+                    && wsRoleOf(c) === 'contributor' && wsRoleInForce(c, nowMs));
             }
         } else {
             // Flat organism namespace: the writer's own contribution consent, owned by the member's

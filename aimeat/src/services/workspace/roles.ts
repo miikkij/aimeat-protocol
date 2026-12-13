@@ -36,6 +36,9 @@
  *   import { grantWorkspaceRole } from './roles.js';
  *   await grantWorkspaceRole(storage, config, { creatorGhii, orgId, ws, grantee, role, source, grantedBy });
  * @version-history
+ *   v1.2.2 -- 2026-12-13 -- wsRoleInForce: a role grant past its end date is no role. The role listing
+ *     asks it, as the write gate does, so the member change routes no longer treat an ended grant as a
+ *     contributor (coherence review 2026-12-13, C3).
  *   v1.2.1 -- 2026-12-06 -- POST /v1/consent gives a role on a workspace the organism holds again,
  *     to its creator and to a creator or admin of the organism, filed under the organism (`fileUnder`
  *     in consentWsRole's answer), where grantHolder and the write check read it.
@@ -85,6 +88,16 @@ export function wsRoleOf(c: Pick<ConsentRecord, 'purpose' | 'grantedAt' | 'metad
   if (!WS_ROLE_PURPOSES.includes(c.purpose)) return null;
   // A purpose word alone gives at most the viewer listing: the consent reads, nothing more.
   return c.purpose === 'workspace-contributor' && c.grantedAt < LEGACY_ROLE_PURPOSE_BEFORE ? 'contributor' : 'viewer';
+}
+
+/**
+ * Whether a role grant is in force now: active and not past its end date. A grant past its end is no
+ * role from that moment, before the expiry job marks it. The one test the write gate
+ * (organism/namespace-access.ts) and the role listing ask; the listing asked none, so a member whose
+ * grant had ended still changed the structure as a contributor (coherence review 2026-12-13, C3).
+ */
+export function wsRoleInForce(c: Pick<ConsentRecord, 'status' | 'expires'>, nowMs: number = Date.now()): boolean {
+  return c.status === 'active' && (!c.expires || Date.parse(c.expires) > nowMs);
 }
 
 /** A consent's metadata key for the role. The node writes it; a caller's own value is dropped. */
@@ -238,9 +251,10 @@ export async function listWorkspaceMemberRoles(
   const creatorGhii = await grantHolder(storage, orgId, ws, args.creatorGhii);
   const pattern = wsPattern(orgId, ws);
   const byOwner = new Map<string, WsMemberRole>();
+  const nowMs = Date.now();
   for (const c of await storage.listConsents(creatorGhii, { status: 'active' })) {
     const role = wsRoleOf(c);
-    if (c.dataPattern !== pattern || role === null) continue;
+    if (c.dataPattern !== pattern || role === null || !wsRoleInForce(c, nowMs)) continue;
     const owner = localAccountName(c.recipient.replace(/^ghii:/, ''));
     const meta = (c.metadata ?? {}) as Partial<RoleMeta>;
     const existing = byOwner.get(owner);
