@@ -20,6 +20,12 @@
  *   origins provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-gate
  * @version-history
+ *   2026-12-13 — The federated sign-in that keeps the password at home (617f4c5f6) joins the open list:
+ *     GET /v1/ghii/login/federated/start and POST /v1/ghii/login/federated are a visitor's sign-in
+ *     steps, which a person without an account here must reach, and the second takes only a signed
+ *     home attestation (acceptCredential 'home-attestation'). POST /v1/federation/auth/attest is open
+ *     in the gate as every federation POST is, and its handler refuses a stranger (requireAuth,
+ *     requireOwnerPrincipal).
  *   2026-12-13 — POST /v1/federation/package-place/auto-renew (305d21f4f) joins the open list beside the
  *     other place purchase routes: the same 'package-claimant' credential refuses an unsigned request.
  *   2026-12-12 — The place purchase routes under /v1/federation/package-place/ join the open list beside
@@ -110,6 +116,8 @@ const OPEN_CODE_ROUTES = new Set<string>([
     'POST /v1/auth/refresh', 'POST /v1/auth/revoke', 'POST /v1/auth/token', 'POST /v1/auth/token/exchange',
     'POST /v1/ghii', 'POST /v1/owners', 'POST /v1/ghii/register-web', 'POST /v1/ghii/verify-email', 'GET /v1/ghii/username-available',
     'POST /v1/ghii/login', 'POST /v1/ghii/login/attach-email', 'POST /v1/ghii/login/passkey/options', 'POST /v1/ghii/login/passkey/verify',
+    // A visitor from another node signs in with an attestation its home node signed (routes/ghii/login-federated.ts).
+    'GET /v1/ghii/login/federated/start', 'POST /v1/ghii/login/federated',
     // The two-step setup a covered account goes through mid sign-in; each call carries the setup token
     // the password step answered with, and nothing else (routes/ghii/login-two-step.ts).
     'POST /v1/ghii/login/two-step/start', 'POST /v1/ghii/login/two-step/finish',
@@ -139,7 +147,7 @@ const OPEN_CODE_ROUTES = new Set<string>([
     'GET /v1/attestations/{}', 'GET /v1/mandates/{}',
     // Federation: signed protocol messages and the handshake.
     'GET /v1/federation/node-card', 'GET /v1/federation/peer/introduce/{}/status', 'GET /v1/federation/peer/request/{}/status',
-    'POST /v1/federation/auth/verify', 'POST /v1/federation/book/pull', 'POST /v1/federation/book/rebuild', 'POST /v1/federation/broadcast', 'POST /v1/federation/catalogue-sync',
+    'POST /v1/federation/auth/attest', 'POST /v1/federation/auth/verify', 'POST /v1/federation/book/pull', 'POST /v1/federation/book/rebuild', 'POST /v1/federation/broadcast', 'POST /v1/federation/catalogue-sync',
     'POST /v1/federation/cross-node/work', 'POST /v1/federation/genesis-catalogue-ingest', 'POST /v1/federation/genesis-memory-read', 'POST /v1/federation/genesis-peer',
     'POST /v1/federation/heartbeat', 'POST /v1/federation/key-exchange', 'POST /v1/federation/link-invites', 'POST /v1/federation/memory/list', 'POST /v1/federation/message',
     'POST /v1/federation/message/receipt', 'POST /v1/federation/message/reaction','POST /v1/federation/network-policy/pull', 'POST /v1/federation/package-claims/{}', 'POST /v1/federation/packages/pull',
