@@ -12,6 +12,7 @@
  *   block 1), or upgrades crash with "no such column" before the ALTER runs.
  * @usage initializeSchema(db) from sqlite/index.ts constructor.
  * @version-history
+ *   2026-12-13 — personal_access_tokens.parentId (migration 0162).
  *   2026-12-05 — companies.einvoiceAccountId and einvoiceAccountKeyEnc (migration 0146).
  *   2026-12-05 — package_instances.setInstall and dependencyInstances (migration 0145).
  *   2026-12-05 — companies.verification and companies.signatories (migration 0148).
@@ -185,6 +186,8 @@ export function initializeSchema(db: Database.Database): void {
   db.exec('CREATE INDEX IF NOT EXISTS idx_sessions_refreshTokenHash ON sessions(refreshTokenHash)');
   db.exec('CREATE INDEX IF NOT EXISTS idx_sessions_prevTokenHash ON sessions(prevTokenHash)');
   db.exec('CREATE INDEX IF NOT EXISTS idx_sessions_skippedTokenHash ON sessions(skippedTokenHash)');
+  // The token whose session made a personal access token, so a revoke reaches it (postgres 0162).
+  safeAddColumn('personal_access_tokens', 'parentId', 'TEXT');
 
   // Direct-message subject threads — add to existing tables (no index needed: threads are grouped by
   // the already-indexed conversationId; subject is only stored + displayed). Fresh DBs get it inline.

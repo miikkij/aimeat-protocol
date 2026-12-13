@@ -6,9 +6,13 @@
  *   raw token to the identity + roles it grants (revoked/expired checked, roles re-read from
  *   the owner's CURRENT roles so a token never grants more than the owner holds). Used by the
  *   auth middleware (Bearer header), the exchange endpoint, and the PAT-backed refresh cookie.
- * @structure PAT_PREFIX; ResolvedPat; resolvePat(storage, rawToken).
+ * @structure PAT_PREFIX; ResolvedPat; resolvePat(storage, rawToken); patParentOf; revokePatAndChildren;
+ *   revokeChildrenOf.
  * @usage import { resolvePat, PAT_PREFIX } from '../services/access-token.js'
  * @version-history
+ * v1.3.0 - 2026-12-13 - A token made by a token's session records that token (patParentOf), never
+ *   expires after it, and is revoked with it (revokePatAndChildren). Before, a Full token's session
+ *   made Full tokens that kept working after the person revoked the first one (security review M3).
  * v1.2.1 - 2026-10-05 - The account's operator role is read with isOperatorAccount (secaudit 2026-10, C2).
  * v1.2.0 - 2026-09-26 - A PAT made before the account that now holds its owner name resolves to null,
  *   as one of a deleted or deactivated account does (auth/credential-age.ts ownerRefuses).
@@ -66,4 +70,51 @@ export async function resolvePat(storage: Storage, rawToken: string): Promise<Re
   }
 
   return { patId: pat.id, sub, owner: pat.owner, roles, scopes, expiresAt: pat.expiresAt };
+}
+
+/**
+ * The token a new personal access token is made under, when the session making it runs on one (a
+ * raw PAT, or a JWT exchanged from one, both carry the PAT's id). The new token records it, so a
+ * revoke of that token reaches the new one, and the new token never expires after it: a token made
+ * from a token is a part of it, and the person who revokes the first one means all of it.
+ * `expiresAt` is the new token's expiry, clamped. `refused` when that token is already gone.
+ */
+export async function patParentOf(
+  storage: Storage, auth: { via?: string; pat?: string; owner?: string }, expiresAt: string | null,
+): Promise<{ parentId: string | null; expiresAt: string | null } | { refused: true }> {
+  if (auth.via !== 'pat' || !auth.pat) return { parentId: null, expiresAt };
+  const parent = await storage.getPatById(auth.pat);
+  if (!parent || parent.revoked || parent.owner !== auth.owner) return { refused: true };
+  if (parent.expiresAt && Date.now() >= Date.parse(parent.expiresAt)) return { refused: true };
+  const clamped = parent.expiresAt && (!expiresAt || Date.parse(expiresAt) > Date.parse(parent.expiresAt))
+    ? parent.expiresAt : expiresAt;
+  return { parentId: parent.id, expiresAt: clamped };
+}
+
+/**
+ * Revoke a personal access token and every token made under it (patParentOf), at any depth. Returns
+ * false when the token itself was not the owner's live token. The owner's live tokens are read once;
+ * an owner holds a handful, so the walk stays in memory.
+ */
+export async function revokePatAndChildren(storage: Storage, id: string, owner: string): Promise<boolean> {
+  if (!await storage.revokePat(id, owner)) return false;
+  await revokeChildrenOf(storage, id, owner);
+  return true;
+}
+
+/** Revoke the live tokens made under `id`, and theirs, without touching `id` itself. */
+export async function revokeChildrenOf(storage: Storage, id: string, owner: string): Promise<void> {
+  const live = await storage.listPats(owner);
+  const gone = new Set([id]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const p of live) {
+      if (p.parentId && gone.has(p.parentId) && !gone.has(p.id)) {
+        gone.add(p.id);
+        grew = true;
+        await storage.revokePat(p.id, owner);
+      }
+    }
+  }
 }

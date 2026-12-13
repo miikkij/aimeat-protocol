@@ -12268,6 +12268,9 @@ paths:
         The token grants either selected agent scopes (a scoped, sandboxed test identity) or,
         when chosen, full owner / operator access. The raw token is returned **once**; only its
         SHA-256 hash is stored. `grant_operator` requires the caller to be an operator.
+        When the caller's session runs on an access token (the raw token or a JWT exchanged from
+        it), the new token is part of that token: its expiry is at most that token's, and revoking
+        that token revokes the new one too. A caller whose token is already revoked gets 401.
       tags: [Auth]
       security:
         - BearerAuth: []
@@ -12307,7 +12310,7 @@ paths:
     delete:
       operationId: revokeAccessToken
       summary: Revoke an access token
-      description: Revocation takes effect immediately — the next request with the token is rejected.
+      description: Revocation takes effect immediately — the next request with the token is rejected. The tokens made by a session that ran on this token, and the tokens made from those, are revoked with it.
       tags: [Auth]
       security:
         - BearerAuth: []

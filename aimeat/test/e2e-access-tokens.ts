@@ -9,6 +9,9 @@
  *   cookie + access overview.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-access-tokens
  * @version-history
+ *   2026-12-13 — Phase 10: a token made by a Full token's session (and its session's sessions)
+ *     ends when that token is revoked and never expires after it; making one still works, and a
+ *     token the person made in person is not touched (security review M3).
  *   2026-10-25 — Phase 5: an owner token on a request another origin composed authenticates it and
  *     sets no apex session cookie; the apex's own request and a navigation still get it
  *     (secaudit2026oct22, maybeSetPatBrowserSession-cross-origin-cookie-set).
@@ -450,6 +453,65 @@ async function main() {
       const r = await api('/v1/auth/token/exchange', { bearer: t });
       assert(r.status === 200 && r.data?.ok, `exchange: ${r.status} ${r.data?.error?.message}`);
     }
+  });
+
+  // Security review M3 (2026-12-13): a session on a Full access token made new Full tokens that kept
+  // working after the person revoked the token it came from. A token a token's session makes now
+  // ends with it (revoked with it, and never expiring after it); making one stays possible.
+  console.log('\nPhase 10 — A token made by a token\'s session ends with that token');
+  const userD = `patd${stamp}`;
+  let jwtD = '', rootD = '', rootIdD = '', ownD = '';
+  let childFull = '', childScoped = '', grandChild = '', childExchanged = '';
+  await test('setup: owner D makes a Full token (1 hour) and a second Full token in person', async () => {
+    jwtD = await registerAndLogin(userD, pw);
+    const root = await api('/v1/access/tokens', { bearer: jwtD, body: { label: `root-${stamp}`, grant_owner: true, expires_in: 3600 } });
+    const own = await api('/v1/access/tokens', { bearer: jwtD, body: { label: `own-${stamp}`, grant_owner: true } });
+    assert(root.status === 201 && own.status === 201, `mint: ${root.status} ${own.status}`);
+    rootD = root.data.data.token; rootIdD = root.data.data.id; ownD = own.data.data.token;
+  });
+
+  await test('use kept: the Full token\'s session makes a Full token and a scoped token, and both work', async () => {
+    const full = await api('/v1/access/tokens', { bearer: rootD, body: { label: `child-full-${stamp}`, grant_owner: true } });
+    const scoped = await api('/v1/access/tokens', { bearer: rootD, body: { label: `child-scoped-${stamp}`, scopes: ['memory:read'] } });
+    assert(full.status === 201 && scoped.status === 201, `child mint: ${full.status} ${scoped.status}`);
+    childFull = full.data.data.token; childScoped = scoped.data.data.token;
+    const grand = await api('/v1/access/tokens', { bearer: childFull, body: { label: `grand-${stamp}`, grant_owner: true } });
+    assert(grand.status === 201, `grandchild mint: ${grand.status}`);
+    grandChild = grand.data.data.token;
+    const x = await api('/v1/auth/token/exchange', { bearer: childFull });
+    assert(x.status === 200, `exchange child: ${x.status}`);
+    childExchanged = x.data.data.access_token;
+    for (const t of [childFull, childScoped, grandChild, childExchanged]) {
+      const r = await api('/v1/memory', { method: 'GET', bearer: t });
+      assert(r.status === 200, `a child token works before the revoke, got ${r.status}`);
+    }
+  });
+
+  await test('a token made by a token\'s session never expires after it', async () => {
+    const list = await api('/v1/access/tokens', { method: 'GET', bearer: jwtD });
+    const tokens = list.data?.data?.tokens ?? [];
+    const root = tokens.find((t: any) => t.id === rootIdD);
+    const child = tokens.find((t: any) => t.label === `child-full-${stamp}`);
+    assert(!!root?.expires_at, `root expiry: ${JSON.stringify(root)}`);
+    assert(!!child?.expires_at && Date.parse(child.expires_at) <= Date.parse(root.expires_at),
+      `SECURITY: the child token expires after the token that made it: child ${child?.expires_at}, root ${root?.expires_at}`);
+  });
+
+  await test('revoking the Full token ends every token its sessions made, the exchanged JWT included', async () => {
+    const del = await api(`/v1/access/tokens/${rootIdD}`, { method: 'DELETE', bearer: jwtD });
+    assert(del.status === 200, `revoke root: ${del.status}`);
+    for (const [name, t] of [['child full', childFull], ['child scoped', childScoped], ['grandchild', grandChild], ['child exchanged JWT', childExchanged]]) {
+      const r = await api('/v1/memory', { method: 'GET', bearer: t });
+      assert(r.status === 401, `SECURITY: the ${name} still works after the token that made it was revoked, got ${r.status}`);
+    }
+    const list = await api('/v1/access/tokens', { method: 'GET', bearer: jwtD });
+    const labels = (list.data?.data?.tokens ?? []).map((t: any) => t.label);
+    assert(!labels.includes(`child-full-${stamp}`) && !labels.includes(`grand-${stamp}`), `the list still shows revoked children: ${labels.join(', ')}`);
+  });
+
+  await test('use kept: a token the person made in person keeps working after the other is revoked', async () => {
+    const r = await api('/v1/memory', { method: 'GET', bearer: ownD });
+    assert(r.status === 200, `the person's own token stopped working, got ${r.status}`);
   });
 
   console.log('\n─────────────────────────────────────');

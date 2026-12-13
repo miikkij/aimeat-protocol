@@ -11,6 +11,9 @@
  *   POST/GET/DELETE /v1/access/tokens (owner) + POST /v1/auth/token/exchange (token is the auth).
  * @usage app.use(accessTokensRouter(config, storage));
  * @version-history
+ * 2026-12-13 - A token made by a session that runs on a token is part of that token: it never expires
+ *   after it, and DELETE revokes it with it, at any depth. Before, a Full token's session made Full
+ *   tokens that kept working after the person revoked the first one (security review M3).
  * 2026-12-05 - POST /v1/access/tokens takes `preset` (services/scope/token-presets.ts): its words and its
  *   lifetime when the body names none; the overview answers token_presets and token_scopes
  *   (wish-p-syavain-joka-saa-vain-julkaista-paketit).
@@ -37,7 +40,7 @@ import { rateLimit } from '../middleware/rate-limit.js';
 import { issueJWT } from '../auth/jwt.js';
 import { buildGAII } from '../utils/gaii.js';
 import { hashToken } from '../services/owner/session.js';
-import { resolvePat } from '../services/access-token.js';
+import { resolvePat, patParentOf, revokePatAndChildren } from '../services/access-token.js';
 import { createAccessTabService } from '../services/db/access-tab-db-service.js';
 import { ACCOUNT_SECURITY_SCOPE, exceedsCeiling } from '../utils/scope-coverage.js';
 import { presetById, TOKEN_PRESETS } from '../services/scope/token-presets.js';
@@ -123,6 +126,16 @@ export function accessTokensRouter(config: AimeatConfig, storage: Storage): Rout
       expiresAt = new Date(Date.now() + secs * 1000).toISOString();
     }
 
+    // A session that runs on a personal access token makes a token that is part of that one: it
+    // records it, never expires after it, and is revoked with it (patParentOf, revokePatAndChildren).
+    // Making one stays possible; it no longer outlives the person's revoke of the first token.
+    const parent = await patParentOf(storage, req.auth!, expiresAt);
+    if ('refused' in parent) {
+      res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', 'The access token this session runs on is revoked or expired'));
+      return;
+    }
+    expiresAt = parent.expiresAt;
+
     const id = randomUUID();
     // Owner/operator tokens act as the owner; scoped tokens get a dedicated sandboxed GAII.
     const gaii = (grantOwner || grantOperator)
@@ -135,8 +148,18 @@ export function accessTokensRouter(config: AimeatConfig, storage: Storage): Rout
     await storage.createPat({
       id, tokenHash: hashToken(rawToken), label, owner,
       scopes: tokenScopes, grantOwner, grantOperator, readOwnerData, gaii,
-      createdAt: now, expiresAt, lastUsedAt: null, revoked: false,
+      createdAt: now, expiresAt, lastUsedAt: null, revoked: false, parentId: parent.parentId,
     });
+    // The first token revoked while this one was being written: the revoke's walk may have read the
+    // list before this row existed, so this request ends what it made.
+    if (parent.parentId) {
+      const now2 = await storage.getPatById(parent.parentId);
+      if (!now2 || now2.revoked) {
+        await storage.revokePat(id, owner);
+        res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', 'The access token this session runs on is revoked or expired'));
+        return;
+      }
+    }
 
     // SECURITY: the raw token is shown only once; never cache it.
     res.set('Cache-Control', 'no-store');
@@ -179,7 +202,8 @@ export function accessTokensRouter(config: AimeatConfig, storage: Storage): Rout
   // DELETE /v1/access/tokens/:id — revoke a token
   router.delete('/v1/access/tokens/:id', requireAuth(), requireRole('owner'), async (req, res) => {
     const id = req.params.id as string;
-    const ok = await storage.revokePat(id, req.auth!.owner);
+    // The tokens a session on this one made are revoked with it (services/access-token.ts).
+    const ok = await revokePatAndChildren(storage, id, req.auth!.owner);
     if (!ok) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Token not found or already revoked'));
       return;

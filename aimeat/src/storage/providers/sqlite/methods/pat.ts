@@ -8,6 +8,7 @@
  * @structure patMethods
  * @usage Object.assign(SqliteStorage.prototype, patMethods) in ../index.ts
  * @version-history
+ *   2026-12-13 — parentId is stored and read; listPats takes includeRevoked (security review M3).
  *   2026-10-25 — getPatById, revoked rows included (secaudit2026oct22, exchanged-pat-jwt-outlives-revoke).
  *   v1.0.0 — 2026-10-05 — mapPatRow, createPat, getPatByHash, listPats, revokePat, touchPat moved here from
  *     extensions-notify.ts so the file mirrors postgres-kysely/methods/pat.ts (secaudit 2026-10, M8).
@@ -35,18 +36,19 @@ export const patMethods = {
       expiresAt: (row.expiresAt as string | null) ?? null,
       lastUsedAt: (row.lastUsedAt as string | null) ?? null,
       revoked: row.revoked === 1 || row.revoked === true,
+      parentId: (row.parentId as string | null) ?? null,
     };
   },
 
   async createPat(this: SqliteStorage, pat: import('../../../../storage/repositories/pat.repository.js').PatRecord): Promise<void> {
     this.db.prepare(
       `INSERT INTO personal_access_tokens
-         (id, tokenHash, label, owner, scopes, grantOwner, grantOperator, readOwnerData, gaii, createdAt, expiresAt, lastUsedAt, revoked)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`
+         (id, tokenHash, label, owner, scopes, grantOwner, grantOperator, readOwnerData, gaii, createdAt, expiresAt, lastUsedAt, revoked, parentId)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`
     ).run(
       pat.id, pat.tokenHash, pat.label, pat.owner, JSON.stringify(pat.scopes ?? []),
       pat.grantOwner ? 1 : 0, pat.grantOperator ? 1 : 0, pat.readOwnerData ? 1 : 0,
-      pat.gaii, pat.createdAt, pat.expiresAt ?? null, pat.lastUsedAt ?? null,
+      pat.gaii, pat.createdAt, pat.expiresAt ?? null, pat.lastUsedAt ?? null, pat.parentId ?? null,
     );
   },
 
@@ -62,9 +64,9 @@ export const patMethods = {
     return row ? this.mapPatRow(row) : null;
   },
 
-  async listPats(this: SqliteStorage, owner: string): Promise<import('../../../../storage/repositories/pat.repository.js').PatRecord[]> {
+  async listPats(this: SqliteStorage, owner: string, opts?: { includeRevoked?: boolean }): Promise<import('../../../../storage/repositories/pat.repository.js').PatRecord[]> {
     const rows = this.db.prepare(
-      'SELECT * FROM personal_access_tokens WHERE owner = ? AND revoked = 0 ORDER BY createdAt DESC'
+      `SELECT * FROM personal_access_tokens WHERE owner = ?${opts?.includeRevoked ? '' : ' AND revoked = 0'} ORDER BY createdAt DESC`
     ).all(owner) as Record<string, unknown>[];
     return rows.map((r) => this.mapPatRow(r));
   },

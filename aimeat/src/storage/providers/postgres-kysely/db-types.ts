@@ -2427,6 +2427,7 @@ export interface PersonalAccessToken {
   label: string;
   lastUsedAt: Timestamp | null;
   owner: string;
+  parentId: string | null;
   readOwnerData: Generated<boolean>;
   revoked: Generated<boolean>;
   scopes: string[] | null;
