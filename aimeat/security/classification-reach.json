@@ -297,6 +297,13 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: A published app's screenshot copied into the buyer's receipt; the publish is the owner's decision to show it."
     },
+    "src/routes/apps/app-space.ts": {
+      "reads": {
+        "readStorageFileRange": 1,
+        "getStorageFile": 1
+      },
+      "why": "Written 2026-12-14 (an app space file answers byte ranges). GET /v1/apps/{appId}/space/files/* reads the bytes of a file of an app space (owner app:<appId>), never a person's content, only after locateSpaceFile (services/app-space/files.ts) passed decideAppSpace for the caller and that path."
+    },
     "src/routes/apps/catalogue-admin.ts": {
       "reads": {
         "listStorageFilesForOwners": 2
@@ -1006,6 +1013,7 @@
     },
     "src/services/app-space/files.ts": {
       "reads": {
+        "getStorageFileMeta": 1,
         "getStorageFile": 1
       },
       "why": "Written 2026-12-08 (an app's own space). A file of an app space (owner app:<appId>), never a person's content: no label applies to it, and who reads it is decided first by decideAppSpace (services/app-space/access.ts) from the app's data map, with an operator's read written in the app's audit log."
