@@ -190,6 +190,8 @@ try {
             ['another kind', { kind: 'aimeat.something-else/v1' }, 'INVALID_ATTESTATION'],
             ['not verified', { verified: false }, 'INVALID_ATTESTATION'],
             ['a person of another node', { ghii: `${personName}@${V_ID}` }, 'INVALID_ATTESTATION'],
+            // An owner carrying an '@' passed the ghii comparison and named V's own account (change-prover, 2026-12-13).
+            ['an owner naming V\'s own account', { owner: `${personName}@${V_ID}`, ghii: `${personName}@${V_ID}@${H_ID}` }, 'INVALID_ATTESTATION'],
         ];
         for (const [label, over, code] of cases) {
             const f = await forged(over);

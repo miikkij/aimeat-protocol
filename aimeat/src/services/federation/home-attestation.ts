@@ -30,6 +30,8 @@
  *   if (!checked.ok) return res.status(checked.status).json(error(config.nodeId, checked.code, checked.message));
  *   res.json(success(config.nodeId, await visitorSession(config, checked.peer, checked.attestation)));
  * @version-history
+ *   v1.0.1 — 2026-12-13 — The attestation's owner must be a bare account name: one carrying an '@'
+ *     named the visitor as the visited node's own account or a third node's person (change-prover).
  *   v1.0.0 — 2026-12-13 — Initial (decision 2026-12-13, P5).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -38,7 +40,7 @@ import type { GHIIRecord } from '../../storage/types/identity.js';
 import type { PeerInfo } from '../federation.js';
 import { sign, verify } from '../../auth/keypair.js';
 import { issueJWT } from '../../auth/jwt.js';
-import { FEDERATED_ROLE, homeIdentityOf } from '../../utils/gaii.js';
+import { FEDERATED_ROLE, homeIdentityOf, validateOwnerName } from '../../utils/gaii.js';
 import { signedMessageRefusalOnNode } from '../signed-node-request.js';
 import { coerceTier, tierCeiling } from './tiers.js';
 
@@ -146,7 +148,11 @@ export async function homeAttestationRefusal(
   }
   const ghii = typeof parsed.ghii === 'string' ? parsed.ghii : '';
   const owner = typeof parsed.owner === 'string' ? parsed.owner : '';
-  if (!owner || ghii !== `${owner}@${peer.nodeId}`) {
+  // The owner is a bare account name of the signing node, in the grammar every node registers by
+  // (Core ID-05). An owner that already carries an '@' passed the comparison below as
+  // `bob@this-node@peer` and named the visitor as this node's own account, or as a person of a third
+  // node (change-prover run on P5, 2026-12-13).
+  if (!owner || validateOwnerName(owner) !== null || ghii !== `${owner}@${peer.nodeId}`) {
     return refuse(401, 'INVALID_ATTESTATION', 'The attestation names a person who is not of the node that signed it.');
   }
   const expires = Date.parse(String(parsed.expires_at ?? ''));
