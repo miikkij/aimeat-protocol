@@ -29,6 +29,8 @@
  * @usage
  *   const out = await runAiFunction({ storage, config }, { session, ai, aiAllowed }, record, input, { version });
  * @version-history
+ *   v3.3.0 — 2026-12-13 — A sold function is bought only by a door that passes the session (`spend`), not in a
+ *     dry run or a version comparison (`comparing`), and an agent needs exchange:invoke (sale.ts assertMayBuy).
  *   v3.2.0 — 2026-12-13 — Phase 5: a sold function (payers buyer) is charged to its caller's contract
  *     before its body runs, refunded when the run fails and booked when it delivers (sale.ts).
  *   v3.1.0 — 2026-12-12 — Phase 4: outside content goes through the content check first (guard.ts), and every run leaves its trace (trace.ts).
@@ -54,11 +56,11 @@ import { FunctionRunError } from './run-error.js';
 import { addSpend, bodyChainOf, enterCall, topChain, type RunChain, type TraceEntry } from './chain.js';
 import { assertDataOwnerPolicy, payContextFor, type PayContext } from './pay.js';
 import { takeQuotaTurn } from './quota.js';
-import { principalKindOf } from '../caller-facts.js';
+import { principalKindOf, type CallerKind } from '../caller-facts.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { recordRun, placeOfAnswer, type TraceRun } from './trace.js';
 import { contentVerdict, holdForContent } from './guard.js';
-import { chargeSoldRun, type SoldRun } from './sale.js';
+import { assertMayBuy, chargeSoldRun, type SoldRun, type SpendSession } from './sale.js';
 
 export { FunctionRunError };
 
@@ -87,6 +89,13 @@ export interface FunctionCaller {
    * the owner's workflows and actions in the owner's name on input it chooses (ext-fn.ts).
    */
   bodiesAllowed?: boolean;
+  /**
+   * The session's kind, roles, scopes and app grant, which a sold function's charge reads: an agent or an
+   * ecosystem app needs exchange:invoke to spend its owner's contract, and an app grant contract:spend
+   * (sale.ts). Only the doors a person or an agent calls directly set it; a run without it (a workflow, a
+   * job, a schedule, an extension) is not a purchase, and a sold function refuses it.
+   */
+  spend?: SpendSession & { kind: CallerKind };
 }
 
 export interface FunctionRunResult {
@@ -127,6 +136,8 @@ export interface RunOptions {
   payMyself?: boolean;
   /** The model the caller picks (Open: any; Adjustable: from openness.models; Closed: refused). */
   model?: string;
+  /** One of the two runs of a version comparison (compare_version), which a sold function gives only its author. */
+  comparing?: boolean;
 }
 
 const OUTPUT_RULES = [
@@ -358,6 +369,7 @@ export async function runAiFunction(
   const { pay, payerKind } = payContextFor(def, ref, rec,
     { payer: session.payer.payer, ...(session.payer.agent ? { agent: session.payer.agent } : {}), ai: caller.ai, ...(caller.appId ? { appId: caller.appId } : {}) },
     { ...(opts.payMyself ? { payMyself: true } : {}), ...(opts.model ? { model: opts.model } : {}) }, ownersSide);
+  if (payerKind === 'buyer' && !ownersSide) assertMayBuy(ref, caller.spend, chain.dryRun === true || opts.comparing === true);
   if (payerKind !== 'caller' && !ownersSide) await assertDataOwnerPolicy(deps, ref, def, session.principal, caller.ai, pay);
 
   // A closed function keeps its model and what it calls from a caller outside the owner's side, in the
@@ -425,7 +437,7 @@ export async function runAiFunction(
     // A sold function is charged to its caller's contract before its body runs; the owner's side, a dry
     // run and an update plan's test are no purchases (sale.ts). A cache hit above answered free.
     if (payerKind === 'buyer' && !ownersSide && !chain.dryRun && !chain.override) {
-      sold = await chargeSoldRun(deps, { ref, ownerName: localName(rec.ownerGhii), name: rec.name, title: def.title, caller: session.principal });
+      sold = await chargeSoldRun(deps, { ref, ownerName: localName(rec.ownerGhii), name: rec.name, title: def.title, caller: session.principal, session: caller.spend! });
     }
     const inner = bodyChainOf(chain, ref, def);
     // In the owner's name: the owner's account, narrowed to the words the owner gave the function.

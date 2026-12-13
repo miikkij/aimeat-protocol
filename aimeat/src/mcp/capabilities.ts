@@ -213,7 +213,7 @@ export function registerCapabilitiesTools(
                 const result = await invokeCapability(config, storage, cap, input, callerGhii, getToken() ?? '',
                     args.mode || 'normal', undefined, {
                         scopes,
-                        ...(isFunction ? { functionCaller: { session, ai: aiCallerOfPrincipal(callerGhii), aiAllowed: session.has('ai:use') }, ...(args.version ? { functionVersion: args.version } : {}), functionOptions: opts.value } : {}),
+                        ...(isFunction ? { functionCaller: { session, ai: aiCallerOfPrincipal(callerGhii), aiAllowed: session.has('ai:use'), spend: { kind: session.kind, roles: [...session.roles], scopes: [...session.scopes], appGrantId: null } }, ...(args.version ? { functionVersion: args.version } : {}), functionOptions: opts.value } : {}),
                     });
 
                 // Stats AND a line in the capability's call log. This door wrote the counters only,

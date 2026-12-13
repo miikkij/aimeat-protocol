@@ -109,7 +109,10 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
   // grant is its app), and whether it may call a model at all (the owner in person, or ai:use).
   const functionCallerOf = (req: Request) => {
     const session = callerOf(req, config.nodeId, storage);
-    return { session, ai: aiCallerOf(req, config.nodeId), aiAllowed: session.has('ai:use') };
+    // What a sold function's charge reads of the session: an app grant spends only with contract:spend,
+    // an agent only with exchange:invoke (services/ai-functions/sale.ts).
+    const spend = { kind: session.kind, roles: [...session.roles], scopes: [...session.scopes], appGrantId: req.auth?.app_grant ?? null };
+    return { session, ai: aiCallerOf(req, config.nodeId), aiAllowed: session.has('ai:use'), spend };
   };
 
   // ── Discovery (Tier 0 for public, Tier 1 for private) ──

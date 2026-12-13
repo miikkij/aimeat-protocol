@@ -17,6 +17,7 @@
  * @structure FunctionCapabilityInput · createFunctionCapability · updateFunctionCapability ·
  *   deleteFunctionCapability · functionDetailFor · loadFunctionForRow
  * @version-history
+ *   v1.5.0 — 2026-12-13 — A removed sold function's contracts end with it (endSoldContracts); `sale` shows in the detail view.
  *   v1.4.0 — 2026-12-13 — Phase 5: a sold function's exchange listing is made again after it is made, changed, shown, hidden or removed (relist).
  *   v1.3.0 — 2026-12-12 — Phase 4: a breaking version needs a new major, a high-risk purpose is marked before sharing, the card shows the
  *     declared map and, to the owner, the computed one with its findings; a delete takes the trace.
@@ -208,8 +209,12 @@ export async function deleteFunctionCapability(deps: Deps, writer: Writer, cap: 
     await removeRunsOf(deps.storage, cap.ownerGhii, parsed.name);
   }
   await deps.storage.deleteCapability(cap.id);
-  // A removed sold function leaves no listing a buyer could still accept (its contracts end with it).
-  if (parsed && wasSold) await relist(deps, cap.ownerGhii, parsed.name);
+  // A removed sold function leaves no listing a buyer could still accept, and its contracts end with it.
+  if (parsed && wasSold) {
+    const { endSoldContracts } = await import('./sale.js');
+    await endSoldContracts(deps.storage, cap.ownerGhii, parsed.ownerName, parsed.name);
+    await relist(deps, cap.ownerGhii, parsed.name);
+  }
   return { ok: true, value: true };
 }
 

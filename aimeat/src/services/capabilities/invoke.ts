@@ -552,7 +552,7 @@ export async function invokeCapability(
           ...(authority.functionVersion ? { version: authority.functionVersion } : {}),
           ...(fo.model ? { model: fo.model } : {}), ...(fo.payMyself ? { payMyself: true } : {}),
         };
-        const run = await runAiFunction({ storage, config }, authority.functionCaller, rec, input, { ...pin, ...(fo.dryRun ? { dryRun: true } : {}), ...(fo.compareVersion ? { noCache: true } : {}) });
+        const run = await runAiFunction({ storage, config }, authority.functionCaller, rec, input, { ...pin, ...(fo.dryRun ? { dryRun: true } : {}), ...(fo.compareVersion ? { noCache: true, comparing: true } : {}) });
         result = run.output;
         functionMeta = {
           version: run.version, model: run.model, cached: run.cached, ...(run.cachedAt ? { cached_at: run.cachedAt } : {}),
@@ -562,7 +562,7 @@ export async function invokeCapability(
         };
         if (fo.compareVersion) {
           // The other version on the same input, uncached, so the two answers are both fresh.
-          const other = await runAiFunction({ storage, config }, authority.functionCaller, rec, input, { version: fo.compareVersion, noCache: true, ...(fo.dryRun ? { dryRun: true } : {}) });
+          const other = await runAiFunction({ storage, config }, authority.functionCaller, rec, input, { version: fo.compareVersion, noCache: true, comparing: true, ...(fo.dryRun ? { dryRun: true } : {}) });
           functionMeta.compare = { version: other.version, output: other.output, model: other.model, model_calls: other.modelCalls, cost_usd: other.costUsd };
         }
       } catch (err) {

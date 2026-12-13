@@ -77205,7 +77205,9 @@ paths:
                     `ai-function`, coordinate `aifn:<owner>/<name>` + `run`) while it is public and active.
                     A buyer accepts the offering (POST /v1/exchange/entitlements); each run is charged to
                     that contract before it runs and refunded when it fails, and a caller with no contract
-                    gets 402 NO_CONTRACT. A new
+                    gets 402 NO_CONTRACT. An agent needs exchange:invoke and an app grant contract:spend to
+                    buy a run; a dry run and compare_version are the author's (403 FUNCTION_SOLD); removing
+                    the function ends its contracts. A new
                     version that breaks its callers (a new required input, an input field gone from a
                     closed input, an output field gone, retyped or no longer required) needs a new
                     major number (409 VERSION_BREAKING).
