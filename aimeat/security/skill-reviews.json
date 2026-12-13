@@ -484,7 +484,7 @@
       "digest": "sha256:f39d9bc4b28e91b69c7acf43"
     },
     "node:aimeat-extension-builder": {
-      "reviewedOn": "2026-12-12",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/src/services/builder/extension-prompt.ts",
         "aimeat/src/services/extension/ctx-contract.ts",
@@ -494,7 +494,7 @@
         "aimeat/src/routes/extensions/instances.ts",
         "aimeat/src/services/extension/schedules.ts"
       ],
-      "digest": "sha256:84d5aa46bccd5133af357625"
+      "digest": "sha256:23a99e900f07bce1f1764781"
     },
     "node:aimeat-workspace-contracts": {
       "reviewedOn": "2026-12-13",
@@ -531,7 +531,7 @@
       "digest": "sha256:d4dc87d068938e4c98fdbf54"
     },
     "node:aimeat-agent-capability": {
-      "reviewedOn": "2026-12-13",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/src/models/app-tool-schemas.ts",
         "aimeat/src/commerce/app-tool-catalog.ts",
@@ -541,7 +541,7 @@
         "aimeat/src/services/refinery/pipeline.ts",
         "aimeat/src/routes/outbound.ts"
       ],
-      "digest": "sha256:8190cf3bc6692e6d901ee117"
+      "digest": "sha256:e7b1b485363f7b18c9a776a0"
     },
     "node:aimeat-data-ownership": {
       "reviewedOn": "2026-12-13",
@@ -691,13 +691,13 @@
       "note": "The script for repo and marketing pictures, and the node tool an app's pictures come from instead."
     },
     "project:aimeat-library-authoring": {
-      "reviewedOn": "2026-12-12",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/scripts/build-sdk-libs.ts",
         ".githooks/pre-commit",
         "aimeat/src/services/builder/extension-prompt.ts"
       ],
-      "digest": "sha256:6d40844af9f71b61d4e0c3c8"
+      "digest": "sha256:f1541dfe02806549d4d0873a"
     },
     "project:aimeat-organism-records": {
       "reviewedOn": "2026-12-11",
@@ -750,12 +750,12 @@
       "note": "The locale loop it teaches, and the commit-msg hook whose limits it states (the limits themselves are in check-commit-msg.ts, which its eval grader within-hook-limits also mirrors)."
     },
     "project:security-audit": {
-      "reviewedOn": "2026-12-13",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:2d025b043dc3afc84bc4ed08",
+      "digest": "sha256:ff2ccf098ba3edae3c15b02e",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -776,13 +776,13 @@
       "note": "It restarts the session's sandbox with --stop and a plain run, reads .sandbox.json, and names the retention test as the way a unit test reaches both backends."
     },
     "agent:gatekeeper": {
-      "reviewedOn": "2026-12-13",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/scripts/check-fast.ts",
         "aimeat/scripts/lib/ready-train.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:9304b89457830bd55ef09896",
+      "digest": "sha256:14c0ff7668a3f10ef1681740",
       "note": "It is the step-2 runner: pnpm check:fast once, vitest --changed and the suites the change reaches on the claimed port; never pnpm gate, pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -998,7 +998,7 @@
     "project:aimeat-library-authoring": {
       "aimeat/scripts/build-sdk-libs.ts": "89ff6b2cbc60e7bd",
       ".githooks/pre-commit": "60ffdf31d52edf96",
-      "aimeat/src/services/builder/extension-prompt.ts": "6ee5e098bc8b166c"
+      "aimeat/src/services/builder/extension-prompt.ts": "53508f984db9a537"
     },
     "project:aimeat-organism-records": {
       "aimeat/src/services/exchange/odps.ts": "d3f4b8365c760ab0",
@@ -1068,9 +1068,9 @@
       "aimeat/src/services/agent/task-rules.ts": "7d71da3211ee4cbd"
     },
     "node:aimeat-extension-builder": {
-      "aimeat/src/services/builder/extension-prompt.ts": "6ee5e098bc8b166c",
-      "aimeat/src/services/extension/ctx-contract.ts": "4a5c365ef8eaf08e",
-      "aimeat/src/services/extension/manifest.ts": "c0ef403cc2bf9af0",
+      "aimeat/src/services/builder/extension-prompt.ts": "53508f984db9a537",
+      "aimeat/src/services/extension/ctx-contract.ts": "be565e99a4b305d6",
+      "aimeat/src/services/extension/manifest.ts": "21aa19b661bca4b3",
       "aimeat/src/services/extension-access/paywall.ts": "891677781af794e9",
       "aimeat/src/routes/extensions/crud.ts": "38df83359da61e15",
       "aimeat/src/routes/extensions/instances.ts": "605862fb1d9f8a42",
@@ -1112,7 +1112,7 @@
     "node:aimeat-agent-capability": {
       "aimeat/src/models/app-tool-schemas.ts": "59d81633ae8ac6b5",
       "aimeat/src/commerce/app-tool-catalog.ts": "7eae407ca57d59bf",
-      "aimeat/src/services/extension/ctx-contract.ts": "4a5c365ef8eaf08e",
+      "aimeat/src/services/extension/ctx-contract.ts": "be565e99a4b305d6",
       "aimeat/src/services/connect-tunnel/push.ts": "263149a9f27191fa",
       "aimeat/src/services/workspace-rows/row-service.ts": "a88d13fd357d9d5a",
       "aimeat/src/services/refinery/pipeline.ts": "b91d4de89456baf3",
@@ -1188,7 +1188,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "3caa7fcde8881551"
+      "aimeat/test/run-e2e-ci.ts": "6eb80b020d6b2465"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "4a9dcd85e9615499"
@@ -1196,7 +1196,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "bfab8a02cb686f71",
       "aimeat/scripts/lib/ready-train.ts": "e56dcb611953e335",
-      "aimeat/test/run-e2e-ci.ts": "3caa7fcde8881551"
+      "aimeat/test/run-e2e-ci.ts": "6eb80b020d6b2465"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"

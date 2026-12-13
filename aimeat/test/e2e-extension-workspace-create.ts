@@ -25,24 +25,11 @@
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=extension-workspace-create
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
-const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
-
+import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { connectAgentByDevice } from './helpers/agent-device.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+
+const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
 type Person = { name: string; ghii: string; token: string };
 async function setupOwner(label: string): Promise<Person> {
@@ -54,22 +41,9 @@ async function setupOwner(label: string): Promise<Person> {
     return { name, ghii: `${name}@${NODE_ID}`, token: tok.body.data.token as string };
 }
 
-/** Device-auth (RFC 8628): an agent token for `owner` carrying exactly `scopes`. */
-async function mintAgentToken(owner: Person, agentName: string, scopes: string[]): Promise<string> {
-    const da = await json('/v1/agents/device-authorize', { method: 'POST', body: JSON.stringify({ agent_name: agentName, owner: owner.name }) });
-    assert(da.status === 200 && da.body?.ok, `device-authorize ${da.status}`);
-    const approve = await json('/v1/agents/verify', {
-        method: 'POST',
-        body: JSON.stringify({ user_code: da.body.data.user_code, action: 'approve', scopes, owner_token: owner.token }),
-    });
-    assert(approve.status === 200 && approve.body?.ok, `approve ${approve.status} ${JSON.stringify(approve.body?.error)}`);
-    const poll = await json('/v1/agents/device-token', {
-        method: 'POST',
-        body: JSON.stringify({ device_code: da.body.data.device_code, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }),
-    });
-    assert(poll.status === 200 && typeof poll.body?.token === 'string', `device-token ${poll.status}`);
-    return poll.body.token as string;
-}
+/** An agent token for `owner` carrying exactly `scopes`, by device authorization. */
+const mintAgentToken = async (owner: Person, name: string, scopes: string[]): Promise<string> =>
+    (await connectAgentByDevice(BASE, { owner: owner.name, ownerToken: owner.token, name, scopes })).token;
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 console.log('\n=== Extension ctx.workspace.createWorkspace / addSpace E2E ===\n');
@@ -153,7 +127,7 @@ await test('Setup: A\'s organism, B and C join it; D has an organism of their ow
 
 await test('Install: a mis-typed structure is refused (INVALID_MANIFEST)', async () => {
     const bad = await json('/v1/extensions', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ manifest: manifest(`wsx${STAMP}`, { structure: 'yes' }), scripts: SCRIPTS }) });
-    assert(bad.status === 400 && bad.body?.error?.code === 'INVALID_MANIFEST', `structure:'yes' → ${bad.status} ${JSON.stringify(bad.body?.error)}`);
+    expectRefusal(bad, 400, 'INVALID_MANIFEST');
     assert(String(bad.body.error.message).includes('workspace.structure must be a boolean'), `the field is named: ${bad.body.error.message}`);
 });
 
@@ -201,7 +175,7 @@ await test('The owner in person: creates a workspace with two spaces and a locke
     assert(ws.body.data?.manifest?.kind === 'e2e-crm', `the shorthand's kind is on the manifest: ${JSON.stringify(ws.body.data?.manifest?.kind)}`);
     // The locked schema holds: a customer without a name is refused by the same write the tools run.
     const bad = await json(`/v1/organisms/${orgId}/workspace/drafts`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ ws: wsByOwner, space: 'customer', id: 'c1', value: { id: 'c1' } }) });
-    assert(bad.status >= 400 && bad.body?.error?.code === 'SCHEMA_VALIDATION_FAILED', `the schema the call locked refuses a record without a name: ${bad.status} ${JSON.stringify(bad.body?.error)}`);
+    expectRefusal(bad, 422, 'SCHEMA_VALIDATION_FAILED');
     const good = await json(`/v1/organisms/${orgId}/workspace/drafts`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ ws: wsByOwner, space: 'customer', id: 'c1', value: { id: 'c1', name: 'Alice Oy' } }) });
     assert(good.status === 200 || good.status === 201, `a whole record is written: ${good.status} ${JSON.stringify(good.body?.error)}`);
 });
@@ -210,7 +184,7 @@ await test('No manifest and no objectTypes: an empty workspace, as POST /v1/orga
     const r = await invoke(EXT, 'create', A.token, { name: 'Empty one' });
     assert(r.status === 200 && r.body.data.created === true && JSON.stringify(r.body.data.types) === '[]', `empty ${r.status}: ${JSON.stringify(r.body?.error ?? r.body?.data)}`);
     const nameless = await invoke(EXT, 'create', A.token, { name: '  ' });
-    assert(nameless.status === 400 && nameless.body?.error?.code === 'INVALID_INPUT', `no name: ${nameless.status} ${JSON.stringify(nameless.body?.error)}`);
+    expectRefusal(nameless, 400, 'INVALID_INPUT');
 });
 
 await test('An agent token with organism:write creates and adds; the workspace is its owner\'s', async () => {
@@ -224,10 +198,10 @@ await test('An agent token with organism:write creates and adds; the workspace i
 await test('An agent token without organism:write → 403 SCOPE_DENIED, nothing created', async () => {
     const before = (await listWs(A)).length;
     const r = await invoke(EXT, 'create', agentNoWrite, { name: 'Must not exist' });
-    assert(r.status === 403 && r.body?.error?.code === 'SCOPE_DENIED', `create: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    expectRefusal(r, 403, 'SCOPE_DENIED');
     assert(String(r.body.error.message).includes('organism:write'), `the word is named: ${r.body.error.message}`);
     const add = await invoke(EXT, 'add', agentNoWrite, { ws: wsByOwner, spaces: { name: 'nope', namespace: 'shared.nope', mode: 'document' } });
-    assert(add.status === 403 && add.body?.error?.code === 'SCOPE_DENIED', `add: ${add.status} ${JSON.stringify(add.body?.error)}`);
+    expectRefusal(add, 403, 'SCOPE_DENIED');
     assert((await listWs(A)).length === before, 'no workspace appeared');
     assert(!(await spacesOf(A, wsByOwner)).includes('nope'), 'no space appeared');
 });
@@ -245,14 +219,14 @@ await test('A contributor adds a space: pending_approval, the creator\'s manifes
 
 await test('A member without the contributor role → 403 ACCESS_DENIED with the service\'s words', async () => {
     const r = await invoke(EXT, 'add', C.token, { ws: wsByOwner, spaces: { name: 'cspace', namespace: 'shared.cspace', mode: 'document' } });
-    assert(r.status === 403 && r.body?.error?.code === 'ACCESS_DENIED', `${r.status} ${JSON.stringify(r.body?.error)}`);
+    expectRefusal(r, 403, 'ACCESS_DENIED');
     assert(String(r.body.error.message).includes('contributor role'), `the service's message: ${r.body.error.message}`);
 });
 
 await test('Called by someone who did not install it: D creates only in D\'s own organism, under D\'s name', async () => {
     // A's organism: D is not a member, so the call is refused as the route refuses it.
     const theirs = await invoke(EXT, 'create', D.token, { name: 'Into A' });
-    assert(theirs.status === 403 && theirs.body?.error?.code === 'ACCESS_DENIED', `A's org: ${theirs.status} ${JSON.stringify(theirs.body?.error)}`);
+    expectRefusal(theirs, 403, 'ACCESS_DENIED');
     assert(!(await listWs(A)).some(w => w.name === 'Into A'), 'nothing in A\'s organism');
     // D's own organism: created, held by D, the installer A plays no part.
     const own = await invoke(EXT, 'create', D.token, { org: dOrgId, name: 'D\'s list' });
@@ -260,7 +234,7 @@ await test('Called by someone who did not install it: D creates only in D\'s own
     const row = (await listWs(D, dOrgId)).find(w => w.id === own.body.data.ws);
     assert(row && row.created_by === D.name, `held by D: ${JSON.stringify(row)}`);
     const missing = await invoke(EXT, 'create', D.token, { org: 'org-does-not-exist', name: 'x' });
-    assert(missing.status === 404 && missing.body?.error?.code === 'NOT_FOUND', `no such organism: ${missing.status} ${JSON.stringify(missing.body?.error)}`);
+    expectRefusal(missing, 404, 'NOT_FOUND');
 });
 
 await test('A visitor on a public action has no ctx.workspace', async () => {
@@ -274,7 +248,8 @@ await test('Without the declaration the call is absent and no workspace appears'
     const before = (await listWs(A)).length;
     const r = await invoke(EXT_RW, 'tryCreate', A.token, { name: 'Undeclared' });
     // GUARD: on the old tree the same TypeError; the point is that read and write do not imply structure.
-    assert(r.status >= 400, `refused: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    // The script calls a function that is not there: the run fails as any script error does.
+    expectRefusal(r, 500, 'EXTENSION_ERROR');
     assert((await listWs(A)).length === before && !(await listWs(A)).some(w => w.name === 'Undeclared'), 'no workspace appeared');
 });
 
@@ -285,5 +260,4 @@ await test('Cleanup: both extensions are removed', async () => {
     }
 });
 
-console.log(`\n${passed} passed, ${failed} failed\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

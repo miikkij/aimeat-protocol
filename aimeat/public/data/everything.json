@@ -1672,6 +1672,15 @@
      "plain": "Rows from an extension on a schedule An extension can fill a shared row space with nobody present, for example a feed of security alerts fetched every five minutes. An admin of the organism names the extension in the space's definition, and the extension asks for row access in its manifest, which the person installing it sees. Each row records the extension as its writer, and a row sent again with the same id replaces the earlier one, so a repeated fetch does not duplicate. It reads the rows back a page at a time, or one row by its id in a single call. Limits: the extension reaches only the row spaces that name it, its installer must be a member, and on a schedule it can neither read nor write records or documents. manifest workspace: { rows: true }, space extensions: [installer/name], ctx.workspace.appendRows, ctx.workspace.readRows, ctx.workspace.readRow"
     },
     {
+     "slug": "g-6-an-extension-sets-up-a-workspace",
+     "cells": [
+      "<strong>An extension sets up a workspace</strong>",
+      "A package's setup tool makes the workspace it needs by itself, with its lists and their locked shapes, and adds a list to a workspace that exists, so your AI does not have to run a second step after it. It acts as the person or agent who called it, under the same rules as making the workspace yourself: you must be a member of the organism, and an agent or app needs permission to create workspaces (<code>organism:write</code>). A list that a contributor adds waits until the workspace's creator approves it. The person installing the package sees that the extension asks for this. Limits: never on a schedule or a workflow step, and a visitor without an account gets nothing; someone who did not install the extension creates only where they could create themselves.",
+      "manifest <code>workspace: { structure: true }</code>, <code>ctx.workspace.createWorkspace</code>, <code>ctx.workspace.addSpace</code>"
+     ],
+     "plain": "An extension sets up a workspace A package's setup tool makes the workspace it needs by itself, with its lists and their locked shapes, and adds a list to a workspace that exists, so your AI does not have to run a second step after it. It acts as the person or agent who called it, under the same rules as making the workspace yourself: you must be a member of the organism, and an agent or app needs permission to create workspaces (organism:write). A list that a contributor adds waits until the workspace's creator approves it. The person installing the package sees that the extension asks for this. Limits: never on a schedule or a workflow step, and a visitor without an account gets nothing; someone who did not install the extension creates only where they could create themselves. manifest workspace: { structure: true }, ctx.workspace.createWorkspace, ctx.workspace.addSpace"
+    },
+    {
      "slug": "g-6-organism-export-and-import",
      "cells": [
       "<strong>Organism export and import</strong>",
@@ -6018,6 +6027,6 @@
  "outro": "AIMEAT Feature List. The node version and the day of the review are in the line under the title. The contract is <code>openapi.yaml</code>; the specification is AIMEAT Core 2026-12 (since 2026-12-03; Core 2026-11 from node 4.0.0, RFC v4.0 Core and Platform before it), and the Platform reference describes what the node builds on it; later changes are at <a href=\"/v1/changelog\">the change log</a>.",
  "counts": {
   "groups": 24,
-  "rows": 625
+  "rows": 626
  }
 }
