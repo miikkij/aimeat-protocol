@@ -34,7 +34,7 @@ import { PerNode } from '../../../auth/node-auth.js';
 import { checkNodeRequest, signNodeRequest } from '../../signed-node-request.js';
 import { peerFetch } from '../../../utils/peer-fetch.js';
 import { linkCarriesSignIn } from '../auth-consent.js';
-import { validateOwnerName } from '../../../utils/gaii.js';
+import { isValidGHII } from '../../../utils/gaii.js';
 import { logger } from '../../../utils/logger.js';
 import { findMemberAccount } from './account.js';
 
@@ -87,10 +87,9 @@ export async function accountNoticeRefusal(
   if (!ghii || !ACCOUNT_NOTICE_ACTIONS.includes(action)) {
     return { ok: false, status: 400, code: 'VALIDATION_ERROR', message: `ghii and action (${ACCOUNT_NOTICE_ACTIONS.join(', ')}) are required.` };
   }
-  const at = ghii.lastIndexOf('@');
-  const name = at > 0 ? ghii.slice(0, at) : '';
-  const homeNode = at > 0 ? ghii.slice(at + 1) : '';
-  if (!name || validateOwnerName(name) !== null || !homeNode) {
+  // The GHII names a person of the sending node; no local account is read from its account part.
+  const homeNode = ghii.slice(ghii.lastIndexOf('@') + 1);
+  if (!isValidGHII(ghii)) {
     return { ok: false, status: 400, code: 'VALIDATION_ERROR', message: 'ghii is a person of the node that sends the notice: <account>@<node id>.' };
   }
   const checked = await checkNodeRequest(headers, {

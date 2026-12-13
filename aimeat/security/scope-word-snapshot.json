@@ -1900,6 +1900,7 @@
     "src/routes/federation-peer/policy-book.ts:PUT:/v1/federation/network-policy": [],
     "src/routes/federation-settlements.ts:POST:/v1/federation/settle": [],
     "src/routes/federation-settlements.ts:POST:/v1/federation/settle/outbound": [],
+    "src/routes/federation-sync/account-notice.ts:POST:/v1/federation/account-notice": [],
     "src/routes/federation-sync/catalogue-trust.ts:POST:/v1/federation/catalogue-sync": [],
     "src/routes/federation-sync/catalogue-trust.ts:POST:/v1/federation/trust-advisory": [],
     "src/routes/federation-sync/message-reactions.ts:POST:/v1/federation/message/reaction": [],

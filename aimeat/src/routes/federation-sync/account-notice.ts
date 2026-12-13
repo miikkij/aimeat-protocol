@@ -24,10 +24,17 @@ import { success, error } from '../../middleware/envelope.js';
 import { logger } from '../../utils/logger.js';
 import type { PeerInfo } from '../../services/federation.js';
 import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
-import { applyAccountNotice } from '../../services/federation/member-account/notice.js';
+import { z } from 'zod';
+import { validateBody } from '../../models/schemas.js';
+import { rateLimit } from '../../middleware/rate-limit.js';
+import { applyAccountNotice, ACCOUNT_NOTICE_ACTIONS } from '../../services/federation/member-account/notice.js';
+
+/** `{ghii, action}`: the person's home GHII and what happened to their account there. */
+const NoticeBody = z.object({ ghii: z.string().min(3).max(320), action: z.enum(ACCOUNT_NOTICE_ACTIONS) }).strict();
 
 export function registerAccountNoticeRoute(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
-    router.post('/v1/federation/account-notice', acceptCredential('account-notice', { config, peers }), async (req, res) => {
+    const nodeRate = rateLimit(() => ({ max: 120, windowMs: 60_000 }));
+    router.post('/v1/federation/account-notice', nodeRate, validateBody(NoticeBody, config.nodeId), acceptCredential('account-notice', { config, peers }), async (req, res) => {
         const notice = credentialOf(req, 'account-notice');
         try {
             const applied = await applyAccountNotice(storage, config, notice);
