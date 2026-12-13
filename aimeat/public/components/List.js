@@ -100,6 +100,10 @@
  *          <//>`)}
  *        <//>`
  * @version-history
+ *   v1.20.2 — 2026-12-13 — Row gives each child its column name and the first one the anchor by
+ *     position (CellContext). They were handed out by a counter in the order the cells drew, and
+ *     cells draw again by depth after a resize or a language switch, so the stacked federation
+ *     directory, whose Version cell sits one component deeper, paired values with the wrong column.
  *   v1.20.1 — 2026-12-08 — The measure hides the row's rule across the column gap (class
  *     listing--measuring) while it reads the cells: the rule added the gap to every cell's
  *     scrollWidth, so since listing.css v1.42.0 every list of two or more columns took its narrow
@@ -204,7 +208,7 @@
  *   v1.0.0 — 2026-09-26 — Initial: the Listing's rows, cells, opened panel and heading row as one
  *     component, with the other list kinds of Settings as its options (component plan C1).
  */
-import { h, createContext, Fragment } from 'preact';
+import { h, createContext, Fragment, toChildArray } from 'preact';
 import { useContext, useRef, useState, useEffect, useLayoutEffect } from 'preact/hooks';
 import htm from 'htm';
 import { Action, Actions, Glyph, Chevron } from '/components/Action.js';
@@ -232,25 +236,21 @@ const FLAGS = new Set(['new', 'error']);
  */
 function useCell(title, ownId) {
   const row = useContext(RowContext);
-  const id = ownId || (row.anchor ? row.anchor.take() : undefined);
   // `labels` (added by page group G8): the column's name goes with the cell, said before its value
-  // when the row stacks on a phone.
-  const label = row.labels ? row.labels.take() : undefined;
-  return { title, id, draggable: row.draggable ? 'true' : undefined, 'data-label': label || undefined };
+  // when the row stacks on a phone. Row gives each of its children its column's name and the first
+  // one the anchor by position (CellContext), never by the order the cells draw: cells draw again
+  // in their own order (a language switch, a resize redraws them by depth), and a counter then gave
+  // a cell the next column's name.
+  const cell = useContext(CellContext);
+  const id = ownId || cell.anchor;
+  return { title, id, draggable: row.draggable ? 'true' : undefined, 'data-label': cell.label || undefined };
 }
 
-function anchorOf(id) {
-  let left = id;
-  return { take: () => { const v = left; left = undefined; return v; } };
-}
-
-/* The column names of a List with `labels`, handed to its cells in the order they draw (G8). */
+/* The column names of a List with `labels` (G8). */
 const ListContext = createContext(null);
 
-function labelsOf(names) {
-  let i = 0;
-  return { take: () => names[i++] };
-}
+/* What one child of a Row holds by its position: its column's name and, for the first, the anchor. */
+const CellContext = createContext({ label: undefined, anchor: undefined });
 
 function headWord(entry) {
   const isEntry = entry && typeof entry === 'object' && !('type' in entry) && ('label' in entry);
@@ -490,15 +490,21 @@ export function Row({ open, onToggle, selected, faded, members, fine, rail, colo
   // A row that opens AND is picked (G3, memory's key list): its pick box and what stands below it
   // are their own controls, so a press on them does not open the row.
   const onClick = toggles ? (e) => { if (e.target.closest?.('.listing-open, .list-below, .list-pick')) return; onToggle(e); } : undefined;
-  const anchor = id ? anchorOf(id) : null;
   const names = useContext(ListContext);
-  const ctx = { toggles, open: !!open, draggable: !!draggable, anchor, grip: draggable ? grip : null, labels: names ? labelsOf(names) : null };
+  const ctx = { toggles, open: !!open, draggable: !!draggable, grip: draggable ? grip : null };
   const drag = draggable ? { onDragStart, onDragOver, onDragLeave, onDrop, onDragEnd } : {};
   const Tag = pick && !toggles ? 'label' : 'div';
+  // The anchor goes to the pick box when the row has one, else to the first cell. The column names
+  // go to the children by position, null and false skipped as the head skips no column for them.
+  const cellAnchor = id && !pick ? id : undefined;
+  const cells = names || cellAnchor
+    ? toChildArray(children).map((child, i) => html`<${CellContext.Provider} key=${child?.key ?? i}
+        value=${{ label: names ? names[i] : undefined, anchor: i === 0 ? cellAnchor : undefined }}>${child}<//>`)
+    : children;
   return html`<${RowContext.Provider} value=${ctx}>
     <${Tag} class=${cls} style=${place} onClick=${onClick} ...${drag}>
-      ${pick ? html`<div class="list-pick" id=${anchor ? anchor.take() : undefined}><input type="checkbox" checked=${!!picked} aria-label=${pickLabel} disabled=${pickOff} onChange=${onPick} /></div>` : null}
-      ${children}
+      ${pick ? html`<div class="list-pick" id=${id || undefined}><input type="checkbox" checked=${!!picked} aria-label=${pickLabel} disabled=${pickOff} onChange=${onPick} /></div>` : null}
+      ${cells}
       ${below ? html`<div class="list-below">${below}</div>` : null}
       ${open && panel ? html`<${Panel} doors=${panelDoors}>${panel}<//>` : null}
     <//>
