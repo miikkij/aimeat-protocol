@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-14 -- e2e-chat-library-calls.ts joins the list (not the guard tier): a library's guide through
+ *     aimeat_invoke, and the answer to a guess at the library's file.
  *   2026-12-13 -- e2e-federation-member-act.ts joins the list (not the guard tier): a forwarded tool call
  *     between two real nodes (federation phase 3).
  *   2026-12-13 -- e2e-organism-member-kinds.ts joins the list (not the guard tier): what the organism read routes
@@ -1132,6 +1134,9 @@ const ALL_SUITES = [
     // twice (REST and invoke) so the pair must give the same status and code, for the owner-only route,
     // the missing permission word, another owner's agent and a body the route does not take.
     'test/e2e-invoke-routes.ts',
+    // A chat reads a library's guide through invoke, every call with its arguments, and a guess at the
+    // library's file or a /v1/libs path is answered with the capability that returns the guide.
+    'test/e2e-chat-library-calls.ts',
     // Agent v2 V4: the turn between two principals, and the delivery target that reaches one
     // which is not connected. Starts a REAL loopback listener and reads what actually left the
     // node: the envelope, the echoed token, the Authorization header. Half the suite asserts

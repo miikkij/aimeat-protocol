@@ -33,6 +33,8 @@
  * @usage
  *   const out = await invokeNodeCapability(config, { id, input, bearer, agentName });
  * @version-history
+ *   2026-12-14 — An id that names a library (its .js file, a /v1/libs path or a library id) is refused
+ *     with the capability that answers the library's guide, route:GET /v1/library-packs/{id}, and its input.
  *   2026-11-14 — A route capability runs through services/invoke/route-invoke.ts; its answer carries the
  *     route's status.
  *   2026-11-04 — The request goes to the node's own HTTP server in process (services/request-injector.ts)
@@ -54,6 +56,7 @@ import { invokeRouteCapability } from '../invoke/route-invoke.js';
 import { logger } from '../../utils/logger.js';
 import { movedToolMessage } from '../../tool-catalog/moved-tools.js';
 import { inProcessOrigin, withInProcessFetch } from '../request/injector.js';
+import { getLibraryPack } from '../../data/library-packs.js';
 
 export interface InvokeRefusal { ok: false; status: number; code: string; message: string; details?: unknown }
 /** `status` is the route's own HTTP status, for a route capability. */
@@ -73,6 +76,34 @@ export interface InvokeArgs {
 /** How close a suggestion has to be before naming it is help rather than noise. */
 const SUGGEST_LIMIT = 5;
 
+/** The route capability that answers one library's guide: its calls, their arguments and its changelog. */
+const LIBRARY_GUIDE = 'route:GET /v1/library-packs/{id}';
+/** The route capability that lists every library with its id. */
+const LIBRARY_LIST = 'route:GET /v1/library-packs';
+
+/**
+ * The refusal for an id that names a library (its served file, a /v1/libs path, or a library id)
+ * instead of a capability, or null for any other id. The served .js file is browser code and no
+ * capability; the guide is LIBRARY_GUIDE, so the answer names it with the input that runs it.
+ */
+function libraryGuideRefusal(id: string): InvokeRefusal | null {
+  const lower = id.toLowerCase();
+  const named = /aimeat-[a-z0-9-]*[a-z0-9]/.exec(lower)?.[0];
+  const pack = named ? getLibraryPack(named) : undefined;
+  if (!pack && !/\/v1\/libs\b|\/v1\/library-packs|library/.test(lower)) return null;
+  const packId = pack?.id ?? '<library id>';
+  return {
+    ok: false, status: 404, code: 'NO_SUCH_CAPABILITY',
+    message: `A library file is not a capability. A library's guide, with every call, its arguments and what it answers, `
+      + `is the capability ${LIBRARY_GUIDE}: run it with input { "path": { "id": "${packId}" } }. `
+      + `${LIBRARY_LIST} lists every library id.`,
+    details: {
+      did_you_mean: [LIBRARY_GUIDE, LIBRARY_LIST],
+      run: { capability: LIBRARY_GUIDE, input: { path: { id: packId } } },
+    },
+  };
+}
+
 export async function invokeNodeCapability(
   config: AimeatConfig, args: InvokeArgs,
 ): Promise<InvokeSuccess | InvokeRefusal> {
@@ -88,6 +119,9 @@ export async function invokeNodeCapability(
   const moved = capability ? null : movedToolMessage(id);
   if (moved) return { ok: false, status: 410, code: 'TOOL_MOVED', message: moved };
   if (!capability) {
+    // A library's guide has a capability of its own; a guess at the served file or at /v1/libs gets it by name.
+    const library = libraryGuideRefusal(id);
+    if (library) return library;
     // A near-miss list beats "not found" for a caller that guessed at a name, and it is free: the
     // catalogue is in memory.
     const near = listAllCapabilities()
