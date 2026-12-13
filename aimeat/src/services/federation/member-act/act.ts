@@ -1,0 +1,198 @@
+/**
+ * @file src/services/federation/member-act/act.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The node where a person has a member account runs one tool call their home node
+ *   forwarded (federation phase 3, decisions V1, V3 and V7 of 2026-12-13). POST /v1/federation/act
+ *   (routes/federation-sync/member-act.ts) declares the credential kind 'member-act', which is
+ *   memberActRefusal(); the handler then calls runMemberAct().
+ *
+ *   WHAT IS CHECKED, before anything is read or written, in this order: the request is signed by an
+ *   active peer with the key this node holds for it, once (signed-node-request.ts checkNodeRequest,
+ *   over wire.ts actSignedFields, so the input cannot change on the way); the person and the acting
+ *   agent are that very peer's own; this node holds member accounts for that peer, and lets it sign
+ *   its people in (the operator closes forwarding for one peer by closing its sign-ins on the
+ *   Federation page); the tool is one that is forwarded (tool-catalog/member-node.ts); the person
+ *   has a member account here that this peer manages, and it is not closed.
+ *
+ *   AS WHOM IT RUNS (V1). As an agent of the member account, never as its owner: the relay agent
+ *   (relay-agent.ts), one per agent at home, so the call is recorded under it and the person sees
+ *   it among their agents here. Its scopes are what the agent may do at home, narrowed to the scope
+ *   list the operator set for that peer when there is one, and without the operator's words. The
+ *   call runs with a token of a minute for that agent through the node's own dispatch
+ *   (services/node/invoke.ts): every route, gate, scope check and classification of this node
+ *   applies, exactly as for a local agent. The token carries `relay` (auth/jwt.ts), so what may not
+ *   leave an organism stays here (classification/reader.ts).
+ *
+ *   THE ANSWER. The tool's result or its refusal, the member account's organisms here (the home
+ *   node's map, memberships.ts), and the receipt this node signs over the result (wire.ts). The call
+ *   is recorded here as a usage row of the surface `federation` (V7).
+ * @structure memberActRefusal() · runMemberAct()
+ * @usage const checked = await memberActRefusal({ config, storage, peers }, req.headers, req.body);
+ * @version-history
+ *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
+ */
+import type { AimeatConfig } from '../../../config.js';
+import type { Storage } from '../../../storage/interface.js';
+import type { PeerInfo } from '../../federation.js';
+import { checkNodeRequest } from '../../signed-node-request.js';
+import { isValidGHII, ownerGhiiOf } from '../../../utils/gaii.js';
+import { isMemberNodeTool } from '../../../tool-catalog/member-node.js';
+import { coerceTier, tierCeiling } from '../tiers.js';
+import { memberAccountsAllowed } from '../member-account/account.js';
+import { findMemberAccount } from '../member-account/lookup.js';
+import { intersectScopes } from '../../../auth/effective-scopes.js';
+import { issueJWT } from '../../../auth/jwt.js';
+import { OPERATOR_WORDS } from '../../permission-ask.js';
+import { invokeNodeCapability } from '../../node/invoke.js';
+import { recordUsageCall } from '../../usage/usage-buffer.js';
+import { logger } from '../../../utils/logger.js';
+import { actSignedFields, inputHash, signReceipt, type ActBody, type ActReceipt } from './wire.js';
+import { ensureRelayAgent } from './relay-agent.js';
+import { memberOrganisms, type MemberOrganism } from './memberships.js';
+
+type Refusal = { ok: false; status: number; code: string; message: string; details?: unknown };
+
+export interface CheckedAct {
+  body: ActBody;
+  peer: PeerInfo;
+  /** The member account here: its owner name and its GHII. */
+  account: { name: string; ghii: string };
+  /** The home node's signature over the request, kept with the usage row. */
+  homeSignature: string;
+}
+
+interface ActDeps { config: AimeatConfig; storage: Storage; peers: ReadonlyMap<string, PeerInfo> | undefined }
+
+/** Does this node let `peer` sign its people in? The same questions a member's sign-in asks. */
+function signInsOpenFor(config: Pick<AimeatConfig, 'federationAuthPolicy'>, peer: PeerInfo): boolean {
+  if (config.federationAuthPolicy === 'disabled') return false;
+  if (config.federationAuthPolicy === 'specific_peers' && !peer.allowFederatedAuth) return false;
+  return tierCeiling(coerceTier(peer.tier)).allowFederatedAuth;
+}
+
+/** The forwarded call a peer may make, or the refusal. Nothing is read beyond what each step needs. */
+export async function memberActRefusal(
+  deps: ActDeps, headers: Record<string, string | string[] | undefined>, body: ActBody,
+): Promise<{ ok: true; act: CheckedAct } | Refusal> {
+  const ghii = body.ghii.trim().toLowerCase();
+  if (!isValidGHII(ghii)) return { ok: false, status: 400, code: 'VALIDATION_ERROR', message: 'ghii is a person of the node that sends the call: <account>@<node id>.' };
+  const homeNode = ghii.slice(ghii.lastIndexOf('@') + 1);
+  let peer: PeerInfo | undefined;
+  const checked = await checkNodeRequest(headers, {
+    thisNodeId: deps.config.nodeId,
+    fields: actSignedFields(body),
+    keyOf: (source) => {
+      const p = deps.peers?.get(source);
+      if (!p || p.status !== 'active' || !p.publicKey) return { ok: false, status: 403, code: 'NOT_A_PEER', message: 'Only an active peer of this node forwards a call here.' };
+      if (source !== homeNode) return { ok: false, status: 403, code: 'NOT_THEIR_PERSON', message: 'A node forwards calls only for its own people.' };
+      peer = p;
+      return { publicKey: p.publicKey, pqPublicKey: p.pqPublicKey ?? null, pqPinnedAt: p.pqPinnedAt ?? null };
+    },
+    missingMessage: 'A forwarded call is signed by the home node (x-source-node, x-timestamp, x-audience, x-nonce, x-signature).',
+    badSignatureMessage: 'The forwarded call is not signed with the key this node holds for that peer, or its input changed on the way.',
+  });
+  if (!checked.ok) return checked;
+  if (!peer) return { ok: false, status: 403, code: 'NOT_A_PEER', message: 'Only an active peer of this node forwards a call here.' };
+  // The acting agent is the person's own: their GAII at home, or the person in person.
+  if (ownerGhiiOf(body.agent) !== ghii) {
+    return { ok: false, status: 403, code: 'NOT_THEIR_AGENT', message: 'The acting agent is not an agent of the person the call names.' };
+  }
+  if (!memberAccountsAllowed(deps.config, peer) || !signInsOpenFor(deps.config, peer)) {
+    return { ok: false, status: 403, code: 'FORWARDING_CLOSED', message: `${deps.config.nodeId} does not run calls for the people of ${peer.nodeId}. Its operator allows member accounts and sign-ins for that server on the Federation page.` };
+  }
+  if (!isMemberNodeTool(body.tool)) {
+    return { ok: false, status: 400, code: 'NOT_FORWARDED', message: `${body.tool} is not one of the tools a home node forwards; the person uses it on their home node.` };
+  }
+  const found = await findMemberAccount(deps.storage, ghii);
+  const owner = found ? await deps.storage.getOwner(found.ownerName) : null;
+  if (!found || !owner || owner.managedBy !== `federation:${peer.nodeId}`) {
+    return { ok: false, status: 404, code: 'NO_MEMBER_ACCOUNT', message: `${ghii} has no member account on ${deps.config.nodeId}. They get one by signing in here once with their home account.` };
+  }
+  if (owner.disabledAt) {
+    return { ok: false, status: 403, code: 'ACCOUNT_DISABLED', message: `The member account of ${ghii} on ${deps.config.nodeId} is closed, so nothing runs in its name.` };
+  }
+  const signature = headers['x-signature'];
+  return {
+    ok: true,
+    act: { body: { ...body, ghii }, peer, account: { name: owner.name, ghii: found.ghii }, homeSignature: Array.isArray(signature) ? signature[0] ?? '' : signature ?? '' },
+  };
+}
+
+/** What the agent may do here: the home scopes, within the peer's list when the operator set one, without operator words. */
+function narrowedScopes(body: ActBody, peer: PeerInfo): string[] {
+  const ceiling = peer.federationAuthScopes?.length ? peer.federationAuthScopes : null;
+  const scopes = ceiling ? intersectScopes(body.scopes, ceiling) : [...body.scopes];
+  return [...new Set(scopes)].filter(s => !OPERATOR_WORDS.includes(s)).sort();
+}
+
+export interface ActAnswer {
+  ok: boolean;
+  status: number;
+  result?: unknown;
+  error?: { code: string; message: string; details?: unknown };
+  memberships: MemberOrganism[];
+  receipt: ActReceipt;
+}
+
+/** How long the token the call runs with lives. The call itself is bounded by the request. */
+const ACT_TOKEN_SECONDS = 60;
+
+/** Run the checked call as the member account's relay agent, and sign the receipt. */
+export async function runMemberAct(deps: { config: AimeatConfig; storage: Storage }, act: CheckedAct): Promise<ActAnswer> {
+  const { config, storage } = deps;
+  const { body, peer, account } = act;
+  const started = Date.now();
+  const scopes = narrowedScopes(body, peer);
+  const relay = await ensureRelayAgent(storage, config, { account: account.name, homeAgent: body.agent, homeNode: peer.nodeId, scopes });
+  const token = await issueJWT({
+    sub: relay.gaii, owner: account.name, node: config.nodeId, roles: ['agent'], scopes, relay: peer.nodeId,
+  }, ACT_TOKEN_SECONDS);
+  const out = await invokeNodeCapability(config, { id: body.tool, input: body.input, bearer: token, agentName: relay.name });
+  // A refusal goes back with its code and words; an allow address of THIS node's would send the
+  // person to a page that is not theirs to use, so it is left out of what goes home.
+  const error = out.ok ? undefined : {
+    code: out.code, message: out.message,
+    ...(out.details && typeof out.details === 'object' ? { details: stripAllowUrl(out.details) } : {}),
+  };
+  const status = out.ok ? (out.status ?? 200) : out.status;
+  const result = out.ok ? out.result : null;
+  const key = await storage.getNodeKey();
+  if (!key?.privateKey) throw new Error('This node has no signing key');
+  const receipt = await signReceipt(key.privateKey, {
+    request_id: body.request_id, node: config.nodeId, home: peer.nodeId, ghii: body.ghii, agent: body.agent,
+    tool: body.tool, status, result_hash: inputHash(out.ok ? result : error), at: new Date().toISOString(),
+  });
+  recordUsageCall({
+    ownerGhii: account.ghii, actorGaii: relay.gaii, actorKind: 'agent', surface: 'federation',
+    coordinate: `${body.tool}@${peer.nodeId}`, outcome: out.ok ? 'ok' : status === 403 || status === 401 ? 'refused' : 'error',
+    reason: out.ok ? '' : out.code, durationMs: Date.now() - started,
+    meta: { request_id: body.request_id, direction: 'in', home_agent: body.agent, home_signature: act.homeSignature, receipt_signature: receipt.signature },
+  });
+  logger.info('A forwarded call ran for a member account', { home: peer.nodeId, tool: body.tool, ok: out.ok, status });
+  const memberships = await memberOrganisms(storage, account.name);
+  return out.ok
+    ? { ok: true, status, result, memberships, receipt }
+    : { ok: false, status, error, memberships, receipt };
+}
+
+function stripAllowUrl(details: object): unknown {
+  const copy = { ...(details as Record<string, unknown>) };
+  delete copy.allow_url;
+  delete copy.one_press;
+  const inner = copy.error;
+  if (inner && typeof inner === 'object') {
+    const e = { ...(inner as Record<string, unknown>) };
+    const d = e.details;
+    if (d && typeof d === 'object') {
+      const dd = { ...(d as Record<string, unknown>) };
+      delete dd.allow_url;
+      delete dd.one_press;
+      e.details = dd;
+    }
+    delete e.next_actions;
+    copy.error = e;
+  }
+  delete copy.next_actions;
+  return copy;
+}

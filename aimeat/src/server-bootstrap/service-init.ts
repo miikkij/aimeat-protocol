@@ -11,6 +11,8 @@
  *   shared service handles consumed by route mounting.
  * @usage const services = await initializeServices(config, storage);
  * @version-history
+ *   2026-12-13 — registerForwarding and registerMembershipNotices: forwarded tool calls and the membership
+ *     map (federation phase 3).
  *   2026-12-13 — registerAccountNoticePeers: account changes reach the peers that hold member accounts.
  *   2026-12-13 — The network sync round every five minutes (services/federation/network/member.ts).
  *   2026-12-12 — startTaskPush(): a runnable agent task reaches the agent's v2 push targets (services/agent/task-push.ts).
@@ -219,6 +221,8 @@ import { sealPlaintextConfigSecrets } from '../services/config/at-rest-rows.js';
 import { resumeReencryptAtBoot } from '../services/key-reencrypt/job.js';
 import { syncMemberships } from '../services/federation/network/member.js';
 import { registerAccountNoticePeers } from '../services/federation/member-account/notice.js';
+import { registerForwarding } from '../services/federation/member-act/forward.js';
+import { registerMembershipNotices } from '../services/federation/member-act/memberships.js';
 
 export interface ServiceInitResult {
   maintenance: MaintenanceCache;
@@ -535,6 +539,10 @@ export async function initializeServices(
   // A person's account erased, closed or opened again here is told to the peers that may hold their
   // member account (services/federation/member-account/notice.ts).
   registerAccountNoticePeers({ storage, config, peers }, config.nodeId);
+  // A tool call of a person of this node goes to another node where they have a member account, and a
+  // member account's organisms here are told to its person's home (services/federation/member-act/).
+  registerForwarding({ storage, config, peers }, config.nodeId);
+  registerMembershipNotices({ storage, config, peers });
 
   // The daily package update check needs the peers, so its handler is registered here rather than
   // with the other core handlers above (services/packages/peer/package-upstream-refresh.ts).

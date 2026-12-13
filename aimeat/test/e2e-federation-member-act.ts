@@ -1,0 +1,304 @@
+/**
+ * @file test/e2e-federation-member-act.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description One MCP for the whole network: a person's AI, connected to their home node only, works in
+ *   an organism on another node where the person has a member account (federation phase 3, plan
+ *   Development doc-mxm3wlczgwvg, decisions V1 to V7 of 2026-12-13), between TWO REAL NODES booted in
+ *   this process: H, the person's home, and V, the node that holds the member account.
+ *
+ *   WHAT IT ASSERTS:
+ *     - V tells H which organisms the member account is in, and H keeps it as the person's own record
+ *       `federation.memberships`; a membership that ends leaves the map.
+ *     - The person's agent on H calls aimeat_workspace_list for V's organism with no `node`: without the
+ *       person's leave it is refused with CONSENT_REQUIRED and the address that allows it with one
+ *       press; with it, the call runs on V and the answer names V.
+ *     - The agent reads and writes a document in V's workspace through H. On V the call runs as an
+ *       agent of the member account (one per agent at home), never as its owner, and V records the call
+ *       under it; both nodes write one usage row of the surface `federation` with the other's signature.
+ *     - aimeat_discover on H finds the document on V under `other_servers`, each entry naming V.
+ *     - The scopes are narrowed and never widened: an agent that may only read is refused a write at H,
+ *       and V's own scope list for H narrows the person in person.
+ *     - What may not leave an organism stays on V when V classifies its content.
+ *     - V refuses a forwarded call that is unsigned, signed by a node that is not its peer, changed after
+ *       signing, sent again, for a person of another node, for an agent of another person, for a person
+ *       with no member account, for a closed member account, and for a tool that is not forwarded.
+ *     - H refuses a membership notice that is unsigned or names a person of another node.
+ *
+ *   The two nodes follow the run's backend (test/helpers/own-node-db.ts).
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-member-act
+ * @version-history
+ *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
+ */
+import type { Server } from 'node:http';
+import { sign, generateKeyPair } from '../src/auth/keypair.js';
+import type { AimeatConfig } from '../src/config.js';
+import type { Storage } from '../src/storage/interface.js';
+import type { UsageCallRecord } from '../src/storage/types/usage.js';
+import { audienceProof, signNodeRequest } from '../src/services/signed-node-request.js';
+import { pqRequestHeaders } from '../src/auth/pq-request.js';
+import { HOME_SIGN_IN_PEER_FROM } from '../src/config/federation.js';
+import { memberAccountName } from '../src/services/federation/member-account/account.js';
+import { actSignedFields, type ActBody } from '../src/services/federation/member-act/wire.js';
+import { relayAgentName } from '../src/services/federation/member-act/relay-agent.js';
+import { MEMBERSHIPS_KEY } from '../src/services/federation/member-act/memberships.js';
+import { onUsageRecorded } from '../src/services/usage/usage-buffer.js';
+import { bootNode, setupOperator, addPeer, auth, sleep, type NodeState } from './helpers/federation-two-node.js';
+import { suitePort } from './helpers/free-port.js';
+import { registerOwner } from './helpers/owner-login.js';
+import { makeAgent, openSession, callTool, type McpSession, type McpAgent } from './helpers/mcp-session.js';
+import { BASE as RUNNER_BASE, test, assert, finish } from './helpers/harness.js';
+
+const stamp = Date.now().toString(36);
+const H_ID = `aimeat-home-fa-${stamp}`;
+const V_ID = `aimeat-visit-fa-${stamp}`;
+/** The workspace id V gives the team's workspace. */
+let WS = '';
+const DOC_TITLE = `Lingonberry plan ${stamp}`;
+
+let H!: NodeState;
+let V!: NodeState;
+let person = { name: '', token: '' };
+let personGhii = '';
+let memberName = '';
+let orgId = '';
+let reader!: McpAgent;
+let writer!: McpAgent;
+let readerSession!: McpSession;
+let writerSession!: McpSession;
+const usage: UsageCallRecord[] = [];
+
+async function heartbeat(from: NodeState, to: NodeState): Promise<void> {
+    const payload = { node_id: from.nodeId, timestamp: new Date().toISOString(), version: 'v1', software_version: HOME_SIGN_IN_PEER_FROM, stats: { uptime_hours: 1 } };
+    const signed = JSON.stringify(payload);
+    const body = JSON.stringify({ ...payload, signature: await sign(from.nodeKey.privateKey, signed), ...await audienceProof(from.nodeKey.privateKey, signed, to.nodeId) });
+    const r = await to.json('/v1/federation/ping', { method: 'POST', body, headers: pqRequestHeaders(`${to.baseUrl}/v1/federation/ping`, { method: 'POST', body }) });
+    assert(r.status === 200, `signed heartbeat ${from.nodeId} → ${to.nodeId}: ${r.status} ${JSON.stringify(r.body)}`);
+}
+
+async function eventually(label: string, check: () => Promise<boolean>): Promise<void> {
+    for (let i = 0; i < 120; i++) {
+        if (await check()) return;
+        await sleep(50);
+    }
+    assert(false, `${label}: not reached in 6 s`);
+}
+
+type Signer = Pick<NodeState, 'storage' | 'config'>;
+
+/** A forwarded call sent to V by hand, signed by `signer` over `body`; `sent` is what goes when it differs. */
+async function act(signer: Signer, body: ActBody, sent: ActBody = body, headersOverride?: Record<string, string>): Promise<{ status: number; body: any; headers: Record<string, string> }> {
+    const url = `${V.baseUrl}/v1/federation/act`;
+    const signed = headersOverride ?? await signNodeRequest(signer.storage, signer.config, V_ID, actSignedFields(body));
+    const text = JSON.stringify(sent);
+    const headers = { 'Content-Type': 'application/json', ...signed };
+    const r = await V.json('/v1/federation/act', { method: 'POST', body: text, headers: { ...headers, ...pqRequestHeaders(url, { method: 'POST', body: text, headers }) } });
+    return { ...r, headers: signed };
+}
+
+function actBody(over: Partial<ActBody> = {}): ActBody {
+    return {
+        request_id: `fa-${Math.random().toString(36).slice(2, 14)}`, ghii: personGhii, agent: reader.gaii,
+        scopes: ['memory:read', 'organism:read'], tool: 'aimeat_workspace_list', input: { organism_id: orgId }, ...over,
+    };
+}
+
+async function strangerSigner(): Promise<Signer> {
+    const key = await generateKeyPair();
+    return { storage: { getNodeKey: async () => key } as unknown as Storage, config: { nodeId: `aimeat-stranger-fa-${stamp}` } as AimeatConfig };
+}
+
+async function membershipMap(): Promise<any> {
+    return (await H.storage.getMemory(personGhii, MEMBERSHIPS_KEY))?.value ?? null;
+}
+
+console.log('\n=== One MCP for the whole network: a forwarded tool call ===\n');
+
+const servers: Server[] = [];
+const stopUsage = onUsageRecorded(call => { if (call.surface === 'federation') usage.push(call); });
+try {
+    await test('H and V boot as member peers that carry a sign-in; the person signs in on V once and gets a member account', async () => {
+        // The blocks of e2e-federation-member-account, which this suite shares: a lane runs one at a time.
+        H = await bootNode(suitePort(31500, RUNNER_BASE), H_ID, { federationAuthPolicy: 'all_peers' });
+        servers.push(H.server);
+        V = await bootNode(suitePort(31600, RUNNER_BASE), V_ID, { federationAuthPolicy: 'all_peers', federationMemberAccounts: true });
+        servers.push(V.server);
+        await setupOperator(H, `fahomeop${stamp}`);
+        await setupOperator(V, `favisitop${stamp}`);
+        await addPeer(H, V_ID, V.baseUrl, V.nodeKey.publicKey, { tier: 'member', allow_federated_auth: true });
+        await addPeer(V, H_ID, H.baseUrl, H.nodeKey.publicKey, { tier: 'member', allow_federated_auth: true });
+        await heartbeat(H, V);
+        await heartbeat(V, H);
+        const p = await registerOwner(H.baseUrl, `fahome${stamp}`);
+        person = { name: p.name, token: p.token };
+        personGhii = `${p.name}@${H_ID}`;
+        memberName = memberAccountName(personGhii);
+        const consent = { recipient: `node:${V_ID}`, scope: 'auth', data_pattern: '_identity', purpose: 'federation_login' };
+        const c = await H.json('/v1/consent', { method: 'POST', headers: auth(person.token), body: JSON.stringify(consent) });
+        assert(c.status === 201, `sign-in consent: ${c.status} ${JSON.stringify(c.body?.error)}`);
+        const a = await H.json('/v1/federation/auth/attest', { method: 'POST', headers: auth(person.token), body: JSON.stringify({ audience: V_ID }) });
+        assert(a.status === 200, `attest: ${a.status} ${JSON.stringify(a.body)}`);
+        const s = await V.json('/v1/ghii/login/federated', { method: 'POST', body: JSON.stringify({ attestation: a.body.data.attestation, signature: a.body.data.signature }) });
+        assert(s.status === 200 && s.body.data.member_account === true, `member account sign-in: ${s.status} ${JSON.stringify(s.body?.data ?? s.body)}`);
+        await eventually('the sign-in puts V on the person\'s map', async () => !!(await membershipMap())?.nodes?.[V_ID]);
+    });
+
+    await test('V\'s admin adds the person to a team with a workspace, and H\'s map learns the organism', async () => {
+        const made = await V.json('/v1/organisms', {
+            method: 'POST', headers: auth(V.ownerToken),
+            body: JSON.stringify({ name: `Forwarding team ${stamp}`, description: 'A team across two nodes', type: 'team', visibility: 'private' }),
+        });
+        assert(made.status === 201, `create organism: ${made.status} ${JSON.stringify(made.body?.error)}`);
+        orgId = made.body.data.organism.id;
+        const vAgent = await makeAgent(V.baseUrl, { name: V.ownerName, token: V.ownerToken }, ['organism:read', 'organism:write', 'organism:invite', 'memory:read', 'memory:write'], `faadmin${stamp}`.slice(0, 30));
+        const vs = await openSession(V.baseUrl, vAgent.token, 'fa-v-admin');
+        const ws = await callTool(vs, 'aimeat_workspace_create', {
+            organism_id: orgId, name: 'Team notes',
+            manifest: { objectTypes: [{ name: 'notes', namespace: 'shared.notes', mode: 'document', writeRole: 'member' }] },
+        });
+        assert(!ws.isError && typeof ws.data.ws === 'string', `workspace: ${ws.text.slice(0, 300)}`);
+        WS = ws.data.ws;
+        const doc = await callTool(vs, 'aimeat_workspace_write', { organism_id: orgId, ws: WS, space: 'notes', id: 'plan', value: { title: DOC_TITLE, markdown: 'Pick them in August.' } });
+        assert(!doc.isError, `document: ${doc.text.slice(0, 300)}`);
+        await callTool(vs, 'aimeat_workspace_publish', { organism_id: orgId, ws: WS, space: 'notes', id: 'plan' });
+        const add = await V.json(`/v1/organisms/${orgId}/members`, { method: 'POST', headers: auth(V.ownerToken), body: JSON.stringify({ ghii: personGhii, role: 'member' }) });
+        assert(add.status === 201, `add member: ${add.status} ${JSON.stringify(add.body)}`);
+        // As for a member of V's own: the workspace is its creator's until the admin lets them in.
+        const grant = await callTool(vs, 'aimeat_workspace_member_grant', { organism_id: orgId, ws: WS, grantee: memberName, role: 'contributor' });
+        assert(!grant.isError, `workspace grant: ${grant.text.slice(0, 300)}`);
+        await eventually('the map names the organism on V', async () => !!(await membershipMap())?.nodes?.[V_ID]?.organisms?.some((o: any) => o.id === orgId));
+    });
+
+    await test('without the person\'s leave, a forwarded call is refused with the address that allows it with one press', async () => {
+        reader = await makeAgent(H.baseUrl, person, ['organism:read', 'memory:read'], `fareader${stamp}`.slice(0, 30));
+        writer = await makeAgent(H.baseUrl, person, ['organism:read', 'organism:write', 'memory:read', 'memory:write'], `fawriter${stamp}`.slice(0, 30));
+        readerSession = await openSession(H.baseUrl, reader.token, 'fa-reader');
+        writerSession = await openSession(H.baseUrl, writer.token, 'fa-writer');
+        const r = await callTool(readerSession, 'aimeat_workspace_list', { organism_id: orgId });
+        assert(r.isError && r.text.startsWith('CONSENT_REQUIRED') && r.text.includes(`/v1/allow?act_node=${V_ID}`), `no consent: ${r.text.slice(0, 400)}`);
+        const c = await H.json('/v1/consent', { method: 'POST', headers: auth(person.token), body: JSON.stringify({ recipient: `node:${V_ID}`, scope: 'auth', data_pattern: '_act', purpose: 'federation_act' }) });
+        assert(c.status === 201, `act consent: ${c.status} ${JSON.stringify(c.body?.error)}`);
+    });
+
+    await test('with it, the agent on H lists and reads V\'s workspace with no node named, and the answer names V', async () => {
+        const list = await callTool(readerSession, 'aimeat_workspace_list', { organism_id: orgId });
+        assert(!list.isError && list.data.node === V_ID, `list: ${list.text.slice(0, 400)}`);
+        assert(JSON.stringify(list.data.result).includes(WS), `the workspace is listed: ${list.text.slice(0, 400)}`);
+        const read = await callTool(readerSession, 'aimeat_workspace_read', { organism_id: orgId, ws: WS, ids: ['plan'] });
+        assert(!read.isError && read.data.node === V_ID && JSON.stringify(read.data.result).includes('Pick them in August.'), `read: ${read.text.slice(0, 400)}`);
+    });
+
+    await test('on V the call ran as an agent of the member account, and both nodes recorded it with the other\'s signature', async () => {
+        const relay = await V.storage.getAgent(`${relayAgentName(reader.gaii)}#${memberName}@${V_ID}`);
+        assert(!!relay && relay.owner === memberName && relay.registeredBy === `federation:${H_ID}`, `relay agent: ${JSON.stringify(relay)}`);
+        assert(!(relay!.defaultScopes ?? []).includes('organism:write'), `the relay holds the reader's scopes only: ${JSON.stringify(relay!.defaultScopes)}`);
+        const out = usage.find(u => u.ownerGhii === personGhii && u.coordinate === `aimeat_workspace_read@${V_ID}` && u.outcome === 'ok');
+        const inn = usage.find(u => u.actorGaii === relay!.gaii && u.coordinate === `aimeat_workspace_read@${H_ID}` && u.outcome === 'ok');
+        assert(!!out && !!inn && out.meta.request_id === inn.meta.request_id, `one request id on both: ${JSON.stringify({ out: out?.meta, inn: inn?.meta })}`);
+        assert(!!out!.meta.receipt_signature && out!.meta.receipt_signature === inn!.meta.receipt_signature && out!.meta.home_signature === inn!.meta.home_signature,
+            `both signatures on both rows: ${JSON.stringify({ out: out!.meta, inn: inn!.meta })}`);
+    });
+
+    await test('the writer writes a document on V through H; the reader is refused the write at H', async () => {
+        const w = await callTool(writerSession, 'aimeat_workspace_write', { organism_id: orgId, ws: WS, space: 'notes', id: 'from-home', value: { title: 'Written from home', markdown: 'Hello from H.' } });
+        assert(!w.isError && w.data.node === V_ID, `write: ${w.text.slice(0, 400)}`);
+        const back = await callTool(writerSession, 'aimeat_workspace_read', { organism_id: orgId, ws: WS, ids: ['from-home'] });
+        assert(JSON.stringify(back.data.result ?? '').includes('Hello from H.'), `the document is on V: ${back.text.slice(0, 400)}`);
+        const refused = await H.json('/v1/federation/forward', { method: 'POST', headers: auth(reader.token), body: JSON.stringify({ node: V_ID, tool: 'aimeat_workspace_write', input: { organism_id: orgId, ws: WS, space: 'notes', id: 'nope', value: { title: 'x', markdown: 'x' } } }) });
+        assert(refused.status === 403 && refused.body.error?.code === 'SCOPE_DENIED', `reader write: ${refused.status} ${JSON.stringify(refused.body)}`);
+    });
+
+    await test('V\'s scope list for H narrows even the person in person, and a narrowed write is V\'s refusal', async () => {
+        const peers = await V.json(`/v1/federation/peers/${H_ID}`, { method: 'PUT', headers: { ...auth(V.ownerToken), 'Content-Type': 'application/json' }, body: JSON.stringify({ federation_auth_scopes: ['organism:read', 'memory:read'] }) });
+        assert(peers.status === 200, `narrow H on V: ${peers.status} ${JSON.stringify(peers.body)}`);
+        try {
+            const w = await H.json('/v1/federation/forward', { method: 'POST', headers: auth(person.token), body: JSON.stringify({ node: V_ID, tool: 'aimeat_workspace_write', input: { organism_id: orgId, ws: WS, space: 'notes', id: 'narrowed', value: { title: 'x', markdown: 'x' } } }) });
+            assert(w.status === 403, `a write within organism:read: ${w.status} ${JSON.stringify(w.body)}`);
+            const r = await H.json('/v1/federation/forward', { method: 'POST', headers: auth(person.token), body: JSON.stringify({ node: V_ID, tool: 'aimeat_workspace_list', input: { organism_id: orgId } }) });
+            assert(r.status === 200 && r.body.data.node === V_ID, `a read still works: ${r.status} ${JSON.stringify(r.body)}`);
+        } finally {
+            await V.json(`/v1/federation/peers/${H_ID}`, { method: 'PUT', headers: { ...auth(V.ownerToken), 'Content-Type': 'application/json' }, body: JSON.stringify({ federation_auth_scopes: [] }) });
+        }
+    });
+
+    await test('aimeat_discover on H finds the document on V under other_servers, each entry naming V', async () => {
+        const d = await callTool(readerSession, 'aimeat_discover', { q: 'Lingonberry', scope: 'shared' });
+        assert(!d.isError, `discover: ${d.text.slice(0, 300)}`);
+        const other = d.data.other_servers;
+        assert(other && other.servers.some((s: any) => s.node === V_ID), `V was asked: ${JSON.stringify(other)}`);
+        assert(other.entries.some((e: any) => e.node === V_ID && JSON.stringify(e).includes('Lingonberry')), `the entry names V: ${JSON.stringify(other).slice(0, 600)}`);
+    });
+
+    await test('what may not leave an organism stays on V when V classifies its content', async () => {
+        const mode = V.config.classificationMode;
+        V.config.classificationMode = 'all';
+        try {
+            const read = await callTool(readerSession, 'aimeat_workspace_read', { organism_id: orgId, ws: WS, ids: ['plan'] });
+            assert(!JSON.stringify(read.data?.result ?? read.text).includes('Pick them in August.'), `kept on V: ${read.text.slice(0, 400)}`);
+        } finally {
+            V.config.classificationMode = mode;
+        }
+    });
+
+    // ─── V's refusals ───
+    await test('V refuses a forwarded call unsigned, from a stranger, changed after signing, or sent twice', async () => {
+        const unsigned = await V.json('/v1/federation/act', { method: 'POST', body: JSON.stringify(actBody()) });
+        assert(unsigned.status === 401, `unsigned: ${unsigned.status} ${JSON.stringify(unsigned.body)}`);
+        const stranger = await act(await strangerSigner(), actBody());
+        assert(stranger.status === 403 && stranger.body.error?.code === 'NOT_A_PEER', `stranger: ${stranger.status} ${JSON.stringify(stranger.body)}`);
+        const b = actBody();
+        const changed = await act(H, b, { ...b, input: { organism_id: 'another' } });
+        assert(changed.status === 401, `changed input: ${changed.status} ${JSON.stringify(changed.body)}`);
+        const widened = await act(H, b, { ...b, scopes: ['organism:read', 'organism:write'] });
+        assert(widened.status === 401, `widened scopes: ${widened.status} ${JSON.stringify(widened.body)}`);
+        const once = await act(H, b);
+        assert(once.status === 200 && once.body.data.ok === true, `the signed call: ${once.status} ${JSON.stringify(once.body).slice(0, 300)}`);
+        const twice = await act(H, b, b, once.headers);
+        assert(twice.status === 401 && twice.body.error?.code === 'REPLAYED', `sent twice: ${twice.status} ${JSON.stringify(twice.body)}`);
+    });
+
+    await test('V refuses a call for another node\'s person, another person\'s agent, a tool that is not forwarded, and a person with no member account', async () => {
+        const foreign = await act(H, actBody({ ghii: `${person.name}@aimeat-elsewhere-${stamp}`, agent: `x#${person.name}@aimeat-elsewhere-${stamp}` }));
+        assert(foreign.status === 403 && foreign.body.error?.code === 'NOT_THEIR_PERSON', `another node's person: ${foreign.status} ${JSON.stringify(foreign.body)}`);
+        const other = await registerOwner(H.baseUrl, `fanever${stamp}`);
+        const agentOfOther = await act(H, actBody({ agent: `bot#${other.name}@${H_ID}` }));
+        assert(agentOfOther.status === 403 && agentOfOther.body.error?.code === 'NOT_THEIR_AGENT', `another person's agent: ${agentOfOther.status} ${JSON.stringify(agentOfOther.body)}`);
+        const wallet = await act(H, actBody({ tool: 'aimeat_wallet_balance', input: {} }));
+        assert(wallet.status === 400 && wallet.body.error?.code === 'NOT_FORWARDED', `wallet: ${wallet.status} ${JSON.stringify(wallet.body)}`);
+        const none = await act(H, actBody({ ghii: `${other.name}@${H_ID}`, agent: `${other.name}@${H_ID}` }));
+        assert(none.status === 404 && none.body.error?.code === 'NO_MEMBER_ACCOUNT', `no member account: ${none.status} ${JSON.stringify(none.body)}`);
+    });
+
+    await test('a closed member account runs nothing, and opening it again lets the call through', async () => {
+        await V.storage.updateOwner(memberName, { disabledAt: new Date().toISOString(), disabledBy: 'test' } as never);
+        try {
+            const closed = await act(H, actBody());
+            assert(closed.status === 403 && closed.body.error?.code === 'ACCOUNT_DISABLED', `closed: ${closed.status} ${JSON.stringify(closed.body)}`);
+        } finally {
+            await V.storage.updateOwner(memberName, { disabledAt: null, disabledBy: null } as never);
+        }
+        const open = await act(H, actBody());
+        assert(open.status === 200 && open.body.data.ok === true, `opened: ${open.status} ${JSON.stringify(open.body).slice(0, 300)}`);
+    });
+
+    // ─── H's refusals, and the end of a membership ───
+    await test('H refuses a membership notice that is unsigned or names a person of another node', async () => {
+        const unsigned = await H.json('/v1/federation/membership-notice', { method: 'POST', body: JSON.stringify({ ghii: personGhii, organisms: [] }) });
+        assert(unsigned.status === 401, `unsigned: ${unsigned.status} ${JSON.stringify(unsigned.body)}`);
+        const elsewhere = await H.json('/v1/federation/membership-notice', { method: 'POST', body: JSON.stringify({ ghii: `${person.name}@${V_ID}`, organisms: [] }) });
+        assert(elsewhere.status === 400 && elsewhere.body.error?.code === 'NOT_OUR_PERSON', `another node's person: ${elsewhere.status} ${JSON.stringify(elsewhere.body)}`);
+    });
+
+    await test('the person leaves V\'s team, and the organism leaves H\'s map', async () => {
+        const m = await V.storage.getMembership(orgId, memberName);
+        assert(!!m, 'the membership is on V');
+        await V.storage.deleteMembership(m!.id);
+        await eventually('the map forgets the organism', async () => !(await membershipMap())?.nodes?.[V_ID]?.organisms?.some((o: any) => o.id === orgId));
+        assert(!!(await membershipMap())?.nodes?.[V_ID], 'V stays on the map: the member account is still there');
+    });
+} finally {
+    stopUsage();
+    for (const s of servers) s.close();
+}
+
+finish();

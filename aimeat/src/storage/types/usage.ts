@@ -22,6 +22,7 @@
  * @usage
  *   import type { UsageCallInput } from '../storage/interface.js';
  * @version-history
+ *   2026-12-13 — The surface `federation`: a tool call forwarded to or run for a member-account node.
  *   2026-11-24 — A call carries `answerChars`, the size of the text it answered with, and the rollup
  *     its sum, its maximum and the count of answers over the tool answer budget
  *     (models/answer-budget.ts): which tool's answers grow is read from the usage report.
@@ -48,6 +49,13 @@ export type UsageSurface =
    * "how much are we using what people attached" with our own traffic mixed in.
    */
   | 'mcp-remote'
+  /**
+   * A tool call a person's home node forwarded to a node where they have a member account, or ran
+   * there for one (federation phase 3). Both nodes write one row under the same request id, each
+   * with the other node's signature (decision V7 of 2026-12-13). Its coordinate is `<tool>@<node>`,
+   * the node being the other one.
+   */
+  | 'federation'
   | 'http'
   | 'operator';
 

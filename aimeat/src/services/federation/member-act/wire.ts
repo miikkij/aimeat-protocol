@@ -1,0 +1,105 @@
+/**
+ * @file src/services/federation/member-act/wire.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description What a home node sends when it forwards one tool call of its person to a node where the
+ *   person has a member account, and the receipt that node answers with (federation phase 3, decisions
+ *   V1, V3 and V7 of 2026-12-13). Both sides read this file, so the two cannot sign different things.
+ *
+ *   THE REQUEST. POST /v1/federation/act with `{ request_id, ghii, agent, scopes, tool, input }`, signed
+ *   by the home node (services/signed-node-request.ts signNodeRequest) over the fields of
+ *   actSignedFields(): the person, the acting agent, the scopes, the tool, the request id and the
+ *   SHA-256 of the input as JSON. So the input cannot be changed on the way, and the signed request is
+ *   taken once (the nonce).
+ *
+ *   THE RECEIPT. The node that ran the call signs `{ request_id, node, home, ghii, agent, tool, status,
+ *   result_hash, at }` with its own key. The home node checks it with the key it holds for that peer
+ *   and keeps both signatures with the usage row (decision V7, P20): its own over the request, and the
+ *   other node's over the answer.
+ * @structure ActBody · actBodySchema · inputHash() · actSignedFields() · ActReceipt · receiptMessage() ·
+ *   signReceipt() · receiptValid()
+ * @usage const headers = await signNodeRequest(storage, config, peer.nodeId, actSignedFields(body));
+ * @version-history
+ *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
+ */
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
+import { sign, verify } from '../../../auth/keypair.js';
+import { NODE_ID_SCHEMA } from '../../../tool-catalog/member-node.js';
+
+/** The largest tool input a forwarded call carries, as JSON. The same as one memory value. */
+export const ACT_INPUT_MAX_BYTES = 1024 * 1024;
+
+export const actBodySchema = z.object({
+  request_id: z.string().regex(/^fa-[a-z0-9]{8,64}$/),
+  /** The person, a GHII of the sending node. */
+  ghii: z.string().min(3).max(320),
+  /** Who acts at home: the agent's GAII, or the person's GHII when they act in person. */
+  agent: z.string().min(3).max(400),
+  /** What the actor may do at home. The receiving node narrows it further and never widens it. */
+  scopes: z.array(z.string().min(1).max(120)).max(200),
+  tool: z.string().min(3).max(120),
+  input: z.record(z.string(), z.unknown()),
+}).strict();
+
+export type ActBody = z.infer<typeof actBodySchema>;
+
+/** SHA-256 of the input as JSON, hex. JSON.stringify keeps the key order, so both sides get one string. */
+export function inputHash(input: unknown): string {
+  return createHash('sha256').update(JSON.stringify(input ?? {})).digest('hex');
+}
+
+/** The fields the home node's signature covers. */
+export function actSignedFields(body: ActBody): Record<string, string> {
+  return {
+    request_id: body.request_id,
+    ghii: body.ghii,
+    agent: body.agent,
+    scopes: [...body.scopes].sort().join(' '),
+    tool: body.tool,
+    input_hash: inputHash(body.input),
+  };
+}
+
+export interface ActReceipt {
+  request_id: string;
+  /** The node that ran the call. */
+  node: string;
+  /** The home node that asked. */
+  home: string;
+  ghii: string;
+  agent: string;
+  tool: string;
+  /** The status the tool answered with on the node that ran it. */
+  status: number;
+  result_hash: string;
+  at: string;
+  signature: string;
+}
+
+export const receiptSchema = z.object({
+  request_id: z.string(), node: NODE_ID_SCHEMA, home: NODE_ID_SCHEMA, ghii: z.string(), agent: z.string(),
+  tool: z.string(), status: z.number().int(), result_hash: z.string(), at: z.string(), signature: z.string(),
+});
+
+/** The string a receipt's signature covers. The key order is the wire format. */
+export function receiptMessage(r: Omit<ActReceipt, 'signature'>): string {
+  return `aimeat-member-act-receipt\n${JSON.stringify({
+    request_id: r.request_id, node: r.node, home: r.home, ghii: r.ghii, agent: r.agent,
+    tool: r.tool, status: r.status, result_hash: r.result_hash, at: r.at,
+  })}`;
+}
+
+export async function signReceipt(privateKey: string, r: Omit<ActReceipt, 'signature'>): Promise<ActReceipt> {
+  return { ...r, signature: await sign(privateKey, receiptMessage(r)) };
+}
+
+/** Is this receipt signed by `publicKey`, for this request, over this result? */
+export async function receiptValid(
+  publicKey: string, receipt: ActReceipt, expect: { request_id: string; node: string; home: string; result: unknown },
+): Promise<boolean> {
+  if (receipt.request_id !== expect.request_id || receipt.node !== expect.node || receipt.home !== expect.home) return false;
+  if (receipt.result_hash !== inputHash(expect.result)) return false;
+  const { signature, ...signed } = receipt;
+  return verify(publicKey, receiptMessage(signed), signature);
+}

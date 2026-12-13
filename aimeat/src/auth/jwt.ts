@@ -10,6 +10,9 @@
  * @structure initNodeKeys / AccountDisabledError / issueJWT / verifyJWT (+ asVisitor) / generateSessionId / tokenIdOf / revokeToken / isRevoked
  * @usage import { issueJWT, verifyJWT } from '../auth/jwt.js';
  * @version-history
+ *   v1.15.0 — 2026-12-13 — The `relay` claim: the home node a forwarded call of a member account came
+ *     through (services/federation/member-act/act.ts). Grants nothing; classification reads it, so what
+ *     may not leave an organism does not go back to that node (federation phase 3).
  *   v1.14.0 — 2026-12-08 — The `app_space: 'draft'` claim of an app token minted for the app's draft
  *     origin (routes/app-grants.ts), read by services/app-space/access.ts. It grants nothing.
  *   v1.13.0 — 2026-12-03 — initNodeKeys also derives the node's ML-DSA-65 key (getNodeMlDsaKey), and
@@ -150,6 +153,10 @@ export interface JWTPayload {
    *  token as this node's MCP endpoint (mcp/oauth-binding.ts); the MCP endpoint refuses a token whose
    *  audience is another resource. */
   aud?: string;
+  /** The home node a forwarded call of a member account came through (federation phase 3). Written
+   *  only by services/federation/member-act/act.ts on the short token it runs the call with. Grants
+   *  nothing: classification reads it as a reader whose answer leaves this node for that one. */
+  relay?: string;
 }
 
 /** Generate a unique session ID for JWT tracking. */
@@ -207,6 +214,7 @@ export async function issueJWT(payload: JWTPayload, ttlSeconds: number, sessionI
     ...(payload.via === 'pat' ? { via: 'pat' } : {}),
     ...(payload.pat ? { pat: payload.pat } : {}),
     ...(typeof payload.auth_time === 'number' ? { auth_time: payload.auth_time } : {}),
+    ...(payload.relay ? { relay: payload.relay } : {}),
     // `anonymous` is NOT written, on purpose (secaudit 2026-10, anonymous-claim-not-signed). The one
     // mint that sets it is POST /v1/auth/anonymous, and requireAuth() refuses every credential that
     // carries the flag, so a signed claim would refuse that token on POST /v1/memory and the
@@ -252,6 +260,7 @@ export interface VerifiedToken {
   pat?: string;         // `pat`: the id of the personal access token a JWT was minted from
   authTime?: number;   // `auth_time`: when the owner approved this token's chain (ecosystem apps)
   aud?: string | string[]; // `aud`: the resource the token is for (MCP OAuth tokens name the MCP endpoint)
+  relay?: string;       // `relay`: the home node a member account's forwarded call came through
 }
 
 /**
@@ -335,6 +344,7 @@ export async function verifyJWT(token: string): Promise<VerifiedToken | null> {
       ...(typeof payload.auth_time === 'number' ? { authTime: payload.auth_time } : {}),
       // Carried as written; the MCP endpoint judges it (mcp/oauth-binding.ts mcpAudienceRefusal).
       ...(typeof payload.aud === 'string' || Array.isArray(payload.aud) ? { aud: payload.aud } : {}),
+      ...(typeof payload.relay === 'string' && payload.relay ? { relay: payload.relay } : {}),
     });
   } catch {
     // Fail-closed by design: any verification error (bad signature, expiry, malformed claims) means

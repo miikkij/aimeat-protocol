@@ -1,0 +1,167 @@
+/**
+ * @file src/services/federation/member-act/forward.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The home node's half of a forwarded tool call (federation phase 3, decisions V1, V3, V5
+ *   and V7 of 2026-12-13): a person's AI, connected to their home node only, calls a tool for an
+ *   organism, a workspace or an app on another node where the person has a member account, and this
+ *   node sends the call there and hands back the answer.
+ *
+ *   ONE IMPLEMENTATION. The node MCP's wrapper (mcp/member-node-forward.ts), POST
+ *   /v1/federation/forward (routes/federation-sync/member-act.ts, which the connector MCP and the CLI
+ *   dispatch call) and aimeat_discover's search of the person's other nodes (discover.ts) all call
+ *   forwardToolCall().
+ *
+ *   WHAT THIS NODE CHECKS before anything leaves: the tool is one that is forwarded
+ *   (tool-catalog/member-node.ts); the caller may use it here (its scopes cover the tool, as the MCP
+ *   surface already asks); the other node is an active peer; and the person has let this node act
+ *   for them there (consent.ts; without it 403 CONSENT_REQUIRED with the address where they allow it).
+ *   The other node checks everything again on its side (act.ts) and narrows the scopes further.
+ *
+ *   THE ANSWER keeps the other node's status and code for a refusal. The receipt it signs is checked
+ *   with the key this node holds for that peer, and the call is recorded as one usage row of the
+ *   surface `federation`, with this node's signature over the request and the other node's over the
+ *   answer (V7). The member account's organisms there, which come with every answer, update the
+ *   person's membership map (memberships.ts).
+ * @structure ForwardCaller · ForwardRefusal · registerForwarding() · forwardingDeps() · forwardToolCall() · nodeForCall()
+ * @usage const out = await forwardToolCall(deps, caller, { node, tool, input });
+ * @version-history
+ *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
+ */
+import { randomBytes } from 'node:crypto';
+import type { AimeatConfig } from '../../../config.js';
+import type { Storage } from '../../../storage/interface.js';
+import type { PeerInfo } from '../../federation.js';
+import { signNodeRequest } from '../../signed-node-request.js';
+import { PerNode } from '../../../auth/node-auth.js';
+import { peerFetch } from '../../../utils/peer-fetch.js';
+import { isMemberNodeTool } from '../../../tool-catalog/member-node.js';
+import { scopeAllowsTool } from '../../../tool-catalog/scopes.js';
+import { recordUsageCall } from '../../usage/usage-buffer.js';
+import { usageActorOfPrincipal } from '../../caller-facts.js';
+import { logger } from '../../../utils/logger.js';
+import { ACT_INPUT_MAX_BYTES, actSignedFields, receiptSchema, receiptValid, type ActBody } from './wire.js';
+import { actConsentRefusal, hasActConsent } from './consent.js';
+import { cleanOrganisms, forgetMemberNode, nodeOfOrganism, recordMemberships } from './memberships.js';
+
+export interface ForwardDeps { storage: Storage; config: AimeatConfig; peers: ReadonlyMap<string, PeerInfo> | undefined }
+
+/** Who asks: the principal at home (an agent's GAII or the person's GHII), the person, and what it may do. */
+export interface ForwardCaller { principal: string; ownerGhii: string; scopes: readonly string[] }
+
+export interface ForwardRefusal { ok: false; status: number; code: string; message: string; details?: unknown; node: string }
+export interface ForwardSuccess { ok: true; node: string; result: unknown; request_id: string }
+
+/** Each node's storage, config and live peer registry, filed at start (server-bootstrap/service-init.ts). */
+const filed = new PerNode<ForwardDeps>('none');
+
+/** File a node, so its MCP surface can forward (mcp/member-node-forward.ts reads it). */
+export function registerForwarding(deps: ForwardDeps, nodeId?: string): void {
+  filed.set(deps, nodeId);
+}
+
+/** The filed deps of `nodeId`, or undefined when that node filed none. */
+export function forwardingDeps(nodeId: string): ForwardDeps | undefined {
+  const d = filed.getFor(nodeId);
+  return d && d.config.nodeId === nodeId ? d : undefined;
+}
+
+/** How long the other node has, unless the caller says less (aimeat_discover gives 3 s, decision V6). */
+const DEFAULT_FORWARD_MS = 15_000;
+
+function refusal(node: string, status: number, code: string, message: string, details?: unknown): ForwardRefusal {
+  return { ok: false, status, code, message, node, ...(details !== undefined ? { details } : {}) };
+}
+
+/**
+ * The node a call goes to, or null for this node: `node` when the caller named another one, else the
+ * node of the call's organism on the person's membership map when this node does not hold it.
+ */
+export async function nodeForCall(
+  deps: Pick<ForwardDeps, 'storage' | 'config'>, ownerGhii: string, input: Record<string, unknown>,
+): Promise<string | null> {
+  const named = typeof input.node === 'string' ? input.node.trim() : '';
+  if (named) return named === deps.config.nodeId ? null : named;
+  const organismId = typeof input.organism_id === 'string' ? input.organism_id : '';
+  if (!organismId || await deps.storage.getOrganism(organismId)) return null;
+  return nodeOfOrganism(deps.storage, ownerGhii, organismId);
+}
+
+/** Send one tool call of `caller` to `node`, and give back its answer. Never throws. */
+export async function forwardToolCall(
+  deps: ForwardDeps, caller: ForwardCaller,
+  call: { node: string; tool: string; input: Record<string, unknown>; timeoutMs?: number },
+): Promise<ForwardSuccess | ForwardRefusal> {
+  const { storage, config } = deps;
+  const { node, tool } = call;
+  const { node: _drop, ...input } = call.input;
+  void _drop;
+  if (!isMemberNodeTool(tool)) {
+    return refusal(node, 400, 'NOT_FORWARDED', `${tool} works on this server only; it is not sent to another one.`);
+  }
+  if (node === config.nodeId) return refusal(node, 400, 'SAME_NODE', `${node} is this server; call ${tool} without node.`);
+  if (!scopeAllowsTool([...caller.scopes], tool)) {
+    return refusal(node, 403, 'SCOPE_DENIED', `This session may not use ${tool} here, so it is not sent to ${node} either.`);
+  }
+  const peer = deps.peers?.get(node);
+  if (!peer || peer.status !== 'active') {
+    return refusal(node, 404, 'NOT_A_PEER', `${config.nodeId} has no active link to ${node}, so it cannot send the call there.`);
+  }
+  if (!await hasActConsent(storage, caller.ownerGhii, node)) {
+    const r = actConsentRefusal(config, node);
+    return refusal(node, r.status, r.code, r.message, r.details);
+  }
+  const body: ActBody = {
+    request_id: `fa-${randomBytes(12).toString('hex')}`,
+    ghii: caller.ownerGhii, agent: caller.principal, scopes: [...caller.scopes], tool, input,
+  };
+  const text = JSON.stringify(body);
+  if (Buffer.byteLength(text) > ACT_INPUT_MAX_BYTES) {
+    return refusal(node, 413, 'TOO_LARGE', `The input is larger than ${ACT_INPUT_MAX_BYTES} bytes, the most one forwarded call carries.`);
+  }
+  const started = Date.now();
+  const headers = await signNodeRequest(storage, config, node, actSignedFields(body));
+  if (!headers['x-signature']) return refusal(node, 503, 'NO_NODE_KEY', `${config.nodeId} has no signing key yet, so it cannot send calls to other servers.`);
+  const answer = await peerFetch(`${peer.url.replace(/\/+$/, '')}/v1/federation/act`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: text,
+  }, { timeoutMs: call.timeoutMs ?? DEFAULT_FORWARD_MS });
+  const record = (outcome: 'ok' | 'refused' | 'error', reason: string, receiptSignature = '') => recordUsageCall({
+    ownerGhii: caller.ownerGhii, actorGaii: caller.principal, actorKind: usageActorOfPrincipal(caller.principal), surface: 'federation',
+    coordinate: `${tool}@${node}`, outcome, reason, durationMs: Date.now() - started,
+    meta: { request_id: body.request_id, direction: 'out', home_signature: headers['x-signature'], receipt_signature: receiptSignature },
+  });
+  if (!answer.ok) {
+    record('error', answer.reason);
+    return refusal(node, 502, 'NODE_UNREACHABLE', `${node} did not answer (${answer.reason}). Try again later.`);
+  }
+  const envelope = (answer.json ?? {}) as { data?: Record<string, unknown>; error?: { code?: string; message?: string } };
+  if (answer.status >= 400 || !envelope.data) {
+    const code = envelope.error?.code ?? 'FORWARD_REFUSED';
+    record(answer.status === 403 || answer.status === 401 ? 'refused' : 'error', code);
+    // The node said the person has no member account there: it leaves the person's map.
+    if (code === 'NO_MEMBER_ACCOUNT') await forgetMemberNode(storage, caller.ownerGhii, node).catch(err => logger.warn('The membership map could not be updated', { node, error: (err as Error).message }));
+    return refusal(node, answer.status >= 400 ? answer.status : 502, code, envelope.error?.message ?? `${node} did not run the call.`);
+  }
+  const data = envelope.data;
+  const receipt = receiptSchema.safeParse(data.receipt);
+  const ok = data.ok === true;
+  const signedOver = ok ? data.result : data.error;
+  if (!receipt.success || !await receiptValid(peer.publicKey, receipt.data, { request_id: body.request_id, node, home: config.nodeId, result: signedOver })) {
+    record('error', 'BAD_RECEIPT');
+    logger.warn('A forwarded call came back without a valid receipt', { node, tool });
+    return refusal(node, 502, 'BAD_RECEIPT', `${node} answered without a valid signed receipt, so the answer is not used.`);
+  }
+  try {
+    await recordMemberships(storage, caller.ownerGhii, node, cleanOrganisms(data.memberships));
+  } catch (err) {
+    logger.warn('The membership map could not be updated', { node, error: (err as Error).message });
+  }
+  const status = typeof data.status === 'number' ? data.status : 200;
+  if (!ok) {
+    const e = (data.error ?? {}) as { code?: string; message?: string; details?: unknown };
+    record(status === 403 || status === 401 ? 'refused' : 'error', e.code ?? 'FORWARD_REFUSED', receipt.data.signature);
+    return refusal(node, status, e.code ?? 'FORWARD_REFUSED', e.message ?? `${node} refused the call.`, e.details);
+  }
+  record('ok', '', receipt.data.signature);
+  return { ok: true, node, result: data.result, request_id: body.request_id };
+}

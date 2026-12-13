@@ -1,0 +1,69 @@
+/**
+ * @file src/tool-catalog/member-node.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The tools a person's home node forwards to another node where the person has a member
+ *   account (federation phase 3, decisions V3 and V4 of 2026-12-13), and the `node` field they take.
+ *
+ *   A person connects their AI to their home node only. A call to one of these tools that names an
+ *   organism, a workspace or an app on another node is sent there, signed by the home node, and the
+ *   other node runs the same tool for the person's member account (services/federation/member-act/).
+ *   The AI uses the same tools as before; `node` names the other node when the AI knows it (from
+ *   aimeat_discover or an earlier answer), and an organism the home node has on the person's
+ *   membership map finds its node without it.
+ *
+ *   WHICH TOOLS. Reading, writing and searching organisms, workspaces and apps, and an organism's
+ *   members, plus aimeat_discover (V4). Never an account, agent, wallet or operator tool: those
+ *   belong to the home node. Making, archiving, moving or deleting an organism, a workspace or an app
+ *   is not forwarded either; the person does that on the node itself.
+ *
+ *   The field is added to each tool's catalog entry here, in one place (tool-catalog/definitions.ts),
+ *   so the node MCP, the connector MCP and the CLI dispatch all take it, and `check:mcp-schemas`
+ *   holds the three to one schema.
+ * @structure MEMBER_NODE_TOOLS · NODE_FIELD · isMemberNodeTool() · withMemberNodeField()
+ * @usage const def = withMemberNodeField(definition);
+ * @version-history
+ *   v1.0.0 — 2026-12-13 — Initial (federation phase 3, decisions V3 and V4).
+ */
+import { z } from 'zod';
+import type { AimeatToolDefinition, ToolInputField } from './definitions/types.js';
+
+/** The tools a home node forwards to a member-account node (decision V4). */
+export const MEMBER_NODE_TOOLS: ReadonlySet<string> = new Set([
+  'aimeat_discover',
+  // Organisms: read, search, the members, and the person's own joining and leaving.
+  'aimeat_organism_list', 'aimeat_organism_get', 'aimeat_organism_overview', 'aimeat_organism_members',
+  'aimeat_organism_search', 'aimeat_organism_apps', 'aimeat_organism_invitations',
+  'aimeat_organism_invitation_respond', 'aimeat_organism_join', 'aimeat_organism_leave',
+  // Workspaces: read, write, search, comment.
+  'aimeat_workspace_list', 'aimeat_workspace_overview', 'aimeat_workspace_read', 'aimeat_workspace_write',
+  'aimeat_workspace_publish', 'aimeat_workspace_revert_to_draft', 'aimeat_workspace_doc_append',
+  'aimeat_workspace_doc_section_replace', 'aimeat_workspace_sections_set', 'aimeat_workspace_rows_read',
+  'aimeat_workspace_rows_append', 'aimeat_workspace_rows_stats', 'aimeat_workspace_comment',
+  'aimeat_workspace_comments', 'aimeat_workspace_suggestions', 'aimeat_workspace_members',
+  // Apps: read an app, call its tools, read and write its space.
+  'aimeat_app_list', 'aimeat_app_get', 'aimeat_app_tools_get', 'aimeat_app_tool_invoke',
+  'aimeat_app_space_read', 'aimeat_app_space_rows_read', 'aimeat_app_space_write', 'aimeat_app_space_rows_append',
+  'aimeat_app_feedback_send', 'aimeat_app_feedback_list',
+]);
+
+/** A node id as nodes name themselves: lowercase letters, digits and hyphens. */
+export const NODE_ID_SCHEMA = z.string().min(3).max(128).regex(/^[a-z0-9][a-z0-9-]*[a-z0-9]$/);
+
+/** The `node` field each forwarded tool takes. */
+export const NODE_FIELD: ToolInputField = {
+  type: 'string',
+  zod: NODE_ID_SCHEMA,
+  description: 'Another AIMEAT server where the person has a member account, as its node id (aimeat_discover names it on every result from there). '
+    + 'Leave it out for this server. An organism on another server is found without it once the person is a member there.',
+};
+
+export function isMemberNodeTool(name: string): boolean {
+  return MEMBER_NODE_TOOLS.has(name);
+}
+
+/** The definition with `node` among its inputs when it is a forwarded tool; otherwise unchanged. */
+export function withMemberNodeField(def: AimeatToolDefinition): AimeatToolDefinition {
+  if (!MEMBER_NODE_TOOLS.has(def.name) || def.input.node) return def;
+  return { ...def, input: { ...def.input, node: NODE_FIELD } };
+}

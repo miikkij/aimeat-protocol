@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Shared REST tool dispatch for node invoke, connector MCP and CLI.
  * @version-history
+ *   v1.41.0 -- 2026-12-13 -- withMemberNodeForwarding: a forwarded tool that names `node` goes to POST
+ *     /v1/federation/forward (federation phase 3).
  *   v1.40.0 -- 2026-12-08 -- appOrganismCliTools: an organism's app (one tool).
  *   v1.39.0 -- 2026-12-08 -- appTransferCliTools: moving an app, the erasure plan (two tools).
  *   v1.38.0 -- 2026-12-08 -- appSpaceCliTools: an app's own space (seven tools).
@@ -137,6 +139,7 @@ import { calibratorCliTools } from './tool-call-defs-calibrator.js';
 import { kycCliTools } from './tool-call-defs-kyc.js';
 import { financeCliTools } from './tool-call-defs-finance.js';
 import { withProvenanceCarrying } from './ai-provenance-carry.js';
+import { withMemberNodeForwarding } from './member-node-forward.js';
 
 // The full tool catalog is assembled from sibling group modules, preserving declaration order.
 //
@@ -221,7 +224,9 @@ export const CONNECT_CLI_TOOLS: ConnectCliToolDefinition[] = [
     ...calibratorCliTools,
     ...kycCliTools,
     ...financeCliTools,
-].map(withProvenanceCarrying).map(withDeclaredInputOnly);
+// A forwarded tool that names `node` goes to the home node's POST /v1/federation/forward
+// (./member-node-forward.ts), after the declared-input check, which knows `node` from the catalog.
+].map(withProvenanceCarrying).map(withMemberNodeForwarding).map(withDeclaredInputOnly);
 
 /**
  * REFUSE A PARAMETER THIS TOOL DOES NOT DECLARE, instead of ignoring it.

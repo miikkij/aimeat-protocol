@@ -24,6 +24,9 @@
  *     an acknowledgement mark on a direct message, given on another node.
  *   v1.7.0 — 2026-12-13 — POST /v1/federation/account-notice (./federation-sync/account-notice.ts): a peer's
  *     person was erased, closed or opened again, and their member account here follows (federation phase 2).
+ *   v1.8.0 — 2026-12-13 — POST /v1/federation/forward, /act and /membership-notice
+ *     (./federation-sync/member-act.ts): a tool call a home node forwards to a member-account node
+ *     (federation phase 3).
  */
 
 import { Router } from 'express';
@@ -38,6 +41,7 @@ import { registerTemplatesRoutes } from './federation-sync/templates.js';
 import { registerFederationPackageRoutes } from './federation-sync/packages.js';
 import { registerMessageReactionFederationRoute } from './federation-sync/message-reactions.js';
 import { registerAccountNoticeRoute } from './federation-sync/account-notice.js';
+import { registerMemberActRoutes } from './federation-sync/member-act.js';
 
 export function federationSyncRouter(config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): Router {
     const router = Router();
@@ -57,6 +61,8 @@ export function federationSyncRouter(config: AimeatConfig, storage: Storage, pee
     registerMessageReactionFederationRoute(router, config, storage, peers);
     // A peer's person changed, and their member account here follows (./federation-sync/account-notice.ts).
     registerAccountNoticeRoute(router, config, storage, peers);
+    // A home node's forwarded tool call, and the membership map it routes by (./federation-sync/member-act.ts).
+    registerMemberActRoutes(router, config, storage, peers);
 
     return router;
 }

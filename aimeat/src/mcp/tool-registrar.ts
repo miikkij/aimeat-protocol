@@ -18,6 +18,10 @@
  *        answers it, so the usage row keeps the error class.
  *     5. organism agent gate (mcp/organism-agent-gate.ts) refuses an agent an organism does not admit,
  *        so the refusal is measured and carries a next step.
+ *     5b. member node forward (mcp/member-node-forward.ts) sends a call for another node where the
+ *        person has a member account there, and adds the other nodes' findings to aimeat_discover.
+ *        Inside the gate, which passes an organism this node does not hold, and outside the app
+ *        reference, so the other node reads an app name as it was sent.
  *     6. app reference (mcp/app-ref-input.ts) turns an app named without `.html` into its stored
  *        filename in the input; innermost, so the gates see the call as sent and only the handler
  *        sees the rewritten value.
@@ -25,6 +29,8 @@
  * @structure toolRegistrar(register, deps)
  * @usage const measuredTool = toolRegistrar(originalTool, { scopes: () => scopes, principal: () => agentGaii, storage, config });
  * @version-history
+ *   2026-12-13 — The member node forward (mcp/member-node-forward.ts), between the organism agent gate and
+ *     the app reference (federation phase 3).
  *   2026-11-25 — The declared answer size (mcp/declared-answer-size.ts), nearest the SDK.
  *   2026-11-20 — The app reference wrapper (mcp/app-ref-input.ts), nearest the handler.
  *   2026-10-16 — Moved out of mcp/index.ts, with the fault wrapper added (QA audit E1-01, D2-01, F5-02, E2-02, E5-01).
@@ -37,6 +43,7 @@ import { withErrorNextStep } from './error-next-step.js';
 import { withDeferredScopeNotice } from './deferred-scope-notice.js';
 import { withToolFault } from './tool-fault.js';
 import { withAppRefInput } from './app-ref-input.js';
+import { withMemberNodeForward } from './member-node-forward.js';
 import { withDeclaredAnswerSize } from './declared-answer-size.js';
 import { declaredResultChars } from '../models/answer-budget.js';
 
@@ -63,5 +70,6 @@ export function toolRegistrar(register: AnyFn, deps: ToolRegistrarDeps): AnyFn {
   const stepped = withErrorNextStep(noticed);
   const faulted = withToolFault(stepped, { storage: deps.storage, config: deps.config, principal: deps.principal });
   const gated = withOrganismAgentGate(wrapToolHandler(faulted, deps.principal), deps.principal, deps.storage);
-  return withAppRefInput(gated, deps.principal, { storage: deps.storage, config: deps.config });
+  const forwarded = withMemberNodeForward(gated, { principal: deps.principal, scopes: deps.scopes, config: deps.config });
+  return withAppRefInput(forwarded, deps.principal, { storage: deps.storage, config: deps.config });
 }

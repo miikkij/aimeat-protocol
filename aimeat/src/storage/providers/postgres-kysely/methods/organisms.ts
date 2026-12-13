@@ -7,6 +7,8 @@
  *   from the Prisma implementation against the same tables. deleteOrganism cascades to memberships /
  *   join-requests / reputation / board rows / all `organism.{id}.*` memory + versions + schema locks.
  * @version-history
+ *   2026-12-13 — A membership change (create, update, delete, the organism's delete) is handed to
+ *     storage/membership-change.ts after the write (federation phase 3, as the SQLite twin).
  *   2026-12-13 — listJoinRequestsOfAccount: the requests an account made, for its data export.
  *   v1.12.0 — 2026-12-11 — changeOrganismAdmins: one name in or out of the admins list in one
  *     statement (secaudit unitreview 2026-12-10, F-b0c9c9fdcd).
@@ -39,6 +41,7 @@ import type { JoinRequest, Organism, OrganismMembership, PendingApproval } from 
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb, dbError } from '../helpers.js';
 import { parseJoinRequestVia, parseJoinApps } from '../../../join-request-via.js';
+import { membershipChanged } from '../../../membership-change.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
 const isoOpt = (t: Date | string | null | undefined): string | undefined => (t == null ? undefined : iso(t));
@@ -169,7 +172,9 @@ export const organismMethods = {
    * organism reported deleted (QA audit D4-10, E6-05).
    */
   async deleteOrganism(this: PostgresKyselyStorage, id: string): Promise<boolean> {
-    return this.transaction(async () => {
+    // The members whose membership ends with the organism, told after the delete (membership-change.ts).
+    const members = (await this.db.selectFrom('OrganismMembership').select('ghii').where('organismId', '=', id).execute()).map(m => m.ghii);
+    const deleted = await this.transaction(async () => {
       const org = await this.db.selectFrom('Organism').select('boardId').where('id', '=', id).executeTakeFirst();
       await this.db.deleteFrom('OrganismMembership').where('organismId', '=', id).execute();
       await this.db.deleteFrom('JoinRequest').where('organismId', '=', id).execute();
@@ -201,10 +206,13 @@ export const organismMethods = {
       const res = await this.db.deleteFrom('Organism').where('id', '=', id).executeTakeFirst();
       return Number(res.numDeletedRows ?? 0) > 0;
     });
+    for (const ghii of members) membershipChanged(this, ghii);
+    return deleted;
   },
 
   async createMembership(this: PostgresKyselyStorage, r: OrganismMembershipRecord): Promise<OrganismMembershipRecord> {
     await this.db.insertInto('OrganismMembership').values({ id: r.id, organismId: r.organismId, ghii: r.ghii, role: r.role, status: r.status, joinedAt: new Date(r.joinedAt), invitedBy: r.invitedBy ?? null, invitedWorkspaces: jsonb(r.invitedWorkspaces?.length ? r.invitedWorkspaces : null) as never }).execute();
+    membershipChanged(this, r.ghii);
     return r;
   },
   async getMembership(this: PostgresKyselyStorage, organismId: string, ghii: string): Promise<OrganismMembershipRecord | null> {
@@ -227,11 +235,13 @@ export const organismMethods = {
     if ('invitedWorkspaces' in updates) data.invitedWorkspaces = jsonb(updates.invitedWorkspaces?.length ? updates.invitedWorkspaces : null);
     if (Object.keys(data).length === 0) { const r = await this.db.selectFrom('OrganismMembership').selectAll().where('id', '=', id).executeTakeFirst(); return r ? toMember(r) : null; }
     const rows = await this.db.updateTable('OrganismMembership').set(data as never).where('id', '=', id).returningAll().execute();
+    if (rows[0]) membershipChanged(this, rows[0].ghii);
     return rows[0] ? toMember(rows[0]) : null;
   },
   async deleteMembership(this: PostgresKyselyStorage, id: string): Promise<boolean> {
-    const r = await this.db.deleteFrom('OrganismMembership').where('id', '=', id).executeTakeFirst();
-    return Number(r.numDeletedRows ?? 0) > 0;
+    const rows = await this.db.deleteFrom('OrganismMembership').where('id', '=', id).returning('ghii').execute();
+    for (const row of rows) membershipChanged(this, row.ghii);
+    return rows.length > 0;
   },
 
   async createJoinRequest(this: PostgresKyselyStorage, r: JoinRequestRecord): Promise<JoinRequestRecord> {

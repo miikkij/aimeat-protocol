@@ -15,6 +15,8 @@
  *   - GET /v1/discover · GET /v1/discover/facets
  * @usage app.use(discoverRouter(config, storage))
  * @version-history
+ *   2026-12-13 — GET /v1/discover asks the nodes where the person has a member account too, three
+ *     seconds each, and answers what they found under `other_servers` (federation phase 3, V6).
  *   2026-11-13 — The discovery caller is built by services/discovery/caller.ts, as aimeat_discover
  *     builds it; the answer is unchanged (structure programme 2026-11, unit 7).
  *   2026-11-01 — `dataset` is a type filter (a data package, plan doc-mvwxcas3dom3 D1.1); the type list is
@@ -55,8 +57,29 @@ import {
   type DiscoveryFilters,
   type DiscoveryType,
 } from '../services/discovery/index.js';
+import { forwardingDeps } from '../services/federation/member-act/forward.js';
+import { discoverOnMemberNodes, type OtherServers } from '../services/federation/member-act/discover.js';
+import { heldScopes } from '../auth/effective-scopes.js';
+import type { VerifiedToken } from '../auth/jwt.js';
 
 const MAX_PER_PAGE = 100;
+
+/**
+ * What the nodes where the person has a member account found (services/federation/member-act/discover.ts),
+ * for a person of this node or their own agent; null for anybody else and for a call that a home
+ * node forwarded here, which asks no further.
+ */
+async function otherServers(config: AimeatConfig, auth: VerifiedToken | undefined, storage: Storage, query: Record<string, unknown>, perPage: number): Promise<OtherServers | null> {
+  if (!auth || isAnonymousPrincipal(auth) || auth.relay || auth.app_grant || auth.eco_app) return null;
+  const who = callerFromAuth({ ...auth, scopes: auth.scopes ?? [] }, config.nodeId, storage);
+  if (who.visitor || (who.kind !== 'owner' && who.kind !== 'agent')) return null;
+  const fd = forwardingDeps(config.nodeId);
+  if (!fd) return null;
+  const pick = (k: string) => (typeof query[k] === 'string' ? query[k] : undefined);
+  return discoverOnMemberNodes(fd, { principal: who.principal, ownerGhii: who.ownerGhii, scopes: heldScopes(auth) }, {
+    q: pick('q'), type: pick('type'), tags: pick('tags'), segment: pick('segment'), scope: pick('scope'), limit: perPage,
+  });
+}
 const VALID_TYPES = new Set<DiscoveryType>(DISCOVERY_TYPES);
 
 /** Split a CSV query param into a trimmed, non-empty list. */
@@ -153,7 +176,11 @@ export function discoverRouter(config: AimeatConfig, storage: Storage): Router {
     const page = Number.isFinite(pageRaw) && pageRaw > 0 ? pageRaw : 1;
     const perPage = Math.min(Number.isFinite(perPageRaw) && perPageRaw > 0 ? perPageRaw : 20, MAX_PER_PAGE);
 
-    const entries = await runDiscovery(registry, built.ctx);
+    const [entries, other] = await Promise.all([
+      runDiscovery(registry, built.ctx),
+      // The other nodes only for the first page: a later page is this node's own list going on.
+      page === 1 ? otherServers(config, req.auth, storage, req.query as Record<string, unknown>, perPage) : Promise.resolve(null),
+    ]);
     const start = (page - 1) * perPage;
     const pageItems = entries.slice(start, start + perPage);
 
@@ -164,6 +191,7 @@ export function discoverRouter(config: AimeatConfig, storage: Storage): Router {
       per_page: perPage,
       scope: built.ctx.scope,
       facets: computeFacets(entries),
+      ...(other ? { other_servers: other } : {}),
     }, [
       { description: 'Get the catalog map (counts only)', method: 'GET', url: '/v1/discover/facets' },
     ]));

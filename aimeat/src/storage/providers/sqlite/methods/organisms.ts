@@ -8,6 +8,8 @@
  * @structure organismMethods
  * @usage Object.assign(SqliteStorage.prototype, organismMethods) in ../index.ts
  * @version-history
+ *   2026-12-13 — A membership change (create, update, delete, the organism's delete) is handed to
+ *     storage/membership-change.ts after the write (federation phase 3, as the PostgreSQL twin).
  *   2026-12-13 — listJoinRequestsOfAccount: the requests an account made, for its data export.
  *   v1.6.0 — 2026-12-11 — changeOrganismAdmins: one name in or out of the admins list in one
  *     transaction (secaudit unitreview 2026-12-10, F-b0c9c9fdcd).
@@ -32,6 +34,7 @@ import type { SqliteStorage } from '../index.js';
 import { logger } from '../../../../utils/logger.js';
 import * as revisionRepo from '../repos/workspace-row-revisions.js';
 import { parseJoinRequestVia, parseJoinApps } from '../../../join-request-via.js';
+import { membershipChanged } from '../../../membership-change.js';
 
 /** The organism `owners` JSON array, or the single owner the row had before the column existed. */
 function parseOwners(raw: unknown, creatorGhii: string): string[] {
@@ -174,6 +177,8 @@ export const organismMethods = {
   },
 
   async deleteOrganism(this: SqliteStorage, id: string): Promise<boolean> {
+    // The members whose membership ends with the organism, told after the delete (membership-change.ts).
+    const members = (this.db.prepare('SELECT ghii FROM organism_memberships WHERE organismId = ?').all(id) as { ghii: string }[]).map(m => m.ghii);
     const txn = this.db.transaction(() => {
       // Get the organism to find its boardId and memoryNamespace
       const org = this.db.prepare('SELECT boardId, memoryNamespace FROM organisms WHERE id = ?').get(id) as { boardId: string; memoryNamespace: string } | undefined;
@@ -218,7 +223,9 @@ export const organismMethods = {
       const result = this.db.prepare('DELETE FROM organisms WHERE id = ?').run(id);
       return result.changes > 0;
     });
-    return txn();
+    const deleted = txn();
+    for (const ghii of members) membershipChanged(this, ghii);
+    return deleted;
   },
 
   /** owners is a JSON array column added after the fact: absent, empty or malformed all mean
@@ -271,6 +278,7 @@ export const organismMethods = {
       record.status, record.joinedAt, record.invitedBy ?? null,
       record.invitedWorkspaces?.length ? JSON.stringify(record.invitedWorkspaces) : null,
     );
+    membershipChanged(this, record.ghii);
     return record;
   },
 
@@ -305,11 +313,14 @@ export const organismMethods = {
       updated.joinedAt, updated.invitedBy ?? null,
       updated.invitedWorkspaces?.length ? JSON.stringify(updated.invitedWorkspaces) : null, id,
     );
+    membershipChanged(this, updated.ghii);
     return updated;
   },
 
   async deleteMembership(this: SqliteStorage, id: string): Promise<boolean> {
+    const row = this.db.prepare('SELECT ghii FROM organism_memberships WHERE id = ?').get(id) as { ghii: string } | undefined;
     const result = this.db.prepare('DELETE FROM organism_memberships WHERE id = ?').run(id);
+    if (result.changes > 0) membershipChanged(this, row?.ghii);
     return result.changes > 0;
   },
 

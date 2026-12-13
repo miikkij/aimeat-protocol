@@ -62,6 +62,9 @@
  *   const shown = await reader.show(records, r => memoryTarget(r.ownerGaii, r.key));
  *   res.json(success(nodeId, { answer, ...warningsNote(reader) }));
  * @version-history
+ *   v2.11.0 — 2026-12-13 — show() to a member account's forwarded call (ReaderAuth.relay) keeps an item
+ *     that may not leave its organism here, as leave() would for the home node it goes to; a person's
+ *     'leave' exception opens it (federation phase 3).
  *   v2.10.0 — 2026-12-05 — leave() takes `atLeast`: a label the content going out reads as at least,
  *     found by the detection rules in the text itself, for the call to an attached MCP server
  *     (mcp-egress.ts). The decisions are the same; only the label they are made on can be higher.
@@ -132,6 +135,9 @@ export interface ReaderAuth {
   anonymous?: boolean;
   app_grant?: string;
   app?: string;
+  /** The home node a member account's forwarded call came through (auth/jwt.ts `relay`): what this
+   *  reader is shown goes to that node in the answer, so it reads as content leaving for it. */
+  relay?: string;
 }
 
 /** Where content goes when it leaves: an export file, a share link, another node. */
@@ -366,8 +372,13 @@ function makeReader(deps: ReaderDeps, who: Pick<ContentReader, 'kind' | 'identit
       const decided = await decideAll(deps, targets);
       // "The AI cannot send what it cannot see" (decided 2026-09-30): a person's 'ai-send' exception
       // in force for an item hidden from AI shows it to an AI reader. Read only when such an item is here.
-      const excepted = who.kind === 'ai'
-        ? await exceptionsFor(deps, decided.filter((d): d is Decided => !!d && d.label.aiVisibility === 'hidden'))
+      // A forwarded call of a member account (auth/jwt.ts `relay`) answers to the person's home node,
+      // so for it an item that may not leave its organism stays here, as leave() keeps it behind
+      // (federation phase 3; plan doc-mxm3wlczgwvg §5). A person's 'leave' exception opens it.
+      const relay = !!who.auth?.relay;
+      const keptInOrganism = (d: Decided) => relay && !d.label.mayLeaveOrganism && !!scopeOrganism(d.target.scope);
+      const excepted = who.kind === 'ai' || relay
+        ? await exceptionsFor(deps, decided.filter((d): d is Decided => !!d && ((who.kind === 'ai' && d.label.aiVisibility === 'hidden') || keptInOrganism(d))))
         : new Map<string, ClassificationException[]>();
       // What the label lets through, with the index it came from, for the regulated domain's check.
       const passed: Array<{ i: number; item: typeof items[number] }> = [];
@@ -382,6 +393,11 @@ function makeReader(deps: ReaderDeps, who: Pick<ContentReader, 'kind' | 'identit
         if (await clearance.refuses(d.label, d.policy)) { audit(d, 'refused', `clearance${viaContainer(d)}`); continue; }
         // Only a model on this machine reads it, and no exception opens that (external-ai.ts).
         if (await external.refuses(d.label)) { audit(d, 'refused', `outside model${viaContainer(d)}`); continue; }
+        if (keptInOrganism(d)) {
+          const leave = (excepted.get(exceptionKey(d.target)) ?? []).find(e => e.action === 'leave');
+          if (!leave) { audit(d, 'refused', `federation: organism${viaContainer(d)}`); continue; }
+          recordExceptionUse(leave, who.principal, who.kind, `federation:${who.auth!.relay}`);
+        }
         // An anonymous reader is read the strictest way, as an AI (decided 2026-09-30): nothing
         // tells who is behind it, so what the label hides from an AI does not reach it either.
         if (who.kind === 'ai' || who.kind === 'anonymous') {

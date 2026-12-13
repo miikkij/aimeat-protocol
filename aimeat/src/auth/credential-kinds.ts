@@ -15,6 +15,8 @@
  * @structure CREDENTIAL_KINDS · CredentialKind
  * @usage import { CREDENTIAL_KINDS, type CredentialKind } from './credential-kinds.js';
  * @version-history
+ *   2026-12-13 — 'member-act' and 'membership-notice': a home node's forwarded tool call of its own person,
+ *     and a peer's list of one of this node's people's organisms there (federation phase 3).
  *   2026-12-13 — 'account-notice': a peer's signed notice that one of its own people's accounts was erased,
  *     closed or opened again (federation phase 2, member accounts).
  *   2026-12-13 — 'network-member' and 'network-connect': a member's signed request to its network's hub,
@@ -184,6 +186,22 @@ export const CREDENTIAL_KINDS = {
             + 'x-nonce, x-signature over the GHII and the action, and the ML-DSA-65 request signature once pinned), whose '
             + 'GHII names the signing node (services/federation/member-account/notice.ts accountNoticeRefusal). A node '
             + 'that is not an active peer, a GHII of another node and a bad signature are refused before anything is read.',
+        admitsNoCredential: false,
+    },
+    'member-act': {
+        credential: 'An active peer of this node forwarding one tool call of one of its own people: a request signed with the '
+            + 'node key this node pinned for that peer (x-source-node, x-timestamp, x-audience, x-nonce, x-signature over the '
+            + 'person, the acting agent, the scopes, the tool, the request id and the SHA-256 of the input, and the ML-DSA-65 '
+            + 'request signature once pinned), for a person of the signing node who has a member account here that this peer '
+            + 'manages and that is not closed, on a link that holds member accounts and sign-ins, and a tool that is forwarded '
+            + '(services/federation/member-act/act.ts memberActRefusal). Nothing is read or run before every check passes.',
+        admitsNoCredential: false,
+    },
+    'membership-notice': {
+        credential: 'An active peer of this node sending the organisms one of this node\'s people is an active member of '
+            + 'there: a request signed with the node key this node pinned for that peer, over the GHII and the SHA-256 of the '
+            + 'list (services/federation/member-act/memberships.ts membershipNoticeRefusal). It changes only that peer\'s own '
+            + 'entry on the person\'s membership map.',
         admitsNoCredential: false,
     },
 } as const satisfies Record<string, CredentialKindInfo>;

@@ -13,6 +13,8 @@
  * @usage
  *   import { CLI_FALLBACK_TOOL_DEFINITIONS } from './definitions.js';
  * @version-history
+ *   v1.x -- 2026-12-13 -- The tools a home node forwards to a member-account node take `node`
+ *     (member-node.ts withMemberNodeField; federation phase 3).
  *   v1.x -- 2026-12-13 -- federationNetworkTools: aimeat_federation_network, the operator's networks of nodes
  *     (definitions/federation-network.ts).
  *   v1.x -- 2026-12-12 -- appFeedbackTools: the app feedback tools (definitions/app-feedback.ts).
@@ -192,6 +194,7 @@ import { kycTools } from './definitions/kyc.js';
 import { financeTools } from './definitions/finance.js';
 import { operatorServiceTools } from './definitions/operator-services.js';
 import { federationNetworkTools } from './definitions/federation-network.js';
+import { withMemberNodeField } from './member-node.js';
 
 // Typed by CatalogTool below, a union that names each group: inferred, the whole array's literal
 // type grew past what the compiler writes into a declaration file (TS7056, 2026-11-19).
@@ -283,7 +286,9 @@ const CATALOG: CatalogTool[] = [
     ...federationNetworkTools,
 ];
 
-export const CLI_FALLBACK_TOOL_DEFINITIONS: AimeatToolDefinition[] = CATALOG;
+// A tool the home node forwards to a member-account node takes `node` (member-node.ts), added here
+// so every surface reads one schema.
+export const CLI_FALLBACK_TOOL_DEFINITIONS: AimeatToolDefinition[] = CATALOG.map(withMemberNodeField);
 
 /**
  * Every catalog entry with its literal type, for a group file declared `as const satisfies`: what

@@ -18,6 +18,8 @@
  * @structure registerFederatedLoginRoutes(router, config, storage, peers)
  * @usage registerFederatedLoginRoutes(router, config, storage, peers) from routes/ghii.ts
  * @version-history
+ *   v1.2.0 — 2026-12-13 — A sign-in to a member account sends the person's home node the account's
+ *     organisms here, for the membership map (federation phase 3).
  *   v1.1.1 — 2026-12-13 — The attestation's `ghii_created_at` goes to the member account, so a new
  *     person under a freed home name gets an account of their own (FED-35).
  *   v1.1.0 — 2026-12-13 — With member accounts on (federation.member_accounts) and a home peer at member
@@ -35,6 +37,7 @@ import { loginTarpit } from '../../middleware/login-tarpit.js';
 import { coerceTier, tierCeiling } from '../../services/federation/tiers.js';
 import { ensureMemberAccount, memberAccountsAllowed } from '../../services/federation/member-account/account.js';
 import { completeOwnerLogin } from './owner-session.js';
+import { noticeDepsOf, sendMembershipNotice } from '../../services/federation/member-act/memberships.js';
 import { visitorSession } from '../../services/federation/home-attestation.js';
 import { passwordRelayAllowed } from '../../config/federation.js';
 import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
@@ -97,6 +100,10 @@ export function registerFederatedLoginRoutes(
       if (memberAccountsAllowed(config, peer)) {
         const account = await ensureMemberAccount(storage, config, peer, { ghii: a.ghii, display_name: a.display_name, since: a.ghii_created_at });
         logger.info(`Federated sign-in to a member account: ${a.ghii} as ${account.owner.name}, vouched for by ${peer.nodeId}`);
+        // The home node learns that the person has a member account here and which organisms it is in,
+        // so their AI at home can reach them (federation phase 3, membership map). Not awaited.
+        const noticeDeps = noticeDepsOf(storage);
+        if (noticeDeps) void sendMembershipNotice(noticeDeps, account.ghii.ghii);
         await completeOwnerLogin(config, storage, req, res, {
           ghiiRecord: account.ghii, loginName: account.owner.name, wantsOwnerKey: false,
           extra: { member_account: true, home_ghii: a.ghii, home_node: peer.nodeId, home_url: a.home_url, account_created: account.created },

@@ -17,6 +17,9 @@
  *   peerMayActFor · accountDisabledRefusal · signInConsentRefusal
  * @usage if (!await peerMayActFor(storage, peer, ghii)) refuse(signInConsentRefusal(ghii, peer.nodeId, config.nodeId));
  * @version-history
+ *   v1.3.0 — 2026-12-13 — ACT_CONSENT_PATTERN: the consent that lets the home node act for the person on
+ *     another node (federation phase 3) has the reach `auth` too, and isNodeAuthConsent does not count
+ *     it as a sign-in consent.
  *   v1.2.0 — 2026-11-24 — Core FED-16: linkCarriesSignIn asks the peer's allowFederatedAuth as well as
  *     its tier, so a sign-in check, a memory list and a replicate need the operator's permission for
  *     that peer. No permission was given on upgrade: the same word decides which peers' visitors a
@@ -48,12 +51,20 @@ export function authConsentEnded(expires: string | Date | null | undefined, now:
     return Number.isFinite(end) && end <= now.getTime();
 }
 
+/**
+ * The data pattern of the consent that lets the home node act for the person on another node
+ * (federation phase 3, member-act/consent.ts). It has the reach `auth` too, and it is NOT a sign-in
+ * consent: the person gave the one and not necessarily the other.
+ */
+export const ACT_CONSENT_PATTERN = '_act';
+
 /** Is this consent row a sign-in consent for `nodeId` that still holds at `now`? */
 export function isNodeAuthConsent(
-    c: { scope?: string | null; recipient?: string | null; expires?: string | Date | null },
+    c: { scope?: string | null; recipient?: string | null; expires?: string | Date | null; dataPattern?: string | null },
     nodeId: string, now: Date,
 ): boolean {
     if (c.scope !== 'auth') return false;
+    if (c.dataPattern === ACT_CONSENT_PATTERN) return false;
     if (authConsentEnded(c.expires, now)) return false;
     return c.recipient === `node:${nodeId}` || c.recipient === '*' || c.recipient === 'domain:*';
 }

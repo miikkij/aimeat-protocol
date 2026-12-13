@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-13 -- e2e-federation-member-act.ts joins the list (not the guard tier): a forwarded tool call
+ *     between two real nodes (federation phase 3).
  *   2026-12-13 -- e2e-organism-member-kinds.ts joins the list (not the guard tier): what the organism read routes
  *     and the access request list answer per kind of caller (coherence review 2026-12-13).
  *   2026-12-13 -- e2e-federation-member-account.ts joins the list (not the guard tier): a member account of a
@@ -1291,6 +1293,9 @@ const ALL_SUITES = [
     // A person of another node gets a member account here through their home, and its erasure,
     // closing and opening follow the home's notices (federation phase 2, P1 and P2).
     'test/e2e-federation-member-account.ts',
+    // A person's AI on their home node works in an organism on another node through a forwarded tool
+    // call (federation phase 3, plan doc-mxm3wlczgwvg).
+    'test/e2e-federation-member-act.ts',
     // A direct-message attachment crosses to another node, and to another person on one node, as the
     // file that was sent and as nothing else (secaudit 2026-10 wave 3, v81 and v82).
     'test/e2e-federation-dm-attachment-grant.ts',

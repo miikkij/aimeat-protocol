@@ -28,9 +28,11 @@
  *   A HOME ATTESTATION. A visitor hands this node what their home node signed for it after they signed
  *   in there (services/federation/home-attestation.ts, the one verifier).
  * @structure Refusal · FederationPeer · FederationPeerOptions · federationPeer · HomeAttested ·
- *   homeAttestation · NetworkMember · networkMember · networkConnect · AccountNotice · accountNotice · PackageSeller · packageSeller ·
- *   PackageClaimant · packageClaimant
+ *   homeAttestation · NetworkMember · networkMember · networkConnect · AccountNotice · accountNotice · memberAct ·
+ *   membershipNotice · PackageSeller · packageSeller · PackageClaimant · packageClaimant
  * @version-history
+ *   2026-12-13 — 'member-act' and 'membership-notice': a home node's forwarded tool call of its person,
+ *     and a node's list of a member account's organisms for that person's home (federation phase 3).
  *   2026-12-13 — 'account-notice': a peer's notice about one of its own people's accounts (federation
  *     phase 2, member accounts).
  *   2026-12-13 — 'network-member' and 'network-connect': a member's request to its network's hub, and
@@ -61,6 +63,9 @@ import { memberRequestRefusal } from '../services/federation/network/hub-request
 import { connectRequestRefusal, type ConnectingMember } from '../services/federation/network/member.js';
 import type { HubMember, HubNetwork } from '../services/federation/network/store.js';
 import { accountNoticeRefusal, type AccountNoticeAction } from '../services/federation/member-account/notice.js';
+import { memberActRefusal, type CheckedAct } from '../services/federation/member-act/act.js';
+import { membershipNoticeRefusal, type MembershipNotice } from '../services/federation/member-act/memberships.js';
+import type { ActBody } from '../services/federation/member-act/wire.js';
 
 /** A refusal a door gives before or around the signature: its status, code, sentence and details. */
 export interface Refusal { status: number; code: string; message: string; details?: unknown }
@@ -233,6 +238,26 @@ export interface AccountNotice { ghii: string; action: AccountNoticeAction; home
 export const accountNotice = ({ config, peers }: { config: AimeatConfig; peers: Map<string, PeerInfo> | undefined }) => async (req: Request, res: Response): Promise<Verdict<AccountNotice>> => {
     res.setHeader('Cache-Control', 'no-store');
     const checked = await accountNoticeRefusal(config, peers, req.headers, bodyOf(req));
+    if (!checked.ok) return send(res, config, checked);
+    return checked.notice;
+};
+
+/**
+ * A home node's forwarded tool call of its own person (services/federation/member-act/act.ts
+ * memberActRefusal, the one verifier): signed over the call, for a person with a member account here
+ * that the signing node manages. The body was validated by the route first. Never cached.
+ */
+export const memberAct = ({ config, storage, peers }: { config: AimeatConfig; storage: Storage; peers: Map<string, PeerInfo> | undefined }) => async (req: Request, res: Response): Promise<Verdict<CheckedAct>> => {
+    res.setHeader('Cache-Control', 'no-store');
+    const checked = await memberActRefusal({ config, storage, peers }, req.headers, req.body as ActBody);
+    if (!checked.ok) return send(res, config, checked);
+    return checked.act;
+};
+
+/** An active peer's signed list of the organisms one of this node's people is a member of there. */
+export const membershipNotice = ({ config, peers }: { config: AimeatConfig; peers: Map<string, PeerInfo> | undefined }) => async (req: Request, res: Response): Promise<Verdict<MembershipNotice>> => {
+    res.setHeader('Cache-Control', 'no-store');
+    const checked = await membershipNoticeRefusal(config, peers, req.headers, bodyOf(req));
     if (!checked.ok) return send(res, config, checked);
     return checked.notice;
 };
