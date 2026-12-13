@@ -12,6 +12,7 @@
  * @usage
  *   import { RUNBOOK_SKILL_ENTRIES } from './builtin-skills.runbooks.js';
  * @version-history
+ *   2026-12-13 -- manage-my-agents: a change to a public record or file waits in one grouped request (public-update).
  *   2026-12-06 -- node-operations: the inventory's import, invite and ask actions and the approved-programs settings; manage-my-agents: stop with reach and dry_run, a managed agent's scopes_now and left-out refusals, and agent mandates (aimeat_mandate, mandate on aimeat_dm_send).
  *   2026-12-05 -- manage-my-agents: an agent the owner's organisation manages (managed_by).
  *   2026-12-05 -- node-operations: aimeat_admin_agents with view "inventory", and what that inventory cannot say.
@@ -472,7 +473,10 @@ flowchart LR
   change that makes something public (a record, a file, an app, a page, an organism, a board, a
   skill, a package, a knowledge package or a data package) answers with \`publish_request\` (a bulk
   write or an import lists one per record under \`publish_requests\`): it is stored as it was (a new
-  one private), and the owner approves on their Notifications page. A change that names no level
+  one private), and the owner approves on their Notifications page. New content for a record or a
+  file that is public already waits too: the public version stays, and every such change of yours
+  joins one request (\`public-update\`, with \`item_count\`) that the owner approves or declines with
+  one press. A change that names no level
   gets the level this node gives new content, and when that level is public it asks the same way.
   A new agent may start outside the public list of agents when the operator chose so. Tell the owner in one
   sentence what you asked to make public and give them the \`approve_url\` from the answer;

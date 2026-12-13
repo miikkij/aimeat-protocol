@@ -1,0 +1,106 @@
+/**
+ * @file src/services/publish-requests/public-update-types.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The shapes and words of a grouped request for new content of public items (kind
+ *   `public-update`, public-update.ts): one item per record or file, where its held content is, and the
+ *   sentences a person and an AI read. A leaf module: store.ts, the notice and the applier import it,
+ *   and it imports none of them, so no import cycle forms.
+ *
+ *   WHERE THE HELD CONTENT IS. Under the node's own identity `system@<node>`, never in the owner's
+ *   namespace, whose key budget (1000 keys by default) a long list would spend: a memory value as the
+ *   record `publish.pending.<request>.<item>`, a file's bytes as the stored file
+ *   `publish-pending/<request>/<item>`. Both carry the request id in the key, so the request's content
+ *   is found and removed by its prefix.
+ * @structure PublicUpdateItem · PUBLIC_UPDATE_MAX_ITEMS · systemNamespace · publicUpdateItemId ·
+ *   heldMemoryKey · heldFilePrefix · heldFileKey · heldKeyOf · HELD_FILE_ROOT · HELD_MEMORY_ROOT · publicUpdateTitle ·
+ *   publicUpdateName · publicUpdateListVar · publicUpdateSentence · publicUpdateItemView
+ * @usage const key = heldMemoryKey(request.id, publicUpdateItemId('memory', ns, k));
+ * @version-history
+ *   v1.0.0 — 2026-12-13 — Initial (finding f-portionm2-public-bytes-replace).
+ */
+import { createHash } from 'node:crypto';
+
+/** One public record or file whose new content waits for the owner. */
+export interface PublicUpdateItem {
+  /** Stable for (kind, namespace, key): the same key again replaces this item, the latest wins. */
+  id: string;
+  kind: 'memory' | 'file';
+  /** The record's namespace, or the file's owner. */
+  namespace: string;
+  key: string;
+  /** The new content's size in bytes. */
+  size: number;
+  /** When this content was held. */
+  at: string;
+  /** The public item as the change was made against: applied only while it is still this version. */
+  base: { version?: number; digest?: string; created_at?: string; row_version?: string };
+}
+
+/** At most this many items wait in one request; past it the writer is told to wait for the owner. */
+export const PUBLIC_UPDATE_MAX_ITEMS = 500;
+
+/** The node's own identity, where the held content lives. */
+export const systemNamespace = (nodeId: string): string => `system@${nodeId}`;
+
+/** The prefix of every held memory value, and of one request's. */
+export const HELD_MEMORY_ROOT = 'publish.pending.';
+/** The prefix of every held file, and of one request's. */
+export const HELD_FILE_ROOT = 'publish-pending/';
+
+export function publicUpdateItemId(kind: PublicUpdateItem['kind'], namespace: string, key: string): string {
+  return createHash('sha256').update(`${kind}\n${namespace}\n${key}`).digest('hex').slice(0, 24);
+}
+export const heldMemoryPrefix = (requestId: string): string => `${HELD_MEMORY_ROOT}${requestId}.`;
+export const heldMemoryKey = (requestId: string, itemId: string): string => `${heldMemoryPrefix(requestId)}${itemId}`;
+export const heldFilePrefix = (requestId: string): string => `${HELD_FILE_ROOT}${requestId}/`;
+export const heldFileKey = (requestId: string, itemId: string): string => `${heldFilePrefix(requestId)}${itemId}`;
+/** Where one item's held content is under the node's own identity. */
+export const heldKeyOf = (requestId: string, item: Pick<PublicUpdateItem, 'kind' | 'id'>): string =>
+  item.kind === 'memory' ? heldMemoryKey(requestId, item.id) : heldFileKey(requestId, item.id);
+
+/** The English phrase for the target of a request with `n` items: "3 public items". */
+export function publicUpdateName(n: number): string {
+  return n === 1 ? '1 public item' : `${n} public items`;
+}
+
+/** The English title a request reads with: "updates to 3 public items". */
+export function publicUpdateTitle(n: number): string {
+  return `updates to ${publicUpdateName(n)}`;
+}
+
+/** The item keys as one short list for a notice: the first ten, and "…" when there are more. */
+export function publicUpdateListVar(items: readonly PublicUpdateItem[]): string {
+  const shown = items.slice(0, 10).map(i => i.key);
+  return `${shown.join(', ')}${items.length > shown.length ? ', …' : ''}`;
+}
+
+/** What a request summary lists of one item: the key, its kind, size and when, never the content. */
+export function publicUpdateItemView(i: PublicUpdateItem) {
+  return { key: i.key, kind: i.kind, namespace: i.namespace, size: i.size, at: i.at };
+}
+
+/**
+ * The sentence the agent or app that asked reads when the request ends. `skipped` names the items
+ * left out on approval because the public item changed after the change was made.
+ */
+export function publicUpdateSentence(
+  n: number, state: 'awaiting_owner' | 'approved' | 'declined' | 'expired' | 'outdated', by: string | null,
+  skipped: readonly string[] = [],
+): string {
+  const what = `your request to update ${publicUpdateName(n)}`;
+  const cap = `${what.charAt(0).toUpperCase()}${what.slice(1)}`;
+  switch (state) {
+    case 'approved': {
+      const who = by && by.includes('#') ? `${by.split('#')[0]} approved ${what} in the owner's name` : `The owner approved ${what}`;
+      const left = skipped.length
+        ? ` ${skipped.length} of them changed after you made your change and were left as they are: ${skipped.slice(0, 10).join(', ')}${skipped.length > 10 ? ', …' : ''}. Write them again if they still need it.`
+        : '';
+      return `${who}, and the new versions are public now.${left}`;
+    }
+    case 'declined': return `${cap} was declined. The public versions stay as they were, and your changes were dropped.`;
+    case 'expired': return `${cap} expired before anyone decided it. The public versions stay as they were, and your changes were dropped. Write them again if they are still needed.`;
+    case 'outdated': return `${cap} can no longer be carried out as asked. The public versions stay as they were. Write them again.`;
+    default: return `${cap} is waiting for the owner.`;
+  }
+}

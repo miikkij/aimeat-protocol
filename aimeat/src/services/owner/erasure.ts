@@ -23,6 +23,9 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-13 — Step publish_pending_updates: the new content the person's agents and apps changed on
+ *     public items and that waited for the person, held under the node's own identity, goes
+ *     (services/publish-requests/public-update-content.ts; finding f-portionm2-public-bytes-replace).
  *   2026-12-13 — Step own_file_stores: the person's own file stores record, with its sealed access key,
  *     and the operator's answer for the account go, so the next holder of the name starts with neither
  *     (review in portions, unit M2).
@@ -241,6 +244,8 @@ import { forgetAccountInGroups } from '../organism/groups-erasure.js';
 import { departingIdentities, movePlaceContent, scrubPlaceWriter } from '../workspace/place-held.js';
 import { forgetRunMoveCasesOf } from '../workflow/run-table-move.js';
 import { eraseOwnerFileStores } from '../file-store/owner-file-store.js';
+import { dropHeldContentOfOwner } from '../publish-requests/public-update-content.js';
+import { PUBLISH_REQUEST_PREFIX } from '../publish-requests/store.js';
 
 export interface OwnerErasureResult {
   agentsDeleted: number;
@@ -373,6 +378,13 @@ export async function eraseOwner(
     }
 
     // 2. GHII-level data the per-identity cascade does not reach.
+    // First the new content the person's agents and apps changed on public items, held under the node's
+    // own identity until the person decided (publish-requests/public-update-content.ts). Read from the
+    // person's requests, which the next step deletes.
+    await step('publish_pending_updates', async () => {
+      const n = await dropHeldContentOfOwner({ storage, config: { nodeId } }, ghii, PUBLISH_REQUEST_PREFIX);
+      return n > 0 ? `publish_pending_updates:${n}` : null;
+    }, deletionLog, storage);
     await step('ghii_memory', async () => { await storage.deleteAllMemory(ghii); return 'ghii_memory'; }, deletionLog, storage);
     // The records this node's services keep for the person in their service namespace
     // (services/service-records.ts). Named in the log only when there were some.

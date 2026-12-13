@@ -11,6 +11,8 @@
  *   - runDailyAllowanceJob / runWorkTimeoutJob / runMemoryTtlCleanupJob / runDisputeTimeoutJob / ...: the handlers
  *
  * @version-history
+ *   2026-12-13 — gate-expiry also settles the expired grouped requests for changes to public items and
+ *     removes held files no request waits for (services/publish-requests/public-update.ts).
  *   2026-12-11 — publish-history-prune: finished publish attempts past their retention (services/connections/publish-prune.ts).
  *   2026-12-08 — app-space-unused: the app spaces nobody read in 12 months (services/app-space/unused-sweep.ts).
  *   2026-12-08 — legal-hold-sweep and app-custody-reminder (services/app/transfer/sweeps.ts).
@@ -140,6 +142,16 @@ export function registerCoreHandlers(
     const { expireOverdueApprovals } = await import('./gate-expiry.js');
     const expired = await expireOverdueApprovals(storage, new Date().toISOString());
     if (expired > 0) logger.info(`Gate expiry: ${expired} overdue approval(s) expired`);
+    // The new content of public items an agent or app changed, held for the owner: an expired request
+    // is settled and its held files removed (services/publish-requests/public-update.ts). Its own
+    // failure is logged and leaves the approval expiry above done.
+    try {
+      const { sweepPublicUpdates } = await import('./publish-requests/public-update.js');
+      const held = await sweepPublicUpdates({ storage, config });
+      if (held > 0) logger.info(`Gate expiry: ${held} held file(s) of changes to public items removed`);
+    } catch (err) {
+      logger.warn('Gate expiry: the sweep of held changes to public items failed; it runs again next time', { error: String(err) });
+    }
   });
   // Visitor conversations of public intake forms past the retention date the form promised: the
   // thread and its messages are deleted, whatever state the form is in (feature-list audit #64).

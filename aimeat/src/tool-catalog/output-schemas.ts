@@ -11,6 +11,7 @@
  *   import { memoryEntryOutput } from './output-schemas.js';
  *   mcp.registerTool('aimeat_memory_read', { description, inputSchema, outputSchema: memoryEntryOutput, annotations }, handler)
  * @version-history
+ *   v1.5.0 -- 2026-12-13 -- memoryEntryOutput declares pending_publish_request.
  *   v1.4.0 -- 2026-11-21 -- contentRiskOutput, and memoryEntryOutput declares content_risk and
  *     content_risk_warning (the content risk marks), or the schema would strip them.
  *   v1.3.0 -- 2026-10-19 -- agentProfileOutput declares `avatar` (nullable, loose) and `avatar_problem`
@@ -71,6 +72,8 @@ export const memoryEntryOutput = {
     classification_warning: z.object({ label: z.string(), name: z.string(), says: z.string() }).optional(),
     /** The content risk marks beside the value; with `held`, the value is withheld from this reader. */
     content_risk: contentRiskOutput,
+    /** The reader's own change of this public record waits for the owner in this request (publish-requests/public-update.ts). */
+    pending_publish_request: z.string().optional(),
 };
 
 /** aimeat_memory_list — { items, count } plus the Phase 2 truncation markers and the

@@ -13,6 +13,8 @@
  * @structure PUBLISH_APPLIERS
  * @usage const applied = await PUBLISH_APPLIERS[request.kind]?.(ctx, ownerGhii, request);
  * @version-history
+ *   v1.26.0 — 2026-12-13 — New content for public records and files, grouped per asking agent or app
+ *     (apply-public-update.ts; finding f-portionm2-public-bytes-replace).
  *   v1.25.0 — 2026-12-05 — A member allowing their agent or their AI account to do a step of a workspace
  *     workflow, and the entry a decline leaves (apply-workflow-step.ts).
  *   v1.24.0 — 2026-11-21 — An extension action that is the person's own decision, prepared by an agent
@@ -103,6 +105,7 @@ import { applyMcpCapabilityUse } from './apply-mcp-capability-use.js';
 import { applyLiaApproval } from './apply-lia-approval.js';
 import { applyExtensionDecision } from './apply-extension-decision.js';
 import { applyWorkflowStep, declineWorkflowStep } from './apply-workflow-step.js';
+import { applyPublicUpdate } from './apply-public-update.js';
 
 /** One applier per kind of content a request can make public. */
 export const PUBLISH_APPLIERS: Partial<Record<PublishKind, PublishApplier>> = {
@@ -142,6 +145,7 @@ export const PUBLISH_APPLIERS: Partial<Record<PublishKind, PublishApplier>> = {
   'lia-approval': applyLiaApproval,
   'extension-decision': applyExtensionDecision,
   'workflow-step': applyWorkflowStep,
+  'public-update': applyPublicUpdate,
 };
 
 /**

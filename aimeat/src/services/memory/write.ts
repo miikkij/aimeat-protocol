@@ -29,6 +29,10 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-13 — Step 5b: new content for a record that is public already, by a caller the publish gate
+ *     asks the owner about, is held in the writer's grouped request and the record stays as it is; the
+ *     result carries `publishRequest` and `held` (services/publish-requests/public-update.ts; finding
+ *     f-portionm2-public-bytes-replace).
  *   2026-12-10 — A write of `home.welcome` tells the writer's owner's home page to read its state
  *     again (services/home/welcome.ts).
  *   2026-12-08 — A write through an app grant marks the record with the app's stable id (writtenByApp).
@@ -211,6 +215,7 @@ import { isNamedGroup, memoryGroupRefusal, unknownGroupRefusal } from '../../sto
 import { isRaiseToPublic } from '../publish-gate.js';
 import type { PublishAsk, publishRequestedBody } from '../publish-requests/ask.js';
 import { memoryWriterAsk, keptMemoryLevel, fileMemoryPublishRequest, memoryCapRefusal } from './publish-gate.js';
+import { holdMemoryUpdate, memoryContentChanges } from '../publish-requests/public-update.js';
 import { memoryTarget } from '../classification/label-rows.js';
 import { closedNodeLevel, type ClosedNodeWarning } from '../closed-node-level.js';
 import { shadowWarning, appPrefixWarning } from './write-shadow.js';
@@ -556,6 +561,26 @@ export async function writeMemoryRecord(
         enabled: config.aiProvenance,
         held,
     });
+
+    // 5b. New content for a record that is public already, by a caller the publish gate asks the owner
+    //     about (services/publish-requests/public-update.ts): every check above has run, and in place of
+    //     the write the content is held in the writer's grouped request. The public record stays as it
+    //     is until the owner approves. A caller the gate allows writes below as before.
+    if (input.gatePublic && existing?.visibility === 'public' && input.visibility === 'public'
+        && memoryContentChanges(existing, input.value, input.tags)) {
+        const ask = memoryWriterAsk({ storage, config }, caller, { quiet: true });
+        if (ask.kind === 'ask') {
+            await storeHeldProvenance(storage, held);
+            const out = await holdMemoryUpdate({ storage, config }, ask.requester, existing, {
+                value: input.value, tags: Array.isArray(input.tags) ? input.tags : existing.tags,
+                ttlHours: input.ttlHours ?? null, ...(aiProvenanceId ? { aiProvenanceId } : {}),
+            });
+            if (!out.ok) return { ok: false, status: out.status, code: out.code, message: out.message };
+            const heldWarnings: MemoryWriteWarning[] = [];
+            if (asks && !('refused' in asks) && asks.asks.length) heldWarnings.push(...(await fileMemoryWriteAsks({ storage, config }, asks.asks)).warnings);
+            return { ok: true, record: existing, shadowedBy: null, warnings: heldWarnings, publishRequest: out.publishRequest, held: true };
+        }
+    }
 
     const now = new Date().toISOString();
     // The app whose grant made this write, by its stable id, so a person can see, export and delete

@@ -40,6 +40,10 @@
  *   const out = await writeStorageFile({ storage, config, emitResourceUpdated }, gaii, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   v1.20.0 — 2026-12-13 — New bytes for a file that is public already, by a writer the publish gate asks
+ *     the owner about, are held in the writer's grouped request after every check the write runs; the
+ *     public file stays as it is and the result carries `publishRequest` and `held`
+ *     (services/publish-requests/public-update.ts; finding f-portionm2-public-bytes-replace).
  *   v1.19.0 — 2026-12-13 — levelRefusal(): the write and the presigned mint refuse a visibility word the
  *     column does not hold (POST /v1/storage stored it and the file opened to its owner alone), and the
  *     mint also refuses a workspace file that names no workspace, as the write does (review in
@@ -159,8 +163,9 @@ import { emitChange } from '../event-bus.js';
 import type { CallerContext } from '../caller-context.js';
 import {
     fileRaiseAsk, keptFileLevel, mintPublishCarry, fileFilePublishRequest, closedFileLevel, fileCapRefusal,
-    type StoragePublishGate, type FilePublishFiled,
+    publicFileUpdateAsker, type StoragePublishGate, type FilePublishFiled,
 } from './publish.js';
+import { holdFileUpdate } from '../publish-requests/public-update.js';
 import type { ClosedNodeWarning } from '../closed-node-level.js';
 import { uploadVisibilityOf } from '../content-defaults.js';
 import { resolveChoice } from '../file-store/file-store-resolver.js';
@@ -215,7 +220,10 @@ export interface StoreChoice { id: string; operator: boolean }
 export interface StorageWriteRefusal {
     ok: false;
     status: number;
-    code: 'INVALID_INPUT' | 'FORBIDDEN' | 'QUOTA_EXCEEDED' | 'NOT_ORGANISM_MEMBER' | 'PUBLISH_NOT_ALLOWED' | 'LABEL_CAPS_AUDIENCE' | ProvenanceRefusalCode | StoreChoiceRefusalCode;
+    code: 'INVALID_INPUT' | 'FORBIDDEN' | 'QUOTA_EXCEEDED' | 'NOT_ORGANISM_MEMBER' | 'PUBLISH_NOT_ALLOWED' | 'LABEL_CAPS_AUDIENCE'
+        // The writer's grouped request for new content of public items is full (publish-requests/public-update.ts).
+        | 'TOO_MANY_REQUESTS' | 'TOO_MANY_ITEMS'
+        | ProvenanceRefusalCode | StoreChoiceRefusalCode;
     message: string;
     /**
      * Which ceiling refused, when the code is QUOTA_EXCEEDED. The per-file one has an answer the
@@ -283,7 +291,8 @@ export type StoragePublishOutcome = {
 };
 
 export type StorageFileWriteResult =
-    | ({ ok: true; file: StorageFileRecord; overageMorsels: number } & StoragePublishOutcome)
+    /** `held`: the file was public already and the new bytes wait for the owner (`publishRequest`); `file` is the public file as it stays. */
+    | ({ ok: true; file: StorageFileRecord; overageMorsels: number; held?: true } & StoragePublishOutcome)
     | StorageWriteRefusal;
 
 /**
@@ -486,6 +495,22 @@ export async function writeStorageFile(
         ? await provenanceForStoredBytes(deps, input.provenance, input.object ? undefined : input.data, level.visibility, held)
         : { ok: true as const, id: input.aiProvenanceId };
     if (!decided.ok) return decided;
+
+    // New bytes for a file that is public already, by a caller the publish gate asks the owner about:
+    // held in the writer's grouped request, and the public file stays as it is (publish-requests/public-update.ts).
+    if (level.visibility === 'public' && raise.kind === 'none') {
+        const asker = await publicFileUpdateAsker({ storage, config }, ownerGaii, input, size);
+        if (asker) {
+            await storeHeldProvenance(storage, held);
+            const out = await holdFileUpdate({ storage, config }, asker.requester, asker.existing, {
+                ...(input.data ? { data: input.data } : {}), ...(input.object ? { object: input.object } : {}),
+                mimeType: input.mimeType ?? 'application/octet-stream',
+                ...(input.tags?.length ? { tags: input.tags } : {}), ...(decided.id ? { aiProvenanceId: decided.id } : {}),
+            });
+            if (!out.ok) return { ok: false, status: out.status, code: out.code, message: out.message };
+            return { ok: true, file: asker.existing, overageMorsels: 0, publishRequest: out.publishRequest, held: true };
+        }
+    }
 
     const record: StorageFileRecord = {
         key: input.key,

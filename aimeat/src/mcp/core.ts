@@ -11,6 +11,9 @@
  *   import { registerCoreTools } from './core.js';
  *   registerCoreTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, peers, caller);
  * @version-history
+ *   2026-12-13 — aimeat_memory_write answers `written: false` with the grouped publish request when the
+ *     record is public already and its new content waits for the owner, and aimeat_memory_read answers
+ *     `pending_publish_request` to the agent whose change waits (services/publish-requests/public-update.ts).
  *   2026-12-05 — aimeat_agents_list carries managed_by, as GET /v1/agents does (services/sso/ema/marks.ts).
  *   2026-11-26 — aimeat_agents_list carries set_by_operator, as GET /v1/agents does (services/operator-services/marks.ts).
  *   2026-11-21 — aimeat_memory_read gives the risk read the record's provenance id, so its writer decides
@@ -232,6 +235,7 @@ import { resolveMcpWriteTarget } from '../services/write-target.js';
 import { versionConflict } from './memory-version-lock.js';
 import { writeMemoryRecord } from '../services/memory/write.js';
 import { presentMemory, classificationWarningOf } from '../services/classification/present-memory.js';
+import { pendingPublishRequestFor } from '../services/publish-requests/public-update.js';
 import { readerForAgent } from '../services/classification/reader.js';
 import { memoryTarget } from '../services/classification/labels.js';
 import { registerCoreResources } from './core-resources.js';
@@ -544,8 +548,11 @@ export function registerCoreTools(
             // The content risk marks travel with the value; a held value is not in this answer
             // (services/content/risk-read.ts).
             const [risk] = (await riskForRead({ storage, config }, caller(), [{ subject: { kind: 'memory', owner: record.ownerGaii, key: record.key }, text: contentRiskTextOf(record.value), provenanceId: record.aiProvenanceId }])).items;
+            // This agent's own change of the public record that waits for the owner (publish-requests/public-update.ts).
+            const pending = await pendingPublishRequestFor({ storage, config }, agentGaii, record);
             return structuredResult('aimeat_memory_read', response_format, {
                 ...(risk?.warning ? { content_risk_warning: risk.warning } : {}),
+                ...(pending ? { pending_publish_request: pending } : {}),
                 key: record.key,
                 value: risk?.held ? null : record.value,
                 visibility: record.visibility,
@@ -659,7 +666,9 @@ export function registerCoreTools(
                         // those differ, and that difference is the entire subject of the call —
                         // reporting the caller here told a successful delegated write it had gone
                         // to the agent's own namespace, which is the one thing it had not done.
-                        tags: record.tags, written: true, owner_gaii: record.ownerGaii,
+                        // `written: false` with a publish_request: the record is public already and the new
+                        // content waits for the owner (services/publish-requests/public-update.ts).
+                        tags: record.tags, written: !written.held, owner_gaii: record.ownerGaii,
                         ...(writeGaii !== agentGaii ? { wrote_as_owner: true } : {}),
                         // What the node recorded about how this was made — returned so the agent can
                         // see the stamp it got by saying nothing, rather than discovering it later.

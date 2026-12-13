@@ -27,6 +27,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   v1.3.16 — 2026-12-13 — The rule underneath: a change to a record or file that is public already waits
+ *     in one grouped request per agent (services/publish-requests/public-update.ts).
  *   v1.3.15 — 2026-12-13 — Section 6: erasure removes the person's own file stores, the sealed key and the
  *     operator's approval (services/owner/erasure.ts step own_file_stores).
  *   v1.3.14 — 2026-12-12 — Section 6: the erasure takes back AI functions shared with the person by name, and their run counts.
@@ -517,6 +519,15 @@ a cortex library or a shared workspace link public answers with \`publish_reques
 you publish:public; an import or a bulk write lists one per record under \`publish_requests\`, and a
 copy made public answers the same way. It is stored as it was. Give them the \`approve_url\` from the
 answer; they approve on their Notifications page.
+
+The same holds when you change a record or a file that is public already: the public version stays,
+and your change waits in ONE request with all your other changes to public items (kind
+\`public-update\`, \`item_count\` says how many). Each change you make joins it; writing the same key
+again replaces your earlier change. Tell the person once how many public items you want to update and
+give them the \`approve_url\`: one press approves or declines them all. Reading the key meanwhile gives
+you the public version and \`pending_publish_request\`, so your change is not lost. An item someone
+else changed in between is left out on approval and named in the answer; write it again if it still
+needs it. A change that makes an item less open never waits.
 
 On a node that shows its content to its signed-in accounts only, nothing new becomes public: a
 record, a file, a skill, a package, a knowledge package, a data package or a workspace link asked

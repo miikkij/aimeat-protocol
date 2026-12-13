@@ -8,6 +8,9 @@
  * @structure registerCopyRoute(router, ctx)
  * @usage registerCopyRoute(router, ctx)   // from registerBulkRoutes, at the position the route had
  * @version-history
+ *   2026-12-13 — A copy onto a record of the caller's that is public already, by a caller the publish gate
+ *     asks the owner about, is held in its grouped request and answers 202 with `publish_request`; the
+ *     public record stays as it is (services/publish-requests/public-update.ts).
  *   2026-12-12 — The copy asks the owner's other questions as POST /v1/memory does
  *     (services/memory/write-asks.ts): a copied welcome page switch that would make the page public,
  *     or a copied mail refinery definition, by a caller the node asks the owner about, is stored
@@ -67,6 +70,7 @@ import { organismVisibilityRefusal } from '../../services/organism/visibility.js
 import { memoryGroupRefusal } from '../../storage/memory-sharing.js';
 import { isRaiseToPublic } from '../../services/publish-gate.js';
 import { keptMemoryLevel, fileMemoryPublishRequest, memoryCapRefusal } from '../../services/memory/publish-gate.js';
+import { holdMemoryUpdate, memoryContentChanges, publicUpdateAsker } from '../../services/publish-requests/public-update.js';
 import { memoryWriteAsks, fileMemoryWriteAsks } from '../../services/memory/write-asks.js';
 import { callerOf } from '../../middleware/caller.js';
 import { organismWriteRefusalFor, routePublishAsk } from './batch-guards.js';
@@ -232,6 +236,22 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
       if (!(err instanceof CopyLabelError)) throw err;
       res.status(403).json(error(config.nodeId, err.code, err.message));
       return;
+    }
+
+    // New content for a record of the caller's that is public already, by a caller the publish gate
+    // asks the owner about: held in its grouped request, the public record stays as it is
+    // (services/publish-requests/public-update.ts).
+    if (existing?.visibility === 'public' && level.visibility === 'public' && memoryContentChanges(existing, value, sourceRecord.tags || [])) {
+      const asker = publicUpdateAsker({ storage, config }, who, req.auth!.app);
+      if (asker) {
+        const out = await holdMemoryUpdate({ storage, config }, asker, existing, { value, tags: sourceRecord.tags || [], ttlHours: null });
+        if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+        res.status(202).json(success(config.nodeId, {
+          publish_request: out.publishRequest, key, copied_from: source_gaii, version: existing.version, visibility: existing.visibility,
+          ...(carried ? { classification: carried } : {}),
+        }));
+        return;
+      }
     }
 
     await storage.setMemory({

@@ -19,6 +19,8 @@
  * @structure PublishViewer · listPublishRequestsFor · readPublishRequestFor · decidePublishRequest
  * @usage const out = await decidePublishRequest({ storage, config }, viewer, id, 'approve');
  * @version-history
+ *   v1.8.0 — 2026-12-13 — An approved grouped request (`public-update`) names in `outcome.skipped` the
+ *     items it left as they were, and one request read alone lists all of its items.
  *   v1.7.1 — 2026-11-28 — `outside` asks caller.anonymous, which covers the minted anonymous token (secaudit2026nov26).
  *   v1.7.0 — 2026-10-30 — The applier is told who pressed approve and whether a person or an AI, so a
  *     kind that only the owner in person may allow checks it again before it writes (apply-card-adult.ts;
@@ -124,7 +126,7 @@ export async function readPublishRequestFor(ctx: PublishStoreCtx, viewer: Publis
   }
   const r = await readPublishRequest(ctx.storage, where.ghii, id);
   if (!r || (where.foreign ? !operatorsQuestion(r) : !visibleTo(ctx, viewer, r))) return fail(404, 'NOT_FOUND', 'No such request on this account.');
-  return { ok: true as const, request: summarizePublishRequest(r) };
+  return { ok: true as const, request: summarizePublishRequest(r, Date.now(), { allItems: true }) };
 }
 
 /**
@@ -204,6 +206,10 @@ async function approveOne(
     await settlePublishRequest(ctx, ownerGhii, request, 'outdated', { by, withParent, outcome: { reason: applied.reason } });
     return fail(409, 'OUTDATED', `This can no longer be made public as asked: ${applied.reason}. Nothing was made public. ${requesterName(request.requested_by)} can ask again.`);
   }
-  const settled = await settlePublishRequest(ctx, ownerGhii, request, 'approved', { by, withParent, outcome: applied.url ? { url: applied.url } : null });
+  // A grouped request names the items it left as they were (apply-public-update.ts).
+  const outcome = applied.url || applied.skipped?.length
+    ? { ...(applied.url ? { url: applied.url } : {}), ...(applied.skipped?.length ? { skipped: applied.skipped } : {}) }
+    : null;
+  const settled = await settlePublishRequest(ctx, ownerGhii, request, 'approved', { by, withParent, outcome });
   return { ok: true, settled };
 }

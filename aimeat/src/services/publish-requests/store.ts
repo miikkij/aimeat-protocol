@@ -32,6 +32,10 @@
  *   const filed = await filePublishRequest({ storage, config }, ownerGhii, draft);
  *   await settlePublishRequest({ storage, config }, ownerGhii, request, 'declined', { by: decider });
  * @version-history
+ *   2026-12-13 — The kind `public-update` (public-update.ts): one grouped request per asking principal for
+ *     new content of public items, with its list (`updates`, summarized as `item_count` and `items`),
+ *     its own notice (public-update-notice.ts), and its held content removed when it is settled
+ *     (public-update-content.ts). putRequest and publishRequestKey are exported for it.
  *   2026-12-05 — settleRequestsForRemovedTarget takes the kind `workflow-step`: a removed workspace workflow outdates the requests to allow its steps.
  *   2026-11-20 — An agent's publish request notice carries "Allow always, for all my AIs", the link to the
  *     setting that gives publish:public to every AI of the person (services/ai-standing/), when the node
@@ -131,6 +135,9 @@ import { publishRequestLink } from './request-link.js';
 import { mayStand } from '../ai-standing/words.js';
 import { standingPageUrl } from '../ai-standing/page.js';
 import { PUBLISH_PUBLIC_SCOPE } from '../../utils/scope-coverage.js';
+import { publicUpdateItemView, publicUpdateSentence, type PublicUpdateItem } from './public-update-types.js';
+import { announcePublicUpdate } from './public-update-notice.js';
+import { dropHeldContent } from './public-update-content.js';
 
 /** The path of the "Allow always" section for publish:public, as a notice's link. */
 const standingLinkPath = (baseUrl: string): string => {
@@ -206,7 +213,8 @@ export interface PublishRequest {
   expires_at: string;
   decided_at: string | null;
   decided_by: string | null;
-  outcome: { reason?: string; url?: string } | null;
+  /** `skipped`: on an approved `public-update`, the keys left as they were because they changed after the change was made. */
+  outcome: { reason?: string; url?: string; skipped?: string[] } | null;
   item_id: string | null;
   fingerprint: string;
   /** This request is part of another (parts.ts): the parent's id. It has no item or notification of
@@ -218,12 +226,14 @@ export interface PublishRequest {
   approval?: ApprovalAsk;
   /** The items the question put on the operators' lists, one per operator (approval.approver 'operators'). */
   approver_items?: Array<{ ghii: string; id: string }>;
+  /** Kind `public-update`: the public items whose new content waits, one per key (public-update.ts). */
+  updates?: PublicUpdateItem[];
 }
 
 export type PublishRequestFail = { ok: false; status: number; code: string; message: string };
 
 /** What an applier answers: done (with the public address when there is one), or why not. */
-export type PublishApplyResult = { ok: true; url?: string } | { ok: false; reason: string };
+export type PublishApplyResult = { ok: true; url?: string; skipped?: string[] } | { ok: false; reason: string };
 
 /** Who pressed approve: their account in person, or the agent's principal, and whether a person or an AI (decide.ts). */
 export interface PublishDecidedBy { by: string; kind: 'ai' | 'human' }
@@ -234,7 +244,7 @@ const fail = (status: number, code: string, message: string): PublishRequestFail
 
 export interface PublishStoreCtx { storage: Storage; config: AimeatConfig }
 
-const publishRequestKey = (id: string): string => `${PUBLISH_REQUEST_PREFIX}${id}`;
+export const publishRequestKey = (id: string): string => `${PUBLISH_REQUEST_PREFIX}${id}`;
 const sha256 = (s: string): string => createHash('sha256').update(s).digest('hex');
 
 /**
@@ -325,9 +335,17 @@ export function waitingFor(request: Pick<PublishRequest, 'approval'>): Approver 
   return request.approval?.approver ?? 'owner';
 }
 
-/** The request as a door answers it. A waiting question for the operators reads `awaiting_operator`. */
-export function summarizePublishRequest(request: PublishRequest, now = Date.now()) {
+/** How many items of a grouped request a list shows; one request read alone shows all (`allItems`). */
+const LISTED_ITEMS = 50;
+
+/**
+ * The request as a door answers it. A waiting question for the operators reads `awaiting_operator`.
+ * A grouped `public-update` request carries `item_count` and its `items` (key, kind, size, when):
+ * the first fifty in a list, all of them when one request is read.
+ */
+export function summarizePublishRequest(request: PublishRequest, now = Date.now(), opts: { allItems?: boolean } = {}) {
   const state = effectiveState(request, now);
+  const updates = request.updates;
   return {
     id: request.id,
     kind: request.kind,
@@ -346,10 +364,15 @@ export function summarizePublishRequest(request: PublishRequest, now = Date.now(
     outcome: request.outcome,
     ...(request.part_of ? { part_of: request.part_of } : {}),
     ...(request.parts?.length ? { parts: request.parts } : {}),
+    ...(updates ? {
+      item_count: updates.length,
+      items: (opts.allItems ? updates : updates.slice(0, LISTED_ITEMS)).map(publicUpdateItemView),
+    } : {}),
   };
 }
 
-async function putRequest(storage: Storage, ownerGhii: string, request: PublishRequest): Promise<void> {
+/** Store a request record as it stands (public-update.ts adds an item to a waiting request with it). */
+export async function putRequest(storage: Storage, ownerGhii: string, request: PublishRequest): Promise<void> {
   const row = await storage.getMemory(ownerGhii, publishRequestKey(request.id));
   const now = new Date().toISOString();
   await storage.setMemory({
@@ -387,6 +410,7 @@ function approvalSentence(request: PublishRequest, words: ApprovalAsk, state: Pu
 
 function outcomeSentence(request: PublishRequest, state: PublishRequestState, by: string | null): string {
   if (request.approval) return approvalSentence(request, request.approval, state, by);
+  if (request.kind === 'public-update') return publicUpdateSentence(request.updates?.length ?? 0, state, by, request.outcome?.skipped);
   const what = `your request to make ${request.title} public`;
   const cap = `${what.charAt(0).toUpperCase()}${what.slice(1)}`;
   switch (state) {
@@ -402,7 +426,7 @@ function outcomeSentence(request: PublishRequest, state: PublishRequestState, by
 }
 
 /** The draft a door hands over: everything but the bookkeeping. */
-export type PublishRequestDraft = Pick<PublishRequest, 'kind' | 'target' | 'title' | 'name' | 'change' | 'requested_by' | 'part_of' | 'approval'>;
+export type PublishRequestDraft = Pick<PublishRequest, 'kind' | 'target' | 'title' | 'name' | 'change' | 'requested_by' | 'part_of' | 'approval' | 'updates'>;
 
 /**
  * Put a request in front of the owner. Changes nothing about the target. Returns the standing
@@ -493,6 +517,12 @@ export async function filePublishRequest(
       await announceApproval(ctx, ownerGhii, request, draft.approval, who);
       return { ok: true as const, request, alreadyWaiting: false };
     }
+    if (draft.kind === 'public-update') {
+      // One grouped request per asking principal, with its list (public-update-notice.ts).
+      request.item_id = await announcePublicUpdate(storage, ownerGhii, request, who, publishRequestLink(request), alwaysAction(ctx, request));
+      await putRequest(storage, ownerGhii, request);
+      return { ok: true as const, request, alreadyWaiting: false };
+    }
     await announcePublish(ctx, ownerGhii, request, who);
     logger.info('Publish request filed', {
       event: 'publish.request_filed', owner: ownerGhii, id: request.id, kind: draft.kind,
@@ -532,13 +562,18 @@ async function announcePublish(ctx: PublishStoreCtx, ownerGhii: string, request:
       { id: 'decline', label: 'Decline', kind: 'api', method: 'POST', endpoint: door, body: { decision: 'decline' }, style: 'default' },
       // An agent's request: the setting that lets every AI of the person make things public without
       // asking each time (services/ai-standing/; Jouni, 2026-11-20), when the node lets it stand.
-      ...(request.requested_by.kind === 'agent' && mayStand(ctx.config, PUBLISH_PUBLIC_SCOPE)
-        ? [{ id: 'always', label: 'Allow always, for all my AIs', kind: 'navigate' as const, link: standingLinkPath(ctx.config.baseUrl), style: 'default' as const, i18n: { key: 'publish_request.always' } }]
-        : []),
+      ...alwaysAction(ctx, request),
     ],
   });
   emitChange('open-items', ownerGhii);
   emitChange('notifications', ownerGhii);
+}
+
+/** "Allow always, for all my AIs" on an agent's request, when the node lets publish:public stand. */
+function alwaysAction(ctx: PublishStoreCtx, request: PublishRequest) {
+  return request.requested_by.kind === 'agent' && mayStand(ctx.config, PUBLISH_PUBLIC_SCOPE)
+    ? [{ id: 'always', label: 'Allow always, for all my AIs', kind: 'navigate' as const, link: standingLinkPath(ctx.config.baseUrl), style: 'default' as const, i18n: { key: 'publish_request.always' } }]
+    : [];
 }
 
 /**
@@ -626,6 +661,9 @@ export async function settlePublishRequest(
     outcome: how.outcome ?? request.outcome,
   };
   await putRequest(storage, ownerGhii, settled);
+  // A grouped request's held content goes with it, however it ended: an approval applied what it
+  // could, and a decline or an expiry drops it (public-update-content.ts).
+  if (request.kind === 'public-update') await dropHeldContent(ctx, request.id);
 
   const closedBy = how.by && how.by.includes('#') ? 'ai' as const : 'person' as const;
   const lists = [

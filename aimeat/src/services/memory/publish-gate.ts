@@ -18,6 +18,8 @@
  *   if (ask.kind === 'ask' && isRaiseToPublic(existing?.visibility, visibility)) { ...keptMemoryLevel(existing)... }
  *   const filed = await fileMemoryPublishRequest({ storage, config }, ask.requester, record);
  * @version-history
+ *   v1.2.0 — 2026-12-13 — memoryWriterAsk takes `quiet`, for a change to a record that is public
+ *     already (services/publish-requests/public-update.ts).
  *   v1.1.0 — 2026-10-18 — memoryCapRefusal(): the label's audience cap for every memory write path,
  *     asked before the publish gate (plan doc-mvdipuyqraas, L3.2).
  *   v1.0.0 — 2026-10-18 — Initial: extracted from services/memory-write.ts so the batch write and the
@@ -48,13 +50,13 @@ export interface MemoryPublishWriter {
  * May this writer make a record public on its own (services/publish-gate.ts). Built from the facts
  * every write path has, as callerFromAuth builds the caller object for a route.
  */
-export function memoryWriterAsk(ctx: PublishStoreCtx, writer: MemoryPublishWriter): PublishAsk {
+export function memoryWriterAsk(ctx: PublishStoreCtx, writer: MemoryPublishWriter, opts: { quiet?: boolean } = {}): PublishAsk {
     const caller = callerFromAuth({
         sub: writer.principal, owner: localAccountName(ownerGhiiOf(writer.targetGaii)),
         roles: [...writer.roles], scopes: [...writer.scopes],
         ...(writer.federated !== undefined ? { federated: writer.federated } : {}),
     }, ctx.config.nodeId, ctx.storage);
-    return publishAskOf(ctx, caller, writer.app);
+    return publishAskOf(ctx, caller, writer.app, opts);
 }
 
 /** The level a record keeps when making it public waits for the owner: what it had, or private. */

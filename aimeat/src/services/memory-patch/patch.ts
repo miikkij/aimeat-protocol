@@ -23,6 +23,9 @@
  * @usage
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
+ *   2026-12-13 — A merge into a record that is public already, by a caller the publish gate asks the owner
+ *     about, is held in the writer's grouped request and answers 202; the record stays as it is
+ *     (services/publish-requests/public-update.ts; finding f-portionm2-public-bytes-replace).
  *   2026-12-12 — A patch of an organism structure key (a `meta.` part) meets the agent policy with the
  *     merged value, so an approval passes that value and no other
  *     (wish-hyv-ksynt-pyynt-n-ytt-muutoksen-ja-kelpaa-vain-siihen).
@@ -57,6 +60,7 @@ import { memoryVisibilityDefault } from '../content-defaults.js';
 import { closedNodeLevel, type ClosedNodeWarning } from '../closed-node-level.js';
 import { signedInOnly } from '../../config/visibility.js';
 import { publishAskOf, fileAsk, publishRequestedBody } from '../publish-requests/ask.js';
+import { holdMemoryUpdate, memoryContentChanges, publicUpdateAsker } from '../publish-requests/public-update.js';
 import { memoryCapRefusal } from '../memory/publish-gate.js';
 import { memoryTarget } from '../classification/label-rows.js';
 import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
@@ -370,6 +374,27 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
             // A context and its ontology keep the version each write replaces (context/history-keys.ts).
             ...(keepsHistory(key) ? { trackable: true } : {}),
         };
+        // New content for a record that is public already, by a caller the publish gate asks the owner
+        // about: held in the writer's grouped request instead of written (publish-requests/public-update.ts).
+        if (existing?.visibility === 'public' && levelAfter === 'public'
+            && memoryContentChanges(existing, merged, Array.isArray(tags) ? tags : undefined)) {
+            const asker = publicUpdateAsker({ storage, config }, capCaller, auth.app);
+            if (asker) {
+                await storeHeldProvenance(storage, held);
+                const out = await holdMemoryUpdate({ storage, config }, asker, existing, {
+                    value: merged, tags: candidate.tags, ttlHours: candidate.ttlHours ?? null,
+                    ...(aiProvenanceId ? { aiProvenanceId } : {}),
+                });
+                if (!out.ok) return fail(out.status, out.code, out.message);
+                return { ok: true, status: 202, data: {
+                    publish_request: out.publishRequest,
+                    key: existing.key, owner_gaii: existing.ownerGaii,
+                    value: hiddenFromWriter ? null : (await presentMemory(who.reader, existing))?.value ?? null,
+                    visibility: existing.visibility, zone: visibilityToZone(existing.visibility), tags: existing.tags,
+                    version: existing.version, created_at: existing.createdAt, updated_at: existing.updatedAt,
+                } };
+            }
+        }
         if (existing) {
             record = await storage.setMemoryIfVersion(candidate, existing.version);
             lastConflictVersion = existing.version;

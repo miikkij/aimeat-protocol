@@ -20,6 +20,8 @@
  *   ... store at the level it had ...
  *   if (ask.kind === 'ask') { const filed = await fileAsk(ctx, caller.owner, ask.requester, draft); ... 202 }
  * @version-history
+ *   2026-12-13 — publishAskOf takes `quiet`: a change to an item that is public already asks the same
+ *     gate without a line on the owner's feed (public-update.ts).
  *   2026-11-20 — publishAskOf notes an agent that made something public on publish:public past the
  *     node's gate, for the owner's feed (services/ai-standing/use.ts).
  *   2026-10-25 — requesterOf(), and publishRequestedBody answers a request that makes nothing public
@@ -61,13 +63,14 @@ export function accountGhii(owner: string, nodeId: string): string {
  * May the caller make it public, and if not, who is asking the owner. Asked before anything is
  * stored. `app` is an app grant's `owner/filename`, which names the app in the request.
  */
-export function publishAskOf(ctx: PublishStoreCtx, caller: CallerContext, app?: string): PublishAsk {
+export function publishAskOf(ctx: PublishStoreCtx, caller: CallerContext, app?: string, opts: { quiet?: boolean } = {}): PublishAsk {
   const d = publishGateDecision(ctx.config, caller);
   if (d.allowed) {
     // An agent that makes something public on publish:public, where the node's gate would otherwise
     // have asked the owner, acted without asking: one line on the owner's feed per day
-    // (services/ai-standing/use.ts).
-    if (caller.kind === 'agent' && (ctx.config.publishGate ?? 'off') !== 'off') noteStandingUse(caller.principal, [PUBLISH_PUBLIC_SCOPE], 'make public');
+    // (services/ai-standing/use.ts). `quiet`: a change to something public already makes nothing
+    // public, so it adds no line (public-update.ts).
+    if (!opts.quiet && caller.kind === 'agent' && (ctx.config.publishGate ?? 'off') !== 'off') noteStandingUse(caller.principal, [PUBLISH_PUBLIC_SCOPE], 'make public');
     return { kind: 'allowed' };
   }
   if (d.ask === null) return { kind: 'refused', status: d.status, code: d.code, message: d.message };

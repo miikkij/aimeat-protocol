@@ -10,6 +10,8 @@
  *   MemoryWriteWarning · AfterMemoryWriteReport · MemoryWriteResult
  * @usage import type { MemoryWriteCaller, MemoryWriteResult } from './write.js';
  * @version-history
+ *   2026-12-13 — `held` on a write whose new content for a public record waits for the owner, and the
+ *     refusal codes TOO_MANY_REQUESTS and TOO_MANY_ITEMS (services/publish-requests/public-update.ts).
  *   2026-11-26 — The refusal code OPERATOR_SERVICE_PREFIX (services/operator-services/write-fence.ts).
  *   2026-11-21 — The refusal code PERSON_DECIDES (services/app-tools/decision-binding.ts).
  *   2026-11-21 — MemoryWriteWarning code APP_READS_OWNER_NAMESPACE (services/memory/write-shadow.ts).
@@ -150,11 +152,19 @@ export type MemoryWriteResult =
          * is stored at the level it had, and this is the request the owner answers. A door answers 202.
          */
         publishRequest?: ReturnType<typeof publishRequestedBody>;
+        /**
+         * The record was public already and the write's new content waits for the owner in the
+         * writer's grouped request (`publishRequest`); `record` is the public record as it stays.
+         */
+        held?: true;
     }
     | {
         ok: false;
         status: number;
         code: 'SCOPE_DENIED' | 'SCHEMA_VALIDATION_FAILED' | 'VERSION_CONFLICT'
+            // The writer's grouped request for changes to public records could not take this one
+            // (services/publish-requests/public-update.ts): the owner's list or the request is full.
+            | 'TOO_MANY_REQUESTS' | 'TOO_MANY_ITEMS'
             | 'ACCESS_DENIED' | 'ARCHIVED' | 'QUOTA_EXCEEDED'
             // From the organism namespace rule, which answers with the same codes the HTTP door
             // has always sent for these three cases.

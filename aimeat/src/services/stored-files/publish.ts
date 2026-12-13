@@ -16,12 +16,14 @@
  *   write to the key (both providers upsert it), so `created_at` and `size` in the request's target
  *   say which bytes the owner was asked about.
  * @structure StoragePublishGate · FileRaise · fileRaiseAsk · fileCapRefusal · closedFileLevel · keptFileLevel ·
- *   mintPublishCarry · fileFilePublishRequest · requesterFromMeta
+ *   mintPublishCarry · fileFilePublishRequest · publicFileUpdateAsker · requesterFromMeta
  * @usage
  *   const closed = await closedFileLevel(ctx, ownerGaii, key, visibility);
  *   const raise = await fileRaiseAsk(ctx, ownerGaii, key, closed.visibility, gate);
  *   if (raise.kind === 'ask') { ...store at keptFileLevel(raise.existing)..., then fileFilePublishRequest(...) }
  * @version-history
+ *   v1.4.0 — 2026-12-13 — publicFileUpdateAsker: new bytes for a file that is public already wait for
+ *     the owner when the gate asks the writer (publish-requests/public-update.ts).
  *   v1.3.0 — 2026-10-21 — fileFilePublishRequest takes `partOf`: the request is filed as a part of a
  *     waiting request (publish-requests/parts.ts).
  *   v1.2.0 — 2026-10-18 — fileCapRefusal: a file given a level wider than its label allows is refused
@@ -34,6 +36,7 @@ import type { StorageFileRecord } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import { isRaiseToPublic } from '../publish-gate.js';
 import { publishAskOf, fileAsk, publishRequestedBody } from '../publish-requests/ask.js';
+import { publicUpdateAsker } from '../publish-requests/public-update.js';
 import type { PublishRequester, PublishStoreCtx } from '../publish-requests/store.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { signedInOnly } from '../../config/visibility.js';
@@ -134,6 +137,29 @@ export async function mintPublishCarry(
     const existing = await ctx.storage.getStorageFileMeta(ownerGaii, key);
     if (existing?.visibility === 'public') return { ok: true };
     return { ok: false, status: 403, code: 'PUBLISH_NOT_ALLOWED', message: ask.message };
+}
+
+/**
+ * Who waits for the owner when new bytes land on a file that is public already
+ * (services/publish-requests/public-update.ts): the requester a presigned mint carried, or the caller
+ * when the gate asks the owner about it. Null when the file is not public, the gate allows the writer,
+ * or the bytes and their type are the ones the file has.
+ */
+export async function publicFileUpdateAsker(
+    ctx: PublishStoreCtx, ownerGaii: string,
+    input: { key: string; data?: Buffer; mimeType?: string; publishGate?: StoragePublishGate }, size: number,
+): Promise<{ requester: PublishRequester; existing: StorageFileRecord } | null> {
+    const gate = input.publishGate;
+    if (!gate) return null;
+    const existing = await ctx.storage.getStorageFileMeta(ownerGaii, input.key);
+    if (existing?.visibility !== 'public') return null;
+    const requester = 'requester' in gate ? gate.requester : publicUpdateAsker(ctx, gate.caller, gate.app);
+    if (!requester) return null;
+    if (input.data && existing.size === size && existing.mimeType === (input.mimeType ?? 'application/octet-stream')) {
+        const current = await ctx.storage.getStorageFile(ownerGaii, input.key);
+        if (current && current.data.equals(input.data)) return null;
+    }
+    return { requester, existing };
 }
 
 /** The requester a presigned token carries (`publish_ask`), or undefined when it carries none. */

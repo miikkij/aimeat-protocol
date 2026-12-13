@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-13 -- e2e-publish-gate-updates.ts joins the list (not the guard tier): a change to an item that is
+ *     public already waits in one grouped request per agent while the publish gate asks that agent.
  *   2026-12-13 -- e2e-storage-upload-limits.ts joins the list (not the guard tier): stored file uploads keep
  *     their ceilings under load (review in portions, unit M2).
  *   2026-12-12 -- e2e-ai-functions-pack.ts joins the list (not the guard tier): AI functions phase 5, its own node.
@@ -1845,6 +1847,8 @@ const ALL_SUITES = [
     'test/e2e-publish-gate.ts',
     // The same gate on stored files and on memory bulk, import and copy (plan doc-mvcn6c7e4e5q, V4).
     'test/e2e-publish-gate-files.ts',
+    // A change to a record or file that is public already, grouped per agent (finding f-portionm2-public-bytes-replace).
+    'test/e2e-publish-gate-updates.ts',
     // The same gate on packages, knowledge packages and data packages (plan doc-mvcn6c7e4e5q, V4).
     'test/e2e-publish-gate-packages.ts',
     // What a data package read trusts: the audience the service wrote, the classification reader, and

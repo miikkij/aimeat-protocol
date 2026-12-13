@@ -7,6 +7,7 @@
  * @structure PublishKind
  * @usage import type { PublishKind } from './store.js';
  * @version-history
+ *   v1.4.0 — 2026-12-13 — The kind `public-update`.
  *   v1.3.0 — 2026-12-05 — The kind `workflow-step`.
  *   v1.2.0 — 2026-11-21 — The kind `extension-decision`.
  *   v1.1.0 — 2026-11-13 — The kind `lia-approval`.
@@ -62,4 +63,7 @@ export type PublishKind =
   | 'extension-decision'
   // A member allowing their agent or their AI account to do a step of a workspace workflow that
   // another member published (services/workflow/team-consent.ts).
-  | 'workflow-step';
+  | 'workflow-step'
+  // New content for records and files that are public already, collected per asking agent or app into
+  // one request with a list (public-update.ts).
+  | 'public-update';

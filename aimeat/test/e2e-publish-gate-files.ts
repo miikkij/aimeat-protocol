@@ -21,6 +21,9 @@
  *     - gate off (the code default): the same agent's uploads, bulk and copy are public at once;
  *     - a refusal: the asker cannot decide its own request (403 OWN_REQUEST).
  * @version-history
+ *   v1.2.0 — 2026-12-13 — The asker's bulk write to its own already public record waits in its grouped
+ *     public-update request (202) and the record stays public: the developer's decision of 2026-12-13
+ *     (f-portionm2-public-bytes-replace). The step asserted 200 with no request before.
  *   v1.1.0 — 2026-10-20 — A presigned upload URL does not outlive its agent: deleted (or registered
  *     again under the released name) after the mint, the PUT is refused 401 and nothing is stored; an
  *     agent that lost publish:public after the mint gets a private file and a request (202), as its
@@ -271,8 +274,13 @@ await test('POST /v1/memory/bulk: each entry raised to public lands private with
     const keep = await call('/v1/memory/bulk', { token: publisher.token, body: { entries: [{ key: already, value: { n: 0.5 }, visibility: 'public' }] } });
     assert(keep.status === 200 && !keep.body.data.publish_requests, `publisher keeps public: ${keep.status}`);
     // A record the asker made public through approval stays public when it writes it again as public.
+    // Since 2026-12-13 the new content of an already public record waits in the asker's one grouped
+    // request, and the public version stays until the owner approves (decision
+    // decision-julkisen-sis-ll-n-muutos-odottaa-yhdess-pyynn-ss; f-portionm2-public-bytes-replace).
+    // Until then this asserted 200 with no request, which was the defect.
     const again = await call('/v1/memory/bulk', { token: asker.token, body: { entries: [{ key: k1, value: { n: 1.5 }, visibility: 'public' }] } });
-    assert(again.status === 200 && !again.body.data.publish_requests, `already public: ${again.status} ${JSON.stringify(again.body.data)}`);
+    const held = (again.body.data?.publish_requests ?? []) as Body[];
+    assert(again.status === 202 && held.length === 1 && held[0].kind === 'public-update', `already public: ${again.status} ${JSON.stringify(again.body.data)}`);
     assert((await anonRecord(asker.gaii, k1)).status === 200, 'still public');
 });
 

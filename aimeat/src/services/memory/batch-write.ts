@@ -5,6 +5,10 @@
  * @description Commit accepted batch rows with their provenance; restores retain source attribution.
  * @structure writeMemoryBatch · BatchPublishRequest
  * @version-history
+ *   1.5.0 2026-12-13 A row with new content for a record that is public already, by a caller the publish
+ *     gate asks the owner about, is not stored: it is held in the writer's grouped request, reported
+ *     `skipped` and listed in `publishRequests` (publish-requests/public-update.ts; finding
+ *     f-portionm2-public-bytes-replace).
  *   1.4.0 2026-10-18 On a node that shows its content to signed-in accounts only, a row raising a
  *     record to public is stored at 'members', before the publish gate, and `warnings` names its key
  *     with PUBLIC_IS_SIGNED_IN_HERE (services/closed-node-level.ts, plan V1.6).
@@ -33,6 +37,7 @@ import { isRaiseToPublic } from '../publish-gate.js';
 import type { PublishRequester } from '../publish-requests/store.js';
 import { keptMemoryLevel, fileMemoryPublishRequest, type MemoryPublishFiled } from './publish-gate.js';
 import { closedNodeLevel, type ClosedNodeWarning } from '../closed-node-level.js';
+import { holdMemoryUpdate, memoryContentChanges } from '../publish-requests/public-update.js';
 
 /** One request the batch filed: the key it is about, and the body a door answers for it. */
 export type BatchPublishRequest = { key: string } & Extract<MemoryPublishFiled, { ok: true }>['publishRequest'];
@@ -55,6 +60,8 @@ export async function writeMemoryBatch(
   const held: AiProvenanceRecordRow[] = [];
   // The rows the publish gate kept below public, as staged (the same objects the batch stores).
   const keptBelowPublic: MemoryRecord[] = [];
+  // The rows whose record is public already and whose new content waits for the owner (not stored).
+  const heldBack: Array<{ before: MemoryRecord; record: MemoryRecord }> = [];
   // The rows a closed node stored at 'members' instead of public (closed-node-level.ts).
   const lowered: Array<{ key: string } & ClosedNodeWarning> = [];
   // The principal is constant for the request. Do not repeat its model lookup for each row.
@@ -93,6 +100,14 @@ export async function writeMemoryBatch(
             if (kept.workspaceRef) record.workspaceRef = kept.workspaceRef; else delete record.workspaceRef;
             keptBelowPublic.push(record);
           }
+          // New content for a record that is public already: taken out of the batch and held in the
+          // writer's grouped request after the commit (publish-requests/public-update.ts).
+          for (const record of [...records]) {
+            const before = existing.get(record.key);
+            if (before?.visibility !== 'public' || record.visibility !== 'public' || !memoryContentChanges(before, record.value, record.tags)) continue;
+            heldBack.push({ before, record });
+            records.splice(records.indexOf(record), 1);
+          }
         }
         if (opts.prepare) await opts.prepare(records, existing);
         if (kind === 'import') {
@@ -127,6 +142,14 @@ export async function writeMemoryBatch(
     await storeHeldProvenance(storage, held);
     return result;
   });
+  // A held row stored nothing: it is reported skipped, and its request is in `publishRequests` below.
+  const heldKeys = new Set(heldBack.map(h => h.record.key));
+  if (heldKeys.size) {
+    result.items = result.items.map(r => heldKeys.has(r.key) && r.status === 'updated'
+      ? { key: r.key, status: 'skipped' as const, reason: 'public already: the new content waits for the owner (publish_requests)' } : r);
+    result.updated = result.items.filter(r => r.status === 'updated').length;
+    result.skipped = result.items.filter(r => r.status === 'skipped').length;
+  }
   // Write-time classification of every row that landed (TARGET-082 V3): scheduled after the
   // transaction committed, never awaited, and nothing while classification is off.
   if (config.classificationMode !== 'off') {
@@ -148,6 +171,22 @@ export async function writeMemoryBatch(
       const filed = await fileMemoryPublishRequest({ storage, config }, caller.publishRequester, record);
       if (filed.ok) publishRequests.push({ key: record.key, ...filed.publishRequest });
       else warnings.push({ key: record.key, ...filed.warning });
+    }
+    for (const { before, record } of heldBack) {
+      const heldProvenance: AiProvenanceRecordRow[] = [];
+      // An import is transport, not authorship: its held row carries no new statement.
+      const aiProvenanceId = kind === 'import' ? undefined : await provenanceForWrite(provenanceStorage, {
+        principal: caller.principal, content: memoryContentBytes(record.value), mediaKind: mediaKindOfValue(record.value),
+        pipeline: 'memory.bulk', surface: { visibility: 'public', humanAudience: true },
+        labelPolicy: config.aiLabelPublic, nodeId: config.nodeId, baseUrl: config.baseUrl,
+        enabled: config.aiProvenance, held: heldProvenance,
+      });
+      await storeHeldProvenance(storage, heldProvenance);
+      const out = await holdMemoryUpdate({ storage, config }, caller.publishRequester, before, {
+        value: record.value, tags: record.tags, ttlHours: record.ttlHours ?? null, ...(aiProvenanceId ? { aiProvenanceId } : {}),
+      });
+      if (out.ok) publishRequests.push({ key: record.key, ...out.publishRequest });
+      else warnings.push({ key: record.key, code: 'PUBLISH_NOT_ASKED', message: `Not changed, the public version stays: ${out.message}` });
     }
   }
   return { ...result, publishRequests, warnings };

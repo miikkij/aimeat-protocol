@@ -16,6 +16,8 @@
  *   import { registerCoreStorageTools } from './core-storage.js';
  *   registerCoreStorageTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-13 — aimeat_storage_upload answers `uploaded: false` with the grouped publish request when the
+ *     file is public already and its new bytes wait for the owner (services/publish-requests/public-update.ts).
  *   2026-11-21 — aimeat_storage_download carries content_risk inline and with a handle, and hands out
  *     neither for a file held from this reader (services/content/risk-read.ts).
  *   2026-11-13 — aimeat_storage_upload hands federate to writeStorageFile on an inline upload and
@@ -210,7 +212,8 @@ export function registerCoreStorageTools(
                     // Stored at the level it had: making it public waits for the owner (what to tell them is in next_step).
                     ...(written.publishRequest ? { publish_request: written.publishRequest } : {}),
                     ...(written.warnings?.length ? { warnings: written.warnings } : {}),
-                    mode: 'inline', key: file.key, owner_gaii: file.ownerGaii, size: file.size, visibility: file.visibility, uploaded: true,
+                    // `uploaded: false` with a publish_request: the file is public already and the new bytes wait for the owner.
+                    mode: 'inline', key: file.key, owner_gaii: file.ownerGaii, size: file.size, visibility: file.visibility, uploaded: !written.held,
                     // The stored mark, as POST /v1/storage answers it.
                     federate: file.federate ?? false,
                     // Where the bytes went: `database`, `node:<name>` or `own:<name>`.

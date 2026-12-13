@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Per-key memory routes: GET/DELETE/PUT /v1/memory/:key and CORS management; the public GET /v1/memory/:gaii/:key read is registered from routes/memory/public-read.ts. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — GET /v1/memory/:key answers `pending_publish_request` to an agent or app whose own change
+ *     of this public record waits for the owner (services/publish-requests/public-update.ts). PUT holds
+ *     such a change through the shared write (services/memory/write.ts step 5b).
  *   2026-12-08 — GET /v1/memory/:key answers written_by_app, the stable id of the app that wrote the value.
  *   2026-11-21 — GET /v1/memory/:key gives the risk read the record's provenance id, so its writer decides
  *     whether the words are checked (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
@@ -100,6 +103,7 @@ import { appMayWriteKey, isServerWrittenKey, serverWrittenKeyRefusal } from '../
 import { agentKeyRefusal } from '../../utils/agent-key-address.js';
 import { isSecretRecordKey, secretRecordWriteRefusal } from '../../services/secret/records.js';
 import { presentMemory } from '../../services/classification/present-memory.js';
+import { pendingPublishRequestFor } from '../../services/publish-requests/public-update.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { warningField } from '../../services/classification-exits.js';
 import { memoryTarget } from '../../services/classification/labels.js';
@@ -248,9 +252,12 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // person); a value held from this reader is not in the answer (services/content/risk-read.ts).
     const [risk] = (await riskForRead({ storage, config }, callerOf(req, config.nodeId, storage),
       [{ subject: { kind: 'memory', owner: record.ownerGaii, key: record.key }, text: contentRiskTextOf(record.value), provenanceId: record.aiProvenanceId }])).items;
+    // The reader's own change of this public record that waits for the owner (publish-requests/public-update.ts).
+    const pending = await pendingPublishRequestFor({ storage, config }, resolve(req), record);
 
     res.json(success(config.nodeId, {
       ...(risk?.warning ? { content_risk_warning: risk.warning } : {}),
+      ...(pending ? { pending_publish_request: pending } : {}),
       key: record.key,
       // Always present, both ways. The soft-miss branch above returns exists:false, and a HIT used
       // to return no `exists` field at all — so a caller written as `if (!data.exists)` read every

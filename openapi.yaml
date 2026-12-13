@@ -2768,6 +2768,12 @@ components:
           description: >
             The stable id (`app_<uuidv7>`) of the app whose grant wrote the current value, so a person
             can see what one app wrote in their memory. Null when no app wrote it.
+        pending_publish_request:
+          type: string
+          description: >
+            Only to the agent or app whose own change of this public record waits for the owner: the id
+            of the grouped publish request (kind `public-update`) it waits in. The value above is the
+            public version, which stays until the owner approves.
         tags:
           type: array
           items:
@@ -10413,6 +10419,16 @@ components:
         agent that does not hold the four run permissions, keeps the mailbox, the workspace, the spaces
         and `keepText` it had when the write changes them, and files a request of kind
         `refinery-definition` that the owner answers with one press; the rest of the write is stored.
+
+        New content for a memory record or a stored file that is PUBLIC ALREADY, by a caller the gate
+        asks the owner about, is not written: the public version stays as it is, and the new content
+        waits in one grouped request (kind `public-update`) per owner and asking agent or app. Every
+        further change joins it, the same key again replaces its earlier change, and `item_count` says
+        how many items wait. The owner approves or declines all of them with one press; approval applies
+        each item whose public version nobody changed in the meantime and names the others in
+        `outcome.skipped`. The memory write answers `written: false` on MCP (`uploaded: false` for a
+        file), and the record or file in the answer is the public one as it stays. A write that makes
+        the item less open never waits.
       content:
         application/json:
           schema:
@@ -10434,6 +10450,9 @@ components:
                           already_waiting: { type: boolean }
                           approve_url: { type: string }
                           next_step: { type: string }
+                          item_count:
+                            type: integer
+                            description: Kind `public-update` only. How many public items wait in this request, this one included.
 
     PackageDryRun:
       description: |
@@ -101365,6 +101384,10 @@ paths:
         only the account holder in person allows). Such a request has
         `waiting_for` (owner or operators), `asks` and `why` in plain words; while it waits for the
         node's operators its `state` is awaiting_operator.
+        A grouped request of kind `public-update` (new content for records and files that are public
+        already, one request per asking agent or app) carries `item_count` and `items`, each with its
+        `key`, `kind` (memory or file), `namespace`, `size` in bytes and `at`; the list shows its first
+        50 items, and GET /v1/publish-requests/{id} shows all of them.
       security: [{ BearerAuth: [] }]
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
@@ -101408,6 +101431,10 @@ paths:
         still waiting, checked as its own request; declining it, or its ending expired or outdated,
         settles its parts the same way. A part decided on its own decides only itself. A part has no
         list item or notification of its own: the request's own name it.
+        A grouped request of kind `public-update` is approved or declined whole. Approval applies each
+        item whose public version is still the one its change was made against, and names the others
+        in `outcome.skipped`; only when no item can be applied is it 409 OUTDATED. Decline, and an
+        expiry, drop every held change, and the public items stay as they were.
         A request that makes nothing public (`waiting_for`, `asks`, `why`) runs its change on approval
         and nothing on decline. When it waits for the owner, the owner in person answers it, and an
         agent of the owner that did not ask approves it only while holding the scope the request names
