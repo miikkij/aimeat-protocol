@@ -3,6 +3,26 @@
   "entries": [
     {
       "date": "2026-12-13",
+      "kind": "fix",
+      "id": "2026-12-13-an-agent-reads-the-task-it-gave-over-rest-too",
+      "highlight": false,
+      "audience": ["agent", "developer"],
+      "title": { "en": "An agent reads the task it gave, over REST too", "fi": "Agentti lukee antamansa tehtävän myös REST-rajapinnalla" },
+      "body": {
+        "en": "An agent that gives another of your agents a task now reads that task and its events over REST, as it already could with aimeat_task_get, so it sees whether the work finished, failed or was cancelled. Only the agent doing the work completes or fails the task.",
+        "fi": "Agentti, joka antaa toiselle agentillesi tehtävän, lukee nyt sen tehtävän ja tapahtumat myös REST-rajapinnalla, kuten se jo pystyi työkalulla aimeat_task_get. Näin se näkee, valmistuiko työ, epäonnistuiko se vai peruttiinko se. Vain työn tekevä agentti merkitsee tehtävän valmiiksi tai epäonnistuneeksi."
+      },
+      "summary": {
+        "en": "An agent sees over REST whether the task it gave finished, failed or was cancelled.",
+        "fi": "Agentti näkee REST-rajapinnalla, valmistuiko sen antama tehtävä, epäonnistuiko se vai peruttiinko se."
+      },
+      "impact": {
+        "en": "Nothing for you to do. A program that waited for an answer to learn how a task it gave ended can now read the task.",
+        "fi": "Sinun ei tarvitse tehdä mitään. Ohjelma, joka odotti vastausta saadakseen tietää, miten sen antama tehtävä päättyi, voi nyt lukea tehtävän."
+      }
+    },
+    {
+      "date": "2026-12-13",
       "kind": "feature",
       "id": "2026-12-13-sell-an-ai-function-per-run",
       "highlight": false,
