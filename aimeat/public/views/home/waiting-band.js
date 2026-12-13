@@ -23,6 +23,10 @@
  *   moreThanShown(data) · moreWords(n) · GROUPS
  * @usage html`<${WaitingBand} data=${data} navigate=${ctx?.navigate} />` (views/surface/blocks-home.js)
  * @version-history
+ *   v1.4.0 — 2026-12-13 — Who asks is said as what it is (`from_kind`): "Your agent X", "The app X". An
+ *     agent that came with an app is said to come with it, not proposed by the person to themself. A
+ *     publish request says what it would publish (a record, a file, an app) and that anyone can then
+ *     read it, or that it asks a permission; the kind's code word ("memory") is no longer shown.
  *   v1.3.0 — 2026-12-02 — Kind `agent_task`: an agent's task that waits for the person's OK, with one
  *     Start press and no no (a row without `decide.decline` draws only its yes).
  *   v1.2.0 — 2026-11-27 — The count stands in the heading (a count Mark); the state bar under it that
@@ -57,8 +61,71 @@ export const GROUPS = [
 ];
 
 /**
+ * Who a row names, said so the person knows what it is: one of their agents and an app are named as
+ * such, a person by their name alone (`from_kind`, sent with agent proposals and publish requests).
+ * @param {{ from?: string, from_kind?: string }} item
+ */
+function whoOf(item) {
+  const name = item.from || '';
+  if (!name) return '';
+  if (item.from_kind === 'agent') return fill(tr('home.waiting.who.agent', 'Your agent {name}'), { name });
+  if (item.from_kind === 'app') return fill(tr('home.waiting.who.app', 'The app {name}'), { name });
+  return name;
+}
+
+/**
+ * The kinds of publish request that make something public; the others ask a permission that makes
+ * nothing public (src/services/publish-requests/kinds.ts). A kind not listed here reads as a permission.
+ */
+const MAKES_PUBLIC = new Set([
+  'memory', 'file', 'workspace-share', 'app', 'organism', 'board', 'skill', 'package', 'knowledge',
+  'datapackage', 'portfolio', 'company', 'cortex', 'public-update', 'internet-opening',
+]);
+
+/** What a publish request makes public, in words, for the kinds a person meets most. */
+const THING_OF_KIND = {
+  memory: ['home.waiting.thing.record', 'a record'],
+  file: ['home.waiting.thing.file', 'a file'],
+  app: ['home.waiting.thing.app', 'an app'],
+};
+
+/** A publish request's row: who asks, for what, and the thing's own name under it; never the kind's code word. */
+function publishWords(item) {
+  const who = whoOf(item);
+  const subject = item.subject || '';
+  const kind = item.detail || '';
+  const thing = THING_OF_KIND[kind];
+  if (!MAKES_PUBLIC.has(kind)) {
+    return {
+      name: who
+        ? fill(tr('home.waiting.kind.permissionBy', '{from} asks for your permission: {subject}'), { from: who, subject })
+        : fill(tr('home.waiting.kind.permission', 'Waits for your permission: {subject}'), { subject }),
+      desc: '',
+    };
+  }
+  if (thing && who) {
+    return {
+      name: fill(tr('home.waiting.kind.publishThingBy', '{from} asks your permission to publish {thing}'), { from: who, thing: tr(...thing) }),
+      desc: fill(tr('home.waiting.kind.publishWhat', '{subject}. Anyone can read it once it is public.'), { subject }),
+    };
+  }
+  return {
+    name: who
+      ? fill(tr('home.waiting.kind.publishRequestBy', '{from} asks to make public: {subject}'), { from: who, subject })
+      : fill(tr('home.waiting.kind.publishRequest', 'Waits for your permission to become public: {subject}'), { subject }),
+    desc: '',
+  };
+}
+
+/** A proposal's name without the app's name in brackets that an app-bundled proposal carries ("helper (NOTES)"). */
+function withoutApp(subject, app) {
+  const tail = ` (${app})`;
+  return app && subject.endsWith(tail) ? subject.slice(0, -tail.length) : subject;
+}
+
+/**
  * The sentence of one row and the line under it, from the item's kind.
- * @param {{ kind: string, from?: string, subject?: string, detail?: string, count?: number }} item
+ * @param {{ kind: string, from?: string, from_kind?: string, subject?: string, detail?: string, count?: number }} item
  * @returns {{ name: string, desc: string }}
  */
 export function wordsOf(item) {
@@ -66,9 +133,17 @@ export function wordsOf(item) {
   const detail = item.detail || '';
   switch (item.kind) {
     case 'agent_proposal':
+      // An agent that came with an app is said to come with it: the install proposed it in the
+      // person's own name, and "<you> proposes an agent" read as the person proposing to themself.
+      if (v.from && item.from_kind === 'app') {
+        return {
+          name: fill(tr('home.waiting.kind.agentProposalApp', 'An agent came with the app {from}: {subject}'), { from: v.from, subject: withoutApp(v.subject, v.from) }),
+          desc: detail,
+        };
+      }
       return {
         name: v.from
-          ? fill(tr('home.waiting.kind.agentProposalBy', '{from} proposes an agent: {subject}'), v)
+          ? fill(tr('home.waiting.kind.agentProposalBy', '{from} proposes an agent: {subject}'), { ...v, from: whoOf(item) })
           : fill(tr('home.waiting.kind.agentProposal', 'Proposed agent: {subject}'), v),
         desc: detail,
       };
@@ -108,12 +183,7 @@ export function wordsOf(item) {
         desc: detail,
       };
     case 'publish_request':
-      return {
-        name: v.from
-          ? fill(tr('home.waiting.kind.publishRequestBy', '{from} asks to make public: {subject}'), v)
-          : fill(tr('home.waiting.kind.publishRequest', 'Waits for your permission to become public: {subject}'), v),
-        desc: detail,
-      };
+      return publishWords(item);
     case 'workflow_input':
       return { name: fill(tr('home.waiting.kind.workflowInput', 'The workflow {subject} waits for your answer'), v), desc: detail };
     case 'open_item':

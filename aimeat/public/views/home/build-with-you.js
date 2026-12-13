@@ -22,8 +22,11 @@
  *
  *   Composed from library components only; it has no sheet of its own.
  * @structure BuildWithYou() · internal: OfferForm, QueueStatus, InvitedGuide, Finished, SpecRows
- * @usage html`<${BuildWithYou} />` (views/home/index.js, under the buyer's welcome)
+ * @usage html`<${BuildWithYou} />` (views/home/index.js, after the layout's blocks)
  * @version-history
+ *   v1.4.0 — 2026-12-13 — The card is a section of the home's contents rail, since it stands after the
+ *     layout's blocks (views/home/index.js). Its examples fit a family as well as a business: a family's
+ *     place read "the week's customer feedback" and "your team or your customers".
  *   v1.3.0 — 2026-12-02 — With a build code the card is the form with the code above it: the three steps
  *     that asked to connect the AI to aimeat.io and to the place are gone (Solo walk B5). The form sends the
  *     page's language, so the builders answer in it.
@@ -78,9 +81,9 @@ const AIMEAT_ORIGIN = 'https://aimeat.io';
 /** The four parts of the request, in the order the person fills them. */
 const SPEC = [
   { id: 'what', long: true, label: ['home.buildWithYou.what', 'What'],
-    hint: ['home.buildWithYou.whatHint', 'For example, an agent that gathers the week\'s customer feedback into one summary.'] },
+    hint: ['home.buildWithYou.whatHint', 'For example, an agent that gathers the week\'s messages into one summary every Friday.'] },
   { id: 'forWhom', label: ['home.buildWithYou.forWhom', 'For whom'],
-    hint: ['home.buildWithYou.forWhomHint', 'You, your team or your customers.'] },
+    hint: ['home.buildWithYou.forWhomHint', 'You, your family, your team or your customers.'] },
   { id: 'use', long: true, label: ['home.buildWithYou.use', 'What for'],
     hint: ['home.buildWithYou.useHint', 'What you do with it once it is ready.'] },
   { id: 'readyWhen', label: ['home.buildWithYou.readyWhen', 'Ready when'],
@@ -118,15 +121,18 @@ export function BuildWithYou() {
   const queueOrigin = typeof data.queueOrigin === 'string' ? data.queueOrigin : '';
   const buildCode = typeof data.buildCode === 'string' ? data.buildCode.trim() : '';
 
+  // A section of the home's contents rail under its own heading: the card stands after the layout's
+  // blocks, so the rail is how a person on a long home finds it (components/ContentsRail.js).
+  const section = (body) => html`<div class="rail-mark" data-rail=${KEY}>${body}</div>`;
   if (!request && buildCode) {
-    return html`<${OfferForm} code=${buildCode} host=${hostOf(queueOrigin || AIMEAT_ORIGIN) || 'aimeat.io'} />`;
+    return section(html`<${OfferForm} code=${buildCode} host=${hostOf(queueOrigin || AIMEAT_ORIGIN) || 'aimeat.io'} />`);
   }
-  if (!request) return offer?.available ? html`<${OfferForm} />` : null;
-  if (request.state === 'done') return html`<${Finished} />`;
+  if (!request) return offer?.available ? section(html`<${OfferForm} />`) : null;
+  if (request.state === 'done') return section(html`<${Finished} />`);
   if (request.state === 'invited' || (request.organismInviteSent && request.state !== 'declined')) {
-    return html`<${InvitedGuide} request=${request} queueOrigin=${queueOrigin} />`;
+    return section(html`<${InvitedGuide} request=${request} queueOrigin=${queueOrigin} />`);
   }
-  return html`<${QueueStatus} request=${request} />`;
+  return section(html`<${QueueStatus} request=${request} />`);
 }
 
 /**

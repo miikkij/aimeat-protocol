@@ -25,6 +25,8 @@
  *     trusted package source (I18)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-install-set-grants
  * @version-history
+ *   v1.4.0 — 2026-12-13 — Phase 1: the owner's home state names the landing app as the package's start
+ *     (`packageStarts`, services/home/package-starts.ts), and another account's names none.
  *   v1.3.2 — 2026-12-01 — openInBrowser comes from helpers/open-sign-in-link.ts and presses Sign in after the GET, which no longer spends the link.
  *   v1.3.1 — 2026-10-23 — setupOwner and the repository's vendor use setupOperator, mintAgain the
  *     password sign-in; the reserved-name refusal sends a password, so the name is what it refuses.
@@ -213,6 +215,21 @@ await test('The apply records the owner\'s grant for the installed app, for exac
     assert(r.body.data.record.landing_path === `/v1/apps/${ACME}/${filename}?mode=inline`, `the record names the landing path: ${r.body.data.record.landing_path}`);
     const row = await storage.getAppGrantByOwnerAndApp(ACME, appTarget);
     assert(!!row && !row.revoked, `a live grant row for ${appTarget}`);
+});
+
+await test('The owner\'s home names the landing app as the package\'s start, from the install\'s own record', async () => {
+    // GET /v1/home/state answers readHomeState for the signed-in owner; read here in-process, so the
+    // owner's sign-in cookie, which later tests use, is not rotated by a refresh.
+    const { readHomeState } = await import('../src/services/home/state.js');
+    const state = await readHomeState(storage, config, ACME);
+    const filename = appTarget.slice(appTarget.indexOf('/') + 1);
+    assert(state.packageStarts.length === 1, `one start: ${JSON.stringify(state.packageStarts)}`);
+    const [start] = state.packageStarts;
+    assert(start.package === 'Shop setup' && start.app === filename && start.name === 'Shop', `the start: ${JSON.stringify(start)}`);
+    assert(new URL(start.url).hostname.endsWith(APP_HOST), `it opens on the app host: ${start.url}`);
+    // Another account has no start: the record is the owner's.
+    const ops = await readHomeState(storage, config, `ops${ts}`);
+    assert(ops.packageStarts.length === 0, `ops has none: ${JSON.stringify(ops.packageStarts)}`);
 });
 
 console.log('\nPhase 2 — The welcome link and the silent sign-in');

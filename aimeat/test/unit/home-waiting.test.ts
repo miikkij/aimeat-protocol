@@ -8,6 +8,8 @@
  *   `partial` while the rest answers, a source the caller may not read named in `withheld`, and the
  *   shown names of people read only for the items that are kept.
  * @version-history
+ *   v1.2.0 — 2026-12-13 — The agent proposal source names an install's proposal by its app and the
+ *     person's own draft by nobody, and an agent by its shown name with `from_kind`.
  *   v1.1.0 — 2026-11-26 — The list of kinds has approval and join_request; an agent holding only
  *     memory:read still reads the same two kinds, because both new kinds ask organism:read.
  *   v1.0.0 — 2026-11-25 — Initial.
@@ -127,5 +129,47 @@ describe('homeWaitingFor', () => {
         // The person in person reads every kind; an agent holding only memory:read reads the two its word covers.
         expect(WAITING_SOURCES.filter(s => !s.readable(alice, deps)).map(s => s.kind)).toEqual([]);
         expect(WAITING_SOURCES.filter(s => s.readable(agent, deps)).map(s => s.kind).sort()).toEqual(['agent_proposal', 'agent_sign_in']);
+    });
+});
+
+describe('the agent proposal source: who it names as the proposer', () => {
+    const proposal = (id: string, over: Record<string, unknown>) => ({
+        key: `agents.proposals.${id}`,
+        value: { id, name: id, display_name: id, purpose: 'Does a thing for alice.', state: 'proposed', proposed_at: '2026-12-13T08:00:00Z', ...over },
+    });
+    const rows = [
+        // An install in alice's own session proposed the agent its app brings.
+        proposal('story', { display_name: 'story (FAMILY MEMORIES)', proposed_by: 'alice', source_app: { app_id: 'alice/family-memories.html', agent_name: 'story', definition_hash: 'h' } }),
+        // Alice drafted one herself, with no app.
+        proposal('mine', { proposed_by: `alice@${NODE}` }),
+        // Her own agent proposed one.
+        proposal('digest', { proposed_by: `scout#alice@${NODE}` }),
+    ];
+    const read = {
+        listMemory: async (ns: string, opts: { prefix?: string }) => (ns === `alice@${NODE}` && opts.prefix === 'agents.proposals.' ? rows : []),
+        getAgentsByOwner: async () => [{ name: 'scout', displayName: 'Claude', gaii: `scout#alice@${NODE}` }],
+        getAppByOwnerName: async (owner: string, filename: string) => (owner === 'alice' && filename === 'family-memories.html'
+            ? { ownerName: 'alice', filename, manifest: { name: 'FAMILY MEMORIES' } } : null),
+        getGHIIByOwner: async () => ({ username: 'alice', displayName: 'Alice Owner' }),
+    } as unknown as Storage;
+    const src = WAITING_SOURCES.find(s => s.kind === 'agent_proposal')!;
+
+    it('names the app for an agent an install proposed in the person\'s name, never the person themself', async () => {
+        const out = await homeWaitingFor({ storage: read, config }, alice, { sources: [src] });
+        const by = Object.fromEntries(out.items.map(i => [i.id, i]));
+        expect(by.story.from).toBe('FAMILY MEMORIES');
+        expect(by.story.from_kind).toBe('app');
+        expect(by.mine.from).toBeUndefined();
+        expect(by.digest.from).toBe('Claude');
+        expect(by.digest.from_kind).toBe('agent');
+        expect(JSON.stringify(out.items)).not.toContain('Alice Owner');
+    });
+
+    it('names nobody when the app the agent came with is gone', async () => {
+        const gone = { ...read, getAppByOwnerName: async () => null } as unknown as Storage;
+        const out = await homeWaitingFor({ storage: gone, config }, alice, { sources: [src] });
+        const story = out.items.find(i => i.id === 'story')!;
+        expect(story.from).toBeUndefined();
+        expect(story.from_kind).toBeUndefined();
     });
 });

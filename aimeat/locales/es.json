@@ -22266,14 +22266,20 @@
       "memoryLink": "Página Memoria",
       "failed": "Tu respuesta no se guardó. Inténtalo de nuevo en un momento."
     },
+    "packageStart": {
+      "title": "Tu paquete",
+      "titleMany": "Tus paquetes",
+      "start": "Empieza por la aplicación {app}.",
+      "open": "Abrir {app}"
+    },
     "buildWithYou": {
       "title": "Lo construimos contigo",
       "promise": "Tu primer trabajo completo lo construimos contigo.",
       "scope": "Cuéntanos con tu IA lo que necesitas: un agente o una aplicación pequeña. Un trabajo más grande se presupuesta aparte.",
       "what": "Descripción",
-      "whatHint": "Por ejemplo, un agente que reúne en un resumen los comentarios de clientes de la semana.",
+      "whatHint": "Por ejemplo, un agente que reúne los mensajes de la semana en un resumen cada viernes.",
       "forWhom": "Público",
-      "forWhomHint": "Para ti, tu equipo o tus clientes.",
+      "forWhomHint": "Para ti, tu familia, tu equipo o tus clientes.",
       "use": "Propósito",
       "useHint": "Qué harás con ello cuando esté listo.",
       "readyWhen": "Fecha deseada",
@@ -23172,7 +23178,12 @@
       },
       "kind": {
         "agentProposalBy": "{from} propone un agente: {subject}",
+        "agentProposalApp": "Con la aplicación {from} vino un agente: {subject}",
         "agentProposal": "Agente propuesto: {subject}",
+        "publishThingBy": "{from} pide tu permiso para publicar {thing}",
+        "publishWhat": "{subject}. Al publicarse, cualquier persona puede ver su contenido.",
+        "permissionBy": "{from} pide tu permiso: {subject}",
+        "permission": "Espera tu permiso: {subject}",
         "agentSignIn": "{subject} pide conectarse como tu agente",
         "agentTask": "{from} espera tu permiso para empezar: {subject}",
         "agentTaskOwn": "{from} espera tu permiso para empezar su trabajo",
@@ -23189,6 +23200,15 @@
         "workflowInput": "El flujo de trabajo {subject} espera tu respuesta",
         "openItem": "Pendientes: {n}",
         "unread": "Mensajes sin leer: {n}"
+      },
+      "who": {
+        "agent": "Tu agente {name}",
+        "app": "La aplicación {name}"
+      },
+      "thing": {
+        "record": "un registro",
+        "file": "un archivo",
+        "app": "una aplicación"
       },
       "do": {
         "join": "Entrar",
@@ -32834,6 +32854,10 @@
         "nameplate": {
           "label": "Nombre e imagen",
           "summary": "Quién es la persona: su imagen, su nombre y un enlace a su configuración."
+        },
+        "package-start": {
+          "label": "Inicio del paquete",
+          "summary": "La aplicación donde empieza cada paquete instalado para la persona, con un botón que la abre. No aparece si ningún paquete nombra una."
         },
         "mcp-connect": {
           "label": "Conexión de una IA",

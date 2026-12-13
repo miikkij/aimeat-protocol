@@ -25,12 +25,18 @@
  *   `detail` are data (names, previews), never sentences: the page words a row from its `kind`.
  *
  *   STATEMENTS. Each source is a fixed number of reads, except where its own service reads per item
- *   (help questions per routed question, workflow runs per active run, teams per team). Shown names of
+ *   (help questions per routed question, workflow runs per active run, teams per team, the app of an
+ *   app-bundled agent proposal per distinct app). Shown names of
  *   people are read after the cap, so they are bounded by `limit`, never by the number of items.
- * @structure WaitingKind · WaitingGroup · HomeWaitingItem · HomeWaitingAnswer · WaitingSource ·
+ * @structure WaitingKind · WaitingGroup · WaitingFromKind · HomeWaitingItem · HomeWaitingAnswer · WaitingSource ·
  *   WAITING_SOURCES · homeWaitingFor(deps, caller, opts) · WAITING_LIMIT_DEFAULT · WAITING_LIMIT_MAX
  * @usage const answer = await homeWaitingFor({ storage, config }, callerOf(req, config.nodeId, storage), { limit: 20 });
  * @version-history
+ *   v1.4.0 — 2026-12-13 — `from_kind` says what `from` names (an agent, an app, a person) on agent
+ *     proposals and publish requests, and those two name an agent by its shown name. A proposal the
+ *     person's own session made names the app its agent came with, or nobody: a package install
+ *     proposes its apps' agents in the installer's name, and the home read "<the owner> proposes an
+ *     agent" to the owner. A publish request named its agent by its handle and its person by the GHII.
  *   v1.3.0 — 2026-12-12 — A reply row and a help question row open their own conversation: `href` is the
  *     conversation's path on the Messages page and `url` the whole address (services/message/address.ts,
  *     TARGET-098). Until then a reply row opened the list, and the person looked for the thread.
@@ -76,6 +82,7 @@ import type { ContentRisk } from '../content/risk-types.js';
 import { signInRiskItems } from '../agent/sign-in-text.js';
 import { isStopped } from '../agent/stop-rules.js';
 import { conversationPath, conversationAddress } from '../message/address.js';
+import { appDisplayName } from '../app/agent-surfaces.js';
 
 export type WaitingKind =
     | 'agent_proposal' | 'agent_sign_in' | 'reply' | 'help_question' | 'team'
@@ -87,12 +94,17 @@ export type WaitingGroup = 'decide' | 'answer' | 'look';
 
 export interface WaitingAction { method: 'POST'; url: string }
 
+/** What a row's `from` names: one of the person's agents, an app, or a person. */
+export type WaitingFromKind = 'agent' | 'app' | 'person';
+
 export interface HomeWaitingItem {
     kind: WaitingKind;
     id: string;
     group: WaitingGroup;
     /** The shown name of who or what asks: an agent's shown name, a person's display name, a team's name. */
     from?: string;
+    /** What `from` names, on the rows where it can be more than one thing (agent proposals, publish requests). */
+    from_kind?: WaitingFromKind;
     /** The thing itself: a proposal's name, a thread's subject or first words, an organism's name. */
     subject: string;
     /** One more line of data, at most DETAIL_MAX characters. */
@@ -188,6 +200,27 @@ const isPersonOrAgent = (c: CallerContext) => c.kind === 'owner' || c.kind === '
 
 // ── The sources. Each calls the function its own route calls. ──────────────────────────────────
 
+/** The shown names of the owner's agents by name, as the Agents page shows them: one read. */
+async function agentShownNames(deps: WaitingDeps, owner: string): Promise<Map<string, string>> {
+    const agents = await loadOwnerAgents(deps.storage, owner);
+    return new Map(agents.map(a => [a.name, a.displayName?.trim() || a.name]));
+}
+
+/** The shown name of the app an app-bundled proposal came with (`owner/filename`), or null when it is gone. */
+async function bundledAppName(deps: WaitingDeps, appId: string): Promise<string | null> {
+    const slash = appId.indexOf('/');
+    if (slash <= 0) return null;
+    const app = await deps.storage.getAppByOwnerName(appId.slice(0, slash), appId.slice(slash + 1));
+    return app ? appDisplayName(app) : null;
+}
+
+/**
+ * Who a proposal names as its proposer. An agent of the person by its shown name. A proposal the
+ * person's own session made (an install proposes the agents its apps bring in the installer's name)
+ * names the app the agent came with, or nobody: the person is not shown proposing to themself.
+ */
+type ProposerWords = { from: string; from_kind: WaitingFromKind } | { fromAccount: string } | Record<string, never>;
+
 /** GET /v1/agents/v2/agent-proposals: memory:read, the account holder and their own agents. */
 const agentProposals: WaitingSource = {
     kind: 'agent_proposal',
@@ -195,16 +228,22 @@ const agentProposals: WaitingSource = {
     async read(deps, caller) {
         const open = (await listProposals(deps, caller.owner)).filter(p => p.state === 'proposed');
         if (!open.length) return [];
-        // The proposing agent's shown name, as the Agents page shows it: one read of the owner's agents.
         const byAgent = open.some(p => agentNameOf(p.proposed_by));
-        const agents = byAgent ? await loadOwnerAgents(deps.storage, caller.owner) : [];
-        const shown = new Map(agents.map(a => [a.name, a.displayName?.trim() || a.name]));
+        const shown = byAgent ? await agentShownNames(deps, caller.owner) : new Map<string, string>();
+        // One read per distinct app, for the proposals the person's own session made from an app.
+        const self = (p: { proposed_by: string }) => !agentNameOf(p.proposed_by) && localAccountName(p.proposed_by) === caller.owner;
+        const appIds = [...new Set(open.filter(p => self(p) && p.source_app?.app_id).map(p => p.source_app!.app_id))];
+        const appNames = new Map(await Promise.all(appIds.map(async id => [id, await bundledAppName(deps, id)] as const)));
         return open.map(p => {
             const agent = agentNameOf(p.proposed_by);
+            const appName = p.source_app?.app_id ? appNames.get(p.source_app.app_id) : null;
+            const proposer: ProposerWords = agent ? { from: shown.get(agent) ?? agent, from_kind: 'agent' }
+                : !self(p) ? { fromAccount: p.proposed_by }
+                    : appName ? { from: appName, from_kind: 'app' } : {};
             const base = `/v1/agents/v2/agent-proposals/${encodeURIComponent(p.id)}`;
             return {
                 kind: 'agent_proposal' as const, id: p.id, group: 'decide' as const,
-                ...(agent ? { from: shown.get(agent) ?? agent } : { fromAccount: p.proposed_by }),
+                ...proposer,
                 subject: p.display_name || p.name,
                 ...detailOf(p.purpose),
                 at: p.proposed_at,
@@ -385,9 +424,18 @@ const publishRequests: WaitingSource = {
     async read(deps, caller) {
         const out = await listPublishRequestsFor(deps, { caller, ...(deps.app ? { app: deps.app } : {}) });
         if (!out.ok) return [];
-        return out.requests.filter(r => r.state === 'awaiting_owner').map(r => ({
+        const waiting = out.requests.filter(r => r.state === 'awaiting_owner');
+        // An agent of the person is named as the Agents page names it, not by its handle.
+        const shown = waiting.some(r => r.requested_by.kind === 'agent') ? await agentShownNames(deps, caller.owner) : new Map<string, string>();
+        return waiting.map(r => {
+            const handle = requesterName({ principal: r.requested_by.principal, kind: r.requested_by.kind, sub: '' });
+            const asker = r.requested_by.kind === 'person'
+                ? { fromAccount: r.requested_by.principal }
+                : { from: (r.requested_by.kind === 'agent' && shown.get(handle)) || handle, from_kind: r.requested_by.kind };
+            return { r, asker };
+        }).map(({ r, asker }) => ({
             kind: 'publish_request' as const, id: r.id, group: 'decide' as const,
-            from: requesterName({ principal: r.requested_by.principal, kind: r.requested_by.kind, sub: '' }),
+            ...asker,
             subject: r.name || r.title,
             detail: clip(r.kind),
             at: r.created_at,

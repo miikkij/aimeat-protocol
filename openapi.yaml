@@ -21324,6 +21324,21 @@ paths:
                                   open: { type: boolean }
                                   acknowledgedAt: { type: string, nullable: true }
                                   acknowledgedBy: { type: string, nullable: true, description: The identity that wrote the record. }
+                              packageStarts:
+                                type: array
+                                description: >-
+                                  Where each package installed for the person starts: the app its
+                                  install set names as its `landing`, read from the install's own
+                                  record, newest install first. Empty when no install names one (a
+                                  set the person installed on their own from Get apps names none)
+                                  and when the app is gone.
+                                items:
+                                  type: object
+                                  properties:
+                                    package: { type: string, description: The installed package's name. }
+                                    app: { type: string, description: The start app's file name. }
+                                    name: { type: string, description: The start app's shown name. }
+                                    url: { type: string, description: Where the app opens. }
                           journey:
                             type: object
                             description: >-
@@ -21877,7 +21892,16 @@ paths:
                                   enum: [agent_proposal, agent_sign_in, agent_task, reply, help_question, team, invitation, publish_request, workflow_input, open_item, unread, approval, join_request]
                                 id: { type: string }
                                 group: { type: string, enum: [decide, answer, look] }
-                                from: { type: string, description: The shown name of who or what asks. }
+                                from:
+                                  type: string
+                                  description: >-
+                                    The shown name of who or what asks. An agent proposal the person's own
+                                    session made (a package install proposes the agents its apps bring in the
+                                    installer's name) names the app the agent came with, or has no `from`.
+                                from_kind:
+                                  type: string
+                                  enum: [agent, app, person]
+                                  description: What `from` names, on agent proposals and publish requests.
                                 subject: { type: string, description: "The thing itself (a proposal's name, a thread's subject or first words, an organism's name)." }
                                 detail: { type: string, maxLength: 200 }
                                 at: { type: string, format: date-time, description: When it began to wait. }

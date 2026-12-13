@@ -21502,14 +21502,20 @@
       "memoryLink": "Memory page",
       "failed": "Your answer was not saved. Try again in a moment."
     },
+    "packageStart": {
+      "title": "Your package",
+      "titleMany": "Your packages",
+      "start": "Start with the app {app}.",
+      "open": "Open {app}"
+    },
     "buildWithYou": {
       "title": "We build it with you",
       "promise": "We build your first complete piece of work with you.",
       "scope": "Tell us with your AI what you need: one agent or one small app. Bigger work is priced separately.",
       "what": "Description",
-      "whatHint": "For example, an agent that gathers the week's customer feedback into one summary.",
+      "whatHint": "For example, an agent that gathers the week's messages into one summary every Friday.",
       "forWhom": "Audience",
-      "forWhomHint": "You, your team or your customers.",
+      "forWhomHint": "You, your family, your team or your customers.",
       "use": "Purpose",
       "useHint": "What you do with it once it is ready.",
       "readyWhen": "Target date",
@@ -22408,7 +22414,12 @@
       },
       "kind": {
         "agentProposalBy": "{from} proposes an agent: {subject}",
+        "agentProposalApp": "An agent came with the app {from}: {subject}",
         "agentProposal": "Proposed agent: {subject}",
+        "publishThingBy": "{from} asks your permission to publish {thing}",
+        "publishWhat": "{subject}. Anyone can read it once it is public.",
+        "permissionBy": "{from} asks for your permission: {subject}",
+        "permission": "Waits for your permission: {subject}",
         "agentSignIn": "{subject} asks to connect as your agent",
         "agentTask": "{from} waits for your OK to start: {subject}",
         "agentTaskOwn": "{from} waits for your OK to start its work",
@@ -22425,6 +22436,15 @@
         "workflowInput": "The workflow {subject} waits for your answer",
         "openItem": "Open items: {n}",
         "unread": "Unread messages: {n}"
+      },
+      "who": {
+        "agent": "Your agent {name}",
+        "app": "The app {name}"
+      },
+      "thing": {
+        "record": "a record",
+        "file": "a file",
+        "app": "an app"
       },
       "do": {
         "join": "Join",
@@ -32064,6 +32084,10 @@
         "nameplate": {
           "label": "Name and picture",
           "summary": "Who the person is: their picture, their name, and a link to their settings."
+        },
+        "package-start": {
+          "label": "Package start",
+          "summary": "The app where each package installed for the person starts, with a button that opens it. Absent when no package names one."
         },
         "mcp-connect": {
           "label": "AI connection",

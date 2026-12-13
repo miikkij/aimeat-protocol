@@ -28,6 +28,8 @@
  *   import { blocksForSurface, defaultLayout } from './registry.js';
  *   const offered = blocksForSurface('home', config);
  * @version-history
+ *   v1.9.0 — 2026-12-13 — Both default homes have home.package-start under home.waiting: where the
+ *     package installed for the person starts (sold places' walk, 2026-12-13).
  *   v1.8.0 — 2026-12-02 — The onboarding home has home.waiting under the nameplate. WaitingBlock has
  *     drawn there since 2026-11-28 when something waits, but no onboarding layout named it, so a task
  *     waiting for a new buyer's OK was listed nowhere on their home (Solo walk, A2).
@@ -201,6 +203,10 @@ export const DEFAULT_BLOCKS: Record<SurfaceId, SurfaceBlockInstance[]> = {
         // answer) beside the proposals, invitations and requests, so those two blocks left this
         // default; both stay in the catalogue for an operator who wants them.
         b('home.waiting'),
+        // Where the package installed for the person starts, right under what waits for them: on a
+        // place the store sold with a package, its own start is the next thing to open. It draws
+        // nothing on every other home.
+        b('home.package-start'),
         b('home.chat-door'),
         // Who knows? (Ask someone who knows): under the door to the chat, because asking a colleague
         // is the other way in to an answer. Filtered out on a node with the feature off.
@@ -243,6 +249,8 @@ export const DEFAULT_BLOCKS: Record<SurfaceId, SurfaceBlockInstance[]> = {
         // waiting (views/surface/blocks-home.js WaitingBlock). A buyer who works through the place's
         // own chat sees a task of their agent that waits for their OK here (Solo walk 2026-12-02, A2).
         b('home.waiting'),
+        // A package's own start, before the general steps: on a sold place the package is why they came.
+        b('home.package-start'),
         b('home.steps'),
         // Right under the steps, where the chat used to be the whole landing page for a new account.
         // Filtered out with the rest on a node that has no chat, so it never renders empty.

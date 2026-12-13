@@ -20,6 +20,8 @@
  *   import { readHomeState } from './state.js';
  *   const state = await readHomeState(storage, config, req.auth!.owner);
  * @version-history
+ *   2026-12-13 — `packageStarts`: where each package installed for the person starts, read from its
+ *     install record (package-starts.ts; wish-omistajan-kotin-kym-paketin-paikalla-paketin-aloitus-ensin-e).
  *   2026-12-10 — `welcome`: whether the new account's welcome is open, until an AI of the person's own
  *     writes `home.welcome` (welcome.ts; wish-uuden-k-ytt-j-n-tervetuloviesti-kotin-kym-ss).
  *   2026-11-30 — `connected`, one rule for the person's own AI connection, which both `initialized`
@@ -71,6 +73,7 @@ import { loadOwnerAgents, loadOwnerOnboardings } from '../db/owner-identity.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import { readAvatarsOrEmpty, type AvatarView } from '../agent/avatar.js';
 import { readWelcome, type HomeWelcome } from './welcome.js';
+import { packageStartsFor, type PackageStart } from './package-starts.js';
 
 /** The connection prerequisite; useful tasks and the optional webpage are available alongside it. */
 export const HOME_STEPS = ['first-agent'] as const;
@@ -143,6 +146,8 @@ export interface HomeState {
     room: OnboardingRoom | null;
     /** The new account's welcome: open until an AI of the person's own acknowledges it (welcome.ts). */
     welcome: HomeWelcome;
+    /** Where each package installed for the person starts, as its install names it (package-starts.ts). */
+    packageStarts: PackageStart[];
 }
 
 const val = (rec: { value?: unknown } | null): Record<string, unknown> =>
@@ -291,6 +296,11 @@ async function readHomeStateInScope(
         room: (typeof get(ONBOARDING_KEYS.roomEntered).room === 'string'
             ? get(ONBOARDING_KEYS.roomEntered).room as OnboardingRoom : null),
         welcome: await readWelcome(storage, config, owner, ghiiRecord?.createdAt ?? null),
+        // A read that fails costs the home its package starts, never the whole state.
+        packageStarts: await packageStartsFor(storage, config, owner).catch((err: unknown) => {
+            logger.warn('home-state: package starts could not be read', { owner, error: String(err) });
+            return [];
+        }),
     };
 
     // First time the three conditions line up, stamp the funnel. Fire-and-forget and write-once:

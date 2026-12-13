@@ -28,6 +28,7 @@
  * @usage
  *   import { HOME_BLOCKS } from './blocks-home.js';
  * @version-history
+ *   2026-12-13 — home.package-start: where each package installed for the person starts, on both homes.
  *   2026-12-02 — home.waiting is offered on the onboarding home too, where it draws only when something
  *     waits, and re-reads on a change to an agent's task (`agent-tasks`).
  *   2026-11-25 — home.waiting: everything that waits for the person, in one list (GET /v1/home/waiting).
@@ -81,6 +82,19 @@ export const HOME_BLOCKS: readonly SurfaceBlockDef[] = [
         },
         maxPerSurface: 1,
         summary: 'Everything that waits for them, in one list: decisions, answers and counts to open.',
+    },
+    {
+        // Where each package installed for the person starts: the app its install names as its
+        // start (GET /v1/home/state `packageStarts`, services/home/package-starts.ts). It draws
+        // nothing on a home with no such install, which is every home the store did not sell.
+        id: 'home.package-start',
+        surfaces: ['home', 'home-onboarding'],
+        presence: { kind: 'always' },
+        localeStem: 'home.packageStart',
+        liveDomains: [],
+        props: {},
+        maxPerSurface: 1,
+        summary: 'The app each package installed for them starts in, with a button that opens it.',
     },
     {
         // Present on every node and absent from almost every page: it draws only while nothing has

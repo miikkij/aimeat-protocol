@@ -22269,14 +22269,20 @@
       "memoryLink": "Muisti-sivu",
       "failed": "Vastaustasi ei tallennettu. Yritä hetken päästä uudelleen."
     },
+    "packageStart": {
+      "title": "Pakettisi",
+      "titleMany": "Pakettisi",
+      "start": "Aloita sovelluksesta {app}.",
+      "open": "Avaa {app}"
+    },
     "buildWithYou": {
       "title": "Rakennamme kanssasi",
       "promise": "Ensimmäisen kokonaisuuden rakennamme kanssasi.",
       "scope": "Kerro tekoälysi kanssa, mitä tarvitset: yksi agentti tai yksi pieni sovellus. Isompi työ hinnoitellaan erikseen.",
       "what": "Kuvaus",
-      "whatHint": "Esimerkiksi agentti, joka kokoaa viikon asiakaspalautteet yhteen.",
+      "whatHint": "Esimerkiksi agentti, joka kokoaa viikon viestit yhteen joka perjantai.",
       "forWhom": "Kohderyhmä",
-      "forWhomHint": "Sinulle, tiimillesi tai asiakkaillesi.",
+      "forWhomHint": "Sinulle, perheellesi, tiimillesi tai asiakkaillesi.",
       "use": "Käyttötarkoitus",
       "useHint": "Mitä teet sillä, kun se on valmis.",
       "readyWhen": "Tavoitepäivä",
@@ -23175,7 +23181,12 @@
       },
       "kind": {
         "agentProposalBy": "{from} ehdottaa agenttia: {subject}",
+        "agentProposalApp": "Sovelluksen {from} mukana tuli agentti: {subject}",
         "agentProposal": "Ehdotettu agentti: {subject}",
+        "publishThingBy": "{from} pyytää lupaasi julkaista {thing}",
+        "publishWhat": "{subject}. Kuka tahansa voi lukea sen, kun se on julkinen.",
+        "permissionBy": "{from} pyytää lupaasi: {subject}",
+        "permission": "Odottaa lupaasi: {subject}",
         "agentSignIn": "{subject} pyytää lupaa yhdistyä agentiksesi",
         "agentTask": "{from} odottaa lupaasi aloittaa työn: {subject}",
         "agentTaskOwn": "{from} odottaa lupaasi aloittaa työnsä",
@@ -23192,6 +23203,15 @@
         "workflowInput": "Työnkulku {subject} odottaa vastaustasi",
         "openItem": "Avoimet asiat: {n}",
         "unread": "Lukemattomat viestit: {n}"
+      },
+      "who": {
+        "agent": "Agenttisi {name}",
+        "app": "Sovellus {name}"
+      },
+      "thing": {
+        "record": "tietueen",
+        "file": "tiedoston",
+        "app": "sovelluksen"
       },
       "do": {
         "join": "Liity",
@@ -32837,6 +32857,10 @@
         "nameplate": {
           "label": "Nimi ja kuva",
           "summary": "Kuka henkilö on: kuva, nimi ja linkki asetuksiin."
+        },
+        "package-start": {
+          "label": "Paketin aloitus",
+          "summary": "Sovellus, josta henkilölle asennettu paketti alkaa, ja painike, joka avaa sen. Osa ei näy, jos mikään paketti ei nimeä aloitussovellusta."
         },
         "mcp-connect": {
           "label": "Tekoälyn yhdistäminen",

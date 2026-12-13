@@ -16,6 +16,7 @@
  * @structure registry shape · default layouts · prop defaults · live-update domains
  * @usage pnpm exec vitest run test/unit/surface-layout-registry.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-13 — Both default homes have home.package-start right under home.waiting.
  *   v1.0.0 — 2026-08-26 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -204,6 +205,13 @@ describe('default layouts', () => {
         expect(served).not.toContain('home.your-turn');
         expect(blockById('home.mailbox'), 'home.mailbox stays a declared block').toBeDefined();
         expect(blockById('home.your-turn'), 'home.your-turn stays a declared block').toBeDefined();
+    });
+
+    it("puts the package's own start right under what waits, on both homes", () => {
+        for (const surface of ['home', 'home-onboarding'] as const) {
+            const served = defaultLayout(surface, {} as AimeatConfig).blocks.map(b => b.id);
+            expect(served.indexOf('home.package-start'), `${surface}: ${served.join(', ')}`).toBe(served.indexOf('home.waiting') + 1);
+        }
     });
 });
 

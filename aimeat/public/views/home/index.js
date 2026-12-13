@@ -16,6 +16,8 @@
  * @structure default HomeView; shared HomeJourney and HomeSettingsDialog
  * @usage routed at /v1/home by spa.html (and portal.ts spaRoutes, or F5 is a 404)
  * @version-history
+ *   2026-12-13: "Rakennamme kanssasi" (build-with-you.js) stands after the layout's blocks, above the
+ *     system updates: on a sold place it was the first block, above what waits for the owner.
  *   2026-12-10: A new account's welcome on every node, above the next step (welcome.js, which replaces
  *     customer-welcome.js): it leaves when an AI of the person acknowledges it, not when it connects
  *     (wish-uuden-k-ytt-j-n-tervetuloviesti-kotin-kym-ss).
@@ -324,9 +326,6 @@ export default function HomeView({ navigate }) {
       ${/* On the same node, from the third visit, one piece of work made from the person's profile
             (made-for-you.js); the morning digest is the agent step of the getting-started path. */''}
       <${MadeForYouOffer} visit=${visit} />
-      ${/* On the same node, once the node opens it: "Rakennamme kanssasi", the offer and then the
-            request's way through the queue (build-with-you.js). */''}
-      <${BuildWithYou} />
       <${SurfaceRenderer}
         layout=${surface.layout}
         freeform=${surface.freeform}
@@ -335,6 +334,10 @@ export default function HomeView({ navigate }) {
         locale=${getLocale()}
         placeholders=${true}
         fold=${initialized ? fold : null} />
+      ${/* On the same node, once the node opens it: "Rakennamme kanssasi", the offer and then the
+            request's way through the queue (build-with-you.js). After the layout's blocks, so what
+            waits for the person and their package's start come first. */''}
+      <${BuildWithYou} />
       ${/* The system updates are one row at the end, outside the layout's blocks so no layout removes
             it: the home leads with what waits for the person and their work (news-band.js). */''}
       <${NewsBand} key="news" session=${session} navigate=${navigate} />`;
