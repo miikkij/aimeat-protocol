@@ -7,6 +7,8 @@
  *              the operator-authored portal template).
  * @usage Mounted in server.ts via siteRouter(config, storage).
  * @version-history
+ *   2026-12-13 — GET /v1/site/header-nav says `place_name` on a node the store sold: the current name of
+ *     the place its start-up install made, to an account only when the node is signed-in only.
  *   2026-12-11 — GET /v1/site/header-nav says `support`: upstream, mail or null, for the bar's Support item.
  *   2026-12-02 — GET /v1/site/header-nav is a part of GET /v1/shell (routes/shell/shell.ts); same answer.
  *   v1.10.0 — 2026-11-19 — GET, POST and DELETE /v1/site/template run services/site/template-ops.ts,
@@ -32,7 +34,7 @@
  *   v1.5.0 — 2026-07-14 — Markdown for Agents: GET / converts the portal HTML to markdown
  *            when Accept prefers text/markdown; Vary: Accept.
  */
-import { Router, type RequestHandler, type Response } from 'express';
+import { Router, type Request, type RequestHandler, type Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireOperator } from '../auth/middleware.js';
@@ -48,6 +50,7 @@ import { safeFetch } from '../utils/url-validator.js';
 import { logger } from '../utils/logger.js';
 import { registerShellPart, sendAnswer } from './shell/shell.js';
 import { supportKind } from '../services/federation/support-upstream.js';
+import { placeNameFor } from '../services/install/place-name.js';
 
 /** The store's price record, held for five minutes so the front page never waits on the store. */
 const STORE_TIERS_TTL_MS = 5 * 60 * 1000;
@@ -214,15 +217,22 @@ export function siteRouter(config: AimeatConfig, storage: Storage, siteService?:
     // already public via the federation descriptor, so exposing these booleans here is consistent.
     // `support`: how a person here reaches support, for the bar's Support item (upstream, mail or null;
     // services/federation/support-upstream.ts supportKind). Only the kind, never the support node's id.
-    const headerNavAnswer = async () => ({ status: 200, body: success(config.nodeId, {
-        ...(await site.getHeaderNav()),
-        features: {},
-        support: supportKind(config),
-    }, [
-        { description: 'Update header navigation (operator)', method: 'PUT', url: '/v1/site/header-nav' },
-    ]) });
-    router.get('/v1/site/header-nav', async (_req, res) => {
-        sendAnswer(res, await headerNavAnswer());
+    // `place_name`: on a node the store sold, the name of the place the sale set up (services/install/
+    // place-name.ts), which its front page shows as its title. A node that shows its content to its own
+    // accounts only names it to them alone: the route is open there, and a stranger gets no name.
+    const headerNavAnswer = async (req: Request) => {
+        const place = await placeNameFor(storage, config, req.auth);
+        return { status: 200, body: success(config.nodeId, {
+            ...(await site.getHeaderNav()),
+            features: {},
+            support: supportKind(config),
+            ...(place ? { place_name: place } : {}),
+        }, [
+            { description: 'Update header navigation (operator)', method: 'PUT', url: '/v1/site/header-nav' },
+        ]) };
+    };
+    router.get('/v1/site/header-nav', async (req, res) => {
+        sendAnswer(res, await headerNavAnswer(req));
     });
     registerShellPart(storage, '/v1/site/header-nav', headerNavAnswer);
 

@@ -28,6 +28,8 @@
  *     node that is not a seller, an agent without operator:admin and a replayed signature are refused
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-install-sets
  * @version-history
+ *   2026-12-13 — Phase 7: once D is marked sold, GET /v1/site/header-nav names the place its start-up set
+ *     made, by its name after a rename, and to an account only when the node is signed-in only.
  *   2026-12-01 — openInBrowser comes from helpers/open-sign-in-link.ts and presses Sign in after the GET, which no longer spends the link.
  *   2026-11-15 — Phase 7: a key that is not an Ed25519 key, or is small-order, is refused 400
  *     INVALID_PEER_KEY as a new install-set repository, a sale repository, a granted node and a
@@ -611,6 +613,7 @@ await test('owner.welcome false: a shop-made owner gets no welcome at any apply,
 console.log('\nPhase 7 — A new node applies its set at start-up');
 
 let D: NodeState | undefined;
+let dOperatorToken = '';
 const setFile = join(tmpdir(), `aimeat-install-set-${ts}.json`);
 await test('A new node started with an install set links the repository, waits for its entitlement, and applies the set', async () => {
     const card = await R.json('/.well-known/aimeat');
@@ -658,6 +661,29 @@ await test('A new node started with an install set links the repository, waits f
         method: 'POST', headers: auth(dToken), body: JSON.stringify({ group_id: 'x::y', source_url: C.baseUrl, trust: 'tofu' }),
     });
     assert(other.status === 403 && other.body.error?.code === 'PACKAGE_FEDERATION_DISABLED', `another source is refused: ${other.status} ${JSON.stringify(other.body)}`);
+    dOperatorToken = dToken;
+});
+
+await test('The front page of a node the store sold names the place by its current name, to a stranger only on an open node', async () => {
+    // The front page showed the server's address to a person the buyer had invited, though the place
+    // had been renamed after the sale (walk of 2026-12-13). GET /v1/site/header-nav place_name.
+    const nav = async (headers: Record<string, string> = {}) => (await D!.json('/v1/site/header-nav', { headers })).body.data;
+    assert(!('place_name' in await nav()), 'a node the store did not sell names no place');
+    const site = D!.config.siteLinks, access = D!.config.contentAccess;
+    try {
+        site.purchasePlan = 'Solo';
+        assert((await nav()).place_name === 'Acme team', `the name the set gave: ${JSON.stringify(await nav())}`);
+        const sets = (await D!.json('/v1/install-sets', { headers: auth(dOperatorToken) })).body.data.install_sets;
+        await D!.storage.updateOrganism(sets[0].organisms.team.id, { name: 'Carol and Dave\'s family' });
+        assert((await nav()).place_name === 'Carol and Dave\'s family', 'the name after a rename');
+        // A node that shows its content to its own accounts only names the place to them alone.
+        D!.config.contentAccess = 'signed-in';
+        assert(!('place_name' in await nav()), 'a stranger on a signed-in-only node gets no name');
+        assert((await nav(auth(dOperatorToken))).place_name === 'Carol and Dave\'s family', 'an account on a signed-in-only node gets the name');
+    } finally {
+        site.purchasePlan = '';
+        D!.config.contentAccess = access;
+    }
 });
 
 await test('When D\'s bundle update period is over, the repository says so, and D\'s owner is told once in plain words', async () => {

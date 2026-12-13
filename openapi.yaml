@@ -67084,6 +67084,14 @@ paths:
                                   `mail` when the node names a contact with an email address
                                   (site.contacts), null when none of these or when the operator switched
                                   Support off (AIMEAT_SUPPORT_ENABLED=false).
+                              place_name:
+                                type: string
+                                description: |
+                                  On a node the store sold (site.purchase_plan set), the current name of the
+                                  shared place (organism) the node's start-up install made, which the front
+                                  page shows as its title. Absent when there is none. On a node that shows its
+                                  content to signed-in accounts only, absent for a caller who is not an
+                                  account of the node.
     put:
       operationId: setSiteHeaderNav
       summary: Update header navigation config

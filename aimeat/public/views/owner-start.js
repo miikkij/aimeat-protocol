@@ -22,6 +22,9 @@
  * @structure OwnerStart({ navigate })
  * @usage html`<${OwnerStart} navigate=${navigate} />` (landing.js)
  * @version-history
+ *   v1.4.0 — 2026-12-13 — The title names the place by its own name when the sale set one up (GET
+ *     /v1/site/header-nav place_name), and the sign-in line fits anyone with an account here, the
+ *     people the buyer invited too.
  *   v1.3.0 — 2026-11-01 — The title reads "Tämä on <osoite> – oma AIMEAT", and signed out the top bar's
  *     sign-in button is hidden while the page's own form shows (Jouni's review, K65-4).
  *   v1.2.0 — 2026-11-01 — The admin address and "visitors see this page" show only to a signed-in
@@ -36,7 +39,7 @@ import { useState, useEffect } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
-import { apiPost } from '/js/api.js';
+import { apiGet, apiPost } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { Band, BandNote } from '/components/Band.js';
 import { NamedRow } from '/components/NamedRow.js';
@@ -58,6 +61,16 @@ export function OwnerStart({ navigate }) {
   const [email, setEmail] = useState('');
   const [state, setState] = useState('idle'); // idle | sending | sent | failed
   const [inside, setInside] = useState(signedIn());
+  // The place's own name (GET /v1/site/header-nav place_name), when the sale set one up.
+  const [place, setPlace] = useState('');
+
+  useEffect(() => {
+    let off = false;
+    apiGet('/v1/site/header-nav')
+      .then((d) => { if (!off && d?.ok && typeof d.data?.place_name === 'string') setPlace(d.data.place_name); })
+      .catch((err) => swallowed('owner-start: place name', err));
+    return () => { off = true; };
+  }, [inside]);
 
   useEffect(() => {
     const css = document.createElement('link');
@@ -88,7 +101,7 @@ export function OwnerStart({ navigate }) {
 
   return html`
     <div class="owner-start">
-      <${Band} title=${t('siteStart.title', { host })}>
+      <${Band} title=${place ? t('siteStart.titlePlace', { name: place }) : t('siteStart.title', { host })}>
         <${BandNote}>${t('siteStart.intro')}<//>
         ${inside
           ? html`
