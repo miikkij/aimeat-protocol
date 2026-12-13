@@ -1347,6 +1347,8 @@ const ALL_SUITES = [
     'test/e2e-home-journey.ts',
     // A new account's welcome, open until an AI of the person acknowledges it.
     'test/e2e-home-welcome.ts',
+    // The agent the MCP consent page makes saves as the person and says how a text was made.
+    'test/e2e-chat-connector-scopes.ts',
     // The organism starting shapes on REST and MCP, and the project template through the workspace route.
     'test/e2e-organism-shapes.ts',
     // A package's "what you get" sheet, its questions for an installer, and its agents as proposals.

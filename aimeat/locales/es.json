@@ -9716,6 +9716,10 @@
       "keep": "Deja los permisos exactamente como están.",
       "asked": "Exactamente lo que pidió: {areas}. Nada más.",
       "custom": "Elige tú los permisos exactos de la lista."
+    },
+    "asYou": {
+      "ownerWrite": "Puede guardar a tu nombre lo que escribe por ti, para que tu inicio y tus aplicaciones lo muestren como tuyo.",
+      "provenance": "Puede indicar cómo se hizo un texto: si lo escribiste tú o si revisaste lo que escribió la IA. Sin este permiso, todo lo que escribe se marca como texto de IA que nadie revisó."
     }
   },
   "auth": {

@@ -9719,6 +9719,10 @@
       "keep": "Jättää oikeudet täsmälleen ennalleen.",
       "asked": "Juuri se, mitä se pyysi: {areas}. Ei mitään muuta.",
       "custom": "Valitse tarkat oikeudet itse listasta."
+    },
+    "asYou": {
+      "ownerWrite": "Se voi tallentaa sinun nimissäsi sen, mitä se kirjoittaa puolestasi. Silloin kotisi ja sovelluksesi näyttävät tiedot sinun tietoinasi.",
+      "provenance": "Se voi kertoa, miten teksti on tehty: kirjoititko sen itse vai tarkistitko tekoälyn kirjoittaman tekstin. Ilman tätä oikeutta kaikki, mitä se kirjoittaa, merkitään tekoälyn tekstiksi, jota kukaan ei ole tarkistanut."
     }
   },
   "auth": {

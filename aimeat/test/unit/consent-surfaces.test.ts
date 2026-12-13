@@ -11,6 +11,8 @@
  *      DIFFERENT set than the SPA's (memory:*, work:*, wallet:read; no storage) for months.
  *      A copy deleted without a guard is a copy that comes back.
  * @version-history
+ *   2026-12-13 — The MCP consent page names saving under the person's name and saying how a text was
+ *     made (asYouLines) where the chosen level covers them, and the preselected level gives both.
  *   v1.1.0 — 2026-09-27 — The OAuth consent page carries no per-agent balance and no agentPays line;
  *     its morsel sentence is gated on the node's pacing flag.
  *   v1.0.0 — 2026-08-17 — With the consent-surface rebuild (shared vocabulary, preset unification).
@@ -18,8 +20,8 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { presetSummary, scopeSentence, boundaryLines, areaLine } from '../../public/js/consent-vocab.js';
-import { SCOPE_TEMPLATES } from '../../public/views/profile/agents/scope-model.js';
+import { presetSummary, scopeSentence, boundaryLines, areaLine, asYouLines } from '../../public/js/consent-vocab.js';
+import { SCOPE_TEMPLATES, expandScopes, workAccessFor, fullAccessFor } from '../../public/views/profile/agents/scope-model.js';
 
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf-8');
 
@@ -80,6 +82,45 @@ describe('consent vocabulary over the real en.json', () => {
       expect(scopeSentence(s, t), `no consent sentence for ${s}`).not.toBe(s);
       const family = s.split(':')[0];
       expect(areaLine([s], t), `no appGrant.area name for family "${family}"`).not.toBe(family);
+    }
+  });
+});
+
+describe('the chat connector\'s agent saves as the person and says how a text was made', () => {
+  const both = [dict['consent.asYou.ownerWrite'], dict['consent.asYou.provenance']];
+
+  it('the preselected level and Full give both words, for a new agent and for one on the node defaults', () => {
+    // The consent page saves workAccessFor(the agent's list) for the preselected level; a new agent
+    // starts on the node's default list (config.ts SHIPPED_DEFAULT_AGENT_SCOPES), which has neither.
+    const defaults = ['memory:read', 'memory:write', 'memory:delete', 'catalogue:read', 'organism:read', 'agent:read', 'messages:send', 'storage:write'];
+    for (const list of [SCOPE_TEMPLATES.work, workAccessFor(defaults), workAccessFor([]), fullAccessFor(defaults)]) {
+      const held = expandScopes(list);
+      expect(held.has('memory:write-as-owner')).toBe(true);
+      expect(held.has('provenance:write')).toBe(true);
+    }
+  });
+
+  it('names both in plain words where the level covers them, and nothing where it does not', () => {
+    expect(both.every(Boolean)).toBe(true);
+    expect(asYouLines(SCOPE_TEMPLATES.work, t)).toEqual(both);
+    expect(asYouLines(['*'], t)).toEqual(both);
+    expect(asYouLines(SCOPE_TEMPLATES.standard, t)).toEqual([]);
+    expect(asYouLines(SCOPE_TEMPLATES.readonly, t)).toEqual([]);
+    expect(asYouLines(['provenance:write'], t)).toEqual([both[1]]);
+  });
+
+  it('oauth-consent.html shows the sentences under the levels and keeps them in step with the choice', () => {
+    const page = read('../../public/oauth-consent.html');
+    expect(page).toContain('id="scopeAsYou"');
+    expect(page).toMatch(/asYouLines\(effectiveScopes\(\), t\)/);
+    expect(page).toMatch(/function refreshExactList\(\) \{[\s\S]*?scopeAsYou/);
+  });
+
+  it('every language has both sentences', () => {
+    for (const lang of ['en', 'fi', 'es']) {
+      const asYou = JSON.parse(read(`../../locales/${lang}.json`)).consent?.asYou;
+      expect(asYou?.ownerWrite, `${lang}.json lacks consent.asYou.ownerWrite`).toBeTruthy();
+      expect(asYou?.provenance, `${lang}.json lacks consent.asYou.provenance`).toBeTruthy();
     }
   });
 });

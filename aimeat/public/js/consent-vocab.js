@@ -15,11 +15,13 @@
  *   drift from what the preset grants. `t` is injected so the module stays pure and unit-testable,
  *   like scope-model.js beneath it.
  * @structure scopeSentence · familyName · areaLine · presetSummary · requestedSummary · invitesPeople ·
- *   invitesSentence · boundaryLines
+ *   invitesSentence · asYouLines · boundaryLines
  * @usage
  *   import { scopeSentence, boundaryLines } from '/js/consent-vocab.js';
  *   scopeSentence('storage:write', t)  // "Upload, replace and delete files in your storage."
  * @version-history
+ *   2026-12-13 — asYouLines(scopes, t): saving under the person's name and saying how a text was made,
+ *     each in its own sentence when the permissions cover it (the MCP consent page shows them).
  *   v1.5.0 — 2026-12-02 — presetSummary('work'): the preselected level, Full access less moving money
  *     and managing agents, says what it leaves out (decision-the-mcp-consent-page-preselects-full-access-without-payments).
  *   v1.4.0 — 2026-10-18 — invitesPeople(scopes) and invitesSentence(t): an agent whose permissions
@@ -137,6 +139,20 @@ export function invitesPeople(scopes) {
 /** The sentence a page shows for an agent that may invite people (Jouni, 2026-10-18). */
 export function invitesSentence(t) {
   return t('consent.preset.invitesPeople');
+}
+
+/**
+ * The two things a chat connector's agent does as the person, each said in plain words when these
+ * permissions cover it: saving under the person's name (memory:write-as-owner), which the packages'
+ * skills use for the person's progress, and saying how a text was made (provenance:write), which the
+ * tools ask for. A level summary covers them in general terms; these name them, so the consent covers
+ * them by name. The connector's agent holds both (Jouni, 2026-12-13). Empty when neither is covered.
+ */
+export function asYouLines(scopes, t) {
+  const held = expandScopes(Array.isArray(scopes) ? scopes : []);
+  return [['memory:write-as-owner', 'ownerWrite'], ['provenance:write', 'provenance']]
+    .filter(([scope]) => held.has(scope))
+    .map(([, key]) => t(`consent.asYou.${key}`));
 }
 
 /**

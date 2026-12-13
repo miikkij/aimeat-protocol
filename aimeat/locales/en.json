@@ -8952,6 +8952,10 @@
       "keep": "Leaves its permissions exactly as they are now.",
       "asked": "Exactly what it asked for: {areas}. Nothing beyond that.",
       "custom": "Pick the exact permissions yourself from the list."
+    },
+    "asYou": {
+      "ownerWrite": "It can save what it writes for you under your name, so your home and your apps show it as yours.",
+      "provenance": "It can record how a text was made: that you wrote it yourself, or that you checked what the AI wrote. Without this permission, everything it writes is marked as AI text that nobody checked."
     }
   },
   "auth": {
