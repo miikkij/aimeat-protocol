@@ -313,8 +313,9 @@ span.list-flag:not(.list-before) { display: inline-block; }
    the value on the same line (page group G8; main's admin tables). */
 :where(.listing--narrow).list--labels:where(:not(.listing--cols)) { --list-label-w: 10rem; }
 :where(.listing--narrow).list--labels:where(:not(.listing--cols)) > .listing-row > [data-label]:not(:first-child) {
-  display: flow-root; text-align: left; padding-left: calc(var(--list-label-w) + .75rem);
+  display: flow-root; align-content: start; text-align: left; padding-left: calc(var(--list-label-w) + .75rem);
 }
+:where(.listing--narrow).list--labels:where(:not(.listing--cols)) > .listing-row > [data-label]:not(:first-child) > :first-child { margin-top: 0; }
 :where(.listing--narrow).list--labels:where(:not(.listing--cols)) > .listing-row > [data-label]:not(:first-child)::before {
   content: attr(data-label); float: left; width: var(--list-label-w); margin-left: calc(-1 * (var(--list-label-w) + .75rem));
   padding-top: .2em; overflow-wrap: break-word;
@@ -356,14 +357,22 @@ span.list-flag:not(.list-before) { display: inline-block; }
   .list--stack-wide > .listing-row > .listing-doors { justify-content: flex-start; padding-top: .1rem; flex-wrap: wrap; }
   .list--stack-wide.list--labels { --list-label-w: 10rem; }
   .list--stack-wide.list--labels > .listing-row > [data-label]:not(:first-child) {
-    display: flow-root; text-align: left; padding-left: calc(var(--list-label-w) + .75rem);
+    display: flow-root; align-content: start; text-align: left; padding-left: calc(var(--list-label-w) + .75rem);
   }
+  .list--stack-wide.list--labels > .listing-row > [data-label]:not(:first-child) > :first-child { margin-top: 0; }
   .list--stack-wide.list--labels > .listing-row > [data-label]:not(:first-child)::before {
     content: attr(data-label); float: left; width: var(--list-label-w); margin-left: calc(-1 * (var(--list-label-w) + .75rem));
     padding-top: .2em; overflow-wrap: break-word;
     font-family: var(--font-mono); font-size: .68rem; font-weight: 400; color: var(--text-dim);
     text-transform: var(--shape-case-label); letter-spacing: var(--shape-tracking-label);
   }
+}
+/* Between a phone and 1180px a stacked row has room for two labelled values side by side: one
+   value a line left most of each line empty. The name, the actions and the row's last cell (which
+   carries the row's rule) keep the whole width. */
+@media (min-width: 861px) and (max-width: 1180px) {
+  .list--stack-wide.list--labels { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2rem; }
+  .list--stack-wide.list--labels > .listing-row > :is(:first-child, :last-child, .listing-doors, .listing-open) { grid-column: 1 / -1; }
 }
 
 /* ── List index (appcat): the app catalogue's numbered index, the old page's .cat-row and
