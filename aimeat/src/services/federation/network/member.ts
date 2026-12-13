@@ -28,6 +28,8 @@
  *   const joined = await joinNetwork(deps, { hubUrl, code });
  *   const linked = await connectToMember(deps, { network: 'acme', memberUrl });
  * @version-history
+ *   v1.1.1 — 2026-12-13 — A link an operator parked stays parked even when the network made it; only a
+ *     link the network parked itself comes back (change-prover run).
  *   v1.1.0 — 2026-12-13 — The hub's ML-DSA-65 key from its card is checked on every document; a renewal
  *     shows the new credential to the linked members (the old one is superseded, not revoked, so
  *     their links stay up); a new rules version reaches the links the network made (links.ts); a
@@ -99,7 +101,10 @@ async function linkPeer(
     const out = await applyRelation(deps, peer.nodeId, prior.applied, relation);
     return { ok: true, madeByNetwork: true, applied: out.applied ?? prior.applied };
   }
-  if (held && OPERATOR_PARKED.has(held.status) && !prior?.madeByNetwork) {
+  // A parked link comes back only when the network itself parked it (a withdrawn, expired or
+  // rules-dropped relation, which the record marks dropped). A link an operator parked stays parked,
+  // whoever made it (federation.ts OPERATOR_PARKED, audit H-13).
+  if (held && OPERATOR_PARKED.has(held.status) && !(prior?.madeByNetwork && prior.droppedAt)) {
     return refuse(409, 'PEER_PARKED', `This node's operator parked the link to ${peer.nodeId}. They bring it back; the network does not.`);
   }
   const now = new Date().toISOString();

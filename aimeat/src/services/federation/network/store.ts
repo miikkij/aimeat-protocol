@@ -23,6 +23,9 @@
  *   const net = await createNetwork(storage, config, { id: 'acme', name: 'Acme', createdBy: 'alice' });
  *   const credential = await issueCredential(storage, config, 'acme', { nodeId, nodeUrl, publicKey, role: 'sisainen' });
  * @version-history
+ *   v1.1.0 — 2026-12-13 — A renewal supersedes the old credential instead of revoking it; it holds only
+ *     while the member is still live in the same conditional write, so a withdraw at the same moment
+ *     wins; an admission revokes every earlier credential, the superseded ones included (change-prover).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 1, network membership).
  */
 import { randomBytes } from 'node:crypto';
@@ -227,8 +230,16 @@ export async function issueCredential(
       public_key: entry.publicKey, role: entry.role, tags: entry.tags, serial: entry.serial,
       rules_version: cur.rulesVersion, issued_at: entry.issuedAt, expires_at: entry.expiresAt,
     };
+    // A renewal holds only while the member still holds a live credential under the same key, read
+    // in this same conditional write: a withdraw that landed after the caller's own check wins.
+    if (opts.renewal && !cur.members.some(m => m.nodeId === entry.nodeId && m.publicKey === entry.publicKey
+        && !m.revokedAt && !m.supersededAt && Date.parse(m.expiresAt) > at)) {
+      throw new NetworkStoreError(403, 'NOT_A_MEMBER', 'This node holds no live membership of the network under this key. Join again with a new code.');
+    }
     const credential = await signOrThrow(storage, credentialDoc);
-    const earlier = (m: HubMember) => m.nodeId === entry.nodeId && !m.revokedAt && !m.supersededAt;
+    // A renewal supersedes the newest credential; an admission revokes every one not yet revoked,
+    // the ones a renewal superseded included, so a credential under an old key stops holding at once.
+    const earlier = (m: HubMember) => m.nodeId === entry.nodeId && !m.revokedAt && (!opts.renewal || !m.supersededAt);
     const previous = cur.members.filter(earlier);
     const members = cur.members.map(m => (earlier(m)
       ? (opts.renewal ? { ...m, supersededAt: entry.issuedAt } : { ...m, revokedAt: entry.issuedAt })
