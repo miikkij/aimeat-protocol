@@ -10,6 +10,8 @@
  * @structure RECEIVERS_SKILL_ENTRY
  * @usage import { RECEIVERS_SKILL_ENTRY } from './builtin-skills.receivers.js';
  * @version-history
+ *   v1.5.1 — 2026-12-13 — Answers: 409 PLACE_AGENTS_STOPPED while a lead has stopped the agents' work in the
+ *     organism of a row or record space target (F-2bbf6fb531, decided 2026-12-13).
  *   v1.5.0 — 2026-12-12 — A record space target: each message one published record that wakes an agent
  *     watching the space; POST or PUT only (decision-verkkokoukku-her-tt-agentin-ja-agentti-voi-ostaa-ilman-aimea).
  *   v1.4.0 — 2026-11-21 — What an incoming webhook writes is marked for content risks beside it.
@@ -119,7 +121,9 @@ Idempotency-Key: <a stable id of this message>
   its own target only) and \`delete\`.
 - \`Idempotency-Key\` makes a retry replace the same row instead of adding another.
 - Answers: 201 written, 200 replaced, 401 wrong API key (the same for every reason), 403 paused, stopped,
-  expired, waiting for approval or the person's account deactivated (\`ACCOUNT_DISABLED\`), 409 a full prefix or a stale If-Match, 413 too large, 415 not JSON,
+  expired, waiting for approval or the person's account deactivated (\`ACCOUNT_DISABLED\`), 409 a full prefix or a stale If-Match,
+  409 \`PLACE_AGENTS_STOPPED\` while a lead of the organism has stopped the agents' work there (a row or
+  record space: the program sends again after a lead starts it, or after a test stop's \`until\`), 413 too large, 415 not JSON,
   422 the shape, 429 limits (Retry-After).
 
 What an incoming webhook writes is recorded as written by a program (provenance level \`machine\`):

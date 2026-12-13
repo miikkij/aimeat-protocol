@@ -521,14 +521,14 @@
       "note": "The page rules it states (size, files, libraries, no network) are enforced in html-page.ts and the page host's headers; the share default and the stale marker in workspace-share.ts and workspace-opened.ts."
     },
     "node:aimeat-receivers": {
-      "reviewedOn": "2026-12-12",
+      "reviewedOn": "2026-12-13",
       "watches": [
         "aimeat/src/services/receivers/contract.ts",
         "aimeat/src/services/receivers/receive.ts",
         "aimeat/src/services/receivers/manage.ts",
         "aimeat/src/tool-catalog/definitions/receivers.ts"
       ],
-      "digest": "sha256:57d030ab616795b498c1fb04"
+      "digest": "sha256:d8fbdccb05787e9b9d2b8ac0"
     },
     "node:aimeat-agent-capability": {
       "reviewedOn": "2026-12-13",
@@ -541,7 +541,7 @@
         "aimeat/src/services/refinery/pipeline.ts",
         "aimeat/src/routes/outbound.ts"
       ],
-      "digest": "sha256:f51655bc224fb7ab1ca14aee"
+      "digest": "sha256:5fec9dd6f173804cc6c57073"
     },
     "node:aimeat-data-ownership": {
       "reviewedOn": "2026-12-13",
@@ -1114,7 +1114,7 @@
       "aimeat/src/commerce/app-tool-catalog.ts": "7eae407ca57d59bf",
       "aimeat/src/services/extension/ctx-contract.ts": "4a5c365ef8eaf08e",
       "aimeat/src/services/connect-tunnel/push.ts": "263149a9f27191fa",
-      "aimeat/src/services/workspace-rows/row-service.ts": "1e6acdb79537f1fc",
+      "aimeat/src/services/workspace-rows/row-service.ts": "e3a6d23a846a7e0b",
       "aimeat/src/services/refinery/pipeline.ts": "b91d4de89456baf3",
       "aimeat/src/routes/outbound.ts": "bdb77e334bc4bd61"
     },
@@ -1147,7 +1147,7 @@
     },
     "node:aimeat-receivers": {
       "aimeat/src/services/receivers/contract.ts": "ba3f29299e233dfc",
-      "aimeat/src/services/receivers/receive.ts": "ed81056a1e0bfa45",
+      "aimeat/src/services/receivers/receive.ts": "67158382605c6ac5",
       "aimeat/src/services/receivers/manage.ts": "ee0ef5e8e89201bd",
       "aimeat/src/tool-catalog/definitions/receivers.ts": "b432b33e2687b4d6"
     },

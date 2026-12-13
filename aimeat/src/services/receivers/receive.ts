@@ -25,6 +25,10 @@
  * @structure ReceiveRequest · ReceiveAnswer · receive · describeReceiver · mergePatch
  * @usage const out = await receive(fanout, ctx, { method, sub, body, contentType, bytes, idempotencyKey, ifMatch, dryRun });
  * @version-history
+ *   2026-12-13 — A write into a record space or a row space is refused with 409 PLACE_AGENTS_STOPPED while a
+ *     lead has stopped the agents' work in the organism (placeStopRefusal, services/organism/namespace-access.ts;
+ *     the row space asks it in row-service.ts authorizeReceiver). Both decided as the owner in person and
+ *     passed the stop (F-2bbf6fb531, decided 2026-12-13).
  *   v1.2.2 — 2026-12-12 — A record space that names extensions refuses the webhook (403, the fence's own refusal),
  *     asked on every send with the webhook's own principal: it published as the owner in person.
  *   v1.2.1 — 2026-12-12 — A PATCH into a record space is refused (405): the record is published whole,
@@ -48,6 +52,7 @@ import { validateValueAgainstSchema } from '../schema-validator.js';
 import { appendRows, readRows, deleteRow, WorkspaceRowError, type RowCaller } from '../workspace-rows/row-service.js';
 import { readerForCaller } from '../classification/reader.js';
 import { fencedSpaceRefusal } from '../fenced-space.js';
+import { placeStopRefusal } from '../organism/namespace-access.js';
 import { RECEIVER_SUB_RE, verbOfMethod, receiverAddress, type ReceiverVerb } from './contract.js';
 import { ReceiverError } from './store.js';
 import { logDelivery, takeMinuteSlot, takeDaySlot } from './deliveries.js';
@@ -282,6 +287,11 @@ async function runRecords(deps: MemoryWriteFanout, ctx: ReceiverContext, rq: Rec
         { principal: ctx.principal, owner: ctx.owner, roles: ['receiver'], scopes: [] },
         t.organismId, t.ws, { subtree: `organism.${t.organismId}.w.${t.ws}.${t.space}` });
     if (fenced) throw new ReceiverError(fenced.status, fenced.code, fenced.message, 'details' in fenced ? fenced.details : undefined);
+    // Nor is it a person signed in: while a lead has stopped the agents' work in the organism, the
+    // publish below, which runs as the owner in person, is not reached (placeStopRefusal, the same
+    // answer as on a row space; F-2bbf6fb531, decided 2026-12-13).
+    const stopped = await placeStopRefusal(deps.storage, t.organismId);
+    if (stopped) throw new ReceiverError(stopped.status, stopped.code, stopped.message, stopped.details);
     if (rq.dryRun) return { status: 200, data: { dry_run: true, records: 1 } };
     const named = rq.sub && rq.sub !== '_self' ? rq.sub : null;
     const id = named

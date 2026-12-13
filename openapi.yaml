@@ -62828,6 +62828,8 @@ paths:
         at sign-in. With both, and while the person is an active member, the app appends to and
         reads back that one space; a space that does not name the app answers 403 and says so, a
         grant without the scope is refused at the endpoint, and nothing else on the organism opens.
+        Every member who uses a named app reads all rows of that space through it, also without a
+        grant to the workspace: the admin who names the app gives that access.
 
         An EXTENSION reaches a row space the same way, through `ctx.workspace.appendRows` and
         `readRows` rather than this route: the organism names it as `installer/name` in `objectTypes[].extensions`, its

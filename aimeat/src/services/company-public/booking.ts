@@ -21,7 +21,9 @@
  *   row-service.ts authorizeReceiver): the booking writes as `receiver:<owner>/company-booking@<node>`,
  *   decides as the owner signed in as themselves (their membership, the workspace read decision, the
  *   space's writeRole), is refused a fenced space, and never holds more than the owner does. The
- *   space's schema, the quotas and the retention apply as to every writer.
+ *   space's schema, the quotas and the retention apply as to every writer. One difference from an
+ *   incoming webhook: when a lead stops the agents' work in the organism, a booking still lands,
+ *   because it is a visitor's own act (RowCaller.companyBooking; decided 2026-12-13).
  *
  *   THE BUSY TIMES ARE READ FROM STORAGE, AFTER THE GATE. busyOf first reads one page through
  *   readRows, which runs the row gate for the owner, and then lists the rows of the range straight
@@ -32,6 +34,8 @@
  *   confirmBooking · listBookings · decideBooking · bookingCaller
  * @usage const out = await requestBooking(deps, slug, body, { locale });
  * @version-history
+ *   2026-12-13 — bookingCaller sets RowCaller.companyBooking, so the place stop, which now holds an
+ *     incoming webhook's write, does not hold a booking (F-2bbf6fb531, decided 2026-12-13).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
  */
 import { randomBytes } from 'node:crypto';
@@ -74,7 +78,8 @@ const ACTIVE: ReadonlySet<string> = new Set(['requested', 'confirmed']);
 export function bookingCaller(company: Pick<CompanyRecord, 'ownerGhii'>, nodeId: string): RowCaller {
   const owner = localAccountName(company.ownerGhii);
   const principal = receiverPrincipalOf(owner, 'company-booking', nodeId);
-  return { principal, identity: principal, owner, roles: ['receiver'], scopes: [], receiver: true };
+  // companyBooking: the row is a visitor's own act, which the place stop does not hold (row-service.ts authorizeReceiver).
+  return { principal, identity: principal, owner, roles: ['receiver'], scopes: [], receiver: true, companyBooking: true };
 }
 
 const rowDepsOf = (deps: CompanyPublicDeps) => ({ storage: deps.storage, config: deps.config });

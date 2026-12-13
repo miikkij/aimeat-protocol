@@ -49,12 +49,17 @@
  *     8. a crew's trial run: crews/ops.ts → isStopped;
  *     9. the agent's own reads of new work: routes/agent-tasks/create-read.ts, routes/agent-messages.ts,
  *        routes/agent-integration.ts, routes/prompts-agent-handbook.ts → isStopped;
- *    10. an agent's write into a shared place: organism/namespace-access.ts → placeStopOf, refused
- *        with PLACE_AGENTS_STOPPED for every caller that is not a person signed in.
+ *    10. a write into a shared place: organism/namespace-access.ts placeStopRefusal → placeStopOf,
+ *        refused with PLACE_AGENTS_STOPPED for every caller that is not a person signed in. An incoming
+ *        webhook decides as its owner in person and so asks placeStopRefusal itself, for a row space
+ *        (workspace-rows/row-service.ts authorizeReceiver) and a record space (receivers/receive.ts
+ *        runRecords). A company booking is a visitor's own act and lands (decided 2026-12-13).
  * @structure isStopped · ownStopped · stoppedView · nodeStopFor · placeStopOf · bindStopState ·
  *   stopStateNow · STOP_POINTS · isWakeDelivery · isWakeWebhookEvent
  * @usage if (conn.stopped && isWakeDelivery(evt.kind)) return;
  * @version-history
+ *   2026-12-13 — A comment only: point 10 names the incoming webhook's two code paths that ask the place stop,
+ *     and the company booking it keeps (F-2bbf6fb531, decided 2026-12-13).
  *   v2.0.0 — 2026-12-05 — The node's stop and a shared place's stop: one state each, bound per process;
  *     isStopped answers for the agent's own field and the node's stop; stoppedView names the reach;
  *     the list of start points (wish-agenttih-iri-n-harjoitus-ja-pys-yt-kaikki).

@@ -19,8 +19,13 @@
  *     Erasure: the rows an erased account's receiver wrote into another owner's row space name the
  *       erasure's pseudonym, and a later account of the name with a receiver of the same name lists
  *       none of them; before the erasure the receiver reads its own row (the designed use).
+ *     Place stop: while a lead holds the agents' work in an organism stopped, a webhook's row write and
+ *       record write answer 409 PLACE_AGENTS_STOPPED and store nothing; the person writes in person, and
+ *       after the lead starts the work both webhooks write again (the designed use).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=receivers-lifecycle
  * @version-history
+ *   2026-12-13 — Place stop (F-2bbf6fb531, decided 2026-12-13): the webhook's writes decided as the owner
+ *     in person and landed in a stopped place.
  *   v1.1.0 — 2026-11-08 — Key holder removed and Erasure (secaudit2026nov08b round 15:
  *     rotated-key-holder-not-surfaced, receiver-principal-not-pseudonymised).
  *   v1.0.0 — 2026-11-08 — Initial (secaudit2026nov08 round 14: start-drops-owner-pause,
@@ -285,6 +290,67 @@ await test('Erasure: rows an erased account\'s receiver wrote into another owner
     const row = await call(`/v1/organisms/${org}/workspace/rows/readings/${rowId}?ws=${ws}`, { token: A.token });
     assert(row.status === 200, `the row stays for the organism: ${show(row)}`);
     assert(!row.text.includes(`receiver:${cname}/`) && row.text.includes('erased:'), `the row names the erasure, not the name: ${show(row)}`);
+});
+
+// ── The place stop ───────────────────────────────────────────────────────────
+// A lead stops the agents' work in an organism: a write from any caller that is not a person signed
+// in is refused, and an incoming webhook is not a person (F-2bbf6fb531, decided 2026-12-13). It decided
+// as its owner in person, so its rows and records landed in a stopped place.
+
+let stopOrg = '', stopWs = '', stopRowsKey = '', stopRecordsKey = '';
+const stopRowCount = async (): Promise<number> => {
+    const s = await call(`/v1/organisms/${stopOrg}/workspace/rows/readings/stats?ws=${stopWs}`, { token: A.token });
+    assert(s.status === 200, `stats: ${show(s)}`);
+    return s.body.data.stats.rows as number;
+};
+const stopRecord = async (id: string): Promise<number | null> => memoryVersion(A.token, `organism.${stopOrg}.w.${stopWs}.sensors.alerts.${id}.latest`);
+const placeStop = (path: '/v1/agent-stop' | '/v1/agent-stop/start') => call(path, { token: A.token, body: { reach: 'place', organism_id: stopOrg } });
+
+await test('Place stop, designed use: before the stop a webhook writes a row and publishes a record in A\'s organism', async () => {
+    const o = await call('/v1/organisms', { token: A.token, body: { name: `Rlc stop ${stamp}`, description: 'x', type: 'project', join_policy: 'invite_only', visibility: 'private' } });
+    assert(o.status === 201, `organism: ${show(o)}`);
+    stopOrg = o.body.data.organism.id as string;
+    const w = await call(`/v1/organisms/${stopOrg}/workspaces`, { token: A.token, body: { name: 'Sensors', manifest: { objectTypes: [
+        { name: 'readings', schemaRef: 'schema:readings@1', namespace: 'sensors.readings', backing: 'rows', writeRole: 'member' },
+        { name: 'alerts', schemaRef: 'schema:alerts@1', namespace: 'sensors.alerts', writeRole: 'member' },
+    ] } } });
+    assert(w.status === 201, `workspace: ${show(w)}`);
+    stopWs = w.body.data.ws as string;
+    ({ key: stopRowsKey } = await make(A.token, { name: 'stoprows', target: { organism_id: stopOrg, ws: stopWs, space: 'readings' } }));
+    ({ key: stopRecordsKey } = await make(A.token, { name: 'stoprecs', target: { organism_id: stopOrg, ws: stopWs, space: 'alerts' } }));
+    const row = await send(A.name, 'stoprows', stopRowsKey, { celsius: 1 });
+    assert(row.status === 201 && row.body.data.written === 1, `a row before the stop: ${show(row)}`);
+    const rec = await send(A.name, 'stoprecs', stopRecordsKey, { level: 'low' });
+    assert(rec.status === 201 && rec.body.data.published === true, `a record before the stop: ${show(rec)}`);
+});
+
+await test('Place stop: while the lead holds it, a webhook row write and a record write → 409 PLACE_AGENTS_STOPPED; nothing written', async () => {
+    const stop = await placeStop('/v1/agent-stop');
+    assert(stop.status === 200 && stop.body.data.changed === true, `the lead stops the place: ${show(stop)}`);
+    const rowsBefore = await stopRowCount();
+    const row = await send(A.name, 'stoprows', stopRowsKey, { celsius: 2 });
+    assert(row.status === 409 && codeOf(row) === 'PLACE_AGENTS_STOPPED', `a row during the stop: ${show(row)}`);
+    assert(/stopped since/.test(row.body?.error?.message ?? ''), `the place stop's own reason: ${show(row)}`);
+    assert(await stopRowCount() === rowsBefore, 'a row was written during the stop');
+    const rec = await call(`/v1/receive/${A.name}/stoprecs/held${stamp}`, { token: stopRecordsKey, body: { level: 'high' } });
+    assert(rec.status === 409 && codeOf(rec) === 'PLACE_AGENTS_STOPPED', `a record during the stop: ${show(rec)}`);
+    assert(rec.body?.error?.details?.organism_id === stopOrg, `the refusal names the place: ${show(rec)}`);
+    assert((await stopRecord(`held${stamp}`)) === null, 'a record was published during the stop');
+});
+
+await test('Place stop, designed use: the person writes a row in person during the stop; after the lead starts it the webhooks write again', async () => {
+    try {
+        const own = await call(`/v1/organisms/${stopOrg}/workspace/rows/readings?ws=${stopWs}`, { token: A.token, body: { rows: [{ body: { celsius: 3 } }] } });
+        assert(own.status === 200 && own.body.data.written === 1, `A in person during the stop: ${show(own)}`);
+    } finally {
+        const start = await placeStop('/v1/agent-stop/start');
+        assert(start.status === 200 && start.body.data.changed === true, `the lead starts the place: ${show(start)}`);
+    }
+    const row = await send(A.name, 'stoprows', stopRowsKey, { celsius: 4 });
+    assert(row.status === 201 && row.body.data.written === 1, `a row after the start: ${show(row)}`);
+    const rec = await call(`/v1/receive/${A.name}/stoprecs/after${stamp}`, { token: stopRecordsKey, body: { level: 'ok' } });
+    assert(rec.status === 201 && rec.body.data.published === true, `a record after the start: ${show(rec)}`);
+    assert((await stopRecord(`after${stamp}`)) !== null, 'the record after the start is stored');
 });
 
 console.log(`\n${passed} passed, ${failed} failed\n`);

@@ -14,8 +14,11 @@
  *   a time outside the opening hours, a time already booked (at the request and at write time), a
  *   link that opens nothing and a link used twice, the per-email limit, another owner and an agent
  *   without the permission.
+ *   Place stop: a booking confirmed while a lead stops the agents' work in the booking organism still
+ *   lands, because it is a visitor's own act (decided 2026-12-13).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=booking
  * @version-history
+ *   2026-12-13 — The place stop keeps a booking (F-2bbf6fb531, decided 2026-12-13).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -318,6 +321,29 @@ async function run(): Promise<void> {
         const decide = await call(`/v1/companies/${companyId}/bookings/${firstBooking}/decision`, { token: reader.token, method: 'POST', body: { decision: 'cancel' } });
         expectRefusal(decide, 403, 'SCOPE_DENIED');
         assert(decide.status === 403, `no company:write: ${show(decide)}`);
+    });
+
+    console.log('\nThe place stop');
+
+    // A lead's place stop refuses an incoming webhook's write (F-2bbf6fb531, decided 2026-12-13); a
+    // booking writes on the same receiver path but is a visitor's own act, so it still lands.
+    await test('A booking confirmed while the lead stops the agents\' work in the booking organism still lands as a row', async () => {
+        const slot = (await freeSlots()).find(s => s.local_start.slice(11, 16) === '11:00');
+        assert(slot !== undefined && typeof slot.start === 'string', 'a free 11:00 time');
+        const r = await request(slot.start, 'stop');
+        assert(r.status === 202, `request: ${show(r)}`);
+        const token = await linkTokenFor(mail('stop'));
+        const stop = await call('/v1/agent-stop', { token: A.token, body: { reach: 'place', organism_id: orgId } });
+        assert(stop.status === 200 && stop.body.data.changed === true, `the lead stops the place: ${show(stop)}`);
+        try {
+            const c = await call('/v1/public/bookings/confirm', { body: { token } });
+            assert(c.status === 201 && c.body.data.status === 'confirmed', `confirm during the stop: ${show(c)}`);
+            const stored = (await rows(A.token)).body.data.rows.find((x: Body) => x.rowId === c.body.data.booking_id);
+            assert(stored && stored.body.booker_name === 'Booker stop', `the row during the stop: ${JSON.stringify(stored)}`);
+        } finally {
+            const start = await call('/v1/agent-stop/start', { token: A.token, body: { reach: 'place', organism_id: orgId } });
+            assert(start.status === 200, `the lead starts the place: ${show(start)}`);
+        }
     });
 
     console.log('\nWaits for approval');

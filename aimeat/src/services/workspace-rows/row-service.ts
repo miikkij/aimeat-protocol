@@ -34,6 +34,11 @@
  *   - rowSpaceSchema
  * @usage const res = await appendRows(deps, caller, { organismId, wsId, space, rows });
  * @version-history
+ *   2026-12-13 — authorizeReceiver refuses a write while the agents' work in the organism is stopped, with
+ *     the place stop's own answer (placeStopRefusal, 409 PLACE_AGENTS_STOPPED): it decided as the owner in
+ *     person and so passed the stop (F-2bbf6fb531). A company booking (RowCaller.companyBooking) is a
+ *     visitor's own act and is not held; reads are not held. gate()'s comment states the decision on a
+ *     named app's read: the admin naming the app is the grant (Jouni, 2026-12-13; F-b3f07b038b).
  *   2026-12-13 — appendRows and restoreRowRevision ask the agent policy after every refusal (the row
  *     checks, the schema, the revision lookup, the quota), so a write that cannot happen files no approval,
  *     as publish, reopen and the deletes do (coherence review C1). readRow gives an AI reader the content
@@ -119,7 +124,7 @@ import type { AimeatConfig } from '../../config.js';
 import type {
   Storage, WorkspaceRowRecord, WorkspaceRowStats,
 } from '../../storage/interface.js';
-import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
+import { checkOrganismNamespaceAccess, placeStopRefusal } from '../organism/namespace-access.js';
 import { decideWorkspaceRead } from '../workspace/access.js';
 import { readWorkspaceManifest, isRowBackedSpace } from '../workspace/meta.js';
 import { emitChange, emitRowsAppended } from '../event-bus.js';
@@ -187,6 +192,13 @@ export interface RowCaller {
    * booking.ts bookingCaller), never from a request. Read the rule in authorizeReceiver below.
    */
   receiver?: boolean;
+  /**
+   * True on the receiver path for a company's booking only (services/company-public/booking.ts
+   * bookingCaller), never from a request. The row is a visitor's own act through the booking link,
+   * so the place stop does not hold it (decided 2026-12-13). Not read by the principal's name: an
+   * owner may name an incoming webhook `company-booking` too.
+   */
+  companyBooking?: boolean;
   /** True for the workflow engine's write of a run's row (services/workflow/team-run.ts), set only there, never
    *  from a request. The node writes its own record of the run in the holder's name: the rule is at the top of gate(). */
   runMirror?: boolean;
@@ -324,6 +336,11 @@ async function authorizeExtension(
  * `organism:direct`, which a receiver never does. The app and extension paths are never taken, and
  * a caller that claims to be a receiver and one of those as well is refused. What is stored is the
  * receiver's own principal, so its rows are its own writer family (row-revisions.ts writerFamily).
+ *
+ * A receiver is not a person signed in either, so a write while the lead has stopped the agents' work
+ * in the organism is refused with the place stop's own answer (placeStopRefusal, the one the namespace
+ * rule gives; F-2bbf6fb531, decided 2026-12-13). A company booking is a visitor's own act and is not
+ * held (RowCaller.companyBooking). Reads are not held.
  */
 async function authorizeReceiver(
   deps: RowServiceDeps, caller: RowCaller, organismId: string, wsId: string, space: RowSpace, mode: 'read' | 'write',
@@ -334,6 +351,10 @@ async function authorizeReceiver(
     || !caller.principal.startsWith(prefix) || !caller.principal.endsWith(`@${deps.config.nodeId}`)
     || caller.identity !== caller.principal) {
     throw new WorkspaceRowError('ACCESS_DENIED', 403, 'This receiver call does not name its owner consistently, so it is refused.');
+  }
+  if (mode === 'write' && caller.companyBooking !== true) {
+    const stopped = await placeStopRefusal(deps.storage, organismId);
+    if (stopped) throw new WorkspaceRowError(stopped.code, stopped.status, stopped.message, stopped.details);
   }
   const ownerGhii = `${owner}@${deps.config.nodeId}`;
   const asOwner: RowCaller = { principal: ownerGhii, identity: ownerGhii, owner, roles: ['owner'], scopes: [] };
@@ -384,9 +405,10 @@ async function requireWorkspaceRead(
  * reaches ONE space the organism's manifest names it in, which is a grant an organism admin wrote
  * on purpose, and an extension holds no session at all. The October 2026 audit reproduced the read
  * past the workspace gate on the MEMBER path only (a person signed in as themselves), so only that
- * path is closed here. Whether a named app should additionally need its person's workspace grant is
- * a question about the app model, open for the developer; closing it would stop an app a manifest
- * names from serving a member who holds no grant (test/e2e-app-rows.ts, case A6-8).
+ * path is closed here. A named app reads every row of its space for any active member, also one who
+ * holds no grant to the workspace: the admin who names the app on the space gives that grant, and
+ * the member needs none of their own (Jouni, 2026-12-13; F-b3f07b038b). The contract is
+ * test/e2e-app-rows.ts, case A6-8.
  */
 async function gate(
   deps: RowServiceDeps, caller: RowCaller, organismId: string, wsId: string, space: RowSpace, mode: 'read' | 'write',

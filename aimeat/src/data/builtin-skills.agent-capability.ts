@@ -33,6 +33,8 @@
  * @structure AGENT_CAPABILITY_SKILL_ENTRY
  * @usage import { AGENT_CAPABILITY_SKILL_ENTRY } from './builtin-skills.agent-capability.js';
  * @version-history
+ *   v1.7.10 — 2026-12-13 — What wakes an agent: the place stop refuses a write from anything that is not a person
+ *     signed in, an incoming webhook included, and keeps a company booking (F-2bbf6fb531, decided 2026-12-13).
  *   v1.7.9 — 2026-12-12 — ctx.ai: a function's author may pay, and its output returns to the script rather than staying private.
  *   v1.7.8 — 2026-12-12 — ctx.ai also runs an AI function by its id (ctx.ai.fn; AI functions phase 2).
  *   v1.7.7 — 2026-12-06 — What wakes an agent: in a place whose agents' work a lead stopped, a record wakes
@@ -218,7 +220,8 @@ that reads named spaces of a workspace and is woken by their records is a contra
 way exists: skill \`aimeat-workspace-contracts\`. Use it, and build no second way for an agent to
 follow a workspace. While a lead of an organism has stopped the agents' work in that place
 (\`aimeat_agent_stop\` with \`reach: "place"\`), its published records wake no agent, its new rows
-start no workflow, and an agent's write there is refused with 409 \`PLACE_AGENTS_STOPPED\`.
+start no workflow, and a write there from anything that is not a person signed in (an agent, an
+incoming webhook) is refused with 409 \`PLACE_AGENTS_STOPPED\`. A visitor's company booking still lands.
 
 **A row is not a record, and a new row wakes no agent by itself.** Two ways give an agent work from
 rows. The simple one is a schedule: the agent runs a few minutes after whatever writes the rows. The

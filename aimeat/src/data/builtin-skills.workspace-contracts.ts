@@ -30,6 +30,8 @@
  * @structure WORKSPACE_CONTRACTS_SKILL_ENTRY
  * @usage import { WORKSPACE_CONTRACTS_SKILL_ENTRY } from './builtin-skills.workspace-contracts.js';
  * @version-history
+ *   v1.2.2 — 2026-12-13 — Section 5: the place stop refuses a write from anything that is not a person signed in,
+ *     an incoming webhook included, and keeps a company booking (F-2bbf6fb531, decided 2026-12-13).
  *   v1.2.1 — 2026-12-11 — Section 10: the workspace's engagement list answers 404 to a caller who may
  *     not read the workspace, and only the row its owner's account holds counts.
  *   v1.2.0 — 2026-12-08 — Section 11: the workspace's rule `workflow_agent_model` (workflow pipelines plan, L2).
@@ -216,8 +218,9 @@ something arrived, so read each queue after it wakes you.
 - A stopped agent is not woken. When it is started again, it reads its spaces once.
 - A lead of the organism (its creator or an admin) can stop the agents' work in that one place
   (\`aimeat_agent_stop\` with \`reach: "place"\`). While that holds, a record published there wakes no
-  agent, and an agent's write there is refused with 409 \`PLACE_AGENTS_STOPPED\`, whose details give
-  \`stopped_at\` and, for a test stop, \`until\`. Stop the work for that workspace and tell your owner;
+  agent, and a write there from anything that is not a person signed in (your write, an incoming
+  webhook's) is refused with 409 \`PLACE_AGENTS_STOPPED\`, whose details give
+  \`stopped_at\` and, for a test stop, \`until\`. A visitor's company booking still lands. Stop the work for that workspace and tell your owner;
   your work in other places goes on. A lead starts it again, signed in, or a test stop ends by itself.
 
 A timer belongs in two places only: one read of the spaces when the agent starts, to catch up on

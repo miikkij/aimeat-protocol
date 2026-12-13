@@ -23,6 +23,7 @@
  *   other. The rule is the same rule for both now, and the middleware is a wrapper over it.
  * @structure
  *   - OrganismAccessCaller — the principal, its owner name and its roles
+ *   - placeStopRefusal() — the place stop's refusal of a write, which the incoming webhooks ask too
  *   - checkOrganismNamespaceAccess() — a refusal, or null when the access is allowed
  *   - organismReadableRecords() — the records of a listing the caller may read under the same rule
  * @usage
@@ -30,6 +31,9 @@
  *   if (refusal) return { ok: false, ...refusal };
  *   const shown = await organismReadableRecords({ storage, config }, callerContext, records);
  * @version-history
+ *   2026-12-13 — The place stop's refusal is placeStopRefusal, which an incoming webhook's row and record
+ *     writes ask too: they decide as the owner in person and passed a stopped place (F-2bbf6fb531;
+ *     decided 2026-12-13). The status, code and message are unchanged.
  *   2026-12-13 — A contributor grant's end date is asked through wsRoleInForce (workspace/roles.ts),
  *     the test the role listing asks too (coherence review 2026-12-13, C3).
  *   2026-12-12 — The agent policy's held structure write is asked about the value it writes (its digest)
@@ -163,6 +167,30 @@ export interface OrganismAccessRefusal {
 }
 
 /**
+ * The place stop's refusal of a write into this organism, or null when its agents' work is not
+ * stopped (services/agent/stop-rules.ts, point 10). The one answer every code path gives: the
+ * namespace rule below for a caller that is not a person signed in, and the code paths that decide
+ * as the owner in person but are not that person, which ask it themselves: an incoming webhook's
+ * row write (services/workspace-rows/row-service.ts authorizeReceiver) and its record write
+ * (services/receivers/receive.ts runRecords). A company booking is a visitor's own act and does not
+ * ask it (decided 2026-12-13). `organism` is passed when the caller has read it already.
+ */
+export async function placeStopRefusal(
+    storage: Pick<Storage, 'getOrganism'>, organismId: string, organism?: { name: string } | null,
+): Promise<OrganismAccessRefusal | null> {
+    const stop = placeStopOf(organismId);
+    if (!stop) return null;
+    const name = (organism ?? await storage.getOrganism(organismId))?.name ?? organismId;
+    return {
+        status: 409, code: 'PLACE_AGENTS_STOPPED',
+        message: `The agents' work in ${name} is stopped since ${stop.at}, so an agent writes nothing there now. `
+            + `${stop.until ? `It is a drill and ends by itself at ${stop.until}. ` : 'A lead of the place starts it again, signed in themselves, on the Organisms page. '}`
+            + 'Your work elsewhere goes on, and a person signed in can still write there.',
+        details: { organism_id: organismId, stopped_at: stop.at, ...(stop.until ? { until: stop.until } : {}) },
+    };
+}
+
+/**
  * May this caller touch this organism key?
  *
  * Returns null when the access is allowed, including for a key outside the `organism.` namespace,
@@ -219,16 +247,8 @@ export async function checkOrganismNamespaceAccess(
     // person signed in is refused until a lead starts the work again. The agents go on elsewhere,
     // and a person writes here as before.
     if (mode === 'write' && !isOwnerInPerson(caller)) {
-        const stop = placeStopOf(organismId);
-        if (stop) {
-            return {
-                status: 409, code: 'PLACE_AGENTS_STOPPED',
-                message: `The agents' work in ${organism.name} is stopped since ${stop.at}, so an agent writes nothing there now. `
-                    + `${stop.until ? `It is a drill and ends by itself at ${stop.until}. ` : 'A lead of the place starts it again, signed in themselves, on the Organisms page. '}`
-                    + 'Your work elsewhere goes on, and a person signed in can still write there.',
-                details: { organism_id: organismId, stopped_at: stop.at, ...(stop.until ? { until: stop.until } : {}) },
-            };
-        }
+        const stopped = await placeStopRefusal(storage, organismId, organism);
+        if (stopped) return stopped;
     }
 
     // Memberships are keyed by the BARE owner name — organisms.ts (join/leave/admin) and consent.ts
