@@ -15,17 +15,43 @@
  *   list, delete and review read the agents and the operator's own namespace only, so a package imported
  *   in person was served to everyone and out of the operator's reach, and a younger record of an agent at
  *   its key took the operator's action instead (security review 2026-12-13, F-21dd9ee1de, F-1ac7f790f3).
+ *
+ *   THE CALLER'S OWN ACCOUNT. Which of its own account's copies a caller reads is the owner-scope rule
+ *   aimeat_knowledge_list uses (services/owner/scope-read.ts ownerScopeView): the caller's own copy, else
+ *   the account's oldest copy the caller may see. The owner in person, an app grant and an agent holding
+ *   memory:read-as-owner see every copy; another agent of the owner sees the copies kept at `owner`,
+ *   `members` or `public`. GET /v1/knowledge/:id, its export, reputation and links, and the MCP get each
+ *   had a rule of their own, so the owner's agent got the owner's package from aimeat_knowledge_get and
+ *   404 from the routes (ownPackageCopy; decision 1 of 2026-12-13).
+ *
+ *   ANOTHER ACCOUNT'S COPY IS NOT THE PACKAGE. The package belongs to the account that holds the first
+ *   copy. A caller reads it when it is that account's, or when the first copy is public or its audience
+ *   admits the caller. Another account's younger copy at the key is never served as the package; the
+ *   caller's own younger copy is still its own record (readablePackageCopy; decision 2 of 2026-12-13).
  * @structure firstPackageCopy(rows, manifestKey) · packageNamespaces(storage, nodeId) ·
- *   findPackageCopy(storage, nodeId, manifestKey)
+ *   findPackageCopy(storage, nodeId, manifestKey) · PackageReader · ownPackageCopy(storage, caller, manifestKey) ·
+ *   readablePackageCopy(storage, nodeId, reader, manifestKey) · packageAudienceAdmits(storage, auth, record) ·
+ *   firstPackageCopies(storage, nodeId, keys)
  * @usage
  *   const hit = await findPackageCopy(storage, config.nodeId, `packages/${id}/manifest`);
+ *   const read = await readablePackageCopy(storage, config.nodeId, { caller, auth: req.auth }, `packages/${id}/manifest`);
  * @version-history
+ *   2026-12-13 — ownPackageCopy and readablePackageCopy: one rule for which copy of a package a caller
+ *     reads, called by GET /v1/knowledge/:id and its export, reputation and links, and by the MCP get
+ *     and links (decisions 1 and 2 of 2026-12-13). firstPackageCopies: the first copy of many keys, for
+ *     the public catalogue and the "Shared with you" list, which keep a row only when it is that copy.
  *   v1.0.0 — 2026-12-13 — firstPackageCopy moved here from routes/knowledge/helpers.ts so the operator's
  *     list (a service) uses it too; packageNamespaces and findPackageCopy are the namespaces the public
  *     read always searched, now shared with the operator's list, delete and review (security review
  *     2026-12-13, F-21dd9ee1de, F-1ac7f790f3).
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
+import type { CallerContext } from '../caller-context.js';
+import { loadOwnerAgents } from '../db/owner-identity.js';
+import { ownerScopeView, readsAsOwner } from '../owner/scope-read.js';
+import { isNodeAccount, type AudienceAuth } from '../audience.js';
+import { packageAudienceOf, knowledgeAudienceAllows } from './audience.js';
+import { isGEAI, localAccountName } from '../../utils/gaii.js';
 
 /**
  * The copy of a package's manifest that names the package: of the records exactly at `manifestKey`,
@@ -47,4 +73,105 @@ export async function packageNamespaces(storage: Storage, nodeId: string): Promi
 export async function findPackageCopy(storage: Storage, nodeId: string, manifestKey: string): Promise<MemoryRecord | null> {
   const rows = await storage.listMemoryForOwners(await packageNamespaces(storage, nodeId), { prefix: manifestKey });
   return firstPackageCopy(rows, manifestKey) ?? null;
+}
+
+/** Whether `ownerGaii` is a holder a package import of this node writes under: an account or an agent of the node. */
+function nodePackageHolder(ownerGaii: string, nodeId: string): boolean {
+  return !isGEAI(ownerGaii) && ownerGaii.endsWith(`@${nodeId}`);
+}
+
+/** How many keys one keyed read asks for. */
+const KEY_CHUNK = 500;
+
+/**
+ * For each of `keys`, the first copy on this node of any visibility (see ANOTHER ACCOUNT'S COPY IS NOT
+ * THE PACKAGE), by keyed reads; a key no account or agent of the node holds is absent. A listing keeps a
+ * row only when it is this copy, so another account's younger record at a package's key is never listed
+ * as the package. Unchecked by classification.
+ */
+export async function firstPackageCopies(storage: Storage, nodeId: string, keys: readonly string[]): Promise<Map<string, MemoryRecord>> {
+  const wanted = [...new Set(keys)];
+  const out = new Map<string, MemoryRecord>();
+  for (let i = 0; i < wanted.length; i += KEY_CHUNK) {
+    const byKey = new Map<string, MemoryRecord[]>();
+    for (const r of await storage.getMemoryByKeysAnyOwner(wanted.slice(i, i + KEY_CHUNK))) {
+      if (!nodePackageHolder(r.ownerGaii, nodeId)) continue;
+      const list = byKey.get(r.key);
+      if (list) list.push(r); else byKey.set(r.key, [r]);
+    }
+    for (const [key, copies] of byKey) {
+      const first = firstPackageCopy(copies, key);
+      if (first) out.set(key, first);
+    }
+  }
+  return out;
+}
+
+/** The facts of a caller (services/caller-context.ts) the package rule asks. Null: no account (no credential, the anonymous one). */
+export type PackageReader = Pick<CallerContext, 'principal' | 'owner' | 'ownerGhii' | 'visitor' | 'anonymous' | 'kind' | 'has'>;
+
+/** The identities whose copies count as the caller's own: its account's GHII and agents, or its own principal alone. */
+async function ownIdentities(storage: Storage, caller: PackageReader): Promise<Set<string>> {
+  if (caller.visitor || !caller.owner || isGEAI(caller.principal)) return new Set([caller.principal]);
+  return new Set([caller.principal, caller.ownerGhii, ...(await loadOwnerAgents(storage, caller.owner)).map(a => a.gaii)]);
+}
+
+/** Every live copy at exactly `manifestKey`, whoever holds it, in one keyed read. */
+async function copiesAt(storage: Storage, manifestKey: string): Promise<MemoryRecord[]> {
+  return (await storage.getMemoryByKeysAnyOwner([manifestKey])).filter(r => r.key === manifestKey);
+}
+
+/** Of `copies`, the caller's own account's copy it reads by the owner-scope rule (see THE CALLER'S OWN ACCOUNT). */
+function pickOwnCopy(copies: readonly MemoryRecord[], caller: PackageReader, identities: Set<string>): { record: MemoryRecord | null; omitted: boolean } {
+  const own = copies.filter(r => identities.has(r.ownerGaii));
+  const seen = ownerScopeView(own, caller.principal, readsAsOwner(caller));
+  const record = seen.find(r => r.ownerGaii === caller.principal) ?? firstPackageCopy(seen, own[0]?.key ?? '') ?? null;
+  return { record, omitted: !record && own.length > 0 };
+}
+
+/**
+ * The copy of a package of the caller's own account that the caller reads, by the owner-scope rule of
+ * aimeat_knowledge_list: null when the account holds none the caller may see. `omitted` says the account
+ * holds one the rule left out, so an answer can name memory:read-as-owner. Unchecked by classification:
+ * a caller that hands the record out passes it through presentMemory.
+ */
+export async function ownPackageCopy(storage: Storage, caller: PackageReader | null, manifestKey: string): Promise<{ record: MemoryRecord | null; omitted: boolean }> {
+  if (!caller || caller.anonymous) return { record: null, omitted: false };
+  return pickOwnCopy(await copiesAt(storage, manifestKey), caller, await ownIdentities(storage, caller));
+}
+
+/** A public copy, or one whose members or organism audience admits `auth`, a node account. */
+export async function packageAudienceAdmits(storage: Storage, auth: AudienceAuth | null | undefined, r: MemoryRecord): Promise<boolean> {
+  if (r.visibility === 'public') return true;
+  if (!isNodeAccount(auth)) return false;
+  const audience = packageAudienceOf(r.value);
+  if (audience !== 'members' && !audience.startsWith('organism:')) return false;
+  return knowledgeAudienceAllows(storage, audience, auth, localAccountName(r.ownerGaii));
+}
+
+/**
+ * The package at `manifestKey` as this reader may read it (see ANOTHER ACCOUNT'S COPY IS NOT THE
+ * PACKAGE): the first copy on this node decides whose the package is. When it is the caller's account's,
+ * the caller reads its own account's copy by ownPackageCopy's rule. When it is another account's, the
+ * caller reads that first copy when it is public or its audience admits the caller, and otherwise only a
+ * copy of its own account. `own` says the record is the caller's account's. Unchecked by classification.
+ */
+export async function readablePackageCopy(
+  storage: Storage, nodeId: string,
+  reader: { caller: PackageReader | null; auth: AudienceAuth | null | undefined },
+  manifestKey: string,
+): Promise<{ record: MemoryRecord | null; own: boolean; omitted: boolean }> {
+  const copies = await copiesAt(storage, manifestKey);
+  const caller = reader.caller && !reader.caller.anonymous ? reader.caller : null;
+  const identities = caller ? await ownIdentities(storage, caller) : new Set<string>();
+  const mine = caller ? pickOwnCopy(copies, caller, identities) : { record: null, omitted: false };
+  // The holders a package import writes under: this node's accounts and agents. An ecosystem app or a
+  // visitor's namespace holds no package of this node.
+  const first = firstPackageCopy(copies.filter(r => nodePackageHolder(r.ownerGaii, nodeId)), manifestKey);
+  const firstAdmits = !!first && await packageAudienceAdmits(storage, reader.auth, first);
+  if (first && firstAdmits && !identities.has(first.ownerGaii)) return { record: first, own: false, omitted: false };
+  // The account's own package that the owner-scope rule leaves out still opens when its audience admits
+  // the caller, as it opens for any member of that audience (an organism the owner shares it with).
+  if (first && firstAdmits && !mine.record) return { record: first, own: true, omitted: false };
+  return { record: mine.record, own: !!mine.record, omitted: mine.omitted };
 }

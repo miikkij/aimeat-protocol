@@ -3566,7 +3566,8 @@
           "platform_fee_records": "Rahamaksujen tietueet, joiden kirjoittajaa ei tiedetä",
           "federation_settlement": "Vertaisen selvitykset, jotka ylittivät päivärajan",
           "federated_signin_closed": "Vertaiset, joille ihmisesi eivät enää voi kirjautua",
-          "package_grants_unbound": "Pakettioikeudet, joita ei ole sidottu palvelimen avaimeen"
+          "package_grants_unbound": "Pakettioikeudet, joita ei ole sidottu palvelimen avaimeen",
+          "organism_consent_giver_unknown": "Organismille annetut suostumukset, joiden antaja ei nyt ole organismin jäsen"
         },
         "detail": {
           "app_domains_task_late": "Sovellusten omien verkkotunnusten varmennetehtävä ei ole käynyt {since} jälkeen. Uudet verkkotunnukset eivät saa varmennetta, eikä päättyvää uusita. Tarkista ajastin aimeat-app-domains-certs.timer ja sen loki.",
@@ -3576,7 +3577,8 @@
           "workflow_run_move_left": "Nämä muistiavaimet ({count}) jäivät tiliensä muistiin, kun työnkulkujen ajot siirtyivät omaan tauluunsa. Mitään ei ole muutettu.",
           "workspace_write_role": "Näihin tiloihin ({count}) saavat kirjoittaa vain työtilan luoja ja organismin ylläpitäjät tai pelkät ylläpitäjät, mutta jäsenet ovat kirjoittaneet niihin. Tilat toimivat kuten ennen, kunnes valitset.",
           "federation_settlement": "{node} lähetti {day} selvityksiä, jotka olisivat ylittäneet päivärajan ({limit} murusta). Selvityksiä oli {count}, ja niissä oli yhteensä {morsels} murusta. Mitään ei lisätty. Jos luotat tähän palvelimeen, nosta sen rajaa Federaatio-sivulla.",
-          "federated_signin_closed": "Ihmisesi eivät enää voi kirjautua näille vertaispalvelimille ({count}) täkäläisellä tilillään: {nodes}. Tämä palvelin tarkistaa nyt kirjautumisen vain vertaiselle, jolle olet sen sallinut. Pelkkä vertaisen taso ei enää riitä. Jos haluat sallia sen jollekin uudelleen, ota sille käyttöön Salli federaatiokirjautuminen Federaatio-sivulla."
+          "federated_signin_closed": "Ihmisesi eivät enää voi kirjautua näille vertaispalvelimille ({count}) täkäläisellä tilillään: {nodes}. Tämä palvelin tarkistaa nyt kirjautumisen vain vertaiselle, jolle olet sen sallinut. Pelkkä vertaisen taso ei enää riitä. Jos haluat sallia sen jollekin uudelleen, ota sille käyttöön Salli federaatiokirjautuminen Federaatio-sivulla.",
+          "organism_consent_giver_unknown": "Nämä suostumukset ({count}) on annettu organismille tililtä, joka ei nyt ole organismin jäsen. Jäsenenä annettu suostumus päättyy, kun jäsenyys päättyy. Kun jäsen lähtee organismista, palvelin kuitenkin poistaa jäsenyyden tiedot. Siksi palvelin ei pysty erottamaan lähtenyttä jäsentä henkilöstä, joka ei ole koskaan liittynyt. Nämä suostumukset pysyvät siis voimassa kuten ennen. Suostumuksen antanut henkilö voi perua sen Tietolompakossaan."
         },
         "caps": {
           "line": "{label}: {cap}",

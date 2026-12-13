@@ -21,6 +21,9 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-13 -- narrowRestrictedAudiencesOnce and stampOrganismConsentsOnce, after the knowledge entry
+ *     values step: a package restricted before 2026-12-13 gets its owner as its audience (decision 10),
+ *     and every older organism consent records whether its giver gave it as a member (decision 9).
  *   2026-12-13 -- clearRemovedPrincipalsV2Once, after the leftover schedules: the Agent v2 rows of agents and
  *     ecosystem apps deleted earlier are cleared on positive evidence (services/agent/v2-orphan-rows.ts).
  *   2026-12-08 -- moveRunsToTable, after the app parties move, on every start: the workflow runs held as
@@ -135,6 +138,8 @@ import { keepExtensionPublishOnce } from '../services/extension/publish-keep.js'
 import { keepAppToolInvokeOnce } from '../services/app/tool-invoke-keep.js';
 import { placeKnowledgeLinkOwnersOnce } from '../services/knowledge/link-owner-keep.js';
 import { moveManifestEntryValuesOnce } from '../services/knowledge/manifest-entry-values.js';
+import { narrowRestrictedAudiencesOnce } from '../services/knowledge/restrict-audience-keep.js';
+import { stampOrganismConsentsOnce } from '../services/consent/organism-member-stamp.js';
 import { recordDatapackageAudiencesOnce } from '../services/datapackage/audience-record.js';
 import { recordPointerStateOnce } from '../services/datapackage/sale-terms-record.js';
 import { markExistingPortfolioPagesOnce } from '../services/portfolio/read-hold-keep.js';
@@ -205,6 +210,15 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // no read of a manifest meets a private entry's content first.
   await moveManifestEntryValuesOnce(storage, config)
     .catch(err => logger.error('Failed to move the inline entry values off the stored knowledge manifests; the next boot tries again', { error: String(err) }));
+  // A package an operator restricted before 2026-12-13 gets the audience a restrict gives now, its
+  // owner (services/knowledge/restrict-audience-keep.ts). Awaited, so no member reads it first.
+  await narrowRestrictedAudiencesOnce(storage, config)
+    .catch(err => logger.error('Failed to narrow the audience of the packages restricted before 2026-12-13; the next boot tries again', { error: String(err) }));
+  // Every consent to an organism given before 2026-12-13 records whether its giver gave it as a member,
+  // so it ends with that membership (services/consent/organism-member-stamp.ts). Awaited, so no read
+  // meets an unstamped consent of a member.
+  await stampOrganismConsentsOnce(storage, config)
+    .catch(err => logger.error('Failed to stamp the organism consents given before 2026-12-13; the next boot tries again', { error: String(err) }));
   // Every extension installed before the first-use rules of secaudit 2026-10 keeps the first use it
   // had (services/extension/first-use-keep.ts). Awaited, so no call meets the new rule first.
   await keepExtensionFirstUseOnce(storage, config)

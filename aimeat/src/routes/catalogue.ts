@@ -9,6 +9,9 @@
  * @structure catalogueRouter(config, storage, directoryService?) — GET /v1/catalogue,
  *   /v1/catalogue/{actions,agents,boards,hash,directory,directory/stats,knowledge,:actionId}, POST /v1/catalogue.
  * @version-history
+ *   2026-12-13 — GET /v1/catalogue/knowledge lists a knowledge package only when the first copy of its
+ *     key, of any visibility, is the public row (publicKnowledgeRowsOnNode), and its cached list drops on
+ *     any memory change (decision 2 of 2026-12-13).
  *   2026-11-28 — GET /v1/catalogue/knowledge keeps one row per manifest key, the copy the package's
  *     importer wrote (publicKnowledgeRows), and its tag filter reads a manifest's tags only when they
  *     are a list (secaudit2026nov26 F6, F9).
@@ -57,7 +60,7 @@ import { success, error } from '../middleware/envelope.js';
 import { emitChange } from '../services/event-bus.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { DEFAULT_CONTEXT } from '../utils/onto-context.js';
-import { cached, TTL } from '../services/cache.js';
+import { cached, TTL, MEMORY_ANY_LEVEL_TAG } from '../services/cache.js';
 import type { DirectoryService } from '../services/directory.js';
 import { actionPricingFromRequest, presentActionPricing } from '../services/action-pacing.js';
 import { legacyMorselFieldsLive, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
@@ -71,7 +74,7 @@ import { mountCatalogueDcat } from './catalogue-dcat.js';
 import { listedAgents, publicBoards } from '../services/catalogue/catalogue-read.js';
 import {
   LIBRARY_REACHES, LIBRARY_KINDS, answerLibraryReach, reachCounts, knowledgeItemOf, freshnessOfFacts, matchesQuery,
-  manifestTexts, datasetTexts, publicKnowledgeRows, type LibraryReach, type LibraryKind,
+  manifestTexts, datasetTexts, publicKnowledgeRowsOnNode, type LibraryReach, type LibraryKind,
 } from './catalogue-library.js';
 
 export function catalogueRouter(config: AimeatConfig, storage: Storage, directoryService?: DirectoryService): Router {
@@ -332,10 +335,12 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
         const { items } = await storage.listAllMemory({ prefix: 'packages/', visibility: 'public', limit: 10000 });
         // One row per manifest key: the copy the package's importer wrote, not the first in scan order,
         // so another account's public record at the key does not replace the package's row
-        // (routes/catalogue-library.ts publicKnowledgeRows; secaudit2026nov26 F6).
-        return publicKnowledgeRows(items);
+        // (routes/catalogue-library.ts publicKnowledgeRows; secaudit2026nov26 F6), and a key whose first
+        // copy of any visibility is not that public row lists nothing (decision 2 of 2026-12-13). That
+        // read takes records of every level, so any memory change drops the cached list.
+        return publicKnowledgeRowsOnNode(storage, config.nodeId, items);
       },
-      ['domain:memory', 'domain:catalogue'],
+      ['domain:memory', MEMORY_ANY_LEVEL_TAG, 'domain:catalogue'],
     );
     // Copy before per-request filter/sort so an in-place sort never mutates the shared cached array.
     let manifests = [...allManifests];

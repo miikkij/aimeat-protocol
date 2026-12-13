@@ -11,10 +11,12 @@
  *   memory:read-as-owner got a private package's links on MCP and 404 on REST (structure programme
  *   2026-11, unit 2b, B15; developer approval 2026-11-14).
  *
- *   THE RULE, one for both surfaces. A public package for any caller; a package of the caller's own
- *   account for the owner in person, for the agent whose own record it is, and for the owner's agents
- *   holding memory:read-as-owner; a package shared with this node's accounts or one organism for a
- *   caller that audience admits. Then what the classification reader shows. The outgoing rows are
+ *   THE RULE, one for both surfaces and for GET /v1/knowledge/:id: services/knowledge/package-copy.ts
+ *   readablePackageCopy. The first copy on this node decides whose the package is. Of the caller's own
+ *   account, the copy the owner-scope rule shows it (the owner in person, an app grant and an agent
+ *   holding memory:read-as-owner see every copy; another agent of the owner the copies kept at owner,
+ *   members or public); another account's first copy when it is public or its audience admits the
+ *   caller. Then what the classification reader shows. The outgoing rows are
  *   those of the namespace that holds the manifest found, never another account's at the same key
  *   (secaudit 2026-10, v78).
  *
@@ -30,6 +32,11 @@
  *   linkSourceCopies(storage, config, rows) · isCloneRow(row, source, targetKey)
  * @usage const out = await packageLinksFor(storage, config, { caller, auth: req.auth }, id, { direction: 'both' });
  * @version-history
+ *   v1.3.0 — 2026-12-13 — The package is found by readablePackageCopy (package-copy.ts), the rule
+ *     GET /v1/knowledge/:id reads by: an owner's agent with memory:read reads the owner's package kept at
+ *     `owner` (decision 1), and another account's younger copy at a private package's key is never the
+ *     package (decision 2). An incoming row from the reader's own account counts as readable on the same
+ *     owner-scope rule (decisions of 2026-12-13).
  *   v1.2.0 — 2026-12-13 — The package is the oldest copy the caller may read, public or admitted by its
  *     audience, not the first public one (F-643db80973). An incoming row from a package the reader may
  *     not read is listed without its source and linker (F-827956277e). linkSourceCopies and isCloneRow
@@ -43,13 +50,12 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
-import { loadOwnerAgents } from '../db/owner-identity.js';
-import { readsAsOwner } from '../owner/scope-read.js';
-import { isNodeAccount, type AudienceAuth } from '../audience.js';
-import { packageAudienceOf, knowledgeAudienceAllows } from './audience.js';
+import { readsAsOwner, visibleToSameOwnerReader } from '../owner/scope-read.js';
+import type { AudienceAuth } from '../audience.js';
 import { readerFor, type ReaderAuth } from '../classification/reader.js';
 import { presentMemory } from '../classification/present-memory.js';
-import { isGEAI, localAccountName, localAccountOf } from '../../utils/gaii.js';
+import { isGEAI, localAccountOf } from '../../utils/gaii.js';
+import { readablePackageCopy, packageAudienceAdmits } from './package-copy.js';
 
 type Link = Awaited<ReturnType<Storage['listLinks']>>[number];
 /** An incoming row from a package the reader may not read: no source package id and no linker. */
@@ -74,35 +80,16 @@ export async function packageLinksFor(
     packageId: string, opts: { direction: 'outgoing' | 'incoming' | 'both'; relation?: string | undefined },
 ): Promise<PackageLinks> {
     const key = `packages/${packageId}/manifest`;
-    const { caller } = reader;
-    // Every live copy of this one key, oldest first, held by an account or an agent of this node (the
-    // identities a package import writes under; an ecosystem app or a visitor's namespace is no account).
-    const suffix = `@${config.nodeId}`;
-    const copies = oldestFirst((await storage.getMemoryByKeysAnyOwner([key]))
-        .filter(r => r.key === key && !isGEAI(r.ownerGaii) && r.ownerGaii.endsWith(suffix)));
-    let record: MemoryRecord | undefined;
-    let omitted = false;
-
-    // The caller's own account: the principal's own copy, or the account's for the owner in person and
-    // for an agent holding memory:read-as-owner.
-    if (caller && !caller.visitor && caller.owner) {
-        const identities = new Set([caller.ownerGhii, ...(await loadOwnerAgents(storage, caller.owner)).map(a => a.gaii)]);
-        const own = copies.filter(r => identities.has(r.ownerGaii));
-        record = own.find(r => r.ownerGaii === caller.principal)
-            ?? (caller.inPerson || readsAsOwner(caller) ? own[0] : undefined);
-        omitted = !record && own.length > 0;
-    }
-    // Of the copies this caller may read, the oldest: a public manifest of any account, or one shared
-    // with this node's accounts or one organism whose audience admits the caller. The public copies
-    // were asked first, so another account's later public record at the key answered for a package
-    // shared with members or an organism, with that account's rows (F-643db80973, security review
-    // 2026-12-13; the rule helpers.ts findReadableManifest has had since secaudit2026nov26 F6).
-    if (!record) {
-        for (const r of copies) {
-            if (await audienceAdmits(storage, reader.auth, r)) { record = r; break; }
-        }
-    }
-    if (!record) return { found: false, omitted };
+    // The copy the caller reads by the one rule GET /v1/knowledge/:id reads it by (package-copy.ts
+    // readablePackageCopy): the first copy on this node decides whose the package is; of the caller's
+    // own account, the copy the owner-scope rule of aimeat_knowledge_list shows it; another account's
+    // first copy when public or admitted by its audience. This read had its own own-account step
+    // (memory:read-as-owner only), so an owner's agent with memory:read got the package from
+    // aimeat_knowledge_get and "not found" here (decision 1 of 2026-12-13), and took another account's
+    // younger public copy as the package when the first was private (decision 2).
+    const read = await readablePackageCopy(storage, config.nodeId, reader, key);
+    const record = read.record;
+    if (!record) return { found: false, omitted: read.omitted };
     const shown = await presentMemory(readerFor({ storage, config }, reader.auth), record);
     if (!shown) return { found: false, omitted: false };
     const rows = await storage.listLinks(key, {
@@ -113,14 +100,8 @@ export async function packageLinksFor(
     return { found: true, manifest: shown, links: await incomingOnSourceTerms(storage, config, reader, key, rows) };
 }
 
-/** A public copy, or one whose members or organism audience admits `auth` (a node account). */
-async function audienceAdmits(storage: Storage, auth: AudienceAuth | null | undefined, r: MemoryRecord): Promise<boolean> {
-    if (r.visibility === 'public') return true;
-    if (!isNodeAccount(auth)) return false;
-    const audience = packageAudienceOf(r.value);
-    if (audience !== 'members' && !audience.startsWith('organism:')) return false;
-    return knowledgeAudienceAllows(storage, audience, auth, localAccountName(r.ownerGaii));
-}
+/** A public copy, or one whose members or organism audience admits `auth` (a node account): package-copy.ts. */
+const audienceAdmits = packageAudienceAdmits;
 
 /**
  * The manifest each link row comes from: the oldest copy of the row's source key held in the account
@@ -173,7 +154,8 @@ async function incomingOnSourceTerms(
     const { caller } = reader;
     const ownAccount = (copy: MemoryRecord) => !!caller && !caller.visitor && !!caller.owner
         && (copy.ownerGaii === caller.principal
-            || ((caller.inPerson || readsAsOwner(caller)) && localAccountOf(copy.ownerGaii) === caller.owner));
+            || (localAccountOf(copy.ownerGaii) === caller.owner
+                && (readsAsOwner(caller) || visibleToSameOwnerReader(copy, caller.principal))));
     const out: PackageLink[] = [];
     for (const row of rows) {
         if (!incoming.includes(row)) { out.push(row); continue; }

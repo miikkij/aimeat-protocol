@@ -11,6 +11,9 @@
  *   import { registerKnowledgeTools } from './knowledge.js';
  *   registerKnowledgeTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-13 — aimeat_knowledge_get and the knowledge resource take the manifest from ownPackageCopy
+ *     (services/knowledge/package-copy.ts), the rule GET /v1/knowledge/:id and its siblings read the
+ *     owner's package by too, so the two surfaces answer alike (decision 1 of 2026-12-13).
  *   2026-12-13 — aimeat_knowledge_links answers an incoming link from a package the agent may not read
  *     with `source_hidden: true` in place of its source, as GET /v1/knowledge/:id/links does (security
  *     review 2026-12-13, F-827956277e).
@@ -73,7 +76,8 @@
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/server';
 import { listOwnerScopeShown } from '../services/appdev/kb.js';
 import { readerForAgent } from '../services/classification/reader.js';
-import { classificationWarningOf } from '../services/classification/present-memory.js';
+import { classificationWarningOf, presentMemory } from '../services/classification/present-memory.js';
+import { ownPackageCopy } from '../services/knowledge/package-copy.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { annotationsFor } from './annotations.js';
@@ -141,11 +145,17 @@ export function registerKnowledgeTools(
     // 2026-10-12 on production). Same listing, same classification reader, narrowed to one package:
     // null when this reader may see no manifest, which is also the answer for a package that does
     // not exist.
+    // The manifest is the copy the one package rule picks of the account's own (services/knowledge/
+    // package-copy.ts ownPackageCopy), the rule GET /v1/knowledge/:id and its export, reputation and
+    // links read the owner's package by too (decision 1 of 2026-12-13).
     const readPackage = async (packageId: string) => {
         const manifestKey = `packages/${packageId}/manifest`;
         const omitted = { count: 0 };
-        const records = await listOwnerScopeShown(storage, config, reader(), { prefix: `packages/${packageId}/` }, view(omitted));
-        const manifest = records.find(e => e.key === manifestKey);
+        const shownBy = reader();
+        const records = await listOwnerScopeShown(storage, config, shownBy, { prefix: `packages/${packageId}/` }, view(omitted));
+        const own = await ownPackageCopy(storage, caller(), manifestKey);
+        const manifest = own.record ? await presentMemory(shownBy, own.record) : null;
+        if (!manifest && own.omitted && omitted.count === 0) omitted.count = 1;
         return { found: manifest ? { manifest, entries: records.filter(e => e.key !== manifestKey) } : null, omitted: omitted.count };
     };
     /** The "not found" answer, with the reason when the visibility rule left the package out. */

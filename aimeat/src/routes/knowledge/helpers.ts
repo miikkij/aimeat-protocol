@@ -6,6 +6,10 @@
  *   owner-scope memory lookup (GHII + all agents). Extracted from src/routes/knowledge.ts so the
  *   split route-group modules can share them. Extracted to satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — findReadableManifest reads through services/knowledge/package-copy.ts
+ *     readablePackageCopy: an agent reads its owner's package by the owner-scope rule the MCP list uses
+ *     (decision 1), and another account's younger copy at a package's key is never served as the package
+ *     (decision 2). The unused `preferOwn` option is gone (decisions of 2026-12-13).
  *   2026-12-13 — firstPackageCopy moved to services/knowledge/package-copy.ts and is re-exported here;
  *     findReadableManifest takes its namespaces from packageNamespaces there, the list the operator's
  *     delete, review and list now read too (security review 2026-12-13, F-21dd9ee1de).
@@ -33,15 +37,15 @@
  *   v1.3.0 — 2026-10-17 — findReadableManifest also finds a package whose sharing.audience is members
  *     or organism:<id>, when services/audience.ts admits the caller (plan doc-mvcn6c7e4e5q, V3.6).
  */
+import type { Request } from 'express';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
-import { resolveIdentity, isOwnerInPerson, isForeignPrincipal, isSameOwner, localAccountName } from '../../utils/gaii.js';
+import { resolveIdentity, isOwnerInPerson, isForeignPrincipal, isSameOwner } from '../../utils/gaii.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
-import { isNodeAccount } from '../../services/audience.js';
-import { packageAudienceOf, knowledgeAudienceAllows } from '../../services/knowledge/audience.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { presentMemory } from '../../services/classification/present-memory.js';
-import { firstPackageCopy, packageNamespaces } from '../../services/knowledge/package-copy.js';
+import { firstPackageCopy, readablePackageCopy } from '../../services/knowledge/package-copy.js';
+import { callerOf } from '../../middleware/caller.js';
 
 // The first-copy rule lives in services/knowledge/package-copy.ts, where the operator's list reads it
 // too; the routes keep importing it from here.
@@ -56,7 +60,6 @@ export type KnowledgeHelpers = {
   findReadableManifest: (
     req: Express.Request,
     manifestKey: string,
-    opts?: { preferOwn?: boolean },
   ) => Promise<{ record: MemoryRecord; own: boolean } | null>;
 };
 
@@ -89,42 +92,23 @@ export function makeKnowledgeHelpers(config: AimeatConfig, storage: Storage): Kn
   }
 
   // The package manifest this caller may read, the one rule GET /v1/knowledge/:id and the reputation
-  // read share: a public manifest of any account (an owner's before an agent's), else one of the
-  // caller's own account in any visibility, and then what the classification reader shows. `own` says
+  // read share (and the export and the link-target check), then what the classification reader shows. `own` says
   // whether the manifest is the caller's account's, which is who sees the moderation record. The
   // reputation read had its own lookup with no visibility filter, so an unlisted package answered to
   // anybody with its id (feature-list audit 207).
-  // `preferOwn` asks the caller's own account first. The links read uses it: a link row belongs to the
-  // namespace of the record found here, and another account's public record at the same key must not
-  // stand in for the caller's own package (secaudit 2026-10, v78).
-  async function findReadableManifest(req: Express.Request, manifestKey: string, opts?: { preferOwn?: boolean }): Promise<{ record: MemoryRecord; own: boolean } | null> {
-    let record: MemoryRecord | undefined;
-    let own = false;
+  // Which copy is read is services/knowledge/package-copy.ts readablePackageCopy, the one rule the links
+  // read and the MCP tools ask too: the first copy on this node decides whose the package is; of the
+  // caller's own account's copies the caller reads the one the owner-scope rule of aimeat_knowledge_list
+  // shows it; another account's first copy when it is public or its audience (members, organism:<id>)
+  // admits the caller. The own-account step read the principal alone for an agent, so the owner's agent
+  // got the owner's package from aimeat_knowledge_get and 404 here (decision 1 of 2026-12-13); a copy
+  // another account wrote later at a private package's key answered for the package (decision 2).
+  async function findReadableManifest(req: Express.Request, manifestKey: string): Promise<{ record: MemoryRecord; own: boolean } | null> {
     const signedIn = !!req.auth && !isAnonymousPrincipal(req.auth);
-    const ownCopy = signedIn ? await findOwnerScopeMemory(req, manifestKey) : null;
-    if (opts?.preferOwn && ownCopy) { record = ownCopy.record; own = true; }
-    if (!record) {
-      // Every copy at exactly this key that this caller may read, accounts and agents alike, and of
-      // those the one the package's importer wrote (firstPackageCopy): a public copy, the caller's own,
-      // and one whose sharing.audience (members, organism:<id>, plan doc-mvcn6c7e4e5q V3.6) admits the
-      // caller. Public copies were asked first, so another account's later public record at the key of
-      // a package shared with members or an organism answered for that package (secaudit2026nov26 F6).
-      // A visitor from another node and the anonymous identity are never a node account, so no audience
-      // admits them.
-      const rows = (await storage.listMemoryForOwners(await packageNamespaces(storage, config.nodeId), { prefix: manifestKey }))
-        .filter(r => r.key === manifestKey);
-      const readable: MemoryRecord[] = ownCopy ? [ownCopy.record] : [];
-      for (const r of rows) {
-        if (ownCopy && r.ownerGaii === ownCopy.ownerGaii) continue;
-        if (r.visibility === 'public') { readable.push(r); continue; }
-        if (!isNodeAccount(req.auth)) continue;
-        const audience = packageAudienceOf(r.value);
-        if ((audience === 'members' || audience.startsWith('organism:'))
-          && await knowledgeAudienceAllows(storage, audience, req.auth, localAccountName(r.ownerGaii))) readable.push(r);
-      }
-      record = firstPackageCopy(readable, manifestKey);
-      own = !!record && !!ownCopy && record.ownerGaii === ownCopy.ownerGaii;
-    }
+    const caller = signedIn ? callerOf(req as Request, config.nodeId, storage) : null;
+    const read = await readablePackageCopy(storage, config.nodeId, { caller, auth: req.auth }, manifestKey);
+    const record = read.record;
+    let own = read.own;
     if (record && !own && signedIn && !isForeignPrincipal(req.auth)) {
       own = isSameOwner(record.ownerGaii, `${req.auth!.owner}@${config.nodeId}`);
     }

@@ -19,9 +19,13 @@
  *   description, tags, owner and table names; `counts` gives the rows per kind before `kind` narrows
  *   them, and `reaches=1` adds how many rows each reach the caller has would list.
  * @structure LIBRARY_REACHES · LIBRARY_KINDS · KnowledgePackageManifest · ManifestRow · matchesQuery ·
- *   knowledgeItemOf · dataItemOf · answerLibraryReach · reachCounts · partyViewer
+ *   knowledgeItemOf · dataItemOf · answerLibraryReach · reachCounts · partyViewer · publicKnowledgeRows ·
+ *   publicKnowledgeRowsOnNode
  * @usage if (reach !== 'public') return answerLibraryReach(req, res, deps, reach);
  * @version-history
+ *   2026-12-13 — publicKnowledgeRowsOnNode: the public knowledge rows keep a key only when its first copy
+ *     on this node, of any visibility, is public and is the row, so another account's younger public
+ *     record at a private package's key is not listed (decision 2 of 2026-12-13).
  *   v1.1.0 — 2026-11-28 — knowledgeItemOf and manifestTexts read a list field only when it is a list
  *     (F9); publicKnowledgeRows keeps one row per manifest key, the first copy written (F6)
  *     (secaudit2026nov26).
@@ -38,6 +42,7 @@ import { packageFreshness } from '../services/datapackage/freshness-read.js';
 import { freshnessBrief, type FreshnessBrief } from '../services/datapackage/freshness.js';
 import { visiblePackages, viewerOf, type PackageViewer, type VisiblePackage, type PackageReach } from '../services/datapackage/visible.js';
 import { sharedKnowledgeFor } from '../services/knowledge/shared.js';
+import { firstPackageCopies } from '../services/knowledge/package-copy.js';
 import { readStats30 } from '../services/parties/read-stats.js';
 import { partyCredentialOf, verifyParty } from '../services/parties/verify.js';
 import { localAccountName } from '../utils/gaii.js';
@@ -100,7 +105,7 @@ export function manifestTexts(m: ManifestRow): string[] {
  * package manifest. The first row in scan order was kept, so another account's public record at a
  * public package's key could replace the package's row (secaudit2026nov26 F6).
  */
-export function publicKnowledgeRows(items: readonly MemoryRecord[]): ManifestRow[] {
+export function publicKnowledgeRows(items: readonly MemoryRecord[], firstCopies?: ReadonlyMap<string, MemoryRecord>): ManifestRow[] {
   const byKey = new Map<string, MemoryRecord[]>();
   for (const m of items) {
     if (!m.key.endsWith('/manifest')) continue;
@@ -110,10 +115,27 @@ export function publicKnowledgeRows(items: readonly MemoryRecord[]): ManifestRow
   const out: ManifestRow[] = [];
   for (const [key, copies] of byKey) {
     const m = firstPackageCopy(copies, key);
+    // With the first copy of every visibility known, a key whose package is not public lists nothing,
+    // and a public copy that is not that first copy is not the package (decision 2 of 2026-12-13).
+    if (firstCopies) {
+      const first = firstCopies.get(key);
+      if (!m || !first || first.visibility !== 'public' || first.ownerGaii !== m.ownerGaii) continue;
+    }
     if (!m || !m.tags?.includes('knowledge-package') || (m.value as KnowledgePackageManifest)?.type !== 'knowledge-package') continue;
     out.push({ key: m.key, value: m.value as KnowledgePackageManifest, ownerGaii: m.ownerGaii, tags: m.tags, createdAt: m.createdAt, updatedAt: m.updatedAt });
   }
   return out;
+}
+
+/**
+ * publicKnowledgeRows over the public scan `items`, kept to the rows that are the package at their key:
+ * the first copy on this node of any visibility (services/knowledge/package-copy.ts firstPackageCopies),
+ * when that copy is public. The public scan alone listed another account's younger public record at a
+ * private package's key as the package, which GET /v1/knowledge/:id answers 404 (decision 2 of 2026-12-13).
+ */
+export async function publicKnowledgeRowsOnNode(storage: Storage, nodeId: string, items: readonly MemoryRecord[]): Promise<ManifestRow[]> {
+  const keys = items.filter(m => m.key.endsWith('/manifest')).map(m => m.key);
+  return publicKnowledgeRows(items, await firstPackageCopies(storage, nodeId, keys));
 }
 
 /** The texts a data package is searched by. */

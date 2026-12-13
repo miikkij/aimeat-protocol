@@ -16,6 +16,9 @@
  * @structure SharedKnowledgeManifest · sharedKnowledgeManifests · sharedKnowledgeFor
  * @usage const rows = await sharedKnowledgeFor({ storage, config }, req.auth, ownerName);
  * @version-history
+ *   2026-12-13 — A manifest is listed only when it is the first copy of its key on this node, so another
+ *     account's younger record at a package's key is not listed as the package (decision 2 of
+ *     2026-12-13). The cache key names the node.
  *   2026-11-04 — No empty answer for a storage without getMemoryByKeysAnyOwner: it is required on
  *     Storage (codebase analysis 2026-11-03, item D-e).
  *   2026-11-04 — The cached manifests carry MEMORY_ANY_LEVEL_TAG (codebase analysis 2026-11-03, item C4).
@@ -25,6 +28,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { cached, MEMORY_ANY_LEVEL_TAG, TTL } from '../cache.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { firstPackageCopies } from './package-copy.js';
 import { packageAudienceOf, knowledgeAudienceAllows } from './audience.js';
 import { readerFor } from '../classification/reader.js';
 import { presentMemories } from '../classification/present-memory.js';
@@ -34,11 +38,15 @@ import type { AudienceAuth } from '../audience.js';
 export type SharedKnowledgeManifest = MemoryRecord & { audience: string };
 
 const SCAN_PAGE = 1000;
-const READ_CHUNK = 500;
 
-/** Every knowledge manifest of the node whose audience is members or organism:<id>. Cached. */
-export async function sharedKnowledgeManifests(storage: Storage): Promise<SharedKnowledgeManifest[]> {
-    return cached('cat:knowledge:shared-manifests', TTL.catalogue, async () => {
+/**
+ * Every knowledge manifest of the node whose audience is members or organism:<id>, and that is the
+ * package at its key: the first copy of the key on this node, of any visibility (package-copy.ts). A
+ * younger record another account wrote at a package's key was listed as a package of its own under the
+ * same id (decision 2 of 2026-12-13). Cached.
+ */
+export async function sharedKnowledgeManifests(storage: Storage, nodeId: string): Promise<SharedKnowledgeManifest[]> {
+    return cached(`cat:knowledge:shared-manifests:${nodeId}`, TTL.catalogue, async () => {
         const keys = new Set<string>();
         for (let offset = 0; ; offset += SCAN_PAGE) {
             const page = await storage.listAllMemoryMeta({ prefix: 'packages/', limit: SCAN_PAGE, offset, excludeVersionRows: true });
@@ -47,14 +55,11 @@ export async function sharedKnowledgeManifests(storage: Storage): Promise<Shared
             }
             if (page.items.length < SCAN_PAGE) break;
         }
-        const list = [...keys];
         const out: SharedKnowledgeManifest[] = [];
-        for (let i = 0; i < list.length; i += READ_CHUNK) {
-            for (const rec of await storage.getMemoryByKeysAnyOwner(list.slice(i, i + READ_CHUNK))) {
-                if (rec.visibility === 'public' || (rec.value as { type?: unknown } | null)?.type !== 'knowledge-package') continue;
-                const audience = packageAudienceOf(rec.value);
-                if (audience === 'members' || audience.startsWith('organism:')) out.push({ ...rec, audience });
-            }
+        for (const rec of (await firstPackageCopies(storage, nodeId, [...keys])).values()) {
+            if (rec.visibility === 'public' || (rec.value as { type?: unknown } | null)?.type !== 'knowledge-package') continue;
+            const audience = packageAudienceOf(rec.value);
+            if (audience === 'members' || audience.startsWith('organism:')) out.push({ ...rec, audience });
         }
         return out;
         // Manifests below public are read whatever their level, so every memory change drops this.
@@ -70,7 +75,7 @@ export async function sharedKnowledgeFor(
 ): Promise<SharedKnowledgeManifest[]> {
     if (!auth || !ownerName) return [];
     const kept: SharedKnowledgeManifest[] = [];
-    for (const m of await sharedKnowledgeManifests(deps.storage)) {
+    for (const m of await sharedKnowledgeManifests(deps.storage, deps.config.nodeId)) {
         const author = localAccountName(m.ownerGaii);
         if (author === ownerName) continue;
         if (await knowledgeAudienceAllows(deps.storage, m.audience, auth, author)) kept.push(m);

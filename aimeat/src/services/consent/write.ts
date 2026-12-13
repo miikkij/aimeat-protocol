@@ -30,6 +30,9 @@
  *   const out = await grantConsent({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-13 — grantConsent and ensureConsentGranted stamp a consent to an organism with whether its
+ *     giver is an active member (`givenAsMember`), so a consent given as a member ends with the
+ *     membership (services/consent/organism-member.ts; decision 9 of 2026-12-13).
  *   2026-12-13 — The ceiling of CONSENT_QUOTA counts the consents in force, not every row ever made
  *     (security review M3, decision 3).
  *   2026-12-13 — consentGranted: the trail row, the directory and live refresh and the feed event after
@@ -108,6 +111,7 @@ import { consentWsRole, WS_ROLE_KEY } from '../workspace/roles.js';
 import { loadOwnerAgents, loadOwnerEcoApps } from '../db/owner-identity.js';
 import { organismNamespace, isOrganismNamespace, isAnOrganismNamespace } from '../organism/own-namespace.js';
 import { findWorkspaceRegistration } from '../workspace/meta-read.js';
+import { givenAsMemberStamp } from './organism-member.js';
 
 /** Max consent records per owner. Shared so the two doors cannot disagree about the ceiling. */
 export const CONSENT_QUOTA = 100;
@@ -448,6 +452,9 @@ export async function grantConsent(
         // A role filed under the organism names its giver, as the workspace-access grant does: the
         // members list shows it, and a non-member's access lasts while the giver is a member.
         ...(wsRole.fileUnder ? { grantedBy: localAccountName(caller.ownerGaii) } : {}),
+        // An organism consent records whether its giver was a member, so it ends with that membership
+        // (services/consent/organism-member.ts; decision 9 of 2026-12-13).
+        ...(await givenAsMemberStamp(storage, fileUnder, input.recipient)),
     };
     const metadata = input.metadata || Object.keys(stamped).length ? stamped : undefined;
     const consent = await storage.createConsent({
@@ -520,10 +527,12 @@ export async function ensureConsentGranted(
     const existing = (await deps.storage.listConsents(want.ownerGaii, { status: 'active' }))
         .find(c => c.dataPattern === want.dataPattern && c.recipient === want.recipient);
     if (existing) return { consent: existing, created: false };
+    const stamp = await givenAsMemberStamp(deps.storage, want.ownerGaii, want.recipient);
     const consent = await deps.storage.createConsent({
         id: randomUUID(), ownerGaii: want.ownerGaii, dataPattern: want.dataPattern, recipient: want.recipient,
         purpose: want.purpose, scope: 'local', expires: null, status: 'active',
         grantedAt: new Date().toISOString(), revokedAt: null,
+        ...(Object.keys(stamp).length ? { metadata: stamp } : {}),
     });
     await consentGranted(deps, actorGaii, consent);
     return { consent, created: true };

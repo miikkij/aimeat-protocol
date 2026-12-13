@@ -6,6 +6,9 @@
  *   clone public entries, and export as portable JSON. Extracted from src/routes/knowledge.ts to
  *   satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — The clone takes the first copy of the package's key of any visibility, and only when it
+ *     is public, so another account's younger public record at a private package's key is not cloned as
+ *     the package; the export reads through readablePackageCopy (decisions 1 and 2 of 2026-12-13).
  *   2026-12-13 — The clone finds a public package in every namespace a package is stored in, so one a
  *     person imported in person can be cloned (C3); it copies a record a line names only when the
  *     record's own read rule admits the cloner, as the export reads it (F-26de6ea364); the clone and the
@@ -77,8 +80,8 @@ import { success, error } from '../../middleware/envelope.js';
 import { attachmentDisposition } from '../../utils/file-download-headers.js';
 import { refuseClassified } from '../../middleware/refusals.js';
 import { emitChange } from '../../services/event-bus.js';
-import { firstPackageCopy, type KnowledgeHelpers } from './helpers.js';
-import { packageNamespaces } from '../../services/knowledge/package-copy.js';
+import type { KnowledgeHelpers } from './helpers.js';
+import { findPackageCopy } from '../../services/knowledge/package-copy.js';
 import { presentKnowledgeManifest } from '../../services/toll-morsels-names.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { memoryTarget } from '../../services/classification/labels.js';
@@ -284,8 +287,11 @@ export function registerSharingRoutes(
     // is stored in (services/knowledge/package-copy.ts), so a package a person imported in person is
     // cloned as one an agent imported is. The clone read the agents' namespaces only (C3, security
     // review 2026-12-13).
-    const rows = await storage.listMemoryForOwners(await packageNamespaces(storage, config.nodeId), { prefix: sourceManifestKey, visibility: 'public' });
-    const found: MemoryRecord | null = firstPackageCopy(rows, sourceManifestKey) ?? null;
+    // The first copy of any visibility names the package, and the clone takes it only when it is public:
+    // another account's younger public record at a private package's key is not the package (decision 2
+    // of 2026-12-13, services/knowledge/package-copy.ts).
+    const first = await findPackageCopy(storage, config.nodeId, sourceManifestKey);
+    const found: MemoryRecord | null = first?.visibility === 'public' ? first : null;
     // A clone copies another owner's content to the requester: only what the requester may see is
     // copied (the classification reader, TARGET-082). A hidden manifest answers like a missing one.
     const reader = readerFor({ storage, config }, req.auth);

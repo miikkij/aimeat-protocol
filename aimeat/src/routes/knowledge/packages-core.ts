@@ -6,6 +6,8 @@
  *   (create/list/delete/broken-links). Extracted from src/routes/knowledge.ts to satisfy
  *   max-file-lines.
  * @version-history
+ *   2026-12-13 — The comment of GET /v1/knowledge/:id names the one package rule it reads by
+ *     (readablePackageCopy, decisions 1 and 2 of 2026-12-13); the code is unchanged.
  *   2026-12-13 — POST /v1/knowledge/:id/link writes the manifest's new link through the shared memory
  *     writer on the manifest's version before it writes the link row: the value ceiling, the byte budget
  *     and the manifest schema apply, and a refusal (413 and the rest) leaves no row behind (security
@@ -167,9 +169,9 @@ export function registerPackagesCoreRoutes(
     const packageId = req.params.id as string;
     const manifestKey = `packages/${packageId}/manifest`;
 
-    // A public manifest of any account, else the caller's own in any visibility, as the
-    // classification reader shows it (TARGET-082): helpers.ts findReadableManifest, which the
-    // reputation read asks too, so the two cannot answer differently.
+    // The copy this caller may read by the one package rule (services/knowledge/package-copy.ts
+    // readablePackageCopy, through helpers.ts findReadableManifest), as the classification reader
+    // shows it (TARGET-082). The export, reputation and links reads ask the same rule.
     const manifest = (await findReadableManifest(req, manifestKey))?.record;
     if (!manifest) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Package not found or not public'));
