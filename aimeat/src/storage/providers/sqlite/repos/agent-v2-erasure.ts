@@ -36,10 +36,10 @@ import type Database from 'better-sqlite3';
 const CANCEL_MESSAGE = 'The agent that asked for this was removed.';
 
 export function clearDeletedAgentV2(db: Database.Database, gaii: string, at: string): void {
-  const assigned = db.prepare('SELECT taskId FROM agent_v2_tasks WHERE assignedTo = ?').all(gaii) as { taskId: string }[];
   db.prepare('DELETE FROM agent_v2_push_configs WHERE principal = ?').run(gaii);
-  const byTask = db.prepare('DELETE FROM agent_v2_push_configs WHERE taskId = ?');
-  for (const t of assigned) byTask.run(t.taskId);
+  // One statement with a subquery, as the Postgres twin does: a list of ids would grow with the
+  // agent's tasks, and Postgres refuses more than 65,535 parameters in one statement.
+  db.prepare('DELETE FROM agent_v2_push_configs WHERE taskId IN (SELECT taskId FROM agent_v2_tasks WHERE assignedTo = ?)').run(gaii);
   db.prepare('DELETE FROM agent_v2_tasks WHERE assignedTo = ?').run(gaii);
   db.prepare(
     `UPDATE agent_v2_tasks SET status = 'cancelled', statusMessage = ?, completedAt = ?, lastUpdatedAt = ?

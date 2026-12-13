@@ -29,6 +29,8 @@
  *     { owner: req.auth!.owner, principal: req.auth!.sub, ownerInPerson }, name);
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-13 — The open Agent v2 tasks the agent asked for are cancelled by deleteAgent, and their
+ *     workers are told (v2-tasks-ops.ts announceTasksCancelled).
  *   v1.4.0 — 2026-12-11 — What the agent wrote into an organism's workspaces stays with the workspace:
  *     its rows there, a public form's config among them, become the organism's before the delete
  *     (services/workspace/place-held.ts placeKeepsRemovedAgentContent; wish of 2026-12-11).
@@ -61,6 +63,7 @@ import { emitChange } from '../event-bus.js';
 import { noteAgentRemoved } from '../operator-services/agent-removed.js';
 import { requiredAgentRefusal } from '../operator-services/required.js';
 import { placeKeepsRemovedAgentContent } from '../workspace/place-held.js';
+import { announceTasksCancelled } from '../agent/v2-tasks-ops.js';
 import { logger } from '../../utils/logger.js';
 
 export interface AgentRemoveDeps {
@@ -166,10 +169,17 @@ export async function removeAgent(
     // deleted (services/workspace/place-held.ts), as a departing member's do.
     await placeKeepsRemovedAgentContent({ storage, config: deps.config }, agent.gaii);
 
+    // The open Agent v2 tasks it asked other principals for: deleteAgent cancels them in storage, and
+    // their workers are told below, as cancelTask tells them. At most 200; a worker past that learns
+    // at its next read of the task.
+    const askedOpen = await storage.listAgentV2Tasks(ownerName, { createdBy: agent.gaii, status: ['working', 'input_required'], limit: 200 })
+        .catch(err => { logger.warn('deleteAgent: open v2 tasks not read', { gaii: agent.gaii, error: String(err) }); return []; });
+
     const deleted = await storage.deleteAgent(agent.gaii);
     if (!deleted) {
         return { ok: false, status: 500, code: 'INTERNAL', message: 'Failed to delete agent' };
     }
+    await announceTasksCancelled(storage, ownerName, askedOpen.map(t => t.taskId));
     // The schedules that gave it work and that somebody else made (the owner, on the approval page
     // of a proposed agent, or a sibling) are turned off, and the answer names them. Left on, each
     // would queue a task for an agent that no longer exists. The ones the agent made itself are its

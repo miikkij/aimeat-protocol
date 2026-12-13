@@ -20,9 +20,10 @@
  *   update answers which call actually moved it, and the loser is told so rather than being told
  *   nothing.
  *
- * @structure createTask() · listTasks() · getTask() · setTaskStatus() · cancelTask()
+ * @structure createTask() · listTasks() · getTask() · setTaskStatus() · cancelTask() · announceTasksCancelled()
  * @usage const out = await createTask(storage, config, req.auth!, req.body);
  * @version-history
+ *   2026-12-13 — announceTasksCancelled(): the assignee hears of a cancel deleteAgent made.
  *   2026-12-13 — TASK_ASSIGNED_KIND and TASK_UPDATED_KIND are defined in models/agent-v2-task.ts and
  *     re-exported here.
  *   2026-12-12 — createTask tells the assignee's push targets (v2-messaging.ts deliverTaskToPushTargets),
@@ -313,4 +314,19 @@ export async function cancelTask(
   const after = await storage.getAgentV2Task(auth.owner, taskId);
   if (after) notify(after.assignedTo, TASK_UPDATED_KIND, after);
   return { ok: true, value: after ?? task };
+}
+
+/**
+ * Tell the assignee of each task that it was cancelled, as cancelTask does. For a cancel the
+ * storage layer made without this module (deleteAgent cancels the open tasks the deleted agent asked
+ * for; services/agents/remove-agent.ts), so the worker learns now and not at its next read.
+ */
+export async function announceTasksCancelled(storage: Storage, owner: string, taskIds: string[]): Promise<void> {
+  for (const taskId of taskIds) {
+    const after = await storage.getAgentV2Task(owner, taskId).catch(err => {
+      logger.warn('v2 task: the cancel notice was not sent; the task is cancelled and readable', { taskId, error: String(err) });
+      return null;
+    });
+    if (after && after.status === 'cancelled') notify(after.assignedTo, TASK_UPDATED_KIND, after);
+  }
 }

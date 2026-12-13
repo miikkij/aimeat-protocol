@@ -25,11 +25,12 @@ type Db = Kysely<DB>;
 const CANCEL_MESSAGE = 'The agent that asked for this was removed.';
 
 export async function clearDeletedAgentV2Db(db: Db, gaii: string, at: string): Promise<void> {
-  const assigned = await db.selectFrom('AgentV2Task').select('taskId').where('assignedTo', '=', gaii).execute();
   await db.deleteFrom('AgentV2PushConfig').where('principal', '=', gaii).execute();
-  if (assigned.length) {
-    await db.deleteFrom('AgentV2PushConfig').where('taskId', 'in', assigned.map(t => t.taskId)).execute();
-  }
+  // A subquery, not a list of ids: PostgreSQL binds at most 65,535 parameters in one statement, and
+  // an agent that ran long enough has more assigned tasks than that.
+  await db.deleteFrom('AgentV2PushConfig')
+    .where('taskId', 'in', db.selectFrom('AgentV2Task').select('taskId').where('assignedTo', '=', gaii))
+    .execute();
   await db.deleteFrom('AgentV2Task').where('assignedTo', '=', gaii).execute();
   await db.updateTable('AgentV2Task')
     .set({ status: 'cancelled', statusMessage: CANCEL_MESSAGE, completedAt: at, lastUpdatedAt: at })

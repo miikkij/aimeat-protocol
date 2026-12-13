@@ -374,6 +374,40 @@ await test('14. A new agent of a deleted agent\'s name gets none of the old agen
   await t.close();
 });
 
+await test('15. Deleting an agent cancels the open v2 task it asked for, and the worker is told at once', async () => {
+  const register = async (name: string) => {
+    const r = await json('/v1/agents', {
+      method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
+      body: JSON.stringify({ name, owner: ownerName, capabilities: ['memory'], scopes: ['*'] }),
+    });
+    assert(r.status === 201, `register ${name} status ${r.status}`);
+    return { gaii: r.body.data.agent.gaii as string, token: await getToken(r.body.data.agent.gaii, r.body.data.private_key) };
+  };
+  const worker = await register('delworker');
+  const asker = await register('delasker');
+  const made = await json('/v1/agents/v2/tasks', {
+    method: 'POST', headers: { Authorization: `Bearer ${asker.token}` },
+    body: JSON.stringify({ assignedTo: worker.gaii, input: [{ kind: 'text', text: 'Asked by an agent that goes away' }] }),
+  });
+  assert(made.status === 201, `asker's task status ${made.status}: ${JSON.stringify(made.body?.error)}`);
+  const taskId = made.body.data.task.taskId as string;
+  const t = await TunnelClient.connect(BASE, worker.token);
+  await t.waitForBacklog(1500);
+  await sleep(200);
+  const del = await json('/v1/agents/delasker', { method: 'DELETE', headers: { Authorization: `Bearer ${ownerToken}` } });
+  assert(del.status === 200, `delete status ${del.status}`);
+  const cancelledFor = () => t.delivers.find(d => d.kind === 'v2.task.updated'
+    && (d.payload as { taskId?: string; status?: string } | undefined)?.taskId === taskId
+    && (d.payload as { status?: string }).status === 'cancelled');
+  const deadline = Date.now() + 2000;
+  while (!cancelledFor() && Date.now() < deadline) await sleep(25);
+  assert(cancelledFor() !== undefined, 'the worker was told the task is cancelled');
+  const read = await json(`/v1/agents/v2/tasks/${taskId}`, { headers: { Authorization: `Bearer ${worker.token}` } });
+  assert(read.status === 200, `the worker still reads its task, got ${read.status}`);
+  assert(read.body.data.task.status === 'cancelled', `the task is cancelled, got ${read.body.data.task.status}`);
+  await t.close();
+});
+
 // ─── Cleanup ───
 console.log('\nCleanup');
 await test('Cascade-delete owner', async () => {
