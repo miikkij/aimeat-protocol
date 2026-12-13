@@ -4,6 +4,22 @@
     {
       "date": "2026-12-13",
       "kind": "feature",
+      "id": "2026-12-13-member-accounts-for-people-of-partner-nodes",
+      "highlight": false,
+      "audience": ["operator", "user"],
+      "title": { "en": "Member accounts for people of partner nodes", "fi": "Jäsentilit kumppanipalvelimien ihmisille" },
+      "body": {
+        "en": "A person from a partner AIMEAT node signs in through their own node and gets an account of their own here, so you can add them to your teams and workspaces. When their home erases, closes or reopens their account, the same happens here. The operator turns this on for partners at member tier or higher.",
+        "fi": "Kumppanina toimivan AIMEAT-palvelimen käyttäjä voi kirjautua oman palvelimensa kautta ja saada täältä oman tilin, ja voit lisätä hänet tiimeihisi ja työtiloihisi. Kun hänen tilinsä poistetaan, suljetaan tai avataan uudelleen kotipalvelimella, tälle tilille tehdään samoin. Ylläpitäjä ottaa tämän käyttöön kumppaneille, joiden taso on jäsen tai korkeampi."
+      },
+      "summary": {
+        "en": "People of partner nodes get an account of their own here and can join your teams.",
+        "fi": "Kumppanipalvelimien ihmiset saavat täältä oman tilin ja voivat liittyä tiimeihisi."
+      }
+    },
+    {
+      "date": "2026-12-13",
+      "kind": "feature",
       "id": "2026-12-13-erase-a-deactivated-account-for-good",
       "highlight": false,
       "audience": ["operator"],
