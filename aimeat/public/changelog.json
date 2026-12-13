@@ -4,6 +4,22 @@
     {
       "date": "2026-12-13",
       "kind": "feature",
+      "id": "2026-12-13-erase-a-deactivated-account-for-good",
+      "highlight": false,
+      "audience": ["operator"],
+      "title": { "en": "Erase a deactivated account for good", "fi": "Käytöstä poistetun tilin pysyvä poisto" },
+      "body": {
+        "en": "An operator now removes an account that is already deactivated from the Accounts page, the identity page or their AI: type the account's name to confirm. An active account and your own account are never erased this way.",
+        "fi": "Operaattori poistaa nyt käytöstä poistetun tilin pysyvästi Tilit ja operaattorit -sivulta, henkilöllisyyden tarkistus -sivulta tai tekoälynsä kautta. Poisto vaatii, että kirjoitat tilin nimen. Aktiivista tiliä tai omaa tiliäsi ei voi poistaa näin."
+      },
+      "summary": {
+        "en": "Operators erase a deactivated account for good from the admin pages or through their AI.",
+        "fi": "Operaattori poistaa käytöstä poistetun tilin pysyvästi ylläpidon sivuilta tai tekoälynsä kautta."
+      }
+    },
+    {
+      "date": "2026-12-13",
+      "kind": "feature",
       "id": "2026-12-13-a-guided-tour-of-every-main-page",
       "highlight": true,
       "audience": ["user", "operator", "agent"],
