@@ -22,20 +22,12 @@
  * @version-history
  *   v1.0.0 — 2026-12-14 — Initial.
  */
+import { BASE, assert, finish, test } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const GUIDE = 'route:GET /v1/library-packs/{id}';
 const LIST = 'route:GET /v1/library-packs';
-
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 const alice = await registerOwner(BASE, `liba${Date.now().toString(36)}`);
 const agent = await makeAgent(BASE, alice, ['memory:read', 'organism:read']);
@@ -101,5 +93,4 @@ await test('5. a near miss with no library in it keeps the general answer', asyn
     assert(!String(r.data.message).includes('library'), `a memory near miss was answered about libraries: ${r.data.message}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total\n`);
-if (failed > 0) process.exit(1);
+finish();
