@@ -628,7 +628,7 @@ export const discoveryWorkBoardsTools = [
     },
     {
         name: 'aimeat_admin_owner_delete',
-        description: 'Operator-only. Erase an account that is already deactivated (aimeat_admin_owner_disable first): the account, its agents, its memory and its sessions go for good, and each of its apps follows its other users. An active account is refused with ACCOUNT_ACTIVE, so no single call removes the account of a person still using it. You cannot erase your own account. When the node keeps legal records only with the person\'s own confirmation, the erase is refused with LEGAL_RECORDS_CONSENT_REQUIRED and nothing is erased. Cannot be undone: confirm the name with the person who asked.',
+        description: 'Operator-only. Erase an account that is already deactivated (aimeat_admin_owner_disable first): the account, its agents, its memory and its sessions go for good, and each of its apps follows its other users. An active account is refused with ACCOUNT_ACTIVE, so this tool never removes the account of a person still using it. You cannot erase your own account. When the node keeps legal records only with the person\'s own confirmation, the erase is refused with LEGAL_RECORDS_CONSENT_REQUIRED and nothing is erased. Cannot be undone: confirm the name with the person who asked.',
         caller: 'operator',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Erase Deactivated Account', readOnlyHint: false, destructiveHint: true, idempotentHint: false },

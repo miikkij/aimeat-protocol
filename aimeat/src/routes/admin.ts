@@ -620,8 +620,9 @@ export function adminRouter(
     });
 
     // DELETE /v1/admin/owners/:name — erase an account the operator has already deactivated.
-    // Two steps on purpose: an active account answers 409 ACCOUNT_ACTIVE, so no single call removes
-    // the account of a person still using it. Never on yourself. The refusals live in the service,
+    // Two steps on purpose: an active account answers 409 ACCOUNT_ACTIVE, so this route never removes
+    // the account of a person still using it (DELETE /v1/owners/:name keeps its operator half
+    // unchanged). Never on yourself. The refusals live in the service,
     // shared with the MCP tool aimeat_admin_owner_delete.
     router.delete('/v1/admin/owners/:name', requireAuth(), requireOperator(storage), async (req, res) => {
         const name = req.params.name as string;

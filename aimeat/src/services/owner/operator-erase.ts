@@ -8,8 +8,9 @@
  *
  *   TWO STEPS, ON PURPOSE. The operator first deactivates the account (lifecycle.ts), which stops
  *   every credential and keeps the data, and only then erases it. An active account is refused with
- *   ACCOUNT_ACTIVE, so one call can never remove the account of a person who is still using it.
- *   The person's own erasure (DELETE /v1/owners/:name) is unchanged and takes no such step.
+ *   ACCOUNT_ACTIVE, so this route, the MCP tool and the admin pages never remove the account of a
+ *   person who is still using it. DELETE /v1/owners/:name is unchanged: the person erases their own
+ *   account in one step there, and its operator half still erases any account in one call.
  *
  *   THE PERSON'S CHOICES ARE NOT MADE FOR THEM. Each app follows its other users (the default of
  *   eraseOwner), and where the node keeps legal records only with the person's confirmation

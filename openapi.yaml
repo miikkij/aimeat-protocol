@@ -59068,8 +59068,9 @@ paths:
         Erases an account the operator has already deactivated (/disable), with the same erasure the
         person's own DELETE /v1/owners/{name} runs: the account, its agents, memory and sessions go,
         and each of its apps follows its other users. Two steps on purpose: an active account answers
-        409 ACCOUNT_ACTIVE, so no single call removes the account of a person still using it. An
-        operator cannot erase their own account here. When the node keeps legal records only with the
+        409 ACCOUNT_ACTIVE, so this route and the admin pages never remove the account of a person
+        still using it. DELETE /v1/owners/{name} keeps its operator half unchanged. An operator
+        cannot erase their own account here. When the node keeps legal records only with the
         person's own confirmation (apps.legal_records "export-and-consent"), the answer is 409
         LEGAL_RECORDS_CONSENT_REQUIRED and nothing is erased. The act writes the operator trail.
       tags: [Admin]
