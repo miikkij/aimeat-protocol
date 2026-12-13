@@ -225,11 +225,12 @@ async function main() {
             });
         });
 
-        await test('a second signed-in owner is refused the page file (403)', async () => {
+        await test('a second signed-in owner is refused the page file (404, as a missing file)', async () => {
             assert(!!pageFileUrl, 'the previous test recorded the page file address');
             const otherToken = (await registerOwner(BASE, `pfother${Date.now() % 100000}`)).token;
             const other = await fetch(`${BASE}${pageFileUrl}`, { headers: { Authorization: `Bearer ${otherToken}` } });
-            assert(other.status === 403, `another owner read the page file: ${other.status}`);
+            // 2026-12-13: was 403; GET /v1/pub answers a refused read with the 404 of a missing key (openapi getPublicFile).
+            assert(other.status === 404, `another owner read the page file: ${other.status}`);
         });
 
         await test('bare portfolio host (no label) 301s to the apex showcase', async () => {

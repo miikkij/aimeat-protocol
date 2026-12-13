@@ -87,7 +87,13 @@ await test('An open of an app shows in its count', async () => {
   const page = await fetch(`${BASE}/v1/apps/${bob.name}/${B_APP}`, { headers: auth(alice.token) });
   assert(page.status === 200, `open the app: ${page.status}`);
   await page.text();
-  const after = ((await wallOf(orgId, alice.token)).body.data.apps as Body[]).find(x => x.filename === B_APP)!.opens;
+  // The download route counts the open without awaiting the write (routes/apps/read.ts), so a loaded
+  // PostgreSQL run can read the wall before the count lands (nightly 2026-12-13: opens 0 → 0). Wait for it.
+  let after = before;
+  for (let i = 0; i < 50 && after === before; i++) {
+    if (i) await new Promise(r => setTimeout(r, 100));
+    after = ((await wallOf(orgId, alice.token)).body.data.apps as Body[]).find(x => x.filename === B_APP)!.opens;
+  }
   assert(after === before + 1, `opens ${before} → ${after}`);
 });
 

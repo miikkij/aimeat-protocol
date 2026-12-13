@@ -994,13 +994,16 @@ await test('A DM to the agent reaches /local/dm/next via the tunnel (owner -> ow
     body: JSON.stringify({ to: agentGaii, body: 'Loopback DM push', subject: 'Push' }),
   });
   assert(send.status === 201, `dm send: ${send.status} ${JSON.stringify(send.body)}`);
+  const sent = Date.now();
   const r = await waiter;
-  const latency = Date.now() - t0;
+  // Measured from the send's answer, not from its start: on a loaded PostgreSQL sweep the POST itself
+  // took most of 4.9 s while the push arrived with it (nightly 2026-12-13). A poll still shows as a lag here.
+  const lag = Date.now() - sent;
   assert(r.status === 200, `dm long-poll status ${r.status} (204 = the connector never routed dm.inbound)`);
   assert(r.body.data.event.id === send.body.data.message.id, `event id ${r.body.data.event.id} != ${send.body.data.message.id}`);
   assert(r.body.data.event.conversationId === send.body.data.message.conversationId, 'conversationId matches');
   assert(r.body.data.event.senderGhii === `${account.ownerName}@${NODE_ID}`, `from the owner, got ${r.body.data.event.senderGhii}`);
-  assert(latency < 3000, `latency ${latency}ms — looks like polling, not push`);
+  assert(lag < 3000, `${lag}ms after the send answered (${sent - t0}ms to send) — looks like polling, not push`);
 });
 
 await test('DM long-poll with nothing pending returns 204', async () => {

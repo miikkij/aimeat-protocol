@@ -438,7 +438,9 @@ await test('8. aimeat_memory_read_public denies access to private entry', async 
     assert(body.result?.content?.[0]?.text !== undefined, 'has content');
     assert(body.result.isError === true, 'should be error');
     const text = body.result.content[0].text;
-    assert(text.includes('Access denied') || text.includes('not public'), `error message: ${text}`);
+    // 2026-12-13: was "Access denied" / "not public"; a refused read answers as a missing key, as test 9
+    // below does (f-2026-11-26-public-memory-read-private-record-existence).
+    assert(text.includes('not found') && !text.includes('Access denied') && !text.includes('not public'), `error message: ${text}`);
 });
 
 await test('8b. read_public refuses every non-public tier, not just private', async () => {

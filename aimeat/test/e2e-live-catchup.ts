@@ -139,9 +139,10 @@ await test('A position the node cannot answer for says reload everything (domain
   }
 });
 
-await test("Another owner cannot read the owner's private key (403)", async () => {
+await test("Another owner cannot read the owner's private key (404, as a missing key)", async () => {
   const r = await json(`/v1/memory/${encodeURIComponent(`${A.name}@${NODE_ID}`)}/${encodeURIComponent(`lc.mine.${stamp}`)}`, { headers: auth(B.token) });
-  assert(r.status === 403, `refused: ${r.status}`);
+  // 2026-12-13: was 403; a refused read is the 404 of a missing key (f-2026-11-26-public-memory-read-private-record-existence).
+  assert(r.status === 404, `refused: ${r.status}`);
 });
 
 await test('Clean up', async () => {
