@@ -13,9 +13,14 @@
  *
  *   IT STOPS when the person cancels (the signal, asked between entries and pages), and when the disk
  *   the folder is on has less than 512 MB free, so an export never fills the disk the node runs on.
- * @structure buildExport(deps, job, signal, onProgress) → ExportVolume[]
- * @usage const volumes = await buildExport(deps, job, controller.signal, p => ...);
+ *
+ *   IT PAUSES at the runner's checkpoint (`turn`) when its job yields the node's one export slot to a
+ *   waiting job (runner.ts), and continues from there on the job's next turn.
+ * @structure buildExport(deps, job, signal, onProgress, turn?) → ExportVolume[]
+ * @usage const volumes = await buildExport(deps, job, controller.signal, p => ..., () => atTurn(...));
  * @version-history
+ *   v1.2.0 — 2026-12-14 — `turn`: the runner's checkpoint, after a written NDJSON file and before an
+ *     app version or a stored file, where a job past its time limit yields (decision of 2026-12-14).
  *   v1.1.0 — 2026-12-09 — The app spaces the person owns: `app-spaces/<appId>/keys-*.ndjson` and
  *     `rows-*.ndjson` with the memory records, `app-spaces/<appId>/<side>/files/<path>` with the files
  *     (app-spaces.ts; app space phase 5). The file slice reader is shared by both file loops.
@@ -72,15 +77,21 @@ async function* asBuffers(pieces: AsyncIterable<string>): AsyncGenerator<Buffer>
 
 type Written = Partial<Record<ExportPartId | 'account', number>>;
 
-/** Write the job's ZIP volumes; on any failure the open volume is aborted and the error passes on. */
+/**
+ * Write the job's ZIP volumes; on any failure the open volume is aborted and the error passes on.
+ * `turn` is the runner's checkpoint (runner.ts atTurn): it returns at once, or after the job waited
+ * for its next turn in the queue, and throws when the job stopped meanwhile. It is called where the
+ * build holds no NDJSON buffer: after a written NDJSON file, before an app version and a stored file.
+ */
 export async function buildExport(
   deps: BuildDeps, job: ExportJob, signal: AbortSignal,
   onProgress: (part: string, bytes: number) => void,
+  turn: () => Promise<void> = async () => {},
 ): Promise<{ volumes: ExportVolume[]; written: Written }> {
   const dir = exportFolderPath(deps.config, job.folder);
   const writer = new VolumeWriter(dir, `aimeat-export-${job.owner}-${job.requested_at.slice(0, 10)}`, deps.config.exportVolumeMb * 1024 * 1024);
   try {
-    return await writeParts(deps, job, signal, onProgress, dir, writer);
+    return await writeParts(deps, job, signal, onProgress, dir, writer, turn);
   } catch (err) {
     writer.abort();
     throw err;
@@ -90,6 +101,7 @@ export async function buildExport(
 async function writeParts(
   deps: BuildDeps, job: ExportJob, signal: AbortSignal,
   onProgress: (part: string, bytes: number) => void, dir: string, writer: VolumeWriter,
+  turn: () => Promise<void>,
 ): Promise<{ volumes: ExportVolume[]; written: Written }> {
   const { storage, config } = deps;
   const chosen = new Set(job.parts);
@@ -131,6 +143,7 @@ async function writeParts(
       lines = [];
       size = 0;
       progress(part);
+      await turn();
     };
     for await (const line of ndjsonPieces(items)) {
       lines.push(line);
@@ -187,6 +200,7 @@ async function writeParts(
       const { apps } = await storage.listApps({ ownerGaii: p.gaii, limit: 100_000 });
       for (const app of apps) {
         for (const v of await storage.listAppVersionSizes(app.ownerGaii, app.filename)) {
+          await turn();
           await check();
           const rec = await storage.getApp(app.ownerGaii, app.filename, v.versionNumber);
           if (!rec?.data) continue;
@@ -205,6 +219,7 @@ async function writeParts(
       for (const f of lists[p.gaii] ?? []) {
         const part = fileBelongsToPart(f);
         if (!chosen.has(part)) continue;
+        await turn();
         await check();
         progress(part);
         await writer.add(`files/${p.label}/${safePath(f.key)}`, Readable.from(fileSlices(p.gaii, f)), { size: f.size, mimeType: f.mimeType });
@@ -228,6 +243,7 @@ async function writeParts(
       for await (const { side, owner: spaceOwner, file: f } of spaceFileRecords(storage, app.appId)) {
         const part = fileBelongsToPart(f);
         if (!chosen.has(part)) continue;
+        await turn();
         await check();
         progress(part);
         await writer.add(`${base}/${side}/files/${safePath(f.key.slice(SPACE_FILE_PREFIX.length))}`,

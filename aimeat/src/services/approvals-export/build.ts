@@ -14,9 +14,12 @@
  *
  *   The signed record is public to whoever holds its id, so its payload names the node, the job, the
  *   reach, the time, the row count and each file's checksum, and never the account or the organism.
- * @structure buildApprovalsExport(deps, job, signal, onProgress) → { volumes, result }
+ *   Between the files it calls the runner's checkpoint (`turn`), where a job past its time limit
+ *   yields the node's export slot to a waiting job and continues on its next turn (runner.ts).
+ * @structure buildApprovalsExport(deps, job, signal, onProgress, turn?) → { volumes, result }
  * @usage const { volumes, result } = await buildApprovalsExport(deps, job, controller.signal, p => ...);
  * @version-history
+ *   v1.1.0 — 2026-12-14 — `turn`: the runner's checkpoint between the files (decision of 2026-12-14).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 19: the approvals export).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -39,6 +42,7 @@ export const APPROVALS_ATTESTATION_KIND = 'approvals-export';
 export async function buildApprovalsExport(
   deps: BuildDeps, job: ExportJob, signal: AbortSignal,
   onProgress: (part: string, bytes: number) => void,
+  turn: () => Promise<void> = async () => {},
 ): Promise<{ volumes: ExportVolume[]; result: ApprovalsExportResult }> {
   const { storage, config } = deps;
   const ask = job.approvals;
@@ -87,6 +91,7 @@ export async function buildApprovalsExport(
     for (const f of built.files) {
       await writer.add(f.name, f.data);
       onProgress('files', writer.total());
+      await turn();
     }
     await writer.add('attestation.json', JSON.stringify({
       what: 'The node\'s signed record of this export\'s checksum: the SHA-256 of checksums.txt.',

@@ -13,6 +13,8 @@
  *   import { nodeLimitsDefaults } from './node-limits.js';
  *   const config = { ...nodeLimitsDefaults(), ... };
  * @version-history
+ *   2026-12-14 — exportTurnMinutes: one export job's time limit in the node's export queue, after which
+ *     it yields to a waiting job (decision of 2026-12-14 on the M4 security review's fair queue).
  *   2026-12-04 — realtimeVisitorRooms and realtimeVisitorJoinsPerMinute: a room its creator opened to
  *     visitors who are not signed in (wish-reaaliaikahuoneen-luoja-saa-avata-huoneen-kirjautumattomille).
  *   2026-11-26 — exportDir, exportKeepDays, exportVolumeMb, exportMaxDiskGb: the owner data export as a
@@ -211,6 +213,10 @@ export interface NodeLimitsConfig {
    *  estimate does not fit is refused before it starts. AIMEAT_EXPORT_MAX_DISK_GB, default 50; 0 is no
    *  limit (the free disk is still checked). */
   exportMaxDiskGb: number;
+  /** Minutes one export job runs before it yields the node's one export slot to a waiting job and goes
+   *  to the back of the queue (services/owner-export/runner.ts); a job alone in the queue keeps running.
+   *  AIMEAT_EXPORT_TURN_MINUTES, default 15, 0 to 1440; 0 is no limit. */
+  exportTurnMinutes: number;
 }
 
 /** A whole number from the environment, or the default when it is unset or not a whole number of 0 or more. */
@@ -250,5 +256,6 @@ export function nodeLimitsDefaults(env: NodeJS.ProcessEnv = process.env): NodeLi
     exportKeepDays: Math.min(90, Math.max(1, wholeOr(env.AIMEAT_EXPORT_KEEP_DAYS, 7))),
     exportVolumeMb: Math.min(4096, Math.max(16, wholeOr(env.AIMEAT_EXPORT_VOLUME_MB, 1024))),
     exportMaxDiskGb: wholeOr(env.AIMEAT_EXPORT_MAX_DISK_GB, 50),
+    exportTurnMinutes: Math.min(1440, wholeOr(env.AIMEAT_EXPORT_TURN_MINUTES, 15)),
   };
 }

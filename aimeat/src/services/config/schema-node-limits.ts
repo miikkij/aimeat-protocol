@@ -9,6 +9,7 @@
  * @structure NODE_LIMITS_CONFIG_FIELDS
  * @usage import { NODE_LIMITS_CONFIG_FIELDS } from './schema-node-limits.js';
  * @version-history
+ *   2026-12-14 — storage.export_turn_minutes: one export job's time limit while another job waits.
  *   2026-12-11 — realtime.echat_max_rooms counts every echat room: an account of the node now joins
  *     one with its sign-in, into a room made the same way as an anonymous one.
  *   2026-12-11 — mcp.listen_streams_per_principal, mcp.listen_streams_per_owner and
@@ -125,4 +126,7 @@ export const NODE_LIMITS_CONFIG_FIELDS: ConfigFieldShape<keyof NodeLimitsConfig>
   { key: 'exportMaxDiskGb', dotPath: 'storage.export_max_disk_gb', envVar: 'AIMEAT_EXPORT_MAX_DISK_GB', type: 'number', validate: wholeOrOff, immutable: false,
     description: 'Gigabytes all data exports waiting for their download may take together. An export whose estimate does not fit is refused before it starts, with its size. The free disk is checked too. 0 = no limit',
     range: '0-100000' },
+  { key: 'exportTurnMinutes', dotPath: 'storage.export_turn_minutes', envVar: 'AIMEAT_EXPORT_TURN_MINUTES', type: 'number', validate: v => wholeOrOff(v) && (v as number) <= 1440, immutable: false,
+    description: 'Minutes one data export runs while another waits. The node writes one export at a time; an export that has run this long while another one waits is paused, goes to the back of the queue and goes on from where it stopped on its next turn. An export alone in the queue keeps running. 0 = no limit',
+    range: '0-1440' },
 ];

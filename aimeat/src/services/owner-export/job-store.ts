@@ -18,7 +18,7 @@
  *   queue, the download link and the sweep find the record from the id alone. Each slot holds one
  *   job, written over by the next, which bounds what an account keeps here.
  * @structure ExportJob · ExportJobState · ExportSlot · JOB_ID_PREFIX · slotOfJobId · ApprovalsExportPast · earlierWith · readExportJob ·
- *   claimExportJob · changeExportJob · nextInTurn · placeInTurn · readQueue · enqueue · dequeue · EXPORT_JOB_KEY · EXPORT_QUEUE_KEY
+ *   claimExportJob · changeExportJob · nextInTurn · placeInTurn · readQueue · enqueue · toBack · dequeue · EXPORT_JOB_KEY · EXPORT_QUEUE_KEY
  * @usage const job = await readExportJob(storage, ghii);
  *
  *   EARLIER APPROVALS EXPORTS. A slot's record also lists the last EARLIER_KEPT approvals exports
@@ -26,6 +26,8 @@
  *   signed checksum. The list moves to the next job of the slot, so it outlives the file, and the
  *   signed record it names still verifies after the file is gone.
  * @version-history
+ *   2026-12-14 — ExportJob.turns and toBack: a job that yields the node's export slot at its time limit
+ *     goes to the end of the queue (runner.ts; decision of 2026-12-14).
  *   2026-12-13 — nextInTurn and placeInTurn: the queue is taken round-robin by account, and a waiting
  *     job's place is counted in that order (decision 6 of the M4 security review).
  *   v1.2.0 — 2026-12-05 — ExportJob.earlier and pastOfExport: the earlier approvals exports of a
@@ -169,8 +171,12 @@ export interface ExportJob {
   folder: string;
   /** The process that writes it, so a start after a stop knows whether its writer is gone. */
   by?: ProcessRef;
-  /** Runs started; a job a stop interrupted runs once more, then fails. */
+  /** Runs started; a job a stop interrupted runs once more, then fails. A yield of the node's export
+   *  slot (`turns`) is no run start and does not count here. */
   attempts: number;
+  /** Times the job yielded the node's export slot to a waiting job at its time limit (runner.ts). While
+   *  yielded it is `queued` with `by` naming the process that holds its build. */
+  turns?: number;
   error?: string;
 }
 
@@ -263,6 +269,18 @@ export async function enqueue(storage: Storage, nodeId: string, entry: QueueEntr
     cur.entries.some(e => e.id === entry.id) ? UNCHANGED : { entries: [...cur.entries, entry] }
   ), { tag: 'export' });
   return q.entries.findIndex(e => e.id === entry.id) + 1;
+}
+
+/**
+ * Move a job that is in the node's queue to its end (a job that yielded at its time limit, runner.ts).
+ * A job not in the queue stays out of it: a cancel or an erasure took it off.
+ */
+export async function toBack(storage: Storage, nodeId: string, id: string): Promise<void> {
+  await updateRecord<Queue>(storage, systemOwner(nodeId), EXPORT_QUEUE_KEY, asQueue, cur => {
+    const at = cur.entries.findIndex(e => e.id === id);
+    if (at < 0 || at === cur.entries.length - 1) return UNCHANGED;
+    return { entries: [...cur.entries.slice(0, at), ...cur.entries.slice(at + 1), cur.entries[at]] };
+  }, { tag: 'export' });
 }
 
 /** Take a job off the node's queue, wherever it is. */

@@ -13017,7 +13017,9 @@ paths:
         background as ZIP files of at most `storage.export_volume_mb` each, one export at a time on the
         node, and waits `storage.export_keep_days` for its download. The node takes the waiting exports
         in turns by account (an account with several waiting gets one turn, then every other account
-        gets one), and a running export has no overall deadline. Answers 202 with the export and its
+        gets one). An export that has run `storage.export_turn_minutes` while another waits pauses,
+        is `queued` again at the back of the queue and continues from where it stopped on its next
+        turn; an export alone in the queue keeps running. Answers 202 with the export and its
         place in the queue, counted in that order. 409 EXPORT_RUNNING when one of this account already waits or runs; 507
         EXPORT_TOO_LARGE, before anything is written, when its size does not fit the free disk or the
         operator's limit on all waiting exports. A new export replaces a finished one. The account

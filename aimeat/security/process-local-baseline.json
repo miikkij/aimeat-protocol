@@ -1217,6 +1217,10 @@
       "count": 1,
       "reason": "The data export this process writes now; the queue runs in the one process holding the lease owner-export, and a cancel from another process reaches it through the stored job record."
     },
+    "src/services/owner-export/runner.ts :: map :: parked": {
+      "count": 1,
+      "reason": "The export builds this process holds paused at a yield; the job record says `queued` with `by` naming this process, so another process leaves the job to it while it lives, and starts it again from the start when it is gone."
+    },
     "src/services/owner-export/runner.ts :: interval :: scheduleOwnerExports": {
       "count": 1,
       "reason": "Each process ticks; claimedSweep lets one of them run the hourly removal of expired exports."

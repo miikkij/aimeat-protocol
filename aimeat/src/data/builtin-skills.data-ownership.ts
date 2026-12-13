@@ -27,6 +27,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   v1.3.19 — 2026-12-14 — Section 1: an export that has run its time limit while another waits goes back
+ *     to the queue and continues later from where it stopped (services/owner-export/runner.ts).
  *   v1.3.18 — 2026-12-13 — Section 1: an AI's organism or workspace export leaves out a record or row held
  *     from AI readers for its content risk marks and names it under left_out (services/workspace/export.ts,
  *     transfer-rows.ts leaveHeld); one workspace's export reads up to 200 000 records, not 10 000.
@@ -247,7 +249,9 @@ What an export leaves out, and why:
   they connected themselves are left out unless chosen, because they hold those already. The JSON
   answer lists files without their contents. The node writes one export at a time and takes the
   waiting ones in turns by account, keeps the ZIP files for a week, and refuses an export that does
-  not fit its disk before it starts.
+  not fit its disk before it starts. A large export that has run for a while (15 minutes unless the
+  operator set another time) while another export waits goes back to the queue and later continues
+  from where it stopped. Its state shows waiting in the queue again; that is no failure.
 - **Other people stay out.** A flag on the person's content or agent comes with its reason, never
   with who filed it. A row someone else wrote in a place the person keeps (an app space, a roadmap
   wish, an edit of their app's spec) is there without its author; a counterparty (who bought, who
