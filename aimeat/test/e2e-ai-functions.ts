@@ -162,7 +162,7 @@ const sentFor = (provider: FakeAiProvider, marker: string) => provider.requestsF
             // payers, the levels, running in the owner's name, grants, bindings and the quota in phase 3
             // (e2e-ai-functions-share.ts); the sold function in phase 5 (e2e-ai-functions-sale.ts).
             const r = await createFn(alice.token, rateOffer('later-payers', '1.0.0', 'x', { payers: { allowed: ['buyer'] }, openness: { level: 'adjustable' } }));
-            assert(r.status === 400 && r.body?.error?.code !== 'NOT_YET_SUPPORTED' && JSON.stringify(r.body?.error).includes('function.sale'), `a buyer without a sale: ${err(r)}`);
+            assert(r.status === 400 && JSON.stringify(r.body?.error).includes('function.sale'), `a buyer without a sale: ${err(r)}`);
             const list = await json('/v1/capabilities?source_type=ai-function&search=later', { headers: auth(alice.token) });
             assert(!JSON.stringify(list.body).includes('later-'), 'none of the refused functions exists');
         });

@@ -82,7 +82,7 @@ import { success, error } from '../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { requireAuth, requireRole, requireScope } from '../auth/middleware.js';
 import { callAuthority } from '../auth/effective-scopes.js';
-import { remoteFunctionRef, remoteCallerOf, runRemoteFunction } from '../services/ai-functions/remote.js';
+import { remoteFunctionRef, remoteCallerOf, runRemoteFunction, localFunctionId } from '../services/ai-functions/remote.js';
 import { FunctionRunError } from '../services/ai-functions/run-error.js';
 import { resolveIdentity, callerPrincipal } from '../utils/gaii.js';
 import { isOperatorCaller, operatorOverride } from '../services/operator/override.js';
@@ -230,7 +230,8 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
     const remote = remoteFunctionRef(req.params.id as string, config.nodeId);
     if (remote) {
       try {
-        const who = remoteCallerOf(callerOf(req, config.nodeId, storage), callAuthority(req.auth!));
+        // The acting principal as the proxy's own call route names it: an app by its GEAI.
+        const who = remoteCallerOf(callerOf(req, config.nodeId, storage), callAuthority(req.auth!), callerPrincipal(req.auth!, config.nodeId));
         const out = await runRemoteFunction({ storage, config }, who, remote, req.body?.input ?? {}, {
           ...(typeof req.body?.version === 'string' ? { version: req.body.version as string } : {}),
           ...(req.body?.dry_run === true ? { dryRun: true } : {}),
@@ -248,7 +249,8 @@ export function capabilitiesRouter(config: AimeatConfig, storage: Storage): Rout
     // An app grant names its app (`app`, set by the node at mint): an AI function bound to that app runs
     // for the person using it although the function is private (ai-functions/reach.ts).
     const viaApp = req.auth?.roles?.includes('app') && typeof req.auth.app === 'string' ? req.auth.app : null;
-    const found = await capabilityFor(storage, config, { identity: callerGhii, auth: req.auth, app: viaApp }, req.params.id as string, 'invoke');
+    // An id that names this node with its owner is this node's own function.
+    const found = await capabilityFor(storage, config, { identity: callerGhii, auth: req.auth, app: viaApp }, localFunctionId(req.params.id as string, config.nodeId), 'invoke');
     if (!found.ok && found.reason === 'BOUND_USE_ONLY') {
       return res.status(403).json(error(config.nodeId, 'FUNCTION_BOUND_USE_ONLY', 'This AI function runs only through the app or the workflow it is bound to; its author did not allow calling it directly.'));
     }

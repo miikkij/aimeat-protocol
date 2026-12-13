@@ -330,7 +330,7 @@
       "digest": "sha256:833839814eac7ff777f60945"
     },
     "17. AI transparency and compliance": {
-      "reviewedOn": "2026-12-10",
+      "reviewedOn": "2026-12-13",
       "watches": [
         "aimeat/src/data/compliance-domains.ts",
         "aimeat/src/services/compliance/domain-floor.ts",
@@ -344,7 +344,7 @@
         "aimeat/src/services/data-intermediation",
         "aimeat/src/services/provenance-embed"
       ],
-      "digest": "sha256:01f4c63fb2f42be49368def3"
+      "digest": "sha256:4c18504be44a4ca45ca96376"
     },
     "18. Federation and your own node": {
       "reviewedOn": "2026-12-13",
@@ -1276,7 +1276,7 @@
       "aimeat/src/routes/compliance-agreements.ts": "44e63b33a2ffcddb",
       "aimeat/src/services/data-intermediation/art12.ts": "2b2b07aa7dde87b1",
       "aimeat/src/services/data-intermediation/contract.ts": "093da0f4f7001619",
-      "aimeat/src/services/data-intermediation/findings.ts": "9483dd908941f5cf",
+      "aimeat/src/services/data-intermediation/findings.ts": "2a5bb78e9c7d4d84",
       "aimeat/src/services/data-intermediation/gate.ts": "97bfb1db34a5d11d",
       "aimeat/src/services/data-intermediation/report.ts": "754a2e4ce043af80",
       "aimeat/src/services/provenance-embed/archive.ts": "9e27b2dda89282ee",

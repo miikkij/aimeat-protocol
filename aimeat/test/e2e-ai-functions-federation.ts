@@ -125,7 +125,8 @@ const fnOf = (name: string) => ({ name, version: '1.0.0', title: 'Huuda kaukaa',
             assert(c.status === 201, `create private on B ${err(c)}`);
             const from = provider.requestsFor('chat').length;
             const r = await invokeOnA(bobA.token, `aifn:${alice.name}@${B_ID}/${priv}`, { input: { text: 'x' } });
-            assert(r.status >= 400, `a private far function ran: ${err(r)}`);
+            // B answers a capability it does not show as not found, which A passes on as B's refusal.
+            assert(r.status === 502 && r.body?.error?.code === 'PEER_REFUSED', `a private far function ran: ${err(r)}`);
             assert(provider.requestsFor('chat').length === from, 'a model was asked for a private far function');
         });
 

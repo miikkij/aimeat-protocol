@@ -182,7 +182,7 @@ const modelsSent = (p: FakeAiProvider, from: number) => p.requestsFor('chat').sl
         await test('3e. A run that fails is given back: the contract stays where it was', async () => {
             const before = Number((await contractOf(bob)).budget.spent_units);
             const r = await invoke(bob.token, ref, { input: { text: 'BREAK this one' } });
-            assert(r.status !== 200, `a broken answer passed: ${err(r)}`);
+            assert(r.status === 502 && r.body?.error?.code === 'OUTPUT_SHAPE', `a broken answer passed: ${err(r)}`);
             const after = Number((await contractOf(bob)).budget.spent_units);
             assert(after === before, `the failed run was charged: ${before} -> ${after}`);
         });

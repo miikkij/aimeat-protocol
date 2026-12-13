@@ -68,7 +68,7 @@ import { isCapabilityOwnersSide } from '../services/capabilities/reach.js';
 import { functionDetailFor } from '../services/ai-functions/ops.js';
 import { fieldNamesOf } from '../services/ai-functions/log-input.js';
 import { functionOptionsOf } from '../services/ai-functions/invoke-options.js';
-import { remoteFunctionRef, remoteCallerOf, runRemoteFunction } from '../services/ai-functions/remote.js';
+import { remoteFunctionRef, remoteCallerOf, runRemoteFunction, localFunctionId } from '../services/ai-functions/remote.js';
 import { FunctionRunError } from '../services/ai-functions/run-error.js';
 import { toolError } from './tool-error.js';
 import { annotationsFor } from './annotations.js';
@@ -186,7 +186,7 @@ export function registerCapabilitiesTools(
                 try {
                     const session = sessionCaller ? sessionCaller() : agentSessionCaller(callerGhii, '', scopes, config.nodeId, storage);
                     // An MCP session is an agent, never the owner in person.
-                    const out = await runRemoteFunction({ storage, config }, remoteCallerOf(session, { scopes, ownerInPerson: false }), remote, args.input ?? {}, {
+                    const out = await runRemoteFunction({ storage, config }, remoteCallerOf(session, { scopes, ownerInPerson: false }, session.principal), remote, args.input ?? {}, {
                         ...(args.version ? { version: args.version } : {}), ...((args as { dry_run?: unknown }).dry_run === true ? { dryRun: true } : {}),
                     });
                     return { content: [{ type: 'text' as const, text: JSON.stringify(out) }] };
@@ -201,7 +201,8 @@ export function registerCapabilitiesTools(
             // and a capability never published reach the owner's side and the operator only
             // (services/capabilities/reach.ts; secaudit2026oct22). This tool once invoked anything by
             // id, including another owner's private manual webhook capability.
-            const found = await capabilityForSession(args.id, 'invoke');
+            // An id that names this node with its owner is this node's own function.
+            const found = await capabilityForSession(localFunctionId(args.id, config.nodeId), 'invoke');
             if (!found.ok && found.reason === 'BOUND_USE_ONLY') {
                 return toolError('FUNCTION_BOUND_USE_ONLY', 'This AI function runs only through the app or the workflow it is bound to; its author did not allow calling it directly.');
             }
