@@ -41,11 +41,13 @@
  * @structure tour(spec) → { start, end, next, back, point, invite, button, list, places, set, isRunning, destroy }
  *   · readTourBlock(doc) · tourSeen/markTourSeen
  * @usage
- *   const tr = AIMEAT.atelier.tour({ tours: [{ id: 'first', title: { en: 'First tour', fi: 'Ensimmäinen kierros' },
+ *   const tr = AIMEAT.atelier.tour({ tours: [{ id: 'first', title: { en: 'First tour', fi: 'Ensimmäinen opastus' },
  *     steps: [{ title: 'What this is', text: 'Keeps your errands.' }, 'add', { target: '#save', text: 'Save it.', do: 'click' }] }] });
  *   AIMEAT.atelier.app({ title: 'Errands', tour: tr });   // its own button in the header, and the invitation
  *   AIMEAT.atelier.tour({ steps: [{ target: '#a', text: 'Here' }] }).start();   // the form the kit has always taken
  * @version-history
+ *   v0.74.3 — 2026-12-14 — The Finnish word for the tour is opastus, not kierros, which alone did not
+ *     say what it was and already names a loop's round (wish-opastetun-kierroksen-sana-suomeksi-kierros-opastus).
  *   v0.74.2 — 2026-12-13 — A place too tall for the card above or below it (a side menu, a
  *     long list) gets the card beside it, on the side with room; the card covered the place before.
  *     On a phone the sheet is never held below 140 px (MIN_SHEET_PX): a place taller than the screen
@@ -84,10 +86,10 @@ const STRINGS = {
     inviteStart: 'Start the tour', inviteLater: 'Not now',
   },
   fi: {
-    button: 'Kierros', open: 'Aloita kierros', choose: 'Valitse kierros', close: 'Sulje',
+    button: 'Opastus', open: 'Aloita opastus', choose: 'Valitse opastus', close: 'Sulje',
     step: 'Vaihe {n}/{total}', tryIt: 'Kokeile: paina korostettua kohtaa.', gotIt: 'Selvä',
-    inviteTitle: 'Uusi täällä?', inviteText: 'Katso lyhyt kierros tässä sovelluksessa: {n} vaihetta.',
-    inviteStart: 'Aloita kierros', inviteLater: 'Ei nyt',
+    inviteTitle: 'Uusi täällä?', inviteText: 'Katso lyhyt opastus tähän sovellukseen: {n} vaihetta.',
+    inviteStart: 'Aloita opastus', inviteLater: 'Ei nyt',
   },
   es: {
     button: 'Recorrido', open: 'Empezar el recorrido', choose: 'Elige un recorrido', close: 'Cerrar',

@@ -22078,25 +22078,25 @@
   },
   "tour": {
     "ui": {
-      "button": "Kierros",
-      "open": "Katso tämän sivun kierros",
-      "stop": "Lopeta kierros",
+      "button": "Opastus",
+      "open": "Katso tämän sivun opastus",
+      "stop": "Lopeta opastus",
       "inviteTitle": "Uusi täällä?",
-      "inviteText": "{title}: lyhyt kierros tällä sivulla, {n} vaihetta.",
+      "inviteText": "{title}: lyhyt opastus tähän sivuun, {n} vaihetta.",
       "inviteLaterHint": "Voit katsoa sen myöhemmin sivun yläreunan kompassista.",
-      "inviteStart": "Aloita kierros",
+      "inviteStart": "Aloita opastus",
       "inviteLater": "Ei nyt",
       "next": "Seuraava",
       "back": "Takaisin",
       "done": "Valmis",
-      "skip": "Lopeta kierros",
-      "failed": "Kierros ei käynnistynyt. Lataa sivu uudelleen ja yritä uudestaan.",
+      "skip": "Lopeta opastus",
+      "failed": "Opastus ei käynnistynyt. Lataa sivu uudelleen ja yritä uudestaan.",
       "close": "Sulje"
     },
     "home": {
       "intro": {
         "title": "Kotisi",
-        "text": "Täällä näet, mitä tekoälysi ja agenttisi ovat tehneet ja mikä odottaa sinua. Tämä kierros näyttää, missä mikin on."
+        "text": "Täällä näet, mitä tekoälysi ja agenttisi ovat tehneet ja mikä odottaa sinua. Tämä opastus näyttää, missä mikin on."
       },
       "links": {
         "title": "Pääsivut",
@@ -22123,8 +22123,8 @@
         "text": "Nimesi, vaalea tai tumma tila, sivujen tyyli ja uloskirjautuminen."
       },
       "button": {
-        "title": "Tämä kierros",
-        "text": "Kompassi on tässä jokaisella sivulla, jolla on kierros. Paina sitä, niin käyt sivun läpi uudelleen."
+        "title": "Opastus uudelleen",
+        "text": "Kompassi on tässä jokaisella sivulla, jolla on opastus. Paina sitä, kun haluat käydä sivun läpi uudelleen."
       },
       "ai": {
         "title": "Tee se omalla tekoälylläsi",
@@ -23068,7 +23068,7 @@
       "ask": "Pyydä agenttiani",
       "copied": "Kopioitu. Liitä se tekoälychattiisi",
       "proof": "Täällä pyörii jo:",
-      "tour": "Etkö ole varma, mihin tämä pystyy? Käy kierroksella →",
+      "tour": "Etkö ole varma, mihin tämä pystyy? Katso opastus →",
       "businesslauncher": {
         "title": "Kauppa, joka on auki jo tänä iltapäivänä",
         "lead": "Yksi kyllä pystyttää kaupan, jota kuka tahansa voi selata, hallintanäkymän, josta sitä pyöritetään, ja varaston, joka ei myy samaa kappaletta kahdesti.",
@@ -35280,7 +35280,7 @@
     "audit.action.marks.aiUse": "\"Käytä omalla tekoälylläsi\" -merkki",
     "audit.action.marks.info": "Sovelluksen tietomerkki",
     "audit.action.marks.tucked": "Merkit piilossa aluksi",
-    "audit.action.tour_invite": "Kierros uusille käyttäjille",
+    "audit.action.tour_invite": "Opastus uusille käyttäjille",
     "audit.action.authorship.declared": "Katselmoija nimetty",
     "audit.action.authorship.cleared": "Katselmoija peruttu",
     "audit.action.seo": "Hakunäkyvyys",
@@ -35642,11 +35642,11 @@
     "manage.shot.everyone": "Kaikki",
     "manage.shotHint.access": "Ne, jotka eivät voi avata sovellusta, eivät näe sen kuvakaappausta. Sovelluksen kuvake näkyy kaikille.",
     "manage.shotHint.everyone": "Kaikki näkevät kuvakaappauksen, myös ne, jotka eivät voi avata sovellusta.",
-    "manage.tourLabel": "Kierros uusille käyttäjille",
+    "manage.tourLabel": "Opastus uusille käyttäjille",
     "manage.tour.on": "Tarjoa ensimmäisellä käynnillä",
-    "manage.tour.off": "Vain Kierros-painikkeesta",
-    "manage.tourHint.on": "Kun joku avaa sovelluksen ensimmäisen kerran, sovellus tarjoaa kierrosta kerran. Kierros-painike on aina sovelluksen yläpalkissa.",
-    "manage.tourHint.off": "Sovellus ei tarjoa kierrosta. Kierroksen voi aloittaa sovelluksen yläpalkin Kierros-painikkeesta.",
+    "manage.tour.off": "Vain Opastus-painikkeesta",
+    "manage.tourHint.on": "Kun joku avaa sovelluksen ensimmäisen kerran, sovellus tarjoaa opastusta kerran. Opastus-painike on aina sovelluksen yläpalkissa.",
+    "manage.tourHint.off": "Sovellus ei tarjoa opastusta. Opastuksen voi aloittaa sovelluksen yläpalkin Opastus-painikkeesta.",
     "internet.title": "Auki internetiin",
     "domains.title": "Omat verkkotunnukset",
     "compliance.title": "Lait ja velvoitteet",
@@ -42573,7 +42573,7 @@
   "refusal.APP_OWES_ITEMS": "Sovelluksesta puuttuu asioita, jotka jokaisella tämän palvelimen sovelluksella pitää olla, joten päivitystä ei tallennettu. Pyydä tekoälyäsi lisäämään ne ja julkaise sitten uudelleen.",
   "refusal.APP_PARKED": "Sovellus ei ole listalla. Palauta se listalle, ennen kuin avaat sen internetiin.",
   "refusal.APP_RESTRICTED": "Sovellus, joka vaatii koodin tai maksun, ei voi saada omaa osoitetta. Tarjoa se tämän palvelimen pääosoitteesta.",
-  "refusal.APP_TOUR_INVALID": "Sovelluksen opastettua kierrosta ei voi käyttää, joten sovellusta ei julkaistu. Pyydä tekoälyäsi korjaamaan kierros luonnoksessa ja julkaise sitten uudelleen.",
+  "refusal.APP_TOUR_INVALID": "Sovelluksen opastusta ei voi käyttää, joten sovellusta ei julkaistu. Pyydä tekoälyäsi korjaamaan opastus luonnoksessa ja julkaise sitten uudelleen.",
   "refusal.APP_WORKSPACE_INVALID": "Sovelluksen määrittelemiä työtiloja ei voi käyttää, joten sovellusta ei julkaistu. Pyydä tekoälyäsi korjaamaan ne luonnoksessa ja julkaise sitten uudelleen.",
   "refusal.ARCHIVED": "Tämä on arkistoitu, joten sitä ei voi muuttaa. Palauta se ensin arkistosta.",
   "refusal.ASKING_OFF": "Kysyminen on pois päältä valinnoissasi. Kytke päälle \"Haluan kysyä osaajilta\" Kysy osaajalta -sivulla.",

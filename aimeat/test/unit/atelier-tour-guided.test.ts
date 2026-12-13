@@ -11,6 +11,7 @@
  *   answer names and the control of the action it proposes, with one press deciding.
  * @usage cd aimeat && pnpm exec vitest run test/unit/atelier-tour-guided.test.ts
  * @version-history
+ *   v1.0.1 - 2026-12-14 - The Finnish word for the tour is opastus (wish-opastetun-kierroksen-sana-suomeksi-kierros-opastus).
  *   v1.0.0 - 2026-11-22 - Initial (wish-opastettu-kierros-sovelluksiin-monikielinen-tutorial-ja-oma-).
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -97,7 +98,7 @@ describe('the guided tour', () => {
   it('reads the page\'s #aimeat-tour block and starts a named tour', () => {
     control('save', 'Save', 'Keeps the list.');
     block('aimeat-tour', { tours: [
-      { id: 'first', title: { en: 'First tour', fi: 'Ensimmäinen kierros' }, steps: [{ title: 'Hello' }] },
+      { id: 'first', title: { en: 'First tour', fi: 'Ensimmäinen opastus' }, steps: [{ title: 'Hello' }] },
       { id: 'saving', title: 'Saving', steps: ['save'] },
     ] });
     expect(kit.hasTourBlock()).toBe(true);
@@ -238,7 +239,7 @@ describe('the guided tour', () => {
     doc.body.appendChild(b);
     expect(b.getAttribute('aria-label')).toBe('Start the tour');
     i18n.setLang('fi');
-    expect(b.getAttribute('aria-label')).toBe('Aloita kierros');
+    expect(b.getAttribute('aria-label')).toBe('Aloita opastus');
     b.click();
     expect(b.getAttribute('aria-pressed')).toBe('true');
     expect(part('counter').textContent).toBe('Vaihe 1/1');

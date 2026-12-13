@@ -9231,16 +9231,16 @@
       inviteLater: "Not now"
     },
     fi: {
-      button: "Kierros",
-      open: "Aloita kierros",
-      choose: "Valitse kierros",
+      button: "Opastus",
+      open: "Aloita opastus",
+      choose: "Valitse opastus",
       close: "Sulje",
       step: "Vaihe {n}/{total}",
       tryIt: "Kokeile: paina korostettua kohtaa.",
       gotIt: "Selvä",
       inviteTitle: "Uusi täällä?",
-      inviteText: "Katso lyhyt kierros tässä sovelluksessa: {n} vaihetta.",
-      inviteStart: "Aloita kierros",
+      inviteText: "Katso lyhyt opastus tähän sovellukseen: {n} vaihetta.",
+      inviteStart: "Aloita opastus",
       inviteLater: "Ei nyt"
     },
     es: {
