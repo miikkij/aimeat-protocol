@@ -8,6 +8,10 @@
  *   memory. Each case was red on the code before its fix (review in portions, unit M2).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-storage-upload-limits
  * @version-history
+ *   v1.1.0 — 2026-12-13 — A presigned URL ends with the credential that minted it: refused after the
+ *     minting session signs out, after the agent loses storage:write and after the PAT is revoked; a URL
+ *     with nothing revoked still stores. The three refusal tests asserted the hole and were red (200)
+ *     before the fix (f-portionm2-presign-after-revoke).
  *   v1.0.0 — 2026-12-13 — Initial (review in portions, unit M2 Stored files).
  */
 import http from 'node:http';
@@ -194,6 +198,66 @@ function rawPostPartial(token: string, key: string, declared: number, sent: numb
         const as = await openSession(BASE, agent.token, 'e2e-uplim-ref-own');
         const ownMissing = await callTool(as, 'aimeat_storage_download', { key: `${key}.nothing`, owner: a.ghii });
         assert(ownMissing.isError && ownMissing.data?.access === 'missing', `the owner's agent on a missing file: ${ownMissing.text.slice(0, 200)}`);
+    });
+
+    // ── A presigned URL ends with the credential that minted it (f-portionm2-presign-after-revoke) ──
+    // Before the fix the token carried no session, grant or PAT id, so each URL below kept storing
+    // for up to its hour after the sign-out, the scope removal or the PAT revoke.
+
+    /** Mint a presigned private storage upload with `token`; answers the upload URL. */
+    const mintUrl = async (token: string, label: string): Promise<string> => {
+        const r = await json('/v1/storage', { method: 'POST', headers: auth(token), body: JSON.stringify({ key: `uplim-rev-${label}-${Date.now()}.txt`, mode: 'presigned', mime_type: 'text/plain', visibility: 'private' }) });
+        assert(r.status === 200 && typeof r.body.data?.upload_url === 'string', `mint (${label}): ${r.status} ${JSON.stringify(r.body.error)}`);
+        return r.body.data.upload_url as string;
+    };
+    const putTo = async (url: string) => {
+        const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'text/plain' }, body: 'presigned bytes' });
+        return { status: res.status, body: await res.json().catch(() => ({})) as any };
+    };
+    /** PUT /v1/upload/:token answers 200 when a storage upload is stored. */
+    const stored = (s: number) => s === 200;
+
+    await test('a presigned URL minted and used with nothing revoked stores the file (the designed use)', async () => {
+        const put = await putTo(await mintUrl(a.token, 'use'));
+        assert(stored(put.status), `PUT: ${put.status} ${JSON.stringify(put.body)}`);
+    });
+
+    await test('a presigned URL minted by a session that then signed out is refused (401); the other session\'s URL still stores', async () => {
+        const one = await ownerSignIn(BASE, a.name, 'UploadLimits1234');
+        const two = await ownerSignIn(BASE, a.name, 'UploadLimits1234');
+        const t1 = one.body.data.token as string;
+        const t2 = two.body.data.token as string;
+        const url1 = await mintUrl(t1, 's1');
+        const url2 = await mintUrl(t2, 's2');
+        const out = await json('/v1/auth/revoke', { method: 'POST', headers: auth(t1), body: '{}' });
+        assert(out.status === 200, `sign out session 1: ${out.status}`);
+        const put1 = await putTo(url1);
+        assert(put1.status === 401, `PUT with the signed-out session's URL: ${put1.status} ${JSON.stringify(put1.body)}`);
+        const put2 = await putTo(url2);
+        assert(stored(put2.status), `PUT with the live session's URL: ${put2.status} ${JSON.stringify(put2.body)}`);
+    });
+
+    await test('a presigned URL an agent minted is refused (401, naming storage:write) once the owner removed storage:write from it; a URL of an agent that keeps it stores', async () => {
+        const agent = await makeAgent(BASE, { name: a.name, token: a.token }, ['storage:write', 'storage:read'], `uplimrev${Date.now().toString(36).slice(-5)}`);
+        const keeper = await makeAgent(BASE, { name: a.name, token: a.token }, ['storage:write', 'storage:read'], `uplimkeep${Date.now().toString(36).slice(-5)}`);
+        const url = await mintUrl(agent.token, 'agent');
+        const kept = await mintUrl(keeper.token, 'keeper');
+        const narrowed = await json(`/v1/agents/${agent.name}/scopes`, { method: 'PATCH', headers: auth(a.token), body: JSON.stringify({ scopes: ['storage:read'] }) });
+        assert(narrowed.status === 200, `remove storage:write: ${narrowed.status} ${JSON.stringify(narrowed.body.error)}`);
+        const put = await putTo(url);
+        assert(put.status === 401 && /storage:write/.test(String(put.body.message)), `PUT after storage:write was removed: ${put.status} ${JSON.stringify(put.body)}`);
+        const putKept = await putTo(kept);
+        assert(stored(putKept.status), `PUT by the agent that keeps storage:write: ${putKept.status} ${JSON.stringify(putKept.body)}`);
+    });
+
+    await test('a presigned URL a personal access token minted is refused once the token is revoked (401)', async () => {
+        const made = await json('/v1/access/tokens', { method: 'POST', headers: auth(a.token), body: JSON.stringify({ label: 'uplim revoke', scopes: ['storage:write', 'storage:read'] }) });
+        assert(made.status === 201, `create PAT: ${made.status} ${JSON.stringify(made.body.error)}`);
+        const url = await mintUrl(made.body.data.token as string, 'pat');
+        const gone = await json(`/v1/access/tokens/${made.body.data.id}`, { method: 'DELETE', headers: auth(a.token) });
+        assert(gone.status === 200, `revoke PAT: ${gone.status}`);
+        const put = await putTo(url);
+        assert(put.status === 401, `PUT after the PAT was revoked: ${put.status} ${JSON.stringify(put.body)}`);
     });
 
     finish();

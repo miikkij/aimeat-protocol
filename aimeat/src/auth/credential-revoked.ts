@@ -6,10 +6,17 @@
  *   revocation check every code path that verifies a token asks (optionalAuth, requireAuth, the MCP
  *   endpoint, the WebSocket upgrade, the connect tunnel, device and OAuth approval), with the six
  *   storage questions it asks and the seventh, in-memory one about a visitor's home peer.
- * @structure credentialRevoked(token, verified) · sessionRevoked · standingAppGrant · accountRefuses ·
- *   patGone · ecosystemAppGone (the last five module-private)
+ * @structure credentialRevoked(token, verified) · credentialIdsRevoked(ids) · sessionRevoked ·
+ *   standingAppGrant · patGone · standingIds · accountRefuses · ecosystemAppGone (the last six
+ *   module-private)
  * @usage import { credentialRevoked } from './credential-revoked.js';   // re-exported by ./middleware.ts
  * @version-history
+ *   2026-12-13 — credentialIdsRevoked(ids): the three questions a credential's ids answer (its
+ *     session, its app grant, its personal access token), moved unchanged out of credentialRevoked
+ *     into standingIds, which credentialRevoked calls after its raw-token check. A presigned upload
+ *     URL carries the ids and has no bearer, so the upload PUT asks them through credentialIdsRevoked
+ *     (services/upload/principal.ts; f-portionm2-presign-after-revoke). The ecosystem app question now
+ *     runs after the PAT question instead of before; each is a yes-or-no read, so the answer is the same.
  *   2026-11-04 — The account question reads the owner record through the request memo
  *     (services/request-memo.ts), so the other checks of the same request share the read. Still one
  *     answer per request, as before (codebase analysis 2026-11-03, item C2).
@@ -40,12 +47,13 @@ import { sessionConfig, sessionStorage } from './node-auth.js';
 import { isAnonymousPrincipal } from './anonymous-principal.js';
 import { grantGivenToEarlierAuthor } from '../services/app/grant-author.js';
 import { memoGetOwner } from '../services/request/memo.js';
+import type { CredentialIds } from '../utils/request-context.js';
 
 /**
  * Has this token's session been ended? True only for a token that names a session the store has and
  * has marked revoked; a token with no `jti`, or one naming a session nobody tracked, is unaffected.
  */
-async function sessionRevoked(verified: VerifiedToken): Promise<boolean> {
+async function sessionRevoked(verified: CredentialIds): Promise<boolean> {
   const storage = sessionStorage();
   if (!verified.sessionId || !storage) return false;
   return storage.isSessionRevoked(verified.sessionId);
@@ -67,7 +75,7 @@ async function sessionRevoked(verified: VerifiedToken): Promise<boolean> {
  * disappeared counts as revoked — an app whose grant row is gone has nothing to act for. Returns the
  * grant while it stands, null for a token that names none, and false for a revoked or missing one.
  */
-async function standingAppGrant(verified: VerifiedToken): Promise<AppGrantRecord | null | false> {
+async function standingAppGrant(verified: CredentialIds): Promise<AppGrantRecord | null | false> {
   const storage = sessionStorage();
   if (!verified.app_grant || !storage) return null;
   const grant = await storage.getAppGrant(verified.app_grant);
@@ -116,12 +124,35 @@ async function accountRefuses(verified: VerifiedToken, grant: AppGrantRecord | n
  * ends it. The account question below covers a PAT whose account is gone. One keyed read per such
  * request, uncached for the same reason as the checks beside it.
  */
-async function patGone(verified: VerifiedToken): Promise<boolean> {
+async function patGone(verified: CredentialIds): Promise<boolean> {
   const storage = sessionStorage();
   if (!verified.pat || !storage) return false;
   const pat = await storage.getPatById(verified.pat);
   if (!pat || pat.revoked) return true;
   return !!pat.expiresAt && Date.now() >= Date.parse(pat.expiresAt);
+}
+
+/**
+ * The three questions a credential's ids answer: its session row, its app grant, its personal access
+ * token. False when one of them is signed out, revoked or gone; otherwise the standing app grant the
+ * ids name, or null for none (credentialRevoked reads the grant's age for the account question).
+ */
+async function standingIds(ids: CredentialIds): Promise<AppGrantRecord | null | false> {
+  if (await sessionRevoked(ids)) return false;
+  const grant = await standingAppGrant(ids);
+  if (grant === false) return false;
+  if (await patGone(ids)) return false;
+  return grant;
+}
+
+/**
+ * Is the credential these ids name signed out or revoked? The questions credentialRevoked asks of a
+ * bearer's ids, for a credential that carries the ids of the one it was minted by and no bearer of
+ * its own: a presigned upload URL (services/upload/principal.ts). The raw-token blacklist is not asked,
+ * because there is no raw token. Uncached, for the reason the checks above are.
+ */
+export async function credentialIdsRevoked(ids: CredentialIds): Promise<boolean> {
+  return (await standingIds(ids)) === false;
 }
 
 async function ecosystemAppGone(verified: VerifiedToken): Promise<boolean> {
@@ -162,11 +193,10 @@ export async function credentialRevoked(token: string, verified: VerifiedToken):
   if (isAnonymousPrincipal(verified) && sessionConfig()?.anonymousMode === false) return true;
   // The visitor question reads memory only, so it runs before the storage reads below.
   if (visitorPeerRefuses(verified)) return true;
-  if (await sessionRevoked(verified)) return true;
-  const grant = await standingAppGrant(verified);
+  // Its session, its app grant and its personal access token (standingIds, shared with the upload PUT).
+  const grant = await standingIds(verified);
   if (grant === false) return true;
   if (await ecosystemAppGone(verified)) return true;
-  if (await patGone(verified)) return true;
   // The agent question (./agent-alive.ts). It reads storage only for an agent-role credential, and
   // it is what ends an MCP OAuth access token, which carries no session row for the delete to reach.
   if (await agentGone(sessionStorage(), verified)) return true;

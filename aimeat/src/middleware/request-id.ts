@@ -22,6 +22,9 @@
  *   - requestIdMiddleware(): sets/generates the id, echoes the header, opens the log context
  *
  * @version-history
+ *   2026-12-13 — The context carries credentialIds, a getter over req.auth like `gaii`: the session,
+ *     app grant and personal access token ids a presigned upload URL minted in the request carries
+ *     (services/upload/token.ts; f-portionm2-presign-after-revoke).
  *   2026-12-03 — The context carries signedRequest(): the request as a node-to-node check reads it,
  *     for the ML-DSA-65 request signature (services/signed-node-request.ts, auth/pq-request.ts).
  *   2026-11-04 — The context carries the request's scope (utils/request-context.ts RequestScope): open
@@ -76,6 +79,11 @@ export function requestIdMiddleware() {
       requestId,
       // Read per line: req.auth is set after this middleware, by optionalAuth or requireAuth.
       get gaii() { return req.auth?.sub; },
+      // Read when a credential is minted in the request, for the same reason (services/upload/token.ts).
+      get credentialIds() {
+        const a = req.auth;
+        return a ? { sessionId: a.sessionId, app_grant: a.app_grant, pat: a.pat } : undefined;
+      },
       // A Link header may already carry other relations (discoveryLinkHeaders), so Link is appended.
       setHeader: (name, value) => {
         if (res.headersSent) return;

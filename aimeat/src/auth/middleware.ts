@@ -16,6 +16,10 @@
  *   - the refusal path itself (deny401/deny403 and the audit context) lives in ./deny.ts
  *
  * @version-history
+ *   2026-12-13 — resolvePatToken carries the PAT's id as `pat`, the claim a JWT exchanged from a PAT
+ *     already carries, so a presigned upload URL a raw PAT asks for ends when the PAT is revoked
+ *     (services/upload/token.ts; f-portionm2-presign-after-revoke). The raw PAT is still read from
+ *     storage on every request; the id changes nothing for it.
  *   2026-11-20 — requireScope notes the words it admitted an agent for in services/ai-standing/use.ts,
  *     which writes one owner's feed line per agent, word the person gives by name, and day.
  *   2026-11-13 —hasSession(req): the question requireAuth() asks of a request optionalAuth() has
@@ -258,6 +262,9 @@ async function resolvePatToken(token: string): Promise<VerifiedToken | null> {
     // an AI until 2026-11-04; an owner-level PAT is the person since then (reader-kind.ts). Set here,
     // where the token is resolved, so every PAT carries it without being issued again. Grants nothing.
     via: 'pat',
+    // The PAT's id, as on a JWT exchanged from it: a credential minted in this request (a presigned
+    // upload URL) names it, and ends when the PAT is revoked (auth/credential-revoked.ts patGone).
+    pat: r.patId,
   };
 }
 

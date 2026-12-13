@@ -12,6 +12,11 @@
  * @usage
  *   import { generateUploadToken, verifyUploadToken } from './token.js';
  * @version-history
+ *   v1.16.0 — 2026-12-13 — The token carries `cred`, the session, app grant and personal access token
+ *     ids of the credential that asked for the URL, read in one place from the request the mint runs
+ *     in (utils/request-context.ts currentCredentialIds), so every mint carries them. verifyUploadToken
+ *     returns them as `credential`, and the PUT and the direct complete refuse the upload once that
+ *     credential is signed out or revoked (services/upload/principal.ts; f-portionm2-presign-after-revoke).
  *   v1.15.0 — 2026-11-04 — Signed with the upload purpose's own key (auth/node-signer.ts); a token
  *     signed before, with the node key, verifies as before until it expires (codebase analysis
  *     2026-11-03, item B9).
@@ -66,6 +71,7 @@ import { createHash, randomUUID, randomBytes } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import { sessionStorage } from '../../auth/node-auth.js';
 import { isGEAI } from '../../utils/gaii.js';
+import { currentCredentialIds, type CredentialIds } from '../../utils/request-context.js';
 import { oneTimeStore } from '../ephemeral-claims.js';
 
 // ── Key management (initialized from jwt.ts node keys) ──
@@ -156,6 +162,14 @@ export interface VerifiedUploadToken {
      * `app#owner@node` and an ecosystem app name no agent record, so they never carry it.
      */
     actorIsAgent: boolean;
+    /**
+     * The revocable ids of the credential that asked for the URL (its session, app grant, personal
+     * access token). The PUT refuses the upload once one of them is signed out or revoked
+     * (services/upload/principal.ts). Absent on a token minted outside an HTTP request, by a credential
+     * that names none, or before 2026-12-13; such a token is asked the other questions only and lives
+     * an hour at most.
+     */
+    credential?: CredentialIds;
 }
 
 export type UploadTokenErrorCode = 'TOKEN_EXPIRED' | 'TOKEN_USED' | 'TOKEN_INVALID';
@@ -265,6 +279,9 @@ async function actorIsAgentRecord(actor: string): Promise<boolean> {
 async function signUploadToken(payload: UploadTokenPayload, ttlSeconds: number): Promise<string> {
     if (!_privateKey) throw new Error('Upload token keys not initialized');
     const actor = payload.actor ?? payload.sub;
+    // The credential that asked for the URL, read here rather than at each of the mints, so no mint
+    // can leave it out. The URL is handed to whoever holds that credential, so it ends with it.
+    const cred = currentCredentialIds();
 
     return signFor('upload', new SignJWT({
         typ: 'upload',
@@ -277,6 +294,7 @@ async function signUploadToken(payload: UploadTokenPayload, ttlSeconds: number):
         // released name is still newer than the token (auth/credential-age.ts).
         iat_ms: Date.now(),
         ...(await actorIsAgentRecord(actor) ? { actor_agent: true } : {}),
+        ...(cred ? { cred } : {}),
     })
         // EdDSA signing is deterministic: without a nonce, two tokens minted in the same
         // second with identical payloads are the SAME JWT — the second upload then trips
@@ -346,6 +364,7 @@ export async function verifyUploadToken(tokenOrHandle: string, store: UploadSpen
         throw new UploadTokenError('TOKEN_USED', 'Upload token has already been used (single-use)');
     }
 
+    const credential = credentialOf(payload.cred);
     return {
         sub: payload.sub as string,
         // Falls back to `sub`, so a token minted before this field existed still resolves to a
@@ -358,5 +377,18 @@ export async function verifyUploadToken(tokenOrHandle: string, store: UploadSpen
         ...(typeof payload.iat === 'number' ? { iat: payload.iat } : {}),
         ...(typeof payload.iat_ms === 'number' ? { iatMs: payload.iat_ms } : {}),
         actorIsAgent: payload.actor_agent === true,
+        ...(credential ? { credential } : {}),
     };
+}
+
+/** The `cred` claim as CredentialIds: only string ids, and undefined when it names none. */
+function credentialOf(claim: unknown): CredentialIds | undefined {
+    if (!claim || typeof claim !== 'object') return undefined;
+    const c = claim as Record<string, unknown>;
+    const out: CredentialIds = {
+        ...(typeof c.sessionId === 'string' && c.sessionId ? { sessionId: c.sessionId } : {}),
+        ...(typeof c.app_grant === 'string' && c.app_grant ? { app_grant: c.app_grant } : {}),
+        ...(typeof c.pat === 'string' && c.pat ? { pat: c.pat } : {}),
+    };
+    return Object.keys(out).length ? out : undefined;
 }

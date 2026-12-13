@@ -6,9 +6,13 @@
  *   request id and the caller. An AsyncLocalStorage opened by middleware/request-id.ts. A leaf
  *   module, so the logger (utils/logger.ts) and the envelope (middleware/envelope.ts) read it
  *   without a cycle, and a test that replaces the logger module still has it.
- * @structure RequestContext · RequestScope · requestContext · currentRequestId() · onRequestPath()
+ * @structure RequestContext · RequestScope · CredentialIds · requestContext · currentRequestId() ·
+ *   onRequestPath() · currentCredentialIds()
  * @usage const id = currentRequestId(); // undefined outside an HTTP request
  * @version-history
+ *   2026-12-13 — RequestContext.credentialIds and currentCredentialIds(): the session, app grant and
+ *     personal access token ids of the request's credential, so a presigned upload URL minted in the
+ *     request ends with that credential (services/upload/token.ts; f-portionm2-presign-after-revoke).
  *   2026-12-05 — RequestContext.aiContentRank, the rank of the stored content the request gave to a model (privacy proof).
  *   2026-12-03 — RequestContext.signedRequest and SignedRequestView, for the ML-DSA-65 request signature.
  *   2026-11-04 — RequestScope: whether the request is still being answered, and the request memo of
@@ -57,6 +61,23 @@ export interface RequestContext {
    * (services/classification/ai-use-rank.ts). Absent until content was given.
    */
   aiContentRank?: number;
+  /**
+   * The ids of the credential this request carries, read from req.auth when asked
+   * (middleware/request-id.ts makes it a getter). A credential the node mints inside the request
+   * (a presigned upload URL) carries them, so it ends when that credential is signed out or revoked.
+   * Absent outside an HTTP request, and undefined while the request carries no credential.
+   */
+  readonly credentialIds?: CredentialIds;
+}
+
+/**
+ * The revocable ids a node credential names: the session row (`jti`), the app grant and the personal
+ * access token it was made from. auth/credential-revoked.ts asks storage about each one it holds.
+ */
+export interface CredentialIds {
+  sessionId?: string;
+  app_grant?: string;
+  pat?: string;
 }
 
 /** The parts of an arriving request a request signature covers (the same shape as auth/pq-request.ts PqSignedRequest). */
@@ -84,4 +105,20 @@ export function onRequestPath(): boolean {
  */
 export function currentRequestId(): string | undefined {
   return requestContext.getStore()?.requestId;
+}
+
+/**
+ * The revocable ids of the credential the HTTP request this code runs under carries, with only the
+ * ids it holds; undefined outside a request, or when the credential names none (an owner-key token
+ * with no session, an MCP OAuth token, the anonymous identity).
+ */
+export function currentCredentialIds(): CredentialIds | undefined {
+  const ids = requestContext.getStore()?.credentialIds;
+  if (!ids) return undefined;
+  const out: CredentialIds = {
+    ...(ids.sessionId ? { sessionId: ids.sessionId } : {}),
+    ...(ids.app_grant ? { app_grant: ids.app_grant } : {}),
+    ...(ids.pat ? { pat: ids.pat } : {}),
+  };
+  return Object.keys(out).length ? out : undefined;
 }
