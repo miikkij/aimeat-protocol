@@ -1,0 +1,183 @@
+/**
+ * @file test/e2e-federation-network.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description A network of THREE REAL NODES booted in this process (federation phase 1, decisions
+ *   P3, P4, P6, P7, P13 of 2026-12-13): K runs the network as hub, A and B join it with one-time
+ *   codes that name a role, and A and B connect to each other with no operator pressing anything.
+ *
+ *   WHAT IT ASSERTS:
+ *     - K's operator creates a network with the template roles; a person who is not the operator is
+ *       refused; a bad id and an unknown role in a code are refused.
+ *     - A joins with a code naming `sisainen`: K holds A as an active member-tier peer, A holds K, and
+ *       A keeps the hub-signed credential, rules and revocations. A code is used once; a code whose
+ *       role was removed before use is refused while the code stays unused.
+ *     - A connects to B (B joined as `kumppani`): each checks the other's credential with K's key and
+ *       both hold an active peer at the tier the rules give. A credential signed by anyone but K, and
+ *       a real credential in a request signed by another node, are refused before anything is written.
+ *     - K publishes new roles (rules version 2) and withdraws B (revocations version 2): K parks its own
+ *       link to B at once, A's sync round fetches both documents and parks the link the network made
+ *       to B, and B is no longer answered as a member by K.
+ *     - A live member renews its credential; a withdrawn one cannot.
+ *
+ *   The three nodes follow the run's backend (test/helpers/own-node-db.ts).
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-network
+ * @version-history
+ *   v1.0.0 — 2026-12-13 — Initial (federation phase 1, network membership).
+ */
+import type { Server } from 'node:http';
+import { sign } from '../src/auth/keypair.js';
+import { signNodeRequest } from '../src/services/signed-node-request.js';
+import { pqRequestHeaders } from '../src/auth/pq-request.js';
+import { MEMBERSHIP_KIND } from '../src/services/federation/network/documents.js';
+import { bootNode, setupOperator, auth, type NodeState } from './helpers/federation-two-node.js';
+import { suitePort } from './helpers/free-port.js';
+import { registerOwner } from './helpers/owner-login.js';
+import { BASE as RUNNER_BASE, test, assert, expectRefusal, finish } from './helpers/harness.js';
+
+const stamp = Date.now().toString(36);
+const K_ID = `aimeat-hub-k-${stamp}`;
+const A_ID = `aimeat-member-a-${stamp}`;
+const B_ID = `aimeat-member-b-${stamp}`;
+const NET = `acme-${stamp}`.slice(0, 40);
+
+let K!: NodeState;
+let A!: NodeState;
+let B!: NodeState;
+let codeA = '';
+let codeB = '';
+
+const peerOf = async (node: NodeState, id: string) => node.storage.getFederationPeer(id);
+const invite = (role: string, extra: Record<string, unknown> = {}) =>
+    K.json(`/v1/federation/networks/${NET}/invites`, { method: 'POST', headers: auth(K.ownerToken), body: JSON.stringify({ role, ...extra }) });
+const join = (node: NodeState, code: string) =>
+    node.json('/v1/federation/network/join', { method: 'POST', headers: auth(node.ownerToken), body: JSON.stringify({ hub_url: K.baseUrl, code }) });
+const status = async (node: NodeState) => (await node.json('/v1/federation/networks', { headers: auth(node.ownerToken) })).body.data;
+
+/** A connect request to B, signed by `signer` with `fields`, showing `credential`. */
+async function connectAs(signer: NodeState, credential: unknown, serial: string): Promise<{ status: number; body: any }> {
+    const headers = await signNodeRequest(signer.storage, signer.config, B_ID, { network: NET, serial });
+    const body = JSON.stringify({ network: NET, credential });
+    return B.json('/v1/federation/network/connect', {
+        method: 'POST', body, headers: { ...headers, ...pqRequestHeaders(`${B.baseUrl}/v1/federation/network/connect`, { method: 'POST', body }) },
+    });
+}
+
+console.log('\n=== A network: a hub, codes with a role, members that connect by themselves ===\n');
+
+const servers: Server[] = [];
+try {
+    await test('K, A and B boot with keys of their own, and K\'s operator creates a network with the template roles', async () => {
+        K = await bootNode(suitePort(31700, RUNNER_BASE), K_ID);
+        servers.push(K.server);
+        A = await bootNode(suitePort(31800, RUNNER_BASE), A_ID);
+        servers.push(A.server);
+        B = await bootNode(suitePort(31900, RUNNER_BASE), B_ID);
+        servers.push(B.server);
+        await setupOperator(K, `hubop${stamp}`);
+        await setupOperator(A, `aop${stamp}`);
+        await setupOperator(B, `bop${stamp}`);
+        const r = await K.json('/v1/federation/networks', { method: 'POST', headers: auth(K.ownerToken), body: JSON.stringify({ id: NET, name: 'Acme' }) });
+        assert(r.status === 201, `create: ${r.status} ${JSON.stringify(r.body)}`);
+        const net = r.body.data.network;
+        assert(net.rules_version === 1 && net.roles.some((x: any) => x.id === 'sisainen') && net.roles.some((x: any) => x.id === 'kumppani'), `template roles: ${JSON.stringify(net.roles)}`);
+        const again = await K.json('/v1/federation/networks', { method: 'POST', headers: auth(K.ownerToken), body: JSON.stringify({ id: NET, name: 'Acme' }) });
+        expectRefusal(again, 409, 'NETWORK_EXISTS');
+    });
+
+    await test('A person who is not K\'s operator cannot create a network or make a code; a bad id and an unknown role are refused', async () => {
+        const person = await registerOwner(K.baseUrl, `kperson${stamp}`);
+        expectRefusal(await K.json('/v1/federation/networks', { method: 'POST', headers: auth(person.token), body: JSON.stringify({ id: 'other-net', name: 'X' }) }), 403);
+        expectRefusal(await K.json(`/v1/federation/networks/${NET}/invites`, { method: 'POST', headers: auth(person.token), body: JSON.stringify({ role: 'sisainen' }) }), 403);
+        expectRefusal(await K.json('/v1/federation/networks', { method: 'POST', headers: auth(K.ownerToken), body: JSON.stringify({ id: 'Bad Id!', name: 'X' }) }), 400);
+        expectRefusal(await invite('nonexistent-role'), 400, 'ROLE_UNKNOWN');
+    });
+
+    await test('A joins with a code naming the internal role: both hold an active link, A keeps the hub-signed credential', async () => {
+        const r = await invite('sisainen', { label: 'node A' });
+        assert(r.status === 201 && typeof r.body.data.code === 'string', `invite: ${r.status} ${JSON.stringify(r.body)}`);
+        codeA = r.body.data.code;
+        const j = await join(A, codeA);
+        assert(j.status === 201, `join: ${j.status} ${JSON.stringify(j.body)}`);
+        assert(j.body.data.network.id === NET && j.body.data.network.role === 'sisainen' && j.body.data.network.hub === K_ID, `membership: ${JSON.stringify(j.body.data)}`);
+        const kSide = await peerOf(K, A_ID);
+        assert(kSide?.status === 'active' && kSide.tier === 'member', `K holds A: ${JSON.stringify(kSide && { status: kSide.status, tier: kSide.tier })}`);
+        const aSide = await peerOf(A, K_ID);
+        assert(aSide?.status === 'active', `A holds K: ${JSON.stringify(aSide && { status: aSide.status, tier: aSide.tier })}`);
+        const k = await status(K);
+        assert(k.hub[0].members.some((m: any) => m.node_id === A_ID && m.role === 'sisainen'), `K lists A as member: ${JSON.stringify(k.hub[0].members)}`);
+    });
+
+    await test('A code is used once: B cannot join with A\'s code', async () => {
+        const j = await join(B, codeA);
+        assert(j.status >= 400 && !j.body.data, `second use: ${j.status} ${JSON.stringify(j.body)}`);
+        assert(!(await peerOf(K, B_ID)) || (await peerOf(K, B_ID))!.status !== 'active', 'B is not admitted with a used code');
+    });
+
+    await test('A code whose role is removed before use is refused, and stays unused', async () => {
+        const temp = await invite('lahettilas');
+        assert(temp.status === 201, `invite: ${temp.status}`);
+        const roles = (await status(K)).hub[0].roles.filter((r: any) => r.id !== 'lahettilas');
+        const put = await K.json(`/v1/federation/networks/${NET}/roles`, { method: 'PUT', headers: auth(K.ownerToken), body: JSON.stringify({ roles }) });
+        assert(put.status === 200 && put.body.data.network.rules_version === 2, `publish roles: ${put.status} ${JSON.stringify(put.body)}`);
+        const j = await join(B, temp.body.data.code);
+        assert(j.status === 409 && j.body.error?.code === 'NETWORK_ROLE_GONE', `role gone: ${j.status} ${JSON.stringify(j.body)}`);
+        const invites = await K.json('/v1/federation/link-invites', { headers: auth(K.ownerToken) });
+        const rec = (invites.body.data?.invites ?? invites.body.data ?? []).find((i: any) => i.role === 'lahettilas');
+        assert(rec && !rec.consumedAt && !rec.consumed_at, `the code stays unused: ${JSON.stringify(rec)}`);
+    });
+
+    await test('B joins as partner, and A connects to B with no operator pressing anything', async () => {
+        const r = await invite('kumppani');
+        codeB = r.body.data.code;
+        const j = await join(B, codeB);
+        assert(j.status === 201 && j.body.data.network.role === 'kumppani', `B joins: ${j.status} ${JSON.stringify(j.body)}`);
+        const c = await A.json('/v1/federation/network/connect-to', { method: 'POST', headers: auth(A.ownerToken), body: JSON.stringify({ network: NET, member_url: B.baseUrl }) });
+        assert(c.status === 200 && c.body.data.node_id === B_ID && c.body.data.tier === 'member', `connect: ${c.status} ${JSON.stringify(c.body)}`);
+        const ab = await peerOf(A, B_ID);
+        const ba = await peerOf(B, A_ID);
+        assert(ab?.status === 'active' && ba?.status === 'active', `both hold the link: A→B ${ab?.status}, B→A ${ba?.status}`);
+        assert(ab!.replicateMemory === false && ab!.allowMessaging === true, `the partner role's flags hold on A's side: ${JSON.stringify({ replicate: ab!.replicateMemory, messaging: ab!.allowMessaging })}`);
+    });
+
+    await test('B refuses a credential not signed by K, and a real credential in a request another node signed', async () => {
+        const now = Date.now();
+        const fake = JSON.stringify({
+            kind: MEMBERSHIP_KIND, network: NET, hub: K_ID, node_id: A_ID, node_url: A.baseUrl, public_key: A.nodeKey.publicKey,
+            role: 'sisainen', tags: [], serial: 'forged', rules_version: 1, issued_at: new Date(now).toISOString(), expires_at: new Date(now + 86_400_000).toISOString(),
+        });
+        const forged = await connectAs(A, { text: fake, signature: await sign(A.nodeKey.privateKey, fake) }, 'forged');
+        expectRefusal(forged, 401, 'INVALID_SIGNATURE');
+        const aMembership = (await A.storage.getMemory('__federation_network__', `network.member.${NET}`))!.value as any;
+        const replayedBy = await connectAs(K, aMembership.credential, aMembership.serial);
+        expectRefusal(replayedBy, 401);
+    });
+
+    await test('K withdraws B: K parks its link at once, A drops the network\'s link to B at its sync round, and B is no member to K', async () => {
+        const rev = await K.json(`/v1/federation/networks/${NET}/members/${B_ID}`, { method: 'DELETE', headers: auth(K.ownerToken) });
+        assert(rev.status === 200 && rev.body.data.revocations_version >= 2, `revoke: ${rev.status} ${JSON.stringify(rev.body)}`);
+        assert((await peerOf(K, B_ID))?.status === 'suspended', 'K parks its own link to B');
+        const sync = await A.json('/v1/federation/network/sync', { method: 'POST', headers: auth(A.ownerToken) });
+        assert(sync.status === 200, `A sync: ${sync.status} ${JSON.stringify(sync.body)}`);
+        const mine = sync.body.data.member.find((m: any) => m.id === NET);
+        assert(mine.rules_version === 2, `A fetched the new rules: ${mine.rules_version}`);
+        assert(mine.connections.some((c: any) => c.node_id === B_ID && c.dropped === 'revoked'), `A marks B withdrawn: ${JSON.stringify(mine.connections)}`);
+        assert((await peerOf(A, B_ID))?.status === 'suspended', 'A parks the link the network made to B');
+        const headers = await signNodeRequest(B.storage, B.config, K_ID, { network: NET });
+        const asked = await K.json(`/v1/federation/networks/${NET}/documents`, { headers });
+        expectRefusal(asked, 403, 'NOT_A_MEMBER');
+    });
+
+    await test('A live member renews its credential under the same key; a withdrawn one cannot', async () => {
+        const body = JSON.stringify({ network: NET });
+        const aHeaders = await signNodeRequest(A.storage, A.config, K_ID, { network: NET });
+        const renewed = await K.json(`/v1/federation/networks/${NET}/renew`, { method: 'POST', body, headers: { ...aHeaders, ...pqRequestHeaders(`${K.baseUrl}/v1/federation/networks/${NET}/renew`, { method: 'POST', body }) } });
+        assert(renewed.status === 200 && renewed.body.data.credential?.text, `renew: ${renewed.status} ${JSON.stringify(renewed.body)}`);
+        const bHeaders = await signNodeRequest(B.storage, B.config, K_ID, { network: NET });
+        const refused = await K.json(`/v1/federation/networks/${NET}/renew`, { method: 'POST', body, headers: { ...bHeaders, ...pqRequestHeaders(`${K.baseUrl}/v1/federation/networks/${NET}/renew`, { method: 'POST', body }) } });
+        expectRefusal(refused, 403, 'NOT_A_MEMBER');
+    });
+} finally {
+    for (const s of servers) s.close();
+}
+finish();

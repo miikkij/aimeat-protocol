@@ -15,6 +15,8 @@
  * @structure CREDENTIAL_KINDS · CredentialKind
  * @usage import { CREDENTIAL_KINDS, type CredentialKind } from './credential-kinds.js';
  * @version-history
+ *   2026-12-13 — 'network-member' and 'network-connect': a member's signed request to its network's hub,
+ *     and a member's hub-signed credential shown to another member (federation phase 1).
  *   2026-12-12 — 'secret-share-code' says what the share's wrong-code count does now: it slows each check and
  *     the right code still opens the share; the address's 429 is unchanged (X-407c1294ba).
  *   2026-12-11 — 'package-claimant' takes `anyNode`: a place's package purchase at a selling node, signed with
@@ -157,6 +159,21 @@ export const CREDENTIAL_KINDS = {
             + 'that peer, naming this node as audience, unexpired and taken once (services/federation/home-attestation.ts '
             + 'homeAttestationRefusal). The node\'s federated sign-in policy and the peer\'s switch are asked first. None, '
             + 'a forged one, another node\'s, an expired one and a second one are refused before anything is minted.',
+        admitsNoCredential: false,
+    },
+    'network-member': {
+        credential: 'A member node of a network this node runs as hub: a request signed with the node key it was admitted '
+            + 'with (x-source-node, x-timestamp, x-audience, x-nonce, x-signature over the network id, and the ML-DSA-65 '
+            + 'request signature once pinned), checked against the key recorded with its live credential '
+            + '(services/federation/network/hub-requests.ts memberRequestRefusal). A node whose credentials were all '
+            + 'withdrawn, an unknown network and a bad signature are refused.',
+        admitsNoCredential: false,
+    },
+    'network-connect': {
+        credential: 'A member node of a network this node belongs to: its membership credential, signed by the network\'s '
+            + 'hub, in the body, checked against the hub key this node holds from its own membership, live (not expired, '
+            + 'not withdrawn, of a role the rules still have), and a request signed with the node key the credential '
+            + 'names (services/federation/network/member.ts connectRequestRefusal). Nothing is written before both checks.',
         admitsNoCredential: false,
     },
 } as const satisfies Record<string, CredentialKindInfo>;

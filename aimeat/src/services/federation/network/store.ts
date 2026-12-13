@@ -1,0 +1,309 @@
+/**
+ * @file src/services/federation/network/store.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description Where a node keeps its networks: as HUB, one record per network it runs (roles, the
+ *   signed rules and revocations, the members it issued credentials to); as MEMBER, one record per
+ *   network it belongs to (its credential, the hub's address and keys, the latest rules and
+ *   revocations it fetched).
+ *
+ *   One memory record per network on each side (a memory value is a record: CLAUDE.md, namespaces),
+ *   under a system identity no person holds, written on its version (record-cas.ts) so two writers
+ *   never lose each other's change. A hub's record grows with its members: at a few hundred bytes a
+ *   member, the 1024 kB value ceiling holds a few thousand members, which is the scale phase 1 is
+ *   built for; a larger network moves the member list to its own records (design doc-mxlf8fkmob3a).
+ *
+ *   The rules a member works by are the signed text it last fetched, never a copy rebuilt locally,
+ *   so a member cannot be made to act on rules the hub did not sign.
+ * @structure NETWORK_GAII · HubNetwork · HubMember · Membership · createNetwork() · getHubNetwork() ·
+ *   listHubNetworks() · publishRoles() · issueCredential() · revokeMember() · renewCredential() ·
+ *   saveMembership() · getMembership() · listMemberships() · updateMembershipDocuments() ·
+ *   recordConnection() · markConnectionsDropped() · dropMembership()
+ * @usage
+ *   const net = await createNetwork(storage, config, { id: 'acme', name: 'Acme', createdBy: 'alice' });
+ *   const credential = await issueCredential(storage, config, 'acme', { nodeId, nodeUrl, publicKey, role: 'sisainen' });
+ * @version-history
+ *   v1.0.0 — 2026-12-13 — Initial (federation phase 1, network membership).
+ */
+import { randomBytes } from 'node:crypto';
+import type { AimeatConfig } from '../../../config.js';
+import type { Storage } from '../../../storage/interface.js';
+import { updateRecord, UNCHANGED } from '../../record-cas.js';
+import {
+  MEMBERSHIP_KIND, RULES_KIND, REVOCATIONS_KIND, defaultRoles, signDocument,
+  type MembershipCredential, type NetworkRevocations, type NetworkRole, type NetworkRules, type SignedDocument,
+} from './documents.js';
+
+/** The system identity a node's network records live under. Not an owner: no person holds them. */
+export const NETWORK_GAII = '__federation_network__';
+const HUB_PREFIX = 'network.hub.';
+const MEMBER_PREFIX = 'network.member.';
+const TAG = 'federation-network';
+
+export interface HubMember {
+  nodeId: string;
+  nodeUrl: string;
+  publicKey: string;
+  role: string;
+  tags: string[];
+  serial: string;
+  issuedAt: string;
+  expiresAt: string;
+  revokedAt?: string;
+}
+
+/** A network this node runs as hub. */
+export interface HubNetwork {
+  id: string;
+  name: string;
+  createdAt: string;
+  createdBy: string;
+  /** The organism whose workspace holds the roles (decision P6), when one is bound. */
+  organismId?: string;
+  roles: NetworkRole[];
+  rulesVersion: number;
+  rules: SignedDocument;
+  revocationsVersion: number;
+  revocations: SignedDocument;
+  members: HubMember[];
+}
+
+/** A network this node belongs to as member. */
+export interface Membership {
+  network: string;
+  hub: string;
+  hubUrl: string;
+  hubPublicKey: string;
+  hubPqPublicKey?: string | null;
+  role: string;
+  serial: string;
+  expiresAt: string;
+  credential: SignedDocument;
+  rulesVersion: number;
+  rules: SignedDocument;
+  revocationsVersion: number;
+  revocations?: SignedDocument;
+  joinedAt: string;
+  renewedAt?: string;
+  /** The members this node connected to through the network, by the credential each showed. */
+  connections?: MemberConnection[];
+}
+
+/** One relation a member made through the network. */
+export interface MemberConnection {
+  nodeId: string;
+  role: string;
+  serial: string;
+  expiresAt: string;
+  at: string;
+  /** The network made the peer row; false when an operator's own link was already there and stands. */
+  madeByNetwork: boolean;
+  droppedAt?: string;
+  droppedWhy?: 'revoked' | 'expired' | 'left';
+}
+
+export class NetworkStoreError extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) { super(message); }
+}
+
+const parseHub = (v: unknown): HubNetwork | null => (v && typeof v === 'object' && (v as HubNetwork).id ? v as HubNetwork : null);
+const parseMember = (v: unknown): Membership | null => (v && typeof v === 'object' && (v as Membership).network ? v as Membership : null);
+const now = (): string => new Date().toISOString();
+
+async function signOrThrow(storage: Storage, doc: NetworkRules | MembershipCredential | NetworkRevocations): Promise<SignedDocument> {
+  const signed = await signDocument(storage, doc);
+  if (!signed) throw new NetworkStoreError(503, 'NODE_KEY_MISSING', 'This node has no signing key yet.');
+  return signed;
+}
+
+const rulesDoc = (config: Pick<AimeatConfig, 'nodeId' | 'baseUrl'>, net: Pick<HubNetwork, 'id' | 'name' | 'roles'>, version: number): NetworkRules => ({
+  kind: RULES_KIND, network: net.id, hub: config.nodeId, hub_url: config.baseUrl, name: net.name, version, issued_at: now(), roles: net.roles,
+});
+
+/** The serials still worth listing: revoked and not yet past their own expiry. */
+const liveRevokedSerials = (members: HubMember[], at = Date.now()): string[] =>
+  members.filter(m => m.revokedAt && Date.parse(m.expiresAt) > at).map(m => m.serial);
+
+const revocationsDoc = (config: Pick<AimeatConfig, 'nodeId'>, id: string, version: number, members: HubMember[]): NetworkRevocations => ({
+  kind: REVOCATIONS_KIND, network: id, hub: config.nodeId, version, issued_at: now(), serials: liveRevokedSerials(members),
+});
+
+/** Create a network this node runs, with the template roles unless `roles` is given. */
+export async function createNetwork(
+  storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'baseUrl'>,
+  input: { id: string; name: string; createdBy: string; roles?: NetworkRole[]; organismId?: string },
+): Promise<HubNetwork> {
+  const roles = input.roles?.length ? input.roles : defaultRoles();
+  const base = { id: input.id, name: input.name, roles };
+  const rules = await signOrThrow(storage, rulesDoc(config, base, 1));
+  const revocations = await signOrThrow(storage, revocationsDoc(config, input.id, 1, []));
+  const created: HubNetwork = {
+    ...base, createdAt: now(), createdBy: input.createdBy,
+    ...(input.organismId ? { organismId: input.organismId } : {}),
+    rulesVersion: 1, rules, revocationsVersion: 1, revocations, members: [],
+  };
+  let existed = false;
+  const stored = await updateRecord(storage, NETWORK_GAII, HUB_PREFIX + input.id, parseHub, cur => {
+    if (cur) { existed = true; return UNCHANGED; }
+    return created;
+  }, { tag: TAG });
+  if (existed) throw new NetworkStoreError(409, 'NETWORK_EXISTS', `This node already runs a network "${input.id}".`);
+  return stored as HubNetwork;
+}
+
+export async function getHubNetwork(storage: Storage, id: string): Promise<HubNetwork | null> {
+  return parseHub((await storage.getMemory(NETWORK_GAII, HUB_PREFIX + id))?.value);
+}
+
+export async function listHubNetworks(storage: Storage): Promise<HubNetwork[]> {
+  const records = await storage.listMemory(NETWORK_GAII, { prefix: HUB_PREFIX });
+  return records.map(r => parseHub(r.value)).filter((n): n is HubNetwork => !!n);
+}
+
+async function updateHub(storage: Storage, id: string, mutate: (cur: HubNetwork) => Promise<HubNetwork | typeof UNCHANGED> | HubNetwork | typeof UNCHANGED): Promise<HubNetwork> {
+  let missing = false;
+  const out = await updateRecord(storage, NETWORK_GAII, HUB_PREFIX + id, parseHub, async cur => {
+    if (!cur) { missing = true; return UNCHANGED; }
+    return mutate(cur);
+  }, { tag: TAG });
+  if (missing || !out) throw new NetworkStoreError(404, 'NETWORK_NOT_FOUND', `This node runs no network "${id}".`);
+  return out;
+}
+
+/** Replace the roles and publish the rules as the next version. */
+export async function publishRoles(
+  storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'baseUrl'>, id: string, roles: NetworkRole[],
+): Promise<HubNetwork> {
+  return updateHub(storage, id, async cur => {
+    const version = cur.rulesVersion + 1;
+    const rules = await signOrThrow(storage, rulesDoc(config, { ...cur, roles }, version));
+    return { ...cur, roles, rulesVersion: version, rules };
+  });
+}
+
+const serial = (): string => randomBytes(16).toString('base64url');
+
+/**
+ * Issue a membership credential to `member` under `role`, and record the member. A node already a
+ * member gets a new credential (its old serial is revoked, so only the newest one holds).
+ */
+export async function issueCredential(
+  storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'baseUrl'>, id: string,
+  member: { nodeId: string; nodeUrl: string; publicKey: string; role: string; tags?: string[] },
+): Promise<{ network: HubNetwork; credential: SignedDocument; member: HubMember }> {
+  let issued: { credential: SignedDocument; member: HubMember } | null = null;
+  const network = await updateHub(storage, id, async cur => {
+    const role = cur.roles.find(r => r.id === member.role);
+    if (!role) throw new NetworkStoreError(400, 'ROLE_UNKNOWN', `The network has no role "${member.role}".`);
+    const at = Date.now();
+    const entry: HubMember = {
+      nodeId: member.nodeId, nodeUrl: member.nodeUrl, publicKey: member.publicKey, role: role.id,
+      tags: member.tags ?? [], serial: serial(), issuedAt: new Date(at).toISOString(),
+      expiresAt: new Date(at + Math.max(1, role.ttl_days) * 86_400_000).toISOString(),
+    };
+    const credentialDoc: MembershipCredential = {
+      kind: MEMBERSHIP_KIND, network: cur.id, hub: config.nodeId, node_id: entry.nodeId, node_url: entry.nodeUrl,
+      public_key: entry.publicKey, role: entry.role, tags: entry.tags, serial: entry.serial,
+      rules_version: cur.rulesVersion, issued_at: entry.issuedAt, expires_at: entry.expiresAt,
+    };
+    const credential = await signOrThrow(storage, credentialDoc);
+    const previous = cur.members.filter(m => m.nodeId === entry.nodeId && !m.revokedAt);
+    const members = cur.members.map(m => (m.nodeId === entry.nodeId && !m.revokedAt ? { ...m, revokedAt: entry.issuedAt } : m));
+    members.push(entry);
+    issued = { credential, member: entry };
+    if (previous.length === 0) return { ...cur, members };
+    const version = cur.revocationsVersion + 1;
+    return { ...cur, members, revocationsVersion: version, revocations: await signOrThrow(storage, revocationsDoc(config, cur.id, version, members)) };
+  });
+  return { network, ...(issued as unknown as { credential: SignedDocument; member: HubMember }) };
+}
+
+/** Withdraw every live credential of `nodeId` and publish the revocations as the next version. */
+export async function revokeMember(
+  storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, id: string, nodeId: string,
+): Promise<{ network: HubNetwork; revoked: number }> {
+  let revoked = 0;
+  const network = await updateHub(storage, id, async cur => {
+    const at = now();
+    revoked = cur.members.filter(m => m.nodeId === nodeId && !m.revokedAt).length;
+    if (revoked === 0) return UNCHANGED;
+    const members = cur.members.map(m => (m.nodeId === nodeId && !m.revokedAt ? { ...m, revokedAt: at } : m));
+    const version = cur.revocationsVersion + 1;
+    return { ...cur, members, revocationsVersion: version, revocations: await signOrThrow(storage, revocationsDoc(config, cur.id, version, members)) };
+  });
+  return { network, revoked };
+}
+
+/**
+ * Renew the credential of a member that still holds a live one, under the same key. A revoked or
+ * expired member, or one presenting another key, is refused: it joins again with a new code.
+ */
+export async function renewCredential(
+  storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'baseUrl'>, id: string, nodeId: string, publicKey: string,
+): Promise<{ credential: SignedDocument; member: HubMember; network: HubNetwork }> {
+  const net = await getHubNetwork(storage, id);
+  if (!net) throw new NetworkStoreError(404, 'NETWORK_NOT_FOUND', `This node runs no network "${id}".`);
+  const live = net.members.find(m => m.nodeId === nodeId && !m.revokedAt && Date.parse(m.expiresAt) > Date.now());
+  if (!live || live.publicKey !== publicKey) {
+    throw new NetworkStoreError(403, 'NOT_A_MEMBER', 'This node holds no live membership of the network under this key. Join again with a new code.');
+  }
+  return issueCredential(storage, config, id, { nodeId, nodeUrl: live.nodeUrl, publicKey, role: live.role, tags: live.tags });
+}
+
+/* ------------------------------------------------------------------ member side */
+
+export async function saveMembership(storage: Storage, membership: Membership): Promise<Membership> {
+  return updateRecord(storage, NETWORK_GAII, MEMBER_PREFIX + membership.network, parseMember, () => membership, { tag: TAG }) as Promise<Membership>;
+}
+
+export async function getMembership(storage: Storage, network: string): Promise<Membership | null> {
+  return parseMember((await storage.getMemory(NETWORK_GAII, MEMBER_PREFIX + network))?.value);
+}
+
+export async function listMemberships(storage: Storage): Promise<Membership[]> {
+  const records = await storage.listMemory(NETWORK_GAII, { prefix: MEMBER_PREFIX });
+  return records.map(r => parseMember(r.value)).filter((m): m is Membership => !!m);
+}
+
+/** Store newer rules or revocations a member fetched; an older or equal version writes nothing. */
+export async function updateMembershipDocuments(
+  storage: Storage, network: string,
+  update: { rules?: { version: number; signed: SignedDocument }; revocations?: { version: number; signed: SignedDocument }; credential?: { signed: SignedDocument; serial: string; expiresAt: string } },
+): Promise<Membership | null> {
+  return updateRecord(storage, NETWORK_GAII, MEMBER_PREFIX + network, parseMember, cur => {
+    if (!cur) return UNCHANGED;
+    let next = cur;
+    if (update.rules && update.rules.version > cur.rulesVersion) next = { ...next, rulesVersion: update.rules.version, rules: update.rules.signed };
+    if (update.revocations && update.revocations.version > cur.revocationsVersion) next = { ...next, revocationsVersion: update.revocations.version, revocations: update.revocations.signed };
+    if (update.credential) next = { ...next, credential: update.credential.signed, serial: update.credential.serial, expiresAt: update.credential.expiresAt, renewedAt: now() };
+    return next === cur ? UNCHANGED : next;
+  }, { tag: TAG });
+}
+
+/** Record (or refresh) the relation to `conn.nodeId` made through `network`. */
+export async function recordConnection(storage: Storage, network: string, conn: MemberConnection): Promise<Membership | null> {
+  return updateRecord(storage, NETWORK_GAII, MEMBER_PREFIX + network, parseMember, cur => {
+    if (!cur) return UNCHANGED;
+    const rest = (cur.connections ?? []).filter(c => c.nodeId !== conn.nodeId);
+    return { ...cur, connections: [...rest, conn] };
+  }, { tag: TAG });
+}
+
+/** Mark relations dropped (revoked, expired, left). */
+export async function markConnectionsDropped(
+  storage: Storage, network: string, nodeIds: string[], why: NonNullable<MemberConnection['droppedWhy']>,
+): Promise<Membership | null> {
+  if (nodeIds.length === 0) return getMembership(storage, network);
+  return updateRecord(storage, NETWORK_GAII, MEMBER_PREFIX + network, parseMember, cur => {
+    if (!cur) return UNCHANGED;
+    const at = now();
+    return { ...cur, connections: (cur.connections ?? []).map(c => (nodeIds.includes(c.nodeId) && !c.droppedAt ? { ...c, droppedAt: at, droppedWhy: why } : c)) };
+  }, { tag: TAG });
+}
+
+export async function dropMembership(storage: Storage, network: string): Promise<boolean> {
+  const rec = await storage.getMemory(NETWORK_GAII, MEMBER_PREFIX + network);
+  if (!rec) return false;
+  await storage.deleteMemory(NETWORK_GAII, MEMBER_PREFIX + network);
+  return true;
+}

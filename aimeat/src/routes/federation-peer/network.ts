@@ -1,0 +1,145 @@
+/**
+ * @file src/routes/federation-peer/network.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description Networks over REST (federation phase 1, decisions P3, P4, P6, P7, P13 of 2026-12-13).
+ *
+ *   The operator's routes (requireOperator): the networks this node runs and belongs to, a new
+ *   network, its roles, a one-time code with a role, withdrawing a member, joining a hub with a code,
+ *   connecting to another member. Each calls services/federation/network/operations.ts, which the MCP
+ *   tool aimeat_federation_network calls too.
+ *
+ *   The node-to-node routes, each with its declared credential (auth/credential-kinds.ts):
+ *     POST /v1/federation/network/connect             'network-connect': another member's credential
+ *     GET  /v1/federation/networks/:id/documents      'network-member': the rules and revocations that moved
+ *     POST /v1/federation/networks/:id/renew          'network-member': a new credential for a live member
+ * @structure registerNetworkRoutes()
+ * @usage registerNetworkRoutes(router, config, storage, peers) from ../federation-peer.ts
+ * @version-history
+ *   v1.0.0 — 2026-12-13 — Initial (federation phase 1, network membership).
+ */
+import type { Router, Response } from 'express';
+import { z } from 'zod';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import type { PeerInfo } from '../../services/federation.js';
+import { requireAuth, requireOperator } from '../../auth/middleware.js';
+import { success, error } from '../../middleware/envelope.js';
+import { validateBody } from '../../models/schemas.js';
+import { rateLimit } from '../../middleware/rate-limit.js';
+import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
+import {
+  connectOp, createNetworkOp, inviteOp, joinOp, networkStatus, publishRolesOp, revokeOp, syncOp, type NetworkDeps,
+} from '../../services/federation/network/operations.js';
+import { acceptConnection } from '../../services/federation/network/member.js';
+import { renewCredential, NetworkStoreError } from '../../services/federation/network/store.js';
+import type { NetworkRole } from '../../services/federation/network/documents.js';
+
+const RoleSchema = z.object({
+  id: z.string().min(2).max(48),
+  name: z.string().min(1).max(80),
+  tier: z.enum(['member', 'visiting', 'contact']),
+  flags: z.record(z.string(), z.boolean()),
+  ttl_days: z.number().int().min(1).max(365),
+  connects_to: z.union([z.literal('*'), z.array(z.string().max(48)).max(50)]),
+}).strict();
+const CreateBody = z.object({ id: z.string().min(2).max(48), name: z.string().min(1).max(120), roles: z.array(RoleSchema).max(50).optional() }).strict();
+const RolesBody = z.object({ roles: z.array(RoleSchema).min(1).max(50) }).strict();
+const InviteBody = z.object({
+  role: z.string().min(2).max(48), ttl_hours: z.number().positive().max(720).optional(),
+  label: z.string().max(200).optional(), node_id: z.string().max(200).optional(),
+}).strict();
+const JoinBody = z.object({ hub_url: z.string().min(1).max(500), code: z.string().min(1).max(200) }).strict();
+const ConnectToBody = z.object({ network: z.string().min(2).max(48), member_url: z.string().min(1).max(500) }).strict();
+const SignedDocumentSchema = z.object({ text: z.string().min(1).max(65536), signature: z.string().min(1).max(512), pq_signature: z.string().max(16384).optional() }).strict();
+const ConnectBody = z.object({ network: z.string().min(2).max(48), credential: SignedDocumentSchema }).strict();
+const RenewBody = z.object({ network: z.string().min(2).max(48) }).strict();
+
+type Out = { ok: true } & Record<string, unknown> | { ok: false; status: number; code: string; message: string };
+
+export function registerNetworkRoutes(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
+  const deps: NetworkDeps = { storage, config, peers };
+  const answer = (res: Response, out: Out, status = 200): void => {
+    if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
+    const data: Record<string, unknown> = { ...out };
+    delete data.ok;
+    res.status(status).json(success(config.nodeId, data));
+  };
+  const nodeRate = rateLimit(() => ({ max: 120, windowMs: 60_000 }));
+
+  router.get('/v1/federation/networks', requireAuth(), requireOperator(storage), async (_req, res) => {
+    res.json(success(config.nodeId, await networkStatus(deps)));
+  });
+
+  router.post('/v1/federation/networks', requireAuth(), requireOperator(storage), validateBody(CreateBody, config.nodeId), async (req, res) => {
+    const { id, name, roles } = req.body as z.infer<typeof CreateBody>;
+    answer(res, await createNetworkOp(deps, { id, name, createdBy: req.auth!.owner, roles: roles as NetworkRole[] | undefined }), 201);
+  });
+
+  router.put('/v1/federation/networks/:id/roles', requireAuth(), requireOperator(storage), validateBody(RolesBody, config.nodeId), async (req, res) => {
+    answer(res, await publishRolesOp(deps, { network: String(req.params.id), roles: (req.body as z.infer<typeof RolesBody>).roles as NetworkRole[] }));
+  });
+
+  router.post('/v1/federation/networks/:id/invites', requireAuth(), requireOperator(storage), validateBody(InviteBody, config.nodeId), async (req, res) => {
+    const b = req.body as z.infer<typeof InviteBody>;
+    res.set('Cache-Control', 'no-store');
+    answer(res, await inviteOp(deps, {
+      network: String(req.params.id), role: b.role, createdBy: req.auth!.owner, ttlHours: b.ttl_hours, label: b.label, nodeId: b.node_id?.trim() || undefined,
+    }), 201);
+  });
+
+  router.delete('/v1/federation/networks/:id/members/:nodeId', requireAuth(), requireOperator(storage), async (req, res) => {
+    answer(res, await revokeOp(deps, { network: String(req.params.id), nodeId: String(req.params.nodeId) }));
+  });
+
+  router.post('/v1/federation/network/join', requireAuth(), requireOperator(storage), validateBody(JoinBody, config.nodeId), async (req, res) => {
+    const b = req.body as z.infer<typeof JoinBody>;
+    answer(res, await joinOp(deps, { hubUrl: b.hub_url, code: b.code }), 201);
+  });
+
+  router.post('/v1/federation/network/connect-to', requireAuth(), requireOperator(storage), validateBody(ConnectToBody, config.nodeId), async (req, res) => {
+    const b = req.body as z.infer<typeof ConnectToBody>;
+    answer(res, await connectOp(deps, { network: b.network, memberUrl: b.member_url }));
+  });
+
+  router.post('/v1/federation/network/sync', requireAuth(), requireOperator(storage), async (_req, res) => {
+    answer(res, await syncOp(deps));
+  });
+
+  // Node to node: another member shows its credential. The credential is checked before anything is written.
+  router.post('/v1/federation/network/connect', nodeRate, validateBody(ConnectBody, config.nodeId),
+    acceptCredential('network-connect', { storage, config, peers }),
+    async (req, res) => {
+      answer(res, await acceptConnection(deps, credentialOf(req, 'network-connect')).then(o => (o.ok ? { ok: true as const, ...o.answer } : o)));
+    });
+
+  // Node to node: a member asks its hub for the rules and revocations newer than the versions it holds.
+  router.get('/v1/federation/networks/:id/documents', nodeRate,
+    acceptCredential('network-member', { storage, config, peers }),
+    async (req, res) => {
+      const { network } = credentialOf(req, 'network-member');
+      const heldRules = Number(req.query.rules_version ?? 0);
+      const heldRevocations = Number(req.query.revocations_version ?? 0);
+      res.json(success(config.nodeId, {
+        network: network.id,
+        rules_version: network.rulesVersion,
+        revocations_version: network.revocationsVersion,
+        ...(network.rulesVersion > heldRules ? { rules: network.rules } : {}),
+        ...(network.revocationsVersion > heldRevocations ? { revocations: network.revocations } : {}),
+      }));
+    });
+
+  // Node to node: a live member renews its credential under the same key.
+  router.post('/v1/federation/networks/:id/renew', nodeRate, validateBody(RenewBody, config.nodeId),
+    acceptCredential('network-member', { storage, config, peers }),
+    async (req, res) => {
+      const { network, member } = credentialOf(req, 'network-member');
+      try {
+        const renewed = await renewCredential(storage, config, network.id, member.nodeId, member.publicKey);
+        res.json(success(config.nodeId, { network: network.id, credential: renewed.credential, expires_at: renewed.member.expiresAt }));
+      } catch (err) {
+        if (err instanceof NetworkStoreError) { res.status(err.status).json(error(config.nodeId, err.code, err.message)); return; }
+        throw err;
+      }
+    });
+}

@@ -1,0 +1,187 @@
+/**
+ * @file src/services/federation/network/operations.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description What an operator (or the operator's AI) does with networks, in one place for every
+ *   surface: the REST routes (routes/federation-peer/network.ts) and the MCP tool
+ *   aimeat_federation_network call these and nothing else.
+ *
+ *   status · create · roles (publish the next rules) · invite (one-time code with a role) · revoke ·
+ *   join · connect. The hub's revoke also parks the hub's own link to that member, so a withdrawn
+ *   member loses the hub at once and the other members at their next sync round.
+ * @structure NetworkDeps · networkStatus() · createNetworkOp() · publishRolesOp() · inviteOp() ·
+ *   revokeOp() · joinOp() · connectOp() · syncOp() · rolesProblem()
+ * @usage
+ *   const out = await inviteOp(deps, { network: 'acme', role: 'sisainen', createdBy: 'alice' });
+ * @version-history
+ *   v1.0.0 — 2026-12-13 — Initial (federation phase 1, network membership).
+ */
+import type { AimeatConfig } from '../../../config.js';
+import type { Storage } from '../../../storage/interface.js';
+import type { PeerInfo } from '../../federation.js';
+import { emitChange } from '../../event-bus.js';
+import { mintLinkInvite } from '../../link-invites.js';
+import { coerceTier } from '../tiers.js';
+import { ROLE_FLAG_NAMES, networkIdProblem, roleIdProblem, type NetworkRole, type RoleFlags } from './documents.js';
+import {
+  createNetwork, getHubNetwork, listHubNetworks, listMemberships, publishRoles, revokeMember, NetworkStoreError,
+  type HubNetwork, type Membership,
+} from './store.js';
+import { connectToMember, joinNetwork, syncMemberships } from './member.js';
+
+export interface NetworkDeps {
+  storage: Storage;
+  config: AimeatConfig;
+  peers: Map<string, PeerInfo>;
+}
+
+type Refusal = { ok: false; status: number; code: string; message: string };
+const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
+const fromStore = (err: unknown): Refusal => {
+  if (err instanceof NetworkStoreError) return refuse(err.status, err.code, err.message);
+  throw err;
+};
+
+const hubSummary = (n: HubNetwork) => ({
+  id: n.id, name: n.name, created_at: n.createdAt, rules_version: n.rulesVersion, revocations_version: n.revocationsVersion,
+  roles: n.roles,
+  members: n.members.filter(m => !m.revokedAt).map(m => ({ node_id: m.nodeId, node_url: m.nodeUrl, role: m.role, tags: m.tags, expires_at: m.expiresAt })),
+  withdrawn: n.members.filter(m => m.revokedAt).length,
+});
+
+const memberSummary = (m: Membership) => ({
+  id: m.network, hub: m.hub, hub_url: m.hubUrl, role: m.role, expires_at: m.expiresAt, rules_version: m.rulesVersion,
+  revocations_version: m.revocationsVersion, joined_at: m.joinedAt,
+  connections: (m.connections ?? []).map(c => ({ node_id: c.nodeId, role: c.role, since: c.at, dropped: c.droppedWhy ?? null })),
+});
+
+/** The networks this node runs and the networks it belongs to. */
+export async function networkStatus(deps: NetworkDeps): Promise<{ hub: ReturnType<typeof hubSummary>[]; member: ReturnType<typeof memberSummary>[] }> {
+  return {
+    hub: (await listHubNetworks(deps.storage)).map(hubSummary),
+    member: (await listMemberships(deps.storage)).map(memberSummary),
+  };
+}
+
+/** What is wrong with a role list an operator sends, or null. */
+export function rolesProblem(roles: unknown): string | null {
+  if (!Array.isArray(roles) || roles.length === 0 || roles.length > 50) return 'roles is a list of 1 to 50 roles.';
+  const seen = new Set<string>();
+  for (const r of roles as Partial<NetworkRole>[]) {
+    const idProblem = roleIdProblem(r?.id);
+    if (idProblem) return idProblem;
+    if (seen.has(r.id!)) return `The role "${r.id}" appears twice.`;
+    seen.add(r.id!);
+    if (typeof r.name !== 'string' || !r.name.trim() || r.name.length > 80) return `The role "${r.id}" needs a name of at most 80 characters.`;
+    if (!['member', 'visiting', 'contact'].includes(String(r.tier))) return `The role "${r.id}" has tier member, visiting or contact (genesis is not given by a network).`;
+    if (typeof r.ttl_days !== 'number' || !Number.isInteger(r.ttl_days) || r.ttl_days < 1 || r.ttl_days > 365) return `The role "${r.id}" holds 1 to 365 days (ttl_days).`;
+    if (r.connects_to !== '*' && (!Array.isArray(r.connects_to) || r.connects_to.some(c => typeof c !== 'string'))) return `The role "${r.id}" connects_to '*' or a list of role ids.`;
+    if (!r.flags || typeof r.flags !== 'object') return `The role "${r.id}" needs flags.`;
+    for (const k of Object.keys(r.flags)) {
+      if (!ROLE_FLAG_NAMES.includes(k as keyof RoleFlags)) return `The role "${r.id}" names an unknown flag "${k}". Flags: ${ROLE_FLAG_NAMES.join(', ')}.`;
+      if (typeof (r.flags as Record<string, unknown>)[k] !== 'boolean') return `The role "${r.id}" flag "${k}" is true or false.`;
+    }
+  }
+  for (const r of roles as NetworkRole[]) {
+    if (Array.isArray(r.connects_to)) {
+      const unknown = r.connects_to.find(c => !seen.has(c));
+      if (unknown) return `The role "${r.id}" connects to a role the list does not have: "${unknown}".`;
+    }
+  }
+  return null;
+}
+
+const cleanRoles = (roles: NetworkRole[]): NetworkRole[] => roles.map(r => ({
+  id: r.id, name: r.name.trim(), tier: coerceTier(r.tier), ttl_days: r.ttl_days,
+  connects_to: r.connects_to === '*' ? '*' : [...r.connects_to],
+  flags: Object.fromEntries(ROLE_FLAG_NAMES.filter(n => r.flags[n] !== undefined).map(n => [n, r.flags[n] === true])) as Partial<RoleFlags>,
+}));
+
+export async function createNetworkOp(
+  deps: NetworkDeps, input: { id: string; name: string; createdBy: string; roles?: NetworkRole[] },
+): Promise<{ ok: true; network: ReturnType<typeof hubSummary> } | Refusal> {
+  const idProblem = networkIdProblem(input.id);
+  if (idProblem) return refuse(400, 'VALIDATION_ERROR', idProblem);
+  if (input.roles !== undefined) {
+    const p = rolesProblem(input.roles);
+    if (p) return refuse(400, 'VALIDATION_ERROR', p);
+  }
+  try {
+    const net = await createNetwork(deps.storage, deps.config, { ...input, name: input.name.trim(), ...(input.roles ? { roles: cleanRoles(input.roles) } : {}) });
+    emitChange('federation');
+    return { ok: true, network: hubSummary(net) };
+  } catch (err) { return fromStore(err); }
+}
+
+export async function publishRolesOp(
+  deps: NetworkDeps, input: { network: string; roles: NetworkRole[] },
+): Promise<{ ok: true; network: ReturnType<typeof hubSummary> } | Refusal> {
+  const p = rolesProblem(input.roles);
+  if (p) return refuse(400, 'VALIDATION_ERROR', p);
+  try {
+    const net = await publishRoles(deps.storage, deps.config, input.network, cleanRoles(input.roles));
+    emitChange('federation');
+    return { ok: true, network: hubSummary(net) };
+  } catch (err) { return fromStore(err); }
+}
+
+/** A one-time code that admits a node to `network` with `role`. The code is answered once, here. */
+export async function inviteOp(
+  deps: NetworkDeps, input: { network: string; role: string; createdBy: string; ttlHours?: number; label?: string; nodeId?: string },
+): Promise<{ ok: true; code: string; expires_at: string; hub_url: string; network: string; role: string } | Refusal> {
+  const net = await getHubNetwork(deps.storage, input.network);
+  if (!net) return refuse(404, 'NETWORK_NOT_FOUND', `This node runs no network "${input.network}".`);
+  const role = net.roles.find(r => r.id === input.role);
+  if (!role) return refuse(400, 'ROLE_UNKNOWN', `The network has no role "${input.role}". Roles: ${net.roles.map(r => r.id).join(', ')}.`);
+  if (input.ttlHours !== undefined && (!Number.isFinite(input.ttlHours) || input.ttlHours <= 0 || input.ttlHours > 24 * 30)) {
+    return refuse(400, 'VALIDATION_ERROR', 'ttl_hours is a positive number of hours, at most 720.');
+  }
+  if (input.nodeId && input.nodeId === deps.config.nodeId) return refuse(400, 'SELF_NODE_ID', 'A code is for another node.');
+  const { token, invite } = await mintLinkInvite(deps.storage, {
+    tier: coerceTier(role.tier), createdBy: input.createdBy, ttlHours: input.ttlHours, label: input.label,
+    ...(input.nodeId ? { nodeId: input.nodeId } : {}), network: net.id, role: role.id,
+  });
+  return { ok: true, code: token, expires_at: invite.expiresAt, hub_url: deps.config.baseUrl, network: net.id, role: role.id };
+}
+
+/** Withdraw a member, and park the hub's own link to it. */
+export async function revokeOp(
+  deps: NetworkDeps, input: { network: string; nodeId: string },
+): Promise<{ ok: true; revoked: number; revocations_version: number } | Refusal> {
+  try {
+    const { network, revoked } = await revokeMember(deps.storage, deps.config, input.network, input.nodeId);
+    if (revoked === 0) return refuse(404, 'NOT_A_MEMBER', `${input.nodeId} holds no live membership of "${input.network}".`);
+    const row = deps.peers.get(input.nodeId);
+    if (row && row.status === 'active') {
+      const parked = { ...row, status: 'suspended' } as PeerInfo;
+      deps.peers.set(input.nodeId, parked);
+      await deps.storage.saveFederationPeer(parked);
+    }
+    emitChange('federation');
+    return { ok: true, revoked, revocations_version: network.revocationsVersion };
+  } catch (err) { return fromStore(err); }
+}
+
+export async function joinOp(deps: NetworkDeps, input: { hubUrl: string; code: string }): Promise<{ ok: true; network: ReturnType<typeof memberSummary> } | Refusal> {
+  if (typeof input.hubUrl !== 'string' || !input.hubUrl.trim() || typeof input.code !== 'string' || !input.code.trim()) {
+    return refuse(400, 'VALIDATION_ERROR', 'hub_url and code are required: the hub\'s address and the one-time code its operator gave.');
+  }
+  const joined = await joinNetwork(deps, input);
+  if (!joined.ok) return joined;
+  emitChange('federation');
+  return { ok: true, network: memberSummary(joined.membership) };
+}
+
+/** Run the members' sync round now, and answer the status after it. */
+export async function syncOp(deps: NetworkDeps): Promise<{ ok: true; member: Awaited<ReturnType<typeof networkStatus>>['member'] }> {
+  await syncMemberships(deps);
+  return { ok: true, member: (await networkStatus(deps)).member };
+}
+
+export async function connectOp(deps: NetworkDeps, input: { network: string; memberUrl: string }): Promise<{ ok: true; node_id: string; tier: string; made_by_network: boolean } | Refusal> {
+  if (typeof input.memberUrl !== 'string' || !input.memberUrl.trim()) return refuse(400, 'VALIDATION_ERROR', 'member_url is the address of the member to connect to.');
+  const linked = await connectToMember(deps, input);
+  if (!linked.ok) return linked;
+  emitChange('federation');
+  return { ok: true, node_id: linked.nodeId, tier: linked.tier, made_by_network: linked.madeByNetwork };
+}

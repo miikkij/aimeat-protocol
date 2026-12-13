@@ -13,6 +13,7 @@
  *   - DELETE /v1/federation/link-invites/:id  — revoke one
  * @usage registerLinkInviteRoutes(router, config, storage) from ../federation-peer.js
  * @version-history
+ *   v1.3.0 — 2026-12-13 — The listing shows the network and role of a network code (routes/federation-peer/network.ts).
  *   v1.2.0 — 2026-10-27 — Mint takes an optional `node_id`, the node the invite is for, and the
  *     listing shows it; this node's own id is refused (400 SELF_NODE_ID) (secaudit2026oct26).
  *   v1.1.0 — 2026-10-05 — The operator routes ask requireOperator (askOperator with operator:admin), so the operator's agent holding operator:admin passes as on MCP (secaudit 2026-10, C2).
@@ -89,6 +90,9 @@ export function registerLinkInviteRoutes(router: Router, config: AimeatConfig, s
                 tier: i.tier,
                 label: i.label,
                 node_id: i.nodeId ?? null,
+                // A code that admits to a network this node runs, and the role it gives.
+                network: i.network ?? null,
+                role: i.role ?? null,
                 created_by: i.createdBy,
                 created_at: i.createdAt,
                 expires_at: i.expiresAt,

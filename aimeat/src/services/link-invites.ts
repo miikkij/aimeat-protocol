@@ -73,6 +73,12 @@ export interface LinkInviteRecord {
    * such an invite may replace a peer held under that id with another key (secaudit2026oct26).
    */
   nodeId?: string;
+  /**
+   * The network this code admits to, when this node runs it as hub, and the role the new member gets
+   * (services/federation/network/admission.ts). `tier` is then the role's tier.
+   */
+  network?: string;
+  role?: string;
 }
 
 const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex');
@@ -84,6 +90,8 @@ export interface MintInviteInput {
   ttlHours?: number;
   label?: string;
   nodeId?: string;
+  network?: string;
+  role?: string;
 }
 
 /**
@@ -105,6 +113,7 @@ export async function mintLinkInvite(
     expiresAt: new Date(now.getTime() + ttl * 3600_000).toISOString(),
     label: input.label,
     ...(input.nodeId ? { nodeId: input.nodeId } : {}),
+    ...(input.network ? { network: input.network, role: input.role } : {}),
   };
 
   await storage.setMemory({
@@ -122,6 +131,23 @@ export async function mintLinkInvite(
   });
 
   return { token, invite };
+}
+
+/**
+ * The network an unused, unexpired invite admits to, without using it, so introduce can refuse a
+ * code whose network or role is gone before the code is spent (invariant 14). Null for anything
+ * else, the same for every kind of miss.
+ */
+export async function peekInviteNetwork(storage: Storage, token: unknown): Promise<{ network: string; role: string } | null> {
+  if (typeof token !== 'string' || !token.trim()) return null;
+  try {
+    const invite = (await storage.getMemory(LINK_INVITE_GAII, keyFor(token.trim())))?.value as unknown as LinkInviteRecord | undefined;
+    if (!invite?.network || invite.consumedAt || new Date(invite.expiresAt).getTime() <= Date.now()) return null;
+    return { network: invite.network, role: invite.role ?? '' };
+  } catch (err) {
+    logger.warn('peekInviteNetwork: no answer after a failed read', { error: String(err) });
+    return null;
+  }
 }
 
 /** Every invite this node has minted, newest first. Never includes a token. */

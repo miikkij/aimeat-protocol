@@ -1,0 +1,322 @@
+/**
+ * @file src/services/federation/network/member.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description A member node's side of a network: joining with the hub's one-time code, connecting to
+ *   another member by showing each other the hub's credential, and keeping the rules and the
+ *   revocations current (decisions P3, P4, P13 of 2026-12-13).
+ *
+ *   JOIN (joinNetwork). The node reads the hub's card, introduces itself with the code (the same
+ *   signed introduction a support link makes, support-upstream.ts), and checks every document the
+ *   answer carries against the key the card named before it stores anything. The hub becomes its peer
+ *   with the role's tier and flags.
+ *
+ *   CONNECT (connectToMember, acceptConnection). Node A sends its credential to node B in a request
+ *   signed with A's node key. B checks the credential against the hub's key it holds from its own
+ *   membership, that the credential is live and of the network, and that the request was signed with
+ *   the key the credential names; the rules decide the relation (relationBetween). B answers with its
+ *   own credential and A checks it the same way. Neither operator presses anything. An operator's own
+ *   link to that node stays as the operator made it: a member may tighten, and the network does not
+ *   loosen what an operator set (design doc-mxlf8fkmob3a, section 4).
+ *
+ *   SYNC (syncMemberships). Every few minutes each member asks its hub, with a signed request, for the
+ *   rules and revocations when their versions moved, drops the relations whose credential the hub
+ *   withdrew or that expired, and renews its own credential when a third of its time is left.
+ * @structure MemberDeps · ConnectingMember · joinNetwork() · connectToMember() ·
+ *   connectRequestRefusal() · acceptConnection() · syncMemberships()
+ * @usage
+ *   const joined = await joinNetwork(deps, { hubUrl, code });
+ *   const linked = await connectToMember(deps, { network: 'acme', memberUrl });
+ * @version-history
+ *   v1.0.0 — 2026-12-13 — Initial (federation phase 1, network membership).
+ */
+import type { AimeatConfig } from '../../../config.js';
+import type { Storage } from '../../../storage/interface.js';
+import type { PeerInfo } from '../../federation.js';
+import { sign } from '../../../auth/keypair.js';
+import { audienceProof, checkNodeRequest, signNodeRequest } from '../../signed-node-request.js';
+import { peerFetch } from '../../../utils/peer-fetch.js';
+import { stripTrailingSlashes, validateOutboundUrl } from '../../../utils/url-validator.js';
+import { readNodeCard } from '../../node/card.js';
+import { emitChange } from '../../event-bus.js';
+import { logger } from '../../../utils/logger.js';
+import {
+  MEMBERSHIP_KIND, RULES_KIND, REVOCATIONS_KIND, checkMembership, readSignedDocument, relationBetween,
+  type HubKeys, type MembershipCredential, type NetworkRevocations, type NetworkRules, type SignedDocument,
+} from './documents.js';
+import { hubSideFlags } from './admission.js';
+import {
+  getMembership, listMemberships, markConnectionsDropped, recordConnection, saveMembership, updateMembershipDocuments,
+  type Membership,
+} from './store.js';
+
+export interface MemberDeps {
+  storage: Storage;
+  config: Pick<AimeatConfig, 'nodeId' | 'baseUrl' | 'federationTimeoutMs'>;
+  peers: Map<string, PeerInfo>;
+}
+
+type Refusal = { ok: false; status: number; code: string; message: string };
+const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
+
+const hubKeysOf = (m: Pick<Membership, 'hubPublicKey' | 'hubPqPublicKey'>): HubKeys => ({ publicKey: m.hubPublicKey, pqPublicKey: m.hubPqPublicKey ?? null });
+
+/** The rules and revocations a member holds, read again from their signed text. */
+async function memberDocuments(m: Membership): Promise<{ rules: NetworkRules; revocations: NetworkRevocations | null } | Refusal> {
+  const rules = await readSignedDocument<NetworkRules>(m.rules, RULES_KIND, hubKeysOf(m));
+  if (!rules.ok) return rules;
+  if (!m.revocations) return { rules: rules.document, revocations: null };
+  const rev = await readSignedDocument<NetworkRevocations>(m.revocations, REVOCATIONS_KIND, hubKeysOf(m));
+  return rev.ok ? { rules: rules.document, revocations: rev.document } : rev;
+}
+
+/**
+ * Make the peer row for a member, or keep the operator's own. Refuses when this node holds that node
+ * id under another key: that is somebody else's link (introduce.ts refuses the same).
+ */
+async function linkPeer(
+  deps: MemberDeps, peer: { nodeId: string; url: string; publicKey: string; tier: PeerInfo['tier']; flags: Partial<PeerInfo> },
+): Promise<{ ok: true; madeByNetwork: boolean } | Refusal> {
+  const held = deps.peers.get(peer.nodeId) ?? await deps.storage.getFederationPeer(peer.nodeId) as PeerInfo | null;
+  if (held?.publicKey && held.publicKey !== peer.publicKey) {
+    return refuse(409, 'PEER_KEY_MISMATCH', `This node holds ${peer.nodeId} as a peer under another key. Its operator decides.`);
+  }
+  if (held && held.status === 'active') return { ok: true, madeByNetwork: false };
+  const now = new Date().toISOString();
+  const row = {
+    ...(held ?? {}), nodeId: peer.nodeId, url: peer.url, publicKey: peer.publicKey, status: 'active',
+    addedAt: held?.addedAt ?? now, lastSeen: now, ...peer.flags, tier: peer.tier,
+  } as PeerInfo;
+  deps.peers.set(peer.nodeId, row);
+  await deps.storage.saveFederationPeer(row);
+  emitChange('federation');
+  return { ok: true, madeByNetwork: true };
+}
+
+/** Join the network the hub at `hubUrl` runs, with the one-time code its operator gave. */
+export async function joinNetwork(
+  deps: MemberDeps, input: { hubUrl: string; code: string },
+): Promise<{ ok: true; membership: Membership } | Refusal> {
+  const hubUrl = stripTrailingSlashes(input.hubUrl.trim());
+  const urlCheck = await validateOutboundUrl(hubUrl);
+  if (!urlCheck.valid) return refuse(400, 'INVALID_URL', `The hub's address is not allowed: ${urlCheck.reason ?? 'blocked'}.`);
+  const card = await readNodeCard(hubUrl, deps.config.federationTimeoutMs);
+  if (!card.ok) return refuse(502, 'HUB_UNREACHABLE', `The hub did not answer with its card: ${card.detail}`);
+  if (card.nodeId === deps.config.nodeId) return refuse(400, 'VALIDATION_ERROR', 'This node cannot join a network it runs itself.');
+  const held = deps.peers.get(card.nodeId);
+  if (held?.publicKey && held.publicKey !== card.publicKey) {
+    return refuse(409, 'PEER_KEY_MISMATCH', `This node holds ${card.nodeId} as a peer under another key than its card names.`);
+  }
+  const nodeKey = await deps.storage.getNodeKey();
+  if (!nodeKey) return refuse(503, 'NODE_KEY_MISSING', 'This node has no node key yet.');
+  const timestamp = new Date().toISOString();
+  const signed = `${deps.config.nodeId}${deps.config.baseUrl}${timestamp}`;
+  const body = {
+    node_id: deps.config.nodeId, node_url: deps.config.baseUrl, public_key: nodeKey.publicKey, role: 'contributor',
+    message: 'Joining the network with the code its operator gave.',
+    signature: await sign(nodeKey.privateKey, signed), timestamp,
+    ...(await audienceProof(nodeKey.privateKey, signed, card.nodeId)),
+    invite_token: input.code.trim(),
+  };
+  const answer = await peerFetch(`${hubUrl}/v1/federation/peer/introduce`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  }, { timeoutMs: deps.config.federationTimeoutMs * 3 });
+  if (!answer.ok) return refuse(502, 'HUB_UNREACHABLE', answer.message);
+  const data = answer.json as { data?: { status?: string; network?: { id?: string; role?: string; membership?: unknown; rules?: unknown; revocations?: unknown } }; error?: { code?: string; message?: string } } | undefined;
+  const net = data?.data?.network;
+  if (answer.status !== 200 || data?.data?.status !== 'active' || !net) {
+    if (answer.status === 202) return refuse(400, 'INVALID_CODE', 'The hub did not accept the code (unknown, used or expired); it filed an ordinary peering request instead. Ask the network\'s operator for a new code.');
+    return refuse(answer.status >= 400 ? answer.status : 502, data?.error?.code ?? 'JOIN_REFUSED', data?.error?.message ?? 'The hub did not admit this node to a network.');
+  }
+  // Every document is checked against the key the hub's card named before anything is stored.
+  const hubKeys: HubKeys = { publicKey: card.publicKey, pqPublicKey: null };
+  const cred = await readSignedDocument<MembershipCredential>(net.membership, MEMBERSHIP_KIND, hubKeys);
+  if (!cred.ok) return cred;
+  const rules = await readSignedDocument<NetworkRules>(net.rules, RULES_KIND, hubKeys);
+  if (!rules.ok) return rules;
+  const rev = await readSignedDocument<NetworkRevocations>(net.revocations, REVOCATIONS_KIND, hubKeys);
+  if (!rev.ok) return rev;
+  const c = cred.document;
+  if (c.node_id !== deps.config.nodeId || c.public_key !== nodeKey.publicKey || c.hub !== card.nodeId || rules.document.network !== c.network) {
+    return refuse(502, 'INVALID_CREDENTIAL', 'The hub answered a credential that is not for this node.');
+  }
+  const role = rules.document.roles.find(r => r.id === c.role);
+  if (!role) return refuse(502, 'INVALID_CREDENTIAL', `The hub's rules have no role "${c.role}".`);
+  const side = hubSideFlags(role);
+  const linked = await linkPeer(deps, { nodeId: card.nodeId, url: hubUrl, publicKey: card.publicKey, tier: side.tier, flags: side.flags });
+  if (!linked.ok) return linked;
+  const membership: Membership = {
+    network: c.network, hub: card.nodeId, hubUrl, hubPublicKey: card.publicKey, hubPqPublicKey: null,
+    role: c.role, serial: c.serial, expiresAt: c.expires_at, credential: cred.signed,
+    rulesVersion: rules.document.version, rules: rules.signed,
+    revocationsVersion: rev.document.version, revocations: rev.signed,
+    joinedAt: new Date().toISOString(), connections: [],
+  };
+  return { ok: true, membership: await saveMembership(deps.storage, membership) };
+}
+
+/** A member that showed a live credential in a request signed with the key it names. */
+export interface ConnectingMember { membership: Membership; rules: NetworkRules; credential: MembershipCredential }
+
+/**
+ * The verifier of the 'network-connect' credential (auth/credential-strategies-node.ts): the credential
+ * `body.credential` is the hub's, live, of a network this node belongs to, and the request is signed
+ * with the key it names. Nothing is written.
+ */
+export async function connectRequestRefusal(
+  deps: MemberDeps, headers: Record<string, string | string[] | undefined>, body: { network?: unknown; credential?: unknown },
+): Promise<({ ok: true } & ConnectingMember) | Refusal> {
+  const network = typeof body.network === 'string' ? body.network : '';
+  const m = network ? await getMembership(deps.storage, network) : null;
+  if (!m) return refuse(404, 'NOT_A_MEMBER', 'This node is not a member of that network.');
+  const docs = await memberDocuments(m);
+  if ('ok' in docs) return docs;
+  const cred = await readSignedDocument<MembershipCredential>(body.credential, MEMBERSHIP_KIND, hubKeysOf(m));
+  if (!cred.ok) return cred;
+  const live = checkMembership(cred.document, { network, hub: m.hub, rules: docs.rules, revocations: docs.revocations });
+  if (!live.ok) return live;
+  const theirs = live.credential;
+  if (theirs.node_id === deps.config.nodeId) return refuse(400, 'VALIDATION_ERROR', 'A node does not connect to itself.');
+  const signedBy = await checkNodeRequest(headers, {
+    thisNodeId: deps.config.nodeId,
+    fields: { network, serial: theirs.serial },
+    keyOf: (source) => (source === theirs.node_id
+      ? { publicKey: theirs.public_key, pqPublicKey: deps.peers.get(source)?.pqPublicKey ?? null }
+      : refuse(401, 'UNAUTHORIZED', 'The request is not signed by the node the credential names.')),
+    missingMessage: 'A connect request is signed by the member that sends it (x-source-node, x-timestamp, x-signature).',
+    badSignatureMessage: 'The request is not signed with the key the credential names.',
+  });
+  if (!signedBy.ok) return signedBy;
+  return { ok: true, membership: m, rules: docs.rules, credential: theirs };
+}
+
+/**
+ * Make the relation the rules give to a member the 'network-connect' credential verified, and answer
+ * this node's own credential.
+ */
+export async function acceptConnection(
+  deps: MemberDeps, checked: ConnectingMember,
+): Promise<{ ok: true; answer: { network: string; credential: SignedDocument; tier: string } } | Refusal> {
+  const { membership: m, rules, credential: theirs } = checked;
+  const relation = relationBetween(rules, m.role, theirs.role);
+  if (!relation) return refuse(403, 'ROLES_DO_NOT_CONNECT', `The network's rules do not connect the role ${theirs.role} to ${m.role}.`);
+  const linked = await linkPeer(deps, { nodeId: theirs.node_id, url: theirs.node_url, publicKey: theirs.public_key, tier: relation.tier, flags: relation.flags });
+  if (!linked.ok) return linked;
+  await recordConnection(deps.storage, m.network, {
+    nodeId: theirs.node_id, role: theirs.role, serial: theirs.serial, expiresAt: theirs.expires_at,
+    at: new Date().toISOString(), madeByNetwork: linked.madeByNetwork,
+  });
+  return { ok: true, answer: { network: m.network, credential: m.credential, tier: relation.tier } };
+}
+
+/** Connect to the member at `memberUrl` through `network`. */
+export async function connectToMember(
+  deps: MemberDeps, input: { network: string; memberUrl: string },
+): Promise<{ ok: true; nodeId: string; tier: string; madeByNetwork: boolean } | Refusal> {
+  const m = await getMembership(deps.storage, input.network);
+  if (!m) return refuse(404, 'NOT_A_MEMBER', `This node is not a member of the network "${input.network}".`);
+  const docs = await memberDocuments(m);
+  if ('ok' in docs) return docs;
+  const url = stripTrailingSlashes(input.memberUrl.trim());
+  const urlCheck = await validateOutboundUrl(url);
+  if (!urlCheck.valid) return refuse(400, 'INVALID_URL', `The member's address is not allowed: ${urlCheck.reason ?? 'blocked'}.`);
+  const card = await readNodeCard(url, deps.config.federationTimeoutMs);
+  if (!card.ok) return refuse(502, 'MEMBER_UNREACHABLE', `The member did not answer with its card: ${card.detail}`);
+  const headers = await signNodeRequest(deps.storage, deps.config, card.nodeId, { network: m.network, serial: m.serial });
+  const answer = await peerFetch(`${url}/v1/federation/network/connect`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify({ network: m.network, credential: m.credential }),
+  }, { timeoutMs: deps.config.federationTimeoutMs * 2 });
+  if (!answer.ok) return refuse(502, 'MEMBER_UNREACHABLE', answer.message);
+  const data = answer.json as { data?: { credential?: unknown }; error?: { code?: string; message?: string } } | undefined;
+  if (answer.status !== 200) return refuse(answer.status, data?.error?.code ?? 'CONNECT_REFUSED', data?.error?.message ?? 'The member refused the connection.');
+  const cred = await readSignedDocument<MembershipCredential>(data?.data?.credential, MEMBERSHIP_KIND, hubKeysOf(m));
+  if (!cred.ok) return cred;
+  const live = checkMembership(cred.document, { network: m.network, hub: m.hub, rules: docs.rules, revocations: docs.revocations });
+  if (!live.ok) return live;
+  const theirs = live.credential;
+  if (theirs.node_id !== card.nodeId || theirs.public_key !== card.publicKey) {
+    return refuse(502, 'INVALID_CREDENTIAL', 'The member answered a credential that is not its own.');
+  }
+  const relation = relationBetween(docs.rules, m.role, theirs.role);
+  if (!relation) return refuse(403, 'ROLES_DO_NOT_CONNECT', `The network's rules do not connect the role ${theirs.role} to ${m.role}.`);
+  const linked = await linkPeer(deps, { nodeId: theirs.node_id, url, publicKey: theirs.public_key, tier: relation.tier, flags: relation.flags });
+  if (!linked.ok) return linked;
+  await recordConnection(deps.storage, m.network, {
+    nodeId: theirs.node_id, role: theirs.role, serial: theirs.serial, expiresAt: theirs.expires_at,
+    at: new Date().toISOString(), madeByNetwork: linked.madeByNetwork,
+  });
+  return { ok: true, nodeId: theirs.node_id, tier: relation.tier, madeByNetwork: linked.madeByNetwork };
+}
+
+/** Park the peer rows the network made for `nodeIds`; an operator's own link stays. */
+async function parkNetworkPeers(deps: MemberDeps, m: Membership, nodeIds: string[]): Promise<void> {
+  for (const id of nodeIds) {
+    const conn = m.connections?.find(c => c.nodeId === id);
+    const row = deps.peers.get(id);
+    if (!conn?.madeByNetwork || !row || row.status !== 'active') continue;
+    const parked = { ...row, status: 'suspended' } as PeerInfo;
+    deps.peers.set(id, parked);
+    await deps.storage.saveFederationPeer(parked);
+  }
+  if (nodeIds.length) emitChange('federation');
+}
+
+/** One round for one membership: fetch moved documents, drop withdrawn and expired relations, renew. */
+async function syncOne(deps: MemberDeps, m: Membership): Promise<void> {
+  const headers = await signNodeRequest(deps.storage, deps.config, m.hub, { network: m.network });
+  const answer = await peerFetch(`${m.hubUrl}/v1/federation/networks/${encodeURIComponent(m.network)}/documents`
+    + `?rules_version=${m.rulesVersion}&revocations_version=${m.revocationsVersion}`, { headers }, { timeoutMs: deps.config.federationTimeoutMs });
+  if (answer.ok && answer.status === 200) {
+    const data = (answer.json as { data?: { rules?: unknown; revocations?: unknown } } | undefined)?.data;
+    const update: Parameters<typeof updateMembershipDocuments>[2] = {};
+    if (data?.rules) {
+      const r = await readSignedDocument<NetworkRules>(data.rules, RULES_KIND, hubKeysOf(m));
+      if (r.ok && r.document.network === m.network) update.rules = { version: r.document.version, signed: r.signed };
+    }
+    if (data?.revocations) {
+      const r = await readSignedDocument<NetworkRevocations>(data.revocations, REVOCATIONS_KIND, hubKeysOf(m));
+      if (r.ok && r.document.network === m.network) update.revocations = { version: r.document.version, signed: r.signed };
+    }
+    if (update.rules || update.revocations) m = (await updateMembershipDocuments(deps.storage, m.network, update)) ?? m;
+  } else if (answer.ok && answer.status === 403) {
+    logger.warn('The network hub no longer counts this node as a member', { network: m.network, hub: m.hub });
+  }
+  const docs = await memberDocuments(m);
+  if ('ok' in docs) return;
+  const at = Date.now();
+  const revoked = new Set(docs.revocations?.serials ?? []);
+  const live = (m.connections ?? []).filter(c => !c.droppedAt);
+  const withdrawn = live.filter(c => revoked.has(c.serial)).map(c => c.nodeId);
+  const expired = live.filter(c => !revoked.has(c.serial) && Date.parse(c.expiresAt) <= at).map(c => c.nodeId);
+  await parkNetworkPeers(deps, m, [...withdrawn, ...expired]);
+  await markConnectionsDropped(deps.storage, m.network, withdrawn, 'revoked');
+  await markConnectionsDropped(deps.storage, m.network, expired, 'expired');
+  // Renew when a third of the credential's time is left.
+  const cred = await readSignedDocument<MembershipCredential>(m.credential, MEMBERSHIP_KIND, hubKeysOf(m));
+  if (!cred.ok) return;
+  const issued = Date.parse(cred.document.issued_at);
+  const expires = Date.parse(cred.document.expires_at);
+  if (!(expires - at < (expires - issued) / 3)) return;
+  const renewHeaders = await signNodeRequest(deps.storage, deps.config, m.hub, { network: m.network });
+  const renewed = await peerFetch(`${m.hubUrl}/v1/federation/networks/${encodeURIComponent(m.network)}/renew`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...renewHeaders }, body: JSON.stringify({ network: m.network, serial: m.serial }),
+  }, { timeoutMs: deps.config.federationTimeoutMs });
+  const fresh = renewed.ok && renewed.status === 200 ? (renewed.json as { data?: { credential?: unknown } } | undefined)?.data?.credential : null;
+  if (!fresh) return;
+  const r = await readSignedDocument<MembershipCredential>(fresh, MEMBERSHIP_KIND, hubKeysOf(m));
+  if (r.ok && r.document.node_id === deps.config.nodeId && r.document.network === m.network) {
+    await updateMembershipDocuments(deps.storage, m.network, { credential: { signed: r.signed, serial: r.document.serial, expiresAt: r.document.expires_at } });
+  }
+}
+
+/** One round over every network this node belongs to. A hub that does not answer is asked next round. */
+export async function syncMemberships(deps: MemberDeps): Promise<void> {
+  for (const m of await listMemberships(deps.storage)) {
+    try {
+      await syncOne(deps, m);
+    } catch (err) {
+      logger.warn('Network sync round failed', { network: m.network, error: (err as Error).message });
+    }
+  }
+}

@@ -28,8 +28,11 @@
  *   A HOME ATTESTATION. A visitor hands this node what their home node signed for it after they signed
  *   in there (services/federation/home-attestation.ts, the one verifier).
  * @structure Refusal · FederationPeer · FederationPeerOptions · federationPeer · HomeAttested ·
- *   homeAttestation · PackageSeller · packageSeller · PackageClaimant · packageClaimant
+ *   homeAttestation · NetworkMember · networkMember · networkConnect · PackageSeller · packageSeller ·
+ *   PackageClaimant · packageClaimant
  * @version-history
+ *   2026-12-13 — 'network-member' and 'network-connect': a member's request to its network's hub, and
+ *     a member showing its credential to another member (federation phase 1, network membership).
  *   2026-12-13 — 'home-attestation': a visitor's attestation from their home node, the federated sign-in
  *     that carries no password (decision 2026-12-13, P5).
  *   2026-12-11 — 'package-claimant' takes `anyNode`: a place's package purchase at a selling node, signed with
@@ -52,6 +55,9 @@ import { verify } from './keypair.js';
 import type { PqSignedRequest } from './pq-request.js';
 import { pqPeerRefusal } from '../services/federation/pq-peer.js';
 import { homeAttestationRefusal, type HomeAttestation } from '../services/federation/home-attestation.js';
+import { memberRequestRefusal } from '../services/federation/network/hub-requests.js';
+import { connectRequestRefusal, type ConnectingMember } from '../services/federation/network/member.js';
+import type { HubMember, HubNetwork } from '../services/federation/network/store.js';
 
 /** A refusal a door gives before or around the signature: its status, code, sentence and details. */
 export interface Refusal { status: number; code: string; message: string; details?: unknown }
@@ -187,6 +193,31 @@ export const homeAttestation = ({ config, peers }: { config: AimeatConfig; peers
     const checked = await homeAttestationRefusal(config, peers, body.attestation, body.signature);
     if (!checked.ok) return send(res, config, checked);
     return { peer: checked.peer, attestation: checked.attestation };
+};
+
+/** A member of a network this node runs as hub, by its signed request. */
+export interface NetworkMember { network: HubNetwork; member: HubMember }
+
+/**
+ * A member node's request to the hub of its network (services/federation/network/hub-requests.ts
+ * memberRequestRefusal, the one verifier). The network is the route's :id. Never cached.
+ */
+export const networkMember = ({ storage, config, peers }: { storage: Storage; config: AimeatConfig; peers: Map<string, PeerInfo> | undefined }) => async (req: Request, res: Response): Promise<Verdict<NetworkMember>> => {
+    res.setHeader('Cache-Control', 'no-store');
+    const checked = await memberRequestRefusal(storage, config, peers, String(req.params.id ?? ''), req.headers);
+    if (!checked.ok) return send(res, config, checked);
+    return { network: checked.network, member: checked.member };
+};
+
+/**
+ * Another member of a network this node belongs to, showing its credential in a request signed with
+ * the key it names (services/federation/network/member.ts connectRequestRefusal, the one verifier).
+ */
+export const networkConnect = ({ storage, config, peers }: { storage: Storage; config: AimeatConfig; peers: Map<string, PeerInfo> }) => async (req: Request, res: Response): Promise<Verdict<ConnectingMember>> => {
+    res.setHeader('Cache-Control', 'no-store');
+    const checked = await connectRequestRefusal({ storage, config, peers }, req.headers, bodyOf(req));
+    if (!checked.ok) return send(res, config, checked);
+    return { membership: checked.membership, rules: checked.rules, credential: checked.credential };
 };
 
 /** A node that holds the key its claim names. */

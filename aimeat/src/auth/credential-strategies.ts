@@ -31,6 +31,8 @@
  *     const participant = credentialOf(req, 'dsp-participant');
  *   });
  * @version-history
+ *   2026-12-13 — 'network-member' and 'network-connect' (credential-strategies-node.ts,
+ *     services/federation/network/): a member's request to its hub, and a member's credential.
  *   2026-12-13 — 'home-attestation' (credential-strategies-node.ts, services/federation/home-attestation.ts):
  *     a visitor's attestation from their home node, in the body (decision 2026-12-13, P5).
  *   2026-12-11 — 'package-claimant' takes `anyNode`: a place's package purchase at a selling node, signed with
@@ -76,9 +78,11 @@ import { verifyDepositToken } from '../services/secret-shares/service.js';
 import { getPending, type PendingBooking } from '../services/company-public/booking-store.js';
 import { logger } from '../utils/logger.js';
 import {
-    federationPeer, packageSeller, packageClaimant, homeAttestation,
+    federationPeer, packageSeller, packageClaimant, homeAttestation, networkMember, networkConnect,
     type FederationPeer, type FederationPeerOptions, type PackageSeller, type PackageClaimant, type HomeAttested, type Verdict,
+    type NetworkMember,
 } from './credential-strategies-node.js';
+import type { ConnectingMember } from '../services/federation/network/member.js';
 
 /** The principal each kind puts on the request. */
 export interface CredentialPrincipals {
@@ -103,6 +107,10 @@ export interface CredentialPrincipals {
     'booking-link': { token: string; pending: PendingBooking };
     /** The home peer that signed, and the attestation it signed for this node. */
     'home-attestation': HomeAttested;
+    /** The hub's network and the member that signed. */
+    'network-member': NetworkMember;
+    /** This node's membership, its rules, and the credential the other member showed. */
+    'network-connect': ConnectingMember;
 }
 
 /** A UCP platform: the profile its UCP-Agent header names, whose keys verified the signature when one was sent. */
@@ -142,6 +150,10 @@ export interface StrategyOptions {
     'booking-link': { config: AimeatConfig };
     /** The attestation and signature are the body's. */
     'home-attestation': { config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
+    /** The network is the route's :id. */
+    'network-member': { storage: Storage; config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
+    /** The network and the credential are the body's. */
+    'network-connect': { storage: Storage; config: AimeatConfig; peers: FederationPeerOptions['peers'] };
 }
 
 /** A principal on the request, tagged with its kind. */
@@ -363,6 +375,8 @@ const STRATEGIES: { [K in CredentialKind]: Strategy<K> } = {
     receiver: receiverKey,
     'booking-link': bookingLink,
     'home-attestation': homeAttestation,
+    'network-member': networkMember,
+    'network-connect': networkConnect,
     'app-domains-task': appDomainsTask,
     'secret-share-code': secretShareCode,
     'secret-share-deposit': secretShareDeposit,

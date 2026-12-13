@@ -5,6 +5,9 @@
  * @description Federation peer directory + node-to-node introduction/handshake routes (directory,
  *   service-summary, signed introduce, peering-request CRUD, readiness test). Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — A code that names a network this node runs as hub admits the node with the role's
+ *     tier and flags and answers its membership credential (services/federation/network/admission.ts);
+ *     a code whose network or role is gone is refused while still unused.
  *   2026-12-03 — The signed service summary request takes the peer's ML-DSA-65 request signature:
  *     pinned from the first, required once pinned (services/federation/pq-peer.ts).
  *   2026-11-15 — The introduction refuses a public_key that is not an Ed25519 public key, or is a
@@ -73,7 +76,9 @@ import { emitChange } from '../../services/event-bus.js';
 import { performKeyExchange } from '../../services/federation/helpers.js';
 import { computeServiceSummary } from '../../utils/service-summary.js';
 import { deriveTierFlags, type PeerTier } from '../../services/federation/tiers.js';
-import { consumeLinkInvite } from '../../services/link-invites.js';
+import { consumeLinkInvite, peekInviteNetwork } from '../../services/link-invites.js';
+import { admitToNetwork } from '../../services/federation/network/admission.js';
+import { getHubNetwork } from '../../services/federation/network/store.js';
 import { getActivePolicy, evaluateAutoAdmit } from '../../services/network-policy.js';
 import { logger } from '../../utils/logger.js';
 import { reportPeerIncident } from '../../services/peer/incidents.js';
@@ -378,6 +383,17 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
         // believes a caller's claim about its own trust level is not a door (the F1 finding in
         // lifecycle.ts). An unknown, expired or already-used token is not an error: it falls through
         // to the ordinary pending path below, so a leaked token is worth one link, at one tier, once.
+        // A code that admits to a network this node runs: refused while still unused when the network
+        // or the role it named is gone (invariant 14), so the code is not spent on a link it cannot make.
+        const networkInvite = await peekInviteNetwork(storage, invite_token);
+        if (networkInvite) {
+            const net = await getHubNetwork(storage, networkInvite.network);
+            if (!net || !net.roles.some(r => r.id === networkInvite.role)) {
+                res.status(409).json(error(config.nodeId, 'NETWORK_ROLE_GONE',
+                    'The code names a network or a role this node no longer has. Ask the network\'s operator for a new code.'));
+                return;
+            }
+        }
         const invited = await consumeLinkInvite(storage, invite_token, node_id, { heldUnderAnotherKey });
         // An invite that names no node does not replace a peer held under another key on its own: the
         // replacement waits as a pending request the operators allow with one press, and the invite is
@@ -410,7 +426,16 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
             return;
         }
         if (invited.ok || (config.federationOpenJoin && policyAdmit.allowed)) {
-            const admitTier: PeerTier = invited.ok ? invited.tier : 'visiting';
+            // A network code: the role decides the tier and the flags, and the answer carries the
+            // membership credential (services/federation/network/admission.ts).
+            const admission = invited.ok && invited.invite.network
+                ? await admitToNetwork(storage, config, invited.invite, { nodeId: node_id, nodeUrl: node_url, publicKey: public_key })
+                : null;
+            if (admission && !admission.ok) {
+                res.status(admission.status).json(error(config.nodeId, admission.code, admission.message));
+                return;
+            }
+            const admitTier: PeerTier = admission ? admission.tier : invited.ok ? invited.tier : 'visiting';
             // Past every refusal now: retire the re-introducible (depeering/offline) row so the new
             // admission replaces it cleanly. Deferred to here on purpose (invariant 14), and only on an
             // admission: until 2026-10-01 it ran before the pending branch too, so any caller who signed
@@ -427,7 +452,7 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
                 status: 'active',
                 addedAt: now,
                 lastSeen: now,
-                ...deriveTierFlags(admitTier),
+                ...(admission ? admission.flags : deriveTierFlags(admitTier)),
                 tier: admitTier,
             };
             peers.set(node_id, admittedPeer);
@@ -458,7 +483,10 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
                 status: 'active',
                 tier: admitTier,
                 key_exchange: keyExchange.success ? 'completed' : 'failed',
-                message: admitTier === 'contact'
+                ...(admission ? { network: admission.answer } : {}),
+                message: admission
+                    ? `Joined the network "${admission.answer.name}" as ${admission.answer.role}. Show the membership credential to another member to connect to it.`
+                    : admitTier === 'contact'
                     ? 'Linked for messages. Direct messages cross this link and nothing else does: no catalogue, no memory, no routing, and neither node is listed in the public directory of the other.'
                     : 'Joined as a visiting node. Browse the catalogue and request work; ask the operator to promote you to a full member.',
             }, [

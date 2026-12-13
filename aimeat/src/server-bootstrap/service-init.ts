@@ -11,6 +11,7 @@
  *   shared service handles consumed by route mounting.
  * @usage const services = await initializeServices(config, storage);
  * @version-history
+ *   2026-12-13 — The network sync round every five minutes (services/federation/network/member.ts).
  *   2026-12-12 — startTaskPush(): a runnable agent task reaches the agent's v2 push targets (services/agent/task-push.ts).
  *   2026-12-11 — The daily package-renewals also clears the places' old purchase records (package-place-purchase.ts).
  *   2026-12-11 — startSupportUpstreamLink(): the support upstream the settings name is linked at start, not awaited.
@@ -215,6 +216,7 @@ import { getEncryptionKey } from '../services/encryption.js';
 import { sealPlaintextTotpSecrets } from '../services/totp.js';
 import { sealPlaintextConfigSecrets } from '../services/config/at-rest-rows.js';
 import { resumeReencryptAtBoot } from '../services/key-reencrypt/job.js';
+import { syncMemberships } from '../services/federation/network/member.js';
 
 export interface ServiceInitResult {
   maintenance: MaintenanceCache;
@@ -617,6 +619,15 @@ export async function initializeServices(
     });
     setTimeout(tick, 15_000); // initial run shortly after boot
     setInterval(tick, BOOK_INTERVAL_MS);
+
+    // Networks this node belongs to: the rules and revocations that moved, relations whose credential
+    // was withdrawn or expired, and this node's own credential renewed (services/federation/network/member.ts).
+    const NETWORK_SYNC_MS = 300_000;
+    const networkTick = claimedSweep(storage, config, 'federation-network-sync', NETWORK_SYNC_MS, () => {
+      syncMemberships({ storage, config, peers }).catch(err => logger.warn('Network sync failed', { error: String(err) }));
+    });
+    setTimeout(networkTick, 20_000);
+    setInterval(networkTick, NETWORK_SYNC_MS);
   }
 
   // Take the free access back when an app membership term runs out. Access itself already stops on
