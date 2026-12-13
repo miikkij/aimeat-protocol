@@ -8,16 +8,20 @@
  *   erased person's package and is held by their restrict (change-prover proof, 2026-12-13).
  * @usage pnpm exec vitest run test/unit/knowledge-review-subject-erasure.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-13 — A run that asks for PostgreSQL refuses a missing DATABASE_URL
+ *     (requirePostgresWhenAsked), as every unit file with a PostgreSQL half does.
  *   v1.0.0 — 2026-12-13 — Initial (change-prover).
  */
 import { describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { twoProviders, people, NODE, now } from './erasure-test-kit.js';
+import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { reviewsOfOwnPackage, reviewLimitRefusal } from '../../src/services/knowledge/review-reach.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { MemoryRecord } from '../../src/storage/interface.js';
 
+requirePostgresWhenAsked('knowledge-review-subject-erasure');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);
 
 const manifestAt = (ownerGaii: string, key: string, at: string): MemoryRecord => ({
