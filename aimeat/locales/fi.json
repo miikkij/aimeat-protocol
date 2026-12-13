@@ -17999,7 +17999,8 @@
       "stripColdSub": "rekisteröityi eikä palannut",
       "people": "Ihmiset",
       "peopleToAgents": "Näytä heidän agenttinsa",
-      "peopleLead": "Yksi rivi henkilöä kohti. Taso vaihtuu heti, kun painat sitä. Sähköpostin poisto, kaksivaiheisen kirjautumisen purku ja henkilön poisto kysyvät ensin.",
+      "peopleLead": "Yksi rivi henkilöä kohti. Taso vaihtuu heti, kun painat sitä. Sähköpostin poisto, kaksivaiheisen kirjautumisen purku ja tilin pysyvä poisto kysyvät ensin. Vain käytöstä poistetun tilin voi poistaa pysyvästi.",
+      "eraseDone": "Tili {name} on poistettu pysyvästi.",
       "searchPlaceholder": "Nimi, GHII tai sähköpostiosoite",
       "fAll": "kaikki",
       "fL0": "taso 0",
@@ -18020,7 +18021,6 @@
       "timesOne": "kerran",
       "doMail": "Poista sähköposti",
       "doTotp": "Pura kaksivaiheinen",
-      "doDelete": "Poista",
       "moreActs": "Lisää toimintoja",
       "noMatch": "Kukaan ei täsmää hakuun.",
       "footShown": "{n} / {all} näkyvissä",
@@ -18037,11 +18037,7 @@
       "nPeople": "{n} ihmistä",
       "levelsNote": "Taso on se, mitä olet valmis sanomaan ihmisestä. Sen nostaminen käsin tarkoittaa, että olet itse tarkistanut jotakin.",
       "levelSet": "{name} on nyt {level}.",
-      "levelSetHint": "Aseta tasoksi {level}",
-      "deleteTitle": "Poistetaanko tämä henkilö?",
-      "deleteAsk": "Poistetaanko {name} ja kaikki tämän tilin alla oleva? Muisti, agentit ja se, mitä agentit ovat kirjoittaneet, lähtevät mukana. Tätä ei voi perua.",
-      "deleteBtn": "Poista",
-      "deleteDone": "{name} on poistettu."
+      "levelSetHint": "Aseta tasoksi {level}"
     },
     "pushPage": {
       "now": "Tila",

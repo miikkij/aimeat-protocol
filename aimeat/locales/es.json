@@ -17996,7 +17996,8 @@
       "stripColdSub": "se registraron y no volvieron",
       "people": "Personas",
       "peopleToAgents": "Ver sus agentes",
-      "peopleLead": "Una fila por persona. El nivel cambia en cuanto lo presionas; quitar un correo, quitar la verificación en dos pasos y eliminar a una persona piden confirmación antes.",
+      "peopleLead": "Una fila por persona. El nivel cambia en cuanto lo presionas; quitar un correo, quitar la verificación en dos pasos y eliminar una cuenta para siempre piden confirmación antes. Solo una cuenta desactivada se puede eliminar.",
+      "eraseDone": "La cuenta {name} se eliminó para siempre.",
       "searchPlaceholder": "Un nombre, un GHII o una dirección de correo",
       "fAll": "todas",
       "fL0": "nivel 0",
@@ -18017,7 +18018,6 @@
       "timesOne": "una vez",
       "doMail": "Quitar el correo",
       "doTotp": "Quitar la verificación en dos pasos",
-      "doDelete": "Eliminar",
       "moreActs": "Más acciones",
       "noMatch": "Nadie coincide con esa búsqueda.",
       "footShown": "Se ven {n} de {all}",
@@ -18034,11 +18034,7 @@
       "nPeople": "{n} personas",
       "levelsNote": "Un nivel es lo que estás dispuesto a afirmar sobre una persona. Subirlo a mano dice que tú mismo comprobaste algo.",
       "levelSet": "{name} ahora tiene {level}.",
-      "levelSetHint": "Poner en {level}",
-      "deleteTitle": "¿Eliminar a esta persona?",
-      "deleteAsk": "¿Eliminar a {name} y todo lo que hay en esta cuenta? Se eliminan también su memoria, sus agentes y lo que escribieron esos agentes. No se puede deshacer.",
-      "deleteBtn": "Eliminar",
-      "deleteDone": "Se eliminó a {name}."
+      "levelSetHint": "Poner en {level}"
     },
     "pushPage": {
       "now": "Estado",

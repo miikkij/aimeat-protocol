@@ -17232,7 +17232,8 @@
       "stripColdSub": "registered and gone",
       "people": "People",
       "peopleToAgents": "Show their agents",
-      "peopleLead": "One row per person. A level changes the moment you press it; removing a mail address, lifting two-step and deleting a person each ask first.",
+      "peopleLead": "One row per person. A level changes the moment you press it; removing a mail address, lifting two-step and erasing an account each ask first. Only a deactivated account can be erased.",
+      "eraseDone": "{name} is erased.",
       "searchPlaceholder": "A name, a GHII, or a mail address",
       "fAll": "all",
       "fL0": "level 0",
@@ -17253,7 +17254,6 @@
       "timesOne": "once",
       "doMail": "Remove mail",
       "doTotp": "Lift two-step",
-      "doDelete": "Delete",
       "moreActs": "More actions",
       "noMatch": "Nobody here matches that.",
       "footShown": "{n} of {all} shown",
@@ -17270,11 +17270,7 @@
       "nPeople": "{n} people",
       "levelsNote": "A level is what you are willing to say about a person. Raising one by hand says you checked something yourself.",
       "levelSet": "{name} is now {level}.",
-      "levelSetHint": "Set to {level}",
-      "deleteTitle": "Delete this person?",
-      "deleteAsk": "Delete {name} and everything under this account? Their memory, their agents and what those agents wrote go with it. This cannot be undone.",
-      "deleteBtn": "Delete",
-      "deleteDone": "{name} is gone."
+      "levelSetHint": "Set to {level}"
     },
     "pushPage": {
       "now": "Status",

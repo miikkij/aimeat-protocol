@@ -13,9 +13,13 @@
  *   - GhiiTab({ data, reload, switchPage }) — the three sections, the strip and the actions
  *   - tally(): every count the page shows, from the one list the dashboard already loaded
  *   - person: one person as a List row (stacked, with its values named, under 1180px)
- *   - setLevel / doDelete / doRemoveEmail / doResetTotp: call admin service
+ *   - setLevel / doErase / doRemoveEmail / doResetTotp: call admin service
  *
  * @version-history
+ *   v3.2.0 — 2026-12-13 — The row's delete erases the whole account, as on the Accounts page, and only an
+ *     account already deactivated (EraseOwnerDialog, DELETE /v1/admin/owners/:name). It used to delete the
+ *     identity record alone, which left the account, its agents and its data behind with no sign-in, while
+ *     its question said they went too.
  *   v3.1.0 — 2026-12-13 — The mail's removal and the two-step reset move to the row's menu, the delete
  *     stays on the row: the three together passed their cell, and the list stacked every row at the
  *     widths an operator's window has.
@@ -50,7 +54,8 @@ import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
 import { num, when, Row, Badge, useToast, Toast } from './shared.js';
-import { updateGhiiLevel, deleteGhii, removeGhiiEmail, resetGhiiTotp } from '/js/services/admin.js';
+import { updateGhiiLevel, removeGhiiEmail, resetGhiiTotp, eraseOwner } from '/js/services/admin.js';
+import { EraseOwnerDialog } from './owners-tab.erase.js';
 import { useConfirm } from '/components/Modal.js';
 import { Section } from '/components/Section.js';
 import { Verdict } from '/components/Readings.js';
@@ -108,11 +113,21 @@ function matches(u, q) {
   return hay.includes(q);
 }
 
-export default function GhiiTab({ data, reload, switchPage }) {
+export default function GhiiTab({ data, reload, session, switchPage }) {
   const [toast, showErr, showOk, clearToast] = useToast();
   const { confirm, ConfirmUI } = useConfirm();
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('all');
+  const [erasing, setErasing] = useState(null);
+
+  // The account behind each identity, from the list the shell already loaded for the Accounts page:
+  // the erase is offered only on an account that is deactivated, and never on your own.
+  const accounts = new Map((data.owners || []).map((o) => [o.name, o]));
+  const me = session?.owner || null;
+  const erasable = (u) => {
+    const a = accounts.get(u.owner_name || u.username);
+    return a && a.disabled_at && a.name !== me ? { name: a.name, agents: Array.isArray(a.agents) ? a.agents.length : 0 } : null;
+  };
 
   const users = data.ghiiUsers || [];
   const nodeId = (data.dash || {}).node_id || '';
@@ -135,11 +150,12 @@ export default function GhiiTab({ data, reload, switchPage }) {
     } catch (e) { showErr(e.message); }
   }
 
-  function doDelete(u) {
-    confirm(G('deleteAsk', { name: nameOf(u) }), async () => {
-      try { await deleteGhii(u.ghii); showOk(G('deleteDone', { name: nameOf(u) })); reload(); }
-      catch (e) { showErr(e.message); }
-    }, { title: G('deleteTitle'), confirmLabel: G('deleteBtn'), danger: true });
+  // The erase of the whole account, the same as on the Accounts page (DELETE /v1/admin/owners/:name).
+  // The identity record alone is never deleted here: that left the account, its agents and its data
+  // behind with no way to sign in, while the question said they went with it.
+  async function doErase(row) {
+    try { await eraseOwner(row.name); showOk(G('eraseDone', { name: row.name })); reload(); }
+    catch (e) { showErr(e.message); }
   }
 
   // The answer to "I lost my phone and my backup codes". It hands the operator nothing: the
@@ -211,7 +227,9 @@ export default function GhiiTab({ data, reload, switchPage }) {
       <//>
       <${When}>${when(u.created_at)}<//>
       <${Doors} menu=${rareActs(u)} menuLabel=${G('moreActs')}>
-        <${Action} small tone="danger" onClick=${() => doDelete(u)}>${G('doDelete')}<//>
+        ${erasable(u)
+    ? html`<${Action} small tone="danger" onClick=${() => setErasing(erasable(u))}>${t('dashboard.roster.eraseBtn')}<//>`
+    : null}
       <//>
     <//>`;
 
@@ -284,6 +302,7 @@ export default function GhiiTab({ data, reload, switchPage }) {
       <//>
 
       <${ConfirmUI} />
+      <${EraseOwnerDialog} row=${erasing} onClose=${() => setErasing(null)} onErase=${doErase} />
     <//>
   `;
 }
