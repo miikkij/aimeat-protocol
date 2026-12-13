@@ -2331,6 +2331,8 @@ const ALL_SUITES = [
     // one record can be in several shares, and both sides can see what was given.
     'test/e2e-key-space-shares.ts',
     'test/e2e-agent-tasks.ts',
+    // The agent that ordered a task reads it and its events over REST, as aimeat_task_get lets it.
+    'test/e2e-agent-task-orderer-read.ts',
     'test/e2e-agent-file-handoff.ts',
     'test/e2e-agent-schedules.ts',
     // One owner's share of the scheduler and the realtime rooms, each limit an operator setting (secaudit2026oct31w2).

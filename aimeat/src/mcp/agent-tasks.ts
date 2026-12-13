@@ -9,6 +9,8 @@
  *   import { registerAgentTaskTools } from './agent-tasks.js';
  *   registerAgentTaskTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-13 — aimeat_task_get asks services/agent/task-access.ts mayReadTask, the rule the REST
+ *     task reads ask, in place of its own copy of the orderer rule.
  *   2026-12-08 — aimeat_task_complete takes `cost_usd`, what the agent reports the work cost, as POST …/complete does (L4b).
  *   2026-12-08 — aimeat_task_complete takes `model` and `provider`, as POST …/complete does.
  *   2026-11-26 — aimeat_agent_scope_narrow passes the config to narrowOwnAgent, which refuses a required
@@ -126,7 +128,7 @@ import { taskWithFileHandles } from '../services/task/files.js';
 import { taskOutcome } from '../services/task/outcome.js';
 import { setWorkplace, clearWorkplace, workplaceView } from '../services/agent/workplace.js';
 import { agentSessionCaller, type CallerContext } from '../services/caller-context.js';
-import { taskToActOn, taskCreateTarget } from '../services/agent/task-access.js';
+import { taskToActOn, taskCreateTarget, mayReadTask as mayReadTaskRule } from '../services/agent/task-access.js';
 import { completeTask, failTask, declineTask } from '../services/agent/task-fanout.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { writeProvenanceEcho } from '../services/ai/provenance-result.js';
@@ -146,11 +148,6 @@ export function registerAgentTaskTools(
     const agentGaii = getAgentGaii();
     /** This session as the start rules read it: always an agent over MCP, never the owner in person. */
     const startCaller: StartCaller = { ownerInPerson: false, app: false, principal: agentGaii, scopes: sessionScopes };
-
-    /** Check if a task belongs to the current agent. */
-    function isOwnTask(task: AgentTaskRecord): boolean {
-        return task.agentGaii === agentGaii;
-    }
 
     /** The session's token facts: the agent itself (services/caller-context.ts). */
     function sessionAuth(): CallerContext['auth'] {
@@ -181,9 +178,10 @@ export function registerAgentTaskTools(
      *
      * An absent `createdBy` (every task written before the field existed) is not a match. Absence
      * is not evidence of authorship, and treating it as one would open every old task to anybody.
+     * The rule is services/agent/task-access.ts mayReadTask, which the REST reads ask too.
      */
     function mayReadTask(task: AgentTaskRecord): boolean {
-        return isOwnTask(task) || (!!task.createdBy && task.createdBy === agentGaii);
+        return mayReadTaskRule(sessionAuth(), task, config.nodeId);
     }
 
     // ── Tool 0: aimeat_task_create ──

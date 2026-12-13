@@ -12,6 +12,10 @@
  *   is deliberately not admitted here; it reads through mayReadTask with task:read. An MCP session
  *   is the agent itself, so for a tool the rule is "the task is mine".
  *
+ *   READING A TASK (mayReadTask): the same, plus the agent that ordered the task (`createdBy`) and a
+ *   same-owner app grant holding task:read. The REST detail and events reads and aimeat_task_get
+ *   ask this one rule.
+ *
  *   GIVING WORK (taskCreateTarget): the owner in person on their own agent (QA audit 2026-10-16,
  *   S2-03), an agent of the same owner, or a same-owner app grant holding task:write.
  * @structure mayActOnTask(auth, task, nodeId) · mayReadTask(auth, task, nodeId) ·
@@ -21,12 +25,15 @@
  *   const found = await taskToActOn({ storage, config }, req.auth!, id);   // a tool: caller().auth
  *   if (!found.ok) refuse(found.code);
  * @version-history
+ *   v1.1.0 — 2026-12-13 — mayReadTask admits the agent that ordered the task, read only, on a task
+ *     under its own account: aimeat_task_get already did, and GET /v1/agents/{name}/tasks/{id} and
+ *     its events did not (wish-teht-v-n-luonut-agentti-lukee-teht-v-n-my-s-rest-rajapinnall).
  *   v1.0.0 — 2026-11-13 — Moved from routes/agent-tasks.ts (canAccessTask, canReadTask) and the
  *     create route, and from the copies mcp/agent-tasks.ts held (structure programme 2026-11, unit 2b).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord, AgentTaskRecord } from '../../storage/interface.js';
-import { isOwnerInPerson, mayActOnAgent } from '../../utils/gaii.js';
+import { isOwnerInPerson, isValidGAII, mayActOnAgent } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 
 type Deps = { storage: Storage; config: Pick<AimeatConfig, 'nodeId'> };
@@ -46,9 +53,19 @@ export function mayActOnTask(auth: TaskAuth, task: Pick<AgentTaskRecord, 'ownerG
     return task.agentGaii === auth.sub;
 }
 
-/** mayActOnTask, or a same-owner app grant holding task:read (the detail and events reads only). */
-export function mayReadTask(auth: TaskAuth, task: Pick<AgentTaskRecord, 'ownerGaii' | 'agentGaii'>, nodeId: string): boolean {
+/**
+ * mayActOnTask, the agent that ordered the task, or a same-owner app grant holding task:read (the
+ * detail and events reads only).
+ *
+ * The orderer reads and never acts: an agent that gave another agent work has to see whether that
+ * work finished, failed or was cancelled, and only the agent doing the work reports on it. The
+ * match is the task's `createdBy` against the caller's own GAII, on a task filed under the caller's
+ * own account; an absent `createdBy` (tasks written before the field existed) matches nobody.
+ */
+export function mayReadTask(auth: TaskAuth, task: Pick<AgentTaskRecord, 'ownerGaii' | 'agentGaii' | 'createdBy'>, nodeId: string): boolean {
     if (mayActOnTask(auth, task, nodeId)) return true;
+    if (!auth.federated && !!task.createdBy && task.createdBy === auth.sub && isValidGAII(auth.sub)
+        && task.ownerGaii === `${auth.owner}@${nodeId}`) return true;
     if (auth.roles.includes('app') && scopeIsCovered([...(auth.scopes ?? [])], 'task:read')) {
         return task.ownerGaii === `${auth.owner}@${nodeId}`;
     }

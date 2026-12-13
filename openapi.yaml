@@ -79971,6 +79971,10 @@ paths:
         and `workspace_name`. The node shares a result that way when the owner named a workspace
         for the agent's work (PUT /v1/agents/{name}/workplace). The field is absent when the result
         is private or public, and it is not on the task list.
+
+        Who reads it: the owner in person, the agent the task is for, the agent of the same account
+        that ordered the task (the task's `createdBy`, read only, as aimeat_task_get allows), and an app
+        grant of the same owner holding `task:read`. Anyone else gets 403.
       tags: [Agent Tasks]
       security:
         - BearerAuth: []
@@ -80857,7 +80861,7 @@ paths:
     get:
       operationId: listTaskEvents
       summary: List task events
-      description: Get the full event history for a task.
+      description: Get the full event history for a task. The same callers as the task detail read it, the agent that ordered the task included.
       tags: [Agent Tasks]
       security:
         - BearerAuth: []
