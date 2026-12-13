@@ -21,9 +21,12 @@
  *   writes the entry in the app's audit log before it answers. The operator does not write.
  *
  *   NEVER compare two space owners with isSameOwner: `app:A` and `app:B` parse to the same empty owner.
- * @structure decideAppSpace(deps, ask) · AppSpaceAct · AppSpaceSide · AppSpaceDecision · builderRung
+ * @structure decideAppSpace(deps, ask) · AppSpaceAct · AppSpaceSide · AppSpaceDecision · builderRung ·
+ *   principalWritesSpace
  * @usage const d = await decideAppSpace({ storage, config }, { caller, appClaim: req.auth?.app, appId, act: 'read', part });
  * @version-history
+ *   v1.3.0 — 2026-12-13 — principalWritesSpace: the write right asked again from a principal alone,
+ *     for the upload address's PUT (services/upload/principal.ts).
  *   v1.2.0 — 2026-12-08 — An allowed write and a reader's read record the space's day (touch.ts; app
  *     space phase 4); an operator's read for moderation does not.
  *   v1.1.0 — 2026-12-08 — writesSide and readerAudiences exported for the row spaces (rows-access.ts).
@@ -40,6 +43,7 @@ import { appDataMapId } from '../app/app-ref.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
 import { audienceOfPart, type AppSpaceAudience, type AppSpaceParts } from '../data-map/app-space-parts.js';
 import { isAppId } from '../../utils/app-id.js';
+import { isGEAI, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { touchSpace } from './touch.js';
 
 export type AppSpaceAct = 'read' | 'write' | 'delete' | 'promote' | 'usage';
@@ -89,6 +93,22 @@ export async function builderRung(
 /** Whether a builder of this rung writes this side. */
 export const writesSide = (rung: 'owner' | number | null, side: AppSpaceSide): boolean =>
   rung === 'owner' || (typeof rung === 'number' && mayAct(rung, side === 'draft' ? 'draft' : 'publish'));
+
+/**
+ * Whether `principal` still writes `side` of this app's space, asked again when the bytes of an
+ * upload address minted for the space arrive (services/upload/principal.ts): a collaborator whose level
+ * the owner lowered inside the address's hour stores nothing. The rungs are builderRung's, read from
+ * the principal the token names; an ecosystem app and a principal of another node never write. The
+ * permission word an agent needs is asked by the upload check itself.
+ */
+export async function principalWritesSpace(
+  storage: Storage, app: AppIdentityRow, principal: string, side: AppSpaceSide,
+): Promise<boolean> {
+  if (isGEAI(principal) || localAccountOf(principal) === null) return false;
+  if (ownerGhiiOf(principal) === app.ownerGhii) return true;
+  const dev = await effectiveDevLevel(storage, { owner: app.ownerName, filename: app.filename, principal });
+  return writesSide(dev ? dev.level : null, side);
+}
 
 /** Decide one act. A refusal names the status, the code and the reason in words a person reads. */
 export async function decideAppSpace(

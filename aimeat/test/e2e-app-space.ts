@@ -15,8 +15,12 @@
  *   reach it); the owner's agent works through all seven aimeat_app_space_* tools, and another
  *   person's agent and an agent without app:write are refused; a deleted app takes its space and its
  *   id with it.
+ *   An upload address stores the bytes sent to it (owner in person, publisher, the owner's agent with
+ *   app:write only), and refuses them once the writer was lowered to drafter or lost app:write.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-space
  * @version-history
+ *   v1.1.0 — 2026-12-13 — The bytes are sent to the upload addresses; before, the suite checked only
+ *     that an address was made (wish-sovelluksen-omaan-tilaan-voi-ladata-suuren-tiedoston-latauso).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
@@ -36,6 +40,12 @@ const page = (filename: string) => [
 ].join('\n');
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 type Who = { name: string; token: string };
+const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f00f0005fe02fea72d7e3a0000000049454e44ae426082', 'hex');
+/** PUT the bytes to an upload address, on this test's node whatever host the address names. */
+const putTo = async (uploadUrl: string, bytes: Buffer, type = 'image/png') => {
+  const res = await fetch(`${BASE}${new URL(uploadUrl).pathname}`, { method: 'PUT', headers: { 'Content-Type': type }, body: bytes });
+  return { status: res.status, body: await res.json().catch(() => ({})) as { error?: string; message?: string; key?: string; size?: number } };
+};
 
 (async () => {
   console.log('\n── App space ──');
@@ -167,7 +177,7 @@ type Who = { name: string; token: string };
   });
 
   await test('a file is stored, served to anyone from a public folder with nosniff and a sandbox policy, and listed', async () => {
-    const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f00f0005fe02fea72d7e3a0000000049454e44ae426082', 'hex');
+    const png = PNG;
     const up = await fetch(`${BASE}${at('/files/art/ship.png')}`, { method: 'PUT', headers: { ...auth(owner.token), 'Content-Type': 'image/png' }, body: png });
     assert(up.status === 201, `upload: ${up.status} ${await up.text()}`);
     const r = await fetch(`${BASE}${at('/files/art/ship.png')}`);
@@ -203,6 +213,45 @@ type Who = { name: string; token: string };
     }
   });
 
+  // Until 2026-12-13 no test sent bytes to an upload address of a space, and the PUT refused every one:
+  // it looked the space's name up as an account (services/upload/principal.ts). The first half is the
+  // designed use, the second the rights the PUT asks again inside the address's hour.
+  await test('an upload address of the space stores the bytes for the owner in person and a publisher, and is refused once the writer loses the right', async () => {
+    const mint = (who: Who, path: string) => json(at('/upload-url'), { method: 'POST', headers: auth(who.token), body: JSON.stringify({ path, mime_type: 'image/png' }) });
+    const own = await mint(owner, 'art/big-owner.png');
+    assert(own.status === 200, `owner's address: ${own.status} ${JSON.stringify(own.body?.error)}`);
+    const landed = await putTo(own.body.data.upload_url, PNG);
+    assert(landed.status === 200, `owner's PUT: ${landed.status} ${JSON.stringify(landed.body)}`);
+    const back = await fetch(`${BASE}${at('/files/art/big-owner.png')}`);
+    assert(back.status === 200 && Buffer.from(await back.arrayBuffer()).equals(PNG), `the owner's file reads back: ${back.status}`);
+
+    const pub = await mint(publisher, 'art/big-publisher.png');
+    assert(pub.status === 200, `publisher's address: ${pub.status} ${JSON.stringify(pub.body?.error)}`);
+    const pubLanded = await putTo(pub.body.data.upload_url, PNG);
+    assert(pubLanded.status === 200, `publisher's PUT: ${pubLanded.status} ${JSON.stringify(pubLanded.body)}`);
+
+    const later = await mint(publisher, 'art/after-demotion.png');
+    assert(later.status === 200, `publisher's second address: ${later.status}`);
+    const level = (l: string) => json(`/v1/apps/${owner.name}/${FILE}/dev-grants/${publisher.name}`, { method: 'PUT', headers: auth(owner.token), body: JSON.stringify({ level: l }) });
+    assert((await level('drafter')).status === 200, 'the owner lowers the publisher to drafter');
+    try {
+      const refused = await putTo(later.body.data.upload_url, PNG);
+      assert(refused.status === 401 && /no longer writes in this app space/.test(refused.body.message ?? ''), `a live address after the demotion: ${refused.status} ${JSON.stringify(refused.body)}`);
+    } finally {
+      assert((await level('publisher')).status === 200, 'the publisher level back');
+    }
+    expectRefusal(await get(owner, at('/files/art/after-demotion.png')), 404);
+
+    const agent = await makeAgent(BASE, owner, ['memory:read', 'app:write']);
+    const forAgent = await mint({ name: agent.name, token: agent.token }, 'art/after-narrow.png');
+    assert(forAgent.status === 200, `agent's address: ${forAgent.status} ${JSON.stringify(forAgent.body?.error)}`);
+    const narrowed = await json(`/v1/agents/${agent.name}/scopes`, { method: 'PATCH', headers: auth(owner.token), body: JSON.stringify({ scopes: ['memory:read'] }) });
+    assert(narrowed.status === 200, `narrow: ${narrowed.status} ${JSON.stringify(narrowed.body?.error)}`);
+    const noWord = await putTo(forAgent.body.data.upload_url, PNG);
+    assert(noWord.status === 401 && /app:write/.test(noWord.body.message ?? ''), `the agent's address without app:write: ${noWord.status} ${JSON.stringify(noWord.body)}`);
+    expectRefusal(await get(owner, at('/files/art/after-narrow.png')), 404);
+  });
+
   await test('the owner\'s agent works on the space through every tool; another person\'s agent and one without app:write are refused', async () => {
     const s = await openSession(BASE, (await makeAgent(BASE, owner, ['memory:read', 'app:write'])).token);
     const w = await callTool(s, 'aimeat_app_space_write', { app_id: appId, key: 'levels.mcp', value: { n: 1 }, side: 'draft' });
@@ -215,6 +264,11 @@ type Who = { name: string; token: string };
     assert(!text.isError && text.data?.file?.path === 'art/notes.txt', `inline upload: ${text.text}`);
     const big = await callTool(s, 'aimeat_app_space_upload', { app_id: appId, path: 'art/big.png', mime_type: 'image/png' });
     assert(!big.isError && /^https?:\/\//.test(big.data?.upload_url ?? ''), `upload address: ${big.text}`);
+    // The agent holds app:write and not storage:write: the space's word is the one asked at the PUT.
+    const landed = await putTo(big.data.upload_url, PNG);
+    assert(landed.status === 200, `the agent's PUT: ${landed.status} ${JSON.stringify(landed.body)}`);
+    const back = await callTool(s, 'aimeat_app_space_read', { app_id: appId, path: 'art/big.png' });
+    assert(!back.isError && back.data?.size === PNG.length, `the agent's file reads back: ${back.text}`);
     const p = await callTool(s, 'aimeat_app_space_promote', { app_id: appId, prefix: 'levels.mcp', only: 'keys' });
     assert(!p.isError && p.data?.keys === 1, `promote: ${p.text}`);
     const u = await callTool(s, 'aimeat_app_space_usage', { app_id: appId });

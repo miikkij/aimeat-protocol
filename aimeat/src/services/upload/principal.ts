@@ -33,11 +33,20 @@
  *   or by a credential that names no session, grant or PAT (an MCP OAuth token, an owner-key token)
  *   carries no credential ids, so the sign-out question is not asked of it: it works as before and
  *   lives an hour at most.
- * @structure uploadPrincipalRefusal(storage, verified) → string | null · UPLOAD_WORDS
+ *
+ *   AN APP'S OWN SPACE. A storage token whose subject is `app:<appId>` (services/app-space/files.ts)
+ *   names a space, not an account. The account asked is the app owner's, the app must still exist,
+ *   the writer the token names must still write that side (app-space/access.ts principalWritesSpace),
+ *   and an agent must still hold app:write (SPACE_WORDS).
+ * @structure uploadPrincipalRefusal(storage, verified) → string | null · UPLOAD_WORDS · SPACE_WORDS
  * @usage
  *   const refused = await uploadPrincipalRefusal(storage, verified);
  *   if (refused) return res.status(401).json({ success: false, error: 'TOKEN_INVALID', message: refused });
  * @version-history
+ *   v1.2.0 — 2026-12-13 — An app space token asks the app owner's account, the app, the writer's right
+ *     to the side and app:write. Before, the space's name was looked up as an account, nothing held
+ *     it, and every upload address of an app space was refused
+ *     (wish-sovelluksen-omaan-tilaan-voi-ladata-suuren-tiedoston-latauso).
  *   v1.1.0 — 2026-12-13 — Asks whether the session, app grant or personal access token that asked for
  *     the URL was signed out or revoked, and whether an agent still holds the upload's permission word
  *     (f-portionm2-presign-after-revoke).
@@ -50,10 +59,15 @@ import { madeAfter, ownerRefuses, tokenIssuedAt, type IssuedAt } from '../../aut
 import { credentialIdsRevoked } from '../../auth/credential-revoked.js';
 import { agentHoldsWordNow } from '../../auth/effective-scopes.js';
 import { OPERATOR_ADMIN_SCOPE } from '../../utils/scope-coverage.js';
+import { parseAppSpaceOwner } from '../../utils/app-id.js';
+import { principalWritesSpace } from '../app-space/access.js';
 
 /** The answer a refused upload carries: what happened and what to do, in plain words. */
 const GONE = 'The agent or app this upload URL was made for no longer exists, or was replaced. Nothing was stored.';
 const ACCOUNT = 'The account this upload URL was made for is closed or no longer the same account. Nothing was stored.';
+const SPACE_GONE = 'The app this upload URL was made for no longer exists. Nothing was stored.';
+const SPACE_RIGHT = 'The writer this upload URL was made for no longer writes in this app space. Nothing was stored. '
+    + 'The app\'s owner gives the right back on the app\'s page; then ask for a new upload URL.';
 const SIGNED_OUT = 'The sign-in or access token this upload URL was made with was signed out or revoked. Nothing was stored. Sign in again and ask for a new upload URL.';
 const wordGone = (words: readonly string[]) =>
     `The agent this upload URL was made for no longer has the ${words.join(' or ')} permission. Nothing was stored. `
@@ -70,8 +84,8 @@ const wordGone = (words: readonly string[]) =>
  *   skill     — aimeat_skill_publish: skills:write
  *   font      — PUT /v1/themes/fonts/:family, aimeat_theme_font_save: the operator's agent holding
  *               site:theme-write (services/themes/service.ts callerIsOperator)
- * An app space upload (services/app-space/files.ts) is minted for the app's space, not for an agent,
- * so it is not asked.
+ * An upload into an app's own space (services/app-space/files.ts) is a storage upload whose subject is
+ * the space; its mint asks app:write (services/app-space/access.ts), so the PUT asks SPACE_WORDS.
  */
 export const UPLOAD_WORDS: Record<VerifiedUploadToken['utype'], readonly string[]> = {
     storage: ['storage:write'],
@@ -81,6 +95,9 @@ export const UPLOAD_WORDS: Record<VerifiedUploadToken['utype'], readonly string[
     skill: ['skills:write'],
     font: ['site:theme-write'],
 };
+
+/** The word an agent's write into an app's own space needs, at the mint and at the PUT. */
+export const SPACE_WORDS: readonly string[] = ['app:write'];
 
 /** Is the agent or ecosystem app `principal` gone, as of a token issued at `issued`? */
 async function principalGone(
@@ -113,11 +130,21 @@ export async function uploadPrincipalRefusal(
 ): Promise<string | null> {
     const issued = tokenIssuedAt(verified);
     const actor = verified.actor || verified.sub;
+    const space = verified.utype === 'storage' ? parseAppSpaceOwner(verified.sub) : null;
     if (await principalGone(storage, actor, issued, verified.actorIsAgent)) return GONE;
     if (await accountGone(storage, actor, issued)) return ACCOUNT;
-    if (localAccountOf(verified.sub) !== localAccountOf(actor) && await accountGone(storage, verified.sub, issued)) return ACCOUNT;
+    if (space) {
+        // The bucket is an app's space, never an account: the account asked is the app owner's, and
+        // the writer is asked whether it still writes this side.
+        const app = await storage.getAppIdentity(space.appId);
+        if (!app) return SPACE_GONE;
+        if (localAccountOf(app.ownerGhii) !== localAccountOf(actor) && await accountGone(storage, app.ownerGhii, issued)) return ACCOUNT;
+        if (!(await principalWritesSpace(storage, app, actor, space.side))) return SPACE_RIGHT;
+    } else if (localAccountOf(verified.sub) !== localAccountOf(actor) && await accountGone(storage, verified.sub, issued)) {
+        return ACCOUNT;
+    }
     if (verified.credential && await credentialIdsRevoked(verified.credential)) return SIGNED_OUT;
-    const words = UPLOAD_WORDS[verified.utype];
+    const words = space ? SPACE_WORDS : UPLOAD_WORDS[verified.utype];
     if (verified.actorIsAgent && words && !(await agentHoldsWordNow(storage, actor, words))) return wordGone(words);
     return null;
 }

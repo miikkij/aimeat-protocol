@@ -18,6 +18,10 @@
  *   spaceUploadUrl · deleteSpaceFile
  * @usage const out = await uploadSpaceFile(deps, { caller, appId, path: 'art/ship.png', data, mimeType });
  * @version-history
+ *   v1.1.0 — 2026-12-13 — The upload address and the inline upload name the writer (`provenance.actor`,
+ *     the caller's principal). The token's subject stays the space; without an actor the PUT asked
+ *     the space as if it were an account and refused every upload address
+ *     (wish-sovelluksen-omaan-tilaan-voi-ladata-suuren-tiedoston-latauso).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -43,6 +47,13 @@ export function isSpacePath(path: unknown): path is string {
 type Deps = { storage: Storage; config: AimeatConfig };
 type Refusal = { ok: false; status: number; code: string; message: string };
 type Ask = Omit<AppSpaceAsk, 'act' | 'part'>;
+
+/**
+ * The principal that writes, never the space: an app space is no principal (access.ts), so a file
+ * written in it names the person, agent or app token that wrote it, as a key written in it does
+ * (memory.ts provenanceForWrite).
+ */
+const writerOf = (ask: Ask) => ({ actor: ask.caller.principal, scopes: ask.caller.scopes, pipeline: 'app-space.files' });
 
 const badPath = (path: unknown): Refusal => ({
   ok: false, status: 400, code: 'INVALID_INPUT',
@@ -103,6 +114,7 @@ export async function uploadSpaceFile(
   if (!d.ok) return d;
   const out = await writeStorageFile(deps, appSpaceOwner(d.app.appId, d.side), {
     key: SPACE_FILE_PREFIX + ask.path, data: ask.data, mimeType: ask.mimeType, visibility: 'private',
+    provenance: writerOf(ask),
   });
   if (!out.ok) return out;
   return { ok: true, side: d.side, file: metaOf(out.file, null), overage_morsels: out.overageMorsels };
@@ -118,8 +130,11 @@ export async function spaceUploadUrl(
   if (!isSpacePath(ask.path)) return badPath(ask.path);
   const d = await decideAppSpace(deps, { ...ask, act: 'write', part: { kind: 'files', path: ask.path } });
   if (!d.ok) return d;
+  // The writer rides in the token as its actor: the PUT asks whether that writer still exists and
+  // still writes this side (services/upload/principal.ts), and the file records who wrote it.
   const out = await mintStorageUploadUrl(deps, appSpaceOwner(d.app.appId, d.side), {
     key: SPACE_FILE_PREFIX + ask.path, mimeType: ask.mimeType, visibility: 'private',
+    provenance: writerOf(ask),
   });
   if (!out.ok) return out;
   return { ok: true, side: d.side, upload_url: out.uploadUrl, content_type: out.contentType, max_bytes: out.maxBytes, expires_in_seconds: out.expiresInSeconds };
