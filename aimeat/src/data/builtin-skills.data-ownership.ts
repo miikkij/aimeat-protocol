@@ -29,6 +29,8 @@
  * @version-history
  *   v1.3.16 — 2026-12-13 — The rule underneath: a change to a record or file that is public already waits
  *     in one grouped request per agent (services/publish-requests/public-update.ts).
+ *   v1.3.16 — 2026-12-13 — Section 6: erasure tells the peer servers that hold the person's member account,
+ *     and each erases it (services/federation/member-account/notice.ts; federation phase 2).
  *   v1.3.15 — 2026-12-13 — Section 6: erasure removes the person's own file stores, the sealed key and the
  *     operator's approval (services/owner/erasure.ts step own_file_stores).
  *   v1.3.14 — 2026-12-12 — Section 6: the erasure takes back AI functions shared with the person by name, and their run counts.
@@ -486,7 +488,10 @@ let knowledge age, and you should offer them, not wait to be asked:
   list of the nodes that sell their packages and their package subscriptions, with the saved
   payment reference, go. A data processing agreement the operator made with
   them stays as the operator's record, without their account. One line stays in the node's list of data subject requests too: the
-  account name and when the erasure was done, as the proof that it was. Their name becomes free for
+  account name and when the erasure was done, as the proof that it was. When they signed in on
+  other AIMEAT servers through this one and got an account of their own there (a member account),
+  this server tells those servers once, and each erases that account as it erases its own; a server
+  that was down at that moment keeps it until its operator removes it. Their name becomes free for
   someone else. If that person later publishes an app at one of their old app addresses, or a
   portfolio at their old portfolio address, a visitor's browser clears what the old page stored there
   on its first visit, so the new page never sees it.
