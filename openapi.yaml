@@ -85024,7 +85024,9 @@ paths:
       summary: The owner asks the agent to take its capability test
       description: |
         Gives the agent a task that asks it to take the test; the task wakes it as any task does.
-        The owner in person.
+        The owner in person. A runtime that starts the task closes it itself; a task that never
+        started (the agent's tasks wait for the owner's Start) is closed by the node with the level
+        when the agent finishes the test.
       tags: [Agents]
       security:
         - BearerAuth: []

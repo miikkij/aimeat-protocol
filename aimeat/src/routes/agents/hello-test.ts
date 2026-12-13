@@ -12,6 +12,8 @@
  *   The test is a recommendation, never a gate, and its level limits nothing by itself
  *   (decision-agentin-tunnukset-ja-hello-integraation-kyvykkyyskoe-viisi-l).
  * @version-history
+ *   v1.1.0 — 2026-12-13 — HELLO_TEST_TASK lives in the service, which closes a request that never
+ *     started when the test finishes.
  *   v1.0.0 — 2026-12-13 — Initial (wish-hello-integraatio-uusiksi-k-sikirjat-taidot-ja-turvallinen-k).
  */
 
@@ -31,6 +33,7 @@ import { readerFor } from '../../services/classification/reader.js';
 import { createTask } from '../../services/agent/task-write.js';
 import {
     startCapabilityTest, memoryProbe, checkCode, restrictedCall, finishCapabilityTest, publicCapabilityMap, wakeTaskGiver,
+    HELLO_TEST_TASK,
 } from '../../services/onboarding/capability-test.js';
 
 const HelloTestSchema = z.object({
@@ -46,12 +49,6 @@ const HelloTestSchema = z.object({
 
 const STATUS: Record<string, number> = {
     AGENT_NOT_FOUND: 404, NO_TEST_RUNNING: 409, INVALID_INPUT: 400, PERMISSION_REQUIRED: 403, NOT_FOUND: 404,
-};
-
-/** The task text an agent gets when its owner asks for the test. */
-export const HELLO_TEST_TASK = {
-    title: 'Capability test',
-    description: 'Take your capability test: call aimeat_hello_test with action "start", do each step it gives for real, then call it with action "finish". Your owner asked for it; the result is your capability map.',
 };
 
 export function agentHelloTestRouter(config: AimeatConfig, storage: Storage): Router {

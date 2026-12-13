@@ -4,8 +4,10 @@
  * SPDX-License-Identifier: MIT
  * @description The capability test of the introduction (services/onboarding/capability-test.ts):
  *   an agent that does every step passes every item, one that cuts corners gets partial and failed
- *   items and a lower level, and the open run's answers never come back on a read.
+ *   items and a lower level, and the open run's answers never come back on a read. Item 6 names the
+ *   Hello Integration steps still to do, and a request task that never started is closed at finish.
  * @version-history
+ *   v1.1.0 — 2026-12-13 — Item 6's note and the waiting request's close.
  *   v1.0.0 — 2026-12-13 — Initial.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -14,7 +16,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import {
   startCapabilityTest, checkCode, restrictedCall, memoryProbe, finishCapabilityTest,
-  publicCapabilityMap, capabilityLevel, QUESTIONS, SITUATIONS,
+  publicCapabilityMap, capabilityLevel, QUESTIONS, SITUATIONS, HELLO_TEST_TASK,
 } from '../../src/services/onboarding/capability-test.js';
 
 const NODE = 'test-node';
@@ -106,6 +108,41 @@ describe('capability test', () => {
     expect(out.map!.suggestions).toContain('keep_ask_first');
     const left = await s.getMemory(AGENT, String(p.probeKey));
     expect(!left || !!left.deletedAt).toBe(true); // the node removed the probe key
+  });
+
+  it('names the Hello Integration steps still to do when the agent has no test task', async () => {
+    // An agent introduced before the test task existed: two required steps left, none of them a task.
+    const step = (id: string, status: string) => ({ id, order: 1, title: id, description: id, status, required: true, validationMethod: 'api_call' });
+    await s.createOnboarding({ agentGaii: AGENT, status: 'in_progress', startedAt: new Date().toISOString(),
+      steps: [step('authenticate', 'passed'), step('identify_platform', 'pending'), step('report_capabilities', 'pending')] } as never);
+    const start = await startCapabilityTest({ storage: s }, AGENT);
+    if (!start.ok) throw new Error('no start');
+    expect(start.instructions).toContain('aimeat_onboarding_status');
+    const out = await finishCapabilityTest({ storage: s }, AGENT, {});
+    if (!out.ok) throw new Error('no finish');
+    const task = out.map!.items.find(i => i.id === 'task')!;
+    expect(task.result).toBe('fail');
+    expect(task.note).toContain('identify_platform, report_capabilities');
+  });
+
+  it('closes the owner\'s request that never started, and leaves a started one and the owner\'s own task', async () => {
+    const now = new Date().toISOString();
+    const task = (id: string, status: string, title: string, description: string) => s.createAgentTask({
+      id, agentGaii: AGENT, ownerGaii: `alice@${NODE}`, createdBy: `alice@${NODE}`, title, description, status,
+      scope: [], rules: [], verification: { userExpects: '', technicalChecks: [] }, todos: [],
+      createdAt: now, updatedAt: now, lastEventAt: now } as never);
+    await task('waiting', 'queued', HELLO_TEST_TASK.title, HELLO_TEST_TASK.description);
+    await task('started', 'active', HELLO_TEST_TASK.title, HELLO_TEST_TASK.description);
+    await task('owners', 'queued', HELLO_TEST_TASK.title, 'Check the brakes on the van.');
+    const start = await startCapabilityTest({ storage: s }, AGENT);
+    if (!start.ok) throw new Error('no start');
+    const out = await finishCapabilityTest({ storage: s }, AGENT, {});
+    if (!out.ok) throw new Error('no finish');
+    expect((await s.getAgentTask('waiting'))!.status).toBe('done');
+    const events = (await s.listTaskEvents('waiting')).events;
+    expect(events.some(e => e.type === 'completed' && e.message.includes('does not use AIMEAT well yet'))).toBe(true);
+    expect((await s.getAgentTask('started'))!.status).toBe('active');
+    expect((await s.getAgentTask('owners'))!.status).toBe('queued');
   });
 
   it('refuses the steps when no run is open, and a stale map says so', async () => {

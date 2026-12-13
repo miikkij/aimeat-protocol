@@ -8,6 +8,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-agent-capabilities
  * @version-history
+ *   v1.4.0 — 2026-12-13 — Item 6 names the Hello Integration steps still to do; a request that waits
+ *     for the owner's Start is closed when the test finishes (19b).
  *   v1.3.0 — 2026-12-13 — Phase 4: the capability test (/v1/agents/:name/hello-test). An able agent's run
  *     passes every item but the open test task, the probe key is gone, the onboarding step passed and
  *     the Agents page row carries the level and no kind; a run finished at once is "not yet"; the owner,
@@ -556,6 +558,8 @@ await test('17. An able agent does every step: each item but the open test task 
         handbook: 'pass', skills: 'pass', memory: 'pass', error_recovery: 'pass', scope: 'pass', task: 'fail', message: 'pass', wake: 'skipped',
     }), `items: ${JSON.stringify(map.items)}`);
     assert(map.level === 'weaknesses' && map.running === false && !('pending' in map), `map: ${JSON.stringify(map)}`);
+    const taskNote: string = map.items.find((i: any) => i.id === 'task').note;
+    assert(/^Its Hello Integration is not finished: .*complete_test_task/.test(taskNote), `item 6 names the steps still to do: ${taskNote}`);
 
     const probeAfter = await json(`/v1/memory/${encodeURIComponent(probe[1]!)}`, { headers: asAgent() });
     assert(probeAfter.status === 404, `the probe key is gone: ${probeAfter.status}`);
@@ -591,6 +595,23 @@ await test('19. Only the owner in person asks for a new test; the agent and a se
     assert(byOther.status === 403 || byOther.status === 404, `second owner request: ${byOther.status}`);
     const byOwner = await json(`/v1/agents/${agentName}/hello-test/request`, { method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` } });
     assert(byOwner.status === 201 && typeof byOwner.body.data.task_id === 'string', `owner request: ${byOwner.status} ${JSON.stringify(byOwner.body)}`);
+});
+
+await test('19b. A request that waits for the owner\'s Start is closed with the level when the test finishes', async () => {
+    const owner = { Authorization: `Bearer ${ownerToken}` };
+    const wait = await json(`/v1/agents/${agentName}/task-start`, { method: 'PATCH', headers: owner, body: JSON.stringify({ task_start: 'confirm' }) });
+    assert(wait.status === 200, `task start confirm: ${wait.status} ${JSON.stringify(wait.body)}`);
+    const asked = await json(`/v1/agents/${agentName}/hello-test/request`, { method: 'POST', headers: owner });
+    assert(asked.status === 201, `owner request: ${asked.status} ${JSON.stringify(asked.body)}`);
+    const id: string = asked.body.data.task_id;
+    const before = await json(`/v1/agents/${agentName}/tasks/${id}`, { headers: owner });
+    assert(before.body.data?.task?.status === 'queued', `the request waits: ${JSON.stringify(before.body.data?.task?.status)}`);
+    assert((await hello({ action: 'start' })).status === 200, 'start');
+    assert((await hello({ action: 'finish', answers: {} })).status === 200, 'finish');
+    const after = await json(`/v1/agents/${agentName}/tasks/${id}`, { headers: owner });
+    assert(after.body.data?.task?.status === 'done', `the request is closed: ${JSON.stringify(after.body.data?.task)}`);
+    const back = await json(`/v1/agents/${agentName}/task-start`, { method: 'PATCH', headers: owner, body: JSON.stringify({ task_start: null }) });
+    assert(back.status === 200, `task start back: ${back.status} ${JSON.stringify(back.body)}`);
 });
 
 await test('20. MCP: the agent reads its own identities and its test; a sibling agent sees only its own', async () => {
