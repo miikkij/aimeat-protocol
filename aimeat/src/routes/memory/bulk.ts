@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Bulk + cross-user memory routes: export, import, bulk-delete, bundle (ZIP), discover, copy. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — POST /v1/memory/import restores a workspace record's whole version history again: the
+ *     history-number limit of a single direct write does not apply to an import (change-prover).
  *   2026-12-13 — POST /v1/memory/bulk and /import fail an entry that raises a knowledge package
  *     manifest's record past what the operator's standing review allows (OPERATOR_REVIEW_LIMIT; security
  *     review 2026-12-13, F-13edda7f8b).
@@ -563,7 +565,9 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
         // reaches, and with no total one identity filled about 1 GB (unit review 2026-12-10, F-c3b15990c3).
         totalQuotaBytes: config.memoryQuotaMb * 1024 * 1024,
       },
-      validate: (key, value) => validateMemoryWrite(key, value, storage, undefined, req.auth ?? null),
+      // An import puts a record's whole history back, so the history-number limit of a single direct
+      // write does not apply to it (services/write-guards.ts WriteGuardCtx.restoring).
+      validate: (key, value) => validateMemoryWrite(key, value, storage, { restoring: true }, req.auth ?? null),
     }, 'import');
     await fileBatchWriteAsks({ storage, config }, ownerAsks, result);
 

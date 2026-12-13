@@ -45,7 +45,7 @@ const AGENT = `star#${ALICE_GHII}`;
 const APP = `${ALICE}/shop.html`;
 const BOB_APP = `${BOB}/game.html`;
 /** Values that are credentials or secrets: none may appear anywhere in the export. */
-const SECRETS = ['OLD-CIPHERTEXT-', 'SEALED-STORE-KEY','SEALED-MCP-CREDENTIAL', 'push-token-secret', 'push-auth-secret', 'aimeat-verify=dns-secret', 'cs_card_page_secret', 'reservation-nonce-secret'];
+const SECRETS = ['INSTANCE-SECRET-CIPHERTEXT', 'OLD-CIPHERTEXT-', 'SEALED-STORE-KEY','SEALED-MCP-CREDENTIAL', 'push-token-secret', 'push-auth-secret', 'aimeat-verify=dns-secret', 'cs_card_page_secret', 'reservation-nonce-secret'];
 
 let storage: Storage;
 let config: AimeatConfig;
@@ -94,7 +94,7 @@ async function seed(): Promise<void> {
     actions: [{ id: 'run', method: 'POST', path: '/run', inputSchema: {}, outputSchema: {}, scriptContent: 'export default async () => 1;' }],
     config: {}, limits: { memoryMb: 16, timeoutMs: 1000, maxApiCalls: 1 }, federation: { advertise: false, capabilities: [] }, installedBy: ALICE_GHII, installedAt: at,
   } as never);
-  await storage.createExtensionInstance({ id: `i-${RUN}`, extensionName: `alice-tool-${RUN}`, config: { city: 'Oulu' }, status: 'active', createdBy: ALICE_GHII, createdAt: at, updatedAt: at });
+  await storage.createExtensionInstance({ id: `i-${RUN}`, extensionName: `alice-tool-${RUN}`, config: { city: 'Oulu', apiKey: { encrypted: 'iv:tag:INSTANCE-SECRET-CIPHERTEXT' }, __secretKeys: ['apiKey'] }, status: 'active', createdBy: ALICE_GHII, createdAt: at, updatedAt: at });
   // knowledge_links (a link the person made in another namespace), knowledge_reviews
   await storage.createLink({ source: `packages/p-${RUN}/manifest`, target: 'notes.two', relation: 'references', description: 'alice linked it', linked_at: at, linked_by: ALICE_GHII } as never, BOB_GHII);
   await storage.createReview({ id: `rv-${RUN}`, packageId: `packages/p-${RUN}/manifest`, operatorGaii: ALICE_GHII, reason: 'routine_review', customText: 'reviewed by alice', action: 'approved', timestamp: at } as never);

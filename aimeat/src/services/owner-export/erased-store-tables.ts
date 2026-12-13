@@ -25,8 +25,10 @@
  * @version-history
  *   v1.0.0 — 2026-12-13 — Initial (decision 4 of the M4 security review: the export carries every store
  *     the erasure deletes as the person's own).
+ *   v1.0.1 — 2026-12-13 — An extension instance's encrypted settings show as the mask (change-prover).
  */
 import type { Storage, FlagRecord, OwnerUsagePage } from '../../storage/interface.js';
+import { isEncryptedValue, SECRET_MASK, SECRET_KEYS_FIELD } from '../extension/secrets.js';
 import { toPublicMcpServer } from '../../models/mcp-server-schemas.js';
 import { ExportList } from './export-list.js';
 
@@ -107,6 +109,16 @@ async function agentV2PushConfigs(storage: Storage, owner: string) {
 }
 
 /** The extensions the person or an agent of theirs installed: the facts, not the code or the settings. */
+/** An instance's settings with every encrypted value shown as the mask and the secret-key marker dropped. */
+function maskedConfig(config: Record<string, unknown> | undefined): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(config ?? {})) {
+    if (k === SECRET_KEYS_FIELD) continue;
+    out[k] = isEncryptedValue(v) ? SECRET_MASK : v;
+  }
+  return out;
+}
+
 async function extensionsInstalled(storage: Storage, who: WhoExports) {
   const ids = new Set(identitiesOf(who));
   return (await storage.listExtensions({ lean: true })).filter(e => ids.has(e.installedBy)).map(e => ({
@@ -176,7 +188,9 @@ export async function* tableSections(
   yield ['extensions_installed', await extensionsInstalled(storage, who)];
   const instances = [];
   for (const id of [who.ghii, who.name]) instances.push(...await allPages(p => storage.listExtensionInstancesByOwner(id, p)));
-  yield ['extension_instances', instances];
+  // A secret setting of an instance is stored encrypted and never leaves the node: every encrypted
+  // value shows as the mask, as every REST answer about instances shows it (maskSecretFields).
+  yield ['extension_instances', instances.map(i => ({ ...i, config: maskedConfig(i.config) }))];
 
   yield ['knowledge_links', await allPages(p => storage.listLinksOfIdentities(identitiesOf(who), p))];
   yield ['knowledge_reviews', await allPages(p => storage.listReviewsByOperator(who.ghii, p))];

@@ -20,6 +20,8 @@
  * @usage Called from validateMemoryWrite (every write surface funnels through it) and from the
  *   external delete routes. The publish path passes { viaPublish, expectedVersion }.
  * @version-history
+ *   2026-12-13 — WriteGuardCtx.restoring: a memory import restores a whole history, so the
+ *     history-number limit does not apply to it (change-prover).
  *   2026-12-13 — A direct write of a `.version.N` history row in a declared workspace space, or of an
  *     organism-level record, may take at most the number the next publish would take (the record's
  *     highest version plus one), in every space and not only a guarded one. A key with any number was
@@ -48,6 +50,10 @@ export interface WriteGuardCtx {
   viaPublish?: boolean;
   /** The version the publisher believes is current (optimistic lock). */
   expectedVersion?: number | null;
+  /** True when a memory import puts a record's whole history back: its rows are checked before any
+   *  is stored, so the history-number limit of a single direct write would refuse every row after the
+   *  first. The prune keeps the newest numbers that exist, so a forged number costs one snapshot at most. */
+  restoring?: boolean;
 }
 
 export interface WorkspaceRecordKeyParts {
@@ -171,7 +177,7 @@ export async function checkWriteGuard(
 ): Promise<ValidationResult> {
   const parts = parseWorkspaceRecordKey(key);
   // Before the byte-identical pass below: a history row with an identical value still sets the number.
-  if (!ctx?.viaPublish) {
+  if (!ctx?.viaPublish && !ctx?.restoring) {
     const jump = await historyNumberRefusal(key, parts, storage);
     if (jump) return jump;
   }
