@@ -5,6 +5,8 @@
  * @description Public memory reads, organism + workspace lifecycle, wallet transactions, HTML apps, extensions, IAM design, and cortex tool definitions (incl. operator-only aimeat_admin_mint).
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-14 — aimeat_workspace_publish says that with the publish gate on it files an approval for a
+ *     person and answers with it; it said the tool refuses and the draft waits.
  *   2026-12-13 — aimeat_workspace_update's add_spaces says that a row space may name apps, and that every
  *     member who uses a named app reads all rows of that space, also without a workspace grant
  *     (decided 2026-12-13, F-b3f07b038b).
@@ -549,7 +551,7 @@ export const organismsWorkspacesAppsTools = [
     },
     {
         name: 'aimeat_workspace_publish',
-        description: 'Publish a draft → snapshots it to a new immutable .version.N + the live .latest and consumes the draft. Schema-validated. If the workspace\'s publish gate is on, this refuses and asks you to leave the draft for human review instead. When the place\'s AI rules make a publish wait for a person (AGENT_APPROVAL_REQUIRED), pass `note`: the approver reads it with the title and what changed. Do not publish without the owner\'s go-ahead unless told to run autonomously. Member-only.',
+        description: 'Publish a draft → snapshots it to a new immutable .version.N + the live .latest and consumes the draft. Schema-validated. If the organism\'s publish gate is on, nothing is published: the node files an approval for a person and answers with its id and where it is decided (PUBLISH_APPROVAL_REQUIRED, or `gated: true` with the approval). Tell your person and do not publish it again: approving it publishes the draft. When the place\'s AI rules make a publish wait for a person (AGENT_APPROVAL_REQUIRED), pass `note`: the approver reads it with the title and what changed. Do not publish without the owner\'s go-ahead unless told to run autonomously. Member-only.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Publish Workspace Draft', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },

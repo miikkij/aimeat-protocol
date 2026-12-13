@@ -21,6 +21,10 @@
  *   its own: an unregistered tool, a malformed argument and a working gate all read as isError.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-organism-namespace
  * @version-history
+ *   v1.2.0 — 2026-12-14 — With the publish gate on, aimeat_workspace_publish files the approval the
+ *     REST publish files and answers PUBLISH_APPROVAL_REQUIRED; a second call files no second one,
+ *     approving it publishes the draft, a non-member and a member without write access file nothing,
+ *     and the batch publish still answers 409 GATE_ENABLED. Failed on the old code first.
  *   v1.1.0 — 2026-11-15 — Audit M047: after A bans B, B's write to its own member namespace is refused
  *     ACCESS_DENIED over MCP and HTTP (the active-membership floor).
  *   v1.0.0 — 2026-08-11 — Initial (August 2026 audit: the organism rule moves to a shared service).
@@ -304,6 +308,87 @@ async function run() {
         assert(/approval|gate/i.test(p.text), `expected the gate's own wording, got: ${p.text.slice(0, 300)}`);
     });
 
+    // ── The gated MCP publish files the approval POST /v1/organisms/:id/publish files ───────────
+    //
+    // The tool answered 409 GATE_ENABLED and filed nothing, so the agent had no approval to point
+    // its person at, while the REST route and the connector's dispatch of the same tool filed one.
+    // It now files the same approval and answers PUBLISH_APPROVAL_REQUIRED, still as an error,
+    // because nothing was published; asking again answers the same approval.
+    const publishApprovals = async (instance: string) => {
+        const r = await json(`/v1/organisms/${orgId}/approvals?status=pending`, { headers: { Authorization: `Bearer ${A.ownerToken}` } });
+        assert(r.status === 200, `approvals ${r.status}: ${JSON.stringify(r.body?.error)}`);
+        return (r.body.data.approvals as any[]).filter(a => a.action === 'publish' && a.arguments?.instance === instance);
+    };
+    /** The opened record `id` from aimeat_workspace_read, wherever the answer nests it. */
+    const findItem = (node: any, id: string): any => {
+        if (!node || typeof node !== 'object') return null;
+        if (node.id === id && 'published' in node) return node;
+        for (const v of Object.values(node)) { const hit = findItem(v, id); if (hit) return hit; }
+        return null;
+    };
+    const readGated = async () => {
+        const r = await callTool(A, 'aimeat_workspace_read', { organism_id: orgId, ws: wsId, ids: ['gated'] });
+        assert(!r.isError, `workspace read failed: ${r.text.slice(0, 300)}`);
+        const item = findItem(JSON.parse(r.text), 'gated');
+        assert(item !== null, `no record "gated" in the read: ${r.text.slice(0, 400)}`);
+        return item;
+    };
+
+    await test('the gated MCP publish filed one pending approval, answered PUBLISH_APPROVAL_REQUIRED, and a second call files no second one', async () => {
+        const again = await callTool(B, 'aimeat_workspace_publish', {
+            organism_id: orgId, ws: wsId, namespace: 'shared.docs', id: 'gated',
+        });
+        assert(again.isError, `the second call published: ${again.text.slice(0, 300)}`);
+        assert(again.text.startsWith('PUBLISH_APPROVAL_REQUIRED:'), `expected PUBLISH_APPROVAL_REQUIRED, got: ${again.text.slice(0, 300)}`);
+        const pending = await publishApprovals('gated');
+        assert(pending.length === 1, `expected one pending publish approval, found ${pending.length}`);
+        assert(pending[0].actor === B.agentGaii, `the approval names ${pending[0].actor}, not B's agent`);
+        assert(again.text.includes(pending[0].id), `the answer does not name approval ${pending[0].id}: ${again.text.slice(0, 300)}`);
+        assert(again.text.includes(`/v1/organisms/${orgId}/approvals?status=pending`), `the answer does not say where the approvals are: ${again.text.slice(0, 300)}`);
+        const item = await readGated();
+        assert(item.published === false, `the record was published before the approval: ${JSON.stringify(item).slice(0, 300)}`);
+    });
+
+    const C = await setupParty('c');
+    await test('C, not a member, is refused the publish and files no approval', async () => {
+        const before = (await publishApprovals('gated')).length;
+        const p = await callTool(C, 'aimeat_workspace_publish', { organism_id: orgId, ws: wsId, namespace: 'shared.docs', id: 'gated' });
+        assert(p.isError && !p.text.includes('PUBLISH_APPROVAL_REQUIRED'), `a non-member's publish: ${p.text.slice(0, 300)}`);
+        assert((await publishApprovals('gated')).length === before, 'a non-member filed an approval');
+    });
+
+    await test('C, a member without the contributor grant, is refused the publish and files no approval', async () => {
+        const add = await callTool(A, 'aimeat_organism_member_add', { organism_id: orgId, ghii: C.owner, role: 'member' });
+        assert(!add.isError, `member add failed: ${add.text.slice(0, 300)}`);
+        const before = (await publishApprovals('gated')).length;
+        const p = await callTool(C, 'aimeat_workspace_publish', { organism_id: orgId, ws: wsId, namespace: 'shared.docs', id: 'gated' });
+        assert(p.isError && !p.text.includes('PUBLISH_APPROVAL_REQUIRED'), `a member without write access: ${p.text.slice(0, 300)}`);
+        assert((await publishApprovals('gated')).length === before, 'a member without write access filed an approval');
+    });
+
+    await test('the batch publish still answers 409 GATE_ENABLED with the gate on, and files nothing', async () => {
+        const w = await callTool(B, 'aimeat_workspace_write', { organism_id: orgId, ws: wsId, space: 'doc', id: 'gated2', value: { title: 'B batch draft' } });
+        assert(!w.isError, `B could not write the second draft: ${w.text.slice(0, 300)}`);
+        const r = await json(`/v1/organisms/${orgId}/workspace/records/publish`, {
+            method: 'POST', headers: { Authorization: `Bearer ${B.agentToken}` },
+            body: JSON.stringify({ ws: wsId, namespace: 'shared.docs', instances: ['gated2'] }),
+        });
+        assert(r.status === 409 && r.body?.error?.code === 'GATE_ENABLED', `batch with the gate on: ${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data)}`);
+        assert((await publishApprovals('gated2')).length === 0, 'the batch filed an approval');
+    });
+
+    await test('A approves the approval the tool filed, and that publishes B\'s draft', async () => {
+        const [approval] = await publishApprovals('gated');
+        assert(approval !== undefined, 'no pending publish approval to approve');
+        const d = await json(`/v1/organisms/${orgId}/approvals/${approval.id}`, {
+            method: 'POST', headers: { Authorization: `Bearer ${A.ownerToken}` }, body: JSON.stringify({ decision: 'approve' }),
+        });
+        assert(d.status === 200 && d.body?.data?.approval?.status === 'approved', `approve: ${d.status} ${JSON.stringify(d.body?.error ?? d.body?.data)}`);
+        const item = await readGated();
+        assert(item.published === true, `the approved draft was not published: ${JSON.stringify(item).slice(0, 300)}`);
+        assert((await publishApprovals('gated')).length === 0, 'the approval is still pending');
+    });
+
     await test('A, the workspace creator, CAN still write its content over MCP', async () => {
         const r = await callTool(A, 'aimeat_memory_write', {
             key: `organism.${orgId}.w.${wsId}.doc.own`,
@@ -330,6 +415,7 @@ async function run() {
     await json(`/v1/organisms/${orgId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${A.ownerToken}` } });
     await json(`/v1/owners/${A.owner}`, { method: 'DELETE', headers: { Authorization: `Bearer ${A.ownerToken}` } });
     await json(`/v1/owners/${B.owner}`, { method: 'DELETE', headers: { Authorization: `Bearer ${B.ownerToken}` } });
+    await json(`/v1/owners/${C.owner}`, { method: 'DELETE', headers: { Authorization: `Bearer ${C.ownerToken}` } });
 
     console.log(`\nMCP organism namespace: ${passed} passed, ${failed} failed (${passed + failed} total)\n`);
     if (failed > 0) process.exit(1);

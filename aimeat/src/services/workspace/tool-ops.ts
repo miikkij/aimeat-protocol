@@ -30,6 +30,11 @@
  *   const r = await readWorkspaceOp({ storage, config }, caller, { organismId, ws });
  *   if (!r.ok) return fail(r.message);
  * @version-history
+ *   2026-12-14 — publishWorkspaceOp takes `onGate: 'ask'` (the node MCP tool only): with the publish
+ *     review gate on it files the approval POST /v1/organisms/:id/publish files
+ *     (services/organism/publish-approval.ts), or answers the same actor's pending one for the same
+ *     draft, and refuses with 409 PUBLISH_APPROVAL_REQUIRED naming it. Without it the answer is still
+ *     409 GATE_ENABLED.
  *   2026-12-08 — The read's `rules` carries workflow_agent_model beside member_changes (meta.ts).
  *   2026-12-07 — publishWorkspaceOp takes `note`, the requester's note to the approver, for the
  *     approval the agent policy files (wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
@@ -170,6 +175,7 @@ import { canWriteNamespaceRule, readOrganismConfig, fresherRec } from '../organi
 import { createOrganismGate } from '../organism/gate.js';
 import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
 import { agentPolicyFields } from '../organism/agent-policy.js';
+import { filePublishApproval, publishGateOf } from '../organism/publish-approval.js';
 import { workspaceRowIndex } from '../workspace-rows/row-service.js';
 import type { RowObjectType } from '../workspace-rows/row-space.js';
 import { archivedRefusal, checkWorkspaceWriteLimits } from './write-guards.js';
@@ -709,6 +715,13 @@ export interface PublishWorkspaceArgs {
     note?: string;
     /** Set by the workflow service on its own publish of a workflow record (workflow-space.ts). No route or tool sets it. */
     viaWorkflows?: true;
+    /**
+     * What the organism's publish review gate does to this call. Absent: refused 409 GATE_ENABLED,
+     * as the help backlog, the workflow services and the extension sandbox expect. 'ask' (the node MCP
+     * tool only): the approval POST /v1/organisms/:id/publish files is filed, and the call is refused
+     * with 409 PUBLISH_APPROVAL_REQUIRED naming it.
+     */
+    onGate?: 'ask';
 }
 
 /**
@@ -750,8 +763,21 @@ export async function publishWorkspaceOp(
     if (!hasDraft) return refuse(404, 'NOT_FOUND', `No draft at ${base}.draft`);
     const archived = await archivedRefusal(storage, `${wsRoot(organismId, ws)}.`);
     if (archived) return refuse(409, 'ARCHIVED', archived);
-    const cfg = await readOrganismConfig(storage, organismId);
-    const gate = (cfg as { gates?: { publish?: { enabled?: boolean } } } | null)?.gates?.publish?.enabled;
+    const gate = publishGateOf(await readOrganismConfig(storage, organismId));
+    if (gate && args.onGate === 'ask') {
+        // The approval POST /v1/organisms/:id/publish files (services/organism/publish-approval.ts),
+        // answered as a refusal because nothing was published. A repeated call answers the pending
+        // approval of the same record and draft instead of filing a second one.
+        const filed = await filePublishApproval(storage, { organismId, ws, namespace, instance: id, actor: caller.writerGaii, expectedVersion: args.expectedVersion ?? null, ...(args.note ? { note: args.note } : {}), reusePending: true }, gate);
+        if (!filed.ok) return filed.refusal;
+        const a = filed.approval;
+        const approvalsUrl = `/v1/organisms/${organismId}/approvals?status=pending`;
+        const decideUrl = `/v1/profile?tab=organisms&org=${encodeURIComponent(organismId)}&ws=${encodeURIComponent(ws)}`;
+        const approver = a.approverRole === 'member' ? 'a member of the organism' : a.approverRole === 'admin' ? 'an owner or admin of the organism' : 'an owner of the organism';
+        return refuse(409, 'PUBLISH_APPROVAL_REQUIRED',
+            `Not published. This organism asks a person to approve each publish, so ${filed.reused ? 'the approval already asked for' : 'an approval was filed for'} ${namespace}.${id}: approval ${a.id} waits for ${approver} (GET ${approvalsUrl}; a person decides it at ${decideUrl}). The draft is published when the approval is approved. Calling this again does not publish; it answers the same approval. Tell your person.`,
+            { approval_id: a.id, organism_id: organismId, ws, namespace, id, status: a.status, approver_role: a.approverRole, approvals_url: approvalsUrl, decide_url: decideUrl, reused: filed.reused });
+    }
     if (gate) return refuse(409, 'GATE_ENABLED', 'Publishing requires human approval (the publish gate is on). Leave it as a draft for the owner to review and publish.');
     const result = await H.publishDraft(organismId, ws, namespace, id, caller.writerGaii, args.expectedVersion ?? null);
     if (!result.ok) {

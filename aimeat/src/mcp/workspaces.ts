@@ -11,13 +11,17 @@
  *   Identity model (v1): operations run as the agent's OWNER GHII (owner@node). This is the primary
  *   case — the owner's own agent working in the owner's organism. Reads/writes therefore see exactly
  *   what the owner's UI sees. Cross-owner member edits (another owner's agent in a shared org) are a
- *   deferred edge case. Publish honours the publish gate: if it's on, the tool refuses and tells the
- *   agent to leave the draft for human review (it does not create the approval here).
+ *   deferred edge case. Publish honours the publish gate: if it's on, the tool files the approval
+ *   POST /v1/organisms/:id/publish files and answers PUBLISH_APPROVAL_REQUIRED naming it; nothing is
+ *   published until a person approves it, and a repeated call answers the same approval.
  * @structure registerWorkspaceTools(mcp, storage, config, getAgentGaii, emitU, emitL, scopes, caller)
  *   - aimeat_workspace_list / _read / _write_draft / _publish / _add_document / _delete / _create
  *   - _access (request/list/decide) + _member_grant / _member_revoke / _members (creator-managed roles)
  * @usage import { registerWorkspaceTools } from './workspaces.js';
  * @version-history
+ *   2026-12-14 — aimeat_workspace_publish with the publish review gate on files the approval the REST
+ *     publish files (services/organism/publish-approval.ts) and answers `PUBLISH_APPROVAL_REQUIRED: …`
+ *     with the approval's id and where it is decided; it answered GATE_ENABLED and filed nothing.
  *   2026-12-13 — aimeat_workspace_object_delete runs afterRecordsGone (services/workspace/records-delete-op.ts)
  *     after the rows go, the function the batch delete runs too: the document's marks and its section
  *     filing are removed by one function on both paths (coherence review 2026-12-13, C7).
@@ -324,9 +328,10 @@ export function registerWorkspaceTools(
             // door's code reads in: `SCOPE_DENIED: what happened`. The two refusals of the
             // fenced-space rule (services/fenced-space.ts) are new too and take the same shape, and
             // so does the space's writeRole (services/organism/write-role.ts, 2026-11-21).
-            // The agent policy's hold (services/organism/agent-policy.ts) is new as well.
+            // The agent policy's hold (services/organism/agent-policy.ts) is new as well, and so is the
+            // publish review gate's filed approval (services/organism/publish-approval.ts, 2026-12-14).
             : r.code === 'SCOPE_DENIED' || r.details?.reason === 'FENCED_SPACE' || r.details?.reason === 'FENCE_CHANGE' || r.details?.reason === 'WRITE_ROLE'
-                || r.code === 'AGENT_APPROVAL_REQUIRED' || r.code === 'AGENT_APPROVAL_DECLINED'
+                || r.code === 'AGENT_APPROVAL_REQUIRED' || r.code === 'AGENT_APPROVAL_DECLINED' || r.code === 'PUBLISH_APPROVAL_REQUIRED'
                 ? fail(`${r.code}: ${r.message}`) : fail(r.message);
     /** The fenced-space rule for one record, as a tool error, or null: a record space that names
      *  extensions takes an agent's reopen or delete only through one of them, unless the session
@@ -498,7 +503,9 @@ export function registerWorkspaceTools(
             // `note` is checked as the route checks it (services/organism/approval-context.ts).
             const cleaned = cleanApprovalNote(note);
             if (!cleaned.ok) return toolError('INVALID_INPUT', cleaned.message);
-            const r = await publishWorkspaceOp({ storage, config }, opsCaller(), { organismId: organism_id, ws, namespace, id, expectedVersion: expected_version ?? null, ...(cleaned.note ? { note: cleaned.note } : {}) });
+            // onGate 'ask': with the publish review gate on, the approval the REST route files is filed
+            // (or the pending one answered) and the call is refused PUBLISH_APPROVAL_REQUIRED naming it.
+            const r = await publishWorkspaceOp({ storage, config }, opsCaller(), { organismId: organism_id, ws, namespace, id, expectedVersion: expected_version ?? null, ...(cleaned.note ? { note: cleaned.note } : {}), onGate: 'ask' });
             return r.ok ? ok(r.data) : failRefusal(r);
         });
 

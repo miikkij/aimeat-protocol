@@ -6,6 +6,8 @@
  *   publish-gate + change-guard), revert-to-draft, and human approval resolution. Extracted from
  *   src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-14 — The publish review gate's approval is filed by services/organism/publish-approval.ts
+ *     (filePublishApproval), which aimeat_workspace_publish runs too; this route's answer is unchanged.
  *   2026-12-13 — A member's suggestion decided here takes the body's `revision` too, as its own route
  *     does (F-2d7eca441f).
  *   2026-12-12 — A publish approval stores the draft it was asked for (holder, version, digest), and
@@ -78,7 +80,6 @@
  *   v1.0.0 — 2026-07-13 — Extracted from src/routes/organisms.ts (max-file-lines)
  */
 import type { Router, Request, Response } from 'express';
-import { v4 as uuidv4 } from 'uuid';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, PendingApprovalRecord } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
@@ -90,7 +91,8 @@ import { requestApprovalOp, listApprovalsOp } from '../../services/organism/appr
 import { isKeyArchived } from '../../services/archive.js';
 import { updateOrganismStructure } from '../../services/structure/snapshot.js';
 import { canReadWorkspace } from '../../services/workspace/access.js';
-import { readPublishSpace, resolveSpaceNamespace, type UndeclaredSpaceRefusal } from '../../services/workspace/write-items.js';
+import { resolveSpaceNamespace, type UndeclaredSpaceRefusal } from '../../services/workspace/write-items.js';
+import { filePublishApproval, publishGateOf } from '../../services/organism/publish-approval.js';
 import { workflowSpaceRefusal } from '../../services/workspace/workflow-space.js';
 import { roleSatisfies, type OrganismHelpers } from './shared.js';
 import { decideSuggestion, isMemberChangeAction } from '../../services/workspace/suggestions.js';
@@ -107,7 +109,7 @@ import { cleanApprovalNote } from '../../services/organism/approval-context.js';
 import { draftBindingOf } from '../../services/organism/draft-binding.js';
 
 export function registerOrganismGateRoutes(router: Router, config: AimeatConfig, storage: Storage, H: OrganismHelpers): void {
-  const { memberRole, requireMember, writeDecision, readConfig, canWriteNamespace, draftedInstances, draftBinding, reopenRefusal, publishDraft, revertToDraft } = H;
+  const { memberRole, requireMember, writeDecision, readConfig, canWriteNamespace, draftedInstances, reopenRefusal, publishDraft, revertToDraft } = H;
   /** The session as the suggestion service takes it: its full identity, owner and roles. */
   const suggestionCaller = (req: Request) => ({
     principal: resolveIdentity(req.auth!, config.nodeId), owner: (req.auth!.owner as string) ?? '', roles: req.auth!.roles ?? [],
@@ -239,30 +241,17 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
     const publisher = resolveIdentity(req.auth!, config.nodeId);
 
     // Config decides whether publishing needs a review gate. Absent / disabled = publish now.
-    const cfg = await readConfig(id);
-    const pg = (cfg?.gates as Record<string, { enabled?: boolean; approverRole?: string }> | undefined)?.publish;
-    if (pg?.enabled === true) {
-      // A space the manifest does not declare is refused before an approval is filed: approving it
-      // could only end in the same refusal, after a person had spent the review on it.
-      const { refusal } = await readPublishSpace(storage, id, wsId, namespace);
-      if (refusal) { sendRefusal(res, refusal); return; }
-      const approverRole = ['owner', 'admin', 'member'].includes(pg.approverRole as string) ? pg.approverRole! : 'owner';
-      const now = new Date().toISOString();
-      const aid = uuidv4();
-      // The draft the approver is asked about: the approval publishes it and no later one (F-9d2fa4f7f9).
-      const draft = await draftBinding(id, wsId, namespace, instance);
-      const record: PendingApprovalRecord = {
-        id: aid, organismId: id, actor: publisher, action: 'publish',
-        arguments: { namespace, instance, ws: wsId, expected_version: expectedVersion, ...(draft ? { draft } : {}), ...(note ? { note } : {}) }, risk: 'medium',
-        approverRole: approverRole as PendingApprovalRecord['approverRole'],
-        prompt: `Publish ${namespace}.${instance}?`, status: 'pending', createdAt: now, updatedAt: now,
-      };
-      await storage.createPendingApproval(record);
-      res.status(202).json(success(config.nodeId, { gated: true, approval: record }, [
+    const pg = publishGateOf(await readConfig(id));
+    if (pg) {
+      // services/organism/publish-approval.ts: the undeclared-space refusal, then the approval with
+      // the draft's binding and the note; aimeat_workspace_publish files it there too.
+      const filed = await filePublishApproval(storage, { organismId: id, ws: wsId, namespace, instance, actor: publisher, expectedVersion, ...(note ? { note } : {}) }, pg);
+      if (!filed.ok) { sendRefusal(res, filed.refusal); return; }
+      const aid = filed.approval.id;
+      res.status(202).json(success(config.nodeId, { gated: true, approval: filed.approval }, [
         { description: 'Review pending approvals', method: 'GET', url: `/v1/organisms/${id}/approvals?status=pending` },
         { description: 'Resolve this approval', method: 'POST', url: `/v1/organisms/${id}/approvals/${aid}` },
       ]));
-      emitChange('organisms');
       return;
     }
 

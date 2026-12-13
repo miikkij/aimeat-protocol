@@ -30,6 +30,8 @@
  * @structure WORKSPACE_CONTRACTS_SKILL_ENTRY
  * @usage import { WORKSPACE_CONTRACTS_SKILL_ENTRY } from './builtin-skills.workspace-contracts.js';
  * @version-history
+ *   v1.2.3 — 2026-12-14 — Section 4: with the publish gate on, aimeat_workspace_publish files an approval
+ *     and answers PUBLISH_APPROVAL_REQUIRED; it said to leave the draft.
  *   v1.2.2 — 2026-12-13 — Section 5: the place stop refuses a write from anything that is not a person signed in,
  *     an incoming webhook included, and keeps a company booking (F-2bbf6fb531, decided 2026-12-13).
  *   v1.2.1 — 2026-12-11 — Section 10: the workspace's engagement list answers 404 to a caller who may
@@ -180,8 +182,10 @@ your session holds the permission \`organism:direct\`. Send those spaces back as
 
 \`aimeat_workspace_write\` finds out from the space name whether it is a record or a document space.
 A record is checked against the locked schema and refused when it does not match. A draft is not
-live until it is published; when the space has a publish gate, the publish waits for a person, so
-leave it as a draft.
+live until it is published; when the organism has a publish gate, the publish waits for a person:
+\`aimeat_workspace_publish\` files an approval and answers with its id and where it is decided
+(\`PUBLISH_APPROVAL_REQUIRED\`, or \`gated: true\` through the connector). The draft stays a draft until
+the approval is approved, which publishes it. Tell your person, and do not publish it again.
 
 Two spaces in a workspace belong to its workflows, and a contract does not use them. The record
 space \`workflow\` (namespace \`shared.workflows\`) holds the workspace's workflow definitions: a
