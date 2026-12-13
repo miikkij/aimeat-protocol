@@ -20,6 +20,8 @@
  * @usage
  *   const rec = await readFunction(storage, ownerGhii, 'rate-offer');
  * @version-history
+ *   v1.2.0 — 2026-12-13 — The row's usage says who pays as the function's payer is: the caller, its author (with its
+ *     quota), this AIMEAT, or a buyer under a contract. It said "your key pays" for every function.
  *   v1.1.0 — 2026-12-12 — loadFunctionForRow moved here from ops.ts unchanged, so the run, the job and the plan read it without an import cycle (phase 2).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 1).
  */
@@ -92,9 +94,18 @@ export async function removeFunction(storage: Storage, ownerGhii: string, name: 
   return functionRecords(storage).delete(ownerGhii, name);
 }
 
-/** The words the row's usage gives an agent. */
-function usageOf(ref: string): string {
-  return `aimeat_capabilities_invoke { id: '${ref}', input: {...}, version?: 'x.y.z' } or POST /v1/capabilities/${encodeURIComponent(ref)}/invoke { input, version? }. It runs as you, on your own AI (your role settings and model policy apply, your key pays), and answers with an object that matches its output schema.`;
+/** The words the row's usage gives an agent: how to call it, and who pays as its payer is. */
+function usageOf(ref: string, def: AiFunctionDefinition): string {
+  const call = `aimeat_capabilities_invoke { id: '${ref}', input: {...}, version?: 'x.y.z' } or POST /v1/capabilities/${encodeURIComponent(ref)}/invoke { input, version? }.`;
+  const payer = def.payers?.default ?? 'caller';
+  const pays = payer === 'buyer' && def.sale
+    ? `It is sold per run at ${def.sale.price} ${def.sale.currency}: accept its offering first (aimeat_exchange_offerings, then aimeat_exchange_accept); each run takes the price from your contract, runs on its author's AI, and a run that fails costs nothing.`
+    : payer === 'owner'
+      ? `It runs on its author's AI, and the author pays${def.quota ? `, up to ${def.quota.perCaller} runs per person a ${def.quota.period}` : ''}; your own AI rules are read first.`
+      : payer === 'node'
+        ? 'It runs on this AIMEAT\'s AI, which pays; your own AI rules are read first.'
+        : 'It runs as you, on your own AI (your role settings and model policy apply, your key pays).';
+  return `${call} ${pays} It answers with an object that matches its output schema.`;
 }
 
 /** The registry row for the current version of a function. */
@@ -111,7 +122,7 @@ export function rowFor(
     source: { type: 'ai-function', ref, version: def.version },
     authRequired: 'registered', callable: true,
     inputSchema: def.input, outputSchema: def.output, exports: null,
-    usage: usageOf(ref), whenToUse: def.situation ?? '', whenNotToUse: '',
+    usage: usageOf(ref, def), whenToUse: def.situation ?? '', whenNotToUse: '',
     examples: [], dependencies: [], schemaHash, webhookUrl: null, cost: null, trustRequired: null,
     trust: { operatorReviewed: false, reviewedAt: null, vouchCount: 0, publisherTrustScore: 0, codeAudited: false, auditNotes: null },
     redactedFields: [], operatorOverride: null,

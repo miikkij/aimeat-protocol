@@ -27,6 +27,7 @@
  *        author's; an app grant without contract:spend and an agent without exchange:invoke draw nothing
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-functions-sale.ts
  * @version-history
+ *   v1.2.0 — 2026-12-13 — 3b reads the row's usage: how to buy, not "your key pays" (found in the production test).
  *   v1.1.0 — 2026-12-13 — Areas 5b and 6: the two defects and the three questions of the change-prover run.
  *   v1.0.0 — 2026-12-13 — Initial (AI functions phase 5, selling).
  */
@@ -158,6 +159,9 @@ const modelsSent = (p: FakeAiProvider, from: number) => p.requestsFor('chat').sl
             assert(!JSON.stringify(card.body).includes('MARK-SOLD'), 'the buyer read the instructions of a sold function');
             const sale = card.body?.data?.function?.definition?.sale;
             assert(sale?.price === 0.02 && sale?.currency === 'EUR', `the buyer reads the price before accepting: ${JSON.stringify(sale)}`);
+            // The row's usage tells an agent how to buy it, not that its own key pays.
+            const usage = String(card.body?.data?.usage ?? '');
+            assert(usage.includes('aimeat_exchange_accept') && !usage.includes('your key pays'), `the usage of a sold function: ${usage}`);
         });
 
         await test('3c. Bob accepts the offering; the run goes on alice\'s AI and draws the price from the contract', async () => {
