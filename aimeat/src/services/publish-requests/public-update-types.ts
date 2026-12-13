@@ -17,6 +17,9 @@
  *   publicUpdateName · publicUpdateListVar · publicUpdateSentence · publicUpdateItemView
  * @usage const key = heldMemoryKey(request.id, publicUpdateItemId('memory', ns, k));
  * @version-history
+ *   v1.1.0 — 2026-12-13 — An item carries `preview` (the start of a record's new value, or a text
+ *     file's) and a file's `mime_type`; the request summary and the notice's list show them, so the
+ *     owner sees what they approve.
  *   v1.0.1 — 2026-12-13 — PublicUpdateItem.rev: the token a merge patch holds against.
  *   v1.0.0 — 2026-12-13 — Initial (finding f-portionm2-public-bytes-replace).
  */
@@ -32,6 +35,11 @@ export interface PublicUpdateItem {
   key: string;
   /** The new content's size in bytes. */
   size: number;
+  /** What the owner reads of the new content before approving: the start of a record's value as
+   *  one line of JSON, or a file's type. Absent on items held before it existed. */
+  preview?: string;
+  /** A file's media type, for the owner's view. */
+  mime_type?: string;
   /** When this content was held. */
   at: string;
   /** A new random token for each content held under this item; a merge patch holds only while the
@@ -74,15 +82,43 @@ export function publicUpdateTitle(n: number): string {
   return `updates to ${publicUpdateName(n)}`;
 }
 
-/** The item keys as one short list for a notice: the first ten, and "…" when there are more. */
-export function publicUpdateListVar(items: readonly PublicUpdateItem[]): string {
-  const shown = items.slice(0, 10).map(i => i.key);
-  return `${shown.join(', ')}${items.length > shown.length ? ', …' : ''}`;
+/** How many characters of a record's new value the owner reads before approving. */
+export const PREVIEW_CHARS = 300;
+/** How many of them one item takes in the notice's list, where ten items share the text. */
+const LIST_PREVIEW_CHARS = 80;
+
+/** The start of a value as one line of JSON, cut at `max` characters with "…". */
+export function previewOf(value: unknown, max = PREVIEW_CHARS): string {
+  // A value the write path took is JSON; a string is shown as it is. String() covers anything else.
+  const text = typeof value === 'string' ? value : (JSON.stringify(value ?? null) ?? String(value));
+  const line = text.replace(/\s+/g, ' ').trim();
+  return line.length > max ? `${line.slice(0, max)}…` : line;
 }
 
-/** What a request summary lists of one item: the key, its kind, size and when, never the content. */
+/** One item as the notice lists it: the key and, when there is one, the start of the new content. */
+function listLine(i: PublicUpdateItem): string {
+  if (i.kind === 'file') return `${i.key} (${i.mime_type ?? 'file'}, ${i.size} bytes)`;
+  return i.preview ? `${i.key}: ${previewOf(i.preview, LIST_PREVIEW_CHARS)}` : i.key;
+}
+
+/** The items as one short list for a notice: the first ten with what each changes to, and "…" when there are more. */
+export function publicUpdateListVar(items: readonly PublicUpdateItem[]): string {
+  const shown = items.slice(0, 10).map(listLine);
+  return `${shown.join('; ')}${items.length > shown.length ? '; …' : ''}`;
+}
+
+/**
+ * What a request summary lists of one item: the key, its kind, size and when, and the preview the
+ * owner reads before approving (the start of a record's new value, a file's type). The summary is
+ * read by the owner and the owner's agents, whose own content this is (the owner sees everything
+ * their agents hold), and by the requester, who wrote it.
+ */
 export function publicUpdateItemView(i: PublicUpdateItem) {
-  return { key: i.key, kind: i.kind, namespace: i.namespace, size: i.size, at: i.at };
+  return {
+    key: i.key, kind: i.kind, namespace: i.namespace, size: i.size, at: i.at,
+    ...(i.preview !== undefined ? { preview: i.preview } : {}),
+    ...(i.mime_type ? { mime_type: i.mime_type } : {}),
+  };
 }
 
 /**

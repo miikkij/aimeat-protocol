@@ -19,6 +19,7 @@
  *       public record to private does not wait;
  *     - erasing the owner removes the held content.
  * @version-history
+ *   v1.2.0 — 2026-12-13 — The owner reads each item's preview in the request and in the notice.
  *   v1.1.0 — 2026-12-13 — Two merge patches in a row: the second merges onto the first held change.
  *   v1.0.0 — 2026-12-13 — Initial (finding f-portionm2-public-bytes-replace).
  */
@@ -169,6 +170,19 @@ await test('The owner sees one request with its four items', async () => {
     assert(String(mine[0].title).includes('4 public items'), `title: ${mine[0].title}`);
 });
 
+await test('The owner reads what each item changes to before approving: the request lists the new value, and so does the notice', async () => {
+    // Until 2026-12-13 the request named each item's key, size and time and never its content, so the
+    // owner approved by name (the developer asked for the preview the same day).
+    const l = await call('/v1/publish-requests', { token: A.token });
+    const mine = (l.body.data.requests as Body[]).find(r => r.id === groupId)!;
+    const one = (mine.items as Body[]).find(i => i.key === k('one'));
+    assert(typeof one?.preview === 'string' && one.preview.includes('latest change'), `the item's preview: ${short(one)}`);
+    const n = await call('/v1/notifications', { token: A.token });
+    const list = (n.body.data?.notifications ?? n.body.data?.items ?? []) as Body[];
+    const notice = list.find(x => String(x.ref ?? '') === `publish-request:${groupId}` || String(x.link ?? '').includes(groupId) || String(x.body ?? '').includes(k('one')));
+    assert(notice && String(notice.body).includes('latest change'), `the notice shows the new value: ${short(notice ?? list.slice(0, 2))}`);
+});
+
 await test('The owner approves once: all four are public with their new content', async () => {
     const d = await decide(groupId, 'approve');
     assert(d.status === 200 && d.body.data.request.state === 'approved', `approve: ${d.status} ${short(d.body)}`);
@@ -189,6 +203,10 @@ await test('The same for a public file\'s bytes, on POST /v1/storage and aimeat_
     assert(!m.isError && m.data?.publish_request?.request_id === id && m.data.publish_request.item_count === 2, `mcp: ${m.text.slice(0, 400)}`);
     assert((await anonFile(asker.gaii, fileKey('f1'))).text === 'original bytes', 'the public file keeps its bytes while it waits');
     assert((await heldCount(nodeId, id)).files === 2, 'two held files');
+    // The owner reads each file's type, size and, for text, its start before approving.
+    const listed = ((await call('/v1/publish-requests', { token: A.token })).body.data.requests as Body[]).find(r => r.id === id);
+    const f1 = (listed?.items as Body[] | undefined)?.find(i => i.key === fileKey('f1'));
+    assert(f1?.mime_type === 'text/plain' && String(f1.preview).includes('new bytes one'), `the file item's preview: ${short(f1)}`);
     const d = await decide(id, 'approve');
     assert(d.status === 200 && d.body.data.request.state === 'approved', `approve: ${d.status} ${short(d.body)}`);
     assert((await anonFile(asker.gaii, fileKey('f1'))).text === 'new bytes one', 'f1 has its new bytes');

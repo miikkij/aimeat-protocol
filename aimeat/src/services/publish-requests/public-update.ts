@@ -30,6 +30,8 @@
  *     const held = await holdMemoryUpdate(ctx, asker, { ... });   // 202 with held.publishRequest
  *   }
  * @version-history
+ *   v1.2.0 — 2026-12-13 — A held item records its preview (the start of the new value, a text file's
+ *     start) and a file's media type, for the owner's view.
  *   v1.1.0 — 2026-12-13 — A merge patch merges onto the writer's held change of the key
  *     (heldMemoryChangeFor), and holds only while that held item is unchanged (holdMemoryMerge, the item's
  *     `rev`): two patches in a row lost the first one's fields.
@@ -51,7 +53,7 @@ import {
 import { refreshPublicUpdateNotice } from './public-update-notice.js';
 import { HELD_OWNER_TAG, sweepHeldPublicUpdates } from './public-update-content.js';
 import {
-  PUBLIC_UPDATE_MAX_ITEMS, heldFileKey, heldMemoryKey, publicUpdateItemId, publicUpdateName, publicUpdateTitle,
+  PUBLIC_UPDATE_MAX_ITEMS, heldFileKey, heldMemoryKey, previewOf, publicUpdateItemId, publicUpdateName, publicUpdateTitle,
   systemNamespace, type PublicUpdateItem,
 } from './public-update-types.js';
 
@@ -189,6 +191,7 @@ function memoryItem(ctx: PublishStoreCtx, existing: MemoryRecord, change: Memory
   const size = Buffer.byteLength(JSON.stringify(change.value ?? null), 'utf8');
   return [{
     kind: 'memory', namespace: existing.ownerGaii, key: existing.key, size,
+    preview: previewOf(change.value),
     base: { version: existing.version, digest: memoryValueDigest(existing.value) },
   }, async heldKey => {
     await updateMemoryRecord(ctx.storage, system, heldKey, () => ({
@@ -241,7 +244,9 @@ export async function holdFileUpdate(
   const ownerGhii = ownerGhiiOf(existing.ownerGaii);
   const size = file.object ? file.object.size : file.data?.length ?? 0;
   return holdItem(ctx, ownerGhii, requester, {
-    kind: 'file', namespace: existing.ownerGaii, key: existing.key, size,
+    kind: 'file', namespace: existing.ownerGaii, key: existing.key, size, mime_type: file.mimeType,
+    // A text file's start reads like a record's; other bytes are named by their type and size.
+    ...(file.data && /^text\/|json|xml|csv|markdown/.test(file.mimeType) ? { preview: previewOf(file.data.toString('utf8')) } : {}),
     base: { created_at: existing.createdAt, ...(existing.rowVersion ? { row_version: existing.rowVersion } : {}) },
   }, async heldKey => {
     const row: StorageFileRecord = {

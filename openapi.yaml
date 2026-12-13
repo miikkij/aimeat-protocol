@@ -101386,7 +101386,9 @@ paths:
         node's operators its `state` is awaiting_operator.
         A grouped request of kind `public-update` (new content for records and files that are public
         already, one request per asking agent or app) carries `item_count` and `items`, each with its
-        `key`, `kind` (memory or file), `namespace`, `size` in bytes and `at`; the list shows its first
+        `key`, `kind` (memory or file), `namespace`, `size` in bytes and `at`, and what the owner reads
+        before approving: `preview` (the start of a record's new value as one line of JSON, at most 300
+        characters, or the start of a text file) and a file's `mime_type`; the list shows its first
         50 items, and GET /v1/publish-requests/{id} shows all of them.
       security: [{ BearerAuth: [] }]
       responses:
