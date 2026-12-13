@@ -18,6 +18,7 @@
  * @structure main() — own node on block 30500, fake S3 on block 30900 (shared with e2e-file-store)
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-file-store-direct.ts
  * @version-history
+ *   v1.1.0 — 2026-12-13 — After complete the store address writes nothing more (review in portions, M2).
  *   v1.0.0 — 2026-10-31 — Initial (wish-suuret-tiedostot-virtaavat-aimeat-io-n-l-pi-ilman-koko-tiedo).
  *   v1.0.1 — 2026-11-03 — The download after the 65 MB PUT opens a new connection once on ECONNRESET,
  *     as the complete already did: a pooled connection past the node's keep-alive window was reset.
@@ -164,6 +165,17 @@ async function main() {
             const res = await fetch(`${BASE}/v1/storage/${encodeURIComponent('big/three.bin')}`, { headers: { Authorization: `Bearer ${A.token}` } });
             const got = Buffer.from(await res.arrayBuffer());
             assert(res.status === 200 && got.equals(three), `${res.status}, ${got.length} bytes`);
+        });
+
+        await test('FAILURE: after complete the store address writes nothing more, so the measured bytes stay (review in portions, unit M2)', async () => {
+            // Before the fix the address stayed a plain signed PUT until it expired, so the uploader
+            // could replace the bytes the node had measured with anything, of any size.
+            const other = Buffer.alloc(three.length * 2, 9);
+            const again = await putTo(first.upload_url, first.upload_headers, other);
+            assert(again.status === 412 || again.status === 403, `a second PUT to the address: ${again.status}`);
+            assert(holding(three).length === 1 && holding(other).length === 0, 'the bucket holds other bytes than the measured ones');
+            const bare = await fetch(first.upload_url, { method: 'PUT', body: other });
+            assert(bare.status === 403 || bare.status === 412, `a PUT without the upload headers: ${bare.status}`);
         });
 
         await test('a token completes once', async () => {

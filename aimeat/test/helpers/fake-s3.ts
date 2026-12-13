@@ -13,6 +13,8 @@
  * @usage const s3 = await startFakeS3({ port, buckets: ['files'], accessKeyId, secretAccessKey });
  *   s3.objects('files');  s3.backdate('files', key, days);  await s3.close();
  * @version-history
+ *   v1.2.0 — 2026-12-13 — A presigned address that signs if-none-match needs the header, and a PUT with
+ *     If-None-Match: * on an existing object answers 412, as S3's conditional write does.
  *   v1.1.0 — 2026-10-31 — HEAD, and presigned addresses (SigV4 in the query, recomputed with
  *     s3PresignedUrl, expiry checked) with response-content-type/-disposition on a GET, for the direct
  *     upload and download suite (wish-suuret-tiedostot-virtaavat-aimeat-io-n-l-pi-ilman-koko-tiedo).
@@ -98,8 +100,11 @@ export async function startFakeS3(opts: { port: number; buckets: string[]; acces
     const extra: Record<string, string> = {};
     for (const [k, v] of p) if (k.startsWith('response-')) extra[k] = v;
     const method = req.method === 'PUT' ? 'PUT' : 'GET';
+    // An address that signs if-none-match is valid only with the header as signed, as S3 checks it.
+    const writeOnce = (p.get('X-Amz-SignedHeaders') ?? '').split(';').includes('if-none-match');
+    if (writeOnce && req.headers['if-none-match'] !== '*') return false;
     const expected = s3PresignedUrl({ kind: 's3', endpoint: `http://${req.headers.host}`, region, bucket, accessKeyId: opts.accessKeyId, secretAccessKey: opts.secretAccessKey },
-      { method, key, expiresInSec: expires, now, query: extra });
+      { method, key, expiresInSec: expires, now, query: extra, ...(writeOnce ? { writeOnce: true } : {}) });
     return new URL(expected).searchParams.get('X-Amz-Signature') === p.get('X-Amz-Signature');
   }
 
@@ -147,6 +152,11 @@ export async function startFakeS3(opts: { port: number; buckets: string[]; acces
       return;
     }
     if (req.method === 'PUT') {
+      // S3's conditional write: If-None-Match: * writes only an object that does not exist.
+      if (req.headers['if-none-match'] === '*' && objects.has(key)) {
+        fail(res, 412, 'PreconditionFailed', 'At least one of the pre-conditions you specified did not hold');
+        return;
+      }
       objects.set(key, { body, type: String(req.headers['content-type'] ?? 'application/octet-stream'), modified: new Date() });
       res.writeHead(200, { etag: '"fake"' });
       res.end();

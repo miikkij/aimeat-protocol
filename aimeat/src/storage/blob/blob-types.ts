@@ -18,6 +18,8 @@
  *   const ref = formatBlobRef(nodeStoreId('s3'), 'aimeat/files/1f0c…');
  *   const { storeId, objectKey } = parseBlobRef(row.blobRef)!;
  * @version-history
+ *   v1.2.0 — 2026-12-13 — signedWriteHeaders adds if-none-match: *, which a write address needs (review
+ *     in portions, unit M2).
  *   v1.1.0 — 2026-10-31 — head() and signedUrl() on a store, SignedObjectOp, signedWriteHeaders and
  *     attachmentDisposition: a large file goes from the client to the store and back without passing
  *     through the node (wish-suuret-tiedostot-virtaavat-aimeat-io-n-l-pi-ilman-koko-tiedo).
@@ -96,9 +98,11 @@ export type SignedObjectOp =
 /** The headers a client sends with its PUT to a signed write address of a store of this kind. Azure
  *  refuses a blob write without x-ms-blob-type. */
 export function signedWriteHeaders(kind: BlobSpec['kind'], contentType: string): Record<string, string> {
+  // `if-none-match: *` makes the write address write once: S3 signs it into the address, so a PUT
+  // without it is refused, and Azure refuses an overwrite with it (and its SAS grants create only).
   return kind === 'azure'
-    ? { 'x-ms-blob-type': 'BlockBlob', 'content-type': contentType }
-    : { 'content-type': contentType };
+    ? { 'x-ms-blob-type': 'BlockBlob', 'content-type': contentType, 'if-none-match': '*' }
+    : { 'content-type': contentType, 'if-none-match': '*' };
 }
 
 /** `attachment; filename="…"` with the RFC 6266 `filename*` form for a name outside ASCII. */

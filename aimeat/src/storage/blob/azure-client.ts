@@ -12,6 +12,8 @@
  * @structure azureSharedKey · azureBlobSas · parseAzureConnection · createAzureStore
  * @usage const store = createAzureStore({ kind: 'azure', accountName: 'acct', container: 'files', accountKey }, fetch);
  * @version-history
+ *   v1.2.0 — 2026-12-13 — A write SAS grants create only ('c'), so it cannot overwrite the blob after the
+ *     upload is complete (review in portions, unit M2).
  *   v1.1.0 — 2026-10-31 — head() and signedUrl(): a service SAS for one blob, so a large file is written
  *     and read straight from the container (wish-suuret-tiedostot-virtaavat-aimeat-io-n-l-pi-ilman-koko-tiedo).
  *   v1.0.0 — 2026-10-29 — Initial (wish-tiedostot-azure-blob-storageen-tai-aws-s3-een-noden-yhteinen).
@@ -55,7 +57,7 @@ export function azureSharedKey(input: {
  */
 export function azureBlobSas(input: {
   accountName: string; accountKey: string; container: string; blob: string;
-  permissions: 'r' | 'cw'; start: Date; expiry: Date; https: boolean;
+  permissions: 'r' | 'c'; start: Date; expiry: Date; https: boolean;
   contentType?: string; disposition?: string;
 }): string {
   const iso = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -197,7 +199,9 @@ export function createAzureStore(spec: AzureSpec, send: BlobFetch): BlobStore {
       const now = Date.now();
       const sas = azureBlobSas({
         accountName: spec.accountName, accountKey: spec.accountKey, container: spec.container, blob: key,
-        permissions: op.kind === 'write' ? 'cw' : 'r',
+        // Create only: the address writes a blob that does not exist yet and cannot overwrite it after
+        // the upload is complete (review in portions, unit M2).
+        permissions: op.kind === 'write' ? 'c' : 'r',
         start: new Date(now - 5 * 60_000), expiry: new Date(now + op.expiresInSec * 1000),
         https: base.protocol === 'https:',
         ...(op.kind === 'read' && op.contentType ? { contentType: op.contentType } : {}),

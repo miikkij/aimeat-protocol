@@ -12,6 +12,8 @@
  * @structure s3Target · s3SignatureFor · s3PresignedUrl · createS3Store
  * @usage const store = createS3Store({ kind: 's3', region: 'eu-north-1', bucket: 'b', … }, fetch);
  * @version-history
+ *   v1.2.0 — 2026-12-13 — A presigned write address signs If-None-Match: * (writeOnce), so it writes an
+ *     object once and cannot replace the bytes after the upload is complete (review in portions, M2).
  *   v1.1.0 — 2026-10-31 — head() and signedUrl() (a presigned GET or PUT), so a large file is written and
  *     read straight from the bucket (wish-suuret-tiedostot-virtaavat-aimeat-io-n-l-pi-ilman-koko-tiedo).
  *   v1.0.0 — 2026-10-29 — Initial (wish-tiedostot-azure-blob-storageen-tai-aws-s3-een-noden-yhteinen).
@@ -90,6 +92,9 @@ export function s3SignatureFor(input: {
  */
 export function s3PresignedUrl(spec: S3Spec, input: {
   method: 'GET' | 'PUT'; key: string; expiresInSec: number; now: Date; query?: Record<string, string>;
+  /** Sign `If-None-Match: *` too, so the address writes an object that does not exist yet and nothing
+   *  else: once the object is there, the store answers 412 (AWS S3, R2 and MinIO honour it). */
+  writeOnce?: boolean;
 }): string {
   const amzDate = input.now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   const day = amzDate.slice(0, 8);
@@ -100,10 +105,11 @@ export function s3PresignedUrl(spec: S3Spec, input: {
     'X-Amz-Credential': `${spec.accessKeyId}/${scope}`,
     'X-Amz-Date': amzDate,
     'X-Amz-Expires': String(input.expiresInSec),
-    'X-Amz-SignedHeaders': 'host',
+    'X-Amz-SignedHeaders': input.writeOnce ? 'host;if-none-match' : 'host',
     ...(spec.sessionToken ? { 'X-Amz-Security-Token': spec.sessionToken } : {}),
   });
-  const canonicalRequest = [input.method, t.path, t.query, `host:${t.host}\n`, 'host', 'UNSIGNED-PAYLOAD'].join('\n');
+  const canonicalHeaders = input.writeOnce ? `host:${t.host}\nif-none-match:*\n` : `host:${t.host}\n`;
+  const canonicalRequest = [input.method, t.path, t.query, canonicalHeaders, input.writeOnce ? 'host;if-none-match' : 'host', 'UNSIGNED-PAYLOAD'].join('\n');
   const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256Hex(canonicalRequest)].join('\n');
   const kSigning = hmac(hmac(hmac(hmac(`AWS4${spec.secretAccessKey}`, day), spec.region), 's3'), 'aws4_request');
   return `${t.url}&X-Amz-Signature=${createHmac('sha256', kSigning).update(stringToSign).digest('hex')}`;
@@ -176,6 +182,9 @@ export function createS3Store(spec: S3Spec, send: BlobFetch): BlobStore {
     signedUrl(key, op) {
       return s3PresignedUrl(spec, {
         method: op.kind === 'write' ? 'PUT' : 'GET', key, expiresInSec: op.expiresInSec, now: new Date(),
+        // A write address writes once: after the upload is complete, the uploader cannot replace the
+        // bytes the node measured (review in portions, unit M2).
+        ...(op.kind === 'write' ? { writeOnce: true } : {}),
         ...(op.kind === 'read' ? { query: {
           ...(op.contentType ? { 'response-content-type': op.contentType } : {}),
           ...(op.filename ? { 'response-content-disposition': attachmentDisposition(op.filename) } : {}),
