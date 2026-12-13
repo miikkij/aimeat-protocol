@@ -72,7 +72,7 @@ Marks used below:
 
 ## 5. Federation
 
-- [ ] **[default]** Federation off in practice: role `standalone`, open join off, federated sign-in `disabled` (`AIMEAT_FEDERATION_ROLE`, `AIMEAT_FEDERATION_OPEN_JOIN`, `AIMEAT_FEDERATION_AUTH_POLICY`; `aimeat/src/config.ts`). Peering requests wait for an operator.
+- [ ] **[default]** Federation off in practice: role `standalone`, open join off, federated sign-in `disabled` (`AIMEAT_FEDERATION_ROLE`, `AIMEAT_FEDERATION_OPEN_JOIN`, `AIMEAT_FEDERATION_AUTH_POLICY`; `aimeat/src/config.ts`). Peering requests wait for an operator. Member accounts for people of other nodes are off (`AIMEAT_FEDERATION_MEMBER_ACCOUNTS=false`): turned on, a person of a member peer who signs in through their home gets an account of this node.
 - [ ] **[decide]** If the node must never federate, keep the defaults and decline every peering request on the admin Federation tab (`aimeat_admin_federation`). There is no setting that removes the federation routes; see Open questions about blocking them at the proxy.
 - [ ] **[decide]** `AIMEAT_CROSS_FEDERATION_ENABLED` is `true` by default; set `false` when the node has no genesis peer ([Federation](../operations/federation.md)).
 - [ ] **[default]** No network of nodes: a node runs or joins a network only when its operator creates one or joins one with a code from the hub's operator (`aimeat_federation_network`). There is no setting for it; the operator role is the control ([04 Identity and access](04-identity-access.md#networks-of-nodes)).

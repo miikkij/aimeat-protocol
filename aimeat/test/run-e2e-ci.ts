@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-13 -- e2e-federation-member-account.ts joins the list (not the guard tier): a member account of a
+ *     person of another node, and the home's account notices (federation phase 2).
  *   2026-12-13 -- e2e-federation-network.ts joins the list (not the guard tier): a hub, codes with a role and
  *     members that connect by themselves, three real nodes (federation phase 1).
  *   2026-12-13 -- e2e-access-token-approvals.ts joins the list (not the guard tier): Phase 11 and 11b of e2e-access-tokens.ts, moved out (security review M3).
@@ -1284,6 +1286,9 @@ const ALL_SUITES = [
     // password relay is closed with a peer on 4.7.0 or newer (decision 2026-12-13, P5).
     'test/e2e-federated-sign-in-at-home.ts',
     'test/e2e-federation-network.ts',
+    // A person of another node gets a member account here through their home, and its erasure,
+    // closing and opening follow the home's notices (federation phase 2, P1 and P2).
+    'test/e2e-federation-member-account.ts',
     // A direct-message attachment crosses to another node, and to another person on one node, as the
     // file that was sent and as nothing else (secaudit 2026-10 wave 3, v81 and v82).
     'test/e2e-federation-dm-attachment-grant.ts',

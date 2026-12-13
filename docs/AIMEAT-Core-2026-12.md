@@ -74,6 +74,7 @@ This edition adds; it does not change or remove a requirement of 2026-11. A node
 | The reference node lists `2026-11` in `protocol_versions_accepted`, because it accepts messages from peers on that edition (DISC-02). | §11.6 |
 | Erratum E1 of 2026-11 (MCP-03) is part of the text. | §11.4 |
 | Added 2026-12-13: networks of nodes under one hub. The hub signs a membership credential for each member, the network's rules and its revocations; members link to each other by the rules. Requirements FED-26 to FED-31, which apply only to a node that runs or joins a network. | §0.3, §9.8 |
+| Added 2026-12-13: member accounts. A node may give a person of a peer an account of its own, keyed by the home GHII, and the home's notices of erasure, closing and opening reach it. Requirements FED-32 to FED-34, which apply only to a node that gives member accounts. | §9.5 |
 
 The reasons for the profile: a large quantum computer could break X25519 and Ed25519, the public-key methods the rest of this edition uses. Traffic recorded today could then be decrypted later, which the transport answers with a hybrid key exchange (PQ-16), with no change to the protocol. And signatures could be forged later, which only the protocol can answer: a node, an agent or a seal that signs with a second, post-quantum key. The two signatures stand side by side rather than as one composite signature, so that a verifier that knows only Ed25519 reads the half it knows.
 
@@ -754,6 +755,12 @@ A person with an account on node A can sign in on node B, a peer, and act on B u
 - **FED-18** A node MUST authorize a visitor's reads through the same read decision (§5.5) and consent as a local principal's.
 - **FED-19** (with profile Agent Keys) A node that accepts a call from an agent of another node MUST verify the agent's signed assertion against the key published in the agent's card on its home node, and MUST accept each assertion once.
 
+**Member accounts (optional, added 2026-12-13).** In place of the visitor session, node B MAY give a person of node A an account of B's own, a member account, when B's operator has turned this on and B's link to A has tier `member` or higher. A member account is a local account of B, so it can join B's organisms and hold what any account of B holds; B keys it by the person's home GHII, gives it a name of B's own, and records A as its manager. The person's pacing balance stays on A (ID-03). The home speaks for the person: when A erases, closes or opens again the person's own account, A tells B in a signed request, and B does the same to the member account. In the reference node the operator's setting is `federation.member_accounts`, and B takes the notice at `POST /v1/federation/account-notice` `{ghii, action}`, where `action` is `erased`, `deactivated` or `reactivated`.
+
+- **FED-32** Node B MUST find a member account by the home GHII of an attestation that it verified (FED-16), never by a name that the person or another node gives, and MUST NOT give the account the name of a local account or the local part of the home GHII. B MUST NOT credit a welcome or pacing balance to a member account. FED-17 applies to the visitor session; a member account is an account of B.
+- **FED-33** Node B MUST apply an account notice only when the request is signed (§9.3) by an active peer with the key that B pinned for it, only when the notice's GHII names a person of that peer, and only to the member account whose recorded manager is that peer. B MUST refuse the notice before it reads or changes an account.
+- **FED-34** On a notice that the person's home account was erased, node B MUST erase the member account as it erases each of its own accounts (ID-11). On a notice that it was opened again, B MUST NOT open a member account that B's own operator closed.
+
 ### 9.6 Replication
 
 - **FED-20** A node MUST send a record to a peer only when all of these hold: the record's visibility is `public`; the record's owner holds a consent with reach `federation` that matches the key; the peer's permission word for replication is granted; and, when the node claims Classification, the record's level allows it to leave (§5.6).
@@ -1206,6 +1213,9 @@ One line per requirement. The profile column says which profile the line belongs
 | FED-29 | 9.8 | Federation | The relation is the lower tier and the words both roles allow, or none; an operator's own link stays |
 | FED-30 | 9.8 | Federation | Hub answers only a live member's signed request; members sync at an interval and suspend withdrawn and expired links; the hub suspends its own link at once |
 | FED-31 | 9.8 | Federation | Renew only a live credential, under the same key, with a new serial |
+| FED-32 | 9.5 | Federation | A member account is found by the verified home GHII, has a name of its own and no welcome balance |
+| FED-33 | 9.5 | Federation | Apply an account notice only from an active, signing peer about its own person, to the account it manages; refuse first |
+| FED-34 | 9.5 | Federation | Erase the member account on the home's erasure; never lift the local operator's closing |
 | PROV-01 | 10.1 | Transparency | Publish the record schema at its versioned URL |
 | PROV-02 | 10.1 | Transparency | Readers branch on `spec`; unknown or missing means unstated |
 | PROV-03 | 10.1 | Transparency | `humanInvolvement` above `none` only after a person read and could reject |

@@ -468,6 +468,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     federationAuthPolicy: (process.env.AIMEAT_FEDERATION_AUTH_POLICY ?? 'disabled') as 'disabled' | 'all_peers' | 'specific_peers',
     federationDefaultScopes: (process.env.AIMEAT_FEDERATION_DEFAULT_SCOPES ?? 'memory:read,catalogue:read').split(',').filter(Boolean),
     federationOpenJoin: process.env.AIMEAT_FEDERATION_OPEN_JOIN === 'true',
+    federationMemberAccounts: process.env.AIMEAT_FEDERATION_MEMBER_ACCOUNTS === 'true',
     federationBookListed: process.env.AIMEAT_FEDERATION_BOOK_LISTED !== 'false',
     federationAvailabilityWindowDays: parseInt(process.env.AIMEAT_FEDERATION_AVAILABILITY_WINDOW_DAYS ?? '30', 10),
     federationAvailabilityPermanentThreshold: parseInt(process.env.AIMEAT_FEDERATION_AVAILABILITY_PERMANENT_THRESHOLD ?? '90', 10),

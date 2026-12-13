@@ -37,6 +37,8 @@
  *   - resolveOperatorAgentName / OPERATOR_AGENT_REFUSAL: re-exported from operator-principal.ts
  * @usage const result = await deactivateOwner(storage, 'alice', 'operator-bob');
  * @version-history
+ *   2026-12-13 -- Deactivating and reactivating a person of this node tells the peers that may hold their
+ *     member account (services/federation/member-account/notice.ts; federation phase 2).
  *   2026-11-26 — The operator's disable and enable acts tell the operator services that a covered account
  *     changed (services/operator-services/events.ts); OperatorTrail.config carries operatorServices.
  *   2026-11-04 — The running connector tunnel manager is read from nodeContext() (services/node-context.ts) in place of
@@ -63,6 +65,7 @@ import { recordOperatorAction } from '../operator/access-audit.js';
 import { announceOperatorServices } from '../operator-services/events.js';
 import { nodeContext } from '../node/context.js';
 import { inSavepoint } from '../tolerant-step.js';
+import { tellPeersAboutAccount } from '../federation/member-account/notice.js';
 
 // The operator tools import the question from here; its one home is operator-principal.ts.
 export { resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL } from '../operator/principal.js';
@@ -162,6 +165,10 @@ export async function deactivateOwner(storage: Storage, name: string, by: string
     logger.warn('deactivateOwner: tunnel close failed', { owner: name, error: String(err) });
   }
 
+  // 8. The peers that may hold this person's member account close it too (federation phase 2). Only
+  //    on the first closing, and not awaited: closing an account here never waits on another node.
+  if (!owner.disabledAt) void tellPeersAboutAccount(null, name, 'deactivated', owner.managedBy);
+
   return { sessionsRevoked, patsRevoked, grantsRevoked, incomplete };
 }
 
@@ -175,6 +182,7 @@ export async function reactivateOwner(storage: Storage, name: string): Promise<v
   if (!owner) throw new Error(`Owner not found: ${name}`);
   if (!owner.disabledAt) return;
   await storage.updateOwner(name, { disabledAt: null, disabledBy: null });
+  void tellPeersAboutAccount(null, name, 'reactivated', owner.managedBy);
 }
 
 export type OperatorLifecycleResult =

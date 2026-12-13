@@ -12,6 +12,8 @@
  *   - imports adminConfig/Monitoring/Agents/Maintenance/Economy/Memory sub-routers
  *
  * @version-history
+ *   2026-12-13 -- GET /v1/admin/owners answers `home_ghii` for a member account of a person of another node
+ *     (services/federation/member-account/account.ts), read in one query and only when the list holds one.
  *   2026-12-13 -- DELETE /v1/admin/owners/:name: the operator erases an account that is already
  *     deactivated (services/owner/operator-erase.ts); an active account answers 409 ACCOUNT_ACTIVE.
  *   2026-12-02 -- The dashboard's burn-mint ratio is not applicable (`applicable: false`, no warning, no
@@ -77,6 +79,7 @@
  *   v1.2.0 — 2026-07-16 — GET /v1/admin/owners rosters via getAgentsByOwners (one IN, was per-owner)
  */
 import { Router } from 'express';
+import { FEDERATION_PROVIDER } from '../services/federation/member-account/account.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { TransactionTypeSum } from '../storage/repositories/wallet.repository.js';
@@ -565,6 +568,15 @@ export function adminRouter(
         const owners = await storage.listOwners();
         const agentsByOwner = await storage.getAgentsByOwners(owners.map(o => o.name));
         const avatars = await readAvatarsOrEmpty(storage, Object.values(agentsByOwner).flat().map(a => a.gaii), logger.warn.bind(logger), 'GET /v1/admin/owners');
+        // A member account's home GHII is on its profile row: one read for the whole list, and only
+        // when the list holds a member account.
+        const homeGhiiOf = new Map<string, string>();
+        if (owners.some(o => o.managedBy?.startsWith('federation:'))) {
+            for (const g of await storage.listGHIIs()) {
+                const home = g.externalIdentities?.[FEDERATION_PROVIDER];
+                if (typeof home === 'string') homeGhiiOf.set(g.ownerName, home);
+            }
+        }
         const result = owners.map(o => ({
             name: o.name,
             // `?? null` like disabled_at and managed_by below: without it the key vanishes from the
@@ -577,6 +589,7 @@ export function adminRouter(
             disabled_at: o.disabledAt ?? null,
             disabled_by: o.disabledBy ?? null,
             managed_by: o.managedBy ?? null,
+            home_ghii: o.managedBy?.startsWith('federation:') ? homeGhiiOf.get(o.name) ?? null : null,
         }));
         res.json(success(config.nodeId, { owners: result }));
     });

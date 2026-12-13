@@ -7,6 +7,8 @@
  *   Extracted from config.ts to satisfy max-file-lines; config.ts re-exports
  *   every symbol so no consumer import changes.
  * @version-history
+ *   2026-12-13 — The federation role, sign-in, member account, open join, book, audience and
+ *     availability fields moved verbatim to FederationPeeringConfig (config/types-federation.ts; max-file-lines).
  *   2026-12-11 — SupportUpstreamConfig: the node that answers this node's support (config/support-upstream.ts).
  *   2026-12-10 — Thirteen usage limit tiers in RateLimitsConfig and their rl* settings (UsageLimitSettings,
  *     config/usage-limits.ts).
@@ -133,7 +135,7 @@ export interface RateLimitsConfig extends UsageLimitTiers {
 }
 
 export type NodeType = 'full' | 'relay' | 'mirror' | 'personal';
-export type FederationRole = 'operator' | 'contributor' | 'standalone';
+export type { FederationRole } from './config/types-federation.js';
 
 // The operator identity block lives in config/types-operator.ts since 2026-10-25, so the config
 // schema rows can name its keys without importing this file. Re-exported so every importer is unchanged.
@@ -177,8 +179,9 @@ import type { NodeLimitsConfig } from './config/node-limits.js';
 import type { FileStoreConfig } from './config/file-store.js';
 import type { DataspaceConfig } from './config/dataspace.js';
 import type { SupportUpstreamConfig } from './config/support-upstream.js';
+import type { FederationPeeringConfig } from './config/types-federation.js';
 
-export interface AimeatConfig extends SupportUpstreamConfig, AiCapabilityConfig, SecurityDoorConfig, SealedConfig, SitePresenceConfig, SocialLoginConfig, ConnectionsConfig, McpProxyConfig, EnterpriseSsoConfig, AccountSecurityConfig, CapabilitiesConfig, ThemesConfig, PackagesConfig, ClassificationConfig, UpdateCheckConfig, AppAuditConfig, AppTransferConfig, AgentAccessConfig, VisibilityConfig, TurnConfig, DocsignConfig, AppDomainsConfig, PagesConfig, HelpConfig, ContentClassConfig, RuntimeConfig, UsageLimitSettings, ExtensionLoadConfig, NodeLimitsConfig, FileStoreConfig, DataspaceConfig, SmtpConfig, CompanyPublicConfig {
+export interface AimeatConfig extends SupportUpstreamConfig, FederationPeeringConfig, AiCapabilityConfig, SecurityDoorConfig, SealedConfig, SitePresenceConfig, SocialLoginConfig, ConnectionsConfig, McpProxyConfig, EnterpriseSsoConfig, AccountSecurityConfig, CapabilitiesConfig, ThemesConfig, PackagesConfig, ClassificationConfig, UpdateCheckConfig, AppAuditConfig, AppTransferConfig, AgentAccessConfig, VisibilityConfig, TurnConfig, DocsignConfig, AppDomainsConfig, PagesConfig, HelpConfig, ContentClassConfig, RuntimeConfig, UsageLimitSettings, ExtensionLoadConfig, NodeLimitsConfig, FileStoreConfig, DataspaceConfig, SmtpConfig, CompanyPublicConfig {
   port: number;
   baseUrl: string;
   /**
@@ -488,31 +491,6 @@ export interface AimeatConfig extends SupportUpstreamConfig, AiCapabilityConfig,
   rlFederation: number;
   rlCatalogue: number;
   rlAuthChallenge: number;
-
-  // Federation role
-  federationRole: FederationRole;
-  genesisUrl: string | null;
-  federationAuthPolicy: 'disabled' | 'all_peers' | 'specific_peers';
-  federationDefaultScopes: string[];
-  /** Open federation join: when true, a signed `introduce` self-admits as a low-trust 'visiting' peer (no manual approval). Default off. */
-  federationOpenJoin: boolean;
-  /** List this node (operators + resources) in the federation book. Default on; off = privacy opt-out. */
-  federationBookListed: boolean;
-  /** Refuse a federation message in the older format (a message, broadcast, storage grant, ping,
-   *  heartbeat, presence, introduction, sign-in verification or memory list) that does not name this
-   *  node as its audience (services/signed-node-request.ts audienceRefusal), and a replicate, catalogue
-   *  sync, genesis catalogue ingest or read receipt without its delivery proof (deliveryRefusal). The
-   *  default follows the version: off before AUDIENCE_REQUIRED_BY_DEFAULT_IN (3.27.0), on from it, and
-   *  the unproven format goes in UNPROVEN_FORMAT_REMOVED_IN (4.0.0), both in config/federation.ts. A
-   *  message that names an audience is checked either way, and a peer that has once sent a delivery
-   *  proof is held to it whatever this says (secaudit 2026-10 follow-up, A7; 2026-10-10 I21, I22). */
-  federationAudienceRequired: boolean;
-  /** Peer availability window (days) over which heartbeat uptime % is computed. */
-  federationAvailabilityWindowDays: number;
-  /** Uptime % at/above which a peer is labelled 'permanent' (else 'temporary'). */
-  federationAvailabilityPermanentThreshold: number;
-  /** Minimum heartbeat samples in the window before a real availability label is assigned. */
-  federationAvailabilityMinSamples: number;
 
   // Security limits (configurable per security audit)
   /**

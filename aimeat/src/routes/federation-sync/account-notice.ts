@@ -1,0 +1,40 @@
+/**
+ * @file src/routes/federation-sync/account-notice.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description POST /v1/federation/account-notice: a peer tells this node that the account of one of
+ *   its own people was erased, closed or opened again, and this node does the same to the member
+ *   account it holds for that person (federation phase 2, decision P1: "erasure spreads").
+ *
+ *   The peer, its signature and the rule that a node speaks only for its own people are the
+ *   'account-notice' credential strategy (src/auth/credential-strategies-node.ts, verified by
+ *   services/federation/member-account/notice.ts accountNoticeRefusal). Only the member account whose
+ *   manager is that very node is touched (applyAccountNotice). The answer says `done: applied` or
+ *   `done: none` (no member account here, or a closing this node's own operator made), so the home
+ *   can confirm an erasure to the person; it never names the local account.
+ * @structure registerAccountNoticeRoute(router, config, storage, peers)
+ * @version-history
+ *   v1.0.0 — 2026-12-13 — Initial (federation phase 2, member accounts).
+ */
+
+import type { Router } from 'express';
+import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
+import { success, error } from '../../middleware/envelope.js';
+import { logger } from '../../utils/logger.js';
+import type { PeerInfo } from '../../services/federation.js';
+import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
+import { applyAccountNotice } from '../../services/federation/member-account/notice.js';
+
+export function registerAccountNoticeRoute(router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo>): void {
+    router.post('/v1/federation/account-notice', acceptCredential('account-notice', { config, peers }), async (req, res) => {
+        const notice = credentialOf(req, 'account-notice');
+        try {
+            const applied = await applyAccountNotice(storage, config, notice);
+            res.json(success(config.nodeId, { taken: true, action: notice.action, done: applied.done === 'none' ? 'none' : 'applied' }));
+        } catch (err) {
+            logger.warn('An account notice could not be applied', { home: notice.ghii, action: notice.action, error: (err as Error).message });
+            res.status(500).json(error(config.nodeId, 'NOTICE_NOT_APPLIED', 'The notice was received but could not be applied here. Send it again later.'));
+        }
+    });
+}

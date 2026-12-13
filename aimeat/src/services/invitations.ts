@@ -21,6 +21,8 @@
  *   const membership = await createNameInvitation(storage, config, { organism, inviterGhii, inviteeRaw, role, workspaces });
  *   await revokeDepartedMemberAccess(storage, config, { organism, departing });
  * @version-history
+ *   2026-12-13 — A name invitation by a home GHII of another node goes to that person's member account
+ *     here (federation phase 2); one with no member account yet is refused with NO_MEMBER_ACCOUNT.
  *   2026-12-11 — A departing member's access request is withdrawn on their own row, not on another
  *     account's copy of the request key.
  *   2026-11-15 — The accepted and member-added notices open the shared place (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
@@ -108,6 +110,7 @@ import { takeInviteEmailOnNode } from './account/limits.js';
 import { sendMail, type ThirdPartyCount } from './mail-gate.js';
 import { promotePendingLead } from './team/leads.js';
 import { readTeamRecord, teamDisplayName } from './team/record.js';
+import { findMemberAccount } from './federation/member-account/account.js';
 
 export const INVITE_DEFAULT_EXPIRY_DAYS = 7;
 export const INVITE_MAX_EXPIRY_DAYS = 30;
@@ -563,8 +566,17 @@ async function resolveInvitee(
   if (inviteeRaw.includes('#') || inviteeRaw.trim().startsWith('eco:')) {
     throw new InvitationError(400, 'INVALID_INPUT', 'Agents and apps cannot be organism members — invite their owner instead (agents inherit the membership)');
   }
-  const invitee = normalizeInviteeName(inviteeRaw, config.nodeId);
-  if (!invitee) throw new InvitationError(400, 'INVALID_INPUT', 'Invitee belongs to another node — name-invites work for local owners only');
+  let invitee = normalizeInviteeName(inviteeRaw, config.nodeId);
+  if (!invitee) {
+    // A person of another node is invited by their home GHII: the invitation goes to their member
+    // account here (services/federation/member-account/account.ts). One who never signed in here has
+    // none yet, and the answer says how they get one.
+    const account = await findMemberAccount(storage, inviteeRaw.trim().toLowerCase());
+    if (!account) {
+      throw new InvitationError(404, 'NO_MEMBER_ACCOUNT', `${inviteeRaw.trim()} has no account on this node yet. They get one by signing in here once through their own AIMEAT, when this node takes member accounts from theirs; invite them after that.`);
+    }
+    invitee = account.ownerName;
+  }
   if (!(await storage.getOwner(invitee))) throw new InvitationError(404, 'OWNER_NOT_FOUND', `No owner named "${invitee}" on this node`);
   const existing = await storage.getMembership(organismId, invitee);
   if (existing && existing.status === 'active') throw new InvitationError(409, 'ALREADY_MEMBER', 'That owner is already a member');

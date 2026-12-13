@@ -43489,6 +43489,62 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /v1/federation/account-notice:
+    post:
+      operationId: federationAccountNotice
+      summary: A peer's person was erased, closed or opened again (node to node)
+      description: |
+        Called by the home node of a person who holds a member account here, after it erased,
+        closed or opened again that person's own account. The request is signed by the home with the
+        node key this node pinned for it (x-source-node, x-timestamp, x-audience, x-nonce,
+        x-signature over `ghii` and `action`, and the ML-DSA-65 signature once that key is pinned),
+        and the GHII must name the signing node: a node speaks only for its own people. Only the
+        member account whose manager is that node is touched. `erased` erases it as every account
+        here is erased, `deactivated` closes it, and `reactivated` opens it again only when the home
+        closed it, never when this node's own operator did. `done` is `applied` or `none` (no such
+        member account, or a closing this node's operator made); the local account is never named.
+      tags: [Federation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ghii, action]
+              properties:
+                ghii:
+                  type: string
+                  description: The person's home GHII, `<account>@<the signing node>`.
+                action:
+                  type: string
+                  enum: [erased, deactivated, reactivated]
+      responses:
+        '200':
+          description: The notice was taken.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          taken: { type: boolean }
+                          action: { type: string, enum: [erased, deactivated, reactivated] }
+                          done: { type: string, enum: [applied, none] }
+        '400':
+          description: VALIDATION_ERROR — no GHII, an action that is not one of the three, or a GHII that is not `<account>@<node>`; STALE_TIMESTAMP — the request's timestamp is too old
+        '401':
+          description: UNAUTHORIZED — the request is not signed with the key this node holds for that peer, or carries no signature; REPLAYED; PQ_SIGNATURE_REQUIRED or PQ_SIGNATURE_INVALID
+        '403':
+          description: NOT_A_PEER — the signing node is not an active peer of this node; NOT_THEIR_PERSON — the GHII names a person of another node
+        '500':
+          description: NOTICE_NOT_APPLIED — the notice was received but could not be applied; the home does not send it again by itself, and this node's operator can act on the member account
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
   /v1/federation/catalogue-sync:
     post:
       operationId: federationCatalogueSync
@@ -100224,7 +100280,11 @@ paths:
                                 managed_by:
                                   type: string
                                   nullable: true
-                                  description: The organisation connection whose directory owns this account's lifecycle.
+                                  description: The organisation connection whose directory owns this account's lifecycle, or `federation:<node id>` for a member account of a person of that node, whose erasure, closing and opening come from there.
+                                home_ghii:
+                                  type: string
+                                  nullable: true
+                                  description: For a member account (`managed_by` is `federation:<node id>`), the person's home GHII, `<account>@<node id>`; null for every other account.
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
   /v1/admin/realtime:

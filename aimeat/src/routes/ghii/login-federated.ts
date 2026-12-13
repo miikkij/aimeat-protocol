@@ -18,6 +18,9 @@
  * @structure registerFederatedLoginRoutes(router, config, storage, peers)
  * @usage registerFederatedLoginRoutes(router, config, storage, peers) from routes/ghii.ts
  * @version-history
+ *   v1.1.0 — 2026-12-13 — With member accounts on (federation.member_accounts) and a home peer at member
+ *     tier, the sign-in is an owner session of the person's member account here, found by their home
+ *     GHII (services/federation/member-account/account.ts); otherwise the visitor session, as before.
  *   v1.0.0 — 2026-12-13 — Initial (decision 2026-12-13, P5).
  */
 import type { Router } from 'express';
@@ -28,6 +31,8 @@ import { success } from '../../middleware/envelope.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { loginTarpit } from '../../middleware/login-tarpit.js';
 import { coerceTier, tierCeiling } from '../../services/federation/tiers.js';
+import { ensureMemberAccount, memberAccountsAllowed } from '../../services/federation/member-account/account.js';
+import { completeOwnerLogin } from './owner-session.js';
 import { visitorSession } from '../../services/federation/home-attestation.js';
 import { passwordRelayAllowed } from '../../config/federation.js';
 import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
@@ -49,7 +54,7 @@ function safeBack(value: unknown): string {
 }
 
 export function registerFederatedLoginRoutes(
-  router: Router, config: AimeatConfig, _storage: Storage, peers: Map<string, PeerInfo> | undefined,
+  router: Router, config: AimeatConfig, storage: Storage, peers: Map<string, PeerInfo> | undefined,
 ): void {
   const base = config.baseUrl.replace(/\/+$/, '');
 
@@ -85,6 +90,17 @@ export function registerFederatedLoginRoutes(
     acceptCredential('home-attestation', { config, peers }),
     async (req, res) => {
       const { peer, attestation: a } = credentialOf(req, 'home-attestation');
+      // A member account when this node's operator allows them for that peer (federation phase 2):
+      // the person's own account here, found by their home GHII, with an ordinary owner session.
+      if (memberAccountsAllowed(config, peer)) {
+        const account = await ensureMemberAccount(storage, config, peer, { ghii: a.ghii, display_name: a.display_name });
+        logger.info(`Federated sign-in to a member account: ${a.ghii} as ${account.owner.name}, vouched for by ${peer.nodeId}`);
+        await completeOwnerLogin(config, storage, req, res, {
+          ghiiRecord: account.ghii, loginName: account.owner.name, wantsOwnerKey: false,
+          extra: { member_account: true, home_ghii: a.ghii, home_node: peer.nodeId, home_url: a.home_url, account_created: account.created },
+        });
+        return;
+      }
       const session = await visitorSession(config, peer, {
         owner: a.owner, ghii: a.ghii, display_name: a.display_name, home_url: a.home_url,
       });

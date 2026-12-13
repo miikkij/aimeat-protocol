@@ -10,6 +10,8 @@
  * @structure emailHashOf; ProvisionEmailTakenError; SetupCodeRefusedError; claimOperatorSetupCode; rolesAtWrite; creditWelcomeBonus; ProvisionOwnerOpts / ProvisionedOwner; provisionOwner(storage, config, opts).
  * @usage const { owner, ghii } = await provisionOwner(storage, config, { username, displayName, passwordHash });
  * @version-history
+ *   2026-12-13 — provisionOwner takes noWelcomeBonus and managedBy: a member account of a person from
+ *     another node (services/federation/member-account/account.ts) gets no bonus and names its home as manager.
  *   2026-11-26 — announceOwnerRegistered tells the operator services that a new account exists
  *     (services/operator-services/events.ts).
  *   v1.12.0 — 2026-10-23 — claimOperatorSetupCode, createAccountRows and provisionOwner take
@@ -266,14 +268,20 @@ export async function createAccountRows(
   config: AimeatConfig,
   ownerRow: OwnerRecord,
   profileRow: Omit<GHIIRecord, 'ownerName'>,
-  opts: { setupCode?: unknown; fromLoopback?: boolean } = {},
+  opts: { setupCode?: unknown; fromLoopback?: boolean; noWelcomeBonus?: boolean } = {},
 ): Promise<ProvisionedOwner> {
   const claim = await claimOperatorSetupCode(storage, config, ownerRow.roles, opts.setupCode, opts.fromLoopback === true);
   try {
     const rows = await storage.transaction(async () => {
-      const owner = await storage.createOwner({ ...ownerRow, roles: await rolesAtWrite(storage, ownerRow.roles, claim) });
+      let owner = await storage.createOwner({ ...ownerRow, roles: await rolesAtWrite(storage, ownerRow.roles, claim) });
+      // createOwner writes no manager on either backend; the column is set as an SSO connection sets
+      // it (services/scim-users.ts), in the same transaction, so no account is ever unmanaged here.
+      if (ownerRow.managedBy) {
+        await storage.updateOwner(owner.name, { managedBy: ownerRow.managedBy });
+        owner = { ...owner, managedBy: ownerRow.managedBy };
+      }
       const ghii = await storage.createGHII({ ...profileRow, ownerName: owner.name } as GHIIRecord);
-      await creditWelcomeBonus(storage, config, ghii.ghii, profileRow.createdAt);
+      if (!opts.noWelcomeBonus) await creditWelcomeBonus(storage, config, ghii.ghii, profileRow.createdAt);
       return { owner, ghii };
     });
     claim.commit();
@@ -310,6 +318,13 @@ export interface ProvisionOwnerOpts {
   /** The request came in on a loopback socket (isLoopbackAddress(req.socket.remoteAddress)). With a
    *  loopback base URL it waives the setup code; anything else, and a call with no request, is asked. */
   fromLoopback?: boolean;
+  /**
+   * No welcome bonus: a member account of a person from another node (services/federation/member-
+   * account.ts), whose morsel balance stays at their home node (Core ID-03).
+   */
+  noWelcomeBonus?: boolean;
+  /** Who manages the account besides this node's operator, e.g. `federation:<home node>` (OwnerRecord.managedBy). */
+  managedBy?: string;
 }
 
 export interface ProvisionedOwner {
@@ -379,6 +394,7 @@ export async function provisionOwner(
     publicKey: keyPair.publicKey,
     roles,
     createdAt: now,
+    ...(opts.managedBy ? { managedBy: opts.managedBy } : {}),
   }, {
     username,
     nodeId: config.nodeId,
@@ -396,11 +412,11 @@ export async function provisionOwner(
     verificationLevel: verified ? 1 : 0,
     verificationMethod: verified ? 'email' : undefined,
     totpEnabled: false,
-    morselBalance: config.welcomeBonus,
+    morselBalance: opts.noWelcomeBonus ? 0 : config.welcomeBonus,
     loginCount: 0,
     createdAt: now,
     updatedAt: now,
-  }, { setupCode: opts.setupCode, fromLoopback: opts.fromLoopback });
+  }, { setupCode: opts.setupCode, fromLoopback: opts.fromLoopback, noWelcomeBonus: opts.noWelcomeBonus });
 
   // An account created with an ALREADY-proven address is the third way a verified binding comes
   // into being, so it links address-book entries exactly as the two verification routes do

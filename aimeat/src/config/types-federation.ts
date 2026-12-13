@@ -1,0 +1,49 @@
+/**
+ * @file src/config/types-federation.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The federation role, sign-in, member account, open join, book, audience and
+ *   availability settings of AimeatConfig. Mixed into AimeatConfig, which had reached the 800-line
+ *   ceiling; the fields moved here verbatim when federationMemberAccounts pushed it over.
+ * @structure FederationRole · FederationPeeringConfig
+ * @usage export interface AimeatConfig extends FederationPeeringConfig { … }
+ * @version-history
+ *   v1.0.0 — 2026-12-13 — Extracted from config-types.ts (max-file-lines), with federationMemberAccounts
+ *     (federation phase 2, member accounts).
+ */
+
+export type FederationRole = 'operator' | 'contributor' | 'standalone';
+
+export interface FederationPeeringConfig {
+  // Federation role
+  federationRole: FederationRole;
+  genesisUrl: string | null;
+  federationAuthPolicy: 'disabled' | 'all_peers' | 'specific_peers';
+  /**
+   * A person from a member-tier peer that may carry a sign-in gets a MEMBER ACCOUNT here at their first
+   * sign-in through their home node: a local account found by their home GHII, which may join
+   * organisms and own data (services/federation/member-account/account.ts). Off: the sign-in is a one-hour
+   * visitor session, as before.
+   */
+  federationMemberAccounts: boolean;
+  federationDefaultScopes: string[];
+  /** Open federation join: when true, a signed `introduce` self-admits as a low-trust 'visiting' peer (no manual approval). Default off. */
+  federationOpenJoin: boolean;
+  /** List this node (operators + resources) in the federation book. Default on; off = privacy opt-out. */
+  federationBookListed: boolean;
+  /** Refuse a federation message in the older format (a message, broadcast, storage grant, ping,
+   *  heartbeat, presence, introduction, sign-in verification or memory list) that does not name this
+   *  node as its audience (services/signed-node-request.ts audienceRefusal), and a replicate, catalogue
+   *  sync, genesis catalogue ingest or read receipt without its delivery proof (deliveryRefusal). The
+   *  default follows the version: off before AUDIENCE_REQUIRED_BY_DEFAULT_IN (3.27.0), on from it, and
+   *  the unproven format goes in UNPROVEN_FORMAT_REMOVED_IN (4.0.0), both in config/federation.ts. A
+   *  message that names an audience is checked either way, and a peer that has once sent a delivery
+   *  proof is held to it whatever this says (secaudit 2026-10 follow-up, A7; 2026-10-10 I21, I22). */
+  federationAudienceRequired: boolean;
+  /** Peer availability window (days) over which heartbeat uptime % is computed. */
+  federationAvailabilityWindowDays: number;
+  /** Uptime % at/above which a peer is labelled 'permanent' (else 'temporary'). */
+  federationAvailabilityPermanentThreshold: number;
+  /** Minimum heartbeat samples in the window before a real availability label is assigned. */
+  federationAvailabilityMinSamples: number;
+}

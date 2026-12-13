@@ -4896,6 +4896,15 @@
      "plain": "Cross-node sign-in off Sign in on another node as you@your-home-node, and your password never goes there: the other node sends you to your own AIMEAT, you sign in there the way you always do and confirm, and your own AIMEAT gives the other node a signed confirmation that holds for five minutes and once. Your own AIMEAT gives it only when you have allowed that node to sign you in (the confirm step asks once and remembers), the two nodes are peers whose link allows sign-ins, and the other node's operator accepts sign-ins from its peers. An API client signs in at home and hands the confirmation over itself. Limits: a peer on a release older than 4.7.0 still has its people type the home password on the other node, until 4.8.0. GET /v1/ghii/login/federated/start, POST /v1/federation/auth/attest, POST /v1/ghii/login/federated, POST /v1/ghii/login (409 FEDERATED_SIGN_IN_AT_HOME), POST /v1/federation/auth/verify (older peers only), AIMEAT_FEDERATION_AUTH_POLICY"
     },
     {
+     "slug": "g-18-member-accounts",
+     "cells": [
+      "<strong>Member accounts</strong> <span class=\"ev-mark showroom-slab--sun\">off</span>",
+      "A person of a partner node signs in here through their own AIMEAT and gets an account of their own on this node, so they can be added to your teams and workspaces like anyone here, by their home address (<code>alice@their-node</code>). The account is made at their first sign-in, found again at every later one, and named by this node (<code>fx-…</code>); it starts with no morsels, because the person's balance stays at home. Their home speaks for them: when their own account is erased, closed or opened again there, the same happens to the account here, and a closing your own operator made stays until your operator lifts it. The Owners page marks the account with the home address. With the setting off, the same sign-in gives the visitor session it always did. Limits: only for a peer whose link is at tier member or higher and allows sign-ins; a person who has never signed in here cannot be invited yet; a notice the home sent while this node was down is not sent again.",
+      "<code>federation.member_accounts</code> (<code>AIMEAT_FEDERATION_MEMBER_ACCOUNTS</code>), <code>POST /v1/ghii/login/federated</code> (<code>member_account: true</code>), <code>POST /v1/organisms/{id}/members</code> and <code>/invitations</code> with a home GHII, <code>GET /v1/admin/owners</code> (<code>home_ghii</code>), between nodes <code>POST /v1/federation/account-notice</code>"
+     ],
+     "plain": "Member accounts off A person of a partner node signs in here through their own AIMEAT and gets an account of their own on this node, so they can be added to your teams and workspaces like anyone here, by their home address (alice@their-node). The account is made at their first sign-in, found again at every later one, and named by this node (fx-…); it starts with no morsels, because the person's balance stays at home. Their home speaks for them: when their own account is erased, closed or opened again there, the same happens to the account here, and a closing your own operator made stays until your operator lifts it. The Owners page marks the account with the home address. With the setting off, the same sign-in gives the visitor session it always did. Limits: only for a peer whose link is at tier member or higher and allows sign-ins; a person who has never signed in here cannot be invited yet; a notice the home sent while this node was down is not sent again. federation.member_accounts (AIMEAT_FEDERATION_MEMBER_ACCOUNTS), POST /v1/ghii/login/federated (member_account: true), POST /v1/organisms/{id}/members and /invitations with a home GHII, GET /v1/admin/owners (home_ghii), between nodes POST /v1/federation/account-notice"
+    },
+    {
      "slug": "g-18-cross-node-work-and-settlement",
      "cells": [
       "<strong>Cross-node work and settlement</strong>",
@@ -6000,6 +6009,6 @@
  "outro": "AIMEAT Feature List. The node version and the day of the review are in the line under the title. The contract is <code>openapi.yaml</code>; the specification is AIMEAT Core 2026-12 (since 2026-12-03; Core 2026-11 from node 4.0.0, RFC v4.0 Core and Platform before it), and the Platform reference describes what the node builds on it; later changes are at <a href=\"/v1/changelog\">the change log</a>.",
  "counts": {
   "groups": 24,
-  "rows": 623
+  "rows": 624
  }
 }

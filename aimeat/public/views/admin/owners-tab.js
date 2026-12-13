@@ -26,6 +26,8 @@
  *   - EraseOwnerDialog (owners-tab.erase.js) — the typed confirmation before an erase
  *
  * @version-history
+ *   v3.3.0 — 2026-12-13 — A member account of a person of another node is marked with its home GHII, and
+ *     the mark says that its erasure, closing and opening follow the home (federation phase 2).
  *   v3.2.0 — 2026-12-13 — A deactivated account's row offers the erase, behind a typed confirmation
  *     (owners-tab.erase.js, DELETE /v1/admin/owners/:name).
  *   v3.1.0 — 2026-12-05 — The deactivate question says whether the person's handover is unfinished
@@ -104,7 +106,9 @@ function OwnerRow({ row, index, open, onOpen, onGrant, onRevoke, onDisable, onEn
     ${row.you && html`<${Mark} tone="sun">${R('you').toLowerCase()}<//>`}
     ${row.operator && html`<${Mark} tone="coral">${R('operator').toLowerCase()}<//>`}
     ${row.disabledAt && html`<${Mark} tone="coral" title=${dt(row.disabledAt)}>${R('offChip', { date: day(row.disabledAt) })}<//>`}
-    ${row.managedBy && html`<${Mark} title=${t('dashboard.ownerManagedHint')}>${row.managedBy}<//>`}`;
+    ${row.homeGhii
+      ? html`<${Mark} title=${R('memberHint', { ghii: row.homeGhii })}>${R('memberChip')} · ${row.homeGhii}<//>`
+      : row.managedBy && html`<${Mark} title=${t('dashboard.ownerManagedHint')}>${row.managedBy}<//>`}`;
 
   return html`
     <${Item} quietDoors hover selected=${open} faded=${!!row.disabledAt}>

@@ -15,6 +15,8 @@
  * @structure CREDENTIAL_KINDS · CredentialKind
  * @usage import { CREDENTIAL_KINDS, type CredentialKind } from './credential-kinds.js';
  * @version-history
+ *   2026-12-13 — 'account-notice': a peer's signed notice that one of its own people's accounts was erased,
+ *     closed or opened again (federation phase 2, member accounts).
  *   2026-12-13 — 'network-member' and 'network-connect': a member's signed request to its network's hub,
  *     and a member's hub-signed credential shown to another member (federation phase 1).
  *   2026-12-12 — 'secret-share-code' says what the share's wrong-code count does now: it slows each check and
@@ -174,6 +176,14 @@ export const CREDENTIAL_KINDS = {
             + 'hub, in the body, checked against the hub key this node holds from its own membership, live (not expired, '
             + 'not withdrawn, of a role the rules still have), and a request signed with the node key the credential '
             + 'names (services/federation/network/member.ts connectRequestRefusal). Nothing is written before both checks.',
+        admitsNoCredential: false,
+    },
+    'account-notice': {
+        credential: 'An active peer of this node, telling it what happened to the account of one of the peer\'s own people: '
+            + 'a request signed with the node key this node pinned for that peer (x-source-node, x-timestamp, x-audience, '
+            + 'x-nonce, x-signature over the GHII and the action, and the ML-DSA-65 request signature once pinned), whose '
+            + 'GHII names the signing node (services/federation/member-account/notice.ts accountNoticeRefusal). A node '
+            + 'that is not an active peer, a GHII of another node and a bad signature are refused before anything is read.',
         admitsNoCredential: false,
     },
 } as const satisfies Record<string, CredentialKindInfo>;

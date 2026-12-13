@@ -31,6 +31,8 @@
  *     const participant = credentialOf(req, 'dsp-participant');
  *   });
  * @version-history
+ *   2026-12-13 — 'account-notice' (credential-strategies-node.ts, services/federation/member-account/notice.ts):
+ *     a peer's notice about one of its own people's accounts.
  *   2026-12-13 — 'network-member' and 'network-connect' (credential-strategies-node.ts,
  *     services/federation/network/): a member's request to its hub, and a member's credential.
  *   2026-12-13 — 'home-attestation' (credential-strategies-node.ts, services/federation/home-attestation.ts):
@@ -78,9 +80,9 @@ import { verifyDepositToken } from '../services/secret-shares/service.js';
 import { getPending, type PendingBooking } from '../services/company-public/booking-store.js';
 import { logger } from '../utils/logger.js';
 import {
-    federationPeer, packageSeller, packageClaimant, homeAttestation, networkMember, networkConnect,
+    federationPeer, packageSeller, packageClaimant, homeAttestation, networkMember, networkConnect, accountNotice,
     type FederationPeer, type FederationPeerOptions, type PackageSeller, type PackageClaimant, type HomeAttested, type Verdict,
-    type NetworkMember,
+    type NetworkMember, type AccountNotice,
 } from './credential-strategies-node.js';
 import type { ConnectingMember } from '../services/federation/network/member.js';
 
@@ -111,6 +113,8 @@ export interface CredentialPrincipals {
     'network-member': NetworkMember;
     /** This node's membership, its rules, and the credential the other member showed. */
     'network-connect': ConnectingMember;
+    /** The peer's person and what happened to their account. */
+    'account-notice': AccountNotice;
 }
 
 /** A UCP platform: the profile its UCP-Agent header names, whose keys verified the signature when one was sent. */
@@ -154,6 +158,8 @@ export interface StrategyOptions {
     'network-member': { storage: Storage; config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
     /** The network and the credential are the body's. */
     'network-connect': { storage: Storage; config: AimeatConfig; peers: FederationPeerOptions['peers'] };
+    /** The GHII and the action are the body's. */
+    'account-notice': { config: AimeatConfig; peers: FederationPeerOptions['peers'] | undefined };
 }
 
 /** A principal on the request, tagged with its kind. */
@@ -377,6 +383,7 @@ const STRATEGIES: { [K in CredentialKind]: Strategy<K> } = {
     'home-attestation': homeAttestation,
     'network-member': networkMember,
     'network-connect': networkConnect,
+    'account-notice': accountNotice,
     'app-domains-task': appDomainsTask,
     'secret-share-code': secretShareCode,
     'secret-share-deposit': secretShareDeposit,

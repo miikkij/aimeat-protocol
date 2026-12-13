@@ -1,0 +1,102 @@
+/**
+ * @file src/services/federation/member-account/account.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description A member account: the account a person from another node gets here (federation phase 2,
+ *   decisions P1 and P2 of 2026-12-13; design Development doc-mxlmndaj4kc4).
+ *
+ *   It is an ordinary local account, so it can join organisms, own data and run agents with no change
+ *   anywhere else, and it is FOUND BY THE PERSON'S HOME GHII: the external identity
+ *   `{ federation: 'alice@home-node' }`, the way a SAML account is found by its SSO identity. Its local
+ *   name is generated from that home GHII (`fx-` and a hash), never from the person's name, so the
+ *   local `alice` and the visiting `alice@home-node` can never be taken for each other (decision
+ *   decision-federation-phase-2-a-member-account-is-a-local-account-keyed). It has no password (the
+ *   person always signs in at home), no welcome bonus (the morsel balance stays at home, Core ID-03),
+ *   and names its home node as its manager (`managedBy: federation:<home node>`), which is what lets
+ *   that home close or erase it (account-notice.ts).
+ *
+ *   WHEN. Only when this node's operator switched member accounts on (federation.member_accounts), and
+ *   only for a person whose home is a peer at member tier or higher. Anyone else who signs in through
+ *   their home gets the one-hour visitor session, as before (FED-17).
+ * @structure FEDERATION_PROVIDER · memberAccountsAllowed() · memberAccountName() · findMemberAccount() ·
+ *   ensureMemberAccount()
+ * @usage
+ *   if (memberAccountsAllowed(config, peer)) {
+ *     const account = await ensureMemberAccount(storage, config, peer, { ghii, display_name });
+ *   }
+ * @version-history
+ *   v1.0.0 — 2026-12-13 — Initial (federation phase 2, member accounts).
+ */
+import { createHash } from 'node:crypto';
+import type { AimeatConfig } from '../../../config.js';
+import type { Storage } from '../../../storage/interface.js';
+import type { GHIIRecord, OwnerRecord } from '../../../storage/types/identity.js';
+import type { PeerInfo } from '../../federation.js';
+import { coerceTier, tierRank } from '../tiers.js';
+import { provisionOwner } from '../../owner/provisioning.js';
+import { logger } from '../../../utils/logger.js';
+
+/** The external-identity provider a member account is found by. */
+export const FEDERATION_PROVIDER = 'federation';
+
+/** Whether a person whose home is `peer` gets a member account here (else a visitor session). */
+export function memberAccountsAllowed(config: Pick<AimeatConfig, 'federationMemberAccounts'>, peer: Pick<PeerInfo, 'status' | 'tier'>): boolean {
+  return config.federationMemberAccounts === true && peer.status === 'active' && tierRank(coerceTier(peer.tier)) >= tierRank('member');
+}
+
+/**
+ * The local name of the member account for `homeGhii`: `fx-` and the start of the hash of the home
+ * GHII in base 36, a valid owner name that names nobody. `extra` lengthens it on the rare clash.
+ */
+export function memberAccountName(homeGhii: string, extra = 0): string {
+  const hash = BigInt('0x' + createHash('sha256').update(homeGhii).digest('hex')).toString(36);
+  return `fx-${hash.slice(0, 10 + extra)}`;
+}
+
+/** The member account of `homeGhii`, or null. */
+export async function findMemberAccount(storage: Pick<Storage, 'getGHIIByExternalId'>, homeGhii: string): Promise<GHIIRecord | null> {
+  return storage.getGHIIByExternalId(FEDERATION_PROVIDER, homeGhii);
+}
+
+/**
+ * The member account of the person `vouched` names, made at their first sign-in. Two first sign-ins
+ * at the same moment end with one account: the loser of the write finds the winner's.
+ */
+export async function ensureMemberAccount(
+  storage: Storage, config: AimeatConfig, homePeer: Pick<PeerInfo, 'nodeId'>,
+  vouched: { ghii: string; display_name?: string },
+): Promise<{ ghii: GHIIRecord; owner: OwnerRecord; created: boolean }> {
+  const found = await findMemberAccount(storage, vouched.ghii);
+  if (found) {
+    const owner = await storage.getOwner(found.ownerName);
+    if (owner) return { ghii: found, owner, created: false };
+  }
+  for (let extra = 0; extra < 4; extra++) {
+    const username = memberAccountName(vouched.ghii, extra);
+    const taken = await storage.getOwner(username);
+    if (taken) {
+      // The same person's account made a moment ago by another request, or a clash with a name that
+      // is somebody else's: the first is taken as is, the second gets a longer name.
+      const again = await findMemberAccount(storage, vouched.ghii);
+      if (again) return { ghii: again, owner: (await storage.getOwner(again.ownerName))!, created: false };
+      continue;
+    }
+    try {
+      const made = await provisionOwner(storage, config, {
+        via: 'provisioning',
+        username,
+        displayName: (vouched.display_name || vouched.ghii).slice(0, 120),
+        externalIdentities: { [FEDERATION_PROVIDER]: vouched.ghii },
+        noWelcomeBonus: true,
+        managedBy: `federation:${homePeer.nodeId}`,
+      });
+      logger.info('Member account made for a person of another node', { home: vouched.ghii, account: made.owner.name });
+      return { ghii: made.ghii, owner: made.owner, created: true };
+    } catch (err) {
+      const again = await findMemberAccount(storage, vouched.ghii);
+      if (again) return { ghii: again, owner: (await storage.getOwner(again.ownerName))!, created: false };
+      throw err;
+    }
+  }
+  throw new Error(`No free member account name for ${vouched.ghii}`);
+}

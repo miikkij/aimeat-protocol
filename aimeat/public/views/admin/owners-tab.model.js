@@ -21,6 +21,7 @@
  * @structure decorate · summarise · counts · search · FILTERS · PAGE
  * @usage imported by owners-tab.js; tested by test/unit/owners-tab-model.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-13 — A row carries `homeGhii`, the home GHII of a member account (federation phase 2).
  *   2026-12-13 — canErase: an account already deactivated can be erased (DELETE /v1/admin/owners/:name).
  *   v1.0.0 — 2026-09-12 — Initial (the Owners page in the poster face).
  */
@@ -63,6 +64,8 @@ export function decorate(owners, me) {
         createdAt: o.created_at || null,
         disabledAt,
         managedBy: o.managed_by || null,
+        // A member account of a person of another node: its home GHII, from GET /v1/admin/owners.
+        homeGhii: o.home_ghii || null,
         // The node refuses a self-revoke and the last operator; this draws neither.
         canRevoke: operator && !you && operators > 1,
         canGrant: !operator && !disabledAt,

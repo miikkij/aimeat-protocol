@@ -23,6 +23,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-13 — At the end, the peers that may hold the person's member account are told to erase it
+ *     too (services/federation/member-account/notice.ts; federation phase 2, decision P1).
  *   2026-12-13 — Step knowledge_reviews also unbinds the operator's reviews of the person's packages
  *     (unbindReviewsOfSubjects): bound by name, they passed to the next holder of the name (M4).
  *   2026-12-13 — Step publish_pending_updates: the new content the person's agents and apps changed on
@@ -251,6 +253,7 @@ import { forgetRunMoveCasesOf } from '../workflow/run-table-move.js';
 import { eraseOwnerFileStores } from '../file-store/owner-file-store.js';
 import { dropHeldContentOfOwner } from '../publish-requests/public-update-content.js';
 import { PUBLISH_REQUEST_PREFIX } from '../publish-requests/store.js';
+import { tellPeersAboutAccount } from '../federation/member-account/notice.js';
 
 export interface OwnerErasureResult {
   agentsDeleted: number;
@@ -345,6 +348,8 @@ export async function eraseOwner(
   const agents = await storage.getAgentsByOwner(name);
   const ghii = `${name}@${nodeId}`;
   const deletionLog: string[] = [];
+  // Read before the account goes: a member account of another node's person is not announced (notice.ts).
+  const managedBy = (await storage.getOwner(name))?.managedBy ?? null;
   // One pseudonym for the held app addresses and the logs that name the person, so they name one party.
   const logPseudonym = erasedPartyPseudonym();
   const cascade = (): Promise<void> => storage.transaction(async () => {
@@ -945,6 +950,10 @@ export async function eraseOwner(
   await appendRequest(storage, nodeId, { kind: 'node' }, {
     kind: 'erasure', subject: name, receivedAt: at, status: 'done', closedAt: at, channel: 'node', auto: true,
   }).catch(err => logger.warn('owner-erasure: the erasure was not logged as a data subject request', { name, error: String(err) }));
+
+  // The peers that may hold this person's member account erase it too (federation phase 2). Not
+  // awaited: an erasure here never waits on another node.
+  void tellPeersAboutAccount(nodeId, name, 'erased', managedBy);
 
   return { agentsDeleted: agents.length, deletionLog };
 }

@@ -116,7 +116,7 @@ export function registerAdminFederationTools(
       return text(out.body);
     });
 
-  // Networks of nodes: one tool, nine actions, each one function of services/federation/network/
+  // Networks of nodes: one tool, ten actions, each one function of services/federation/network/
   // operations.ts, which the routes in routes/federation-peer/network.ts call too. The account the
   // operator test answers is what the routes take from req.auth.owner as `createdBy`.
   mcp.registerTool('aimeat_federation_network', { description: descriptionFor('aimeat_federation_network'),

@@ -28,9 +28,11 @@
  *   A HOME ATTESTATION. A visitor hands this node what their home node signed for it after they signed
  *   in there (services/federation/home-attestation.ts, the one verifier).
  * @structure Refusal · FederationPeer · FederationPeerOptions · federationPeer · HomeAttested ·
- *   homeAttestation · NetworkMember · networkMember · networkConnect · PackageSeller · packageSeller ·
+ *   homeAttestation · NetworkMember · networkMember · networkConnect · AccountNotice · accountNotice · PackageSeller · packageSeller ·
  *   PackageClaimant · packageClaimant
  * @version-history
+ *   2026-12-13 — 'account-notice': a peer's notice about one of its own people's accounts (federation
+ *     phase 2, member accounts).
  *   2026-12-13 — 'network-member' and 'network-connect': a member's request to its network's hub, and
  *     a member showing its credential to another member (federation phase 1, network membership).
  *   2026-12-13 — 'home-attestation': a visitor's attestation from their home node, the federated sign-in
@@ -58,6 +60,7 @@ import { homeAttestationRefusal, type HomeAttestation } from '../services/federa
 import { memberRequestRefusal } from '../services/federation/network/hub-requests.js';
 import { connectRequestRefusal, type ConnectingMember } from '../services/federation/network/member.js';
 import type { HubMember, HubNetwork } from '../services/federation/network/store.js';
+import { accountNoticeRefusal, type AccountNoticeAction } from '../services/federation/member-account/notice.js';
 
 /** A refusal a door gives before or around the signature: its status, code, sentence and details. */
 export interface Refusal { status: number; code: string; message: string; details?: unknown }
@@ -218,6 +221,20 @@ export const networkConnect = ({ storage, config, peers }: { storage: Storage; c
     const checked = await connectRequestRefusal({ storage, config, peers }, req.headers, bodyOf(req));
     if (!checked.ok) return send(res, config, checked);
     return { membership: checked.membership, rules: checked.rules, credential: checked.credential };
+};
+
+/** A peer's notice about the account of one of its own people. */
+export interface AccountNotice { ghii: string; action: AccountNoticeAction; homeNode: string }
+
+/**
+ * An active peer's signed notice (services/federation/member-account/notice.ts accountNoticeRefusal,
+ * the one verifier): the GHII it names is a person of the signing node. Never cached.
+ */
+export const accountNotice = ({ config, peers }: { config: AimeatConfig; peers: Map<string, PeerInfo> | undefined }) => async (req: Request, res: Response): Promise<Verdict<AccountNotice>> => {
+    res.setHeader('Cache-Control', 'no-store');
+    const checked = await accountNoticeRefusal(config, peers, req.headers, bodyOf(req));
+    if (!checked.ok) return send(res, config, checked);
+    return checked.notice;
 };
 
 /** A node that holds the key its claim names. */
