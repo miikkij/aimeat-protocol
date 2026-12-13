@@ -19,7 +19,7 @@ flowchart TD
   H --> I[npm package aimeat]
 ```
 
-| Step | What it does | Source |
+| Step | Description | Source |
 |---|---|---|
 | Version bump | `pnpm release:bump <x.y.z>` writes the version into `package.json`, `aimeat/package.json`, `openapi.yaml` and `server.json`, regenerates the third-party notices and the capability map, and runs the tests that read the version. It never commits | `aimeat/scripts/release-bump.ts` |
 | Release gate | Refuses a release unless the commit is on the remote main branch and CI and the nightly E2E sweep each have a green run of it (a green nightly of an earlier commit started within 24 hours also counts). Without network it refuses | `aimeat/scripts/release-ready.mjs` |
@@ -30,7 +30,7 @@ flowchart TD
 
 ## What a release consists of
 
-| Artefact | Where | Notes | Source |
+| Artefact | Location | Notes | Source |
 |---|---|---|---|
 | Node package `aimeat` | npm registry | Includes `npm-shrinkwrap.json`, so `npm install -g aimeat` and `npx aimeat` install the exact dependency versions the lock file pins, each checked against its integrity hash | `aimeat/scripts/gen-shrinkwrap.mjs` |
 | Source | Git tag `vX.Y.Z` on GitHub | Build from source with `pnpm install` and `pnpm build` in the aimeat folder | [Upgrading](../operations/upgrading.md#the-update) |
@@ -75,7 +75,7 @@ What you can verify yourself:
 
 ## Learning that an update exists
 
-| Channel | What it gives | Source |
+| Channel | Information | Source |
 |---|---|---|
 | Notice in the node | An operator sees a header notice when npm has a newer version. `aimeat_admin_node_update` (`GET /v1/admin/node-update`) gives the running and newest versions, what is new, the detected install method and the steps for it | [Upgrading](../operations/upgrading.md#find-out-what-is-available), `aimeat/src/services/node/update-check.ts` |
 | Turning it off | `AIMEAT_UPDATE_CHECK=false`; `AIMEAT_UPDATE_CHECK_SOURCE` points it at an internal mirror | `aimeat/src/config/update-check.ts` |
@@ -91,9 +91,9 @@ The procedure is in [Upgrading](../operations/upgrading.md#the-update). In short
 | Question | Answer | Source |
 |---|---|---|
 | Who runs schema changes | The node, at start, by itself. Nobody runs a script by hand | [Upgrading](../operations/upgrading.md#the-update) |
-| PostgreSQL | Ordered SQL files, each applied once in its own transaction and recorded in the `_kysely_migrations` table. A file on `main` never changes: the repository gate (`pnpm check:migration-hashes`) holds each file to its hash in `aimeat/security/migration-hashes.json`. The node itself does not check the hash at start | `aimeat/src/storage/providers/postgres-kysely/migrate.ts`, `aimeat/security/migration-hashes.json` |
+| PostgreSQL | Ordered SQL files, each applied once in its own transaction and recorded in the `_kysely_migrations` table. A file on `main` never changes: the repository check (`pnpm check:migration-hashes`) holds each file to its hash in `aimeat/security/migration-hashes.json`. The node itself does not check the hash at start | `aimeat/src/storage/providers/postgres-kysely/migrate.ts`, `aimeat/security/migration-hashes.json` |
 | SQLite | The schema and its column additions are applied in code at start | `aimeat/src/storage/providers/sqlite/methods/schema.ts` |
-| Data changes | One-time data steps (for example the permission words kept for existing agents and apps in 4.0.0) run once per node at start and record that they ran | `aimeat/src/services/rest-scope-keep-working-migration.ts`, `aimeat/src/services/once-only-step.ts` |
+| Data changes | One-time data steps (for example the scopes kept for existing agents and apps in 4.0.0) run once per node at start and record that they ran | `aimeat/src/services/rest-scope-keep-working-migration.ts`, `aimeat/src/services/once-only-step.ts` |
 | A failing change | Rolled back; the start stops with the file named; the database stays as before that change | `aimeat/src/storage/providers/postgres-kysely/migrate.ts` |
 | Are changes reversible | No. There are no down migrations, and an older version does not undo what a newer one changed | [Upgrading](../operations/upgrading.md#the-update) |
 | Rollback | Restore the backup taken before the update and start the old version. Without that backup, going back is not supported. A version from before 2026-11-04 refuses the tokens a newer version issued, so after going back to it people sign in again and agents connect again ([Key rotation](../operations/key-rotation.md)) | [Upgrading](../operations/upgrading.md#the-update), [Backup and restore](../operations/backup-and-restore.md) |

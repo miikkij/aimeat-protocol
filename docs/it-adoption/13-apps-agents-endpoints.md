@@ -14,7 +14,7 @@ An app is a single-file web app that a person publishes on the node.
 |---|---|---|
 | Who may publish | Any account. An agent needs `app:write`. An app gets it only when it declares the word and the owner approves it on the app's consent screen. There is no operator approval before publishing. | `aimeat/src/routes/apps/publish.ts`, `aimeat/src/services/app/grant-vocabulary.ts` |
 | Who sees it in lists | `listed`, `community` (signed-in accounts) or `unlisted`; new apps start at `AIMEAT_APP_DEFAULT_LISTING` (default `listed`) | `aimeat/.env.example` |
-| Who may open it | `anyone` or `signed-in`, or one organism's members (`open_to`), optionally with an access code; new apps start at `AIMEAT_APP_DEFAULT_ACCESS` (default `anyone`) and `AIMEAT_APP_DEFAULT_ACCESS_CODE` | [Organisation node sign-in](../organisation-node-sign-in.md), section 6a |
+| Who may open it | `anyone` or `signed-in`, or the members of one organism (a shared group space, `open_to`), optionally with an access code; new apps start at `AIMEAT_APP_DEFAULT_ACCESS` (default `anyone`) and `AIMEAT_APP_DEFAULT_ACCESS_CODE` | [Organisation node sign-in](../organisation-node-sign-in.md), section 6a |
 | Asking for access to an app opened to one organism | An account of this node that is not a member can ask from the app's refusal page, or through its AI (`aimeat_access_request`). The request goes to the organism's owners and admins as a join request (`aimeat_organism_join_requests`, `aimeat_organism_join_request_review`); only they approve, and approving makes the person a member of that organism. The requester is not told which organism it is. One open request per person; after a rejection a new one is taken after 30 days. Each organism's owner turns it off (`access_requests` on `aimeat_organism_update`); it is on by default. A person who already has a pending invitation into the organism, by name or by e-mail to their own verified address, is shown the invitation on the refusal page instead, with the address that opens it, also when requests are off; the invitation is still accepted only by that person signed in. A welcome page and a company front page work the same way. | `aimeat/src/services/organism-join-requests/requests.ts` |
 | On a closed node | With `AIMEAT_CONTENT_ACCESS=signed-in`, no app opens to a visitor without an account of this node | [Organisation node sign-in](../organisation-node-sign-in.md), section 6a |
 | Making it public through an agent or app | With `AIMEAT_PUBLISH_GATE=agents-and-apps`, an agent or app without `publish:public` files a request the owner approves (`aimeat_publish_requests`). The code default is `off`. | `aimeat/.env.example` |
@@ -33,14 +33,14 @@ For an organisation node, set `AIMEAT_APP_DEFAULT_ACCESS=signed-in`, `AIMEAT_APP
 - An app buys for the person only with `contract:spend`, which the owner approves, and within the spending limit the owner set. One exception has no scope: an app opens the payment for a subscription it sells itself (a plan of an extension that names that app and is installed by the app's owner), and the person pays it on Stripe's own card page. The app cannot complete that payment any other way, and a plan of another app is refused (`aimeat/src/commerce/app-checkout-reach.ts`).
 - An app's owner can sell one product of the app once to a buyer who has no account (a card, a level, a pack). The buyer pays on Stripe's own card page on the owner's own Stripe account, and three routes take no sign-in: opening the purchase, finishing it, and binding a thing to it. The purchase id is the buyer's only credential. The purchase record holds no name and no address, a payment is read back from Stripe before it counts, a refund in Stripe ends the purchase, and a purchase paid with a test key opens nothing once the owner stores a live key. The sale is closed until the owner opens it, and the owner reads a check of the payment setup first (`aimeat/src/commerce/product-sale.ts`, `aimeat/src/routes/apps/products.ts`, `aimeat/src/services/app/sale-readiness.ts`).
 - An AI job waits in a queue, so its starter is asked again when the job runs. A job that an app, an ecosystem app or an agent queued ends before the provider is called, and nothing is paid, when the owner has revoked that app's grant, disconnected that ecosystem app, deleted that agent, or taken `ai:use` from it since. The job's error names the page where the owner gives the permission back (`aimeat/src/services/ai-jobs/run-gate.ts`).
-- An app can never hold `account:security` (`aimeat/src/auth/account-security.ts`). It holds `app:write` only when the owner approved that word on the app's consent screen (`aimeat/src/services/app/grant-vocabulary.ts`, `APP_GRANTABLE_SCOPES`).
+- An app can never hold `account:security` (`aimeat/src/auth/account-security.ts`). It holds `app:write` only when the owner approved that scope on the app's consent screen (`aimeat/src/services/app/grant-vocabulary.ts`, `APP_GRANTABLE_SCOPES`).
 - When an app goes away, its address stays held for its owner for `AIMEAT_APP_HELD_LABEL_DAYS` (90), because its visitors' browser data is stored under that origin (`aimeat/.env.example`).
 
 ### What an app keeps in the browser, and apps that work with no connection
 
 An app's browser storage belongs to its own origin, so one app cannot read what another keeps. Most apps keep nothing there but the sign-in library's own entries. An app that asks to work with no connection keeps more, and it has to ask in two places: its page declares `<meta name="aimeat-offline" content="shell">` and it loads the served library `aimeat-offline`. There is no node setting for this; an app that does not ask is served exactly as before.
 
-| What is kept on the device | By whom | What it holds | When it leaves |
+| Stored item | Written by | Contents | Removed |
 |---|---|---|---|
 | The sign-in library's session entry (the app origin's `localStorage`, key `session` under the library's prefix `aimeat` and an underscore) | every app a person signs in to | account name, display name, the short app access token (`AIMEAT_ACCESS_TTL`) | sign-out; a page load where the node answers that nobody is signed in |
 | The last identity (same place, key `last_identity` under the same prefix) | every app a person signs in to | account name, GHII, display name, time. No token and no key. | sign-out; a page load where the node answers that nobody is signed in |
@@ -74,12 +74,12 @@ flowchart LR
 
 | Control | Tool or setting | Source |
 |---|---|---|
-| Who opens | `AIMEAT_APP_INTERNET_OPENING`: `operator` (default), `self`, `off` | `aimeat/.env.example` |
+| Opening mode | `AIMEAT_APP_INTERNET_OPENING`: `operator` (default), `self`, `off` | `aimeat/.env.example` |
 | Longest opening | `AIMEAT_APP_INTERNET_OPENING_MAX_DAYS` (90, at most 365) | `aimeat/.env.example` |
 | The owner's view and close | `aimeat_app_internet_opening_get`, `aimeat_app_internet_close` | `aimeat/src/routes/internet-opening.ts` |
 | The operators' list and decision | `aimeat_admin_internet_openings`, `aimeat_admin_internet_opening_decide` | `aimeat/src/routes/internet-opening.ts` |
 | Owners trusted to open without asking | `aimeat_admin_internet_opener_set` | `aimeat/src/routes/internet-opening.ts` |
-| Which apps qualify | Its own setting lets anyone open it, it has no access code, it is not unlisted and no operator hid it | `aimeat/src/services/internet-opening/opening-service.ts` |
+| Eligibility | Its own setting lets anyone open it, it has no access code, it is not unlisted and no operator hid it | `aimeat/src/services/internet-opening/opening-service.ts` |
 | Record | Every opening has a reason, a requester, a time and an end date; every change is an event in its history | `aimeat/src/services/internet-opening/opening-service.ts` |
 
 ### An app on its own domain
@@ -88,9 +88,9 @@ An owner can give an app a domain they hold (`calendar.example.com`). The app th
 
 | Control | Tool or setting | Source |
 |---|---|---|
-| Who adds one | `AIMEAT_APP_DOMAINS`: `auto` (default: `self` on an open node, `operator` on a signed-in one), `self`, `operator`, `off`; owners trusted to open apps to the internet add on their own | `aimeat/src/services/app-domains/policy.ts` |
+| Added by | `AIMEAT_APP_DOMAINS`: `auto` (default: `self` on an open node, `operator` on a signed-in one), `self`, `operator`, `off`; owners trusted to open apps to the internet add on their own | `aimeat/src/services/app-domains/policy.ts` |
 | Limits | `AIMEAT_APP_DOMAINS_MAX_PER_APP` (5), `AIMEAT_APP_DOMAINS_MAX_PER_OWNER` (20) | `aimeat/.env.example` |
-| What a domain must point at | `AIMEAT_APP_DOMAINS_IPV4`, `AIMEAT_APP_DOMAINS_IPV6`, `AIMEAT_APP_DOMAINS_CNAME_TARGET`; a domain resolving to any other address is refused | `aimeat/src/services/app-domains/dns.ts` |
+| DNS target | `AIMEAT_APP_DOMAINS_IPV4`, `AIMEAT_APP_DOMAINS_IPV6`, `AIMEAT_APP_DOMAINS_CNAME_TARGET`; a domain resolving to any other address is refused | `aimeat/src/services/app-domains/dns.ts` |
 | Refused names | the node's own names and every name under them, IP addresses, reserved test names | `aimeat/src/services/app-domains/names.ts` |
 | The certificate task | `AIMEAT_APP_DOMAINS_TASK_TOKEN`; `aimeat/deploy/app-domains-certs.mjs` with its systemd timer; no run for 6 hours opens a Security page incident | `aimeat/src/services/app-domains/cert-task.ts` |
 | The owner's tools | `aimeat_app_domain_status`, `_add`, `_check`, `_set`, `_remove` | `aimeat/src/routes/apps/app-domains.ts` |
@@ -113,7 +113,7 @@ An extension is server-side JavaScript that runs inside the node, in a QuickJS s
 | Control | Default | Source |
 |---|---|---|
 | Extensions on or off | `AIMEAT_EXTENSIONS_ENABLED=true` | `aimeat/.env.example` |
-| Who installs and changes extension code | `AIMEAT_EXT_INSTALL_ROLE=owner`; set `operator` so that only the operator's account (and its agents) can. The start-up self-check warns about `owner` on a public node. | `aimeat/src/services/extension/install-role.ts`, `aimeat/.env.example` |
+| Install role | `AIMEAT_EXT_INSTALL_ROLE=owner`; set `operator` so that only the operator's account (and its agents) can. The start-up self-check warns about `owner` on a public node. | `aimeat/src/services/extension/install-role.ts`, `aimeat/.env.example` |
 | Memory and CPU per action | 64 MB, 5000 ms | `AIMEAT_EXT_MAX_MEMORY_MB`, `AIMEAT_EXT_TIMEOUT_MS` |
 | Installed on the node, per owner | 20, 10 | `AIMEAT_EXT_MAX_INSTALLED`, `AIMEAT_MAX_EXTENSIONS_PER_OWNER` |
 | Capabilities | An extension reaches the internet, starts AI jobs, sends email or buys only when its manifest declares `network`, `ai`, `email` or `payments`. The approval shows that list and the sandbox enforces the same list. | `aimeat/src/services/extension/capability-declaration.ts` |
@@ -193,7 +193,7 @@ sequenceDiagram
 
 ## Outside MCP servers the node calls
 
-| Kind | Who attaches it | Control | Source |
+| Kind | Attached by | Control | Source |
 |---|---|---|---|
 | A person's own server (an issue tracker, a wiki) | The person, or an agent with `mcp:manage`, which no wildcard includes | `mcp:read` lists, `mcp:use` calls; the node holds the credential and never returns the server's address or credential. `aimeat_mcp_grant_list` shows which agents and apps may use which servers and tools. | `aimeat/src/routes/mcp-servers.ts`, `aimeat/src/tool-catalog/definitions/mcp-proxy.ts` |
 | A node-wide server offered to every account | The operator | `aimeat_mcp_registry_list`, `aimeat_mcp_registry_set`: availability (all owners or an allowlist; an empty allowlist means nobody), on or off | `aimeat/src/tool-catalog/definitions/mcp-proxy.ts` |
@@ -207,7 +207,7 @@ Outbound calls to remote servers go through the SSRF guard (`aimeat/src/services
 
 Every call to an attached server, from an MCP tool, the REST route, a capability or an app, goes through one function (`callRemoteTool` in `aimeat/src/services/mcp-client/invoke.ts`). Three settings decide what it does there. Each is on the admin Config page and is read on every call. An AI credential may switch each of them on; switching one off, or removing its saved value, needs the operator signed in themselves (403 `PERSON_REQUIRED`, `aimeat/src/services/config/schema-mcp-gateway.ts`).
 
-| Setting | Default | What it does |
+| Setting | Default | Effect |
 |---|---|---|
 | `AIMEAT_MCP_REMOTE_CLASSIFICATION_CHECK` (`mcp.remote_classification_check`) | on | Checks what an AI sends against the classification before it is sent. See below for what it sees. |
 | `AIMEAT_MCP_REMOTE_DIGESTS` (`mcp.remote_digests`) | on | Records a keyed digest of the arguments and of the answer on the call's usage row. |
@@ -217,13 +217,13 @@ Every call to an attached server, from an MCP tool, the REST route, a capability
 
 - **How it ties arguments to a label.** The node cannot know which record an AI copied its arguments from. It reads the text of the arguments (every string, number and property name) with the detection rules of the classification policy: the node's rules and the rules of the calling account's owner, the same rules that label content when it is written. The most sensitive label a matching rule asks for is the label the content is decided on.
 - **What is stopped.** The decision is the classification's own, as for any content of that account going to an outside service: the call is not sent when the label ranks above the calling agent's clearance, when the label hides content from AI, when the label lets only a model on this machine read it and the agent did not report a local model, or when a regulated data domain holds it back. With the default labels and no clearance set on an agent, nothing is stopped: no default label hides content from AI. Set a clearance on the agents, or `aiVisibility: hidden` on a label, to stop content.
-- **The answer.** 403 `CLASSIFIED` with the label, the rule's name and what to do; never the content. The far side is not asked. The refusal is on the call's usage row (`reason: CLASSIFIED`, the label and the rule ids), in the owner's trail with the same sentence, and in the owner's classification log at the address `mcp.call.<server>.<tool>`.
+- **The answer.** 403 `CLASSIFIED` with the label, the rule's name and what to do; never the content. The outside server is not called. The refusal is on the call's usage row (`reason: CLASSIFIED`, the label and the rule ids), in the owner's trail with the same sentence, and in the owner's classification log at the address `mcp.call.<server>.<tool>`.
 - **Who is checked.** An agent, an ecosystem app and any credential that is not the account holder in person. A person signed in themselves is not checked, and neither is a hosted app under its owner's grant: the classification lets a person send their own content.
 - **What it cannot see.** Where the content came from: a record of an organism that no rule matches goes through, although the node would keep the same record when it sends it itself (an export, a share link). Content that was reworded, translated, encoded or split over several calls. Text past the first 200 000 characters of the arguments. The answer that comes back. A rule scoped to an organism, a workspace or a content kind other than memory does not apply; a rule whose key prefix is `mcp.call.` applies to these calls alone, and `mcp.call.<server>.` to one server.
 - **When the rules run out of time.** The detection rules have a time budget for each account and for the node per minute (`aimeat/src/services/classification/detect.ts`). A call the budget skipped is sent and its usage row says `unchecked: true`; the SIEM kind `gateway` carries the same field. A failure of the check itself refuses the call (503 `CLASSIFICATION_BUSY`).
 - **While classification is off** (`AIMEAT_CLASSIFICATION=off`, or off for the calling account when the mode is `owner`), the check reads nothing and every call goes.
 
-**The digests** (`aimeat/src/services/mcp-client/call-digest.ts`). Each call's usage row (`GET /v1/admin/usage/calls?surface=mcp-remote`) has `meta.argsDigest`, and `meta.resultDigest` when the far side answered, and `answerChars`, the characters of text in the answer. The row never has the arguments, the answer, the server's address or a credential.
+**The digests** (`aimeat/src/services/mcp-client/call-digest.ts`). Each call's usage row (`GET /v1/admin/usage/calls?surface=mcp-remote`) has `meta.argsDigest`, and `meta.resultDigest` when the outside server answered, and `answerChars`, the characters of text in the answer. The row never has the arguments, the answer, the server's address or a credential.
 
 - A digest is `hmac-sha256:` and 64 hex characters: HMAC-SHA-256 over the canonical JSON of the value (object keys sorted, no whitespace), so the order of the keys does not change it.
 - It is keyed because a plain hash of a short argument is found by hashing every value there could be. The key is 32 random bytes the node makes on first use and keeps in its own record (`mcp.call-digest-key` of `system@<node>`), in the node's database. It is not sealed with `AIMEAT_ENCRYPTION_KEY`. Whoever can read the database can recompute a digest; nobody else can test a guess against one. Digests of two nodes cannot be compared.
@@ -238,11 +238,11 @@ Every call to an attached server, from an MCP tool, the REST route, a capability
 
 A mandate is a statement the node signs that one agent acts in the name of a person or a company, for a stated purpose, with named permissions, an optional limit and an end date (`aimeat/src/services/mandate/`, MCP `aimeat_mandate`).
 
-- **Who makes it.** An agent with `agent:write` prepares one; it is not in force until the account holder signs it in person (`POST /v1/mandates/{id}/sign`). The node signs it with its Ed25519 and ML-DSA-65 keys as a record no person or agent can change. Each mandate route that takes a body checks its form first: a missing agent, purpose or end date, a purpose shorter than 3 or longer than 500 characters, or more than 30 permission words answers 400 `VALIDATION_ERROR` (`aimeat/src/routes/agents/mandates.ts`).
+- **Who makes it.** An agent with `agent:write` prepares one; it is not in force until the account holder signs it in person (`POST /v1/mandates/{id}/sign`). The node signs it with its Ed25519 and ML-DSA-65 keys as a record no person or agent can change. Each mandate route that takes a body checks its form first: a missing agent, purpose or end date, a purpose shorter than 3 or longer than 500 characters, or more than 30 permissions answers 400 `VALIDATION_ERROR` (`aimeat/src/routes/agents/mandates.ts`).
 - **The public check.** `GET /v1/mandates/{id}` answers anyone, with no sign-in: whether the signature is genuine, and the standing now (in force, withdrawn, expired, narrowed when the agent no longer holds a permission the mandate names, or agent removed). An anonymous read writes nothing. A withdrawal (`agent:write`) is read from the next check on.
 - **Showing it.** Only the agent the mandate names shows it: in a message it sends, in the `_meta` of a call to an attached MCP server (`io.aimeat/mandate`), or as an address for one counterparty (`present`, `messages:send`) that says to which audience and when it was shown.
 - **Checking another node's mandate.** An agent with `agent:read` checks a mandate it was shown; the node reads the other node's check address and its published keys through the outbound guard ([02 Architecture](02-architecture.md)) and keeps the result in the account's mandate book.
-- **How it goes stale.** An ended mandate stays in the owner's book for 365 days; the signed record stays and its check keeps answering expired or withdrawn ([05 Data protection](05-data-protection.md)).
+- **Expiry.** An ended mandate stays in the owner's book for 365 days; the signed record stays and its check keeps answering expired or withdrawn ([05 Data protection](05-data-protection.md)).
 
 ## The `aimeat-crewai` agent runtime
 
@@ -261,7 +261,7 @@ An incoming webhook is an address and an API key an owner gives an outside progr
 
 - **Inbound only.** The node makes no outbound call for an incoming webhook. The program needs no agent, no MCP and no session; the API key is refused on every other route (`aimeat/src/auth/middleware.ts`).
 - **One target.** One memory key, keys under one prefix (at most `max_keys`, 50 by default), one row space of an organism workspace the owner belongs to, or one record space of such a workspace, fixed when the incoming webhook is made. A document space is refused as a target (422 `DOCUMENT_SPACE`), and a space the workspace does not have answers 404. A record space that names extensions takes a program's write only through the app's own tool, so a webhook into it is refused when it is made and on every send if the extensions are named later (403, reason `FENCED_SPACE`). Server-trusted keys (AI settings, the public profile, service records) are refused as targets (`aimeat/src/services/receivers/manage.ts`).
-- **What is written.** A memory record goes through the node's one write path, with its quotas, schema locks, organism rules and audit, under the owner's identity; a row goes through the row space's own gate and schema; a record is published into a record space by the workspace's one publish path, as the owner's own membership, whole, with only `POST` and `PUT` offered, and an agent that watches the space wakes on it. Each memory record has provenance level `machine` naming the incoming webhook (`aimeat/src/services/ai/provenance.ts`). An incoming webhook never writes a public record.
+- **What is written.** A memory record goes through the node's one write path, with its quotas, schema locks, organism rules and audit, under the owner's identity; a row goes through the row space's own checks and schema; a record is published into a record space by the workspace's one publish path, as the owner's own membership, whole, with only `POST` and `PUT` offered, and an agent that watches the space wakes on it. Each memory record has provenance level `machine` naming the incoming webhook (`aimeat/src/services/ai/provenance.ts`). An incoming webhook never writes a public record.
 - **Shape.** With a CSM every message is checked before it is stored (422 with each field named); without one any JSON is taken (`aimeat/src/services/receivers/receive.ts`).
 - **Content risk marks.** What an incoming webhook writes is content from outside: after it is stored, text that tries to steer an AI and similar possible risks are marked beside it, never in it, and an AI that reads it gets the marks; under a `hold` setting marked content waits for the owner before other people's AIs get it (`content_risk.on_intake`, [08 Threat model](08-threat-model.md)).
 - **Who decides.** `AIMEAT_RECEIVERS_MODE`: `auto` (the default: the operator approves on a node with signed-in content access, the owner decides elsewhere), `operator`, `self` or `off`. An agent needs `receivers:manage`, which no wildcard includes, to make one; without it the agent proposes and the owner approves in person (`aimeat/src/services/receivers/policy.ts`).

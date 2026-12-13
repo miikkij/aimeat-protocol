@@ -14,7 +14,7 @@ The package answers three questions:
 
 Read these five first: they decide whether the rest is worth reading.
 
-| Order | Page | What it answers |
+| Order | Page | Contents |
 |---|---|---|
 | 1 | [03 Shared responsibility](03-shared-responsibility.md) | What AIMEAT provides, what the operator does, what group admins and users do |
 | 2 | [07 Security](07-security.md) | The security model, the secure defaults, sessions, secrets, dependencies, vulnerability reporting |
@@ -24,7 +24,7 @@ Read these five first: they decide whether the rest is worth reading.
 
 Then the go-live checklist, which is the work itself, and the rest by topic.
 
-| Page | What it answers |
+| Page | Contents |
 |---|---|
 | [00 Go-live checklist](00-go-live-checklist.md) | Everything to do when a node goes online, in order: the domain (passkeys are bound to it), DNS and TLS, secrets, the first start, email (SPF, DKIM, DMARC), sign-in (Entra, Google, SAML, SCIM, passkeys), AI, search engines, compliance settings, and the checks before users arrive |
 | [01 Overview](01-overview.md) | What AIMEAT is and is not, licence, versions, maintenance model, who it fits |
@@ -45,7 +45,7 @@ Then the go-live checklist, which is the work itself, and the rest by topic.
 
 Pre-filled with what AIMEAT can state about itself; the organisation's own fields are marked `[ORGANIZATION]`.
 
-| Template | For |
+| Template | Purpose |
 |---|---|
 | [Organisation profile](templates/organization-profile.md) | The operator, contacts, environment, identity provider, model provider, classification scheme, regulations |
 | [Application register entry](templates/application-register-entry.md) | The usual fields of an application register or ISMS form |
@@ -60,7 +60,7 @@ An operator who works through an AI chat connected over MCP does not have to rea
 
 ## How this package stays current
 
-The pages describe the code, so they are kept with it. The rule is in the repository's instructions for every change: a change to a setting, a default, a sign-in method, an outbound connection, a security control or a limit corrects the page that states it in the same commit (`CLAUDE.md`, `.claude/rules/feature-documentation.md`). A gate holds it:
+The pages describe the code, so they are kept with it. The rule is in the repository's instructions for every change: a change to a setting, a default, a sign-in method, an outbound connection, a security control or a limit corrects the page that states it in the same commit (`CLAUDE.md`, `.claude/rules/feature-documentation.md`). These checks enforce it:
 
 - `pnpm check:it-adoption` fails when a file a page watches changes after the page was last read, when a setting (`AIMEAT_*`) or an MCP tool (`aimeat_*`) a page names no longer exists, when a page is older than 180 days, when a page's major version is not the code's, and when an open question of a page is missing from the list below. The watched files per page are in `aimeat/security/it-adoption-reviews.json`; the reasoning is in `aimeat/scripts/check-it-adoption.ts`.
 - `pnpm check:docs` fails on a dead link or a repository path that no longer exists.

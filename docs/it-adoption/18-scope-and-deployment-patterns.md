@@ -8,7 +8,7 @@ This page is for the architect, IT and the system owner of the adopting organisa
 
 A node is the place where people and their agents keep the knowledge they have refined, and share it. It is a source of record for that knowledge and a place for the apps that show its state. It is a small system on purpose.
 
-| A node holds and does | What that means | Source |
+| Capability | Implication | Source |
 |---|---|---|
 | Knowledge people and agents bring and own | Memory records, workspace documents and rows, stored files. Everything an agent writes belongs to its owner, and a person can take all of it out | [Data ownership](../data-ownership.md) |
 | Identity | People (GHII, `alice@node-id`), agents that act for one person with scoped permissions (GAII), and outside applications onboarded with a scope allowlist (GEAI) | [Identity model](../coding-guidelines/identity-model.md) |
@@ -44,7 +44,7 @@ flowchart LR
 
 Each box with its own database is a separate node with its own data, its own operator and its own settings. Lines marked federation are signed traffic between nodes whose operators approved each other; they do not copy one node's private data into another.
 
-| Pattern | Use it when | Section |
+| Pattern | Use case | Section |
 |---|---|---|
 | One node | One organisation, one operator, one set of rules | [One node for an organisation](#one-node-for-an-organisation) |
 | Several processes on one database, active or standby | One node must survive the loss of one process or host, or needs more than one process | [Several node processes on one database](#several-node-processes-on-one-database) |
@@ -54,21 +54,21 @@ Each box with its own database is a separate node with its own data, its own ope
 
 ## One node for an organisation
 
-**When.** One organisation with one IT function and one set of sign-in, classification and AI rules.
+**Use case.** One organisation with one IT function and one set of sign-in, classification and AI rules.
 
-**What it gives.** One node process behind a reverse proxy, on PostgreSQL, with the organisation's identity provider ([02 Architecture](02-architecture.md), [Organisation node sign-in](../organisation-node-sign-in.md)). The process manager restarts the process after a crash (`aimeat/deploy/aimeat.service`: restart after 5 s). Every feature works in this shape, and it is the shape the guides describe ([Production deployment](../operations/production-deployment.md)).
+**Capabilities.** One node process behind a reverse proxy, on PostgreSQL, with the organisation's identity provider ([02 Architecture](02-architecture.md), [Organisation node sign-in](../organisation-node-sign-in.md)). The process manager restarts the process after a crash (`aimeat/deploy/aimeat.service`: restart after 5 s). Every feature works in this shape, and it is the shape the guides describe ([Production deployment](../operations/production-deployment.md)).
 
-**What it does not give.** A host or database failure is an outage until the process runs again or the database is restored ([11 Backup and recovery](11-backup-recovery.md)). Every team on the node shares one operator and one set of node settings.
+**Limitations.** A host or database failure is an outage until the process runs again or the database is restored ([11 Backup and recovery](11-backup-recovery.md)). Every team on the node shares one operator and one set of node settings.
 
 ## Several node processes on one database
 
-**What is supported.** Two shapes, both on one PostgreSQL database. One active process and a standby: the load balancer sends all traffic to one process, and a second process with the same `.env` waits on a second host and takes the traffic when the first stops. Several active processes: the load balancer spreads the traffic over them, and what the first table below lists holds for the node as a whole. What the second table lists stays in each process, and each row says what follows and what to do. The maintainer ruled on 2026-11-04 that several active processes become supported when tests with two processes on one database prove the shared state; those tests pass (`aimeat/test/e2e-two-process-bus.ts`, `aimeat/test/e2e-two-process-leases.ts`, `aimeat/test/unit/ephemeral-claims-two-process.test.ts`). Every new piece of per-process state or timer in the code is counted by `pnpm check:process-local` against `aimeat/security/process-local-baseline.json`, which asks each new one what breaks with a second process.
+**Supported configurations.** Two shapes, both on one PostgreSQL database. One active process and a standby: the load balancer sends all traffic to one process, and a second process with the same `.env` waits on a second host and takes the traffic when the first stops. Several active processes: the load balancer spreads the traffic over them, and what the first table below lists holds for the node as a whole. What the second table lists stays in each process, and each row says what follows and what to do. The maintainer ruled on 2026-11-04 that several active processes become supported when tests with two processes on one database prove the shared state; those tests pass (`aimeat/test/e2e-two-process-bus.ts`, `aimeat/test/e2e-two-process-leases.ts`, `aimeat/test/unit/ephemeral-claims-two-process.test.ts`). Every new piece of per-process state or timer in the code is counted by `pnpm check:process-local` against `aimeat/security/process-local-baseline.json`, which asks each new one what breaks with a second process.
 
 Several processes of one node can run against one PostgreSQL database with the same settings, and they see the same data. The code records that aimeat.io has run two processes on one database: the same workflow fire started twice, 1 ms and 15 ms apart, on 2026-10-02 and 2026-10-03, and the scheduler claim below was written for it (`aimeat/src/services/schedule/fire-claim.ts`, `aimeat/src/services/once-only-step.ts`).
 
 **One process is the default; switch several on.** The setting `AIMEAT_NODE_PROCESSES` (`node.processes` on the admin Config page, "Server processes", read at start) is `single` by default. With `single` no other live process can exist, so a process that starts takes all of the node's work at once: it runs the `@activate` schedules, takes the AI jobs left queued or running and runs every sweep round, also when its container was recreated with a new host name. A process is named by its host name and port, so a recreated container is a process of a new name, and with `multiple` it waits for the previous process's lease to run out (30 s) before it takes that work over. Set `AIMEAT_NODE_PROCESSES=multiple` on every process before a standby or a second active process starts: two processes with `single` on one database both run the same work, as before 2026-11-04 (`aimeat/src/services/process-lease.ts`, `aimeat/src/config/runtime.ts`; decided by the maintainer on 2026-11-05). A process stopped normally releases its work at once in either mode.
 
-**What every process must share.** The same `.env`: the same `AIMEAT_NODE_ID`, `AIMEAT_BASE_URL`, `DATABASE_URL`, `AIMEAT_ENCRYPTION_KEY`, `AIMEAT_KEY_PASSPHRASE` and `AIMEAT_NODE_PROCESSES=multiple`. A process reads the node key from the database copy first, and that copy opens with `AIMEAT_KEY_PASSPHRASE` or `AIMEAT_ENCRYPTION_KEY`, so a process on a second host takes the same identity without a copy of the key file (`aimeat/src/auth/node-keys.ts`). Use PostgreSQL: SQLite is one file on one machine (`aimeat/src/storage/storage-factory.ts`).
+**Shared configuration.** The same `.env`: the same `AIMEAT_NODE_ID`, `AIMEAT_BASE_URL`, `DATABASE_URL`, `AIMEAT_ENCRYPTION_KEY`, `AIMEAT_KEY_PASSPHRASE` and `AIMEAT_NODE_PROCESSES=multiple`. A process reads the node key from the database copy first, and that copy opens with `AIMEAT_KEY_PASSPHRASE` or `AIMEAT_ENCRYPTION_KEY`, so a process on a second host takes the same identity without a copy of the key file (`aimeat/src/auth/node-keys.ts`). Use PostgreSQL: SQLite is one file on one machine (`aimeat/src/storage/storage-factory.ts`).
 
 ### What holds across processes
 
@@ -107,7 +107,7 @@ Several processes of one node can run against one PostgreSQL database with the s
 
 ### What stays in each process, and what follows
 
-| Held in one process | What follows | What to do | Source |
+| Held in one process | Consequence | Action | Source |
 |---|---|---|---|
 | A request answered through a tunnel: a capability call to an agent on a connected computer, or a request to a personal node through its tunnel | It goes through the process the tunnel connected to; on another process the agent or the personal node counts as not connected. Messages and tasks for an agent are not affected: they reach it over the bus | Run one active process when agents on connected computers serve capability calls, or accept that such a call succeeds only on the process holding the tunnel | `aimeat/src/services/connect-tunnel.ts`, `aimeat/src/services/personal-tunnel.ts` |
 | Request rate limits and the hold on the node's AI key | Each process counts on its own, so N processes allow up to N times the configured rate, and N calls side by side on the node's AI key | Divide the limits by the number of processes, or limit at the load balancer | `aimeat/src/middleware/rate-limit.ts`, `aimeat/src/services/ai/node-key-hold.ts` |
@@ -146,7 +146,7 @@ Where the code's own notes still say "a node runs one process", they describe on
 
 ### Two ways to use it
 
-| Shape | What it gives | What it does not |
+| Shape | Capabilities | Limitations |
 |---|---|---|
 | **One active process and a standby (supported).** The load balancer sends all traffic to one process and reads `GET /v1/health/ready`; a second host has the same `.env`, with `AIMEAT_NODE_PROCESSES=multiple` on both, and its process takes the traffic when the first one's readiness fails. A stop drains the active process first (readiness 503, new connections refused, requests in flight finished), so a planned switch loses no request | Recovery from the loss of a host in the time it takes a process to start, with none of the per-process effects above, because one process serves at a time. A standby process that runs while it waits takes its turn at the sweeps and holds a lease, so it takes over the AI jobs of a lost active process once that process's lease has run out, 30 s after its last renewal; a stopped standby does not | Protection against the loss of the database: use PostgreSQL's own standby for that ([11 Backup and recovery](11-backup-recovery.md)) |
 | **Several active processes (supported).** The load balancer spreads the traffic over the processes and reads `GET /v1/health/ready` on each. Set `AIMEAT_NODE_PROCESSES=multiple` on every process. Divide the request rate limits by the number of processes, or limit at the load balancer; use affinity on the `Mcp-Session-Id` header for 2025-era MCP clients | Capacity beyond one process, and service through the loss of one process: the others go on serving, and take over its AI jobs when its lease runs out | Everything in the second table above: per-process rate limits and AI key hold, requests through a tunnel, idempotency keys, realtime rooms and uploads in progress, the 60 s revocation reach |
@@ -155,9 +155,9 @@ Two processes of one node on one PostgreSQL database are tested without a load b
 
 ## Many nodes
 
-**When.** A unit, a partner, a customer project or a person needs its own data, its own operator, its own sign-in or classification rules, or its own outage boundary. There can be as many nodes as the organisation runs: each is a full node with its own database.
+**Use case.** A unit, a partner, a customer project or a person needs its own data, its own operator, its own sign-in or classification rules, or its own outage boundary. There can be as many nodes as the organisation runs: each is a full node with its own database.
 
-**What it gives.**
+**Capabilities.**
 
 - **Separation.** Each node has its own database, its own settings, its own operator and its own node key. An outage, a wrong setting or a breach on one node stays on that node.
 - **Federation between nodes.** Two operators approve each other as peers; the peer's tier decides how far it reaches: `contact` (messages only), `visiting` (catalogue, messages, broadcasts, settlement), `member` (also replication and routing) and `genesis` ([Running federation](../operations/federation.md)). Every request between nodes is signed with the sending node's key, names its audience and is accepted once.
@@ -166,25 +166,25 @@ Two processes of one node on one PostgreSQL database are tested without a load b
 - **The same apps and tools on every node.** One node can serve its packages to other nodes, which take updates from it (`AIMEAT_PACKAGE_FEDERATION_ENABLED`, [Feature list](../AIMEAT-Feature-List.md)). Consul can hold the configuration of a fleet of nodes (`AIMEAT_CONSUL_ENABLED`, `aimeat/src/config/consul.ts`).
 - **One AI client, several nodes.** A person who works on two nodes connects their AI client to the MCP endpoint of each, as two connections ([13 Apps, agents and endpoints](13-apps-agents-endpoints.md)).
 
-**What it does not give.** Twenty nodes are twenty separate nodes, not replicas of one. Federation does not copy private records, does not fail one node over to another, and does not merge two nodes' accounts. An organism and its workspaces are on one node; moving one is an export and an import, which does not bring its membership or its board (`aimeat_organism_export`, `aimeat_organism_import`, [17 Exit plan](17-exit-plan.md)). The `relay` and `mirror` node types are accepted by configuration, but working replication, stateless operation and a tested resource budget are not established for them ([Environment examples](../coding-guidelines/environment-configs.md#relay-and-mirror-types)).
+**Limitations.** Twenty nodes are twenty separate nodes, not replicas of one. Federation does not copy private records, does not fail one node over to another, and does not merge two nodes' accounts. An organism and its workspaces are on one node; moving one is an export and an import, which does not bring its membership or its board (`aimeat_organism_export`, `aimeat_organism_import`, [17 Exit plan](17-exit-plan.md)). The `relay` and `mirror` node types are accepted by configuration, but working replication, stateless operation and a tested resource budget are not established for them ([Environment examples](../coding-guidelines/environment-configs.md#relay-and-mirror-types)).
 
 ## A personal or local node
 
-**When.** A person or a small team needs content that no other operator can read, or needs to work without a network.
+**Use case.** A person or a small team needs content that no other operator can read, or needs to work without a network.
 
-**What it gives.** A node on the person's own machine: node type `personal` (`AIMEAT_NODE_TYPE`) on SQLite, or the packaged desktop app (`aimeat-desktop/package.json`). The person is its operator. With a private or loopback base URL, or node type `personal`, and `AIMEAT_BIND_HOST` empty or a loopback address, the node takes the `local` security profile when none is set (`aimeat/src/config/private-host.ts`, [Environment examples](../coding-guidelines/environment-configs.md#personal-node)). It can federate with the organisation's node like any other node, and it can anchor to an operator node through a tunnel, which keeps an offline mailbox for it while it is away ([Feature list](../AIMEAT-Feature-List.md)).
+**Capabilities.** A node on the person's own machine: node type `personal` (`AIMEAT_NODE_TYPE`) on SQLite, or the packaged desktop app (`aimeat-desktop/package.json`). The person is its operator. With a private or loopback base URL, or node type `personal`, and `AIMEAT_BIND_HOST` empty or a loopback address, the node takes the `local` security profile when none is set (`aimeat/src/config/private-host.ts`, [Environment examples](../coding-guidelines/environment-configs.md#personal-node)). It can federate with the organisation's node like any other node, and it can anchor to an operator node through a tunnel, which keeps an offline mailbox for it while it is away ([Feature list](../AIMEAT-Feature-List.md)).
 
-**What it does not give.** Mail held in that mailbox is stored on the operator node. A remote MCP connector in a vendor's cloud cannot reach a node on a private machine; local AI clients can ([13 Apps, agents and endpoints](13-apps-agents-endpoints.md)). The person backs it up. Exposing it on a network needs the `public` profile, set and checked by hand ([01 Overview](01-overview.md#node-types)).
+**Limitations.** Mail held in that mailbox is stored on the operator node. A remote MCP connector in a vendor's cloud cannot reach a node on a private machine; local AI clients can ([13 Apps, agents and endpoints](13-apps-agents-endpoints.md)). The person backs it up. Exposing it on a network needs the `public` profile, set and checked by hand ([01 Overview](01-overview.md#node-types)).
 
 ## Services around a node
 
 The organisation's heavy or specialised work runs in its own services, and the node is where their results become shared, owned and attributed knowledge.
 
-| Interface | What it is for | Example in this repository | Source |
+| Interface | Purpose | Example in this repository | Source |
 |---|---|---|---|
 | REST API | The organisation's own service reads and writes records with an agent token or a personal access token | The documented contract | `openapi.yaml` |
 | MCP | AI clients and agents use the node's tools | `/v1/mcp` | `aimeat/src/mcp/index.ts` |
-| Agents | A program that acts for one person, approved by that person with the scopes it may use | A CrewAI crew with the liaison agent, run on the organisation's own machines | `python/aimeat-crewai/README.md`, [Building an agent](../building-an-aimeat-compatible-agent.md) |
+| Agents | A program that acts for one person, approved by that person with the scopes it may use | A CrewAI crew with the liaison agent (the `aimeat-crewai` agent that connects a crew to the node), run on the organisation's own machines | `python/aimeat-crewai/README.md`, [Building an agent](../building-an-aimeat-compatible-agent.md) |
 | The connector on a workstation | Programs on a person's computer that the person allowed, reached from the node through the connector tunnel | `aimeat connect` | [13 Apps, agents and endpoints](13-apps-agents-endpoints.md), [Connector forward tunnel](../connector-forward-tunnel.md) |
 | Ecosystem apps (GEAI) | An outside service (a support desk, a table store, an editor) joins with hello, approve and token, and writes in its own namespace | The developer specification | [Building an ecosystem app](../building-an-aimeat-compatible-ecosystem-app.md) |
 | Sandboxed extensions | Small actions that run inside the node in a QuickJS WASM sandbox with no Node.js globals, and call outside APIs through the SSRF guard, live or on a schedule | `rest-connector`, a reference connector with an encrypted per-instance API key and a scheduled sync; the built-in `vocab-finto`, which calls `api.finto.fi` | `aimeat/src/services/extension/runtime.ts`, [rest-connector](../extensions/rest-connector/README.md), `aimeat/src/data/builtin-extensions/vocab-finto.ts` |
@@ -209,13 +209,13 @@ Every outbound call these make is listed, with its setting, on [02 Architecture]
 
 ## Operator access is a design decision
 
-The operator answers for what the node holds: the organisation is the controller of the personal data on it, and the operator is its technical arm, who runs exports and erasures, answers data subject requests and handles incidents ([03 Shared responsibility](03-shared-responsibility.md)). To do that, the operator keeps the last access to the content of the node. Application permissions also cannot hide content from whoever runs the host or the database ([threat model](../security/threat-model.md#threats-to-test)).
+The operator answers for what the node holds: the organisation is the controller of the personal data on it, and the operator does the technical work: runs exports and erasures, answers data subject requests and handles incidents ([03 Shared responsibility](03-shared-responsibility.md)). To do that, the operator keeps access to all content on the node. Application permissions also cannot hide content from whoever runs the host or the database ([threat model](../security/threat-model.md#threats-to-test)).
 
 What the node does with that access is record it:
 
 - An operator's read, search, delete, restore or export of another person's records writes two records: a usage row in the operator's own stream that names the account, and a line on that person's account feed, both written before the answer is sent (`aimeat/src/services/operator/access-audit.ts`, [Data ownership, section 8](../data-ownership.md#8-the-operator-is-accountable)).
 - An operator's other acts in a person's account write the same trail (`operator_acted`), and an operator's change to a node setting writes a usage row and a log line (`aimeat/src/services/operator/access-audit.ts`).
-- An operator's agent acts as operator only for the permission words the operator gives it, such as `operator:admin` (`aimeat/src/services/operator/principal.ts`).
+- An operator's agent acts as operator only for the operator scopes the operator grants it, such as `operator:admin` (`aimeat/src/services/operator/principal.ts`).
 
 What the organisation decides: who holds the operator role, how operator duties are separated, how often the trail is reviewed, and what the privacy notice tells people about operator access ([14 Compliance mapping](14-compliance-mapping.md)).
 

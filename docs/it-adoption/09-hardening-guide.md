@@ -22,7 +22,7 @@ Marks used below:
 - [ ] **[default]** Log level `info` (`AIMEAT_LOG_LEVEL`, `aimeat/src/config/runtime.ts`); never `debug` in production.
 - [ ] **[change]** From source: run `pnpm audit` and build the version you deploy.
 - [ ] **[change]** Set the storage backend: `AIMEAT_STORAGE=postgres-kysely` (production) or `sqlite`. Why: the default is `memory`, which loses all data at restart (`aimeat/.env.example`).
-- [ ] **[change]** Set `AIMEAT_SECURITY_PROFILE=public` on any node more than one person reaches, even on an internal network. Why: a node with a private LAN address resolves to `local` by default, which allows loopback egress and does not arm the self-check (`aimeat/src/config.ts`).
+- [ ] **[change]** Set `AIMEAT_SECURITY_PROFILE=public` on any node more than one person reaches, even on an internal network. Why: a node with a private LAN address resolves to `local` by default, which allows loopback egress and does not run the self-check (`aimeat/src/config.ts`).
 
 ## 1. Network
 

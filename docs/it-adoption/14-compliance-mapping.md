@@ -6,7 +6,7 @@ This page is for the DPO, the compliance officer and the auditor. It maps GDPR, 
 
 ## The node's compliance features
 
-| Feature | What it holds | Tools and routes | Source |
+| Feature | Contents | Tools and routes | Source |
 |---|---|---|---|
 | Records of processing (GDPR Art. 30) | one register per processing: type, purpose, role, legal basis, subjects, data categories, data domains, recipients, processors, transfers, retention, review date; at node, organism and app level. Drafts for the node's own registers (accounts, sign-in and security log, consent ledger, AI usage ledger) | `aimeat_compliance_register_read`, `aimeat_compliance_register_write`, `GET /v1/compliance/draft`, `GET /v1/compliance/gaps` | `aimeat/src/services/compliance/docs.ts`, `aimeat/src/services/compliance/draft.ts`, [Data classification](../data-classification.md) |
 | Processors | contract, country, transfer basis per processor; the node lists the AI providers whose prompts leave the machine, mail and hosting itself | same tools, `part: "processors"` | `aimeat/src/services/compliance/derived.ts`, `aimeat/src/services/compliance/processing.ts` |
@@ -32,7 +32,7 @@ The admin Compliance page is `<node>/v1/admin?tab=compliance`. Routes need `comp
 
 Regulation (EU) 2016/679 ([EUR-Lex](https://eur-lex.europa.eu/eli/reg/2016/679/oj)).
 
-| Requirement | AIMEAT support | How (source) | Organisation's responsibility |
+| Requirement | AIMEAT support | Mechanism (source) | Organisation's responsibility |
 |---|---|---|---|
 | Art. 5 principles: lawfulness, purpose limitation, minimisation, accuracy, storage limitation, integrity, accountability | partial | registers record purpose, legal basis and retention (`aimeat/src/services/compliance/docs.ts`); retention settings and sweeps ([05 Data protection](05-data-protection.md)); classification limits reads and exits ([Data classification](../data-classification.md)) | decide purposes and legal bases; set retention; several data kinds have no automatic retention |
 | Art. 25 data protection by design and by default | partial | classification off by default but available; AI providers absent by default; federation and outside mail off by default; agents get scopes the person grants ([04 Identity and access](04-identity-access.md)) | choose defaults for the organisation, turn classification on |
@@ -54,7 +54,7 @@ Regulation (EU) 2016/679 ([EUR-Lex](https://eur-lex.europa.eu/eli/reg/2016/679/o
 
 Regulation (EU) 2024/1689 ([EUR-Lex](https://eur-lex.europa.eu/eli/reg/2024/1689/oj)). The organisation running the node is a deployer by default; it becomes a provider when it puts its own name on a generative system ([AI transparency](../ai-transparency.md), section 3).
 
-| Requirement | AIMEAT support | How (source) | Organisation's responsibility |
+| Requirement | AIMEAT support | Mechanism (source) | Organisation's responsibility |
 |---|---|---|---|
 | Art. 4 AI literacy (as replaced by Regulation (EU) 2026/1744: measures to support AI literacy, no guaranteed level) | partial | the node records that a person went through an AI onboarding with their own AI: who, which version of the guide and when. A team member goes through the team's guide (`aimeat_team_onboarding_done` with the team; `aimeat/src/services/team/onboarding.ts`); a person in no team goes through the node's guide, the built-in skill `aimeat-ai-onboarding` (the same tool without a team; `aimeat/src/services/ai-literacy/personal.ts`). Only the person records their own. The AI Act status table counts the people with no record | decide which measures the organisation takes and train staff who use and run AI; the record is evidence of one measure, a short onboarding, and is no course and no test |
 | AI Act status: obligation, evidence, gap | yes | one table for the whole node (operator: Compliance page, section 14; `aimeat_compliance_report` with `section: "ai_act"`) and one per company (its owner: the company's page; `GET /v1/companies/{id}/ai-act`). Rows: Art. 4, Art. 26(2), Art. 26(6), Art. 50, the risk class of each use and the apps' own statements, each with its article, the evidence the node holds and what is missing. The operator's table holds counts only; a company's owner sees names only when they also lead the linked shared place (`aimeat/src/services/compliance/ai-act-status.ts`) | read it as a list of evidence and never as a verdict: it is no legal advice and does not say the organisation meets the Regulation; decide whether each obligation applies |
@@ -106,7 +106,7 @@ Directive (EU) 2022/2555, Article 21(2) ([EUR-Lex](https://eur-lex.europa.eu/eli
 
 ## What the operator fills in at adoption
 
-| Item | Where in AIMEAT | What to record | Template |
+| Item | Location in AIMEAT | Required entry | Template |
 |---|---|---|---|
 | Controller identity | `AIMEAT_OPERATOR_*` variables in `aimeat/.env.example`; `/v1/privacy` answers 503 until set | the legal entity, the operator type (`AIMEAT_OPERATOR_TYPE`, default `natural_person`), business ID, DPO contact, data protection authority (`AIMEAT_OPERATOR_SUPERVISORY_NAME`) | [Organisation profile](templates/organization-profile.md) |
 | AI Act authority and Code of Practice | `AIMEAT_AI_SUPERVISORY_NAME`, `AIMEAT_AI_SUPERVISORY_URL`, `AIMEAT_AI_COP_SECTIONS`, `AIMEAT_AI_COP_SIGNED_ON` | the market surveillance authority, which differs from the data protection authority; the sections signed | |

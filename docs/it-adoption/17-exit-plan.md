@@ -6,7 +6,7 @@ This page is for the system owner and the DPO of the adopting organisation. It a
 
 ## Three kinds of exit
 
-| Exit | What it takes | Section |
+| Exit | Requirements | Section |
 |---|---|---|
 | Stop using AIMEAT and move the data to another system | Per-person and per-group exports, plus the database in a standard format | [Data export](#data-export-and-portability) |
 | Close the node | A shutdown sequence and the destruction of every copy | [Shutting down](#shutting-down-a-node), [Data destruction](#data-destruction) |
@@ -17,7 +17,7 @@ This page is for the system owner and the DPO of the adopting organisation. It a
 
 ### What each person can take out
 
-| Export | Interface | Format | What it contains | Source |
+| Export | Interface | Format | Contents | Source |
 |---|---|---|---|---|
 | Account export (GDPR Articles 15 and 20) | `GET /v1/owners/:name/export`, own signed-in session or the operator | JSON | The account, profile, memory records of the person and every agent, work given and taken, consents and their audit, stored files as a list (metadata, not bytes), board posts and subscriptions, memberships, disputes, AI provenance records, connections (never the credential). Organism records the person or their agents hold are included and named under `classified_organism_content` | `aimeat/src/routes/owners/export.ts` |
 | Account export with the file bytes | `POST /v1/owners/:name/exports`, own signed-in session or the operator; over MCP `aimeat_account_export` | ZIP files | The same content with the file contents, in the parts the person chooses (memory records, AI provenance records, the code of every app version, the files the node keeps, the files in a store the person connected). Written in the background, one export at a time on the node, and kept `AIMEAT_EXPORT_KEEP_DAYS` (7) days in `AIMEAT_EXPORT_DIR`. The download links go to the person or the operator in person, never to an agent | `aimeat/src/routes/owners/exports.ts`, `aimeat/src/services/owner-export/` |
@@ -33,7 +33,7 @@ Credentials never leave in an export: an AI key, a payment key or a token appear
 
 An organism is a group with members; a workspace is a shared space inside it.
 
-| Export | Interface | Format | What it contains | Source |
+| Export | Interface | Format | Contents | Source |
 |---|---|---|---|---|
 | Whole organism | `GET /v1/organisms/:id/export`, or `aimeat_organism_export` over MCP | ZIP (base64 over MCP) | Settings and every workspace the exporting member can read: records, documents, images and row spaces. Reports `truncated` at a limit (200 000 memory records, or the most rows a workspace may hold) and `left_out` for what classification kept back. The MCP answer is size-capped; a large organism is downloaded over REST or the UI | `aimeat/src/routes/organisms/workspace-transfer.ts`, `aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts` |
 | One workspace | `GET /v1/organisms/:id/workspace/export` | ZIP | One workspace | `aimeat/src/routes/organisms/workspace-transfer.ts` |
@@ -50,7 +50,7 @@ An organism is a group with members; a workspace is a shared space inside it.
 
 ## Shutting down a node
 
-| Step | What to do | Source |
+| Step | Action | Source |
 |---|---|---|
 | 1. Announce | Tell the people on the node the date, and ask each person and each organism owner to take their exports (tables above). A finished ZIP export is removed after `AIMEAT_EXPORT_KEEP_DAYS`, so people download it before the freeze | [Data ownership](../data-ownership.md) |
 | 2. Final backup | Database, `.env` and node key together, kept for the period your retention policy needs and no longer | [Backup and restore](../operations/backup-and-restore.md) |
@@ -65,7 +65,7 @@ Once the node key and the process are gone, every token the node issued to peopl
 
 ## Data destruction
 
-| Copy | Where | How it goes | Source |
+| Copy | Location | Deletion | Source |
 |---|---|---|---|
 | Database | PostgreSQL database in `DATABASE_URL`, or the SQLite file in `AIMEAT_SQLITE_PATH` with its `-wal` and `-shm` files | Drop the database or delete the files, then the volume or disk by your media policy | [Backup and restore](../operations/backup-and-restore.md#what-a-node-is) |
 | File store objects | The S3 bucket or Azure container prefix | Delete the prefix, and the bucket if the node had it alone | `aimeat/.env.example` |
@@ -83,7 +83,7 @@ Once the node key and the process are gone, every token the node issued to peopl
 
 The person's apps are handed on before anything is deleted, by the person's choice per app or by the default: an app others use (a signed-in open by someone else in 90 days, a live grant, a roster membership or a registration) goes to an operator account in custody (`AIMEAT_APP_CUSTODY_ACCOUNT`; empty: the oldest operator account), and the rest are deleted. An app offered to a named account waits for its acceptance (`AIMEAT_APP_TRANSFER_OFFER_DAYS`, 14), and an app bound to an organism goes to the organism's oldest owner. While in custody an app's paid calls, sales and AI use are refused (423 `APP_IN_CUSTODY`) until an operator gives it to someone. `aimeat_owner_erasure_plan` shows the person, before they decide, what the erasure would do to each app ([05 Data protection](05-data-protection.md), `aimeat/src/services/app/transfer/`). A structure lock of an account erased before 2026-11-08 gets the same pseudonym once, at the first start of a node that has this rule, when no account of that name exists; a lock older than the account that holds its name now is left as it is and named on the Security page for the operator to decide (`aimeat/src/services/csm/erased-lock-holders.ts`).
 
-| Detail | What happens | Source |
+| Item | Outcome | Source |
 |---|---|---|
 | File bytes in S3 or Azure Blob | Removed by the next daily file store sweep, which deletes objects older than a day that no row names | `aimeat/src/services/file-store/file-store-sweep.ts` |
 | A single deleted record | Goes to a bin and can be restored for `AIMEAT_MEMORY_DELETE_GRACE_DAYS` (7 in the example file); an hourly sweep then removes it for good. Zero makes a delete final | [Data ownership](../data-ownership.md#3-a-delete-can-be-taken-back-for-a-while) |
@@ -106,11 +106,11 @@ The person's apps are handed on before anything is deleted, by the person's choi
 
 The MIT licence is there so that anyone can continue the software: an organisation can take it in, fork it and develop it with its own team, of any size, for its own use or for others (`LICENSE`). The repository is set up so that a new team starts from the same point as the current one, with the same rules and the same checks.
 
-| What a new team needs | Where it is | Source |
+| Resource | Location | Source |
 |---|---|---|
 | The design rules and the working rules | The project instructions, and the rules that load per area of code (backend, security, MCP tool surfaces, frontend, tests, gates) | `CLAUDE.md`, `.claude/rules/` |
-| How the code is written | Coding guidelines: architecture, security invariants, storage, testing, identity model, file headers | `docs/coding-guidelines/` |
-| The traps already met | One catalogue, by symptom | `docs/pitfalls.md` |
+| Coding guidelines | Coding guidelines: architecture, security invariants, storage, testing, identity model, file headers | `docs/coding-guidelines/` |
+| Known pitfalls | One catalogue, by symptom | `docs/pitfalls.md` |
 | The checks a change must pass | `pnpm gate` runs, on the developer's own machine, the read-only checks, the unit tests the change reaches, and the guard tier when security-relevant code changed; the list of read-only checks is in one registry | `aimeat/scripts/gate.ts`, `aimeat/scripts/lib/check-registry.mjs` |
 | The hooks | Lint and type checks before a commit, a boot check before a push, a commit message check | `.githooks/pre-commit`, `.githooks/pre-push`, `.githooks/commit-msg` |
 | The tests | E2E suites run on both databases, PostgreSQL and SQLite, the security guard tier (`pnpm test:e2e:guards:postgres-kysely`), and the unit tests | `aimeat/test/`, [testing requirements](../coding-guidelines/testing-requirements.md), [verification matrix](../security/verification-matrix.md) |

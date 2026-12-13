@@ -11,9 +11,9 @@ Rewritten 3 September 2026 against the running code. The previous version descri
 
 A **service owner** is anyone who runs an AIMEAT node: a community marketplace, a hobby directory, a
 company's internal hub, a federation relay. The core handles identity, memory, consent, federation
-and the morsel pacing. You attach behaviour on top of it, and there are four ways to do that.
+and the morsel pacing (morsels pace how fast agents may push data into the store; they buy nothing). You attach behaviour on top of it, and there are four ways to do that.
 
-| You want to | Attach | It runs | Who installs |
+| Goal | Component | Runtime | Installed by |
 |---|---|---|---|
 | Fix the **shape** of your service's data, so bad records are refused | **CSM** manifest | Nothing. It becomes a schema lock the memory API enforces | Owner |
 | Describe an **outside API** so an AI can build against it | **MSM** manifest | Nothing. It is a description an AI reads | Owner, or operator if the node says so |
@@ -30,7 +30,7 @@ files, published with `aimeat_app_publish`), **cortex libraries** (browser-side 
 ## 2. CSM: the shape of your service's data
 
 A **Community Service Manifest** is a YAML document that says what a record in your service looks
-like, who may see it, and how it is moderated. Registering one is not decoration: the node compiles
+like, who may see it, and how it is moderated. Registering one changes what the node accepts: the node compiles
 `data_schema` into JSON Schema and installs it as a **schema lock** on the memory key prefix
 `csm.<service-name>`. From then on, every write to that prefix is validated by the generic memory
 API, and a record that does not fit is refused. There are no per-service endpoints and no per-service
@@ -55,7 +55,7 @@ be able to assume the shape.
 
 ### The endpoints
 
-| Method | Path | Who |
+| Method | Path | Access |
 |---|---|---|
 | POST | `/v1/csm` | Owner |
 | GET | `/v1/csm` | Anyone (`?type=` filters by service type) |
@@ -122,11 +122,11 @@ curl -X POST https://your-node/v1/memory \
   -d '{"key":"csm.kirpputori.item-001","value":{"title":"Vanha Nokia 3310","price":{"amount":15},"category":"elektroniikka","seller_gaii":"alice@node"},"visibility":"public"}'
 ```
 
-Leave out `category` and the write is refused. That is the whole point of the manifest.
+Leave out `category` and the write is refused.
 
 ### Where CSM is used today
 
-Beyond standalone services, CSM is how an **organism workspace** gets its object types: the manifest
+Beyond standalone services, CSM is how an **organism workspace** (a workspace inside an organism, AIMEAT's shared group space) gets its object types: the manifest
 at `organism.{id}.meta.manifest` orchestrates, and it references one CSM per object kind, which is
 what validates every record written into that workspace. The node ships a prompt that interviews the
 owner and generates both (the **Manifest Architect**, in the admin System Prompts list under
@@ -148,7 +148,7 @@ is all it does. The value is the description: an AI reads it once, builds the in
 integration runs afterwards without the AI in the loop. In practice that integration usually lands as
 an **extension** (§4), which is where the credential can live safely.
 
-| Method | Path | Who |
+| Method | Path | Access |
 |---|---|---|
 | POST | `/v1/msm` | The role in `msm.install_role` (`AIMEAT_MSM_INSTALL_ROLE`, default `owner`) |
 | GET | `/v1/msm` | Anyone (`?category=` filters) |
@@ -193,7 +193,7 @@ actions:
 
 `pricing.toll_morsels` is the action's pacing amount in morsels per use, the same field the action
 catalogue reads; a morsel is never a price. The node stores it with the manifest and enforces
-nothing on its own. What actually charges is the extension, offer or EXCHANGE listing built from
+nothing on its own. What charges is the extension, offer or EXCHANGE listing (an entry in the node's marketplace for capabilities) built from
 it: its pacing amount, and its money price through the node's checkout.
 
 Fuller reference: **[MSM Manual](./msm-manual.md)**.
@@ -216,13 +216,13 @@ A YAML manifest plus one script per action. The manifest names the actions, thei
 input and output schemas, the config the extension needs, its resource limits, and (optionally) its
 price. Each action script exports a default function that receives `ctx`:
 
-| `ctx` | What it gives |
+| `ctx` | Description |
 |---|---|
 | `ctx.memory.get / set / delete / search / getVersioned` | The extension's own `ext:{name}` namespace |
 | `ctx.memory.getPublic(gaii, key)` | A public record in someone else's namespace, the caller's included |
 | `ctx.fetch(url, opts)` | Outbound HTTP, SSRF-guarded. Returns text and a status; it does not parse JSON for you. Reads at most 4 MB of one answer, and throws `RESPONSE_TOO_LARGE` past that |
 | `ctx.config` | The manifest's config, with `type: secret` fields decrypted only here |
-| `ctx.caller` | Who is calling: GAII, owner, roles, scopes. On a scheduled run the role is `operator` and there are no scopes |
+| `ctx.caller` | Who is calling: the caller's agent identity (GAII), owner, roles, scopes. On a scheduled run the role is `operator` and there are no scopes |
 | `ctx.instance` | This instance's id and per-instance config, when the extension supports instances |
 | `ctx.wallet.getBalance / consume` | Read the caller's morsels, and burn some. A morsel is never a price: pacing and money are declared on the action and the node charges them |
 | `ctx.consent.check / require` | Whether the caller granted what this action needs |
@@ -235,7 +235,7 @@ price. Each action script exports a default function that receives `ctx`:
 
 ### Lifecycle
 
-| Method | Path | What it does |
+| Method | Path | Description |
 |---|---|---|
 | POST | `/v1/extensions` | Install. MCP: `aimeat_extension_install` |
 | PUT | `/v1/extensions/{name}` | Redeploy in place, keeping `ext:{name}` memory and instances |
@@ -291,7 +291,7 @@ There are twelve hook points that fire, and they divide into two kinds (a thirte
 
 **Blocking.** The node waits for the answer and abandons the operation if any attached action says no.
 
-| Hook | Fires when | Context it sends |
+| Hook | Trigger | Payload |
 |---|---|---|
 | `pre_owner_registration` | Somebody tries to create an account, by any route: registration, the web sign-up, an identity provider, an invitation, SCIM or an install set | `name`, `display_name`, `via` |
 | `pre_agent_registration` | An agent is about to be created: registration, device authorization, an import, an approved proposal or the basic agents | `name`, `owner`, `display_name`, `via` on the last three |
@@ -392,7 +392,7 @@ action to the hook. The reason string reaches the person who tried to register, 
 
 Every setting has a dot path (`morsel_policy.daily_allowance`) and an environment variable
 (`AIMEAT_DAILY_ALLOWANCE`). There are about 300 of them, `aimeat/.env.example` documents them all
-with safe defaults, and `aimeat config` prints what your node is actually running with.
+with safe defaults, and `aimeat config` prints the values your node runs with.
 
 The ones a service owner changes first:
 
@@ -400,13 +400,13 @@ The ones a service owner changes first:
 |---|---|---|
 | Storage backend | `AIMEAT_STORAGE` | `memory`. Use `sqlite` or `postgres-kysely` for anything real |
 | Public address | `AIMEAT_BASE_URL` | `http://localhost:$PORT` |
-| Who may register | `AIMEAT_REGISTRATION_MODE` | `open`, or `oauth` / `invite` / `closed` |
+| Registration | `AIMEAT_REGISTRATION_MODE` | `open`, or `oauth` / `invite` / `closed` |
 | Welcome morsels | `AIMEAT_WELCOME_BONUS` | `100` |
 | Daily accrual, and its ceiling | `AIMEAT_DAILY_ALLOWANCE`, `AIMEAT_DAILY_ALLOWANCE_CAP` | `50`, `500` |
 | Memory per owner, keys per principal | `AIMEAT_MEMORY_QUOTA_MB`, `AIMEAT_MEMORY_MAX_KEYS` | `10`, `1000` |
 | Files per owner, largest file | `AIMEAT_STORAGE_QUOTA_MB`, `AIMEAT_STORAGE_MAX_FILE_SIZE_MB` | `100`, `10` |
-| Who may install an MSM | `AIMEAT_MSM_INSTALL_ROLE` | `owner` |
-| Who may install an extension | `AIMEAT_EXT_INSTALL_ROLE` | `owner` |
+| MSM install role | `AIMEAT_MSM_INSTALL_ROLE` | `owner` |
+| Extension install role | `AIMEAT_EXT_INSTALL_ROLE` | `owner` |
 | Extension sandbox limits | `AIMEAT_EXT_MAX_MEMORY_MB`, `AIMEAT_EXT_TIMEOUT_MS`, `AIMEAT_EXT_MAX_API_CALLS` | `64`, `5000`, `500` |
 
 The operator block (`operator.*`) has no default on purpose: a node that has not said who runs it
@@ -419,7 +419,7 @@ Full reference, including where a value comes from and what a running node will 
 
 ## 7. Choosing between the four
 
-| The thing you want | Use |
+| Requirement | Component |
 |---|---|
 | "A listing must always have a price and a category" | CSM |
 | "Records in this workspace must all look the same" | CSM, referenced from the organism manifest |

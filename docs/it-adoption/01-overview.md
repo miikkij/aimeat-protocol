@@ -8,7 +8,7 @@ This page tells an evaluating IT or security team what AIMEAT is, what it is not
 
 AIMEAT multiplies what AI can do and makes those powers easy to use, so people and their AIs can work together in a controlled, safe and reliable way ([the AIMEAT story](../AIMEAT-Story.md)). Technically, it is a self-hosted server ("node") that keeps the knowledge, apps and agents of people and groups, and lets each person reach it from the AI they already use. AI chat over MCP (Model Context Protocol) is the primary interface; the web UI shows status and holds the settings ([Feature list](../AIMEAT-Feature-List.md)).
 
-| Part | What it is | Source |
+| Part | Description | Source |
 |---|---|---|
 | The node | One Node.js 24 process (TypeScript, Express 5), plain HTTP on port 40050 by default, behind a reverse proxy that holds TLS | `aimeat/src/index.ts`, `AIMEAT_PORT`, [Production deployment](../operations/production-deployment.md) |
 | Storage | PostgreSQL (`postgres-kysely`, the production backend) or SQLite, chosen with `AIMEAT_STORAGE` | `aimeat/src/storage/providers/postgres-kysely/migrate.ts`, `aimeat/.env.example` |
@@ -24,7 +24,7 @@ Three principal types act on a node: people (GHII, a human identity such as `ali
 
 ## What AIMEAT is not
 
-| It is not | What that means for you | Source |
+| Not included | Implication | Source |
 |---|---|---|
 | A hosted service | You install, run, back up and update it. The project runs one demo node; nothing in this package makes claims about it | `.github/SECURITY.md` |
 | An AI model | AI features need an AI provider key or a local model server that you choose. Without one, the node stores and serves data, and AI features stay off | [06 AI and models](06-ai-and-models.md), `aimeat/src/services/ai/types.ts` |
@@ -39,17 +39,17 @@ Three principal types act on a node: people (GHII, a human identity such as `ali
 - The code is under the MIT licence (`LICENSE`). You may use, change, fork and redistribute it, also inside a closed organisation, with the copyright notice kept.
 - Third-party components and their licences are listed in `THIRD-PARTY-NOTICES.md` and as a CycloneDX SBOM (`aimeat/scripts/gen-sbom.ts`, see [12 Updates and releases](12-updates-releases.md)).
 - One component is GPL: the compiled ffmpeg build for in-browser video. The install script downloads it separately; it is not committed to the repository and not part of the AIMEAT distribution (`aimeat/public/lib/vendored-assets.json`).
-- A licence gate checks the licence of every shipped component (`aimeat/scripts/check-licenses.ts`), and pull requests are checked for new copyleft dependencies (`.github/workflows/dependency-review.yml`).
+- A licence check verifies the licence of every shipped component (`aimeat/scripts/check-licenses.ts`), and pull requests are checked for new copyleft dependencies (`.github/workflows/dependency-review.yml`).
 
 ## Versions and change records
 
-| Item | Where | Source |
+| Item | Location | Source |
 |---|---|---|
 | Node version | Semantic versioning (major.minor.patch); the version this page was checked against is in its first line | `aimeat/package.json` |
 | Change log up to node 3.15.0 | Markdown file in the repository | `CHANGELOG.md` |
 | Change log from 3.16 onwards | JSON file, served by every node at `/changelog.json` and as a page at `/v1/changelog`; each entry has a kind (`feature`, `fix`, `security`, `notice`) | `aimeat/public/changelog.json` |
-| What a major version removes | A removal is first deprecated: it answers with `Deprecation: true` and `X-AIMEAT-Removed-In`, is counted in `GET /v1/stats`, and is removed in the named major version | [Upgrading](../operations/upgrading.md) |
-| Outside protocol versions the node declares | MCP, A2A, OAuth metadata and others, with the AIMEAT Core edition (`2026-12`, [AIMEAT Core 2026-12](../AIMEAT-Core-2026-12.md)) | `aimeat/security/protocol-versions.json`, [Upgrading: Protocol versions](../operations/upgrading.md#protocol-versions) |
+| Removals in a major version | A removal is first deprecated: it answers with `Deprecation: true` and `X-AIMEAT-Removed-In`, is counted in `GET /v1/stats`, and is removed in the named major version | [Upgrading](../operations/upgrading.md) |
+| Declared outside protocol versions | MCP, A2A, OAuth metadata and others, with the AIMEAT Core edition (`2026-12`, [AIMEAT Core 2026-12](../AIMEAT-Core-2026-12.md)) | `aimeat/security/protocol-versions.json`, [Upgrading: Protocol versions](../operations/upgrading.md#protocol-versions) |
 | CrewAI package versions | Own version line and change log | `python/aimeat-crewai/CHANGELOG.md` |
 
 ## Supported versions
@@ -72,7 +72,7 @@ What this means for you: there is no long-term support line. Plan to follow rele
 
 `AIMEAT_NODE_TYPE` accepts four values (`aimeat/src/config.ts`). Read [Environment examples](../coding-guidelines/environment-configs.md) before you choose.
 
-| Type | Use | What to know |
+| Type | Use | Notes |
 |---|---|---|
 | `full` | The default. An organisation's node | PostgreSQL or SQLite. Set `AIMEAT_SECURITY_PROFILE=public` on a real deployment |
 | `personal` | One person's node | Defaults to the `local` security profile. Exposing it publicly needs the `public` profile, set and checked by hand |

@@ -8,7 +8,7 @@ This page is for the security officer and the architect who must approve AIMEAT.
 
 Every request runs as exactly one principal, and every check is made against that principal ([Security Development DNA](../coding-guidelines/security-development-dna.md), section 1).
 
-| Principal | What it is | What it may touch | Source |
+| Principal | Description | Access | Source |
 |---|---|---|---|
 | Operator | A person (owner) who holds the `operator` role and runs the node | The admin surface, node settings, federation peers | [Security DNA](../coding-guidelines/security-development-dna.md) |
 | Owner (GHII, a person's identity `alice@node`) | A person with an account | Their own data, agents and apps | [Identity model](../coding-guidelines/identity-model.md) |
@@ -23,14 +23,14 @@ The boundaries that must hold:
 
 1. **Cross-owner is a hard boundary.** Owner B cannot read or write owner A's data. Three mechanisms enforce it: a composite-key lookup scoped to the resolved identity, the visibility and consent check in `aimeat/src/services/access-guard.ts`, and AES-256-GCM encryption of stored secrets in `aimeat/src/services/encryption.ts` ([Security DNA](../coding-guidelines/security-development-dna.md), section 1).
 2. **Owner and their own agents is a scope boundary.** An agent writes into its owner's namespace, so the server never trusts security-relevant config from a namespace an agent can write. A reserved-key denylist is always on and has no setting ([Security DNA](../coding-guidelines/security-development-dna.md), invariant 2; `aimeat/.env.example`).
-3. **Node to node is signature-gated.** Every inbound federation call that changes or discloses data verifies an Ed25519 signature from an approved peer, unconditionally ([Security DNA](../coding-guidelines/security-development-dna.md), invariant 5). Since 2026-12-03 every request a node sends another node also carries a post-quantum ML-DSA-65 (FIPS 204) signature over the whole request: method, address, time and body (`aimeat/src/auth/pq-request.ts`). The receiving node pins the sender's ML-DSA-65 key from the first such signature it verifies, after checking that the sender publishes that key beside its Ed25519 key, and from then on refuses a request from that peer without a valid one (`PQ_SIGNATURE_REQUIRED`, `PQ_SIGNATURE_INVALID`; `aimeat/src/services/federation/pq-peer.ts`). A peer on an older version, which sends no such signature, is accepted on its Ed25519 signature alone until it sends its first one. A pinned peer's change of its node key needs, beside the signature of its current Ed25519 key, an ML-DSA-65 signature with its pinned key; the accepted change drops the old pin, and the peer's next signed request pins its new key.
+3. **Node to node is signature-checked.** Every inbound federation call that changes or discloses data verifies an Ed25519 signature from an approved peer, unconditionally ([Security DNA](../coding-guidelines/security-development-dna.md), invariant 5). Since 2026-12-03 every request a node sends another node also carries a post-quantum ML-DSA-65 (FIPS 204) signature over the whole request: method, address, time and body (`aimeat/src/auth/pq-request.ts`). The receiving node pins the sender's ML-DSA-65 key from the first such signature it verifies, after checking that the sender publishes that key beside its Ed25519 key, and from then on refuses a request from that peer without a valid one (`PQ_SIGNATURE_REQUIRED`, `PQ_SIGNATURE_INVALID`; `aimeat/src/services/federation/pq-peer.ts`). A peer on an older version, which sends no such signature, is accepted on its Ed25519 signature alone until it sends its first one. A pinned peer's change of its node key needs, beside the signature of its current Ed25519 key, an ML-DSA-65 signature with its pinned key; the accepted change drops the old pin, and the peer's next signed request pins its new key.
 4. **Extensions and apps are isolated.** Extensions run in a QuickJS sandbox compiled to WASM with no file system and no Node.js APIs (`aimeat/src/services/extension/runtime.ts`). Published apps run on their own origin with a scoped grant token (`AIMEAT_APP_ORIGIN_ENABLED`).
 
 The twenty invariants every code change must keep, with the per-change checklist, are in [Security Development DNA](../coding-guidelines/security-development-dna.md). The reference values (crypto functions, headers, rate limits, sandbox limits) are in [Security practices](../coding-guidelines/security.md).
 
 ### One codebase, two postures
 
-The same code runs a single-user laptop node and a multi-user public node. The difference is configuration, never a code fork. `AIMEAT_SECURITY_PROFILE` is `local` or `public`. When it is unset, the node resolves `local` when the host of `AIMEAT_BASE_URL` is private (localhost, 127.0.0.1, an RFC 1918 address) or `AIMEAT_NODE_TYPE` is `personal`, and `public` otherwise (`aimeat/src/config.ts`). `AIMEAT_BIND_HOST=0.0.0.0` also makes the default profile `public` (`aimeat/.env.example`). The profile sets the default of two settings (`AIMEAT_ALLOW_PRIVATE_EGRESS`, `AIMEAT_APP_ORIGIN_ENABLED`) and arms the startup self-check. An explicit setting always wins over the profile.
+The same code runs a single-user laptop node and a multi-user public node. The difference is configuration only. `AIMEAT_SECURITY_PROFILE` is `local` or `public`. When it is unset, the node resolves `local` when the host of `AIMEAT_BASE_URL` is private (localhost, 127.0.0.1, an RFC 1918 address) or `AIMEAT_NODE_TYPE` is `personal`, and `public` otherwise (`aimeat/src/config.ts`). `AIMEAT_BIND_HOST=0.0.0.0` also makes the default profile `public` (`aimeat/.env.example`). The profile sets the default of two settings (`AIMEAT_ALLOW_PRIVATE_EGRESS`, `AIMEAT_APP_ORIGIN_ENABLED`) and turns on the startup self-check. An explicit setting always wins over the profile.
 
 **Startup self-check.** On a `public` node the start log has one `SECURITY:` warning for each unsafe setting: anonymous mode on, private egress on, open federation join, no data key (neither `AIMEAT_ENCRYPTION_KEY` nor `AIMEAT_ENCRYPTION_KEY_1`), `*` in CORS, public statistics or metrics, extension install by any owner, an empty AI provider allowlist, a powerful scope in the default agent scopes, and settings the node refused (`aimeat/src/config/posture.ts`, called from `aimeat/src/index-start.ts`). Dev mode, test mode and the test money handler are reported on any node whose public URL is not loopback. The check only warns: the node still starts.
 
@@ -51,7 +51,7 @@ The same code runs a single-user laptop node and a multi-user public node. The d
 | Enterprise SSO (SAML, SCIM) | `AIMEAT_SSO_ENABLED` | off: the SAML, ACS, SCIM and metadata routes answer 503 | yes. Turn on after the connection is configured | `aimeat/.env.example`, [Organisation node sign-in](../organisation-node-sign-in.md) |
 | OIDC sign-in providers | `AIMEAT_ENTRA_OAUTH_ENABLED`, `AIMEAT_GOOGLE_OAUTH_ENABLED`, `AIMEAT_CASDOOR_OAUTH_ENABLED` | off | yes | `aimeat/.env.example` |
 | Registration | `AIMEAT_REGISTRATION_MODE` | `open`: anyone may create an account | **no** for an organisation node. Set `oauth`, `invite` or `closed` | `aimeat/src/config.ts`, [Organisation node sign-in](../organisation-node-sign-in.md) |
-| Who sees content | `AIMEAT_CONTENT_ACCESS` | `open`: public content is served to anyone | decide it. `signed-in` serves nothing to people without an account here | `aimeat/.env.example` |
+| Content access | `AIMEAT_CONTENT_ACCESS` | `open`: public content is served to anyone | decide it. `signed-in` serves nothing to people without an account here | `aimeat/.env.example` |
 | Consent layer | `AIMEAT_CONSENT_ENABLED` | on (off only when set to `false`) | yes | `aimeat/src/config/data-access.ts` |
 | First operator | setup code | a one-time code is printed in the start log while the node has no operator; every route that would create the first operator asks for it unless the request comes from loopback on a loopback base URL: the setup wizard, self-registration, an identity provider's first sign-in, and `POST /v1/admin/setup/register`, which asks for the admin password and the code (`aimeat/src/routes/admin/setup-register.ts`) | yes | `aimeat/src/services/setup-code.ts` |
 | Setup wizard addresses | `AIMEAT_SETUP_ALLOWED_IPS` | empty, no address restriction | the setup code is the control; this is an extra | `aimeat/.env.example` |
@@ -84,7 +84,7 @@ The same code runs a single-user laptop node and a multi-user public node. The d
 
 ## Authentication and sessions
 
-| Topic | How it works | Source |
+| Topic | Behaviour | Source |
 |---|---|---|
 | People | Password (`POST /v1/ghii/login`), passkey (`AIMEAT_PASSKEY_ENABLED`, `AIMEAT_PASSKEY_RP_ID`), or an identity provider: Entra ID, Google or Casdoor over OIDC, or SAML through an SSO connection | [Organisation node sign-in](../organisation-node-sign-in.md), `aimeat/.env.example` |
 | Second factor | TOTP with backup codes; with `AIMEAT_SIGN_IN_LOCKOUT=on` wrong codes pause sign-in (`429 TOTP_LOCKED`), off by default | [Security practices](../coding-guidelines/security.md) |
@@ -112,7 +112,7 @@ Sign-in policy in detail (tenant allowlist, registration modes, SAML, SCIM) is i
 
 ## CORS
 
-The API is Bearer-token based, so the node reflects any `Origin` with credentials on Bearer paths by design; the cookie-authenticated paths are fenced to listed origins (invariant C-1 in `aimeat/src/middleware/cors.ts`; [Verification matrix](../security/verification-matrix.md)). An operator can narrow the default with `AIMEAT_CORS_ALLOWED_ORIGINS`, and can set a list for one person or one agent at runtime. A narrowed list must name the app origins and `null` (sandboxed app frames), or the node's own apps stop reaching it (`aimeat/.env.example`).
+The API is Bearer-token based, so the node reflects any `Origin` with credentials on Bearer paths by design; the cookie-authenticated paths are limited to listed origins (invariant C-1 in `aimeat/src/middleware/cors.ts`; [Verification matrix](../security/verification-matrix.md)). An operator can narrow the default with `AIMEAT_CORS_ALLOWED_ORIGINS`, and can set a list for one person or one agent at runtime. A narrowed list must name the app origins and `null` (sandboxed app frames), or the node's own apps stop reaching it (`aimeat/.env.example`).
 
 | Task | Tool or page | Source |
 |---|---|---|
@@ -138,7 +138,7 @@ A new node is `standalone`, with no peers, no open join and federated sign-in `d
 
 ## Secret management
 
-| Secret | Where it lives | Protection | Source |
+| Secret | Storage location | Protection | Source |
 |---|---|---|---|
 | Data key `AIMEAT_ENCRYPTION_KEY` | The environment (`.env` or the process manager) | 32 bytes as 64 hex characters. Encrypts AI keys, the secrets vault, extension and MCP server secrets, TOTP secrets, secret Config settings. Never change its value on a live node; replace it with a second key and the re-encrypt job ([Key rotation](../operations/key-rotation.md)) | `aimeat/.env.example` |
 | Second data key `AIMEAT_ENCRYPTION_KEY_1` | The environment, only while the data key is being replaced | 32 bytes as 64 hex characters. Opens what it sealed; seals new secrets when `AIMEAT_ENCRYPTION_KEY_CURRENT=1`. Never shown, logged or accepted over a request | `aimeat/.env.example`, `aimeat/src/services/encryption.ts` |
@@ -153,7 +153,7 @@ Logs mask credential fields at any depth and replace key-shaped text in every st
 
 ## Dependencies and supply chain
 
-| What | Where | When it runs |
+| Check | Location | Schedule |
 |---|---|---|
 | Licence notices for every shipped dependency | `THIRD-PARTY-NOTICES.md`, generated by `aimeat/scripts/gen-third-party-notices.ts` | regenerated with the code; the pre-commit hook checks it when the file is committed |
 | CycloneDX SBOM | `aimeat/scripts/gen-sbom.ts` (`pnpm sbom`) | on demand and in the weekly scan |
@@ -176,7 +176,7 @@ That policy is for the AIMEAT software. A vulnerability in your installation is 
 
 ## Security work done
 
-What the repository records, without numbers it does not state:
+The security work the repository records. Where the repository gives no figure, this page gives none:
 
 - **Standing verification on every merge.** The guard E2E tier asserts the node's refusals on both storage backends: IDOR and scope enforcement, SSRF, path traversal, anonymous bypass, static-serving hardening, account endpoints, namespace isolation, MCP cross-owner and scope filtering, credential revocation, money paths and archive extraction ([Verification matrix](../security/verification-matrix.md)).
 - **Audits that produced the invariants.** An audit of 2026-07-10 (invariants 1 to 10), the August and September 2026 audits (11 to 16) and the October 2026 audit of the AI, agent and data-isolation scope (17 to 19). Their exploit detail is kept outside the public repository ([Security DNA](../coding-guidelines/security-development-dna.md), section 5).
@@ -185,7 +185,7 @@ What the repository records, without numbers it does not state:
 
 ## The live check
 
-| Where | What it shows | Source |
+| Location | Contents | Source |
 |---|---|---|
 | Admin Security page, `<node>/v1/admin?tab=security` | Refusals of the last 24 hours by endpoint, source and credential; the refusal log tail; open incidents; who holds the operator role; deactivated accounts and two-step sign-in use; how apps are kept apart from the sign-in; the access settings (rate limits, tarpit, lockout, TOTP, CORS, federation sign-in, body limits) | `aimeat/public/views/admin.js`, `aimeat/src/routes/admin/security.ts` |
 | `aimeat_admin_security_overview` | The same data for an operator's AI | `aimeat/src/mcp/admin-security.ts` |
@@ -204,7 +204,7 @@ What the repository records, without numbers it does not state:
 - `AIMEAT_EXT_INSTALL_ROLE` defaults to `owner`, so on a shared node every account holder may install a sandboxed extension until the operator sets `operator`.
 - The default storage backend is `memory`, which loses all data at restart.
 - There is no single setting that removes the federation routes. A standalone node still answers federation introductions, which wait for an operator's approval.
-- CORS on Bearer routes reflects any origin by design. Its safety depends on every cookie-reading route being on the fenced list in `aimeat/src/middleware/cors.ts`.
+- CORS on Bearer routes reflects any origin by design. Its safety depends on every cookie-reading route being on the cookie path list in `aimeat/src/middleware/cors.ts`.
 - The node's own pages and API send no `Permissions-Policy`, COOP, COEP or CORP; only the HTML page host and stored files send some of them.
 - Encryption at rest covers stored secrets, not the content of records and files. Disk or database encryption for content is the operator's job.
 - The node does not terminate TLS; the reverse proxy must.

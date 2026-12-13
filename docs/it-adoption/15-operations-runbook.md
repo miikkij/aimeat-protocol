@@ -43,7 +43,7 @@ Every setting is in `aimeat/.env.example` and in the [configuration reference](.
 | `AIMEAT_EMAIL_TRANSPORT` and `AIMEAT_EMAIL_ENTRA_*`, `AIMEAT_EMAIL_GRAPH_*` | `smtp`; the Graph settings empty | On Microsoft 365: `graph`, with the tenant id, the app registration's client id, a certificate path or a client secret, and the mailbox; leave `AIMEAT_SMTP_FROM` unset to send as the mailbox. Read at start | `aimeat/src/config/smtp.ts`, `aimeat/src/services/email/node-transport.ts` |
 | `AIMEAT_EMAIL_CONFIRMATION_REQUIRED` | `false` | `true` when accounts are created by password | `aimeat/src/config/smtp.ts` |
 | `AIMEAT_ENTRA_ALLOWED_TENANTS` | empty | The organisation's tenant GUID and approved partners | [organisation node sign-in](../organisation-node-sign-in.md#4-configure-the-node) |
-| `AIMEAT_GOOGLE_OAUTH_ENABLED` | `false` | Keep off on an organisation node: no domain gate | [organisation node sign-in, section 6](../organisation-node-sign-in.md#6-what-the-gate-does-not-cover) |
+| `AIMEAT_GOOGLE_OAUTH_ENABLED` | `false` | Keep off on an organisation node: no domain allowlist | [organisation node sign-in, section 6](../organisation-node-sign-in.md#6-what-the-gate-does-not-cover) |
 | `AIMEAT_SSO_ENABLED` | `false` | On when SAML or SCIM is used | [organisation node sign-in, section 7](../organisation-node-sign-in.md#7-saml-and-scim-the-organisations-own-identity-provider) |
 | `AIMEAT_TWO_STEP_REQUIRED` | `off` (required for nobody) | `operators`, or `everyone` when local accounts must also have two-step sign-in; keep `AIMEAT_TOTP_ENABLED` on | `aimeat/src/services/sign-in-policy.ts` |
 | `AIMEAT_PASSWORD_SIGN_IN` | `on` (every account) | `operators` with an IdP; `off` only when every operator has a passkey or an IdP link | `aimeat/src/services/sign-in-policy.ts` |
@@ -63,7 +63,7 @@ Every setting is in `aimeat/.env.example` and in the [configuration reference](.
 
 ## Routines
 
-| When | What | How | Source |
+| Frequency | Task | Method | Source |
 |---|---|---|---|
 | Daily | Health | `GET /v1/health`, reading `status` (it answers 200 when degraded); `GET /v1/build` after any restart | [health checks](../operations/production-deployment.md#health-checks) |
 | Daily | Security page | Open incidents, test switches, refusals in the last 24 hours with their zone, walled addresses | `/v1/admin?tab=security`, `aimeat_admin_security_overview`; `aimeat/src/services/security-overview.ts` |
@@ -80,13 +80,13 @@ Every setting is in `aimeat/.env.example` and in the [configuration reference](.
 
 ## Troubleshooting
 
-| Symptom | Likely cause | What to do | Source |
+| Symptom | Likely cause | Resolution | Source |
 |---|---|---|---|
 | Every app address answers 502 | The response headers outgrew the proxy's header buffer (nginx default 4 kB); an earlier version listed every app origin | Raise the proxy's response-header buffer (`proxy_buffer_size`), and run the current version | [production deployment, response header size](../operations/production-deployment.md#what-the-proxy-must-pass-through) |
 | App addresses answer 301 to a host that does not resolve | App origin isolation is on (default with the public profile) and the wildcard DNS or certificate is missing | Create the records and certificate, or set `AIMEAT_APP_ORIGIN_ENABLED=false` until they exist | `aimeat/.env.example`, App Origin Isolation |
 | An app's own domain stays at "Fetching the certificate" | The certificate task does not run: its timer is off, or its token differs from the node's `AIMEAT_APP_DOMAINS_TASK_TOKEN`; the admin page Own domains shows the last run, and after 6 hours a Security page incident | `systemctl status aimeat-app-domains-certs.timer`, `journalctl -u aimeat-app-domains-certs`; set the same token in both | [apps on their own domains](../operations/production-deployment.md#apps-on-their-own-domains) |
 | A client that offers only `X25519MLKEM768` fails the TLS handshake (alert 40) | The proxy's TLS library is older than OpenSSL 3.5 (Ubuntu 22.04 and 24.04 ship 3.0), or its group list leaves the post-quantum group out | Run nginx on OpenSSL 3.5 or later: built in, from a container image, or replaced by Caddy 2.10 or a TLS front ("When the system OpenSSL is older than 3.5" in the guide); a config that sets its own `ssl_ecdh_curve` names `X25519MLKEM768` first. Check with the probe in the guide, or read `post_quantum.key_exchange` in the security overview | [post-quantum key exchange](../operations/production-deployment.md#post-quantum-key-exchange) |
-| The node goes off the air after an app name or certificate was created | The node's name answered only through a parent wildcard record | Give the node's name its own record | [the wildcard trap](../operations/production-deployment.md#names-and-certificates) |
+| The node's name stops resolving after an app name or certificate was created | The node's name answered only through a parent wildcard record | Give the node's name its own record | [the wildcard trap](../operations/production-deployment.md#names-and-certificates) |
 | App, portfolio or company addresses show the node's own site | The proxy rewrites `Host` to an internal name; the node decides the family from the raw `Host` | `proxy_set_header Host $host`; the node does not read `X-Forwarded-Host` | [what the proxy must pass through](../operations/production-deployment.md#what-the-proxy-must-pass-through) |
 | IdP sign-in fails or returns to the sign-in page | The redirect URI registered at the IdP differs from the one the node sends. The node computes it from `AIMEAT_BASE_URL` unless `AIMEAT_ENTRA_OAUTH_REDIRECT_URI` or `AIMEAT_GOOGLE_OAUTH_REDIRECT_URI` sets it (`aimeat/src/services/oidc-providers.ts`). Or people reach the node by another address than the base URL | Register exactly `<base>/v1/ghii/login/entra/callback` or `<base>/v1/ghii/login/google/callback`; publish one address | [organisation node sign-in, section 5](../organisation-node-sign-in.md#5-check-that-it-works) |
 | Client addresses in logs are all the proxy's, or rate limits hit everyone at once | `AIMEAT_TRUST_PROXY` does not match the proxy path | Set the hop count or subnet | [deployment checklist, network security](../security/deployment-checklist.md#network-security) |
@@ -105,7 +105,7 @@ Every setting is in `aimeat/.env.example` and in the [configuration reference](.
 | Health answers 200 but the monitoring says healthy while storage is down | The check reads the HTTP code only | Read `status` and `subsystems.storage` | [health checks](../operations/production-deployment.md#health-checks) |
 | A browser feature works from a shell and fails under systemd | The unit's environment (`LD_PRELOAD`, `NODE_OPTIONS`) reaches child processes | Compare `systemctl show aimeat -p Environment` | [pitfalls §12](../pitfalls.md#12-deploy-release--node-hosted-apps) |
 | After an update, connected agents no longer see tools they used before | A tool gained a permission word; the node registers a tool only for sessions that hold every word | Check the Security page for the migration incident; re-approve the agent with the word. A release cannot add a word to an existing tool without the step that gives it to earlier agents (`pnpm check:scope-words`) | `aimeat/scripts/check-scope-words.ts` |
-| On a signed-in-only node, a signed-in person gets `401 SIGN_IN_REQUIRED` on a picture, link or stream | A browser request that has no credential reached the content gate; this is a defect in the node | Report it with the address to the maintainer | [pitfalls §124](../pitfalls.md#124-signed-in-and-a-page-picture-link-or-stream-answers-401-on-a-signed-in-only-node) |
+| On a signed-in-only node, a signed-in person gets `401 SIGN_IN_REQUIRED` on a picture, link or stream | A browser request that has no credential reached the content access check; this is a defect in the node | Report it with the address to the maintainer | [pitfalls §124](../pitfalls.md#124-signed-in-and-a-page-picture-link-or-stream-answers-401-on-a-signed-in-only-node) |
 
 Security incidents follow [incident response](../security/incident-response.md).
 

@@ -8,7 +8,7 @@ This page is for the sysadmin who owns backups and the continuity planner who se
 
 A node is its data, its secrets and its identity key. Back up all three at the same time and keep them together ([Backup and restore](../operations/backup-and-restore.md)).
 
-| Part | Where it is | What is lost without it | Source |
+| Part | Location | Impact if lost | Source |
 |---|---|---|---|
 | Database | SQLite: the file `AIMEAT_SQLITE_PATH` names, with its `-wal` and `-shm` files. PostgreSQL: the database `DATABASE_URL` names | Every account, record, workspace, app, setting and log record kept in the database | [Backup and restore](../operations/backup-and-restore.md) |
 | Stored file bytes | In the database when `AIMEAT_FILE_STORE=database` (the default). In an S3 bucket or Azure container when set to `s3` or `azure`, and in a person's own storage when `AIMEAT_OWNER_FILE_STORES` allows it; a store takes only the files its rule names (default 1 MB and up, and video and audio, `AIMEAT_FILE_STORE_MIN_MB`, `AIMEAT_FILE_STORE_KINDS`), so the smaller files stay in the database and its backup. A file a store does not take but which is larger than the database's per-file limit (`AIMEAT_STORAGE_MAX_FILE_SIZE_MB`), or which would take a person past their storage quota (`AIMEAT_STORAGE_QUOTA_MB`), stays in its store | The content of uploaded files | `aimeat/.env.example` |
@@ -27,7 +27,7 @@ Rules that follow from this:
 - Store the database backup and the secrets apart, or encrypt the set: the database holds people's data and the `.env` holds the key to their secrets ([Backup and restore](../operations/backup-and-restore.md)).
 - Docker: neither compose file keeps the node key directory on a volume. Mount one or set `AIMEAT_NODE_KEY_PATH` to a file on a volume, and back it up ([Production deployment](../operations/production-deployment.md)).
 
-What is **not** a backup: `GET /v1/admin/backup`, the admin Maintenance tab's backup and `aimeat backup` write a JSON export of accounts, agents and some rows. They leave out the records people keep in their own accounts, organisms, workspaces, apps and files, and contain no credential ([Backup and restore](../operations/backup-and-restore.md)).
+What is **not** a backup: `GET /v1/admin/backup`, the admin Maintenance tab's backup and `aimeat backup` write a JSON export of accounts, agents and some rows. They leave out the records people keep in their own accounts, organisms (shared group spaces), workspaces, apps and files, and contain no credential ([Backup and restore](../operations/backup-and-restore.md)).
 
 ## Procedure in short
 
@@ -55,7 +55,7 @@ The online SQLite backup, the stopped-node copy and the PostgreSQL dump and rest
 
 These are proposals. The organisation decides them from its own business impact analysis and records them in [templates/organization-profile.md](templates/organization-profile.md). The repository contains no restore-time measurement at production size, so measure RTO in the first restore test ([Database high availability](../operations/database-high-availability.md#time-a-restore-at-production-size) gives the steps).
 
-| Tier | RPO (data loss) | How it is reached | RTO (time to service) | Reasoning |
+| Tier | RPO (data loss) | Method | RTO (time to service) | Rationale |
 |---|---|---|---|---|
 | Basic | 24 h | One nightly backup: `pg_dump` or `sqlite3 .backup`, plus `.env` and the key file | 4 h | Restore of one dump onto a prepared host, then the checks below. Suits a node where a day of new knowledge can be entered again |
 | Standard | 1 h | PostgreSQL: hourly dumps, or nightly base backup with continuous WAL archiving. SQLite: hourly online backups | 2 h | Fits a node used for daily work by a team. WAL archiving is PostgreSQL's own point-in-time recovery ([PostgreSQL documentation, continuous archiving](https://www.postgresql.org/docs/current/continuous-archiving.html)) |

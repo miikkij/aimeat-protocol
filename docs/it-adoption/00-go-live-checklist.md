@@ -4,9 +4,9 @@
 
 Everything to do when an AIMEAT node goes online, in the order it must be done. It is for the person who runs the installation and for the people who supply what the installation needs: the DNS admin, the identity provider (IdP) admin, the mail admin and the data protection officer (DPO). Each item says what to do, why, which setting or tool does it, what goes wrong if it is skipped, and who provides it. The detail is in the linked guides; this page is the order.
 
-Who is who in the "Who" column:
+The roles in the "Owner" column:
 
-| Role | Provides |
+| Role | Responsibilities |
 |---|---|
 | IT | the server, the reverse proxy, the process manager, the secrets store, the first operator account |
 | DNS admin | DNS records, TLS certificates (often with IT) |
@@ -33,9 +33,9 @@ Phases 1 to 3 must be complete before the node starts for the first time, becaus
 
 ## Phase 1: Decide before install
 
-Items 1.1 to 1.6 are read at start and cannot be changed from the admin Config page (`immutable: true` in `aimeat/src/services/config/schema.ts`); changing one later is a migration project, not a setting change. The registration mode, content access and publish gate (1.7, 1.8) can be changed at runtime (`aimeat/src/services/config/schema-visibility.ts`), but decide them before the first account exists.
+Items 1.1 to 1.6 are read at start and cannot be changed from the admin Config page (`immutable: true` in `aimeat/src/services/config/schema.ts`); changing one later is a migration project. The registration mode, content access and publish gate (1.7, 1.8) can be changed at runtime (`aimeat/src/services/config/schema-visibility.ts`), but decide them before the first account exists.
 
-| # | What | Why | Setting or tool | If skipped | Who |
+| # | Task | Reason | Setting or tool | Impact if skipped | Owner |
 |---|---|---|---|---|---|
 | 1.1 | Fix the node's address (base URL) for good | The base URL is the node's published address, and the passkey relying party ID (RP ID) is derived from its host. A WebAuthn credential is bound to its RP ID ([W3C WebAuthn, RP ID](https://www.w3.org/TR/webauthn-3/#relying-party-identifier)), so a passkey registered under one domain does not work under another. The node keeps the RP ID immutable at runtime for that reason (`aimeat/src/services/config/schema.ts`, the Passkeys block) | `AIMEAT_BASE_URL`, `AIMEAT_PASSKEY_RP_ID` (default: the base URL's host, `aimeat/src/config/types-account-security.ts`) | A later domain change makes every registered passkey stop working; every person has to register a new one | IT, DNS admin |
 | 1.2 | Fix the node's id | The node id is part of every person's and agent's identity (`alice@node-id`, `claude#alice@node-id`) and of the node's signing key path. The default is a development id | `AIMEAT_NODE_ID` (default `aimeat-local-001-dev`, `aimeat/.env.example`) | Every account and agent identity written before a change keeps the old id. The boot-time seeders still recognise their own records under an earlier id (`aimeat/src/utils/node-seed-lock.ts`), so upgrades keep arriving | IT |
@@ -50,9 +50,9 @@ Items 1.1 to 1.6 are read at start and cannot be changed from the admin Config p
 
 The node speaks plain HTTP on its port and never terminates TLS; a reverse proxy holds the certificates ([production deployment](../operations/production-deployment.md#what-the-node-does-and-does-not-do)).
 
-| # | What | Why | Setting or tool | If skipped | Who |
+| # | Task | Reason | Setting or tool | Impact if skipped | Owner |
 |---|---|---|---|---|---|
-| 2.1 | Give the node's own name a DNS record of its own | **The wildcard trap.** If the node's name answers only through a parent wildcard (`*.example.org`), the first name created below it (an app name, or a certificate challenge record) stops the wildcard answering for the node's name | DNS A/AAAA record. [Production deployment, step 3](../operations/production-deployment.md#names-and-certificates) | The node goes off the air when the first record below it appears | DNS admin |
+| 2.1 | Give the node's own name a DNS record of its own | **The wildcard trap.** If the node's name answers only through a parent wildcard (`*.example.org`), the first name created below it (an app name, or a certificate challenge record) stops the wildcard answering for the node's name | DNS A/AAAA record. [Production deployment, step 3](../operations/production-deployment.md#names-and-certificates) | The node's name stops resolving when the first record below it appears | DNS admin |
 | 2.2 | Create the family records: the name and the wildcard below it (`apps.example.org`, `*.apps.example.org`), for each family turned on in 1.3 | Every app has its own origin `<app>.apps.example.org`; names are one label deep | DNS records | App, portfolio or company addresses do not resolve | DNS admin |
 | 2.3 | Create the page host record, if `AIMEAT_PAGE_HOST` is set | One host, served by path, no wildcard | DNS record, its own server block. [The page host](../operations/production-deployment.md#the-page-host) | HTML workspace pages are shown as text (the safe default) | DNS admin, IT |
 | 2.4 | Get certificates for the node, each family and its wildcard | A wildcard certificate needs the DNS-01 challenge | Certificate authority, DNS-01 | Browsers refuse the app addresses | DNS admin, IT |
@@ -63,7 +63,7 @@ The node speaks plain HTTP on its port and never terminates TLS; a reverse proxy
 
 Set these before the first start and keep them in the organisation's secrets store. They are part of the node, together with the database and the node's key file ([backup and restore, what a node is](../operations/backup-and-restore.md#what-a-node-is)).
 
-| # | What | Why | Setting or tool | If skipped | Who |
+| # | Task | Reason | Setting or tool | Impact if skipped | Owner |
 |---|---|---|---|---|---|
 | 3.1 | Generate the data key | AES-256-GCM key that encrypts every stored secret: AI provider keys, the secrets vault, extension and MCP server secrets, two-step sign-in secrets, secret Config settings (`aimeat/.env.example`, Node Identity) | `AIMEAT_ENCRYPTION_KEY`, 64 hex characters (`openssl rand -hex 32`) | Features that store a secret answer 503; a public node logs a warning at start (`aimeat/src/config/posture.ts`). **A changed or lost key leaves every stored secret unreadable.** Set it before the first start. To replace it later, add a second key and run the re-encrypt job instead of changing it ([Key rotation](../operations/key-rotation.md)). Added later to a node that ran on `AIMEAT_TOTP_ENCRYPTION_KEY` (as `aimeat init` sets up), it encrypts the new secrets, and the ones stored before keep opening only while the TOTP key stays set ([11 Backup and recovery](11-backup-recovery.md)) | IT |
 | 3.2 | Generate the TOTP key, or rely on the data key | Two-step sign-in secrets use the data key, or this key when only this one is set. With neither, nobody can set up two-step sign-in | `AIMEAT_TOTP_ENCRYPTION_KEY` | Two-step sign-in cannot be set up (503) | IT |
@@ -73,7 +73,7 @@ Set these before the first start and keep them in the organisation's secrets sto
 
 ## Phase 4: First start
 
-| # | What | Why | Setting or tool | If skipped | Who |
+| # | Task | Reason | Setting or tool | Impact if skipped | Owner |
 |---|---|---|---|---|---|
 | 4.1 | Run `aimeat validate` | Checks every value without starting the node (`aimeat/src/index.ts`, subcommand `validate`) | `aimeat validate` | A value the node does not accept is set aside and the setting runs on its default; `AIMEAT_STORAGE`, `AIMEAT_NODE_TYPE` and `AIMEAT_REGISTRATION_MODE` stop the start instead (`aimeat/.env.example`, header) | IT |
 | 4.2 | Read the start log for `SECURITY` warnings | On a public profile the node logs one warning per unsafe setting and still starts (`aimeat/src/config/posture.ts`) | Process log | Unsafe settings run unnoticed | IT |
@@ -86,7 +86,7 @@ Set these before the first start and keep them in the organisation's secrets sto
 
 The node sends its own mail through one transport it is given (`AIMEAT_EMAIL_TRANSPORT`): an SMTP server (`smtp`, the default), or Microsoft Graph as one Exchange Online mailbox (`graph`). Without `AIMEAT_SMTP_HOST`, or with `graph` and a Graph setting missing, the mail service is disabled (`aimeat/src/config/smtp.ts`, `aimeat/src/services/email/node-transport.ts`).
 
-| # | What | Why | Setting or tool | If skipped | Who |
+| # | Task | Reason | Setting or tool | Impact if skipped | Owner |
 |---|---|---|---|---|---|
 | 5.1 | Know which messages the node sends | Registration and email verification codes (15-minute, 6-digit), sign-in links, password reset codes, invitations, access-key invitations and first-login credentials, welcome mail for accounts an install set created, notification digests, mailbox notifications on a personal node, and outbound mail an owner or agent sends (`aimeat/src/services/email.ts`, `aimeat/src/services/email/verification-start.ts`, `aimeat/src/services/email/template-reset.ts`, `aimeat/src/services/email/template-welcome.ts`, `aimeat/src/services/email/templates-digest.ts`, `aimeat/src/services/mailbox-notification.ts`) | None; this is the inventory for the mail admin | People who forget a password or are invited get nothing | Mail admin, IT |
 | 5.2 | Configure the SMTP channel | Host, port, credentials, From address and TLS mode. The From default is `AIMEAT <noreply@localhost>`, which no receiving server accepts as a real sender (`aimeat/src/config/smtp.ts`). One send attempt waits 10 s for the server to connect and 10 s for its greeting, and fails after 60 s of silence; the node then tries again (`AIMEAT_SMTP_CONNECT_TIMEOUT_MS`, `AIMEAT_SMTP_SOCKET_TIMEOUT_MS`, read at start; 0 keeps the mail library's 2 and 10 minutes) | `AIMEAT_SMTP_*` (`AIMEAT_SMTP_HOST`, `AIMEAT_SMTP_PORT`, `AIMEAT_SMTP_USER`, `AIMEAT_SMTP_PASS`, `AIMEAT_SMTP_FROM`, `AIMEAT_SMTP_REPLY_TO`, `AIMEAT_SMTP_SECURE`, `AIMEAT_SMTP_REJECT_UNAUTHORIZED`, `AIMEAT_SMTP_CONNECT_TIMEOUT_MS`, `AIMEAT_SMTP_SOCKET_TIMEOUT_MS`). Host, port, From, TLS and the two time limits are editable on the admin Config page; user and password are environment only (`aimeat/src/services/config/schema-email.ts`) | No mail leaves the node | Mail admin, IT |
@@ -102,7 +102,7 @@ The node sends its own mail through one transport it is given (`AIMEAT_EMAIL_TRA
 
 Read [organisation node sign-in](../organisation-node-sign-in.md) in full before this phase: it is the single home for Entra, SAML and SCIM.
 
-| # | What | Why | Setting or tool | If skipped | Who |
+| # | Task | Reason | Setting or tool | Impact if skipped | Owner |
 |---|---|---|---|---|---|
 | 6.1 | Register the Entra app | Platform Web, redirect URI `<base>/v1/ghii/login/entra/callback` (`aimeat/src/services/oidc-providers.ts`). Microsoft's procedure: [register an application](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app) | [Organisation node sign-in, section 2](../organisation-node-sign-in.md#2-register-the-app-in-entra) | Staff cannot sign in with Microsoft | IdP admin |
 | 6.2 | Set the tenant allowlist | The node compares the token's `tid` claim with the listed tenant GUIDs and refuses every other tenant, personal Microsoft accounts included. Empty, it falls back to `AIMEAT_ENTRA_OAUTH_TENANT` alone | `AIMEAT_ENTRA_OAUTH_ENABLED`, `AIMEAT_ENTRA_OAUTH_CLIENT_ID`, `AIMEAT_ENTRA_OAUTH_CLIENT_SECRET`, `AIMEAT_ENTRA_ALLOWED_TENANTS`. [Section 4](../organisation-node-sign-in.md#4-configure-the-node) | With `organizations` or `common` and no list, any Microsoft work account can sign in | IdP admin, IT |
@@ -118,7 +118,7 @@ Read [organisation node sign-in](../organisation-node-sign-in.md) in full before
 
 Detail on [06 AI and models](06-ai-and-models.md).
 
-| # | What | Why | Setting or tool | If skipped | Who |
+| # | Task | Reason | Setting or tool | Impact if skipped | Owner |
 |---|---|---|---|---|---|
 | 7.1 | Choose the model source and add the key | People's content goes to the chosen provider when an AI reads it | Admin Config page, AI section; `aimeat_ai_providers`, `aimeat_ai_provider_test` | AI features do not answer | IT |
 | 7.2 | Choose the processing region (OpenRouter) | The region default is `any`, and the fallback default is `us`, so a model the EU region lacks goes to the United States unless the fallback is `off` ([where AI calls are processed](../operations/openrouter-region.md#the-four-settings)) | `AIMEAT_AI_OPENROUTER_REGION`, `AIMEAT_AI_OPENROUTER_REGION_FALLBACK` | Calls may be processed outside the region the DPO assumed | IT, DPO |
@@ -127,7 +127,7 @@ Detail on [06 AI and models](06-ai-and-models.md).
 
 ## Phase 8: Search engines and visibility
 
-| # | What | Why | Setting or tool | If skipped | Who |
+| # | Task | Reason | Setting or tool | Impact if skipped | Owner |
 |---|---|---|---|---|---|
 | 8.1 | **Internal organisation node: turn indexing off** | Indexing is on by default. `off` serves a Disallow-all `robots.txt` and sends `X-Robots-Tag: noindex, nofollow` on every response, because a Disallow rule alone does not stop a linked URL from being listed (`aimeat/src/middleware/robots-header.ts`, `aimeat/src/server-bootstrap/robots-mount.ts`; [Google on noindex](https://developers.google.com/search/docs/crawling-indexing/block-indexing)). Changeable at runtime, no restart | `AIMEAT_SEO_INDEXING=off` | The node's public pages and addresses can appear in search results | IT |
 | 8.2 | Know what a signed-in-only node serves to crawlers | With `AIMEAT_CONTENT_ACCESS=signed-in`, `robots.txt` is Disallow-all whatever the indexing switch says, and content is not served without a sign-in (`aimeat/src/server-bootstrap/robots-mount.ts`). With indexing on, signed-in views such as `/v1/admin` and `/v1/chat` get `noindex, follow`, and every non-HTML response gets `noindex` (`aimeat/src/middleware/robots-header.ts`). With indexing off, no app is indexable either, whatever its owner chose (`aimeat/src/services/app/seo.ts`) | None | None | IT |
@@ -140,7 +140,7 @@ Detail on [06 AI and models](06-ai-and-models.md).
 
 Detail on [05 Data protection](05-data-protection.md) and [14 Compliance mapping](14-compliance-mapping.md).
 
-| # | What | Why | Setting or tool | If skipped | Who |
+| # | Task | Reason | Setting or tool | Impact if skipped | Owner |
 |---|---|---|---|---|---|
 | 9.1 | Name the operator as GDPR controller | The privacy and terms pages are filled from these values. While a required one is missing, `/v1/privacy` and `/v1/terms` answer 503 with a page that lists what is missing, so the node never names another party as controller (`aimeat/src/routes/portal.ts`, `aimeat/public/privacy.html`, `aimeat/public/terms.html`) | `AIMEAT_OPERATOR_*` (required: name, address, country, email, hosting name and location, supervisory name and URL, effective date; optional: type, business ID, security email, DPO contact, signer, policy dates, `aimeat/.env.example`, Operator info) | No privacy notice is served | DPO, IT |
 | 9.2 | Name the data protection supervisory authority | The GDPR supervisory authority of the controller's establishment ([GDPR Art. 51 and 55](https://eur-lex.europa.eu/eli/reg/2016/679/oj)) | `AIMEAT_OPERATOR_SUPERVISORY_NAME`, `AIMEAT_OPERATOR_SUPERVISORY_URL` | Privacy page stays at 503 | DPO |
@@ -148,12 +148,12 @@ Detail on [05 Data protection](05-data-protection.md) and [14 Compliance mapping
 | 9.4 | Name the DPO contact | Printed in Annex I of a data processing agreement | `AIMEAT_OPERATOR_DPO_CONTACT`; [DPA template](../data-processing-agreement-template.md) | DPAs name no DPO contact | DPO |
 | 9.5 | Cookie banner | Off by default; needed when people add analytics tags to their pages | `AIMEAT_COOKIE_CONSENT_ENABLED`; [the cookie consent banner](../data-classification.md#the-cookie-consent-banner) | Analytics tags load without consent, and the person is warned | DPO, IT |
 | 9.6 | Records of processing and the compliance register | The register records AI use cases and their risk class; the records of processing are the GDPR Art. 30 record | Admin Compliance tab (`/v1/admin?tab=compliance`), `aimeat_compliance_register_read`, `aimeat_compliance_register_write`, `aimeat_compliance_report`; [the compliance register](../data-classification.md#the-compliance-register) | No record of AI use | DPO |
-| 9.7 | Data classification | Off by default; `all` turns it on for everyone. Levels decide what a person is shown, what an AI may read and what may leave a group | `AIMEAT_CLASSIFICATION`, `aimeat_classification`; [data classification](../data-classification.md#the-switch) | No level-based control on AI reads or exits | DPO, IT |
+| 9.7 | Data classification | Off by default; `all` turns it on for everyone. Levels decide what a person is shown, what an AI may read and what may leave a group | `AIMEAT_CLASSIFICATION`, `aimeat_classification`; [data classification](../data-classification.md#the-switch) | No level-based control on what an AI may read or what may leave a group | DPO, IT |
 | 9.8 | Balancing test for apps | Optional by default. `required` lists an app that rests on legitimate interests, whose data others see, and has no approved balancing test (GDPR Art. 6(1)(f)) as a compliance gap; `off` keeps no tests on the server | `AIMEAT_COMPLIANCE_BALANCING_TEST` (admin Config, Compliance); [compliance mapping](14-compliance-mapping.md) | Under `optional` nothing reminds an app owner that a test is due | DPO |
 
 ## Phase 10: Before opening to users
 
-| # | What | Why | Setting or tool | If skipped | Who |
+| # | Task | Reason | Setting or tool | Impact if skipped | Owner |
 |---|---|---|---|---|---|
 | 10.1 | Run `aimeat validate` again | Settings changed since the first start | `aimeat validate` | Drift from the reviewed configuration | IT |
 | 10.2 | Read the admin Security page | Test switches, open incidents, refusals, operators, deactivated accounts, two-step count, registration mode and app isolation in one read (`aimeat/src/services/security-overview.ts`) | `/v1/admin?tab=security`, `aimeat_admin_security_overview` | Critical findings stay open | IT |
@@ -166,7 +166,7 @@ Detail on [05 Data protection](05-data-protection.md) and [14 Compliance mapping
 - Two-step sign-in is not required until `AIMEAT_TWO_STEP_REQUIRED` is set; on the default `off`, each person turns TOTP on (`aimeat/src/config/types-account-security.ts`). A passkey or an IdP sign-in satisfies the requirement without the node's TOTP code; on that path MFA is the device's or the IdP's (`aimeat/src/services/sign-in-policy.ts`).
 - The safe values for an organisation node are not all the defaults: storage `memory`, registration `open`, content access `open`, publish gate `off`, indexing `on`, AI provider allowlist empty, extension installs by any owner. Each must be set (`aimeat/.env.example`, `aimeat/src/config.ts`).
 - A node addressed by a private IP and left without `AIMEAT_SECURITY_PROFILE` runs the local profile and logs none of the public-profile security warnings, only test switches such as dev mode (`aimeat/src/config/private-host.ts`, `aimeat/src/config/posture.ts`).
-- Google sign-in has no tenant or domain gate in the node (`aimeat/src/services/oidc-providers.ts`).
+- Google sign-in has no tenant or domain allowlist in the node (`aimeat/src/services/oidc-providers.ts`).
 - The node does not DKIM-sign its own mail; deliverability depends on the SMTP relay, or on Exchange Online's DKIM for the mailbox's domain when the transport is Graph.
 - A company's own SMTP setting (`PUT /v1/companies/:id/smtp`) takes a username and a password only, so it stops working against Exchange Online when Microsoft turns off Basic authentication for SMTP AUTH (`aimeat/src/services/company/company-smtp.ts`).
 - The setup code is kept in process memory only; a restart before setup issues a new one (`aimeat/src/services/setup-code.ts`).

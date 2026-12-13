@@ -6,7 +6,7 @@ Every known limitation of AIMEAT in one place, for the IT, security and data pro
 
 ## Assurance and the project
 
-| Limitation | Consequence | What the organisation can do | Source |
+| Limitation | Consequence | Mitigation | Source |
 |---|---|---|---|
 | No commissioned external security audit, penetration test or certification is recorded in the repository. An adopting organisation's own security team has tested its production node; the organisation is not named and its report is not published | Security claims rest on the code, the project's own tests, the project's own probe sessions and that adopter's testing | Commission an independent review or penetration test against a throwaway node; re-run the listed probes | [verification matrix](../security/verification-matrix.md#how-to-re-run), [AI transparency, what we do not claim](../ai-transparency.md#8-what-we-do-not-claim) |
 | The standing security verification is the project's own guard E2E tier, and the dated probe results are kept in a development notes workspace on the project's node, not in the repository | An outside reader can run the tests but cannot read the raw probe output from the repository | Run `pnpm test:e2e:guards:postgres-kysely` and the listed scanners yourself | [verification matrix](../security/verification-matrix.md#standing-verification-runs-on-every-merge) |
@@ -18,7 +18,7 @@ Every known limitation of AIMEAT in one place, for the IT, security and data pro
 
 ## Security controls
 
-| Limitation | Consequence | What the organisation can do | Source |
+| Limitation | Consequence | Mitigation | Source |
 |---|---|---|---|
 | Application permissions do not protect against unrestricted access to the host or the database | Whoever has root on the server or direct database access can read everything that is not encrypted | Restrict host and database access; treat them as a separate trust boundary | [threat model](../security/threat-model.md#threats-to-test) |
 | The node encrypts stored secrets only (AI keys, vault entries, two-step secrets, MCP server tokens). Records and stored files are kept as written, in the database or, with an outside file store, in the bucket | A database dump, a bucket copy or a disk image contains people's content in readable form | Encrypt the database volume, the bucket and the backups at the host or provider level | [data ownership, secrets](../data-ownership.md#7-secrets-stay-secret), [backup and restore](../operations/backup-and-restore.md#what-a-node-is) |
@@ -34,28 +34,28 @@ Every known limitation of AIMEAT in one place, for the IT, security and data pro
 
 ## Identity and sign-in
 
-| Limitation | Consequence | What the organisation can do | Source |
+| Limitation | Consequence | Mitigation | Source |
 |---|---|---|---|
 | Two-step sign-in is required for nobody, and password sign-in is on for everyone, until the operator sets `AIMEAT_TWO_STEP_REQUIRED` and `AIMEAT_PASSWORD_SIGN_IN` | A node started from defaults accepts an account with only a password | Set `AIMEAT_TWO_STEP_REQUIRED=operators` (or `everyone`) and `AIMEAT_PASSWORD_SIGN_IN=operators` ([09 Hardening guide](09-hardening-guide.md)); prefer IdP sign-in with the IdP's own MFA policy | `aimeat/src/config/types-account-security.ts`, `aimeat/src/services/sign-in-policy.ts` |
-| Google sign-in has no tenant or domain gate | Under registration mode `oauth`, any Google account can create an account | Keep `AIMEAT_GOOGLE_OAUTH_ENABLED` off on an organisation node | [organisation node sign-in, section 6](../organisation-node-sign-in.md#6-what-the-gate-does-not-cover) |
+| Google sign-in has no tenant or domain allowlist | Under registration mode `oauth`, any Google account can create an account | Keep `AIMEAT_GOOGLE_OAUTH_ENABLED` off on an organisation node | [organisation node sign-in, section 6](../organisation-node-sign-in.md#6-what-the-gate-does-not-cover) |
 | Guests in the organisation's Entra tenant have its tenant id and pass the allowlist | Anyone the Entra admins invite as a guest can sign in | Decide guest policy in Entra | [organisation node sign-in, section 6](../organisation-node-sign-in.md#6-what-the-gate-does-not-cover) |
-| Under `oauth` and `invite`, any member can mint an invitation, and the invited person gets an account from any tenant or none (with a password while `AIMEAT_PASSWORD_SIGN_IN` is `on`) | Members can bring in outsiders | Use organism roles to limit who invites | [organisation node sign-in, section 6](../organisation-node-sign-in.md#6-what-the-gate-does-not-cover) |
+| Under `oauth` and `invite`, any member can create an invitation, and the invited person gets an account from any tenant or none (with a password while `AIMEAT_PASSWORD_SIGN_IN` is `on`) | Members can bring in outsiders | Use organism roles to limit who invites | [organisation node sign-in, section 6](../organisation-node-sign-in.md#6-what-the-gate-does-not-cover) |
 | The sign-in dialog shows the registration form under every mode; the endpoint behind it refuses | People see a form that does not work | Tell users | [organisation node sign-in, section 6](../organisation-node-sign-in.md#6-what-the-gate-does-not-cover) |
 | A passkey is bound to the node's domain, and the RP ID is immutable at runtime | A domain change invalidates every passkey | Fix the domain before the first passkey | `aimeat/src/services/config/schema.ts` |
 
 ## Data protection and data lifecycle
 
-| Limitation | Consequence | What the organisation can do | Source |
+| Limitation | Consequence | Mitigation | Source |
 |---|---|---|---|
 | A deleted record or erased account stays in every older backup until that backup is discarded; a restore brings it back | Erasure is complete only when the backups age out | Set a backup retention period and state it in the privacy notice | [backup and restore](../operations/backup-and-restore.md#how-often-and-how-long) |
-| Workspace rows, whole workspaces, organisms, stored files, apps, agents and accounts skip the deletion bin and are removed at once | No undo for those deletes | Rely on backups for recovery of these | [data ownership, section 3](../data-ownership.md#3-a-delete-can-be-taken-back-for-a-while) |
+| Workspace rows, whole workspaces, organisms (shared group spaces), stored files, apps, agents and accounts skip the deletion bin and are removed at once | No undo for those deletes | Rely on backups for recovery of these | [data ownership, section 3](../data-ownership.md#3-a-delete-can-be-taken-back-for-a-while) |
 | The admin JSON backup and `aimeat backup` are partial exports | They cannot restore people's records, organisms, apps or files | Back up the database, `.env` and key file | [backup and restore, what is not a backup](../operations/backup-and-restore.md#what-is-not-a-backup) |
 | With the cookie banner off, analytics tags a person adds load at once | Analytics without consent on those pages | Turn the banner on, or restrict tags with `AIMEAT_ANALYTICS_TAGS` | [cookie banner](../data-classification.md#the-cookie-consent-banner) |
 | By design, the operator can read the records of the people on the node: the operator answers for what the node holds and must be able to act on it. Each read, search, delete, restore or export of another person's records is recorded in the operator's usage stream and on that person's account feed | People on an organisation node share it with that node's operator. Content that must stay out of every other operator's reach needs a node its owner runs | Say in the privacy notice that the operator can read records and that each read is recorded; give the operator role to few people and separate their duties; review the trail; offer a personal or team node where full privacy is needed ([18 Scope and deployment patterns](18-scope-and-deployment-patterns.md#operator-access-is-a-design-decision)) | [data ownership, section 8](../data-ownership.md#8-the-operator-is-accountable), `aimeat/src/services/operator/access-audit.ts` |
 
 ## AI
 
-| Limitation | Consequence | What the organisation can do | Source |
+| Limitation | Consequence | Mitigation | Source |
 |---|---|---|---|
 | AI use outside AIMEAT is not covered. The node records and marks only what passes through it or what a principal declares | People who paste data into an AI service directly are not seen, logged or classified | Keep a separate AI use policy for tools outside the node | [AI transparency, what it cannot do](../ai-transparency.md#2-what-it-cannot-do-for-you) |
 | The node does not watermark model output, and a text mark is lost when text is copied | Provenance survives in the node's records, not in copied text | Use the provenance record (`GET /v1/ai-transparency` and the per-record data) as the evidence | [AI transparency, what it cannot do](../ai-transparency.md#2-what-it-cannot-do-for-you) |
@@ -68,7 +68,7 @@ Every known limitation of AIMEAT in one place, for the IT, security and data pro
 
 ## Operations
 
-| Limitation | Consequence | What the organisation can do | Source |
+| Limitation | Consequence | Mitigation | Source |
 |---|---|---|---|
 | Several processes on one PostgreSQL database are supported, as a standby or as more active processes, with `AIMEAT_NODE_PROCESSES=multiple` on every process; the default is one process. Scheduled work, start steps, the node key, migrations and the boot seeding are claimed in the database; the short sign-in steps (MCP OAuth codes, passkey ceremonies, live stream tickets), the replay caches and the per-account limits are kept there; live updates and the peer, internet-opening and Config page changes reach every process over the event bus; AI jobs, workflow runs and sweeps run under leases. Request rate limits, the AI key hold, idempotency keys, 2025-era MCP sessions and requests through a tunnel stay in one process. The project records no test of several processes behind a load balancer | With several active processes, the request rate limits multiply by the number of processes, and a capability call to an agent on a connected computer works only on the process holding its tunnel. A lost database host is an outage until the database is restored or its standby takes over | Choose a pattern on [18 Scope and deployment patterns](18-scope-and-deployment-patterns.md): one process with a process manager restart, a second process as a standby, several active processes with the rate limits divided, or separate nodes to keep one outage small. Plan RTO and RPO around the database ([11 Backup and recovery](11-backup-recovery.md)) | `aimeat/src/services/schedule/fire-claim.ts`, `aimeat/src/services/bus-relay.ts`, `aimeat/src/services/process-lease.ts`, `aimeat/src/mcp/oauth.ts`, [18](18-scope-and-deployment-patterns.md#several-node-processes-on-one-database) |
 | The compose files keep no volume for the node's key | A new container without the key file takes the identity from the database copy, which is encrypted only with `AIMEAT_KEY_PASSPHRASE` or `AIMEAT_ENCRYPTION_KEY`; if neither the copy nor a key file opens, the node refuses to start. The shipped compose files set neither, so there the copy is stored unencrypted in the database | Mount the key path on a volume and set `AIMEAT_KEY_PASSPHRASE`. The image's health check asks `/v1/health/ready` on 127.0.0.1; a node bound to another address needs its own | [production deployment, process manager](../operations/production-deployment.md#process-manager), `aimeat/src/auth/node-keys.ts`, `aimeat/docker-compose.sqlite.yml` |
@@ -79,7 +79,7 @@ Every known limitation of AIMEAT in one place, for the IT, security and data pro
 
 ## Federation and protocol
 
-| Limitation | Consequence | What the organisation can do | Source |
+| Limitation | Consequence | Mitigation | Source |
 |---|---|---|---|
 | Relay-fee shares on a multi-hop settlement are computed and paid to nobody (GAP-001, low) | A node that forwards settlements earns nothing for it | Not relevant for a standalone node | [known gaps](../known_gaps.md#gap-001-relay-fee-shares-on-a-multi-hop-settlement-are-computed-and-paid-to-nobody) |
 | The `relay` and `mirror` node types are accepted, but working replication, stateless operation and a tested resource budget are not established | Do not rely on them for redundancy | Use `full` | [environment examples](../coding-guidelines/environment-configs.md#relay-and-mirror-types) |
@@ -94,12 +94,12 @@ list are below, grouped by topic, each with the page that explains it.
 - The emailed sign-in link has no node-wide switch; `AIMEAT_PASSWORD_SIGN_IN=off` turns off the password, not the link.
 - After the first linked OIDC or SAML sign-in the node asks no TOTP code, and such a sign-in satisfies required two-step sign-in: on that path, MFA is the identity provider's. Passkey sign-in skips TOTP by design.
 - SAML has no Single Logout, no signed AuthnRequests and no encrypted assertions. SCIM directory groups reach only the groups of the organism a connection is bound to; roles, the operator role and organism membership are not mapped from them.
-- With `AIMEAT_SSO_SCIM_AGENT_LIST` on, a connection's SCIM token reads the agents of the accounts that connection manages, with their permission words; a leaked token shows that list.
+- With `AIMEAT_SSO_SCIM_AGENT_LIST` on, a connection's SCIM token reads the agents of the accounts that connection manages, with their scopes; a leaked token shows that list.
 - With `AIMEAT_MCP_ENTERPRISE_MANAGED_AUTH` on, whoever controls the identity provider a connection names, or its signing keys, can connect an AI to every account of that connection in a listed group, with that group's permission set and no approval by the person. The node has not been tested against a real identity provider.
 - Without `AIMEAT_OPERATOR_STOP_ALL` (off by default) the operator stops another person's agents only by deactivating the account.
 - The password rule is fixed in code and not checked against breached-password lists.
 - A personal access token has no expiry unless its owner sets one, and may give full owner or operator access. Agent and ecosystem app tokens last 90 days by default.
-- `AIMEAT_SAME_OWNER_AUTO_APPROVE` is on by default: an owner's agent can register a sibling agent within its own scopes without a second approval.
+- `AIMEAT_SAME_OWNER_AUTO_APPROVE` is on by default: an owner's agent can register another agent of the same owner within its own scopes without a second approval.
 - An operator cannot reset their own TOTP. A node with one operator who has lost both the device and the backup codes has no reset path in the product.
 - A revoked token is refused at once by the process that revoked it; another node process can take up to 60 seconds.
 - An operator's agent holding `operator:admin` can do what the operator can on the admin routes, including granting the operator role.

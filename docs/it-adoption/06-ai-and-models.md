@@ -37,7 +37,7 @@ A provider record has no field for a custom header, an `api-key` header, a token
 
 ## Who holds the keys
 
-| Source | Who sets it | Where the key is | Source |
+| Key | Set by | Key location | Source |
 |---|---|---|---|
 | The node's OpenRouter key (`node-openrouter`) | operator | `AIMEAT_OPENROUTER_INSTANCE_KEY`. It goes only to OpenRouter's own hosts, never to an address a person or app named | `aimeat/src/services/ai/node-openrouter-key.ts`, `aimeat/src/services/ai/allowance.ts` |
 | The node's other providers | operator | `AIMEAT_AI_PROVIDERS`: a JSON array of records whose `auth` names an environment variable (`AIMEAT_AI_KEY_<NAME>`, a vendor-style `*_API_KEY`), never the key itself. A record naming any other variable is refused | `aimeat/src/services/config/schema-ai.ts`, `aimeat/src/services/ai/provider-common.ts` |
@@ -49,7 +49,7 @@ Which key pays for a call: the person's (or agent's) own key first, then the nod
 
 ## Egress controls
 
-| Setting | Default | What it does | Source |
+| Setting | Default | Effect | Source |
 |---|---|---|---|
 | `AIMEAT_AI_PROVIDER_TYPES` | empty: all five fixed types allowed | which fixed vendor types the node allows (`openrouter,openai,anthropic,mistral,xai`). Set it to keep data to named vendors | `aimeat/src/services/config/schema-ai.ts` |
 | `AIMEAT_AI_PROVIDER_ALLOWLIST` | empty: any public host | the hosts a non-fixed provider address may point at before a key is sent. It applies to every `openai-compatible` and `local` address, loopback included, so list `127.0.0.1` or the internal host too when it is set. The start-up posture check warns on a public node while it is empty | `aimeat/src/services/ai/route-plan.ts`, `aimeat/src/services/ai/call-guards.ts`, `aimeat/src/config/posture.ts` |
@@ -59,7 +59,7 @@ Which key pays for a call: the person's (or agent's) own key first, then the nod
 
 ## Roles, routing and policy
 
-| Concept | What it is | Who sets it | Tool |
+| Concept | Description | Set by | Tool |
 |---|---|---|---|
 | Capability | what a model does: text, vision, files, image, speech, transcription, embed | fixed vocabulary | `aimeat_ai_capabilities` |
 | Role | what a model is used for, with an ordered list of providers and models per capability; an app declares the roles it needs and the person binds them to one of theirs. Built-in roles `reasoning` and `execution` | the person | `aimeat_ai_roles`, `aimeat_ai_role_set` |
@@ -88,7 +88,7 @@ Sources: `aimeat/src/services/ai/roles.ts`, `aimeat/src/services/ai/policy.ts`, 
 
 | | System 1: decision provider | System 2: ordinary model calls |
 |---|---|---|
-| What it answers | typed answers with probabilities, no free text | text, images, transcription, speech, embeddings |
+| Output | typed answers with probabilities, no free text | text, images, transcription, speech, embeddings |
 | Provider records | `aimeat/src/services/decide/providers.ts` | `aimeat/src/services/ai/providers.ts` |
 | Default address | `AIMEAT_DECIDE_BASE_URL`, a hosted service in the United States by default; on by default (`AIMEAT_DECIDE_ENABLED`), but sends nothing until a key is set (`AIMEAT_TYPESAFE_INSTANCE_KEY` or a person's own) | none |
 | Personal data | known identifier patterns (e-mail, phone, identity codes, IBAN, street address, name-type fields, the owner's contacts' names) are replaced before sending; other personal data in the content is sent, and the default provider may keep its input | sent as the caller put it in the call; no scrubbing on this path |
@@ -101,7 +101,7 @@ Sources: `aimeat/src/services/decide/scrub.ts`, `aimeat/src/config/decide.ts`.
 
 The node sends what the caller put in the call. The caller is a person's AI chat, an app running in the person's browser, an agent, or a node job; what they put in can include memory records, workspace content, mail and files they read with the person's permissions.
 
-| Call | What is sent | Who starts it | Without a button press | Source |
+| Call | Data sent | Started by | Runs unattended | Source |
 |---|---|---|---|---|
 | Chat turn | the conversation and what the chat agent's tools read | the person | no | `aimeat/.env.example` (chat agent section) |
 | App call | the app's prompt and the files it names from the caller's own storage (`data:` URLs or storage keys; `https` URLs are refused) | the person using the app | no | `aimeat/src/services/ai/call-files.ts` |
@@ -119,9 +119,9 @@ Each provider has a sentence that says where its data goes ("The prompt goes to 
 
 When classification is on, content at a level with `externalAi: refused` (every TL, EU and NATO class) goes only into a call whose model reference is `local:<model id>`. Any other model is refused with `CLASSIFIED` (`aimeat/src/services/classification/external-ai.ts`). A role can also require a local provider (`requires-local` in `aimeat/src/services/ai/route-plan.ts`). Detail: [Data classification](../data-classification.md), [05 Data protection](05-data-protection.md).
 
-Content of a regulated data domain (a register of processing names the domain and the organism, workspace or app the content is in) follows the operator's setting `AIMEAT_COMPLIANCE_REGULATED_AI_MODES`, whether classification is on or off. Entries are `domain=mode`, such as `health=local,export-controlled=block`. The default is empty, and that changes nothing for the AI: every domain is `notify`, so the content goes to an outside model as before, and each send writes a `regulated` row to the classification audit.
+Content of a regulated data domain (a register of processing names the domain and the organism (a shared group space), workspace or app the content is in) follows the operator's setting `AIMEAT_COMPLIANCE_REGULATED_AI_MODES`, whether classification is on or off. Entries are `domain=mode`, such as `health=local,export-controlled=block`. The default is empty, and that changes nothing for the AI: every domain is `notify`, so the content goes to an outside model as before, and each send writes a `regulated` row to the classification audit.
 
-| Mode | What a model outside this server gets |
+| Mode | Outside model access |
 |---|---|
 | `notify` (default) | the content; each send is marked in the audit |
 | `protect` | the content with names in name fields, Finnish personal identity codes, phone numbers, e-mail and street addresses and IBANs replaced by stand-ins (an HMAC under a key the server keeps, never sent). An AI call path that cannot replace them first is refused. Names inside free text are not found, and a stored file is refused, not protected |
@@ -138,7 +138,7 @@ A register's own `aiMode` can only make its data stricter. A Data Wallet excepti
 | Control | Setting or tool | Default | Source |
 |---|---|---|---|
 | Free starting allowance per person on the node's key | `AIMEAT_CHAT_FREE_ALLOWANCE_USD` | 0 | `aimeat/src/services/ai/allowance.ts` |
-| What the node's key does when the allowance is spent | `AIMEAT_AI_NODE_KEY_WHEN_SPENT` (`refuse` or `limits`) | `refuse` | `aimeat/.env.example` |
+| Spent allowance | `AIMEAT_AI_NODE_KEY_WHEN_SPENT` (`refuse` or `limits`) | `refuse` | `aimeat/.env.example` |
 | Daily limits on the node's key, per account and for the node | `AIMEAT_AI_NODE_KEY_ACCOUNT_DAILY_USD`, `AIMEAT_AI_NODE_KEY_NODE_DAILY_USD` | 1, 10 | `aimeat/.env.example` |
 | Longest answer on the node's key; price held before the call | `AIMEAT_AI_NODE_KEY_MAX_OUTPUT_TOKENS` | 32000 | `aimeat/.env.example` |
 | Person's daily budget and per-app caps | `/v1/ai/settings`, `aimeat_operator_ai_config` | the person's | `aimeat/src/services/ai/completion.ts` |
@@ -152,7 +152,7 @@ From 2026-12-05 each call's usage record also holds where the call was processed
 
 ## Transparency and the EU AI Act
 
-| Item | What the node does | Setting | Source |
+| Item | Behaviour | Setting | Source |
 |---|---|---|---|
 | Provenance records (Article 50) | every piece of content generated through the node gets a record: model, provider, principal, time, SHA-256 of the bytes, human involvement; served on JSON, headers, HTML and MCP; public detection by hash | `AIMEAT_AI_PROVENANCE` (on; a public node records whatever it says), `AIMEAT_AI_PROVENANCE_DETAIL`, `AIMEAT_AI_LABEL_PUBLIC` (`strict`) | [AI transparency](../ai-transparency.md) |
 | Public transparency statement | `GET /v1/ai-transparency` | | `aimeat/src/routes/ai-transparency.ts` |
@@ -177,7 +177,7 @@ No native adapter. It connects as `openai-compatible` against Azure's v1 endpoin
 
 **Authentication.** AIMEAT sends `Authorization: Bearer <key>`. Microsoft documents the v1 endpoint with the standard OpenAI client and an Azure API key, and that client sends the key in the same header; Microsoft's REST examples use the `api-key` header for a key and `Authorization: Bearer` for a Microsoft Entra ID token. AIMEAT cannot send `api-key`, and it cannot use Entra ID: it stores a static key and has no token refresh, while an Entra ID token expires. So the only path is an Azure API key that the resource accepts as a bearer value. Whether a given resource accepts it is to be verified by IT with one test call; the project has not tested it.
 
-| What IT provides | Where it goes in AIMEAT | What to check |
+| IT input | AIMEAT setting | Check |
 |---|---|---|
 | The resource endpoint with `/openai/v1` | `baseUrl` of a record in `AIMEAT_AI_PROVIDERS`, type `openai-compatible` | `curl -H "Authorization: Bearer $KEY" <endpoint>/chat/completions` with a deployment name answers 200 |
 | An API key of the resource (key-based authentication left enabled on it) | `AIMEAT_AI_KEY_<NAME>`, named in the record's `auth` | key rotation plan: change the variable and restart |
@@ -190,7 +190,7 @@ No native adapter. It connects as `openai-compatible` against Azure's v1 endpoin
 
 No native adapter. AWS documents an OpenAI Chat Completions endpoint on `bedrock-runtime`, `https://bedrock-runtime.<region>.amazonaws.com/openai/v1`, and a compatibility endpoint `bedrock-mantle`, `https://bedrock-mantle.<region>.api.aws/v1`, both taking a Bedrock API key as `Authorization: Bearer` or SigV4 ([AWS: Chat Completions API](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-chat-completions-mantle.html)). The Chat Completions shape is what `openai-compatible` sends, so this is the only path.
 
-| Works with `openai-compatible` | Does not work |
+| Supported with `openai-compatible` | Not supported |
 |---|---|
 | A **long-term** Bedrock API key as a bearer value | SigV4 signing: AIMEAT signs nothing |
 | Chat completions for the models whose model card lists Chat Completions on that endpoint | **short-term** Bedrock API keys, which last at most 12 hours: AIMEAT holds a static key and does not refresh it ([AWS: API keys](https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys.html)) |
@@ -199,7 +199,7 @@ No native adapter. AWS documents an OpenAI Chat Completions endpoint on `bedrock
 
 AWS recommends short-term keys for production and calls long-term keys "for exploration only" ([AWS: API keys](https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys.html)). An organisation whose policy follows that cannot connect AIMEAT to Bedrock directly today. The open-source Bedrock Access Gateway that put an OpenAI-compatible proxy in front of Bedrock is deprecated and archived by AWS ([aws-samples/bedrock-access-gateway](https://github.com/aws-samples/bedrock-access-gateway)); a proxy of the organisation's own that holds IAM credentials and accepts a static bearer key from AIMEAT is the other option, and is not provided by the project.
 
-| What IT provides | Where it goes in AIMEAT | What to check |
+| IT input | AIMEAT setting | Check |
 |---|---|---|
 | The endpoint for the region | `baseUrl`, type `openai-compatible` | one chat completion with a model id from the model card answers 200 |
 | A long-term API key, scoped to an IAM user with the least Bedrock permissions, with an expiry the policy allows | `AIMEAT_AI_KEY_<NAME>` | the policy exception for a long-term key is approved; rotation date recorded |
@@ -211,7 +211,7 @@ AWS recommends short-term keys for production and calls long-term keys "for expl
 
 Native type `openrouter`, either as the node's own key (`AIMEAT_OPENROUTER_INSTANCE_KEY`, everyone metered by the allowance) or as each person's own key. Region pinning: `AIMEAT_AI_OPENROUTER_REGION` `eu` (eu.openrouter.ai) or `us` (us.openrouter.ai) needs OpenRouter's Business plan on the key; `any` is the default. OpenRouter keeps account, billing and security records in the United States whatever is chosen. Detail and the recommended setting for an EU organisation: [OpenRouter region](../operations/openrouter-region.md). `AIMEAT_AI_REGION_MODE` (`eu`, `eu-only`, `own`) sets the four region settings at once.
 
-| What IT provides | Where it goes in AIMEAT | What to check |
+| IT input | AIMEAT setting | Check |
 |---|---|---|
 | An OpenRouter account and key, on the Business plan for `eu` or `us` | `AIMEAT_OPENROUTER_INSTANCE_KEY` | the key's credit limit at OpenRouter |
 | The region decision and the fallback | `AIMEAT_AI_OPENROUTER_REGION`, `AIMEAT_AI_OPENROUTER_REGION_FALLBACK`, `AIMEAT_AI_OPENROUTER_REGIONS`, `AIMEAT_AI_OPENROUTER_REGION_PERSON_CHOICE` | the default models exist in the region (the EU host offers fewer models and none for images or embeddings) |
@@ -223,7 +223,7 @@ Native type `openrouter`, either as the node's own key (`AIMEAT_OPENROUTER_INSTA
 
 These servers expose an OpenAI-compatible API. Two cases:
 
-| Case | Type | How | Counts as local for classification |
+| Case | Type | Configuration | Local for classification |
 |---|---|---|---|
 | Model server on the node's own machine | `local` | `AIMEAT_AI_BUILTIN_PROVIDERS` (`lmstudio`, `ollama`, `llamacpp`) or an `AIMEAT_AI_PROVIDERS` record at `http://127.0.0.1:<port>/v1` | yes; the data never leaves the machine |
 | Model server on another internal host (an H100 box with vLLM, say) | `local`, operator record only | an `AIMEAT_AI_PROVIDERS` record of type `local` with the server's exact origin also in `AIMEAT_AI_PROVIDER_EGRESS`; `http` is accepted for a listed origin | yes, because the operator listed it; the data leaves the node's machine for that host, so the network path is the organisation's to protect |
@@ -231,7 +231,7 @@ These servers expose an OpenAI-compatible API. Two cases:
 
 Sources: `aimeat/src/services/ai/types.ts`, `aimeat/src/services/ai/providers.ts`. On a public node a person's provider can never be on the node's own machine.
 
-| What IT provides | Where it goes in AIMEAT | What to check |
+| IT input | AIMEAT setting | Check |
 |---|---|---|
 | The server's exact origin (scheme, host, port) and its `/v1` root | `baseUrl`; the origin in `AIMEAT_AI_PROVIDER_EGRESS`; the host in `AIMEAT_AI_PROVIDER_ALLOWLIST` if set | the record is accepted at start (a refused record is logged by `[ai] an operator AI provider was refused`) |
 | The served model names | `capabilities.<cap>.model`; model references then read `local:<model>` | the classification check needs the `local:` reference |
@@ -243,7 +243,7 @@ Sources: `aimeat/src/services/ai/types.ts`, `aimeat/src/services/ai/providers.ts
 
 Native fixed types, reached only at the vendor's official address ([provider types](#provider-types)). Narrow the allowed vendors with `AIMEAT_AI_PROVIDER_TYPES`.
 
-| What IT provides | Where it goes in AIMEAT | What to check |
+| IT input | AIMEAT setting | Check |
 |---|---|---|
 | An organisation account and API key per vendor | `AIMEAT_AI_PROVIDERS` record of the vendor's type with `auth` naming the variable (for example `ANTHROPIC_API_KEY`), or each person's own key on their settings page | the vendor's own spend limit on the key |
 | The vendor's data processing terms and region options | records of processing | |

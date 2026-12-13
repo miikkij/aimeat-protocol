@@ -6,7 +6,7 @@ This page is for the sysadmin and the SOC that must watch a node. It lists what 
 
 ## What is recorded
 
-| Record | What one entry holds | Where it is stored | How to read it | Source |
+| Record | Entry contents | Storage location | Access | Source |
 |---|---|---|---|---|
 | **Process log** | Timestamp, level, message, `node_id`, and the request id and caller identity of the request it ran under | stdout (journald under systemd, the container log under Docker) | `journalctl -u aimeat`, the container log | `aimeat/src/utils/logger.ts`, `aimeat/deploy/aimeat.service` |
 | **Refusal log** | One JSON line per 401 and 403, whichever route answered, and per wrong reset code (400): time, route, source address, credential kind, a truncated digest of the credential, the code the caller got. Never the credential itself | File `AIMEAT_AUTH_LOG_PATH` (default data/auth-failures.log under the working directory) | The file, `GET /v1/admin/auth-refusals`, the admin Security page | `aimeat/src/services/auth-audit.ts`, `aimeat/src/routes/admin/security.ts` |
@@ -43,7 +43,7 @@ Faults: an MCP tool that failed inside the node logs `[mcp-fault]`, a REST reque
 | Publish history of connections (posts, videos, calendar events an AI sent) | 365 days after a finished entry's last change; one still held or queued stays | `AIMEAT_CONNECT_PUBLISH_HISTORY_RETENTION_DAYS` (30 to 3650) | `aimeat/src/services/connections/publish-prune.ts` |
 | App audit log | keep all, older entries archived per year | `AIMEAT_APP_AUDIT_KEEP` (0 keeps all) | `aimeat/.env.example` |
 | Kept compliance reports | stored as records with their version history; the monthly job prunes nothing | none found | `aimeat/src/services/compliance/monthly-job.ts` |
-| Organism decision log | the newest 500 entries per organism. An older entry is copied to the organism's archive (one record per month and per writer) before it leaves the log, and stays there 72 months; an older month is deleted at the organism's next trim | `AIMEAT_ORGANISM_DECISION_LOG_CAP` (0 keeps all in the log), `AIMEAT_ORGANISM_DECISION_ARCHIVE_MONTHS` (0 keeps every month) | `aimeat/src/services/organism/gate.ts`, `aimeat/src/services/organism/decision-archive.ts` |
+| Organism decision log (an organism is a shared group space) | the newest 500 entries per organism. An older entry is copied to the organism's archive (one record per month and per writer) before it leaves the log, and stays there 72 months; an older month is deleted at the organism's next trim | `AIMEAT_ORGANISM_DECISION_LOG_CAP` (0 keeps all in the log), `AIMEAT_ORGANISM_DECISION_ARCHIVE_MONTHS` (0 keeps every month) | `aimeat/src/services/organism/gate.ts`, `aimeat/src/services/organism/decision-archive.ts` |
 | Approvals export (the ZIP file) | 7 days after it is ready, then the hourly sweep removes it; an account holds one per reach, and a new one replaces it | `AIMEAT_EXPORT_KEEP_DAYS` (the data export's setting) | `aimeat/src/services/owner-export/runner.ts`, `aimeat/src/services/approvals-export/ops.ts` |
 | Signed record of an approvals export's checksum | kept; no job deletes it. About 9 kB per export, with no account or organism named in it | none | `aimeat/src/services/attestation.ts`, `aimeat/src/services/approvals-export/build.ts` |
 
@@ -61,7 +61,7 @@ Records in the database are in every database backup, so the backup retention in
 
 The node pushes its security events to your SIEM as they happen, as syslog lines (RFC 5424 over UDP or TCP, facility 13 log audit) to `AIMEAT_SIEM_SYSLOG` and as OTLP log records (JSON over HTTP) to `AIMEAT_SIEM_OTLP_URL`. Both are off while empty, and both can be changed on the admin Config page without a restart (`aimeat/src/services/node-admin/siem-export.ts`). An event contains names, codes, routes and ids, never a record's content and never a credential (a refusal contains the same truncated digest as the refusal log). A collector that is down never slows or refuses a request: the events are dropped and the process log warns once. A Wazuh decoder and rules for the syslog stream are in [SIEM and Wazuh](../operations/siem-wazuh.md).
 
-| Kind (`AIMEAT_SIEM_EVENTS`) | One event per | Default |
+| Kind (`AIMEAT_SIEM_EVENTS`) | Trigger | Default |
 |---|---|---|
 | `refusal` | 401 and 403 the node answered, and a wrong reset code: the refusal log line | on |
 | `operator` | operator act on the node (a setting changed) or in a person's account (data read, deleted, exported) | on |
@@ -74,7 +74,7 @@ The node pushes its security events to your SIEM as they happen, as syslog lines
 
 Other sources to collect from:
 
-| Source | How to collect | Notes |
+| Source | Collection method | Notes |
 |---|---|---|
 | Process log | journald forwarding or the container log driver | Set `NODE_ENV=production` first so lines are JSON |
 | Refusal log | a file shipper tailing `AIMEAT_AUTH_LOG_PATH` | JSON lines; rotates by rename, so the shipper must follow renames |
@@ -119,7 +119,7 @@ Other sources to collect from:
 
 ## Compliance reports and monthly snapshots
 
-| Tool | What it gives | Source |
+| Tool | Output | Source |
 |---|---|---|
 | `aimeat_compliance_report` | The live report: AI activity against the written record of what AI is used for, and the gaps; with `scope="node"` it also gives the records of processing, processors, transfers, data intermediation findings and anti-money-laundering findings (section 13: the obliged entities' declarations, the findings and what the server can show for each duty), with the list of shared data packages behind them (name, owner, audience, licence, readers in 30 days, freshness; a named recipient is counted, never named, and no row of data is in it); that scope needs `compliance:read` and an operator account. The default `scope="mine"` is the owner's own slice, which an agent reads with `wallet:read` | `aimeat/src/tool-catalog/definitions/compliance.ts` |
 | `aimeat_compliance_snapshot` | Reports the node has kept: `monthly` (written on the first of each month by a scheduled job) or `manual`. A kept report never changes. Operator-only. Over REST, reading needs `compliance:read` and saving needs `compliance:write`. On the node MCP the tool is offered only to an agent that holds `compliance:write` | `aimeat/src/tool-catalog/definitions/compliance.ts`, `aimeat/src/services/core-jobs.ts` |
