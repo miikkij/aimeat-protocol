@@ -191,7 +191,7 @@ export function PageTour({ t, path, search, locale, invite: offer = true }) {
 
   return html`
     <div class="notif-bell page-tour">
-      <button type="button" ref=${button} class=${`notif-bell-btn page-tour-btn${running ? ' page-tour-btn--on' : ''}`} aria-label=${label} title=${label}
+      <button type="button" ref=${button} class=${`notif-bell-btn page-tour-btn${running ? ' page-tour-btn--on poster-chip--sun' : ''}`} aria-label=${label} title=${label}
         aria-pressed=${running ? 'true' : 'false'} onClick=${() => (running ? end() : start())}>${COMPASS}</button>
     </div>
     ${invite && html`

@@ -20,8 +20,9 @@
 
 /* ── The header's button: the bell's cut, pressed while the tour runs ─────────────────────── */
 .page-tour-btn { display: inline-flex; align-items: center; justify-content: center; color: var(--text); }
-/* Pressed while the tour runs: the theme's ground for a chosen thing. */
-.page-tour-btn--on { background-color: var(--shape-chosen-ground); color: var(--on-sun); }
+/* Pressed while the tour runs: the sun ground comes from poster.css (.poster-chip--sun, which the
+   component adds with this class); this keeps the compass's ink on it. */
+.page-tour-btn--on { color: var(--on-sun); }
 
 /* ── The kit's tour in the theme's values ──────────────────────────────────────────────────── */
 .ak-tour__note, .ak-tour__spot, .ak-tour__mark, .page-tour-invite {
