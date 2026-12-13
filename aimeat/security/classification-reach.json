@@ -3828,10 +3828,9 @@
     },
     "src/services/visibility/merchant-feed.ts": {
       "reads": {
-        "getMemory": 2,
-        "listAllMemory": 1
+        "getMemory": 3
       },
-      "why": "Reviewed 2026-10-08 (AI visibility, layer E), the node's own read: the owner's public, priced agent offers (agents.{name}.offers), the same records the public commerce feed lists. Only public offers reach a feed. 2026-12-06: the two getMemory reads are a shop extension's own catalog and shelf numbers (ext:<name> catalog, availability), for extensions the owner installed; the catalog is used only when the record is public, as the shop serves it to anyone."
+      "why": "Reviewed 2026-10-08 (AI visibility, layer E), the node's own read: the owner's public, priced agent offers (agents.{name}.offers), the same records the public commerce feed lists. Only public offers reach a feed. 2026-12-06: two getMemory reads are a shop extension's own catalog and shelf numbers (ext:<name> catalog, availability), for extensions the owner installed; the catalog is used only when the record is public, as the shop serves it to anyone. 2026-12-13: the offers are read per agent of this owner (getMemory of agents.{name}.offers under each agent's own identity) in place of the node-wide listAllMemory window, so other accounts' records never crowd them out; only public offers reach a feed, as before."
     },
     "src/services/visibility/visibility-counter.ts": {
       "reads": {

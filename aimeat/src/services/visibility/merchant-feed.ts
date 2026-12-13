@@ -62,6 +62,7 @@ import { ownerGhiiOf, localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { appDisplayName } from '../app/app-ref.js';
 import { listProductAppsOf, readAppProducts } from '../app/products.js';
+import { loadOwnerAgents } from '../db/owner-identity.js';
 
 /** A currency a feed can show: one the money core prices in. */
 export type FeedCurrency = MoneyCurrency;
@@ -263,7 +264,7 @@ export async function listOwnerProducts(
   // Offers of the owner's agents: `agents.<name>.offers`, written under the agent's own GAII. Read
   // per agent of this owner, so other accounts' records never crowd them out of a node-wide window
   // (finding F-72cdbc0389).
-  const agents = (await storage.getAgentsByOwner(owner)).filter((a) => ownerGhiiOf(a.gaii) === ownerGhii);
+  const agents = (await loadOwnerAgents(storage, owner)).filter((a) => ownerGhiiOf(a.gaii) === ownerGhii);
   const offerRecords = await Promise.all(agents.map((a) => storage.getMemory(a.gaii, `agents.${a.name}.offers`)));
   for (const rec of offerRecords) {
     if (!rec) continue;

@@ -65,10 +65,10 @@
         "aimeat/src/routes/docsign-wallet.ts",
         "aimeat/src/services/agent/sign-in-text.ts"
       ],
-      "digest": "sha256:20daf248821eb3843fe1f16d"
+      "digest": "sha256:432f5301a2e54c0154cc7f8f"
     },
     "4. Access, consent and sharing": {
-      "reviewedOn": "2026-12-12",
+      "reviewedOn": "2026-12-13",
       "watches": [
         "aimeat/src/services/access-guard.ts",
         "aimeat/src/services/consent.ts",
@@ -87,7 +87,7 @@
         "aimeat/src/routes/account-events.ts",
         "aimeat/src/routes/permissions.ts"
       ],
-      "digest": "sha256:836ae05305a48dc79812024a"
+      "digest": "sha256:2fd9c24d05137ccebfa1d70b"
     },
     "5. Memory, files and search": {
       "reviewedOn": "2026-12-12",
@@ -107,7 +107,7 @@
       "digest": "sha256:9093f9984c64910c70e44f8e"
     },
     "6. Organisms, workspaces and knowledge": {
-      "reviewedOn": "2026-12-12",
+      "reviewedOn": "2026-12-13",
       "watches": [
         "aimeat/src/tool-catalog/definitions/organisms-workspaces-apps.ts",
         "aimeat/src/tool-catalog/definitions/workspace-spaces.ts",
@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:06925d6a4b96c4d8a4233d90"
+      "digest": "sha256:830945d9359fec86624fe36e"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-12",
@@ -901,7 +901,7 @@
       "aimeat/src/routes/ecosystem-apps-capability-approvals.ts": "eb04114d3b453d71",
       "aimeat/src/tool-catalog/definitions/ecosystem-apps.ts": "c4caa827e051b133",
       "aimeat/src/routes/agents-v2.ts": "bfce91f673f63f62",
-      "aimeat/src/routes/access-tokens.ts": "6f527c4be321e33e",
+      "aimeat/src/routes/access-tokens.ts": "3f582e1b882d7ac3",
       "aimeat/src/routes/attestations.ts": "81a336094c62e110",
       "aimeat/src/services/attestation.ts": "1ce47b437d52d71c",
       "aimeat/src/routes/docsign.ts": "8945cb9ba608bf56",
@@ -910,12 +910,12 @@
     },
     "4. Access, consent and sharing": {
       "aimeat/src/services/access-guard.ts": "005f61a5ac75c4fd",
-      "aimeat/src/services/consent.ts": "571b472d6e10d2cf",
-      "aimeat/src/services/consent/audit-buffer.ts": "4d23f885ca12dfdd",
+      "aimeat/src/services/consent.ts": "d8f25c1e04b5db3e",
+      "aimeat/src/services/consent/audit-buffer.ts": "efb1d0fadb122b98",
       "aimeat/src/services/consent/audit-groups.ts": "dae6b6547b1e6acf",
       "aimeat/src/services/consent/consent-read.ts": "8a079a718fdd191b",
-      "aimeat/src/services/consent/write.ts": "bd710f1a2deaf6cf",
-      "aimeat/src/routes/consent.ts": "6213aa166ff91905",
+      "aimeat/src/services/consent/write.ts": "e44564f0b97a1f06",
+      "aimeat/src/routes/consent.ts": "70e28e2387a4ad34",
       "aimeat/src/routes/app-grants.ts": "b813aa82b4071563",
       "aimeat/src/tool-catalog/definitions/exposure.ts": "95757219276e7f53",
       "aimeat/src/services/publish-gate.ts": "cd5ee0a0b03ff157",
@@ -944,7 +944,7 @@
       "aimeat/src/services/db/data-wallet-db-service.ts": "cf2aec965e6cbd47",
       "aimeat/src/routes/parties.ts": "9498a48235a10e5b",
       "aimeat/src/routes/account-events.ts": "8d72e9e3074424b0",
-      "aimeat/src/routes/permissions.ts": "db808268bb391257"
+      "aimeat/src/routes/permissions.ts": "cbf84ba6e47bd9d9"
     },
     "5. Memory, files and search": {
       "aimeat/src/routes/memory.ts": "7f04e5dd4346b09f",
@@ -986,7 +986,7 @@
       "aimeat/src/services/knowledge/organism-contribute.ts": "c02d4fd6f36a3699",
       "aimeat/src/services/knowledge/overview.ts": "84801f43db62b464",
       "aimeat/src/services/knowledge/package-entry.ts": "c873ea18af7f1374",
-      "aimeat/src/services/knowledge/package-import.ts": "614ebdd11456083a",
+      "aimeat/src/services/knowledge/package-import.ts": "c585e3ef02995979",
       "aimeat/src/services/knowledge/package-links.ts": "d1f532ced747c653",
       "aimeat/src/services/knowledge/package-write.ts": "e918c5087bb154b7",
       "aimeat/src/services/knowledge/publish-ask.ts": "1b743e7f5fc92eee",
