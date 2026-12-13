@@ -22,8 +22,11 @@
  *   decides as the owner signed in as themselves (their membership, the workspace read decision, the
  *   space's writeRole), is refused a fenced space, and never holds more than the owner does. The
  *   space's schema, the quotas and the retention apply as to every writer. One difference from an
- *   incoming webhook: when a lead stops the agents' work in the organism, a booking still lands,
- *   because it is a visitor's own act (RowCaller.companyBooking; decided 2026-12-13).
+ *   incoming webhook: when a lead stops the agents' work in the organism, a visitor's booking still
+ *   lands, because it is the visitor's own act, and the owner decides in person as always; an agent's
+ *   decision is refused with 409 PLACE_AGENTS_STOPPED (RowCaller.passesPlaceStop; decided 2026-12-13).
+ *   The retention job (./retention.ts) passes the stop too: it removes a booker's name when the
+ *   contact's time ends.
  *
  *   THE BUSY TIMES ARE READ FROM STORAGE, AFTER THE GATE. busyOf first reads one page through
  *   readRows, which runs the row gate for the owner, and then lists the rows of the range straight
@@ -34,6 +37,10 @@
  *   confirmBooking · listBookings · decideBooking · bookingCaller
  * @usage const out = await requestBooking(deps, slug, body, { locale });
  * @version-history
+ *   2026-12-13 — Only the visitor's confirmation passes a place stop (bookingCaller's `passes`, 'visitor'):
+ *     decideBooking takes who decides, the owner in person passes, and an agent's decision answers 409
+ *     PLACE_AGENTS_STOPPED with the stop's details. bookingCaller had exempted every booking write, so an
+ *     agent decided a booking during a stop (round 2 of F-2bbf6fb531, decided 2026-12-13).
  *   2026-12-13 — bookingCaller sets RowCaller.companyBooking, so the place stop, which now holds an
  *     incoming webhook's write, does not hold a booking (F-2bbf6fb531, decided 2026-12-13).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
@@ -74,13 +81,20 @@ const BUSY_PAGES = 10;
 export type BookingStatus = 'requested' | 'confirmed' | 'declined' | 'cancelled' | 'archived';
 const ACTIVE: ReadonlySet<string> = new Set(['requested', 'confirmed']);
 
-/** The principal a booking writes its row as: the company owner's, on the receiver path. */
-export function bookingCaller(company: Pick<CompanyRecord, 'ownerGhii'>, nodeId: string): RowCaller {
+/**
+ * The principal a booking writes its row as: the company owner's, on the receiver path. `passes` says
+ * why a write passes a place stop (RowCaller.passesPlaceStop): the visitor's confirmation, the owner's
+ * decision in person, or the node's retention. Without it a write meets the stop, as an agent's
+ * decision does (row-service.ts authorizeReceiver; decided 2026-12-13). Reads are not held either way.
+ */
+export function bookingCaller(company: Pick<CompanyRecord, 'ownerGhii'>, nodeId: string, passes?: RowCaller['passesPlaceStop']): RowCaller {
   const owner = localAccountName(company.ownerGhii);
   const principal = receiverPrincipalOf(owner, 'company-booking', nodeId);
-  // companyBooking: the row is a visitor's own act, which the place stop does not hold (row-service.ts authorizeReceiver).
-  return { principal, identity: principal, owner, roles: ['receiver'], scopes: [], receiver: true, companyBooking: true };
+  return { principal, identity: principal, owner, roles: ['receiver'], scopes: [], receiver: true, ...(passes ? { passesPlaceStop: passes } : {}) };
 }
+
+/** Who decides a booking: the company's owner signed in themselves, or a caller acting for them (an agent). */
+export interface BookingDecider { inPerson: boolean }
 
 const rowDepsOf = (deps: CompanyPublicDeps) => ({ storage: deps.storage, config: deps.config });
 const readerOf = (deps: CompanyPublicDeps, caller: RowCaller) =>
@@ -313,7 +327,8 @@ export async function confirmBooking(deps: CompanyPublicDeps, token: string, see
     await putContact(deps.storage, b.company.ownerGhii, b.company.id, id, contact);
     try {
       const body = rowBody(id, p, status, at);
-      const out = await appendRows(rowDepsOf(deps), bookingCaller(b.company, deps.config.nodeId), {
+      // The visitor's own act: a place stop does not hold it (decided 2026-12-13).
+      const out = await appendRows(rowDepsOf(deps), bookingCaller(b.company, deps.config.nodeId, 'visitor'), {
         organismId: b.target.organism_id, wsId: b.target.ws, space: b.target.space,
         rows: [{ rowId: id, occurredAt: p.start, body }],
       });
@@ -396,12 +411,16 @@ const DECISIONS = { accept: { from: ['requested'], to: 'confirmed', mail: 'accep
 export type BookingDecision = keyof typeof DECISIONS;
 export const isBookingDecision = (v: unknown): v is BookingDecision => typeof v === 'string' && Object.prototype.hasOwnProperty.call(DECISIONS, v);
 
-/** The owner's decision on one booking: accept or decline one that waits, or cancel one. The booker is mailed. */
-export async function decideBooking(deps: CompanyPublicDeps, company: CompanyRecord, bookingId: string, decision: BookingDecision, message?: string | null): Promise<Record<string, unknown>> {
+/**
+ * The owner's decision on one booking: accept or decline one that waits, or cancel one. The booker is
+ * mailed. `by` is who decides: the owner in person passes a place stop, and any other caller (an agent)
+ * meets it with the stop's own 409 PLACE_AGENTS_STOPPED and its details (decided 2026-12-13).
+ */
+export async function decideBooking(deps: CompanyPublicDeps, company: CompanyRecord, bookingId: string, decision: BookingDecision, message: string | null | undefined, by: BookingDecider): Promise<Record<string, unknown>> {
   const { target } = await ownTarget(deps, company);
   const rule = DECISIONS[decision];
-  const caller = bookingCaller(company, deps.config.nodeId);
-  const asCompanyError = (err: unknown): never => { if (err instanceof WorkspaceRowError) throw new CompanyPublicError(err.code, err.statusCode, err.message); throw err; };
+  const caller = bookingCaller(company, deps.config.nodeId, by.inPerson ? 'in-person' : undefined);
+  const asCompanyError = (err: unknown): never => { if (err instanceof WorkspaceRowError) throw new CompanyPublicError(err.code, err.statusCode, err.message, err.details); throw err; };
   const facts = await readPublicFacts(deps, company);
 
   const done = await withCompanyLock(company.id, async () => {

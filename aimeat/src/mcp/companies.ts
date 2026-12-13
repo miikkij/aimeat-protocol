@@ -14,6 +14,8 @@
  *   aimeat_company_list, _create, _update, _front_page, _portfolio_publish.
  * @usage import { registerCompanyTools } from './companies.js';
  * @version-history
+ *   2026-12-13 — booking_decision passes who decides (the caller's inPerson): during a place stop an agent's
+ *     decision is refused with PLACE_AGENTS_STOPPED and its details (round 2 of F-2bbf6fb531).
  *   2026-12-05 — aimeat_company_update takes public_facts, booking and booking_decision, and
  *     aimeat_company_list takes public_for (services/company-public/): a company's public facts and bookings.
  *   2026-12-05 — aimeat_company_update takes `action` (verify, signatories_propose, signatories_discard,
@@ -236,7 +238,9 @@ export function registerCompanyTools(
                     if (typeof d.booking_id !== 'string' || !isBookingDecision(d.decision)) {
                         return toolError('INVALID_INPUT', 'booking_decision is { booking_id, decision: "accept" | "decline" | "cancel", message? }.');
                     }
-                    publicSide.booking_decision = await decideBooking({ storage, config }, current, d.booking_id, d.decision, typeof d.message === 'string' ? d.message : null);
+                    // Who decides: the owner in person passes a place stop, an agent meets it (decided 2026-12-13).
+                    publicSide.booking_decision = await decideBooking({ storage, config }, current, d.booking_id, d.decision, typeof d.message === 'string' ? d.message : null,
+                        { inPerson: caller().inPerson });
                     emitChange('organisms');
                 }
                 // A call that carries only the public side leaves the registry record as it is.

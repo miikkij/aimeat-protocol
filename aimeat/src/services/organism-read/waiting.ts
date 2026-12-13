@@ -30,6 +30,9 @@
  *   joinRequestsToReviewFor
  * @usage const items = await organismWaitingFor({ storage, config }, { owner, principal });
  * @version-history
+ *   v1.1.2 — 2026-12-13 — The organisms whose join requests a person reviews are asked of
+ *     mayReviewJoinRequests (services/organism-join-requests/requests.ts), the rule the reviewing route
+ *     asks, instead of a copy of it; the list is the same (coherence review 2026-12-13, remark 14).
  *   v1.1.1 — 2026-12-11 — A member's suggested change to a workspace the person may not read is not
  *     counted, as the approval inbox does not show it (visibleApprovals, F-354ee6fded).
  *   v1.1.0 — 2026-12-03 — An act the agent policy held is listed for the agent's own person as well
@@ -42,9 +45,8 @@ import type { Storage, OrganismRecord, PendingApprovalRecord, JoinRequestRecord 
 import { expireOverdueApprovals, isOverdue } from '../gate-expiry.js';
 import { createOrganismGate } from '../organism/gate.js';
 import { agentBarred, organismsAdmitting } from '../organism/agent-access.js';
-import { isOrganismOwner } from '../organism/ownership.js';
 import { roleSatisfies } from '../organism/record-helpers.js';
-import { openJoinRequests } from '../organism-join-requests/requests.js';
+import { mayReviewJoinRequests, openJoinRequests } from '../organism-join-requests/requests.js';
 import { isMemberChangeAction, ownerNameOf } from '../workspace/suggestion-notices.js';
 import { findWorkspaceRegistration } from '../workspace/meta.js';
 import { visibleApprovals } from '../workspace/suggestions.js';
@@ -93,9 +95,9 @@ async function reviewRows(deps: Deps, filterFor: WaitingWho | null, orgs: Organi
     return reviews;
 }
 
-/** The organisms whose join requests this person reviews: its owners and admins. */
+/** The organisms whose join requests this person reviews: its owners and admins (the reviewing route's rule). */
 const managedBy = (orgs: OrganismRecord[], owner: string) =>
-    orgs.filter(org => isOrganismOwner(org, owner) || (org.admins ?? []).includes(owner));
+    orgs.filter(org => mayReviewJoinRequests(org, owner));
 
 /**
  * Everything across the person's member organisms that waits, as GET /v1/organisms/waiting gives it:

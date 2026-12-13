@@ -19,6 +19,8 @@
  * @structure runCompanyBookingRetention
  * @usage const done = await runCompanyBookingRetention({ storage, config });
  * @version-history
+ *   2026-12-13 — The row is settled with bookingCaller's 'retention', so a lead's place stop does not keep a
+ *     booker's name past its time (round 2 of F-2bbf6fb531).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
  */
 import { ownerOfServiceNamespace, SERVICE_NAMESPACE_PREFIX } from '../service-records.js';
@@ -34,7 +36,9 @@ export interface BookingRetentionResult { contacts: number; archived: number; re
 /** Archive or remove the row of one booking whose contact has just been removed. */
 async function settleRow(deps: CompanyPublicDeps, ownerGhii: string, ref: BookingRowRef, bookingId: string, at: string): Promise<'archived' | 'removed' | 'none'> {
   const rowDeps = { storage: deps.storage, config: deps.config };
-  const caller = bookingCaller({ ownerGhii }, deps.config.nodeId);
+  // The node's own removal of a booker's name: a place stop does not hold it, as it did not before
+  // the stop held booking writes (RowCaller.passesPlaceStop, 2026-12-13).
+  const caller = bookingCaller({ ownerGhii }, deps.config.nodeId, 'retention');
   const reader = readerForCaller(rowDeps, { gaii: caller.principal, owner: caller.owner, roles: ['receiver'], scopes: [] });
   try {
     const row = await readRow(rowDeps, caller, ref.organism_id, ref.ws, ref.space, bookingId, reader);

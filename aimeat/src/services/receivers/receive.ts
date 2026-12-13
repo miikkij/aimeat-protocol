@@ -25,6 +25,9 @@
  * @structure ReceiveRequest · ReceiveAnswer · receive · describeReceiver · mergePatch
  * @usage const out = await receive(fanout, ctx, { method, sub, body, contentType, bytes, idempotencyKey, ifMatch, dryRun });
  * @version-history
+ *   2026-12-13 — A row dry run (a write or a delete) answers 409 PLACE_AGENTS_STOPPED as the real write would
+ *     (refuseIfPlaceStopped), and a row refusal carries the row service's details (the stop's organism_id,
+ *     stopped_at and until; a schema's violations) as the record path does (round 2 of F-2bbf6fb531).
  *   2026-12-13 — A write into a record space or a row space is refused with 409 PLACE_AGENTS_STOPPED while a
  *     lead has stopped the agents' work in the organism (placeStopRefusal, services/organism/namespace-access.ts;
  *     the row space asks it in row-service.ts authorizeReceiver). Both decided as the owner in person and
@@ -130,8 +133,19 @@ function rowCallerOf(ctx: ReceiverContext): RowCaller {
     return { principal: ctx.principal, identity: ctx.principal, owner: ctx.owner, roles: ['receiver'], scopes: [], receiver: true };
 }
 
+/**
+ * A write into a row or record space while a lead has stopped the agents' work in the organism: the
+ * place stop's own answer and its details (placeStopRefusal). The record path asks it before its
+ * publish, and a row dry run asks it because the write it checks would meet it in the row service.
+ */
+async function refuseIfPlaceStopped(deps: MemoryWriteFanout, organismId: string): Promise<void> {
+    const stopped = await placeStopRefusal(deps.storage, organismId);
+    if (stopped) throw new ReceiverError(stopped.status, stopped.code, stopped.message, stopped.details);
+}
+
+/** A row service refusal as the webhook's answer: its status, code, message and details (a schema's violations, a stop's time). */
 function rowError(err: unknown): never {
-    if (err instanceof WorkspaceRowError) throw new ReceiverError(err.statusCode, err.code, err.message);
+    if (err instanceof WorkspaceRowError) throw new ReceiverError(err.statusCode, err.code, err.message, err.details);
     throw err;
 }
 
@@ -290,8 +304,7 @@ async function runRecords(deps: MemoryWriteFanout, ctx: ReceiverContext, rq: Rec
     // Nor is it a person signed in: while a lead has stopped the agents' work in the organism, the
     // publish below, which runs as the owner in person, is not reached (placeStopRefusal, the same
     // answer as on a row space; F-2bbf6fb531, decided 2026-12-13).
-    const stopped = await placeStopRefusal(deps.storage, t.organismId);
-    if (stopped) throw new ReceiverError(stopped.status, stopped.code, stopped.message, stopped.details);
+    await refuseIfPlaceStopped(deps, t.organismId);
     if (rq.dryRun) return { status: 200, data: { dry_run: true, records: 1 } };
     const named = rq.sub && rq.sub !== '_self' ? rq.sub : null;
     const id = named
@@ -334,7 +347,11 @@ async function runSpace(deps: MemoryWriteFanout, ctx: ReceiverContext, rq: Recei
             const res = await readRows(rowDeps, caller, { organismId: t.organismId, wsId: t.ws, space: t.space, reader, limit: 200, order: 'desc' });
             const mine = res.rows.some(row => (row as { rowId?: string; createdBy?: string }).rowId === rq.sub && (row as { createdBy?: string }).createdBy === ctx.principal);
             if (!mine) throw new ReceiverError(404, 'NOT_FOUND', 'This incoming webhook wrote no row with that id.');
-            if (rq.dryRun) return { status: 200, data: { dry_run: true, would_delete: rq.sub } };
+            if (rq.dryRun) {
+                // A dry run answers as the delete would: the row service refuses it during a place stop.
+                await refuseIfPlaceStopped(deps, t.organismId);
+                return { status: 200, data: { dry_run: true, would_delete: rq.sub } };
+            }
             await deleteRow(rowDeps, caller, t.organismId, t.ws, t.space, rq.sub);
             return { status: 200, data: { row_id: rq.sub, deleted: true } };
         }
@@ -347,7 +364,11 @@ async function runSpace(deps: MemoryWriteFanout, ctx: ReceiverContext, rq: Recei
             : [{ rowId: rq.sub ?? (rq.idempotencyKey ? rowIdOf(rq.idempotencyKey) : undefined), occurredAt: undefined, body: rq.body }];
         if (!rows.length || rows.length > 500) throw new ReceiverError(400, 'INVALID_INPUT', 'Send one row, or { "rows": [...] } with 1 to 500 rows.');
         rows.forEach((row, i) => checkShape(ctx, row.body, many ? i : undefined));
-        if (rq.dryRun) return { status: 200, data: { dry_run: true, rows: rows.length } };
+        if (rq.dryRun) {
+            // A dry run answers as the append would: the row service refuses it during a place stop.
+            await refuseIfPlaceStopped(deps, t.organismId);
+            return { status: 200, data: { dry_run: true, rows: rows.length } };
+        }
         const out = await appendRows(rowDeps, caller, { organismId: t.organismId, wsId: t.ws, space: t.space, rows });
         // Content from outside: each row's risk marks are written beside it, off this request.
         const byId = new Map(rows.filter(x => x.rowId !== undefined).map(x => [String(x.rowId), x]));

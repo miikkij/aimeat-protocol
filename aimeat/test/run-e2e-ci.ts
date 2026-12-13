@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-13 -- e2e-organism-member-kinds.ts joins the list (not the guard tier): what the organism read routes
+ *     and the access request list answer per kind of caller (coherence review 2026-12-13).
  *   2026-12-13 -- e2e-federation-member-account.ts joins the list (not the guard tier): a member account of a
  *     person of another node, and the home's account notices (federation phase 2).
  *   2026-12-13 -- e2e-federation-network.ts joins the list (not the guard tier): a hub, codes with a role and
@@ -1900,6 +1902,8 @@ const ALL_SUITES = [
     'test/e2e-anonymous-mode-switch.ts',
     'test/e2e-organism-search.ts',
     'test/e2e-organism-dangling-refs.ts',
+    // What the organism read routes and the access request list answer per kind of caller (coherence review 2026-12-13).
+    'test/e2e-organism-member-kinds.ts',
     'test/e2e-librarian.ts',
     'test/e2e-discover.ts',
     // The cross-user public read a shared feed is built on, proven with two accounts.

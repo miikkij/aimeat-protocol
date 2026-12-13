@@ -378,6 +378,42 @@ async function run(): Promise<void> {
         assert(!listed.isError && viaTool?.status === 'confirmed' && viaTool.booker?.email === mail('e'), `the tool's list: ${listed.text.slice(0, 400)}`);
     });
 
+    // Only the visitor's confirmation passes a place stop. A decision by the owner in person passes it
+    // too, because a person signed in is never stopped; an agent's decision meets the stop
+    // (round 2 of F-2bbf6fb531, decided 2026-12-13).
+    // One booking request: the public request route allows 20 an hour from one address, and the suite uses most of them.
+    await test('Place stop: an agent\'s booking decision is 409 PLACE_AGENTS_STOPPED on REST and MCP; the owner in person decides; after the start the agent decides', async () => {
+        const slot = (await freeSlots()).find(s => s.local_start.slice(11, 16) === '12:00');
+        assert(slot !== undefined && typeof slot.start === 'string', 'a free 12:00 time');
+        const r1 = await request(slot.start, 'sa');
+        assert(r1.status === 202, `request: ${show(r1)}`);
+        const c1 = await call('/v1/public/bookings/confirm', { body: { token: await linkTokenFor(mail('sa')) } });
+        assert(c1.status === 201 && c1.body.data.status === 'requested', `confirmation: ${show(c1)}`);
+        const b1 = c1.body.data.booking_id as string;
+        const statusOf = async (id: string): Promise<string | undefined> => (await rows(A.token)).body.data.rows.find((x: Body) => x.rowId === id)?.body?.status;
+        const agent = await makeAgent(BASE, A, ['company:read', 'company:write']);
+        const session = await openSession(BASE, agent.token, 'booking-stop-agent');
+        const stop = await call('/v1/agent-stop', { token: A.token, body: { reach: 'place', organism_id: orgId } });
+        assert(stop.status === 200 && stop.body.data.changed === true, `the lead stops the place: ${show(stop)}`);
+        try {
+            const viaRest = await call(`/v1/companies/${companyId}/bookings/${b1}/decision`, { token: agent.token, body: { decision: 'accept' } });
+            expectRefusal(viaRest, 409, 'PLACE_AGENTS_STOPPED');
+            assert(viaRest.body.error.details?.organism_id === orgId && typeof viaRest.body.error.details?.stopped_at === 'string', `the refusal names the stop: ${show(viaRest)}`);
+            const viaTool = await callTool(session, 'aimeat_company_update', { company_id: companyId, booking_decision: { booking_id: b1, decision: 'decline' } });
+            assert(viaTool.isError && viaTool.text.includes('PLACE_AGENTS_STOPPED'), `the tool during the stop: ${viaTool.text.slice(0, 300)}`);
+            assert(await statusOf(b1) === 'requested', 'an agent\'s decision landed during the stop');
+            const inPerson = await call(`/v1/companies/${companyId}/bookings/${b1}/decision`, { token: A.token, body: { decision: 'accept' } });
+            assert(inPerson.status === 200 && inPerson.body.data.status === 'confirmed', `the owner in person during the stop: ${show(inPerson)}`);
+            assert(await statusOf(b1) === 'confirmed', 'the owner\'s decision during the stop is stored');
+        } finally {
+            const start = await call('/v1/agent-stop/start', { token: A.token, body: { reach: 'place', organism_id: orgId } });
+            assert(start.status === 200, `the lead starts the place: ${show(start)}`);
+        }
+        const after = await call(`/v1/companies/${companyId}/bookings/${b1}/decision`, { token: agent.token, body: { decision: 'cancel' } });
+        assert(after.status === 200 && after.body.data.status === 'cancelled', `the agent after the start: ${show(after)}`);
+        assert(await statusOf(b1) === 'cancelled', 'the agent\'s decision after the start is stored');
+    });
+
     console.log('\nThe calendar feed');
 
     await test('The bookings are a calendar feed once the share names the row space; without the key it is refused, and a share of the whole workspace opens no rows', async () => {

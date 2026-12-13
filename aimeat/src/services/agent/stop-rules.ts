@@ -53,13 +53,15 @@
  *        refused with PLACE_AGENTS_STOPPED for every caller that is not a person signed in. An incoming
  *        webhook decides as its owner in person and so asks placeStopRefusal itself, for a row space
  *        (workspace-rows/row-service.ts authorizeReceiver) and a record space (receivers/receive.ts
- *        runRecords). A company booking is a visitor's own act and lands (decided 2026-12-13).
+ *        runRecords). On a company booking, the visitor's confirmation and the owner's decision in
+ *        person land, and an agent's decision is refused (decided 2026-12-13).
  * @structure isStopped · ownStopped · stoppedView · nodeStopFor · placeStopOf · bindStopState ·
  *   stopStateNow · STOP_POINTS · isWakeDelivery · isWakeWebhookEvent
  * @usage if (conn.stopped && isWakeDelivery(evt.kind)) return;
  * @version-history
  *   2026-12-13 — A comment only: point 10 names the incoming webhook's two code paths that ask the place stop,
- *     and the company booking it keeps (F-2bbf6fb531, decided 2026-12-13).
+ *     and the company booking it keeps (F-2bbf6fb531, decided 2026-12-13). Round 2: only the visitor's
+ *     confirmation and the owner's decision in person; an agent's decision on a booking is refused.
  *   v2.0.0 — 2026-12-05 — The node's stop and a shared place's stop: one state each, bound per process;
  *     isStopped answers for the agent's own field and the node's stop; stoppedView names the reach;
  *     the list of start points (wish-agenttih-iri-n-harjoitus-ja-pys-yt-kaikki).

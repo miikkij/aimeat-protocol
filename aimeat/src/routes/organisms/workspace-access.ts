@@ -6,6 +6,10 @@
  *   email invitations, provisioned-code ("key") invitations, and the PUBLIC invitation token flow.
  *   Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — GET /:id/workspace-access (one workspace and ?all=1) and POST /:id/workspace-access/decision
+ *     ask mayManageAccessRequests (services/organism-read/workspace-access-requests.ts), the rule
+ *     aimeat_workspace_access asks too, instead of writing it out; the answers are the same (coherence
+ *     review 2026-12-13, remark 13).
  *   2026-12-12 — POST /:id/workspace-access keeps the message to 1000 characters, takes a quarter of the
  *     workspace-writes limit, and sends no second notice while the same request waits (answer
  *     `already_pending: true`) (unit review 2026-12-10, F-1906e6efa9).
@@ -131,7 +135,7 @@ import { workspaceRegistrations } from '../../services/workspace/meta-read.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { memoryTarget } from '../../services/classification/labels.js';
 import { decideAccessRequest, requestStatus } from '../../services/workspace/access-decision.js';
-import { listWorkspaceAccessRequests } from '../../services/organism-read/workspace-access-requests.js';
+import { listWorkspaceAccessRequests, mayManageAccessRequests } from '../../services/organism-read/workspace-access-requests.js';
 import { pendingEmailInvitationsFor } from '../../services/organism-read/manager.js';
 import { servedDomain } from '../../services/app-domains/registry.js';
 import { createEmailInvitation, cancelEmailInvitation, invitePublic, resolveInvitationReturnTarget, hashInviteToken, inviteEmailHash, normalizeOrgRole, normalizeWorkspaceGrants, applyInvitationWorkspaceGrants, membershipAfterGrant, InvitationError, INVITE_CODE_QUOTA_PER_MEMBER, INVITE_DEFAULT_EXPIRY_DAYS, INVITE_MAX_EXPIRY_DAYS } from '../../services/invitations.js';
@@ -381,13 +385,12 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     // only the workspaces they created.
     if (!ws && (req.query.all === '1' || req.query.all === 'true')) {
       const ownerName = req.auth!.owner as string;
-      const manager = role === 'creator' || role === 'admin';
       // The creator of each workspace from the registry copy that counts, as findWsEntry decides it
       // for one workspace (secaudit2026nov23, item 8).
       const regs = await workspaceRegistrations(storage, id, { archived: 'exclude', nodeId: config.nodeId });
       const manageable: Array<{ id: string; name: string; createdBy: string }> = [];
       for (const [wsId, { entry: w, creator: createdBy }] of regs) {
-        if (manager || createdBy === ownerName) manageable.push({ id: wsId, name: w.name ?? wsId, createdBy });
+        if (mayManageAccessRequests(role, createdBy, ownerName)) manageable.push({ id: wsId, name: w.name ?? wsId, createdBy });
       }
       const workspaces = await Promise.all(manageable.map(async (w) => {
         // Grants are OWNED by each workspace's creator — resolve roles via that creator, not the caller.
@@ -409,7 +412,7 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     if (!entry) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Workspace not found')); return; }
     const ownerName = req.auth!.owner as string;
     const createdBy = entry.createdBy ?? bareOwner(entry.ownerGaii);
-    if (createdBy !== ownerName && role !== 'creator' && role !== 'admin') {
+    if (!mayManageAccessRequests(role, createdBy, ownerName)) {
       res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only the workspace creator or an org admin can see access requests')); return;
     }
     const creatorGhii = `${createdBy}@${config.nodeId}`;
@@ -441,7 +444,7 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     if (!entry) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Workspace not found')); return; }
     const ownerName = req.auth!.owner as string;
     const createdBy = entry.createdBy ?? bareOwner(entry.ownerGaii);
-    if (createdBy !== ownerName && role !== 'creator' && role !== 'admin') {
+    if (!mayManageAccessRequests(role, createdBy, ownerName)) {
       res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Only the workspace creator or an org admin can decide access')); return;
     }
     // Grant or revoke, write the decision on the request record, tell the requester: the same

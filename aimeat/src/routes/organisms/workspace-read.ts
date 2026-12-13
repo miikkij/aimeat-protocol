@@ -6,6 +6,10 @@
  *   OKF overviews, structure graphs, dangling-refs scan, structure timeline, content search, and the
  *   comments/threads endpoints. Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — The instruction block, the workspace overview, the organism graph, the workspace graph,
+ *     the dangling-refs scan and the structure timeline ask organismMemberGate for the organism and the
+ *     membership instead of a copy of its rule each; every answer, code and message is the same
+ *     (coherence review 2026-12-13, remark 1; pinned by e2e-organism-member-kinds).
  *   2026-12-13 — GET /:id/structure/history asks an ecosystem app the read decision for every workspace:
  *     the manager shortcut is about the owner and skipped the app's data-area check (coherence review C3).
  *   2026-12-13 — GET /:id/structure/history: a change made only inside a workspace the caller may not
@@ -383,13 +387,13 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
    * ?lang=en|fi, ?format=txt → the chat-instructions variant as raw text. */
   router.get('/v1/organisms/:id/instruction-block', requireAuth(), requireScope('organism:read'), async (req, res) => {
     const id = req.params.id as string;
-    const organism = await storage.getOrganism(id);
-    if (!organism) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found')); return; }
-    const callerSub = req.auth!.sub;
-    const ownerName = req.auth!.owner;
-    let isMember = !!callerSub && organism.agentGaiis.includes(callerSub);
-    if (!isMember && ownerName) { const m = await storage.getMembership(id, ownerName); isMember = !!m && m.status === 'active'; }
-    if (!isMember) { res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Not an active member of this organism')); return; }
+    const gate = await organismMemberGate(storage, id, req.auth!);
+    if (!gate.ok) {
+      if (gate.code === 'NOT_FOUND') res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found'));
+      else res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Not an active member of this organism'));
+      return;
+    }
+    const organism = gate.organism;
 
     const viewerGaii = resolveIdentity(req.auth!, config.nodeId);
     const lang = typeof req.query.lang === 'string' ? req.query.lang : 'en';
@@ -439,13 +443,12 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
     const id = req.params.id as string;
     const ws = typeof req.query.ws === 'string' ? req.query.ws : '';
     if (!ws) { res.status(400).json(error(config.nodeId, 'MISSING_WS', 'Provide ?ws=<workspace id> (list them with GET /v1/organisms/:id/workspaces)')); return; }
-    const organism = await storage.getOrganism(id);
-    if (!organism) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found')); return; }
-    const callerSub = req.auth!.sub;
-    const ownerName = req.auth!.owner;
-    let isMember = !!callerSub && organism.agentGaiis.includes(callerSub);
-    if (!isMember && ownerName) { const m = await storage.getMembership(id, ownerName); isMember = !!m && m.status === 'active'; }
-    if (!isMember) { res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Not an active member of this organism')); return; }
+    const gate = await organismMemberGate(storage, id, req.auth!);
+    if (!gate.ok) {
+      if (gate.code === 'NOT_FOUND') res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found'));
+      else res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Not an active member of this organism'));
+      return;
+    }
 
     const viewerGaii = resolveIdentity(req.auth!, config.nodeId);
     const { markdown, readable, summary } = await buildWorkspaceOverview(storage, config, { orgId: id, ws, viewerGaii, reader: readerFor({ storage, config }, req.auth) });
@@ -468,13 +471,12 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
    * readable:false (name only). Generic projection of live state, never persisted. */
   router.get('/v1/organisms/:id/graph', requireAuth(), requireScope('organism:read'), async (req, res) => {
     const id = req.params.id as string;
-    const organism = await storage.getOrganism(id);
-    if (!organism) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found')); return; }
-    const callerSub = req.auth!.sub;
-    const ownerName = req.auth!.owner;
-    let isMember = !!callerSub && organism.agentGaiis.includes(callerSub);
-    if (!isMember && ownerName) { const m = await storage.getMembership(id, ownerName); isMember = !!m && m.status === 'active'; }
-    if (!isMember) { res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Not an active member of this organism')); return; }
+    const gate = await organismMemberGate(storage, id, req.auth!);
+    if (!gate.ok) {
+      if (gate.code === 'NOT_FOUND') res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found'));
+      else res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Not an active member of this organism'));
+      return;
+    }
 
     const viewerGaii = resolveIdentity(req.auth!, config.nodeId);
     const graph = await collectOrganismGraph(storage, config, { orgId: id, viewerGaii, reader: readerFor({ storage, config }, req.auth) });
@@ -490,13 +492,12 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
     const id = req.params.id as string;
     const ws = typeof req.query.ws === 'string' ? req.query.ws : '';
     if (!ws) { res.status(400).json(error(config.nodeId, 'MISSING_WS', 'Provide ?ws=<workspace id>')); return; }
-    const organism = await storage.getOrganism(id);
-    if (!organism) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found')); return; }
-    const callerSub = req.auth!.sub;
-    const ownerName = req.auth!.owner;
-    let isMember = !!callerSub && organism.agentGaiis.includes(callerSub);
-    if (!isMember && ownerName) { const m = await storage.getMembership(id, ownerName); isMember = !!m && m.status === 'active'; }
-    if (!isMember) { res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Not an active member of this organism')); return; }
+    const gate = await organismMemberGate(storage, id, req.auth!);
+    if (!gate.ok) {
+      if (gate.code === 'NOT_FOUND') res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found'));
+      else res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Not an active member of this organism'));
+      return;
+    }
 
     const viewerGaii = resolveIdentity(req.auth!, config.nodeId);
     const node = await collectWorkspaceGraph(storage, config, { orgId: id, ws, viewerGaii, reader: readerFor({ storage, config }, req.auth) });
@@ -512,16 +513,18 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
    * /:id/workspace. Generic across every organism (peer of /overview, /graph, /search). */
   router.get('/v1/organisms/:id/workspace/dangling-refs', requireAuth(), requireScope('organism:read'), async (req, res) => {
     const id = req.params.id as string;
-    const organism = await storage.getOrganism(id);
-    if (!organism) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found')); return; }
-    const callerGaii = resolveIdentity(req.auth!, config.nodeId);
-    const ownerName = req.auth!.owner;
-    let isMember = !!callerGaii && organism.agentGaiis.includes(callerGaii);
-    if (!isMember && ownerName) { const m = await storage.getMembership(id, ownerName); isMember = !!m && m.status === 'active'; }
-    if (!isMember) { res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Not an active member of this organism')); return; }
+    // The agent list is matched against the session's subject here as on the other routes. This route
+    // matched it against resolveIdentity, which differs only for an owner in person (`alice@node`
+    // against `alice`), and the list holds agent ids only (`name#owner@node`), so neither form matched.
+    const gate = await organismMemberGate(storage, id, req.auth!);
+    if (!gate.ok) {
+      if (gate.code === 'NOT_FOUND') res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found'));
+      else res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Not an active member of this organism'));
+      return;
+    }
 
     const onlyWs = typeof req.query.ws === 'string' ? req.query.ws : undefined;
-    const { findings, scannedWorkspaces, truncated } = await scanOrganismDanglingRefs(storage, config, organism, readerFor({ storage, config }, req.auth), onlyWs);
+    const { findings, scannedWorkspaces, truncated } = await scanOrganismDanglingRefs(storage, config, gate.organism, readerFor({ storage, config }, req.auth), onlyWs);
     res.json(success(config.nodeId, { findings, total: findings.length, scannedWorkspaces, truncated }));
   });
 
@@ -532,13 +535,15 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
    * net for any structural change that no explicit trigger recorded), then returns the timeline. */
   router.get('/v1/organisms/:id/structure/history', requireAuth(), requireScope('organism:read'), async (req, res) => {
     const id = req.params.id as string;
-    const organism = await storage.getOrganism(id);
-    if (!organism) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found')); return; }
+    const gate = await organismMemberGate(storage, id, req.auth!);
+    if (!gate.ok) {
+      if (gate.code === 'NOT_FOUND') res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Organism not found'));
+      else res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Not an active member of this organism'));
+      return;
+    }
+    const organism = gate.organism;
     const callerSub = req.auth!.sub;
     const ownerName = req.auth!.owner;
-    let isMember = !!callerSub && organism.agentGaiis.includes(callerSub);
-    if (!isMember && ownerName) { const m = await storage.getMembership(id, ownerName); isMember = !!m && m.status === 'active'; }
-    if (!isMember) { res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Not an active member of this organism')); return; }
 
     // Safety net: record the current structure if it changed since the last snapshot (no-op via dedup).
     await updateOrganismStructure(storage, config, id, { event: 'viewed', actor: resolveIdentity(req.auth!, config.nodeId) }).catch(err => { logger.warn('GET /v1/organisms/:id/structure/history: best-effort', { error: String(err) }); });

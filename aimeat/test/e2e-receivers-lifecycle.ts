@@ -338,6 +338,22 @@ await test('Place stop: while the lead holds it, a webhook row write and a recor
     assert((await stopRecord(`held${stamp}`)) === null, 'a record was published during the stop');
 });
 
+// A dry run answers as the real write would, and the row refusal carries the stop's details as the
+// record refusal does (round 2 of F-2bbf6fb531, decided 2026-12-13).
+await test('Place stop: a row dry run answers 409 as the write would; the row refusal carries stopped_at on the webhook and on an agent\'s own row write', async () => {
+    const rowsBefore = await stopRowCount();
+    const dry = await call(`/v1/receive/${A.name}/stoprows?dry_run=true`, { token: stopRowsKey, body: { celsius: 9 } });
+    assert(dry.status === 409 && codeOf(dry) === 'PLACE_AGENTS_STOPPED', `a row dry run during the stop: ${show(dry)}`);
+    const row = await send(A.name, 'stoprows', stopRowsKey, { celsius: 9 });
+    const d = row.body?.error?.details;
+    assert(row.status === 409 && d?.organism_id === stopOrg && typeof d?.stopped_at === 'string', `the webhook's row refusal names the stop: ${show(row)}`);
+    const agent = await makeAgent(BASE, A, ['organism:read', 'organism:write']);
+    const own = await call(`/v1/organisms/${stopOrg}/workspace/rows/readings?ws=${stopWs}`, { token: agent.token, body: { rows: [{ body: { celsius: 9 } }] } });
+    const od = own.body?.error?.details;
+    assert(own.status === 409 && codeOf(own) === 'PLACE_AGENTS_STOPPED' && od?.organism_id === stopOrg && typeof od?.stopped_at === 'string', `an agent's row write names the stop: ${show(own)}`);
+    assert(await stopRowCount() === rowsBefore, 'a row was written during the stop');
+});
+
 await test('Place stop, designed use: the person writes a row in person during the stop; after the lead starts it the webhooks write again', async () => {
     try {
         const own = await call(`/v1/organisms/${stopOrg}/workspace/rows/readings?ws=${stopWs}`, { token: A.token, body: { rows: [{ body: { celsius: 3 } }] } });

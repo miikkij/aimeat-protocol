@@ -31,6 +31,8 @@
  *   if (refusal) return { ok: false, ...refusal };
  *   const shown = await organismReadableRecords({ storage, config }, callerContext, records);
  * @version-history
+ *   2026-12-13 — A comment only: placeStopRefusal's doc names which company booking writes pass the stop
+ *     (round 2 of F-2bbf6fb531).
  *   2026-12-13 — The place stop's refusal is placeStopRefusal, which an incoming webhook's row and record
  *     writes ask too: they decide as the owner in person and passed a stopped place (F-2bbf6fb531;
  *     decided 2026-12-13). The status, code and message are unchanged.
@@ -172,8 +174,10 @@ export interface OrganismAccessRefusal {
  * namespace rule below for a caller that is not a person signed in, and the code paths that decide
  * as the owner in person but are not that person, which ask it themselves: an incoming webhook's
  * row write (services/workspace-rows/row-service.ts authorizeReceiver) and its record write
- * (services/receivers/receive.ts runRecords). A company booking is a visitor's own act and does not
- * ask it (decided 2026-12-13). `organism` is passed when the caller has read it already.
+ * (services/receivers/receive.ts runRecords). A company booking writes on the row path too, and only
+ * the visitor's confirmation, the owner's decision in person and the node's retention pass the stop;
+ * an agent's decision meets it (RowCaller.passesPlaceStop, decided 2026-12-13). `organism` is passed
+ * when the caller has read it already.
  */
 export async function placeStopRefusal(
     storage: Pick<Storage, 'getOrganism'>, organismId: string, organism?: { name: string } | null,

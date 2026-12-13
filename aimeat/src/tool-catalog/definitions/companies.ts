@@ -15,6 +15,8 @@
  * @structure companyTools: AimeatToolDefinition[]
  * @usage import { companyTools } from './definitions/companies.js';
  * @version-history
+ *   2026-12-13 — booking_decision says that an agent's decision is refused with PLACE_AGENTS_STOPPED during
+ *     a place stop, and what to do (round 2 of F-2bbf6fb531, decided 2026-12-13).
  *   2026-12-05 — aimeat_company_update takes public_facts, booking and booking_decision, and
  *     aimeat_company_list takes public_for: a company's public facts and bookings (NextGen 2026-12 #7).
  *   2026-12-05 — aimeat_company_update takes action, storage_key and include_signatories, and
@@ -117,7 +119,7 @@ export const companyTools = [
             public_facts: { type: 'object', description: 'The company\'s public facts, whole: { time_zone: "Europe/Helsinki", opening_hours: { mon: [{ from: "09:00", to: "17:00" }], … sun }, closed_dates?: ["2026-12-24"], description?, contact?: { email, phone, address, website }, services?: [{ id: "haircut", name, description?, duration_minutes?, price?: { amount, currency: "EUR", unit?, vat_included? }, bookable? }], faq?: [{ q, a }], languages?: ["fi"] }. A weekday left out is closed. A bookable service needs duration_minutes. A field the schema does not know is refused by name.' },
             booking: { type: 'object', description: 'Booking settings; only the fields sent change: { enabled?: boolean, approval?: "auto" (accepted at once) | "owner" (waits for the owner), workspace?: { organism_id, ws, space }, min_notice_minutes?, max_days_ahead?, slot_step_minutes? }.' },
             public_answers: { type: 'boolean', description: 'Whether the company answers anyone, with no sign-in, from its public facts. False keeps the facts for the owner only, and booking stops with it. True is the default.' },
-            booking_decision: { type: 'object', description: 'The owner\'s decision on one booking: { booking_id, decision: "accept" | "decline" | "cancel", message?: a sentence for the booker }. Take booking_id from aimeat_company_list { public_for }.' },
+            booking_decision: { type: 'object', description: 'The owner\'s decision on one booking: { booking_id, decision: "accept" | "decline" | "cancel", message?: a sentence for the booker }. Take booking_id from aimeat_company_list { public_for }. While a lead has stopped the agents\' work in the booking workspace\'s organism, your decision is refused with PLACE_AGENTS_STOPPED: tell the owner, who decides it signed in themselves, or decide after a lead starts the work again.' },
             ai_onboarding_reminder: { type: 'boolean', description: 'True sends a reminder to the people of the company who have no recorded AI onboarding (aimeat_company_list with ai_act names them) and changes nothing else. It records nothing for them: each person records their own. Only an owner who also leads the linked shared place can send it.' },
             // About the description, when this call writes one.
             ...aiProvenanceCatalogInput,

@@ -34,6 +34,12 @@
  *   - rowSpaceSchema
  * @usage const res = await appendRows(deps, caller, { organismId, wsId, space, rows });
  * @version-history
+ *   2026-12-13 — Cleanup (review portion 7 remarks 18 and 19): the rowSpaceSchema comment no longer names
+ *     the receivers as its callers, and the unused re-exports of retentionOf and ROW_SCHEMA_REFUSAL are gone.
+ *   2026-12-13 — RowCaller.passesPlaceStop replaces companyBooking and names why a booking write passes a
+ *     place stop ('visitor', 'in-person', 'retention'); an agent's decision on a booking meets it. authorize()
+ *     carries the namespace rule's details on its refusal, so an agent's row write during a stop names
+ *     organism_id, stopped_at and until (round 2 of F-2bbf6fb531, decided 2026-12-13).
  *   2026-12-13 — authorizeReceiver refuses a write while the agents' work in the organism is stopped, with
  *     the place stop's own answer (placeStopRefusal, 409 PLACE_AGENTS_STOPPED): it decided as the owner in
  *     person and so passed the stop (F-2bbf6fb531). A company booking (RowCaller.companyBooking) is a
@@ -134,7 +140,7 @@ import { extensionMarker, fencedSpaceRefusal } from '../fenced-space.js';
 import { standingMeets, writeRoleMessage, writeStandingOf, type SpaceWriteRole } from '../organism/write-role.js';
 import type { ContentReader } from '../classification/reader.js';
 import {
-  WorkspaceRowError, resolveRowSpace, columnsForBody, columnsForWhere, retentionOf,
+  WorkspaceRowError, resolveRowSpace, columnsForBody, columnsForWhere,
   type RowSpace, type RowObjectType,
 } from './row-space.js';
 import {
@@ -151,7 +157,6 @@ import { contentRiskTextOf } from '../content/risk-intake.js';
 import type { ContentRisk } from '../content/risk-types.js';
 
 export { WorkspaceRowError } from './row-space.js';
-export { ROW_SCHEMA_REFUSAL } from './row-schema.js';
 
 /** How many rows one call may append. Past this the caller batches, the way every bulk door here does. */
 export const MAX_APPEND_BATCH = 500;
@@ -193,12 +198,14 @@ export interface RowCaller {
    */
   receiver?: boolean;
   /**
-   * True on the receiver path for a company's booking only (services/company-public/booking.ts
-   * bookingCaller), never from a request. The row is a visitor's own act through the booking link,
-   * so the place stop does not hold it (decided 2026-12-13). Not read by the principal's name: an
-   * owner may name an incoming webhook `company-booking` too.
+   * Why a write on the receiver path passes a place stop, set only by a company booking's code path
+   * (services/company-public/booking.ts bookingCaller), never from a request: `visitor`, the visitor's
+   * own confirmation through the booking link; `in-person`, the company's owner deciding a booking
+   * signed in themselves, whom no stop holds; `retention`, the node's own removal of a booker's name.
+   * Absent, a write meets the stop, as an agent's decision on a booking does (decided 2026-12-13). Not
+   * read from the principal's name: an owner may name an incoming webhook `company-booking` too.
    */
-  companyBooking?: boolean;
+  passesPlaceStop?: 'visitor' | 'in-person' | 'retention';
   /** True for the workflow engine's write of a run's row (services/workflow/team-run.ts), set only there, never
    *  from a request. The node writes its own record of the run in the holder's name: the rule is at the top of gate(). */
   runMirror?: boolean;
@@ -257,7 +264,7 @@ async function authorize(
     { principal: caller.principal, owner: caller.owner, roles: caller.roles, scopes: caller.scopes },
     gateKey(organismId, wsId, namespace), mode,
   );
-  if (refusal) throw new WorkspaceRowError(refusal.code, refusal.status, refusal.message);
+  if (refusal) throw new WorkspaceRowError(refusal.code, refusal.status, refusal.message, refusal.details); // with the rule's details (a stop's time)
 }
 
 /**
@@ -339,8 +346,9 @@ async function authorizeExtension(
  *
  * A receiver is not a person signed in either, so a write while the lead has stopped the agents' work
  * in the organism is refused with the place stop's own answer (placeStopRefusal, the one the namespace
- * rule gives; F-2bbf6fb531, decided 2026-12-13). A company booking is a visitor's own act and is not
- * held (RowCaller.companyBooking). Reads are not held.
+ * rule gives; F-2bbf6fb531, decided 2026-12-13). A company booking's visitor, its owner in person and
+ * the node's retention of it are not held (RowCaller.passesPlaceStop); an agent's decision on a
+ * booking is. Reads are not held.
  */
 async function authorizeReceiver(
   deps: RowServiceDeps, caller: RowCaller, organismId: string, wsId: string, space: RowSpace, mode: 'read' | 'write',
@@ -352,7 +360,7 @@ async function authorizeReceiver(
     || caller.identity !== caller.principal) {
     throw new WorkspaceRowError('ACCESS_DENIED', 403, 'This receiver call does not name its owner consistently, so it is refused.');
   }
-  if (mode === 'write' && caller.companyBooking !== true) {
+  if (mode === 'write' && caller.passesPlaceStop === undefined) {
     const stopped = await placeStopRefusal(deps.storage, organismId);
     if (stopped) throw new WorkspaceRowError(stopped.code, stopped.status, stopped.message, stopped.details);
   }
@@ -900,7 +908,8 @@ export async function workspaceRowIndex(
 
 /**
  * The compiled JSON Schema of a row space, or null when the space has none, for a code path that
- * wants to check or show the shape before it calls appendRows (the receivers). `space` is the
+ * wants to check or show the shape before it calls appendRows. No source file calls it today;
+ * test/unit/workspace-rows-receiver-schema.test.ts holds its contract. `space` is the
  * objectType name or its namespace, as on every row call. It throws WorkspaceRowError when the
  * workspace has no manifest or `space` is not a row space there. It reads no row and asks no
  * access rule: appendRows still decides who may write, and still checks every body itself.
@@ -911,6 +920,3 @@ export async function rowSpaceSchema(
   const resolved = await loadSpace(deps, organismId, wsId, space);
   return lockedRowSchema(deps.storage, organismId, wsId, resolved.namespace);
 }
-
-/** Re-exported so a caller can normalise a manifest's retention without importing two modules. */
-export { retentionOf };

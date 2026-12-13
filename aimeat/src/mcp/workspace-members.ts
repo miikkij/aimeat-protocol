@@ -11,6 +11,9 @@
  *   Access and grant live together because they are the two halves of ONE membership decision —
  *   someone asks, someone decides — and both were already reaching for the same role helpers.
  * @version-history
+ *   2026-12-13 — aimeat_workspace_access list and decide ask mayManageAccessRequests
+ *     (services/organism-read/workspace-access-requests.ts), the rule the REST routes ask, instead of
+ *     writing it out; the answers are the same (coherence review 2026-12-13, remark 13).
  *   2026-11-09 — member_grant answers `organism_member` and `invitation`, and invites a grantee who
  *     is outside the organism when the caller's owner may (services/invitations.ts membershipAfterGrant).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
@@ -33,7 +36,7 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { emitChange } from '../services/event-bus.js';
 import { granteeOwner, listWorkspaceMemberRoles, type WsRole } from '../services/workspace/roles.js';
 import { decideAccessRequest, requestStatus } from '../services/workspace/access-decision.js';
-import { listWorkspaceAccessRequests } from '../services/organism-read/workspace-access-requests.js';
+import { listWorkspaceAccessRequests, mayManageAccessRequests } from '../services/organism-read/workspace-access-requests.js';
 import { membershipAfterGrant } from '../services/invitations.js';
 import type { Storage } from '../storage/interface.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
@@ -80,7 +83,8 @@ export function registerWorkspaceMemberTools(
             const deny = await denyReason(organism_id); if (deny) return fail(deny);
             const entry = await findWsEntry(organism_id, ws);
             if (!entry) return fail('Workspace not found');
-            const isManager = async () => { const r = await roleOf(organism_id); return entry.createdBy === ownerName || r === 'creator' || r === 'admin'; };
+            // The rule GET /:id/workspace-access and its decision route ask too.
+            const isManager = async () => mayManageAccessRequests(await roleOf(organism_id), entry.createdBy, ownerName);
 
             if (action === 'request') {
                 if (entry.createdBy === ownerName) return fail('You created this workspace.');
