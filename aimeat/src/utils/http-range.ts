@@ -46,6 +46,8 @@
  *   }, { headOnly: req.method === 'HEAD', conditionals: req.headers });
  *   if (!served) { …404… }                                         // it vanished mid-request
  * @version-history
+ *   v1.5.0 -- 2026-12-14 -- The file descriptor may carry `contentSecurityPolicy`, which every response
+ *     of serveStoredFile sends in place of the default: the app space route keeps its sandbox policy.
  *   v1.4.0 -- 2026-10-31 -- A reader may offer `direct`, a signed address in the file's object store:
  *     serveStoredFile answers a GET for a file of DIRECT_DOWNLOAD_MIN_BYTES or more with a 302 there,
  *     after the 304 check, so the node sends none of its bytes
@@ -165,7 +167,7 @@ export function rangeNotSatisfiable(res: Response, size: number, reason: string)
  */
 export function sendPartialContent(
     res: Response,
-    file: { key: string; mimeType: string; size: number; data?: Buffer; utf8Verified?: boolean; downloadName?: string },
+    file: { key: string; mimeType: string; size: number; data?: Buffer; utf8Verified?: boolean; downloadName?: string; contentSecurityPolicy?: string },
     range: { start: number; end: number },
     chunk: Buffer,
 ): void {
@@ -361,7 +363,7 @@ async function sendSlices(res: Response, read: StoredFileReader, start: number, 
  */
 export async function serveStoredFile(
     res: Response,
-    file: { key: string; mimeType: string; size: number; utf8Verified?: boolean; createdAt?: string; downloadName?: string },
+    file: { key: string; mimeType: string; size: number; utf8Verified?: boolean; createdAt?: string; downloadName?: string; contentSecurityPolicy?: string },
     rangeHeader: string | undefined,
     read: StoredFileReader,
     opts: { headOnly?: boolean; conditionals?: ConditionalHeaders } = {},

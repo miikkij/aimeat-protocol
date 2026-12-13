@@ -14,10 +14,12 @@
  *
  *   FENCES (plan G1 to G3): every file is `private` and stored under `appspace/<path>`; the audience of
  *   a path comes from the app's data map, never from the file row.
- * @structure SPACE_FILE_PREFIX · isSpacePath · listSpaceFiles · readSpaceFile · uploadSpaceFile ·
+ * @structure SPACE_FILE_PREFIX · isSpacePath · listSpaceFiles · locateSpaceFile · readSpaceFile · uploadSpaceFile ·
  *   spaceUploadUrl · deleteSpaceFile
  * @usage const out = await uploadSpaceFile(deps, { caller, appId, path: 'art/ship.png', data, mimeType });
  * @version-history
+ *   v1.2.0 — 2026-12-14 — locateSpaceFile: the access decision and the file's metadata without its
+ *     bytes, so the GET route answers byte ranges; readSpaceFile builds on it for the MCP read.
  *   v1.1.0 — 2026-12-13 — The upload address and the inline upload name the writer (`provenance.actor`,
  *     the caller's principal). The token's subject stays the space; without an actor the PUT asked
  *     the space as if it were an account and refused every upload address
@@ -92,17 +94,36 @@ export async function listSpaceFiles(
   return { ok: true, side: d.side, items, next_cursor: rows.length > limit && last ? last.key.slice(SPACE_FILE_PREFIX.length) : null };
 }
 
-/** One file with its bytes, for the route that serves it. */
-export async function readSpaceFile(
+/**
+ * One file the caller may read, as its metadata and where its bytes are (`owner`, `key`), without the
+ * bytes: the route serves it through serveStoredFile, which reads a range as a range.
+ */
+export async function locateSpaceFile(
   deps: Deps, ask: Ask & { path: string },
-): Promise<{ ok: true; side: string; file: StorageFileRecord; audience: string | null } | Refusal> {
+): Promise<{ ok: true; side: string; file: StorageFileRecord; audience: string | null; owner: string; key: string } | Refusal> {
   if (!isSpacePath(ask.path)) return badPath(ask.path);
   const d = await decideAppSpace(deps, { ...ask, act: 'read', part: { kind: 'files', path: ask.path } });
   if (!d.ok) return d;
   if (d.operatorRead) await recordSpaceOperatorRead(deps.storage, d.app, ask.caller.principal, { kind: 'files', path: ask.path });
-  const file = await deps.storage.getStorageFile(appSpaceOwner(d.app.appId, d.side), SPACE_FILE_PREFIX + ask.path);
-  if (!file) return { ok: false, status: 404, code: 'NOT_FOUND', message: `This app space holds no file "${ask.path}" on its ${d.side} side.` };
-  return { ok: true, side: d.side, file, audience: d.audience };
+  const owner = appSpaceOwner(d.app.appId, d.side);
+  const key = SPACE_FILE_PREFIX + ask.path;
+  const file = await deps.storage.getStorageFileMeta(owner, key);
+  if (!file) return spaceFileMissing(ask.path, d.side);
+  return { ok: true, side: d.side, file, audience: d.audience, owner, key };
+}
+
+const spaceFileMissing = (path: string, side: string): Refusal =>
+  ({ ok: false, status: 404, code: 'NOT_FOUND', message: `This app space holds no file "${path}" on its ${side} side.` });
+
+/** One file with its bytes, for the MCP read. */
+export async function readSpaceFile(
+  deps: Deps, ask: Ask & { path: string },
+): Promise<{ ok: true; side: string; file: StorageFileRecord; audience: string | null } | Refusal> {
+  const at = await locateSpaceFile(deps, ask);
+  if (!at.ok) return at;
+  const file = await deps.storage.getStorageFile(at.owner, at.key);
+  if (!file) return spaceFileMissing(ask.path, at.side);
+  return { ok: true, side: at.side, file, audience: at.audience };
 }
 
 /** Store one file whose bytes the caller sent. */

@@ -18,6 +18,9 @@
  * @structure appSpaceRouter(config, storage)
  * @usage app.use(appSpaceRouter(config, storage)); // before the apps routers
  * @version-history
+ *   v1.4.0 — 2026-12-14 — GET .../space/files/* is served through serveStoredFile: byte ranges, HEAD
+ *     without the bytes, ETag and Last-Modified, a large file in an object store by a signed address.
+ *     It read the whole file and answered 200 to a Range, so Safari played no audio from an app space.
  *   v1.3.0 — 2026-12-09 — The adopt routes: GET, POST /v1/apps/:appId/space/adopt and POST .../adopt/release
  *     (services/app-space/adopt.ts; app space phase 5).
  *   v1.2.0 — 2026-12-08 — GET /v1/apps/:appId/space/overview: the space part by part (app space phase 4).
@@ -38,17 +41,21 @@ import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { validateBody } from '../../models/schemas.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { listSpaceKeys, readSpaceKey, writeSpaceKey, deleteSpaceKey } from '../../services/app-space/memory.js';
-import { listSpaceFiles, readSpaceFile, uploadSpaceFile, spaceUploadUrl, deleteSpaceFile } from '../../services/app-space/files.js';
+import { listSpaceFiles, locateSpaceFile, uploadSpaceFile, spaceUploadUrl, deleteSpaceFile } from '../../services/app-space/files.js';
 import { spaceUsageView } from '../../services/app-space/usage.js';
 import { spaceOverview } from '../../services/app-space/overview.js';
 import { promoteSpace } from '../../services/app-space/promote.js';
 import { adoptPlan, adoptCopy, adoptRelease } from '../../services/app-space/adopt.js';
 import { appendSpaceRows, listSpaceRows, deleteSpaceRow } from '../../services/app-space/rows.js';
-import { sniffedContentType } from '../../utils/app-content-type.js';
+import { serveStoredFile } from '../../utils/http-range.js';
+import { directReadUrl } from '../upload-storage.js';
 import { extractKey } from '../storage-files-request.js';
 import { isAppId } from '../../utils/app-id.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string; details?: Record<string, unknown> };
+
+/** Content of an app space is data, never a page of this origin. */
+const SPACE_FILE_CSP = "default-src 'none'; sandbox";
 
 const Side = z.enum(['live', 'draft']).optional();
 const KeyWriteSchema = z.object({
@@ -170,20 +177,26 @@ export function appSpaceRouter(config: AimeatConfig, storage: Storage): Router {
     res.json(success(config.nodeId, without(out)));
   });
 
+  // Served like /v1/pub (utils/http-range.ts): a range is read as a range, HEAD reads no bytes, and
+  // ETag and Last-Modified revalidate. Safari plays no audio or video from an address without ranges,
+  // and no browser seeks in one.
   router.get('/v1/apps/:appId/space/files/{*path}', async (req, res) => {
-    const out = await readSpaceFile(deps, { ...askOf(req), path: pathOf(req) });
+    const out = await locateSpaceFile(deps, { ...askOf(req), path: pathOf(req) });
     if (!out.ok) return refuse(res, out);
-    const file = out.file;
     const shared = out.audience === 'public' && out.side === 'live';
-    res.setHeader('Content-Type', sniffedContentType(file.mimeType, file.data));
-    res.setHeader('Content-Length', file.size);
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    // Content of an app space is data, never a page of this origin.
-    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     // A public part is the same for everyone and may be cached and read from another origin; any other is not.
     res.setHeader('Cache-Control', shared ? 'public, max-age=300' : 'private, no-store');
     res.setHeader('Cross-Origin-Resource-Policy', shared ? 'cross-origin' : 'same-site');
-    res.end(file.data);
+    // A ranged reader on the app's own origin reads these from a cross-origin response.
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Accept-Ranges, Content-Length, ETag, Last-Modified');
+    const served = await serveStoredFile(res, { ...out.file, contentSecurityPolicy: SPACE_FILE_CSP }, req.headers.range, {
+      range: (start, length) => storage.readStorageFileRange(out.owner, out.key, start, length),
+      all: async () => (await storage.getStorageFile(out.owner, out.key))?.data ?? null,
+      direct: () => directReadUrl(storage, out.owner, out.key),
+    }, { headOnly: req.method === 'HEAD', conditionals: req.headers });
+    if (!served && !res.headersSent) {
+      refuse(res, { ok: false, status: 404, code: 'NOT_FOUND', message: `This app space holds no file "${pathOf(req)}" on its ${out.side} side.` });
+    }
   });
 
   router.put('/v1/apps/:appId/space/files/{*path}', requireAuth(), fileBody, async (req, res) => {

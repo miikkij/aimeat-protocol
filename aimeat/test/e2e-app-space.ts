@@ -17,8 +17,12 @@
  *   id with it.
  *   An upload address stores the bytes sent to it (owner in person, publisher, the owner's agent with
  *   app:write only), and refuses them once the writer was lowered to drafter or lost app:write.
+ *   A file answers byte ranges, HEAD and revalidation, as /v1/pub does.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-space
  * @version-history
+ *   v1.2.0 — 2026-12-14 — A file answers a byte range (206), HEAD, ETag revalidation (304) and a range
+ *     past the end (416), keeps the sandbox policy on a range, and a builders part refuses a stranger's
+ *     range; before, the route answered 200 with the whole file to every Range.
  *   v1.1.0 — 2026-12-13 — The bytes are sent to the upload addresses; before, the suite checked only
  *     that an address was made (wish-sovelluksen-omaan-tilaan-voi-ladata-suuren-tiedoston-latauso).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
@@ -188,6 +192,35 @@ const putTo = async (uploadUrl: string, bytes: Buffer, type = 'image/png') => {
     const list = await get(reader, at('/files?folder=art/'));
     assert(list.status === 200 && list.body.data.items[0]?.path === 'art/ship.png', `file list: ${JSON.stringify(list.body)}`);
     expectRefusal(await fetch(`${BASE}${at('/files/notes/plan.txt')}`, { method: 'PUT', headers: { 'Content-Type': 'text/plain' }, body: 'x' }).then(async res => ({ status: res.status, body: await res.json().catch(() => ({})) })), 401);
+  });
+
+  await test('a file answers byte ranges, HEAD and revalidation, so a browser plays and seeks a sound from the space', async () => {
+    const url = `${BASE}${at('/files/art/ship.png')}`;
+    const part = await fetch(url, { headers: { Range: 'bytes=8-15' } });
+    assert(part.status === 206, `a range answered ${part.status}, not 206`);
+    assert(part.headers.get('content-range') === `bytes 8-15/${PNG.length}`, `content-range: ${part.headers.get('content-range')}`);
+    assert(part.headers.get('accept-ranges') === 'bytes', 'accept-ranges');
+    assert(Buffer.from(await part.arrayBuffer()).equals(PNG.subarray(8, 16)), 'the bytes of the range');
+    assert(/sandbox/.test(part.headers.get('content-security-policy') ?? ''), `the range keeps the sandbox policy: ${part.headers.get('content-security-policy')}`);
+    assert(/Content-Range/.test(part.headers.get('access-control-expose-headers') ?? ''), 'a cross-origin reader reads Content-Range');
+    const head = await fetch(url, { method: 'HEAD' });
+    assert(head.status === 200 && head.headers.get('content-length') === String(PNG.length), `HEAD: ${head.status} ${head.headers.get('content-length')}`);
+    const etag = head.headers.get('etag');
+    assert(!!etag, 'an ETag');
+    const again = await fetch(url, { headers: { 'If-None-Match': etag! } });
+    assert(again.status === 304, `revalidation answered ${again.status}, not 304`);
+    const past = await fetch(url, { headers: { Range: `bytes=${PNG.length + 10}-` } });
+    assert(past.status === 416, `a range past the end answered ${past.status}, not 416`);
+    // A builders part still refuses a stranger before any byte or range is read.
+    const hidden = await fetch(`${BASE}${at('/files/notes/plan.png')}`, { method: 'PUT', headers: { ...auth(owner.token), 'Content-Type': 'image/png' }, body: PNG });
+    assert(hidden.status === 201, `builders file: ${hidden.status}`);
+    const stranger = await fetch(`${BASE}${at('/files/notes/plan.png')}`, { headers: { Range: 'bytes=0-3' } });
+    assert(stranger.status === 401, `a stranger's range on a builders part: ${stranger.status}`);
+    const mine = await fetch(`${BASE}${at('/files/notes/plan.png')}`, { headers: { ...auth(owner.token), Range: 'bytes=0-3' } });
+    assert(mine.status === 206 && mine.headers.get('cache-control') === 'private, no-store', `the owner's range on a builders part: ${mine.status} ${mine.headers.get('cache-control')}`);
+    const gone = await fetch(`${BASE}${at('/files/notes/plan.png')}`, { method: 'DELETE', headers: auth(owner.token) });
+    assert(gone.status === 200, `the builders file is removed for the usage test: ${gone.status}`);
+    expectRefusal(await fetch(`${BASE}${at('/files/art/none.png')}`, { headers: { Range: 'bytes=0-3' } }).then(async res => ({ status: res.status, body: await res.json().catch(() => ({})) })), 404);
   });
 
   await test('the space is no person\'s memory: the public read and the owner\'s own memory never reach it', async () => {

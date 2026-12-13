@@ -43,6 +43,8 @@
  *   setStoredFileHeaders(res, file);       // then Content-Length / Content-Range / Cache-Control
  *   res.end(file.data);
  * @version-history
+ *   v1.5.0 -- 2026-12-14 -- setStoredFileHeaders() takes `contentSecurityPolicy` from a route whose
+ *     policy is stricter than the default (the app space's sandbox).
  *   v1.4.0 -- 2026-12-06 -- inlineDisposition(). Every route that names a download goes through these
  *     two: a name built into a header by hand put a letter outside Latin-1 (Š, an emoji) raw into it,
  *     and Node refused the header with a 500.
@@ -191,7 +193,7 @@ export function inlineDisposition(filename: string): string {
  */
 export function setStoredFileHeaders(
     res: Response,
-    file: { key: string; mimeType: string; data?: Buffer | Uint8Array | null; utf8Verified?: boolean; downloadName?: string },
+    file: { key: string; mimeType: string; data?: Buffer | Uint8Array | null; utf8Verified?: boolean; downloadName?: string; contentSecurityPolicy?: string },
 ): void {
     const inline = isInlineSafeFileType(file.mimeType);
     // A stored verdict WINS over the bytes in hand, and that ordering is the point: a range response
@@ -211,7 +213,8 @@ export function setStoredFileHeaders(
         ? sniffedContentType(stored, supplied)
         : verifiedContentType(stored, file.utf8Verified));
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Content-Security-Policy', inline ? CSP_INLINE : CSP_ATTACHMENT);
+    // A route with a stricter policy of its own names it (the app space: a sandbox on every file).
+    res.setHeader('Content-Security-Policy', file.contentSecurityPolicy ?? (inline ? CSP_INLINE : CSP_ATTACHMENT));
     // The name the file is SAVED as. A key is an address, and its last segment is only the closest
     // thing to a filename we have — for a direct-message attachment that segment is the attachment's
     // id, so a person who pressed download got a file called `23ea6d2c` with no extension. Whoever
