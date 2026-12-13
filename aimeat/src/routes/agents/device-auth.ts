@@ -4,6 +4,10 @@
  * SPDX-License-Identifier: MIT
  * @description RFC 8628 device authorization flow routes (authorize, token poll, consent info, verify submit). Extracted from agents.ts to satisfy max-file-lines. The approve step the authorize and verify routes share lives in device-auth-approve.ts, extracted for the same reason.
  * @version-history
+ *   2026-12-13 — An approval given by a session on a personal access token (POST /v1/agents/verify, or
+ *     the same-owner approval of device-authorize) records that token on the agent, and revoking the
+ *     token ends the agent's credentials; a token revoked while the approval is written answers 401
+ *     and ends what it gave (services/pat-approvals.ts; security review M3).
  *   2026-11-28 — device-authorize refuses a display_name that is not text of at most 256 characters and a
  *     description that is not text of at most 25 000 with 400 INVALID_INPUT, before anything is stored;
  *     a value that was not text answered 500 (services/agent/sign-in-text.ts; secaudit2026nov26).
@@ -169,6 +173,8 @@ import { isOperatorServiceAgent } from '../../services/operator-services/agent-c
 import { serviceKeyRefusal, serviceNameRefusal } from '../../services/operator-services/service-key.js';
 import { approveForOperatorService } from './device-auth-operator-service.js';
 import { signInTextRefusal } from '../../services/agent/sign-in-text.js';
+import { approvingPat, patStillLive, endAgentApproval } from '../../services/pat-approvals.js';
+import { patApprovalHooks } from '../pat-approval-hooks.js';
 
 /**
  * Same-owner auto-approval eligibility: the request must be authenticated (never anonymous)
@@ -481,15 +487,30 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
         autoApproveNote = `Scopes beyond the approving agent's own (${escalating.join(', ')}) need the owner's manual approval.`;
       } else {
         const approvedByGaii = principal.kind === 'agent' ? req.auth!.sub : ownerName;
+        // A session on a personal access token approves and stays able to; the approval records the
+        // token, so revoking it ends the agent's credentials (services/pat-approvals.ts).
+        const viaPat = await approvingPat(storage, req.auth);
+        if (viaPat === false) {
+          await storage.updateDeviceAuth(deviceCode, { status: 'denied' });
+          res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', 'The access token this session runs on is revoked or expired'));
+          return;
+        }
         const result = await approveDeviceAuth(
           config, storage, authRequest, approvedByGaii, autoScopes,
           req.headers['user-agent'] as string | undefined,
           !!requestedScopes,
           principal.kind === 'agent' ? principal.scopes : undefined,
+          { approvedByPat: viaPat },
         );
         if (!result.ok) {
           await storage.updateDeviceAuth(deviceCode, { status: 'denied' });
           res.status(result.status).json(error(config.nodeId, result.code, result.message));
+          return;
+        }
+        // The token revoked while this approval was written: this request ends what it gave.
+        if (viaPat && !await patStillLive(storage, viaPat)) {
+          await endAgentApproval(storage, result.gaii, patApprovalHooks);
+          res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', 'The access token this session runs on is revoked or expired'));
           return;
         }
         autoApproved = true;
@@ -792,14 +813,29 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
     const existingAgent = await storage.getAgent(buildGAII(request.agentName, request.ownerName, config.nodeId));
     const takeover = !!existingAgent
       && !(await returnProven(storage, `${request.ownerName}@${config.nodeId}`, request.userCode, existingAgent.gaii));
+    // A session on a personal access token approves as the owner and stays able to; the approval
+    // records that token, so revoking it ends the agent's credentials (services/pat-approvals.ts).
+    // The person's own sign-in records null, which also clears an earlier token's mark.
+    const viaPat = await approvingPat(storage, ownerPayload);
+    if (viaPat === false) {
+      res.status(401).json(error(config.nodeId, 'AUTH_REQUIRED', 'Invalid or expired owner token'));
+      return;
+    }
     const result = await approveDeviceAuth(
       config, storage, request, ownerPayload.owner, finalScopes,
       req.headers['user-agent'] as string | undefined,
       Array.isArray(scopes), undefined,
-      { takeover, endOtherSessions: req.body?.end_other_sessions === true },
+      { takeover, endOtherSessions: req.body?.end_other_sessions === true, approvedByPat: viaPat },
     );
     if (!result.ok) {
       res.status(result.status).json(error(config.nodeId, result.code, result.message));
+      return;
+    }
+    // The token revoked while this approval was written: the revoke may have read the agents before
+    // this one was marked, so this request ends what it gave.
+    if (viaPat && !await patStillLive(storage, viaPat)) {
+      await endAgentApproval(storage, result.gaii, patApprovalHooks);
+      res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', 'The access token this session runs on is revoked or expired'));
       return;
     }
 

@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Identity + principal record types (owners, agents, ecosystem apps, GHII, sessions, personal nodes, agent activity). Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.18.0 — 2026-12-13 — AgentRecord.approvedByPat and EcosystemAppRecord.approvedByPat: the access
+ *     token whose session gave the approval, so revoking that token ends it (migration 0163).
  *   v1.17.0 — 2026-12-13 — AgentRecord.identities, helloFacts and capabilityMap: the agent's identities
  *     in other systems, what it said in the introduction, and the node's grading of its capability
  *     test (migration 0161).
@@ -349,6 +351,13 @@ export interface AgentRecord {
    */
   credentialsValidAfter?: string | null;
   /**
+   * The personal access token whose session approved this agent's current key (POST
+   * /v1/agents/verify), or null when the person approved it in another way. Revoking that token
+   * ends the agent's credentials (services/pat-approvals.ts); the agent and its data stay
+   * (migration 0163).
+   */
+  approvedByPat?: string | null;
+  /**
    * The SSO connection whose identity provider connected this agent (MCP Enterprise-Managed
    * Authorization, services/sso/ema/grant.ts): the agent was made without the owner's approval
    * step, and its permissions on every request are at most what the connection's group map gives
@@ -508,6 +517,13 @@ export interface EcosystemAppRecord {
    * updateEcosystemApp, so a reconnect keeps what the owner allowed.
    */
   capabilityApprovals?: EcoCapabilityApproval[];
+  /**
+   * The personal access token whose session gave the current approval (POST
+   * /v1/ecosystem-apps/:userCode/approve), or null when the person approved it in another way.
+   * Revoking that token sets `status` to 'revoked' and ends the app's sessions; the record and
+   * what the app stored stay (services/pat-approvals.ts, migration 0163).
+   */
+  approvedByPat?: string | null;
   createdAt: string;
   lastSeen: string;
 }

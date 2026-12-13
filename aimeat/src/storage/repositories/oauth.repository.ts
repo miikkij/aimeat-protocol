@@ -11,6 +11,8 @@
  *     approval (remembered-consent) create/get
  *
  * @version-history
+ *   2026-12-13 — A refresh token keeps approvedByPat, and deleteOAuthRefreshTokensApprovedByPats ends
+ *     the ones a revoked access token's session approved (migration 0163; security review M3).
  *   2026-10-25 — deleteUnusedOAuthClients(createdBefore): the daily core job's sweep of dynamically
  *     registered clients nobody uses (secaudit2026oct22, dcr-unbounded-client-records).
  *   v1.1.0 — 2026-09-09 — deleteOAuthClient, listOAuthClients, deleteOAuthRefreshTokensByClient,
@@ -35,6 +37,11 @@ export interface OAuthRepository {
   getOAuthRefreshToken(tokenHash: string): Promise<OAuthRefreshTokenRecord | null>;
   deleteOAuthRefreshToken(tokenHash: string): Promise<boolean>;
   deleteOAuthRefreshTokensByGaii(gaii: string): Promise<number>;
+  /**
+   * Delete `owner`'s refresh tokens whose consent a session on one of the personal access tokens
+   * `patIds` gave (services/pat-approvals.ts). Returns how many went.
+   */
+  deleteOAuthRefreshTokensApprovedByPats(owner: string, patIds: readonly string[]): Promise<number>;
 
   // Approvals (remembered consent grants)
   createOAuthApproval(approval: OAuthApprovalRecord): Promise<void>;

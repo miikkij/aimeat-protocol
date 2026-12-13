@@ -30,6 +30,8 @@
  *   cd aimeat && pnpm check:shared-impl            # report
  *   cd aimeat && pnpm check:shared-impl --strict   # the hook/CI gate
  * @version-history
+ *   v1.6.13 — 2026-12-13 — src/mcp/oauth-token-revoke.ts joins NOT_A_TOOL_SURFACE: the OAuth server's
+ *     token revocation endpoint, moved unchanged out of oauth.ts (max-file-lines).
  *   v1.6.12 — 2026-11-14 — Structure programme unit 2b, batch 4: 58 lines in 22 files → 32 lines in 16.
  *     Part 1 (organism, board, workspace tools) lowered boards.ts 3 → 1 and deleted organisms.ts and
  *     workspaces.ts (11 lines); part 2 (agent, app, wallet, consent, knowledge, admin tools) the 15
@@ -91,6 +93,7 @@ const MCP = join(ROOT, 'src', 'mcp');
  */
 const NOT_A_TOOL_SURFACE = new Set<string>([
     'src/mcp/oauth.ts',
+    'src/mcp/oauth-token-revoke.ts',   // POST /v1/mcp/token/revoke, moved unchanged out of oauth.ts (max-file-lines)
     'src/mcp/session.ts',
     'src/mcp/sessions.ts',
     'src/mcp/transport.ts',

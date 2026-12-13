@@ -9,6 +9,10 @@
  * @structure registerRekeyRoute(router, config, storage)
  * @usage registerRekeyRoute(router, config, storage) inside registerManagementRoutes (./management.ts).
  * @version-history
+ *   2026-12-13 — A rekey by a session on a personal access token records that token on the agent, and
+ *     revoking the token ends the new key's credentials; the person's own sign-in records null. A token
+ *     revoked while the key is written answers 401 and hands out no key (services/pat-approvals.ts;
+ *     security review M3).
  *   2026-12-03 — The rekey clears the agent's ML-DSA-65 pin with its old Ed25519 key (Core 2026-12 PQ-10).
  *   2026-11-26 — An agent an operator service made, required or not, is not rekeyed by the person: 403
  *     OPERATOR_SERVICE_KEY (services/operator-services/service-key.ts).
@@ -31,6 +35,8 @@ import { nodeContext } from '../../services/node/context.js';
 import { closeMcpSessionsForGaii } from '../../mcp/session-registry.js';
 import { logger } from '../../utils/logger.js';
 import { serviceKeyRefusal } from '../../services/operator-services/service-key.js';
+import { approvingPat, patStillLive, endAgentApproval, PAT_GONE } from '../../services/pat-approvals.js';
+import { patApprovalHooks } from '../pat-approval-hooks.js';
 
 /** What the answer tells the owner, in plain words. */
 const REKEY_NOTE = 'New keys generated. Store the private key securely. Every token issued to this agent before now has stopped working. '
@@ -57,6 +63,15 @@ export function registerRekeyRoute(router: Router, config: AimeatConfig, storage
       return;
     }
 
+    // A session on a personal access token rotates the key and stays able to; the agent records the
+    // token, so revoking it ends the new key's credentials. The person's own sign-in records null,
+    // which also clears an earlier token's mark (services/pat-approvals.ts).
+    const viaPat = await approvingPat(storage, req.auth);
+    if (viaPat === false) {
+      res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', PAT_GONE));
+      return;
+    }
+
     const keyPair = await generateKeyPair();
     // credentialsValidAfter: an agent credential issued before this instant is refused on every
     // request (auth/agent-alive.ts). An MCP OAuth access token carries no session id, so this stamp is
@@ -64,7 +79,7 @@ export function registerRekeyRoute(router: Router, config: AimeatConfig, storage
     // A new Ed25519 key drops the ML-DSA-65 pin of the old one (Core 2026-12 PQ-10), as enrolment does
     // (routes/agents-v2/enrolment.ts): a pin left in place would hold the agent to a key the new one
     // never signed with.
-    await storage.updateAgent(gaii, { publicKey: keyPair.publicKey, pqPublicKey: null, pqPinnedAt: null, credentialsValidAfter: new Date().toISOString() });
+    await storage.updateAgent(gaii, { publicKey: keyPair.publicKey, pqPublicKey: null, pqPinnedAt: null, credentialsValidAfter: new Date().toISOString(), approvedByPat: viaPat });
     // The tokens issued before the rekey stop now. A key is rotated because the old one may have
     // leaked, and the answer below, openapi.yaml and the feature list all say they are invalidated;
     // they worked until they expired (feature-list audit row 34).
@@ -80,6 +95,14 @@ export function registerRekeyRoute(router: Router, config: AimeatConfig, storage
     // transport verified its bearer once, at initialize. Closed here, so the client re-initializes
     // with a credential this node reads again (mcp/session-registry.ts).
     closeMcpSessionsForGaii(gaii);
+
+    // The token revoked while the key was written: the new private key is not handed out, and the key
+    // pinned is replaced by one nobody holds.
+    if (viaPat && !await patStillLive(storage, viaPat)) {
+      await endAgentApproval(storage, gaii, patApprovalHooks);
+      res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', PAT_GONE));
+      return;
+    }
 
     // Extension hook: agent_rekey (fire-and-forget)
     fireHook(config, storage, 'agent_rekey', { gaii, owner: agent.owner });

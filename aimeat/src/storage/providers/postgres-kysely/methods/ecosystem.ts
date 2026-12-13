@@ -8,6 +8,8 @@
  *   Prisma implementation. jsonb columns (dataAreas/capabilities/automation/setup/validationResult/
  *   appCredentials/trigger/agents) go through the `jsonb()` helper on write and cast back on read.
  * @version-history
+ *   v1.3.0 — 2026-12-13 — approvedByPat on create, update and read: the access token whose session gave
+ *     the approval (migration 0163).
  *   v1.2.0 — 2026-10-22 — capabilityApprovals (migration 0112): read on the record, written only by
  *     swapEcosystemAppCapabilityApprovals (secaudit 2026-10, capability-invoke ecosystem source).
  *   v1.1.0 — 2026-10-18 — setEcosystemAppScopesIf: one UPDATE conditional on the scope list that was read (check:atomic-writes, boot migrations).
@@ -33,6 +35,7 @@ function toEcosystemApp(r: Selectable<EcosystemApp>): EcosystemAppRecord {
     automation: (r.automation ?? undefined) as unknown as EcosystemAppRecord['automation'],
     setup: (r.setup ?? undefined) as unknown as EcosystemAppRecord['setup'],
     ...capabilityApprovalsOf(r.capabilityApprovals),
+    ...(r.approvedByPat ? { approvedByPat: r.approvedByPat } : {}),
     createdAt: iso(r.createdAt), lastSeen: iso(r.lastSeen),
   };
 }
@@ -81,6 +84,7 @@ export const ecosystemMethods = {
       publicKey: app.publicKey, scopes: app.scopes ?? [], dataAreas: jsonb(app.dataAreas ?? null), boundRef: app.boundRef ?? null,
       status: app.status, morselBalance: app.morselBalance ?? 0, capabilities: jsonb(app.capabilities ?? null),
       automation: jsonb(app.automation ?? null), setup: jsonb(app.setup ?? null),
+      approvedByPat: app.approvedByPat ?? null,
       createdAt: new Date(app.createdAt), lastSeen: new Date(app.lastSeen),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any).returningAll().execute();
@@ -113,6 +117,7 @@ export const ecosystemMethods = {
     if (updates.automation !== undefined) data.automation = jsonb(updates.automation ?? null);
     if (updates.setup !== undefined) data.setup = jsonb(updates.setup ?? null);
     if (updates.lastSeen !== undefined) data.lastSeen = new Date(updates.lastSeen);
+    if (updates.approvedByPat !== undefined) data.approvedByPat = updates.approvedByPat;
     try {
       const rows = await this.db.updateTable('EcosystemApp').set(data as never).where('geai', '=', geai).returningAll().execute();
       return rows[0] ? toEcosystemApp(rows[0]) : null;

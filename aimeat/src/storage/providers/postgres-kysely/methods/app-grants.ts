@@ -8,6 +8,8 @@
  *   the owner's grant list, and revoke. Translated 1:1 from the SQLite/Prisma implementations — `scopes`
  *   is a native Postgres text[] column; timestamps are ISO on the record, Date in the column.
  * @version-history
+ *   v1.8.0 — 2026-12-13 — approvedByPat on create, update and read: the access token whose session
+ *     approved the grant (migration 0163).
  *   v1.7.0 — 2026-12-08 — moveAppGrantsForApp: one UPDATE re-keys every live grant of one app.
  *   v1.6.0 — 2026-11-19 — revokeAppGrantsForApp: one UPDATE for every live grant of one app.
  *   v1.5.1 — 2026-10-23 — The freshest-grant read takes LIMIT 1 (check:unbounded-lists).
@@ -35,6 +37,7 @@ function toGrant(r: Selectable<AppGrant>): AppGrantRecord {
     spendCapMorsels: r.spendCapMorsels ?? null, spentMorsels: r.spentMorsels ?? 0,
     scopesFixedAt: isoN(r.scopesFixedAt), ownerAddedScopes: r.ownerAddedScopes ?? [],
     createdAt: iso(r.createdAt), lastUsedAt: isoN(r.lastUsedAt), revoked: r.revoked,
+    ...(r.approvedByPat ? { approvedByPat: r.approvedByPat } : {}),
   };
 }
 
@@ -46,7 +49,7 @@ export const appGrantMethods = {
       spendCapMorsels: grant.spendCapMorsels ?? null, spentMorsels: grant.spentMorsels ?? 0,
       ownerAddedScopes: grant.ownerAddedScopes ?? [],
       createdAt: new Date(grant.createdAt), lastUsedAt: grant.lastUsedAt ? new Date(grant.lastUsedAt) : null,
-      revoked: grant.revoked ?? false,
+      revoked: grant.revoked ?? false, approvedByPat: grant.approvedByPat ?? null,
     }).execute();
     return grant;
   },
@@ -78,9 +81,10 @@ export const appGrantMethods = {
   async updateAppGrant(
     this: PostgresKyselyStorage,
     grantId: string,
-    updates: Partial<Pick<AppGrantRecord, 'refreshTokenHash' | 'lastUsedAt' | 'revoked' | 'scopes' | 'spendCapMorsels' | 'spentMorsels' | 'scopesFixedAt' | 'ownerAddedScopes'>>,
+    updates: Partial<Pick<AppGrantRecord, 'refreshTokenHash' | 'lastUsedAt' | 'revoked' | 'scopes' | 'spendCapMorsels' | 'spentMorsels' | 'scopesFixedAt' | 'ownerAddedScopes' | 'approvedByPat'>>,
   ): Promise<AppGrantRecord | null> {
     const data: Record<string, unknown> = {};
+    if (updates.approvedByPat !== undefined) data.approvedByPat = updates.approvedByPat;
     if (updates.ownerAddedScopes !== undefined) data.ownerAddedScopes = updates.ownerAddedScopes;
     if (updates.refreshTokenHash !== undefined) data.refreshTokenHash = updates.refreshTokenHash;
     if (updates.lastUsedAt !== undefined) data.lastUsedAt = updates.lastUsedAt ? new Date(updates.lastUsedAt) : null;

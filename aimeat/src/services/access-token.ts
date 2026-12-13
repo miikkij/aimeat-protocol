@@ -6,10 +6,13 @@
  *   raw token to the identity + roles it grants (revoked/expired checked, roles re-read from
  *   the owner's CURRENT roles so a token never grants more than the owner holds). Used by the
  *   auth middleware (Bearer header), the exchange endpoint, and the PAT-backed refresh cookie.
- * @structure PAT_PREFIX; ResolvedPat; resolvePat(storage, rawToken); patParentOf; revokePatAndChildren;
- *   revokeChildrenOf.
+ * @structure PAT_PREFIX; ResolvedPat; resolvePat(storage, rawToken); patParentOf; revokePatAndChildren
+ *   (with the approvals of services/pat-approvals.ts); revokeChildrenOf.
  * @usage import { resolvePat, PAT_PREFIX } from '../services/access-token.js'
  * @version-history
+ * v1.4.0 - 2026-12-13 - revokePatAndChildren also ends what a session on each revoked token approved:
+ *   an agent, an app grant, an ecosystem app (services/pat-approvals.ts). Before, those approvals kept
+ *   working after the person revoked the token (security review M3).
  * v1.3.1 - 2026-12-13 - revokeChildrenOf reads the list again until a pass finds no new child, so a
  *   token minted two levels down while the revoke runs is revoked too (change-prover run).
  * v1.3.0 - 2026-12-13 - A token made by a token's session records that token (patParentOf), never
@@ -26,6 +29,7 @@ import type { Storage } from '../storage/interface.js';
 import { hashToken } from './owner/session.js';
 import { isOperatorAccount } from '../utils/operator-account.js';
 import { ownerRefuses, recordIssuedAt } from '../auth/credential-age.js';
+import { endApprovalsOfPats, type PatApprovalHooks } from './pat-approvals.js';
 
 /** Raw PATs carry this prefix so they're distinguishable from JWTs / session tokens. */
 export const PAT_PREFIX = 'aimeat_pat_';
@@ -96,11 +100,15 @@ export async function patParentOf(
 /**
  * Revoke a personal access token and every token made under it (patParentOf), at any depth. Returns
  * false when the token itself was not the owner's live token. The owner's live tokens are read once;
- * an owner holds a handful, so the walk stays in memory.
+ * an owner holds a handful, so the walk stays in memory. After the tokens, what a session on any of
+ * them approved ends too: an agent, an app grant, an ecosystem app (services/pat-approvals.ts). The
+ * approvals are read after every token is revoked, so each approval route's re-read of its token
+ * after its write covers an approval written later.
  */
-export async function revokePatAndChildren(storage: Storage, id: string, owner: string): Promise<boolean> {
+export async function revokePatAndChildren(storage: Storage, id: string, owner: string, hooks: PatApprovalHooks = {}): Promise<boolean> {
   if (!await storage.revokePat(id, owner)) return false;
-  await revokeChildrenOf(storage, id, owner);
+  const gone = await revokeChildrenOf(storage, id, owner);
+  await endApprovalsOfPats(storage, owner, gone, hooks);
   return true;
 }
 
@@ -109,13 +117,13 @@ export async function revokePatAndChildren(storage: Storage, id: string, owner: 
  * again after each pass that revoked something, until a pass finds no new child: a session on a
  * child being revoked can mint a grandchild after one read, and that mint re-reads only its direct
  * parent, which may still be live at that moment. The next read finds the grandchild. Each pass
- * revokes at least one token, so the walk ends.
+ * revokes at least one token, so the walk ends. Answers the ids of `id` and every token it revoked.
  */
-export async function revokeChildrenOf(storage: Storage, id: string, owner: string): Promise<void> {
+export async function revokeChildrenOf(storage: Storage, id: string, owner: string): Promise<Set<string>> {
   const gone = new Set([id]);
   for (;;) {
     const fresh = (await storage.listPats(owner)).filter((p) => p.parentId && gone.has(p.parentId) && !gone.has(p.id));
-    if (fresh.length === 0) return;
+    if (fresh.length === 0) return gone;
     for (const p of fresh) {
       gone.add(p.id);
       await storage.revokePat(p.id, owner);

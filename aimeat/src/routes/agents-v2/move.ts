@@ -27,6 +27,9 @@
  * @structure registerAgentMoveRoute(router, config, storage)
  * @usage registerAgentMoveRoute(router, config, storage);
  * @version-history
+ *   2026-12-13 — A move records the access token whose session pressed on the agent (null for the
+ *     person's own sign-in), so revoking that token ends the key it gave (services/pat-approvals.ts;
+ *     security review M3).
  *   v1.2.0 — 2026-11-26 — An agent an operator service made, required or not, is not moved: 403
  *     OPERATOR_SERVICE_KEY (services/operator-services/service-key.ts).
  *   v1.1.0 — 2026-10-11 — A resident agent moved to a connector that keeps no agent running
@@ -44,6 +47,7 @@ import { findConnector, setWanted } from '../../services/connector/registry.js';
 import { emitChange } from '../../services/event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { serviceKeyRefusal } from '../../services/operator-services/service-key.js';
+import { approvingPat, PAT_GONE } from '../../services/pat-approvals.js';
 
 /** The refusals that mean the named connector is not connected. */
 const NOT_CONNECTED = new Set(['NO_DAEMON', 'DAEMON_NOT_CONNECTED']);
@@ -106,6 +110,16 @@ export function registerAgentMoveRoute(router: Router, config: AimeatConfig, sto
       reason: `${target.name ?? 'That connector'} starts a worker per job and keeps no agent running, so ${label} runs as spawn there.`,
     } : null;
     const applyRunMode = async () => { if (corrected) await storage.updateAgent(record.gaii, { runMode: 'spawn' }); };
+
+    // This press is the approval the new key comes from: the agent records the access token whose
+    // session pressed, or null for the person's own sign-in. Revoking that token ends the agent's
+    // credentials, and the enrolment refuses the agent once the token is gone (services/pat-approvals.ts).
+    const viaPat = await approvingPat(storage, req.auth);
+    if (viaPat === false) {
+      res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', PAT_GONE));
+      return;
+    }
+    await storage.updateAgent(record.gaii, { approvedByPat: viaPat });
 
     // A waiting agent's order is changed first, so the connector it was ordered to before is no
     // longer offered it, whatever the offer below answers.

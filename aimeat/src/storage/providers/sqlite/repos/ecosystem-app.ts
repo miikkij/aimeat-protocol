@@ -16,6 +16,8 @@
  *     (one per owner+app) with upsert/get/delete/list-by-owner.
  *   v1.3.0 — 2026-06-16 — Persist the app's OWN bilingual Markdown `setup` guide ({ fi, en }) as a
  *     JSON column on both eco_auth and ecosystem_apps (mirrors capabilities/automation).
+ *   v1.5.0 — 2026-12-13 — `approvedByPat` on create, update and read: the access token whose session
+ *     gave the approval (migration 0163).
  *   v1.4.0 — 2026-10-22 — Read `capabilityApprovals` and write it only by compare-and-swap
  *     (swapEcosystemAppCapabilityApprovals); secaudit 2026-10, capability-invoke ecosystem source.
  */
@@ -46,6 +48,7 @@ function deserializeEcosystemApp(row: Record<string, unknown>): EcosystemAppReco
   // Set only when the owner was asked something, so a record without approvals reads as before.
   const approvals = row.capabilityApprovals ? JSON.parse(row.capabilityApprovals as string) as EcoCapabilityApproval[] : [];
   if (approvals.length) record.capabilityApprovals = approvals;
+  if (row.approvedByPat) record.approvedByPat = row.approvedByPat as string;
   return record;
 }
 
@@ -70,8 +73,8 @@ export function swapEcosystemAppCapabilityApprovals(
 export function createEcosystemApp(db: Database.Database, app: EcosystemAppRecord): EcosystemAppRecord {
   try {
     db.prepare(
-      `INSERT INTO ecosystem_apps (geai, app, owner, displayName, description, publicKey, scopes, dataAreas, boundRef, status, morselBalance, capabilities, automation, setup, createdAt, lastSeen)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO ecosystem_apps (geai, app, owner, displayName, description, publicKey, scopes, dataAreas, boundRef, status, morselBalance, capabilities, automation, setup, createdAt, lastSeen, approvedByPat)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       app.geai, app.app, app.owner,
       app.displayName ?? null, app.description ?? null,
@@ -84,6 +87,7 @@ export function createEcosystemApp(db: Database.Database, app: EcosystemAppRecor
       app.automation ? JSON.stringify(app.automation) : null,
       app.setup ? JSON.stringify(app.setup) : null,
       app.createdAt, app.lastSeen,
+      app.approvedByPat ?? null,
     );
     return app;
   } catch (err: unknown) {
@@ -113,7 +117,8 @@ export function updateEcosystemApp(db: Database.Database, geai: string, updates:
   const updated = { ...existing, ...updates };
   db.prepare(
     `UPDATE ecosystem_apps SET app = ?, owner = ?, displayName = ?, description = ?, publicKey = ?,
-     scopes = ?, dataAreas = ?, boundRef = ?, status = ?, morselBalance = ?, capabilities = ?, automation = ?, setup = ?, createdAt = ?, lastSeen = ?
+     scopes = ?, dataAreas = ?, boundRef = ?, status = ?, morselBalance = ?, capabilities = ?, automation = ?, setup = ?, createdAt = ?, lastSeen = ?,
+     approvedByPat = ?
      WHERE geai = ?`
   ).run(
     updated.app, updated.owner,
@@ -127,6 +132,7 @@ export function updateEcosystemApp(db: Database.Database, geai: string, updates:
     updated.automation ? JSON.stringify(updated.automation) : null,
     updated.setup ? JSON.stringify(updated.setup) : null,
     updated.createdAt, updated.lastSeen,
+    updated.approvedByPat ?? null,
     geai,
   );
   return updated;

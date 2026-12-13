@@ -7,6 +7,8 @@
  *   approvals, plus the bulk delete of refresh tokens by GAII. Approvals are keyed by the unique
  *   (clientId, gaii) pair. Translated 1:1 from the Prisma implementation.
  * @version-history
+ *   2026-12-13 — approvedByPat on refresh-token create and read; deleteOAuthRefreshTokensApprovedByPats
+ *     (migration 0163; security review M3).
  *   2026-10-25 — deleteUnusedOAuthClients: a client registered before a cutoff that no refresh token
  *     and no approval names is deleted (secaudit2026oct22, dcr-unbounded-client-records).
  *   v1.1.0 — 2026-09-09 — deleteOAuthClient, listOAuthClients, deleteOAuthRefreshTokensByClient,
@@ -32,6 +34,7 @@ function mapRefreshToken(r: Selectable<OAuthRefreshToken>): OAuthRefreshTokenRec
   return {
     tokenHash: r.tokenHash, clientId: r.clientId, gaii: r.gaii, owner: r.owner,
     roles: r.roles ?? [], createdAt: iso(r.createdAt),
+    ...(r.approvedByPat ? { approvedByPat: r.approvedByPat } : {}),
   };
 }
 
@@ -71,7 +74,7 @@ export const oauthMethods = {
   async createOAuthRefreshToken(this: PostgresKyselyStorage, token: OAuthRefreshTokenRecord): Promise<void> {
     await this.db.insertInto('OAuthRefreshToken').values({
       tokenHash: token.tokenHash, clientId: token.clientId, gaii: token.gaii, owner: token.owner,
-      roles: token.roles, createdAt: new Date(token.createdAt),
+      roles: token.roles, createdAt: new Date(token.createdAt), approvedByPat: token.approvedByPat ?? null,
     }).execute();
   },
 
@@ -87,6 +90,13 @@ export const oauthMethods = {
 
   async deleteOAuthRefreshTokensByGaii(this: PostgresKyselyStorage, gaii: string): Promise<number> {
     const r = await this.db.deleteFrom('OAuthRefreshToken').where('gaii', '=', gaii).executeTakeFirst();
+    return Number(r.numDeletedRows ?? 0);
+  },
+
+  async deleteOAuthRefreshTokensApprovedByPats(this: PostgresKyselyStorage, owner: string, patIds: readonly string[]): Promise<number> {
+    if (patIds.length === 0) return 0;
+    const r = await this.db.deleteFrom('OAuthRefreshToken')
+      .where('owner', '=', owner).where('approvedByPat', 'in', [...patIds]).executeTakeFirst();
     return Number(r.numDeletedRows ?? 0);
   },
 

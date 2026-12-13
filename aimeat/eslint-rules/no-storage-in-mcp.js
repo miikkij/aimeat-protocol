@@ -41,6 +41,8 @@
  * @usage
  *   'aimeat/no-storage-in-mcp': 'error'
  * @version-history
+ *   v1.3.7 — 2026-12-13 — oauth-token-revoke.ts inherits oauth.ts's line: POST /v1/mcp/token/revoke moved
+ *     there unchanged (max-file-lines); the count of offenders does not grow.
  *   v1.3.6 — 2026-11-14 — Structure programme unit 2b, batch 4: six files leave EXEMPT (23 → 17).
  *     Part 1: organisms.ts and workspaces.ts; part 2: apps-fork.ts, consent.ts, exchange-run.ts and
  *     knowledge.ts (the lines below). boards.ts keeps its entry for its one remaining read.
@@ -99,6 +101,7 @@ const EXEMPT = new Set([
   'src/mcp/extensions.ts',
   'src/mcp/memory-extended.ts',
   'src/mcp/oauth.ts',
+  'src/mcp/oauth-token-revoke.ts',     // extraction out of oauth.ts (max-file-lines): the token revocation endpoint
   'src/mcp/operator-config.ts',
   'src/mcp/skills.ts',
   'src/mcp/wallet-extended.ts',

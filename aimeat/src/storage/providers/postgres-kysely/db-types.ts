@@ -52,6 +52,7 @@ export interface Agent {
   helloFacts: Json | null;
   capabilityMap: Json | null;
   allowedOrigins: string[] | null;
+  approvedByPat: string | null;
   capabilities: string[] | null;
   createdAt: Generated<Timestamp>;
   dailySpendLimit: number | null;
@@ -1398,6 +1399,7 @@ export interface AppGrant {
   app: string;
   appName: string;
   appOrigin: string;
+  approvedByPat: string | null;
   createdAt: Generated<Timestamp>;
   gaii: string;
   grantId: string;
@@ -1783,6 +1785,7 @@ export interface EcoAutomationRecipe {
 
 export interface EcosystemApp {
   app: string;
+  approvedByPat: string | null;
   automation: Json | null;
   boundRef: string | null;
   capabilities: Json | null;
@@ -2248,6 +2251,7 @@ export interface OAuthClient {
 }
 
 export interface OAuthRefreshToken {
+  approvedByPat: string | null;
   clientId: string;
   createdAt: Generated<Timestamp>;
   gaii: string;

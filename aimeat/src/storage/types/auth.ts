@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Auth, OAuth, device/eco authorization, consent, and identity-verification record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.5.0 — 2026-12-13 — AppGrantRecord.approvedByPat and OAuthRefreshTokenRecord.approvedByPat: the
+ *     access token whose session approved, so revoking that token ends the grant (migration 0163).
  *   v1.4.0 — 2026-11-02 — VerificationNonceRecord type `two_step_setup`: the setup token of a required
  *     two-step enrolment (services/two-step-setup.ts).
  *   v1.3.0 — 2026-10-12 — ConsentRecord.scope is the reach `local` | `federation` | `auth`
@@ -44,6 +46,12 @@ export interface OAuthRefreshTokenRecord {
   owner: string;
   roles: string[];
   createdAt: string;
+  /**
+   * The personal access token whose session approved the MCP client on the consent page, or absent
+   * for the person's own sign-in. A refresh mints nothing once that token is gone, and revoking it
+   * deletes the row (services/pat-approvals.ts, migration 0163).
+   */
+  approvedByPat?: string | null;
 }
 
 export interface OAuthApprovalRecord {
@@ -86,6 +94,12 @@ export interface AppGrantRecord {
    * the owner takes them away. Always a subset of `scopes`.
    */
   ownerAddedScopes?: string[];
+  /**
+   * The personal access token whose session gave the current approval (POST
+   * /v1/app-grants/authorize-consent), or null when the person approved it in another way. Revoking
+   * that token revokes the grant (services/pat-approvals.ts, migration 0163).
+   */
+  approvedByPat?: string | null;
   refreshTokenHash: string | null;  // SHA-256 of current refresh token; null once revoked
   createdAt: string;          // ISO
   lastUsedAt: string | null;  // ISO

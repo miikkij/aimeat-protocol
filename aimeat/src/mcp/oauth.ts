@@ -12,6 +12,12 @@
  *   import { registerOAuthRoutes } from './oauth.js';
  *   registerOAuthRoutes(router, config, storage);
  * @version-history
+ *   2026-12-13 — A consent given by a session on a personal access token is part of that token: the code
+ *     carries it, the access tokens minted from it carry its id (`pat`, refused per request once it is
+ *     revoked), and the refresh token keeps it, renews only while it stands and is deleted when it is
+ *     revoked. A token revoked while the code or the refresh row is written answers 401 or
+ *     invalid_grant (services/pat-approvals.ts; security review M3). POST /v1/mcp/token/revoke moved
+ *     unchanged to mcp/oauth-token-revoke.ts (max-file-lines).
  *   2026-12-08 — The token endpoint reads the client's credentials from an HTTP Basic header too
  *     (client_secret_basic, mcp/oauth-client-auth.ts v1.1.0), on both grants; a refused Basic client
  *     gets the `WWW-Authenticate: Basic` challenge.
@@ -112,6 +118,8 @@ import { serviceKeyRefusal } from '../services/operator-services/service-key.js'
 import {
     hasUnknownResource, mcpOAuthLaxLive, mcpResourceOf, noteLaxUse, pkceRefusal, resourceRefusal, resourceValues,
 } from './oauth-binding.js';
+import { approvingPat, patStillLive, PAT_GONE } from '../services/pat-approvals.js';
+import { registerOAuthTokenRevokeRoute } from './oauth-token-revoke.js';
 
 // OAuth 2.1: an authorization code lives 10 minutes and is used once. Its row is kept a day past
 // that, so a late exchange still answers "expired" rather than "invalid", as the in-memory map did.
@@ -136,6 +144,8 @@ interface AuthorizationCode {
      * redeemed for an agent an operator service made, whose key is the service's (S2).
      */
     keyProof?: boolean;
+    /** The personal access token whose session gave the consent, if one did (services/pat-approvals.ts). */
+    viaPat?: string | null;
 }
 
 /**
@@ -537,6 +547,14 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
             return;
         }
 
+        // A session on a personal access token consents and stays able to; the code carries the token,
+        // and what it mints ends with it (services/pat-approvals.ts).
+        const viaPat = await approvingPat(storage, ownerPayload);
+        if (viaPat === false) {
+            res.status(401).json({ error: 'access_denied', error_description: PAT_GONE });
+            return;
+        }
+
         // Issue authorization code
         const code = randomBytes(32).toString('hex');
         // The name the server knows, registered or read from the client's own document. The posted
@@ -557,7 +575,14 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
             resources: consentResources,
             expiresAt: codeExpiresAt,
             issuedAt: new Date().toISOString(),
+            viaPat,
         }, codeExpiresAt + CODE_ROW_KEPT_MS);
+        // The token revoked while the code was written: the code is taken back.
+        if (viaPat && !await patStillLive(storage, viaPat)) {
+            await authCodes.take(code);
+            res.status(401).json({ error: 'access_denied', error_description: PAT_GONE });
+            return;
+        }
         noteIssuedCode(config, code_challenge, consentResources);
 
         // The record of what the owner approved: this client, as this agent, with the agent's own
@@ -697,6 +722,14 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
                     return;
                 }
             }
+            // A consent a session on an access token gave mints only while that token stands, and what it
+            // mints names it: the access token carries `pat`, which the per-request check reads
+            // (auth/credential-revoked.ts patGone), and the refresh token keeps it (services/pat-approvals.ts).
+            const viaPat = authCode.viaPat ?? null;
+            if (viaPat && !await patStillLive(storage, viaPat)) {
+                res.status(400).json({ error: 'invalid_grant', error_description: PAT_GONE });
+                return;
+            }
             const accessToken = await issueJWT({
                 sub: authCode.gaii,
                 owner: authCode.owner,
@@ -705,6 +738,7 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
                 scopes: codeAgent.defaultScopes ?? config.defaultAgentScopes,
                 mcp_client: authCode.clientName || client_id,
                 aud: audience,
+                ...(viaPat ? { pat: viaPat } : {}),
             }, config.jwtTtlSeconds);
 
             const refreshTok = randomBytes(32).toString('hex');
@@ -717,7 +751,14 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
                 owner: authCode.owner,
                 roles: authCode.roles,
                 createdAt: new Date().toISOString(),
+                approvedByPat: viaPat,
             });
+            // The token revoked while the row was written: the revoke may have read the rows before it.
+            if (viaPat && !await patStillLive(storage, viaPat)) {
+                await storage.deleteOAuthRefreshToken(hashToken(refreshTok));
+                res.status(400).json({ error: 'invalid_grant', error_description: PAT_GONE });
+                return;
+            }
             // A person signed in with this program: the inventory of AI tools reads it connected.
             await noteClient({ storage, config }, codeProgram, 'signed-in');
 
@@ -776,6 +817,12 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
                 res.status(400).json({ error: 'invalid_grant', error_description: serviceKey.message });
                 return;
             }
+            // A consent a session on an access token gave renews only while that token stands (services/pat-approvals.ts).
+            const viaPat = existing.approvedByPat ?? null;
+            if (viaPat && !await patStillLive(storage, viaPat)) {
+                res.status(400).json({ error: 'invalid_grant', error_description: PAT_GONE });
+                return;
+            }
             // A refresh must not widen what the original grant carried.
             const refreshAgent = cut.agent;
             const newAccessToken = await issueJWT({
@@ -785,6 +832,7 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
                 roles: existing.roles,
                 scopes: refreshAgent.defaultScopes ?? config.defaultAgentScopes,
                 aud: audience,
+                ...(viaPat ? { pat: viaPat } : {}),
             }, config.jwtTtlSeconds);
 
             const newRefreshTok = randomBytes(32).toString('hex');
@@ -796,7 +844,14 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
                 owner: existing.owner,
                 roles: existing.roles,
                 createdAt: new Date().toISOString(),
+                approvedByPat: viaPat,
             });
+            // The approving access token revoked while this row was written: taken back, as below.
+            if (viaPat && !await patStillLive(storage, viaPat)) {
+                await storage.deleteOAuthRefreshToken(hashToken(newRefreshTok));
+                res.status(400).json({ error: 'invalid_grant', error_description: PAT_GONE });
+                return;
+            }
             // A cut that ran after the agent read above deleted the rows present then, not this one:
             // read again, and take this row back if one did.
             if (await cutHappenedSince(storage, existing.gaii, agentCutMark(refreshAgent))) {
@@ -818,39 +873,8 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
         }
     });
 
-    // POST /v1/mcp/token/revoke — Token revocation (RFC 7009)
-    router.post('/v1/mcp/token/revoke', async (req: Request, res: Response) => {
-        const { token, token_type_hint } = req.body ?? {};
-
-        if (!token) {
-            res.status(400).json({ error: 'invalid_request', error_description: 'token is required' });
-            return;
-        }
-
-        // Try as access token (JWT) — add to JWT revocation list
-        if (token_type_hint !== 'refresh_token') {
-            try {
-                const { verifyJWT, revokeToken } = await import('../auth/jwt.js');
-                const payload = await verifyJWT(token);
-                if (payload && payload.exp) {
-                    await revokeToken(token, payload.exp);
-                    res.status(200).json({ revoked: true });
-                    return;
-                }
-            // eslint-disable-next-line aimeat/no-silent-catch -- not a valid JWT, try as refresh token
-            } catch { /* not a valid JWT, try as refresh token */ }
-        }
-
-        // Try as refresh token (hash and look up in storage)
-        const deleted = await storage.deleteOAuthRefreshToken(hashToken(token));
-        if (deleted) {
-            res.status(200).json({ revoked: true });
-            return;
-        }
-
-        // RFC 7009: always return 200, even if token not found
-        res.status(200).json({ revoked: true });
-    });
+    // POST /v1/mcp/token/revoke — Token revocation (RFC 7009): mcp/oauth-token-revoke.ts.
+    registerOAuthTokenRevokeRoute(router, storage);
 
     // The discovery documents (RFC 9728, RFC 8414): mcp/oauth-metadata.ts.
     registerOAuthMetadataRoutes(router, config, storage);

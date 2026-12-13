@@ -10,6 +10,8 @@
  * @structure applyAgentRuntimeColumns(safeAddColumn)
  * @usage applyAgentRuntimeColumns(safeAddColumn) from sqlite/schema.ts initializeSchema.
  * @version-history
+ *   v1.9.0 — 2026-12-13 — agents.approvedByPat and ecosystem_apps.approvedByPat: the access token whose
+ *     session gave the approval (migration 0163).
  *   v1.8.0 — 2026-12-13 — agents.identities, helloFacts and capabilityMap (migration 0161).
  *   v1.7.0 — 2026-12-05 — agents.managedBy and managedGroups (migration 0150).
  *   v1.6.0 — 2026-12-03 — agents.pqPublicKey and pqPinnedAt (migration 0142).
@@ -94,9 +96,15 @@ export function applyAgentRuntimeColumns(safeAddColumn: SafeAddColumn): void {
   safeAddColumn('agents', 'identities', 'TEXT');
   safeAddColumn('agents', 'helloFacts', 'TEXT');
   safeAddColumn('agents', 'capabilityMap', 'TEXT');
+  // The personal access token whose session approved the agent's current key, or NULL; revoking
+  // that token ends the agent's credentials (migration 0163; services/pat-approvals.ts).
+  safeAddColumn('agents', 'approvedByPat', 'TEXT');
 
   // The other principal kind beside agents: an outside (ecosystem) app. Which capabilities of other
   // accounts the owner allowed to run one of its actions, and the requests waiting for an answer.
   // JSON list, '[]' when none. Mirrors Postgres migration 0112.
   safeAddColumn('ecosystem_apps', 'capabilityApprovals', "TEXT NOT NULL DEFAULT '[]'");
+  // The personal access token whose session gave the outside app's current approval, or NULL
+  // (migration 0163; services/pat-approvals.ts).
+  safeAddColumn('ecosystem_apps', 'approvedByPat', 'TEXT');
 }

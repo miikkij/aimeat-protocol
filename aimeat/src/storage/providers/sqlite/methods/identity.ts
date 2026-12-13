@@ -15,6 +15,8 @@
  *   v1.14.0 — 2026-12-03 — listAgentsPage: a keyset page of agents in GAII byte order.
  *   v1.13.0 — 2026-12-03 —An agent's pinned ML-DSA-65 key: pqPublicKey and pqPinnedAt (migration 0142).
  *   v1.12.0 — 2026-11-19 — countAgents: the total and the recently seen agents in one aggregate query.
+ *   2026-12-13 — approvedByPat on create, update and read: the access token whose session approved
+ *     the agent (migration 0163).
  *   2026-11-08 — deleteOwner keeps the person's schema locks in force under the erasure's pseudonym
  *     (repos/schema-lock-erasure.ts; secaudit2026nov08 round 14).
  *   v1.12.0 — 2026-11-20 — deleteOwner pseudonymises the person's agents as the maker in the value
@@ -299,8 +301,8 @@ export const identityMethods = {
       this.db.prepare(
         `INSERT INTO agents (gaii, name, owner, displayName, description, capabilities, publicKey, trustScore, morselBalance, createdAt, lastSeen, semantic, allowedOrigins, defaultScopes, federate,
          webhookUrl, webhookSecret, webhookEnabled, webhookLastSuccess, webhookLastFailure, webhookFailCount, platform, platformVersion, platformDetectedBy, model, modelDetectedBy, tags, mode, maxConcurrentTasks, consoleUrl, registeredBy,
-         runMode, runtimeSource, identityVersion, cardJws, cardIssuedAt, enrolledAt, mcpClient, mcpLastSeen, taskStart, stoppedAt, stoppedBy, clearance, taskStartFloor, taskStartAppWaits, managedBy, managedGroups)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         runMode, runtimeSource, identityVersion, cardJws, cardIssuedAt, enrolledAt, mcpClient, mcpLastSeen, taskStart, stoppedAt, stoppedBy, clearance, taskStartFloor, taskStartAppWaits, managedBy, managedGroups, approvedByPat)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         agent.gaii, agent.name, agent.owner,
         agent.displayName ?? null, agent.description ?? null,
@@ -336,6 +338,7 @@ export const identityMethods = {
         agent.taskStartAppWaits ? 1 : null,
         agent.managedBy ?? null,
         agent.managedBy ? JSON.stringify(agent.managedGroups ?? []) : null,
+        agent.approvedByPat ?? null,
       );
       return agent;
     } catch (err: unknown) {
@@ -392,7 +395,7 @@ export const identityMethods = {
        runMode = ?, runtimeSource = ?, identityVersion = ?, cardJws = ?, cardIssuedAt = ?, enrolledAt = ?,
        mcpClient = ?, mcpLastSeen = ?, taskStart = ?, stoppedAt = ?, stoppedBy = ?, clearance = ?, taskStartFloor = ?,
        credentialsValidAfter = ?, taskStartAppWaits = ?, pqPublicKey = ?, pqPinnedAt = ?,
-       managedBy = ?, managedGroups = ?, identities = ?, helloFacts = ?, capabilityMap = ?
+       managedBy = ?, managedGroups = ?, identities = ?, helloFacts = ?, capabilityMap = ?, approvedByPat = ?
        WHERE gaii = ?`
     ).run(
       updated.name, updated.owner,
@@ -447,6 +450,7 @@ export const identityMethods = {
       updated.identities ? JSON.stringify(updated.identities) : null,
       updated.helloFacts ? JSON.stringify(updated.helloFacts) : null,
       updated.capabilityMap ? JSON.stringify(updated.capabilityMap) : null,
+      updated.approvedByPat ?? null,
       gaii,
     );
     return updated;
@@ -572,6 +576,7 @@ export const identityMethods = {
     const floor = floorListOf(row.taskStartFloor);
     if (floor) record.taskStartFloor = floor;
     if (row.credentialsValidAfter) record.credentialsValidAfter = row.credentialsValidAfter as string;
+    if (row.approvedByPat) record.approvedByPat = row.approvedByPat as string;
     if (row.taskStartAppWaits === 1) record.taskStartAppWaits = true;
     if (row.pqPublicKey) { record.pqPublicKey = row.pqPublicKey as string; record.pqPinnedAt = (row.pqPinnedAt as string | null) ?? null; }
     // floorListOf reads any JSON list of words kept in TEXT; unreadable reads as no groups, which gives no permissions.

@@ -13,6 +13,8 @@
  * @structure hashGrantToken() · GrantSpec · upsertAppGrant()
  * @usage const { grantId, rawRefresh, scopes } = await upsertAppGrant(storage, spec, existing);
  * @version-history
+ *   v1.1.0 — 2026-12-13 — GrantSpec.approvedByPat: the access token whose session approved, written on
+ *     the grant so revoking that token revokes it (services/pat-approvals.ts; security review M3).
  *   v1.0.0 — 2026-10-04 — Extracted verbatim from routes/app-grants.ts (upsertGrant).
  */
 import { createHash, randomBytes } from 'node:crypto';
@@ -26,6 +28,12 @@ export function hashGrantToken(token: string): string {
 
 export interface GrantSpec {
   app: string; appName: string; appOrigin: string; owner: string; gaii: string; scopes: string[]; shown?: string[];
+  /**
+   * The approval's access token (services/pat-approvals.ts): its id, or null for the person's own
+   * sign-in, which clears an earlier token's mark. Left out (the silent bridge, the install set), the
+   * grant keeps what it had.
+   */
+  approvedByPat?: string | null;
 }
 
 /**
@@ -53,7 +61,10 @@ export async function upsertAppGrant(
   const now = new Date().toISOString();
   const patchFor = (row: AppGrantRecord | null) => {
     const next = afterApproval(spec.scopes, row, spec.shown ?? []);
-    return { refreshTokenHash: hashGrantToken(rawRefresh), lastUsedAt: now, scopes: next.scopes, ownerAddedScopes: next.ownerAddedScopes };
+    return {
+      refreshTokenHash: hashGrantToken(rawRefresh), lastUsedAt: now, scopes: next.scopes, ownerAddedScopes: next.ownerAddedScopes,
+      ...(spec.approvedByPat !== undefined ? { approvedByPat: spec.approvedByPat } : {}),
+    };
   };
   if (existing) {
     const patch = patchFor(existing);
@@ -66,6 +77,7 @@ export async function upsertAppGrant(
       grantId, app: spec.app, appName: spec.appName, appOrigin: spec.appOrigin,
       owner: spec.owner, gaii: spec.gaii, scopes: spec.scopes,
       refreshTokenHash: hashGrantToken(rawRefresh), createdAt: now, lastUsedAt: now, revoked: false,
+      approvedByPat: spec.approvedByPat ?? null,
     });
     return { grantId, rawRefresh, scopes: spec.scopes };
   } catch (err) {

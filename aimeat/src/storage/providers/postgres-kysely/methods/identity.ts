@@ -11,6 +11,7 @@
  *   2026-12-13 — deleteAgent clears the agent's Agent v2 tasks, turns and push targets
  *     (methods/agent-v2-erasure.ts).
  *   2026-12-05 — managedBy and managedGroups on create, update and read; the groups are a JSON list in TEXT (migration 0150).
+ *   2026-12-13 — approvedByPat on create and read (migration 0163); updateAgent passes it through.
  *   2026-12-03 — listAgentsPage: a keyset page of agents in GAII byte order (COLLATE "C").
  *   2026-12-03 — pqPublicKey and pqPinnedAt on read (migration 0142); updateAgent passes them through.
  *   2026-11-19 — countAgents: the total and the recently seen agents in one aggregate query.
@@ -108,6 +109,7 @@ function toAgentRecord(r: Selectable<Agent>): AgentRecord {
     ...(r.clearance ? { clearance: r.clearance } : {}),
     ...(floorListOf(r.taskStartFloor) ? { taskStartFloor: floorListOf(r.taskStartFloor) } : {}),
     ...(r.credentialsValidAfter ? { credentialsValidAfter: r.credentialsValidAfter } : {}),
+    ...(r.approvedByPat ? { approvedByPat: r.approvedByPat } : {}),
     ...(r.pqPublicKey ? { pqPublicKey: r.pqPublicKey, pqPinnedAt: r.pqPinnedAt ?? null } : {}),
     // floorListOf reads any JSON list of words kept in TEXT; unreadable reads as no groups, which gives no permissions.
     ...(r.managedBy ? { managedBy: r.managedBy, managedGroups: floorListOf(r.managedGroups) ?? [] } : {}),
@@ -232,6 +234,7 @@ export const identityMethods = {
       taskStartFloor: a.taskStartFloor?.length ? JSON.stringify(a.taskStartFloor) : null,
       taskStartAppWaits: a.taskStartAppWaits ? true : null,
       managedBy: a.managedBy ?? null, managedGroups: a.managedBy ? JSON.stringify(a.managedGroups ?? []) : null,
+      approvedByPat: a.approvedByPat ?? null,
       tags: a.tags ?? [], createdAt: new Date(a.createdAt), lastSeen: new Date(a.lastSeen),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any).returningAll().execute();

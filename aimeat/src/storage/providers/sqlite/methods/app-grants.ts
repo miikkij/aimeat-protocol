@@ -8,6 +8,8 @@
  * @structure appGrantMethods
  * @usage Object.assign(SqliteStorage.prototype, appGrantMethods) in ../index.ts
  * @version-history
+ *   v1.4.0 — 2026-12-13 — approvedByPat on create, update and read: the access token whose session
+ *     approved the grant (migration 0163).
  *   v1.3.0 — 2026-12-08 — moveAppGrantsForApp: one UPDATE re-keys every live grant of one app.
  *   v1.2.0 — 2026-11-19 — revokeAppGrantsForApp: one UPDATE for every live grant of one app.
  *   v1.1.0 — 2026-10-18 — setAppGrantScopesIf: the scope list written only if it still equals the list read (check:atomic-writes, boot migrations).
@@ -35,14 +37,15 @@ export const appGrantMethods = {
 
   async createAppGrant(this: SqliteStorage, grant: AppGrantRecord): Promise<AppGrantRecord> {
     this.db.prepare(
-      `INSERT INTO app_grants (grantId, app, appName, appOrigin, owner, gaii, scopes, spendCapMorsels, spentMorsels, ownerAddedScopes, refreshTokenHash, createdAt, lastUsedAt, revoked)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO app_grants (grantId, app, appName, appOrigin, owner, gaii, scopes, spendCapMorsels, spentMorsels, ownerAddedScopes, refreshTokenHash, createdAt, lastUsedAt, revoked, approvedByPat)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       grant.grantId, grant.app, grant.appName, grant.appOrigin, grant.owner, grant.gaii,
       JSON.stringify(grant.scopes), grant.spendCapMorsels ?? null, grant.spentMorsels ?? 0,
       JSON.stringify(grant.ownerAddedScopes ?? []),
       grant.refreshTokenHash, grant.createdAt, grant.lastUsedAt,
       grant.revoked ? 1 : 0,
+      grant.approvedByPat ?? null,
     );
     return grant;
   },
@@ -83,7 +86,7 @@ export const appGrantMethods = {
 
   async updateAppGrant(this: SqliteStorage, 
     grantId: string,
-    updates: Partial<Pick<AppGrantRecord, 'refreshTokenHash' | 'lastUsedAt' | 'revoked' | 'scopes' | 'spendCapMorsels' | 'spentMorsels' | 'scopesFixedAt' | 'ownerAddedScopes'>>,
+    updates: Partial<Pick<AppGrantRecord, 'refreshTokenHash' | 'lastUsedAt' | 'revoked' | 'scopes' | 'spendCapMorsels' | 'spentMorsels' | 'scopesFixedAt' | 'ownerAddedScopes' | 'approvedByPat'>>,
   ): Promise<AppGrantRecord | null> {
     const sets: string[] = [];
     const params: unknown[] = [];
@@ -95,6 +98,7 @@ export const appGrantMethods = {
     if (updates.spendCapMorsels !== undefined) { sets.push('spendCapMorsels = ?'); params.push(updates.spendCapMorsels); }
     if (updates.spentMorsels !== undefined) { sets.push('spentMorsels = ?'); params.push(updates.spentMorsels); }
     if (updates.scopesFixedAt !== undefined) { sets.push('scopesFixedAt = ?'); params.push(updates.scopesFixedAt); }
+    if (updates.approvedByPat !== undefined) { sets.push('approvedByPat = ?'); params.push(updates.approvedByPat); }
     if (sets.length === 0) return this.getAppGrant(grantId);
     params.push(grantId);
     const result = this.db.prepare(`UPDATE app_grants SET ${sets.join(', ')} WHERE grantId = ?`)
@@ -142,6 +146,7 @@ export const appGrantMethods = {
       createdAt: row.createdAt as string,
       lastUsedAt: (row.lastUsedAt as string | null) ?? null,
       revoked: (row.revoked as number) === 1,
+      ...(row.approvedByPat ? { approvedByPat: row.approvedByPat as string } : {}),
     };
   },
 };

@@ -11014,6 +11014,10 @@ paths:
         the scopes outside every wildcard, which it grants only when the app already held them from an
         earlier approval; the answer's `held_back_scopes` names the ones not granted, and naming them
         in `scopes` grants them.
+        An approval by a session on a personal access token (the raw token or a JWT exchanged from
+        it) is part of that token: revoking the token sets the app's status to `revoked` and ends its
+        sessions, and the app's record and data stay. A token revoked while the approval is written
+        answers 401.
       tags: [Ecosystem Apps]
       security:
         - BearerAuth: []
@@ -12310,7 +12314,7 @@ paths:
     delete:
       operationId: revokeAccessToken
       summary: Revoke an access token
-      description: Revocation takes effect immediately — the next request with the token is rejected. The tokens made by a session that ran on this token, and the tokens made from those, are revoked with it.
+      description: Revocation takes effect immediately — the next request with the token is rejected. The tokens made by a session that ran on this token, and the tokens made from those, are revoked with it. What a session on any of those tokens approved ends too, and nothing it stored is deleted - an agent it approved, created, imported, rekeyed or gave a key-and-card key (POST /v1/agents/verify, the same-owner approval of POST /v1/agents/device-authorize, POST /v1/agents, POST /v1/agents/import, POST /v1/agents/{gaii}/rekey, an approved agent proposal, the basic agents, attach, move and migrate) gets a key nobody holds and its credentials end; an app grant (POST /v1/app-grants/authorize-consent) is revoked; an ecosystem app (POST /v1/ecosystem-apps/{userCode}/approve) gets the status `revoked` and its sessions end; and an MCP client it consented to (POST /v1/mcp/authorize-consent) loses its refresh tokens and its access tokens are refused. An approval the person gave in another way is not touched.
       tags: [Auth]
       security:
         - BearerAuth: []
@@ -12431,6 +12435,10 @@ paths:
         SUBSET of the requested scopes (the consent page's per-scope checkboxes, revealed by "Show
         the exact permissions") — values not in the request are ignored; omit to grant everything
         requested.
+        An approval by a session on a personal access token (the raw token or a JWT exchanged from
+        it) is part of that token: revoking the token revokes the grant, as DELETE
+        /v1/app-grants/{grantId} does. A token revoked while the code is written answers 401, and
+        the code exchange answers 401 INVALID_GRANT when the token is revoked by then.
       tags: [Auth]
       security:
         - BearerAuth: []
@@ -13807,6 +13815,9 @@ paths:
         connected answers 409 `DAEMON_NOT_CONNECTED` rather than being served by the other machine —
         "run this on my laptop" answered by the server is not a smaller version of the request. A
         connector older than 2026-09-01 sends no id and is one unnamed daemon, exactly as before.
+        A press by a session on a personal access token is part of that token: revoking the token
+        ends the agents' credentials, and the agents stay. A token revoked while they are written
+        answers 401 and takes back what the press made.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -14148,6 +14159,9 @@ paths:
         with none gets one made from the agent's name and purpose. The runtime publishes the first
         entry to the agent's offers when the agent starts. The entry has no price and no visibility,
         so the published offer is the owner's own until they change it.
+        An approval by a session on a personal access token is part of that token: revoking the
+        token ends the agent's credentials, and the agent stays. A token revoked while the agent is
+        written answers 401, makes nothing and leaves the proposal open.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -14526,7 +14540,8 @@ paths:
         through the migration route instead so the record upgrade and the key pinning stay one step.
 
         Everything in the offer comes from the stored record -- scopes included -- never from this
-        request.
+        request. A press by a session on a personal access token is part of that token: revoking
+        the token ends the key it gave, and the agent stays.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -14588,6 +14603,8 @@ paths:
 
         The agent's record, definition, permissions, schedules and tasks are on the node and do not
         move. Files a runtime kept on the old machine's own disk stay there.
+        A move by a session on a personal access token is part of that token: revoking the token
+        ends the key it gave, and the agent stays.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -14679,6 +14696,9 @@ paths:
 
         The submission must cover EVERY agent the grant names. A partial submit would spend the
         grant and leave the rest permanently unenrolled with nothing saying why.
+        An agent whose approval a session on a personal access token gave, when that token is now
+        revoked or expired, is refused as a card defect: the approval has ended. One whose token is
+        revoked while its key is pinned gets no credential and is named in `approval_ended`.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -14825,6 +14845,8 @@ paths:
 
         Omit `agents` to move everything that cannot sign in. Name them to move a subset, including
         one that is merely expiring. At most 50 per press.
+        A press by a session on a personal access token is part of that token: revoking the token
+        ends the keys it gave, and the agents stay.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -17045,7 +17067,9 @@ paths:
         immediately (`auto_approved: true`) and the first device-token poll returns the
         credentials — no manual consent step. Never cross-owner; an agent approver cannot
         grant scopes beyond its own token's (such requests stay pending for manual consent).
-        Operators can disable with AIMEAT_SAME_OWNER_AUTO_APPROVE=false.
+        Operators can disable with AIMEAT_SAME_OWNER_AUTO_APPROVE=false. An approval by a
+        session on a personal access token is part of that token: revoking the token ends the
+        agent's credentials, and the agent and its data stay (DELETE /v1/access/tokens/{id}).
 
         OPERATOR SERVICE (tested before the same-owner auto-approval): the operator's setting
         `agents.operator_services` names outside services every account gets an agent of; each entry
@@ -17493,6 +17517,10 @@ paths:
         Owner submits consent decision for a pending device authorization request. The owner token
         in the body takes the same check as a bearer token on any route: a revoked or signed-out
         token, and a token of an account that no longer holds the owner name, answer 401.
+        An owner token exchanged from a personal access token approves, and the approval is part
+        of that token: revoking the token ends the agent's credentials as a key rotation does (a key
+        nobody holds, its sessions and MCP OAuth refresh tokens ended), and the agent and its data
+        stay. A token revoked while the approval is written answers 401.
       tags: [Identity]
       requestBody:
         required: true
@@ -17797,7 +17825,7 @@ paths:
     post:
       operationId: registerAgent
       summary: Register agent
-      description: Create a new AI agent under an owner. Requires owner-level JWT.
+      description: Create a new AI agent under an owner. Requires owner-level JWT. An agent a session on a personal access token creates is part of that token - revoking the token ends the agent's credentials, and the agent stays; a token revoked while the agent is written answers 401.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -18532,6 +18560,9 @@ paths:
         Import an exported agent bundle. A new GAII is minted on this node,
         fresh Ed25519 keys are generated, trust is capped at 65, and the
         node's welcome bonus is applied.
+        An import by a session on a personal access token is part of that token: revoking the token
+        ends the agent's credentials, and the agent and what was imported stay. A token revoked
+        while the agent is written answers 401.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -18666,6 +18697,9 @@ paths:
         AI connected as this agent (Claude, ChatGPT, Claude Code and others) asks the owner to
         approve the connection once more the next time it connects. The answer says so in
         `note`, with `mcp_reconsent: true` and the number of ended refresh tokens.
+        A rekey by a session on a personal access token is part of that token: revoking the token
+        ends the new key's credentials, and the agent stays. A token revoked while the key is written
+        answers 401 and hands out no key.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -54533,6 +54567,9 @@ paths:
         `scope` lists them. The first exchange makes the agent, marked `managed_by` in GET
         /v1/agents. Limits per minute: 60 per network address, 60 per client, 600 per issuer (429
         `temporarily_unavailable` with Retry-After).
+        A code or refresh token from a consent a session on a personal access token gave mints only
+        while that token stands (else `invalid_grant`); its access tokens are refused once the token
+        is revoked.
       tags: [MCP]
       requestBody:
         required: true
@@ -106587,6 +106624,10 @@ paths:
         takes. The agent must belong to the same account.
 
         Errors here are bare OAuth error objects, not the AIMEAT envelope.
+
+        A consent given with an owner token exchanged from a personal access token is part of that
+        token: revoking it deletes the client's refresh tokens and refuses its access tokens, and the
+        agent stays. A token revoked while the code is written answers 401 `access_denied`.
       tags: [MCP]
       requestBody:
         required: true

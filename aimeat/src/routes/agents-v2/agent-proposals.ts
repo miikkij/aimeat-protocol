@@ -23,6 +23,10 @@
  * @structure nextStep() · registerAgentProposalRoutes()
  * @usage registerAgentProposalRoutes(router, config, storage);
  * @version-history
+ *   2026-12-13 — An approval by a session on a personal access token records that token on the agent,
+ *     and revoking the token ends the agent's credentials; a token revoked while the agent is written
+ *     answers 401, takes the agent back and leaves the proposal open (services/pat-approvals.ts;
+ *     security review M3).
  *   2026-12-05 — An approval is sent as a security event of the kind `agent` (services/agent/lifecycle-events.ts).
  *   2026-12-02 — GET lists each waiting proposal with `holds` and `place_default`: every permission its
  *     approval would give, the place's default included (Solo walk, A3).
@@ -102,6 +106,7 @@ import { serviceNameRefusal } from '../../services/operator-services/service-key
 import { mayLoosenStart } from '../../services/agent/task-rules.js';
 import { startCallerOf } from '../agent-tasks/helpers.js';
 import { agentApproved } from '../../services/agent/lifecycle-events.js';
+import { approvingPat, patStillLive, PAT_GONE } from '../../services/pat-approvals.js';
 
 const VALID_MODES = ['autonomous', 'interactive', 'task-runner', 'coordinator', 'workstation'];
 const VALID_RUN_MODES = ['resident', 'spawn'];
@@ -285,6 +290,15 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
       return;
     }
 
+    // A session on a personal access token approves and stays able to; the agent records the token,
+    // so revoking it ends the agent's credentials, and the enrolment refuses it once the token is
+    // gone (services/pat-approvals.ts). The person's own sign-in records null.
+    const viaPat = await approvingPat(storage, req.auth);
+    if (viaPat === false) {
+      res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', PAT_GONE));
+      return;
+    }
+
     const now = new Date().toISOString();
     const gaii = buildGAII(proposal.name, owner, config.nodeId);
     // What any crew agent needs to start, whatever the proposer wrote (services/agent/proposals.ts
@@ -325,7 +339,15 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
       // WHO ASKED, not who approved. `registeredBy` is the creation ledger and the fence the
       // sibling-delete gate reads; the owner approving is recorded as an account event below.
       registeredBy: proposal.proposed_by,
+      approvedByPat: viaPat,
     });
+    // The token revoked while the agent was written: the agent holds nothing yet, so it is taken back
+    // as a failed seed takes it back, and the proposal stays open for the person to approve.
+    if (viaPat && !await patStillLive(storage, viaPat)) {
+      await storage.deleteAgent(gaii);
+      res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', `${PAT_GONE}. Nothing was created, and the proposal is still open.`));
+      return;
+    }
     // Recorded as soon as the agent exists, so no other connector of this owner is offered it in
     // the meantime (services/agent/pending-enrolment.ts reads this).
     if (target) await setWanted({ config, storage }, owner, proposal.name, target.id);

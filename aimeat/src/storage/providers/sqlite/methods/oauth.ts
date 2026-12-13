@@ -8,6 +8,8 @@
  * @structure oauthMethods
  * @usage Object.assign(SqliteStorage.prototype, oauthMethods) in ../index.ts
  * @version-history
+ *   2026-12-13 — approvedByPat on refresh-token create and read; deleteOAuthRefreshTokensApprovedByPats
+ *     (migration 0163; security review M3).
  *   2026-10-25 — deleteUnusedOAuthClients: a client registered before a cutoff that no refresh token
  *     and no approval names is deleted (secaudit2026oct22, dcr-unbounded-client-records).
  *   v1.0.0 — 2026-10-05 — createOAuthClient, getOAuthClient, createOAuthRefreshToken, getOAuthRefreshToken,
@@ -63,11 +65,11 @@ export const oauthMethods = {
 
   async createOAuthRefreshToken(this: SqliteStorage, token: OAuthRefreshTokenRecord): Promise<void> {
     this.db.prepare(
-      `INSERT INTO oauth_refresh_tokens (tokenHash, clientId, gaii, owner, roles, createdAt)
-       VALUES (?, ?, ?, ?, ?, ?)`
+      `INSERT INTO oauth_refresh_tokens (tokenHash, clientId, gaii, owner, roles, createdAt, approvedByPat)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
     ).run(
       token.tokenHash, token.clientId, token.gaii, token.owner,
-      JSON.stringify(token.roles), token.createdAt,
+      JSON.stringify(token.roles), token.createdAt, token.approvedByPat ?? null,
     );
   },
 
@@ -81,6 +83,7 @@ export const oauthMethods = {
       owner: row.owner as string,
       roles: JSON.parse(row.roles as string),
       createdAt: row.createdAt as string,
+      ...(row.approvedByPat ? { approvedByPat: row.approvedByPat as string } : {}),
     };
   },
 
@@ -91,6 +94,14 @@ export const oauthMethods = {
 
   async deleteOAuthRefreshTokensByGaii(this: SqliteStorage, gaii: string): Promise<number> {
     const result = this.db.prepare('DELETE FROM oauth_refresh_tokens WHERE gaii = ?').run(gaii);
+    return result.changes;
+  },
+
+  async deleteOAuthRefreshTokensApprovedByPats(this: SqliteStorage, owner: string, patIds: readonly string[]): Promise<number> {
+    if (patIds.length === 0) return 0;
+    const result = this.db.prepare(
+      `DELETE FROM oauth_refresh_tokens WHERE owner = ? AND approvedByPat IN (${patIds.map(() => '?').join(', ')})`,
+    ).run(owner, ...patIds);
     return result.changes;
   },
 

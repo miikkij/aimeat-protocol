@@ -12,6 +12,8 @@
  *   block 1), or upgrades crash with "no such column" before the ALTER runs.
  * @usage initializeSchema(db) from sqlite/index.ts constructor.
  * @version-history
+ *   2026-12-13 — app_grants.approvedByPat and oauth_refresh_tokens.approvedByPat (migration 0163); agents and ecosystem_apps get theirs in
+ *     schema-columns-agents.ts.
  *   2026-12-13 — personal_access_tokens.parentId (migration 0162).
  *   2026-12-05 — companies.einvoiceAccountId and einvoiceAccountKeyEnc (migration 0146).
  *   2026-12-05 — package_instances.setInstall and dependencyInstances (migration 0145).
@@ -169,6 +171,11 @@ export function initializeSchema(db: Database.Database): void {
   // The words the owner added to this grant by hand (a JSON list), which the narrowing to the app's
   // own declaration keeps until the owner takes them away (0084).
   safeAddColumn('app_grants', 'ownerAddedScopes', 'TEXT');
+  // The personal access token whose session approved this grant, or NULL; revoking that token
+  // revokes the grant (0163; services/pat-approvals.ts).
+  safeAddColumn('app_grants', 'approvedByPat', 'TEXT');
+  // The same for an MCP client's refresh token, when a token's session gave the consent (0163).
+  safeAddColumn('oauth_refresh_tokens', 'approvedByPat', 'TEXT');
 
   // Owner session refresh tokens — add columns to existing sessions tables, then
   // index the lookup columns (must run AFTER the ALTERs so the columns exist).

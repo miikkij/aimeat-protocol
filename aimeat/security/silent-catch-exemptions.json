@@ -497,9 +497,9 @@
       "count": 1,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
-    "src/mcp/oauth.ts": {
+    "src/mcp/oauth-token-revoke.ts": {
       "count": 1,
-      "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
+      "reason": "Moved unchanged from src/mcp/oauth.ts with POST /v1/mcp/token/revoke on 2026-12-13 (that file's seeded entry of 2026-10-16). A token that is not a valid JWT is tried as a refresh token next; RFC 7009 answers 200 for an unknown token."
     },
     "src/mcp/tool-usage-wrap.ts": {
       "count": 1,

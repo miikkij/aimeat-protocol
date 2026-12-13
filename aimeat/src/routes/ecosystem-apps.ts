@@ -22,6 +22,11 @@
  *     eco-capability schedules/pending advisories cleaned up; deposited data preserved)
  * @usage app.use(ecosystemAppsRouter(config, storage, scheduler));
  * @version-history
+ *   2026-12-13 — An approval by a session on a personal access token records that token on the app
+ *     (`approvedByPat`); revoking the token sets the app's status to 'revoked' and ends its sessions,
+ *     and keeps its record and data. A token revoked while the approval is written answers 401 and
+ *     stops what it gave. The person's own sign-in records null (services/pat-approvals.ts; security
+ *     review M3).
  *   v1.13.1 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-19 — GET /v1/ecosystem-apps and DELETE /v1/ecosystem-apps/:app admit the owner's own
  *     agent holding account:security as well as the owner, never an app grant or an ecosystem app,
@@ -109,6 +114,8 @@ import { ecoHelloProofVerifies, markReturnProven, returnProven } from '../servic
 import { reconnectView } from './ecosystem-apps-reconnect.js';
 import { approvalScopes, ownTickWords } from '../services/ecosystem/own-tick-scopes.js';
 import { approvableDataAreas } from '../services/ecosystem/access.js';
+import { approvingPat, patStillLive, endEcosystemAppApproval } from '../services/pat-approvals.js';
+import { patApprovalHooks } from './pat-approval-hooks.js';
 
 /** Hello-integration request codes expire after 30 minutes (parallel to device-auth). */
 const ECO_AUTH_EXPIRY_MS = 1_800_000;
@@ -430,6 +437,14 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
     // re-approval after a fresh hello re-pins whatever key that hello carried (key rotation).
     const appPublicKey = request.publicKey ?? existing?.publicKey ?? '';
     const now = new Date().toISOString();
+    // A session on a personal access token approves as the owner and stays able to; the record keeps
+    // the token, so revoking it stops the app (services/pat-approvals.ts). The person's own sign-in
+    // records null, which also clears an earlier token's mark.
+    const viaPat = await approvingPat(storage, req.auth);
+    if (viaPat === false) {
+      res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', 'The access token this session runs on is revoked or expired'));
+      return;
+    }
 
     if (existing) {
       // A new key is a new holder: the owner approved replacing the key of a working connection (the
@@ -453,6 +468,7 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
         automation: request.automation ?? existing.automation,
         setup: request.setup ?? existing.setup,
         lastSeen: now,
+        approvedByPat: viaPat,
       });
     } else {
       await storage.createEcosystemApp({
@@ -472,6 +488,7 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
         setup: request.setup,
         createdAt: now,
         lastSeen: now,
+        approvedByPat: viaPat,
       });
     }
 
@@ -514,6 +531,14 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
         expires_at: expiresAt,
       },
     });
+    // The token revoked while this approval was written: the revoke may have read the outside apps
+    // before this one was marked, so this request stops what it gave.
+    if (viaPat && !await patStillLive(storage, viaPat)) {
+      await endEcosystemAppApproval(storage, geai, patApprovalHooks);
+      res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', 'The access token this session runs on is revoked or expired'));
+      emitChange('ecosystem-apps');
+      return;
+    }
 
     res.json(success(config.nodeId, {
       status: 'approved',

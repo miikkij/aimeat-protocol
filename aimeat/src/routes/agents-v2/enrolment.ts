@@ -34,6 +34,9 @@
  * @structure registerAgentV2EnrolRoute(router, config, storage)
  * @usage registerAgentV2EnrolRoute(router, config, storage);
  * @version-history
+ *   2026-12-13 — An agent whose approval a session on a now revoked or expired access token gave is
+ *     refused as a card defect, and one whose token is revoked while its key is pinned gets no
+ *     credential (`approval_ended`) and has the key ended (services/pat-approvals.ts; security review M3).
  *   2026-12-03 — Pinning an agent's Ed25519 key clears its ML-DSA-65 pin (pqPublicKey, pqPinnedAt): the
  *     agent pins its new post-quantum key on its next token exchange (routes/agents-v2/token.ts).
  *   2026-11-26 — A card for an agent an operator service made is refused, whatever grant names it: its key
@@ -68,6 +71,8 @@ import { emitChange } from '../../services/event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { serviceKeyRefusal } from '../../services/operator-services/service-key.js';
+import { patStillLive, endAgentApproval } from '../../services/pat-approvals.js';
+import { patApprovalHooks } from '../pat-approval-hooks.js';
 
 /**
  * More cards than any grant can legitimately carry. A bound, not a policy.
@@ -210,6 +215,11 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
         const serviceKey = await serviceKeyRefusal(storage, config, record.gaii, 'giving it a key of your own');
         if (serviceKey) defects.push({ field: 'name', reason: serviceKey.message });
       }
+      // The approval this key comes from was given by a session on an access token that is revoked or
+      // expired now: that approval has ended, so it gives no key (services/pat-approvals.ts).
+      if (defects.length === 0 && record?.approvedByPat && !await patStillLive(storage, record.approvedByPat)) {
+        defects.push({ field: 'name', reason: 'The approval of this agent was given with an access token that has since been revoked. The owner approves the agent again.' });
+      }
 
       // Proof of possession: the card verifies against the key it carries. This says "whoever wrote
       // this document holds this key" and deliberately nothing more — the owner's button press is
@@ -257,6 +267,7 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
     }
 
     const enrolled: Array<Record<string, unknown>> = [];
+    const approvalEnded: string[] = [];
     for (const item of accepted) {
       const gaii = item.record.gaii;
       // ONE WRITE PER AGENT, and it is the only write this whole path makes. Every card was
@@ -312,6 +323,13 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
       }
       const expiresAt = new Date(Date.now() + ttl * 1000).toISOString();
       await storage.createSession({ sessionId, gaii, owner: item.record.owner, issuedAt: now, expiresAt });
+      // The approving access token revoked while this key was pinned: the revoke may have read the
+      // agents before the pin, so this request ends the key it pinned and hands out no credential.
+      if (item.record.approvedByPat && !await patStillLive(storage, item.record.approvedByPat)) {
+        await endAgentApproval(storage, gaii, patApprovalHooks);
+        approvalEnded.push(item.record.name);
+        continue;
+      }
 
       enrolled.push({
         name: item.record.name,
@@ -336,6 +354,8 @@ export function registerAgentV2EnrolRoute(router: Router, config: AimeatConfig, 
     res.json(success(config.nodeId, {
       grant_id: grant.id,
       enrolled,
+      // The agents whose approval ended while they were enrolled: no credential for them.
+      ...(approvalEnded.length ? { approval_ended: approvalEnded } : {}),
       // How the agent renews. The token above is short-lived on purpose; the key is what lasts.
       token_endpoint: '/v1/agents/v2/token',
     }, [

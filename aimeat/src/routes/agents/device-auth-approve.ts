@@ -11,6 +11,8 @@
  * @structure scopesExceedNodeMax(config, scopes) · approveDeviceAuth(...)
  * @usage import { approveDeviceAuth, scopesExceedNodeMax } from './device-auth-approve.js';
  * @version-history
+ *   2026-12-13 — `approvedByPat`: the access token whose session approves is written on the agent, so
+ *     revoking that token ends the agent's credentials (services/pat-approvals.ts; security review M3).
  *   2026-12-05 — An approval is sent as a security event of the kind `agent` (services/agent/lifecycle-events.ts).
  *   2026-11-28 — A new agent takes the request's display_name and description within the sign-in text
  *     limits (256 and 25 000 characters, text only; services/agent/sign-in-text.ts; secaudit2026nov26).
@@ -122,6 +124,13 @@ export async function approveDeviceAuth(
      * of its entry words (S7).
      */
     operatorService?: boolean;
+    /**
+     * The personal access token whose session approves, or null when the person approves in another
+     * way: written on the agent (`approvedByPat`), so revoking that token ends the agent's
+     * credentials (services/pat-approvals.ts). Left out, a new agent records null and an existing
+     * agent keeps what it had.
+     */
+    approvedByPat?: string | null;
   } = {},
 ): Promise<{ ok: true; gaii: string; existing: boolean; otherSessionsEnded: boolean } | { ok: false; status: number; code: string; message: string }> {
   // An agent an operator service made: its key is the service's (services/operator-services/service-key.ts).
@@ -220,6 +229,7 @@ export async function approveDeviceAuth(
       ...(clearance !== heldClearance ? { clearance } : {}),
       // Every credential issued before now stops, the new one below is issued after (auth/agent-alive.ts).
       ...(opts.endOtherSessions ? { credentialsValidAfter: now } : {}),
+      ...(opts.approvedByPat !== undefined ? { approvedByPat: opts.approvedByPat } : {}),
     });
     if (opts.endOtherSessions) {
       // As a key rotation does (routes/agents/rekey.ts): the sessions, the MCP OAuth refresh tokens,
@@ -266,6 +276,7 @@ export async function approveDeviceAuth(
       // Written here and nowhere else: re-approval is an ordinary event, and letting a later
       // approver take the entry over would move the right to delete this agent with it.
       registeredBy: approvedBy,
+      approvedByPat: opts.approvedByPat ?? null,
     });
 
     // Post-registration hook

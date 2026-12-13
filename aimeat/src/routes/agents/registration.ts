@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Agent registration routes (owner-authed create, pending list, consent HTML page). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — POST /v1/agents by a session on a personal access token records that token on the agent,
+ *     and revoking the token ends the agent's credentials; a token revoked while the agent is written
+ *     answers 401 and ends what it gave (services/pat-approvals.ts; security review M3).
  *   2026-11-28 — GET /v1/agents/device-authorize/pending gives a reader that is not the account holder in
  *     person the content risk marks of each request's display_name and description (content_risk, and
  *     content_risk_warning on the answer; services/agent/sign-in-text.ts; secaudit2026nov26).
@@ -71,6 +74,8 @@ import { serviceNameRefusal } from '../../services/operator-services/service-key
 import { callerOf } from '../../middleware/caller.js';
 import { riskForRead, withRisk } from '../../services/content/risk-read.js';
 import { signInRiskItems } from '../../services/agent/sign-in-text.js';
+import { approvingPat, patStillLive, endAgentApproval, PAT_GONE } from '../../services/pat-approvals.js';
+import { patApprovalHooks } from '../pat-approval-hooks.js';
 
 export function registerRegistrationRoutes(
   router: Router, config: AimeatConfig, storage: Storage, dirnameAgents: string,
@@ -132,6 +137,14 @@ export function registerRegistrationRoutes(
       return;
     }
 
+    // A session on a personal access token registers an agent and stays able to; the agent records the
+    // token, so revoking it ends the agent's credentials (services/pat-approvals.ts).
+    const viaPat = await approvingPat(storage, req.auth);
+    if (viaPat === false) {
+      res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', PAT_GONE));
+      return;
+    }
+
     const keyPair = await generateKeyPair();
     const now = new Date().toISOString();
     // The owner approves this agent here, so on a store place it gets the place's default now and its
@@ -158,7 +171,14 @@ export function registerRegistrationRoutes(
       // This door is owner-only (requireRole('owner') + requireLocalSession), so the person asked
       // for it themselves. Same field the device-authorization path writes; see AgentRecord.
       registeredBy: req.auth!.owner,
+      approvedByPat: viaPat,
     });
+    // The token revoked while the agent was written: this request ends what it gave.
+    if (viaPat && !await patStillLive(storage, viaPat)) {
+      await endAgentApproval(storage, agent.gaii, patApprovalHooks);
+      res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', PAT_GONE));
+      return;
+    }
 
     // Extension hook: post_agent_registration (fire-and-forget)
     fireHook(config, storage, 'post_agent_registration', { gaii: agent.gaii, owner: agent.owner });

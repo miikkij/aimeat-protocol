@@ -10,6 +10,8 @@
  *            token hash, the live (owner, app) lookup, and listing by owner.
  * @usage import type { AppGrantRepository } from './repositories/app-grant.repository.js';
  * @version-history
+ *   2026-12-13 — updateAppGrant takes approvedByPat: the access token whose session approved the
+ *     grant, or null for an approval the person gave in another way (migration 0163).
  *   2026-12-08 — moveAppGrantsForApp: an organism's app given to another of its members keeps the
  *     grants people gave it (app space phase 3b).
  *   2026-11-19 — revokeAppGrantsForApp: an app delete revokes its grants in one statement instead of
@@ -47,7 +49,7 @@ export interface AppGrantRepository {
    * writing a permission onto a credential that cannot be used.
    */
   listAppGrants(): Promise<AppGrantRecord[]>;
-  updateAppGrant(grantId: string, updates: Partial<Pick<AppGrantRecord, 'refreshTokenHash' | 'lastUsedAt' | 'revoked' | 'scopes' | 'spendCapMorsels' | 'spentMorsels' | 'scopesFixedAt' | 'ownerAddedScopes'>>): Promise<AppGrantRecord | null>;
+  updateAppGrant(grantId: string, updates: Partial<Pick<AppGrantRecord, 'refreshTokenHash' | 'lastUsedAt' | 'revoked' | 'scopes' | 'spendCapMorsels' | 'spentMorsels' | 'scopesFixedAt' | 'ownerAddedScopes' | 'approvedByPat'>>): Promise<AppGrantRecord | null>;
   /** The scope list written only if the stored one still equals `expected` (agent.repository.ts setAgentScopesIf). */
   setAppGrantScopesIf(grantId: string, expected: readonly string[], next: string[]): Promise<boolean>;
   /**

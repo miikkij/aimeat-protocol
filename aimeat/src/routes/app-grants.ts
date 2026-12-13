@@ -20,6 +20,10 @@
  *     routes/app-grants-manage.ts.
  * @usage app.use(appGrantsRouter(config, storage));
  * @version-history
+ *   2026-12-13 — POST /authorize-consent by a session on a personal access token records that token on
+ *     the code and the code exchange writes it on the grant (`approvedByPat`), so revoking the token
+ *     revokes the grant; a token revoked while either step writes answers 401 and takes back what it
+ *     wrote. The person's own sign-in records null (services/pat-approvals.ts; security review M3).
  *   2026-12-08 — A token minted for the app's draft origin (the silent bridge on unpublished code, the
  *     code exchange of a redirect on the draft origin, a refresh from it) carries `app_space: 'draft'`.
  *   2026-12-01 — /authorize takes a redirect on an app's own address (services/app-domains/) and binds it
@@ -179,6 +183,7 @@ import { isPackageApp } from '../services/packages/install/package-approvals.js'
 import { LOCALES } from '../i18n.js';
 import { oneTimeStore, type ClaimEntry } from '../services/ephemeral-claims.js';
 import { resolveOwnerAppRef } from '../services/app/app-ref.js';
+import { approvingPat, patStillLive, endAppGrantApproval } from '../services/pat-approvals.js';
 export { APP_GRANTABLE_SCOPES, PORTFOLIO_GRANT_SCOPES };
 
 /**
@@ -262,11 +267,16 @@ interface AuthCode {
   codeChallenge: string;
   codeChallengeMethod: 'S256' | 'plain';
   own: boolean;         // origin-bound request approved by the app's own owner (parity with the silent bridge's `own`)
+  /** The personal access token whose session approved, or null (services/pat-approvals.ts). Absent on a code from before 2026-12-13. */
+  viaPat?: string | null;
   expiresAt: number;
 }
 
 /** SHA-256 hex (refresh-token storage); one implementation with the grant writer's. */
 const hashToken = hashGrantToken;
+
+/** The refusal when the access token an approving session ran on is revoked or expired. */
+const PAT_GONE = 'The access token this session runs on is revoked or expired';
 
 /** PKCE verification. S256 (default): base64url(sha256(verifier)) === challenge. plain: verifier ===
  *  challenge (used only by non-secure-context clients without crypto.subtle; real app origins use S256). */
@@ -524,13 +534,25 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
     // unbound request (path-form app, dev localhost) never earns the own flag even for the owner.
     const appOwner = pending.app.includes('/') ? pending.app.slice(0, pending.app.indexOf('/')) : '';
     const own = pending.originBound && !!appOwner && owner === appOwner && !pending.packageApp;
+    // A session on a personal access token approves as the owner and stays able to; the code carries
+    // the token, the grant records it, and revoking the token revokes the grant (services/pat-approvals.ts).
+    const viaPat = await approvingPat(storage, req.auth);
+    if (viaPat === false) {
+      return res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', PAT_GONE));
+    }
     const code = `agc-${randomBytes(24).toString('hex')}`;
     await authCodes.put(code, {
       code, app: pending.app, appName: pending.appName, appOrigin: pending.appOrigin,
       owner, gaii, scopes: grantedScopes, shown: pending.scopes, redirectUri: pending.redirectUri,
       state: pending.state, codeChallenge: pending.codeChallenge, codeChallengeMethod: pending.codeChallengeMethod,
-      own, expiresAt: Date.now() + CODE_TTL_MS,
+      own, viaPat, expiresAt: Date.now() + CODE_TTL_MS,
     }, Date.now() + CODE_TTL_MS);
+    // The token revoked while the code was written: the code is taken back, and the exchange reads the
+    // token again before it answers.
+    if (viaPat && !await patStillLive(storage, viaPat)) {
+      await authCodes.take(code);
+      return res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', PAT_GONE));
+    }
 
     const url = new URL(pending.redirectUri);
     url.searchParams.set('code', code);
@@ -753,10 +775,19 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
       // account reached 86 grants that way, and because only the newest row keeps a live refresh
       // hash, the leftovers stayed revoked=false and the Access tab showed dead grants as live
       // access. One live grant per (owner, app) — a partial unique index enforces it in the DB too.
+      // The approval this code carries decides the grant's mark: the access token whose session
+      // approved, or null for the person's own sign-in (services/pat-approvals.ts).
+      const viaPat = ac.viaPat ?? null;
       const { grantId, rawRefresh, scopes } = await upsertGrant(
-        { app: ac.app, appName: ac.appName, appOrigin: ac.appOrigin, owner: ac.owner, gaii: ac.gaii, scopes: ac.scopes, shown: ac.shown },
+        { app: ac.app, appName: ac.appName, appOrigin: ac.appOrigin, owner: ac.owner, gaii: ac.gaii, scopes: ac.scopes, shown: ac.shown, approvedByPat: viaPat },
         await liveAppGrantFor(storage, ac.owner, ac.app),
       );
+      // The approving token revoked before or while the grant was written: the revoke may have read
+      // the grants before this one was marked, so the exchange revokes what it wrote.
+      if (viaPat && !await patStillLive(storage, viaPat)) {
+        await endAppGrantApproval(storage, grantId);
+        return res.status(401).json(error(config.nodeId, 'INVALID_GRANT', PAT_GONE));
+      }
       const { token, expiresIn } = await issueAccessToken({ gaii: ac.gaii, owner: ac.owner, scopes, grantId, app: ac.app, draft: await draftOrigin(redirectUri, ac.app) });
       // app + own + display_name: the same metadata the silent bridge returns, so the SDK's login
       // pill shows the same grant-gear state and the same name when the session came through the
