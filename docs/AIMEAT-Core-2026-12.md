@@ -19,7 +19,7 @@
 
 ### 0.1 Status of this document
 
-This is the current edition of the Core, published on 2026-12-03. It is Core 2026-11 with one addition: the optional Post-quantum profile (§13). Every requirement of 2026-11 is here with the same id and the same meaning, so a node that conforms to 2026-11 conforms to this edition in every profile it claims. Each requirement that the reference node does not meet is listed as a gap in the evidence file, with the wish that tracks the fix.
+This is the current edition of the Core, published on 2026-12-03. It is Core 2026-11 with two additions: the optional Post-quantum profile (§13), and since 2026-12-13 networks of nodes (§9.8), whose requirements apply only to a node that runs or joins a network. Every requirement of 2026-11 is here with the same id and the same meaning, so a node that conforms to 2026-11 conforms to this edition in every profile it claims. Each requirement that the reference node does not meet is listed as a gap in the evidence file, with the wish that tracks the fix.
 
 ### 0.2 Three version numbers
 
@@ -54,7 +54,7 @@ A profile is a named set of sections. A node claims the profiles it implements, 
 | **Pacing** | §8 | Base | The morsel pacer, the usage ledger, the AI resource model and the payment interface. Each payment binding in §8.6 is claimed on its own. |
 | **Transparency** | §10 | Base | The provenance record and its carriers. Required for a node that also claims Pacing with the AI resource model (PACE-17), because such a node generates content for its principals. |
 | **Agent Keys** | §4.5 | Base | Agents that hold their own signing key, with signed cards another node can verify. |
-| **Federation** | §9.1 to §9.6 | Base | Peering, the signed node request, cross-node identity and replication. |
+| **Federation** | §9.1 to §9.6; §9.8 for a node that runs or joins a network | Base | Peering, the signed node request, cross-node identity and replication; networks of nodes under a hub (added 2026-12-13). |
 | **Personal Node** | §9.7 | Federation | A node that reaches the network through a parent node. |
 | **Classification** | §5.6 | Base | Data classification. Optional for every node. A node that claims both Classification and Federation applies the classification condition of FED-20. |
 | **Post-quantum** | §13 | Base | Hybrid signatures with Ed25519 and ML-DSA-65, the key pin, and the transport. Optional. The requirements of §13.3 apply to a node that also claims Federation, and those of §13.4 to a node that also claims Agent Keys. |
@@ -73,6 +73,7 @@ This edition adds; it does not change or remove a requirement of 2026-11. A node
 | Discovery lists the node's signing keys by algorithm, in `public_keys`, when the node claims Post-quantum. | §11.6, §13.2 |
 | The reference node lists `2026-11` in `protocol_versions_accepted`, because it accepts messages from peers on that edition (DISC-02). | §11.6 |
 | Erratum E1 of 2026-11 (MCP-03) is part of the text. | §11.4 |
+| Added 2026-12-13: networks of nodes under one hub. The hub signs a membership credential for each member, the network's rules and its revocations; members link to each other by the rules. Requirements FED-26 to FED-31, which apply only to a node that runs or joins a network. | §0.3, §9.8 |
 
 The reasons for the profile: a large quantum computer could break X25519 and Ed25519, the public-key methods the rest of this edition uses. Traffic recorded today could then be decrypted later, which the transport answers with a hybrid key exchange (PQ-16), with no change to the protocol. And signatures could be forged later, which only the protocol can answer: a node, an agent or a seal that signs with a second, post-quantum key. The two signatures stand side by side rather than as one composite signature, so that a verifier that knows only Ed25519 reads the half it knows.
 
@@ -774,6 +775,39 @@ The reference parent node does not forward live requests through the tunnel. A n
 
 **Relay routing (optional).** A node MAY forward work to a node it cannot reach directly, through peers that allow routing. Every forward includes a relay claim (FED-10). The reference node computes the relay shares of a multi-hop settlement but does not pay them.
 
+### 9.8 Networks of nodes (profile Federation, optional)
+
+A network is a set of nodes under one hub node. The hub's operator decides the network's roles. A node joins once, with a code that the hub's operator gave, and then links to the other members by itself: each link gets what the two members' roles allow, so no operator approves each pair. A node MAY run a network, join one, or do neither. The requirements of this section apply to a node that runs or joins a network, and change nothing for a node that does neither (added 2026-12-13).
+
+**The three documents.** The hub signs three kinds of JSON document with its node key. Each one carries its `kind`, so that one kind is never accepted as another.
+
+| Document | `kind` | Fields | Version |
+|---|---|---|---|
+| Membership credential | `aimeat.network-membership/v1` | `network`, `hub`, `node_id`, `node_url`, `public_key` (the member's Ed25519 node key), `role`, `tags`, `serial`, `rules_version`, `issued_at`, `expires_at` | none: a new credential has a new `serial` |
+| Rules | `aimeat.network-rules/v1` | `network`, `hub`, `hub_url`, `name`, `version`, `issued_at`, `roles`. Each role has `id`, `name`, `tier` (`member`, `visiting` or `contact`), `flags` (the permission words of §9.1 that the role allows; a word left out is off), `ttl_days` (how many days a credential of the role holds, 1 to 365) and `connects_to` (`"*"` or a list of role ids) | `version` |
+| Revocations | `aimeat.network-revocations/v1` | `network`, `hub`, `version`, `issued_at`, `serials` (the credentials the hub withdrew before they expired; a serial past its own expiry may be left out) | `version` |
+
+A document travels as `{text, signature, pq_signature}`. `text` is the exact JSON text the hub wrote, `signature` is the hub's Ed25519 signature over that text, and `pq_signature` is the hub's ML-DSA-65 signature over the same text, present when the hub claims Post-quantum. As with the attestation of §9.5, a signature covers the text as received, never a re-serialisation of it.
+
+**What a verifier checks, in this order.** 1. The document has the form `{text, signature}` within the size limits. 2. The Ed25519 signature over `text` verifies with the hub's key, and, when the verifier holds the hub's ML-DSA-65 key, the ML-DSA-65 signature verifies too. 3. Only then is `text` parsed, and its `kind` is the kind the verifier asked for. 4. For a credential: `network` and `hub` are the verifier's own network and hub, `expires_at` is in the future, `serial` is not in the revocations the verifier holds, and the rules the verifier holds still have the role. 5. The request that carried the credential is signed (§9.3) by the node that `node_id` names, with the key that `public_key` names.
+
+**Join.** The hub's operator makes a link invitation (§9.2) that also names a network and a role. The joining node reads the hub's discovery document (§11.6), introduces itself with the code (§9.4), and the hub answers with the joining node's credential, the current rules and the current revocations. The hub's own link to the new member gets the role's tier and the permission words the role allows, held to that tier (FED-02).
+
+**Connect.** Member A sends its credential to member B in a request signed with A's node key (in the reference node, `POST /v1/federation/network/connect`). B checks it, makes the link, and answers with its own credential, which A checks in the same way. The relation follows from the rules: both roles name each other in `connects_to` (or name `"*"`), the tier is the lower of the two roles' tiers, and the permission words are the words both roles allow, held to that tier. When a node already holds the other node as an active peer that its operator made, that link stays as the operator set it.
+
+**Sync and renewal.** A member asks its hub, in a signed request, for the rules and revocations that are newer than the versions it holds (in the reference node, `GET /v1/federation/networks/{id}/documents`, every five minutes). After each round it suspends the links the network made to members whose credential is withdrawn or expired. A member renews its own credential before it expires (in the reference node, when a third of its time is left, at `POST /v1/federation/networks/{id}/renew`). The hub gives a renewed credential a new serial, under the same key.
+
+**Revocation.** The hub's operator withdraws a member. The hub adds every live serial of that member to the revocations, signs them as the next version, and suspends its own link to that member at once. The other members suspend their links at their next round. A withdrawn member cannot renew; it joins again with a new code.
+
+**Governance (informative).** In the reference node the roles are rows of a private organism that the hub makes for the network (§7.1): its workspace "Network" holds them in the row space `network-role`. Publishing the rules reads the rows, checks them and signs them as the next rules version, so a half-made edit never reaches the members. Only the hub node's operator creates a network, makes a code, publishes the rules and withdraws a member. A new rules version applies to the links made after it; the reference node does not change a link that is already made.
+
+- **FED-26** A hub MUST sign each network document over the exact text it sends, and each document MUST carry its `kind`. A verifier MUST verify the signature over the text as received before it parses the text, and MUST refuse a document whose `kind` is not the kind it expects. A verifier that holds the hub's ML-DSA-65 key MUST refuse a document without a valid ML-DSA-65 signature.
+- **FED-27** A node MUST accept a membership credential only when the credential names the node's own network and hub, has not expired, has a serial that is not in the latest revocations the node holds and names a role that the rules still have, and only on a request signed (§9.3) by the node the credential names, with the key it names. The node MUST complete these checks before it writes anything.
+- **FED-28** A hub MUST read the network and the role of a join from the stored invitation, never from the introduction. Such an invitation MAY admit at tier `member`, as an exception to FED-05, because the tier comes from the network's signed rules; a role MUST NOT have tier `genesis`. A hub MUST refuse a code whose network or role it no longer has, and MUST leave that code unused. A joining node MUST verify the credential, the rules and the revocations against the key that the hub's discovery document names, and MUST check that the credential names its own node id and key, before it stores any of them.
+- **FED-29** Two members MUST NOT get a relation when either role does not connect to the other. Otherwise the relation MUST get the lower tier of the two roles and only the permission words that both roles allow, held to that tier (FED-02). A link between the same two nodes that an operator made MUST stay as the operator set it.
+- **FED-30** A hub MUST answer a member's request for documents or for renewal only when the request is signed with the key recorded with that member's live credential. A member MUST fetch the newer rules and revocations from its hub at a regular interval, and at each round MUST suspend the links the network made to members whose credential is withdrawn or expired. A hub that withdraws a member MUST suspend its own link to that member at once.
+- **FED-31** A hub MUST renew a credential only for a member whose credential is live (not withdrawn and not expired), and only under the key recorded with that credential. A renewed credential MUST carry a new serial and an expiry that follows the role's `ttl_days`.
+
 ---
 
 ## 10. Provenance and transparency (profile Transparency)
@@ -1166,6 +1200,12 @@ One line per requirement. The profile column says which profile the line belongs
 | FED-23 | 9.7 | Personal Node | Parent keeps and delivers the mailbox on connect |
 | FED-24 | 9.7 | Personal Node | Tunnels authenticate as §4.8 |
 | FED-25 | 9.7 | Personal Node | Calls through a forwarding tunnel pass the same checks as direct calls |
+| FED-26 | 9.8 | Federation | Network documents signed over the exact text, with their `kind`; verified before parsing; ML-DSA-65 checked when its key is held |
+| FED-27 | 9.8 | Federation | Accept a credential only of this network and hub, unexpired, unrevoked, of a known role, on a request signed by its node; nothing written first |
+| FED-28 | 9.8 | Federation | Network and role read from the stored invitation; `member` allowed, `genesis` never; a gone network or role refused with the code unused; the joining node verifies before storing |
+| FED-29 | 9.8 | Federation | The relation is the lower tier and the words both roles allow, or none; an operator's own link stays |
+| FED-30 | 9.8 | Federation | Hub answers only a live member's signed request; members sync at an interval and suspend withdrawn and expired links; the hub suspends its own link at once |
+| FED-31 | 9.8 | Federation | Renew only a live credential, under the same key, with a new serial |
 | PROV-01 | 10.1 | Transparency | Publish the record schema at its versioned URL |
 | PROV-02 | 10.1 | Transparency | Readers branch on `spec`; unknown or missing means unstated |
 | PROV-03 | 10.1 | Transparency | `humanInvolvement` above `none` only after a person read and could reject |

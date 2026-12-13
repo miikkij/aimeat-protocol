@@ -356,9 +356,11 @@
         "aimeat/src/routes/federation-auth.ts",
         "aimeat/src/routes/federation-settlements.ts",
         "aimeat/src/routes/federation-genesis.ts",
-        "aimeat/src/services/personal-tunnel.ts"
+        "aimeat/src/services/personal-tunnel.ts",
+        "aimeat/src/services/federation/network",
+        "aimeat/src/tool-catalog/definitions/federation-network.ts"
       ],
-      "digest": "sha256:42f3156b7e7460c469da4b90"
+      "digest": "sha256:87f7be62f0108e07c9a90a91"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-12-07",
@@ -1289,9 +1291,10 @@
       "aimeat/src/routes/federation.ts": "e9bada8b7a5915c3",
       "aimeat/src/services/federation.ts": "490aae2078d1e1b1",
       "aimeat/src/services/settlement-ceiling.ts": "52f0cdf4cc08fc18",
-      "aimeat/src/routes/federation-peer/introduce.ts": "ed30b35adebc67be",
+      "aimeat/src/routes/federation-peer/introduce.ts": "f4354a163adb9619",
       "aimeat/src/routes/federation-peer/lifecycle.ts": "523667625c39e924",
-      "aimeat/src/routes/federation-peer/link-invites.ts": "ed52588b41698676",
+      "aimeat/src/routes/federation-peer/link-invites.ts": "9527ddb42c6c94ed",
+      "aimeat/src/routes/federation-peer/network.ts": "efbf2261c626c36e",
       "aimeat/src/routes/federation-peer/overview.ts": "f0751a919c1b52d9",
       "aimeat/src/routes/federation-peer/peers.ts": "79c8419781d785ba",
       "aimeat/src/routes/federation-peer/policy-book.ts": "1c97de6cc38d4d22",
@@ -1299,7 +1302,15 @@
       "aimeat/src/routes/federation-auth.ts": "c1a792ce39b3098f",
       "aimeat/src/routes/federation-settlements.ts": "e291a1277acc1ec0",
       "aimeat/src/routes/federation-genesis.ts": "88f1fb83d7e3bc7f",
-      "aimeat/src/services/personal-tunnel.ts": "83ec92d077dd4645"
+      "aimeat/src/services/personal-tunnel.ts": "83ec92d077dd4645",
+      "aimeat/src/services/federation/network/admission.ts": "a8d89b0b5bb92b7b",
+      "aimeat/src/services/federation/network/documents.ts": "3e408eca66c96b9c",
+      "aimeat/src/services/federation/network/hub-requests.ts": "9ac1acaee345519e",
+      "aimeat/src/services/federation/network/member.ts": "5f97d2f778839d4b",
+      "aimeat/src/services/federation/network/operations.ts": "5a038639b0ed3ba3",
+      "aimeat/src/services/federation/network/roles-organism.ts": "3a7c4ab9809cb419",
+      "aimeat/src/services/federation/network/store.ts": "54c5e246d1d74eb5",
+      "aimeat/src/tool-catalog/definitions/federation-network.ts": "3a709e58d0c15ecb"
     },
     "19. Operating a node": {
       "aimeat/src/services/node-admin/activity.ts": "fb5038819af84b53",

@@ -1,6 +1,6 @@
 # 07 Security
 
-> Checked against AIMEAT node 4.6.0 (commit 903fbf419) on 2026-12-11. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.6.0 (commit e28f4c111) on 2026-12-13. Maintained with the code: see the README for how.
 
 This page is for the security officer and the architect who must approve AIMEAT. It says how the node separates principals, which settings are safe as shipped and which are not, how sign-in, input, CORS, secrets and dependencies are handled, how to report a vulnerability, and what security work has been done. The live state of one node is on its admin Security page; this page says what to look for there. Threats and their residual risk are in [08 Threat model](08-threat-model.md); the production checklist is in [09 Hardening guide](09-hardening-guide.md).
 
@@ -134,7 +134,7 @@ On a node with `AIMEAT_CONTENT_ACCESS=open` (the default) this approval does not
 
 ## Federation default state
 
-A new node is `standalone`, with no peers, no open join and federated sign-in `disabled`. A peering request from another node waits for an operator's approval, and every federation message is verified against a signature from an approved peer. The audience field is required from 4.0.0 ([Federation](../operations/federation.md); `aimeat/src/config.ts`). There is no single switch that removes the federation routes; see Limits.
+A new node is `standalone`, with no peers, no open join, federated sign-in `disabled` and no network of nodes (a node runs or joins a network only when its operator creates one or joins one with a code; [04](04-identity-access.md#networks-of-nodes)). A peering request from another node waits for an operator's approval, and every federation message is verified against a signature from an approved peer. The audience field is required from 4.0.0 ([Federation](../operations/federation.md); `aimeat/src/config.ts`). There is no single switch that removes the federation routes; see Limits.
 
 ## Secret management
 
