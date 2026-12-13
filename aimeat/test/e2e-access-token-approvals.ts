@@ -13,6 +13,7 @@
  *   client, proposal, basic agents, a waiting agent's late enrolment.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-access-token-approvals
  * @version-history
+ *   2026-12-13 — Another person's DELETE of the token answers 404 and ends nothing its session approved.
  *   2026-12-13 — Initial: Phase 11 and 11b moved unchanged out of e2e-access-tokens.ts (which went past
  *     800 lines), onto test/helpers/harness.ts, with the consent device flow through
  *     test/helpers/agent-device.ts (security review M3).
@@ -21,7 +22,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { WebSocket } from 'ws';
 import { CompactSign, importJWK, exportJWK, generateKeyPair as joseKeyPair, calculateJwkThumbprint } from 'jose';
 import { generateKeyPair, sign } from '../src/auth/keypair.js';
-import { BASE, assert, finish, json, test } from './helpers/harness.js';
+import { BASE, assert, expectHiddenFromOther, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { connectAgentByDevice } from './helpers/agent-device.js';
 import { mcpPkce, authorizeParams, tokenParams } from './helpers/mcp-oauth-pkce.js';
 
@@ -137,6 +138,18 @@ async function main() {
     for (const [name, c] of Object.entries(own)) {
       const r = await api('/v1/memory', { method: 'GET', bearer: c.token });
       assert(r.status === 200, `the person's ${name} approval does not work, got ${r.status}`);
+    }
+  });
+
+  await test('another person can neither revoke the token nor end what its session approved', async () => {
+    const stranger = await registerAndLogin(`patx${stamp}`, pw);
+    const del = await json(`/v1/access/tokens/${rootIdE}`, { method: 'DELETE', headers: { Authorization: 'Bearer ' + stranger } });
+    // The route answers another person's id as a missing token: nothing says the token exists.
+    expectHiddenFromOther(del, 'a stranger revoking the token');
+    expectRefusal(del, 404, 'NOT_FOUND');
+    for (const [name, c] of Object.entries(via)) {
+      const r = await api('/v1/memory', { method: 'GET', bearer: c.token });
+      assert(r.status === 200, `${name} stopped after a stranger's revoke attempt: ${r.status}`);
     }
   });
 
