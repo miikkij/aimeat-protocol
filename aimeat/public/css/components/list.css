@@ -15,6 +15,10 @@
  *   thumbnail's second bar, a found word) are poster.css's .poster-chip--sun in the markup.
  *   NOTE: this file must be linked in spa.html, after listing.css.
  * @version-history
+ *   v1.19.0 — 2026-12-13 — A stacked row's labels stand in a column of their own at the left, and each
+ *     value starts at the same place beside its label. Before, the label ran inline before its value,
+ *     so a value that is a block (the level choice, a time with its count) dropped under it and every
+ *     row looked different.
  *   v1.18.0 — 2026-12-09 — The catalogue's cut in a narrow list wider than a phone: the icon stands in
  *     its own column at the left, from the name down to the state, and the name, its line, the words
  *     and the state stand to its right, 8px apart and 14px around the words, with 12px under the
@@ -307,10 +311,22 @@ span.list-flag:not(.list-before) { display: inline-block; }
 
 /* List labels: the stacked cells say their column's name, typewriter grey in the label case, before
    the value on the same line (page group G8; main's admin tables). */
-:where(.listing--narrow).list--labels:where(:not(.listing--cols)) > .listing-row > [data-label]:not(:first-child) { display: block; text-align: left; }
+:where(.listing--narrow).list--labels:where(:not(.listing--cols)) { --list-label-w: 10rem; }
+:where(.listing--narrow).list--labels:where(:not(.listing--cols)) > .listing-row > [data-label]:not(:first-child) {
+  display: flow-root; text-align: left; padding-left: calc(var(--list-label-w) + .75rem);
+}
 :where(.listing--narrow).list--labels:where(:not(.listing--cols)) > .listing-row > [data-label]:not(:first-child)::before {
-  content: attr(data-label) ': '; font-family: var(--font-mono); font-size: .68rem; font-weight: 400; color: var(--text-dim);
+  content: attr(data-label); float: left; width: var(--list-label-w); margin-left: calc(-1 * (var(--list-label-w) + .75rem));
+  padding-top: .2em; overflow-wrap: break-word;
+  font-family: var(--font-mono); font-size: .68rem; font-weight: 400; color: var(--text-dim);
   text-transform: var(--shape-case-label); letter-spacing: var(--shape-tracking-label);
+}
+
+/* On a phone a label column would leave the values a third of the line, so the label stands over
+   its value instead. The doubled class outweighs the stackWide rules further down. */
+@media (max-width: 520px) {
+  .listing.listing.list--labels > .listing-row > [data-label]:not(:first-child) { padding-left: 0; }
+  .listing.listing.list--labels > .listing-row > [data-label]:not(:first-child)::before { float: none; display: block; width: auto; margin-left: 0; padding-top: .3rem; }
 }
 
 /* Row quietDoors: the doors belong to one row at a time, the row under the pointer, the row the
@@ -338,9 +354,14 @@ span.list-flag:not(.list-before) { display: inline-block; }
   .list--stack-wide > .listing-row > div:where(:not(.listing-open)):first-child { padding-top: .7rem; }
   .list--stack-wide > .listing-row:not(.is-open) > div:last-child { padding-bottom: .7rem; border-bottom: 1px solid var(--border); }
   .list--stack-wide > .listing-row > .listing-doors { justify-content: flex-start; padding-top: .1rem; flex-wrap: wrap; }
-  .list--stack-wide.list--labels > .listing-row > [data-label]:not(:first-child) { display: block; text-align: left; }
+  .list--stack-wide.list--labels { --list-label-w: 10rem; }
+  .list--stack-wide.list--labels > .listing-row > [data-label]:not(:first-child) {
+    display: flow-root; text-align: left; padding-left: calc(var(--list-label-w) + .75rem);
+  }
   .list--stack-wide.list--labels > .listing-row > [data-label]:not(:first-child)::before {
-    content: attr(data-label) ': '; font-family: var(--font-mono); font-size: .68rem; font-weight: 400; color: var(--text-dim);
+    content: attr(data-label); float: left; width: var(--list-label-w); margin-left: calc(-1 * (var(--list-label-w) + .75rem));
+    padding-top: .2em; overflow-wrap: break-word;
+    font-family: var(--font-mono); font-size: .68rem; font-weight: 400; color: var(--text-dim);
     text-transform: var(--shape-case-label); letter-spacing: var(--shape-tracking-label);
   }
 }

@@ -16,6 +16,9 @@
  *   - setLevel / doDelete / doRemoveEmail / doResetTotp: call admin service
  *
  * @version-history
+ *   v3.1.0 — 2026-12-13 — The mail's removal and the two-step reset move to the row's menu, the delete
+ *     stays on the row: the three together passed their cell, and the list stacked every row at the
+ *     widths an operator's window has.
  *   v3.0.0 — 2026-09-27 — Library components only (the admin pages on the shared set): Section,
  *     Verdict, FigureStrip, the filter Tabs and the level as Tabs, TextField, and the List that
  *     stacks under 1180px and names each value there (stackWide, labels). The identity is the
@@ -178,6 +181,17 @@ export default function GhiiTab({ data, reload, switchPage }) {
     disabled: (u.verification_level || 0) === n,
   }))} />`;
 
+  // The two acts a row needs now and then (the mail's removal, the two-step reset) stand in the
+  // row's menu, and the delete on the row itself. On the row all three took up to 390px, in a
+  // column of about 120px at a 1500px window, so the list measured its actions past their cell
+  // and stacked every row (components/List.js, squeezedCells).
+  const rareActs = (u) => {
+    const items = [];
+    if (u.masked_email) items.push({ label: G('doMail'), onClick: () => doRemoveEmail(u), danger: true });
+    if (u.totp_enabled) items.push({ label: G('doTotp'), onClick: () => doResetTotp(u), danger: true });
+    return items.length ? items : null;
+  };
+
   // Every GHII on this page ends in the same node id. The identity is the name's line, cut to one
   // line where the column is narrow (what shows is the name before the @) and whole where the row
   // stacks and there is room for it; the whole of it is on the name's title too. Sixty-four
@@ -196,13 +210,7 @@ export default function GhiiTab({ data, reload, switchPage }) {
         ${u.last_login_at ? when(u.last_login_at) : html`<${Tinted} tone="dim">${G('never')}<//>`}
       <//>
       <${When}>${when(u.created_at)}<//>
-      <${Doors}>
-        ${u.masked_email
-    ? html`<${Action} small soft onClick=${() => doRemoveEmail(u)}>${G('doMail')}<//>`
-    : null}
-        ${u.totp_enabled
-    ? html`<${Action} small soft title=${t('dashboard.ghiiTotpResetHint')} onClick=${() => doResetTotp(u)}>${G('doTotp')}<//>`
-    : null}
+      <${Doors} menu=${rareActs(u)} menuLabel=${G('moreActs')}>
         <${Action} small tone="danger" onClick=${() => doDelete(u)}>${G('doDelete')}<//>
       <//>
     <//>`;
