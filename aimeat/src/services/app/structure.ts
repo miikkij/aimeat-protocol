@@ -24,6 +24,10 @@
  * @structure STEP_IDS · structurePageUrl · computeStructure · readStructureFor · writePlanFor · clearPlanFor · listPlansFor
  * @usage const out = await readStructureFor(storage, config, req.auth!, { owner, filename });
  * @version-history
+ *   v1.5.1 — 2026-12-14 — The name is resolved to the published app's (`shop` → `shop.html`) on every
+ *     call, so GET /v1/app-plans lists a published app as published, once; a plan started under the
+ *     bare name becomes the app's plan (adoptBarePlan) when the app is read, written or listed
+ *     (wish-sovelluskatalogin-aloitettujen-lista-ei-n-yt-julkaistuja-sov).
  *   v1.5.0 — 2026-12-07 — clearPlanFor (DELETE .../structure, aimeat_app_manage structure_clear): the
  *     owner removes a plan; the app under that name is not touched.
  *   v1.4.0 — 2026-12-03 — Writing the plan of an app not yet published is refused, 400 APP_NAME_INVALID,
@@ -48,10 +52,10 @@ import { resolveAppTarget, listDevGrants } from './dev-grant.js';
 import { readAppDesignSpec } from './design-spec.js';
 import { readProgramMap, NODE_READ } from '../data-map/data-map-access.js';
 import { legalReadiness } from './legal.js';
-import { readAppPlan, writeAppPlan, deleteAppPlan, readPlanPatch, listAppPlansOf, allowedChoiceValues, PLAN_CHOICE_KEYS, type AppPlan, type AppPlanChoice, type PlanProposal } from './plan.js';
+import { readAppPlan, writeAppPlan, deleteAppPlan, adoptBarePlan, readPlanPatch, listAppPlansOf, allowedChoiceValues, PLAN_CHOICE_KEYS, type AppPlan, type AppPlanChoice, type PlanProposal } from './plan.js';
 import { done, refuse, type AppOpCaller, type AppOpOutcome, type AppOpRefusal } from './op-outcome.js';
 import { newAppNameRefusal } from './new-app-name.js';
-import { appDisplayName } from './app-ref.js';
+import { appDisplayName, resolveAppFilename } from './app-ref.js';
 
 const FILENAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/;
 
@@ -180,7 +184,11 @@ async function target(storage: Storage, config: AimeatConfig, caller: AppOpCalle
     act: 'draft',
   });
   if (!t.ok) return refuse(t.status, t.code, t.message);
-  const app = await storage.getAppByOwnerName(t.ownerName, ref.filename);
+  // The name as the published app has it: a plan started as `shop` belongs to `shop.html` once that
+  // is published. The REST path is resolved before it reaches here (middleware/app-ref-path.ts);
+  // the list of plans is not, and listed published apps as not yet published.
+  const filename = await resolveAppFilename(storage, { ownerName: t.ownerName }, ref.filename);
+  const app = await storage.getAppByOwnerName(t.ownerName, filename);
   const appId = `${app?.ownerName ?? t.ownerName}/${app?.filename ?? ref.filename}`;
   return { ok: true as const, app, appId, ownerName: t.ownerName, ownerGhii: t.ownerGhii };
 }
@@ -233,6 +241,7 @@ async function structureOf(storage: Storage, config: AimeatConfig, t: Target, pl
 export async function readStructureFor(storage: Storage, config: AimeatConfig, caller: AppOpCaller, ref: Ref): Promise<AppOpOutcome> {
   const t = await target(storage, config, caller, ref);
   if (!t.ok) return t;
+  if (t.app) await adoptBarePlan(storage, t.appId);
   const plan = await readAppPlan(storage, t.appId);
   const hasDraft = !t.app && !!(await storage.getAppDraft(t.ownerGhii, ref.filename));
   if (!t.app && !plan && !hasDraft) {
@@ -259,6 +268,8 @@ export async function writePlanFor(storage: Storage, config: AimeatConfig, calle
     return refuse(400, 'INVALID_INPUT', 'expected_revision is the revision you read, a whole number; omit it to write over whatever is there.');
   }
   const principal = resolveIdentity(caller, config.nodeId);
+  // The plan written before the publish carries on, rather than a new one starting beside it.
+  if (t.app) await adoptBarePlan(storage, t.appId);
   const out = await writeAppPlan(storage, {
     appId: t.appId, patch: read.patch, by: accountOf(principal), principal,
     actor: isOwnerInPerson(caller) ? 'owner' : 'ai',
@@ -304,11 +315,16 @@ export async function listPlansFor(storage: Storage, config: AimeatConfig, calle
   if (!owner) return refuse(400, 'INVALID_INPUT', 'No owner on the caller.');
   const plans = await listAppPlansOf(storage, owner);
   const items = [];
-  for (const plan of plans) {
-    const filename = plan.appId.slice(plan.appId.indexOf('/') + 1);
-    const t = await target(storage, config, caller, { owner: '', filename });
-    if (!t.ok) continue;
+  // One row per app: a plan under the bare name and one under `name.html` are the same published app.
+  const seen = new Set<string>();
+  for (const listed of plans) {
+    const t = await target(storage, config, caller, { owner: '', filename: listed.appId.slice(listed.appId.indexOf('/') + 1) });
+    if (!t.ok || seen.has(t.appId)) continue;
+    seen.add(t.appId);
+    if (t.app) await adoptBarePlan(storage, t.appId);
+    const plan = (t.app ? await readAppPlan(storage, t.appId) : null) ?? listed;
     const s = await structureOf(storage, config, t, plan);
+    const filename = t.appId.slice(t.appId.indexOf('/') + 1);
     items.push({ app: s.app, filename, name: s.name, published: s.published, has_draft: s.has_draft, fine: s.fine, total: s.total, next: s.next, updated_at: plan.updatedAt, page_url: s.page_url });
   }
   items.sort((a, b) => Number(a.published) - Number(b.published));

@@ -39,11 +39,13 @@
  *   deleted with the app.
  * @structure AppPlan / AppPlanChoice / PlanProposal / PLAN_CHOICE_KEYS / PROPOSAL_KEYS · appPlanKey ·
  *   readAppPlan · listAppPlansOf · readPlanPatch · readProposals · strayChoice · writeAppPlan ·
- *   deleteAppPlan · eraseAppPlansOf
+ *   deleteAppPlan · adoptBarePlan · eraseAppPlansOf
  * @usage
  *   const plan = await readAppPlan(storage, 'alice/talkoot.html');
  *   const out = await writeAppPlan(storage, { appId, patch, by, principal, actor: 'owner' });
  * @version-history
+ *   2026-12-14 — adoptBarePlan: a plan started under the app's name without `.html` becomes the
+ *     published app's plan (wish-sovelluskatalogin-aloitettujen-lista-ei-n-yt-julkaistuja-sov).
  *   2026-12-13 — appPlanRecordsOf: what eraseAppPlansOf deletes, for the account's data export.
  *   v1.3.0 — 2026-11-27 — `frame` (APP_FRAMES) and `moments` (a list of APP_MOMENTS, stored sorted and
  *     without repeats, empty for none) join the choices; the other choices validate as before
@@ -436,6 +438,32 @@ export async function deleteAppPlan(storage: Storage, appId: string): Promise<bo
   if (!existing) return false;
   await storage.deleteMemory(NS_PLAN, appPlanKey(appId));
   return true;
+}
+
+/**
+ * The plan started under the app's name without `.html` (`alice/shop` for the published
+ * `alice/shop.html`), now the published app's own. A plan is written before the publish, under the
+ * name the AI chose, and the publish makes `shop.html`; every read and write after it names the
+ * published app, so the first plan was left under the bare name and listed as an app not yet
+ * published. Moved to the app's key when the app has none, and to the bin when it has one: the one
+ * under the app's key was written after the publish and wins. Returns whether anything moved.
+ */
+export async function adoptBarePlan(storage: Storage, appId: string): Promise<boolean> {
+  const slash = appId.indexOf('/');
+  const filename = slash < 0 ? '' : appId.slice(slash + 1);
+  if (!/\.html?$/i.test(filename)) return false;
+  const bareId = `${appId.slice(0, slash)}/${filename.replace(/\.html?$/i, '')}`;
+  return storage.transaction(async () => {
+    const bare = await readAuthorAppRecord(storage, NS_PLAN, appPlanKey(bareId), bareId);
+    const barePlan = parsePlan(bare?.value, bareId);
+    if (!bare || !barePlan) return false;
+    const own = await readAuthorAppRecord(storage, NS_PLAN, appPlanKey(appId), appId);
+    if (!own) {
+      await storage.createMemoryIfAbsent({ ...bare, key: appPlanKey(appId), value: { ...barePlan, appId }, visibility: 'private' });
+    }
+    await storage.deleteMemory(NS_PLAN, appPlanKey(bareId));
+    return true;
+  });
 }
 
 /** Erase the plans of every app `account` authored, for the account erasure. Returns how many went. */

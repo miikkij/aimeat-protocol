@@ -57,6 +57,8 @@
  * @usage
  *   await removeAppLeftovers(storage, config, { ownerName, ownerGhii, filename, buckets: [app.ownerGaii] });
  * @version-history
+ *   v1.7.1 — 2026-12-14 — Step 'plan' also removes the plan started under the app's name without
+ *     `.html`, which the started-apps list showed as an app being built after the app was deleted.
  *   v1.7.0 — 2026-12-12 — Step 'feedback': the feedback people gave on the app goes with the app
  *     (services/app/feedback.ts). The threads it travelled in stay with the people in them.
  *   v1.6.0 — 2026-12-08 — Step 'app space': the app's own space, both sides, goes with the app, before its
@@ -173,6 +175,19 @@ async function refsOf(storage: Storage, owner: string | null, key: string, child
   return rows.filter(r => (owner === null || r.ownerGaii === owner) && (r.key === key || (children && r.key.startsWith(`${key}.`))));
 }
 
+/**
+ * The app's plan, and the plan started under its name without `.html` before the first publish
+ * (plan.ts adoptBarePlan), unless an app of that bare name is still there and the plan is its own.
+ */
+async function planRefs(c: SweepCtx): Promise<Ref[]> {
+  const refs = await refsOf(c.storage, null, appPlanKey(c.appId));
+  const bare = c.t.filename.replace(/\.html?$/i, '');
+  if (bare !== c.t.filename && !(await c.storage.getAppByOwnerName(c.t.ownerName, bare))) {
+    refs.push(...await refsOf(c.storage, null, appPlanKey(`${c.t.ownerName}/${bare}`)));
+  }
+  return refs;
+}
+
 /** The App Catalog's checkpoint slug (public/views/appcat/workcopy.js slugFor), written in one place there. */
 function catalogSlug(owner: string, filename: string): string {
   return `${owner}-${filename}`.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase().slice(0, 80);
@@ -200,7 +215,7 @@ export const APP_SWEEP_STEPS: ReadonlyArray<{ name: string; run: (c: SweepCtx) =
   { name: 'held address', run: c => holdAppLabels(c.storage, c.t.ownerName, c.t.filename) },
   // The plan, or the structure page would list a deleted app as one being built.
   // For good rather than through deleteAppPlan, which puts the record in the bin.
-  { name: 'plan', run: async c => dropRefs(c.storage, await refsOf(c.storage, null, appPlanKey(c.appId))) },
+  { name: 'plan', run: async c => dropRefs(c.storage, await planRefs(c)) },
   // What it sold once (services/app/products.ts) and the purchases made of it (commerce/product-sale.ts):
   // a purchase names no person, and with the app gone it opens nothing.
   { name: 'products', run: async c => dropRefs(c.storage, await refsOf(c.storage, null, appProductsKey(c.appId))) },

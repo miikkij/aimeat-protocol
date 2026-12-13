@@ -8,6 +8,10 @@
  *   node's MCP server.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-structure
  * @version-history
+ *   v1.5.0 — 2026-12-14 — A plan started under the bare name is the published app's: one row in the
+ *     list, published, with the plan carried on; deleting the app takes it. The structure_clear test
+ *     no longer asserts that the published app's first plan is listed as not published, which was
+ *     the defect (wish-sovelluskatalogin-aloitettujen-lista-ei-n-yt-julkaistuja-sov).
  *   v1.4.0 — 2026-12-07 — structure_clear: a plan under the bare name goes, the published app stays,
  *     a stranger is refused, a second removal answers removed: false.
  *   v1.3.0 — 2026-11-27 — The frame and the moments: an unknown frame or moment refused, stage kept, a moments
@@ -310,23 +314,52 @@ await test('deleting the app takes its plan with it', async () => {
     assert(r.status === 404, `expected 404 after the delete, got ${r.status}`);
 });
 
+const startedPlans = async () => (await json('/v1/app-plans', { headers: auth(owner.token) })).body.data.plans as any[];
+const publishApp = async (filename: string, name: string) => {
+    const pub = await json('/v1/apps', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ filename, name, description: 'structure e2e', content: html('v1') }) });
+    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+};
+
+await test('a plan started under the bare name is the published app\'s plan, listed once as published', async () => {
+    // The builder starts the plan as `adopt-demo` and the publish makes `adopt-demo.html`. The list
+    // showed the published app under "started, not yet published" while its structure page said
+    // published, and a second plan under `.html` added a row for every such app.
+    const start = await json(`/v1/apps/${owner.name}/adopt-demo/structure`, { method: 'PUT', headers: auth(ai), body: JSON.stringify({ name: 'Adopt', purpose: 'Started before the publish.', choices: { look: { value: 'workbench' } } }) });
+    assert(start.status === 201, `start ${start.status}: ${JSON.stringify(start.body?.error)}`);
+    await publishApp('adopt-demo.html', 'Adopt');
+    const rows = (await startedPlans()).filter(p => p.filename.startsWith('adopt-demo'));
+    assert(rows.length === 1, `FAILURE: one row for the app, got ${JSON.stringify(rows)}`);
+    assert(rows[0].published === true && rows[0].filename === 'adopt-demo.html', `FAILURE: the row is the published app: ${JSON.stringify(rows[0])}`);
+    const page = await json(`/v1/apps/${owner.name}/adopt-demo.html/structure`, { headers: auth(owner.token) });
+    assert(page.status === 200 && page.body.data.published === true, `the page: ${page.status}`);
+    assert(page.body.data.plan?.purpose === 'Started before the publish.' && page.body.data.plan.choices.look.value === 'workbench', `the plan carries on: ${JSON.stringify(page.body.data.plan)}`);
+    const write = await callTool(ai, 'aimeat_app_manage', { action: 'structure_set', filename: 'adopt-demo', now: 'Adding the second view' });
+    assert(!write.isError && write.data.plan.purpose === 'Started before the publish.', `a write after the publish continues the plan: ${write.text.slice(0, 200)}`);
+    assert((await startedPlans()).filter(p => p.filename.startsWith('adopt-demo')).length === 1, 'still one row after the write');
+    await json('/v1/apps/adopt-demo.html', { method: 'DELETE', headers: auth(owner.token) });
+});
+
+await test('deleting an app takes the plan started under its bare name too', async () => {
+    const start = await json(`/v1/apps/${owner.name}/sweep-demo/structure`, { method: 'PUT', headers: auth(ai), body: JSON.stringify({ name: 'Sweep', purpose: 'Deleted with its app.' }) });
+    assert(start.status === 201, `start ${start.status}: ${JSON.stringify(start.body?.error)}`);
+    await publishApp('sweep-demo.html', 'Sweep');
+    const del = await json('/v1/apps/sweep-demo.html', { method: 'DELETE', headers: auth(owner.token) });
+    assert(del.status === 200, `delete ${del.status}: ${JSON.stringify(del.body?.error)}`);
+    const left = (await startedPlans()).filter(p => p.filename.startsWith('sweep-demo'));
+    assert(left.length === 0, `FAILURE: no plan of the deleted app is listed, got ${JSON.stringify(left)}`);
+});
+
 await test('a plan started under a name the app was never published as is removed, and the app stays', async () => {
-    // The plan `leftover-demo` and the app `leftover-demo.html` are two records; the person saw the
-    // first in their list of started apps with no way to remove it.
+    // structure_clear removes the plan under the bare name, the one this action is for, and never the app.
     const bare = `/v1/apps/${owner.name}/leftover-demo/structure`;
-    const startedPlans = async () => ((await json('/v1/app-plans', { headers: auth(owner.token) })).body.data.plans as any[]).map(p => p.filename);
-    // The plan is started under the bare name first, as the builder did, and the app published after.
     const start = await json(bare, { method: 'PUT', headers: auth(ai), body: JSON.stringify({ name: 'Leftover', purpose: 'A plan under the bare name.' }) });
     assert(start.status === 201, `start ${start.status}: ${JSON.stringify(start.body?.error)}`);
-    const pub = await json('/v1/apps', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ filename: 'leftover-demo.html', name: 'Leftover', description: 'structure e2e', content: html('v1') }) });
-    assert(pub.status === 201, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
-    assert((await startedPlans()).includes('leftover-demo'), `the leftover plan is listed: ${JSON.stringify(await startedPlans())}`);
+    await publishApp('leftover-demo.html', 'Leftover');
     const theirs = await json(`/v1/apps/${owner.name}/leftover-demo/structure`, { method: 'DELETE', headers: auth(stranger.token) });
     assert(theirs.status === 403, `FAILURE: another account is refused 403, got ${theirs.status}: ${JSON.stringify(theirs.body?.error)}`);
-    assert((await startedPlans()).includes('leftover-demo'), 'the other account removed nothing');
     const clear = await callTool(ai, 'aimeat_app_manage', { action: 'structure_clear', filename: 'leftover-demo' });
     assert(!clear.isError && clear.data.removed === true && clear.data.app === `${owner.name}/leftover-demo`, `structure_clear: ${clear.text}`);
-    assert(!(await startedPlans()).includes('leftover-demo'), 'the leftover plan is gone from the list');
+    assert(!(await startedPlans()).some(p => p.filename.startsWith('leftover-demo')), 'the plan is gone from the list');
     const app = await json('/v1/apps/' + owner.name + '/leftover-demo.html', { headers: auth(owner.token) });
     assert(app.status === 200, `the app stays: ${app.status}`);
     await json('/v1/apps/leftover-demo.html', { method: 'DELETE', headers: auth(owner.token) });
