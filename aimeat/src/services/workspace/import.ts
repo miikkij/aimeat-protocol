@@ -182,7 +182,8 @@ export async function restoreWorkspace(
   const schemaPlan: Array<{ ns: string; schema: Record<string, unknown>; mode: 'open' | 'strict' }> = [];
   for (const [ns, sc] of Object.entries(data.schemas || {})) {
     if (!sc || !sc.schema || typeof sc.schema !== 'object' || Array.isArray(sc.schema)) continue;
-    if (!declaredNs.has(ns) || ns.includes('*')) {
+    // A namespace name with a glob character is not a space (not a permission word test).
+    if (!declaredNs.has(ns) || /\*/.test(ns)) {
       skipped.push({ key: `${newRoot}.${ns}`, reason: 'The archive locks a schema for a namespace its own manifest does not declare as a space, so no lock was set.' });
       continue;
     }
