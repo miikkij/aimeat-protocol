@@ -7,6 +7,7 @@
  *   control, an anonymous 401 is not a refusal of a second principal, a route is tied to the block
  *   that refuses it, and a tool name in a membership test is not a call.
  * @version-history
+ *   v1.0.1 — 2026-12-13 — A regex .test( call inside a block does not cut it.
  *   v1.0.0 — 2026-10-16 — Initial (QA audit P3-08, W27, W29).
  */
 import { describe, expect, it } from 'vitest';
@@ -83,6 +84,11 @@ describe('route refusals', () => {
     it('cuts a suite at its test( calls', () => {
         expect(testBlocks("setup; await test('a', f); await test('b', g);")).toHaveLength(2);
         expect(testBlocks('no tests here')).toEqual(['no tests here']);
+    });
+    it('a regex .test( call inside a block does not cut it', () => {
+        const blocks = testBlocks("await test('a', async () => { assert(/x/.test(s), 'm'); assert(r.status === 403, 'r'); });");
+        expect(blocks).toHaveLength(1);
+        expect(refusalIn(blocks[0]!).s403).toBe(true);
     });
 });
 

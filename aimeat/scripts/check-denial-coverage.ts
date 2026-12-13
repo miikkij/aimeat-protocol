@@ -38,6 +38,9 @@
  *   cd aimeat && pnpm check:denial-coverage:report     # report
  *   cd aimeat && pnpm check:denial-coverage:seed       # rewrite `exempt` from today's state (a decision)
  * @version-history
+ *   2026-12-13 -- ROUTE_CEILING 380: a regex `.test(` call no longer cuts a test block
+ *     (lib/route-refusals.ts), so GET /v1/appdev/templates/{id} and GET
+ *     /v1/apps/{owner}/{filename}/scope-allowance are seen in the refusing tests that name them.
  *   2026-12-13 -- ROUTE_CEILING 382: GET /v1/home/agents is refused to another owner and to an agent by
  *     test/e2e-agent-connectors.ts, and POST /v1/agents/{name}/messages is now named in a refusing test.
  *   2026-12-13 -- denialKinds counts the harness's expectHiddenFromOther as a second-principal refusal:
@@ -167,7 +170,7 @@ const OPENAPI = join(ROOT, '..', 'openapi.yaml');
  * How many entries security/route-refusal-exemptions.json may hold. Lower it in the change that
  * deletes entries; raising it is the developer's decision.
  */
-export const ROUTE_CEILING = 382;
+export const ROUTE_CEILING = 380;
 
 interface Exemption {
     /** Why this suite has no denial case. Seeded entries say they are unreviewed, and mean it. */

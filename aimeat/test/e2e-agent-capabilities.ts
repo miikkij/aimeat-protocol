@@ -559,7 +559,7 @@ await test('17. An able agent does every step: each item but the open test task 
     }), `items: ${JSON.stringify(map.items)}`);
     assert(map.level === 'weaknesses' && map.running === false && !('pending' in map), `map: ${JSON.stringify(map)}`);
     const taskNote: string = map.items.find((i: any) => i.id === 'task').note;
-    assert(/^Its Hello Integration is not finished: .*complete_test_task/.test(taskNote), `item 6 names the steps still to do: ${taskNote}`);
+    assert(taskNote.startsWith('Its Hello Integration is not finished: ') && taskNote.includes('complete_test_task'), `item 6 names the steps still to do: ${taskNote}`);
 
     const probeAfter = await json(`/v1/memory/${encodeURIComponent(probe[1]!)}`, { headers: asAgent() });
     assert(probeAfter.status === 404, `the probe key is gone: ${probeAfter.status}`);
@@ -597,7 +597,7 @@ await test('19. Only the owner in person asks for a new test; the agent and a se
     assert(byOwner.status === 201 && typeof byOwner.body.data.task_id === 'string', `owner request: ${byOwner.status} ${JSON.stringify(byOwner.body)}`);
 });
 
-await test('19b. A request that waits for the owner\'s Start is closed with the level when the test finishes', async () => {
+await test("19b. A request that waits for the owner's Start is closed with the level when the test finishes", async () => {
     const owner = { Authorization: `Bearer ${ownerToken}` };
     const wait = await json(`/v1/agents/${agentName}/task-start`, { method: 'PATCH', headers: owner, body: JSON.stringify({ task_start: 'confirm' }) });
     assert(wait.status === 200, `task start confirm: ${wait.status} ${JSON.stringify(wait.body)}`);

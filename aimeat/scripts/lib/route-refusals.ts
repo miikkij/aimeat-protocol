@@ -23,6 +23,7 @@
  *   that answers an anonymous caller differently rather than refusing, has no refusal to test.
  * @structure authenticatedOperations · routeMatchers · testBlocks · refusalIn · namedRoutes · helperRoutes · refusedRoutes
  * @version-history
+ *   v1.0.3 -- 2026-12-13 -- A regex `.test(` call no longer cuts a test block in two.
  *   v1.0.2 -- 2026-11-01 -- A path under /dsp (the Dataspace Protocol endpoints, plan doc-mvwxcas3dom3 D8) is read as a route too.
  *   v1.0.1 -- 2026-10-19 -- A helper's name is regex-escaped in full, backslash included, before it is built into a pattern (CodeQL 1746).
  *   v1.0.0 — 2026-10-16 — Initial (QA audit P3-08, W29).
@@ -70,7 +71,9 @@ export function routeMatchers(keys: RouteKey[]): Matcher[] {
 
 /** The suite cut at every `test(` call; the whole file when it has none. */
 export function testBlocks(source: string): string[] {
-    const starts = [...source.matchAll(/\b(?:await\s+)?test\s*\(/g)].map(m => m.index);
+    // Not after a dot: `/re/.test(s)` inside a block is a regex call, and cutting there moved the
+    // block's routes away from its refusal (2026-12-13).
+    const starts = [...source.matchAll(/(?<![\w$.])(?:await\s+)?test\s*\(/g)].map(m => m.index);
     if (starts.length === 0) return [source];
     return starts.map((start, i) => source.slice(start, starts[i + 1] ?? source.length));
 }
