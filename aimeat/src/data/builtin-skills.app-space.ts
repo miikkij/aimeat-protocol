@@ -13,6 +13,7 @@
  * @structure APP_SPACE_SKILL_ENTRY
  * @usage import { APP_SPACE_SKILL_ENTRY } from './builtin-skills.app-space.js';
  * @version-history
+ *   v1.2.0 — 2026-12-14 — A file address answers byte ranges (routes/apps/app-space.ts).
  *   v1.1.0 — 2026-12-13 — The upload address: the REST route, its hour, and the right asked again when
  *     the bytes arrive (services/upload/principal.ts).
  *   v1.0.0 — 2026-12-09 — Initial (app space phase 5).
@@ -69,7 +70,8 @@ Every call names the app by its stable id, \`stable_id\` in the answer of \`aime
   and \`aimeat_app_space_adopt\` (below).
 - **REST**: \`/v1/apps/{appId}/space/keys/{key}\`, \`/space/files/{path}\`, \`/space/upload-url\`,
   \`/space/rows/{name}\`,
-  \`/space/promote\`, \`/space/usage\`, \`/space/overview\`, \`/space/adopt\`.
+  \`/space/promote\`, \`/space/usage\`, \`/space/overview\`, \`/space/adopt\`. A file address answers byte
+  ranges, so an \`<audio>\` or \`<video>\` element plays and seeks a sound or a film straight from it.
 - **In the app's page**: \`aimeat-app-space.js\` after \`aimeat-auth.js\` gives \`AIMEAT.appSpace\`
   (\`get\`, \`set\`, \`remove\`, \`list\`, \`fileUrl\`, \`upload\`, \`files\`, \`removeFile\`, \`usage\`,
   \`rows(name)\`), and \`AIMEAT.appSpace.onChange(fn, { kind, prefix })\` hears a key or a file
