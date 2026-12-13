@@ -25,6 +25,8 @@
  *   node scripts/vendor-libs.mjs --optional   # postinstall: warn, never abort the install
  *   AIMEAT_SKIP_VENDOR=1 pnpm install   # opt out (offline or air-gapped machine)
  * @version-history
+ *   v1.2.0 — 2026-12-13 — A download is tried again, up to four times in all, after a 5xx, a 429 or a
+ *     network error: one unpkg.com 503 had failed the nightly Docker build.
  *   v1.1.0 — 2026-08-02 — Resolve the public tree in BOTH layouts (dev `public/`, published
  *     `dist/public/`), and add `--optional` for the postinstall hook so a firewalled or offline
  *     machine gets a warning instead of a failed `npm install`. Explicit runs and --check still
@@ -76,13 +78,36 @@ function human(bytes) {
   return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.round(bytes / 1024)} kB`;
 }
 
+/** Waits between the tries of one asset: a CDN's 503 or a dropped connection usually passes in seconds. */
+const RETRY_WAITS_MS = [2_000, 5_000, 15_000];
+
+/**
+ * The bytes at `url`, tried again after a 5xx, a 429 or a network error, and not after any other answer
+ * (a 404 stays a 404). One unpkg.com 503 failed a whole nightly Docker build on 2026-12-13.
+ */
+async function fetchBytes(url) {
+  for (let attempt = 0; ; attempt++) {
+    let reason;
+    try {
+      const res = await fetch(url, { redirect: 'follow' });
+      if (res.ok) return Buffer.from(await res.arrayBuffer());
+      reason = `HTTP ${res.status}`;
+      if (res.status !== 429 && res.status < 500) throw new Error(`${url} → ${reason}`);
+    } catch (err) {
+      if (reason && !reason.startsWith('HTTP 5') && reason !== 'HTTP 429') throw err;
+      reason ??= err.cause?.code ?? err.message;
+    }
+    if (attempt >= RETRY_WAITS_MS.length) throw new Error(`${url} → ${reason} (tried ${attempt + 1} times)`);
+    console.warn(`  ! ${url} → ${reason}; trying again in ${RETRY_WAITS_MS[attempt] / 1000} s`);
+    await new Promise(r => setTimeout(r, RETRY_WAITS_MS[attempt]));
+  }
+}
+
 async function download(asset, target) {
   const part = `${target}.part`;
   mkdirSync(dirname(target), { recursive: true });
   process.stdout.write(`  ↓ ${asset.path} (${human(asset.bytes)}) from ${asset.url}\n`);
-  const res = await fetch(asset.url, { redirect: 'follow' });
-  if (!res.ok) throw new Error(`${asset.url} → HTTP ${res.status}`);
-  const bytes = Buffer.from(await res.arrayBuffer());
+  const bytes = await fetchBytes(asset.url);
   const got = createHash('sha256').update(bytes).digest('hex');
   if (got !== asset.sha256) {
     throw new Error(`${asset.path}: sha256 mismatch\n    expected ${asset.sha256}\n    got      ${got}\n`
