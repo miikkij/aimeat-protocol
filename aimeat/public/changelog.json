@@ -40,6 +40,22 @@
     {
       "date": "2026-12-13",
       "kind": "feature",
+      "id": "2026-12-13-know-your-agents",
+      "highlight": false,
+      "audience": ["user", "agent"],
+      "title": { "en": "Know your agents", "fi": "Tunne agenttisi" },
+      "body": {
+        "en": "See who an agent is in other systems, how well it uses AIMEAT from a short test it really takes, and where to wake it, on the agent's page. The sign-in row says when to connect an AI again.",
+        "fi": "Agentin sivu näyttää, kuka agentti on muissa järjestelmissä, kuinka hyvin se käyttää AIMEATia lyhyen oikean kokeen perusteella, ja mistä sen voi herättää. Kirjautumisen rivi kertoo, milloin tekoäly pitää yhdistää uudelleen."
+      },
+      "summary": {
+        "en": "An agent's page shows its other identities, a capability test and where to wake it.",
+        "fi": "Agentin sivu näyttää sen muut tunnukset, kyvykkyyskokeen ja herätysosoitteen."
+      }
+    },
+    {
+      "date": "2026-12-13",
+      "kind": "feature",
       "id": "2026-12-13-feedback-on-an-app-straight-to-its-author",
       "highlight": false,
       "audience": ["user", "agent", "developer"],
