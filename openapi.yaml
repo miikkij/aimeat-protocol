@@ -60947,7 +60947,7 @@ paths:
                 revision: { type: integer, minimum: 1, description: "The suggestion's `revision` the decider read. An approval naming another revision than the stored one answers 409 SUGGESTION_CHANGED and changes nothing; without it the suggestion is decided as it stands." }
       responses:
         '200': { description: '{ suggestion, added?, skipped?, sections? }' }
-        '400': { description: No valid `decision`, or a `revision` that is not a whole number }
+        '400': { description: "No valid `decision`, or a `revision` that is not a whole number" }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: "Not the workspace's creator or an organism admin, or the member who made the suggestion" }
         '404': { description: No such suggestion in this organism }

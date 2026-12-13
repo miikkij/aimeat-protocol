@@ -87,7 +87,7 @@
         "aimeat/src/routes/account-events.ts",
         "aimeat/src/routes/permissions.ts"
       ],
-      "digest": "sha256:30cd3e00eae556e887d4326a"
+      "digest": "sha256:fc96c92b69cda061c1125c3d"
     },
     "5. Memory, files and search": {
       "reviewedOn": "2026-12-12",
@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:f8f11d8e93dbb5712fcf21c7"
+      "digest": "sha256:3e8436c23376a2397ed14b5c"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-13",
@@ -911,7 +911,7 @@
       "aimeat/src/services/agent/sign-in-text.ts": "6d870107735810c0"
     },
     "4. Access, consent and sharing": {
-      "aimeat/src/services/access-guard.ts": "1125a41d3631ebfb",
+      "aimeat/src/services/access-guard.ts": "83b473b5c5dfdf0b",
       "aimeat/src/services/consent.ts": "68d09aeef5c5ce48",
       "aimeat/src/services/consent/audit-buffer.ts": "efb1d0fadb122b98",
       "aimeat/src/services/consent/audit-groups.ts": "dae6b6547b1e6acf",
@@ -972,7 +972,7 @@
       "aimeat/src/routes/organisms/workspace-transfer.ts": "9588ccf21edbdb23",
       "aimeat/src/routes/organisms/teams.ts": "7052f6bc409893ce",
       "aimeat/src/services/calendar-feed.ts": "8f7f8a44603aefc9",
-      "aimeat/src/services/workspace/share.ts": "efbf9aab898e95eb",
+      "aimeat/src/services/workspace/share.ts": "f094b9782dc16edd",
       "aimeat/src/services/workspace/share-input.ts": "704c313c49d49621",
       "aimeat/src/services/organism/approvals.ts": "1496e355ec83fe8d",
       "aimeat/src/tool-catalog/definitions/organism-approvals.ts": "5644a92e75ef5b49",
