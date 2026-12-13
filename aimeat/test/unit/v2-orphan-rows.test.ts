@@ -130,6 +130,36 @@ describe('the v2 rows of deleted agents and ecosystem apps', () => {
     }
   }, 60_000);
 
+  it('are kept when the principal is created again while the step runs', async () => {
+    for (const { name, storage } of provs) {
+      const run = `vr${process.pid}x${Date.now().toString(36)}${name.slice(0, 2)}`;
+      const f = fixtures(storage, run);
+      const back = `back#${f.owner}@${NODE}`;
+      await f.push('back', back);
+      await storage.deleteMemory(`system@${NODE}`, V2_ORPHAN_ROWS_KEY).catch(() => undefined);
+      // Another process creates the agent between the scan and the clear: the first question finds
+      // no record, every later one finds it.
+      let asked = 0;
+      const racing = new Proxy(storage, {
+        get(target, prop, receiver) {
+          if (prop === 'getAgent') {
+            return async (gaii: string) => {
+              if (gaii !== back) return target.getAgent(gaii);
+              asked++;
+              return asked === 1 ? null : { gaii: back, name: 'back', owner: f.owner };
+            };
+          }
+          const v = Reflect.get(target, prop, receiver);
+          return typeof v === 'function' ? v.bind(target) : v;
+        },
+      }) as Storage;
+      const out = await clearRemovedPrincipalsV2Once(racing, { nodeId: NODE } as AimeatConfig);
+      expect(out?.cleared ?? [], name).not.toContain(back);
+      expect((await f.ids()).push, `${name}: the push target of the principal created again stays`).toEqual(['back']);
+      await f.wipe();
+    }
+  }, 60_000);
+
   it('are cleared when an ecosystem app is removed', async () => {
     for (const { name, storage } of provs) {
       const run = `ve${process.pid}x${Date.now().toString(36)}${name.slice(0, 2)}`;

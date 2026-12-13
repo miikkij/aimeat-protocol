@@ -65,12 +65,17 @@ export async function clearRemovedPrincipalsV2Once(
       after = page[page.length - 1];
     }
     const at = new Date().toISOString();
+    const cleared: string[] = [];
     for (const identity of gone) {
+      // Asked again just before the clear: another process of this node may have created a principal
+      // under the old name while the scan ran, and its new rows are not this step's to clear.
+      if ((await principalExists(storage, identity)) !== false) continue;
       await storage.clearAgentV2RowsOf(identity, at);
+      cleared.push(identity);
       logger.info('Cleared the Agent v2 rows of a principal that no longer exists', { identity });
     }
-    await claim.finish({ state: 'done', at, cleared: gone.length });
-    return { cleared: gone };
+    await claim.finish({ state: 'done', at, cleared: cleared.length });
+    return { cleared };
   } catch (err) {
     await claim.release();
     throw err;
