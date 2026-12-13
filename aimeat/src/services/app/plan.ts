@@ -44,6 +44,7 @@
  *   const plan = await readAppPlan(storage, 'alice/talkoot.html');
  *   const out = await writeAppPlan(storage, { appId, patch, by, principal, actor: 'owner' });
  * @version-history
+ *   2026-12-13 — appPlanRecordsOf: what eraseAppPlansOf deletes, for the account's data export.
  *   v1.3.0 — 2026-11-27 — `frame` (APP_FRAMES) and `moments` (a list of APP_MOMENTS, stored sorted and
  *     without repeats, empty for none) join the choices; the other choices validate as before
  *     (wish-atelier-contextual-templates-pyynt-lohko-ask).
@@ -55,8 +56,8 @@
  *     how to leave a choice to the AI (cold Opus runs of a 3D game hit "single" and "agent-decides").
  *   v1.0.0 — 2026-10-29 — Initial (wish-sovelluksen-rakenne-ja-tila-sivu-luonnoksesta-asti-josta-voi).
  */
-import type { Storage } from '../../storage/interface.js';
-import { appKeySegment, readAuthorAppRecord, eraseAppRecordsOfAuthor, equalAppId, canonicalAppId, listAppRecords } from './record-keys.js';
+import type { MemoryRecord, Storage } from '../../storage/interface.js';
+import { appKeySegment, readAuthorAppRecord, eraseAppRecordsOfAuthor, appRecordsOfAuthor, equalAppId, canonicalAppId, listAppRecords } from './record-keys.js';
 import { UI_LAYOUT_PRESETS } from '../app-ui/layouts.js';
 import { NAV_MODES, LOOKS, APP_FRAMES, APP_MOMENTS } from '../app-ui/registry.js';
 
@@ -440,4 +441,9 @@ export async function deleteAppPlan(storage: Storage, appId: string): Promise<bo
 /** Erase the plans of every app `account` authored, for the account erasure. Returns how many went. */
 export async function eraseAppPlansOf(storage: Storage, account: string): Promise<number> {
   return eraseAppRecordsOfAuthor(storage, NS_PLAN, PREFIX, account);
+}
+
+/** The records eraseAppPlansOf deletes, read by the same rule, for the account's data export. */
+export async function appPlanRecordsOf(storage: Storage, account: string): Promise<MemoryRecord[]> {
+  return appRecordsOfAuthor(storage, NS_PLAN, PREFIX, account);
 }

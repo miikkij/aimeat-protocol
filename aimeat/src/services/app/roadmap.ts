@@ -31,6 +31,7 @@
  *   const road = await readAppRoadmap(storage, ownerGhii, appId);
  *   await addRoadmapEntry(storage, { ownerGhii, appId, state: 'done', what: 'The login pill fits a phone.', by, version });
  * @version-history
+ *   2026-12-13 — appRoadmapRecordsOf: what eraseAppRoadmapsOf deletes, for the account's data export.
  *   2026-11-19 — eraseAppRoadmapsOf deletes for good, not to the bin (record-keys.ts eraseAppRecordsOfAuthor).
  *   2026-11-04 — No guard for a storage without the CAS methods: both are required on Storage
  *     (codebase analysis 2026-11-03, item D-e).
@@ -41,9 +42,9 @@
  *     own cap names its code too, CAPACITY_EXCEEDED, so the door renders what the service decided.
  *   v1.0.0 — 2026-09-08 — Initial. Phase 5 of the shared-app work.
  */
-import type { Storage } from '../../storage/interface.js';
+import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { randomUUID } from 'node:crypto';
-import { appKeySegment, readAuthorAppRecord, eraseAppRecordsOfAuthor, equalAppId } from './record-keys.js';
+import { appKeySegment, readAuthorAppRecord, eraseAppRecordsOfAuthor, appRecordsOfAuthor, equalAppId } from './record-keys.js';
 
 export const APP_ROADMAP_SPEC = 'aimeat.approadmap/1' as const;
 
@@ -153,6 +154,11 @@ const nextId = () => randomUUID();
  */
 export async function eraseAppRoadmapsOf(storage: Storage, account: string): Promise<number> {
   return eraseAppRecordsOfAuthor(storage, NS_ROADMAP, 'approadmap.', account);
+}
+
+/** The records eraseAppRoadmapsOf deletes, read by the same rule, for the account's data export. */
+export async function appRoadmapRecordsOf(storage: Storage, account: string): Promise<MemoryRecord[]> {
+  return appRecordsOfAuthor(storage, NS_ROADMAP, 'approadmap.', account);
 }
 
 /**

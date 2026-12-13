@@ -37,6 +37,7 @@
  *   const rec = await readAppFeedback(storage, 'alice/club.html');
  *   await changeAppFeedback(storage, appId, rec => { rec.items.unshift(item); });
  * @version-history
+ *   2026-12-13 — feedbackGivenBy: what eraseFeedbackGivenBy removes, for the giver's data export.
  *   v1.0.1 — 2026-12-13 — FEEDBACK_KINDS and FEEDBACK_STATUSES moved to utils/app-feedback-words.ts
  *     and re-exported here, so the tool catalog imports no service.
  *   v1.0.0 — 2026-12-12 — Initial (wish-sovelluksen-palautekanava-k-ytt-j-tai-agentti-antaa-palautet).
@@ -230,6 +231,21 @@ export async function deleteAppFeedback(storage: Storage, appId: string): Promis
   const n = await storage.bulkDeleteMemory([{ ownerGaii: NS_APP_FEEDBACK, key }]);
   await storage.pruneMemoryHistory(NS_APP_FEEDBACK, key, 0);
   return n > 0;
+}
+
+/**
+ * Every item `giverGhii` gave, on every app, with the app it was given on: what eraseFeedbackGivenBy
+ * removes, read by the same rule, for the giver's data export.
+ */
+export async function feedbackGivenBy(storage: Storage, giverGhii: string): Promise<Array<AppFeedbackItem & { appId: string }>> {
+  const { items } = await listAppRecords(storage, NS_APP_FEEDBACK, APP_FEEDBACK_PREFIX);
+  const out: Array<AppFeedbackItem & { appId: string }> = [];
+  for (const row of items) {
+    const v = row.value as AppFeedbackRecord | undefined;
+    if (!v?.appId || !Array.isArray(v.items)) continue;
+    for (const i of v.items) if (i.by === giverGhii) out.push({ ...i, appId: v.appId });
+  }
+  return out;
 }
 
 /**

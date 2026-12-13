@@ -8,6 +8,8 @@
  * @structure knowledgeMethods
  * @usage Object.assign(SqliteStorage.prototype, knowledgeMethods) in ../index.ts
  * @version-history
+ *   2026-12-13 — listLinksOfIdentities and listReviewsByOperator: the rows an account erasure deletes,
+ *     read for the account's data export.
  *   2026-12-13 — unbindReviewsOfSubjects: an erased account's reviews stay for the operator, unbound.
  *   2026-12-13 — createReview stores subjectGaii, the namespace of the package copy the review was made
  *     on; listReviews orders by id after the timestamp, as Postgres does (security review 2026-12-13,
@@ -99,6 +101,13 @@ export const knowledgeMethods = {
     return result.changes;
   },
 
+  async listLinksOfIdentities(this: SqliteStorage, identities: string[], page: { limit: number; offset?: number }): Promise<MemoryLinkRecord[]> {
+    if (identities.length === 0) return [];
+    const marks = identities.map(() => '?').join(', ');
+    return this.db.prepare(`SELECT ${LINK_COLUMNS} FROM knowledge_links WHERE ownerGaii IN (${marks}) OR linked_by IN (${marks}) ORDER BY linked_at ASC, ownerGaii ASC, source ASC, target ASC LIMIT ? OFFSET ?`)
+      .all(...identities, ...identities, Math.min(Math.max(page.limit, 1), 1000), Math.max(page.offset ?? 0, 0)) as MemoryLinkRecord[];
+  },
+
   async listUnplacedLinks(this: SqliteStorage): Promise<MemoryLinkRecord[]> {
     return this.db.prepare(`SELECT ${LINK_COLUMNS} FROM knowledge_links WHERE ownerGaii = ?`).all(UNPLACED_LINK_OWNER) as MemoryLinkRecord[];
   },
@@ -135,6 +144,11 @@ export const knowledgeMethods = {
   async deleteReviewsByOperator(this: SqliteStorage, gaii: string): Promise<number> {
     const result = this.db.prepare('DELETE FROM knowledge_reviews WHERE operatorGaii = ?').run(gaii);
     return result.changes;
+  },
+
+  async listReviewsByOperator(this: SqliteStorage, gaii: string, page: { limit: number; offset?: number }): Promise<OperatorReviewRecord[]> {
+    return this.db.prepare('SELECT * FROM knowledge_reviews WHERE operatorGaii = ? ORDER BY timestamp ASC, id ASC LIMIT ? OFFSET ?')
+      .all(gaii, Math.min(Math.max(page.limit, 1), 1000), Math.max(page.offset ?? 0, 0)) as OperatorReviewRecord[];
   },
 
   async unbindReviewsOfSubjects(this: SqliteStorage, subjects: string[]): Promise<number> {

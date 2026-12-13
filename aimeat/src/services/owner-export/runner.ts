@@ -7,6 +7,12 @@
  *   database and the disk for everybody, and a queue of many would only wait longer. The process that
  *   holds the lease `lease.owner-export` runs the queue; any other process leaves it be.
  *
+ *   A FAIR QUEUE (decision 6 of the M4 security review, 2026-12-13). The next job is taken
+ *   round-robin by account, not first come first served (job-store.ts nextInTurn): an account with several jobs
+ *   waiting gets one turn, then every other waiting account gets one. A running job has no overall
+ *   deadline, and the node still runs one export at a time: a job that runs long holds the node's one
+ *   slot until it ends or its account cancels it, and the turns decide only who goes next.
+ *
  *   A JOB'S LIFE. queued → running → ready (files wait `exportKeepDays`, then expired) | failed |
  *   cancelled. When a job is ready the person is told in their notifications and the page hears an
  *   `owner-export` change on the event stream. The node logs the export as an answered data subject
@@ -28,6 +34,8 @@
  * @structure kickExports · cancelRunning · sweepExports · scheduleOwnerExports
  * @usage kickExports(deps);  // after a job is queued
  * @version-history
+ *   v1.3.0 — 2026-12-13 — The queue is taken round-robin by account (job-store.ts nextInTurn), not from its head
+ *     (decision 6 of the M4 security review; finding F-5f013a7a7a).
  *   v1.2.0 — 2026-12-05 — A ready approvals export joins its slot's list of earlier exports, and its
  *     notification leads to the page section that holds the download (approvalsExportLink).
  *   v1.1.0 — 2026-12-05 — Runs the approvals export jobs too: the slot comes from the job id, the
@@ -44,7 +52,7 @@ import { UNCHANGED } from '../record-cas.js';
 import { claimedSweep, holderAlive, releaseHeldLease, takeHeldLease, thisProcess } from '../process-lease.js';
 import { buildExport, ExportStopped } from './build.js';
 import { buildApprovalsExport } from '../approvals-export/build.js';
-import { changeExportJob, dequeue, earlierWith, readExportJob, readQueue, slotOfJobId, type ApprovalsExportResult, type ExportJob } from './job-store.js';
+import { changeExportJob, dequeue, earlierWith, nextInTurn, readExportJob, readQueue, slotOfJobId, type ApprovalsExportResult, type ExportJob } from './job-store.js';
 import { ensureExportFolder, listJobFolders, removeAccountFolder, removeExportFolder } from './folders.js';
 
 export interface RunnerDeps { storage: Storage; config: AimeatConfig }
@@ -102,8 +110,10 @@ async function runQueue(deps: RunnerDeps): Promise<void> {
     return;
   }
   try {
-    for (;;) {
-      const head = (await readQueue(storage, config.nodeId))[0];
+    // The turn each account was last served in, for this run of the queue (job-store.ts nextInTurn).
+    const lastTurn = new Map<string, number>();
+    for (let turn = 0; ; turn++) {
+      const head = nextInTurn(await readQueue(storage, config.nodeId), lastTurn);
       if (!head) return;
       const job = await readExportJob(storage, head.ghii, slotOfJobId(head.id));
       if (!job || job.id !== head.id || (job.state !== 'queued' && job.state !== 'running')) {
@@ -114,6 +124,7 @@ async function runQueue(deps: RunnerDeps): Promise<void> {
         // Another live process writes it (a node of several processes that lost the lease meanwhile).
         return;
       }
+      lastTurn.set(head.ghii, turn);
       await runOne(deps, job);
       await dequeue(storage, config.nodeId, job.id);
     }

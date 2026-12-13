@@ -27,9 +27,10 @@
  *     products: [{ id: 'card', title: 'Christmas card', amount: 5_000_000, currency: 'EUR' }], open: false });
  *   if ('refused' in out) return refuse(400, 'INVALID_INPUT', out.refused);
  * @version-history
+ *   2026-12-13 — appProductRecordsOf: what eraseAppProductsOf deletes, for the account's data export.
  *   v1.0.0 — 2026-12-01 — Initial (wish-stripe-maksujen-nopea-k-ytt-notto-sovelluksiin-maksupohja-ja).
  */
-import type { Storage } from '../../storage/interface.js';
+import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { MONEY_CURRENCIES } from '../../commerce/money.js';
 import { appKeySegment, equalAppId, readAuthorAppRecord, eraseAppRecordsOfAuthor, appRecordsOfAuthor } from './record-keys.js';
 
@@ -158,6 +159,11 @@ export async function deleteAppProducts(storage: Storage, appId: string): Promis
 /** Erase the products of every app `account` authored, for the account erasure. Returns how many went. */
 export async function eraseAppProductsOf(storage: Storage, account: string): Promise<number> {
   return eraseAppRecordsOfAuthor(storage, NS_PRODUCT, PREFIX, account);
+}
+
+/** The records eraseAppProductsOf deletes, read by the same rule, for the account's data export. */
+export async function appProductRecordsOf(storage: Storage, account: string): Promise<MemoryRecord[]> {
+  return appRecordsOfAuthor(storage, NS_PRODUCT, PREFIX, account);
 }
 
 /** The app ids of `account` that declare products: where a refund looks for the purchase it names. */

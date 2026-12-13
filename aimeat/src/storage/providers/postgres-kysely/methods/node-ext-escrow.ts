@@ -8,6 +8,7 @@
  *   Translated 1:1 from the Prisma implementation against the same tables — jsonb columns go
  *   through the shared `jsonb()` param helper; status/visibility unions are DB strings.
  * @version-history
+ *   2026-12-13 — listExtensionInstancesByOwner: the instances an account made, for its data export.
  *   v1.5.0 — 2026-10-20 — Extension.unattendedReadAuthority is written, selected and mapped, and only
  *     'installer' is carried up (migration 0109; Jouni, 2026-10-20).
  *   v1.4.0 — 2026-10-20 — Extension.installedByPrincipal is written, selected and mapped (migration
@@ -235,5 +236,11 @@ export const nodeExtEscrowMethods = {
   async deleteExtensionInstancesByOwner(this: PostgresKyselyStorage, ownerIdentity: string): Promise<number> {
     const r = await this.db.deleteFrom('ExtensionInstance').where('createdBy', '=', ownerIdentity).executeTakeFirst();
     return Number(r.numDeletedRows ?? 0);
+  },
+  async listExtensionInstancesByOwner(this: PostgresKyselyStorage, ownerIdentity: string, page: { limit: number; offset?: number }): Promise<ExtensionInstanceRecord[]> {
+    const rows = await this.db.selectFrom('ExtensionInstance').selectAll().where('createdBy', '=', ownerIdentity)
+      .orderBy('createdAt', 'asc').orderBy('extensionName', 'asc').orderBy('instanceId', 'asc')
+      .limit(Math.min(Math.max(page.limit, 1), 1000)).offset(Math.max(page.offset ?? 0, 0)).execute();
+    return rows.map(toInstance);
   },
 };

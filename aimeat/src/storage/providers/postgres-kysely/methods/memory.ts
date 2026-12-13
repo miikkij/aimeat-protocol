@@ -9,6 +9,7 @@
  *   upsert is one multi-row INSERT … ON CONFLICT, and searchText uses the GENERATED tsvector + GIN
  *   (ranked, best-first). Bound to PostgresKyselyStorage via the prototype merge in ../index.ts.
  * @version-history
+ *   2026-12-13 — listMemoryHistoryOfOwner: one namespace's kept prior versions by pages, for the data export.
  *   2026-12-08 — writtenByApp written through on every write (migration 0154): the app whose grant wrote the value.
  *   2026-11-09 — countMemory counts one owner with count(*) (the key is unique per owner) instead of
  *     count(distinct), and takes `excludeExpired`; the memory lists test a wanted tag in SQL as before.
@@ -680,6 +681,17 @@ export const memoryMethods = {
     const counted = await applyAll(this.db.selectFrom('Memory').select(sql<string>`count(*)`.as('n')), opts, now).executeTakeFirst();
     const rows = await windowAll(applyAll(this.db.selectFrom('Memory').select(META_COLS), opts, now), opts).execute();
     return { items: rows.map(rowToMeta), total: Number(counted?.n ?? 0) };
+  },
+
+  async listMemoryHistoryOfOwner(this: PostgresKyselyStorage, ownerGaii: string, page: { after?: { key: string; version: number }; limit: number }): Promise<MemoryVersionRecord[]> {
+    let q = this.db.selectFrom('MemoryVersion').selectAll().where('ownerGaii', '=', ownerGaii);
+    if (page.after) q = q.where(sql<boolean>`("key", "version") > (${page.after.key}, ${page.after.version})`);
+    const rows = await q.orderBy('key', 'asc').orderBy('version', 'asc').limit(Math.min(Math.max(page.limit, 1), 1000)).execute();
+    return rows.map(r => ({
+      ownerGaii: r.ownerGaii, key: r.key, version: r.version, value: r.value,
+      actor: r.actor ?? null, event: r.event ?? null,
+      recordedAt: (r.recordedAt instanceof Date ? r.recordedAt : new Date(r.recordedAt)).toISOString(),
+    }));
   },
 
   async listMemoryHistory(this: PostgresKyselyStorage, ownerGaii: string, key: string, opts?: { limit?: number }): Promise<MemoryVersionRecord[]> {

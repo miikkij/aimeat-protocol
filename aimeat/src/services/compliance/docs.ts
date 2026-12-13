@@ -28,11 +28,12 @@
  *   A SCOPE THAT GOES TAKES ITS DOCUMENTS. removeComplianceDocs() is called when an organism is
  *   deleted, an app is deleted or an owner is erased (their apps' documents).
  * @structure ComplianceScope · SCOPES_OF · scopeAllows() · docKey() · scopeOfKey() · readDoc() · writeDoc() ·
- *   patchDocItem() · appendRequest() · listDocs() · removeComplianceDocs() · removeAppDocsOfOwner()
+ *   patchDocItem() · appendRequest() · listDocs() · removeComplianceDocs() · appDocsOfOwner() · removeAppDocsOfOwner()
  * @usage
  *   const doc = await readDoc(storage, nodeId, 'registers', { kind: 'organism', organismId });
  *   await writeDoc(storage, nodeId, 'registers', scope, { items }, 'alice@node');
  * @version-history
+ *   2026-12-13 — appDocsOfOwner: what removeAppDocsOfOwner removes, for the owner's data export.
  *   v1.5.0 — 2026-12-10 — The documents `tias` and `anonymisations`, at every scope (assessment-schemas.ts).
  *   v1.0.0 — 2026-10-23 — Initial (plan doc-mvlftkh9zmc9, C1.2, C4.3, C5, C6).
  *   v1.1.0 — 2026-10-24 — patchDocItem(): one entry changed in place, the rest untouched (C7.7).
@@ -224,6 +225,27 @@ export async function removeComplianceDocs(storage: Storage, nodeId: string, sco
   }
   if (n) emitChange('compliance');
   return n;
+}
+
+/**
+ * The documents of every app of an owner, the ones removeAppDocsOfOwner removes, read by the same keys:
+ * the owner keeps them for their apps, so they are in the owner's data export.
+ */
+export async function appDocsOfOwner(storage: Storage, nodeId: string, ownerName: string): Promise<Array<{ kind: string; key: string; value: unknown; updated_at: string }>> {
+  if (!SAFE.test(ownerName)) return [];
+  const out: Array<{ kind: string; key: string; value: unknown; updated_at: string }> = [];
+  for (const kind of COMPLIANCE_DOC_KINDS) {
+    if (!scopeAllows(kind, { kind: 'app', ownerName, app: 'x' })) continue;
+    const { items } = await storage.listAllMemoryMeta({
+      ownerPrefix: systemGhiiFor(nodeId), prefix: `compliance.${kind}.app.${ownerName}.`, limit: 1000, excludeVersionRows: true,
+    });
+    for (const r of items) {
+      if (r.ownerGaii !== systemGhiiFor(nodeId)) continue;
+      const rec = await storage.getMemory(r.ownerGaii, r.key);
+      if (rec) out.push({ kind, key: rec.key, value: rec.value, updated_at: rec.updatedAt });
+    }
+  }
+  return out;
 }
 
 /** Remove the documents of every app of an owner who is erased. */

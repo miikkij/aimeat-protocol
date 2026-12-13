@@ -6,6 +6,8 @@
  *   package reviews (KnowledgeReview). Translated 1:1 from the Prisma implementation. findBrokenLinks
  *   walks one namespace's links and checks both endpoints via getMemory.
  * @version-history
+ *   2026-12-13 — listLinksOfIdentities and listReviewsByOperator: the rows an account erasure deletes,
+ *     read for the account's data export.
  *   2026-12-13 — unbindReviewsOfSubjects: an erased account's reviews stay for the operator, unbound.
  *   2026-12-13 — createReview and listReviews carry "subjectGaii", the namespace of the package copy the
  *     review was made on (migration 0164; security review 2026-12-13, F-cb6e888508).
@@ -79,6 +81,13 @@ export const knowledgeMethods = {
     const r = await this.db.deleteFrom('KnowledgeLink').where('linkedBy', '=', gaii).executeTakeFirst();
     return Number(r.numDeletedRows ?? 0);
   },
+  async listLinksOfIdentities(this: PostgresKyselyStorage, identities: string[], page: { limit: number; offset?: number }): Promise<MemoryLinkRecord[]> {
+    if (identities.length === 0) return [];
+    return (await this.db.selectFrom('KnowledgeLink').selectAll()
+      .where(eb => eb.or([eb('ownerGaii', 'in', identities), eb('linkedBy', 'in', identities)]))
+      .orderBy('linkedAt', 'asc').orderBy('ownerGaii', 'asc').orderBy('source', 'asc').orderBy('target', 'asc')
+      .limit(Math.min(Math.max(page.limit, 1), 1000)).offset(Math.max(page.offset ?? 0, 0)).execute()).map(toLink);
+  },
   async listUnplacedLinks(this: PostgresKyselyStorage): Promise<MemoryLinkRecord[]> {
     return (await this.db.selectFrom('KnowledgeLink').selectAll().where('ownerGaii', '=', UNPLACED_LINK_OWNER).execute()).map(toLink);
   },
@@ -106,6 +115,10 @@ export const knowledgeMethods = {
   async deleteReviewsByOperator(this: PostgresKyselyStorage, gaii: string): Promise<number> {
     const r = await this.db.deleteFrom('KnowledgeReview').where('operatorGaii', '=', gaii).executeTakeFirst();
     return Number(r.numDeletedRows ?? 0);
+  },
+  async listReviewsByOperator(this: PostgresKyselyStorage, gaii: string, page: { limit: number; offset?: number }): Promise<OperatorReviewRecord[]> {
+    return (await this.db.selectFrom('KnowledgeReview').selectAll().where('operatorGaii', '=', gaii).orderBy('timestamp', 'asc').orderBy('id', 'asc')
+      .limit(Math.min(Math.max(page.limit, 1), 1000)).offset(Math.max(page.offset ?? 0, 0)).execute()).map(toReview);
   },
   async unbindReviewsOfSubjects(this: PostgresKyselyStorage, subjects: string[]): Promise<number> {
     if (subjects.length === 0) return 0;

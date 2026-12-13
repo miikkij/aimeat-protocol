@@ -12911,6 +12911,28 @@ paths:
         occurred_at, created_at, updated_at }`. A row says whether the person wrote it (`mine`) and
         never who did. The ZIP export writes the keys and rows under the part `memories` and the files'
         bytes under `files`.
+
+        Since 2026-12-13 it holds every store an account erasure deletes as the person's own
+        (services/owner-export/erasure-map.ts names each erasure step's section, or why it stays out):
+        `app_design_specs`, `app_roadmaps`, `app_plans`, `app_products`, `app_product_purchases`,
+        `app_feedback_received`, `app_feedback_given`, `app_roster`, `app_compliance_docs`,
+        `app_domains`, `own_file_stores` (never the sealed key), `exchange_contracts`,
+        `package_records`, `operator_service_lines`, `classification_exceptions`,
+        `publish_pending_content`, `ghii_consents_granted`, `flags_against_content`, `appeals`,
+        `organism_join_requests`, `agent_v2_messages`, `agent_v2_tasks`, `agent_v2_push_configs`
+        (never the token), `mcp_servers` (never the credential), `extensions_installed`,
+        `extension_instances`, `knowledge_links`, `knowledge_reviews`, `usage_calls`,
+        `ai_usage_events`, `app_rows_written` and `quotes`, and from the storage cascade of the account
+        deletion `ghii_transactions`, `ghii_board_posts`, `ghii_board_subscriptions`,
+        `ghii_consent_audit`, `boards_owned`, `actions_published`, `agent_defaults`, `memory_history`
+        (credential records masked), `memory_totals`, `memory_hands`, `value_signals`, `value_daily`,
+        `data_daily`, `ai_usage_daily`, `content_labels`, `classification_audit`, `publish_history`,
+        `connection_delegations`, `ecosystem_apps`, `ecosystem_recipes`, `cortexes_installed`,
+        `oauth_approvals`, `mailbox_items`, and on each agent `directives`, `activity`,
+        `webhook_deliveries` and `onboarding`; `scheduled_jobs` holds every schedule whose
+        scope or maker is the account. In a record the person keeps, a part another person wrote says
+        `someone else` as its author. A flag (an agent's `flags_against`, `flags_against_content`)
+        gives its reason, description, status and time, never who filed it.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -12962,8 +12984,10 @@ paths:
       description: >
         Body `{ parts? }` (default: every part but files_own_store). The export is written in the
         background as ZIP files of at most `storage.export_volume_mb` each, one export at a time on the
-        node, and waits `storage.export_keep_days` for its download. Answers 202 with the export and its
-        place in the queue. 409 EXPORT_RUNNING when one of this account already waits or runs; 507
+        node, and waits `storage.export_keep_days` for its download. The node takes the waiting exports
+        in turns by account (an account with several waiting gets one turn, then every other account
+        gets one), and a running export has no overall deadline. Answers 202 with the export and its
+        place in the queue, counted in that order. 409 EXPORT_RUNNING when one of this account already waits or runs; 507
         EXPORT_TOO_LARGE, before anything is written, when its size does not fit the free disk or the
         operator's limit on all waiting exports. A new export replaces a finished one. The account
         holder, their agents (memory:write) and the operator ask. MCP: aimeat_account_export { action: start }.
@@ -38872,6 +38896,8 @@ paths:
         audience, each with `why.reads_30d`; party (an outside party's key as Basic
         `<owner>/<party>:<key>` or its token) the packages its live shares name. Every data row is decided
         by the read's own audience rule, so the library never lists a package the reader cannot open.
+        A knowledge package is the first copy of its key on this node: public and shared list it only
+        when that copy is public or shared, never a record another account wrote later at the same key.
         Each item has `kind` (knowledge or data) and, on a reach other than public, `why`: kind
         (public, members, organism, own, share), by (the owner's account), organism_id and organism_name,
         share_id and expires for a share, last_read_at (when this reader last read it through the share)

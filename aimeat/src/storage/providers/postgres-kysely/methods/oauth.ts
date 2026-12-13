@@ -7,6 +7,7 @@
  *   approvals, plus the bulk delete of refresh tokens by GAII. Approvals are keyed by the unique
  *   (clientId, gaii) pair. Translated 1:1 from the Prisma implementation.
  * @version-history
+ *   2026-12-13 — listOAuthApprovalsByOwner, paged, for the account's data export.
  *   2026-12-13 — approvedByPat on refresh-token create and read; deleteOAuthRefreshTokensApprovedByPats
  *     (migration 0163; security review M3).
  *   2026-10-25 — deleteUnusedOAuthClients: a client registered before a cutoff that no refresh token
@@ -113,5 +114,11 @@ export const oauthMethods = {
   async getOAuthApproval(this: PostgresKyselyStorage, clientId: string, gaii: string): Promise<OAuthApprovalRecord | null> {
     const r = await this.db.selectFrom('OAuthApproval').selectAll().where('clientId', '=', clientId).where('gaii', '=', gaii).executeTakeFirst();
     return r ? mapApproval(r) : null;
+  },
+  async listOAuthApprovalsByOwner(this: PostgresKyselyStorage, owner: string, page: { limit: number; offset?: number }): Promise<OAuthApprovalRecord[]> {
+    const rows = await this.db.selectFrom('OAuthApproval').selectAll().where('owner', '=', owner)
+      .orderBy('approvedAt', 'asc').orderBy('clientId', 'asc').orderBy('gaii', 'asc')
+      .limit(Math.min(Math.max(page.limit, 1), 1000)).offset(Math.max(page.offset ?? 0, 0)).execute();
+    return rows.map(mapApproval);
   },
 };

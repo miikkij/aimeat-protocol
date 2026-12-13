@@ -17,9 +17,12 @@
  *   - getUsageCursor / advanceUsageRollup       -- layer 3 write, transactional
  *   - queryUsageRollup / clearUsageRollupRange  -- layer 3 read + rebuild
  *   - listUsageEventsForFold / listUsageCallsForFold -- raw cursor reads the fold consumes
+ *   - listOwnerUsageCalls / listOwnerUsageEvents     -- one account's raw rows, hot or archived, for its data export
  * @usage
  *   import type { UsageRepository } from './repositories/usage.repository.js';
  * @version-history
+ *   2026-12-13 — listOwnerUsageCalls and listOwnerUsageEvents: one account's calls and AI usage
+ *     events, from the hot table or the archive, by (ts, id) pages, for the account's data export.
  *   2026-10-15 — countUsageCalls: how many calls match, counted by the database, optionally under a
  *     coordinate prefix; the MCP grant call cap counted a list capped at 200 rows (feature-list audit 13).
  *   v1.1.0 — 2026-09-25 — foldNamedAppVisits: the visitor's account leaves an app-open record
@@ -46,6 +49,14 @@ export interface UsageFoldCursor {
   limit: number;
 }
 
+/** One page of one account's raw usage rows. `after` is the last row of the previous page. */
+export interface OwnerUsagePage {
+  ownerGhii: string;
+  archive: boolean;
+  after?: { ts: string; id: string };
+  limit: number;
+}
+
 export interface UsageRepository {
   // ── Layer 1: hot raw ──
   /** Append one call. Batched by the caller (services/usage/usage-buffer.ts), never per request. */
@@ -62,6 +73,12 @@ export interface UsageRepository {
   // ── The fold's raw reads: strictly ordered by (ts, id), strictly after the cursor ──
   listUsageCallsForFold(cursor: UsageFoldCursor): Promise<UsageCallRecord[]>;
   listUsageEventsForFold(cursor: UsageFoldCursor): Promise<AgentUsageEvent[]>;
+
+  // ── One account's raw rows, for its data export: ordered by (ts, id), strictly after `after` ──
+  /** The account's calls from the hot table, or from the archive with `archive`. */
+  listOwnerUsageCalls(q: OwnerUsagePage): Promise<UsageCallRecord[]>;
+  /** The account's AI usage events (its agents' included), from the hot table or the archive. */
+  listOwnerUsageEvents(q: OwnerUsagePage): Promise<AgentUsageEvent[]>;
 
   // ── Layer 2: archive ──
   /**

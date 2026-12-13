@@ -7,7 +7,8 @@
  *   no memory route of the person's own lists it, the owner export carries it and erasure clears it).
  *   It is written over by the next export, so an account never holds more than one, whatever it does.
  *   The node's queue is one record, `export.queue` under `system@<node>`, a list of the jobs waiting in
- *   the order they were asked; the runner takes the first. Both are written on their version
+ *   the order they were asked; the runner takes them round-robin by account (nextInTurn),
+ *   and within one account the first asked. Both are written on their version
  *   (updateRecord), so two requests at once never lose one.
  *
  *   FOUR SLOTS PER ACCOUNT. The data export is `export.job`. The approvals export
@@ -17,7 +18,7 @@
  *   queue, the download link and the sweep find the record from the id alone. Each slot holds one
  *   job, written over by the next, which bounds what an account keeps here.
  * @structure ExportJob · ExportJobState · ExportSlot · JOB_ID_PREFIX · slotOfJobId · ApprovalsExportPast · earlierWith · readExportJob ·
- *   claimExportJob · changeExportJob · readQueue · enqueue · dequeue · EXPORT_JOB_KEY · EXPORT_QUEUE_KEY
+ *   claimExportJob · changeExportJob · nextInTurn · placeInTurn · readQueue · enqueue · dequeue · EXPORT_JOB_KEY · EXPORT_QUEUE_KEY
  * @usage const job = await readExportJob(storage, ghii);
  *
  *   EARLIER APPROVALS EXPORTS. A slot's record also lists the last EARLIER_KEPT approvals exports
@@ -25,6 +26,8 @@
  *   signed checksum. The list moves to the next job of the slot, so it outlives the file, and the
  *   signed record it names still verifies after the file is gone.
  * @version-history
+ *   2026-12-13 — nextInTurn and placeInTurn: the queue is taken round-robin by account, and a waiting
+ *     job's place is counted in that order (decision 6 of the M4 security review).
  *   v1.2.0 — 2026-12-05 — ExportJob.earlier and pastOfExport: the earlier approvals exports of a
  *     slot, carried to the slot's next job. ApprovalsExportAsk.organism narrows the whole node's
  *     reach to one organism.
@@ -212,6 +215,42 @@ export async function changeExportJob(
     return change(cur);
   }, { tag: 'export' });
   return mine ? out : null;
+}
+
+/**
+ * The job the queue runs next: ROUND-ROBIN BY ACCOUNT (decision 6 of the M4 security review,
+ * 2026-12-13). Of the accounts with a job waiting, the one served longest ago goes first (one not
+ * served in this run of the queue before any that was), and of that account's jobs the one asked
+ * first. So an account with several jobs waiting (its data export and its approvals exports) takes
+ * one turn and then lets every other waiting account have one, instead of being served to the end
+ * of its jobs before an account that asked a moment later. `lastTurn` is the turn each account was
+ * last served in.
+ */
+export function nextInTurn<E extends { ghii: string }>(entries: readonly E[], lastTurn: ReadonlyMap<string, number>): E | undefined {
+  let best: E | undefined;
+  let bestTurn = Infinity;
+  for (const e of entries) {
+    // Not served sorts before any turn; among equals the earlier entry stays, so the queue order decides.
+    const t = lastTurn.get(e.ghii) ?? -1;
+    if (best === undefined || t < bestTurn) { best = e; bestTurn = t; }
+  }
+  return best;
+}
+
+/**
+ * A job's place in the order nextInTurn takes the queue, 1 for the next (the running job, which
+ * stays in the queue until it ends, counts as the first); 0 when the job is not in the queue.
+ */
+export function placeInTurn(entries: readonly QueueEntry[], id: string): number {
+  const left = [...entries];
+  const lastTurn = new Map<string, number>();
+  for (let turn = 0; left.length; turn++) {
+    const next = nextInTurn(left, lastTurn)!;
+    if (next.id === id) return turn + 1;
+    lastTurn.set(next.ghii, turn);
+    left.splice(left.indexOf(next), 1);
+  }
+  return 0;
 }
 
 export async function readQueue(storage: Storage, nodeId: string): Promise<QueueEntry[]> {

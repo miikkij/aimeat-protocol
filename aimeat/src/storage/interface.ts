@@ -13,6 +13,7 @@
  *   - Storage interface: the full CRUD surface aggregated from the per-domain repositories
  *
  * @version-history
+ *   2026-12-13 — OwnerUsagePage is exported with UsageFoldCursor (the account export's usage pages).
  *   2026-12-08 — AppSpaceStatsRepository: what an app's own space holds, for the surfaces (types/app-space-stats.ts).
  *   2026-12-08 — AppOrganismRepository: an organism's app (types/app-organism.ts).
  *   2026-12-08 — AppMoveRepository: moving an app to another owner (types/app-moves.ts).
@@ -177,7 +178,7 @@ import type { AgentUsageRepository } from './repositories/agent-usage.repository
 import type { UsageRepository } from './repositories/usage.repository.js';
 import type { AccountEventRepository } from './repositories/account-event.repository.js';
 import type { WorkspaceRowRepository } from './repositories/workspace-row.repository.js';
-export type { UsageFoldCursor } from './repositories/usage.repository.js';
+export type { UsageFoldCursor, OwnerUsagePage } from './repositories/usage.repository.js';
 import type { AgentMessageRepository } from './repositories/agent-message.repository.js';
 import type { DirectMessageRepository } from './repositories/direct-message.repository.js';
 import type { AgentWebhookRepository } from './repositories/agent-webhook.repository.js';

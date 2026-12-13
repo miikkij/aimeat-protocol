@@ -10,6 +10,7 @@
  *   thirteen-month visit fold across all three
  * @usage Object.assign(SqliteStorage.prototype, usageMethods) in ../index.ts
  * @version-history
+ *   2026-12-13 — listOwnerUsageCalls and listOwnerUsageEvents (the account export's usage pages).
  *   2026-10-15 — countUsageCalls: how many calls match, counted by the database, optionally under a
  *     coordinate prefix; the MCP grant call cap counted a list capped at 200 rows (feature-list audit 13).
  *   v1.1.0 — 2026-09-25 — foldNamedAppVisits.
@@ -27,6 +28,7 @@ import type {
   UsageArchiveResult,
   UsageVisitFoldResult,
   UsageFoldCursor,
+  OwnerUsagePage,
 } from '../../../interface.js';
 import * as usageRepo from '../repos/usage.js';
 
@@ -49,6 +51,14 @@ export const usageMethods = {
 
   async listUsageEventsForFold(this: SqliteStorage, cursor: UsageFoldCursor): Promise<AgentUsageEvent[]> {
     return usageRepo.listUsageEventsForFold(this.db, cursor);
+  },
+
+  async listOwnerUsageCalls(this: SqliteStorage, q: OwnerUsagePage): Promise<UsageCallRecord[]> {
+    return usageRepo.listOwnerUsageCalls(this.db, q);
+  },
+
+  async listOwnerUsageEvents(this: SqliteStorage, q: OwnerUsagePage): Promise<AgentUsageEvent[]> {
+    return usageRepo.listOwnerUsageEvents(this.db, q);
   },
 
   async archiveUsageRows(

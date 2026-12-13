@@ -38,6 +38,7 @@
  *   const spec = await readAppDesignSpec(storage, 'alice/paja.html');
  *   const out = await writeAppDesignSpec(storage, { appId, markdown, by, principal, appVersion });
  * @version-history
+ *   2026-12-13 — appDesignSpecRecordsOf: what eraseAppDesignSpecsOf deletes, for the account's data export.
  *   2026-11-28 — `scenarios` and `scenarioRun` are gone with the node's playtest (Jouni, 2026-11-28,
  *     after secaudit2026nov26); a record that still holds them is read and written without them.
  *   2026-11-27 — The record carries `scenarioRun`, the node's note of its latest scenario run,
@@ -51,8 +52,8 @@
  *     holder's and reads as none; eraseAppDesignSpecsOf for the account erasure (secaudit2026oct26).
  *   v1.0.0 — 2026-10-02 — Initial (wish-sovelluksen-design-speksi-sovelluksen-l-helle-settings-contr).
  */
-import type { Storage } from '../../storage/interface.js';
-import { appKeySegment, readAuthorAppRecord, eraseAppRecordsOfAuthor, equalAppId } from './record-keys.js';
+import type { MemoryRecord, Storage } from '../../storage/interface.js';
+import { appKeySegment, readAuthorAppRecord, eraseAppRecordsOfAuthor, appRecordsOfAuthor, equalAppId } from './record-keys.js';
 import type { AppCriterion } from './acceptance-criteria.js';
 
 export const APP_DESIGN_SPEC_SPEC = 'aimeat.appdesignspec/1' as const;
@@ -245,6 +246,11 @@ export async function deleteAppDesignSpec(storage: Storage, appId: string): Prom
  */
 export async function eraseAppDesignSpecsOf(storage: Storage, account: string): Promise<number> {
   return eraseAppRecordsOfAuthor(storage, NS_SPEC, 'appdesignspec.', account);
+}
+
+/** The records eraseAppDesignSpecsOf deletes, read by the same rule, for the account's data export. */
+export async function appDesignSpecRecordsOf(storage: Storage, account: string): Promise<MemoryRecord[]> {
+  return appRecordsOfAuthor(storage, NS_SPEC, 'appdesignspec.', account);
 }
 
 function emptySpec(appId: string): AppDesignSpec {

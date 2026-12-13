@@ -14,6 +14,7 @@
  *   - listMemoryVersions/listAllMemory: trackable-key history and admin-wide enumeration
  *
  * @version-history
+ *   2026-12-13 — listMemoryHistoryOfOwner: one namespace's kept prior versions by pages, for the data export.
  *   2026-11-09 — pruneMemoryHistory; purgeDeletedMemory also deletes the purged keys' archived versions.
  *   2026-11-04 — The 14 memory methods that were optional are required: both providers implement
  *     them, and a missing CAS method no longer turns a conditional write into a blind one (codebase
@@ -380,6 +381,11 @@ export interface MemoryRepository {
    * were never trackable or never overwritten. Backs the organism structure timeline (Osa D).
    */
   listMemoryHistory(ownerGaii: string, key: string, opts?: { limit?: number }): Promise<MemoryVersionRecord[]>;
+  /**
+   * Every kept prior version of every key of one namespace, by (key, version) pages strictly after
+   * `after`: what the account cascade deletes, read for the account's data export.
+   */
+  listMemoryHistoryOfOwner(ownerGaii: string, page: { after?: { key: string; version: number }; limit: number }): Promise<MemoryVersionRecord[]>;
   /**
    * Keep only the newest `keep` archived versions of one key and delete the older ones. Returns how
    * many were deleted. The lifecycle of a key that keeps history (services/context/history-keys.ts).

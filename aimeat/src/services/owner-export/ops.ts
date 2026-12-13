@@ -22,6 +22,8 @@
  *   less a reserve, and the operator's limit on all waiting exports together.
  * @structure exportPlanFor · startExportFor · exportStatusFor · cancelExportFor · resolveDownload
  * @version-history
+ *   2026-12-13 — place_in_queue counts the order the runner takes the queue, round-robin by account
+ *     (decision 6 of the M4 security review).
  *   v1.2.0 — 2026-12-05 — The plan answers `stays_after_erasure`: per shared place, how many
  *     workspaces, documents, records and comments of this account an erasure would leave there
  *     (services/workspace/place-held.ts countPlaceContent).
@@ -39,7 +41,7 @@ import { isOperatorCaller, operatorOverride } from '../operator/override.js';
 import { generateDownloadToken, verifyDownloadToken } from '../download-token.js';
 import { UNCHANGED } from '../record-cas.js';
 import { EXPORT_PARTS, DEFAULT_PARTS, PART_WHAT, exportPrincipals, measureExport, partsOf, type ExportPartId } from './parts.js';
-import { changeExportJob, claimExportJob, dequeue, enqueue, readExportJob, readQueue, slotOfJobId, JOB_ID_PATTERN, type ExportJob } from './job-store.js';
+import { changeExportJob, claimExportJob, dequeue, enqueue, placeInTurn, readExportJob, readQueue, slotOfJobId, JOB_ID_PATTERN, type ExportJob } from './job-store.js';
 import { accountFolderName, exportDiskUse, freeDiskBytes, notThere, removeExportFolder, volumePath } from './folders.js';
 import { cancelRunning, kickExports, EXPORT_DOMAIN } from './runner.js';
 import { emitChange } from '../event-bus.js';
@@ -81,7 +83,8 @@ async function allowed(deps: ExportDeps, c: CallerContext, name: string, act: 'r
 /** The job as every surface shows it; the links only to a caller that may hold them. */
 async function jobView(deps: ExportDeps, job: ExportJob | null, links: boolean): Promise<Record<string, unknown> | null> {
   if (!job) return null;
-  const place = job.state === 'queued' ? (await readQueue(deps.storage, deps.config.nodeId)).findIndex(e => e.id === job.id) + 1 : undefined;
+  // The place in the order the runner takes the queue: round-robin by account (job-store.ts).
+  const place = job.state === 'queued' ? placeInTurn(await readQueue(deps.storage, deps.config.nodeId), job.id) : undefined;
   const files = job.state === 'ready' ? await Promise.all((job.volumes ?? []).map(async v => ({
     n: v.n, file: v.file, bytes: v.bytes, sha256: v.sha256,
     ...(links ? { url: `${deps.config.baseUrl}/v1/exports/download/${await generateDownloadToken({

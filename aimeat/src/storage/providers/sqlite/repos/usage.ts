@@ -12,11 +12,14 @@
  *   deltas and the watermark, which is stronger than the Postgres side needs to be explicit about.
  * @structure
  *   - appendUsageCall / listUsageCalls / listUsageCallsForFold / listUsageEventsForFold
+ *   - listOwnerUsageCalls / listOwnerUsageEvents (one account's rows, hot or archived)
  *   - archiveUsageRows
  *   - foldNamedAppVisits (+ addIntoRow, moveOpensOutOfAppUse)
  *   - getUsageCursor / setUsageCursor / advanceUsageRollup
  *   - queryUsageRollup / clearUsageRollupRange
  * @version-history
+ *   2026-12-13 — listOwnerUsageCalls and listOwnerUsageEvents: one account's rows of the hot table or
+ *     the archive by (ts, id) pages, for the account's data export.
  *   2026-11-24 — A call's answerChars, and the rollup's answerCharsSum, answerCharsMax and
  *     answersOverBudget (mirrors Postgres migration 0137).
  *   2026-10-15 — countUsageCalls: how many calls match, counted by the database, optionally under a
@@ -40,6 +43,7 @@ import type {
   UsageArchiveResult,
   UsageVisitFoldResult,
   UsageFoldCursor,
+  OwnerUsagePage,
   UsageSurface,
   UsageActorKind,
   UsageOutcome,
@@ -235,6 +239,31 @@ export function listUsageEventsForFold(db: Database.Database, c: UsageFoldCursor
      ORDER BY ts ASC, id ASC LIMIT ?`
   ).all(c.lastTs, c.lastTs, c.lastId, limit) as Row[];
   return rows.map(toEvent);
+}
+
+/**
+ * One account's raw rows of one table, by (ts, id) pages: its data export reads every call and AI
+ * usage event the erasure deletes, hot and archived. The table name comes from this fixed map only.
+ */
+const OWNER_USAGE_TABLES = {
+  calls: { hot: 'usage_calls', archive: 'usage_calls_archive' },
+  events: { hot: 'agent_usage_event', archive: 'agent_usage_event_archive' },
+} as const;
+
+function ownerUsageRows(db: Database.Database, kind: keyof typeof OWNER_USAGE_TABLES, q: OwnerUsagePage): Row[] {
+  const table = OWNER_USAGE_TABLES[kind][q.archive ? 'archive' : 'hot'];
+  const limit = Math.min(Math.max(q.limit, 1), 2000);
+  const after = q.after ? ' AND (ts > ? OR (ts = ? AND id > ?))' : '';
+  const args: unknown[] = [q.ownerGhii, ...(q.after ? [q.after.ts, q.after.ts, q.after.id] : []), limit];
+  return db.prepare(`SELECT * FROM ${table} WHERE ownerGhii = ?${after} ORDER BY ts ASC, id ASC LIMIT ?`).all(...args) as Row[];
+}
+
+export function listOwnerUsageCalls(db: Database.Database, q: OwnerUsagePage): UsageCallRecord[] {
+  return ownerUsageRows(db, 'calls', q).map(toCall);
+}
+
+export function listOwnerUsageEvents(db: Database.Database, q: OwnerUsagePage): AgentUsageEvent[] {
+  return ownerUsageRows(db, 'events', q).map(toEvent);
 }
 
 // ── Layer 2 ──

@@ -13,6 +13,7 @@
  *   pruneClassificationAudit · deleteClassificationAuditByScope
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-13 — listClassificationAudit takes `before` (keyset pages), as the PostgreSQL twin does.
  *   v1.2.0 — 2026-11-10 — listClassificationAudit takes ownerGaiis (IN), as the PostgreSQL twin does.
  *   v1.1.0 — 2026-09-29 — An older row no longer overwrites a newer row's label (compare lastAt).
  *   v1.0.0 — 2026-09-29 — TARGET-082 V4. Initial.
@@ -88,6 +89,7 @@ export const classificationAuditMethods = {
     if (filter.scope) { where.push('scope = ?'); args.push(filter.scope); }
     if (filter.since) { where.push('lastAt >= ?'); args.push(filter.since); }
     if (filter.action) { where.push('action = ?'); args.push(filter.action); }
+    if (filter.before) { where.push('(lastAt < ? OR (lastAt = ? AND id > ?))'); args.push(filter.before.lastAt, filter.before.lastAt, filter.before.id); }
     const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const rows = this.db.prepare(`SELECT * FROM classification_audit ${clause} ORDER BY lastAt DESC, id ASC LIMIT ?`)
       .all(...args, limit) as Record<string, unknown>[];

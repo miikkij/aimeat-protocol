@@ -8,6 +8,7 @@
  * @structure memoryMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryMethods) in ../index.ts
  * @version-history
+ *   2026-12-13 — listMemoryHistoryOfOwner: one namespace's kept prior versions by pages, for the data export.
  *   2026-12-10 — bulkSetMemory, bulkDeleteMemory and bulkBinMemory begin IMMEDIATE (the reason is in
  *     ../index.ts, the constructor).
  *   2026-12-08 — writtenByApp written through on every write and read back (schema-columns-memory.ts).
@@ -148,6 +149,17 @@ export const memoryMethods = {
       );
     }
     return record;
+  },
+
+  async listMemoryHistoryOfOwner(this: SqliteStorage, ownerGaii: string, page: { after?: { key: string; version: number }; limit: number }): Promise<MemoryVersionRecord[]> {
+    const after = page.after ? ' AND (key > ? OR (key = ? AND version > ?))' : '';
+    const args: unknown[] = [ownerGaii, ...(page.after ? [page.after.key, page.after.key, page.after.version] : []), Math.min(Math.max(page.limit, 1), 1000)];
+    const rows = this.db.prepare(`SELECT * FROM memory_history WHERE ownerGaii = ?${after} ORDER BY key ASC, version ASC LIMIT ?`).all(...args) as Record<string, unknown>[];
+    return rows.map(r => ({
+      ownerGaii: r.ownerGaii as string, key: r.key as string, version: r.version as number,
+      value: r.value == null ? null : JSON.parse(r.value as string),
+      actor: (r.actor as string | null) ?? null, event: (r.event as string | null) ?? null, recordedAt: r.recordedAt as string,
+    }));
   },
 
   async listMemoryHistory(this: SqliteStorage, ownerGaii: string, key: string, opts?: { limit?: number }): Promise<MemoryVersionRecord[]> {

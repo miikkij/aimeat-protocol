@@ -40,6 +40,7 @@
  *   useProductPurchase · purchasesForCall · listProductPurchases · endProductPurchasesByCharge ·
  *   sweepProductPurchases · deleteProductPurchasesOfApp · eraseProductPurchasesOf
  * @version-history
+ *   2026-12-13 — productPurchasesOf: what eraseProductPurchasesOf deletes, for the account's data export.
  *   2026-12-08 — An app in operator custody opens no purchase: 423 APP_IN_CUSTODY.
  *   2026-12-08 — A purchase is read under the app's former names too, when the app moved to another
  *     owner: the receipt stays where the sale wrote it and still opens the app (findPurchase).
@@ -443,10 +444,21 @@ export async function deleteProductPurchasesOfApp(storage: Storage, appId: strin
   return refs.length;
 }
 
+/** The key prefix of every purchase made of an app `account` authored. */
+const accountPurchasePrefix = (account: string): string => `${KEY_PREFIX}${appKeySegment(`${account.toLowerCase()}/`)}`;
+
+/**
+ * The purchases eraseProductPurchasesOf deletes, read by the same prefix: what was bought of the
+ * account's apps, for the account's data export. The buyer is the person's counterparty in each sale.
+ */
+export async function productPurchasesOf(storage: Storage, account: string): Promise<ProductPurchase[]> {
+  return (await scan(storage, accountPurchasePrefix(account))).map(r => r.p).filter((p): p is ProductPurchase => !!p);
+}
+
 /** Delete the purchases of every app `account` authored, for the account erasure. Answers how many went. */
 export async function eraseProductPurchasesOf(storage: Storage, account: string): Promise<number> {
   // The key segment encodes the canonical app id `<account>/<filename>`, so the account's apps are one prefix.
-  const refs = (await scan(storage, `${KEY_PREFIX}${appKeySegment(`${account.toLowerCase()}/`)}`))
+  const refs = (await scan(storage, accountPurchasePrefix(account)))
     .map(r => ({ ownerGaii: NS_PRODUCT_PURCHASE, key: r.key }));
   if (refs.length) await storage.bulkDeleteMemory(refs);
   return refs.length;

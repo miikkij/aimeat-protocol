@@ -16,6 +16,8 @@
  * @structure ValueRepository
  * @usage implemented by both storage providers; called through Storage.
  * @version-history
+ *   2026-12-13 — listValueKeys takes `afterKey`: then the rows come in key order after it (keyset
+ *     pages, for the account's data export); without it the order is the newest first, as before.
  *   v1.1.0 — 2026-11-20 — The data counts: upsertDataDaily, sumDataDaily, pruneDataDaily (migration 0136).
  *   v1.0.0 — 2026-11-20 — Initial (wish-ai-n-hy-ty-n-kyy-kulu-hy-ty-ja-k-yt-n-rytmi, phase 1).
  */
@@ -32,7 +34,7 @@ export interface ValueRepository {
   /** Forget records that are gone. */
   deleteValueKeys(pairs: Array<{ ownerGaii: string; key: string }>): Promise<void>;
   /** The records of one namespace under a key prefix, newest first. */
-  listValueKeys(filter: { ownerGaii: string; keyPrefix?: string; keys?: string[]; limit?: number }): Promise<ValueKeyRow[]>;
+  listValueKeys(filter: { ownerGaii: string; keyPrefix?: string; keys?: string[]; limit?: number; afterKey?: string }): Promise<ValueKeyRow[]>;
 
   /** Add daily counts. */
   upsertValueDaily(rows: ValueDailyDelta[]): Promise<void>;

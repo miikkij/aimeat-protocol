@@ -16,6 +16,7 @@
  *   ClassificationAuditFilter
  * @usage import type { ClassificationAuditRow } from '../storage/interface.js';
  * @version-history
+ *   2026-12-13 — ClassificationAuditFilter.before: keyset pages, so the account's data export reads the whole log.
  *   v1.3.0 — 2026-11-21 — The action `regulated` (feature audit item 1.3; a text column, no migration).
  *   v1.2.0 — 2026-11-10 — ClassificationAuditFilter.ownerGaiis: many identities' rows in one read.
  *   v1.1.0 — 2026-09-30 — The action `exception`: the exceptions list in the audit (a text column,
@@ -67,6 +68,8 @@ export interface ClassificationAuditFilter {
   scope?: string;
   since?: string;
   action?: string;
+  /** The last row of the previous page: only rows after it in the read's order (lastAt newest first, then id). */
+  before?: { lastAt: string; id: string };
   /** Defaults to 200, capped at 1000. */
   limit?: number;
 }

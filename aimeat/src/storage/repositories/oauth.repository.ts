@@ -11,6 +11,7 @@
  *     approval (remembered-consent) create/get
  *
  * @version-history
+ *   2026-12-13 — listOAuthApprovalsByOwner returns, paged: the account's data export is its caller.
  *   2026-12-13 — A refresh token keeps approvedByPat, and deleteOAuthRefreshTokensApprovedByPats ends
  *     the ones a revoked access token's session approved (migration 0163; security review M3).
  *   2026-10-25 — deleteUnusedOAuthClients(createdBefore): the daily core job's sweep of dynamically
@@ -46,4 +47,6 @@ export interface OAuthRepository {
   // Approvals (remembered consent grants)
   createOAuthApproval(approval: OAuthApprovalRecord): Promise<void>;
   getOAuthApproval(clientId: string, gaii: string): Promise<OAuthApprovalRecord | null>;
+  /** The remembered consent grants of one account's identities, oldest first, a page at a time (its data export). */
+  listOAuthApprovalsByOwner(owner: string, page: { limit: number; offset?: number }): Promise<OAuthApprovalRecord[]>;
 }

@@ -10,6 +10,8 @@
  *   - KnowledgeRepository (Operator Reviews): create/list reviews by package and delete-by-operator
  *
  * @version-history
+ *   v1.4.0 — 2026-12-13 — listLinksOfIdentities and listReviewsByOperator: the rows an account
+ *     erasure deletes, read for the account's data export.
  *   v1.3.0 — 2026-12-13 — unbindReviewsOfSubjects, for the erasure of an account (security review M4).
  *   v1.2.0 — 2026-10-22 — A link row belongs to the namespace that holds its source manifest
  *     (`sourceOwner`, the ownerGaii of that record). createLink, listLinks (outgoing rows) and
@@ -50,6 +52,12 @@ export interface KnowledgeRepository {
   findBrokenLinks(sourceOwner: string, source?: string): Promise<MemoryLinkRecord[]>;
 
   deleteLinksByContributor(gaii: string): Promise<number>;
+  /**
+   * The link rows held in one of `identities`' namespaces or made by one of them (ownerGaii or
+   * linkedBy), the rows an account erasure deletes, for the account's data export. Ordered by when
+   * they were linked, a page at a time.
+   */
+  listLinksOfIdentities(identities: string[], page: { limit: number; offset?: number }): Promise<MemoryLinkRecord[]>;
 
   /** Rows written before link rows carried their owner (owner UNPLACED_LINK_OWNER). */
   listUnplacedLinks(): Promise<MemoryLinkRecord[]>;
@@ -62,6 +70,8 @@ export interface KnowledgeRepository {
   createReview(record: OperatorReviewRecord): Promise<OperatorReviewRecord>;
   listReviews(packageId: string): Promise<OperatorReviewRecord[]>;
   deleteReviewsByOperator(gaii: string): Promise<number>;
+  /** The reviews deleteReviewsByOperator deletes, oldest first, a page at a time, for the account's data export. */
+  listReviewsByOperator(gaii: string, page: { limit: number; offset?: number }): Promise<OperatorReviewRecord[]>;
   /** Clear the package binding (subjectGaii) of every review made on a package of these identities.
    *  The erasure of an account calls it: the review stays for the operator, bound to no account, so
    *  the next holder of a released name never reads it or is held by it. Returns the rows changed. */

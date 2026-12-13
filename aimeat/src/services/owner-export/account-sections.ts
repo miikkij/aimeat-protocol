@@ -23,6 +23,13 @@
  * @usage
  *   for await (const [key, value] of ownerExportSections(deps, { name, owner, reader, memories: true, provenance: true })) …
  * @version-history
+ *   v1.3.0 — 2026-12-13 — Every store the account erasure deletes as the person's own is in the export
+ *     (erased-store-records.ts, erased-store-tables.ts; erasure-map.ts names each erasure step's section
+ *     or why it stays out), and `quotes`, which export-records.ts read and no section gave. An agent's
+ *     `flags_against` no longer names who filed the flag (decisions 4 and 5 of the M4 security review).
+ *     ExportList moved to export-list.ts and is re-exported here. The tables of the per-identity cascade
+ *     of storage.deleteOwner too (erased-store-cascade.ts), with each agent's directives, activity
+ *     counts, webhook deliveries and onboarding record.
  *   v1.2.0 — 2026-12-09 — The `app_spaces` section: every app the person owns (an organism's app
  *     included), with its space's keys and rows beside the memory lists and its files' metadata with
  *     the address of their bytes; a row says `mine` and never its author (app-spaces.ts; app space phase 5).
@@ -46,11 +53,12 @@ import { isValidGHII } from '../../utils/gaii.js';
 import { serviceNamespaceOf } from '../../utils/service-namespace.js';
 import { ownerRunRecords } from '../workflow/run-store.js';
 import { appSpaceHead, ownedAppSpaces, spaceFilePages, spaceKeyPages, spaceRowPages } from './app-spaces.js';
+import { ExportList } from './export-list.js';
+import { recordSections } from './erased-store-records.js';
+import { tableSections } from './erased-store-tables.js';
+import { agentCascadeFields, cascadeSections } from './erased-store-cascade.js';
 
-/** A list read in pages: the JSON writer streams it as an array, the ZIP job as NDJSON lines. */
-export class ExportList {
-  constructor(readonly items: () => AsyncIterable<unknown>) {}
-}
+export { ExportList };
 
 export interface SectionDeps { storage: Storage; config: AimeatConfig }
 
@@ -249,10 +257,13 @@ export async function* ownerExportSections(deps: SectionDeps, input: SectionInpu
       consents_granted: consentsGranted.map(c => ({ id: c.id, data_pattern: c.dataPattern, recipient: c.recipient, purpose: c.purpose, scope: c.scope, expires: c.expires, status: c.status, granted_at: c.grantedAt, revoked_at: c.revokedAt })),
       consent_audit: consentAudit.map(a => ({ consent_id: a.consentId, accessor_gaii: a.accessorGaii, memory_key: a.memoryKey, action: a.action, allowed: a.allowed, timestamp: a.timestamp })),
       flags_filed: allFlags.filter(f => f.flaggedBy === agent.gaii).map(f => ({ id: f.id, target_type: f.targetType, target_id: f.targetId, reason: f.reason, description: f.description, status: f.status, created_at: f.createdAt })),
-      flags_against: allFlags.filter(f => f.targetType === 'agent' && f.targetId === agent.gaii).map(f => ({ id: f.id, flagged_by: f.flaggedBy, reason: f.reason, description: f.description, status: f.status, created_at: f.createdAt })),
+      // Never who filed the flag: the reason, description, status and time are the person's to know,
+      // the reporter is not (decision 5 of the M4 security review, 2026-12-13).
+      flags_against: allFlags.filter(f => f.targetType === 'agent' && f.targetId === agent.gaii).map(f => ({ id: f.id, reason: f.reason, description: f.description, status: f.status, created_at: f.createdAt })),
       storage_files: files.map(f => ({ key: f.key, mime_type: f.mimeType, size: f.size, visibility: f.visibility, created_at: f.createdAt })),
       board_subscriptions: subscriptions.map(s => ({ board_id: s.boardId, callback_url: s.callbackUrl, filters: s.filters, created_at: s.createdAt })),
       messages: await exportAgentMessages(storage, agent.gaii),
+      ...await agentCascadeFields(storage, agent.gaii),
     };
   };
   yield ['agents', new ExportList(async function* () { for (const a of agents) yield await agentEntry(a); })];
@@ -338,11 +349,20 @@ export async function* ownerExportSections(deps: SectionDeps, input: SectionInpu
   yield ['app_purchases', extra.app_purchases];
 
   // ── Message threads, contacts, bookkeeping, outbound mail, agent tasks and the account's other records ──
-  const records = ghii ? await exportAccountRecords(storage, ghii, [ghii, ...agentGaiis]) : null;
-  for (const key of ['message_threads', 'contacts', 'companies', 'invoices', 'vouchers', 'fiscal_years', 'outbound_contacts',
+  const records = ghii ? await exportAccountRecords(storage, ghii, [ghii, ...agentGaiis], name) : null;
+  for (const key of ['message_threads', 'contacts', 'companies', 'invoices', 'quotes', 'vouchers', 'fiscal_years', 'outbound_contacts',
     'outbound_messages', 'agent_tasks', 'scheduled_jobs', 'capabilities', 'package_instances', 'help_questions',
     'sharing_groups', 'group_shares', 'ai_decisions', 'account_events'] as const) {
     yield [key, records?.[key] ?? []];
+  }
+
+  // ── Every other store the account erasure deletes as the person's own (erasure-map.ts names each
+  // step's section, or why it stays out): records in platform namespaces, then the person's own tables.
+  if (ghii) {
+    const who = { name, ghii, agents: agentGaiis };
+    yield* recordSections(deps, who);
+    yield* tableSections(storage, who, allFlags);
+    yield* cascadeSections(deps, who, reader, { all: allBoards, postsByBoard });
   }
 
   // Organism content is in this export because it is the person's own data; the file carries content an

@@ -11,12 +11,15 @@
  *   turn a sum into concatenation, which is exactly the kind of defect a chart makes look plausible.
  * @structure
  *   - usageMethods.appendUsageCall / listUsageCalls / *ForFold
+ *   - usageMethods.listOwnerUsageCalls / listOwnerUsageEvents (one account's rows, hot or archived)
  *   - usageMethods.archiveUsageRows
  *   - usageMethods.foldNamedAppVisits (+ addIntoRow, moveOpensOutOfAppUse)
  *   - usageMethods.getUsageCursor / setUsageCursor / advanceUsageRollup
  *   - usageMethods.queryUsageRollup / clearUsageRollupRange
  * @usage Object.assign(PostgresKyselyStorage.prototype, usageMethods) in ../index.ts
  * @version-history
+ *   2026-12-13 — listOwnerUsageCalls and listOwnerUsageEvents: one account's rows of the hot table or
+ *     the archive by (ts, id) pages, for the account's data export.
  *   2026-11-24 — A call's answerChars, and the rollup's answerCharsSum, answerCharsMax and
  *     answersOverBudget (migration 0137).
  *   2026-10-15 — countUsageCalls: how many calls match, counted by the database, optionally under a
@@ -39,6 +42,7 @@ import type {
   UsageArchiveResult,
   UsageVisitFoldResult,
   UsageFoldCursor,
+  OwnerUsagePage,
   UsageSurface,
   UsageActorKind,
   UsageOutcome,
@@ -321,6 +325,22 @@ export const usageMethods = {
       .orderBy('ts', 'asc').orderBy('id', 'asc')
       .limit(Math.min(Math.max(c.limit, 1), 20_000))
       .execute();
+    return rows.map(r => toEvent(r as unknown as Record<string, unknown>));
+  },
+
+  // One account's raw rows, hot or archived, by (ts, id) pages: its data export reads every call and
+  // AI usage event the erasure deletes. The table is one of two names per kind, never caller text.
+  async listOwnerUsageCalls(this: PostgresKyselyStorage, q: OwnerUsagePage): Promise<UsageCallRecord[]> {
+    let s = this.db.selectFrom(q.archive ? 'UsageCallArchive' : 'UsageCall').selectAll().where('ownerGhii', '=', q.ownerGhii);
+    if (q.after) s = s.where(sql<boolean>`("ts", "id") > (${q.after.ts}, ${q.after.id})`);
+    const rows = await s.orderBy('ts', 'asc').orderBy('id', 'asc').limit(Math.min(Math.max(q.limit, 1), 2000)).execute();
+    return rows.map(r => toCall(r as unknown as Record<string, unknown>));
+  },
+
+  async listOwnerUsageEvents(this: PostgresKyselyStorage, q: OwnerUsagePage): Promise<AgentUsageEvent[]> {
+    let s = this.db.selectFrom(q.archive ? 'AgentUsageEventArchive' : 'AgentUsageEvent').selectAll().where('ownerGhii', '=', q.ownerGhii);
+    if (q.after) s = s.where(sql<boolean>`("ts", "id") > (${q.after.ts}, ${q.after.id})`);
+    const rows = await s.orderBy('ts', 'asc').orderBy('id', 'asc').limit(Math.min(Math.max(q.limit, 1), 2000)).execute();
     return rows.map(r => toEvent(r as unknown as Record<string, unknown>));
   },
 

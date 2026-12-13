@@ -9,6 +9,7 @@
  * @structure appRowMethods · toRow
  * @usage Object.assign(SqliteStorage.prototype, appRowMethods) in ../index.ts
  * @version-history
+ *   2026-12-13 — listAppRowsByAuthor: the rows one person wrote in any app, by id pages (data export).
  *   v1.0.0 — 2026-12-08 — Initial
  */
 import type Database from 'better-sqlite3';
@@ -131,5 +132,11 @@ export const appRowMethods = {
 
   async deleteAppRowsByAuthor(this: Db, author: string): Promise<number> {
     return this.db.prepare('DELETE FROM app_rows WHERE author = ?').run(author).changes;
+  },
+
+  async listAppRowsByAuthor(this: Db, author: string, page: { after?: string; limit: number }): Promise<AppRowRecord[]> {
+    const after = page.after ? ' AND id > ?' : '';
+    const args: unknown[] = [author, ...(page.after ? [page.after] : []), bounded(page.limit)];
+    return (this.db.prepare(`SELECT * FROM app_rows WHERE author = ?${after} ORDER BY id ASC LIMIT ?`).all(...args) as Row[]).map(toRow);
   },
 };

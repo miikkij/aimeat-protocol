@@ -27,6 +27,9 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   v1.3.17 — 2026-12-13 — Section 1: the account export carries every record the erasure removes as the
+ *     person's own, names no reporter of a flag, and the queue takes exports in turns by account
+ *     (services/owner-export/erasure-map.ts, runner.ts; decisions 4 to 6 of the M4 security review).
  *   v1.3.16 — 2026-12-13 — The rule underneath: a change to a record or file that is public already waits
  *     in one grouped request per agent (services/publish-requests/public-update.ts).
  *   v1.3.16 — 2026-12-13 — Section 6: erasure tells the peer servers that hold the person's member account,
@@ -206,7 +209,7 @@ it for them.
 
 | What | How | Who |
 |---|---|---|
-| Everything they own: profile, memory of their own and of every agent, work, consents and their history, files (as a list, not the bytes), memberships, disputes, published apps (as a list with their versions), AI provenance records, outside-account connections (never their credentials), messages with their agents, apps they took, their message threads and contacts, companies (never a mail password), invoices, receipts, fiscal years, outbound contacts and mail, their agents' tasks with events, schedules, capabilities, installed packages, help questions, sharing groups, decision results and account events | the Data Wallet page, \`/v1/profile?tab=dataWallet\`, or \`aimeat_account_export\`: the parts the person chooses, with their sizes shown first, as ZIP files written in the background (\`POST /v1/owners/{name}/exports\`); one JSON answer without the file contents is \`GET /v1/owners/{name}/export\` | the person; their AI may start it and read its state, and the download links go to the person only |
+| Everything they own: profile, memory of their own and of every agent, work, consents and their history, files (as a list, not the bytes), memberships, disputes, published apps (as a list with their versions), AI provenance records, outside-account connections (never their credentials), messages with their agents, apps they took, their message threads and contacts, companies (never a mail password), invoices, receipts, fiscal years, outbound contacts and mail, their agents' tasks with events, schedules, capabilities, installed packages, help questions, sharing groups, decision results and account events, and every other record that deleting the account removes as theirs: their apps' design specs, roadmaps, plans, products and what people bought of them, the feedback on their apps and the feedback they gave, their place on app rosters, their apps' compliance documents and addresses, their own file stores, their requests to join organisms, their MCP server entries, the extensions they installed and their instances, their exchange contracts, package sales and purchases, knowledge links and reviews, agent messaging turns and tasks, usage history, the rows they wrote in other people's apps, the flags on their content and agents with their appeals, and what the node keeps about their records and agents (earlier versions of records, who wrote to them, data and AI use counts, classification labels and who read them, boards, actions, agent instructions and activity, publish history, ecosystem apps, cortexes, OAuth consents) | the Data Wallet page, \`/v1/profile?tab=dataWallet\`, or \`aimeat_account_export\`: the parts the person chooses, with their sizes shown first, as ZIP files written in the background (\`POST /v1/owners/{name}/exports\`); one JSON answer without the file contents is \`GET /v1/owners/{name}/export\` | the person; their AI may start it and read its state, and the download links go to the person only |
 | Memory as one JSON file, optionally one key prefix or one agent | the Memory page, \`/v1/profile?tab=memory\`, backup section (\`GET /v1/memory/export\`) | the person; an agent exports its own records |
 | Chosen records and files as one ZIP | the Memory page, select and download (\`POST /v1/memory/bundle\`) | the person |
 | An organism, or one workspace in it, as a ZIP | \`aimeat_organism_export\`, \`aimeat_workspace_transfer\` with \`direction: "export"\` | a member; a workspace needs its creator or an organism admin |
@@ -237,8 +240,13 @@ What an export leaves out, and why:
   person sets them again on the new system.
 - **Files** are in the account export's ZIP files when the person chooses them; the files in a storage
   they connected themselves are left out unless chosen, because they hold those already. The JSON
-  answer lists files without their contents. The node writes one export at a time, keeps the ZIP files
-  for a week, and refuses an export that does not fit its disk before it starts.
+  answer lists files without their contents. The node writes one export at a time and takes the
+  waiting ones in turns by account, keeps the ZIP files for a week, and refuses an export that does
+  not fit its disk before it starts.
+- **Other people stay out.** A flag on the person's content or agent comes with its reason, never
+  with who filed it. A row someone else wrote in a place the person keeps (an app space, a roadmap
+  wish, an edit of their app's spec) is there without its author; a counterparty (who bought, who
+  wrote to them, who holds the other side of a contract) is named, as in any record of a deal.
 - **The account export is logged** as an answered access request in the node's list of data subject
   requests (the account name and when), so the people who run the node can show it was answered.
   Nothing of the content goes there.

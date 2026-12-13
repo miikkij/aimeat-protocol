@@ -40,6 +40,8 @@
  * @structure revokeEntitlementsOfAccount(storage, account, nodeId?) → EntitlementErasure
  * @usage const { asConsumer, asProvider } = await revokeEntitlementsOfAccount(storage, 'bob', config.nodeId);
  * @version-history
+ *   2026-12-13 — entitlementsOfAccount: the same records read by the same rule, for the account's
+ *     data export.
  *   v1.0.0 — 2026-10-01 — Initial: account erasure left exchange contracts and grants active for a
  *     reused account name.
  */
@@ -82,6 +84,39 @@ function accountOfPrincipal(principal: unknown): string | null {
   if (typeof principal !== 'string' || !principal) return null;
   const name = localAccountOf(principal);
   return name ? name.toLowerCase() : null;
+}
+
+/** One contract or grant an account is a party to, as its data export gives it. */
+export interface AccountEntitlement {
+  /** `contract` (bought) or `grant` (free access a provider carries). */
+  kind: 'contract' | 'grant';
+  /** The account's side: it consumes, or it provides. */
+  side: 'consumer' | 'provider';
+  record: MeteredEntitlement;
+}
+
+async function listAll(storage: Storage, account: string): Promise<AccountEntitlement[]> {
+  const who = accountOfPrincipal(account);
+  if (!who) return [];
+  const out: AccountEntitlement[] = [];
+  for (const [ns, prefix] of SPACES) {
+    for (const row of await scan(storage, ns, prefix)) {
+      const ent = row.value as MeteredEntitlement | null;
+      if (!ent || typeof ent !== 'object') continue;
+      const side = accountOfPrincipal(ent.consumerGaii) === who ? 'consumer'
+        : accountOfPrincipal(ent.providerGhii) === who ? 'provider' : null;
+      if (side) out.push({ kind: ns === NS_ENTITLEMENT ? 'contract' : 'grant', side, record: ent });
+    }
+  }
+  return out;
+}
+
+/**
+ * Every exchange contract and grant the account is a party to, revoked ones included: what
+ * revokeEntitlementsOfAccount changes, read by the same rule, for the account's data export.
+ */
+export async function entitlementsOfAccount(storage: Storage, account: string, nodeId?: string): Promise<AccountEntitlement[]> {
+  return nodeId ? runAsNode(nodeId, () => listAll(storage, account)) : listAll(storage, account);
 }
 
 async function revokeAll(storage: Storage, account: string): Promise<EntitlementErasure> {

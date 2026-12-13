@@ -27,9 +27,11 @@
  *   NOT HERE: the zero-priced exchange grants an approval issued (services/grant-sync.ts). They live
  *   in the metered-grant namespace, keyed by a hash of the consumer's GHII; the step in
  *   services/entitlement/erasure.ts revokes them, together with the paid contracts.
- * @structure eraseAppMembership(storage, account) → AppMembershipErasure
+ * @structure eraseAppMembership(storage, account) → AppMembershipErasure · appMembershipOf(storage, account)
  * @usage const counts = await eraseAppMembership(storage, 'bob');
  * @version-history
+ *   2026-12-13 — appMembershipOf: the live records that are the account's own, read by the erasure's
+ *     keys, for the account's data export.
  *   2026-11-04 — No per-key fallback for a storage without bulkDeleteMemory: it is required on Storage
  *     (codebase analysis 2026-11-03, item D-e).
  *   v1.1.0 — 2026-10-01 — App roster invitations (`app-member-invite`, services/app-member-invites.ts)
@@ -75,11 +77,11 @@ type Ref = { ownerGaii: string; key: string };
  * the exact namespace, because `ownerPrefix: 'app-member'` also matches `app-member-request` and the
  * others.
  */
-async function scan(storage: Storage, ns: string, prefix: string): Promise<MemoryRecord[]> {
+async function scan(storage: Storage, ns: string, prefix: string, withBin = true): Promise<MemoryRecord[]> {
   const rows: MemoryRecord[] = [];
   const readers = [
     (offset: number) => storage.listAllMemory({ ownerPrefix: ns, prefix, limit: 1000, offset }),
-    (offset: number) => storage.listAllDeletedMemory({ ownerPrefix: ns, prefix, limit: 1000, offset }),
+    ...(withBin ? [(offset: number) => storage.listAllDeletedMemory({ ownerPrefix: ns, prefix, limit: 1000, offset })] : []),
   ];
   for (const read of readers) {
     for (let offset = 0; ; ) {
@@ -116,6 +118,57 @@ function appOwnerOf(row: MemoryRecord, segment: string): string {
   if (!id && segment.startsWith('v2-')) id = Buffer.from(segment.slice(3), 'hex').toString('utf8');
   const slash = id.indexOf('/');
   return slash > 0 ? accountOf(id.slice(0, slash)) : '';
+}
+
+/** One live record, as the account's data export gives it. */
+export interface AppRosterRecord { key: string; value: unknown; updated_at: string }
+
+/** The roster records that are the account's own, as its data export gives them. */
+export interface AppMembershipOfAccount {
+  /** Its membership, its requests and its visits, on any app. */
+  members: AppRosterRecord[];
+  requests: AppRosterRecord[];
+  visits: AppRosterRecord[];
+  /** The carry plans of the apps it owns. */
+  plans: AppRosterRecord[];
+  /** Blanket development rights it gave or holds. */
+  blanketGrants: AppRosterRecord[];
+  /** Roster invitations it sent. */
+  invitesSent: AppRosterRecord[];
+}
+
+/**
+ * The live roster records eraseAppMembership deletes that are the account's own, read by the same keys,
+ * for the account's data export. Other people's member rows, requests, visits and invitations on the
+ * account's apps are theirs, and an invitation someone else sent to the account's address is the
+ * sender's: neither is here.
+ */
+export async function appMembershipOf(storage: Storage, account: string): Promise<AppMembershipOfAccount> {
+  const who = accountOf(account);
+  const out: AppMembershipOfAccount = { members: [], requests: [], visits: [], plans: [], blanketGrants: [], invitesSent: [] };
+  if (!who) return out;
+  const view = (r: MemoryRecord): AppRosterRecord => ({ key: r.key, value: r.value, updated_at: r.updatedAt });
+  const perApp: Array<[keyof AppMembershipOfAccount, string, string]> = [
+    ['members', NS_MEMBER, 'appmember.'], ['requests', NS_REQUEST, 'appmemreq.'], ['visits', NS_SEEN, 'appmemseen.'],
+  ];
+  for (const [kind, ns, prefix] of perApp) {
+    for (const row of await scan(storage, ns, prefix, false)) {
+      if (splitKey(row.key, prefix).account === who) out[kind].push(view(row));
+    }
+  }
+  for (const row of await scan(storage, NS_PLAN, 'appmemplan.', false)) {
+    if (appOwnerOf(row, row.key.slice('appmemplan.'.length)) === who) out.plans.push(view(row));
+  }
+  for (const row of await scan(storage, NS_BLANKET, 'appdevall.', false)) {
+    const { segment: owner, account: grantee } = splitKey(row.key, 'appdevall.');
+    const v = row.value as { owner?: unknown; grantee?: unknown } | null;
+    if (owner === who || grantee === who || v?.owner === who || v?.grantee === who) out.blanketGrants.push(view(row));
+  }
+  for (const row of await scan(storage, NS_INVITE, INVITE_PREFIX, false)) {
+    const v = row.value as { invitedBy?: unknown } | null;
+    if (typeof v?.invitedBy === 'string' && accountOf(v.invitedBy) === who) out.invitesSent.push(view(row));
+  }
+  return out;
 }
 
 /** Delete for good. Hard on both providers. */

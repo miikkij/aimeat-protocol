@@ -9,6 +9,7 @@
  * @structure valueMethods · dataDailyMethods · pseudonymiseValueProducerDb
  * @usage Object.assign(PostgresKyselyStorage.prototype, valueMethods, dataDailyMethods) in ../index.ts
  * @version-history
+ *   2026-12-13 — listValueKeys takes `afterKey`: keyset pages in key order, for the account's data export.
  *   v1.1.0 — 2026-11-20 — dataDailyMethods: the data counts (migration 0136).
  *   v1.0.0 — 2026-11-20 — Initial (wish-ai-n-hy-ty-n-kyy-kulu-hy-ty-ja-k-yt-n-rytmi, phase 1).
  */
@@ -93,9 +94,14 @@ export const valueMethods = {
 
   async listValueKeys(
     this: PostgresKyselyStorage,
-    f: { ownerGaii: string; keyPrefix?: string; keys?: string[]; limit?: number },
+    f: { ownerGaii: string; keyPrefix?: string; keys?: string[]; limit?: number; afterKey?: string },
   ): Promise<ValueKeyRow[]> {
     let q = this.db.selectFrom('ValueKey').selectAll().where('ownerGaii', '=', f.ownerGaii);
+    if (f.afterKey !== undefined) {
+      // Keyset pages in key order (the account's data export).
+      const rows = await q.where('key', '>', f.afterKey).orderBy('key', 'asc').limit(Math.min(f.limit ?? 500, 5000)).execute();
+      return rows.map(r => toKeyRow(r as unknown as Record<string, unknown>));
+    }
     if (f.keys && f.keys.length > 0) q = q.where('key', 'in', f.keys.slice(0, 1000));
     else if (f.keyPrefix) q = q.where('key', 'like', `${escapeLike(f.keyPrefix)}%`);
     const rows = await q.orderBy('producedAt', 'desc').limit(Math.min(f.limit ?? 500, 5000)).execute();

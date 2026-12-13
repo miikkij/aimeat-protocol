@@ -43,11 +43,13 @@
  *   NewException · ExceptionError · MAX_PER_MONTH · nodeScope() · levelOfScope() · levelScope() ·
  *   isActive() · addException() ·
  *   recordAutoException() · listExceptions() · getException() · findException() · activeExceptionsFor() ·
- *   recordExceptionUse() · withdrawException() · purgeExceptions() · pruneExceptions()
+ *   recordExceptionUse() · withdrawException() · exceptionsOfOwner() · purgeExceptions() · pruneExceptions()
  * @usage
  *   await recordAutoException(deps, { by, byKind: 'app', app, scope, target, label, action: 'lower', reason });
  *   const active = await activeExceptionsFor(deps, scope, targets);
  * @version-history
+ *   2026-12-13 — exceptionsOfOwner: what purgeExceptions deletes for an erased owner, for the owner's
+ *     data export.
  *   2026-11-04 — No per-key fallback for a storage without bulkDeleteMemory: it is required on Storage
  *     (codebase analysis 2026-11-03, item D-e).
  *   v1.2.0 — 2026-10-18 — Action 'audience': the owner, in person, lets one item be shown wider than
@@ -377,6 +379,19 @@ export async function withdrawException(deps: Deps, level: ExceptionLevel, subje
     emitChange('classification', e.ownerGaii ?? undefined);
   }
   return e;
+}
+
+/**
+ * Every exception of an owner, every month, with no cap: the records purgeExceptions deletes for an
+ * erased owner, read by the same keys, for the owner's data export. Newest month first.
+ */
+export async function exceptionsOfOwner(storage: Storage, nodeId: string, owner: string): Promise<ClassificationException[]> {
+  const prefix = monthPrefix('owner', owner);
+  const out: ClassificationException[] = [];
+  for (const key of (await monthKeys(storage, nodeId, prefix)).filter(k => k === `${prefix}${k.slice(-7)}`)) {
+    out.push(...parseMonth((await readSystem(storage, nodeId, key))?.value).exceptions);
+  }
+  return out;
 }
 
 /** Delete every record of an erased owner or a deleted organism. Answers how many records went. */

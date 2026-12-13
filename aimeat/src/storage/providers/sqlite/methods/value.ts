@@ -7,6 +7,7 @@
  * @structure valueMethods
  * @usage Object.assign(SqliteStorage.prototype, valueMethods) in ../index.ts
  * @version-history
+ *   2026-12-13 — listValueKeys passes `afterKey` (keyset pages for the account's data export).
  *   v1.0.0 — 2026-11-20 — Initial (wish-ai-n-hy-ty-n-kyy-kulu-hy-ty-ja-k-yt-n-rytmi, phase 1).
  */
 import type { SqliteStorage } from '../index.js';
@@ -27,7 +28,7 @@ export const valueMethods = {
     repo.deleteKeys(this.db, pairs);
   },
   async listValueKeys(
-    this: SqliteStorage, filter: { ownerGaii: string; keyPrefix?: string; keys?: string[]; limit?: number },
+    this: SqliteStorage, filter: { ownerGaii: string; keyPrefix?: string; keys?: string[]; limit?: number; afterKey?: string },
   ): Promise<ValueKeyRow[]> {
     return repo.listKeys(this.db, filter);
   },

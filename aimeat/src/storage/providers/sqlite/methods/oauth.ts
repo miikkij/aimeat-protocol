@@ -8,6 +8,7 @@
  * @structure oauthMethods
  * @usage Object.assign(SqliteStorage.prototype, oauthMethods) in ../index.ts
  * @version-history
+ *   2026-12-13 — listOAuthApprovalsByOwner, paged, for the account's data export.
  *   2026-12-13 — approvedByPat on refresh-token create and read; deleteOAuthRefreshTokensApprovedByPats
  *     (migration 0163; security review M3).
  *   2026-10-25 — deleteUnusedOAuthClients: a client registered before a cutoff that no refresh token
@@ -127,5 +128,14 @@ export const oauthMethods = {
       scope: row.scope as string,
       approvedAt: row.approvedAt as string,
     };
+  },
+
+  async listOAuthApprovalsByOwner(this: SqliteStorage, owner: string, page: { limit: number; offset?: number }): Promise<OAuthApprovalRecord[]> {
+    const rows = this.db.prepare('SELECT * FROM oauth_approvals WHERE owner = ? ORDER BY approvedAt ASC, clientId ASC, gaii ASC LIMIT ? OFFSET ?')
+      .all(owner, Math.min(Math.max(page.limit, 1), 1000), Math.max(page.offset ?? 0, 0)) as Record<string, unknown>[];
+    return rows.map(row => ({
+      clientId: row.clientId as string, gaii: row.gaii as string, owner: row.owner as string,
+      scope: row.scope as string, approvedAt: row.approvedAt as string,
+    }));
   },
 };

@@ -11,6 +11,8 @@
  *   - PendingApproval methods: create/get/list/update plus listOverduePendingApprovals
  *
  * @version-history
+ *   2026-12-13 — listJoinRequestsOfAccount: the requests an account made, for its data export (the
+ *     rows eraseJoinRequestsOfAccount deletes).
  *   2026-12-11 — changeOrganismAdmins: one name in or out of the admins list atomically (secaudit
  *     unitreview 2026-12-10, F-b0c9c9fdcd).
  *   2026-11-26 — listJoinRequestsForOrgs: the join requests of many organisms in one query (the list
@@ -58,6 +60,12 @@ export interface OrganismRepository {
    * account by (the bare account name and the GHII). Answers how many requests were deleted.
    */
   eraseJoinRequestsOfAccount(spellings: readonly string[]): Promise<number>;
+  /**
+   * The join requests an account made, oldest first, a page at a time: the rows
+   * eraseJoinRequestsOfAccount deletes, read by the same `spellings`, for the account's data export
+   * (services/owner-export/).
+   */
+  listJoinRequestsOfAccount(spellings: readonly string[], page: { limit: number; offset?: number }): Promise<JoinRequestRecord[]>;
   setOrganismReputation(record: OrganismReputationRecord): Promise<OrganismReputationRecord>;
   // Phase 4 — Gate primitive (PendingApproval)
   createPendingApproval(record: PendingApprovalRecord): Promise<PendingApprovalRecord>;

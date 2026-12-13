@@ -1501,11 +1501,11 @@
     },
     "src/services/compliance/docs.ts": {
       "reads": {
-        "getMemory": 1,
+        "getMemory": 2,
         "listAllMemory": 1,
-        "listAllMemoryMeta": 1
+        "listAllMemoryMeta": 2
       },
-      "why": "Written 2026-10-23 (plan doc-mvlftkh9zmc9), the node's own read: the compliance documents are records of system@<node> (records of processing, processors, requests, breaches, impact assessments, framework answers), never anyone's content; who reads them is decided in services/compliance/docs-access.ts."
+      "why": "Written 2026-10-23 (plan doc-mvlftkh9zmc9), the node's own read: the compliance documents are records of system@<node> (records of processing, processors, requests, breaches, impact assessments, framework answers), never anyone's content; who reads them is decided in services/compliance/docs-access.ts. 2026-12-13 (decision 4 of the M4 security review): appDocsOfOwner reads the documents of one owner's apps by the keys removeAppDocsOfOwner deletes, only for that owner's own data export."
     },
     "src/services/compliance/register.ts": {
       "reads": {
@@ -2595,9 +2595,9 @@
     "src/services/knowledge/package-copy.ts": {
       "reads": {
         "listMemoryForOwners": 1,
-        "getMemoryByKeysAnyOwner": 1
+        "getMemoryByKeysAnyOwner": 2
       },
-      "why": "Written 2026-12-13 (security review M4), the node's own read: finds the copies of one package manifest key in every namespace that can hold a package, to choose the one an operator action or a reader applies to (the oldest-copy rule). Nothing is returned from here; a reader's manifest passes presentMemory in routes/knowledge/helpers.ts. 2026-12-13 (decisions 1 and 2): readablePackageCopy and ownPackageCopy read the copies of one key by that key and return the one the caller may read, unchecked; every caller (helpers.ts findReadableManifest, package-links.ts, mcp/knowledge.ts) passes it through presentMemory with the caller's reader."
+      "why": "Written 2026-12-13 (security review M4), the node's own read: finds the copies of one package manifest key in every namespace that can hold a package, to choose the one an operator action or a reader applies to (the oldest-copy rule). Nothing is returned from here; a reader's manifest passes presentMemory in routes/knowledge/helpers.ts. 2026-12-13 (decisions 1 and 2): readablePackageCopy and ownPackageCopy read the copies of one key by that key and return the one the caller may read, unchecked; every caller (helpers.ts findReadableManifest, package-links.ts, mcp/knowledge.ts) passes it through presentMemory with the caller's reader. firstPackageCopies reads the copies of many keys by key to tell which copy is the package; the public catalogue (routes/catalogue.ts) and services/knowledge/shared.ts keep a row only when it is that copy and pass their rows through presentMemories with the caller's reader."
     },
     "src/services/knowledge/package-entry.ts": {
       "reads": {
@@ -2638,8 +2638,7 @@
     },
     "src/services/knowledge/shared.ts": {
       "reads": {
-        "listAllMemoryMeta": 1,
-        "getMemoryByKeysAnyOwner": 1
+        "listAllMemoryMeta": 1
       },
       "why": "Reviewed 2026-11-02 (WP11), passes the reader at the point of use: the cached node-wide scan of knowledge package manifests shared with members or an organism; sharedKnowledgeFor admits each by knowledgeAudienceAllows and then runs presentMemories with the caller's classification reader before the library answers, as GET /v1/knowledge/:id does."
     },
@@ -3229,10 +3228,10 @@
     },
     "src/services/packages/sale/package-erasure.ts": {
       "reads": {
-        "listMemory": 2,
-        "getMemory": 4
+        "listMemory": 3,
+        "getMemory": 8
       },
-      "why": "Reviewed 2026-11-27 (secaudit2026nov26), the node's own read: the account erasure finds the package sale records that name the erased person, in the package-account-sales, package-entitlements and package-sales system namespaces that no principal addresses, and pseudonymises or deletes them. Nothing is shown or authorised from the read."
+      "why": "Reviewed 2026-11-27 (secaudit2026nov26), the node's own read: the account erasure finds the package sale records that name the erased person, in the package-account-sales, package-entitlements and package-sales system namespaces that no principal addresses, and pseudonymises or deletes them. Nothing is shown or authorised from the read. 2026-12-13 (decision 4 of the M4 security review): packageRecordsOf reads the same records by the same rules and returns only the person's own (their sales, their own purchase rows, their seller list, subscriptions, held nodes and requests), only for that person's own data export."
     },
     "src/services/packages/sale/package-grant-shards.ts": {
       "reads": {
@@ -3428,10 +3427,10 @@
     },
     "src/services/publish-requests/public-update-content.ts": {
       "reads": {
-        "listMemory": 2,
+        "listMemory": 4,
         "getMemory": 1
       },
-      "why": "Reviewed 2026-12-13 (f-portionm2-public-bytes-replace), the node's own read: the held changes of a grouped public-update request (records under the node's system identity) and the owner's publish request records are listed and read to remove held content when a request is settled, expires or its owner is erased; nothing is returned to anyone."
+      "why": "Reviewed 2026-12-13 (f-portionm2-public-bytes-replace), the node's own read: the held changes of a grouped public-update request (records under the node's system identity) and the owner's publish request records are listed and read to remove held content when a request is settled, expires or its owner is erased; nothing is returned to anyone. 2026-12-13 (decision 4 of the M4 security review): heldContentOfOwner lists the same held changes of one owner's requests and returns them only for that owner's own data export: the new content their own agents and apps wrote."
     },
     "src/services/publish-requests/apply-knowledge.ts": {
       "reads": {
@@ -4179,9 +4178,10 @@
     },
     "src/services/write-guards.ts": {
       "reads": {
-        "listAllMemory": 2
+        "listAllMemory": 3,
+        "listMemoryKeysByPrefix": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Manifest namespace policy and the latest version for write guards."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Manifest namespace policy and the latest version for write guards. 2026-12-13 (security review portion 6): the history-number guard reads the record's version keys and its newest copy to decide the highest .version.N a direct write may take; no content is returned."
     }
   }
 }

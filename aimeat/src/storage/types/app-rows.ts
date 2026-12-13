@@ -18,6 +18,8 @@
  * @structure AppRowRecord · AppRowFilter · AppRowPage · AppRowStats · AppRowRepository
  * @usage import type { AppRowRecord } from '../storage/interface.js';
  * @version-history
+ *   2026-12-13 — listAppRowsByAuthor: the rows a person wrote in any app, a page at a time, for their
+ *     data export.
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 2, wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 
@@ -114,4 +116,9 @@ export interface AppRowRepository {
   deleteAppRowsOfApp(appId: string): Promise<number>;
   /** Every row this person wrote in any app (the person's account was erased). Returns the count. */
   deleteAppRowsByAuthor(author: string): Promise<number>;
+  /**
+   * The rows deleteAppRowsByAuthor deletes, a page at a time in `id` order, strictly after `after`:
+   * every row this person wrote in any app, for their data export.
+   */
+  listAppRowsByAuthor(author: string, page: { after?: string; limit: number }): Promise<AppRowRecord[]>;
 }

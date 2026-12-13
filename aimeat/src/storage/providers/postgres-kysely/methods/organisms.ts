@@ -7,6 +7,7 @@
  *   from the Prisma implementation against the same tables. deleteOrganism cascades to memberships /
  *   join-requests / reputation / board rows / all `organism.{id}.*` memory + versions + schema locks.
  * @version-history
+ *   2026-12-13 — listJoinRequestsOfAccount: the requests an account made, for its data export.
  *   v1.12.0 — 2026-12-11 — changeOrganismAdmins: one name in or out of the admins list in one
  *     statement (secaudit unitreview 2026-12-10, F-b0c9c9fdcd).
  *   v1.11.0 — 2026-11-29 — Organism.joinApps (migration 0139): a JSON array in a TEXT column, read by
@@ -268,6 +269,12 @@ export const organismMethods = {
     await this.db.updateTable('JoinRequest').set({ reviewedBy: null }).where('reviewedBy', 'in', [...spellings]).execute();
     const r = await this.db.deleteFrom('JoinRequest').where('ghii', 'in', [...spellings]).executeTakeFirst();
     return Number(r.numDeletedRows ?? 0);
+  },
+  async listJoinRequestsOfAccount(this: PostgresKyselyStorage, spellings: readonly string[], page: { limit: number; offset?: number }): Promise<JoinRequestRecord[]> {
+    if (spellings.length === 0) return [];
+    return (await this.db.selectFrom('JoinRequest').selectAll().where('ghii', 'in', [...spellings])
+      .orderBy('createdAt', 'asc').orderBy('id', 'asc')
+      .limit(Math.min(Math.max(page.limit, 1), 1000)).offset(Math.max(page.offset ?? 0, 0)).execute()).map(toJoin);
   },
 
   async setOrganismReputation(this: PostgresKyselyStorage, r: OrganismReputationRecord): Promise<OrganismReputationRecord> {

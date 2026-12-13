@@ -8,6 +8,7 @@
  * @structure upsertWriteTally · upsertFamilyTally · listWriteTally · pseudonymiseWriter
  * @usage import * as repo from '../repos/memory-tally.js';
  * @version-history
+ *   2026-12-13 — listWriteTally takes `after`: keyset pages in (key, writer) order, for the data export.
  *   v1.1.0 — 2026-09-09 — listFamilyTally and countTalliedKeys deleted: no caller.
  *   v1.0.0 — 2026-08-24 — Initial creation for TARGET-073 step 8.
  */
@@ -59,10 +60,16 @@ export function upsertFamilyTally(db: Database.Database, rows: MemoryFamilyTally
 
 export function listWriteTally(
   db: Database.Database,
-  f: { ownerGaii: string; key?: string; keyPrefix?: string; limit?: number },
+  f: { ownerGaii: string; key?: string; keyPrefix?: string; limit?: number; after?: { key: string; writer: string } },
 ): MemoryWriteTallyRow[] {
   const where: string[] = ['ownerGaii = ?'];
   const args: unknown[] = [f.ownerGaii];
+  if (f.after) {
+    // Keyset pages over the whole namespace in (key, writer) order (the account's data export).
+    return db.prepare(
+      'SELECT * FROM memory_write_tally WHERE ownerGaii = ? AND (key > ? OR (key = ? AND writerPrincipal > ?)) ORDER BY key ASC, writerPrincipal ASC LIMIT ?',
+    ).all(f.ownerGaii, f.after.key, f.after.key, f.after.writer, Math.min(f.limit ?? 500, 5000)) as MemoryWriteTallyRow[];
+  }
   if (f.key) { where.push('key = ?'); args.push(f.key); }
   else if (f.keyPrefix) { where.push('key LIKE ? ESCAPE \'\\\''); args.push(`${escapeLike(f.keyPrefix)}%`); }
   args.push(Math.min(f.limit ?? 500, 5000));

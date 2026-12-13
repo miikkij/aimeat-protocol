@@ -12,10 +12,11 @@
  *   services/core-jobs.ts) removes every held file whose request no longer waits.
  *
  *   A leaf module: it reads a request record by its key and does not import store.ts, which imports it.
- * @structure dropHeldContent · dropHeldItem · dropHeldContentOfOwner · sweepHeldPublicUpdates ·
- *   HELD_OWNER_TAG
+ * @structure dropHeldContent · dropHeldItem · heldContentOfOwner · dropHeldContentOfOwner ·
+ *   sweepHeldPublicUpdates · HELD_OWNER_TAG
  * @usage await dropHeldContent(ctx, request.id);
  * @version-history
+ *   2026-12-13 — heldContentOfOwner: what dropHeldContentOfOwner removes, for the account's data export.
  *   v1.0.0 — 2026-12-13 — Initial (finding f-portionm2-public-bytes-replace).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -67,6 +68,42 @@ function groupedRequestOf(value: unknown): { id: string; state: string; expires_
   const v = value as { kind?: unknown; id?: unknown; state?: unknown; expires_at?: unknown } | null;
   return v && v.kind === 'public-update' && typeof v.id === 'string'
     ? { id: v.id, state: String(v.state ?? ''), expires_at: String(v.expires_at ?? '') } : null;
+}
+
+/** One held item of the person's waiting requests, as their data export gives it. */
+export interface HeldItemOfOwner {
+  request: string;
+  kind: 'memory' | 'file';
+  key: string;
+  /** A held memory value; a file is named with its size, as the export names every file. */
+  value?: unknown;
+  size?: number;
+  mime_type?: string;
+  created_at: string;
+}
+
+/**
+ * The held content of every grouped request the account's records name: what dropHeldContentOfOwner
+ * removes, read by the same keys, for the account's data export. The new content is the person's (their
+ * agents and apps wrote it); it waits under the node's identity only until the person decides.
+ */
+export async function heldContentOfOwner(ctx: Ctx, ownerGhii: string, requestPrefix: string): Promise<HeldItemOfOwner[]> {
+  const ns = systemNamespace(ctx.config.nodeId);
+  const out: HeldItemOfOwner[] = [];
+  for (const row of await ctx.storage.listMemory(ownerGhii, { prefix: requestPrefix })) {
+    const r = groupedRequestOf(row.value);
+    if (!r) continue;
+    for (const held of await ctx.storage.listMemory(ns, { prefix: heldMemoryPrefix(r.id) })) {
+      out.push({ request: r.id, kind: 'memory', key: held.key, value: held.value, created_at: held.createdAt });
+    }
+    for (let after: string | undefined; ;) {
+      const files = await ctx.storage.listStorageFilesPage(ns, { prefix: heldFilePrefix(r.id), limit: 200, ...(after ? { after } : {}) });
+      for (const f of files) out.push({ request: r.id, kind: 'file', key: f.key, size: f.size, mime_type: f.mimeType, created_at: f.createdAt });
+      if (files.length < 200) break;
+      after = files[files.length - 1].key;
+    }
+  }
+  return out;
 }
 
 /**

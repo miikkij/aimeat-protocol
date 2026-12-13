@@ -39,6 +39,7 @@
  * @structure ApprovalsTarget · ApprovalsExportDeps · approvalsExportOverview · startApprovalsExport · approvalsExportStatus · cancelApprovalsExport
  * @usage const out = await startApprovalsExport(deps, caller, { reach: 'own', owner: caller.owner }, {});
  * @version-history
+ *   2026-12-13 — place_in_queue counts the order the runner takes the queue, round-robin by account.
  *   v1.1.0 — 2026-12-05 — approvalsExportOverview for the pages; the whole node's export can be
  *     narrowed to one organism (organism_id).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 19: the approvals export).
@@ -57,7 +58,7 @@ import { emitChange } from '../event-bus.js';
 import { UNCHANGED } from '../record-cas.js';
 import { siemEmit } from '../node-admin/siem-export.js';
 import {
-  JOB_ID_PREFIX, changeExportJob, claimExportJob, dequeue, enqueue, readExportJob, readQueue,
+  JOB_ID_PREFIX, changeExportJob, claimExportJob, dequeue, enqueue, placeInTurn, readExportJob, readQueue,
   type ApprovalsExportAsk, type ExportJob, type ExportSlot,
 } from '../owner-export/job-store.js';
 import { accountFolderName, freeDiskBytes, removeExportFolder } from '../owner-export/folders.js';
@@ -125,7 +126,8 @@ async function jobView(deps: ApprovalsExportDeps, job: ExportJob, links: boolean
   const { config } = deps;
   const ask = job.approvals!;
   const res = job.state === 'ready' ? job.approvals_result : undefined;
-  const place = job.state === 'queued' ? (await readQueue(deps.storage, config.nodeId)).findIndex(e => e.id === job.id) + 1 : undefined;
+  // The place in the order the runner takes the queue: round-robin by account (owner-export/job-store.ts).
+  const place = job.state === 'queued' ? placeInTurn(await readQueue(deps.storage, config.nodeId), job.id) : undefined;
   const files = job.state === 'ready' ? await Promise.all((job.volumes ?? []).map(async v => ({
     n: v.n, file: v.file, bytes: v.bytes, sha256: v.sha256,
     ...(links ? { url: `${config.baseUrl}/v1/exports/download/${await generateDownloadToken({

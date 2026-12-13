@@ -9,6 +9,7 @@
  *   pseudonymiseProducer · upsertData · sumData · pruneData
  * @usage import * as repo from '../repos/value.js';
  * @version-history
+ *   2026-12-13 — listKeys takes `afterKey`: keyset pages in key order, for the account's data export.
  *   v1.1.0 — 2026-11-20 — data_daily: upsertData, sumData, pruneData.
  *   v1.0.0 — 2026-11-20 — Initial (wish-ai-n-hy-ty-n-kyy-kulu-hy-ty-ja-k-yt-n-rytmi, phase 1).
  */
@@ -75,10 +76,15 @@ export function deleteKeys(db: Database.Database, pairs: Array<{ ownerGaii: stri
 
 export function listKeys(
   db: Database.Database,
-  f: { ownerGaii: string; keyPrefix?: string; keys?: string[]; limit?: number },
+  f: { ownerGaii: string; keyPrefix?: string; keys?: string[]; limit?: number; afterKey?: string },
 ): ValueKeyRow[] {
   const where: string[] = ['ownerGaii = ?'];
   const args: unknown[] = [f.ownerGaii];
+  if (f.afterKey !== undefined) {
+    // Keyset pages in key order (the account's data export).
+    args.push(f.afterKey, Math.min(f.limit ?? 500, 5000));
+    return db.prepare('SELECT * FROM value_keys WHERE ownerGaii = ? AND key > ? ORDER BY key ASC LIMIT ?').all(...args) as ValueKeyRow[];
+  }
   if (f.keys && f.keys.length > 0) {
     const keys = f.keys.slice(0, 1000);
     where.push(`key IN (${keys.map(() => '?').join(',')})`);

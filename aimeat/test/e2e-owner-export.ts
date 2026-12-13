@@ -27,6 +27,9 @@
  *   AIMEAT_PORT=<a free port> AIMEAT_DB_PATH=test/.test-e2e-owner-export.db \
  *     node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-owner-export
  * @version-history
+ *   2026-12-13 — Test 5 asserts that flags_against does NOT name who filed the flag and that its reason
+ *     is there; until now it asserted the reporter was named. The owner changed that behaviour
+ *     (Lifecycle Central decision-m4-security-review-decisions-knowledge-packages-account-expo, item 5).
  *   2026-10-15 — 14b: published apps, AI provenance, connections, agent messages and app purchases
  *     (feature-list audit #160).
  *   v1.3.1 — 2026-10-12 — The owner's AI key is stored through PUT /v1/ai/providers/:id (the provider)
@@ -476,8 +479,11 @@ await test('5. Flags filed by an agent and flags raised against it are separate 
     const main = (exported.agents as any[]).find(a => a.gaii === mainAgent.gaii);
     assert((main.flags_filed as any[]).some(f => f.id === flagFiledByAgent), `flags_filed: ${JSON.stringify(main.flags_filed)}`);
     assert((main.flags_against as any[]).some(f => f.id === flagAgainstAgent), `flags_against: ${JSON.stringify(main.flags_against)}`);
-    // flags_against names the reporter; flags_filed names the target. Neither restates the other side.
-    assert((main.flags_against as any[])[0].flagged_by === OP, `flagged_by: ${(main.flags_against as any[])[0].flagged_by}`);
+    // flags_against never names the reporter (decision 5 of the M4 security review, 2026-12-13); its
+    // reason is there. flags_filed names the target.
+    const against = (main.flags_against as any[]).find(f => f.id === flagAgainstAgent);
+    assert(!('flagged_by' in against) && !JSON.stringify(main.flags_against).includes(OP), `the reporter is not in it: ${JSON.stringify(main.flags_against)}`);
+    assert(against.reason === 'spam', `reason: ${against.reason}`);
 });
 
 await test('6. The consent granted by the agent is in it', async () => {

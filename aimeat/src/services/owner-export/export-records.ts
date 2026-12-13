@@ -21,10 +21,12 @@
  *
  *   SCOPE. Every read names the account's own GHII as the owner, so another account's rows are never
  *   read. A thread is the person's own mailbox copy (the other side keeps theirs).
- * @structure exportAccountRecords(storage, ghii, principals) · paged()
+ * @structure exportAccountRecords(storage, ghii, principals, name) · paged()
  * @usage
- *   const records = ghii ? await exportAccountRecords(storage, ghii, [ghii, ...agentGaiis]) : null;
+ *   const records = ghii ? await exportAccountRecords(storage, ghii, [ghii, ...agentGaiis], name) : null;
  * @version-history
+ *   2026-12-13 — scheduled_jobs reads every schedule the account erasure deletes (scope or maker is the
+ *     account), not only those scoped to the GHII (decision 4 of the M4 security review).
  *   2026-11-26 — Moved from routes/owners/ to services/owner-export/, unchanged: the export's sections
  *     are read by a service now (account-sections.ts), and a service imports no route file.
  *   v1.0.0 — 2026-11-19 — Initial (feature audit 2026-11-19, item 4.2).
@@ -122,8 +124,19 @@ async function sharing(storage: Storage, principals: string[]) {
   return { groups, shares };
 }
 
+/**
+ * Every schedule that acts in this account, by the account erasure's own rule (services/owner/
+ * erasure.ts, step scheduled_jobs): its scope names the account, or the person made it. Until
+ * 2026-12-13 the export read the GHII scope only, and a job filed under the bare name or made by the
+ * person in another scope was erased without having been exported.
+ */
+async function scheduledJobs(storage: Storage, ghii: string, name: string) {
+  return (await storage.listScheduledJobs({})).filter(j => j.createdBy === ghii || j.createdBy === name
+    || j.ownerScope === ghii || j.ownerScope === name);
+}
+
 /** The account-level records the export did not carry before 2026-11-19. */
-export async function exportAccountRecords(storage: Storage, ghii: string, principals: string[]) {
+export async function exportAccountRecords(storage: Storage, ghii: string, principals: string[], name: string) {
   const share = await sharing(storage, principals);
   return {
     message_threads: await messageThreads(storage, ghii),
@@ -136,7 +149,7 @@ export async function exportAccountRecords(storage: Storage, ghii: string, princ
     outbound_contacts: await paged((limit, offset) => storage.listOutboundContacts({ ownerGhii: ghii, limit, offset })),
     outbound_messages: await paged((limit, offset) => storage.listOutboundMessages({ ownerGhii: ghii, limit, offset })),
     agent_tasks: await agentTasks(storage, ghii),
-    scheduled_jobs: await storage.listScheduledJobs({ ownerScope: ghii }),
+    scheduled_jobs: await scheduledJobs(storage, ghii, name),
     capabilities: await storage.listCapabilitiesByOwner(ghii),
     package_instances: await paged(async (limit, offset) => (await storage.listInstances({ ownerGhii: ghii, limit, offset })).instances),
     help_questions: await storage.listHelpQuestionsByOwner(ghii, { limit: 100_000 }),

@@ -35,6 +35,8 @@
  * @structure PackageErasure · erasePackageRecordsOf(storage, person, pseudonym)
  * @usage const c = await erasePackageRecordsOf(storage, { name, identities: [ghii, ...agentGaiis] }, pseudonym);
  * @version-history
+ *   2026-12-13 — packageRecordsOf: the records that are the person's own, read by the erasure's rules,
+ *     for the person's data export.
  *   2026-12-12 — The header says that the selling node keeps whose card renews a Get apps purchase.
  *   2026-12-11 — This AIMEAT's purchases from Get apps (`placeBuys`) name the pseudonym for the erased buyer
  *     (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
@@ -53,6 +55,48 @@ type Holders = { nodes: Record<string, string> };
 type Requests = { requests: Record<string, SaleRequest> };
 const parseHolders = (v: unknown): Holders => ({ nodes: { ...((v as Partial<Holders> | null | undefined)?.nodes ?? {}) } });
 const parseRequests = (v: unknown): Requests => ({ requests: { ...((v as Partial<Requests> | null | undefined)?.requests ?? {}) } });
+
+/** The package sale records that are the person's own, as their data export gives them. */
+export interface PackageRecordsOfPerson {
+  /** The sales of the person's packages, each whole: its prices and every purchase made of it. */
+  sales: AccountSale[];
+  /** The person's own purchases on other people's sales: the sale's group and author, and the purchase. */
+  purchases: Array<{ groupId: string; author: string; purchase: AccountSale['purchases'][number] }>;
+  /** The person's seller list and node subscriptions, as stored, or null. */
+  sellerList: unknown;
+  subscriptions: unknown;
+  /** The nodes the person holds a package on (node id → the buying identity). */
+  heldNodes: Record<string, string>;
+  /** The sale requests the person made. */
+  requests: SaleRequest[];
+}
+
+/**
+ * The records erasePackageRecordsOf changes or removes for the person, read by the same rules, for the
+ * person's data export. A purchase row of another buyer on someone else's sale is that buyer's, and
+ * this node's own purchases from Get apps are the node's: neither is here.
+ */
+export async function packageRecordsOf(storage: Storage, person: { name: string; identities: string[] }): Promise<PackageRecordsOfPerson> {
+  const mine = new Set([person.name, ...person.identities]);
+  const out: PackageRecordsOfPerson = { sales: [], purchases: [], sellerList: null, subscriptions: null, heldNodes: {}, requests: [] };
+  for (const row of await storage.listMemory(NS_PACKAGE_ACCOUNT_SALES, { prefix: 'sale.' })) {
+    const sale = parseSale(row.value);
+    if (!sale) continue;
+    if (mine.has(sale.author)) { out.sales.push(sale); continue; }
+    for (const p of sale.purchases) {
+      if (mine.has(p.buyer) || mine.has(p.sellerGhii) || (p.boughtBy !== undefined && mine.has(p.boughtBy))) {
+        out.purchases.push({ groupId: sale.groupId, author: sale.author, purchase: p });
+      }
+    }
+  }
+  out.sellerList = (await storage.getMemory(NS_PACKAGE_ENTITLEMENTS, `sellers.${person.name}`))?.value ?? null;
+  out.subscriptions = (await storage.getMemory(NS_PACKAGE_SALES, `subscriptions.${person.name}`))?.value ?? null;
+  const held = parseHolders((await storage.getMemory(NS_PACKAGE_SALES, 'holders'))?.value);
+  out.heldNodes = Object.fromEntries(Object.entries(held.nodes).filter(([, buyer]) => mine.has(buyer)));
+  const asked = parseRequests((await storage.getMemory(NS_PACKAGE_SALES, 'requests'))?.value);
+  out.requests = Object.values(asked.requests).filter(r => mine.has(r.buyer));
+  return out;
+}
 
 /**
  * Pseudonymise or remove every package sale record that names the person. `identities` are the

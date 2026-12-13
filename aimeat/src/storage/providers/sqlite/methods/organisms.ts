@@ -8,6 +8,7 @@
  * @structure organismMethods
  * @usage Object.assign(SqliteStorage.prototype, organismMethods) in ../index.ts
  * @version-history
+ *   2026-12-13 — listJoinRequestsOfAccount: the requests an account made, for its data export.
  *   v1.6.0 — 2026-12-11 — changeOrganismAdmins: one name in or out of the admins list in one
  *     transaction (secaudit unitreview 2026-12-10, F-b0c9c9fdcd).
  *   v1.5.0 — 2026-11-29 — organisms.joinApps (migration 0139): a JSON array in a TEXT column, read by
@@ -398,6 +399,14 @@ export const organismMethods = {
     const marks = spellings.map(() => '?').join(', ');
     this.db.prepare(`UPDATE join_requests SET reviewedBy = NULL WHERE reviewedBy IN (${marks})`).run(...spellings);
     return this.db.prepare(`DELETE FROM join_requests WHERE ghii IN (${marks})`).run(...spellings).changes;
+  },
+
+  async listJoinRequestsOfAccount(this: SqliteStorage, spellings: readonly string[], page: { limit: number; offset?: number }): Promise<JoinRequestRecord[]> {
+    if (spellings.length === 0) return [];
+    const marks = spellings.map(() => '?').join(', ');
+    const rows = this.db.prepare(`SELECT * FROM join_requests WHERE ghii IN (${marks}) ORDER BY createdAt ASC, id ASC LIMIT ? OFFSET ?`)
+      .all(...spellings, Math.min(Math.max(page.limit, 1), 1000), Math.max(page.offset ?? 0, 0)) as Record<string, unknown>[];
+    return rows.map(r => this.deserializeJoinRequest(r));
   },
 
   deserializeJoinRequest(this: SqliteStorage, row: Record<string, unknown>): JoinRequestRecord {

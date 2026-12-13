@@ -12,6 +12,7 @@
  * @structure memoryTallyMethods
  * @usage Object.assign(PostgresKyselyStorage.prototype, memoryTallyMethods) in ../index.ts
  * @version-history
+ *   2026-12-13 — listMemoryWriteTally takes `after`: keyset pages in (key, writer) order, for the data export.
  *   v1.2.0 — 2026-12-09 — Both upserts fold their rows by the conflict key first (foldByConflict): a
  *     flush holding two keys of one family named the family row twice in one INSERT ... ON CONFLICT,
  *     which PostgreSQL refuses, and the window of counts was lost 5 to 20 times an hour on production
@@ -115,9 +116,15 @@ export const memoryTallyMethods = {
 
   async listMemoryWriteTally(
     this: PostgresKyselyStorage,
-    f: { ownerGaii: string; key?: string; keyPrefix?: string; limit?: number },
+    f: { ownerGaii: string; key?: string; keyPrefix?: string; limit?: number; after?: { key: string; writer: string } },
   ): Promise<MemoryWriteTallyRow[]> {
     let q = this.db.selectFrom('MemoryWriteTally').selectAll().where('ownerGaii', '=', f.ownerGaii);
+    if (f.after) {
+      // Keyset pages over the whole namespace in (key, writer) order (the account's data export).
+      const rows = await q.where(sql<boolean>`("key", "writerPrincipal") > (${f.after.key}, ${f.after.writer})`)
+        .orderBy('key', 'asc').orderBy('writerPrincipal', 'asc').limit(Math.min(f.limit ?? 500, 5000)).execute();
+      return rows.map(r => toWriteRow(r as unknown as Record<string, unknown>));
+    }
     if (f.key) q = q.where('key', '=', f.key);
     else if (f.keyPrefix) q = q.where('key', 'like', `${escapeLike(f.keyPrefix)}%`);
     const rows = await q.orderBy('lastAt', 'desc').limit(Math.min(f.limit ?? 500, 5000)).execute();

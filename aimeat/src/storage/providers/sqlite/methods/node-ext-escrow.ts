@@ -8,6 +8,7 @@
  * @structure nodeExtEscrowMethods
  * @usage Object.assign(SqliteStorage.prototype, nodeExtEscrowMethods) in ../index.ts
  * @version-history
+ *   2026-12-13 — listExtensionInstancesByOwner: the instances an account made, for its data export.
  *   v1.2.0 — 2026-10-20 — extensions.unattendedReadAuthority is written, updated and deserialized, and
  *     only 'installer' is carried up, as in the Postgres twin (Jouni, 2026-10-20).
  *   v1.1.0 — 2026-10-20 — extensions.installedByPrincipal is written, updated and deserialized
@@ -299,6 +300,13 @@ export const nodeExtEscrowMethods = {
   async deleteExtensionInstancesByOwner(this: SqliteStorage, ownerIdentity: string): Promise<number> {
     const result = this.db.prepare('DELETE FROM extension_instances WHERE createdBy = ?').run(ownerIdentity);
     return result.changes;
+  },
+
+  async listExtensionInstancesByOwner(this: SqliteStorage, ownerIdentity: string, page: { limit: number; offset?: number }): Promise<ExtensionInstanceRecord[]> {
+    const rows = this.db.prepare(
+      'SELECT * FROM extension_instances WHERE createdBy = ? ORDER BY createdAt ASC, extensionName ASC, id ASC LIMIT ? OFFSET ?',
+    ).all(ownerIdentity, Math.min(Math.max(page.limit, 1), 1000), Math.max(page.offset ?? 0, 0)) as Record<string, unknown>[];
+    return rows.map(r => this.deserializeExtensionInstance(r));
   },
 
   deserializeExtensionInstance(this: SqliteStorage, row: Record<string, unknown>): ExtensionInstanceRecord {

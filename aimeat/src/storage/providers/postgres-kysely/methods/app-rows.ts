@@ -9,6 +9,7 @@
  * @structure appRowMethods · toRow
  * @usage Object.assign(PostgresKyselyStorage.prototype, appRowMethods) in ../index.ts
  * @version-history
+ *   2026-12-13 — listAppRowsByAuthor: the rows one person wrote in any app, by id pages (data export).
  *   v1.0.0 — 2026-12-08 — Initial
  */
 import { sql, type Kysely } from 'kysely';
@@ -148,5 +149,12 @@ export const appRowMethods = {
   async deleteAppRowsByAuthor(this: Db, author: string): Promise<number> {
     const res = await this.db.deleteFrom('AppRow').where('author', '=', author).executeTakeFirst();
     return Number(res.numDeletedRows ?? 0);
+  },
+
+  async listAppRowsByAuthor(this: Db, author: string, page: { after?: string; limit: number }): Promise<AppRowRecord[]> {
+    let q = this.db.selectFrom('AppRow').selectAll().where('author', '=', author);
+    if (page.after) q = q.where('id', '>', page.after);
+    const rows = await q.orderBy('id', 'asc').limit(bounded(page.limit)).execute();
+    return rows.map(r => toRow(r as unknown as Row));
   },
 };

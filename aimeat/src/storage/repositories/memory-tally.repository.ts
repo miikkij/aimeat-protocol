@@ -30,6 +30,7 @@
  * @structure MemoryWriteTallyRow · MemoryTallyUpsert · MemoryTallyRepository
  * @usage implemented by both storage providers; called through Storage.
  * @version-history
+ *   2026-12-13 — listMemoryWriteTally takes `after`: keyset pages in (key, writer) order, for the data export.
  *   v1.1.0 — 2026-09-09 — listMemoryFamilyTally, countTalliedKeys and pseudonymiseTallyWriter deleted
  *     from the Storage surface: no caller outside their own unit test. The erasure stays as a
  *     provider-level function the owner cascade calls directly. MemoryFamilyTallyRow went with its reader.
@@ -68,8 +69,11 @@ export interface MemoryTallyRepository {
   /** The same, folded to the family. `tier` is written on insert and refreshed on update. */
   upsertMemoryFamilyTally(rows: MemoryFamilyTallyUpsert[]): Promise<void>;
 
-  /** Hands on one key, or on everything under a prefix. */
+  /**
+   * Hands on one key, or on everything under a prefix, the latest first. With `after`, every row of
+   * the namespace in (key, writer) order strictly after it: keyset pages for the account's data export.
+   */
   listMemoryWriteTally(filter: {
-    ownerGaii: string; key?: string; keyPrefix?: string; limit?: number;
+    ownerGaii: string; key?: string; keyPrefix?: string; limit?: number; after?: { key: string; writer: string };
   }): Promise<MemoryWriteTallyRow[]>;
 }

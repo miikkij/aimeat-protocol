@@ -1,0 +1,193 @@
+/**
+ * @file src/services/owner-export/erasure-map.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description For every step of an account erasure (services/owner/erasure.ts, each `step('<name>')`),
+ *   the data export section that carries what the step deletes, or the reason the step's store stays
+ *   out of the export. The export (GDPR Articles 15 and 20) is to hold every store the erasure deletes
+ *   as the person's own (decision 4 of the M4 security review, 2026-12-13); this list is where that
+ *   is kept true. test/unit/owner-export-erasure-map.test.ts fails when erasure.ts gains a step this
+ *   list does not name, or when a section named here is not in the export.
+ *
+ *   OUT, AND WHY. Five reasons only. A table nothing writes any more (its old rows are cleared). A
+ *   count the node keeps beside rows the export carries in full. A credential or secret never leaves the node (a session, a
+ *   device authorization, a passkey, a sealed key, a token, a secret share's content). A row another
+ *   party keeps, which names the person, stays theirs (a grant someone made to the person, an
+ *   organism's group or key history, a place's content risk register, other people's registrations to
+ *   the person's apps). A log or a public projection the node keeps for everybody (the site change log,
+ *   the public activity feed, the held app address).
+ *
+ *   THE STORAGE CASCADE. CASCADE_TABLES_IN_EXPORT does the same for every table the account
+ *   deletion's storage cascade deletes rows of (storage.deleteOwner and the `delete` rows of
+ *   storage/erased-account-records.ts), and its test fails on a cascade table the list does not name.
+ * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
+ * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
+ * @version-history
+ *   v1.1.0 — 2026-12-13 — CASCADE_TABLES_IN_EXPORT: the storage cascade's tables (second round of
+ *     decision 4 of the M4 security review).
+ *   v1.0.0 — 2026-12-13 — Initial (decision 4 of the M4 security review; coherence finding C11).
+ */
+
+/** Where an erasure step's store is in the export: the sections, or the reason it stays out. */
+export type ErasureStepInExport = { sections: readonly string[] } | { out: string };
+
+const CREDENTIAL = 'A credential: it never leaves the node.';
+
+export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExport>> = Object.freeze({
+  publish_pending_updates: { sections: ['publish_pending_content'] },
+  ghii_memory: { sections: ['memories'] },
+  service_records: { sections: ['memories'] },
+  classification_exceptions: { sections: ['classification_exceptions'] },
+  content_risk: { out: 'The marks are the risk register of the place the person wrote into, kept by that place; the person\'s own writing is in their memory records.' },
+  operator_service_lines: { sections: ['operator_service_lines'] },
+  consents: { sections: ['ghii_consents_granted'] },
+  organism_groups: { out: 'An organism\'s groups are the organism\'s; the person\'s memberships are in organism_memberships.' },
+  memberships: { sections: ['organism_memberships'] },
+  join_requests: { sections: ['organism_join_requests'] },
+  grants_to_account: { out: 'Grants other people made to the person are the granters\' records.' },
+  grants_to_agents: { out: 'Grants other people made to the person\'s agents are the granters\' records.' },
+  sessions: { out: CREDENTIAL },
+  capabilities: { sections: ['capabilities'] },
+  scheduled_jobs: { sections: ['scheduled_jobs'] },
+  device_auth: { out: CREDENTIAL },
+  agent_enrolment_grants: { out: 'An enrolment grant is a credential an agent uses once to join the account.' },
+  agent_v2_messages: { sections: ['agent_v2_messages'] },
+  agent_v2_push_configs: { sections: ['agent_v2_push_configs'] },
+  agent_v2_tasks: { sections: ['agent_v2_tasks'] },
+  connections: { sections: ['connections'] },
+  mcp_servers: { sections: ['mcp_servers'] },
+  own_file_stores: { sections: ['own_file_stores'] },
+  mcp_user_credentials: { out: CREDENTIAL },
+  secret_shares: { out: 'A secret share holds a secret: it never leaves the node through the export.' },
+  help_questions: { sections: ['help_questions'] },
+  vault_device_keys: { out: 'Key material of the person\'s browsers for end-to-end shares.' },
+  provider_clients: { out: 'A client registration carries a client secret.' },
+  apps: { sections: ['published_apps'] },
+  app_identities: { sections: ['app_spaces'] },
+  app_former_names: { out: 'The former address of an app that moved to another account is that app\'s history, kept for its new holder and its buyers.' },
+  app_rows: { sections: ['app_rows_written'] },
+  app_addresses: { out: 'The held address is the node\'s record that keeps an address from passing to the next holder of the name.' },
+  site_change_log: { out: 'The node\'s change log of its sites, kept for everybody under a pseudonym.' },
+  moderation: { sections: ['flags_against_content', 'appeals', 'agents.flags_against'] },
+  public_activity: { out: 'The node\'s public activity feed, a projection of records the export carries itself (apps, posts).' },
+  app_parties: { out: 'The people who registered to the person\'s apps without an account, and what they kept there, are those people\'s own data.' },
+  workflow_runs: { sections: ['memories'] },
+  app_domains: { sections: ['app_domains'] },
+  compliance_docs: { sections: ['app_compliance_docs'] },
+  app_membership: { sections: ['app_roster'] },
+  app_builder_records: { sections: ['app_design_specs', 'app_roadmaps', 'app_plans', 'app_products', 'app_product_purchases', 'app_feedback_received'] },
+  app_feedback_given: { sections: ['app_feedback_given'] },
+  entitlements: { sections: ['exchange_contracts'] },
+  package_records: { sections: ['package_records'] },
+  name_bound_grants: { out: 'Approvals, accountant grants and agreements other people keep that name the person.' },
+  code_invitation: { out: 'The organism\'s list of the keys it gave out is the organism\'s history.' },
+  passkeys: { out: CREDENTIAL },
+  extensions: { sections: ['extensions_installed'] },
+  ext_instances: { sections: ['extension_instances'] },
+  knowledge_links: { sections: ['knowledge_links'] },
+  knowledge_reviews: { sections: ['knowledge_reviews'] },
+});
+
+const NO_WRITER = 'Nothing on the node writes this table any more; the cascade clears rows an older version left.';
+const DERIVED = 'A count the node keeps beside rows the export carries in full; the export holds those rows.';
+
+/**
+ * For every table the account deletion's storage cascade deletes rows of (storage.deleteOwner: the
+ * per-identity cascade, its helpers, and the `delete` rows of storage/erased-account-records.ts),
+ * named as SQLite names it, the export sections that carry the person's rows, or why they stay out.
+ * `agents.<field>` is a field of each agent's entry. The PostgreSQL cascade deletes the same tables
+ * under its own names; check:storage-parity holds the two cascades to each other.
+ * test/unit/owner-export-erased-stores.test.ts reads every `DELETE FROM` of the SQLite cascade files and
+ * fails on a table this list does not name.
+ */
+export const CASCADE_TABLES_IN_EXPORT: Readonly<Record<string, ErasureStepInExport>> = Object.freeze({
+  // The account, its identities and agents.
+  owners: { sections: ['owner'] },
+  ghiis: { sections: ['ghii'] },
+  agents: { sections: ['agents'] },
+  // Memory and what the node keeps about it.
+  memory: { sections: ['memories', 'agents.memories'] },
+  memory_history: { sections: ['memory_history'] },
+  memory_totals: { sections: ['memory_totals'] },
+  memory_write_tally: { sections: ['memory_hands'] },
+  memory_family_tally: { out: `${DERIVED} The family tally is memory_hands summed by key family.` },
+  value_keys: { sections: ['value_signals'] },
+  value_daily: { sections: ['value_daily'] },
+  data_daily: { sections: ['data_daily'] },
+  storage_files: { sections: ['storage_files', 'agents.storage_files'] },
+  content_labels: { sections: ['content_labels'] },
+  classification_audit: { sections: ['classification_audit'] },
+  knowledge_links: { sections: ['knowledge_links'] },
+  sharing_groups: { sections: ['sharing_groups'] },
+  group_shares: { sections: ['group_shares'] },
+  // Work, money, boards, consents, flags.
+  actions: { sections: ['actions_published'] },
+  wallet_transactions: { sections: ['ghii_transactions', 'agents.transactions'] },
+  boards: { sections: ['boards_owned'] },
+  board_posts: { sections: ['ghii_board_posts', 'agents.board_posts'] },
+  board_subscriptions: { sections: ['ghii_board_subscriptions', 'agents.board_subscriptions'] },
+  consents: { sections: ['ghii_consents_granted', 'agents.consents_granted'] },
+  consent_audit: { sections: ['ghii_consent_audit', 'agents.consent_audit'] },
+  flags: { sections: ['ghii_flags_filed', 'agents.flags_filed'] },
+  escrow_holds: { out: NO_WRITER },
+  listings: { out: NO_WRITER },
+  purchases: { out: NO_WRITER },
+  // The agents' own records.
+  agent_tasks: { sections: ['agent_tasks'] },
+  agent_task_events: { sections: ['agent_tasks'] },
+  agent_directives: { sections: ['agents.directives'] },
+  agent_activity: { sections: ['agents.activity'] },
+  agent_messages: { sections: ['agents.messages'] },
+  telemetry_events: { out: `${NO_WRITER} Telemetry is counted in agent_activity, which is agents.activity.` },
+  webhook_delivery_log: { sections: ['agents.webhook_deliveries'] },
+  agent_onboarding: { sections: ['agents.onboarding'] },
+  owner_agent_defaults: { sections: ['agent_defaults'] },
+  agent_usage_event: { sections: ['ai_usage_events'] },
+  agent_usage_event_archive: { sections: ['ai_usage_events'] },
+  agent_usage_daily: { sections: ['ai_usage_daily'] },
+  ai_decisions: { sections: ['ai_decisions'] },
+  // Outside accounts and the apps and components the person connected or installed.
+  connections: { sections: ['connections'] },
+  connection_delegations: { sections: ['connection_delegations'] },
+  publish_attempts: { sections: ['publish_history'] },
+  publish_metrics: { sections: ['publish_history'] },
+  ecosystem_apps: { sections: ['ecosystem_apps'] },
+  eco_automation_recipes: { sections: ['ecosystem_recipes'] },
+  cortex_extensions: { sections: ['cortexes_installed'] },
+  cortex_lib_files: { out: 'The code of an installed cortex, served by the cortex\'s own endpoint; cortexes_installed names it.' },
+  component_versions: { out: 'The registry\'s version record of an installed component, which belongs to the component; cortexes_installed names it.' },
+  dependency_edges: { out: 'The registry\'s dependency graph of installed components.' },
+  schemas: { out: 'The schema locks an installed cortex set on keys; they belong to the component and go with it.' },
+  oauth_approvals: { sections: ['oauth_approvals'] },
+  // The personal node, notifications, chats.
+  personal_nodes: { sections: ['personal_node'] },
+  mailbox_items: { sections: ['mailbox_items'] },
+  notification_preferences: { sections: ['personal_node'] },
+  personal_push_subscriptions: { sections: ['personal_push_subscriptions'] },
+  push_subscriptions: { sections: ['push_subscription'] },
+  chat_instances: { sections: ['chat_instances'] },
+  // The storage rule list's `delete` rows (storage/erased-account-records.ts).
+  usage_calls: { sections: ['usage_calls'] },
+  usage_calls_archive: { sections: ['usage_calls'] },
+  usage_rollup: { out: `${DERIVED} The rollup sums usage_calls for the usage pages.` },
+  account_events: { sections: ['account_events'] },
+  account_events_archive: { sections: ['account_events'] },
+  finance_quotes: { sections: ['quotes'] },
+  company_smtp: { sections: ['companies'] },
+  outbound_contacts: { sections: ['outbound_contacts'] },
+  outbound_messages: { sections: ['outbound_messages'] },
+  contact_consents: { sections: ['contacts'] },
+  direct_messages: { sections: ['message_threads'] },
+  package_instances: { sections: ['package_instances'] },
+  // Credentials and secrets.
+  secrets: { out: CREDENTIAL },
+  provider_clients: { out: CREDENTIAL },
+  oauth_refresh_tokens: { out: CREDENTIAL },
+  otks: { out: CREDENTIAL },
+  sessions: { out: CREDENTIAL },
+  personal_access_tokens: { out: CREDENTIAL },
+  app_grants: { out: 'An app grant is the credential an app holds to act for the person; the apps they took are in app_purchases.' },
+  eco_auth: { out: CREDENTIAL },
+  email_verifications: { out: 'A verification code: a credential.' },
+  revoked_tokens: { out: 'The node\'s list of revoked token ids, which keeps them refused.' },
+});

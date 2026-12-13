@@ -7,6 +7,7 @@
  * @structure memoryTallyMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryTallyMethods) in ../index.ts
  * @version-history
+ *   2026-12-13 — listMemoryWriteTally passes `after` (keyset pages for the data export).
  *   v1.1.0 — 2026-09-09 — listMemoryFamilyTally, countTalliedKeys and pseudonymiseTallyWriter deleted:
  *     no caller outside their unit test. deleteOwner calls repo.pseudonymiseWriter directly.
  *   v1.0.0 — 2026-08-24 — Initial creation for TARGET-073 step 8.
@@ -26,7 +27,7 @@ export const memoryTallyMethods = {
     repo.upsertFamilyTally(this.db, rows);
   },
   async listMemoryWriteTally(
-    this: SqliteStorage, filter: { ownerGaii: string; key?: string; keyPrefix?: string; limit?: number },
+    this: SqliteStorage, filter: { ownerGaii: string; key?: string; keyPrefix?: string; limit?: number; after?: { key: string; writer: string } },
   ): Promise<MemoryWriteTallyRow[]> {
     return repo.listWriteTally(this.db, filter);
   },
