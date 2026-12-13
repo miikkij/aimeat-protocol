@@ -18,6 +18,7 @@
  * @structure AI_CAPABILITIES_SKILL_ENTRY
  * @usage import { AI_CAPABILITIES_SKILL_ENTRY } from './builtin-skills.ai-capabilities.js';
  * @version-history
+ *   v1.7.0 — 2026-12-13 — Section 2c: `fn(id, input)` runs an AI function from an app; section 3: `ctx.ai.fn` in an extension. Measured with the eval suite.
  *   v1.6.2 — 2026-11-25 — The page where the owner sets a key and connects a role is named the AI
  *     models page, its name since 2026-11-25, in four places. Measured with the eval suite.
  *   v1.6.1 — 2026-11-23 — Plain verbs: an answer or an error has or includes a field, a job's answer is
@@ -202,6 +203,7 @@ Pass \`app_id\` on every call: the owner's usage shows spend per app, and a per-
 | \`models({ capability })\` | The model catalogue; each row's \`ref\` is what \`models=\` and \`prefer.\` take. |
 | \`roles()\` | This app's roles and whether the owner connected them (section 2b). |
 | \`job.start({ prompt, result_key })\`, \`job.waitFor(id)\` | Work that may take minutes: the answer waits at \`result_key\` even when the tab closed. |
+| \`fn(id, input, { version? })\` | Runs one AI function by its id (\`aifn:<owner>/<name>\`) for the signed-in person and returns \`{ output, version, cached }\`, the output checked against the function's output shape. It runs on the AI its author set: the person's own, or the author's when the author pays. A function its author bound to this app runs here although it is private, and only here. Throws with \`.code\`: \`FUNCTION_QUOTA\`, \`FUNCTION_BOUND_USE_ONLY\`, \`INPUT_SHAPE\`, \`NO_CONTRACT\` (a sold function), \`SCOPE_DENIED\` without \`ai:use\`. Use it instead of copying a prompt into the app. |
 | \`disclose(r.provenance, { target })\`, \`declare(value, r.provenance)\`, \`chatNotice({ target })\` | The AI label a person sees, the record kept with stored content, and the notice a chat surface owes at its first message. Skill: ai-transparency. |
 
 \`isAvailable()\` reads only the older OpenRouter key setup and can say no when text works; check
@@ -261,6 +263,8 @@ result.
   \`{ ok: true, state, value }\`, or AI_JOB_NOT_FOUND / AI_JOB_RESULT_GONE. The answer is stored in the
   owner's namespace, so \`ctx.memory.get(result_key)\` does not reach it; keep it private and read it
   with these two. \`ctx.ai\` can be absent: check \`if (!ctx.ai)\` and go on without it.
+  \`ctx.ai.fn(id, input)\` runs one AI function and waits for its checked output, which comes straight
+  back to the script; it runs as the extension's installer, on the AI the function's author set.
 - A workflow's \`ai\` step takes the same \`op\`, \`audio_key\` and \`provider\`.
 - Something every morning: \`aimeat_schedule_create\` or a scheduled workflow.
 - A capability that goes off while a run is under way stops that step with its refusal, and the owner is
