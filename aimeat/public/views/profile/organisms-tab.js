@@ -428,7 +428,7 @@ export default function OrganismsTab({ session, showToast, onStats }) {
         ...(formShape ? { shape: formShape, lang: shapeLang } : {}),
       });
       if (result?.data?.organism) {
-        showToast(t('organisms.created') || 'Organism created!');
+        showToast(t('organisms.created') || 'Shared place created');
         setShowCreate(false);
         setFormName(''); setFormDesc(''); setFormInterests(''); setFormShape('');
         loadData();
@@ -641,7 +641,7 @@ export default function OrganismsTab({ session, showToast, onStats }) {
   if (!myOrganisms) {
     return orgLoad.failed
       ? html`<${LoadFailed} onRetry=${loadData} />`
-      : html`<${Note} kind="loading">${t('organisms.loading') || 'Loading organisms...'}<//>`;
+      : html`<${Note} kind="loading">${t('organisms.loading') || 'Loading shared places…'}<//>`;
   }
 
   // Open a cross-organism search hit: jump to its organism + workspace, pre-filling the in-workspace
@@ -714,7 +714,7 @@ export default function OrganismsTab({ session, showToast, onStats }) {
 
     ${/* Create form (opened from the topbar button) */ ''}
     ${!showCreate ? null : html`
-      <${Card} tone="section" title=${t('organisms.createTitle') || 'Create New Organism'}>
+      <${Card} tone="section" title=${t('organisms.createTitle') || 'New shared place'}>
         <${Fields} errors=${formErrors}>
           <${Row} wrap>
             <${Select} fit name="shape" value=${formShape} onChange=${pickFormShape} ariaLabel=${t('organisms.shapeLabel')} options=${[
@@ -814,7 +814,7 @@ export default function OrganismsTab({ session, showToast, onStats }) {
             ['newest', t('organisms.sortNewest') || 'Newest first'],
           ]} />` : null}
       <${Action} small disabled=${importingOrg} title=${t('organisms.importOrgHint') || 'Restore an organism from a .zip backup'} onClick=${() => orgFileRef.current && orgFileRef.current.click()}>${t('organisms.importOrg') || 'Import'}<//>
-      <${Loud} control onClick=${() => setShowCreate(true)}>${'+ '}${t('organisms.createNew') || 'Create Organism'}<//>`}>
+      <${Loud} control onClick=${() => setShowCreate(true)}>${'+ '}${t('organisms.createNew') || 'Create shared place'}<//>`}>
     ${(() => {
       // Active organisms drive the working list; archived ones move into a collapsed "Archived"
       // section below (read-only/retired — out of the way, but restorable from there).
@@ -825,7 +825,7 @@ export default function OrganismsTab({ session, showToast, onStats }) {
           ? html`<${Note} kind="quiet">${t('organisms.empty') || 'You are not part of any organisms yet.'}<//>`
           : html`
             ${activeMine.length === 0
-              ? html`<${Note} kind="quiet">${t('organisms.allArchived') || 'All your organisms are archived.'}<//>`
+              ? html`<${Note} kind="quiet">${t('organisms.allArchived') || 'All your shared places are archived.'}<//>`
               : html`
                 <${List} cols=${ORG_COLS} keepCols>${activeMine.map(org => renderOrgRow(org, true))}<//>
                 ${sortMode === 'custom' && activeMine.length > 1 ? html`

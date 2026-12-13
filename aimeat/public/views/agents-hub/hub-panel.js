@@ -120,7 +120,7 @@ export function ResultsPart({ item, tasks, onChanged }) {
     <${Stack} gap="medium">
       ${talk ? null : html`
         <${Facts} rows=${[{
-          k: html`<${HelpLabel} term="agent.results_place">${w('results.saved', 'Results are saved')}<//>`,
+          k: html`<${HelpLabel} term="agent.results_place">${w('results.saved', 'Data location')}<//>`,
           v: item.work_goes_to ? placeWords(item.work_goes_to) : w('results.own', 'In the agent\'s own memory, only you see them'),
           action: placing ? undefined : html`<${Action} small onClick=${() => setPlacing(true)}>${w('results.change', 'Change')}<//>`,
         }]} />
@@ -146,10 +146,10 @@ export function LinksPart({ item, record }) {
       <${Note} kind="hint">${w('links.lede', 'What it can reach.')}<//>
       <${Facts} rows=${[
         { k: 'AIMEAT', v: w('links.aimeat', 'Reads and writes your memory, workspaces and tasks'), sub: w('links.always', 'Always on') },
-        ...(item.watches ?? []).map((s) => ({ k: w('links.space', 'Workspace space'), v: s.space, sub: w('links.watchesSub', 'A new record there gives it work') })),
+        ...(item.watches ?? []).map((s) => ({ k: w('links.space', 'Record space'), v: s.space, sub: w('links.watchesSub', 'A new record there gives it work') })),
         ...(item.apps ?? []).map((a) => ({ k: w('links.app', 'App'), v: a.name || a.filename, sub: w('links.appSub', 'Shows its work') })),
         item.used_by_app && { k: w('links.appKey', 'Used by an app'), v: w('links.appKeyText', 'An app uses this agent to do one job. You see here what it may do.') },
-        { k: w('links.rights', 'What it may do'), v: areaLine(scopes, t),
+        { k: w('links.rights', 'Permissions'), v: areaLine(scopes, t),
           sub: (record?.invites_people ?? invitesPeople(scopes)) ? invitesSentence(t) : undefined },
       ].filter(Boolean)} />
       <${HubCapability} item=${item} />
@@ -163,14 +163,14 @@ export function SettingsPart({ item, record, connectors, onChanged }) {
   const signIn = signInWords(record?.credential);
   return html`
     <${Stack} gap="medium">
-      <${SubHeading} level=${3}>${w('panel.starts', 'When it starts work')}<//>
+      <${SubHeading} level=${3}>${w('panel.starts', 'Triggers')}<//>
       <${Stack} gap="tight">${startsOf(item).map((s, i) => html`<${Note} key=${i} kind="hint">${s}<//>`)}<//>
       ${talk ? null : html`
-        <${SubHeading} level=${3}><${HelpLabel} term="agent.self_start">${w('how.label', 'Does it start by itself')}<//><//>
+        <${SubHeading} level=${3}><${HelpLabel} term="agent.self_start">${w('how.label', 'Run mode')}<//><//>
         <${HowItWorks} item=${item} record=${record} onChanged=${onChanged} />
         <${ComputerPart} item=${item} connectors=${connectors} onChanged=${onChanged} />`}
       <${Facts} rows=${[
-        { k: html`<${HelpLabel} term="concept.agent_identity">${w('links.id', 'Its identifier (GAII)')}<//>`, v: html`<${Code}>${record?.gaii || item.name}<//>` },
+        { k: html`<${HelpLabel} term="concept.agent_identity">${w('links.id', 'Agent ID')}<//>`, v: html`<${Code}>${record?.gaii || item.name}<//>` },
         signIn && { k: html`<${HelpLabel} term="agent.signin">${w('links.signin', 'Sign-in')}<//>`,
           v: signIn.tone ? html`<${Mark} kind="status" tone=${signIn.tone}>${signIn.text}<//>` : signIn.text, sub: signIn.todo ?? undefined },
       ].filter(Boolean)} />

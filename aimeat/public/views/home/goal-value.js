@@ -59,12 +59,12 @@ export function GoalValue({ goal }) {
   const per = b ? g('per.' + b.per, b.per) : '';
   const rows = [
     b
-      ? { k: g('baseline', 'Without AI'), v: fill(g('baselineV', '{time} per {per}'), { time: duration(b.minutes), per }), sub: b.note || (b.set_at ? fill(g('setAt', 'You said so on {d}'), { d: date(b.set_at) }) : undefined) }
-      : { k: g('baseline', 'Without AI'), v: g('noBaseline', 'Not told yet') },
+      ? { k: g('baseline', 'Baseline'), v: fill(g('baselineV', '{time} per {per}'), { time: duration(b.minutes), per }), sub: b.note || (b.set_at ? fill(g('setAt', 'You said so on {d}'), { d: date(b.set_at) }) : undefined) }
+      : { k: g('baseline', 'Baseline'), v: g('noBaseline', 'Not told yet') },
     b?.measure && { k: g('measure', 'Should move'), v: b.measure },
     v && { k: g('results', 'Results'), v: String(v.results), sub: fill(g('resultsSub', '{asIs} as they were · {corrected} corrected · {used} opened by someone else · {gone} gone'), { asIs: v.as_is, corrected: v.corrected, used: v.used, gone: v.gone }) },
     { k: g('cost', 'AI cost'), v: money(goal.spent?.usd ?? 0) },
-    v && v.saving_minutes !== null && { k: g('saving', 'Saving counted'), v: duration(v.saving_minutes), sub: g('savingSub', 'The baseline times the results still in use; your AI reads what it is based on.') },
+    v && v.saving_minutes !== null && { k: g('saving', 'Time saved'), v: duration(v.saving_minutes), sub: g('savingSub', 'The baseline times the results still in use; your AI reads what it is based on.') },
   ].filter(Boolean);
 
   return html`
@@ -72,7 +72,7 @@ export function GoalValue({ goal }) {
       <${Facts} wide rows=${rows} />
       ${!b && html`
         <${Note} kind="quiet">${g('noBaselineNote', 'Tell your AI how long the work takes you without AI, and this section counts the saving from it.')}<//>
-        <${PromptCard} label=${g('promptLabel', 'Say it to your own AI')}
+        <${PromptCard} label=${g('promptLabel', 'Prompt')}
           prompt=${fill(g('prompt', 'The goal "{title}" takes me about … without AI (per result, per week or per month). Save it as the goal\'s baseline.'), { title: goal.title })} />`}
       ${v === null && b && html`<${Note} kind="quiet">${g('noResults', 'No result of this goal has been counted yet.')}<//>`}
     <//>`;

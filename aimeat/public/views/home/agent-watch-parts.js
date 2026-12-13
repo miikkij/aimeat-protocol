@@ -55,7 +55,7 @@ const w = (key, fallback) => tr('home.agentWatch.' + key, fallback);
 // The same limit as WorkplaceChoice: boxes side by side up to this many, one grouped drop-down past it.
 const BOXES_UP_TO = 8;
 const placeValue = (pl) => `${pl.organism_id}/${pl.workspace_id}`;
-const inOrganism = (pl) => w('inOrganism', 'In the organism {organism}').replace('{organism}', decodeEntities(pl.organism_name));
+const inOrganism = (pl) => w('inOrganism', 'In the shared place {organism}').replace('{organism}', decodeEntities(pl.organism_name));
 
 /**
  * The workspace an agent watches and the spaces in it. `place` is '' or '<organism id>/<workspace
@@ -101,7 +101,7 @@ export function WatchChoice({ places, place, onPlace, watched, onWatched, onSpac
   const hint = [
     w('spacesHint', 'It gets one task for each record published there after it has started.'),
     !canBackfill && w('leftAsIs', 'Records that are already there are left as they are.'),
-    w('joins', 'Where the organism admits only the agents on its list, it is added to that list.'),
+    w('joins', 'Where the shared place admits only the agents on its list, it is added to that list.'),
     w('retire', 'You can retire the agent from this workspace later: open its settings and the Contracts tab. It then stops working on this workspace.'),
   ].filter(Boolean).join(' ');
   const toggle = (namespace) => (on) => onWatched(on ? [...new Set([...(watched ?? []), namespace])] : (watched ?? []).filter((ns) => ns !== namespace));
@@ -164,5 +164,5 @@ export function WatchedFacts({ spaces, places }) {
     return html`<${FactLine} key=${key} sub=${names.join(', ')}>${pl ? `${decodeEntities(pl.workspace_name)} · ${inOrganism(pl)}` : key}<//>`;
   });
   // Approving adds the agent to an organism's agent list only where the organism admits listed agents alone.
-  return html`<${Facts} wide rows=${[{ k: w('watches', 'What it watches'), v: lines, sub: w('joins', 'Where the organism admits only the agents on its list, it is added to that list.') }]} />`;
+  return html`<${Facts} wide rows=${[{ k: w('watches', 'What it watches'), v: lines, sub: w('joins', 'Where the shared place admits only the agents on its list, it is added to that list.') }]} />`;
 }

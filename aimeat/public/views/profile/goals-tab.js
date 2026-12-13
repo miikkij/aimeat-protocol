@@ -140,7 +140,7 @@ function GoalRules({ goal, agents, onSaved, confirm, showToast }) {
 
     <${PageSection} id="gl-share" num=${num['gl-share']} title=${label('concept.coordinator', g('shareTitle', 'Division of work and participants'))}>
       <${Fields}>
-      <${Choice} label=${g('mode', 'Way')} help="goals.mode" value=${mode} onChange=${setMode} options=${[
+      <${Choice} label=${g('mode', 'Mode')} help="goals.mode" value=${mode} onChange=${setMode} options=${[
         ['single', g('modeSingle', 'One agent takes the whole goal')], ['coordinator', g('modeCoordinator', 'A coordinator leads')], ['plan', g('modePlan', 'A fixed plan')]]} />
       ${mode === 'coordinator' && html`
         <${Select} label=${g('coordinator', 'Coordinator')} value=${coordinator} onChange=${setCoordinator} options=${agentOptions} />
@@ -166,7 +166,7 @@ function GoalRules({ goal, agents, onSaved, confirm, showToast }) {
       <${Actions}><${Loud} control disabled=${!!busy} onClick=${() => save('perms', { permissions: perms })}>${g('save', 'Save')}<//><//>
     <//>`}
 
-    <${PageSection} id="gl-reactions" num=${num['gl-reactions']} title=${label('concept.follow_up', g('reactionsTitle', 'Reactions: when this is done, who continues'))}>
+    <${PageSection} id="gl-reactions" num=${num['gl-reactions']} title=${label('concept.follow_up', g('reactionsTitle', 'Reactions'))}>
       ${goal.reactions.length === 0 && html`<${Note} kind="quiet">${g('noReactions', 'No reactions. Agents give the next work to each other themselves.')}<//>`}
       <${LineList} rows=${goal.reactions.map((r) => ({
         id: r.id,
@@ -175,8 +175,8 @@ function GoalRules({ goal, agents, onSaved, confirm, showToast }) {
       }))} />
       <${Fields}>
       <${TextField} label=${g('rWhen', 'When every work for this skill is done')} value=${rWhen} onInput=${setRWhen} />
-      <${TextField} label=${g('rTitle', 'Then this work starts')} value=${rTitle} onInput=${setRTitle} />
-      <${Select} label=${g('rAgent', 'For this agent')} value=${rAgent} onChange=${setRAgent} options=${agentOptions} />
+      <${TextField} label=${g('rTitle', 'Work title')} value=${rTitle} onInput=${setRTitle} />
+      <${Select} label=${g('rAgent', 'Agent')} value=${rAgent} onChange=${setRAgent} options=${agentOptions} />
       <${Actions}><${Loud} control disabled=${!!busy || !rWhen.trim() || !rTitle.trim()} onClick=${() => save('reactions', {
         reactions: [...goal.reactions.map((r) => ({ when: r.when, then: { title: r.then.title, ...(r.then.agent ? { agent: r.then.agent } : {}), ...(r.then.wants ? { wants: r.then.wants } : {}) } })),
           { when: { wants: rWhen.trim() }, then: { title: rTitle.trim(), ...(rAgent ? { agent: rAgent } : {}) } }],
@@ -186,7 +186,7 @@ function GoalRules({ goal, agents, onSaved, confirm, showToast }) {
 
     <${PageSection} id="gl-rounds" num=${num['gl-rounds']} title=${label('concept.round', g('roundsTitle', 'Rounds'))}>
       <${Fields}>
-      <${Choice} label=${g('trigger', 'A round starts')} value=${trigger} onChange=${setTrigger} options=${[
+      <${Choice} label=${g('trigger', 'Round trigger')} value=${trigger} onChange=${setTrigger} options=${[
         ['none', g('tNone', 'No rounds: the goal ends')], ['manual', g('tManual', 'When I start it')], ['clock', g('tClock', 'On a schedule')], ['condition', g('tCondition', 'On a schedule, only when a condition holds (a watch)')]]} />
       ${(trigger === 'clock' || trigger === 'condition') && html`
         <${TextField} label=${g('cron', 'Schedule (cron, for example 0 7 * * 1-5)')} value=${cron} onInput=${setCron} code help="goals.roundCron" />`}
@@ -208,16 +208,16 @@ function GoalRules({ goal, agents, onSaved, confirm, showToast }) {
       <${Fields}>
       <${TextField} label=${g('usd', 'Spending limit for the whole goal ($, empty = none)')} value=${usd} onInput=${setUsd} inputMode="decimal" help="concept.spending" />
       <${TextField} label=${g('hops', 'Chain length')} value=${hops} onInput=${setHops} inputMode="numeric" help="concept.chain_length" />
-      <${TextField} label=${g('fixRounds', 'Back-and-forth rounds')} value=${fixRounds} onInput=${setFixRounds} inputMode="numeric" help="concept.fix_round" />
+      <${TextField} label=${g('fixRounds', 'Revision rounds')} value=${fixRounds} onInput=${setFixRounds} inputMode="numeric" help="concept.fix_round" />
       <${TextField} label=${g('perDay', 'Works started per day')} value=${perDay} onInput=${setPerDay} inputMode="numeric" help="goals.perDay" />
-      <${TextField} label=${g('claimMin', 'A taken work returns to open work after this many minutes without progress')} value=${claimMin} onInput=${setClaimMin} inputMode="numeric" help="goals.claimMinutes" />
+      <${TextField} label=${g('claimMin', 'Claim timeout (minutes without progress)')} value=${claimMin} onInput=${setClaimMin} inputMode="numeric" help="goals.claimMinutes" />
       <${Actions}><${Loud} control disabled=${!!busy} onClick=${() => save('limits', { limits: {
         usd: usd.trim() === '' ? null : Number(usd), hops: Number(hops), tasks_per_day: Number(perDay), fix_rounds: Number(fixRounds), claim_minutes: Number(claimMin) } })}>${g('save', 'Save')}<//><//>
       <//>
     <//>
 
-    <${PageSection} id="gl-chain" num=${num['gl-chain']} title=${g('chainTitle', 'The whole chain, work by work')} count=${goal.works.length}>
-      <${DataTable} scroll headers=${[g('hWork', 'Work'), g('hLink', 'Link'), g('hLoop', 'Back and forth'), g('hWho', 'Assignee'), g('hState', 'State'), g('hCost', 'Cost')]}
+    <${PageSection} id="gl-chain" num=${num['gl-chain']} title=${g('chainTitle', 'Work chain')} count=${goal.works.length}>
+      <${DataTable} scroll headers=${[g('hWork', 'Work'), g('hLink', 'Link'), g('hLoop', 'Revisions'), g('hWho', 'Assignee'), g('hState', 'Status'), g('hCost', 'Cost')]}
         rows=${goal.works.map((w) => [
           w.title, String(w.hop), String(w.loop),
           w.runner === 'model' ? g('modelName', 'AIMEAT\'s model') : w.claimed_by ?? w.agent ?? (w.kind === 'human' ? g('you', 'you') : (w.wants ?? []).join(', ')),
@@ -276,7 +276,7 @@ export default function GoalsTab({ showToast }) {
         crumb=${[...trail, { label: g('title', 'Goals'), href: '/v1/profile?tab=goals', onClick: toList }, { label: open.title, here: true }]}
         title=${open.title} desc=${open.statement !== open.title ? open.statement : undefined}
         strip=${html`<${FigureStrip} wrap items=${[
-          { key: 'state', n: state, tone: 'word', label: g('hState', 'State') },
+          { key: 'state', n: state, tone: 'word', label: g('hState', 'Status') },
           { key: 'done', n: open.progress.done, of: `/${open.progress.total}`, label: g('stripWorksDone', 'works done'),
             sub: open.progress.waiting_for_you ? g('stripAsksYou', 'wait for you: {n}').replace('{n}', String(open.progress.waiting_for_you)) : undefined },
           { key: 'spent', n: money(open.spent.usd), label: g('stripSpent', 'spent'),
@@ -325,7 +325,7 @@ export default function GoalsTab({ showToast }) {
         ${err && html`<${ErrorNote} text=${err} />`}
         ${goals === null ? html`<${Spinner} />` : shown.length === 0
           ? html`<${Note} kind="quiet">${all.length === 0 ? g('none', 'No goals here. Give one on your home, or say it to your own AI.') : g('noneShown', 'No goal is in this state.')}<//>`
-          : html`<${DataTable} scroll headers=${[g('hGoal', 'Goal'), g('hState', 'State'), g('hProgress', 'Done'), g('hSpent', 'Spent'), g('hEnds', 'Ends'), g('hCarrier', 'Carried by')]}
+          : html`<${DataTable} scroll headers=${[g('hGoal', 'Goal'), g('hState', 'Status'), g('hProgress', 'Done'), g('hSpent', 'Spent'), g('hEnds', 'Ends'), g('hCarrier', 'Carried by')]}
               rows=${shown.map((x) => [
                 html`<${Action} tone="inline" onClick=${() => setOpenId(x.id)}>${x.title}<//>`,
                 goalStatusWords(x.status).word,
@@ -349,10 +349,10 @@ function goalSections(goal) {
   return [
     ['gl-share', g('shareTitle', 'Division of work and participants')],
     goal.mode === 'coordinator' ? ['gl-perms', g('permsTitle', 'Coordinator permissions')] : null,
-    ['gl-reactions', g('reactionsTitle', 'Reactions: when this is done, who continues'), goal.reactions.length || undefined],
+    ['gl-reactions', g('reactionsTitle', 'Reactions'), goal.reactions.length || undefined],
     ['gl-rounds', g('roundsTitle', 'Rounds')],
     ['gl-limits', g('limitsTitle', 'Limits')],
-    ['gl-chain', g('chainTitle', 'The whole chain, work by work'), goal.works.length],
+    ['gl-chain', g('chainTitle', 'Work chain'), goal.works.length],
   ].filter(Boolean).map(([id, label, count], i) => ({ id, num: String(i + 1).padStart(2, '0'), label, count }));
 }
 

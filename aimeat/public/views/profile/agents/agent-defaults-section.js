@@ -147,7 +147,7 @@ export function AgentDefaultsSection({ showToast, initial, id, num }) {
   const rules = defaults?.rules || [];
 
   const title = t('profile.access.adTitle') || 'Agent Defaults';
-  const desc = t('profile.access.adDesc') || 'Owner-level defaults that apply to all your agents unless overridden by per-agent directives.';
+  const desc = t('profile.access.adDesc') || 'Defaults that apply to all your agents, unless an agent\'s own rules say otherwise.';
   // `num`: the page numbers its sections and lists them in its contents rail (the Agent status
   // page), so this part is one of them. Without it the part keeps its own small heading.
   const framed = (body) => (num

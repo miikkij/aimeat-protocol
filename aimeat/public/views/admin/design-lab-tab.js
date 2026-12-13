@@ -99,7 +99,7 @@ function Overview({ entries, onOpen, look }) {
   return html`
     ${/* The admin page prints the tab's name as its title; the intro is the line under it. */''}
     <${Hint}>${tr('designLab.intro', 'Every component of this AIMEAT\'s own interface, drawn live with its example data. Open a component to see every variant in light and dark, at a phone width, and what it is for.')}<//>
-    <${ModeSwitch} label=${tr('designLab.filterLabel', 'Which components')}>
+    <${ModeSwitch} label=${tr('designLab.filterLabel', 'Filter')}>
       ${Object.keys(FILTERS).map((f) => html`
         <${FoldButton} key=${f} on=${filter === f} onClick=${() => setFilter(f)}>
           ${tr('designLab.filter.' + f, { all: 'All', component: 'Components', shape: 'Shapes', unused: 'Unused' }[f])} (${count(f)})
@@ -153,7 +153,7 @@ function PartDetail({ id, onBack, look }) {
       <//>
     <//>
 
-    <${Band} title=${tr('designLab.facts', 'What it is')} tight=${true}>
+    <${Band} title=${tr('designLab.facts', 'Description')} tight=${true}>
       <${NamedRow} label=${tr('designLab.use', 'Use')}>${entry.use.join(' · ')}. ${(entry.useFor ?? []).join(' ')}<//>
       <${NamedRow} label=${tr('designLab.data', 'Data')}><code>${entry.data.shape}</code><//>
       ${Object.entries(entry.data.fields).map(([k, v]) => html`<${NamedRow} key=${k} label=${k}>${v}<//>`)}
@@ -192,9 +192,9 @@ function Library() {
 export default function DesignLabTab() {
   const [mode, setMode] = useState('library');
   return html`
-    <${ModeSwitch} label=${tr('designLab.modeLabel', 'What the lab shows')}>
-      <${FoldButton} on=${mode === 'library'} onClick=${() => setMode('library')}>${tr('designLab.modeLibrary', 'The library')}<//>
-      <${FoldButton} on=${mode === 'decisions'} onClick=${() => setMode('decisions')}>${tr('designLab.modeDecisions', 'The decisions')}<//>
+    <${ModeSwitch} label=${tr('designLab.modeLabel', 'View')}>
+      <${FoldButton} on=${mode === 'library'} onClick=${() => setMode('library')}>${tr('designLab.modeLibrary', 'Library')}<//>
+      <${FoldButton} on=${mode === 'decisions'} onClick=${() => setMode('decisions')}>${tr('designLab.modeDecisions', 'Decisions')}<//>
     <//>
     ${mode === 'library' ? html`<${Library} />` : html`<${DecisionsView} />`}`;
 }

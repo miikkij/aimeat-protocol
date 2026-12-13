@@ -2,7 +2,7 @@
  * @file sso-tab.mcp.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description One company's section "The identity provider decides MCP access" (MCP
+ * @description One company's section "MCP access from the identity provider" (MCP
  *   Enterprise-Managed Authorization, design canvas "Admin · Organisaatiokirjautuminen", section 04):
  *   an employee's AI shows a signed statement from the company's identity provider and gets access
  *   as that employee, with no approval page.

@@ -153,13 +153,13 @@ export default function ConnectStory({ navigate }) {
           <h2 class="ld-sh-h2"><span>${tr('connectStory.b2Title1', 'Plug it in:')}</span><span class="ld-sh-accent">${tr('connectStory.b2Title2', 'one address, one minute')}</span></h2>
           <p class="ld-sh-text">${tr('connectStory.b2Text', 'Every AI tool has a place for connectors. Copy the address below into it, then approve the connection once with your own account. The guided path shows the exact clicks for your tool, and checks each one as you go.')}</p>
           <div class="cs-address poster-frame">
-            <span class="cs-address-label">${tr('connectStory.addressLabel', 'The connection address of this AIMEAT')}</span>
+            <span class="cs-address-label">${tr('connectStory.addressLabel', 'Connection address')}</span>
             <code class="cs-address-url">${mcpUrl}</code>
             <${CopyButton} text=${mcpUrl} className="ld-sh-btn showroom-slab ld-sh-btn--ink showroom-slab--ink cs-address-copy"
               label=${tr('connectStory.copyAddress', 'Copy the address')} copiedLabel=${tr('common.copied', 'Copied')} />
           </div>
           <ul class="cs-steps">
-            <li class="cs-step">${tr('landing.connectLoop1', 'Add this service as a connector in your AI tool')}</li>
+            <li class="cs-step">${tr('landing.connectLoop1', 'Add your AIMEAT as a connector in your AI tool')}</li>
             <li class="cs-step">${tr('connectStory.b2Approve', 'Approve it once, here, with your own account')}</li>
             <li class="cs-step">${tr('connectStory.b2Done', 'Done. Nothing to install, nothing to keep running')}</li>
           </ul>
@@ -170,7 +170,7 @@ export default function ConnectStory({ navigate }) {
         <div class="bs-beat-copy">
           <span class="bs-num">3</span>
           <h2 class="ld-sh-h2"><span>${tr('connectStory.b3Title1', 'Prove it')}</span><span class="ld-sh-accent">${tr('connectStory.b3Title2', 'with one prompt')}</span></h2>
-          <p class="ld-sh-text">${tr('connectStory.b3Text', 'A connection that looks fine and is not there fails quietly: the AI keeps answering and nothing errors. So the guided path gives you one prompt, you paste it into your chat, and one button here shows the answer. When the answer arrives, your AI is connected.')}</p>
+          <p class="ld-sh-text">${tr('connectStory.b3Text', 'A connection can look fine when it is not there: the AI keeps answering and shows no error. So the guided path gives you one prompt, you paste it into your chat, and one button here shows the answer. When the answer arrives, your AI is connected.')}</p>
           <div class="ld-sh-box poster-aside"><span class="ld-sh-box-label">${tr('connectStory.b3WhyLabel', 'Why this step exists:')}</span> ${tr('connectStory.b3Why', 'because with a silent failure you would build on a connection that is not there. Two minutes now, and you never wonder again.')}</div>
         </div>
         <img class="bs-picture bs-picture--ink" src="/img/connect-story/beat3-prove.jpg" width="1200" height="900" loading="lazy"
@@ -183,7 +183,7 @@ export default function ConnectStory({ navigate }) {
         <div class="bs-beat-copy">
           <span class="bs-num">4</span>
           <h2 class="ld-sh-h2"><span>${tr('connectStory.b4Title1', 'Then everything')}</span><span class="ld-sh-accent">${tr('connectStory.b4Title2', 'runs from your chat')}</span></h2>
-          <p class="ld-sh-text">${tr('connectStory.b4Text', 'Your notes, your documents, what your team knows, the apps you build and the agents you adopt: your AI reads and writes them here, in your own space, under permissions you gave and can take back. You never have to open this site again to get work done. It stays here for when you want to look.')}</p>
+          <p class="ld-sh-text">${tr('connectStory.b4Text', 'Your notes, your documents, what your team knows, the apps you build and the agents you adopt: your AI reads and writes them here, in your own space, under permissions you gave and can take back. You never have to open these pages again to get work done. They stay here for when you want to look.')}</p>
           <div class="ld-sh-box poster-aside"><span class="ld-sh-box-label">${tr('landing.connectSub', 'Five minutes. After it, you run all of this from your own chat: notes, documents, team knowledge, agents.')}</span></div>
         </div>
       </section>

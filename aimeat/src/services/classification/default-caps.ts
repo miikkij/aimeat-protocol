@@ -38,6 +38,7 @@
  *   await settleDefaultCapsAtStart(config, storage);        // server-bootstrap/config-init.ts
  *   await decideDefaultCap(config, storage, { incidentId, name: 'sisainen', resolution: 'apply', by });
  * @version-history
+ *   v1.2.1 — 2026-12-13 — The incident text names the page by its new name, "Visible to others".
  *   v1.2.0 — 2026-10-18 — An approved cap is written on the node policy's version (system-record.ts
  *     updateSystem), so two caps approved at the same moment are both kept (atomic-write round).
  *   v1.1.0 — 2026-10-18 — The offer of a node that ran before waits while classification is off
@@ -83,7 +84,7 @@ function offerDetail(offers: IncidentCapOffer[]): string {
   return 'This server ran before a classification could limit who may see its content. '
     + `The default classifications now come with these limits: ${list}. `
     + 'Nothing changes until you decide. For each classification, "apply" puts its limit on and "keep" leaves it without one. '
-    + 'Content already shown more widely than a limit keeps its level; the "What others can see" report lists it. '
+    + 'Content already shown more widely than a limit keeps its level; the "Visible to others" report lists it. '
     + 'Decide each one with POST /v1/admin/security/incidents/<id>/resolve and { "name": "<classification id>", "resolution": "apply" | "keep" }, '
     + 'or aimeat_admin_incident_resolve. The limits matter only while classification is on (AIMEAT_CLASSIFICATION).';
 }

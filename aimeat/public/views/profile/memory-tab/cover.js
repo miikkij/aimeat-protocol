@@ -430,7 +430,7 @@ function renderCover(ctx) {
   const fold = (id) => ({ fold: true, open: !!ctx.memFolds?.[id], onToggle: () => ctx.toggleMemFold(id) });
   const opens = (id) => () => ctx.openMemFold(id);
   const nOwn = sec('mp-own', c('own', 'Mine'), ownCount);
-  const nOrg = draws.org ? sec('mp-org', c('orgs', 'Shared places’'), orgCount, opens('mp-org'), true) : null;
+  const nOrg = draws.org ? sec('mp-org', c('orgs', 'Shared places'), orgCount, opens('mp-org'), true) : null;
   const nSys = draws.sys ? sec('mp-sys', c('sys', 'System records'), sysCount, () => setSysOpen(true), true) : null;
   const nFiles = draws.rest ? sec('mp-files', c('files', 'Files'), filesCount, opens('mp-files')) : null;
   const nHist = draws.rest ? sec('mp-history', c('happened', 'Activity'), '→', opens('mp-history')) : null;
@@ -508,7 +508,7 @@ function renderCover(ctx) {
         ${cls.own.length ? html`<${Note} kind="hint">${c('spaceHint', 'A key space is the first part of a key: document/pitch-2026 belongs to document. It is the unit that is shared, exported and cleaned.')}<//>` : null}
       <//>
 
-      ${draws.org ? html`<${Section} ...${fold('mp-org')} id="mp-org" num=${nOrg} title=${c('orgs', 'Shared places’')} sub=${keysN(orgCount)}>
+      ${draws.org ? html`<${Section} ...${fold('mp-org')} id="mp-org" num=${nOrg} title=${c('orgs', 'Shared places')} sub=${keysN(orgCount)}>
         <${Actions}><${Action} small soft onClick=${() => openTab('organisms')}>${t('organisms.title') || 'Shared places'} →<//><//>
         ${spaceTable(ctx, cls.org, { id: 'org' })}
         <${Note} kind="hint">${c('orgHint', 'What you or your agents wrote in a shared place is stored in your memory. It is managed on the shared place’s page; here it shows so you know what you own and how much it takes.')}<//>

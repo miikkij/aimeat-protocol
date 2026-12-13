@@ -212,15 +212,15 @@ export default function AgentAppView({ navigate }) {
           <${Choice} boxed cols=${1} label=${p('who', 'Who may open it')} value=${who} onChange=${(v) => { setWho(v); setFull({ state: 'none', text: '' }); }}
             options=${[
               { value: 'me', label: p('whoMe', 'Only you') },
-              { value: 'members', label: p('whoMembers', 'The members of one of your organisms'), hint: p('whoMembersHint', 'The building AI asks you which one.') },
+              { value: 'members', label: p('whoMembers', 'The members of one of your shared places'), hint: p('whoMembersHint', 'The building AI asks you which one.') },
               { value: 'anyone', label: p('whoAnyone', 'Anyone who has the address') },
             ]} />
         <//>
       <//>
 
-      <${PageSection} group ends title=${p('builderTitle', 'Who builds it')}>
+      <${PageSection} group ends title=${p('builderTitle', 'Builder')}>
         <${Note} kind="quiet">${p('builderLead', 'An AI builds the app. Choose which one. You read the prompt before any AI gets it.')}<//>
-        <${Choice} boxed cols=${1} ariaLabel=${p('builderTitle', 'Who builds it')} value=${builder} onChange=${setBuilder}
+        <${Choice} boxed cols=${1} ariaLabel=${p('builderTitle', 'Builder')} value=${builder} onChange=${setBuilder}
           options=${[
             { value: 'own', label: p('builderOwn', 'Your own AI that is connected here'), hint: p('builderOwnHint', 'Claude Code, Codex, Cursor or another connected AI. It builds and publishes the app itself.') },
             ...(chatOn ? [{ value: 'chat', label: p('builderChat', 'This AIMEAT\'s own chat'), hint: p('builderChatHint', 'The prompt opens in the chat, ready. You read it and send it. Nothing is sent before you press.') }] : []),

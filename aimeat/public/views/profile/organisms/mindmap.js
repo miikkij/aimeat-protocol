@@ -296,7 +296,7 @@ export function StructureMindmap({ scope, graph, onNavigate, label, storageKey, 
     }
   };
 
-  const lbl = label || (scope === 'organism' ? (t('mindmap.titleOrg') || 'Organism map') : (t('mindmap.titleWs') || 'Workspace map'));
+  const lbl = label || (scope === 'organism' ? (t('mindmap.titleOrg') || 'Shared place map') : (t('mindmap.titleWs') || 'Workspace map'));
   const options = [
     { kind: 'select', key: 'chart', label: t('mindmap.chart') || 'Chart', value: opts.chartType, onChange: (v) => set({ chartType: v }),
       options: CHART_TYPES.map(c => [c.key, t(c.label) || c.fallback]) },
@@ -309,6 +309,6 @@ export function StructureMindmap({ scope, graph, onNavigate, label, storageKey, 
 
   return html`
     <${FoldSection} num="" title=${lbl} open=${open} onToggle=${() => setOpen(o => !o)}>
-      <${MindMap} chart=${src} options=${options} onNode=${onNode} hint=${t('mindmap.clickHint') || 'Click a node to open it.'} />
+      <${MindMap} chart=${src} options=${options} onNode=${onNode} hint=${t('mindmap.clickHint') || 'Click an item in the chart to open it.'} />
     <//>`;
 }

@@ -62,11 +62,11 @@ export function HubOverview({ data, waiting, items, problems, navigate, onOpen }
       ${waits.items.length ? html`<${WaitingRows} data=${waits} navigate=${navigate} />` : null}
     <//>
 
-    <${PageSection} group ends title=${w('feed.title', 'Done and in progress')}>
+    <${PageSection} group ends title=${w('feed.title', 'Activity')}>
       ${recent.length === 0
         ? html`<${Note} kind="quiet">${w('feed.none', 'Your agents have not done any work yet.')}<//>`
         : html`<${DataTable} stack
-            headers=${[w('feed.col.agent', 'Agent'), w('feed.col.task', 'Task'), w('feed.col.state', 'State'), w('feed.col.from', 'From'), w('feed.col.when', 'When')]}
+            headers=${[w('feed.col.agent', 'Agent'), w('feed.col.task', 'Task'), w('feed.col.state', 'Status'), w('feed.col.from', 'Source'), w('feed.col.when', 'Date')]}
             rows=${recent.slice(0, 20).map((r) => [
               html`<a href=${`/v1/home?agents=1&a=${encodeURIComponent(r.agent)}`} onClick=${(e) => { e.preventDefault(); onOpen(r.agent); }}>${r.display_name}</a>`,
               r.title,

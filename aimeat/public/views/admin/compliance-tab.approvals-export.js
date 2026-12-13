@@ -2,7 +2,7 @@
  * @file compliance-tab.approvals-export.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The section "Auditor's package" of the admin Compliance page: the approvals export
+ * @description The section "Approvals export" of the admin Compliance page: the approvals export
  *   of the whole server, for the person who runs it. One export gathers where a person approved or
  *   declined what an agent did, who, when and on what ground.
  *

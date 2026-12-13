@@ -237,7 +237,7 @@ export async function takeFromBoard(deps: HelpDeps, caller: CallerContext, id: s
   if (off) return off;
   if (!caller.has(HELP_ANSWER_SCOPE)) return refuse(403, 'SCOPE_DENIED', `Taking a question needs the permission ${HELP_ANSWER_SCOPE}.`);
   const me = effectiveParticipant(deps, caller.ownerGhii, await deps.storage.getHelpParticipant(caller.ownerGhii));
-  if (!me.helper) return refuse(403, 'NOT_A_HELPER', 'Switch "Others may ask me" on before you take a question.');
+  if (!me.helper) return refuse(403, 'NOT_A_HELPER', 'Switch "Receiving questions" on before you take a question.');
   const q = await deps.storage.getHelpQuestion(id);
   if (!q || q.audience !== 'board' || q.state !== 'open') return refuse(404, 'NOT_FOUND', 'That question is not on the shared list any more.');
   if (q.ownerGhii === caller.ownerGhii) return refuse(409, 'OWN_QUESTION', 'This is your own question.');

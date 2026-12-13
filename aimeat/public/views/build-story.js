@@ -106,7 +106,7 @@ export default function BuildStory({ navigate }) {
         <div class="bs-beat-copy">
           <span class="bs-num">1</span>
           <h2 class="ld-sh-h2"><span>${tr('story.b1Title1', 'Say what')}</span><span class="ld-sh-accent">${tr('story.b1Title2', 'you need')}</span></h2>
-          <p class="ld-sh-text">${tr('story.b1Text', 'Describe the app in your own words. One line is enough; a paragraph is better. It is built with living looks your AI can rearrange later.')}</p>
+          <p class="ld-sh-text">${tr('story.b1Text', 'Describe the app in your own words. One line is enough; a paragraph is better. It gets a look your AI can change later.')}</p>
           <a class="bs-ideabox" href="#bs-builder" onClick=${toBuilder}>${tr('landing.genIdeaPh', 'Describe what the app should do…')}</a>
           <div class="bs-tracks">
             <div class="bs-track bs-track--new">
@@ -182,7 +182,7 @@ export default function BuildStory({ navigate }) {
       </section>
 
       <section class="bs-builder" id="bs-builder">
-        <h2 class="ld-sh-h2">${tr('story.builderTitle', 'The builder, open, right here')}</h2>
+        <h2 class="ld-sh-h2">${tr('story.builderTitle', 'App builder')}</h2>
         <p class="ld-sh-text bs-builder-lead">${tr('story.builderLead', 'Write your idea below, and the builder makes the prompt for your AI.')}</p>
         <${BuildInvite} openByDefault=${true} numbered=${false} />
       </section>

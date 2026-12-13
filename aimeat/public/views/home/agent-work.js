@@ -158,7 +158,7 @@ export default function AgentWorkView({ navigate }) {
       <${PageIntro} title=${task.title || p('untitled', 'Work')} />
 
       <${Facts} wide rows=${[
-        { k: p('state', 'State'), state: state.tone, v: state.word,
+        { k: p('state', 'Status'), state: state.tone, v: state.word,
           sub: !ended && todos.length > 0
             ? p('steps', '{done} of {total} steps done').replace('{done}', String(stepsDone)).replace('{total}', String(todos.length))
             : undefined },
@@ -193,7 +193,7 @@ export default function AgentWorkView({ navigate }) {
 
       ${/* The apps whose data map names this agent: the places this work shows up in. */''}
       ${task.status === 'done' && apps.length > 0 && html`
-        <${PageSection} group ends title=${p('shownTitle', 'Apps that show this work')}>
+        <${PageSection} group ends title=${p('shownTitle', 'Apps')}>
           <${LineList} rows=${apps.map((app) => ({
             id: app.filename,
             name: app.name,

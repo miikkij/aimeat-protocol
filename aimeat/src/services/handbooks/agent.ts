@@ -345,7 +345,7 @@ secrets:share, which your owner ticks for you on its own.
 
 **One key for everyone who uses your owner's extension.** When your owner wants colleagues to use one
 company key through their app, they store it once with the host it is for (Access page, Secrets), and
-pick it for the extension on the Extensions page, under "Your secrets for everyone who uses it". Never
+pick it for the extension on the Extensions page, under "Shared secrets". Never
 ask for the value in chat: the key is typed on the page, and the extension sends it only to that host.
 
 **Asking someone here who knows, or answering when they ask.** When your owner is stuck on how something

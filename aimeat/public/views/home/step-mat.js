@@ -124,7 +124,7 @@ export function StepMat({ onDone }) {
         copiedLabel=${tr('home.mat.copied', 'Copied. Paste it in your AI chat')} />
 
       <${PasteBox} id="koti-paste" boxRef=${boxRef}
-        label=${tr('home.mat.pasteLabel', 'Paste what your AI gave you here')}
+        label=${tr('home.mat.pasteLabel', 'Your AI\'s answer')}
         placeholder=${tr('home.mat.pastePlaceholder', 'Everything it wrote is fine, explanation and all.')}
         value=${paste}
         onInput=${(e) => setPaste(e.target.value)} />
@@ -145,7 +145,7 @@ export function StepMat({ onDone }) {
           quiet=${!hasPaste}
           disabled=${busy || !hasPaste}
           onClick=${submit}>
-          ${busy ? tr('home.mat.sending', 'Reading it…') : tr('home.mat.submit', 'Here is my profile')}
+          ${busy ? tr('home.mat.sending', 'Reading it…') : tr('home.mat.submit', 'Save profile')}
         <//>
       <//>
     <//>`;

@@ -18,7 +18,7 @@ describe('renderPolicyNotSetPage', () => {
     expect(page).toContain('AIMEAT_OPERATOR_NAME');
     expect(page).toContain('Hosting provider');
     expect(page).toContain('AIMEAT_OPERATOR_HOSTING_NAME');
-    expect(page).toContain('Policies take effect');
+    expect(page).toContain('Policy effective date');
     expect(page).toContain('AIMEAT_OPERATOR_EFFECTIVE_DATE');
     // A field that is filled in is not listed.
     expect(page).not.toContain('AIMEAT_OPERATOR_ADDRESS');

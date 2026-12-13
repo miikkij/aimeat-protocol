@@ -142,8 +142,8 @@ export default function Changelog({ navigate }) {
     <div class="ld chg">
       <section class="chg-head">
         <span class="ld-sh-kicker">${tr('changelog.kicker', 'Built with itself, every day')}</span>
-        <h1 class="chg-title">${tr('changelog.title', 'What shipped here')}</h1>
-        <p class="ld-sh-position">${tr('changelog.position', 'Newest first. Every entry says what a person gets, not what the code does.')}</p>
+        <h1 class="chg-title">${tr('changelog.title', 'Changelog')}</h1>
+        <p class="ld-sh-position">${tr('changelog.position', 'Newest first. Every entry says what a person gets.')}</p>
         <p class="chg-lead">${tr('changelog.lead', 'The same list the front page folds into one line. The agents you can adopt here are the ones building the platform, and this is what that produced, day by day.')}</p>
       </section>
 
@@ -161,10 +161,10 @@ export default function Changelog({ navigate }) {
           autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other" onInput=${(e) => setQ(e.target.value)}
           placeholder=${tr('changelog.searchPh', 'Search the log…')} aria-label=${tr('changelog.searchPh', 'Search the log')} />
         <details class="chg-more">
-          <summary class="chg-more-row">${tr('changelog.moreFilters', 'Filter by kind or reader')}</summary>
+          <summary class="chg-more-row">${tr('changelog.moreFilters', 'Filter by type or audience')}</summary>
           <div class="chg-more-body">
-            <span class="chg-group-label">${tr('changelog.kindLabel', 'Kind of change')}</span>
-            <div class="chg-chips" role="group" aria-label=${tr('changelog.kindLabel', 'Kind of change')}>
+            <span class="chg-group-label">${tr('changelog.kindLabel', 'Type')}</span>
+            <div class="chg-chips" role="group" aria-label=${tr('changelog.kindLabel', 'Type')}>
               <button type="button" class=${`chg-chip ${kind === 'all' ? 'is-on' : ''}`} aria-pressed=${kind === 'all'} onClick=${() => setKind('all')}>
                 ${tr('changelog.all', 'All')}
               </button>
@@ -173,8 +173,8 @@ export default function Changelog({ navigate }) {
                   ${KIND_LABEL[k]()} · ${counts[k] || 0}
                 </button>`)}
             </div>
-            <span class="chg-group-label">${tr('changelog.whoLabel', 'For whom')}</span>
-            <div class="chg-chips" role="group" aria-label=${tr('changelog.whoLabel', 'For whom')}>
+            <span class="chg-group-label">${tr('changelog.whoLabel', 'Audience')}</span>
+            <div class="chg-chips" role="group" aria-label=${tr('changelog.whoLabel', 'Audience')}>
               <button type="button" class=${`chg-chip ${who === 'all' ? 'is-on' : ''}`} aria-pressed=${who === 'all'} onClick=${() => setWho('all')}>
                 ${tr('changelog.everyone', 'Everyone')}
               </button>
@@ -215,7 +215,7 @@ export default function Changelog({ navigate }) {
                   <span class="chg-date">${fmtDate(e.date, lang)}</span>
                   ${e.highlight === true ? html`<${Mark} tone="sun">${tr('news.highlights', 'Important')}<//>` : ''}
                   <span class=${'chg-kind chg-kind-' + k}>${(KIND_LABEL[k] || KIND_LABEL.notice)()}</span>
-                  <span class="chg-who">${tr('news.for', 'For: {who}').replace('{who}', audienceOf(e).map(a => WHO[a]()).join(', '))}</span>
+                  <span class="chg-who">${tr('news.for', 'Audience: {who}').replace('{who}', audienceOf(e).map(a => WHO[a]()).join(', '))}</span>
                 </div>
                 <h3 class="chg-entry-title">${pick(e.title, lang)}</h3>
                 ${pick(e.summary, lang) ? html`<p class="chg-entry-summary">${pick(e.summary, lang)}</p>` : ''}

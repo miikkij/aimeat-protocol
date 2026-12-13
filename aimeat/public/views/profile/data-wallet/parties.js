@@ -9,7 +9,7 @@
  *   and Delete, its keys with Replace and Delete (a new key is shown once), what it gets with End, and
  *   its last reads, served and refused. The reads and handlers live in useParties (the routes the MCP
  *   tool aimeat_party calls); the render is secParties. A party opens from the address
- *   `?party=<name>` (the "Manage" door of What others can see). Live by the `consent` domain.
+ *   `?party=<name>` (the "Manage" button of Visible to others). Live by the `consent` domain.
  * @structure useParties · secParties · partyCount
  * @usage const parties = useParties({ confirm, toast }); … ${secParties(ctx, '02')}
  * @version-history

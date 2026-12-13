@@ -74,7 +74,7 @@ export function WsGrantList({ wsOptions, sel, onChange }) {
   };
   const setRole = (wsId, role) => onChange({ ...sel, [wsId]: role });
   return html`
-    <${Field} label=${t('organisms.inviteWorkspacesLabel') || 'Grant workspace access (optional)'} group>
+    <${Field} label=${t('organisms.inviteWorkspacesLabel') || 'Workspace access (optional)'} group>
       <${Stack}>
         ${wsOptions.map(w => html`
           <${Row} key=${w.id} justify="between">
@@ -198,7 +198,7 @@ export function InvitePanel({ orgId, wsOptions, showToast, onChanged, onClose })
         <${WsGrantList} wsOptions=${wsOptions} sel=${wsSel} onChange=${setWsSel} />
 
         ${isEmail && landingOptions.length ? html`
-          <${Select} label=${t('organisms.inviteLandingLabel') || 'Opens after joining'} value=${landing} onChange=${setLanding} options=${[
+          <${Select} label=${t('organisms.inviteLandingLabel') || 'Landing page'} value=${landing} onChange=${setLanding} options=${[
             ['', t('organisms.inviteLandingProfile') || 'Their profile page'],
             ...landingOptions,
           ]} />` : null}

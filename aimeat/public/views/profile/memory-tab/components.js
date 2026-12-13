@@ -182,9 +182,9 @@ export function CartTray({ cart, nodeUrl, orgs, onRemove, onClear, showToast }) 
   const title = t('profile.memory.cartTitle') || 'Collection';
   const removeWords = t('profile.memory.cartRemove') || 'Remove from collection';
   const sendLine = (orgs || []).length === 0
-    ? html`<${Note} kind="meta">${t('profile.memory.cartNoOrgs') || 'You are not in any organism workspaces yet.'}<//>`
+    ? html`<${Note} kind="meta">${t('profile.memory.cartNoOrgs') || 'You are not in any shared place\'s workspaces yet.'}<//>`
     : html`<${Line} wrap>
-        <${Select} fit value=${sendOrg} onChange=${pickOrg} placeholder=${t('profile.memory.cartPickOrg') || 'Choose organism…'}
+        <${Select} fit value=${sendOrg} onChange=${pickOrg} placeholder=${t('profile.memory.cartPickOrg') || 'Choose shared place…'}
           options=${(orgs || []).map(o => [o.id, o.name])} />
         <${Select} fit value=${sendWs} disabled=${!sendOrg} onChange=${setSendWs} placeholder=${t('profile.memory.cartPickWs') || 'Choose workspace…'}
           options=${workspaces.map(w => [w.id, w.name || w.id])} />

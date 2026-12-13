@@ -131,7 +131,7 @@ export function WorkLog({ tools, ended = false }) {
     return html`
         <details class="poster-worklog">
             <summary class="poster-worklog-summary">
-                <span class="poster-day-title poster-day-title--quiet poster-worklog-head">${tr('chat.work.title', 'What was done')}</span>
+                <span class="poster-day-title poster-day-title--quiet poster-worklog-head">${tr('chat.work.title', 'Work log')}</span>
                 <span class="poster-worklog-steps">
                     ${kinds.map((k, i) => html`${i > 0 ? ' · ' : ''}${kindWords(k.kind)}${k.done ? ' ✓' : k.running ? '…' : ''}`)}
                 </span>

@@ -61,7 +61,7 @@ export function basicAgentsStartNotice(names: string[]): NotifyInput {
         title: 'Your basic agents now start their tasks by themselves',
         body: `${list} now start a task as soon as it arrives: each proposes its plan and goes on, and you see what it did. `
             + 'A task that spends money, sends mail in your name or deletes something for good still waits for your OK. '
-            + 'To change it, open the agent on the Agents page and use the switch "Starts work by itself".',
+            + 'To change it, open the agent on the Agents page and use the switch "Automatic start".',
         link: '/v1/profile?tab=agents',
         i18n: { key: BASIC_AGENTS_START_TYPE, vars: { agents: list } },
         actions: [{

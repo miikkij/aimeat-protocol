@@ -318,7 +318,7 @@ export function HeldSection({ items, number, onResolve, onDelete, onDecide, swit
 }
 
 /**
- * Section "Refused and kept": what the server refused (an upload's bytes kept when small enough) and
+ * Section "Incidents": what the server refused (an upload's bytes kept when small enough) and
  * what it could not decide on its own and left to the operator.
  */
 export function IncidentsSection({ items, number, appHost, onResolve, onDelete, onPayload, onDecideCap, onDecideEntry }) {

@@ -120,7 +120,7 @@ export async function processRoomRefusal(
         code: 'PARTICIPANT_BUSY',
         reason: `You hold ${room.live} open negotiations and transfers with this provider, the most one participant may (AIMEAT_DATASPACE_MAX_PROCESSES_PER_PARTICIPANT is ${limit} on this server). `
             + 'The limit keeps room for the provider\'s other participants. Complete or terminate one first, or ask the operator of this server to raise '
-            + '"Open negotiations and transfers one participant may hold" in the admin settings, under Config.',
+            + '"Open negotiations and transfers per participant" in the admin settings, under Config.',
     };
 }
 

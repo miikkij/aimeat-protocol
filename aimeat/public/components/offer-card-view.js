@@ -59,7 +59,7 @@ export function OfferRequirements({ offer }) {
   const reqs = offer.requirements || [];
   if (!reqs.length) return null;
   return html`
-    <div class="offer-card-label">${t('profile.offers.requirements') || 'Before you ask'}</div>
+    <div class="offer-card-label">${t('profile.offers.requirements') || 'Requirements'}</div>
     <div class="offer-card-reqs">${reqs.map((r, i) => html`
       <span class="offer-card-req" key=${i}>${r.need}${r.instruction ? html` <span class="offer-card-mini">— ${r.instruction}</span>` : null}${r.fix ? html` <span class="offer-card-fix">${r.fix}</span>` : null}</span>`)}</div>`;
 }

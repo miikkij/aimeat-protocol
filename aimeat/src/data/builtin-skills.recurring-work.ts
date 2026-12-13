@@ -213,7 +213,7 @@ It puts one line on the person's open items, and their press on it creates the a
 definition and passes it to their connector to run. The answer contains \`approval_url\` and
 \`next_step\`: give the person both, so they know where to press. Send the \`crew_def\` with the
 proposal: an agent approved without one exists and cannot start. One \`offers\` entry in the
-definition (\`id\`, \`title\`, \`ask\`) is what puts the agent on the person's "Ask your agents" page once
+definition (\`id\`, \`title\`, \`ask\`) is what puts the agent on the person's "Agent offers" page once
 it has started; the node adds one from the name and the purpose when the definition has none.
 
 The approval gives the new agent its work once, as a task with its name and the offer's \`example\`

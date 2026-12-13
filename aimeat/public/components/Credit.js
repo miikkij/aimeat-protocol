@@ -36,7 +36,7 @@ export function GooseCredit({ model, open = false } = {}) {
     // "Moottorina goose" and a model id before anything they asked about. Still one press away.
     return html`
         <details class="poster-credit" open=${open}>
-            <summary class="poster-action poster-action--more poster-credit-toggle">${tr('chat.aboutEngine', 'What answers here')}</summary>
+            <summary class="poster-action poster-action--more poster-credit-toggle">${tr('chat.aboutEngine', 'About the AI')}</summary>
             <div class="poster-credit-body">
                 ${model && html`<span class="poster-turn-model" title=${tr('chat.modelTitle', 'The model that answered this turn')}>${model}</span>`}
                 <a class="poster-action poster-action--more poster-credit-link" href="https://github.com/block/goose" target="_blank" rel="noopener noreferrer">

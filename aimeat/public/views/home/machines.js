@@ -195,15 +195,15 @@ function Machine({ c, others, onChanged, confirm, embedded }) {
 
   /** @type {Array<Record<string, any>>} */
   const rows = [
-    { k: m('state', 'State'), state: c.online ? 'fine' : 'attention',
+    { k: m('state', 'Status'), state: c.online ? 'fine' : 'attention',
       v: c.online ? tr('home.agents.connected', 'Connected') : m('lastSeen', 'Not connected, last seen {when}').replace('{when}', ago(c.last_seen)) },
     { k: m('runs', 'How it runs agents'), v: runWords(c.run_modes) },
-    { k: m('agents', 'Agents on it'), v: c.agents.length
+    { k: m('agents', 'Agents'), v: c.agents.length
       ? html`<${Marks}>${c.agents.map((a) => html`<${Mark} key=${a}><a href=${`${HOME}?agents=1&a=${encodeURIComponent(a)}`}>${a}</a><//>`)}<//>`
       : m('noAgents', 'None yet.'), missing: !c.agents.length },
   ];
   if (c.waiting.length) {
-    rows.push({ k: m('waiting', 'Waiting for it'), warn: true,
+    rows.push({ k: m('waiting', 'Waiting agents'), warn: true,
       v: html`<${Marks}>${c.waiting.map((a) => html`<${Mark} key=${a} tone="need"><a href=${`${HOME}?agents=1&a=${encodeURIComponent(a)}`}>${a}</a><//>`)}<//>` });
   }
   if (menu) {
@@ -217,7 +217,7 @@ function Machine({ c, others, onChanged, confirm, embedded }) {
         : m('canNone', 'Its runtime named no tools.'),
       sub: models > 0 ? m('models', '{n} AI models are available to it.').replace('{n}', String(models)) : undefined });
   }
-  if (c.reported_name && c.reported_name !== c.name) rows.push({ k: m('reported', 'Its own name'), v: c.reported_name, mono: true });
+  if (c.reported_name && c.reported_name !== c.name) rows.push({ k: m('reported', 'Host name'), v: c.reported_name, mono: true });
 
   return html`
     <${Box} id=${`machine-${c.id}`} name=${machineName(c)}
@@ -230,7 +230,7 @@ function Machine({ c, others, onChanged, confirm, embedded }) {
 
         ${naming && html`
           <${Fields}>
-            <${TextField} label=${m('nameLabel', 'Your name for this computer')} value=${name} onInput=${setName} onEnter=${rename}
+            <${TextField} label=${m('nameLabel', 'Name')} value=${name} onInput=${setName} onEnter=${rename}
               maxLength=${60} placeholder=${m('namePlaceholder', 'Home computer')} />
             <${FormActions}>
               <${Loud} control disabled=${busy || !name.trim()} onClick=${rename}>${m('save', 'Save the name')}<//>
@@ -240,7 +240,7 @@ function Machine({ c, others, onChanged, confirm, embedded }) {
 
         ${moving && html`
           <${Fields}>
-            <${Choice} boxed cols=${2} label=${m('moveTo', 'Move its agents to')} value=${target} onChange=${setTarget}
+            <${Choice} boxed cols=${2} label=${m('moveTo', 'New computer')} value=${target} onChange=${setTarget}
               options=${others.map((o) => ({
                 value: o.id, label: machineName(o),
                 hint: o.online ? tr('home.agentNew.machineOn', 'Connected.') : tr('home.agentPage.moveOff', 'Not connected. Only an agent that still waits can be sent here.'),

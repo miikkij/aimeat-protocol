@@ -264,7 +264,7 @@ export default function AgentView({ navigate }) {
             ? p('stoppedSince', 'Stopped {when}. Tasks and messages wait, and scheduled runs are skipped, until you start it.').replace('{when}', ago(worker.stopped_at))
             : worker.schedule?.next_run_at ? p('next', 'Next work {when}').replace('{when}', dateTime(worker.schedule.next_run_at, { dateStyle: 'medium', timeStyle: 'short' })) : undefined,
           action: html`<${Action} small disabled=${busy} onClick=${stopOrStart}>${worker.stopped ? p('start', 'Start the agent') : p('stop', 'Stop the agent')}<//>` },
-        { k: p('when', 'When it works'), v: whenWords(worker) },
+        { k: p('when', 'Trigger'), v: whenWords(worker) },
         { k: p('where', 'Where it runs'), v: where,
           action: others.length > 0 && !moving
             ? html`<${Action} small onClick=${() => { setMoving(true); setTarget(others[0].id); }}>${p('move', 'Move to another computer')}<//>`
@@ -274,14 +274,14 @@ export default function AgentView({ navigate }) {
         { k: p('reach', 'What it can access'), v: areaLine(record.default_scopes ?? [], t),
           sub: (record.invites_people ?? invitesPeople(record.default_scopes ?? [])) ? invitesSentence(t) : undefined },
         // Its skills are its tags: the open work of a goal it may take (services/goals/goals-agents.ts).
-        { k: html`<${HelpLabel} term="concept.open_work" label=${p('takes', 'Open work it takes')}>${p('takes', 'Open work it takes')}<//>`,
+        { k: html`<${HelpLabel} term="concept.open_work" label=${p('takes', 'Skills')}>${p('takes', 'Skills')}<//>`,
           v: (record.tags ?? []).length ? record.tags.join(', ') : p('takesNone', 'None: it has no skills set'),
           sub: p('takesSub', 'A goal\'s open work that asks for one of these skills.'),
           action: html`<${Action} small href=${`/v1/profile?tab=agents&agent=${encodeURIComponent(name)}`}>${p('takesChange', 'Change')}<//>` },
-        { k: p('goes', 'Where its work goes'),
+        { k: p('goes', 'Destination'),
           v: worker.work_goes_to ? placeWords(worker.work_goes_to) : p('goesOwn', 'The agent\'s own memory'),
           sub: worker.work_goes_to
-            ? p('goesShared', 'The members of that organism see the finished work.')
+            ? p('goesShared', 'The members of that shared place see the finished work.')
             : p('goesOwnSub', 'Only you see it.'),
           action: !placing
             ? html`<${Action} small onClick=${() => { setPlacing(true); setSaid(null); }}>${p('goesChange', 'Change')}<//>`
@@ -303,7 +303,7 @@ export default function AgentView({ navigate }) {
 
       ${moving && html`
         <${Fields}>
-          <${Choice} boxed cols=${2} label=${p('moveTo', 'Move it to')} value=${target} onChange=${setTarget}
+          <${Choice} boxed cols=${2} label=${p('moveTo', 'New computer')} value=${target} onChange=${setTarget}
             options=${others.map((c) => ({
               value: c.id, label: machineName(c),
               hint: c.online ? tr('home.agentNew.machineOn', 'Connected.') : p('moveOff', 'Not connected. Only an agent that still waits can be sent here.'),
@@ -319,19 +319,19 @@ export default function AgentView({ navigate }) {
            `group`, the home band's slab in its small cut) and each showing where it stops (`ends`),
            so the task field, the conversation and the work list read as three groups and not as one
            run of controls (Jouni, 2026-10-11). */''}
-      <${PageSection} group ends title=${p('giveTitle', 'Give it a task')}>
+      <${PageSection} group ends title=${p('giveTitle', 'New task')}>
         <${Fields}>
           <${TextArea} label=${p('giveLabel', 'What should it do now?')} rows=${2} value=${ask} onInput=${setAsk} onSend=${give}
             placeholder=${p('givePlaceholder', 'Say it as you would say it to a person.')} />
           ${worker.stopped && said?.at !== 'task' && html`<${Note} kind="quiet">${p('giveWaits', 'The agent is stopped. A task you give now waits, and the agent gets it when you start it.')}<//>`}
           ${said?.at === 'task' && html`<${Note} kind="message" error=${!said.ok}>${said.text}<//>`}
           <${FormActions}>
-            <${Loud} control disabled=${busy || !ask.trim()} onClick=${give}>${busy ? p('giving', 'Sending…') : p('give', 'Give the task')}<//>
+            <${Loud} control disabled=${busy || !ask.trim()} onClick=${give}>${busy ? p('giving', 'Sending…') : p('give', 'Send the task')}<//>
           <//>
         <//>
       <//>
 
-      <${PageSection} group ends title=${p('talkTitle', 'Talk to it')}>
+      <${PageSection} group ends title=${p('talkTitle', 'Conversation')}>
         ${worker.hears_messages === false
           ? html`<${Note} kind="quiet">${p('talkDeaf', 'This agent does not read messages. It starts work from a task: give it one above.')}<//>`
           : html`

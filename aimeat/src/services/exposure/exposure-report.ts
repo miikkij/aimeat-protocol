@@ -142,9 +142,9 @@ export const EXPOSURE_NOTES: readonly string[] = [
   'An app with an access code, an app an operator hid, and a workspace share behind a password are not counted: a stranger needs the code or the password as well.',
   'Sharing groups, workspace rosters and records shared into a workspace are not counted: each names the people who read.',
   'A shared workspace page is counted as an anonymous visitor would be given it. It is listed for the workspace\'s creator and for the organism\'s creator, owners and admins, because each of them can close it.',
-  'An exchange offering or need stays a public record after it leaves the market; it is counted until the record is deleted.',
+  'An EXCHANGE offering or need stays a public record after it leaves the market; it is counted until the record is deleted.',
   `Each kind lists at most ${EXPOSURE_ITEM_CAP} items. The counts include everything found.`,
-  'Some lists are read up to a limit of the store: exchange offerings and needs (5000 each on this server) and the records of one shared workspace space (5000).',
+  'Some lists are read up to a limit of the store: EXCHANGE offerings and needs (5000 each on this server) and the records of one shared workspace space (5000).',
 ];
 
 function emptyLevels(): Record<ExposureLevel, number> {

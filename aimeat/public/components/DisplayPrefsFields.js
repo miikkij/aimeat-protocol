@@ -182,7 +182,7 @@ export function DisplayPrefsFields({ region, timezone, onChange }) {
     </label>
 
     <label class="display-prefs-field">
-      <span class="poster-label">${tr('profile.prefs.timezone', 'Your time zone')}</span>
+      <span class="poster-label">${tr('profile.prefs.timezone', 'Time zone')}</span>
       <input type="search" class="og-input display-prefs-search" value=${zoneQuery}
         autocomplete="off" data-lpignore="true" data-1p-ignore="true" data-bwignore="true" data-form-type="other"
         placeholder=${tr('profile.prefs.zoneSearch', 'Search for a city: Helsinki, Madrid, Tokyo…')}
@@ -198,7 +198,7 @@ export function DisplayPrefsFields({ region, timezone, onChange }) {
     </label>
 
     <div class="display-prefs-field">
-      <span class="poster-label">${tr('profile.prefs.sample', 'Right now, that reads')}</span>
+      <span class="poster-label">${tr('profile.prefs.sample', 'Example')}</span>
       <div>${sample(region, timezone)}</div>
     </div>`;
 }

@@ -213,7 +213,7 @@ export default function Business({ navigate }) {
         <ul class="ld-sov-list">
           <li>${tr('biz.sov0', 'A company here is its own AIMEAT, not an account type. You take your own AIMEAT, put your business identity and your own payment keys on it, invite your people and build the apps your work needs. Nothing about it is a separate product tier.')}</li>
           <li>${tr('biz.sov1', 'Your data stays on a server you control. We do not see it and do not keep it, so your own certification is the one that counts.')}</li>
-          <li>${tr('biz.sov2', 'Every action is logged: who read what, who authorised it, what it cost. The audit is a report, not a project.')}</li>
+          <li>${tr('biz.sov2', 'Every action is logged: who read what, who authorised it, what it cost. An audit takes one report.')}</li>
           <li>${tr('biz.sov3', 'Agents and apps work under named permissions you can take back with one click, and every action is attributed to whoever took it.')}</li>
           <li>${tr('biz.sov4', 'The protocol and server software are available under the MIT license. That license does not require you to publish the applications or content you create.')}</li>
         </ul>
@@ -228,7 +228,7 @@ export default function Business({ navigate }) {
         <ul class="ld-sov-list">
           <li>${tr('biz.pay0', 'Cards, through your own payment provider. The money is yours from the start: your account, your payouts, and no platform sitting between you and it.')}</li>
           <li>${tr('biz.pay1', 'Stablecoin, settled straight to an address you hold. A price stays in euros or dollars; the coin is only how it is paid, and nobody custodies it on the way.')}</li>
-          <li>${tr('biz.pay2', "Agents buying on somebody's behalf, through the same checkout as a person with a card. An AI doing the shopping is a customer here, not an edge case somebody will support later.")}</li>
+          <li>${tr('biz.pay2', "Agents buying on somebody's behalf, through the same checkout as a person with a card. An AI doing the shopping is a customer here from the first day.")}</li>
           <li>${tr('biz.pay3', 'The parts that make it a business rather than a payment button: money held until you deliver, captured when you do, and revenue split automatically with whoever helped make the thing.')}</li>
           <li>${tr('biz.pay4', 'A shop is an app your AI writes and publishes on your own address. Building it is a conversation, and the whole thing is yours the moment it exists.')}</li>
         </ul>

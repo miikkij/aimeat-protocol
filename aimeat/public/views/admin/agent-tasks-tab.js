@@ -126,7 +126,7 @@ export default function AgentTasksTab() {
       ${totalPages > 1 && html`
         <${Line} gap="large" above="medium">
           <${Action} small disabled=${page <= 1} onClick=${() => loadTasks(page - 1)}>
-            ← ${t('dashboard.prev') || 'Prev'}
+            ← ${t('dashboard.prev') || 'Previous'}
           <//>
           <${Note} kind="meta" inline mono>${page} / ${totalPages}<//>
           <${Action} small disabled=${page >= totalPages} onClick=${() => loadTasks(page + 1)}>

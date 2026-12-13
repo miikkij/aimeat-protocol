@@ -73,7 +73,7 @@ function Question({ q, onPick, onBack }) {
 function Verdict({ tier, score, shareText, onContinue, onBack }) {
   return html`
     <div class="st-verdict">
-      <div class="st-verdict-label">${tr('start.verdictLabel', 'The verdict')}</div>
+      <div class="st-verdict-label">${tr('start.verdictLabel', 'Verdict')}</div>
       <div class="st-verdict-card">
         <div class="st-verdict-name">${trr(tier.name)}</div>
         <p class="st-verdict-desc">${trr(tier.desc)}</p>

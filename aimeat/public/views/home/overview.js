@@ -83,7 +83,7 @@ function itemSub(i) {
     case 'chat': return `${o('chatSub', 'An AI app over MCP')} · ${o('agentsN', '{n} agents', { n: i.agents ?? 0 })}`;
     case 'unplaced': return o('agentsN', '{n} agents', { n: i.agents ?? 0 });
     case 'app': return i.last_at ? o('opened', 'Last opened {when}', { when: ago(i.last_at) }) : o('notOpened', 'Not opened in 30 days');
-    case 'organism': return i.workspaces != null ? o('workspacesN', '{n} workspaces', { n: i.workspaces }) : o('organism', 'Organism');
+    case 'organism': return i.workspaces != null ? o('workspacesN', '{n} workspaces', { n: i.workspaces }) : o('organism', 'Shared place');
     case 'workspace': return o('workspace', 'Workspace');
     case 'app-tools': return `${o('toolsSub', '{n} tools, {f} free', { n: i.tools, f: i.free_tools })}${i.exchange ? ` · ${o('onExchange', 'on EXCHANGE')}` : ''}`;
     case 'agent-offer': return i.capability ? o('offerPublic', 'Public, a capability on this server') : o('offerPrivate', 'Private, not yet a capability');
@@ -304,7 +304,7 @@ export default function OverviewView({ navigate }) {
         <span><b>${view.totals.machines}</b> ${o('total.machines', 'computers')}</span>
         <span><b>${view.totals.agents}</b> ${o('total.agents', 'agents')}</span>
         <span><b>${view.totals.apps}</b> ${o('total.apps', 'apps')}</span>
-        <span><b>${view.totals.organisms}</b> ${o('total.organisms', 'organisms')}</span>
+        <span><b>${view.totals.organisms}</b> ${o('total.organisms', 'shared places')}</span>
         <span><b>${view.totals.offerings}</b> ${o('total.offerings', 'on offer')}</span>
       </p>
       <${DetailStrip} node=${selected} near=${near} cardText=${cardText} rangeLabel=${rangeLabel}
@@ -332,11 +332,11 @@ function mineFor(view, lane, rangeLabel) {
   const items = view.items;
   const used = (l) => items.filter((i) => i.lane === l && i.use > 0 && i.kind !== 'workspace').length;
   switch (lane) {
-    case null: return o('mine.model', 'You have now: {m} computers, {a} agents, {p} apps, {g} organisms, {f} on offer.', { m: t.machines, a: t.agents, p: t.apps, g: t.organisms, f: t.offerings });
+    case null: return o('mine.model', 'You have now: {m} computers, {a} agents, {p} apps, {g} shared places, {f} on offer.', { m: t.machines, a: t.agents, p: t.apps, g: t.organisms, f: t.offerings });
     case 'machines': return o('mine.machines', 'You have now: {n} computers, {c} connected.', { n: t.machines, c: items.filter((i) => i.lane === 'machines' && i.online).length });
     case 'agents': return o('mine.agents', 'You have now: {n} agents, {u} of them working in the period ({r}).', { n: t.agents, u: used('agents'), r: rangeLabel });
     case 'apps': return o('mine.apps', 'You have now: {n} apps, {u} of them opened in the period ({r}).', { n: t.apps, u: used('apps'), r: rangeLabel });
-    case 'knowledge': return o('mine.knowledge', 'You have now: {n} organisms, {u} of them written to in the period ({r}).', { n: t.organisms, u: used('knowledge'), r: rangeLabel });
+    case 'knowledge': return o('mine.knowledge', 'You have now: {n} shared places, {u} of them written to in the period ({r}).', { n: t.organisms, u: used('knowledge'), r: rangeLabel });
     case 'offerings': return o('mine.offerings', 'You have now: {n} on offer, {u} of them used in the period ({r}).', { n: t.offerings, u: used('offerings'), r: rangeLabel });
     default: return '';
   }

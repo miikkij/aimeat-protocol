@@ -159,7 +159,7 @@ function proposalReach(proposal, scopes) {
   return html`
     <${FactLine}>${n('reachPlace', 'Every tool of this AIMEAT, so its work does not stop at a missing permission. It cannot pay, read your secrets, share your data, change permissions, send in your name or delete anything for good.')}<//>
     ${beyond.length > 0 && html`<${FactLine} subTone="notice" sub=${beyond.map((s) => scopeSentence(s, t)).join(' ')}>${n('reachBeyond', 'This proposal also gives it:')}<//>`}
-    <${ChooserFold} summary=${n('reachAll', 'Everything it will be able to do ({n})').replace('{n}', String(scopes.length))}>
+    <${ChooserFold} summary=${n('reachAll', 'All permissions ({n})').replace('{n}', String(scopes.length))}>
       ${scopes.map((s) => html`<${FactLine} key=${s}>${scopeSentence(s, t)}<//>`)}
     <//>`;
 }
@@ -391,7 +391,7 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
         workspace_name: decodeEntities(places.find((pl) => `${pl.organism_id}/${pl.workspace_id}` === watchPlace)?.workspace_name ?? ''), all: watchSpaces,
       }
       : null;
-    if (watch && !canWatch) { setProblem(n('badWatchComputer', 'The computer you chose cannot start an agent from a workspace. Choose another computer, or another answer to "When it works".')); return; }
+    if (watch && !canWatch) { setProblem(n('badWatchComputer', 'The computer you chose cannot start an agent from a workspace. Choose another computer, or another answer to "Trigger".')); return; }
     if (watch && (!watch.organism_id || !watch.workspace_id)) { setProblem(n('badWatchPlace', 'Choose the workspace the agent watches.')); return; }
     if (watch && watch.spaces.length === 0) { setProblem(n('badWatchSpaces', 'Choose at least one space of the workspace for the agent to watch.')); return; }
     setProblem('');
@@ -579,7 +579,7 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
         : proposal
           ? n('whenRecordsOffProposal', 'This proposal names no workspace space to watch.')
           : places.length === 0
-            ? n('whenRecordsOffPlaces', 'You are not in an organism that has a workspace yet.')
+            ? n('whenRecordsOffPlaces', 'You are not in a shared place that has a workspace yet.')
             : n('whenRecordsOff', 'The agent program on this computer does not do this yet, or no agent on this computer is connected to say that it does.'),
     },
   ];
@@ -609,7 +609,7 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
         ${(draft.does ?? []).length > 0 && html`
           <${Facts} wide rows=${[{ k: n('does', 'What it does'), v: draft.does.map((line, i) => html`<${FactLine} key=${i}>${line}<//>`) }]} />`}
 
-        <${Choice} boxed cols=${2} label=${n('when', 'When it works')} value=${when} onChange=${setWhen} options=${whenOptions} />
+        <${Choice} boxed cols=${2} label=${n('when', 'Trigger')} value=${when} onChange=${setWhen} options=${whenOptions} />
         ${when === 'clock' && html`
           <${Choice} label=${n('days', 'Which days')} value=${days} onChange=${setDays}
             options=${[['weekdays', n('weekdays', 'Weekdays')], ['daily', n('daily', 'Every day')], ['weekly', n('weekly', 'Once a week')]]} />
@@ -633,14 +633,14 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
         ${(named.apps.length > 0 || named.places.length > 0) && html`
           <${Facts} wide rows=${[
             named.apps.length > 0 && {
-              k: n('usesApps', 'Apps whose tools it uses'),
+              k: n('usesApps', 'App tools'),
               v: named.apps.map((a) => html`<${FactLine} key=${a.filename} sub=${a.tools.map((x) => x.name).join(', ')}>${decodeEntities(a.name)}<//>`),
             },
             named.places.length > 0 && {
-              k: writes ? n('writesPlaces', 'Workspaces it reads and writes') : n('readsPlaces', 'Workspaces it reads'),
+              k: writes ? n('writesPlaces', 'Write access') : n('readsPlaces', 'Read access'),
               v: named.places.map((pl) => html`
                 <${FactLine} key=${`${pl.organism_id}/${pl.workspace_id}`}
-                  sub=${n('inOrganism', 'In the organism {organism}').replace('{organism}', decodeEntities(pl.organism_name))}>
+                  sub=${n('inOrganism', 'In the shared place {organism}').replace('{organism}', decodeEntities(pl.organism_name))}>
                   ${decodeEntities(pl.workspace_name)}
                 <//>`),
             },
@@ -650,7 +650,7 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
              before the person approves: the list they approve is the whole list. */''}
         ${browserSites.length > 0 && html`
           <${Facts} wide rows=${[{
-            k: n('browserSites', 'Web sites its browser may open'),
+            k: n('browserSites', 'Allowed websites'),
             v: browserSites.map((host) => html`<${FactLine} key=${host}>${host}<//>`),
             sub: n('browserLimit', 'It opens these sites and no other, on the computer it runs on. It never sends a form: it stops at the button that would send it, and you send it yourself.'),
           }]} />`}
@@ -693,7 +693,7 @@ export default function AgentNewView({ navigate, embedded, onDone, onBack }) {
         <${Facts} wide rows=${[{
           k: n('offer', 'What it offers'),
           v: offered?.title || String(draft.displayName || draft.name || ''),
-          sub: `${offered?.ask || String(draft.purpose || '')} ${n('offerHint', 'This shows on your "Ask your agents" page once the agent has started. It has no price and is not on the Exchange.')}`.trim(),
+          sub: `${offered?.ask || String(draft.purpose || '')} ${n('offerHint', 'This shows on your "Agent offers" page once the agent has started. It has no price and is not on the Exchange.')}`.trim(),
         }]} />
 
         ${/* The one choice about the agent's results (Jouni, 2026-10-11): its own memory unless the

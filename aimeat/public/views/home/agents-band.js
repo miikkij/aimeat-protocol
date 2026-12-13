@@ -198,7 +198,7 @@ export function AgentsBand({ data, navigate }) {
 
       <${GoalsPart} navigate=${navigate} />
 
-      <${NamedRow} stack label=${tr('home.agents.newLabel', 'A new agent')}>
+      <${NamedRow} stack label=${tr('home.agents.newLabel', 'New agent')}>
         <${TextField}
           label=${tr('home.agents.askLabel', 'What should the agent do?')}
           placeholder=${tr('home.agents.askPlaceholder', 'For example: gather the industry news every weekday morning and write a summary')}

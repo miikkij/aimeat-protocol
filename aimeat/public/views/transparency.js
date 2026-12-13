@@ -116,7 +116,7 @@ function Facts({ stmt }) {
     <dl class="tp-facts">
       <${Fact} label=${tr('transparency.opOperator', 'Operator')} value=${op.legal_name} />
       <${Fact} label=${tr('transparency.opBusinessId', 'Business ID')} value=${op.business_id} />
-      <${Fact} label=${tr('transparency.opAddress', 'Established in')} value=${op.address} />
+      <${Fact} label=${tr('transparency.opAddress', 'Place of establishment')} value=${op.address} />
       <${Fact} label=${tr('transparency.opContact', 'Contact')} value=${op.contact}
         href=${op.contact && op.contact.includes('@') ? `mailto:${op.contact}` : null} />
       ${ams
@@ -128,7 +128,7 @@ function Facts({ stmt }) {
             <dd class="tp-fact-val">${tr('transparency.opSupervisorUnstated',
               'Not stated for this node. It follows from where the operator is established, and it is a different regulator from the data protection authority.')}</dd>
           </div>`}
-      <${Fact} label=${tr('transparency.opNode', 'Node')} value=${stmt?.node_id} />
+      <${Fact} label=${tr('transparency.opNode', 'Server')} value=${stmt?.node_id} />
     </dl>
   `;
 }
@@ -180,9 +180,9 @@ export default function Transparency({ navigate }) {
         <h2 class="tp-limits-title">${tr('transparency.limitsTitle', 'Limitations')}</h2>
         <p class="tp-limits-lead">${tr('transparency.limitsLead', 'Read this before relying on anything above.')}</p>
         <ul class="tp-limits-list">
-          <li>${tr('transparency.limit1', 'This node does not watermark text. It does not see the words as a model produces them, and that layer belongs to whoever runs the model. What the node does is record how a piece of content was made, and show it.')}</li>
+          <li>${tr('transparency.limit1', 'This server does not watermark text. It does not see the words as a model produces them, and that layer belongs to whoever runs the model. What the server does is record how a piece of content was made, and show it.')}</li>
           <li>${tr('transparency.limit2', 'A mark can be removed by copying. Paste the words somewhere else and the label is gone. The record at its own address survives that, which is why there are two layers, but nothing here makes text tamper-proof, and we will not pretend otherwise.')}</li>
-          <li>${tr('transparency.limit3', 'Content made before this node started recording has no record, and will not acquire one later. A statement about words nobody witnessed being written would be a fabrication.')}</li>
+          <li>${tr('transparency.limit3', 'Content made before this server started recording has no record, and will not acquire one later. A statement about words nobody witnessed being written would be a fabrication.')}</li>
           <li>${tr('transparency.limit4', 'A missing record means nothing was stated. It never means a person wrote it.')}</li>
         </ul>
       </section>
@@ -197,7 +197,7 @@ export default function Transparency({ navigate }) {
             ${labelled.manifest?.name || labelled.filename}
           </a>
           ${' '}
-          ${tr('transparency.seeItTail', 'is an app on this node that generates text, and the node found the disclosure call in the source it serves.')}
+          ${tr('transparency.seeItTail', 'is an app on this server that generates text, and the server found the disclosure call in the source it serves.')}
         </p>` : null}
 
       <section class="tp-section">
@@ -207,13 +207,13 @@ export default function Transparency({ navigate }) {
         ${failed
           ? html`<p class="tp-p tp-muted">${tr('transparency.opUnavailable',
               'This node’s statement could not be loaded just now. It is served at /v1/ai-transparency.')}</p>`
-          : (stmt ? html`<${Facts} stmt=${stmt} />` : html`<p class="tp-p tp-muted">${tr('transparency.loading', 'Reading the node’s statement…')}</p>`)}
+          : (stmt ? html`<${Facts} stmt=${stmt} />` : html`<p class="tp-p tp-muted">${tr('transparency.loading', 'Reading the server’s statement…')}</p>`)}
         <p class="tp-p tp-note">${tr('transparency.opNote',
           'The AI Act supervisor is not the data protection authority. This node names them separately, because naming the wrong one in a compliance document is worse than naming none.')}</p>
       </section>
 
       <section class="tp-section">
-        <h2 class="tp-h2">${tr('transparency.checkTitle', 'Check a piece of content yourself')}</h2>
+        <h2 class="tp-h2">${tr('transparency.checkTitle', 'Content check')}</h2>
         <p class="tp-p">${tr('transparency.checkLead',
           'Anyone can check content this node served, byte for byte, with no account and no key. Take the exact bytes you received, hash them with SHA-256, and ask:')}</p>
         <pre class="tp-code"><code>GET ${byHash}</code></pre>
@@ -224,7 +224,7 @@ export default function Transparency({ navigate }) {
       </section>
 
       <section class="tp-section">
-        <h2 class="tp-h2">${tr('transparency.reportTitle', 'If something should have a label and does not')}</h2>
+        <h2 class="tp-h2">${tr('transparency.reportTitle', 'Missing labels')}</h2>
         <p class="tp-p">${tr('transparency.reportLead',
           'Anyone can report it. A visible label links to its own record, and that record id is what to report.')}</p>
         <pre class="tp-code"><code>${FLAG_SAMPLE}</code></pre>
@@ -257,10 +257,10 @@ export default function Transparency({ navigate }) {
         <p class="tp-p">${tr('transparency.devLead2',
           'The field is content. An app that ignores provenance keeps working exactly as it did. The obligations for what you publish stay yours.')}</p>
         <ul class="tp-links">
-          <li><a href="/v1/ai-transparency" target="_blank" rel="noopener noreferrer">${tr('transparency.linkJson', 'This node’s statement, machine-readable')}</a></li>
+          <li><a href="/v1/ai-transparency" target="_blank" rel="noopener noreferrer">${tr('transparency.linkJson', 'This server’s statement, machine-readable')}</a></li>
           <li><a href="/v1/transparency.md">${tr('transparency.linkMd', 'This page as markdown')}</a></li>
           <li><a href="/v1/schemas/ai-provenance/v1.json" target="_blank" rel="noopener noreferrer">${tr('transparency.linkSchema', 'The provenance record schema')}</a></li>
-          <li><a href="https://github.com/miikkij/aimeat-protocol/blob/main/docs/ai-transparency.md" target="_blank" rel="noopener noreferrer">${tr('transparency.linkGuide', 'The operator guide, for running your own node')}</a></li>
+          <li><a href="https://github.com/miikkij/aimeat-protocol/blob/main/docs/ai-transparency.md" target="_blank" rel="noopener noreferrer">${tr('transparency.linkGuide', 'The operator guide, for running your own AIMEAT')}</a></li>
         </ul>
       </section>
 

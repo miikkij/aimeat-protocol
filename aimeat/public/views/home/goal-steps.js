@@ -113,7 +113,7 @@ export function StepCard({ item, onDone, showGoal }) {
           <${TextArea} label=${g('readyText', 'Ready text')} value=${tx} rows=${3} readOnly />
           <${Action} small copy=${tx} copiedLabel=${g('copied', 'Copied')}>${g('copyText', 'Copy the text')}<//>
         </div>`)}
-      ${w.prompt && html`<${PromptCard} label=${g('promptLabel', 'A ready prompt for any AI')} prompt=${w.prompt} />`}
+      ${w.prompt && html`<${PromptCard} label=${g('promptLabel', 'Prompt for any AI')} prompt=${w.prompt} />`}
       <${Actions}><${Loud} control disabled=${busy} onClick=${() => send({ text: text || undefined })}>${g('didIt', 'I did this')}<//><//>`;
   } else if (w.human_kind === 'provide') {
     body = html`
@@ -139,7 +139,7 @@ export function ProposalCard({ item, navigate }) {
   const raw = String(item.proposed_by || '');
   const by = raw === 'owner' ? g('youWord', 'You') : raw.split('#')[0];
   return html`
-    <${Card} tone="framed" state="raised" kicker=${g('proposalTag', 'A proposed goal')} name=${item.goal}>
+    <${Card} tone="framed" state="raised" kicker=${g('proposalTag', 'Proposed goal')} name=${item.goal}>
       <${Note} kind="quiet">${g('proposalBy', '{who} proposed it, with {n} works. Nothing starts before you approve it.').replace('{who}', by || g('yourAi', 'Your AI')).replace('{n}', String(item.works ?? 0))}<//>
       <${Actions}>
         <${Loud} control onClick=${() => navigate?.(`/v1/home?goal=${encodeURIComponent(item.goal_id)}`)}>${g('proposalOpen', 'Read and approve')}<//>

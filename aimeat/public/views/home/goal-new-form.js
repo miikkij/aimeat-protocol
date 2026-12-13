@@ -75,7 +75,7 @@ export function ManualGoalForm({ statement, agents, navigate }) {
       ${mode === 'coordinator' && html`
         <${Select} label=${g('coordinator', 'Coordinator')} value=${coordinator} onChange=${setCoordinator} help="concept.coordinator"
           options=${[['', g('pick', 'Pick an agent')], ...agents.map((a) => [a, a])]} />`}
-      ${mode === 'plan' && html`<${Note} kind="quiet">${g('planNote', 'Give the goal here, then ask your own AI to write its steps (the prompt below).')}<//>`}
+      ${mode === 'plan' && html`<${Note} kind="quiet">${g('planNote', 'Write the goal here, then ask your own AI to write its steps (the prompt below).')}<//>`}
 
       <${Choice} label=${g('whoLabel', 'Who may take part')} value=${who} onChange=${setWho} options=${[
         ['any', g('whoAny', 'Any of my agents')], ['skills', g('whoSkills', 'Agents that know…')], ['named', g('whoNamed', 'These agents')],
@@ -85,7 +85,7 @@ export function ManualGoalForm({ statement, agents, navigate }) {
       ${who === 'named' && agents.map((a) => html`
         <${Check} key=${a} ruled checked=${names.includes(a)} onChange=${(on) => setNames((cur) => on ? [...cur, a] : cur.filter((x) => x !== a))}>${a}<//>`)}
 
-      <${TextField} label=${g('doneWhen', 'Done when (optional)')} value=${doneWhen} onInput=${setDoneWhen}
+      <${TextField} label=${g('doneWhen', 'Completion criteria (optional)')} value=${doneWhen} onInput=${setDoneWhen}
         placeholder=${g('doneWhenPh', 'For example: I approve the comparison')} />
       <${Choice} label=${g('ends', 'Ends in')} value=${days} onChange=${setDays} options=${[['7', g('d7', '7 days')], ['30', g('d30', '30 days')], ['90', g('d90', '90 days')]]} />
       <${TextField} label=${g('usd', 'Spending limit in dollars (optional)')} value=${usd} onInput=${setUsd} inputMode="decimal"

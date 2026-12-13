@@ -119,8 +119,8 @@ export function ActivityPanel({ orgId, wsId }) {
           months=${monthLabels}
           days=${['', t('organisms.mon') || 'Mon', '', t('organisms.wed') || 'Wed', '', t('organisms.fri') || 'Fri', '']}
           quarters=${[
-            t('organisms.docsDraft') || 'Docs draft', t('organisms.docsPublished') || 'Docs published',
-            t('organisms.recordsDraft') || 'Records draft', t('organisms.recordsPublished') || 'Records published',
+            t('organisms.docsDraft') || 'Draft documents', t('organisms.docsPublished') || 'Published documents',
+            t('organisms.recordsDraft') || 'Draft records', t('organisms.recordsPublished') || 'Published records',
           ]}
           less=${t('organisms.less') || 'Less'} more=${t('organisms.more') || 'More'} />
         <${TimelineList}>

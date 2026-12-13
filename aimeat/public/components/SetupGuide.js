@@ -147,7 +147,7 @@ export function SetupGuide({ poster = false, asideInstall = false, facts = false
   const [allTools, setAllTools] = useState(false);
   const pick = (id) => { setToolId(id); rememberTool(id); };
   if (!tools) return html`<p class="setup-guide-note">${tr('setup.loadingTools', 'Reading the setup instructions from this server…')}</p>`;
-  if (!tools.length) return html`<p class="setup-guide-note">${tr('setup.toolsFailed', 'Could not read the setup instructions just now. The connect page has the same steps.')}</p>`;
+  if (!tools.length) return html`<p class="setup-guide-note">${tr('setup.toolsFailed', 'Could not read the setup instructions just now. The Connect your AI page has the same steps.')}</p>`;
   const tool = pickTool(tools, toolId);
   const cmd = tool.mcp.command || null;
   // On a node the store sold, the chat AIs first and the rest behind one link; a remembered tool
@@ -188,7 +188,7 @@ export function SetupGuide({ poster = false, asideInstall = false, facts = false
         : tool.mcp.note ? html`<p class="setup-guide-note">${tool.mcp.note}</p>` : null}
 
       ${tool.mcp.troubleshooting?.length ? html`
-        <div class="setup-guide-params-head">${tr('setup.ifItFails', 'If it does not work')}</div>
+        <div class="setup-guide-params-head">${tr('setup.ifItFails', 'Troubleshooting')}</div>
         ${tool.mcp.troubleshooting.map((line, i) => html`<p class="setup-guide-note" key=${i}>${line}</p>`)}` : null}
 
       <a class="poster-action poster-action--more" href=${tool.mcp.docs} target="_blank" rel="noopener">
@@ -229,11 +229,11 @@ export function InstructionsDialog({ open, onClose }) {
       title=${tr('setup.instrTitle', 'AI chat instructions')}>
       <p class="setup-guide-lead">${tr('setup.instrLead', 'Paste this into your AI’s instructions and every conversation starts already knowing your structure. You stop re-explaining it, the AI stops guessing where things go, your agents write into the same places so they can build on each other’s work, and the same context stops being re-sent as tokens in every chat.')}</p>
 
-      ${orgs === null ? html`<p class="setup-guide-note">${tr('setup.loadingOrgs', 'Reading your organisms…')}</p>`
+      ${orgs === null ? html`<p class="setup-guide-note">${tr('setup.loadingOrgs', 'Reading your shared places…')}</p>`
         : orgs.length === 0 ? html`<p class="setup-guide-note">${tr('setup.noOrgs', 'You have no organism yet, and the block is generated from one. Create it first: the Hello MCP step on the MCP tab has a ready prompt for it.')}</p>`
         : html`
           ${orgs.length > 1 ? html`
-            <label class="setup-guide-label" for="setup-guide-org">${tr('setup.whichOrg', 'Organism')}</label>
+            <label class="setup-guide-label" for="setup-guide-org">${tr('setup.whichOrg', 'Shared place')}</label>
             <select id="setup-guide-org" class="select-field setup-guide-select" value=${orgId} onChange=${(e) => setOrgId(e.target.value)}>
               ${orgs.map(o => html`<option value=${o.id} key=${o.id}>${o.name || o.id}</option>`)}
             </select>` : null}

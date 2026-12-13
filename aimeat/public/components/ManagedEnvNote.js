@@ -45,7 +45,7 @@ export function ManagedEnvNote({ compact = false, poster = false }) {
         <ol class="mgd-note-routes">
           <li>${tr('managedEnv.route1', 'Ask your administrator to approve the connector. They approve the MCP endpoint, the OAuth sign-in (each person signs in as themselves, there are no shared keys), and the tool set the connector exposes. Order: the administrator approves first, then you add the connector and sign in.')}</li>
           <li>${tr('managedEnv.route2', 'Use the manual route. This page works with no connector at all: you copy the prompt, read it, paste it into your chat, and bring the answer back. Nothing is connected, and nothing leaves the chat until you send it.')}</li>
-          <li>${tr('managedEnv.route3', 'Run AIMEAT yourself. The whole codebase is MIT licensed and self-hostable: you can read exactly what the prompt does, run it on your own server, and check it yourself. We are not asking you to trust it, we are asking you to check it.')}</li>
+          <li>${tr('managedEnv.route3', 'Run AIMEAT yourself. The whole codebase is MIT licensed and you can host it yourself: you can read exactly what the prompt does, run it on your own server, and check it yourself.')}</li>
         </ol>`}
       <a class="mgd-note-link" href="/v1/connect" target="_blank" rel="noopener">${tr('managedEnv.link', 'Connector technical details for your administrator →')}</a>
     </aside>`;

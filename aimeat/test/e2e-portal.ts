@@ -41,7 +41,7 @@ await test('GET /v1/portal — returns HTML', async () => {
 // Each is an SPA route (spa.html ROUTES + routes/portal.ts spaRoutes, or F5 is a 404) and a
 // public-page registry entry, which is what puts its title in the head and its address in the
 // sitemap. The pricing page left both on the same day.
-for (const [path, title] of [['/v1/changelog', 'What shipped here'], ['/v1/how-an-app-builds', 'How an app gets built here'], ['/v1/everything', 'Everything in AIMEAT']]) {
+for (const [path, title] of [['/v1/changelog', 'Changelog: every change'], ['/v1/how-an-app-builds', 'How an app gets built here'], ['/v1/everything', 'Everything in AIMEAT']]) {
     await test(`GET ${path} — the SPA shell with the page's own title`, async () => {
         const res = await fetch(`${BASE}${path}`);
         assert(res.status === 200, `status ${res.status}`);

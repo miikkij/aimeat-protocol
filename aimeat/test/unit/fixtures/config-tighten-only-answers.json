@@ -3017,7 +3017,7 @@
   "ok": false,
   "status": 403,
   "code": "PERSON_REQUIRED",
-  "message": "The setting \"Ask before another account's tool uses a person's sign-in\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from operators to off asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
+  "message": "The setting \"Approval for other accounts' tools\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from operators to off asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
   "details": {
    "setting": "mcp.capability_use_approval",
    "from": "operators",
@@ -3028,7 +3028,7 @@
   "ok": false,
   "status": 403,
   "code": "PERSON_REQUIRED",
-  "message": "The setting \"Ask before another account's tool uses a person's sign-in\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from operators to off asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
+  "message": "The setting \"Approval for other accounts' tools\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from operators to off asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
   "details": {
    "setting": "mcp.capability_use_approval",
    "from": "operators",
@@ -3039,7 +3039,7 @@
   "ok": false,
   "status": 403,
   "code": "PERSON_REQUIRED",
-  "message": "The setting \"Ask before another account's tool uses a person's sign-in\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from operators to off asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
+  "message": "The setting \"Approval for other accounts' tools\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from operators to off asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
   "details": {
    "setting": "mcp.capability_use_approval",
    "from": "operators",
@@ -3050,7 +3050,7 @@
   "ok": false,
   "status": 403,
   "code": "PERSON_REQUIRED",
-  "message": "The setting \"Ask before another account's tool uses a person's sign-in\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from operators to off asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
+  "message": "The setting \"Approval for other accounts' tools\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from operators to off asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
   "details": {
    "setting": "mcp.capability_use_approval",
    "from": "operators",
@@ -3299,7 +3299,7 @@
   "ok": false,
   "status": 403,
   "code": "PERSON_REQUIRED",
-  "message": "The setting \"Ask before another account's tool uses a person's sign-in\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from ask to off asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
+  "message": "The setting \"Approval for other accounts' tools\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from ask to off asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
   "details": {
    "setting": "mcp.capability_use_approval",
    "from": "ask",
@@ -3310,7 +3310,7 @@
   "ok": false,
   "status": 403,
   "code": "PERSON_REQUIRED",
-  "message": "The setting \"Ask before another account's tool uses a person's sign-in\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from ask to off asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
+  "message": "The setting \"Approval for other accounts' tools\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from ask to off asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
   "details": {
    "setting": "mcp.capability_use_approval",
    "from": "ask",
@@ -3321,7 +3321,7 @@
   "ok": false,
   "status": 403,
   "code": "PERSON_REQUIRED",
-  "message": "The setting \"Ask before another account's tool uses a person's sign-in\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from ask to off asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
+  "message": "The setting \"Approval for other accounts' tools\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from ask to off asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
   "details": {
    "setting": "mcp.capability_use_approval",
    "from": "ask",
@@ -3332,7 +3332,7 @@
   "ok": false,
   "status": 403,
   "code": "PERSON_REQUIRED",
-  "message": "The setting \"Ask before another account's tool uses a person's sign-in\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from ask to off asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
+  "message": "The setting \"Approval for other accounts' tools\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from ask to off asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
   "details": {
    "setting": "mcp.capability_use_approval",
    "from": "ask",
@@ -3365,7 +3365,7 @@
   "ok": false,
   "status": 403,
   "code": "PERSON_REQUIRED",
-  "message": "The setting \"Ask before another account's tool uses a person's sign-in\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from ask to operators asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
+  "message": "The setting \"Approval for other accounts' tools\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from ask to operators asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
   "details": {
    "setting": "mcp.capability_use_approval",
    "from": "ask",
@@ -3376,7 +3376,7 @@
   "ok": false,
   "status": 403,
   "code": "PERSON_REQUIRED",
-  "message": "The setting \"Ask before another account's tool uses a person's sign-in\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from ask to operators asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
+  "message": "The setting \"Approval for other accounts' tools\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from ask to operators asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
   "details": {
    "setting": "mcp.capability_use_approval",
    "from": "ask",
@@ -3387,7 +3387,7 @@
   "ok": false,
   "status": 403,
   "code": "PERSON_REQUIRED",
-  "message": "The setting \"Ask before another account's tool uses a person's sign-in\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from ask to operators asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
+  "message": "The setting \"Approval for other accounts' tools\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from ask to operators asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
   "details": {
    "setting": "mcp.capability_use_approval",
    "from": "ask",
@@ -3398,7 +3398,7 @@
   "ok": false,
   "status": 403,
   "code": "PERSON_REQUIRED",
-  "message": "The setting \"Ask before another account's tool uses a person's sign-in\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from ask to operators asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
+  "message": "The setting \"Approval for other accounts' tools\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from ask to operators asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
   "details": {
    "setting": "mcp.capability_use_approval",
    "from": "ask",
@@ -4091,7 +4091,7 @@
   "ok": false,
   "status": 403,
   "code": "PERSON_REQUIRED",
-  "message": "The setting \"Ask before another account's tool uses a person's sign-in\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from ask to off asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
+  "message": "The setting \"Approval for other accounts' tools\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from ask to off asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
   "details": {
    "setting": "mcp.capability_use_approval",
    "from": "ask",
@@ -4102,7 +4102,7 @@
   "ok": false,
   "status": 403,
   "code": "PERSON_REQUIRED",
-  "message": "The setting \"Ask before another account's tool uses a person's sign-in\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from ask to off asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
+  "message": "The setting \"Approval for other accounts' tools\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from ask to off asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
   "details": {
    "setting": "mcp.capability_use_approval",
    "from": "ask",
@@ -4113,7 +4113,7 @@
   "ok": false,
   "status": 403,
   "code": "PERSON_REQUIRED",
-  "message": "The setting \"Ask before another account's tool uses a person's sign-in\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from ask to off asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
+  "message": "The setting \"Approval for other accounts' tools\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from ask to off asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
   "details": {
    "setting": "mcp.capability_use_approval",
    "from": "ask",
@@ -4124,7 +4124,7 @@
   "ok": false,
   "status": 403,
   "code": "PERSON_REQUIRED",
-  "message": "The setting \"Ask before another account's tool uses a person's sign-in\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from ask to off asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
+  "message": "The setting \"Approval for other accounts' tools\" decides who is asked before another account's tool acts as a person on a server where each person signs in with their own account. Changing it from ask to off asks fewer people, so an AI does not make that change. The node's operator makes it signed in themselves, under Admin, Config. An AI may make it stricter: from off to operators, or from operators to ask. Nothing in this request was applied.",
   "details": {
    "setting": "mcp.capability_use_approval",
    "from": "ask",

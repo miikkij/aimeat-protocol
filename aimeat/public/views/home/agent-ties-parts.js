@@ -66,7 +66,7 @@ const appPage = (name, say) => `${HOME}?agent=${encodeURIComponent(name)}&new-ap
 
 /** A workplace as the words a person reads: the workspace, and the organism it is in. */
 export function placeWords(place) {
-  return p('place', 'Workspace {workspace}, in the organism {organism}')
+  return p('place', 'Workspace {workspace}, in the shared place {organism}')
     .replace('{workspace}', decodeEntities(place.workspace_name)).replace('{organism}', decodeEntities(place.organism_name));
 }
 
@@ -83,9 +83,9 @@ const placeValue = (pl) => `${pl.organism_id}/${pl.workspace_id}`;
  * workspace registry holds some of them with their entities written out ("STT &amp; Voice").
  */
 export function WorkplaceChoice({ places, value, onChange }) {
-  const label = p('placeLabel', 'Where does its work go?');
+  const label = p('placeLabel', 'Destination');
   const own = { value: OWN, label: p('placeOwn', 'The agent\'s own memory'), hint: p('placeOwnHint', 'Only you see it.') };
-  const hintFor = (pl) => p('placeHint', 'Organism {organism}. Its members see the finished work.')
+  const hintFor = (pl) => p('placeHint', 'Shared place {organism}. Its members see the finished work.')
     .replace('{organism}', decodeEntities(pl.organism_name));
   if (places.length <= BOXES_UP_TO) {
     return html`<${Choice} boxed cols=${2} label=${label} value=${value} onChange=${onChange}
@@ -262,7 +262,7 @@ export function WorkplaceEditor({ name, current, onDone, onCancel }) {
   return html`
     <${Fields}>
       <${WorkplaceChoice} places=${places} value=${value} onChange=${setValue} />
-      ${places.length === 0 && html`<${Note} kind="quiet">${p('placeNone', 'You are not in an organism that has a workspace yet, so the agent\'s own memory is the one place.')}<//>`}
+      ${places.length === 0 && html`<${Note} kind="quiet">${p('placeNone', 'You are not in a shared place that has a workspace yet, so the agent\'s own memory is the one place.')}<//>`}
       <${Note} kind="quiet">${p('placeNote', 'Nothing is moved. From the next finished task on, the result is shared with that workspace. Work that is already finished stays where it is.')}<//>
       ${problem && html`<${Note} kind="message" error>${problem}<//>`}
       <${FormActions}>

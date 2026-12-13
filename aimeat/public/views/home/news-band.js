@@ -52,7 +52,7 @@ const WHO = {
 
 /** "For: You, Your AI and agents" in the reader's language. */
 function whoWords(entry) {
-  return tr('news.for', 'For: {who}').replace('{who}', audienceOf(entry).map((a) => WHO[a]()).join(', '));
+  return tr('news.for', 'Audience: {who}').replace('{who}', audienceOf(entry).map((a) => WHO[a]()).join(', '));
 }
 
 /**

@@ -2,7 +2,7 @@
  * @file public/views/admin/sso-tab.agents-visible.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The section "Agents visible to the security team" of the admin Organisation sign-in
+ * @description The section "Agents in the security team's tools" of the admin Organisation sign-in
  *   page (design canvas board A3, block 05): how an organisation's security team sees this server's
  *   agents in its own tools, and the two switches that decide it.
  *

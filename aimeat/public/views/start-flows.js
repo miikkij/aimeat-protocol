@@ -68,13 +68,13 @@ export const ENTRANCES = {
   jira: {
     id: 'jira',
     title: { k: 'start.jira.title', f: 'How dead is your JIRA?' },
-    sub: { k: 'start.jira.sub', f: 'The diagnosis takes 90 seconds. No email gate, no form, no sales call. At the end you get a verdict and a playbook for trying the cure yourself.' },
+    sub: { k: 'start.jira.sub', f: 'The diagnosis takes 90 seconds. We do not ask for your email address, there is no form and no sales call. At the end you get a verdict and a playbook for trying the cure yourself.' },
     questions: [Q_IDEA_FATE, Q_AI_MEMORY, Q_AGENT_HOME],
   },
   default: {
     id: 'default',
     title: { k: 'start.def.title', f: 'What shape are your agents in?' },
-    sub: { k: 'start.def.sub', f: 'The diagnosis takes 90 seconds. No email gate, no form, no sales call. At the end you get a verdict and a playbook for trying the cure yourself.' },
+    sub: { k: 'start.def.sub', f: 'The diagnosis takes 90 seconds. We do not ask for your email address, there is no form and no sales call. At the end you get a verdict and a playbook for trying the cure yourself.' },
     questions: [Q_IDEA_FATE, Q_AI_MEMORY, Q_AGENT_HOME],
   },
 };

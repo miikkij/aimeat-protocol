@@ -80,11 +80,11 @@ function firstRun(often, at, day) {
 /** How often, on which day, at what time, and when it would first run. */
 function WhenFields({ often, setOften, at, setAt, day, setDay }) {
   return html`
-    <${Choice} boxed cols=${4} label=${w('routine.often', 'How often')} value=${often} onChange=${setOften}
+    <${Choice} boxed cols=${4} label=${w('routine.often', 'Frequency')} value=${often} onChange=${setOften}
       options=${OFTEN.map((o) => ({ value: o, label: w(`routine.often.${o}`, { hourly: 'Every hour', daily: 'Every day', weekdays: 'On weekdays', weekly: 'Once a week' }[o]) }))} />
     ${often === 'weekly' ? html`<${Select} label=${w('routine.day', 'Day')} value=${day} onChange=${setDay}
       options=${DAYS.map((d) => [d, w(`cadence.day${d}`, d)])} />` : null}
-    ${often !== 'hourly' ? html`<${TextField} label=${w('routine.at', 'At what time')} value=${at} onInput=${setAt} placeholder="8.00" maxLength=${5} />` : null}
+    ${often !== 'hourly' ? html`<${TextField} label=${w('routine.at', 'Time')} value=${at} onInput=${setAt} placeholder="8.00" maxLength=${5} />` : null}
     <${Note} kind="hint">${w('routine.first', 'First run: {when}').replace('{when}', dateTime(firstRun(often, at, day).toISOString(), { dateStyle: 'full', timeStyle: 'short' }))}<//>`;
 }
 
@@ -199,7 +199,7 @@ export function HubRoutines({ name, onChanged }) {
       ${list}
       <${Box} id=${formId} tone="raised" name=${w('routine.new', 'New routine')}>
         <${Fields}>
-          <${TextArea} label=${w('routine.what', 'What should it do')} value=${what} onInput=${setWhat}
+          <${TextArea} label=${w('routine.what', 'Instructions')} value=${what} onInput=${setWhat}
             placeholder=${w('routine.whatPlaceholder', 'Say it as you would say it to a person.')} />
           <${WhenFields} often=${often} setOften=${setOften} at=${at} setAt=${setAt} day=${day} setDay=${setDay} />
           <${FormActions}>

@@ -135,7 +135,7 @@ export function SkillsPanel({ orgId, wsId, showToast }) {
 
   const copyRef = (skill) => {
     copyToClipboard(skill.ref);
-    showToast(t('skills.refCopied') || 'Skill ref copied: link it to an agent from its Data Access tab');
+    showToast(t('skills.refCopied') || 'Skill reference copied: link it to an agent from the agent\'s Memory tab');
   };
 
   const zip = async (skill) => {

@@ -193,7 +193,7 @@ export default function HomeHistoryView({ navigate }) {
 
       ${/* The count and the window size together explain WHY the list stops where it does.
            Without them, an account past its window looks like an account that lost rows. */''}
-      <${PageIntro} title=${tr('home.feed.title', 'What has happened')}
+      <${PageIntro} title=${tr('home.feed.title', 'Activity')}
         sub=${windowSize > 0
           ? tr('home.history.sub', 'The last {n} things on your account, newest first.')
               .replace('{n}', String(windowSize))

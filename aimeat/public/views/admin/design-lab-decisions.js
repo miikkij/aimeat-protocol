@@ -180,7 +180,7 @@ function ProposalPart({ decision, state, onSet }) {
   // A text page (a check's numbers, a rule) has no picture: its options are said in words.
   if (decision.textOnly) {
     return html`
-      <${Band} title=${`${tr('designLab.proposal', 'The proposal')}: ${decision.proposal.name}`} tight=${true}>
+      <${Band} title=${`${tr('designLab.proposal', 'Proposal')}: ${decision.proposal.name}`} tight=${true}>
         <p>${decision.proposal.summary}</p>
         <p><strong>${tr('designLab.ifAcceptText', 'If you accept the proposal, this is what becomes of each option:')}</strong></p>
         ${decision.variants.map((v) => html`<${NamedRow} key=${v.id} label=${v.name}>→ ${v.becomes}<//>`)}
@@ -188,10 +188,10 @@ function ProposalPart({ decision, state, onSet }) {
       ${changesAndAnswer(decision, state, onSet)}`;
   }
   return html`
-    <${Band} title=${`${tr('designLab.proposal', 'The proposal')}: ${decision.proposal.name}`} tight=${true}>
+    <${Band} title=${`${tr('designLab.proposal', 'Proposal')}: ${decision.proposal.name}`} tight=${true}>
       <div ref=${top.ref}><${Specimens}>
-        ${THEMES.map((theme) => html`<${Specimen} key=${theme} label=${`${tr('designLab.proposal', 'The proposal')}, ${themeWord(theme)}${widthWord(top.width)}`} src=${proposalSrc(decision, theme)} />`)}
-        ${look && html`<${Specimen} key="look" label=${`${tr('designLab.proposal', 'The proposal')}, ${inLook(look)}, ${themeWord('light')}${widthWord(top.width)}`} src=${proposalSrc(decision, 'light', lookQuery(look))} />`}
+        ${THEMES.map((theme) => html`<${Specimen} key=${theme} label=${`${tr('designLab.proposal', 'Proposal')}, ${themeWord(theme)}${widthWord(top.width)}`} src=${proposalSrc(decision, theme)} />`)}
+        ${look && html`<${Specimen} key="look" label=${`${tr('designLab.proposal', 'Proposal')}, ${inLook(look)}, ${themeWord('light')}${widthWord(top.width)}`} src=${proposalSrc(decision, 'light', lookQuery(look))} />`}
       <//></div>
       <p>${decision.proposal.summary}</p>
       ${tones.map((tn) => html`<${NamedRow} key=${tn.name} label=${tn.name}>${tn.meaning}<//>`)}
@@ -207,7 +207,7 @@ function ProposalPart({ decision, state, onSet }) {
 /** Part 1's end: "What would change", then the decided note or the proposal's two buttons. */
 function changesAndAnswer(decision, state, onSet) {
   return html`
-    <${Band} title=${tr('designLab.changes', 'What would change')} tight=${true}>
+    <${Band} title=${tr('designLab.changes', 'Changes')} tight=${true}>
       ${decision.changes.map((c) => html`<${NamedRow} key=${c.page} label=${c.page}>${c.what}<//>`)}
     <//>
     ${decision.choice
@@ -234,7 +234,7 @@ function OptionPart({ decision, variant, index, crops, state, onSet }) {
   if (decision.textOnly) {
     return html`
       <${Band} title=${variant.name} tight=${true}>
-        <${NamedRow} label=${tr('designLab.whatItIs', 'What it is')}>${variant.look}<//>
+        <${NamedRow} label=${tr('designLab.whatItIs', 'Description')}>${variant.look}<//>
         <${NamedRow} label=${tr('designLab.pages', 'Pages')}>${variant.where}<//>
         ${answer}
       <//>`;
@@ -243,20 +243,20 @@ function OptionPart({ decision, variant, index, crops, state, onSet }) {
     <${Band} title=${variant.name} tight=${true}>
       <div ref=${frames.ref}><${Specimens}>
         ${THEMES.map((theme) => html`
-          <${Specimen} key=${`t-${theme}`} label=${`${tr('designLab.today', 'Today')}, ${themeWord(theme)}${widthWord(frames.width)}`}
+          <${Specimen} key=${`t-${theme}`} label=${`${tr('designLab.today', 'Current')}, ${themeWord(theme)}${widthWord(frames.width)}`}
             src=${variantSrc(decision.id, index, theme, true)} eager=${theme === 'light'} onValues=${theme === 'light' ? setters.today : undefined} />
-          <${Specimen} key=${`a-${theme}`} label=${`${tr('designLab.afterProposal', 'After the proposal')}, ${themeWord(theme)}${widthWord(frames.width)}`}
+          <${Specimen} key=${`a-${theme}`} label=${`${tr('designLab.afterProposal', 'Proposed')}, ${themeWord(theme)}${widthWord(frames.width)}`}
             src=${afterSrc(decision.id, index, theme)} eager=${theme === 'light'} onValues=${theme === 'light' ? setters.after : undefined} />`)}
         ${look && html`
-          <${Specimen} key="t-look" label=${`${tr('designLab.today', 'Today')}, ${inLook(look)}, ${themeWord('light')}${widthWord(frames.width)}`}
+          <${Specimen} key="t-look" label=${`${tr('designLab.today', 'Current')}, ${inLook(look)}, ${themeWord('light')}${widthWord(frames.width)}`}
             src=${variantSrc(decision.id, index, 'light', true, lookQuery(look))} eager=${true} onValues=${setters.lookToday} />
-          <${Specimen} key="a-look" label=${`${tr('designLab.afterProposal', 'After the proposal')}, ${inLook(look)}, ${themeWord('light')}${widthWord(frames.width)}`}
+          <${Specimen} key="a-look" label=${`${tr('designLab.afterProposal', 'Proposed')}, ${inLook(look)}, ${themeWord('light')}${widthWord(frames.width)}`}
             src=${afterSrc(decision.id, index, 'light', lookQuery(look))} eager=${true} onValues=${setters.lookAfter} />`}
       <//></div>
-      <${NamedRow} label=${tr('designLab.whatChanges', 'What changes')}>${changes ? changes.join(' ') : tr('designLab.measuring', 'measuring…')}<//>
-      ${look && html`<${NamedRow} label=${tr('designLab.whatChangesIn', 'What changes in {name}').replace('{name}', look.name)}>${lookChanges ? lookChanges.join(' ') : tr('designLab.measuring', 'measuring…')}<//>`}
+      <${NamedRow} label=${tr('designLab.whatChanges', 'Changes')}>${changes ? changes.join(' ') : tr('designLab.measuring', 'measuring…')}<//>
+      ${look && html`<${NamedRow} label=${tr('designLab.whatChangesIn', 'Changes in {name}').replace('{name}', look.name)}>${lookChanges ? lookChanges.join(' ') : tr('designLab.measuring', 'measuring…')}<//>`}
       ${crop.context
-        ? html`<${Specimens}><${SpecimenImage} label=${`${tr('designLab.onItsPage', 'Where it is on its page (outlined)')}${widthWord(CROP_WIDTH)}`} src=${crop.context} /><//>`
+        ? html`<${Specimens}><${SpecimenImage} label=${`${tr('designLab.onItsPage', 'Location on its page (outlined)')}${widthWord(CROP_WIDTH)}`} src=${crop.context} /><//>`
         : html`<${Hint}>${tr('designLab.noContext', 'No picture from a real page')}: ${crop.missing || tr('designLab.noContextYet', 'not taken yet')}.<//>`}
       <${NamedRow} label=${tr('designLab.pages', 'Pages')}>${variant.where}<//>
       ${answer}
@@ -381,7 +381,7 @@ function DecisionDetail({ decision, crops, built, onBack }) {
 /** Part 5: every decision, its proposal in one sentence, and the answers so far. */
 function Summary({ records, onOpen }) {
   return html`
-    <${Band} title=${tr('designLab.summary', 'The decisions and your answers')} tight=${true}>
+    <${Band} title=${tr('designLab.summary', 'Decisions and answers')} tight=${true}>
       ${DECISIONS.map((d, i) => {
         const a = answersOf(records?.[d.id]);
         const given = Object.values(a.options);
@@ -391,7 +391,7 @@ function Summary({ records, onOpen }) {
         const builtText = b ? ` ${tr('designLab.built', 'Built')}: ${b.onMain ? tr('designLab.builtOnMain', 'on main') : tr('designLab.builtNotOnMain', 'not on main: it waits for your yes')}.` : '';
         const answerText = d.choice
           ? `${tr('designLab.decided', 'Decided')}: ${d.choice.note}${builtText}`
-          : `${tr('designLab.proposal', 'The proposal')}: ${answerWord(a.proposal)}. ${tr('designLab.optionsCount', 'Options: {a} accepted, {r} rejected, {n} without an answer.')
+          : `${tr('designLab.proposal', 'Proposal')}: ${answerWord(a.proposal)}. ${tr('designLab.optionsCount', 'Options: {a} accepted, {r} rejected, {n} without an answer.')
             .replace('{a}', String(accepted)).replace('{r}', String(rejected)).replace('{n}', String(d.variants.length - accepted - rejected))}`;
         return html`
           <${NamedRow} key=${d.id} label=${`${i + 1}. ${shortTitle(d)}`}>

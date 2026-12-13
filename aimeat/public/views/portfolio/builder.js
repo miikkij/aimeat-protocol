@@ -582,12 +582,12 @@ export function PortfolioBuilder({ session, navigate }) {
           <h3 class="poster-section-title"><span class="portfolio-step-number">5</span> ${t('portfolio.builder.step5Title')}</h3>
 
           <div class="portfolio-publish-target">
-            ${tr('portfolio.builder.publishTarget', 'Will be published at:')}
+            ${tr('portfolio.builder.publishTarget', 'Public address:')}
             <a href=${publicUrl} target="_blank" class="portfolio-publish-url">${publicUrl}</a>
           </div>
           ${standaloneUrl && html`
             <div class="portfolio-publish-target">
-              ${tr('portfolio.builder.standaloneTarget', 'Also served standalone at:')}
+              ${tr('portfolio.builder.standaloneTarget', 'Standalone address:')}
               <a href=${standaloneUrl} target="_blank" rel="noopener" class="portfolio-publish-url">${standaloneUrl}</a>
             </div>
             <div class="portfolio-source-item portfolio-badge-toggle">

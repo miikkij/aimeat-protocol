@@ -126,7 +126,7 @@ export default function InviteAccept() {
   // Load the invitation details (public). Re-runs when the session changes so `viewer.email_matches`
   // (whether accepting as the current account is allowed) reflects who is actually signed in.
   useEffect(() => {
-    if (!token) { setState({ status: 'error', inv: null, viewer: null, error: tr('invite.missing', 'This invitation link is missing its token.') }); return undefined; }
+    if (!token) { setState({ status: 'error', inv: null, viewer: null, error: tr('invite.missing', 'This invitation link is incomplete. Open the whole link from your invitation.') }); return undefined; }
     let live = true;
     api('/v1/invitations/' + encodeURIComponent(token))
       .then((res) => { if (live) setState({ status: 'ready', inv: res.data.invitation, viewer: res.data.viewer || null, error: '' }); })

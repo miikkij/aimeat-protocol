@@ -556,7 +556,7 @@ export default function ConfigTab({ data, reload, configFind }) {
     <${Loud} control onClick=${save} disabled=${saving}>${t('dashboard.saveChanges')}<//>
     <${Action} small onClick=${cancel} disabled=${saving}>${t('dashboard.cancelLabel')}<//>
     <${Action} small soft expanded=${showChanges} onClick=${() => setShowChanges(!showChanges)}>
-      ${showChanges ? tr('dashboard.cfgHideChanges', 'Hide the changes') : tr('dashboard.cfgShowChanges', 'What changes?')}
+      ${showChanges ? tr('dashboard.cfgHideChanges', 'Hide the changes') : tr('dashboard.cfgShowChanges', 'Show the changes')}
     <//>` : null;
 
   const before = html`

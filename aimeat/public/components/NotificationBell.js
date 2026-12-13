@@ -290,7 +290,7 @@ export function NotificationBell({ t, onNavigate }) {
   // of this node's own API runs with the session (isRunnableActionEndpoint, the page's half of the rule).
   const runApi = async (n, a) => {
     if (!isRunnableActionEndpoint(a.endpoint)) {
-      setResults(s => ({ ...s, [n.id]: { ok: false, msg: tr('notif.action.refused', 'The button was not used, because it does not belong to this service.') } }));
+      setResults(s => ({ ...s, [n.id]: { ok: false, msg: tr('notif.action.refused', 'The button was not used, because it does not belong to this server.') } }));
       return;
     }
     if (a.confirm && !window.confirm(tr('notif.action.confirm', 'Are you sure?'))) return;

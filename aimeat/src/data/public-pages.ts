@@ -350,7 +350,7 @@ The full set with forms, examples and cross-references is at
     // shipped change, and the file is the record.
     path: '/v1/changelog',
     ownContent: false,
-    title: 'What shipped here — every change to this AIMEAT node',
+    title: 'Changelog: every change to this AIMEAT server',
     description: 'Every change the people running this node shipped, newest first, by month, with an address per entry. Written as what a person gets, not what the code does.',
     changefreq: 'weekly',
     priority: '0.6',
@@ -443,8 +443,8 @@ page is \`{{BASE_URL}}/v1/portfolio/<name>\`.
   {
     path: '/v1/transparency',
     ownContent: false,
-    title: 'How this node marks AI-generated content, and what it means',
-    description: 'What this AIMEAT node records when a model writes something, what a reader sees, what the marking cannot do, and how anyone can check a piece of content without an account.',
+    title: 'How this server marks AI-generated content, and what it means',
+    description: 'What this AIMEAT server records when a model writes something, what a reader sees, what the marking cannot do, and how anyone can check a piece of content without an account.',
     changefreq: 'monthly',
     priority: '0.6',
     // The operator's legal identity and supervisory authority are DELIBERATELY not restated here.

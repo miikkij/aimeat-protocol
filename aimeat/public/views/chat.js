@@ -719,7 +719,7 @@ export default function ChatView() {
                 <${ConversationScroll} onScroll=${onScrollArea}>
                     ${turns.length === 0 && !busy && !(disabled && status?.state) ? html`
                         <${ConversationWelcome}
-                            title=${customerNode() ? tr('chat.buyerTitle', 'Say what you want – your AI does it.') : t('chat.welcomeTitle')}
+                            title=${customerNode() ? tr('chat.buyerTitle', 'Say what you want, and your AI does it.') : t('chat.welcomeTitle')}
                             body=${customerNode() ? tr('chat.buyerBody', 'You see every step on the screen, and everything stays in your own account.') : `${t('chat.welcomeBody')} ${tr('chat.welcomeAtelier', '')}`.trim()}
                             trust=${customerNode() ? tr('chat.welcomeAtelier', '') : tr('chat.welcomeTrust', 'Everything you make here is saved in your own account, and nothing becomes public until you publish it yourself.')}>
                             <!-- One concrete thing to ask for, not a menu. An empty box asks a person

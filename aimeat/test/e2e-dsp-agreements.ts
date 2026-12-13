@@ -317,7 +317,7 @@ async function run(): Promise<void> {
         }
         assert(refused, `Z took ${zPids.length} process slots of one owner without a refusal`);
         assert(String(refused.body.reason?.[0] ?? '').includes('AIMEAT_DATASPACE_MAX_PROCESSES_PER_PARTICIPANT'), `the refusal names the setting: ${show(refused)}`);
-        assert(String(refused.body.reason?.[0] ?? '').includes('Open negotiations and transfers one participant may hold'), `the refusal names the Config label: ${show(refused)}`);
+        assert(String(refused.body.reason?.[0] ?? '').includes('Open negotiations and transfers per participant'), `the refusal names the Config label: ${show(refused)}`);
     });
 
     await test('Another participant still opens a negotiation with owner B', async () => {

@@ -63,7 +63,7 @@ function AgentIdeas({ ideas, onPick }) {
       ${shown.map((idea) => html`<${Card} key=${idea.id} tone="framed"
         kicker=${idea.app ? n('uses', 'Uses') + ' ' + idea.app : n('noApp', 'Needs no app')}
         name=${idea.name} text=${idea.gets}
-        lines=${[{ label: n('when', 'Works'), count: whenText(idea.when) }]}
+        lines=${[{ label: n('when', 'Trigger'), count: whenText(idea.when) }]}
         meta=${'"' + idea.say + '"'}
         doors=${html`<${Action} small onClick=${() => onPick(idea)}>${n('useThis', 'Use this')} →<//>`} />`)}
     <//>`;

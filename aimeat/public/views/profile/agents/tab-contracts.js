@@ -99,7 +99,7 @@ export default function TabContracts({ agent, agentName, showToast }) {
 
   return html`
     <${CardGrid} cols="sections">
-      <${Card} tone="section" title=${t('profile.agents.detail.contracts.offersTitle') || 'Contracts this agent offers'}>
+      <${Card} tone="section" title=${t('profile.agents.detail.contracts.offersTitle') || 'Offered contracts'}>
         <${HeadDesc}>${t('profile.agents.detail.contracts.offersDesc') || 'The workspace contracts this agent advertises. Owners see these when choosing an agent for a workspace.'}<//>
         ${advertises || capabilities.length
           ? html`<${Marks}>${(capabilities.length ? capabilities : ['']).map(c => html`<${Mark} key=${c}>${c || (t('organisms.bareContract') || 'contract')}<//>`)}<//>`
@@ -107,7 +107,7 @@ export default function TabContracts({ agent, agentName, showToast }) {
       <//>
 
       <${Card} tone="section">
-        <${Group} title=${t('profile.agents.detail.contracts.activeTitle') || 'Active in these workspaces'}>
+        <${Group} title=${t('profile.agents.detail.contracts.activeTitle') || 'Active workspaces'}>
           <${List} cols="name-who-when-doors" apart empty=${t('profile.agents.detail.contracts.noneActive') || 'Not active in any workspace yet. Owners adopt this agent from a workspace’s People panel.'}>
             ${active.map(e => html`
               <${Row} key=${engKey(e)}>

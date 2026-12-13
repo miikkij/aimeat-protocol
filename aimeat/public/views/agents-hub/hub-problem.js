@@ -141,7 +141,7 @@ export function HubProblem({ item, record, problem, connectors, onChanged, onAdd
   const move = () => act(() => moveAgent(name, target), w('problem.moved', 'Moved. It goes on with the work on that computer.'));
   const cancel = () => act(() => deleteTask(name, task.id), w('problem.cancelled', 'The task is cancelled.'));
   const again = () => act(() => createTask(name, { title: task.title || '', description: task.description || task.title || '' }),
-    w('problem.again', 'Given again. It starts when the agent is free.'));
+    w('problem.again', 'The task is queued again. It starts when the agent is free.'));
   const allow = () => act(() => updateAgentScopes(name, [...new Set([...(record?.default_scopes ?? []), ...problem.needed])]),
     w('problem.allowed', 'Allowed. It goes on with the work.'));
 
@@ -192,7 +192,7 @@ export function HubProblem({ item, record, problem, connectors, onChanged, onAdd
           <${Actions}>
             ${canMove && others.length > 0 ? html`<${Action} onClick=${() => setMoving(true)}>${w('problem.moveExisting', 'Run it on a computer you have')}<//>` : null}
             ${problem.kind === 'permission' ? html`<${Loud} control disabled=${busy} onClick=${allow}>${w('problem.allow', 'Allow')}<//>` : null}
-            ${(problem.kind === 'quiet' || problem.kind === 'failed') && task ? html`<${Loud} control disabled=${busy} onClick=${again}>${w('problem.againDo', 'Give the task again')}<//>` : null}
+            ${(problem.kind === 'quiet' || problem.kind === 'failed') && task ? html`<${Loud} control disabled=${busy} onClick=${again}>${w('problem.againDo', 'Retry the task')}<//>` : null}
             ${task && problem.kind !== 'failed' ? html`<${Action} disabled=${busy} onClick=${cancel}>${w('problem.cancel', 'Cancel the task')}<//>` : null}
           <//>`}
         ${said ? html`<${Note} kind="message" error=${!said.ok}>${said.text}<//>` : null}

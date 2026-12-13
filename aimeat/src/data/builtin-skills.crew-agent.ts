@@ -242,7 +242,7 @@ choice is the node, or the node has a key to pay with), the proposal includes \`
 
 **What it offers.** A definition may have \`offers\`, a list of offer entries, and the crew runtime
 publishes the FIRST entry to the agent's offers each time the agent starts. That published offer is
-what puts the agent on the owner's "Ask your agents" page, so write one entry when you propose:
+what puts the agent on the owner's "Agent offers" page, so write one entry when you propose:
 \`id\` (lowercase with hyphens), \`title\`, and \`ask\`, a plain invitation that says what to give the
 agent, what comes back and what it does not do; an \`example\` helps. The node completes the entry
 with the other keys the runtime reads (\`cost\`, \`latency\`, \`repeatability\`, \`verification\`,

@@ -113,7 +113,7 @@ export function ConversationBody({ item, work, problem, active = true }) {
   if (isTalkAi(item)) {
     const trail = work.trail;
     return html`
-      <${Note} kind="quiet">${w('ai.lede', 'You talk to it in its own program. Here you see what it did for you on this service.')}<//>
+      <${Note} kind="quiet">${w('ai.lede', 'You talk to it in its own program. Here you see what it did for you.')}<//>
       ${trail === null ? null : trail.length === 0
         ? html`<${Note} kind="quiet">${w('ai.none', 'It has changed nothing here in the last 24 hours.')}<//>`
         : html`<${LineList} rows=${trail.slice(0, 30).map((e, i) => ({
@@ -170,6 +170,6 @@ export function ConversationComposer({ item, work, onChanged }) {
       : w('composer.task', 'This agent does not read messages: what you write goes to it as a task.')}<//>
     <${MessageComposer} key=${'hub-' + name} recipient=${name}
       placeholder=${hears ? undefined : w('composer.taskPlaceholder', 'Write a task for {name}').replace('{name}', item.display_name || name)}
-      sendLabel=${hears ? w('composer.send', 'Send') : w('composer.give', 'Give the task')}
+      sendLabel=${hears ? w('composer.send', 'Send') : w('composer.give', 'Send task')}
       sending=${sending} onSend=${send} draftKey=${'aimeat.agents-hub.draft.' + name} />`;
 }

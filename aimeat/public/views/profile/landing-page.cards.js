@@ -417,7 +417,7 @@ export function AiSpendCard() {
   const win = (key, label, w) => ({ key, n: fmtUsd(w && w.cost_usd), label, sub: `${fmtCompact(w && w.tokens)} ${t('profile.landing.aiTokensWord') || 'tokens'}` });
 
   return html`
-    <${Card} tone="panel" wide title=${t('profile.landing.aiSpendTitle') || 'AI apps spend'}>
+    <${Card} tone="panel" wide title=${t('profile.landing.aiSpendTitle') || 'App AI spending'}>
       <${FigureStrip} items=${[
         win('d1', t('profile.landing.aiWin24h') || 'Today', windows && windows.d1),
         win('d7', t('profile.landing.aiWin7d') || '7 days', windows && windows.d7),

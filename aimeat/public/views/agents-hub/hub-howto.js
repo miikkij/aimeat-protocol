@@ -64,9 +64,9 @@ export function HowItWorks({ item, record, onChanged }) {
   };
 
   return html`
-    <${Choice} boxed cols=${1} ariaLabel=${w('how.label', 'Does it start by itself')} value=${now} onChange=${choose} disabled=${busy}
+    <${Choice} boxed cols=${1} ariaLabel=${w('how.label', 'Run mode')} value=${now} onChange=${choose} disabled=${busy}
       options=${[
-        { value: 'self', label: w('how.self', 'Starts as soon as it gets a task'), hint: w('how.selfHint', 'A task or a routine starts right away. The result comes to Done and in progress.') },
+        { value: 'self', label: w('how.self', 'Starts as soon as it gets a task'), hint: w('how.selfHint', 'A task or a routine starts right away. The result comes to Activity.') },
         { value: 'ask', label: w('how.ask', 'Asks you first'), hint: w('how.askHint', 'Every task waits for your yes in Waits for you. You or your AI presses Start.') },
         { value: 'stopped', label: w('how.stopped', 'Stopped'), hint: w('how.stoppedHint', 'Finishes the work it has and starts nothing new. Routines are skipped. Its key and permissions stay.') },
       ]} />

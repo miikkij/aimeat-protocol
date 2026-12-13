@@ -2,7 +2,7 @@
  * @file public/views/profile/exposure-tab.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Settings "What others can see": everything of the person's that someone outside can
+ * @description Settings "Visible to others": everything of the person's that someone outside can
  *   read, and how to close each (plan doc-mvcn6c7e4e5q, V6.2). The screen half of GET
  *   /v1/exposure/mine; the person's AI reads the same report with aimeat_exposure_report, so the page
  *   and the chat answer with one list.

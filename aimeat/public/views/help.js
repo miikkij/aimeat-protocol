@@ -155,7 +155,7 @@ function AgentHelp({ prompt, loading, error }) {
         <li><a href="/AGENTS.md"><code>GET /AGENTS.md</code></a> — ${tr('help.epAgents', 'orientation for an agent: what this node is and where to start')}</li>
         <li><a href="/llms.txt"><code>GET /llms.txt</code></a> — ${tr('help.epLlms', 'the full agent manual')}</li>
         <li><code>GET /?format=json</code> — ${tr('help.epRoot', 'machine-readable getting started')}</li>
-        <li><code>GET /v1/spec</code> — ${tr('help.epSpec', 'the OpenAPI contract')}</li>
+        <li><code>GET /v1/spec</code> — ${tr('help.epSpec', 'the OpenAPI description')}</li>
         <li><code>POST /v1/mcp</code> — ${tr('help.epMcp', 'the MCP endpoint')}</li>
         <li><code>GET /v1/help/prompt/person</code> — ${tr('help.epPrompt', 'this prompt as plain markdown')}</li>
         <li><code>GET /v1/help/prompt</code> — ${t('help.epPromptDev')}</li>

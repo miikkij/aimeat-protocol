@@ -37,7 +37,7 @@ export type McpCapabilityUseApproval = typeof MCP_CAPABILITY_USE_APPROVAL_VALUES
  * Here so the setting's row (services/config/schema-access.ts) words its refusal with it without an
  * import cycle; services/mcp-client/capability-use-setting.ts exports it under the same name.
  */
-export const CAPABILITY_USE_APPROVAL_LABEL = 'Ask before another account\'s tool uses a person\'s sign-in';
+export const CAPABILITY_USE_APPROVAL_LABEL = 'Approval for other accounts\' tools';
 
 /** The environment's value when it is one of the values, `operators` otherwise. */
 export function mcpCapabilityUseApprovalFrom(raw: string | undefined): McpCapabilityUseApproval {

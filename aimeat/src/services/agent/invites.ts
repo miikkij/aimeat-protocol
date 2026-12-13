@@ -29,7 +29,7 @@ export function invitesPeople(scopes: readonly string[] | null | undefined): boo
  * The sentence an answer relays to the person. The SPA says the same in the person's language
  * (consent.preset.invitesPeople in the locales).
  */
-export const INVITES_SENTENCE = 'It can invite people into the shared spaces you belong to. An invitation can create a new account for that person.';
+export const INVITES_SENTENCE = 'It can invite people into the shared places you belong to. An invitation can create a new account for that person.';
 
 /** `text` with the sentence after it when the permissions cover organism:invite. */
 export function withInvitesSentence(text: string, scopes: readonly string[] | null | undefined): string {

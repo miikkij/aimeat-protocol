@@ -204,11 +204,11 @@ function BuildAppPrompt({ numbered = true }) {
 
   return html`
     <div class="ld-gen">
-      <p class="ld-gen-intro">${tr('landing.genIntroConnected', 'Your own AI builds the app and publishes it here. It reads this service\'s build instructions first, asks you a few questions and waits for your yes before it builds.')}</p>
+      <p class="ld-gen-intro">${tr('landing.genIntroConnected', 'Your own AI builds the app and publishes it here. It reads this server\'s build instructions first, asks you a few questions and waits for your yes before it builds.')}</p>
 
       ${first ? html`<div class="ld-gen-step">
         <${StepHead} n=${1} numbered=${numbered}>${tr('landing.genConnectStep', 'Connect your AI')}<//>
-        <p class="ld-gen-hint">${tr('landing.genConnectHint', 'Claude, ChatGPT and many other AIs connect to this service. You do it once, and after that your AI builds, publishes and fixes your apps.')}</p>
+        <p class="ld-gen-hint">${tr('landing.genConnectHint', 'Claude, ChatGPT and many other AIs connect to this server. You do it once, and after that your AI builds, publishes and fixes your apps.')}</p>
         <a class="btn-outline ld-gen-action" href="/v1/connect-your-ai">${tr('common.connectAiCta', 'Connect the AI you already use →')}</a>
       </div>` : ''}
 

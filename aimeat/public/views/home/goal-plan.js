@@ -68,7 +68,7 @@ export function PlanView({ plan, onPlan, onStart, onRedo, busy }) {
       ].filter(Boolean)} />
     <//>
 
-    <${PageSection} group title=${g('works', 'The work')}>
+    <${PageSection} group title=${g('works', 'Work')}>
       <${PlanSteps}>
         ${plan.works.map((w, i) => html`
           <${PlanStep} key=${i} state=${w.left ? 'skipped' : undefined} title=${`${i + 1}. ${w.title}`}

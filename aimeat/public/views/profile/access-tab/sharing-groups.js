@@ -411,7 +411,7 @@ export function SharingGroupsSection({ showToast, initial, inRow }) {
             ${addingTo === group.id ? html`
               <${Card} tone="section">
                 <${Fields}>
-                  <${Field} label=${t('profile.access.sgMemberIdentifier') || 'Identifier (GHII or GAII)'}>
+                  <${Field} label=${t('profile.access.sgMemberIdentifier') || 'Person or agent ID'}>
                     <${ContactPicker} value=${memberIdent} onChange=${setMemberIdent} valueMode="full"
                       placeholder=${'alice@node-id'} onSubmit=${() => handleAddMember(group.id)} />
                   <//>

@@ -170,7 +170,7 @@ export function StepAgent({ onChanged, showToast }) {
               step's name form" removed it, so they read in the body letters. */''}
         <div>
           <${PasteLabel} htmlFor="koti-agent-name">
-            ${tr('home.agent.nameLabel', 'Give your agent a name')}
+            ${tr('home.agent.nameLabel', 'Agent name')}
           <//>
           <${Hint}>${tr('home.agent.nameHint', 'Whatever you will recognise it by. Lower-case letters, numbers and dashes.')}<//>
           <${TextInput}
@@ -194,7 +194,7 @@ export function StepAgent({ onChanged, showToast }) {
                   visibility: 'private',
                 }) }).catch((e) => swallowed('home/step-agent: name record', e));
               }}>
-              ${tr('home.agent.nameSubmit', 'That is its name')}
+              ${tr('home.agent.nameSubmit', 'Save name')}
             <//>
           <//>
         </div>

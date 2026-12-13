@@ -223,7 +223,7 @@ export default function GoalView({ navigate }) {
       <${PageIntro} title=${goal.title} sub=${goal.statement !== goal.title ? `"${goal.statement}"` : undefined} />
 
       <${Facts} wide rows=${[
-        { k: g('state', 'State'), state: st.tone, v: st.word,
+        { k: g('state', 'Status'), state: st.tone, v: st.word,
           sub: g('progress', '{done} of {total} done, {running} running').replace('{done}', String(p.done)).replace('{total}', String(p.total)).replace('{running}', String(p.running)) },
         { k: titled(g('carrier', 'Who runs it'), 'concept.coordinator'),
           v: goal.mode === 'coordinator' && goal.coordinator ? g('coordinatorIs', 'Coordinator: {agent}').replace('{agent}', goal.coordinator)
@@ -272,7 +272,7 @@ export default function GoalView({ navigate }) {
 
       ${goal.status !== 'proposed' && html`<${GoalValue} goal=${goal} />`}
 
-      <${PageSection} group ends title=${titled(g('planTitle', 'The work'), 'concept.open_work')}>
+      <${PageSection} group ends title=${titled(g('planTitle', 'Work'), 'concept.open_work')}>
         ${shown.length === 0 && html`<${Note} kind="quiet">${g('noWork', 'No work yet. The coordinator or your own AI adds it.')}<//>`}
         <${PlanSteps}>
           ${shown.map((w) => html`<${WorkStep} key=${w.id} goal=${goal} w=${w} open=${!!opened[w.id]}
@@ -290,7 +290,7 @@ export default function GoalView({ navigate }) {
           <${LineList} rows=${[...goal.material].reverse().map((m) => ({ id: m.id, name: m.title, text: `${m.kind} · ${m.by === 'owner' ? g('you', 'you') : String(m.by).split('#')[0]} · ${ago(m.at)}` }))} />
         <//>`}
 
-      <${PageSection} group ends title=${g('logTitle', 'Now and just before')}>
+      <${PageSection} group ends title=${g('logTitle', 'Recent activity')}>
         <${TimelineList}>
           ${logNewest.slice(0, showLog ? 200 : 8).map((e, i) => html`
             <${TimelineRow} key=${e.at + i} category=${e.kind === 'failed' || e.kind === 'limit' ? 'trouble' : e.kind === 'done' || e.kind === 'finished' ? 'made' : e.who === 'node' ? 'system' : 'agent'}
@@ -312,7 +312,7 @@ export default function GoalView({ navigate }) {
 
       ${goal.status === 'proposed' && actionError && html`<${ErrorNote} text=${actionError} />`}
       ${goal.status !== 'proposed' && html`
-      <${PageSection} group ends title=${g('controlTitle', 'Manage the goal')}>
+      <${PageSection} group ends title=${g('controlTitle', 'Goal controls')}>
       <${PromptCard} label=${g('ownAi', 'Manage it from your own AI')} prompt=${goalPrompt(goal)} />
       ${actionError && html`<${ErrorNote} text=${actionError} />`}
       <${Actions}>

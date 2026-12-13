@@ -2,7 +2,7 @@
  * @file public/views/profile/exposure/named.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The Data row of "What others can see" (design canvas "Jaettu data", board
+ * @description The Data row of "Visible to others" (design canvas "Jaettu data", board
  *   Mita-muut-nakevat; WP11): the data packages, the named shares and the outside parties are ONE row
  *   here, with how many packages are shared and how, the reads of 30 days, and the way to "Data you
  *   share", where each of them is listed and closed. So the same list is not on two pages. The numbers

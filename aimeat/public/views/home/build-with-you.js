@@ -226,8 +226,8 @@ function InvitedGuide({ request, queueOrigin }) {
   return html`
     <${Band} title=${title()}>
       <${Note} kind="lead">${org?.name
-        ? fill(tr('home.buildWithYou.invitedNamed', 'An organism called {name} was made on {host} for your request. It is one shared place for you, your AI and the builders.'), { name: org.name, host })
-        : fill(tr('home.buildWithYou.invited', 'An organism was made on {host} for your request. It is one shared place for you, your AI and the builders.'), { host })}<//>
+        ? fill(tr('home.buildWithYou.invitedNamed', 'A shared place called {name} was made on {host} for your request. You, your AI and the builders work there together.'), { name: org.name, host })
+        : fill(tr('home.buildWithYou.invited', 'A shared place was made on {host} for your request. You, your AI and the builders work there together.'), { host })}<//>
       <${IndexList} steps>
         <${IndexStep}>
           ${byEmail
