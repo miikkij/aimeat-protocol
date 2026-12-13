@@ -14,9 +14,12 @@
  *   and the query are the same thing, and a signature that lets you ask without saying whose is a
  *   signature that lets you forget.
  *
- * @structure AgentV2TasksRepository — create / get / list / update / settle / deleteByOwner
+ * @structure AgentV2TasksRepository — create / get / list / update / settle / deleteByOwner /
+ *   clearAgentV2RowsOf / listAgentV2Principals
  * @usage const task = await storage.getAgentV2Task(owner, taskId);
  * @version-history
+ *   2026-12-13 — clearAgentV2RowsOf and listAgentV2Principals: the v2 rows of a principal that no
+ *     longer exists, which deleteAgent, an ecosystem app's removal and the boot cleanup clear.
  *   v1.1.0 — 2026-10-08 — The patch carries aiProvenanceId (aiprov D8).
  *   v1.0.0 — 2026-09-01 — Initial (Agent v2, V5).
  */
@@ -61,4 +64,17 @@ export interface AgentV2TasksRepository {
     owner: string, taskId: string, fromStatuses: AgentV2TaskStatus[], patch: AgentV2TaskPatch, at: string,
   ): Promise<boolean>;
   deleteAgentV2TasksByOwner(owner: string): Promise<number>;
+  /**
+   * Clear the Agent v2 rows of one principal that no longer exists (a deleted agent or ecosystem
+   * app), across the three v2 tables: its push targets and those bound to tasks assigned to it, the
+   * tasks assigned to it and the turns sent to it go; an open task it asked for is cancelled and
+   * stays; a turn it sent stays. The rule is in providers/sqlite/repos/agent-v2-erasure.ts.
+   */
+  clearAgentV2RowsOf(identity: string, at: string): Promise<void>;
+  /**
+   * The identities the v2 rows name as assignee, requester, recipient or push target holder, in byte
+   * order after `after`, at most `limit` (1 to 500) a page. For the boot step that finds rows of
+   * principals that no longer exist (services/agent/v2-orphan-rows.ts).
+   */
+  listAgentV2Principals(query: { after?: string; limit: number }): Promise<string[]>;
 }

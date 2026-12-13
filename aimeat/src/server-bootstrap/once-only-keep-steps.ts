@@ -21,6 +21,8 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-13 -- clearRemovedPrincipalsV2Once, after the leftover schedules: the Agent v2 rows of agents and
+ *     ecosystem apps deleted earlier are cleared on positive evidence (services/agent/v2-orphan-rows.ts).
  *   2026-12-08 -- moveRunsToTable, after the app parties move, on every start: the workflow runs held as
  *     memory keys move to the run table on evidence, and what stays is named once on the Security page.
  *   2026-12-06 -- reportLostWorkspacesOnce runs in the background once the node listens
@@ -161,6 +163,7 @@ import { bindPackageGrantKeysOnce } from '../services/packages/sale/package-gran
 import { startDistribution } from '../services/packages/distribution/distribution-migration.js';
 import { retagPackageSkillsOnce } from '../services/packages/install/package-skill-tags.js';
 import { queueAfterListen } from './after-listen.js';
+import { clearRemovedPrincipalsV2Once } from '../services/agent/v2-orphan-rows.js';
 
 /** Run the once-only keep steps. Never throws: a failed step is logged and tried at the next start. */
 export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfig): Promise<void> {
@@ -298,6 +301,11 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // (services/workspace/lost-workspaces.ts). Not awaited: the finder reads every workspace's rows,
   // and no request needs its answer, so it runs in the background once the node listens.
   queueAfterListen('lost workspaces', () => reportLostWorkspacesOnce(storage, config));
+  // The Agent v2 tasks, turns and push targets of agents and ecosystem apps deleted before 2026-12-13
+  // are cleared, only where no record of the principal exists (services/agent/v2-orphan-rows.ts).
+  // Awaited, so no principal created under an old name meets the old rows first.
+  await clearRemovedPrincipalsV2Once(storage, config)
+    .catch(err => logger.error('Failed to clear the Agent v2 rows of deleted agents; the next boot tries again', { error: String(err) }));
   // The schema locks of accounts erased before 2026-11-08 take one erasure pseudonym per name; a lock
   // older than the account that holds its name now is named on the Security page, nothing changed
   // (services/csm/erased-lock-holders.ts). Awaited, so no request meets a later holder of the name as a lock's holder.

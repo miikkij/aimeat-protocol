@@ -3,19 +3,22 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Postgres+Kysely implementation of the Agent v2 task repository (migration 0060).
- * @structure agentV2TasksMethods — create / get / list / settle / deleteByOwner
+ * @structure agentV2TasksMethods — create / get / list / settle / deleteByOwner / clearAgentV2RowsOf /
+ *   listAgentV2Principals
  * @usage Object.assign(PostgresKyselyStorage.prototype, agentV2TasksMethods)
  * @version-history
+ *   2026-12-13 — clearAgentV2RowsOf (methods/agent-v2-erasure.ts, in one transaction) and listAgentV2Principals.
  *   v1.1.0 — 2026-10-08 — aiProvenanceId reads back and settles with the patch (migration 0098,
  *     aiprov D8).
  *   v1.0.0 — 2026-09-01 — Initial (Agent v2, V5).
  */
-import type { Selectable, UpdateObject } from 'kysely';
+import { sql, type Selectable, type UpdateObject } from 'kysely';
 import type { AgentV2TaskRecord, AgentV2TaskStatus } from '../../../interface.js';
 import type { AgentV2TaskQuery, AgentV2TaskPatch } from '../../../repositories/agent-v2-tasks.repository.js';
 import type { DB, AgentV2Task } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { dbError } from '../helpers.js';
+import { clearDeletedAgentV2Db } from './agent-v2-erasure.js';
 
 function toTask(r: Selectable<AgentV2Task>): AgentV2TaskRecord {
   return {
@@ -104,5 +107,25 @@ export const agentV2TasksMethods = {
   async deleteAgentV2TasksByOwner(this: PostgresKyselyStorage, owner: string): Promise<number> {
     const r = await this.db.deleteFrom('AgentV2Task').where('owner', '=', owner).executeTakeFirst();
     return Number(r.numDeletedRows ?? 0);
+  },
+
+  async clearAgentV2RowsOf(this: PostgresKyselyStorage, identity: string, at: string): Promise<void> {
+    try {
+      await this.transaction(async () => { await clearDeletedAgentV2Db(this.db, identity, at); });
+    } catch (err) { throw dbError('clearAgentV2RowsOf', err); }
+  },
+
+  async listAgentV2Principals(this: PostgresKyselyStorage, query: { after?: string; limit: number }): Promise<string[]> {
+    const limit = Math.min(Math.max(Math.floor(query.limit) || 1, 1), 500);
+    try {
+      const r = await sql<{ p: string }>`
+        SELECT p FROM (
+          SELECT "assignedTo" AS p FROM "AgentV2Task"
+          UNION SELECT "createdBy" FROM "AgentV2Task"
+          UNION SELECT "toPrincipal" FROM "AgentV2Message"
+          UNION SELECT "principal" FROM "AgentV2PushConfig"
+        ) u WHERE p COLLATE "C" > ${query.after ?? ''} ORDER BY p COLLATE "C" LIMIT ${limit}`.execute(this.db);
+      return r.rows.map(x => x.p);
+    } catch (err) { throw dbError('listAgentV2Principals', err); }
   },
 };

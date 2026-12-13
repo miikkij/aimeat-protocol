@@ -18,6 +18,7 @@
  *   const apps = await listOwnerEcosystemApps(storage, owner);
  *   const out = await revokeOwnerEcosystemApp({ storage, config, scheduler }, owner, 'zendesk');
  * @version-history
+ *   2026-12-13 — Removing an app clears its Agent v2 tasks, turns and push targets (clearAgentV2RowsOf).
  *   v1.0.0 — 2026-11-19 — Initial: moved out of routes/ecosystem-apps.ts for the MCP tools (feature
  *     audit 2026-11-19, 4.4 item 2).
  */
@@ -93,6 +94,9 @@ export async function revokeOwnerEcosystemApp(
     }
 
     await storage.deleteEcosystemApp(record.geai);
+    // Its Agent v2 tasks, turns and push targets go too, as an agent's do (storage clearAgentV2RowsOf):
+    // the GEAI is rebuilt from the app's name, so an app approved again later would inherit them.
+    await storage.clearAgentV2RowsOf(record.geai, new Date().toISOString());
 
     // 3a) Remove the app's automation recipe (the "data published → run agents" rule), if any.
     await storage.deleteAutomationRecipe(owner, app).catch(err => { logger.warn('DELETE /v1/ecosystem-apps/:app: best-effort', { error: String(err) }); });

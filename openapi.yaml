@@ -11514,6 +11514,8 @@ paths:
         then removes the GEAI principal row entirely — the app disappears from `GET /v1/ecosystem-apps`
         (no lingering `revoked` ghost). The app's owned automation config is also cleaned up: its
         automation recipe, its `eco-capability` schedules, and any pending (awaiting-approval) advisories.
+        Its Agent v2 rows go by the rule an agent's delete follows: its push targets, the tasks
+        assigned to it and the turns sent to it are deleted, and an open task it asked for is cancelled.
         The owner's DEPOSITED refined data (the app's `eco:` writes into the owner's Memory, e.g.
         `feedback.stats.*`) is PRESERVED (peer sovereignty). Re-onboarding the app later starts over
         from scratch (a brand-new record). The incoming webhooks the app made, and those whose API key it

@@ -3,15 +3,18 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description SQLite implementation of the Agent v2 task repository.
- * @structure agentV2TasksMethods — create / get / list / settle / deleteByOwner
+ * @structure agentV2TasksMethods — create / get / list / settle / deleteByOwner / clearAgentV2RowsOf /
+ *   listAgentV2Principals
  * @usage Object.assign(SqliteStorage.prototype, agentV2TasksMethods)
  * @version-history
+ *   2026-12-13 — clearAgentV2RowsOf (repos/agent-v2-erasure.ts, in one transaction) and listAgentV2Principals.
  *   v1.1.0 — 2026-10-08 — aiProvenanceId reads back and settles with the patch (aiprov D8).
  *   v1.0.0 — 2026-09-01 — Initial (Agent v2, V5).
  */
 import type { AgentV2TaskRecord, AgentV2TaskStatus } from '../../../interface.js';
 import type { AgentV2TaskQuery, AgentV2TaskPatch } from '../../../repositories/agent-v2-tasks.repository.js';
 import type { SqliteStorage } from '../index.js';
+import { clearDeletedAgentV2 } from '../repos/agent-v2-erasure.js';
 
 function toTask(row: Record<string, unknown>): AgentV2TaskRecord {
   return {
@@ -105,5 +108,23 @@ export const agentV2TasksMethods = {
 
   async deleteAgentV2TasksByOwner(this: SqliteStorage, owner: string): Promise<number> {
     return this.db.prepare('DELETE FROM agent_v2_tasks WHERE owner = ?').run(owner).changes;
+  },
+
+  async clearAgentV2RowsOf(this: SqliteStorage, identity: string, at: string): Promise<void> {
+    this.db.transaction(() => clearDeletedAgentV2(this.db, identity, at))();
+  },
+
+  async listAgentV2Principals(this: SqliteStorage, query: { after?: string; limit: number }): Promise<string[]> {
+    const limit = Math.min(Math.max(Math.floor(query.limit) || 1, 1), 500);
+    // TEXT compares by bytes here, the order the Postgres twin asks for with COLLATE "C".
+    const rows = this.db.prepare(
+      `SELECT p FROM (
+         SELECT assignedTo AS p FROM agent_v2_tasks
+         UNION SELECT createdBy FROM agent_v2_tasks
+         UNION SELECT toPrincipal FROM agent_v2_messages
+         UNION SELECT principal FROM agent_v2_push_configs
+       ) WHERE p > ? ORDER BY p LIMIT ?`,
+    ).all(query.after ?? '', limit) as { p: string }[];
+    return rows.map(r => r.p);
   },
 };
