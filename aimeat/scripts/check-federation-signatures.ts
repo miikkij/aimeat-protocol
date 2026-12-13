@@ -33,6 +33,10 @@
  *   cd aimeat && pnpm check:federation-signatures            # report
  *   cd aimeat && pnpm check:federation-signatures --strict   # the hook/CI gate
  * @version-history
+ *   2026-12-13 — 'network-member' and 'network-connect' are signature strategies: each calls
+ *     checkNodeRequest with the key the hub admitted (services/federation/network/hub-requests.ts) or
+ *     the key the hub-signed credential names (services/federation/network/member.ts), with no option
+ *     to skip it. The network routes that declare them are peer-signed.
  *   2026-11-05 — A door whose chain declares acceptCredential('federation-peer' | 'package-seller' |
  *     'package-claimant') is peer-signed: those strategies verify the signature in the auth layer
  *     (src/auth/credential-strategies-node.ts; codebase analysis 2026-11-03, decision 2 of 2026-11-05).
@@ -77,7 +81,12 @@ const VERIFIERS = [
  * verify(): the strategy verifies unconditionally, before the handler runs (codebase analysis
  * 2026-11-03, decision 2 of 2026-11-05). Adding a kind here is a decision, as adding a verifier is.
  */
-const SIGNATURE_STRATEGIES = ['federation-peer', 'package-seller', 'package-claimant'];
+const SIGNATURE_STRATEGIES = [
+    'federation-peer', 'package-seller', 'package-claimant',
+    // A network member's request to its hub, and another member's connect request: both verify with
+    // checkNodeRequest before the handler runs (credential-strategies-node.ts networkMember, networkConnect).
+    'network-member', 'network-connect',
+];
 
 /** Whether a route call declares one of SIGNATURE_STRATEGIES on its chain. */
 function declaresSignatureStrategy(call: ts.CallExpression): boolean {
