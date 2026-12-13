@@ -129,7 +129,8 @@
  *     a display name to sign in, never mentioned email until a create attempt had already failed, and
  *     turned a mistyped username into a second empty account.
  */
-import { auth, api, authApi, restoreSessionFromCookie } from './session.js';
+import { auth, api, restoreSessionFromCookie } from './session.js';
+import { authApi } from './http.js';
 import { escHtml } from './theme.js';
 import { currentModalLang, loadModalI18n, MODAL_LANGS } from './i18n.js';
 import { writeLang } from '../_core/lang.js';
