@@ -6,6 +6,14 @@
  *   OKF overviews, structure graphs, dangling-refs scan, structure timeline, content search, and the
  *   comments/threads endpoints. Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — GET /:id/structure/history asks an ecosystem app the read decision for every workspace:
+ *     the manager shortcut is about the owner and skipped the app's data-area check (coherence review C3).
+ *   2026-12-13 — GET /:id/structure/history: a change made only inside a workspace the caller may not
+ *     read names no actor or time, an earlier one is left out, and `current.recordedAt` is then the time
+ *     of the version the caller sees the same (history-view.ts, F-20e70d5a98).
+ *   2026-12-13 — POST /:id/comments/batch runs the content risk read of GET /:id/comments: a comment held
+ *     from AI readers reaches an AI reader with its marks and no body, and the answer carries the warning
+ *     line (F-ddd745295a).
  *   2026-12-13 — GET /:id/workspace with no ws builds its spaces from the organism manifest the read
  *     was decided on, the copy that counts, not from the last copy the scan held (F-3d481db4d2).
  *   2026-12-12 — POST /:id/comments/batch takes at most 500 targets in 50 workspaces (400 past either)
@@ -93,7 +101,7 @@ import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
-import { resolveIdentity } from '../../utils/gaii.js';
+import { isGEAI, resolveIdentity } from '../../utils/gaii.js';
 import {
   isMemoryBackedSpace, readWorkspaceSchemas, normalizeMemberChangeRule, DEFAULT_MEMBER_CHANGE_RULE,
   normalizeWorkflowAgentModelRule, DEFAULT_WORKFLOW_AGENT_MODEL_RULE,
@@ -547,13 +555,23 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
     // A workspace the caller may not read keeps its name and loses its spaces, counts and change
     // lines, as on the overview and the graph (F-dffed8c1b9).
     const callerGaii = resolveIdentity(req.auth!, config.nodeId);
-    const manager = !!ownerName && await isOrgManager(storage, id, ownerName);
+    // The manager shortcut is about the OWNER: an ecosystem app riding a manager's membership is asked
+    // the read decision, whose data-area check it would otherwise skip (as the export asks it,
+    // services/workspace/export.ts; coherence review C3).
+    const manager = !isGEAI(callerSub) && !!ownerName && await isOrgManager(storage, id, ownerName);
     const canRead = async (ws: string): Promise<boolean> => manager || canReadWorkspaceOf(storage, config, organism, callerSub, ownerName, callerGaii, ws);
     const [currentView, ...history] = await structureTimelineFor(
       [...(curRec ? [{ value: curRec.value }] : [{ value: null }]), ...shownHistory], canRead,
     );
+    // A current version whose only change is inside a hidden workspace comes back without its own
+    // time (history-view.ts); its time is then that of the version the reader sees the same as it.
+    const hidesItsTime = (v: unknown): boolean => !!v && typeof v === 'object' && !('_recordedAt' in v);
+    const seenSince = (history[0]?.value as { _recordedAt?: string } | undefined)?._recordedAt ?? null;
     const current = curRec
-      ? { version: curRec.version, value: currentView?.value ?? curRec.value, recordedAt: curRec.updatedAt }
+      ? {
+        version: curRec.version, value: currentView?.value ?? curRec.value,
+        recordedAt: hidesItsTime(currentView?.value) && !hidesItsTime(curRec.value) ? seenSince : curRec.updatedAt,
+      }
       : null;
     res.json(success(config.nodeId, { current, history }));
   });
@@ -722,8 +740,12 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
       byWs.set(ws, arr);
     }
     const SEP = '\u0000';
-    const out: Record<string, { comments?: WorkspaceComment[]; total: number }> = {};
+    const out: Record<string, { comments?: Array<Record<string, unknown>>; total: number }> = {};
     const reader = readerFor({ storage, config }, req.auth);
+    // The content risk read of the single GET, so a comment held from AI readers is held here too:
+    // its marks travel with it and its body is left out (F-ddd745295a).
+    const riskReader = callerOf(req, config.nodeId, storage);
+    let riskWarning: string | null = null;
     for (const [ws, targets] of byWs) {
       if (!(await canAccessWorkspaceComments(storage, config, organism, req.auth!.sub, req.auth!.owner, callerGaii, ws))) continue;   // omit unreadable ws
       // The same classification check listComments makes, so the batch shows and counts what the single read does.
@@ -740,12 +762,22 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
         arr.push(v);
         threads.set(k, arr);
       }
-      for (const t of targets) {
-        const list = (threads.get(`${t.space}~${t.instance_id}`) ?? []).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
-        out[`${ws}${SEP}${t.space}${SEP}${t.instance_id}`] = countsOnly ? { total: list.length } : { comments: list, total: list.length };
+      const lists = targets.map(t => (threads.get(`${t.space}~${t.instance_id}`) ?? []).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))));
+      if (countsOnly) {
+        targets.forEach((t, i) => { out[`${ws}${SEP}${t.space}${SEP}${t.instance_id}`] = { total: lists[i]!.length }; });
+        continue;
       }
+      // One risk read per workspace, over every thread asked in it.
+      const riskItems = targets.flatMap((t, i) => commentRiskItems(id, ws, commentPrefix(id, ws, t.space, t.instance_id), lists[i]!));
+      const rr = await riskForRead({ storage, config }, riskReader, riskItems);
+      riskWarning ??= rr.warning;
+      let at = 0;
+      targets.forEach((t, i) => {
+        const comments = lists[i]!.map(c => withRisk(c as unknown as Record<string, unknown>, rr.items[at++] ?? null, ['body']));
+        out[`${ws}${SEP}${t.space}${SEP}${t.instance_id}`] = { comments, total: comments.length };
+      });
     }
-    res.json(success(config.nodeId, { comments: out }));
+    res.json(success(config.nodeId, { ...(riskWarning ? { content_risk_warning: riskWarning } : {}), comments: out }));
   });
 
   /* DELETE /v1/organisms/:id/comments/:commentId?ws=&space=&instance_id= — delete (author or creator/admin)

@@ -14,6 +14,9 @@
  *   - exportWorkspace(storage, config, { orgId, ws, exporterGaii, callerSub, exportedAt }) -> { buffer, filename }
  * @usage import { exportWorkspace } from './export.js';
  * @version-history
+ *   2026-12-13 -- A record or row held from an AI exporter for its content risk marks stays out of the
+ *     bundle and is named in leftOut (transfer-rows.ts leaveHeld); the organism export gave a plain
+ *     member's agent a held row's body (portion 7, held content in the export).
  *   2026-12-13 -- A file a document names leaves with the export only when it is the workspace's own
  *     (under its root, the organism's image prefix, or bound to the workspace) or the caller may read
  *     it by authorizeRead; any file of the exporter's that a page named was embedded, so an agent
@@ -75,7 +78,7 @@ import { memoryTarget, fileTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
 import { leaveMemories, leftOutOf, type LeftOut } from '../classification-exits.js';
 import { logger } from '../../utils/logger.js';
-import { collectRowSpaces, type ExportRow, type ExportTruncation } from './transfer-rows.js';
+import { collectRowSpaces, leaveHeld, type ExportRow, type ExportTruncation } from './transfer-rows.js';
 import { listAllMemoryPages } from '../../storage/memory-pages.js';
 
 export type { ExportRow, ExportTruncation } from './transfer-rows.js';
@@ -198,7 +201,14 @@ export async function collectWorkspace(
   // What stays behind is named in the bundle's `leftOut` (TARGET-082 review): the exporter is a
   // member who may see the keys, and a backup that is silently smaller than the workspace is wrong.
   const target = (r: MemoryRecord) => memoryTarget(r.ownerGaii, r.key);
-  const { kept, leftOut } = await leaveMemories(reader, await reader.show(permitted, target), { kind: 'export', organismId: orgId });
+  const { kept: leaving, leftOut } = await leaveMemories(reader, await reader.show(permitted, target), { kind: 'export', organismId: orgId });
+  // A record held from this AI exporter for its content risk marks stays behind and is named, as a held
+  // row does (transfer-rows.ts leaveHeld): the bundle has no field beside a record to carry the hold.
+  // A comment's marks are kept under the comment subject (content/risk-read.ts commentRiskItems).
+  const commentRoot = `organism.${orgId}.w.${ws}.meta.comments.`;
+  const { kept, leftOut: held } = await leaveHeld({ storage, config }, reader, leaving,
+    r => (r.key.startsWith(commentRoot) ? { kind: 'comment', org: orgId, ws, key: r.key } : { kind: 'memory', owner: r.ownerGaii, key: r.key }), r => r.key);
+  leftOut.push(...held);
   // A record that holds a credential leaves with the credential replaced, exactly as every other
   // read door shows it (services/secret/records.ts). The workspace share record carries the scrypt
   // hash of its password, and the bundle handed it to every member who could read the workspace

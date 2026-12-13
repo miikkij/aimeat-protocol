@@ -32,6 +32,8 @@
  *   WAITING_SOURCES · homeWaitingFor(deps, caller, opts) · WAITING_LIMIT_DEFAULT · WAITING_LIMIT_MAX
  * @usage const answer = await homeWaitingFor({ storage, config }, callerOf(req, config.nodeId, storage), { limit: 20 });
  * @version-history
+ *   2026-12-13 — The invitations source leaves out an organism that does not admit the calling agent
+ *     (organism-read/name-invitations.ts, F-a5f3e4fbf8).
  *   v1.4.0 — 2026-12-13 — `from_kind` says what `from` names (an agent, an app, a person) on agent
  *     proposals and publish requests, and those two name an agent by its shown name. A proposal the
  *     person's own session made names the app its agent came with, or nobody: a package install
@@ -349,7 +351,7 @@ const invitations: WaitingSource = {
     kind: 'invitation',
     readable: c => isPersonOrAgent(c) && c.has('organism:read'),
     async read(deps, caller) {
-        const invited = await nameInvitationsOf(deps.storage, { owner: caller.owner });
+        const invited = await nameInvitationsOf(deps.storage, { owner: caller.owner, principal: caller.principal });
         return invited.map(({ membership: m, organism: o }) => {
             const base = `/v1/organisms/${encodeURIComponent(o.id)}/invitations`;
             return {

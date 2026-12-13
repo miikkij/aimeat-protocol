@@ -11,6 +11,8 @@
  *   are what the Postgres side runs.
  * @structure append / list / get / deleteForRow / prune
  * @version-history
+ *   2026-12-13 — The per-row cap keeps the newest revision of each writer (updatedBy) past the cap
+ *     (F-58720ed061).
  *   v1.1.0 — 2026-11-11 — deleteWorkspaceRowsOf: the rows and revisions of a deleted workspace or
  *     organism, kept here beside the revision SQL because it removes both tables in one transaction.
  *   v1.0.0 — 2026-10-22 — Initial (secaudit 2026-10, v80; developer ruling 2026-10-22).
@@ -126,12 +128,16 @@ export function pruneWorkspaceRowRevisions(
            AND w.wsId = workspace_row_revisions.wsId AND w.namespace = workspace_row_revisions.namespace
            AND w.rowId = workspace_row_revisions.rowId)`,
     ).run(...p).changes;
+    // Past the cap, a revision goes unless it is the newest one of its writer (updatedBy): a flood of
+    // replacements by others never pushes one writer's kept content out (F-58720ed061).
     n += db.prepare(
       `DELETE FROM workspace_row_revisions WHERE revisionId IN (
          SELECT revisionId FROM (
-           SELECT revisionId, ROW_NUMBER() OVER (PARTITION BY rowId ORDER BY replacedAt DESC, revisionId DESC) AS n
+           SELECT revisionId,
+             ROW_NUMBER() OVER (PARTITION BY rowId ORDER BY replacedAt DESC, revisionId DESC) AS n,
+             ROW_NUMBER() OVER (PARTITION BY rowId, updatedBy ORDER BY replacedAt DESC, revisionId DESC) AS w
            FROM workspace_row_revisions WHERE ${SPACE}
-         ) WHERE n > ?)`,
+         ) WHERE n > ? AND w > 1)`,
     ).run(...p, Math.max(keepPerRow, 0)).changes;
     return n;
   });

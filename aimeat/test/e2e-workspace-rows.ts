@@ -11,6 +11,8 @@
  *   here is either "this works end to end" or "this is refused with a sentence naming the fix".
  *   There is deliberately no middle.
  * @version-history
+ *   2026-12-13 — Six batches sent at once cannot push a workspace past its row quota together; the batches
+ *     that fit are written whole. Red on PostgreSQL before the fix (F-167076e0a1).
  *   2026-10-20 — The COL-09 cases: a workspace role is the MEMBER's permission, so a plain member
  *     with no grant and a viewer are refused a workspace content write and a row delete while
  *     signed in as themselves, and a contributor makes both. The three refusals answered 201 and
@@ -385,6 +387,30 @@ await test('a write past the workspace row quota is refused, and none of its row
         assert(await rowCount() === before + 2, 'the full workspace still holds what it held');
     } finally {
         await restoreQuota('quota.ws_rows_max_per_workspace', original);
+    }
+});
+
+await test('F-167076e0a1: parallel batches cannot push a workspace past its row quota together; the batches that fit are written', async () => {
+    const before = await rowCount();
+    const original = await quotaNow('quota.ws_rows_max_per_workspace');
+    const set = await setQuota('quota.ws_rows_max_per_workspace', before + 3);
+    assert(set.status === 200, `the operator lowers the workspace row quota: ${set.status} ${JSON.stringify(set.body)}`);
+    try {
+        // Six batches of two, sent at once: each fits alone, three of them together do not.
+        const batches = Array.from({ length: 6 }, (_, b) => Array.from({ length: 2 }, (_, i) => ({ row_id: `quota-par-${b}-${i}`, body: { contactRef: 'c-par', subject: `p${b}${i}` } })));
+        const answers = await Promise.all(batches.map(rows => json(rowsUrl('mailmessage'), { method: 'POST', headers: authA(), body: JSON.stringify({ rows }) })));
+        const written = answers.filter(a => a.status === 200);
+        const refused = answers.filter(a => a.status === 413 && a.body.error?.code === 'QUOTA_EXCEEDED');
+        assert(written.length + refused.length === 6, `every batch is written or refused with QUOTA_EXCEEDED: ${answers.map(a => a.status).join(',')}`);
+        const after = await rowCount();
+        assert(after <= before + 3, `the parallel batches pushed the workspace past its quota: ${after - before} rows added, the room was 3`);
+        // USE: a batch that fits is written whole.
+        assert(written.length >= 1 && after === before + 2 * written.length, `the batches that fit landed: ${written.length} written, ${after - before} rows added`);
+    } finally {
+        await restoreQuota('quota.ws_rows_max_per_workspace', original);
+        for (let b = 0; b < 6; b++) for (let i = 0; i < 2; i++) {
+            await json(`/v1/organisms/${orgId}/workspace/rows/mailmessage/quota-par-${b}-${i}?ws=${WS}`, { method: 'DELETE', headers: authA() });
+        }
     }
 });
 

@@ -12,11 +12,15 @@
  *   THE CURSOR EXPRESSION IS WRITTEN OUT rather than using a row-value comparison, so it is
  *   character-for-character the condition the SQLite side runs. Two spellings of pagination is how
  *   two backends end up paginating differently, which passes every test on the fast local one.
- * @structure workspaceRowMethods — append / get / getByIds / list / delete / deleteBefore / trim /
+ * @structure workspaceRowMethods — append / appendWithinQuota / get / getByIds / list / delete / deleteBefore / trim /
  *   stats / usage, and the row revisions (append / list / get / deleteForRow / prune), and
  *   deleteWorkspaceRowsOf (a deleted workspace's or organism's rows and revisions)
  * @usage Object.assign(PostgresKyselyStorage.prototype, workspaceRowMethods) in ../index.ts
  * @version-history
+ *   2026-12-13 — appendWorkspaceRowsWithinQuota: the quota count and the write in one transaction,
+ *     after an advisory lock on the organism (F-167076e0a1).
+ *   2026-12-13 — pruneWorkspaceRowRevisions keeps the newest revision of each writer ("updatedBy") of a
+ *     row past the per-row cap (F-58720ed061).
  *   2026-11-20 — aggregateWorkspaceRows: an organism's own measure over the rows (value signals, phase 1).
  *   v1.3.0 — 2026-11-11 — deleteWorkspaceRowsOf (the workspace delete route and the organism delete).
  *   v1.2.0 — 2026-10-22 — updatedBy (migration 0113), getWorkspaceRowsByIds, and the row revisions:
@@ -40,6 +44,7 @@ import {
   WORKSPACE_ROW_FIELD, WORKSPACE_ROW_MEDIAN_CAP,
   type WorkspaceRowAggregateQuery, type WorkspaceRowAggregate,
 } from '../../../types/workspace-rows.js';
+import { rowQuotaRefusal, type WorkspaceRowLimits, type WorkspaceRowQuotaAnswer } from '../../../workspace-row-quota.js';
 
 /** The SQL that reads a field as text: an index column by name, a body path by #>> and a parameter. */
 function fieldText(field: string) {
@@ -149,6 +154,26 @@ export const workspaceRowMethods = {
           bytes: () => sql`excluded."bytes"`,
         }))
       .execute();
+  },
+
+  async appendWorkspaceRowsWithinQuota(
+    this: PostgresKyselyStorage, rows: WorkspaceRowRecord[], revisions: WorkspaceRowRevision[], limits: WorkspaceRowLimits,
+  ): Promise<WorkspaceRowQuotaAnswer> {
+    if (!rows.length) return { ok: true };
+    const { organismId, wsId } = rows[0];
+    return this.transaction(async () => {
+      // One append of this organism at a time, held to the commit: a statement after the lock reads
+      // the rows the append before it committed (READ COMMITTED takes a new snapshot per statement).
+      await sql`SELECT pg_advisory_xact_lock(hashtext(${`workspace-rows:${organismId}`}))`.execute(this.db);
+      const refused = rowQuotaRefusal(
+        await this.workspaceRowUsage({ organismId, wsId }), await this.workspaceRowUsage({ organismId }), rows, limits);
+      if (refused) return refused;
+      await this.appendWorkspaceRowRevisions(revisions);
+      // In statements of 500 rows: a workspace import writes a whole bundle in this one step, and one
+      // statement of thousands of rows passes PostgreSQL's limit of bound parameters.
+      for (let i = 0; i < rows.length; i += 500) await this.appendWorkspaceRows(rows.slice(i, i + 500));
+      return { ok: true } as const;
+    });
   },
 
   async getWorkspaceRow(
@@ -414,13 +439,17 @@ export const workspaceRowMethods = {
           AND NOT EXISTS (SELECT 1 FROM "WorkspaceRow" w WHERE w."organismId" = r."organismId"
             AND w."wsId" = r."wsId" AND w."namespace" = r."namespace" AND w."rowId" = r."rowId")`
         .execute(this.db);
+      // Past the cap, a revision goes unless it is the newest one of its writer ("updatedBy"): a flood
+      // of replacements by others never pushes one writer's kept content out (F-58720ed061).
       const over = await sql`
         DELETE FROM "WorkspaceRowRevision" WHERE "revisionId" IN (
           SELECT "revisionId" FROM (
-            SELECT "revisionId", ROW_NUMBER() OVER (PARTITION BY "rowId" ORDER BY "replacedAt" DESC, "revisionId" DESC) AS n
+            SELECT "revisionId",
+              ROW_NUMBER() OVER (PARTITION BY "rowId" ORDER BY "replacedAt" DESC, "revisionId" DESC) AS n,
+              ROW_NUMBER() OVER (PARTITION BY "rowId", "updatedBy" ORDER BY "replacedAt" DESC, "revisionId" DESC) AS w
             FROM "WorkspaceRowRevision"
             WHERE "organismId" = ${organismId} AND "wsId" = ${wsId} AND "namespace" = ${namespace}
-          ) ranked WHERE n > ${Math.max(keepPerRow, 0)})`
+          ) ranked WHERE n > ${Math.max(keepPerRow, 0)} AND w > 1)`
         .execute(this.db);
       return Number(aged?.numDeletedRows ?? 0)
         + Number(orphaned.numAffectedRows ?? 0) + Number(over.numAffectedRows ?? 0);

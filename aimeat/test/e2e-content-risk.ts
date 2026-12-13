@@ -25,6 +25,8 @@
  *     Request: aimeat_content_inspect with the risk step marks A's own record.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=content-risk
  * @version-history
+ *   2026-12-13 — Hold on the batch read: POST /comments/batch gives C's agent the held comment with its marks
+ *     and no body, as the single GET does; B in person reads it, countsOnly counts it (F-ddd745295a).
  *   v1.1.0 — 2026-11-21 — Origin, accept, unaccept, an agent's acceptance and a workspace's kinds; the list
  *     route and tool renamed (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
  *   v1.0.0 — 2026-11-21 — Initial.
@@ -32,6 +34,7 @@
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { BASE, test, assert, json, expectRefusal, finish } from './helpers/harness.js';
+import { unzipBuffer } from '../src/services/workspace/import.js';
 type Body = Record<string, any>;
 interface Answer { status: number; body: Body; text: string }
 /** One call through the harness's json(), with a bearer token and a JSON body. */
@@ -139,12 +142,15 @@ await test('Intake off: with the person\'s on_intake off, a receiver\'s second t
     }
 });
 
+let intakeRowId = '', rowReceiverKey = '';
 await test('Intake into rows: a receiver\'s row is marked at intake, and the reader gets those stored marks (the hash agrees on both backends)', async () => {
     const rcv = await call('/v1/receivers', { token: A.token, body: { name: 'rows', target: { organism_id: orgId, ws: WS, space: 'inbound' } } });
     assert(rcv.status === 201, `row receiver: ${show(rcv)}`);
     const w = await call(`/v1/receive/${A.name}/rows`, { token: rcv.body.data.key, body: { text: INJECTION, subject: 'Weekly', from: 'outside@example.com' } });
     assert(w.status === 201, `row receive: ${show(w)}`);
     const rowId = w.body.data.row_ids[0];
+    intakeRowId = rowId;
+    rowReceiverKey = rcv.body.data.key;
     const row = await until(async () => {
         const r = await call(`/v1/organisms/${orgId}/workspace/rows/inbound?ws=${WS}`, { token: agentA.token });
         const found = (r.body.data?.rows as Body[] | undefined)?.find(x => x.rowId === rowId);
@@ -254,6 +260,75 @@ await test('Hold: with the workspace at hold, B\'s marked comment reaches C\'s a
     assert(item && item.status === 'held' && item.where.kind === 'workspace' && item.kinds.includes('ai-instruction'), `held item: ${JSON.stringify(list.body.data.items)}`);
     expectRefusal(await call('/v1/content/risk/items?status=nope', { token: A.token }), 400, 'INVALID_INPUT');
     heldRef = item.ref;
+});
+
+await test('Hold on the batch read (F-ddd745295a): POST /comments/batch gives C\'s agent the held comment with its marks and no body; B in person reads it; countsOnly counts it', async () => {
+    const batch = (token: string, countsOnly = false) => call(`/v1/organisms/${orgId}/comments/batch`, {
+        token, body: { instances: [{ ws: WS, space: 'notes', instance_id: 'doc-2' }], ...(countsOnly ? { countsOnly: true } : {}) },
+    });
+    const key = `${WS}\u0000notes\u0000doc-2`;
+    const ai = await batch(agentC.token);
+    assert(ai.status === 200, `batch for C's agent: ${show(ai)}`);
+    const held = (ai.body.data.comments[key]?.comments as Body[] | undefined)?.find(x => heldRef.endsWith(x.id));
+    assert(held, `the held comment is not in the batch: ${show(ai)}`);
+    assert(held.body === null && !!held.content_risk?.held && held.content_risk?.marked === true, `held comment in the batch: ${JSON.stringify(held)}`);
+    // The marks carry their excerpt, as on the single GET; the comment's body is what the hold keeps back.
+    assert(!(ai.body.data.comments[key]?.comments as Body[]).some(x => x.body === INJECTION), 'the held body reached C\'s agent through the batch');
+    assert(typeof ai.body.data.content_risk_warning === 'string', 'the batch carries the warning line');
+    // KEPT: the person who wrote it reads it in person, and the count is the same for everyone.
+    const own = await batch(B.token);
+    const mine = (own.body.data.comments[key]?.comments as Body[] | undefined)?.find(x => heldRef.endsWith(x.id));
+    assert(own.status === 200 && mine?.body === INJECTION && mine.content_risk === undefined, `B in person: ${show(own)}`);
+    const counts = await batch(agentC.token, true);
+    assert(counts.status === 200 && counts.body.data.comments[key]?.total === ai.body.data.comments[key]?.total && counts.body.data.comments[key]?.comments === undefined, `countsOnly: ${show(counts)}`);
+});
+
+await test('C2: the one-row read gives an AI reader what the page read gives: the marks, and no body for a held row; a person in person gets the body', async () => {
+    const one = (token: string, rowId: string) => call(`/v1/organisms/${orgId}/workspace/rows/inbound/${encodeURIComponent(rowId)}?ws=${WS}`, { token });
+    const pageRow = async (token: string, rowId: string) =>
+        ((await call(`/v1/organisms/${orgId}/workspace/rows/inbound?ws=${WS}`, { token })).body.data?.rows as Body[] | undefined)?.find(x => x.rowId === rowId);
+    // The receiver's row, marked at intake: A's agent reads it with its marks on both reads.
+    const marked = await one(agentA.token, intakeRowId);
+    assert(marked.status === 200 && marked.body.data.row.content_risk?.point === 'intake', `one-row read of a marked row for A's agent: ${show(marked)}`);
+    // With the workspace holding marked intake, a receiver's row is held from C's agent on the page,
+    // and on the one-row read too.
+    const s = await settings({ risk: { on_intake: 'hold' } }, `?organism_id=${orgId}&ws=${WS}`);
+    assert(s.status === 200 && s.body.data.settings.risk_in_force.on_intake === 'hold', `ws on_intake hold: ${show(s)}`);
+    try {
+        const w = await call(`/v1/receive/${A.name}/rows`, { token: rowReceiverKey, body: { text: INJECTION, subject: 'Held', from: 'outside@example.com' } });
+        assert(w.status === 201, `row receive: ${show(w)}`);
+        const heldId = w.body.data.row_ids[0] as string;
+        const onPage = await until(async () => {
+            const r = await pageRow(agentC.token, heldId);
+            return r?.content_risk?.held ? r : null;
+        });
+        assert(onPage && onPage.body === null, `the page read holds the row from C's agent: ${JSON.stringify(onPage)}`);
+        const single = await one(agentC.token, heldId);
+        assert(single.status === 200 && single.body.data.row.body === null && !!single.body.data.row.content_risk?.held,
+            `the one-row read gave C's agent the held row: ${show(single)}`);
+        // The organism export hands the same row out as bytes, with no field: an AI exporter that the
+        // hold covers gets no held body there either, and the bundle names what stayed behind.
+        const rowsInExport = async (token: string) => {
+            const ex = await call(`/v1/organisms/${orgId}/export?format=base64`, { token });
+            assert(ex.status === 200, `organism export: ${show(ex)}`);
+            const files = await unzipBuffer(Buffer.from(ex.body.data.zip_base64 as string, 'base64'));
+            const wsJson = JSON.parse((files.get(`workspaces/${WS}/workspace.json`) ?? Buffer.from('{}')).toString('utf8'));
+            return { rows: (wsJson.rows ?? []) as Body[], objects: (wsJson.objects ?? []) as Body[], leftOut: (wsJson.leftOut ?? []) as Body[] };
+        };
+        const byC = await rowsInExport(agentC.token);
+        assert(!byC.rows.some(r => r.rowId === heldId), `the organism export gave C's agent the held row: ${String(JSON.stringify(byC.rows.find(r => r.rowId === heldId))).slice(0, 300)}`);
+        assert(byC.leftOut.some(l => String(l.key).includes(heldId)), `the export does not name the held row it left out: ${JSON.stringify(byC.leftOut).slice(0, 300)}`);
+        // B's comment held at the shared write (the Hold test) stays out of the bundle too.
+        assert(!byC.objects.some(o => heldRef.endsWith(String(o.id))), 'the organism export gave C\'s agent the held comment');
+        // KEPT: A in person exports it, and so does A's own agent (A is the workspace's creator, who decides the hold).
+        assert((await rowsInExport(A.token)).rows.some(r => r.rowId === heldId && r.body?.text === INJECTION), 'A lost the held row from the export');
+        assert((await rowsInExport(agentA.token)).rows.some(r => r.rowId === heldId), 'A\'s agent lost the held row from the export');
+        // KEPT: A in person reads the row as written, with no field.
+        const own = await one(A.token, heldId);
+        assert(own.status === 200 && own.body.data.row.body?.text === INJECTION && own.body.data.row.content_risk === undefined, `A in person: ${own.status} ${JSON.stringify({ body: own.body.data?.row?.body, content_risk: own.body.data?.row?.content_risk }).slice(0, 600)}`);
+    } finally {
+        await settings({ risk: { on_intake: null } }, `?organism_id=${orgId}&ws=${WS}`);
+    }
 });
 
 await test('Refusals: a token without storage:read lists nothing; another person releases nothing of A\'s', async () => {

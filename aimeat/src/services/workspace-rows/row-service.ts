@@ -17,7 +17,8 @@
  *     4b. every row's body matches the space's JSON Schema, when one is set (row-schema.ts)
  *     5. the workspace's row count and the organism's byte quota, measured against what this call
  *        would ADD
- *     6. only then the insert, and only then the retention sweep
+ *     6. only then the insert, and only then the retention sweep; 5 and 6 are one storage step
+ *        (row-quota.ts writeWithinQuota), so parallel batches cannot pass the quotas together
  *   Nothing is written before every one of those has answered. Three defects in this repo's history
  *   were one shape: bytes written before the name was claimed, a paywall standing down before
  *   comparing the coordinate, a response sent before the work it announced.
@@ -33,6 +34,14 @@
  *   - rowSpaceSchema
  * @usage const res = await appendRows(deps, caller, { organismId, wsId, space, rows });
  * @version-history
+ *   2026-12-13 — appendRows and restoreRowRevision ask the agent policy after every refusal (the row
+ *     checks, the schema, the revision lookup, the quota), so a write that cannot happen files no approval,
+ *     as publish, reopen and the deletes do (coherence review C1). readRow gives an AI reader the content
+ *     risk field and no body of a held row, from one step with readRows (rowsAsRead), and the owner in
+ *     person on REST reads as the person there, not as an AI (coherence review C2).
+ *   2026-12-13 — appendRows and restoreRowRevision count the row quotas in the same storage step as the
+ *     write of the rows and their revisions (row-quota.ts writeWithinQuota): parallel batches each passed
+ *     the count read before any of them wrote (F-167076e0a1). enforceQuota moved to row-quota.ts, re-exported.
  *   2026-12-06 — A row delete answers a missing row, and a delete by age an empty space, before the team
  *     approval gate, so no lead is asked about a delete that removes nothing (wish-a-publish-with-no-draft-is-refused-before-the-node-files-an-).
  *     RowRevisionView and publicRevision moved to row-revisions.ts (max-file-lines), re-exported.
@@ -124,8 +133,9 @@ import {
   type RowSpace, type RowObjectType,
 } from './row-space.js';
 import {
-  settleReplacements, lastWriterOf, revisionOf, revisionKeepDays, REVISIONS_PER_ROW, publicRevision, type RowRevisionView,
+  planReplacements, lastWriterOf, revisionOf, revisionKeepDays, REVISIONS_PER_ROW, publicRevision, type RowRevisionView,
 } from './row-revisions.js';
+import { writeWithinQuota, enforceQuota } from './row-quota.js';
 export type { RowRevisionView } from './row-revisions.js';
 import { lockedRowSchema, checkRowBodies } from './row-schema.js';
 import { teamDeleteGate } from '../team/action-gate.js';
@@ -485,8 +495,6 @@ export async function appendRows(
 
   const space = await loadSpace(deps, organismId, wsId, input.space);
   await gate(deps, caller, organismId, wsId, space, 'write');
-  await rowWriteHold(deps, caller, organismId, wsId, { space: space.namespace, rows: input.rows },
-    `append ${input.rows.length} row${input.rows.length === 1 ? '' : 's'} to ${space.name}`);
 
   const now = new Date().toISOString();
   const maxRowBytes = config.wsRowsMaxRowKb * 1024;
@@ -530,14 +538,21 @@ export async function appendRows(
   // across calls.
   const deduped = [...new Map(records.map(r => [r.rowId, r])).values()];
 
+  // Every refusal first, then the agent policy: a write the checks above or the quota refuse asks no
+  // person to approve it (coherence review C1, as for publish, reopen and the deletes). The quota is
+  // counted again in the write itself, which is what holds under parallel batches.
   await enforceQuota(deps, organismId, wsId, deduped);
+  await rowWriteHold(deps, caller, organismId, wsId, { space: space.namespace, rows: input.rows },
+    `append ${input.rows.length} row${input.rows.length === 1 ? '' : 's'} to ${space.name}`);
 
-  // Every gate has answered. A row this call replaces keeps its content as a revision when its last
-  // writer is of another family, and keeps its first author (row-revisions.ts, ruled 2026-10-22).
+  // A row this call replaces keeps its content as a revision when its last writer is of another
+  // family, and keeps its first author (row-revisions.ts, ruled 2026-10-22). 5 and 6: the quotas are
+  // counted in the same step as the write of the rows and those revisions, so parallel batches
+  // cannot pass them together, and a refusal writes nothing (row-quota.ts, F-167076e0a1).
   const replaced = new Set<string>();
-  const revisionsKept = await settleReplacements(storage, caller.identity, deduped, now, replaced);
-
-  await storage.appendWorkspaceRows(deduped);
+  const revisions = await planReplacements(storage, caller.identity, deduped, now, replaced);
+  await writeWithinQuota(deps, deduped, revisions);
+  const revisionsKept = revisions.map(v => v.rowId);
   // The data counts: rows of these sizes were shared into the organism (services/value/data-buffer.ts).
   for (const r of deduped) recordDataWrite({ ownerGaii: caller.identity, principal: caller.identity, kind: 'row', bytes: r.bytes });
 
@@ -554,32 +569,8 @@ export async function appendRows(
   return { written: deduped.length, rowIds: deduped.map(r => r.rowId), namespace: space.namespace, pruned, revisionsKept };
 }
 
-/**
- * The row count for this workspace and the byte quota for this organism, measured against what this
- * call would add.
- *
- * Both are counted BEFORE the insert. Counting after and rolling back would be the same number and a
- * worse failure: a caller whose write is undone learns nothing about which row was the one too many.
- */
-export async function enforceQuota(
-  deps: RowServiceDeps, organismId: string, wsId: string, rows: WorkspaceRowRecord[],
-): Promise<void> {
-  const { storage, config } = deps;
-  const adding = rows.reduce((n, r) => n + r.bytes, 0);
-
-  const wsUsage = await storage.workspaceRowUsage({ organismId, wsId });
-  if (wsUsage.rows + rows.length > config.wsRowsMaxPerWorkspace) {
-    throw new WorkspaceRowError('QUOTA_EXCEEDED', 413,
-      `This workspace holds ${wsUsage.rows} rows and the limit is ${config.wsRowsMaxPerWorkspace}. Give the space a retention window (maxRows or maxDays in the manifest) so it prunes itself, or ask the operator to raise quota.ws_rows_max_per_workspace.`);
-  }
-
-  const orgUsage = await storage.workspaceRowUsage({ organismId });
-  const quotaBytes = config.wsRowsQuotaMb * 1024 * 1024;
-  if (orgUsage.bytes + adding > quotaBytes) {
-    throw new WorkspaceRowError('QUOTA_EXCEEDED', 413,
-      `This organism's row spaces hold ${orgUsage.bytes} bytes and the quota is ${quotaBytes}. Give the growing space a retention window, or ask the operator to raise quota.ws_rows_quota_mb.`);
-  }
-}
+/** The quotas (row-quota.ts, moved there on 2026-12-13); a workspace import asks enforceQuota from here. */
+export { enforceQuota } from './row-quota.js';
 
 /**
  * Apply a space's declared retention. Never throws: a sweep that fails must not undo an append that
@@ -671,18 +662,35 @@ export async function readRows(
 
   // A row this reader may not see is not on the page. The cursor still names where the page ended.
   const shown = await input.reader.show(page.rows, r => rowTarget(input.organismId, input.wsId, space.name, r.rowId));
-  // The content risk marks travel with each row to an AI reader; a held row's body is not on the page
-  // (services/content/risk-read.ts).
-  const ownerGhii = caller.owner.includes('@') ? caller.owner : `${caller.owner}@${deps.config.nodeId}`;
-  const rr = await riskForRead(deps, riskReaderOf({ principal: caller.principal, ownerGhii, roles: caller.app ? [...caller.roles, 'app'] : caller.roles, ...(caller.extension ? { extension: caller.extension } : {}) }),
-    shown.map(r => ({ subject: { kind: 'row' as const, org: input.organismId, ws: input.wsId, space: space.namespace, id: r.rowId }, text: contentRiskTextOf(r.body), from: lastWriterOf(r) })));
+  const risked = await rowsAsRead(deps, caller, input.organismId, input.wsId, space, shown);
   return {
-    ...(rr.warning ? { content_risk_warning: rr.warning } : {}),
+    ...(risked.warning ? { content_risk_warning: risked.warning } : {}),
     space: space.name,
     namespace: space.namespace,
-    rows: shown.map((r, i) => withRisk(publicRow(r) as unknown as Record<string, unknown>, rr.items[i] ?? null, ['body']) as unknown as ReadRowsResult['rows'][number]),
+    rows: risked.rows,
     cursor: page.cursor,
     indexed: space.indexOn,
+  };
+}
+
+/**
+ * The rows as this caller receives them: the content risk marks travel with each row to an AI reader,
+ * and a held row's body is left out (services/content/risk-read.ts). One rule for the page read and
+ * the one-row read, which gave a held row's whole body to an agent or an extension (coherence review C2).
+ */
+async function rowsAsRead(
+  deps: RowServiceDeps, caller: RowCaller, organismId: string, wsId: string, space: RowSpace, rows: WorkspaceRowRecord[],
+): Promise<{ warning: string | null; rows: ReadRowsResult['rows'] }> {
+  const ownerGhii = caller.owner.includes('@') ? caller.owner : `${caller.owner}@${deps.config.nodeId}`;
+  // An owner's REST `sub` is a bare name, which made the account holder in person read as an AI and get
+  // the field (risk-read.ts, WHO IS AN AI); it is completed with the node. Every other principal (an
+  // agent's GAII, an app, an extension, a receiver) is asked as it is.
+  const principal = caller.principal.includes('@') || caller.principal.includes(':') ? caller.principal : `${caller.principal}@${deps.config.nodeId}`;
+  const rr = await riskForRead(deps, riskReaderOf({ principal, ownerGhii, roles: caller.app ? [...caller.roles, 'app'] : caller.roles, ...(caller.extension ? { extension: caller.extension } : {}) }),
+    rows.map(r => ({ subject: { kind: 'row' as const, org: organismId, ws: wsId, space: space.namespace, id: r.rowId }, text: contentRiskTextOf(r.body), from: lastWriterOf(r) })));
+  return {
+    warning: rr.warning,
+    rows: rows.map((r, i) => withRisk(publicRow(r) as unknown as Record<string, unknown>, rr.items[i] ?? null, ['body']) as unknown as ReadRowsResult['rows'][number]),
   };
 }
 
@@ -698,7 +706,7 @@ export async function readRow(
   if (!row) {
     throw new WorkspaceRowError('NOT_FOUND', 404, `No row "${rowId}" in ${space.name}.`);
   }
-  return publicRow(row);
+  return (await rowsAsRead(deps, caller, organismId, wsId, space, [row])).rows[0]!;
 }
 
 /**
@@ -795,8 +803,7 @@ export async function restoreRowRevision(
   const { storage, config } = deps;
   const space = await loadSpace(deps, organismId, wsId, spaceName);
   await gate(deps, caller, organismId, wsId, space, 'write');
-  await rowWriteHold(deps, caller, organismId, wsId, { space: space.namespace, rowId, revisionId }, `restore row ${rowId} in ${space.name} to an earlier revision`);
-  const stored = await storage.getWorkspaceRowRevision(organismId, wsId, space.namespace, revisionId);
+  const stored =await storage.getWorkspaceRowRevision(organismId, wsId, space.namespace, revisionId);
   const [rev] = stored && stored.rowId === rowId
     ? await reader.show([stored], v => rowTarget(organismId, wsId, space.name, v.rowId)) : [];
   if (!rev) {
@@ -815,9 +822,12 @@ export async function restoreRowRevision(
     createdBy: current?.createdBy ?? rev.createdBy, updatedBy: caller.identity,
     body: rev.body, bytes: rev.bytes,
   };
+  // Every refusal first (the revision, the schema, the quota), then the agent policy, so a restore
+  // that cannot happen asks no person (coherence review C1). The quotas are counted again in the
+  // same step as the write (row-quota.ts, F-167076e0a1).
   await enforceQuota(deps, organismId, wsId, [record]);
-  if (current) await storage.appendWorkspaceRowRevisions([revisionOf(current, caller.identity, now)]);
-  await storage.appendWorkspaceRows([record]);
+  await rowWriteHold(deps, caller, organismId, wsId, { space: space.namespace, rowId, revisionId }, `restore row ${rowId} in ${space.name} to an earlier revision`);
+  await writeWithinQuota(deps, [record], current ? [revisionOf(current, caller.identity, now)] : []);
   await sweepRevisions(deps, organismId, wsId, space);
   emitChange('organisms', undefined);
   emitRowsAppended({

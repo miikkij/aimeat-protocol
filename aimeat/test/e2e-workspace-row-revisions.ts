@@ -28,6 +28,8 @@
  *   The extension re-ingest and the refinery batch are held by test/e2e-extension-rows.ts and
  *   test/e2e-refinery.ts, and the family rule for an extension by test/unit/workspace-row-revisions.test.ts.
  * @version-history
+ *   2026-12-13 — Two other writer families flooding A's row past the cap of 20 keep A's content, which A
+ *     restores; the row holds the newest 20 and the newest of each writer they pushed out (F-58720ed061).
  *   v1.0.0 — 2026-10-22 — Initial (secaudit 2026-10, v80).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workspace-row-revisions
@@ -304,6 +306,35 @@ await test('The app\'s move across families kept the batch\'s row, and the row k
     // An app never lists or restores revisions, as it never removes rows.
     const byApp = await json(revisionsUrl('queue', 'mail:m-1'), { headers: bearer(appOfB) });
     assert(byApp.status === 403, `the app is refused the list: ${byApp.status}`);
+});
+
+await test('F-58720ed061: two other writer families flooding A\'s row past the cap do not push A\'s content out; the cap still holds', async () => {
+    // D: a second member with a contributor grant, so B and D are two writer families other than A.
+    const D = await registerOwner(BASE, `rrvd${Date.now() % 100000}`);
+    const add = await json(`/v1/organisms/${orgId}/members`, { method: 'POST', headers: bearer(A.token), body: JSON.stringify({ ghii: D.name }) });
+    assert(add.status === 201, `add D: ${add.status} ${JSON.stringify(add.body.error ?? add.body)}`);
+    const g = await json(`/v1/organisms/${orgId}/workspace-access/grant`, {
+        method: 'POST', headers: bearer(A.token), body: JSON.stringify({ ws: WS, grantee: D.name, role: 'contributor' }),
+    });
+    assert(g.status === 200, `grant D ${g.status}: ${JSON.stringify(g.body.error ?? g.body)}`);
+    const seeded = await appendAs(A.token, logUrl(), 'r-flood', { stream: 's-1', msg: 'kept content written by A' });
+    assert(seeded.status === 200, `seed ${seeded.status}`);
+    // 22 alternating replacements: each keeps a revision, 22 in all, two past the cap of 20.
+    for (let i = 0; i < 22; i++) {
+        const r = await appendAs(i % 2 ? D.token : B.token, logUrl(), 'r-flood', { stream: 's-1', msg: `flood ${i}` });
+        assert(r.status === 200, `flood ${i}: ${r.status} ${JSON.stringify(r.body.error ?? r.body)}`);
+    }
+    const list = await json(revisionsUrl('log', 'r-flood'), { headers: bearer(A.token) });
+    assert(list.status === 200, `list ${list.status}: ${JSON.stringify(list.body.error ?? list.body)}`);
+    const revs = list.body.data.revisions as Array<{ revisionId: string; body: { msg: string }; updatedBy: string }>;
+    const original = revs.find(v => v.body.msg === 'kept content written by A');
+    assert(!!original && original.updatedBy === A.ghii, `A's content was pushed out by the flood: ${revs.length} revisions, writers ${[...new Set(revs.map(v => v.updatedBy))].join(', ')}`);
+    // USE: the cap still bounds the row: the newest 20, plus the newest of each writer they pushed out.
+    assert(revs.length === 21, `the cap: ${revs.length} revisions`);
+    const back = await restoreAs(A.token, 'log', 'r-flood', original!.revisionId);
+    assert(back.status === 200, `restore ${back.status}: ${JSON.stringify(back.body.error ?? back.body)}`);
+    assert((await readRow(logUrl('/r-flood'))).body.msg === 'kept content written by A', 'A\'s content is back');
+    await json(`/v1/owners/${D.name}`, { method: 'DELETE', headers: bearer(D.token) });
 });
 
 await test('Deleting a row takes its revisions with it', async () => {

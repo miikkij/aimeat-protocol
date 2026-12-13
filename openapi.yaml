@@ -60380,6 +60380,10 @@ paths:
         and the TRUE `total` (a count is not an identity). Creator/admins and
         operators always see the full roster.
 
+        `?status=` other than `active` (invited, left, removed, banned) lists every
+        row of that status only for the organism's owners and admins and the
+        operator signed in in person; any other caller gets only their own row of it.
+
         When the caller is an ACTIVE member of the organism (or an operator),
         each member row additionally includes `agents: [{gaii, name}]` — the
         member's same-owner agents, which inherit the membership implicitly
@@ -71837,6 +71841,8 @@ paths:
         targets in one request — replacing the per-document GET /comments fan-out. Each workspace is
         gated once with the same read authorization as the single GET; targets in a workspace the
         caller cannot read are omitted. Response keyed by a NUL-joined composite of ws, space and instance_id.
+        For an AI reader each comment carries `content_risk` and a held comment's `body` is null, as on
+        the single GET, and the answer carries `content_risk_warning` when a comment's setting warns.
         One request takes at most 500 targets in at most 50 workspaces (400 past either),
         and a caller sends at most 240 requests a minute (429).
       tags: [Organisms]

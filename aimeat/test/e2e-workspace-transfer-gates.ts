@@ -416,6 +416,63 @@ await test('the control: live, the app reads workspace A and not workspace B', a
         `the app cannot read workspace A live either, so the export test proves nothing: ${a.status} ${short(a.body?.data)}`);
 });
 
+// C3 (portion 7 coherence review): the structure timeline and the agents' activity let a manager's
+// ecosystem app skip its data-area check through the `manager ||` shortcut, as the export did.
+await test('C3: an ecosystem app whose data area misses a workspace gets neither its spaces in the timeline nor its agent activity; the owner and a covering app do', async () => {
+    const made = await json('/v1/agents', {
+        method: 'POST', headers: bearer(ownerToken),
+        body: JSON.stringify({ name: `wtgwriter${STAMP}`, owner: ownerName, model: 'gpt-4o', scopes: ['organism:read', 'organism:write', 'memory:read', 'memory:write'] }),
+    });
+    assert(made.status === 201, `writer agent ${made.status}: ${short(made.body)}`);
+    const writerGaii = made.body.data.agent.gaii as string;
+    const ts = new Date().toISOString();
+    const at = await json('/v1/auth/token', {
+        method: 'POST', body: JSON.stringify({ gaii: writerGaii, timestamp: ts, signature: await sign(made.body.data.private_key, writerGaii + ts) }),
+    });
+    assert(at.status === 200, `writer token ${at.status}: ${short(at.body)}`);
+    const rec = await json('/v1/memory', {
+        method: 'POST', headers: bearer(at.body.data.token as string),
+        body: JSON.stringify({ key: `organism.${orgA}.w.${wsA}.${ITEM_NS}.i2.latest`, value: { id: 'i2', title: 'by the agent' }, visibility: 'private' }),
+    });
+    assert(rec.status === 201, `the agent writes in workspace A: ${rec.status} ${short(rec.body)}`);
+    const priv = randomBytes(32);
+    const pub = Buffer.from(await ed.getPublicKeyAsync(priv)).toString('base64');
+    const area = [{ area: 'organisms', pattern: `organism.${orgA}.w.ws-none${STAMP}.**`, rights: ['read'] }];
+    const hello = await json('/v1/ecosystem-apps/hello', {
+        method: 'POST',
+        body: JSON.stringify({ owner: ownerName, app: `${ECO_APP}n`, display_name: 'WtG Eco narrow', public_key: pub, scopes: ['memory:read', 'organism:read'], data_areas: area }),
+    });
+    assert(hello.status === 200, `hello ${hello.status}: ${short(hello.body)}`);
+    const approve = await json(`/v1/ecosystem-apps/${hello.body.data.user_code}/approve`, {
+        method: 'POST', headers: bearer(ownerToken), body: JSON.stringify({ action: 'approve', scopes: ['memory:read', 'organism:read'], data_areas: area }),
+    });
+    assert(approve.status === 200, `approve ${approve.status}: ${short(approve.body)}`);
+    const tok = await json('/v1/ecosystem-apps/token', { method: 'POST', body: JSON.stringify({ device_code: hello.body.data.device_code, grant_type: GRANT }) });
+    const narrow = tok.body.access_token as string;
+    assert(typeof narrow === 'string', `token ${tok.status}: ${short(tok.body)}`);
+
+    // The control: the live read gives the narrow app no manifest of workspace A.
+    const live = await json(`/v1/organisms/${orgA}/workspace?ws=${wsA}`, { headers: bearer(narrow) });
+    assert(live.status === 200 && live.body.data?.manifest == null, `the narrow app reads workspace A live: ${short(live.body?.data)}`);
+    const spacesOf = async (token: string) => {
+        const h = await json(`/v1/organisms/${orgA}/structure/history`, { headers: bearer(token) });
+        assert(h.status === 200, `history ${h.status}: ${short(h.body)}`);
+        return ((h.body.data.current?.value?.fingerprint?.workspaces ?? []) as any[]).find(w => w.id === wsA)?.spaces?.length ?? -1;
+    };
+    const activityText = async (token: string) => {
+        const a = await json(`/v1/organisms/${orgA}/agents/activity`, { headers: bearer(token) });
+        assert(a.status === 200, `activity ${a.status}: ${short(a.body)}`);
+        return JSON.stringify(a.body.data.agents);
+    };
+    assert(await spacesOf(narrow) === 0, 'the timeline shows the narrow app the spaces of a workspace its data area does not cover');
+    assert(!(await activityText(narrow)).includes('Alpha'), 'the agents\' activity names a workspace the narrow app may not read');
+    // KEPT: the owner in person, and the app whose data area covers the organism.
+    assert(await spacesOf(ownerToken) > 0, 'the owner lost the spaces of workspace A in the timeline');
+    assert(await spacesOf(ecoToken) > 0, 'the covering app lost the spaces of workspace A in the timeline');
+    assert((await activityText(ownerToken)).includes('Alpha'), 'the owner lost the agent activity of workspace A');
+    assert((await activityText(ecoToken)).includes('Alpha'), 'the covering app lost the agent activity of workspace A');
+});
+
 await test('the positive control: the owner still exports both organisms with their workspaces', async () => {
     for (const [orgId, ws, label] of [[orgA, wsA, 'A'], [orgB, wsB, 'B']] as const) {
         const r = await json(`/v1/organisms/${orgId}/export?format=base64`, { headers: bearer(ownerToken) });

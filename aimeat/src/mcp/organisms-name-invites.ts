@@ -12,6 +12,8 @@
  *   aimeat_organism_agent_detach.
  * @usage registerOrganismNameInviteTools(mcp, storage, config, getOwnerName, agentGaii, emitResourceUpdated);
  * @version-history
+ *   2026-12-13 — aimeat_organism_invitations leaves out an organism that does not admit the calling agent
+ *     (name-invitations.ts, F-a5f3e4fbf8).
  *   2026-12-07 — aimeat_organism_invitation_respond: accepting as an active member answers already_member;
  *     declining then is refused ALREADY_MEMBER and names aimeat_organism_leave.
  *   2026-11-13 — The invite-admin gate, the two owner tools, aimeat_organism_invitations and
@@ -295,7 +297,7 @@ export function registerOrganismNameInviteTools(
         },
         async () => {
             // services/organism-read/name-invitations.ts, which GET /v1/organisms/invitations/mine asks too.
-            const out = (await nameInvitationsOf(storage, { owner: getOwnerName() })).map(({ membership: m, organism: org }) =>
+            const out = (await nameInvitationsOf(storage, { owner: getOwnerName(), principal: agentGaii })).map(({ membership: m, organism: org }) =>
                 ({ organism_id: org.id, name: org.name, type: org.type, invited_by: m.invitedBy, role: m.role, workspaces: m.invitedWorkspaces ?? [] }));
             return { content: [{ type: 'text' as const, text: JSON.stringify(out) }] };
         },

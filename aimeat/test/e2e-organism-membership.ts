@@ -5,6 +5,8 @@
  *   and creator/admin revoking (removing) a member → removed-member notification. Also covers the
  *   guardrails: the creator cannot be removed, and a non-admin cannot review or remove.
  * @version-history
+ *   2026-12-13 — 18b: a roster reader who does not manage the organism lists no banned or invited rows but
+ *     their own; the creator lists them and the active roster is unchanged (F-552e80ee89).
  *   2026-12-07 — 16b: accepting again as an active member answers 200 already_member; a stranger 404.
  *   2026-11-15 — Audit L098: the join-request notice is matched on the organism as well as the type,
  *     and neither the requester nor a plain member gets it (tests 2 and 7).
@@ -251,6 +253,28 @@ await test('18. A removes + BANS B → B is blocked, notified', async () => {
     assert(await hasNotif(B.token, 'organism_member_banned'), 'B should have a ban notification');
     const banned = await json(`/v1/organisms/${org2}/members?status=banned`, { headers: auth(A.token) });
     assert((banned.body.data.members || []).some((x: any) => x.ghii === B.name), 'B shows in banned list');
+});
+
+await test('18b. F-552e80ee89: a roster reader who does not manage the organism lists no banned or invited rows but their own; the creator does', async () => {
+    // C is no member of the public org2 (C declined in 17); the roster tier shows C the active roster.
+    const banned = await json(`/v1/organisms/${org2}/members?status=banned`, { headers: auth(C.token) });
+    assert(banned.status === 200 && !(banned.body.data.members || []).some((x: any) => x.ghii === B.name),
+        `a non-manager listed the banned rows: ${JSON.stringify(banned.body.data?.members)}`);
+    const E = await setupOwner('e');
+    const inv = await json(`/v1/organisms/${org2}/invitations`, { method: 'POST', headers: auth(A.token), body: JSON.stringify({ invitee: E.name }) });
+    assert(inv.status === 201, `invite E ${inv.status}`);
+    const invited = await json(`/v1/organisms/${org2}/members?status=invited`, { headers: auth(C.token) });
+    assert(invited.status === 200 && !(invited.body.data.members || []).some((x: any) => x.ghii === E.name),
+        `a non-manager listed who is invited: ${JSON.stringify(invited.body.data?.members)}`);
+    // KEPT: the creator reads every status; a person reads their own row of any status.
+    const byCreator = await json(`/v1/organisms/${org2}/members?status=invited`, { headers: auth(A.token) });
+    assert((byCreator.body.data.members || []).some((x: any) => x.ghii === E.name), `the creator lost the invited list: ${JSON.stringify(byCreator.body.data?.members)}`);
+    const own = await json(`/v1/organisms/${org2}/members?status=invited`, { headers: auth(E.token) });
+    assert((own.body.data.members || []).some((x: any) => x.ghii === E.name), `E does not see their own invited row: ${JSON.stringify(own.body.data?.members)}`);
+    const active = await json(`/v1/organisms/${org2}/members`, { headers: auth(C.token) });
+    assert(active.status === 200 && (active.body.data.members || []).some((x: any) => x.ghii === A.name), `the active roster: ${JSON.stringify(active.body.data?.members)}`);
+    const dec = await json(`/v1/organisms/${org2}/invitations/decline`, { method: 'POST', headers: auth(E.token), body: '{}' });
+    assert(dec.status === 200, `E declines ${dec.status}`);
 });
 
 await test('19. Banned B cannot re-join or be re-invited', async () => {

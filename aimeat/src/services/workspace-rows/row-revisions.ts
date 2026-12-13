@@ -22,9 +22,12 @@
  *   `eco:app#alice@node` are one family, because an owner's agents and apps act for the owner
  *   (ruling 3), and an app grant writes as the owner GHII anyway. An extension writes as
  *   `ext:<name>`, and that name is its family: a name belongs to one installer at a time on a node.
- * @structure writerFamily · settleReplacements · revisionKeepDays · REVISIONS_PER_ROW · RowRevisionView · publicRevision
+ * @structure writerFamily · settleReplacements · planReplacements · revisionKeepDays · REVISIONS_PER_ROW · RowRevisionView · publicRevision
  * @usage const kept = await settleReplacements(storage, caller.identity, records, now);
  * @version-history
+ *   2026-12-13 — planReplacements: settleReplacements without the write, for appendRows, which writes
+ *     the revisions with the rows inside the quota step (F-167076e0a1). settleReplacements unchanged.
+ *   2026-12-13 — REVISIONS_PER_ROW names the writer's newest revision the cap keeps (F-58720ed061).
  *   v1.2.0 — 2026-12-06 — RowRevisionView and publicRevision moved here from row-service.ts (max-file-lines), unchanged.
  *   v1.1.0 — 2026-12-05 — settleReplacements fills the caller's `replaced` set with every row id that existed before the write.
  *   v1.0.0 — 2026-10-22 — Initial (secaudit 2026-10, v80; developer ruling 2026-10-22).
@@ -33,7 +36,12 @@ import { randomUUID } from 'node:crypto';
 import type { Storage, WorkspaceRowRecord, WorkspaceRowRevision } from '../../storage/interface.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 
-/** How many earlier contents one row keeps. The same number a versioned memory record keeps. */
+/**
+ * How many earlier contents one row keeps. The same number a versioned memory record keeps. Past it
+ * the sweep also keeps the newest revision of each writer of the row (storage
+ * pruneWorkspaceRowRevisions), so a writer that alternates two writer families cannot push another
+ * member's kept content out by flooding the row (F-58720ed061).
+ */
 export const REVISIONS_PER_ROW = 20;
 
 /** How long a revision is kept when the space declares no retention window of its own. */
@@ -108,6 +116,18 @@ export function publicRevision(v: WorkspaceRowRevision): RowRevisionView {
 export async function settleReplacements(
   storage: Storage, writer: string, records: WorkspaceRowRecord[], at: string, replaced?: Set<string>,
 ): Promise<string[]> {
+  const revisions = await planReplacements(storage, writer, records, at, replaced);
+  await storage.appendWorkspaceRowRevisions(revisions);
+  return revisions.map(v => v.rowId);
+}
+
+/**
+ * settleReplacements without the write: the revisions to keep, for a caller that writes them with
+ * the rows in one step (row-quota.ts writeWithinQuota, F-167076e0a1). Mutates `records` the same way.
+ */
+export async function planReplacements(
+  storage: Storage, writer: string, records: WorkspaceRowRecord[], at: string, replaced?: Set<string>,
+): Promise<WorkspaceRowRevision[]> {
   for (const r of records) r.updatedBy = writer;
   if (!records.length) return [];
   const { organismId, wsId, namespace } = records[0];
@@ -125,6 +145,5 @@ export async function settleReplacements(
     if (writerFamily(old.createdBy) !== family) r.createdBy = old.createdBy;
     if (writerFamily(lastWriterOf(old)) !== family) revisions.push(revisionOf(old, writer, at));
   }
-  await storage.appendWorkspaceRowRevisions(revisions);
-  return revisions.map(v => v.rowId);
+  return revisions;
 }

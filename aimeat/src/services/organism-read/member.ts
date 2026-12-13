@@ -15,6 +15,9 @@
  *   organismShownTo(storage, id, who) · organismRosterFor(storage, id, who, filter) · organismToJoin(storage, id, who)
  * @usage const gate = await organismMemberGate(storage, id, { sub: req.auth!.sub, owner: req.auth!.owner });
  * @version-history
+ *   2026-12-13 — organismRosterFor: a status other than active (invited, left, removed, banned) lists every
+ *     row only for the organism's owners and admins and the operator in person; anyone else gets their own
+ *     row of it, and the active roster is unchanged (F-552e80ee89).
  *   v1.0.0 — 2026-11-13 — Moved from the workspace routes and mcp/workspaces.ts, which each held a copy
  *     (structure programme 2026-11, unit 2b). organismMemberGate also from the organism search route
  *     and tool; organismForActiveMember from the export route and tool, the same day.
@@ -29,6 +32,7 @@
  */
 import type { Storage, OrganismRecord, OrganismMembershipRecord } from '../../storage/interface.js';
 import { memberRoleOf } from '../workspace/share.js';
+import { isOrganismOwner } from '../organism/ownership.js';
 
 export type MemberGate =
     | { ok: true; organism: OrganismRecord; role: string }
@@ -78,7 +82,13 @@ export async function organismRosterFor(
         const m = who.owner ? await storage.getMembership(organismId, who.owner) : null;
         if (!m || m.status !== 'active') return { ok: false, code: 'HIDDEN' };
     }
-    const members = await storage.listMembers(organismId, { ...(filter.role ? { role: filter.role } : {}), status: filter.status || 'active' });
+    const status = filter.status || 'active';
+    const listed = await storage.listMembers(organismId, { ...(filter.role ? { role: filter.role } : {}), status });
+    // The roster is the ACTIVE members. Who is invited, has left, was removed or banned is a manager's
+    // read (the organism's owners and admins, as the invitation list asks, and the operator in person),
+    // and anyone else gets only their own row of such a status (F-552e80ee89).
+    const manages = !!who.owner && (isOrganismOwner(organism, who.owner) || organism.admins.includes(who.owner));
+    const members = status === 'active' || manages || who.operatorInPerson ? listed : listed.filter(m => !!who.owner && m.ghii === who.owner);
     return { ok: true, organism, members };
 }
 

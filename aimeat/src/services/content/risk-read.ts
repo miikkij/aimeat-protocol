@@ -30,9 +30,13 @@
  *   owner, the writer, or an approver: the item's `held` says so and the caller leaves its content out of
  *   this answer. Nothing is changed or deleted.
  * @structure ReadItem · fileRiskItem · RiskReader · riskReaderOf · ReadRisk · riskForRead · contentRiskWarning · riskRefOf ·
- *   messageRiskItems · commentRiskItems · agentMessageRiskItems · boardRiskItems · heldFromReader · withRisk
+ *   messageRiskItems · commentRiskItems · agentMessageRiskItems · boardRiskItems · heldFromReader ·
+ *   heldFromReaderMany · riskReaderOfContent · withRisk
  * @usage const rr = await riskForRead(deps, caller, items); items.map((it, i) => withRisk(it, rr.items[i]));
  * @version-history
+ *   2026-12-13 — heldFromReaderMany and riskReaderOfContent: a workspace or organism export leaves an item
+ *     held from its AI exporter out of the bundle, as a file download does (portion 7, held content in
+ *     the export).
  *   v1.1.0 — 2026-11-21 — Origin decides what a read checks (ReadItem.from); accepted marks; ref on a marked
  *     item; a read's marks are kept; riskRefOf (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
  *   v1.0.0 — 2026-11-21 — Initial (wish-sis-ll-n-riskimerkinn-t-merkit-n-metadatalla-alkuper-ist-ei-).
@@ -263,6 +267,38 @@ export async function heldFromReader(deps: Deps, reader: RiskReader, subject: Ri
   if (home.kind === 'person' && home.owner === reader.ownerGhii) return false;
   if (s.writtenBy && ownerGhiiOf(s.writtenBy) === reader.ownerGhii) return false;
   return !(await isApprover(deps, home, reader.principal));
+}
+
+/**
+ * heldFromReader for many items of one answer at once, in their order: one read of the stored marks
+ * and one approver question per home. For a door that hands out content with no field beside it (a
+ * workspace or organism export), whose caller leaves the held items out and names them.
+ */
+export async function heldFromReaderMany(deps: Deps, reader: RiskReader, subjects: readonly RiskSubject[]): Promise<boolean[]> {
+  if (deps.config.contentRiskMode === 'off' || reader.inPerson || !subjects.length) return subjects.map(() => false);
+  const stored = await getRiskMarksMany(deps, subjects);
+  const approverOf = new Map<string, boolean>();
+  const out: boolean[] = [];
+  for (let i = 0; i < subjects.length; i++) {
+    const s = stored[i];
+    if (s?.hold?.status !== 'held') { out.push(false); continue; }
+    const home = homeOf(subjects[i]!);
+    if (home.kind === 'person' && home.owner === reader.ownerGhii) { out.push(false); continue; }
+    if (s.writtenBy && ownerGhiiOf(s.writtenBy) === reader.ownerGhii) { out.push(false); continue; }
+    const hk = JSON.stringify(home);
+    if (!approverOf.has(hk)) approverOf.set(hk, await isApprover(deps, home, reader.principal));
+    out.push(!approverOf.get(hk));
+  }
+  return out;
+}
+
+/**
+ * The reader of a content reader (services/classification/reader.ts): the person in person when it
+ * reads as a human with its own identity (an app is named apart from its owner), else an AI reader.
+ */
+export function riskReaderOfContent(r: { kind: string; principal: string; identity: string }): RiskReader {
+  const who = r.identity || r.principal;
+  return { principal: r.principal || who, ownerGhii: who ? ownerGhiiOf(who) : '', inPerson: r.kind === 'system' || (r.kind === 'human' && r.principal === r.identity) };
 }
 
 /**

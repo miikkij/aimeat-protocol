@@ -13,6 +13,10 @@
  * @structure registerWorkspaceRowTools(mcp, deps, caller)
  * @usage registerWorkspaceRowTools(mcp, { storage, config, agentGaii, writerGaii, scopes }, caller);
  * @version-history
+ *   2026-12-13 — aimeat_workspace_rows_delete, _revisions and _restore ask memory:purge beside organism:write
+ *     in the handler, and aimeat_workspace_rows_append asks organism:write or organism:rows, as their REST
+ *     twins do: warn-only scope mode drops the catalog gate, and an agent without memory:purge removed rows
+ *     for good (F-ee43612485).
  *   2026-10-25 — aimeat_workspace_rows_read and aimeat_workspace_rows_stats ask organism:read or
  *     organism:rows, as their REST twins do, and answer SCOPE_DENIED without either
  *     (secaudit2026oct22, workspace-read-tools-missing-rest-scope-word).
@@ -84,6 +88,15 @@ export function registerWorkspaceRowTools(
      */
     const mayReadRows = (): boolean => scopeIsCovered(scopes, 'organism:read') || scopeIsCovered(scopes, 'organism:rows');
     const READ_WORD_REFUSAL = 'SCOPE_DENIED: reading a row space needs the organism:read permission (or organism:rows). Ask the owner for it.';
+    /**
+     * Appending asks organism:write or organism:rows, the words POST .../workspace/rows/:space asks
+     * (requireAnyScope), held here for the reason the read words are: the catalog gate is dropped
+     * in warn-only scope mode (F-ee43612485).
+     */
+    const mayAppendRows = (): boolean => scopeIsCovered(scopes, 'organism:write') || scopeIsCovered(scopes, 'organism:rows');
+    const APPEND_WORD_REFUSAL = 'SCOPE_DENIED: appending rows needs the organism:write permission (or organism:rows). Ask the owner for it.';
+    /** Both words of the row delete, on REST and here: organism:write and memory:purge (F-ee43612485). */
+    const purgeWordsMissing = (): string[] => ['organism:write', 'memory:purge'].filter(w => !scopeIsCovered(scopes, w));
 
     /** One place that renders a service refusal, so every row tool fails with the same sentence. */
     const rowFail = (err: unknown): TextResult => {
@@ -95,6 +108,7 @@ export function registerWorkspaceRowTools(
         inputSchema: zodShapeFor('aimeat_workspace_rows_append'),
         annotations: annotationsFor('aimeat_workspace_rows_append') },
         async ({ organism_id, ws, space, body, row_id, occurred_at, rows }): Promise<TextResult> => {
+            if (!mayAppendRows()) return fail(APPEND_WORD_REFUSAL);
             try {
                 const list = Array.isArray(rows) && rows.length
                     ? rows.map(r => ({ rowId: r.row_id ?? r.rowId, occurredAt: r.occurred_at ?? r.occurredAt, body: r.body }))
@@ -147,8 +161,10 @@ export function registerWorkspaceRowTools(
             // TWO WORDS, AS ON REST. The tool's own gate is memory:purge (catalog/scopes.ts), because
             // a removed row cannot come back; organism:write is what the DELETE routes asked before
             // that, and an app grant holds purge without it (routes/organisms/workspace-rows.ts).
-            if (!scopeIsCovered(scopes, 'organism:write')) {
-                return fail('SCOPE_DENIED: removing rows changes a workspace, which needs the organism:write permission beside memory:purge. Ask the owner for it.');
+            // Both are asked here, because warn-only scope mode drops the catalog gate (F-ee43612485).
+            const missing = purgeWordsMissing();
+            if (missing.length) {
+                return fail(`SCOPE_DENIED: removing rows changes a workspace, which needs the organism:write and memory:purge permissions; this session lacks ${missing.join(' and ')}. Ask the owner for it.`);
             }
             try {
                 if (row_id) {
@@ -161,9 +177,12 @@ export function registerWorkspaceRowTools(
         });
 
     // A row's kept revisions (services/workspace-rows/row-revisions.ts): the same two words as the
-    // delete, memory:purge as the catalog gate and organism:write asked here, as REST asks both.
-    const purgeWordsHeld = (): TextResult | null => scopeIsCovered(scopes, 'organism:write') ? null
-        : fail('SCOPE_DENIED: a row\'s kept revisions are for whoever may remove rows, which needs the organism:write permission beside memory:purge. Ask the owner for it.');
+    // delete, memory:purge as the catalog gate and both asked here, as REST asks both (F-ee43612485).
+    const purgeWordsHeld = (): TextResult | null => {
+        const missing = purgeWordsMissing();
+        return missing.length === 0 ? null
+            : fail(`SCOPE_DENIED: a row's kept revisions are for whoever may remove rows, which needs the organism:write and memory:purge permissions; this session lacks ${missing.join(' and ')}. Ask the owner for it.`);
+    };
 
     mcp.registerTool('aimeat_workspace_rows_revisions', { description: descriptionFor('aimeat_workspace_rows_revisions'),
         inputSchema: zodShapeFor('aimeat_workspace_rows_revisions'),

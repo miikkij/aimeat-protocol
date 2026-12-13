@@ -12,10 +12,14 @@
  * @usage
  *   const view = await structureTimelineFor(current, history, wsId => canReadWorkspace(...));
  * @version-history
+ *   2026-12-13 — A version whose only change is inside a workspace the reader may not read names no
+ *     actor and no time (_actor, _recordedAt), and an earlier such version is left out of the timeline;
+ *     the current version stays (F-20e70d5a98).
  *   v1.0.0 — 2026-12-11 — Initial (F-dffed8c1b9). A version that changed a hidden workspace keeps only
  *     the rewritten change line as its event, since the act's own words name the space and the count.
  */
 import { diffSummary, type StructureFingerprint } from './snapshot.js';
+import { stableStringify } from '../../utils/stable-json.js';
 
 /** One version of the timeline: the record's value with its fingerprint and change line. */
 export interface TimelineVersion { value: unknown }
@@ -52,7 +56,13 @@ export async function structureTimelineFor<T extends TimelineVersion>(
   });
   // What a hidden workspace looked like in each version, to tell which versions changed inside one.
   const hiddenState = versions.map(v => JSON.stringify((fingerprintOf(v)?.workspaces ?? []).filter(w => hidden.has(w.id))));
-  return versions.map((v, i) => {
+  // A version the reader sees no difference in, against the version before it: its change was made
+  // only inside a hidden workspace (a version is recorded only when the structure changed). Who made
+  // it and when are not the reader's (F-20e70d5a98).
+  const visibleState = pruned.map(fp => (fp ? stableStringify(fp) : null));
+  const hiddenOnly = (i: number): boolean =>
+    i + 1 < versions.length && visibleState[i] !== null && visibleState[i] === visibleState[i + 1];
+  const shown = versions.map((v, i) => {
     const fp = pruned[i];
     if (!fp) return v;
     const value = v.value as StructureValue;
@@ -71,6 +81,11 @@ export async function structureTimelineFor<T extends TimelineVersion>(
       : touchedHidden ? diff
       : original && value._event.endsWith(original) ? `${value._event.slice(0, value._event.length - original.length)}${diff}`
       : value._event;
-    return { ...v, value: { ...value, fingerprint: fp, _diff: diff, ...(event !== undefined ? { _event: event } : {}) } };
+    const shownValue: StructureValue = { ...value, fingerprint: fp, _diff: diff, ...(event !== undefined ? { _event: event } : {}) };
+    if (hiddenOnly(i)) { delete shownValue._actor; delete shownValue._recordedAt; }
+    return { ...v, value: shownValue };
   });
+  // The current version (first) stays, since it is the structure now; an earlier version the reader
+  // sees no difference in is left out, so the timeline does not count the changes made inside.
+  return shown.filter((_, i) => i === 0 || !hiddenOnly(i));
 }

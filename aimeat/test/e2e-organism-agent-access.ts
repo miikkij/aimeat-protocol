@@ -15,6 +15,9 @@
  *   itself. The last part checks return_url on aimeat_organism_invite_email.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=organism-agent-access
  * @version-history
+ *   2026-12-13 — An unlisted agent of an invited person is not told of the invitation on GET
+ *     /v1/organisms/invitations/mine, aimeat_organism_invitations or /v1/home/waiting; the person in
+ *     person sees and declines it (F-a5f3e4fbf8).
  *   2026-11-11 — aimeat_organism_agent_attach exists over MCP and refuses, under "listed", an agent
  *     whose owner did not give it account:security.
  *   2026-11-10 — Under "all", the creator's agent that is still on the list writes the workspace
@@ -329,6 +332,25 @@ async function run() {
         assert(listedList.status === 200 && JSON.stringify(listedList.body.data).includes('owner-form'), `the listed agent could not list the forms: ${listedList.status}`);
         const listedDel = await json(`/v1/intake/forms?organism_id=${orgId}&ws=${wsId}&form_id=listed-form`, { method: 'DELETE', headers: bearer(A.agent.token) });
         assert(listedDel.status === 200, `the listed agent could not delete its form: ${listedDel.status} ${JSON.stringify(listedDel.body?.error)}`);
+    });
+
+    // F-a5f3e4fbf8: the caller's own name invitations listed an organism that does not admit the
+    // calling agent, while /v1/organisms/waiting left it out for the reason that its name is its own.
+    await test('an unlisted agent of an invited person is not told of the invitation; the person in person is', async () => {
+        const C = await setupParty('c');
+        const inv = await json(`/v1/organisms/${orgId}/invitations`, { method: 'POST', headers: bearer(A.ownerToken), body: JSON.stringify({ invitee: C.owner }) });
+        assert(inv.status === 201, `invite C ${inv.status}: ${JSON.stringify(inv.body?.error)}`);
+        const rest = await json('/v1/organisms/invitations/mine', { headers: bearer(C.agent.token) });
+        assert(rest.status === 200 && !JSON.stringify(rest.body.data).includes(orgId), `GET /v1/organisms/invitations/mine named the organism to an unlisted agent: ${rest.status} ${JSON.stringify(rest.body.data ?? rest.body.error).slice(0, 300)}`);
+        const tool = await callTool(C, 'aimeat_organism_invitations', {});
+        assert(!tool.text.includes(orgId), `aimeat_organism_invitations named the organism to an unlisted agent: ${tool.text.slice(0, 300)}`);
+        const home = await json('/v1/home/waiting', { headers: bearer(C.agent.token) });
+        assert(!JSON.stringify(home.body).includes(orgId), `/v1/home/waiting named the organism to an unlisted agent: ${home.status} ${JSON.stringify(home.body).slice(0, 300)}`);
+        // KEPT: the person in person sees and answers the invitation.
+        const own = await json('/v1/organisms/invitations/mine', { headers: bearer(C.ownerToken) });
+        assert(own.status === 200 && JSON.stringify(own.body.data).includes(orgId), `C in person does not see the invitation: ${own.status} ${JSON.stringify(own.body.data ?? own.body.error).slice(0, 300)}`);
+        const dec = await json(`/v1/organisms/${orgId}/invitations/decline`, { method: 'POST', headers: bearer(C.ownerToken), body: '{}' });
+        assert(dec.status === 200, `C declines: ${dec.status} ${JSON.stringify(dec.body?.error)}`);
     });
 
     await test('a listed agent reads the organism record through the owner-scope paths (v57 positive control)', async () => {

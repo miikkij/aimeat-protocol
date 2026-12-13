@@ -7,6 +7,9 @@
  *   export/import, workspace wipe, and archive/unarchive. Extracted from src/routes/organisms.ts to
  *   satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — GET /agents/activity asks an ecosystem app the read decision for every workspace: the
+ *     manager and own-workspace shortcuts are about the owner, and skipped the app's data-area check
+ *     (coherence review C3, as services/workspace/export.ts).
  *   2026-12-12 — POST /workspace/share/unlock counts wrong passwords per share as well as per address:
  *     past 50 in an hour each check on the share waits before the comparison and the right password
  *     still opens it (unit review 2026-12-10, F-02eef408e1).
@@ -122,7 +125,7 @@ import { requireAuth, requireRole, requireScope, requireExternalPrincipal } from
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { windowCounter } from '../../services/ephemeral-claims.js';
 import { waitOutGuesses } from '../../utils/guess-delay.js';
-import { resolveIdentity, parseGaiiLoose, isSameOwner, localAccountName, buildGAII } from '../../utils/gaii.js';
+import { resolveIdentity, parseGaiiLoose, isSameOwner, localAccountName, buildGAII, isGEAI } from '../../utils/gaii.js';
 import { readAvatarsOrEmpty } from '../../services/agent/avatar.js';
 import { authorizeRead } from '../../services/access-guard.js';
 import { emitChange } from '../../services/event-bus.js';
@@ -276,8 +279,11 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
     if (!(await memberRole(req, organism, id))) { res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Not an active member of this organism')); return; }
     const callerGaii = resolveIdentity(req.auth!, config.nodeId);
     const ownerName = req.auth!.owner as string;
-    // An org manager (creator/admin) can read every workspace → skip the per-ws probe.
-    const manager = await isOrgManager(storage, id, ownerName);
+    // An org manager (creator/admin) can read every workspace → skip the per-ws probe. Both shortcuts
+    // (a manager, a workspace the owner created) are about the OWNER: an ecosystem app riding them is
+    // probed, so its data-area check is asked (canReadWsManifest; coherence review C3, as the export).
+    const ownersShortcut = !isGEAI(callerGaii);
+    const manager = ownersShortcut && await isOrgManager(storage, id, ownerName);
     // Registry → readable workspaces + names, each from the registry copy that counts: the first copy
     // in store order could name a demoted admin the creator, who then skipped the read probe
     // (secaudit2026nov23, item 8).
@@ -288,10 +294,11 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
     // reads into ONE cross-owner key-IN query, then decide each from its pre-fetched manifest (identical
     // semantics to per-ws canReadWs).
     const wss: Array<{ id: string; name: string }> = [];
-    const toProbe = candidates.filter(w => w.createdBy !== ownerName && !manager);
+    const ownCreated = (w: { createdBy: string }) => ownersShortcut && w.createdBy === ownerName;
+    const toProbe = candidates.filter(w => !ownCreated(w) && !manager);
     const manifests: Map<string, MemoryRecord> = toProbe.length ? await readWsManifests(id, toProbe.map(w => w.id)) : new Map();
     for (const w of candidates) {
-      if (w.createdBy === ownerName || manager) { wss.push({ id: w.id, name: w.name }); continue; }
+      if (ownCreated(w) || manager) { wss.push({ id: w.id, name: w.name }); continue; }
       if (await canReadWsManifest(callerGaii, `organism.${id}.w.${w.id}.meta.manifest`, manifests.get(w.id) ?? null)) wss.push({ id: w.id, name: w.name });
     }
     // Single scan of organism.{id}.w. → bucket by ws (per-ws fallback above the cap).

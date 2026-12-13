@@ -7,6 +7,8 @@
  *   invite-time role + workspace grants, pending-invite edit/cancel), DIRECT member add, and agent
  *   attach/detach. Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — GET /invitations/mine leaves out an organism that does not admit the calling agent
+ *     (name-invitations.ts, F-a5f3e4fbf8).
  *   2026-12-11 — POST and DELETE /:id/admins change the admins list by one name in one statement
  *     (storage changeOrganismAdmins), in the transaction of the membership's role, so a promotion and a
  *     demotion at the same moment both land (F-b0c9c9fdcd). A demotion first hands the organism-level
@@ -561,7 +563,7 @@ export function registerOrganismMembershipRoutes(router: Router, config: AimeatC
   router.get('/v1/organisms/invitations/mine', requireAuth(), requireRestScope('organism:read'), requireRole('agent'), async (req, res) => {
     const callerGhii = req.auth!.owner as string;
     // services/organism-read/name-invitations.ts, which aimeat_organism_invitations asks too.
-    const invitations = (await nameInvitationsOf(storage, { owner: callerGhii })).map(({ membership: m, organism: org }) =>
+    const invitations = (await nameInvitationsOf(storage, { owner: callerGhii, principal: resolveIdentity(req.auth!, config.nodeId) })).map(({ membership: m, organism: org }) =>
       ({ membership: m, organism: { id: org.id, name: org.name, description: org.description, type: org.type, visibility: org.visibility } }));
     res.json(success(config.nodeId, { invitations, total: invitations.length }));
   });

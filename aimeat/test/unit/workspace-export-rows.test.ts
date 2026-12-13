@@ -9,6 +9,8 @@
  *   that shows and lets out everything.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workspace-export-rows.test.ts
  * @version-history
+ *   2026-12-13 — Rows appended after the import checked the quota do not let it write past the quota; the
+ *     same plan is written whole once there is room (F-167076e0a1).
  *   2026-12-13 — The config carries the node's default memory limits, which the restore now asks
  *     (security audit 2026-12-13, F-8c0ad3864f); no assertion changed.
  *   2026-10-16 — A workspace past one read page (10 050 records, the manifest at the end of key order) is exported whole (QA audit F06c-01).
@@ -18,6 +20,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { collectWorkspace, EXPORT_RECORD_LIMIT } from '../../src/services/workspace/export.js';
 import { restoreWorkspace } from '../../src/services/workspace/import.js';
+import { prepareRowRestore, writeRestoredRows } from '../../src/services/workspace/transfer-rows.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage, OrganismRecord, OrganismMembershipRecord, WorkspaceRowRecord } from '../../src/storage/interface.js';
 import type { ContentReader } from '../../src/services/classification/reader.js';
@@ -146,4 +149,21 @@ describe('the row spaces in a workspace export and import', () => {
     expect(json.objects.filter(o => o.namespace === 'notes')).toHaveLength(1);
     expect(json.truncated).toEqual([]);
   }, 60_000);
+
+  // F-167076e0a1: the import checked the row quota when it prepared the rows and wrote them later in
+  // separate statements, so rows appended in the organism meanwhile took both past the quota.
+  it('rows appended after the import checked the quota do not let the import write past it; rows that fit are written', async () => {
+    const config = { ...baseConfig, wsRowsMaxPerWorkspace: 5 } as AimeatConfig;
+    const deps = { storage: storage as unknown as Storage, config };
+    const bundle = [0, 1].map(i => ({ namespace: 'crm.mail', rowId: `in-${i}`, body: { from: 'x@y', subject: `i${i}` }, occurredAt: at }));
+    const plan = await prepareRowRestore(deps, { orgId: ORG, ws: WS, manifest: MANIFEST, rows: bundle, importerIdentity: ALICE });
+    expect(plan.records).toHaveLength(2);   // 3 rows + 2 fit under 5 when the check runs
+    await storage.appendWorkspaceRows([row('late', 'late@x')]);   // an append in between: 4 rows
+    await expect(writeRestoredRows(deps, plan.records)).rejects.toMatchObject({ code: 'QUOTA_EXCEEDED' });
+    expect((await storage.workspaceRowUsage({ organismId: ORG, wsId: WS })).rows).toBe(4);
+    // KEPT: with the room there, the same plan is written whole.
+    await storage.deleteWorkspaceRow(ORG, WS, 'crm.mail', 'late');
+    expect(await writeRestoredRows(deps, plan.records)).toBe(2);
+    expect((await storage.workspaceRowUsage({ organismId: ORG, wsId: WS })).rows).toBe(5);
+  });
 });

@@ -18,11 +18,17 @@
  *   first key of the new workspace exists. A row keeps its id, its body and when it happened; it is
  *   written now, by the importer. A row of a space the bundle's manifest does not declare as a row
  *   space is not written and is named.
- * @structure ExportRow · ExportTruncation · collectRowSpaces() · prepareRowRestore() · writeRestoredRows()
+ * @structure ExportRow · ExportTruncation · leaveHeld() · collectRowSpaces() · prepareRowRestore() · writeRestoredRows()
  * @usage
  *   const { rows, leftOut, truncated } = await collectRowSpaces(deps, { orgId, ws, manifest, reader });
  *   const plan = await prepareRowRestore(deps, { orgId, ws: newWs, manifest, rows, importerIdentity });
  * @version-history
+ *   2026-12-13 — leaveHeld: an export leaves out a row (and, through export.ts, a record) held from its AI
+ *     exporter for its content risk marks and names it in leftOut; the bundle has no field to carry the
+ *     hold, and the organism export gave a plain member's agent the held body (portion 7).
+ *   2026-12-13 — writeRestoredRows writes the rows in one step with the quota count (row-quota.ts
+ *     writeWithinQuota) and takes { storage, config }; the import calls it before its first other write
+ *     (F-167076e0a1).
  *   2026-12-13 — The import refuses a row larger than the limit for one row (wsRowsMaxRowKb) with
  *     413 ROW_TOO_LARGE before anything is written, as every append does (security audit 2026-12-13,
  *     F-9cd5b98e1e).
@@ -39,6 +45,9 @@ import { leftOutOf, type LeftOut } from '../classification-exits.js';
 import { isRowBackedSpace } from './meta-read.js';
 import { resolveRowSpace, columnsForBody, WorkspaceRowError, type RowObjectType } from '../workspace-rows/row-space.js';
 import { enforceQuota } from '../workspace-rows/row-service.js';
+import { writeWithinQuota } from '../workspace-rows/row-quota.js';
+import { heldFromReaderMany, riskReaderOfContent } from '../content/risk-read.js';
+import type { RiskSubject } from '../content/risk-store.js';
 
 /** One row as a workspace export carries it. */
 export interface ExportRow {
@@ -55,6 +64,25 @@ const PAGE = 500;
 
 const rowSpacesOf = (manifest: unknown): RowObjectType[] =>
   (((manifest as { objectTypes?: RowObjectType[] } | null)?.objectTypes) ?? []).filter((t) => isRowBackedSpace(t) && (t.namespace || t.name));
+
+/**
+ * The items an export may hand this exporter, and the ones held from it for their content risk marks
+ * (services/content/risk-read.ts heldFromReaderMany). A bundle carries no field beside an item, so a
+ * held item stays behind as a file download does, and is named in `leftOut`. The person in person, the
+ * home's owner, the writer and an approver (the workspace's creator, an organism admin) are not held.
+ */
+export async function leaveHeld<T>(
+  deps: Deps, reader: ContentReader, items: readonly T[], subjectOf: (item: T) => RiskSubject, keyOf: (item: T) => string,
+): Promise<{ kept: T[]; leftOut: LeftOut[] }> {
+  const held = await heldFromReaderMany(deps, riskReaderOfContent(reader), items.map(subjectOf));
+  return {
+    kept: items.filter((_, i) => !held[i]),
+    leftOut: items.filter((_, i) => held[i]).map((it) => ({
+      key: keyOf(it), label: 'content-risk-held', from: 'own' as const,
+      reason: 'held for its content risk marks until the workspace creator or an organism admin releases it',
+    })),
+  };
+}
 
 /** Every row of every row space the manifest declares, as the exporter may take them out. */
 export async function collectRowSpaces(
@@ -83,8 +111,11 @@ export async function collectRowSpaces(
       // A row label is set at the caller-visible rowId (classification/labels.ts targetOf).
       const target = (r: WorkspaceRowRecord) => rowTarget(orgId, ws, space.name, r.rowId);
       const shown = await reader.show(page.rows, target);
-      const { kept, left } = await reader.leave(shown, target, { kind: 'export', organismId: orgId });
+      const { kept: leaving, left } = await reader.leave(shown, target, { kind: 'export', organismId: orgId });
       leftOut.push(...leftOutOf(left, (r) => `${space.namespace}/${r.rowId}`));
+      const { kept, leftOut: held } = await leaveHeld(deps, reader, leaving,
+        (r) => ({ kind: 'row', org: orgId, ws, space: space.namespace, id: r.rowId }), (r) => `${space.namespace}/${r.rowId}`);
+      leftOut.push(...held);
       for (const r of kept) {
         rows.push({ namespace: space.namespace, rowId: r.rowId, occurredAt: r.occurredAt, createdAt: r.createdAt, updatedAt: r.updatedAt, createdBy: r.createdBy, body: r.body });
       }
@@ -145,8 +176,13 @@ export async function prepareRowRestore(
   return { records: deduped, skipped };
 }
 
-/** Write prepared rows in batches. Answers how many were written. */
-export async function writeRestoredRows(storage: Storage, records: WorkspaceRowRecord[]): Promise<number> {
-  for (let i = 0; i < records.length; i += PAGE) await storage.appendWorkspaceRows(records.slice(i, i + PAGE));
+/**
+ * Write prepared rows in one step with the quota count (row-quota.ts writeWithinQuota), so an append
+ * in the same organism meanwhile cannot take both past the quota that prepareRowRestore checked
+ * (F-167076e0a1). A refusal throws QUOTA_EXCEEDED having written none of them; the import calls this
+ * before its first other write, so nothing is half restored. Answers how many were written.
+ */
+export async function writeRestoredRows(deps: Deps, records: WorkspaceRowRecord[]): Promise<number> {
+  if (records.length) await writeWithinQuota(deps, records, []);
   return records.length;
 }

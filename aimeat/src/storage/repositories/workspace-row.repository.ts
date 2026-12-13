@@ -28,6 +28,10 @@
  *   - deleteWorkspaceRowsOf(org, ws?)         -- a deleted workspace's or organism's rows and revisions
  * @usage import type { WorkspaceRowRepository } from './repositories/workspace-row.repository.js';
  * @version-history
+ *   2026-12-13 — appendWorkspaceRowsWithinQuota: the quota check and the write of an append as one
+ *     step, so parallel batches cannot pass the quota together (F-167076e0a1).
+ *   2026-12-13 — pruneWorkspaceRowRevisions keeps the newest revision of each writer of a row past the
+ *     per-row cap, so replacements by others never push one writer's content out (F-58720ed061).
  *   v1.4.0 — 2026-11-20 — aggregateWorkspaceRows: an organism's own measure over the rows (value signals, phase 1).
  *   v1.3.0 — 2026-11-11 — deleteWorkspaceRowsOf: a workspace delete removes its rows and revisions,
  *     which no route could reach once the manifest was gone (incident 2026-10-23).
@@ -47,6 +51,7 @@ import type {
   WorkspaceRowScope,
   WorkspaceRowRevision,
 } from '../interface.js';
+import type { WorkspaceRowLimits, WorkspaceRowQuotaAnswer } from '../workspace-row-quota.js';
 
 export interface WorkspaceRowRepository {
   /**
@@ -56,6 +61,17 @@ export interface WorkspaceRowRepository {
    * needs and none of them would build for themselves.
    */
   appendWorkspaceRows(rows: WorkspaceRowRecord[]): Promise<void>;
+
+  /**
+   * The quota check and the write of one append as one step (F-167076e0a1): the workspace's row
+   * count and the organism's bytes are read, and `revisions` and `rows` (all of one organism and
+   * workspace) are written only when `rows` fits under both limits (storage/workspace-row-quota.ts).
+   * Parallel appends to the same organism are serialised, so each reads what the one before left.
+   * A refusal names the limit and the usage read, and writes nothing.
+   */
+  appendWorkspaceRowsWithinQuota(
+    rows: WorkspaceRowRecord[], revisions: WorkspaceRowRevision[], limits: WorkspaceRowLimits,
+  ): Promise<WorkspaceRowQuotaAnswer>;
 
   getWorkspaceRow(
     organismId: string, wsId: string, namespace: string, rowId: string,
@@ -124,7 +140,8 @@ export interface WorkspaceRowRepository {
 
   /**
    * Age the revisions of one space: those replaced before `before`, those whose row is gone, and all
-   * but the newest `keepPerRow` of each row. Returns the count.
+   * but the newest `keepPerRow` of each row, except that the newest revision of each writer
+   * (`updatedBy`) of a row is kept past the cap (F-58720ed061). Returns the count.
    */
   pruneWorkspaceRowRevisions(
     organismId: string, wsId: string, namespace: string, before: string, keepPerRow: number,

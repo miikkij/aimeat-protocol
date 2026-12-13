@@ -266,4 +266,35 @@ await test('t13 alice removes a workspace level with null over REST, and the hel
     assert(!pub.isError, `the publish runs with no level: ${pub.text.slice(0, 200)}`);
 });
 
+// C1 (portion 7 coherence review): a row append and a row restore asked the agent policy before the
+// row checks and the revision lookup, so an agent's write that could only be refused filed an approval.
+await test('t14 at L1 a row append or restore that cannot happen is answered and files no approval; a real append still waits', async () => {
+    const o = await json('/v1/organisms', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ name: `Rows held ${stamp}`, type: 'project', join_policy: 'invite', visibility: 'private' }) });
+    const org = o.body.data.organism?.id ?? o.body.data.id;
+    const manifest = { ...notesManifest, objectTypes: [{ name: 'inbound', schemaRef: 'schema:inbound@1', namespace: 'shared.inbound', backing: 'rows', writeRole: 'member' }] };
+    const w = await json(`/v1/organisms/${org}/workspaces`, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ name: 'Inbound', manifest }) });
+    assert(w.status === 201, `workspace ${w.status} ${JSON.stringify(w.body.error ?? '')}`);
+    const ws = w.body.data.ws;
+    const l1 = await json(`/v1/organisms/${org}`, { method: 'PUT', headers: auth(alice.token), body: JSON.stringify({ agent_policy: { level: 'L1' } }) });
+    assert(l1.status === 200, `L1 ${l1.status} ${JSON.stringify(l1.body.error ?? '')}`);
+    const purger = await makeAgent(BASE, alice, ['organism:read', 'organism:write', 'memory:read', 'memory:write', 'memory:purge']);
+    const rows = `/v1/organisms/${org}/workspace/rows/inbound?ws=${ws}`;
+    const seeded = await json(rows, { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ row_id: 'r-1', body: { msg: 'by alice' } }) });
+    assert(seeded.status === 200, `alice appends in person: ${seeded.status} ${JSON.stringify(seeded.body.error ?? '')}`);
+    const filed = async () => ((await json(`/v1/organisms/${org}/approvals?status=pending`, { headers: auth(alice.token) })).body?.data?.approvals ?? []) as any[];
+
+    const bad = await json(rows, { method: 'POST', headers: auth(purger.token), body: JSON.stringify({ rows: [{ row_id: 'r-2', body: 'not an object' }] }) });
+    assert(bad.status === 400 && bad.body.error?.code === 'INVALID_ROW', `a malformed row: ${bad.status} ${JSON.stringify(bad.body.error ?? '')}`);
+    const restore = await json(`/v1/organisms/${org}/workspace/rows/inbound/r-1/revisions/none-${stamp}/restore?ws=${ws}`, { method: 'POST', headers: auth(purger.token), body: '{}' });
+    assert(restore.status === 404 && restore.body.error?.code === 'NOT_FOUND', `a restore of a missing revision: ${restore.status} ${JSON.stringify(restore.body.error ?? '')}`);
+    const none = await filed();
+    assert(none.length === 0, `no approval was filed: ${JSON.stringify(none.map(a => `${a.action} ${a.prompt}`))}`);
+
+    // The designed use: an append that can happen still waits for alice.
+    const real = await json(rows, { method: 'POST', headers: auth(purger.token), body: JSON.stringify({ row_id: 'r-3', body: { msg: 'by the agent' } }) });
+    assert(real.body.error?.code === 'AGENT_APPROVAL_REQUIRED', `a real append waits: ${real.status} ${JSON.stringify(real.body.error ?? real.body.data)}`);
+    const one = await filed();
+    assert(one.length === 1 && one[0].action === 'agent-policy:write', `one approval for the real append: ${JSON.stringify(one.map(a => a.action))}`);
+});
+
 finish();

@@ -20,6 +20,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-warn-only-scopes
  * @version-history
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22, warn-only-drops-sole-gate-on-outside-wildcard-tools).
+ *   2026-12-13 — The row tools on a warn-only node: organism:write without memory:purge removes no row and
+ *     lists or restores no revision, read words alone append nothing; with the words, each works (F-ee43612485).
  *   2026-11-15 — Audit M115: a memory:read agent is refused aimeat_extension_install and nothing is installed.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -127,6 +129,51 @@ try {
         assert(!list.isError && JSON.stringify(list.data).includes(SECRET), `secret_list: ${list.text.slice(0, 200)}`);
         const access = await callTool(s, 'aimeat_access_list', {});
         assert(!access.isError, `access_list: ${access.text.slice(0, 200)}`);
+    });
+
+    await test('F-ee43612485: the row tools hold memory:purge and the append word on a warn-only node, as their REST twins do', async () => {
+        const o = await json('/v1/organisms', { method: 'POST', headers: bearer(owner.token), body: JSON.stringify({ name: `Warn rows ${TAG}`, description: 'x', type: 'project', join_policy: 'invite_only', visibility: 'private' }) });
+        assert(o.status === 201, `organism: ${o.status} ${JSON.stringify(o.body?.error)}`);
+        const org = o.body.data.organism.id as string;
+        const w = await json(`/v1/organisms/${org}/workspaces`, { method: 'POST', headers: bearer(owner.token), body: JSON.stringify({ name: 'Log', manifest: { objectTypes: [
+            { name: 'log', schemaRef: 'schema:log@1', namespace: 'ops.log', backing: 'rows', writeRole: 'member', mode: 'records' },
+        ] } }) });
+        assert(w.status === 201, `workspace: ${w.status} ${JSON.stringify(w.body?.error)}`);
+        const ws = w.body.data.ws as string;
+        const rowsUrl = `/v1/organisms/${org}/workspace/rows/log?ws=${ws}`;
+        const seed = await json(rowsUrl, { method: 'POST', headers: bearer(owner.token), body: JSON.stringify({ row_id: 'r-1', body: { msg: 'kept' } }) });
+        assert(seed.status === 200, `seed: ${seed.status} ${JSON.stringify(seed.body?.error)}`);
+        const count = async () => (await json(`/v1/organisms/${org}/workspace/rows/log/stats?ws=${ws}`, { headers: bearer(owner.token) })).body?.data?.stats?.rows;
+        const writer = await makeAgent(BASE, owner, ['organism:read', 'organism:write', 'memory:read']);
+        const purger = await makeAgent(BASE, owner, ['organism:read', 'organism:write', 'memory:read', 'memory:purge']);
+        const at = { organism_id: org, ws, space: 'log' };
+
+        // REFUSED: organism:write without memory:purge removes nothing, as on REST (DELETE asks both words).
+        const sw = await openSession(BASE, writer.token, 'warn-rows-writer');
+        const del = await callTool(sw, 'aimeat_workspace_rows_delete', { ...at, row_id: 'r-1' });
+        assert(del.isError && /SCOPE_DENIED/.test(del.text) && /memory:purge/.test(del.text), `delete without memory:purge: ${del.text.slice(0, 200)}`);
+        const before = await callTool(sw, 'aimeat_workspace_rows_delete', { ...at, before: new Date(Date.now() + 60_000).toISOString() });
+        assert(before.isError && /SCOPE_DENIED/.test(before.text), `delete by age without memory:purge: ${before.text.slice(0, 200)}`);
+        for (const tool of ['aimeat_workspace_rows_revisions', 'aimeat_workspace_rows_restore']) {
+            const r = await callTool(sw, tool, { ...at, row_id: 'r-1', revision_id: 'x' });
+            assert(r.isError && /SCOPE_DENIED/.test(r.text) && /memory:purge/.test(r.text), `${tool} without memory:purge: ${r.text.slice(0, 200)}`);
+        }
+        assert(await count() === 1, 'the row is still there');
+        // REFUSED: read words only append nothing (REST asks organism:write or organism:rows).
+        const sn = await openSession(BASE, narrow.token, 'warn-rows-narrow');
+        const app = await callTool(sn, 'aimeat_workspace_rows_append', { ...at, row_id: 'r-2', body: { msg: 'by a reader' } });
+        assert(app.isError && /SCOPE_DENIED/.test(app.text), `append with read words only: ${app.text.slice(0, 200)}`);
+        assert(await count() === 1, 'nothing was appended');
+
+        // KEPT: organism:write appends, and memory:purge beside it removes.
+        const ok = await callTool(sw, 'aimeat_workspace_rows_append', { ...at, row_id: 'r-3', body: { msg: 'by the writer' } });
+        assert(!ok.isError && ok.data?.written === 1, `append with organism:write: ${ok.text.slice(0, 200)}`);
+        const sp = await openSession(BASE, purger.token, 'warn-rows-purger');
+        const gone = await callTool(sp, 'aimeat_workspace_rows_delete', { ...at, row_id: 'r-3' });
+        assert(!gone.isError, `delete with both words: ${gone.text.slice(0, 200)}`);
+        const revs = await callTool(sp, 'aimeat_workspace_rows_revisions', { ...at, row_id: 'r-1' });
+        assert(!revs.isError, `revisions with both words: ${revs.text.slice(0, 200)}`);
+        assert(await count() === 1, 'one row left');
     });
 
     await test('KEPT: warn-only still answers a tool whose word a wildcard carries', async () => {

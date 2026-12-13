@@ -17,6 +17,9 @@
  * @structure importWorkspace(storage, config, { orgId, importerGaii, importerOwner, caller, zip }) -> result
  * @usage import { importWorkspace } from './import.js';
  * @version-history
+ *   2026-12-13 -- The rows are written first of the writes, in one step with the row quota count
+ *     (transfer-rows.ts writeRestoredRows), so a parallel append cannot take the restore past the quota
+ *     and a refusal still restores nothing (F-167076e0a1).
  *   2026-12-13 -- Everything a restore writes is planned first and held to the limits a direct write
  *     answers to, before the first write: the memory ceilings over every record (413 QUOTA_EXCEEDED),
  *     the size bounds of a section index (400 INVALID_INPUT), and a schema lock only for a namespace
@@ -278,6 +281,13 @@ export async function restoreWorkspace(
     throw new RestoreRefused(fits.refusal.status, fits.refusal.code, `${at}${said}${said.endsWith('.') ? '' : '.'} Nothing was restored.`);
   }
 
+  // 0d) The rows of the row spaces, as prepared above, FIRST of the writes: the quota is counted in the
+  // same step as their write (transfer-rows.ts writeRestoredRows, F-167076e0a1), so an append in the
+  // organism meanwhile that leaves no room refuses the restore with nothing written. A row of a space
+  // the bundle's manifest does not declare as a row space is named with the skipped records.
+  const rows = await writeRestoredRows({ storage, config }, rowPlan.records);
+  skippedUndeclared.push(...rowPlan.skipped);
+
   // 1) Re-lock the schemas.
   let schemas = 0;
   for (const { ns, schema, mode } of schemaPlan) {
@@ -317,10 +327,7 @@ export async function restoreWorkspace(
     if (o.role === 'latest') contentRiskAfterWrite({ storage, config }, { kind: 'memory', owner: importerGaii, key }, { point: 'intake' });
   }
 
-  // 4c) The rows of the row spaces, as prepared above. A row of a space the bundle's manifest does
-  // not declare as a row space is named with the skipped records.
-  const rows = await writeRestoredRows(storage, rowPlan.records);
-  skippedUndeclared.push(...rowPlan.skipped);
+  // 4c) The rows written at 0d are content from outside: their risk marks are written beside them.
   for (const r of rowPlan.records) {
     contentRiskAfterWrite({ storage, config }, { kind: 'row', org: orgId, ws: newWs, space: r.namespace, id: r.rowId }, { point: 'intake', text: contentRiskTextOf(r.body) });
   }
