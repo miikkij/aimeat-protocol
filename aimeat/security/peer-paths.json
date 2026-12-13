@@ -77,7 +77,7 @@
   "readers": {
     "src/services/federation/member-account/notice.ts": {
       "count": 3,
-      "why": "accountNoticeRefusal reads the pinned Ed25519 and ML-DSA-65 keys only of the peer the request names in x-source-node, only when that peer is active and is the node the notice's GHII names, and checkNodeRequest verifies the request against them, unconditionally, before anything is read or changed. tellPeersAboutAccount reads the url of active peers whose link carries a sign-in (linkCarriesSignIn) to send them a signed notice through peerFetch; nothing it answers is trusted (federation phase 2, 2026-12-13)."
+      "why": "accountNoticeRefusal reads the pinned Ed25519 and ML-DSA-65 keys only of the peer the request names in x-source-node, only when that peer is active and is the node the notice's GHII names, and checkNodeRequest verifies the request against them, unconditionally, before anything is read or changed. tellPeersAboutAccount reads the url of every active peer to send it a signed notice through peerFetch; nothing it answers is trusted (federation phase 2, 2026-12-13)."
     },
     "src/services/federation/pq-peer.ts": {
       "count": 2,

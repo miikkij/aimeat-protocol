@@ -7,9 +7,11 @@
  *   decision P1: "erasure spreads"; design Development doc-mxlmndaj4kc4 section 4).
  *
  *   SENDING (tellPeersAboutAccount). After the home erases, deactivates or reactivates one of its own
- *   people, it sends `POST /v1/federation/account-notice` `{ ghii, action }` to every active peer whose
- *   link carries a sign-in (the only peers that can hold a member account for that person), signed
- *   with the node key (signed-node-request.ts). It does not wait: a peer that does not answer keeps
+ *   people, it sends `POST /v1/federation/account-notice` `{ ghii, action }` to every active peer,
+ *   signed with the node key (signed-node-request.ts). Every active peer, not only those whose link
+ *   carries a sign-in now: a peer made the member account while its link carried one, and an operator
+ *   who switched the link off later must not stop the erasure from reaching it (change-prover,
+ *   2026-12-13). A peer holding no such account answers `done: none`. It does not wait: a peer that does not answer keeps
  *   the account until the next notice, and its own operator can remove it. A member account of
  *   another node's person is never announced from here: only the person's home speaks for them.
  *
@@ -33,7 +35,6 @@ import type { PeerInfo } from '../../federation.js';
 import { PerNode } from '../../../auth/node-auth.js';
 import { checkNodeRequest, signNodeRequest } from '../../signed-node-request.js';
 import { peerFetch } from '../../../utils/peer-fetch.js';
-import { linkCarriesSignIn } from '../auth-consent.js';
 import { isValidGHII } from '../../../utils/gaii.js';
 import { logger } from '../../../utils/logger.js';
 import { findMemberAccount } from './account.js';
@@ -61,7 +62,7 @@ export async function tellPeersAboutAccount(nodeId: string | null, name: string,
   const deps = noticeDeps.get();
   if (!deps || (nodeId !== null && deps.config.nodeId !== nodeId)) return;
   const ghii = `${name}@${deps.config.nodeId}`;
-  const targets = [...deps.peers.values()].filter(p => p.status === 'active' && linkCarriesSignIn(p));
+  const targets = [...deps.peers.values()].filter(p => p.status === 'active');
   await Promise.all(targets.map(async peer => {
     try {
       const headers = await signNodeRequest(deps.storage, deps.config, peer.nodeId, { ghii, action });
