@@ -6,6 +6,7 @@
  *   package reviews (KnowledgeReview). Translated 1:1 from the Prisma implementation. findBrokenLinks
  *   walks one namespace's links and checks both endpoints via getMemory.
  * @version-history
+ *   2026-12-13 — unbindReviewsOfSubjects: an erased account's reviews stay for the operator, unbound.
  *   2026-12-13 — createReview and listReviews carry "subjectGaii", the namespace of the package copy the
  *     review was made on (migration 0164; security review 2026-12-13, F-cb6e888508).
  *   2026-10-22 — A link row carries "ownerGaii", the namespace that holds its source manifest, unique
@@ -105,5 +106,10 @@ export const knowledgeMethods = {
   async deleteReviewsByOperator(this: PostgresKyselyStorage, gaii: string): Promise<number> {
     const r = await this.db.deleteFrom('KnowledgeReview').where('operatorGaii', '=', gaii).executeTakeFirst();
     return Number(r.numDeletedRows ?? 0);
+  },
+  async unbindReviewsOfSubjects(this: PostgresKyselyStorage, subjects: string[]): Promise<number> {
+    if (subjects.length === 0) return 0;
+    const r = await this.db.updateTable('KnowledgeReview').set({ subjectGaii: null }).where('subjectGaii', 'in', subjects).executeTakeFirst();
+    return Number(r.numUpdatedRows ?? 0);
   },
 };

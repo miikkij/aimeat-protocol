@@ -8,6 +8,7 @@
  * @structure knowledgeMethods
  * @usage Object.assign(SqliteStorage.prototype, knowledgeMethods) in ../index.ts
  * @version-history
+ *   2026-12-13 — unbindReviewsOfSubjects: an erased account's reviews stay for the operator, unbound.
  *   2026-12-13 — createReview stores subjectGaii, the namespace of the package copy the review was made
  *     on; listReviews orders by id after the timestamp, as Postgres does (security review 2026-12-13,
  *     F-cb6e888508).
@@ -133,6 +134,14 @@ export const knowledgeMethods = {
 
   async deleteReviewsByOperator(this: SqliteStorage, gaii: string): Promise<number> {
     const result = this.db.prepare('DELETE FROM knowledge_reviews WHERE operatorGaii = ?').run(gaii);
+    return result.changes;
+  },
+
+  async unbindReviewsOfSubjects(this: SqliteStorage, subjects: string[]): Promise<number> {
+    if (subjects.length === 0) return 0;
+    const result = this.db.prepare(
+      `UPDATE knowledge_reviews SET subjectGaii = NULL WHERE subjectGaii IN (${subjects.map(() => '?').join(', ')})`,
+    ).run(...subjects);
     return result.changes;
   },
 };

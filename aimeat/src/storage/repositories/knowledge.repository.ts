@@ -10,6 +10,7 @@
  *   - KnowledgeRepository (Operator Reviews): create/list reviews by package and delete-by-operator
  *
  * @version-history
+ *   v1.3.0 — 2026-12-13 — unbindReviewsOfSubjects, for the erasure of an account (security review M4).
  *   v1.2.0 — 2026-10-22 — A link row belongs to the namespace that holds its source manifest
  *     (`sourceOwner`, the ownerGaii of that record). createLink, listLinks (outgoing rows) and
  *     deleteLink take it, because a manifest key such as packages/<id>/manifest is unique only within
@@ -61,4 +62,8 @@ export interface KnowledgeRepository {
   createReview(record: OperatorReviewRecord): Promise<OperatorReviewRecord>;
   listReviews(packageId: string): Promise<OperatorReviewRecord[]>;
   deleteReviewsByOperator(gaii: string): Promise<number>;
+  /** Clear the package binding (subjectGaii) of every review made on a package of these identities.
+   *  The erasure of an account calls it: the review stays for the operator, bound to no account, so
+   *  the next holder of a released name never reads it or is held by it. Returns the rows changed. */
+  unbindReviewsOfSubjects(subjects: string[]): Promise<number>;
 }

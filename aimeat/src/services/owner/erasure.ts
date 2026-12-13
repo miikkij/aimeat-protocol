@@ -23,6 +23,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-13 — Step knowledge_reviews also unbinds the operator's reviews of the person's packages
+ *     (unbindReviewsOfSubjects): bound by name, they passed to the next holder of the name (M4).
  *   2026-12-13 — Step publish_pending_updates: the new content the person's agents and apps changed on
  *     public items and that waited for the person, held under the node's own identity, goes
  *     (services/publish-requests/public-update-content.ts; finding f-portionm2-public-bytes-replace).
@@ -841,7 +843,10 @@ export async function eraseOwner(
 
     await step('knowledge_reviews', async () => {
       const count = await storage.deleteReviewsByOperator(ghii);
-      return count ? `knowledge_reviews:${count}` : null;
+      // The operator's reviews OF this person's packages stay for the operator, bound to no account:
+      // bound by name, they would pass to the next holder of the released name (security review M4).
+      const unbound = await storage.unbindReviewsOfSubjects([ghii, ...agents.map(a => a.gaii)]);
+      return count + unbound ? `knowledge_reviews:${count}${unbound ? `,unbound:${unbound}` : ''}` : null;
     }, deletionLog, storage);
 
     // 3. The per-identity cascade, agents, GHIIs and the owner record.
