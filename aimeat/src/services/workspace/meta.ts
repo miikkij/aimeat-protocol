@@ -397,8 +397,8 @@ export async function writeWorkspaceMetaRecord(
   // security review portion 5); the loser gets the conflict and reads again.
   if (!prev && ifVersion === 0) {
     if (await storage.createMemoryIfAbsent(record)) return;
-    const now2 = await storage.getMemory(record.ownerGaii, key);
-    throw manifestVersionConflict(0, now2?.version ?? 1);
+    // The other first write made it at version 1.
+    throw manifestVersionConflict(0, 1);
   }
   // Somebody wrote it between the read and this write: refused, as the check before any write is.
   if (!prev || !(await storage.setMemoryIfVersion(record, ifVersion))) {
