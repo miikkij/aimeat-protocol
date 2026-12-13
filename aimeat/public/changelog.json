@@ -4,6 +4,50 @@
     {
       "date": "2026-12-13",
       "kind": "feature",
+      "id": "2026-12-13-sell-an-ai-function-per-run",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Sell an AI function per run",
+        "fi": "Myy tekoälyfunktiota ajokerroittain"
+      },
+      "body": {
+        "en": "Give one of your functions a price per run, and when it is shown to everyone it is listed on the EXCHANGE. A buyer accepts it with a spending cap, each run takes the price from that contract and runs on your AI, a run that fails costs nothing, and your own runs are free.",
+        "fi": "Anna funktiollesi hinta ajokerralta, niin se tulee EXCHANGEen myyntiin, kun se näkyy kaikille. Ostaja hyväksyy tarjouksen ja asettaa kulukaton, ja jokainen ajo veloitetaan sopimuksesta ja ajetaan sinun tekoälylläsi. Epäonnistunut ajo ei maksa mitään, ja omat ajosi ovat ilmaisia."
+      },
+      "summary": {
+        "en": "Put a price on a function; buyers pay per run from a contract, and a failed run costs nothing.",
+        "fi": "Hinnoittele funktio, niin ostajat maksavat jokaisesta ajosta sopimuksesta, eikä epäonnistunut ajo maksa mitään."
+      }
+    },
+    {
+      "date": "2026-12-13",
+      "kind": "feature",
+      "id": "2026-12-13-use-an-ai-function-from-another-aimeat",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "Use an AI function from another AIMEAT",
+        "fi": "Käytä toisen AIMEATin tekoälyfunktiota"
+      },
+      "body": {
+        "en": "Your AI can run a function that lives on another AIMEAT your node is federated with. Attach that AIMEAT once as yourself, and the function runs there as you, on your AI and under its rules; your own node logs the call.",
+        "fi": "Tekoälysi voi ajaa funktion, joka on toisessa AIMEATissa, johon oma AIMEATisi on liitetty. Liitä se kerran omana itsenäsi, niin funktio ajetaan siellä sinuna, sinun tekoälylläsi ja sen omien sääntöjen mukaan. Oma AIMEATisi kirjaa kutsun."
+      },
+      "summary": {
+        "en": "Run a function on a federated AIMEAT as yourself, on your own AI there.",
+        "fi": "Aja funktio liitetyssä AIMEATissa omana itsenäsi ja omalla tekoälylläsi."
+      }
+    },
+    {
+      "date": "2026-12-13",
+      "kind": "feature",
       "id": "2026-12-13-ten-ai-functions-ready-to-use",
       "highlight": true,
       "audience": [
