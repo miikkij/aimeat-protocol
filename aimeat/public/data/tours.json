@@ -1,0 +1,106 @@
+{
+  "about": "The guided tours of the node's own pages. Read by the page (public/js/tours/registry.js, which holds how each named place is found on the screen) and by an AI through aimeat_handbook_get { tier: \"tours\" } (src/services/page-tours.ts), so the screen and the AI walk the same steps in the same words. A step's words are the locale keys <words>.title and <words>.text, unless it names an existing key in titleKey or textKey. A step with a place lights that place; a step without one is a card in the middle. `match` says which addresses show the tour: `path` exactly, each `query` key one of the listed values (\"\" for absent), and `allow` the query keys that may be present (\"*\" for any). Raise `version` when the steps change, so a person who saw the old tour is invited again. test/unit/page-tours.test.ts holds the places, the words and the page code to each other.",
+  "tours": [
+    {
+      "id": "home",
+      "version": 1,
+      "titleKey": "nav.home",
+      "address": "/v1/home",
+      "match": { "path": "/v1/home", "allow": [] },
+      "steps": [
+        { "words": "tour.home.intro" },
+        { "words": "tour.home.links", "place": "topnav.links" },
+        { "words": "tour.home.burger", "place": "topnav.burger" },
+        { "words": "tour.home.content", "place": "home.band" },
+        { "words": "tour.home.path", "place": "home.path" },
+        { "words": "tour.home.bell", "place": "topnav.bell" },
+        { "words": "tour.home.account", "place": "topnav.account" },
+        { "words": "tour.home.button", "place": "topnav.tour" },
+        { "words": "tour.home.ai" }
+      ]
+    },
+    {
+      "id": "agents",
+      "version": 1,
+      "titleKey": "nav.agents",
+      "address": "/v1/home?agents=1",
+      "match": { "path": "/v1/home", "query": { "agents": ["1"] }, "allow": ["agents"] },
+      "steps": [
+        { "words": "tour.agents.intro" },
+        { "words": "tour.agents.list", "place": "agents.list" },
+        { "words": "tour.agents.new", "place": "agents.new" },
+        { "words": "tour.agents.overview", "titleKey": "agentsHub.overview.title", "place": "agents.overviewRow" },
+        { "words": "tour.agents.waits", "titleKey": "agentsHub.waits.title", "place": "agents.waits" },
+        { "words": "tour.agents.feed", "titleKey": "agentsHub.feed.title", "place": "agents.feed" },
+        { "words": "tour.agents.stop", "titleKey": "agentStop.own.title", "textKey": "agentStop.own.lead", "place": "agents.stop" },
+        { "words": "tour.agents.ai" }
+      ]
+    },
+    {
+      "id": "settings",
+      "version": 1,
+      "titleKey": "nav.profile",
+      "address": "/v1/profile",
+      "match": { "path": "/v1/profile", "allow": "*" },
+      "steps": [
+        { "words": "tour.settings.intro", "titleKey": "nav.profile" },
+        { "words": "tour.settings.menu", "place": "settings.menu" },
+        { "words": "tour.settings.menuPhone", "place": "settings.menuButton" },
+        { "words": "tour.settings.find", "titleKey": "menuFind.labelSettings", "place": "settings.find" },
+        { "words": "tour.settings.head", "place": "settings.head" },
+        { "words": "tour.settings.start", "titleKey": "pageStart.label", "place": "settings.start" },
+        { "words": "tour.settings.ai" }
+      ]
+    },
+    {
+      "id": "chat",
+      "version": 1,
+      "titleKey": "nav.chat",
+      "address": "/v1/chat",
+      "match": { "path": "/v1/chat", "allow": "*" },
+      "steps": [
+        { "words": "tour.chat.intro", "titleKey": "nav.chat" },
+        { "words": "tour.chat.rail", "place": "chat.rail" },
+        { "words": "tour.chat.composer", "place": "chat.composer" },
+        { "words": "tour.chat.off", "place": "chat.off" },
+        { "words": "tour.chat.ai" }
+      ]
+    },
+    {
+      "id": "apps",
+      "version": 1,
+      "titleKey": "nav.apps",
+      "address": "/v1/appcat",
+      "match": { "path": "/v1/appcat", "query": { "view": ["", "library"] }, "allow": ["view"] },
+      "steps": [
+        { "words": "tour.apps.intro", "titleKey": "nav.apps" },
+        { "words": "tour.apps.menu", "place": "apps.menu" },
+        { "words": "tour.apps.create", "place": "apps.create" },
+        { "words": "tour.apps.attention", "place": "apps.attention" },
+        { "words": "tour.apps.search", "place": "apps.search" },
+        { "words": "tour.apps.list", "place": "apps.list" },
+        { "words": "tour.apps.ai" }
+      ]
+    },
+    {
+      "id": "admin",
+      "version": 1,
+      "titleKey": "nav.admin",
+      "address": "/v1/admin",
+      "operator": true,
+      "match": { "path": "/v1/admin", "query": { "tab": ["", "overview"] }, "allow": "*" },
+      "steps": [
+        { "words": "tour.admin.intro" },
+        { "words": "tour.admin.menu", "titleKey": "dashboard.operatorMenu", "place": "admin.menu" },
+        { "words": "tour.admin.find", "place": "admin.find" },
+        { "words": "tour.admin.health", "place": "admin.health" },
+        { "words": "tour.admin.counts", "place": "admin.counts" },
+        { "words": "tour.admin.today", "place": "admin.today" },
+        { "words": "tour.admin.rail", "place": "admin.rail" },
+        { "words": "tour.admin.railFold", "titleKey": "tour.admin.rail.title", "place": "admin.railFold" },
+        { "words": "tour.admin.start", "titleKey": "pageStart.label", "place": "admin.start" },
+        { "words": "tour.admin.ai" }
+      ]
+    }
+  ]
+}

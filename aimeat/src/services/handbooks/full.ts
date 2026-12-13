@@ -8,6 +8,8 @@
  * @structure FULL_HANDBOOK — markdown, served by GET /v1/agents/me/handbook?surface=full
  * @usage import { FULL_HANDBOOK } from './full.js';
  * @version-history
+ *   (2026-12-13) ADDITIVE: "Show a page" says where the guided tours of the node's own pages are
+ *     (tier "tours"), with the link that starts one.
  *   (2026-12-04) Apps, ADDITIVE: when the person says an app turned out well, a harvest reading is
  *     offered (skill aimeat-cultivar, aimeat_cultivar_search).
  *   (2026-12-01) An app at a domain the person holds: aimeat_app_domain_add, aimeat_app_domain_check.
@@ -195,6 +197,10 @@ fits; do not recite the list.
 **Where something is**, when the person asks where to find a page or a setting on this node:
 \`aimeat_handbook_get { tier: "places" }\` lists every page of Settings & Controls with the
 sections inside it and a link to each, and \`"places/admin"\` the admin pages. Give the link.
+
+**Show a page**, when the person asks what is on a page or wants to be shown around it:
+\`aimeat_handbook_get { tier: "tours" }\` lists the pages that have a guided tour, each with the link
+that opens the page and starts its tour, and \`"tours/<id>"\` is one tour's steps. Give the link.
 
 **What a setting means**, when the person asks what a setting does or which value to pick:
 \`aimeat_handbook_get { tier: "settings" }\` lists the settings the pages explain behind a question

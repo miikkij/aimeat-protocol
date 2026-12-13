@@ -9213,6 +9213,7 @@
   var GAP = 12;
   var EDGE = 8;
   var SPOT_PAD = 6;
+  var MIN_SHEET_PX = 140;
   var SEEN_KEY = "ak-tour-seen:";
   var DO_EVENTS = ["click", "input", "change"];
   var STRINGS2 = {
@@ -9417,6 +9418,11 @@
             } else if (r.top - SPOT_PAD < at3.bottom) {
               const room = r.top - SPOT_PAD - EDGE - at3.top;
               if (room > 0 && room < at3.height) card.style.maxHeight = room + "px";
+            }
+            const held = parseFloat(card.style.maxHeight);
+            if (held && held < MIN_SHEET_PX) {
+              card.style.maxHeight = "";
+              card.classList.remove("ak-tour__note--sheet-top");
             }
           }
         }

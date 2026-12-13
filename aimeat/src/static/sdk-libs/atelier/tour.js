@@ -48,6 +48,8 @@
  * @version-history
  *   v0.74.2 — 2026-12-13 — A place too tall for the card above or below it (a side menu, a
  *     long list) gets the card beside it, on the side with room; the card covered the place before.
+ *     On a phone the sheet is never held below 140 px (MIN_SHEET_PX): a place taller than the screen
+ *     held it to 52 px, where no step can be read; it now stays whole at the bottom.
  *     Found when the node's own pages took the tour (components/PageTour.js,
  *     wish-opastettu-kierros-aimeatin-omille-sivuille-asetukset-koti-ch).
  *   v0.72.0 — 2026-11-22 — Its own module, out of parts-ui.js, and grown into the app's tour
@@ -69,6 +71,8 @@ const GAP = 12;
 const EDGE = 8;
 /** The spotlight's margin round the place. */
 const SPOT_PAD = 6;
+/** The least height a phone's sheet is held to: below it a step cannot be read, so it is not held. */
+const MIN_SHEET_PX = 140;
 const SEEN_KEY = 'ak-tour-seen:';
 const DO_EVENTS = ['click', 'input', 'change'];
 
@@ -288,6 +292,13 @@ export function tour(spec) {
           } else if (r.top - SPOT_PAD < at.bottom) {
             const room = (r.top - SPOT_PAD - EDGE) - at.top;
             if (room > 0 && room < at.height) card.style.maxHeight = room + 'px';
+          }
+          // A place taller than the screen leaves no room a card can be read in: the sheet stays whole
+          // at the bottom and covers the place's foot, which the person scrolls to.
+          const held = parseFloat(card.style.maxHeight);
+          if (held && held < MIN_SHEET_PX) {
+            card.style.maxHeight = '';
+            card.classList.remove('ak-tour__note--sheet-top');
           }
         }
       }

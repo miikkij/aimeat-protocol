@@ -12,6 +12,7 @@
  * @structure handbookTierPath(tier)
  * @usage client.get(handbookTierPath('build-app'))   // → /v1/prompts/build-app/sections/start
  * @version-history
+ *   2026-12-13 — "tours" and "tours/<id>" map to the guided tours' parts route (prompts-tours.ts).
  *   2026-10-11 — "build-app/agent/<name>" maps to the agent section route (prompts-build-app-agent.ts).
  *   2026-10-02 — "settings" and "settings/<term>" map to the setting explanations' parts route.
  *   2026-10-14 — "places" and "places/<id>" map to the list of places' parts route.
@@ -36,6 +37,10 @@ export function handbookTierPath(tier: string): string {
   if (tier === 'places' || tier === 'places/') return '/v1/prompts/places/sections/start';
   if (tier.startsWith('places/')) {
     return '/v1/prompts/places/sections/' + encodeURIComponent(tier.slice('places/'.length));
+  }
+  if (tier === 'tours' || tier === 'tours/') return '/v1/prompts/tours/sections/start';
+  if (tier.startsWith('tours/')) {
+    return '/v1/prompts/tours/sections/' + encodeURIComponent(tier.slice('tours/'.length));
   }
   if (tier === 'settings') return '/v1/prompts/settings/sections/start';
   if (tier.startsWith('settings/')) {

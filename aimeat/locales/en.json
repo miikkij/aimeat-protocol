@@ -21237,6 +21237,34 @@
       "head": { "title": "The page and its question mark", "text": "The title says which page you are on, and the line under it what you get here. The question mark tells what this thing is, why you would want it, and when it fits." },
       "start": { "text": "Press it to open: what this page is for, what to do first, and what happens next, with a prompt ready for your AI." },
       "ai": { "title": "Do it with your own AI", "text": "Every page here also works from your own AI, and your AI reads the same explanations. Ask it, for example: \"What is in my AIMEAT memory?\"" }
+    },
+    "chat": {
+      "intro": { "text": "Here you talk with an AI agent that this server runs, without connecting anything. Every tool it uses shows on the screen, so you can check what it did." },
+      "rail": { "title": "Conversations", "text": "Your conversations, and for this one: which agent you talk to and how much of its balance is left." },
+      "composer": { "title": "Write or speak", "text": "Write here, speak, or attach a file. The answer and the tools the agent used appear above." },
+      "off": { "title": "When chat is not in use", "text": "This says why chat does not work here and what to do. You do not need this chat when you connect the AI you already use." },
+      "ai": { "title": "Use the AI you already use", "text": "Connect Claude, ChatGPT or another AI to this server, and do the same work from the chat you already use. Ask it, for example: \"What can you do for me in AIMEAT?\"" }
+    },
+    "apps": {
+      "intro": { "text": "The apps you and your AI make, and the apps you get from others. Here you see their state and open each one's own page." },
+      "menu": { "title": "Views", "text": "Your own apps and templates, apps to get, the community, your favourites and your colleagues' apps. Under them, filters by state and by tag." },
+      "create": { "title": "Create an app", "text": "Start a new app. The easiest way is to tell your own AI what the app should do." },
+      "attention": { "title": "What needs doing", "text": "What your apps still lack, for example what the law asks of an app that others use. Press a row to see those apps, or copy a prompt for your AI." },
+      "search": { "title": "Search and order", "text": "Find an app by its name, and order the list by the newest, the most opened or the name." },
+      "list": { "title": "Your apps", "text": "One row for each app. Open one to see its own page and its settings." },
+      "ai": { "title": "Build with your own AI", "text": "Your AI builds and changes apps here. Ask it, for example: \"Make me an app that keeps my errands.\"" }
+    },
+    "admin": {
+      "intro": { "title": "Running the server", "text": "Here you run this server: its health, its people and agents, its money and its settings. This page is the overview." },
+      "menu": { "text": "Every page that runs the server, in groups. The pages you need most are at the top." },
+      "find": { "title": "Find a page", "text": "Type what you look for, for example mail or fonts. The / key brings you here." },
+      "health": { "title": "Server health", "text": "Four health figures, each with its alarm limit. A figure past its limit is marked, and its line says what it measures." },
+      "counts": { "title": "People, agents and work", "text": "How many people, agents and works the server has now. Each block opens the page with the details." },
+      "today": { "title": "Today and the main settings", "text": "Today's morsel figures and a few main settings of the server." },
+      "rail": { "title": "On this page", "text": "The sections of this page. Press one to go there." },
+      "railFold": { "text": "Open it to see the sections of this page, and press one to go there." },
+      "start": { "text": "Press it to open: what this page is for and what to do first, with a prompt ready for your AI." },
+      "ai": { "title": "Run it with your own AI", "text": "Your AI can read the same figures and change the same settings, when you allow it. Ask it, for example: \"How is my AIMEAT server doing today?\"" }
     }
   },
   "homeJourney": {

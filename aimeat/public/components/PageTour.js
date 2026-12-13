@@ -3,7 +3,8 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The guided tour of the page a person is on, from the header: a compass button beside
- *   the bell on every page that has a tour (js/tours/registry.js), and, once per page and tour
+ *   the bell on every page that has a tour (public/data/tours.json, places in js/tours/registry.js),
+ *   and, once per page and tour
  *   version, an invitation in the corner. The walk itself is the Atelier kit's tour
  *   (AIMEAT.atelier.tour), the same part an app on the node uses: the spotlight, the card beside its
  *   place, the bottom sheet on a phone, Back and "Step n of m", Escape, and the screen reader's
@@ -18,11 +19,14 @@
  *   steps, so its "n steps" is the count the person then walks, and never over a dialog the page
  *   opened.
  *
- *   The window event `aimeat-page-tour` starts the page's tour (an AI's answer or a test can ask for
- *   it); the tour ends when the page changes.
+ *   AN AI CAN SHOW A PAGE: an address that ends in `#tour` starts that page's tour once the page has
+ *   drawn (the handbook's tier "tours" tells an AI so), and the window event `aimeat-page-tour` starts
+ *   it from the page itself. The tour ends when the page changes.
  * @structure PageTour({ t, path, search, locale })
  * @usage html`<${PageTour} t=${t} path=${currentPath} search=${location.search} locale=${locale} />`
  * @version-history
+ *   v1.1.0 — 2026-12-13 — The tours come from public/data/tours.json; an address ending in #tour
+ *     starts the page's tour.
  *   v1.0.0 — 2026-12-13 — Initial (wish-opastettu-kierros-aimeatin-omille-sivuille-asetukset-koti-ch).
  */
 import { h } from 'preact';
@@ -30,7 +34,7 @@ import { useState, useEffect, useRef, useCallback } from 'preact/hooks';
 import htm from 'htm';
 import { swallowed } from '/js/swallowed.js';
 import { Loud, Action, Actions } from '/components/Action.js';
-import { tourFor, stepsNow } from '/js/tours/registry.js';
+import { loadTours, tourFor, stepsNow, placeOf } from '/js/tours/registry.js';
 import { readSeen, isSeen, markSeen } from '/js/tours/seen.js';
 
 const html = htm.bind(h);
@@ -73,7 +77,13 @@ const COMPASS = html`<svg viewBox="0 0 24 24" width="18" height="18" fill="none"
   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M15.5 8.5l-2 5-5 2 2-5z" /></svg>`;
 
 export function PageTour({ t, path, search, locale }) {
-  const def = tourFor(path || '', search || '');
+  const [tours, setTours] = useState(/** @type {any[]|null} */ (null));
+  useEffect(() => {
+    let alive = true;
+    loadTours().then((list) => { if (alive) setTours(list); });
+    return () => { alive = false; };
+  }, []);
+  const def = tours ? tourFor(tours, path || '', search || '') : null;
   const [running, setRunning] = useState(false);
   const [invite, setInvite] = useState(/** @type {{ n: number }|null} */ (null));
   const [failed, setFailed] = useState(false);
@@ -135,23 +145,40 @@ export function PageTour({ t, path, search, locale }) {
     setFailed(false);
     if (!def) return undefined;
     let alive = true;
+    // An address that ends in #tour starts the page's tour: the link a person's AI gives them.
+    const asked = location.hash === '#tour';
     const timer = setTimeout(() => {
+      if (asked) {
+        history.replaceState(history.state, '', location.pathname + location.search);
+        start();
+        return;
+      }
       readSeen().then((seen) => {
         if (!alive || isSeen(seen, def) || live.current || dialogOpen()) return;
-        const placed = def.steps.filter((s) => s.place && s.place(say)).length;
+        const placed = def.steps.filter((s) => placeOf(s, say)).length;
         if (placed < 2) return;
         setInvite({ n: stepsNow(def, say).length });
       });
     }, SETTLE_MS);
     return () => { alive = false; clearTimeout(timer); };
-  }, [def, path, search, end, say]);
+  }, [def, path, search, end, say, start]);
 
   useEffect(() => () => end(), [end]);
 
   useEffect(() => {
     const onAsk = () => { start(); };
+    // A #tour link to the page that is already open changes only the address's end: no new page.
+    const onHash = () => {
+      if (location.hash !== '#tour') return;
+      history.replaceState(history.state, '', location.pathname + location.search);
+      start();
+    };
     window.addEventListener('aimeat-page-tour', onAsk);
-    return () => window.removeEventListener('aimeat-page-tour', onAsk);
+    window.addEventListener('hashchange', onHash);
+    return () => {
+      window.removeEventListener('aimeat-page-tour', onAsk);
+      window.removeEventListener('hashchange', onHash);
+    };
   }, [start]);
 
   if (!def) return null;

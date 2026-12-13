@@ -22004,6 +22004,34 @@
       "head": { "title": "Sivu ja sen kysymysmerkki", "text": "Otsikko kertoo, millä sivulla olet, ja sen alla oleva rivi, mitä saat täältä. Kysymysmerkki kertoo, mikä asia on, miksi haluaisit sen ja milloin se sopii sinulle." },
       "start": { "text": "Avaa se painamalla: mihin sivu on tarkoitettu, mitä teet ensin ja mitä sitten tapahtuu. Mukana on valmis kehote tekoälyllesi." },
       "ai": { "title": "Tee se omalla tekoälylläsi", "text": "Jokaisen sivun asiat onnistuvat myös omalla tekoälylläsi, ja se lukee samat selitykset. Kysy siltä esimerkiksi: ”Mitä AIMEAT-muistissani on?”" }
+    },
+    "chat": {
+      "intro": { "text": "Täällä keskustelet tekoälyagentin kanssa, jota tämä palvelin ajaa. Sinun ei tarvitse yhdistää mitään. Jokainen työkalu, jota agentti käyttää, näkyy ruudulla, joten voit tarkistaa, mitä se teki." },
+      "rail": { "title": "Keskustelut", "text": "Keskustelusi, ja tästä keskustelusta: kenen agentin kanssa puhut ja paljonko sen saldoa on jäljellä." },
+      "composer": { "title": "Kirjoita tai puhu", "text": "Kirjoita tähän, puhu tai liitä tiedosto. Vastaus ja agentin käyttämät työkalut näkyvät yläpuolella." },
+      "off": { "title": "Kun chat ei ole käytössä", "text": "Tämä kertoo, miksi chat ei toimi täällä ja mitä voit tehdä. Et tarvitse tätä chattia, kun yhdistät tekoälyn, jota jo käytät." },
+      "ai": { "title": "Käytä tekoälyä, jota jo käytät", "text": "Yhdistä Claude, ChatGPT tai muu tekoäly tähän palvelimeen, niin teet saman työn chatissa, jota jo käytät. Kysy siltä esimerkiksi: ”Mitä voit tehdä puolestani AIMEATissa?”" }
+    },
+    "apps": {
+      "intro": { "text": "Sovellukset, jotka sinä ja tekoälysi teette, ja sovellukset, jotka saat muilta. Täällä näet niiden tilan ja avaat kunkin oman sivun." },
+      "menu": { "title": "Näkymät", "text": "Omat sovelluksesi ja pohjasi, hankittavat sovellukset, yhteisö, suosikkisi ja kollegoidesi sovellukset. Niiden alla ovat suodattimet tilan ja tagin mukaan." },
+      "create": { "title": "Luo sovellus", "text": "Aloita uusi sovellus. Helpoin tapa on kertoa omalle tekoälyllesi, mitä sovelluksen pitää tehdä." },
+      "attention": { "title": "Mitä pitää tehdä", "text": "Mitä sovelluksistasi vielä puuttuu, esimerkiksi mitä laki vaatii sovellukselta, jota muut käyttävät. Paina riviä, niin näet ne sovellukset, tai kopioi kehote tekoälyllesi." },
+      "search": { "title": "Haku ja järjestys", "text": "Etsi sovellus nimellä ja järjestä lista uusimman, avatuimman tai nimen mukaan." },
+      "list": { "title": "Sovelluksesi", "text": "Jokaisella sovelluksella on oma rivinsä. Avaa sovellus, niin näet sen oman sivun ja asetukset." },
+      "ai": { "title": "Rakenna omalla tekoälylläsi", "text": "Tekoälysi rakentaa ja muuttaa sovelluksia täällä. Pyydä siltä esimerkiksi: ”Tee minulle sovellus, joka pitää kirjaa asioistani.”" }
+    },
+    "admin": {
+      "intro": { "title": "Palvelimen ylläpito", "text": "Täällä ylläpidät tätä palvelinta: sen kuntoa, ihmisiä ja agentteja, rahaa ja asetuksia. Tämä sivu on yleiskatsaus." },
+      "menu": { "text": "Kaikki palvelimen ylläpidon sivut ryhmittäin. Eniten tarvitsemasi sivut ovat ylimpänä." },
+      "find": { "title": "Etsi sivu", "text": "Kirjoita, mitä etsit, esimerkiksi posti tai fontit. Näppäin / tuo sinut tähän." },
+      "health": { "title": "Palvelimen kunto", "text": "Neljä terveyslukua, joilla kullakin on hälytysraja. Raja ylittävä luku on merkitty, ja sen rivi kertoo, mitä se mittaa." },
+      "counts": { "title": "Ihmiset, agentit ja työt", "text": "Kuinka monta ihmistä, agenttia ja työtä palvelimella on nyt. Jokainen lohko avaa sivun, jolla on tarkemmat tiedot." },
+      "today": { "title": "Tänään ja tärkeimmät asetukset", "text": "Tämän päivän murusten liike ja muutama palvelimen tärkeä asetus." },
+      "rail": { "title": "Tällä sivulla", "text": "Tämän sivun osiot. Paina osiota, niin siirryt siihen." },
+      "railFold": { "text": "Avaa se, niin näet tämän sivun osiot. Paina osiota, niin siirryt siihen." },
+      "start": { "text": "Avaa se painamalla: mihin sivu on tarkoitettu ja mitä teet ensin. Mukana on valmis kehote tekoälyllesi." },
+      "ai": { "title": "Ylläpidä omalla tekoälylläsi", "text": "Tekoälysi voi lukea samat luvut ja muuttaa samat asetukset, kun annat sille luvan. Kysy siltä esimerkiksi: ”Miten AIMEAT-palvelimellani menee tänään?”" }
     }
   },
   "homeJourney": {

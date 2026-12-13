@@ -22,6 +22,8 @@
  *   2026-11-28 — A part is held to HARD_PART_CHARS (50 000); 24 000 is the recommended size and no
  *     longer fails the suite (Jouni, 2026-11-28).
  *   2026-11-20 — 17c: the parts include `screens` (the phone and the desktop).
+ *   2026-12-13 — 17s, 17t: tier "tours" and "tours/<id>", the guided tours of the node's own pages
+ *     with the link that starts each, the same on MCP and REST, and a tour that does not exist on both.
  *   2026-11-19 — 15-17, 17e, 17f, 18, 19: the Classic specification and shells are retired; its
  *     addresses answer with the Atelier text behind a notice, and the shell read is shell-atelier.
  *   2026-11-19 — 17p: the Atelier platform index and its sections, the same over MCP and REST, 404 for an unknown one, and ?delivery=paste.
@@ -735,6 +737,39 @@ async function main() {
             assert(body.result?.isError === true && /NOT_FOUND/.test(toolText(body)) && /places, places\/admin/.test(toolText(body)), `MCP: ${toolText(body).slice(0, 160)}`);
             const r = await json('/v1/prompts/places/sections/nowhere');
             assert(r.status === 404 && r.body.error?.code === 'NOT_FOUND' && /start, admin/.test(r.body.error?.message ?? ''), `REST: ${r.status}`);
+        });
+
+        // The guided tours of the node's own pages (services/page-tours.ts, public/data/tours.json,
+        // the index the pages walk): an AI shows a person a page with the link that starts its tour.
+        await test('17s. tier "tours" gives every page with a tour and the link that starts it, "tours/<id>" its steps in three languages; MCP equals REST', async () => {
+            const start = toolText((await v1('tools/call', { name: 'aimeat_handbook_get', arguments: { tier: 'tours' } }, 474)).body);
+            const rest = await fetch(`${BASE}/v1/prompts/tours/sections/start?format=txt`).then(r => r.text());
+            assert(start === rest, `MCP equals REST: ${start.slice(0, 120)}`);
+            for (const link of ['/v1/home#tour', '/v1/home?agents=1#tour', '/v1/profile#tour', '/v1/chat#tour', '/v1/appcat#tour', '/v1/admin#tour']) {
+                assert(start.includes(`${BASE}${link}`), `the list gives ${link}: ${start.slice(0, 300)}`);
+            }
+            const agents = toolText((await v1('tools/call', { name: 'aimeat_handbook_get', arguments: { tier: 'tours/agents' } }, 475)).body);
+            assert(agents.includes(`${BASE}/v1/home?agents=1#tour`), 'a tour names its own link');
+            assert(agents.includes('- en: **Your agents**') && agents.includes('- fi: **Agenttisi**') && agents.includes('- es: **Tus agentes**'),
+                `a step in English, Finnish and Spanish: ${agents.slice(0, 400)}`);
+            assert(agents.includes('No key is revoked'), 'a step that reuses the page\'s own words reads them');
+            const list = await json('/v1/prompts/tours/sections');
+            const parts = list.body.data.parts as Array<{ id: string; chars: number }>;
+            assert(parts.map(p => p.id).join(',') === 'start,home,agents,settings,chat,apps,admin', `the parts: ${parts.map(p => p.id)}`);
+            for (const p of parts) assert(p.chars > 0 && p.chars < HARD_PART, `${p.id} fits one tool result: ${p.chars}`);
+            const served = await fetch(`${BASE}/data/tours.json`);
+            assert(served.status === 200 && Array.isArray((await served.json()).tours), 'the page reads the same index');
+            const handbook = toolText((await v1('tools/call', { name: 'aimeat_handbook_get', arguments: {} }, 476)).body);
+            assert(handbook.includes('"tours"'), 'the handbook says where the tours are');
+        });
+
+        await test('17t. FAILURE: a tour that does not exist is an error that lists the tours, on both doors', async () => {
+            const { body } = await v1('tools/call', { name: 'aimeat_handbook_get', arguments: { tier: 'tours/nowhere' } }, 477);
+            assert(body.result?.isError === true && /NOT_FOUND/.test(toolText(body)) && /tours, tours\/home/.test(toolText(body)), `MCP: ${toolText(body).slice(0, 160)}`);
+            const r = await json('/v1/prompts/tours/sections/nowhere');
+            assert(r.status === 404 && r.body.error?.code === 'NOT_FOUND' && /start, home, agents/.test(r.body.error?.message ?? ''), `REST: ${r.status}`);
+            const proto = await json('/v1/prompts/tours/sections/constructor');
+            assert(proto.status === 404, `an object's own name is not a tour: ${proto.status}`);
         });
 
         await test('17e. the retired Classic first part names the Atelier specification and section from-classic', async () => {

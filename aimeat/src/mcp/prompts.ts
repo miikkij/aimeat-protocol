@@ -29,6 +29,8 @@
  *   2026-10-27 — Every string field has a length limit from models/input-limits.ts (wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
+ *   2026-12-13 -- tier "tours" and "tours/<id>": the guided tours of this node's own pages, with the
+ *     link that starts each one (services/page-tours.ts).
  *   v1.12.0 -- 2026-10-14 -- tier "places" and "places/admin": where things are on this node's own
  *     pages, with links (services/places.ts), for "where do I find X".
  *   v1.11.0 -- 2026-10-11 -- tier "build-app/agent/<name>": the build instructions' section about
@@ -100,6 +102,7 @@ import { V2_ROLES, toolsForSurface, type SurfaceRole } from '../tool-catalog/sur
 import { featureMapPiece, featureMapPieceIds } from '../services/feature-map.js';
 import { settingsExplainPiece, settingsExplainPieceIds } from '../services/settings-explain.js';
 import { placesPiece, placesPieceIds } from '../services/places.js';
+import { pageTourPiece, pageTourPieceIds } from '../services/page-tours.js';
 import { activeSystemPrompt } from '../services/prompts/prompt-read.js';
 
 /**
@@ -108,7 +111,7 @@ import { activeSystemPrompt } from '../services/prompts/prompt-read.js';
  * of 2026-11-05).
  */
 const HANDBOOK_GET_INPUT = z.object({
-    tier: z.string().max(INPUT_LIMITS.id).optional().describe('A REST-style tier handbook or a managed prompt by id (e.g. "tier1", "tier2", or a custom prompt ID), for an agent that works over HTTP. Leave it out over MCP: the handbook for your own surface comes back. Two values are for every builder. "build-app-atelier" returns the first part of the ATELIER build specification, the track an app is built on unless there is a reason not to, and "build-app-atelier/<id>" one of the parts it lists. "build-app" and "build-app/<id>" do the same for the Classic specification. "features" lists what this node can do, by area, and "features/<id>" is one area: read it once you know what the person needs, to offer the one thing that fits. "places" says where each page of Settings & Controls is, with the sections inside it and a link to each, and "places/admin" does the same for the admin pages: read it when the person asks where to find something on the pages of this AIMEAT. "settings" lists, first, the words this system uses (organism, agent, morsel and others), each in plain language, then the settings the pages explain behind a question mark, by area. "settings/<term>" is one of them in English, Finnish and Spanish. "settings/concept.<id>" is a word, for example "settings/concept.organism": read it before you use the word with the person or when they ask what it is, and give the word that meaning, which every page and tool uses too. Any other term is a setting: read it when the person asks what it means or which value to pick.'),
+    tier: z.string().max(INPUT_LIMITS.id).optional().describe('A REST-style tier handbook or a managed prompt by id (e.g. "tier1", "tier2", or a custom prompt ID), for an agent that works over HTTP. Leave it out over MCP: the handbook for your own surface comes back. Two values are for every builder. "build-app-atelier" returns the first part of the ATELIER build specification, the track an app is built on unless there is a reason not to, and "build-app-atelier/<id>" one of the parts it lists. "build-app" and "build-app/<id>" do the same for the Classic specification. "features" lists what this node can do, by area, and "features/<id>" is one area: read it once you know what the person needs, to offer the one thing that fits. "places" says where each page of Settings & Controls is, with the sections inside it and a link to each, and "places/admin" does the same for the admin pages: read it when the person asks where to find something on the pages of this AIMEAT. "tours" lists the pages of this AIMEAT that have a guided tour, each with the link that opens the page and starts its tour, and "tours/<id>" is one tour\'s steps in English, Finnish and Spanish: read it when the person asks what is on a page or wants to be shown around it. "settings" lists, first, the words this system uses (organism, agent, morsel and others), each in plain language, then the settings the pages explain behind a question mark, by area. "settings/<term>" is one of them in English, Finnish and Spanish. "settings/concept.<id>" is a word, for example "settings/concept.organism": read it before you use the word with the person or when they ask what it is, and give the word that meaning, which every page and tool uses too. Any other term is a setting: read it when the person asks what it means or which value to pick.'),
     surface: z.enum(V2_ROLES as unknown as [SurfaceRole, ...SurfaceRole[]]).optional().describe('Read another interface\'s handbook than your own. Leave it out to get the one for the interface you are connected to.'),
 });
 
@@ -235,6 +238,14 @@ export function registerPromptsTools(
                 const piece = placesPiece(id, config.baseUrl);
                 if (piece) return { content: [{ type: 'text' as const, text: piece.text }] };
                 return toolError('NOT_FOUND', `The list of places has no part "${id}". It has: ${placesPieceIds().map(p => p === 'start' ? 'places' : 'places/' + p).join(', ')}.`);
+            }
+            // The guided tours of this node's own pages (services/page-tours.ts): read when the
+            // person asks what is on a page or wants to be shown around it.
+            if (tierKey === 'tours' || tierKey.startsWith('tours/')) {
+                const id = tierKey.slice('tours/'.length) || 'start';
+                const piece = pageTourPiece(id, config.baseUrl);
+                if (piece) return { content: [{ type: 'text' as const, text: piece.text }] };
+                return toolError('NOT_FOUND', `The guided tours have no part "${id}". They have: ${pageTourPieceIds().map(p => p === 'start' ? 'tours' : 'tours/' + p).join(', ')}.`);
             }
             // The setting explanations the pages show behind a question mark, in parts
             // (services/settings-explain.ts): read when the person asks what a setting means.

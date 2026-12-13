@@ -22001,6 +22001,34 @@
       "head": { "title": "La página y su signo de pregunta", "text": "El título dice en qué página estás, y la línea de abajo qué obtienes aquí. El signo de pregunta explica qué es esto, por qué lo querrías y cuándo te sirve." },
       "start": { "text": "Tócalo para abrirlo: para qué es esta página, qué hacer primero y qué pasa después, con un prompt listo para tu IA." },
       "ai": { "title": "Hazlo con tu propia IA", "text": "Cada página de aquí también funciona desde tu propia IA, y tu IA lee las mismas explicaciones. Pregúntale, por ejemplo: «¿Qué hay en mi memoria de AIMEAT?»" }
+    },
+    "chat": {
+      "intro": { "text": "Aquí hablas con un agente de IA que este servidor ejecuta, sin conectar nada. Cada herramienta que usa se ve en la pantalla, así que puedes revisar lo que hizo." },
+      "rail": { "title": "Conversaciones", "text": "Tus conversaciones y, de esta, con qué agente hablas y cuánto saldo le queda." },
+      "composer": { "title": "Escribe o habla", "text": "Escribe aquí, habla o adjunta un archivo. La respuesta y las herramientas que usó el agente aparecen arriba." },
+      "off": { "title": "Cuando el chat no está en uso", "text": "Esto dice por qué el chat no funciona aquí y qué hacer. No necesitas este chat si conectas la IA que ya usas." },
+      "ai": { "title": "Usa la IA que ya usas", "text": "Conecta Claude, ChatGPT u otra IA a este servidor y haz el mismo trabajo desde el chat que ya usas. Pregúntale, por ejemplo: «¿Qué puedes hacer por mí en AIMEAT?»" }
+    },
+    "apps": {
+      "intro": { "text": "Las aplicaciones que tú y tu IA crean, y las que obtienes de otros. Aquí ves su estado y abres la página de cada una." },
+      "menu": { "title": "Vistas", "text": "Tus aplicaciones y plantillas, aplicaciones para obtener, la comunidad, tus favoritas y las aplicaciones de tus colegas. Debajo, filtros por estado y por etiqueta." },
+      "create": { "title": "Crear una aplicación", "text": "Empieza una aplicación nueva. Lo más fácil es decirle a tu propia IA qué debe hacer la aplicación." },
+      "attention": { "title": "Lo que falta hacer", "text": "Lo que todavía les falta a tus aplicaciones, por ejemplo lo que la ley pide a una aplicación que otros usan. Toca una fila para ver esas aplicaciones, o copia un prompt para tu IA." },
+      "search": { "title": "Buscar y ordenar", "text": "Busca una aplicación por su nombre y ordena la lista por las más nuevas, las más abiertas o el nombre." },
+      "list": { "title": "Tus aplicaciones", "text": "Una fila por aplicación. Abre una para ver su propia página y sus ajustes." },
+      "ai": { "title": "Crea con tu propia IA", "text": "Tu IA crea y cambia aplicaciones aquí. Pídele, por ejemplo: «Hazme una aplicación que lleve mis pendientes.»" }
+    },
+    "admin": {
+      "intro": { "title": "Administrar el servidor", "text": "Aquí administras este servidor: su salud, sus personas y agentes, su dinero y sus ajustes. Esta página es el resumen." },
+      "menu": { "text": "Todas las páginas para administrar el servidor, por grupos. Las que más necesitas están arriba." },
+      "find": { "title": "Buscar una página", "text": "Escribe lo que buscas, por ejemplo correo o fuentes. La tecla / te trae aquí." },
+      "health": { "title": "Salud del servidor", "text": "Cuatro indicadores de salud, cada uno con su umbral de alarma. El que pasa su umbral está marcado, y su línea dice qué mide." },
+      "counts": { "title": "Personas, agentes y trabajos", "text": "Cuántas personas, agentes y trabajos tiene el servidor ahora. Cada bloque abre la página con los detalles." },
+      "today": { "title": "Hoy y los ajustes principales", "text": "Los morsels de hoy y algunos ajustes principales del servidor." },
+      "rail": { "title": "En esta página", "text": "Las secciones de esta página. Toca una para ir allí." },
+      "railFold": { "text": "Ábrelo para ver las secciones de esta página y toca una para ir allí." },
+      "start": { "text": "Tócalo para abrirlo: para qué es esta página y qué hacer primero, con un prompt listo para tu IA." },
+      "ai": { "title": "Adminístralo con tu propia IA", "text": "Tu IA puede leer los mismos indicadores y cambiar los mismos ajustes, si se lo permites. Pregúntale, por ejemplo: «¿Cómo está hoy mi servidor AIMEAT?»" }
     }
   },
   "homeJourney": {

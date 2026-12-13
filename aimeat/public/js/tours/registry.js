@@ -2,32 +2,32 @@
  * @file public/js/tours/registry.js
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The guided tours of the node's own pages: which page has one, its steps, and where
- *   each step's words are in the locales. The tour itself is the Atelier kit's (AIMEAT.atelier.tour,
- *   src/static/sdk-libs/atelier/tour.js), the same one an app on the node uses; components/PageTour.js
- *   loads it and draws the header's button and the one-time invitation.
+ * @description The guided tours of the node's own pages, as the page walks them. Which page has a
+ *   tour, its steps and where each step's words are in the locales is public/data/tours.json, the
+ *   one index an AI also reads (aimeat_handbook_get { tier: "tours" }, src/services/page-tours.ts),
+ *   so the screen and the AI walk the same steps in the same words. This file holds the other half:
+ *   how each named place is found on the screen (PLACES). The tour itself is the Atelier kit's
+ *   (AIMEAT.atelier.tour), the same one an app on the node uses; components/PageTour.js loads it and
+ *   draws the header's button and the one-time invitation.
  *
- *   A STEP names its place with `place`: a function that answers the element on the screen now, or
- *   null. A step without `place` is a card in the middle of the screen (the first step says what the
- *   page is for, the last one what to ask one's own AI). At start a step whose place is not on the
- *   screen is left out, so one tour serves the desktop and the phone: the desktop's link row and the
- *   phone's menu button are two steps, and only the one shown is walked, and the counter counts what
- *   is walked.
+ *   A STEP WITHOUT A PLACE is a card in the middle of the screen (the first step says what the page is
+ *   for, the last one what to ask one's own AI). At start a step whose place is not on the screen is
+ *   left out, so one tour serves the desktop and the phone: the desktop's link row and the phone's
+ *   menu button are two steps, only the one shown is walked, and the counter counts what is walked.
  *
- *   EVERY WORD IS A LOCALE KEY. `words` names the step's `.title` and `.text` under `tour.*`; a step
- *   may name an existing key for its title (`titleKey`) or its text (`textKey`), so a word the page
- *   already says is not written a second time.
- *
- *   PLACES ARE FOUND BY THE PAGE'S OWN STRUCTURE AND WORDS: a section is found by the heading the
- *   page draws from the same locale key, so the tour follows a rewording without a change here.
- *   A step whose place is gone is left out, never broken; `version` goes up when the steps change,
- *   so a person who saw the old tour is invited again.
- * @structure TOURS · tourFor(path, search) → def|null · stepsNow(def, t) → kit steps
- * @usage const def = tourFor(location.pathname, location.search); const steps = stepsNow(def, t);
+ *   PLACES ARE FOUND BY THE PAGE'S OWN STRUCTURE AND WORDS: a section is found by the heading the page
+ *   draws from the same locale key, so the tour follows a rewording without a change here. A step
+ *   whose place is gone is left out, never broken; test/unit/page-tours.test.ts holds every class
+ *   named here to the page code, so a renamed class fails a test instead of a tour.
+ * @structure PLACES · loadTours() · tourFor(tours, path, search) → def|null · stepsNow(def, t) → kit steps
+ * @usage const tours = await loadTours(); const def = tourFor(tours, location.pathname, location.search);
  * @version-history
+ *   v2.0.0 — 2026-12-13 — The tours are data in public/data/tours.json, shared with the AI's handbook;
+ *     this file keeps the places. Chat, Apps and the admin overview join.
  *   v1.0.0 — 2026-12-13 — Initial: Home, Agents and the Settings & Controls frame
  *     (wish-opastettu-kierros-aimeatin-omille-sivuille-asetukset-koti-ch).
  */
+import { swallowed } from '/js/swallowed.js';
 
 /**
  * Shown on the screen now: connected, laid out, and not slid out sideways (a phone's side menu is
@@ -35,6 +35,9 @@
  */
 function shown(node) {
   if (!node || !node.isConnected) return false;
+  // Inside a closed fold (a phone's "On this page"), only the fold's own heading is on the screen.
+  const fold = node.closest('details');
+  if (fold && !fold.open && !node.closest('summary')) return false;
   const r = node.getBoundingClientRect();
   const vw = document.documentElement.clientWidth || window.innerWidth;
   return r.width > 0 && r.height > 0 && r.right > 0 && r.left < vw;
@@ -68,76 +71,102 @@ function buttonReading(words, root) {
 }
 
 /**
- * @typedef {{ words: string, titleKey?: string, textKey?: string,
- *   place?: (t: (k: string) => string) => Element|null, do?: 'click' }} PageStep
- * @typedef {{ id: string, version: number, titleKey: string, match: (path: string, q: URLSearchParams) => boolean,
- *   steps: PageStep[] }} PageTourDef
+ * How each place a tour names is found on the screen. A function takes the page's t() and answers
+ * the element, or null when the place is not on the screen now.
+ * @type {Record<string, (t: (key: string) => string) => Element|null>}
+ */
+export const PLACES = {
+  'topnav.links': () => first('.topnav .topnav-menu--member'),
+  'topnav.burger': () => first('.topnav .topnav-burger'),
+  'topnav.bell': () => first('.topnav .notif-bell:not(.page-tour)'),
+  'topnav.account': () => first('#headerAuth'),
+  'topnav.tour': () => first('.topnav .page-tour'),
+  'home.band': () => first('.page-content .poster-page section.poster-band'),
+  'home.path': () => first('.page-content .poster-page section.poster-chooser'),
+  // The agents' own section (the list's first; the computers follow it), not the whole column: on a
+  // phone the column is the whole screen.
+  'agents.list': () => first('.conversation-panes-side .conversation-section'),
+  'agents.new': () => first('.conversation-tools .poster-slab--control'),
+  // On a phone the overview is a row of the list that opens it; on a wide screen it stands open beside.
+  'agents.overviewRow': (t) => (sectionTitled(t('agentsHub.waits.title')) ? null : first('.conversation-panes-side .conversation-row')),
+  'agents.waits': (t) => sectionTitled(t('agentsHub.waits.title')),
+  'agents.feed': (t) => sectionTitled(t('agentsHub.feed.title')),
+  'agents.stop': (t) => sectionTitled(t('agentStop.own.title')),
+  'settings.menu': () => first('aside.settings-frame-menu'),
+  'settings.menuButton': (t) => buttonReading(t('profile.landing.menu'), document.querySelector('.settings-frame') || document),
+  'settings.find': () => first('.settings-frame-menu .menu-find-box'),
+  'settings.head': () => first('.settings-frame-content .og-mast .og-title-row'),
+  'settings.start': () => first('.settings-frame-content .page-start'),
+  'chat.rail': () => first('.poster-conversation .poster-conversation-rail'),
+  'chat.composer': () => first('.poster-conversation-main .poster-composer-row'),
+  'chat.off': () => first('.poster-conversation-main .poster-conversation-cap'),
+  'apps.menu': () => first('.index-frame-index'),
+  'apps.create': () => first('.index-frame-main .og-mast-actions .poster-slab'),
+  'apps.attention': () => first('.index-frame-main > .poster-box'),
+  'apps.search': () => first('.index-frame-main .search-line'),
+  'apps.list': () => first('.index-frame-main section.og-sec--list'),
+  'admin.menu': () => first('.operator-frame nav.operator-menu'),
+  'admin.find': () => first('.operator-menu .menu-find-box'),
+  'admin.health': () => first('.operator-frame-page .og-main > section.og-sec'),
+  'admin.counts': () => first('.operator-frame-page .og-main > .og-strip'),
+  'admin.today': () => first('.operator-frame-page .og-main > .layout-columns'),
+  'admin.rail': () => first('.operator-frame-page nav.og-rail'),
+  // On a phone the same list is a fold at the top of the page.
+  'admin.railFold': () => (first('.operator-frame-page nav.og-rail') ? null : first('.operator-frame-page details.og-rail-fold > summary')),
+  'admin.start': () => first('.operator-frame-page .page-start'),
+};
+
+/**
+ * @typedef {{ words: string, titleKey?: string, textKey?: string, place?: string, do?: 'click' }} PageStep
+ * @typedef {{ path: string, query?: Record<string, string[]>, allow?: string[]|'*' }} PageMatch
+ * @typedef {{ id: string, version: number, titleKey: string, address: string, operator?: boolean,
+ *   match: PageMatch, steps: PageStep[] }} PageTourDef
  */
 
-/** @type {PageTourDef[]} */
-export const TOURS = [
-  {
-    id: 'home',
-    version: 1,
-    titleKey: 'nav.home',
-    match: (path, q) => path === '/v1/home' && [...q.keys()].length === 0,
-    steps: [
-      { words: 'tour.home.intro' },
-      { words: 'tour.home.links', place: () => first('.topnav .topnav-menu--member') },
-      { words: 'tour.home.burger', place: () => first('.topnav .topnav-burger') },
-      { words: 'tour.home.content', place: () => first('.page-content .poster-page section.poster-band') },
-      { words: 'tour.home.path', place: () => first('.page-content .poster-page section.poster-chooser') },
-      { words: 'tour.home.bell', place: () => first('.topnav .notif-bell:not(.page-tour)') },
-      { words: 'tour.home.account', place: () => first('#headerAuth') },
-      { words: 'tour.home.button', place: () => first('.topnav .page-tour') },
-      { words: 'tour.home.ai' },
-    ],
-  },
-  {
-    id: 'agents',
-    version: 1,
-    titleKey: 'nav.agents',
-    match: (path, q) => path === '/v1/home' && q.get('agents') === '1' && !q.get('view') && !q.get('a') && !q.get('agent'),
-    steps: [
-      { words: 'tour.agents.intro' },
-      // The agents' own section, not the whole column: on a phone the column is the whole screen.
-      { words: 'tour.agents.list', place: () => first('.conversation-panes-side .conversation-section--agents') },
-      { words: 'tour.agents.new', place: () => first('.conversation-tools .poster-slab--control') },
-      // On a phone the overview is a row of the list that opens it; on a wide screen it stands open beside.
-      { words: 'tour.agents.overview', titleKey: 'agentsHub.overview.title',
-        place: (t) => (sectionTitled(t('agentsHub.waits.title')) ? null : first('.conversation-panes-side .conversation-row')) },
-      { words: 'tour.agents.waits', titleKey: 'agentsHub.waits.title', place: (t) => sectionTitled(t('agentsHub.waits.title')) },
-      { words: 'tour.agents.feed', titleKey: 'agentsHub.feed.title', place: (t) => sectionTitled(t('agentsHub.feed.title')) },
-      { words: 'tour.agents.stop', titleKey: 'agentStop.own.title', textKey: 'agentStop.own.lead',
-        place: (t) => sectionTitled(t('agentStop.own.title')) },
-      { words: 'tour.agents.ai' },
-    ],
-  },
-  {
-    id: 'settings',
-    version: 1,
-    titleKey: 'nav.profile',
-    match: (path) => path === '/v1/profile',
-    steps: [
-      { words: 'tour.settings.intro', titleKey: 'nav.profile' },
-      { words: 'tour.settings.menu', place: () => first('aside.settings-frame-menu') },
-      { words: 'tour.settings.menuPhone', place: (t) => buttonReading(t('profile.landing.menu'), document.querySelector('.settings-frame') || document) },
-      { words: 'tour.settings.find', titleKey: 'menuFind.labelSettings', place: () => first('.settings-frame-menu .menu-find-box') },
-      { words: 'tour.settings.head', place: () => first('.settings-frame-content .og-mast .og-title-row') },
-      { words: 'tour.settings.start', titleKey: 'pageStart.label', place: () => first('.settings-frame-content .page-start') },
-      { words: 'tour.settings.ai' },
-    ],
-  },
-];
+/** @type {Promise<PageTourDef[]>|null} */
+let loading = null;
+
+/** The tours, read once per page load from the shared index. An empty list when it cannot be read. */
+export function loadTours() {
+  loading ??= fetch('/data/tours.json', { cache: 'no-cache' })
+    .then((r) => (r.ok ? r.json() : { tours: [] }))
+    .then((d) => (Array.isArray(d?.tours) ? d.tours : []))
+    .catch((err) => {
+      // No index means no tour on any page this time; the page itself works as before.
+      swallowed('tours: read /data/tours.json', err);
+      loading = null;
+      return [];
+    });
+  return loading;
+}
+
+/** @param {PageMatch} m @param {string} path @param {URLSearchParams} q */
+function matches(m, path, q) {
+  if (!m || m.path !== path) return false;
+  for (const [key, values] of Object.entries(m.query || {})) {
+    if (!values.includes(q.get(key) ?? '')) return false;
+  }
+  if (m.allow !== '*') {
+    const allowed = new Set([...(m.allow || []), ...Object.keys(m.query || {})]);
+    for (const key of q.keys()) if (!allowed.has(key)) return false;
+  }
+  return true;
+}
 
 /**
  * The tour of the page at this address, or null.
- * @param {string} path @param {string} search
+ * @param {PageTourDef[]} tours @param {string} path @param {string} search
  * @returns {PageTourDef|null}
  */
-export function tourFor(path, search) {
+export function tourFor(tours, path, search) {
   const q = new URLSearchParams(search || '');
-  return TOURS.find((d) => d.match(path, q)) || null;
+  return (tours || []).find((d) => matches(d.match, path, q)) || null;
+}
+
+/** The element a step's place names on the screen now; null when it has none or the place is not shown. */
+export function placeOf(step, t) {
+  const find = step.place ? PLACES[step.place] : null;
+  return find ? find(t) : null;
 }
 
 /**
@@ -150,7 +179,7 @@ export function stepsNow(def, t) {
   for (const s of def.steps) {
     let node = null;
     if (s.place) {
-      node = s.place(t);
+      node = placeOf(s, t);
       if (!node) continue;
     }
     const step = {
@@ -159,8 +188,7 @@ export function stepsNow(def, t) {
     };
     if (node) {
       // The kit asks again when the step draws, so a place re-rendered in between is still found.
-      const find = s.place;
-      step.target = () => find(t) || node;
+      step.target = () => placeOf(s, t) || node;
     }
     if (s.do) step.do = s.do;
     out.push(step);

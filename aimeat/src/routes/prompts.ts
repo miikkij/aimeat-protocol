@@ -12,6 +12,8 @@
  *   2026-10-25 -- GET /v1/portal/prompts/:promptId names only the cortexes the caller may see (visibleCortexes;
  *     secaudit2026oct22).
  *   2026-10-21 -- The hello-page funnel marker asks isAnonymousPrincipal (secaudit 2026-10, anonymous-claim-not-signed).
+ *   2026-12-13 -- Mounts /v1/prompts/tours/sections (the guided tours of this node's own pages,
+ *     routes/prompts-tours.ts).
  *   v1.17.0 -- 2026-10-15 -- Mounts /v1/prompts/places/sections (where things are on this node's own
  *     pages, routes/prompts-places.ts).
  *   v1.16.0 -- 2026-10-14 -- Mounts GET /v1/prompts/home-ideas, the ideas the home offers (prompts-home-ideas.ts).
@@ -74,6 +76,7 @@ import { registerOpenItemsPrompt } from './prompts-open-items.js';
 import { registerAtelierPrompt } from './prompts-atelier.js';
 import { registerFeaturesPrompt } from './prompts-features.js';
 import { registerPlacesPrompt } from './prompts-places.js';
+import { registerToursPrompt } from './prompts-tours.js';
 import { registerSettingsPrompt } from './prompts-settings.js';
 import { registerHelloIntegrationPrompt } from './prompts-hello-integration.js';
 import { registerBuildAppLayerPrompts } from './prompts-build-app-layers.js';
@@ -260,6 +263,7 @@ export function promptsRouter(config: AimeatConfig, storage: Storage): Router {
   registerAtelierPrompt(router, config, storage);
   registerFeaturesPrompt(router, config);
   registerPlacesPrompt(router, config);
+  registerToursPrompt(router, config);
   registerSettingsPrompt(router, config);
 
   router.get('/v1/prompts/build-extension', (req, res) => {
