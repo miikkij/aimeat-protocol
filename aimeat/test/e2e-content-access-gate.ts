@@ -20,6 +20,8 @@
  *   origins provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-gate
  * @version-history
+ *   2026-12-13 — An app's manifest and icon load on its origin with the app's access grant; 404 without
+ *     one or with a forged cookie.
  *   2026-12-13 — The federation network routes join the open list: they are open in the gate as every
  *     federation POST is. The operator's eight (networks, invites, publish, join, connect-to, leave,
  *     sync) refuse a stranger with requireAuth and requireOperator; a member's leave and renew and a
@@ -438,6 +440,29 @@ async function main() {
             for (const extra of [{}, { Cookie: 'aimeat_app_access=forged' }]) {
                 const res = await hostRequest(BASE, '/privacy', host, { headers: { ...originHeaders, ...extra } });
                 assert(res.status === 404 && !res.body.includes(NOTICE), `the notice without a grant: ${res.status}`);
+            }
+        });
+
+        await test('the app\'s manifest and icon load for whoever opened the app, so the browser can install it', async () => {
+            // The gate answered the manifest 404 even with the grant until 2026-12-13: the page asked for
+            // it on every load and no browser offered to install an app on a signed-in-only node.
+            const open = await json(`/v1/apps/${owner}/${filename}/open`, { method: 'POST', headers: { Authorization: `Bearer ${otherToken}` }, body: '{}' });
+            const u = new URL(open.body.data.url);
+            const host = `${u.hostname}:${PORT}`;
+            const originHeaders = { 'x-app-origin': '1', 'x-subdomain': u.hostname.split('.')[0], Accept: 'text/html' };
+            const hop = await hostRequest(BASE, `${u.pathname}${u.search}`, host, { headers: originHeaders });
+            const cookie = (hop.header('set-cookie') ?? '').split(';')[0];
+            const manifest = await hostRequest(BASE, '/manifest.webmanifest', host, { headers: { ...originHeaders, Accept: '*/*', Cookie: cookie } });
+            assert(manifest.status === 200 && JSON.parse(manifest.body).start_url === '/', `the manifest with a grant: ${manifest.status} ${manifest.body.slice(0, 120)}`);
+            assert(manifest.header('cache-control') === 'private, no-cache', `kept out of shared caches: ${manifest.header('cache-control')}`);
+            const icon = await hostRequest(BASE, '/icon.svg', host, { headers: { ...originHeaders, Accept: '*/*', Cookie: cookie } });
+            assert(icon.status === 200 && icon.body.startsWith('<svg'), `the icon with a grant: ${icon.status}`);
+            // FAILURE: no grant, or a cookie this node did not sign, gets the uniform 404.
+            for (const extra of [{}, { Cookie: 'aimeat_app_access=forged' }]) {
+                for (const path of ['/manifest.webmanifest', '/icon.svg']) {
+                    const res = await hostRequest(BASE, path, host, { headers: { ...originHeaders, Accept: '*/*', ...extra } });
+                    assert(res.status === 404 && !res.body.includes('start_url'), `${path} without a grant: ${res.status}`);
+                }
             }
         });
 

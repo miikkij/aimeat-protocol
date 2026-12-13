@@ -8,11 +8,12 @@
  *   documents. The legal page paths are spelled in the gate; this test holds them equal to the
  *   service that serves them.
  * @version-history
+ *   v1.2.0 — 2026-12-13 — APP_INSTALL_FILE names the manifest and icon paths a granted request passes to.
  *   v1.1.0 — 2026-12-07 — APP_LEGAL_PAGE names the legal page paths, and carriesAppAccessGrant reads the cookie.
  *   v1.0.0 — 2026-10-27 — Initial (secaudit2026oct26).
  */
 import { describe, it, expect } from 'vitest';
-import { isOpenedOriginDocument, APP_LEGAL_PAGE, carriesAppAccessGrant } from '../../src/middleware/content-access-gate.js';
+import { isOpenedOriginDocument, APP_LEGAL_PAGE, APP_INSTALL_FILE, carriesAppAccessGrant } from '../../src/middleware/content-access-gate.js';
 import { LEGAL_KIND_INFO } from '../../src/services/app/legal.js';
 import { APP_LEGAL_KINDS } from '../../src/storage/types/apps.js';
 
@@ -20,6 +21,11 @@ describe('an app\'s legal pages for a request carrying its access grant', () => 
   it('names every legal page path the app legal service serves, and no other path', () => {
     for (const kind of APP_LEGAL_KINDS) expect(APP_LEGAL_PAGE.test(LEGAL_KIND_INFO[kind].path), kind).toBe(true);
     for (const p of ['/llms.txt', '/privacy/', '/privacy.html', '/v1/privacy', '/']) expect(APP_LEGAL_PAGE.test(p), p).toBe(false);
+  });
+
+  it('names the install files the origin docs serve with a grant, and no other path', () => {
+    for (const p of ['/manifest.webmanifest', '/icon.svg', '/apple-touch-icon.png', '/favicon.ico']) expect(APP_INSTALL_FILE.test(p), p).toBe(true);
+    for (const p of ['/llms.txt', '/manifest.json', '/icon.svg/x', '/v1/manifest.webmanifest', '/favicon.svg', '/']) expect(APP_INSTALL_FILE.test(p), p).toBe(false);
   });
 
   it('sees the grant cookie among others, and not a cookie that only ends in its name', () => {

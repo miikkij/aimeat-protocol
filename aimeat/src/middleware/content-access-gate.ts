@@ -35,7 +35,8 @@
  *   sign-in grant from the apex before it does (routes/subdomains.ts, appIsRestricted); a welcome
  *   page or company origin serves its page `/` the same way, on a page grant (routes/page-open.ts).
  *   Each of them also passes the open routes under /v1/ (the served libraries, the sign-in steps),
- *   which hold no content; everything else there, the per-app documents included, answers 404. The
+ *   which hold no content; everything else there, the per-app documents included, answers 404, except
+ *   the app's legal pages and install files to a request carrying the app's access grant. The
  *   page host serves only what a frame token names, and a token is minted only after the page's own
  *   gate, which in this mode admits accounts only.
  *
@@ -45,6 +46,10 @@
  * @structure OPEN_ROUTES · isOpenRoute() · openedAppRead() · grantedAppRead() · contentAccessGate(config)
  * @usage app.use(contentAccessGate(config));   // after optionalAuth, CORS and appOriginSignIn
  * @version-history
+ *   v1.7.0 — 2026-12-13 — An app origin passes its manifest, its two icons and its tab icon to their
+ *     routes for a request carrying an app access grant cookie, as it passes its legal pages; the
+ *     routes verify the grant. The manifest answered 404 to members, so no app installed on a
+ *     signed-in-only node.
  *   v1.6.0 — 2026-12-11 — The apex app read whose `?access=` grant verifies for that app passes to the
  *     route (grantedAppRead). On a node without app origins the open page sends the browser to that
  *     address, and the redirect to the open page made it loop, so no app opened there.
@@ -283,6 +288,13 @@ const APP_ORIGIN_DOCUMENT = new RegExp('^/(?:'
 export const APP_LEGAL_PAGE = /^\/(?:terms|privacy|imprint|refunds|accessibility|cookies|support)$/;
 
 /**
+ * The files a browser fetches to install an app and to show its icon: the web-app manifest, the two
+ * icons it names, and the tab icon (routes/subdomain-origin-docs.ts installableAppForOrigin). Each of
+ * those routes verifies the app's access grant itself.
+ */
+export const APP_INSTALL_FILE = /^\/(?:manifest\.webmanifest|icon\.svg|apple-touch-icon\.png|favicon\.ico)$/;
+
+/**
  * Whether the request carries an app access grant cookie at all (routes/origin-grant-cookie.ts
  * APP_ACCESS_COOKIE, spelled here because the gate does not load the routes). Only a presence test:
  * the legal page route verifies the grant against the app the origin names.
@@ -404,6 +416,10 @@ export function contentAccessGate(
       // without it. The app origin carries no session, so until 2026-12-07 nobody, members included,
       // could read a legal page of an app that was not opened to the internet.
       if (req.appOrigin && req.method === 'GET' && APP_LEGAL_PAGE.test(req.path) && carriesAppAccessGrant(req)) return next();
+      // The same for the files that install the app: the person who may open it may put it on their
+      // home screen. Until 2026-12-13 the manifest answered 404 here to everybody, so the page asked
+      // for a manifest that never came and no browser offered to install an app on such a node.
+      if (req.appOrigin && (req.method === 'GET' || req.method === 'HEAD') && APP_INSTALL_FILE.test(req.path) && carriesAppAccessGrant(req)) return next();
       // The page loads the served libraries and signs in from its own origin. Those routes hold no
       // content and are open on the apex too; the origin's own documents (llms.txt, AGENTS.md) are
       // outside /v1/ and stay closed.
