@@ -23,7 +23,10 @@
  *     - V refuses a forwarded call that is unsigned, signed by a node that is not its peer, changed after
  *       signing, sent again, for a person of another node, for an agent of another person, for a person
  *       with no member account, for a closed member account, and for a tool that is not forwarded.
- *     - H refuses a membership notice that is unsigned or names a person of another node.
+ *     - H refuses a membership notice that is unsigned, names a person of another node, or comes from a
+ *       node the person never let sign them in.
+ *     - A member account made for a former holder of the home name runs nothing for the newcomer
+ *       (FED-35; found by the change-prover run of 2026-12-13).
  *
  *   The two nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-member-act
@@ -38,10 +41,10 @@ import type { UsageCallRecord } from '../src/storage/types/usage.js';
 import { audienceProof, signNodeRequest } from '../src/services/signed-node-request.js';
 import { pqRequestHeaders } from '../src/auth/pq-request.js';
 import { HOME_SIGN_IN_PEER_FROM } from '../src/config/federation.js';
-import { memberAccountName } from '../src/services/federation/member-account/account.js';
+import { memberAccountName, findMemberAccount, FEDERATION_SINCE_KEY } from '../src/services/federation/member-account/account.js';
 import { actSignedFields, type ActBody } from '../src/services/federation/member-act/wire.js';
 import { relayAgentName } from '../src/services/federation/member-act/relay-agent.js';
-import { MEMBERSHIPS_KEY } from '../src/services/federation/member-act/memberships.js';
+import { MEMBERSHIPS_KEY, organismsHash } from '../src/services/federation/member-act/memberships.js';
 import { onUsageRecorded } from '../src/services/usage/usage-buffer.js';
 import { bootNode, setupOperator, addPeer, auth, sleep, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
@@ -289,12 +292,35 @@ try {
         assert(elsewhere.status === 400 && elsewhere.body.error?.code === 'NOT_OUR_PERSON', `another node's person: ${elsewhere.status} ${JSON.stringify(elsewhere.body)}`);
     });
 
+    await test('H refuses a membership notice from a node the person never let sign them in', async () => {
+        const stranger = await registerOwner(H.baseUrl, `fanosign${stamp}`);
+        const ghii = `${stranger.name}@${H_ID}`;
+        const organisms = [{ id: 'org-claimed-by-v', name: 'Claimed', role: 'member' }];
+        const url = `${H.baseUrl}/v1/federation/membership-notice`;
+        const signed = await signNodeRequest(V.storage, V.config, H_ID, { ghii, organisms_hash: organismsHash(organisms) });
+        const text = JSON.stringify({ ghii, organisms });
+        const headers = { 'Content-Type': 'application/json', ...signed };
+        const r = await H.json('/v1/federation/membership-notice', { method: 'POST', body: text, headers: { ...headers, ...pqRequestHeaders(url, { method: 'POST', body: text, headers }) } });
+        assert(r.status === 403 && r.body.error?.code === 'CONSENT_REQUIRED', `no sign-in consent for V: ${r.status} ${JSON.stringify(r.body)}`);
+        assert(!(await H.storage.getMemory(ghii, MEMBERSHIPS_KEY)), 'nothing was written on that person\'s map');
+    });
+
     await test('the person leaves V\'s team, and the organism leaves H\'s map', async () => {
         const m = await V.storage.getMembership(orgId, memberName);
         assert(!!m, 'the membership is on V');
         await V.storage.deleteMembership(m!.id);
         await eventually('the map forgets the organism', async () => !(await membershipMap())?.nodes?.[V_ID]?.organisms?.some((o: any) => o.id === orgId));
         assert(!!(await membershipMap())?.nodes?.[V_ID], 'V stays on the map: the member account is still there');
+    });
+
+    await test('a member account made for a former holder of the home name runs nothing for the newcomer (FED-35)', async () => {
+        // The state a lost erasure notice leaves: the account on V was made for a home account of
+        // another creation time, so it is a former person's.
+        const found = await findMemberAccount(V.storage, personGhii);
+        await V.storage.updateGHII(found!.ghii, { externalIdentities: { ...(found!.externalIdentities ?? {}), [FEDERATION_SINCE_KEY]: '2020-01-01T00:00:00.000Z' } });
+        const r = await H.json('/v1/federation/forward', { method: 'POST', headers: auth(person.token), body: JSON.stringify({ node: V_ID, tool: 'aimeat_workspace_list', input: { organism_id: orgId } }) });
+        assert(r.status === 404 && r.body.error?.code === 'NO_MEMBER_ACCOUNT', `the former person's account: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+        await eventually('V leaves the newcomer\'s map', async () => !(await membershipMap())?.nodes?.[V_ID]);
     });
 } finally {
     stopUsage();

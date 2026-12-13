@@ -111,9 +111,13 @@ export async function forwardToolCall(
     const r = actConsentRefusal(config, node);
     return refusal(node, r.status, r.code, r.message, r.details);
   }
+  // When the person's account here was made: the other node opens only the member account made for
+  // this very person, never one a former holder of the name left there (FED-35).
+  const createdAt = (await storage.getGHII(caller.ownerGhii))?.createdAt;
   const body: ActBody = {
     request_id: `fa-${randomBytes(12).toString('hex')}`,
     ghii: caller.ownerGhii, agent: caller.principal, scopes: [...caller.scopes], tool, input,
+    ...(createdAt && Number.isFinite(Date.parse(createdAt)) ? { ghii_created_at: new Date(createdAt).toISOString() } : {}),
   };
   const text = JSON.stringify(body);
   if (Buffer.byteLength(text) > ACT_INPUT_MAX_BYTES) {

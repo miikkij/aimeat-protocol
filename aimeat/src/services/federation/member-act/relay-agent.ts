@@ -5,7 +5,8 @@
  * @description The agent a member account holds on this node for one agent of the person's home node
  *   (federation phase 3, decision V1 of 2026-12-13). A forwarded call runs as this agent, so the
  *   calls are recorded under it, its scopes are an agent's and never the owner's, and the person sees
- *   it among the member account's agents here and can remove it.
+ *   it among the member account's agents here. What stops it is the person's leave at home
+ *   (consent.ts): removed here, it is made again at that agent's next call, and its description says so.
  *
  *   NAME. `home-` and the start of the SHA-256 of the home agent's GAII in base 36: one agent here per
  *   agent at home, a valid agent name that cannot clash with one the person chose. The display name
@@ -57,7 +58,7 @@ export async function ensureRelayAgent(
       owner: args.account,
       gaii,
       displayName: `${label} from ${args.homeNode}`.slice(0, 120),
-      description: `Acts here for ${args.homeAgent}, through your home server ${args.homeNode}. Remove it to stop that agent working here.`,
+      description: `Acts here for ${args.homeAgent}, through your home server ${args.homeNode}. To stop it, take back the leave for this server on the Access page of your profile at ${args.homeNode}; removed here, it comes back with that agent's next request.`,
       capabilities: [],
       publicKey: '',
       defaultScopes: [...args.scopes],

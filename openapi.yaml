@@ -43693,6 +43693,7 @@ paths:
                 scopes: { type: array, items: { type: string }, maxItems: 200 }
                 tool: { type: string }
                 input: { type: object, additionalProperties: true }
+                ghii_created_at: { type: string, description: "When the person's home account was made. A member account made for a home account of another time runs nothing (FED-35)." }
       responses:
         '200':
           description: '`ok`, `status`, `result` or `error`, `memberships` (the member account''s organisms here: `id`, `name`, `role`) and `receipt` (`request_id`, `node`, `home`, `ghii`, `agent`, `tool`, `status`, `result_hash`, `at`, `signature`).'
@@ -43719,7 +43720,7 @@ paths:
         '403':
           description: NOT_A_PEER; NOT_THEIR_PERSON — the person is not the signing node's; NOT_THEIR_AGENT; FORWARDING_CLOSED — this node holds no member accounts for that peer or does not let it sign its people in; ACCOUNT_DISABLED — the member account is closed
         '404':
-          description: NO_MEMBER_ACCOUNT — the person has no member account here
+          description: NO_MEMBER_ACCOUNT — the person has no member account here, or the one here was made for a home account of another creation time
         '429':
           $ref: '#/components/responses/RateLimited'
         '500':
@@ -43778,7 +43779,7 @@ paths:
         '401':
           description: UNAUTHORIZED — unsigned or not signed with the pinned key; REPLAYED
         '403':
-          description: NOT_A_PEER
+          description: NOT_A_PEER; CONSENT_REQUIRED — the person never let that node sign them in, so it holds no member account of theirs
         '404':
           description: NOT_FOUND — no such person here
         '429':

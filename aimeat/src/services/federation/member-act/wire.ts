@@ -8,8 +8,8 @@
  *
  *   THE REQUEST. POST /v1/federation/act with `{ request_id, ghii, agent, scopes, tool, input }`, signed
  *   by the home node (services/signed-node-request.ts signNodeRequest) over the fields of
- *   actSignedFields(): the person, the acting agent, the scopes, the tool, the request id and the
- *   SHA-256 of the input as JSON. So the input cannot be changed on the way, and the signed request is
+ *   actSignedFields(): the person, when their home account was made, the acting agent, the scopes,
+ *   the tool, the request id and the SHA-256 of the input as JSON. So the input cannot be changed on the way, and the signed request is
  *   taken once (the nonce).
  *
  *   THE RECEIPT. The node that ran the call signs `{ request_id, node, home, ghii, agent, tool, status,
@@ -41,6 +41,11 @@ export const actBodySchema = z.object({
   scopes: z.array(z.string().min(1).max(120)).max(200),
   tool: z.string().min(3).max(120),
   input: z.record(z.string(), z.unknown()),
+  /**
+   * When the person's home account was made. The member account holds the time of the account it
+   * was made for (FED-35), so a newcomer under a freed home name never acts in a former person's.
+   */
+  ghii_created_at: z.string().max(INPUT_LIMITS.name).optional(),
 }).strict();
 
 export type ActBody = z.infer<typeof actBodySchema>;
@@ -59,6 +64,7 @@ export function actSignedFields(body: ActBody): Record<string, string> {
     scopes: [...body.scopes].sort().join(' '),
     tool: body.tool,
     input_hash: inputHash(body.input),
+    ghii_created_at: body.ghii_created_at ?? '',
   };
 }
 

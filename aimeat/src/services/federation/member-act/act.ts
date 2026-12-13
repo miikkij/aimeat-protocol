@@ -13,7 +13,8 @@
  *   agent are that very peer's own; this node holds member accounts for that peer, and lets it sign
  *   its people in (the operator closes forwarding for one peer by closing its sign-ins on the
  *   Federation page); the tool is one that is forwarded (tool-catalog/member-node.ts); the person
- *   has a member account here that this peer manages, and it is not closed.
+ *   has a member account here that this peer manages, made for the home account of the same creation
+ *   time (FED-35), and it is not closed.
  *
  *   AS WHOM IT RUNS (V1). As an agent of the member account, never as its owner: the relay agent
  *   (relay-agent.ts), one per agent at home, so the call is recorded under it and the person sees
@@ -30,6 +31,8 @@
  * @structure memberActRefusal() · runMemberAct()
  * @usage const checked = await memberActRefusal({ config, storage, peers }, req.headers, req.body);
  * @version-history
+ *   v1.0.1 — 2026-12-13 — A member account made for a home account of another creation time runs nothing
+ *     (FED-35): a newcomer under a freed home name opened the former person's account (change-prover).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -39,8 +42,8 @@ import { checkNodeRequest } from '../../signed-node-request.js';
 import { isValidGHII, ownerGhiiOf } from '../../../utils/gaii.js';
 import { isMemberNodeTool } from '../../../tool-catalog/member-node.js';
 import { coerceTier, tierCeiling } from '../tiers.js';
-import { memberAccountsAllowed } from '../member-account/account.js';
-import { findMemberAccount } from '../member-account/lookup.js';
+import { memberAccountsAllowed, sameTime } from '../member-account/account.js';
+import { findMemberAccount, FEDERATION_SINCE_KEY } from '../member-account/lookup.js';
 import { intersectScopes } from '../../../auth/effective-scopes.js';
 import { issueJWT } from '../../../auth/jwt.js';
 import { OPERATOR_WORDS } from '../../permission-ask.js';
@@ -108,6 +111,12 @@ export async function memberActRefusal(
   const owner = found ? await deps.storage.getOwner(found.ownerName) : null;
   if (!found || !owner || owner.managedBy !== `federation:${peer.nodeId}`) {
     return { ok: false, status: 404, code: 'NO_MEMBER_ACCOUNT', message: `${ghii} has no member account on ${deps.config.nodeId}. They get one by signing in here once with their home account.` };
+  }
+  // The account was made for a home account made at another time: the name was freed at home and
+  // somebody else holds it now, so this account is not theirs (FED-35). Their own sign-in here
+  // closes it and makes them one of their own; until then nothing runs in it.
+  if (sameTime(found.externalIdentities?.[FEDERATION_SINCE_KEY], body.ghii_created_at) === false) {
+    return { ok: false, status: 404, code: 'NO_MEMBER_ACCOUNT', message: `${ghii} has no member account of their own on ${deps.config.nodeId} yet. They get one by signing in here once with their home account.` };
   }
   if (owner.disabledAt) {
     return { ok: false, status: 403, code: 'ACCOUNT_DISABLED', message: `The member account of ${ghii} on ${deps.config.nodeId} is closed, so nothing runs in its name.` };

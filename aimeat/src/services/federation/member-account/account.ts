@@ -33,6 +33,8 @@
  *     const account = await ensureMemberAccount(storage, config, peer, { ghii, display_name, since });
  *   }
  * @version-history
+ *   v1.2.1 — 2026-12-13 — sameTime is exported: a forwarded call compares the home account's time too
+ *     (federation phase 3, member-act/act.ts).
  *   v1.2.0 — 2026-12-13 — The names and the lookup moved to lookup.ts, re-exported here: a service
  *     that only finds an account no longer imports provisioning and the lifecycle (import cycles).
  *   v1.1.0 — 2026-12-13 — The home account's creation time: a new person under a freed name gets a
@@ -54,7 +56,8 @@ import {
 export { FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, FEDERATION_FORMER_KEY, memberAccountName, findMemberAccount };
 
 /** Whether two ISO texts, which may be written differently, name the same instant; null when either is missing or unreadable. */
-function sameTime(a: string | undefined, b: string | undefined): boolean | null {
+/** Do two times name the same moment? Null when either cannot be read. A forwarded call asks it too (member-act/act.ts). */
+export function sameTime(a: string | undefined, b: string | undefined): boolean | null {
   const x = Date.parse(a ?? '');
   const y = Date.parse(b ?? '');
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;

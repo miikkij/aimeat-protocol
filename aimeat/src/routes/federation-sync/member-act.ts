@@ -17,8 +17,9 @@
  *   tool's result or refusal, the member account's organisms here, and the receipt this node signs.
  *
  *   POST /v1/federation/membership-notice (on the home node): a peer's signed list of the organisms
- *   one of this node's people is a member of there, credential kind 'membership-notice'. It changes
- *   that peer's entry on the person's membership map and nothing else.
+ *   one of this node's people is a member of there, credential kind 'membership-notice', only for a
+ *   person who let that node sign them in (where a member account comes from). It changes that peer's
+ *   entry on the person's membership map and nothing else.
  * @structure registerMemberActRoutes(router, config, storage, peers)
  * @version-history
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 3).
@@ -41,6 +42,7 @@ import { actBodySchema } from '../../services/federation/member-act/wire.js';
 import { runMemberAct } from '../../services/federation/member-act/act.js';
 import { forwardToolCall } from '../../services/federation/member-act/forward.js';
 import { recordMemberships, MAX_ORGANISMS_PER_NODE } from '../../services/federation/member-act/memberships.js';
+import { hasNodeAuthConsent } from '../../services/federation/auth-consent.js';
 
 const ForwardBody = z.object({
   node: NODE_ID_SCHEMA,
@@ -91,6 +93,12 @@ export function registerMemberActRoutes(router: Router, config: AimeatConfig, st
     const person = await storage.getGHII(notice.ghii);
     if (!person) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `${notice.ghii} is not a person of ${config.nodeId}.`));
+      return;
+    }
+    // A member account is made only at a sign-in the person let that node do, so a node the person
+    // never let sign them in holds no member account of theirs and gets no entry on their map.
+    if (!await hasNodeAuthConsent(storage, notice.ghii, notice.node)) {
+      res.status(403).json(error(config.nodeId, 'CONSENT_REQUIRED', `${notice.ghii} has not let ${notice.node} sign them in, so ${notice.node} holds no member account of theirs.`));
       return;
     }
     await recordMemberships(storage, notice.ghii, notice.node, notice.organisms);
