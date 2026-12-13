@@ -1,0 +1,79 @@
+/**
+ * @file page-tour.css
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The guided tour on the node's own pages (components/PageTour.js): the header's compass
+ *   button, the one-time invitation in a corner, and the poster look for the Atelier kit's tour
+ *   (lib/aimeat-atelier/tour.css), which draws the spotlight, the step card and the phone's bottom
+ *   sheet. The kit's sheet reads `--ak-*` tokens; here they are given the theme's values on the
+ *   tour's own elements only, so the card wears the inner pages' frame, ink, sun shadow and faces,
+ *   and nothing else on the page is touched. The kit's buttons in the card take the slab's values
+ *   (poster.css .poster-slab) and the quiet action's.
+ *   Reads only the tokens in theme.css.
+ * @structure .page-tour (button) · .page-tour-invite (title, text, hint) · .ak-tour__note/.ak-tour__spot
+ *   /.ak-tour__mark token map · .ak-tour__note .ak-btn
+ * @usage Linked from public/spa.html after top-bar.css; PageTour.js puts the kit's tour.css before it.
+ * @version-history
+ *   v1.0.0 — 2026-12-13 — Initial (wish-opastettu-kierros-aimeatin-omille-sivuille-asetukset-koti-ch).
+ */
+
+/* ── The header's button: the bell's cut, pressed while the tour runs ─────────────────────── */
+.page-tour-btn { display: inline-flex; align-items: center; justify-content: center; color: var(--text); }
+.page-tour-btn[aria-pressed="true"] { background: var(--sun); color: var(--on-sun); }
+
+/* ── The kit's tour in the theme's values ──────────────────────────────────────────────────── */
+.ak-tour__note, .ak-tour__spot, .ak-tour__mark, .page-tour-invite {
+  --ak-accent: var(--accent);
+  --ak-accent-text: var(--accent);
+  --ak-accent-ink: #fff;
+  --ak-ink: var(--text);
+  --ak-surface: var(--bg-elevated);
+  --ak-surface-image: none;
+  --ak-line: var(--shape-frame-colour);
+  --ak-line-w: var(--shape-frame-heavy);
+  --ak-radius: var(--shape-corner-dialog);
+  --ak-radius-sm: var(--shape-corner-soft);
+  --ak-radius-pill: var(--shape-corner-pill);
+  --ak-elev-2: var(--shape-shadow-raised);
+  --ak-font-display: var(--font-headline);
+  --ak-font-mono: var(--font-mono);
+  --ak-text-micro: 0.72rem;
+  --ak-text-title: 1.6rem;
+  --ak-motion: 180ms;
+  --ak-touch-min: 40px;
+}
+.ak-tour__note { font-family: var(--font-body); font-size: var(--text-body-sm, 0.95rem); z-index: 1300; }
+.ak-tour__spot { z-index: 1290; }
+.ak-tour__title { letter-spacing: var(--font-poster-tracking, 0.01em); }
+
+/* The kit's buttons, in the slab's values (Next) and the quiet action's (Back, End, the close mark). */
+.ak-tour__note .ak-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 0 14px; border: var(--shape-frame) solid var(--shape-frame-colour);
+  border-radius: var(--shape-corner-pill); background: transparent; color: var(--text);
+  font-family: var(--font-showroom-body, var(--font-body)); font-weight: var(--font-poster-strong-weight, 700);
+  font-size: var(--text-small, 0.9rem); cursor: pointer;
+}
+.ak-tour__note .ak-btn:hover { background: var(--sun); color: var(--on-sun); }
+.ak-tour__note .ak-btn--primary {
+  border-color: var(--text); background: var(--text); color: var(--bg);
+  box-shadow: var(--shape-shadow-action);
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+.ak-tour__note .ak-btn--primary:hover { transform: translate(2px, 2px); box-shadow: var(--shape-shadow-action-pressed); background: var(--text); color: var(--sun); }
+.ak-tour__note .ak-tour__close { border-color: transparent; }
+.ak-tour__note .ak-btn:focus-visible { outline: var(--shape-ring) solid var(--border-focus); outline-offset: 2px; }
+
+/* ── The invitation: once, in a corner, never over the work ───────────────────────────────── */
+.page-tour-invite {
+  position: fixed; z-index: 1250; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box; width: min(22rem, calc(100vw - 32px)); padding: 16px 18px 14px;
+  border: var(--shape-frame-heavy) solid var(--shape-frame-colour); border-radius: var(--shape-corner-dialog);
+  background: var(--bg-elevated); color: var(--text); box-shadow: var(--shape-shadow-raised);
+}
+.page-tour-invite-title { margin: 0 0 6px; font-family: var(--font-headline); font-size: 1.3rem; line-height: 1.2; }
+.page-tour-invite-text { margin: 0 0 6px; line-height: 1.5; }
+.page-tour-invite-hint { margin: 0 0 4px; color: var(--text-dim); font-size: var(--text-small, 0.9rem); line-height: 1.45; }
+@media (max-width: 640px) {
+  .page-tour-invite { left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); width: auto; }
+}

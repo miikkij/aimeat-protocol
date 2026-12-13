@@ -21192,6 +21192,53 @@
     "inviteShort": "Invite someone",
     "inviteLine": "Create a shared place and invite a person there by email. The step is done when they join."
   },
+  "tour": {
+    "ui": {
+      "button": "Tour",
+      "open": "Take the tour of this page",
+      "stop": "End the tour",
+      "inviteTitle": "New here?",
+      "inviteText": "{title}: a short tour of this page, {n} steps.",
+      "inviteLaterHint": "You can take it later from the compass at the top of the page.",
+      "inviteStart": "Start the tour",
+      "inviteLater": "Not now",
+      "next": "Next",
+      "back": "Back",
+      "done": "Done",
+      "skip": "End the tour",
+      "failed": "The tour did not start. Reload the page and try again.",
+      "close": "Close"
+    },
+    "home": {
+      "intro": { "title": "Your home", "text": "Here you see what your AI and your agents have done, and what waits for you. This tour shows where everything is." },
+      "links": { "title": "The main pages", "text": "Messages has what people and AIs write to you. Agents are the AIs that work for you. In Chat you talk with an AI here. Apps are the apps you and your AI make. Settings & Controls holds everything you have, and every choice about it." },
+      "burger": { "title": "The menu", "text": "The menu opens the main pages: Messages, Agents, Chat, Apps, and Settings & Controls." },
+      "content": { "title": "What is new", "text": "The top of your home says what is new and what waits for you." },
+      "path": { "title": "Your start", "text": "How far you are in getting started, and the next step." },
+      "bell": { "title": "Notifications", "text": "The bell tells you what happened: a message, an answer, or an agent that needs you." },
+      "account": { "title": "Your account", "text": "Your name, light or dark, the style of the pages, and signing out." },
+      "button": { "title": "This tour", "text": "The compass is here on every page that has a tour. Press it to walk the page again." },
+      "ai": { "title": "Do it with your own AI", "text": "Everything on this page also works from the AI you already use, when you connect it. Ask it, for example: \"What waits for me in AIMEAT today?\"" }
+    },
+    "agents": {
+      "intro": { "title": "Your agents", "text": "An agent is an AI that works for you: here, on your computer, or inside an app. On this page you see every agent, what it does, and what waits for you." },
+      "list": { "title": "Agents and computers", "text": "All your agents in one list, the ones that need you first. Pick one to see its conversation, routines, results, connections and settings. Your computers are at the foot of the list." },
+      "new": { "title": "New agent", "text": "Say in one sentence what the agent should do. You see how it would work before anything is made, and then you press once." },
+      "overview": { "text": "Open it to see what waits for you, what your agents did, and the button that stops them all." },
+      "waits": { "text": "What stops an agent or waits for your yes: a computer that is off, a permission, a proposal. You decide it here." },
+      "feed": { "text": "Your newest tasks from every agent: who did the work and where the task came from." },
+      "ai": { "title": "Ask your own AI", "text": "Your AI sees the same. Ask it, for example: \"What did my agents do today, and does anything wait for me?\"" }
+    },
+    "settings": {
+      "intro": { "text": "Everything you have here, and every choice about it: your memory, your agents, what you share, your apps and your security. Each page shows its controls and explains itself." },
+      "menu": { "title": "The pages", "text": "The pages in groups. A group opens and closes from its name." },
+      "menuPhone": { "title": "The menu", "text": "The menu opens the pages in groups, and a search for a page or a name." },
+      "find": { "text": "Type the name of a page or of a thing, for example an agent or a shared place. The / key brings you here." },
+      "head": { "title": "The page and its question mark", "text": "The title says which page you are on, and the line under it what you get here. The question mark tells what this thing is, why you would want it, and when it fits." },
+      "start": { "text": "Press it to open: what this page is for, what to do first, and what happens next, with a prompt ready for your AI." },
+      "ai": { "title": "Do it with your own AI", "text": "Every page here also works from your own AI, and your AI reads the same explanations. Ask it, for example: \"What is in my AIMEAT memory?\"" }
+    }
+  },
   "homeJourney": {
     "promptFold": "Advanced: a ready prompt for an AI you use elsewhere",
     "title": "Tasks for your AI",

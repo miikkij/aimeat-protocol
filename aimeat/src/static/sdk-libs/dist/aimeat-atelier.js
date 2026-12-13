@@ -9425,10 +9425,28 @@
         const r = marked.getBoundingClientRect();
         const w = card.offsetWidth || 300;
         const h = card.offsetHeight || 0;
-        const top = r.bottom + GAP;
+        const below = r.bottom + GAP;
+        const above = r.top - h - GAP;
         const left = Math.max(EDGE, Math.min(r.left, vw - w - EDGE));
-        card.style.top = (top + h > vh ? Math.max(EDGE, r.top - h - GAP) : top) + "px";
-        card.style.left = left + "px";
+        if (below + h <= vh - EDGE) {
+          card.style.top = below + "px";
+          card.style.left = left + "px";
+        } else if (above >= EDGE) {
+          card.style.top = above + "px";
+          card.style.left = left + "px";
+        } else {
+          const top = Math.max(EDGE, Math.min(Math.max(r.top, EDGE), vh - h - EDGE));
+          if (r.right + GAP + w <= vw - EDGE) {
+            card.style.top = top + "px";
+            card.style.left = r.right + GAP + "px";
+          } else if (r.left - GAP - w >= EDGE) {
+            card.style.top = top + "px";
+            card.style.left = r.left - GAP - w + "px";
+          } else {
+            card.style.top = Math.max(EDGE, above) + "px";
+            card.style.left = left + "px";
+          }
+        }
       }
       if (spot) {
         if (!marked) {

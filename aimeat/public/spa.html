@@ -77,6 +77,7 @@
        page that links theme.css links this block right after it (check:theme-tokens holds it). -->
   <link rel="stylesheet" href="/css/components/page-base.css">
   <link rel="stylesheet" href="/css/components/top-bar.css">
+  <link rel="stylesheet" href="/css/components/page-tour.css">
   <link rel="stylesheet" href="/css/components/button.css">
   <link rel="stylesheet" href="/css/components/card.css">
   <link rel="stylesheet" href="/css/components/badge.css">
@@ -773,6 +774,9 @@
       "/components/Mermaid.js": "/components/Mermaid.js",
       "/components/NotificationBell.js": "/components/NotificationBell.js",
       "/components/OpenItemsButton.js": "/components/OpenItemsButton.js",
+      "/components/PageTour.js": "/components/PageTour.js",
+      "/js/tours/registry.js": "/js/tours/registry.js",
+      "/js/tours/seen.js": "/js/tours/seen.js",
       "/components/NodeUpdateNotice.js": "/components/NodeUpdateNotice.js",
       "/components/CardMenu.js": "/components/CardMenu.js",
       "/components/OpenItemsList.js": "/components/OpenItemsList.js",
@@ -1246,6 +1250,7 @@
     import { apiGet } from '/js/api.js';
     import { pageOwnsTitle } from '/js/page-identity.js';
     import { OpenItemsButton } from '/components/OpenItemsButton.js';
+    import { PageTour } from '/components/PageTour.js';
     import { Tooltip } from '/components/Tooltip.js';
     import { NodeUpdateNotice } from '/components/NodeUpdateNotice.js';
     import { useSession } from '/js/use-session.js';
@@ -2121,6 +2126,8 @@
               <${LookMenu} t=${t} />
             </div>
             ${session && html`<${OpenItemsButton} t=${t} onNavigate=${(p) => navigate(p)} />`}
+            ${/* The guided tour of this page, when it has one (components/PageTour.js, js/tours/registry.js). */''}
+            ${session && html`<${PageTour} t=${t} path=${currentPath} search=${location.search} locale=${locale} />`}
             ${session && html`<${NotificationBell} t=${t} onNavigate=${(p) => navigate(p)} />`}
             <${NodeUpdateNotice} session=${session} onNavigate=${(p) => navigate(p)} onShown=${setUpdateShown} />
             <span class="header-auth-slot" id="headerAuth"></span>

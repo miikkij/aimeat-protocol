@@ -1,0 +1,184 @@
+/**
+ * @file public/components/PageTour.js
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The guided tour of the page a person is on, from the header: a compass button beside
+ *   the bell on every page that has a tour (js/tours/registry.js), and, once per page and tour
+ *   version, an invitation in the corner. The walk itself is the Atelier kit's tour
+ *   (AIMEAT.atelier.tour), the same part an app on the node uses: the spotlight, the card beside its
+ *   place, the bottom sheet on a phone, Back and "Step n of m", Escape, and the screen reader's
+ *   dialog. The kit is loaded only when a tour starts, as components/TextPrint.js loads it for the
+ *   fingerprint, so a page that is not toured pays nothing.
+ *
+ *   ONCE, ON THE ACCOUNT. Whether the person has walked or declined a page's tour is their memory
+ *   record `profile.tours` (js/tours/seen.js), so a phone does not invite again to a tour taken on
+ *   the computer. Starting the tour or "Not now" both count; the button always starts it again.
+ *
+ *   THE INVITATION WAITS FOR THE PAGE: it shows when the page has drawn the places of at least two
+ *   steps, so its "n steps" is the count the person then walks, and never over a dialog the page
+ *   opened.
+ *
+ *   The window event `aimeat-page-tour` starts the page's tour (an AI's answer or a test can ask for
+ *   it); the tour ends when the page changes.
+ * @structure PageTour({ t, path, search, locale })
+ * @usage html`<${PageTour} t=${t} path=${currentPath} search=${location.search} locale=${locale} />`
+ * @version-history
+ *   v1.0.0 — 2026-12-13 — Initial (wish-opastettu-kierros-aimeatin-omille-sivuille-asetukset-koti-ch).
+ */
+import { h } from 'preact';
+import { useState, useEffect, useRef, useCallback } from 'preact/hooks';
+import htm from 'htm';
+import { swallowed } from '/js/swallowed.js';
+import { Loud, Action, Actions } from '/components/Action.js';
+import { tourFor, stepsNow } from '/js/tours/registry.js';
+import { readSeen, isSeen, markSeen } from '/js/tours/seen.js';
+
+const html = htm.bind(h);
+
+/** How long the page has to draw before the invitation looks at it. */
+const SETTLE_MS = 1200;
+
+let loading = null;
+/** The Atelier kit and the tour's stylesheets, added to the page once. Resolves to AIMEAT.atelier. */
+function loadKit() {
+  if (window.AIMEAT?.atelier?.tour) return Promise.resolve(window.AIMEAT.atelier);
+  if (loading) return loading;
+  loading = new Promise((resolve, reject) => {
+    if (!document.querySelector('link[data-tour-css]')) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = '/lib/aimeat-atelier/tour.css';
+      link.dataset.tourCss = '1';
+      // Before the page's own adapter (css/components/page-tour.css), so the adapter's tokens win.
+      const adapter = document.querySelector('link[href*="page-tour.css"]');
+      document.head.insertBefore(link, adapter || null);
+    }
+    if (window.AIMEAT?.atelier?.tour) { resolve(window.AIMEAT.atelier); return; }
+    const s = document.createElement('script');
+    s.src = '/v1/libs/aimeat-atelier.js';
+    s.onload = () => (window.AIMEAT?.atelier?.tour ? resolve(window.AIMEAT.atelier) : reject(new Error('the kit has no tour')));
+    s.onerror = () => reject(new Error('the tour did not load'));
+    document.head.appendChild(s);
+  }).catch((e) => { loading = null; throw e; });
+  return loading;
+}
+
+/** Is a dialog of the page open now? The invitation does not stand over one. */
+function dialogOpen() {
+  return !!document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]');
+}
+
+/** The compass, as the kit's own tour button draws it. */
+const COMPASS = html`<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
+  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M15.5 8.5l-2 5-5 2 2-5z" /></svg>`;
+
+export function PageTour({ t, path, search, locale }) {
+  const def = tourFor(path || '', search || '');
+  const [running, setRunning] = useState(false);
+  const [invite, setInvite] = useState(/** @type {{ n: number }|null} */ (null));
+  const [failed, setFailed] = useState(false);
+  const live = useRef(null);
+  const button = useRef(null);
+  // The header hands a new t() on every render; the tour reads the newest one without starting over.
+  const words = useRef(t);
+  words.current = t;
+  const say = useCallback((key, vars) => words.current(key, vars), []);
+
+  /** The tour is over: the keyboard focus comes back to the compass, where the person can start it again. */
+  const refocus = () => {
+    const b = button.current;
+    if (b && b.isConnected && (!document.activeElement || document.activeElement === document.body)) b.focus({ preventScroll: true });
+  };
+
+  const end = useCallback(() => {
+    const kit = live.current;
+    live.current = null;
+    if (kit) { try { kit.destroy(); } catch (err) { swallowed('page-tour: end', err); } refocus(); }
+    setRunning(false);
+  }, []);
+
+  const start = useCallback(async () => {
+    if (!def) return;
+    setInvite(null);
+    setFailed(false);
+    markSeen(def);
+    let atelier;
+    try { atelier = await loadKit(); } catch (err) { swallowed('page-tour: load the kit', err); setFailed(true); return; }
+    const steps = stepsNow(def, say);
+    if (!steps.length) return;
+    end();
+    try {
+      if (atelier.i18n && atelier.i18n.lang() !== locale && locale) atelier.i18n.setLang(locale);
+    } catch (err) { swallowed('page-tour: kit language', err); }
+    const kit = atelier.tour({
+      tours: [{ id: `page-${def.id}`, version: def.version, title: say(def.titleKey), steps }],
+      block: false,
+      invite: false,
+      labels: { next: say('tour.ui.next'), done: say('tour.ui.done'), skip: say('tour.ui.skip'), back: say('tour.ui.back') },
+      onDone: () => {
+        if (live.current !== kit) return;
+        live.current = null;
+        setRunning(false);
+        try { kit.destroy(); } catch (err) { swallowed('page-tour: done', err); }
+        refocus();
+      },
+    });
+    live.current = kit;
+    setRunning(true);
+    if (!kit.start(0)) end();
+  }, [def, end, locale, say]);
+
+  // A new page: whatever ran ends, and the invitation is looked at again.
+  useEffect(() => {
+    end();
+    setInvite(null);
+    setFailed(false);
+    if (!def) return undefined;
+    let alive = true;
+    const timer = setTimeout(() => {
+      readSeen().then((seen) => {
+        if (!alive || isSeen(seen, def) || live.current || dialogOpen()) return;
+        const placed = def.steps.filter((s) => s.place && s.place(say)).length;
+        if (placed < 2) return;
+        setInvite({ n: stepsNow(def, say).length });
+      });
+    }, SETTLE_MS);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [def, path, search, end, say]);
+
+  useEffect(() => () => end(), [end]);
+
+  useEffect(() => {
+    const onAsk = () => { start(); };
+    window.addEventListener('aimeat-page-tour', onAsk);
+    return () => window.removeEventListener('aimeat-page-tour', onAsk);
+  }, [start]);
+
+  if (!def) return null;
+
+  const later = () => { setInvite(null); markSeen(def); };
+  const label = running ? t('tour.ui.stop') : t('tour.ui.open');
+
+  return html`
+    <div class="notif-bell page-tour">
+      <button type="button" ref=${button} class="notif-bell-btn page-tour-btn" aria-label=${label} title=${label}
+        aria-pressed=${running ? 'true' : 'false'} onClick=${() => (running ? end() : start())}>${COMPASS}</button>
+    </div>
+    ${invite && html`
+      <div class="page-tour-invite" role="dialog" aria-modal="false" aria-labelledby="page-tour-invite-title">
+        <h2 class="page-tour-invite-title" id="page-tour-invite-title">${t('tour.ui.inviteTitle')}</h2>
+        <p class="page-tour-invite-text">${t('tour.ui.inviteText', { title: t(def.titleKey), n: invite.n })}</p>
+        <p class="page-tour-invite-hint">${t('tour.ui.inviteLaterHint')}</p>
+        <${Actions} end>
+          <${Action} onClick=${later}>${t('tour.ui.inviteLater')}<//>
+          <${Loud} control onClick=${start}>${t('tour.ui.inviteStart')}<//>
+        <//>
+      </div>`}
+    ${failed && html`
+      <div class="page-tour-invite" role="alert">
+        <p class="page-tour-invite-text">${t('tour.ui.failed')}</p>
+        <${Actions} end><${Action} onClick=${() => setFailed(false)}>${t('tour.ui.close')}<//><//>
+      </div>`}`;
+}
+
+export default PageTour;

@@ -21959,6 +21959,53 @@
     "inviteShort": "Kutsu joku",
     "inviteLine": "Perusta yhteinen paikka ja kutsu sinne ihminen sähköpostilla. Askel on tehty, kun hän liittyy."
   },
+  "tour": {
+    "ui": {
+      "button": "Kierros",
+      "open": "Katso tämän sivun kierros",
+      "stop": "Lopeta kierros",
+      "inviteTitle": "Uusi täällä?",
+      "inviteText": "{title}: lyhyt kierros tällä sivulla, {n} vaihetta.",
+      "inviteLaterHint": "Voit katsoa sen myöhemmin sivun yläreunan kompassista.",
+      "inviteStart": "Aloita kierros",
+      "inviteLater": "Ei nyt",
+      "next": "Seuraava",
+      "back": "Takaisin",
+      "done": "Valmis",
+      "skip": "Lopeta kierros",
+      "failed": "Kierros ei käynnistynyt. Lataa sivu uudelleen ja yritä uudestaan.",
+      "close": "Sulje"
+    },
+    "home": {
+      "intro": { "title": "Kotisi", "text": "Täällä näet, mitä tekoälysi ja agenttisi ovat tehneet ja mikä odottaa sinua. Tämä kierros näyttää, missä mikin on." },
+      "links": { "title": "Pääsivut", "text": "Viesteissä on se, mitä ihmiset ja tekoälyt kirjoittavat sinulle. Agentit ovat tekoälyjä, jotka tekevät työtä puolestasi. Chatissa keskustelet täällä tekoälyn kanssa. Sovelluksissa ovat sovellukset, jotka sinä ja tekoälysi teette. Asetuksissa ja hallinnassa on kaikki, mitä sinulla on, ja jokainen siihen liittyvä valinta." },
+      "burger": { "title": "Valikko", "text": "Valikosta avaat pääsivut: Viestit, Agentit, Chatin, Sovellukset sekä Asetukset ja hallinnan." },
+      "content": { "title": "Mitä uutta", "text": "Kotisivun yläosa kertoo, mitä uutta on ja mikä odottaa sinua." },
+      "path": { "title": "Käyttöönottosi", "text": "Kuinka pitkällä käyttöönotto on ja mikä on seuraava askel." },
+      "bell": { "title": "Ilmoitukset", "text": "Kello kertoo, mitä on tapahtunut: uusi viesti, vastaus tai agentti, joka tarvitsee sinua." },
+      "account": { "title": "Tilisi", "text": "Nimesi, vaalea tai tumma tila, sivujen tyyli ja uloskirjautuminen." },
+      "button": { "title": "Tämä kierros", "text": "Kompassi on tässä jokaisella sivulla, jolla on kierros. Paina sitä, niin käyt sivun läpi uudelleen." },
+      "ai": { "title": "Tee se omalla tekoälylläsi", "text": "Kaiken tämän sivun voit tehdä myös tekoälyllä, jota jo käytät, kun yhdistät sen. Kysy siltä esimerkiksi: ”Mikä AIMEATissa odottaa minua tänään?”" }
+    },
+    "agents": {
+      "intro": { "title": "Agenttisi", "text": "Agentti on tekoäly, joka tekee työtä puolestasi: täällä, tietokoneellasi tai sovelluksen sisällä. Tällä sivulla näet jokaisen agenttisi, sen työt ja sen, mikä odottaa sinua." },
+      "list": { "title": "Agentit ja tietokoneet", "text": "Kaikki agenttisi ovat yhdessä listassa, ja ne, jotka tarvitsevat sinua, ovat ensimmäisinä. Valitse agentti, niin näet sen keskustelun, rutiinit, tulokset, yhteydet ja asetukset. Tietokoneesi ovat listan lopussa." },
+      "new": { "title": "Uusi agentti", "text": "Kerro yhdellä virkkeellä, mitä agentin pitää tehdä. Näet, miten se toimisi, ennen kuin mitään tehdään. Sitten painat kerran." },
+      "overview": { "text": "Avaa se, niin näet, mikä odottaa sinua, mitä agenttisi ovat tehneet ja painikkeen, joka pysäyttää ne kaikki." },
+      "waits": { "text": "Kaikki, mikä pysäyttää agentin tai odottaa lupaasi: sammunut tietokone, käyttöoikeus tai ehdotus. Päätät asian tässä." },
+      "feed": { "text": "Uusimmat tehtäväsi kaikilta agenteilta: kuka työn teki ja mistä tehtävä tuli." },
+      "ai": { "title": "Kysy omalta tekoälyltäsi", "text": "Tekoälysi näkee saman. Kysy siltä esimerkiksi: ”Mitä agenttini tekivät tänään, ja odottaako jokin minua?”" }
+    },
+    "settings": {
+      "intro": { "text": "Täällä on kaikki, mitä sinulla on, ja jokainen siihen liittyvä valinta: muistisi, agenttisi, se mitä jaat, sovelluksesi ja tietoturvasi. Jokainen sivu näyttää omat säätimensä ja selittää itsensä." },
+      "menu": { "title": "Sivut", "text": "Sivut ryhmittäin. Ryhmä avautuu ja sulkeutuu sen nimestä." },
+      "menuPhone": { "title": "Valikko", "text": "Valikosta avaat sivut ryhmittäin ja haun, jolla löydät sivun tai nimen." },
+      "find": { "text": "Kirjoita sivun tai asian nimi, esimerkiksi agentin tai yhteisen paikan. Näppäin / tuo sinut tähän." },
+      "head": { "title": "Sivu ja sen kysymysmerkki", "text": "Otsikko kertoo, millä sivulla olet, ja sen alla oleva rivi, mitä saat täältä. Kysymysmerkki kertoo, mikä asia on, miksi haluaisit sen ja milloin se sopii sinulle." },
+      "start": { "text": "Avaa se painamalla: mihin sivu on tarkoitettu, mitä teet ensin ja mitä sitten tapahtuu. Mukana on valmis kehote tekoälyllesi." },
+      "ai": { "title": "Tee se omalla tekoälylläsi", "text": "Jokaisen sivun asiat onnistuvat myös omalla tekoälylläsi, ja se lukee samat selitykset. Kysy siltä esimerkiksi: ”Mitä AIMEAT-muistissani on?”" }
+    }
+  },
   "homeJourney": {
     "promptFold": "Lisäasetukset: valmis kehote tekoälylle, jota käytät muualla",
     "title": "Tehtävät tekoälyllesi",

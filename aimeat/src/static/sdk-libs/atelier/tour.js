@@ -46,6 +46,10 @@
  *   AIMEAT.atelier.app({ title: 'Errands', tour: tr });   // its own button in the header, and the invitation
  *   AIMEAT.atelier.tour({ steps: [{ target: '#a', text: 'Here' }] }).start();   // the form the kit has always taken
  * @version-history
+ *   v0.74.2 — 2026-12-13 — A place too tall for the card above or below it (a side menu, a
+ *     long list) gets the card beside it, on the side with room; the card covered the place before.
+ *     Found when the node's own pages took the tour (components/PageTour.js,
+ *     wish-opastettu-kierros-aimeatin-omille-sivuille-asetukset-koti-ch).
  *   v0.72.0 — 2026-11-22 — Its own module, out of parts-ui.js, and grown into the app's tour
  *     (wish-opastettu-kierros-sovelluksiin-monikielinen-tutorial-ja-oma-): named tours, the page's
  *     `#aimeat-tour` block, steps by help id, a step without a place, Back and "Step n of m", the
@@ -292,10 +296,21 @@ export function tour(spec) {
       const r = marked.getBoundingClientRect();
       const w = card.offsetWidth || 300;
       const h = card.offsetHeight || 0;
-      const top = r.bottom + GAP;
+      const below = r.bottom + GAP;
+      const above = r.top - h - GAP;
       const left = Math.max(EDGE, Math.min(r.left, vw - w - EDGE));
-      card.style.top = (top + h > vh ? Math.max(EDGE, r.top - h - GAP) : top) + 'px';
-      card.style.left = left + 'px';
+      if (below + h <= vh - EDGE) {
+        card.style.top = below + 'px'; card.style.left = left + 'px';
+      } else if (above >= EDGE) {
+        card.style.top = above + 'px'; card.style.left = left + 'px';
+      } else {
+        // A place too tall for a card above or below it (a side menu, a long list): the card stands
+        // beside it, on the side with room, level with the part of the place on the screen.
+        const top = Math.max(EDGE, Math.min(Math.max(r.top, EDGE), vh - h - EDGE));
+        if (r.right + GAP + w <= vw - EDGE) { card.style.top = top + 'px'; card.style.left = (r.right + GAP) + 'px'; }
+        else if (r.left - GAP - w >= EDGE) { card.style.top = top + 'px'; card.style.left = (r.left - GAP - w) + 'px'; }
+        else { card.style.top = Math.max(EDGE, above) + 'px'; card.style.left = left + 'px'; }
+      }
     }
     if (spot) {
       if (!marked) { spot.hidden = true; return; }

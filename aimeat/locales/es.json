@@ -21956,6 +21956,53 @@
     "inviteShort": "Invita a alguien",
     "inviteLine": "Crea un lugar compartido e invita allí a una persona por correo. El paso está hecho cuando se une."
   },
+  "tour": {
+    "ui": {
+      "button": "Recorrido",
+      "open": "Haz el recorrido de esta página",
+      "stop": "Terminar el recorrido",
+      "inviteTitle": "¿Eres nuevo aquí?",
+      "inviteText": "{title}: un recorrido corto por esta página, {n} pasos.",
+      "inviteLaterHint": "Puedes hacerlo más tarde desde la brújula en la parte de arriba de la página.",
+      "inviteStart": "Empezar el recorrido",
+      "inviteLater": "Ahora no",
+      "next": "Siguiente",
+      "back": "Atrás",
+      "done": "Listo",
+      "skip": "Terminar el recorrido",
+      "failed": "El recorrido no empezó. Vuelve a cargar la página e inténtalo otra vez.",
+      "close": "Cerrar"
+    },
+    "home": {
+      "intro": { "title": "Tu inicio", "text": "Aquí ves lo que hicieron tu IA y tus agentes, y lo que te espera. Este recorrido te muestra dónde está cada cosa." },
+      "links": { "title": "Las páginas principales", "text": "En Mensajes está lo que te escriben las personas y las IA. Los agentes son las IA que trabajan para ti. En Chat hablas aquí con una IA. En Aplicaciones están las aplicaciones que tú y tu IA crean. Configuración y controles tiene todo lo que es tuyo y cada decisión sobre ello." },
+      "burger": { "title": "El menú", "text": "El menú abre las páginas principales: Mensajes, Agentes, Chat, Aplicaciones y Configuración y controles." },
+      "content": { "title": "Lo nuevo", "text": "La parte de arriba de tu inicio dice qué hay de nuevo y qué te espera." },
+      "path": { "title": "Tu puesta en marcha", "text": "Cuánto avanzaste en la puesta en marcha y cuál es el siguiente paso." },
+      "bell": { "title": "Notificaciones", "text": "La campana te dice qué pasó: un mensaje, una respuesta o un agente que te necesita." },
+      "account": { "title": "Tu cuenta", "text": "Tu nombre, el modo claro u oscuro, el estilo de las páginas y cerrar sesión." },
+      "button": { "title": "Este recorrido", "text": "La brújula está aquí en cada página que tiene un recorrido. Tócala para recorrer la página otra vez." },
+      "ai": { "title": "Hazlo con tu propia IA", "text": "Todo lo de esta página también funciona desde la IA que ya usas, cuando la conectas. Pregúntale, por ejemplo: «¿Qué me espera hoy en AIMEAT?»" }
+    },
+    "agents": {
+      "intro": { "title": "Tus agentes", "text": "Un agente es una IA que trabaja para ti: aquí, en tu computadora o dentro de una aplicación. En esta página ves cada agente, lo que hace y lo que te espera." },
+      "list": { "title": "Agentes y computadoras", "text": "Todos tus agentes en una lista, primero los que te necesitan. Elige uno para ver su conversación, rutinas, resultados, conexiones y ajustes. Tus computadoras están al final de la lista." },
+      "new": { "title": "Nuevo agente", "text": "Di en una frase qué debe hacer el agente. Ves cómo funcionaría antes de crear nada, y luego tocas una vez." },
+      "overview": { "text": "Ábrelo para ver lo que te espera, lo que hicieron tus agentes y el botón que los detiene a todos." },
+      "waits": { "text": "Lo que detiene a un agente o espera tu sí: una computadora apagada, un permiso o una propuesta. Lo decides aquí." },
+      "feed": { "text": "Tus tareas más nuevas de todos los agentes: quién hizo el trabajo y de dónde vino la tarea." },
+      "ai": { "title": "Pregúntale a tu propia IA", "text": "Tu IA ve lo mismo. Pregúntale, por ejemplo: «¿Qué hicieron hoy mis agentes y hay algo que me espere?»" }
+    },
+    "settings": {
+      "intro": { "text": "Todo lo que tienes aquí y cada decisión sobre ello: tu memoria, tus agentes, lo que compartes, tus aplicaciones y tu seguridad. Cada página muestra sus controles y se explica sola." },
+      "menu": { "title": "Las páginas", "text": "Las páginas por grupos. Un grupo se abre y se cierra desde su nombre." },
+      "menuPhone": { "title": "El menú", "text": "El menú abre las páginas por grupos y una búsqueda de una página o un nombre." },
+      "find": { "text": "Escribe el nombre de una página o de algo, por ejemplo un agente o un lugar compartido. La tecla / te trae aquí." },
+      "head": { "title": "La página y su signo de pregunta", "text": "El título dice en qué página estás, y la línea de abajo qué obtienes aquí. El signo de pregunta explica qué es esto, por qué lo querrías y cuándo te sirve." },
+      "start": { "text": "Tócalo para abrirlo: para qué es esta página, qué hacer primero y qué pasa después, con un prompt listo para tu IA." },
+      "ai": { "title": "Hazlo con tu propia IA", "text": "Cada página de aquí también funciona desde tu propia IA, y tu IA lee las mismas explicaciones. Pregúntale, por ejemplo: «¿Qué hay en mi memoria de AIMEAT?»" }
+    }
+  },
   "homeJourney": {
     "promptFold": "Avanzado: un prompt listo para una IA que usas en otro sitio",
     "title": "Tareas para tu IA",
