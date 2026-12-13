@@ -174,7 +174,7 @@ export function SettingsPart({ item, record, connectors, onChanged }) {
         signIn && { k: html`<${HelpLabel} term="agent.signin">${w('links.signin', 'Sign-in')}<//>`,
           v: signIn.tone ? html`<${Mark} kind="status" tone=${signIn.tone}>${signIn.text}<//>` : signIn.text, sub: signIn.todo ?? undefined },
       ].filter(Boolean)} />
-      <${HubWake} item=${item} record=${record} />
+      <${HubWake} item=${item} record=${record} onChanged=${onChanged} />
       <${HubIdentities} item=${item} />
       <${Actions}><${Action} href=${settings}>${w('links.all', 'All its settings in Settings & Controls →')}<//><//>
     <//>`;

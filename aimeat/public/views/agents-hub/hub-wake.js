@@ -11,11 +11,13 @@
  *   view has no field for it. Saving a target without a key removes its stored key, so a change of a
  *   target with a key asks for the key again, and turning such a target on again opens the form. The
  *   owner's own AI does the same with aimeat_v2_push_set naming the agent in `principal`.
- * @structure HubWake({ item, record })
- * @usage <${HubWake} item=${item} record=${record} />
+ * @structure HubWake({ item, record, onChanged })
+ * @usage <${HubWake} item=${item} record=${record} onChanged=${reload} />
  * @version-history
  *   v1.1.0 — 2026-12-13 — Change and Turn on again; the words say webhook URL. Saving with the
- *     target's id replaces it and clears its failures (wish-agentit-sivu-agentin-her-tysosoite-push-osoite-n-kyy-ja-aset).
+ *     target's id replaces it and clears its failures. After a change it calls onChanged, so the
+ *     agents list and the panel's "When it starts work" show the new state
+ *     (wish-agentit-sivu-agentin-her-tysosoite-push-osoite-n-kyy-ja-aset).
  *   v1.0.0 — 2026-12-13 — Initial (wish-agentit-sivu-agentin-her-tysosoite-push-osoite-n-kyy-ja-aset).
  */
 import { h } from 'preact';
@@ -50,8 +52,8 @@ function marksOf(row) {
   return out;
 }
 
-/** @param {{ item: any, record: any }} props */
-export function HubWake({ item, record }) {
+/** @param {{ item: any, record: any, onChanged?: () => void }} props */
+export function HubWake({ item, record, onChanged }) {
   const principal = record?.gaii;
   const [list, setList] = useState(/** @type {any[]|null} */ (null));
   const [adding, setAdding] = useState(false);
@@ -86,6 +88,8 @@ export function HubWake({ item, record }) {
       if (out && out.success === false) setSaid({ ok: false, text: out.error?.message || w('wake.failedDo', 'That did not work.') });
       else setSaid({ ok: true, text: okText });
       await load();
+      // The agents list carries the webhook state the panel's lines read, so it is read again too.
+      onChanged?.();
     } catch (err) { setSaid({ ok: false, text: err?.message || String(err) }); } finally { setBusy(false); }
   };
 
