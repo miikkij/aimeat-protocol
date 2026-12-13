@@ -23,10 +23,13 @@
  *   is a decision the person makes on its own tick on the agent's page, so for those the AI hands the
  *   agent's page instead; the operator's words never reach a person's page at all.
  * @structure OPERATOR_WORDS · isOneClickWord · oneClickWords · allowUrl · agentPageUrl · allowAddressFor ·
- *   allowElicitation · plainPermission · scopesBehindRecord · permissionAskText
+ *   allowElicitation · plainPermission · scopesBehindRecord · serviceAsk · permissionAskText
  * @usage
  *   const text = permissionAskText({ baseUrl: config.baseUrl, agentGaii, tool: 'aimeat_dm_send', words: ['messages:send'] });
  * @version-history
+ *   2026-12-13 — serviceAsk: the sentence and the address for a refusal a service writes (a provenance
+ *     declaration, a write with owner_scope), so those refusals hand the allow page too
+ *     (wish-yhden-painalluksen-lupalinkki-oikeuksille-provenance-write-j).
  *   2026-12-05 — scopesBehindRecord answers nothing for an agent an organisation's identity provider
  *     connected (AgentRecord.managedBy): its token is narrower than the record on purpose.
  *   v1.3.0 — 2026-11-29 — allowElicitation: the address and the person's own line for an MCP URL-mode
@@ -52,6 +55,7 @@ import { parseGaiiLoose } from '../utils/gaii.js';
 import { memoGetAgent } from './request/memo.js';
 import { createT, type Locale } from '../i18n.js';
 import { fillNotifTemplate, recipientLocale } from './notifications/recipient-words.js';
+import { sessionConfig } from '../auth/node-auth.js';
 
 /**
  * The words only an operator's own agent can use: each guards a route behind requireOperatorPrincipal
@@ -152,12 +156,29 @@ export async function scopesBehindRecord(storage: Storage, gaii: string, tokenSc
 }
 
 /**
+ * The ask for a refusal a service writes inside a tool or a route, where the call itself was allowed
+ * and one of its parameters needs a permission (a provenance declaration, a write with owner_scope):
+ * the sentence the AI reads and the address, for an agent principal; null for anything else (the
+ * owner in person, an app, an ecosystem app), whose refusal stays as it was. `baseUrl` falls back to
+ * the node the code runs as, for a service that is not handed the config.
+ */
+export function serviceAsk(principal: string, words: readonly string[], baseUrl?: string): { text: string; allow_url: string } | null {
+  if (principal.startsWith('eco:')) return null;
+  const base = baseUrl ?? sessionConfig()?.baseUrl;
+  const address = base ? allowAddressFor(base, principal, words) : null;
+  if (!base || !address) return null;
+  return { text: permissionAskText({ baseUrl: base, agentGaii: principal, words }), allow_url: address.allow_url };
+}
+
+/**
  * The sentence an AI reads when a call needs permissions it does not hold. English, because it is
- * read by the model, which then speaks to the person in their own language.
+ * read by the model, which then speaks to the person in their own language. Without `tool` (a
+ * refusal a service writes) the AI is told to repeat the same call.
  */
 export function permissionAskText(opts: {
-  baseUrl: string; agentGaii: string; tool: string; words: readonly string[];
+  baseUrl: string; agentGaii: string; tool?: string; words: readonly string[];
 }): string {
+  const again = opts.tool ? `call ${opts.tool} again` : 'repeat the same call';
   const agentName = parseGaiiLoose(opts.agentGaii).agent;
   const plain = opts.words.map((w) => plainPermission(w)).filter((s): s is string => !!s);
   const what = plain.length > 0
@@ -170,9 +191,9 @@ export function permissionAskText(opts: {
   if (oneClickWords(opts.words)) {
     return `${head} They allow it with one press. Tell them, in their own language and without naming any permission or tool, something like: `
       + `"I can't do that for you yet. Allow it here: ${allowUrl(opts.baseUrl, agentName, opts.words)}". `
-      + `When they say they have allowed it, call ${opts.tool} again in this same conversation.`;
+      + `When they say they have allowed it, ${again} in this same conversation.`;
   }
   return `${head} This one they give on your page under Agents, with its own tick. Tell them, in their own language and without naming any permission or tool, something like: `
     + `"I can't do that for you yet. You can allow it here: ${agentPageUrl(opts.baseUrl, agentName)}". `
-    + `When they say they have allowed it, call ${opts.tool} again.`;
+    + `When they say they have allowed it, ${again}.`;
 }

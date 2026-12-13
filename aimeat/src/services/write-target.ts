@@ -29,6 +29,9 @@
  *   const t = resolveWriteTarget(req, config, body.owner_scope === true);
  *   if ('deny' in t) { res.status(403).json(error(...t.deny)); return; }
  * @version-history
+ *   v1.3.0 — 2026-12-13 — A refused write with owner_scope hands an agent the address where its person
+ *     allows memory:write-as-owner with one press, in place of the settings path; resolveMcpWriteTarget
+ *     takes the node's baseUrl (wish-yhden-painalluksen-lupalinkki-oikeuksille-provenance-write-j).
  *   v1.2.1 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   v1.2.0 — 2026-11-09 — resolveWriteTarget takes the fields it reads (WriteTargetAuth), so an MCP
  *     session's caller auth reaches the same decision as a verified token (services/memory-patch).
@@ -45,6 +48,7 @@ import type { AimeatConfig } from '../config.js';
 import type { VerifiedToken } from '../auth/jwt.js';
 import { resolveIdentity, isOwnerInPerson } from '../utils/gaii.js';
 import { appMayWriteKey } from '../utils/reserved-keys.js';
+import { serviceAsk } from './permission-ask.js';
 
 /**
  * The two scopes this module gates on. They are defined in utils/scope-coverage.ts — the one place
@@ -78,7 +82,8 @@ export interface WriteTarget {
 }
 
 export interface WriteTargetDenied {
-    deny: { code: string; message: string };
+    /** `allow_url`: for an agent refused memory:write-as-owner, where its person allows it with one press. */
+    deny: { code: string; message: string; allow_url?: string };
 }
 
 /**
@@ -127,9 +132,13 @@ export function resolveWriteTarget(
     }
 
     if (!hasWriteAsOwner(req.auth!.scopes)) {
+        // An agent hands its person the address where they allow it with one press (services/permission-ask.ts).
+        const ask = serviceAsk(own, [WRITE_AS_OWNER_SCOPE], config.baseUrl);
         return { deny: {
             code: 'SCOPE_DENIED',
-            message: `Scope "${WRITE_AS_OWNER_SCOPE}" required to write into the owner's namespace. Your owner grants it per agent in Settings & Controls > Agents > the agent > permissions.`,
+            message: `Scope "${WRITE_AS_OWNER_SCOPE}" required to write into the owner's namespace. `
+                + (ask ? ask.text : 'Your owner grants it per agent in Settings & Controls > Agents > the agent > permissions.'),
+            ...(ask ? { allow_url: ask.allow_url } : {}),
         } };
     }
 
@@ -148,17 +157,21 @@ export function resolveWriteTarget(
  * platform limitation that does not exist.
  */
 export function resolveMcpWriteTarget(args: {
-    agentGaii: string; ownerName: string | null; nodeId: string;
+    agentGaii: string; ownerName: string | null; nodeId: string; baseUrl: string;
     scopes: string[]; key: string; ownerScope: boolean;
-}): { gaii: string } | { deny: { error: string; message: string; how_to_fix: string; your_scopes?: string[] } } {
+}): { gaii: string } | { deny: { error: string; message: string; how_to_fix: string; allow_url?: string; your_scopes?: string[] } } {
     if (!args.ownerScope) return { gaii: args.agentGaii };
 
     if (!hasWriteAsOwner(args.scopes)) {
+        // The address where the person allows it with one press, and the sentence to hand them
+        // (services/permission-ask.ts); the settings path only when the caller is not an agent.
+        const ask = serviceAsk(args.agentGaii, [WRITE_AS_OWNER_SCOPE], args.baseUrl);
         return { deny: {
             error: 'SCOPE_DENIED',
             message: `Scope "${WRITE_AS_OWNER_SCOPE}" is required to write into the owner's namespace.`,
             your_scopes: args.scopes,
-            how_to_fix: 'The owner grants it in Settings & Controls > Agents > this agent > permissions > Memory.',
+            how_to_fix: ask ? ask.text : 'The owner grants it in Settings & Controls > Agents > this agent > permissions > Memory.',
+            ...(ask ? { allow_url: ask.allow_url } : {}),
         } };
     }
     if (!args.ownerName) {

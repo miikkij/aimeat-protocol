@@ -44,6 +44,9 @@
  *   import { mintProvenance, contentHashOf } from './provenance.js';
  *   const row = await mintProvenance(storage, { stampedBy: 'node', ... , content });
  * @version-history
+ *   v1.7.2 — 2026-12-13 — ProvenanceScopeError hands an agent the address where its person allows
+ *     provenance:write with one press, in its message and as `allowUrl`
+ *     (wish-yhden-painalluksen-lupalinkki-oikeuksille-provenance-write-j).
  *   v1.7.1 — 2026-11-08 — RECEIVER_WRITE_NOTE says incoming webhook (secaudit2026nov08b round 15b).
  *   v1.7.0 — 2026-11-07 — stampAgentWrite stamps a receiver's write (receiver:<owner>/<name>@<node>)
  *     at level `machine`, stamped by the node and not observed (RECEIVER_WRITE_NOTE).
@@ -110,6 +113,7 @@ import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { noteScopeUse } from '../scope/use.js';
 import { createT, LOCALES } from '../../i18n.js';
 import { logger } from '../../utils/logger.js';
+import { serviceAsk } from '../permission-ask.js';
 
 /** The medium of the bytes a record describes. Every member optional; see AI_MEDIA_KINDS. */
 export interface MediaStatement {
@@ -502,14 +506,22 @@ export function declarationLacksModel(declared: DeclaredProvenance | undefined):
  * holds the token, and it overwrites anything a declaration tried to say about who generated the
  * content. This is the one place an agent could otherwise attribute its writing to someone else.
  */
-/** Thrown when a caller declares provenance without holding `provenance:write`. */
+/**
+ * Thrown when a caller declares provenance without holding `provenance:write`. For an agent the
+ * message carries the address where its person allows the word with one press and the sentence to
+ * hand them (services/permission-ask.ts serviceAsk), since every door that catches this answers with
+ * the message; `allowUrl` is that address, absent for any other caller.
+ */
 export class ProvenanceScopeError extends Error {
   readonly code = 'SCOPE_DENIED';
-  constructor(readonly heldScopes: string[]) {
+  readonly allowUrl?: string;
+  constructor(readonly heldScopes: string[], principal?: string, baseUrl?: string) {
+    const ask = principal ? serviceAsk(principal, [PROVENANCE_WRITE_SCOPE], baseUrl) : null;
     super(
       `Scope "${PROVENANCE_WRITE_SCOPE}" required to declare ai_provenance. Held: `
-      + `[${heldScopes.join(', ')}]. Omit the block to let the node record what it observed instead.`);
+      + `[${heldScopes.join(', ')}]. ${ask ? `${ask.text} Until then, omit` : 'Omit'} the block to let the node record what it observed instead.`);
     this.name = 'ProvenanceScopeError';
+    if (ask) this.allowUrl = ask.allow_url;
   }
 }
 
@@ -593,7 +605,7 @@ export async function provenanceForWrite(
     // Refused, not silently downgraded to Mint-3: a caller that thinks it declared something and
     // finds the opposite recorded has been lied to by its own tool call.
     const may = await mayDeclareProvenance(storage, input.principal, input.scopes);
-    if (!may.ok) throw new ProvenanceScopeError(may.scopes);
+    if (!may.ok) throw new ProvenanceScopeError(may.scopes, input.principal, input.baseUrl);
     const row = await mintProvenance(storage, {
       stampedBy: 'principal',
       ownerGhii: ownerGhiiOf(input.principal),
@@ -648,12 +660,12 @@ export async function provenanceForWrite(
  */
 export async function provenanceDeclarationRefusal(
   storage: Storage,
-  input: { principal: string; declaredId?: string; declared?: DeclaredProvenance; enabled?: boolean; scopes?: readonly string[] },
+  input: { principal: string; declaredId?: string; declared?: DeclaredProvenance; enabled?: boolean; scopes?: readonly string[]; baseUrl?: string },
 ): Promise<ProvenanceScopeError | null> {
   if (input.enabled === false || !input.declared) return null;
   if (await resolveAttachableProvenanceId(storage, ownerGhiiOf(input.principal), input.declaredId)) return null;
   const may = await mayDeclareProvenance(storage, input.principal, input.scopes);
-  return may.ok ? null : new ProvenanceScopeError(may.scopes);
+  return may.ok ? null : new ProvenanceScopeError(may.scopes, input.principal, input.baseUrl);
 }
 
 /**

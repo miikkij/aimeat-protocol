@@ -36,6 +36,8 @@
  *   const out = await addKnowledgePackageEntry({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-13 — The memory:write-as-owner refusal hands an agent the address where its person allows it
+ *     with one press, in place of the settings path.
  *   2026-12-13 — An agent finds the package to add to as aimeat_knowledge_list shows it: its own, else
  *     its owner's as the visibility rule shows it. With memory:write-as-owner the entry lands in the
  *     owner's package; without it the answer is 403 SCOPE_DENIED naming that permission, not "Package
@@ -55,6 +57,7 @@ import { PITFALL_PACKAGE_ID } from '../appdev/kb.js';
 import { CAS_ATTEMPTS } from '../record-cas.js';
 import { ownerScopeView } from '../owner/scope-read.js';
 import { hasWriteAsOwner } from '../write-target.js';
+import { serviceAsk } from '../permission-ask.js';
 import { scopeIsCovered, READ_AS_OWNER_SCOPE, WRITE_AS_OWNER_SCOPE } from '../../utils/scope-coverage.js';
 import { localAccountOf, ownerGhiiOf, isGEAI } from '../../utils/gaii.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
@@ -148,10 +151,12 @@ async function packageForEntry(
         };
     }
     if (!hasWriteAsOwner(caller.scopes)) {
+        // The address where the person allows it with one press (services/permission-ask.ts).
+        const ask = serviceAsk(caller.principal, [WRITE_AS_OWNER_SCOPE], deps.config.baseUrl);
         return {
             ok: false, status: 403, code: 'SCOPE_DENIED',
             message: `This package is your owner's own. Adding an entry to it writes into your owner's records, which needs the "${WRITE_AS_OWNER_SCOPE}" permission. `
-                + 'Your owner grants it per agent in Settings & Controls > Agents > the agent > permissions.',
+                + (ask ? ask.text : 'Your owner grants it per agent in Settings & Controls > Agents > the agent > permissions.'),
         };
     }
     return { ok: true, manifest: copy, holder: ownerGhii };

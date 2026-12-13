@@ -13,6 +13,9 @@
  * @structure default export AgentAllow() — signed out: sign in; gone; ready: the question; done
  * @usage routed at /v1/allow?agent=<name>&need=<words> by spa.html (and a spaRoute in routes/portal.ts)
  * @version-history
+ *   v1.3.0 — 2026-12-13 — Saving under the person's name (memory:write-as-owner) and saying how a text
+ *     was made (provenance:write) are described with the MCP consent page's sentences (consent.asYou.*),
+ *     now that a refusal of either hands this page (wish-yhden-painalluksen-lupalinkki-oikeuksille-provenance-write-j).
  *   v1.2.0 — 2026-10-25 — A question already answered no (here, in the bell or on the agent's card)
  *     shows that answer with its date and the agent's page, and no buttons; the page reads the question
  *     again on the live `agents` and `notifications` events (secaudit2026oct22, the developer's review).
@@ -27,7 +30,7 @@ import { api } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { showLoginModal } from '/js/services/auth.js';
 import { useSession } from '/js/use-session.js';
-import { scopeSentence } from '/js/consent-vocab.js';
+import { scopeSentence, asYouLines } from '/js/consent-vocab.js';
 import { AskPage } from '/components/AskPage.js';
 import { Action, Loud } from '/components/Action.js';
 import { Box } from '/components/Box.js';
@@ -104,9 +107,12 @@ export default function AgentAllow() {
   const who = { name, meta: d.agent?.gaii || '', ...(mark.picture ? { picture: mark.picture } : { text: mark.text }) };
   const title = t('agentAllow.title', { agent: name });
   const open = (d.words || []).filter((w) => !w.held);
+  // Saving under the person's name and saying how a text was made read as the MCP consent page says
+  // them (consent-vocab.js asYouLines); every other word as the agent editor says it.
+  const sentenceFor = (scope) => asYouLines([scope], t)[0] || scopeSentence(scope, t);
   const sentences = html`
     <${Box} tone="dim">
-      ${(d.words || []).map((w) => html`<${Note} key=${w.scope} kind="lead">${scopeSentence(w.scope, t)}<//>`)}
+      ${(d.words || []).map((w) => html`<${Note} key=${w.scope} kind="lead">${sentenceFor(w.scope)}<//>`)}
     <//>`;
 
   if (view.status === 'allowed' || view.status === 'declined') {

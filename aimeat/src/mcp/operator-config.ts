@@ -17,6 +17,8 @@
  * @usage
  *   import { registerOperatorConfigTools } from './operator-config.js';
  * @version-history
+ *   2026-12-13 — aimeat_operator_ai_config passes the node's baseUrl to resolveMcpWriteTarget, whose
+ *     memory:write-as-owner refusal now hands the one-press allow address.
  *   2026-11-26 — aimeat_operator_agent_configure: an agent an operator service made never adds scopes to
  *     another agent (services/operator-services/agent-check.ts); aimeat_operator_ai_config refuses it
  *     the owner's AI settings (services/operator-services/write-fence.ts).
@@ -314,7 +316,7 @@ export function registerOperatorConfigTools(
             // it), so writing it on the owner's behalf costs the separate memory:write-reserved
             // grant that sits outside every wildcard — the same refusal /v1/memory has always given.
             const target = resolveMcpWriteTarget({
-                agentGaii, ownerName: callerOwner, nodeId: config.nodeId,
+                agentGaii, ownerName: callerOwner, nodeId: config.nodeId, baseUrl: config.baseUrl,
                 scopes: sessionScopes, key: AI_SETTINGS_KEY, ownerScope: true,
             });
             if ('deny' in target) return err(`${target.deny.error}: ${target.deny.message} ${target.deny.how_to_fix}`);

@@ -29,6 +29,8 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-13 — A refused provenance declaration answers an agent `details.allow_url`, where its person
+ *     allows provenance:write with one press (services/ai/provenance.ts ProvenanceScopeError).
  *   2026-12-13 — A knowledge package manifest's record is not raised past what the operator's standing
  *     review allows: the manifest check gets the record's visibility before and after the write (security
  *     review 2026-12-13, F-13edda7f8b).
@@ -544,9 +546,14 @@ export async function writeMemoryRecord(
     //    may not make is a refusal, asked before anything is built or written.
     const declarationRefusal = await provenanceDeclarationRefusal(storage, {
         principal: caller.principal, declaredId: input.declaredProvenanceId, declared: input.declaredProvenance,
-        enabled: config.aiProvenance, scopes: caller.scopes,
+        enabled: config.aiProvenance, scopes: caller.scopes, baseUrl: config.baseUrl,
     });
-    if (declarationRefusal) return { ok: false, status: 403, code: 'SCOPE_DENIED', message: declarationRefusal.message };
+    if (declarationRefusal) {
+        return {
+            ok: false, status: 403, code: 'SCOPE_DENIED', message: declarationRefusal.message,
+            ...(declarationRefusal.allowUrl ? { details: { allow_url: declarationRefusal.allowUrl, one_press: true } } : {}),
+        };
+    }
     const held: AiProvenanceRecordRow[] = [];
     // A metadata-only edit keeps the statement the stored bytes already have, unless the caller
     // attaches another one.

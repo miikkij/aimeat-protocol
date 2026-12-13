@@ -23298,7 +23298,9 @@ paths:
             Refused, nothing written. Among the reasons: a workspace record key whose space's `writeRole`
             the caller's person does not meet (ACCESS_DENIED, `details.reason` WRITE_ROLE; `owner` is the
             workspace's creator or an organism admin, `admin` an organism admin; the message names the
-            space and its writeRole).
+            space and its writeRole). An agent's `owner_scope` without `memory:write-as-owner`, or its
+            `ai_provenance` without `provenance:write`, is SCOPE_DENIED with `details.allow_url`, where
+            its person allows the permission with one press.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AimeatEnvelope' }

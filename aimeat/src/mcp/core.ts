@@ -11,6 +11,8 @@
  *   import { registerCoreTools } from './core.js';
  *   registerCoreTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, peers, caller);
  * @version-history
+ *   2026-12-13 — aimeat_memory_write's owner_scope refusal hands the address where the person allows
+ *     memory:write-as-owner with one press (services/write-target.ts resolveMcpWriteTarget, baseUrl).
  *   2026-12-13 — aimeat_memory_write answers `written: false` with the grouped publish request when the
  *     record is public already and its new content waits for the owner, and aimeat_memory_read answers
  *     `pending_publish_request` to the agent whose change waits (services/publish-requests/public-update.ts).
@@ -610,7 +612,7 @@ export function registerCoreTools(
             const parsedWrite = parseGAII(agentGaii);
             const target = resolveMcpWriteTarget({
                 agentGaii, ownerName: parsedWrite ? localAccountName(agentGaii) : null, nodeId: config.nodeId,
-                scopes: sessionScopes, key, ownerScope: owner_scope === true,
+                baseUrl: config.baseUrl, scopes: sessionScopes, key, ownerScope: owner_scope === true,
             });
             if ('deny' in target) {
                 return { content: [{ type: 'text' as const, text: JSON.stringify(target.deny) }], isError: true };
