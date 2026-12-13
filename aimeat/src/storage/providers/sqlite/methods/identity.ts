@@ -8,6 +8,8 @@
  * @structure identityMethods
  * @usage Object.assign(SqliteStorage.prototype, identityMethods) in ../index.ts
  * @version-history
+ *   2026-12-13 — deleteAgent clears the agent's Agent v2 tasks, turns and push targets
+ *     (repos/agent-v2-erasure.ts).
  *   v1.15.0 — 2026-12-05 — managedBy and managedGroups on create, update and read; the groups are a JSON list in TEXT (migration 0150).
  *   v1.14.0 — 2026-12-03 — listAgentsPage: a keyset page of agents in GAII byte order.
  *   v1.13.0 — 2026-12-03 —An agent's pinned ML-DSA-65 key: pqPublicKey and pqPinnedAt (migration 0142).
@@ -54,6 +56,7 @@ import { pseudonymiseSchemaLocks } from '../repos/schema-lock-erasure.js';
 import { deleteEcosystemApps } from '../repos/eco-app-erasure.js';
 import { deleteAccountCredentials } from '../repos/credential-erasure.js';
 import { clearGrantsToIdentity as clearGrantsToIdentityIn } from '../repos/grantee-erasure.js';
+import { clearDeletedAgentV2 } from '../repos/agent-v2-erasure.js';
 import { erasedPartyPseudonym, erasedAccountParty } from '../../../erased-party.js';
 import type { SqliteStorage } from '../index.js';
 import { logger } from '../../../../utils/logger.js';
@@ -455,6 +458,9 @@ export const identityMethods = {
       this.cascadeDeleteAgentData(gaii);
       // What OTHERS granted to this GAII, which no owner column can find (repos/grantee-erasure.ts).
       clearGrantsToIdentityIn(this.db, gaii);
+      // Its Agent v2 tasks, turns and push targets, which are fenced by account and not by identity,
+      // so the cascade above never reached them (repos/agent-v2-erasure.ts).
+      clearDeletedAgentV2(this.db, gaii, new Date().toISOString());
       // Delete the agent record itself
       const result = this.db.prepare('DELETE FROM agents WHERE gaii = ?').run(gaii);
       return result.changes > 0;

@@ -7,6 +7,8 @@
  *   RevokedToken tables. These are the methods the server's anonymous-identity bootstrap and the
  *   register→token→request path exercise. Mappers are module-local (row → *Record).
  * @version-history
+ *   2026-12-13 — deleteAgent clears the agent's Agent v2 tasks, turns and push targets
+ *     (methods/agent-v2-erasure.ts).
  *   2026-12-05 — managedBy and managedGroups on create, update and read; the groups are a JSON list in TEXT (migration 0150).
  *   2026-12-03 — listAgentsPage: a keyset page of agents in GAII byte order (COLLATE "C").
  *   2026-12-03 — pqPublicKey and pqPinnedAt on read (migration 0142); updateAgent passes them through.
@@ -57,6 +59,7 @@ import { jsonb, dbError, scopeListIs } from '../helpers.js';
 import { floorListOf } from '../../../scope-list.js';
 import { deleteOwnerCascade, cascadeDeleteIdentityData, settleDeletedAgentWorkDb } from './owner-cascade.js';
 import { clearGrantsToIdentityDb } from './grantee-erasure.js';
+import { clearDeletedAgentV2Db } from './agent-v2-erasure.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
 const isoOpt = (t: Date | string | null | undefined): string | undefined => (t == null ? undefined : iso(t));
@@ -310,6 +313,9 @@ export const identityMethods = {
         await cascadeDeleteIdentityData(this.db, gaii);
         // What OTHERS granted to this GAII, which no owner column can find (methods/grantee-erasure.ts).
         await clearGrantsToIdentityDb(this.db, gaii);
+        // Its Agent v2 tasks, turns and push targets, which are fenced by account and not by identity,
+        // so the cascade above never reached them (methods/agent-v2-erasure.ts).
+        await clearDeletedAgentV2Db(this.db, gaii, new Date().toISOString());
         const r = await this.db.deleteFrom('Agent').where('gaii', '=', gaii).executeTakeFirst();
         return Number(r.numDeletedRows ?? 0) > 0;
       });

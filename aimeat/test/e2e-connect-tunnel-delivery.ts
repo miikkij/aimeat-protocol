@@ -343,6 +343,37 @@ await test('13. A stopped agent is told of a waiting v2 task only after its star
   await t.close();
 });
 
+await test('14. A new agent of a deleted agent\'s name gets none of the old agent\'s v2 tasks or push targets', async () => {
+  // Before 2026-12-13 deleting an agent left its v2 tasks and push targets (the tables are fenced by
+  // account, and the identity cascade never reached them). A GAII is rebuilt from the name, so the
+  // namesake was announced the old tasks and its own tasks were posted to the old agent's URL.
+  const target = await json('/v1/agents/v2/push-config', {
+    method: 'PUT', headers: { Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ url: 'http://127.0.0.1:9/old-agent', principal: agentGaii, token: 'old-agents-token' }),
+  });
+  assert(target.status === 201, `push target status ${target.status}: ${JSON.stringify(target.body?.error)}`);
+  const oldTask = await createV2Task(agentGaii, 'The old agent\'s task');
+  const del = await json(`/v1/agents/${agentName}`, { method: 'DELETE', headers: { Authorization: `Bearer ${ownerToken}` } });
+  assert(del.status === 200, `delete status ${del.status}: ${JSON.stringify(del.body?.error)}`);
+  const again = await json('/v1/agents', {
+    method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
+    body: JSON.stringify({ name: agentName, owner: ownerName, capabilities: ['memory', 'actions'], scopes: ['*'] }),
+  });
+  assert(again.status === 201, `re-register status ${again.status}`);
+  assert(again.body.data.agent.gaii === agentGaii, 'the new agent has the old one\'s identity, which is the case this covers');
+  const newToken = await getToken(again.body.data.agent.gaii, again.body.data.private_key);
+  const targets = await json(`/v1/agents/v2/push-config?principal=${encodeURIComponent(agentGaii)}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+  assert(targets.status === 200, `push target list status ${targets.status}`);
+  assert((targets.body.data.push_configs ?? []).length === 0, `the old push target is gone, got ${JSON.stringify(targets.body.data.push_configs)}`);
+  const gone = await json(`/v1/agents/v2/tasks/${oldTask}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+  assert(gone.status === 404, `the old agent's task is gone, got ${gone.status}`);
+  const t = await TunnelClient.connect(BASE, newToken);
+  await t.waitForBacklog(1500);
+  await sleep(200);
+  assert(v2Announced(t, oldTask) === 0, 'the new agent is not announced the old agent\'s task');
+  await t.close();
+});
+
 // ─── Cleanup ───
 console.log('\nCleanup');
 await test('Cascade-delete owner', async () => {

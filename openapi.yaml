@@ -93732,6 +93732,12 @@ paths:
         sessions go first, so a deleted agent's tokens stop working immediately rather than staying
         valid for the rest of their 90 days.
 
+        The agent's tasks go with it: its classic tasks, the Agent v2 tasks assigned to it, the
+        Agent v2 turns sent to it and its Agent v2 push targets (with any target bound to one of
+        those tasks). An open Agent v2 task the agent asked another principal for is cancelled and
+        stays with that principal, and a turn it sent stays with its recipient. A new agent created
+        later under the same name starts with none of them.
+
         Two callers. An **owner session** may delete any of its own agents.
 
         An **agent** may delete another agent only when all three hold: same owner, it is the
