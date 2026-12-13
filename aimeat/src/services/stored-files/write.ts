@@ -40,6 +40,8 @@
  *   const out = await writeStorageFile({ storage, config, emitResourceUpdated }, gaii, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   v1.20.1 — 2026-12-13 — The presigned mint puts `store_by_operator` in the token beside `store`, so the
+ *     upload asks the named store again with the writer's own rights (review in portions, unit M2, M2-10).
  *   v1.20.0 — 2026-12-13 — New bytes for a file that is public already, by a writer the publish gate asks
  *     the owner about, are held in the writer's grouped request after every check the write runs; the
  *     public file stays as it is and the result carries `publishRequest` and `held`
@@ -775,6 +777,9 @@ export async function mintStorageUploadUrl(
             ai_provenance_id: input.provenance?.declaredId,
             publish_ask: carry.requester,
             store: input.store?.id || undefined,
+            // Whether the writer who named the store is an operator, so the upload asks the store
+            // again with these rights and not an operator's (review in portions, unit M2, M2-10).
+            store_by_operator: input.store?.id ? input.store.operator === true : undefined,
             object: target?.blobRef,
             page_writer: pageWriterMeta(input.key, writer),
         }),

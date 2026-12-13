@@ -7,7 +7,8 @@
  *
  *   BUFFERED AND MERGED, like the visibility counter: a view's counts are added to a delta per owner,
  *   app and day, and merged into the record with a compare-and-swap every FLUSH_MS, when
- *   BUFFER_LIMIT views wait, and before a report is read. A crash loses the last FLUSH_MS of counts.
+ *   BUFFER_LIMIT views wait, before a report is read, and at a clean shutdown. A crash loses the last
+ *   FLUSH_MS of counts.
  *
  *   A BEACON IS UNTRUSTED. Anyone can post one, so everything is bounded twice: here, per view
  *   (MAX_CLICKS_PER_BEACON clicks, MAX_ELEMENTS_PER_BEACON elements, grid cells in range, element
@@ -16,10 +17,12 @@
  *   User-Agent in the visibility counts.
  *
  *   NEVER THROWS. The caller is a public endpoint whose answer does not depend on the count.
- * @structure recordBehaviour · flushBehaviour · mergeBehaviourDay · BehaviourBeacon ·
+ * @structure recordBehaviour · flushBehaviour · flushAllBehaviour · mergeBehaviourDay · BehaviourBeacon ·
  *   holdBehaviourForErasure
  * @usage recordBehaviour(storage, { ownerGhii, app, optedOut, vc, scroll, heat, dead, rage });
  * @version-history
+ *   2026-12-13 — flushAllBehaviour: the shutdown flush merges the views every storage still holds, so a
+ *     stop no longer loses the last FLUSH_MS of them (review in portions, unit M3, item M3-14).
  *   2026-12-13 — A merge reads the owner again after its write and deletes the app record it wrote
  *     when the owner is gone: an erasure on another process of the same database is not seen by this
  *     process's holds, and its cascade could run between the owner check and the write (finding
@@ -117,6 +120,9 @@ interface Pending {
   timer: NodeJS.Timeout | null;
 }
 const pendingByStorage = new WeakMap<Storage, Pending>();
+/** Storages with views waiting, so a shutdown can flush them all (flushAllBehaviour). */
+// process-local: each process flushes only the views it counted itself; another process's buffer is its own, and its own shutdown flushes it.
+const liveStorages = new Set<Storage>();
 /** The owners whose erasure runs now, whose views are not kept or merged, and the merges in
  *  progress an erasure waits for (holdBehaviourForErasure). */
 const erasing = new ErasureHolds();
@@ -141,6 +147,7 @@ export function recordBehaviour(storage: Storage, beacon: BehaviourBeacon): void
     const into = days.get(day);
     if (into) mergeBehaviourDay(into, delta, true); else days.set(day, delta);
     p.count++;
+    liveStorages.add(storage);
     if (p.count >= BUFFER_LIMIT) setImmediate(() => { void flushBehaviour(storage); });
     else if (!p.timer) {
       p.timer = setTimeout(() => { void flushBehaviour(storage); }, FLUSH_MS);
@@ -226,13 +233,14 @@ async function mergeApp(storage: Storage, ownerGhii: string, app: string, days: 
 /** Merge every buffered view (or one owner's) into the app records. */
 export async function flushBehaviour(storage: Storage, onlyOwner?: string): Promise<void> {
   const p = pendingByStorage.get(storage);
-  if (!p || p.apps.size === 0) return;
+  if (!p || p.apps.size === 0) { liveStorages.delete(storage); return; }
   const slots = [...p.apps.keys()].filter((s) => !onlyOwner || s.startsWith(`${onlyOwner}|`));
   const taken = new Map<string, Map<string, BehaviourDay>>();
   for (const s of slots) { taken.set(s, p.apps.get(s)!); p.apps.delete(s); }
   if (p.apps.size === 0) {
     p.count = 0;
     if (p.timer) { clearTimeout(p.timer); p.timer = null; }
+    liveStorages.delete(storage);
   }
   for (const [slot, days] of taken) {
     const cut = slot.indexOf('|');
@@ -257,6 +265,11 @@ export async function flushBehaviour(storage: Storage, onlyOwner?: string): Prom
       logger.warn('behaviour: a merge failed; these counts are lost', { owner, app, error: String(e) });
     }
   }
+}
+
+/** Merge every buffered view on every storage. For a clean shutdown (server-bootstrap/process-buffers.ts). */
+export async function flushAllBehaviour(): Promise<void> {
+  for (const storage of [...liveStorages]) await flushBehaviour(storage);
 }
 
 /**

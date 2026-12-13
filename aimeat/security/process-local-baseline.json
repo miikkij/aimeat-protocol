@@ -1837,6 +1837,10 @@
       "count": 1,
       "reason": "One reader reopening a record counts as one use a day in this process; with two active processes the same reader can count at most once in each."
     },
+    "src/services/visibility/behaviour-counter.ts :: set :: liveStorages": {
+      "count": 1,
+      "reason": "The storages this process buffered views for, so its shutdown flush merges them; a second process keeps its own buffer and set, and its own shutdown flushes them."
+    },
     "src/services/visibility/behaviour-settings.ts :: map :: cache": {
       "count": 1,
       "reason": "DEBT"

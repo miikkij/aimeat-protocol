@@ -18,6 +18,8 @@
  *   const { webhookDispatcher, stats } = await initProcessBuffers(config, storage);
  *   await flushProcessBuffers(); // at shutdown
  * @version-history
+ *   2026-12-13 — flushProcessBuffers merges the visibility and behaviour counts still waiting for their
+ *     ten-second timer, which a stop lost before (review in portions, unit M3, item M3-14).
  *   2026-12-05 — watchAgentLifecycle: agent writes become security events of the kind `agent`.
  *   2026-11-21 — registerRegulatedSource: the content reader learns which content is in a regulated data domain.
  *   2026-11-20 — initValueSignals / shutdownValueSignals: the value signals buffer (services/value/signal-buffer.ts).
@@ -200,6 +202,14 @@ export async function flushProcessBuffers(): Promise<void> {
   await shutdownClassificationAudit();
   const { flushAgentRefusals } = await import('../services/agent/refusals.js');
   await flushAgentRefusals();
+  // The visibility and behaviour counts merge on a ten-second timer; without these a stop lost the
+  // counts of its last ten seconds (review in portions, unit M3, item M3-14).
+  const { flushAllVisibility } = await import('../services/visibility/visibility-counter.js');
+  await flushAllVisibility()
+    .catch(err => logger.warn('process-buffers: flushing the visibility counts failed', { error: String(err) }));
+  const { flushAllBehaviour } = await import('../services/visibility/behaviour-counter.js');
+  await flushAllBehaviour()
+    .catch(err => logger.warn('process-buffers: flushing the behaviour counts failed', { error: String(err) }));
   const { stopNodeTotalsLive } = await import('../services/live/node-totals.js');
   stopNodeTotalsLive();
 }

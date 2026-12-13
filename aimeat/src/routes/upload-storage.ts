@@ -10,6 +10,10 @@
  *   import { handleStorageUpload, declaredFromMeta } from './upload-storage.js';
  *   await handleStorageUpload(res, config, storage, verified.sub, verified.actor, verified.meta, data);
  * @version-history
+ *   v1.6.1 — 2026-12-13 — The write asks the token's store with the rights its writer had at the mint
+ *     (`store_by_operator`), not as an operator, so a store the operator closed to people after the mint
+ *     refuses a person's presigned or direct upload; a token without the key is asked as before
+ *     (review in portions, unit M2, M2-10).
  *   v1.6.0 — 2026-11-26 — The storage answer carries `federate` and `created_at`, as POST /v1/storage does:
  *     AIMEAT.storage.upload() now sends a File through this route and returns the inline answer's shape.
  *   v1.5.0 — 2026-11-01 — The write takes the welcome page's writer from the signed token (`page_writer`)
@@ -167,10 +171,12 @@ export async function handleStorageUpload(
                 ...(meta.ai_provenance !== undefined ? { declared: declaredFromMeta(meta) } : {}),
             },
             ...(requester ? { publishGate: { requester } } : liveGate ? { publishGate: liveGate } : {}),
-            // The store the mint checked with the writer's rights, from the SIGNED token. Asked again
-            // as an operator would ask it: who may choose it was settled at the mint, and the store's
-            // state now (gone, closed to own storage) is what the write asks.
-            ...(typeof meta.store === 'string' && meta.store ? { store: { id: meta.store, operator: true } } : {}),
+            // The store the mint checked with the writer's rights, from the SIGNED token, asked again with
+            // the rights the writer had at the mint (`store_by_operator`), so a store the operator closed
+            // to people since then refuses a person's file, as the chunked complete does. A token minted
+            // before the mint wrote that key carries none and is asked as before, for the rest of its
+            // hour (review in portions, unit M2, M2-10).
+            ...(typeof meta.store === 'string' && meta.store ? { store: { id: meta.store, operator: meta.store_by_operator !== false } } : {}),
             // The welcome page's writer as the mint knew it, from the SIGNED token, when no live caller
             // is asked here (services/stored-files/page-keys.ts).
             ...(!liveGate && pageWriterFromMeta(meta.page_writer) ? { pageWriter: pageWriterFromMeta(meta.page_writer) } : {}),

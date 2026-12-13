@@ -5,6 +5,11 @@
  * @description File-storage routes under /v1/memory/files: upload (presigned or inline base64),
  *   visibility/tags PATCH, list, download, delete. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.17.0 -- 2026-12-13 -- POST with mode 'presigned' mints through the shared mint
+ *     (services/stored-files/write.ts mintStorageUploadUrl) after this route's own checks, in place of
+ *     a token of its own: the anonymous agent is refused a key outside anonymous/ before it gets a URL,
+ *     a comma-separated `tags` string is split for the presigned upload as for the inline one, and the
+ *     answer's lifetime is the shared mint's (review in portions, unit M2, M2-11).
  *   v1.16.5 -- 2026-12-12 -- PATCH /v1/memory/files/:key asks storedFileShownTo before it changes the
  *     tags: a file the classification hides from the caller answers 404, as the download does, instead
  *     of naming its size and type and taking new tags (unit review 2026-12-10, F-75ee43c7d7).
@@ -95,13 +100,9 @@ import { versionedAddress } from '../../utils/http-range.js';
 import { emitRecordChange } from '../../services/event-bus.js';
 import { decodeStrictBase64 } from '../../utils/base64.js';
 import { sniffedContentType } from '../../utils/app-content-type.js';
-import { generateUploadToken, buildUploadMeta } from '../../services/upload/token.js';
 import {
-  removeStorageFile, appOwnedKeyRefusal, groupBindingRefusal, writeStorageFile, storageProvenanceMintRefusal, changeStorageFileVisibility,
+  removeStorageFile, appOwnedKeyRefusal, groupBindingRefusal, writeStorageFile, mintStorageUploadUrl, changeStorageFileVisibility,
 } from '../../services/stored-files/write.js';
-import { pageKeyWriteRefusal, pageWriterOf, pageWriterMeta } from '../../services/stored-files/page-keys.js';
-import { mintPublishCarry, closedFileLevel, fileCapRefusal } from '../../services/stored-files/publish.js';
-import { closedNodeWarnings } from '../../services/closed-node-level.js';
 import { callerOf } from '../../middleware/caller.js';
 import { storageProvenanceFromBody, uploadProvenanceBlock } from '../storage-provenance-input.js';
 import { loadServedProvenance, setProvenanceHeaders } from '../../services/ai/provenance-marks.js';
@@ -109,7 +110,7 @@ import type { MemoryRouteCtx } from './shared.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { readStoredFileShownTo, storedFileShownTo, storedFilesShownTo } from '../../services/datapackage/source-labels.js';
 import { uploadVisibilityOf, isAppGrantRoles } from '../../services/content-defaults.js';
-import { choiceIdOf, resolveChoice } from '../../services/file-store/file-store-resolver.js';
+import { choiceIdOf } from '../../services/file-store/file-store-resolver.js';
 import { parseBlobRef } from '../../storage/blob/blob-types.js';
 
 export function registerFilesRoutes(router: Router, ctx: MemoryRouteCtx): void {
@@ -122,7 +123,7 @@ export function registerFilesRoutes(router: Router, ctx: MemoryRouteCtx): void {
     const gaii = resolve(req);
     const { key, content, mime_type, visibility: named, tags, workspaceRef, workspace_refs, mode, group_id, store: named_store } = req.body ?? {};
     // The store the writer names for the bytes, checked with the caller's rights by the shared write
-    // (inline) or here before the mint (presigned), as on POST /v1/storage.
+    // (inline) or by the shared mint (presigned), as on POST /v1/storage.
     const store = typeof named_store === 'string' && named_store
       ? { id: named_store.slice(0, 100), operator: await callerOf(req, config.nodeId, storage).operator() } : undefined;
     // The node's starting level (plan V5.2), decided before the validation, the presigned mint and the
@@ -161,7 +162,7 @@ export function registerFilesRoutes(router: Router, ctx: MemoryRouteCtx): void {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'visibility "workspace" requires workspace_refs (or workspaceRef) as one or more "<organismId>/<workspaceId>"'));
       return;
     }
-    // Asked here because the presigned branch below mints its own token. The inline branch asks again at the shared write.
+    // Asked here first, so the refusal is this route's on both branches; the shared mint and the shared write ask again.
     const unbound = await groupBindingRefusal(storage, visibility, group_id);
     if (unbound) {
       res.status(unbound.status).json(error(config.nodeId, unbound.code, unbound.message));
@@ -175,53 +176,39 @@ export function registerFilesRoutes(router: Router, ctx: MemoryRouteCtx): void {
     }
     // Making the file public asks the node's publish gate (plan doc-mvcn6c7e4e5q, V4), inline and presigned.
     const publishGate = { caller: callerOf(req, config.nodeId, storage), ...(req.auth!.app ? { app: req.auth!.app } : {}) };
+    // `tags` as an array, or a comma-separated string split here, for both branches: the presigned
+    // token kept the string as it came and the upload dropped it (review in portions, unit M2, M2-11).
+    const parsedTags: string[] = Array.isArray(tags) ? tags : (typeof tags === 'string' ? tags.split(',').map((t: string) => t.trim()).filter(Boolean) : []);
 
     // ── PRESIGNED MODE: mint a one-shot URL, the caller PUTs the raw bytes to /v1/upload/:token ──
     // The bytes then skip body parsing entirely (server.ts excludes /v1/upload/), so the only ceiling
     // left is the one the operator actually set: quota.storage_max_file_size_mb.
+    // The mint is the shared one (services/stored-files/write.ts mintStorageUploadUrl), as on
+    // POST /v1/storage and aimeat_storage_upload: the anonymous key fence, the page key, the
+    // provenance, the closed node's level, the label cap, the publish gate's carry and the store are
+    // asked there, in that order, after this route's own checks above (review in portions, unit M2, M2-11).
     if (mode === 'presigned') {
-      // A key a page origin serves asks what that page's own route asks, as the shared mint does.
-      const pageRefused = await pageKeyWriteRefusal({ storage, config }, gaii, String(key), pageWriterOf({ storage, config }, publishGate));
-      if (pageRefused) { res.status(pageRefused.status).json(error(config.nodeId, pageRefused.code, pageRefused.message)); return; }
-      const refused = await storageProvenanceMintRefusal({ storage, config }, stated.provenance);
-      if (refused) { res.status(refused.status).json(error(config.nodeId, refused.code, refused.message)); return; }
-      // A closed node mints public at 'members' (plan V1.6), before the gate, as the shared mint does.
-      const closed = await closedFileLevel({ storage, config }, gaii, String(key), (visibility as string | undefined) ?? 'private');
-      // The label's audience cap (plan doc-mvdipuyqraas, L3.2): no URL for a file that could not land.
-      const capped = await fileCapRefusal({ storage, config }, gaii, String(key), closed.visibility, wsRefStr || undefined, publishGate);
-      if (capped) { res.status(capped.status).json(error(config.nodeId, capped.code, capped.message)); return; }
-      // The requester rides in the token, so the upload files the request when the bytes land.
-      const carry = await mintPublishCarry({ storage, config }, gaii, String(key), closed.visibility, publishGate);
-      if (!carry.ok) { res.status(carry.status).json(error(config.nodeId, carry.code, carry.message)); return; }
-      if (store) {
-        const chosen = await resolveChoice({ storage, config }, gaii, store.id, { operator: store.operator });
-        if (!chosen.ok) { res.status(chosen.status).json(error(config.nodeId, chosen.code, chosen.message)); return; }
-      }
-      const contentType = (mime_type as string) ?? 'application/octet-stream';
-      const maxBytes = config.storageMaxFileSizeMb * 1024 * 1024;
-      const token = await generateUploadToken({
-        sub: gaii,
-        actor: gaii,
-        utype: 'storage',
-        meta: buildUploadMeta('storage', {
-          key, mime_type: contentType, visibility: closed.visibility,
-          group_id, tags, workspace_refs: wsRefStr,
-          ai_provenance: stated.provenance.wireBlock, ai_provenance_id: stated.provenance.declaredId,
-          publish_ask: carry.requester,
-          store: store?.id,
-          page_writer: pageWriterMeta(String(key), pageWriterOf({ storage, config }, publishGate)),
-        }),
-        maxBytes,
-        contentType,
+      const minted = await mintStorageUploadUrl({ storage, config }, gaii, {
+        key: String(key),
+        mimeType: (mime_type as string) ?? 'application/octet-stream',
+        visibility: visibility as string | undefined,
+        groupId: typeof group_id === 'string' ? group_id : undefined,
+        tags: parsedTags.length > 0 ? parsedTags : undefined,
+        workspaceRef: wsRefStr || undefined,
+        provenance: stated.provenance,
+        publishGate,
+        ...(store ? { store } : {}),
       });
+      if (!minted.ok) { res.status(minted.status).json(error(config.nodeId, minted.code, minted.message)); return; }
+      const tokenPath = minted.uploadUrl.slice(config.baseUrl.length);
       res.json(success(config.nodeId, {
-        upload_url: `${config.baseUrl}/v1/upload/${token}`,
+        upload_url: minted.uploadUrl,
         upload_method: 'PUT',
-        content_type: contentType,
-        max_size_bytes: maxBytes,
-        expires_in_seconds: 3600,
-        ...closedNodeWarnings(closed.warning),
-      }, [{ description: 'PUT the raw file bytes here', method: 'PUT', url: `/v1/upload/${token}` }]));
+        content_type: minted.contentType,
+        max_size_bytes: minted.maxBytes,
+        expires_in_seconds: minted.expiresInSeconds,
+        ...(minted.warnings?.length ? { warnings: minted.warnings } : {}),
+      }, [{ description: 'PUT the raw file bytes here', method: 'PUT', url: tokenPath }]));
       return;
     }
 
@@ -235,7 +222,6 @@ export function registerFilesRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // provenance decision are the shared write (services/stored-files/write.ts), as on
     // POST /v1/storage. This door wrote its own copy until 2026-10-08, which took no statement about
     // how the bytes were made.
-    const parsedTags = Array.isArray(tags) ? tags : (typeof tags === 'string' ? tags.split(',').map((t: string) => t.trim()).filter(Boolean) : []);
     const written = await writeStorageFile({ storage, config, emitResourceUpdated, emitResourceListChanged }, gaii, {
       key,
       data: fileData,

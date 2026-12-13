@@ -12,6 +12,9 @@
  * @usage
  *   import { generateUploadToken, verifyUploadToken } from './token.js';
  * @version-history
+ *   v1.16.1 — 2026-12-13 — PRESIGNED_META_KEYS.storage carries `store_by_operator`: whether the writer
+ *     who named the store was an operator at the mint, so the upload asks the store again with the
+ *     writer's own rights (review in portions, unit M2, item M2-10).
  *   v1.16.0 — 2026-12-13 — The token carries `cred`, the session, app grant and personal access token
  *     ids of the credential that asked for the URL, read in one place from the request the mint runs
  *     in (utils/request-context.ts currentCredentialIds), so every mint carries them. verifyUploadToken
@@ -219,7 +222,9 @@ export const PRESIGNED_META_KEYS = {
     // a client; POST /v1/upload/{token}/complete records the file that names it.
     // `page_writer`: who asked for the URL of the welcome page key and whether it may read memory, set
     // by the node at the mint, never by a client (services/stored-files/page-keys.ts).
-    storage: ['key', 'mime_type', 'visibility', 'group_id', 'tags', 'workspace_refs', 'ai_provenance', 'ai_provenance_id', 'publish_ask', 'store', 'object', 'page_writer'],
+    // `store_by_operator`: whether the writer who named `store` was an operator at the mint, set by the
+    // node, never by a client; the upload asks the store again with that and not with operator rights.
+    storage: ['key', 'mime_type', 'visibility', 'group_id', 'tags', 'workspace_refs', 'ai_provenance', 'ai_provenance_id', 'publish_ask', 'store', 'store_by_operator', 'object', 'page_writer'],
     extension: ['update', 'activate'],
     cortex: ['update', 'activate'],
     skill: ['scope', 'visibility', 'organism_id', 'workspace_id'],

@@ -17,6 +17,9 @@
  *   import { storageChunkedUploadRouter } from './storage-files-chunked.js';
  *   router.use(storageChunkedUploadRouter(config, storage));   // before the wildcard routes
  * @version-history
+ *   2026-12-13 -- Init asks the label's audience cap (409 LABEL_CAPS_AUDIENCE) and the publish gate's
+ *     refusal (403 PUBLISH_NOT_ALLOWED) before any chunk, as the presigned mint does before a URL, so a
+ *     session complete would refuse no longer takes every chunk first (review in portions, unit M2, M2-12).
  *   2026-12-13 -- Init records whether the store's chooser was an operator, and complete asks the
  *     choice again with that and not with operator rights, so a store closed to people after init
  *     refuses a person's file (review in portions, unit M2).
@@ -81,6 +84,7 @@ import { storageProvenanceFromBody, uploadProvenanceBlock } from './storage-prov
 import { callerOf } from '../middleware/caller.js';
 import { uploadVisibilityOf, isAppGrantRoles, NODE_DEFAULT_LEVEL } from '../services/content-defaults.js';
 import { resolveChoice } from '../services/file-store/file-store-resolver.js';
+import { closedFileLevel, fileCapRefusal, mintPublishCarry } from '../services/stored-files/publish.js';
 
 /** Anonymous agents (shared#anonymous@...) may only use keys prefixed with "anonymous/" */
 function isAnonymousGaii(gaii: string): boolean {
@@ -153,12 +157,13 @@ export function storageChunkedUploadRouter(config: AimeatConfig, storage: Storag
             res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Anonymous agents can only upload to keys prefixed with "anonymous/"'));
             return;
         }
+        // The caller the publish gate asks, here about the session and at complete about the file.
+        const publishGate = { caller: callerOf(req, config.nodeId, storage), ...(req.auth!.app ? { app: req.auth!.app } : {}) };
         // An app's icon and screenshot keys belong to the app's own doors (A7-2). Refused here, at
         // the start of the session, rather than at complete, when the chunks are already in.
         const owned = appOwnedKeyRefusal(String(key))
             // A key a page origin serves asks what that page's own route asks; complete asks again at the shared write.
-            ?? await pageKeyWriteRefusal({ storage, config }, gaii, String(key),
-                pageWriterOf({ storage, config }, { caller: callerOf(req, config.nodeId, storage), ...(req.auth!.app ? { app: req.auth!.app } : {}) }));
+            ?? await pageKeyWriteRefusal({ storage, config }, gaii, String(key), pageWriterOf({ storage, config }, publishGate));
         if (owned) {
             res.status(owned.status).json(error(config.nodeId, owned.code, owned.message));
             return;
@@ -168,6 +173,21 @@ export function storageChunkedUploadRouter(config: AimeatConfig, storage: Storag
         const audience = await organismVisibilityRefusal(storage, visibility, { identity: gaii });
         if (audience) {
             res.status(audience.status).json(error(config.nodeId, audience.code, audience.message));
+            return;
+        }
+        // The label's audience cap and the publish gate's refusal, asked before any chunk as the
+        // presigned mint asks them before a URL, with the status and code complete gives; on a closed
+        // node a public file is asked at 'members', the level it lands at. The session keeps the level
+        // asked for, and complete asks both again at the shared write (review in portions, unit M2, M2-12).
+        const closed = await closedFileLevel({ storage, config }, gaii, String(key), level);
+        const capped = await fileCapRefusal({ storage, config }, gaii, String(key), closed.visibility, workspaceRef || undefined, publishGate);
+        if (capped) {
+            res.status(capped.status).json(error(config.nodeId, capped.code, capped.message));
+            return;
+        }
+        const carry = await mintPublishCarry({ storage, config }, gaii, String(key), closed.visibility, publishGate);
+        if (!carry.ok) {
+            res.status(carry.status).json(error(config.nodeId, carry.code, carry.message));
             return;
         }
         // The store named for the bytes, checked with the caller's rights before any chunk; the
