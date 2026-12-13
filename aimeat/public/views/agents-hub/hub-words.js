@@ -9,11 +9,12 @@
  *   ONE WORD FOR ONE STATE (canvas L3, 2026-12-12): Working, Waits for you, Cannot start (always with
  *   its reason), Failed, Done, Stopped, and Queued for work an available agent has not picked up yet.
  *   "Stuck", "stalled" and "waiting" are not shown.
- * @structure tr · w · trailLine · taskWord · originWord · whereLine · stateLine · cadenceWords · initialsOf
+ * @structure tr · w · signInWords · trailLine · taskWord · originWord · whereLine · stateLine · cadenceWords · initialsOf
  * @usage import { w, whereLine, stateLine } from '/views/agents-hub/hub-words.js';
  * @version-history
  *   v2.2.0 — 2026-12-13 — trailLine: a line of an AI's trail in the person's language, built from the
- *     entry's route or tool, because the server's `action` phrase is English.
+ *     entry's route or tool, because the server's `action` phrase is English. signInWords: the
+ *     sign-in's state and what to do, in place of one "Needs a look" for four states.
  *   v2.1.0 — 2026-12-13 — capabilityWord: how well it uses AIMEAT, for the head. The page kinds are
  *     gone: an AI you talk to is told by `client`, an app's key by `used_by_app`.
  *   v2.0.0 — 2026-12-12 — The list is one list (decision-agentit-sivulla-yksi-lista-ilman-lajiryhmi-rutiinit-ovat-age):
@@ -29,6 +30,32 @@ import { machineName } from '/views/home/agents-band.js';
 export const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
 /** A string of this page. */
 export const w = (key, fallback) => tr('agentsHub.' + key, fallback);
+
+/**
+ * The agent's sign-in in words, and what the person does about it, from the agent list's `credential`
+ * (services/agent/credential-health.ts). An agent with its own key mints its sign-in itself; one that
+ * holds a sign-in it was given (an AI connected by approval) cannot renew it, so before it ends the
+ * person connects it again. Null when the list did not say.
+ * @returns {{ text: string, tone: 'fine'|'attention'|'danger'|null, todo: string|null } | null}
+ */
+export function signInWords(credential) {
+  const s = credential?.state;
+  if (!s) return null;
+  const again = w('signin.again', 'Connect it again the same way you connected it the first time: from the computer it works on, or from your own AI.');
+  if (s === 'ok') {
+    return credential.kind === 'key-and-card'
+      ? { text: w('signin.okKey', 'In order: it signs itself in with its own key'), tone: 'fine', todo: null }
+      : { text: w('signin.okDays', 'In order for about {n} more days').replace('{n}', String(credential.days_left ?? 0)), tone: 'fine', todo: null };
+  }
+  if (s === 'expiring') {
+    const when = credential.days_left === 0 ? w('signin.today', 'Its sign-in ends today.')
+      : w('signin.inDays', 'Its sign-in ends in about {n} days.').replace('{n}', String(credential.days_left));
+    return { text: when, tone: 'attention', todo: w('signin.expiringTodo', 'It cannot renew it itself. Before it ends:') + ' ' + again };
+  }
+  if (s === 'dead') return { text: w('signin.dead', 'It cannot sign in any more: its sign-in has ended.'), tone: 'danger', todo: again };
+  if (s === 'never') return { text: w('signin.never', 'It has not connected yet.'), tone: null, todo: w('signin.neverTodo', 'Its computer or your own AI takes it into use when you connect it.') };
+  return { text: w('signin.unreadable', 'Its card cannot be read.'), tone: 'danger', todo: w('signin.unreadableTodo', 'Ask the people who run this AIMEAT for help.') };
+}
 
 /** The route segments a trail line names in the person's language; any other segment is shown as it is. */
 const TRAIL_THINGS = ['memory', 'agents', 'tasks', 'messages', 'apps', 'organisms', 'workspaces', 'storage', 'knowledge'];

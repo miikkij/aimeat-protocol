@@ -22,7 +22,8 @@
  *   v3.2.0 — 2026-12-13 — Settings shows its identities in other systems (hub-identities.js) and how
  *     its computer starts it; Connections shows how well it uses AIMEAT (hub-capability.js). An app's
  *     key is told by `used_by_app`, the page kinds being gone. Settings also shows where to wake it
- *     (hub-wake.js, wish-agentit-sivu-agentin-her-tysosoite-push-osoite-n-kyy-ja-aset).
+ *     (hub-wake.js, wish-agentit-sivu-agentin-her-tysosoite-push-osoite-n-kyy-ja-aset), and its
+ *     sign-in says its state and what to do (hub-words.js signInWords) in place of "Needs a look".
  *   v3.1.0 — 2026-12-12 — Its identity, whether it starts by itself and where its results are saved
  *     explain themselves (concept.agent_identity, agent.self_start, agent.results_place).
  *   v3.0.0 — 2026-12-12 — The narrow panel beside the conversation goes: its parts are tabs of the
@@ -44,7 +45,7 @@ import { Note } from '/components/Note.js';
 import { HelpLabel } from '/components/HelpTip.js';
 import { LineList } from '/components/LineList.js';
 import { Choice } from '/components/Choice.js';
-import { Code } from '/components/Mark.js';
+import { Code, Mark } from '/components/Mark.js';
 import { SubHeading } from '/components/SubHeading.js';
 import { Action, Actions, Loud } from '/components/Action.js';
 import { Stack } from '/components/Layout.js';
@@ -52,7 +53,7 @@ import { moveAgent } from '/js/services/agent-draft.js';
 import { machineName } from '/views/home/agents-band.js';
 import { placeWords, WorkplaceEditor } from '/views/home/agent-ties-parts.js';
 import { HowItWorks } from '/views/agents-hub/hub-howto.js';
-import { w, isTalkAi } from '/views/agents-hub/hub-words.js';
+import { w, isTalkAi, signInWords } from '/views/agents-hub/hub-words.js';
 import { HubIdentities } from '/views/agents-hub/hub-identities.js';
 import { HubWake } from '/views/agents-hub/hub-wake.js';
 import { HubCapability } from '/views/agents-hub/hub-capability.js';
@@ -153,6 +154,7 @@ export function LinksPart({ item, record }) {
 export function SettingsPart({ item, record, connectors, onChanged }) {
   const talk = isTalkAi(item);
   const settings = `/v1/profile?tab=agents&agent=${encodeURIComponent(item.name)}`;
+  const signIn = signInWords(record?.credential);
   return html`
     <${Stack} gap="medium">
       <${SubHeading} level=${3}>${w('panel.starts', 'When it starts work')}<//>
@@ -163,7 +165,8 @@ export function SettingsPart({ item, record, connectors, onChanged }) {
         <${ComputerPart} item=${item} connectors=${connectors} onChanged=${onChanged} />`}
       <${Facts} rows=${[
         { k: html`<${HelpLabel} term="concept.agent_identity">${w('links.id', 'Its identifier (GAII)')}<//>`, v: html`<${Code}>${record?.gaii || item.name}<//>` },
-        record?.credential?.state && { k: w('links.signin', 'Sign-in'), v: record.credential.state === 'ok' ? w('links.signinOk', 'In order') : w('links.signinAttention', 'Needs a look') },
+        signIn && { k: html`<${HelpLabel} term="agent.signin">${w('links.signin', 'Sign-in')}<//>`,
+          v: signIn.tone ? html`<${Mark} kind="status" tone=${signIn.tone}>${signIn.text}<//>` : signIn.text, sub: signIn.todo ?? undefined },
       ].filter(Boolean)} />
       <${HubWake} item=${item} record=${record} />
       <${HubIdentities} item=${item} />

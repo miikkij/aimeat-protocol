@@ -18,7 +18,8 @@
  * @usage const problem = problemOf(item, record, work.tasks, failing, hub.connectors);
  *   html`<${HubProblem} item=${item} record=${record} problem=${problem} connectors=${hub.connectors} onChanged=${reload} />`
  * @version-history
- *   v1.2.0 — 2026-12-13 — An app's key is told by `used_by_app` (the page kinds are gone).
+ *   v1.2.0 — 2026-12-13 — An app's key is told by `used_by_app` (the page kinds are gone). The ended
+ *     sign-in says what to do from signInWords; it no longer claims every agent renews its sign-in.
  *   v1.1.0 — 2026-12-12 — A computer that is off is a matter of bringing it back (canvas M2): three
  *     steps and a line that waits for the computer, which the live stream clears; moving the agent
  *     and cancelling the task are under "Other ways". An agent with no computer offers "Add a
@@ -42,7 +43,7 @@ import { updateAgentScopes } from '/js/services/agents.js';
 import { createTask, deleteTask } from '/js/services/agent-tasks.js';
 import { moveAgent } from '/js/services/agent-draft.js';
 import { machineName } from '/views/home/agents-band.js';
-import { w, isTalkAi } from '/views/agents-hub/hub-words.js';
+import { w, isTalkAi, signInWords } from '/views/agents-hub/hub-words.js';
 
 /** The sign-in states (GET /v1/agents?include=credentials) in which the agent cannot sign in at all. */
 const ENDED = new Set(['dead', 'unreadable']);
@@ -68,14 +69,14 @@ export function problemOf(item, record, tasks, failing, connectors) {
       text: w('problem.permission.text', 'It tried to do something it may not do yet: {what}. Allow it, and it goes on with the work.')
         .replace('{what}', areaLine(refusal.needed, t)) };
   }
-  // A sign-in that has ended is a problem; one that ends soon is not, because an agent renews it
-  // itself while it works, and "never" is an agent whose computer has not picked it up yet, which the
-  // computer rows below say.
+  // A sign-in that has ended is a problem. One that ends soon is said on the Settings tab with what to
+  // do (hub-words.js signInWords), and "never" is an agent whose computer has not picked it up yet,
+  // which the computer rows below say. Only an agent with its own key renews its sign-in itself.
   const signInEnded = ENDED.has(record?.credential?.state);
   const signin = signInEnded ? { kind: 'signin',
     short: w('problem.signin.shortEnded', 'Cannot start: its sign-in has ended'),
     title: w('problem.signin.titleEnded', '{name} cannot sign in').replace('{name}', name),
-    text: w('problem.signin.text', 'An agent renews its sign-in itself while it works. When the sign-in has already ended, connect the agent again the same way you connected it the first time: from the computer it works on, or from your own AI.') } : null;
+    text: signInWords(record.credential)?.todo ?? '' } : null;
   if (isTalkAi(item) || item.used_by_app) return signin;
   // A computer that is off comes first: the agent can renew nothing while it is off.
   if (item.connector && !item.connector.online && waiting > 0) {
