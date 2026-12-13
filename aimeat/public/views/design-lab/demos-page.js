@@ -9,6 +9,7 @@
  * @structure PAGE_DEMOS — { [id]: { variants: [{ name, render(ex) }] } }
  * @usage import { PAGE_DEMOS } from './demos-page.js';
  * @version-history
+ *   v1.8.0 — 2026-12-13 — PageTour: the compass of the Agents page, without the invitation.
  *   v1.7.0 — 2026-11-09 — The block slot's waiting look (surface-slot): a heading and the loading line.
  *   v1.6.0 — 2026-10-31 — OverviewMap on a small sample account, every group closed.
  *   v1.5.0 — 2026-10-03 — PageStart: open with the page's button, with a link after the purpose, and
@@ -35,6 +36,8 @@ import { buildLanes, layoutMap } from '/views/home/overview-model.js';
 import { Tooltip } from '/components/Tooltip.js';
 import { ExplainDialog } from '/components/ExplainDialog.js';
 import { PageStart } from '/components/PageStart.js';
+import { PageTour } from '/components/PageTour.js';
+import { t } from '/js/i18n.js';
 import { TextField } from '/components/TextField.js';
 import { Masthead, MastheadButton, MastheadCog } from '/components/Masthead.js';
 import { LinkLine } from '/components/LinkLine.js';
@@ -158,6 +161,10 @@ export const PAGE_DEMOS = {
     { name: 'with a link after the purpose', render: (ex) => html`<${PageStart} id="design-lab-link" purpose=${ex.purpose} prompt=${ex.prompt} next=${ex.next}
         link=${{ onClick: noop, label: 'Connect your AI' }} />` },
     { name: 'folded (the first action is done)', render: (ex) => html`<${PageStart} id="design-lab-folded" done=${true} purpose=${ex.purpose} prompt=${ex.prompt} next=${ex.next} />` },
+  ] },
+  'page-tour': { variants: [
+    // The compass of the page named; pressing it walks that page's tour over whatever is on the screen.
+    { name: 'the compass', render: (ex) => html`<${PageTour} t=${t} path=${ex.path} search=${ex.search} locale=${ex.locale} invite=${false} />` },
   ] },
   'masthead': { variants: [
     { name: 'default', render: (ex) => html`<${Masthead} avatarSvg=${AVATAR} name=${ex.name} identity=${ex.identity}>

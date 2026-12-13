@@ -10,16 +10,18 @@
  *   and nothing else on the page is touched. The kit's buttons in the card take the slab's values
  *   (poster.css .poster-slab) and the quiet action's.
  *   Reads only the tokens in theme.css.
- * @structure .page-tour (button) · .page-tour-invite (title, text, hint) · .ak-tour__note/.ak-tour__spot
+ * @structure .page-tour (button; .page-tour-btn--on while running) · .page-tour-invite (title, text, hint) · .ak-tour__note/.ak-tour__spot
  *   /.ak-tour__mark token map · .ak-tour__note .ak-btn
- * @usage Linked from public/spa.html after top-bar.css; PageTour.js puts the kit's tour.css before it.
+ * @usage Linked from public/spa.html with the other component sheets, outside the shell block that
+ *   every page linking theme.css repeats; PageTour.js puts the kit's tour.css before it.
  * @version-history
  *   v1.0.0 — 2026-12-13 — Initial (wish-opastettu-kierros-aimeatin-omille-sivuille-asetukset-koti-ch).
  */
 
 /* ── The header's button: the bell's cut, pressed while the tour runs ─────────────────────── */
 .page-tour-btn { display: inline-flex; align-items: center; justify-content: center; color: var(--text); }
-.page-tour-btn[aria-pressed="true"] { background: var(--sun); color: var(--on-sun); }
+/* Pressed while the tour runs: the theme's ground for a chosen thing. */
+.page-tour-btn--on { background-color: var(--shape-chosen-ground); color: var(--on-sun); }
 
 /* ── The kit's tour in the theme's values ──────────────────────────────────────────────────── */
 .ak-tour__note, .ak-tour__spot, .ak-tour__mark, .page-tour-invite {
@@ -54,7 +56,8 @@
   font-family: var(--font-showroom-body, var(--font-body)); font-weight: var(--font-poster-strong-weight, 700);
   font-size: var(--text-small, 0.9rem); cursor: pointer;
 }
-.ak-tour__note .ak-btn:hover { background: var(--sun); color: var(--on-sun); }
+/* The quiet action's hover (poster.css .poster-action:hover): the accent on the frame and the words. */
+.ak-tour__note .ak-btn:hover { border-color: var(--accent); color: var(--accent); }
 .ak-tour__note .ak-btn--primary {
   border-color: var(--text); background: var(--text); color: var(--bg);
   box-shadow: var(--shape-shadow-action);

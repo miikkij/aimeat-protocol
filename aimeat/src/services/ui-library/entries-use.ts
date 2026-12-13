@@ -10,6 +10,7 @@
  * @structure USE_OF — { [entryId]: UiUse[] }
  * @usage import { USE_OF } from './entries-use.js';
  * @version-history
+ *   v1.81.0 — 2026-12-13 — The guided tour (page-tour): explain, navigate, open.
  *   v1.80.0 — 2026-11-09 — The block slot (surface-slot): wait, layout.
  *   v1.79.0 — 2026-10-29 — LayoutSketch and LookSample: view, pick.
  *   v1.78.0 — 2026-10-19 — AgentAvatar: view, list.
@@ -112,7 +113,7 @@ export const USE_OF: Record<string, UiUse[]> = {
     'step-list': ['explain'], 'waiting-note': ['wait', 'explain'], 'front-door': ['navigate', 'act'],
     // Page parts
     'page-frame': ['layout'], 'page-intro': ['explain'], 'error-note': ['status', 'explain'], 'action-row': ['layout', 'act'],
-    hint: ['explain'], 'help-tip': ['explain', 'open'], tooltip: ['explain'], 'explain-dialog': ['explain', 'open', 'copy'], 'overview-map': ['view', 'navigate', 'count', 'status', 'open'], 'page-start': ['explain', 'copy', 'open'], masthead: ['view', 'navigate'], 'link-line': ['navigate'], 'stat-line': ['count', 'status'],
+    hint: ['explain'], 'help-tip': ['explain', 'open'], tooltip: ['explain'], 'explain-dialog': ['explain', 'open', 'copy'], 'overview-map': ['view', 'navigate', 'count', 'status', 'open'], 'page-start': ['explain', 'copy', 'open'], 'page-tour': ['explain', 'navigate', 'open'], masthead: ['view', 'navigate'], 'link-line': ['navigate'], 'stat-line': ['count', 'status'],
     band: ['layout'], 'line-list': ['list', 'navigate'], 'named-row': ['layout', 'view'], 'thing-link': ['navigate', 'count'],
     'star-toggle': ['pick'], 'fold-button': ['open', 'pick'], 'mode-switch': ['pick'], 'quiet-note': ['explain'],
     'numbered-index': ['list', 'open'], 'ink-foot': ['explain', 'navigate'], 'check-item': ['status', 'list'],

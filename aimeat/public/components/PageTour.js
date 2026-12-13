@@ -17,12 +17,14 @@
  *
  *   THE INVITATION WAITS FOR THE PAGE: it shows when the page has drawn the places of at least two
  *   steps, so its "n steps" is the count the person then walks, and never over a dialog the page
- *   opened.
+ *   opened. It is a note in a corner (an aside), not a dialog: it asks nothing and blocks nothing,
+ *   and the page goes on under it.
  *
  *   AN AI CAN SHOW A PAGE: an address that ends in `#tour` starts that page's tour once the page has
  *   drawn (the handbook's tier "tours" tells an AI so), and the window event `aimeat-page-tour` starts
  *   it from the page itself. The tour ends when the page changes.
- * @structure PageTour({ t, path, search, locale })
+ * @structure PageTour({ t, path, search, locale, invite }) — invite=false keeps the invitation away
+ *   (the design lab's demo)
  * @usage html`<${PageTour} t=${t} path=${currentPath} search=${location.search} locale=${locale} />`
  * @version-history
  *   v1.1.0 — 2026-12-13 — The tours come from public/data/tours.json; an address ending in #tour
@@ -67,16 +69,16 @@ function loadKit() {
   return loading;
 }
 
-/** Is a dialog of the page open now? The invitation does not stand over one. */
+/** Is a dialog of the page open now (the site's one dialog, components/Modal.js, is a native <dialog>)? The invitation does not stand over one. */
 function dialogOpen() {
-  return !!document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]');
+  return !!document.querySelector('dialog[open]');
 }
 
 /** The compass, as the kit's own tour button draws it. */
 const COMPASS = html`<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"
   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M15.5 8.5l-2 5-5 2 2-5z" /></svg>`;
 
-export function PageTour({ t, path, search, locale }) {
+export function PageTour({ t, path, search, locale, invite: offer = true }) {
   const [tours, setTours] = useState(/** @type {any[]|null} */ (null));
   useEffect(() => {
     let alive = true;
@@ -153,6 +155,7 @@ export function PageTour({ t, path, search, locale }) {
         start();
         return;
       }
+      if (!offer) return;
       readSeen().then((seen) => {
         if (!alive || isSeen(seen, def) || live.current || dialogOpen()) return;
         const placed = def.steps.filter((s) => placeOf(s, say)).length;
@@ -161,7 +164,7 @@ export function PageTour({ t, path, search, locale }) {
       });
     }, SETTLE_MS);
     return () => { alive = false; clearTimeout(timer); };
-  }, [def, path, search, end, say, start]);
+  }, [def, path, search, end, say, start, offer]);
 
   useEffect(() => () => end(), [end]);
 
@@ -188,11 +191,11 @@ export function PageTour({ t, path, search, locale }) {
 
   return html`
     <div class="notif-bell page-tour">
-      <button type="button" ref=${button} class="notif-bell-btn page-tour-btn" aria-label=${label} title=${label}
+      <button type="button" ref=${button} class=${`notif-bell-btn page-tour-btn${running ? ' page-tour-btn--on' : ''}`} aria-label=${label} title=${label}
         aria-pressed=${running ? 'true' : 'false'} onClick=${() => (running ? end() : start())}>${COMPASS}</button>
     </div>
     ${invite && html`
-      <div class="page-tour-invite" role="dialog" aria-modal="false" aria-labelledby="page-tour-invite-title">
+      <aside class="page-tour-invite" aria-labelledby="page-tour-invite-title">
         <h2 class="page-tour-invite-title" id="page-tour-invite-title">${t('tour.ui.inviteTitle')}</h2>
         <p class="page-tour-invite-text">${t('tour.ui.inviteText', { title: t(def.titleKey), n: invite.n })}</p>
         <p class="page-tour-invite-hint">${t('tour.ui.inviteLaterHint')}</p>
@@ -200,7 +203,7 @@ export function PageTour({ t, path, search, locale }) {
           <${Action} onClick=${later}>${t('tour.ui.inviteLater')}<//>
           <${Loud} control onClick=${start}>${t('tour.ui.inviteStart')}<//>
         <//>
-      </div>`}
+      </aside>`}
     ${failed && html`
       <div class="page-tour-invite" role="alert">
         <p class="page-tour-invite-text">${t('tour.ui.failed')}</p>

@@ -7,7 +7,7 @@
  *   English, Finnish and Spanish, every class and id a place is found by still exists in the page code
  *   (a renamed class fails here, not in a person's tour), the addresses match the pages they name and
  *   no other, a step whose place is not on the screen is left out, and the AI's handbook part
- *   (services/page-tours.ts) gives every tour's link and steps and refuses an id it does not have.
+ *   (services/handbooks/page-tours.ts) gives every tour's link and steps and refuses an id it does not have.
  * @usage cd aimeat && pnpm exec vitest run test/unit/page-tours.test.ts
  * @version-history
  *   v1.0.0 - 2026-12-13 - Initial (wish-opastettu-kierros-aimeatin-omille-sivuille-asetukset-koti-ch).
@@ -37,7 +37,7 @@ let registry: any;
 let tours: any;
 beforeAll(async () => {
   registry = await import('../../public/js/tours/registry.js');
-  tours = await import('../../src/services/page-tours.js');
+  tours = await import('../../src/services/handbooks/page-tours.js');
 });
 
 const realDocument = (globalThis as any).document;

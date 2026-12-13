@@ -952,6 +952,10 @@
         "count": 1,
         "why": "The quote PDF download: the request names the session itself (authHeaders()), as a blob download must (2026-12-06)."
       },
+      "public/components/PageTour.js": {
+        "count": 1,
+        "why": "The script that loads the Atelier kit for the guided tour: GET /v1/libs/* is an open route of the content access gate (src/middleware/content-access-gate.ts, served library code), so a signed-in-only node serves it without a session (2026-12-13)."
+      },
       "public/components/ExplainDialog.js": {
         "count": 1,
         "why": "UNREVIEWED"

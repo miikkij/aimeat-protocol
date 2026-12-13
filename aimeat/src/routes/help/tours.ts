@@ -1,11 +1,11 @@
 /**
- * @file src/routes/prompts-tours.ts
+ * @file src/routes/help/tours.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description GET /v1/prompts/tours/sections and /sections/:id — the guided tours of this node's own
  *   pages, the HTTP half of aimeat_handbook_get { tier: "tours" | "tours/<id>" }. The connector's MCP
  *   tool and the CLI dispatch call these; the node's own MCP tool reads the same service
- *   (services/page-tours.ts), so the interfaces cannot answer differently. Public, like the page
+ *   (services/handbooks/page-tours.ts), so the interfaces cannot answer differently. Public, like the page
  *   code and the locale files the tours come from.
  * @structure registerToursPrompt(router, config)
  * @usage registerToursPrompt(router, config);   // BEFORE /v1/prompts/:tier
@@ -13,10 +13,10 @@
  *   v1.0.0 — 2026-12-13 — Initial (wish-opastettu-kierros-aimeatin-omille-sivuille-asetukset-koti-ch).
  */
 import type { Router } from 'express';
-import type { AimeatConfig } from '../config.js';
-import { success, error } from '../middleware/envelope.js';
-import { sendPlainText } from '../middleware/plain-text.js';
-import { pageTourParts, pageTourPiece, pageTourPieceIds } from '../services/page-tours.js';
+import type { AimeatConfig } from '../../config.js';
+import { success, error } from '../../middleware/envelope.js';
+import { sendPlainText } from '../../middleware/plain-text.js';
+import { pageTourParts, pageTourPiece, pageTourPieceIds } from '../../services/handbooks/page-tours.js';
 
 export function registerToursPrompt(router: Router, config: AimeatConfig): void {
   router.get('/v1/prompts/tours/sections', (_req, res) => {

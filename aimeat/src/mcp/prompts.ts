@@ -30,7 +30,7 @@
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
  *   2026-12-13 -- tier "tours" and "tours/<id>": the guided tours of this node's own pages, with the
- *     link that starts each one (services/page-tours.ts).
+ *     link that starts each one (services/handbooks/page-tours.ts).
  *   v1.12.0 -- 2026-10-14 -- tier "places" and "places/admin": where things are on this node's own
  *     pages, with links (services/places.ts), for "where do I find X".
  *   v1.11.0 -- 2026-10-11 -- tier "build-app/agent/<name>": the build instructions' section about
@@ -102,7 +102,7 @@ import { V2_ROLES, toolsForSurface, type SurfaceRole } from '../tool-catalog/sur
 import { featureMapPiece, featureMapPieceIds } from '../services/feature-map.js';
 import { settingsExplainPiece, settingsExplainPieceIds } from '../services/settings-explain.js';
 import { placesPiece, placesPieceIds } from '../services/places.js';
-import { pageTourPiece, pageTourPieceIds } from '../services/page-tours.js';
+import { pageTourPiece, pageTourPieceIds } from '../services/handbooks/page-tours.js';
 import { activeSystemPrompt } from '../services/prompts/prompt-read.js';
 
 /**
@@ -239,7 +239,7 @@ export function registerPromptsTools(
                 if (piece) return { content: [{ type: 'text' as const, text: piece.text }] };
                 return toolError('NOT_FOUND', `The list of places has no part "${id}". It has: ${placesPieceIds().map(p => p === 'start' ? 'places' : 'places/' + p).join(', ')}.`);
             }
-            // The guided tours of this node's own pages (services/page-tours.ts): read when the
+            // The guided tours of this node's own pages (services/handbooks/page-tours.ts): read when the
             // person asks what is on a page or wants to be shown around it.
             if (tierKey === 'tours' || tierKey.startsWith('tours/')) {
                 const id = tierKey.slice('tours/'.length) || 'start';

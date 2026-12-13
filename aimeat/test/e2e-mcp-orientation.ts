@@ -739,7 +739,7 @@ async function main() {
             assert(r.status === 404 && r.body.error?.code === 'NOT_FOUND' && /start, admin/.test(r.body.error?.message ?? ''), `REST: ${r.status}`);
         });
 
-        // The guided tours of the node's own pages (services/page-tours.ts, public/data/tours.json,
+        // The guided tours of the node's own pages (services/handbooks/page-tours.ts, public/data/tours.json,
         // the index the pages walk): an AI shows a person a page with the link that starts its tour.
         await test('17s. tier "tours" gives every page with a tour and the link that starts it, "tours/<id>" its steps in three languages; MCP equals REST', async () => {
             const start = toolText((await v1('tools/call', { name: 'aimeat_handbook_get', arguments: { tier: 'tours' } }, 474)).body);

@@ -9,6 +9,7 @@
  * @structure PAGE_ENTRIES
  * @usage import { PAGE_ENTRIES } from './entries-page.js';
  * @version-history
+ *   v1.9.0 — 2026-12-13 — PageTour (page-tour): the guided tour of the page a person is on.
  *   v1.8.4 — 2026-12-02 — The block slot: the home's sections close to one row (variant `closed`).
  *   v1.8.3 — 2026-11-26 — PageStart is closed until the person opens it; `done` is no longer read.
  *   v1.8.2 — 2026-11-15 — Masthead and SettingsDoor summaries name actions and a link, not doors.
@@ -188,6 +189,27 @@ export const PAGE_ENTRIES: UiEntryWritten[] = [
             next: 'The entry appears on this page, and your connected AIs find it when they need it.',
         },
         note: 'Built from the library\'s parts: Label, Note (lead, hint), Action and PromptCard (its copy in the quiet tone). Its sheet only lays them out: the hairlines above and below, three columns, one column under 900px. The fold is stored in localStorage (aimeat.pageStart.<id>), never on the server.',
+    },
+    {
+        id: 'page-tour', name: 'PageTour', kind: 'component', status: 'active',
+        summary: 'The guided tour of the page a person is on: a compass beside the bell in the header on every page that has a tour, and once per page and tour version an invitation in a corner. The tour lights one place at a time on a dimmed page that stays usable, says what it is for, and walks on with Next, Back and Escape; on a phone the words are a sheet at the bottom that never covers the lit place.',
+        module: '/components/PageTour.js', sheet: '/css/components/page-tour.css',
+        data: {
+            shape: 'PageTour({ t, path, search, locale, invite }) · the tours: public/data/tours.json · the places: public/js/tours/registry.js PLACES',
+            fields: {
+                t: 'the page\'s words: every step\'s title and text are locale keys under tour.<page>.*, or an existing key the step names',
+                path: 'the page\'s address path; with search it picks the tour from tours.json (`match`)',
+                search: 'the address\'s query; a tour names which query keys it allows',
+                locale: 'the person\'s language, given to the kit so its own words (Step n of m, Close) follow it',
+                invite: 'false keeps the one-time invitation away (the design lab\'s demo); the compass still starts the tour',
+            },
+        },
+        useFor: ['A main page a newcomer lands on, to show where its parts are and what each is for: Home, Agents, Chat, Apps, Settings & Controls, the admin overview.'],
+        variants: [
+            { name: 'running', class: 'page-tour-btn--on', prop: 'a tour is running', when: 'the compass stands pressed while its tour runs; pressing it then ends the tour' },
+        ],
+        example: { path: '/v1/home', search: '?agents=1', locale: 'en' },
+        note: 'The walk is the Atelier kit\'s tour (AIMEAT.atelier.tour), loaded only when a tour starts, so the node\'s pages and the apps share one part. The sheet gives the kit\'s card the theme\'s frame, ink and faces. Whether a person walked or declined a tour is their memory record profile.tours, so another device does not invite again. An address ending in #tour starts the page\'s tour: the link an AI gives (aimeat_handbook_get tier "tours").',
     },
     {
         id: 'masthead', name: 'Masthead', kind: 'component', status: 'active',

@@ -1,5 +1,5 @@
 /**
- * @file src/services/page-tours.ts
+ * @file src/services/handbooks/page-tours.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The guided tours of this node's own pages, for an AI asked "what is on this page" or
@@ -14,13 +14,13 @@
  *   v1.0.0 — 2026-12-13 — Initial (wish-opastettu-kierros-aimeatin-omille-sivuille-asetukset-koti-ch).
  */
 import { readFileSync } from 'node:fs';
-import { createT } from '../i18n.js';
+import { createT } from '../../i18n.js';
 
 interface TourStep { words: string; titleKey?: string; textKey?: string; place?: string }
 interface PageTour { id: string; version: number; titleKey: string; address: string; operator?: boolean; steps: TourStep[] }
 
 /** Read once at start, like the index of places (services/places.ts). */
-const TOURS = (JSON.parse(readFileSync(new URL('../../public/data/tours.json', import.meta.url), 'utf8')) as { tours: PageTour[] }).tours;
+const TOURS = (JSON.parse(readFileSync(new URL('../../../public/data/tours.json', import.meta.url), 'utf8')) as { tours: PageTour[] }).tours;
 
 const LANGS = [['en', createT('en')], ['fi', createT('fi')], ['es', createT('es')]] as const;
 const en = LANGS[0][1];

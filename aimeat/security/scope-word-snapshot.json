@@ -2031,6 +2031,8 @@
     "src/routes/help/help.ts:POST:/v1/help/questions/:id/close": [],
     "src/routes/help/help.ts:POST:/v1/help/questions/:id/respond": [],
     "src/routes/help/help.ts:PUT:/v1/help/me": [],
+    "src/routes/help/tours.ts:GET:/v1/prompts/tours/sections": [],
+    "src/routes/help/tours.ts:GET:/v1/prompts/tours/sections/:id": [],
     "src/routes/home/agents.ts:DELETE:/v1/agents/:name/workplace": ["agent:write"],
     "src/routes/home/agents.ts:GET:/v1/home/agents": [],
     "src/routes/home/agents.ts:GET:/v1/home/agents/choices": [],

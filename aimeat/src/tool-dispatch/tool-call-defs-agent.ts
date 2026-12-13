@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Onboarding, agent, message, DM and task connect-call tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
- *   2026-12-13 -- aimeat_handbook_get's `tier` names "tours" and "tours/<id>" (routes/prompts-tours.ts).
+ *   2026-12-13 -- aimeat_handbook_get's `tier` names "tours" and "tours/<id>" (routes/help/tours.ts).
  *   2026-12-13 -- aimeat_hello_test (POST /v1/agents/:name/hello-test): the capability test of the introduction.
  *   2026-12-13 -- aimeat_agent_identities (GET/PUT /v1/agents/:name/identities, POST .../verify), and
  *     aimeat_onboarding_identify_platform forwards `identities`.

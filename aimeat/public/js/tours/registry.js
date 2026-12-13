@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The guided tours of the node's own pages, as the page walks them. Which page has a
  *   tour, its steps and where each step's words are in the locales is public/data/tours.json, the
- *   one index an AI also reads (aimeat_handbook_get { tier: "tours" }, src/services/page-tours.ts),
+ *   one index an AI also reads (aimeat_handbook_get { tier: "tours" }, src/services/handbooks/page-tours.ts),
  *   so the screen and the AI walk the same steps in the same words. This file holds the other half:
  *   how each named place is found on the screen (PLACES). The tour itself is the Atelier kit's
  *   (AIMEAT.atelier.tour), the same one an app on the node uses; components/PageTour.js loads it and

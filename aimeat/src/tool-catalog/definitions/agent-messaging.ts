@@ -6,7 +6,7 @@
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
  *   2026-12-13 — aimeat_handbook_get's `tier` names "tours" and "tours/<id>", the guided tours of the
- *     node's own pages (services/page-tours.ts).
+ *     node's own pages (services/handbooks/page-tours.ts).
  *   2026-12-13 — aimeat_agent_identities: the agent's identities in other systems (list, report, verify by
  *     key on web), on all three surfaces; aimeat_onboarding_identify_platform takes `identities` too.
  *   2026-12-12 — The four DM read tools and aimeat_home_waiting say that a conversation and a message carry `url`, the address that opens it on the owner's Messages page (TARGET-098).
