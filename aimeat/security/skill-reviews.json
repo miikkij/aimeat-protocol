@@ -541,7 +541,7 @@
         "aimeat/src/services/refinery/pipeline.ts",
         "aimeat/src/routes/outbound.ts"
       ],
-      "digest": "sha256:6836b543c6d3c35e90227817"
+      "digest": "sha256:8190cf3bc6692e6d901ee117"
     },
     "node:aimeat-data-ownership": {
       "reviewedOn": "2026-12-13",
@@ -1114,7 +1114,7 @@
       "aimeat/src/commerce/app-tool-catalog.ts": "7eae407ca57d59bf",
       "aimeat/src/services/extension/ctx-contract.ts": "4a5c365ef8eaf08e",
       "aimeat/src/services/connect-tunnel/push.ts": "263149a9f27191fa",
-      "aimeat/src/services/workspace-rows/row-service.ts": "231a746087344501",
+      "aimeat/src/services/workspace-rows/row-service.ts": "a88d13fd357d9d5a",
       "aimeat/src/services/refinery/pipeline.ts": "b91d4de89456baf3",
       "aimeat/src/routes/outbound.ts": "bdb77e334bc4bd61"
     },
