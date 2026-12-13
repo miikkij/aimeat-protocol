@@ -27,6 +27,8 @@
 // full surface carries it. Red at 26 997 when every surface declared it: 52 characters a tool.
 // 2026-11-25: the start set is held under 26 300 (26 000 before): aimeat_home_waiting joined it as
 // its 24th tool, listed in about 330 characters, when the 23 before it took 25 903.
+// 2026-12-13: held under 26 400 (Jouni, 2026-12-13). Red in the nightly sweep at 26 307 when
+// aimeat_memory_read's output schema gained pending_publish_request (dc0606bd1).
 // Run: cd aimeat && pnpm exec tsx test/e2e-mcp-v2.ts
 
 import { MCP_SURFACES } from '../src/tool-catalog/surfaces.js';
@@ -255,8 +257,8 @@ await test('chat lists its start tools in short words, and a bad call is still r
         .sort((a: string, b: string) => Number(b.split(' ')[1]) - Number(a.split(' ')[1])).slice(0, 8).join(', ');
     // 26 300 since 2026-11-25: the 24th start tool, aimeat_home_waiting, is listed in about 330
     // characters, and the 23 before it took 25 903 of the 26 000 (Jouni, 2026-11-25: the tool joins
-    // the chat's start set).
-    assert(size < 26_300, `the start set is listed in under 26 300 characters (45 769 before): ${size}; largest: ${largest}`);
+    // the chat's start set). 26 400 since 2026-12-13: memory_read's output names pending_publish_request.
+    assert(size < 26_400, `the start set is listed in under 26 400 characters (45 769 before): ${size}; largest: ${largest}`);
     // The answer size a tool declares to a client (mcp/declared-answer-size.ts) is 52 characters a
     // tool; the chat list leaves it out, and the full surface carries it (checked below).
     const declaring = listed.filter((t: any) => t._meta?.['anthropic/maxResultSizeChars'] !== undefined).map((t: any) => t.name);
