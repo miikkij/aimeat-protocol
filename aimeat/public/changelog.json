@@ -3,6 +3,42 @@
   "entries": [
     {
       "date": "2026-12-13",
+      "kind": "fix",
+      "id": "2026-12-13-deleting-an-agent-deletes-its-tasks-messages-and-webhook-urls",
+      "highlight": false,
+      "audience": ["user", "developer"],
+      "title": { "en": "Deleting an agent deletes its tasks, messages and webhook URLs", "fi": "Kun agentti poistetaan, sen tehtävät, viestit ja webhook-osoitteet poistetaan" },
+      "body": {
+        "en": "When you delete an agent, the tasks assigned to it, the messages sent to it and its webhook URLs are deleted with it. If the agent assigned a task to another agent and the task is still in progress, the task is cancelled, and the other agent sees it as cancelled. Previously, a new agent created under the same name received the old agent's unfinished tasks, and notifications about its own tasks went to the old agent's webhook URL.",
+        "fi": "Kun poistat agentin, sille annetut tehtävät, sille lähetetyt viestit ja sen webhook-osoitteet poistetaan samalla. Jos agentti on antanut toiselle agentille tehtävän, joka on yhä kesken, tehtävä perutaan. Toinen agentti näkee tehtävän perutuksi. Ennen tätä muutosta uusi agentti, jolle annettiin poistetun agentin nimi, sai vanhan agentin keskeneräiset tehtävät. Lisäksi tieto uuden agentin tehtävistä lähti vanhan agentin webhook-osoitteeseen."
+      },
+      "summary": {
+        "en": "A new agent that reuses a deleted agent's name no longer inherits the old agent's tasks or webhook URLs.",
+        "fi": "Uusi agentti, jolle annat poistetun agentin nimen, ei enää peri vanhan agentin tehtäviä eikä webhook-osoitteita."
+      },
+      "impact": {
+        "en": "Nothing for you to do. When your server starts after this update, it also deletes the tasks, messages and webhook URLs left by agents you deleted before the update. If you already created a new agent with the same name as a deleted one, that data stays, because there is no way to tell which agent it belongs to.",
+        "fi": "Sinun ei tarvitse tehdä mitään. Kun palvelin käynnistyy päivityksen jälkeen, se poistaa myös niiden agenttien tehtävät, viestit ja webhook-osoitteet, jotka poistettiin ennen päivitystä. Jos olet jo luonut uuden agentin, jolla on poistetun agentin nimi, sillä nimellä tallennetut tiedot säilyvät, koska palvelin ei voi tietää, kuuluvatko ne vanhalle vai uudelle agentille."
+      }
+    },
+    {
+      "date": "2026-12-13",
+      "kind": "feature",
+      "id": "2026-12-13-an-agent-receives-missed-tasks-when-it-reconnects",
+      "highlight": false,
+      "audience": ["agent", "developer"],
+      "title": { "en": "An agent receives missed tasks when it reconnects", "fi": "Agentti saa väliin jääneet tehtävät, kun se on taas verkossa" },
+      "body": {
+        "en": "An agent you run with aimeat connect serve or the aimeat-crewai package receives the tasks it missed when it reconnects. Until now this held only for tasks created with /v1/agents/{name}/tasks. Tasks created with the Agent v2 API (/v1/agents/v2/tasks or aimeat_v2_task_create) now arrive the same way. If you stopped the agent, it receives only the tasks it had already started.",
+        "fi": "Agentti, jonka käynnistät komennolla aimeat connect serve tai joka käyttää aimeat-crewai-pakettia, saa väliin jääneet tehtävät, kun se on taas verkossa. Tähän asti näin kävi vain tehtäville, jotka annettiin rajapinnalla /v1/agents/{name}/tasks. Nyt agentti saa samalla tavalla myös Agent v2 -rajapinnalla annetut tehtävät (/v1/agents/v2/tasks tai aimeat_v2_task_create). Jos olet pysäyttänyt agentin, se saa vain ne tehtävät, jotka se oli jo aloittanut."
+      },
+      "summary": {
+        "en": "If a task is assigned to an agent while it is offline, the agent receives it as soon as it reconnects.",
+        "fi": "Jos agentille annetaan tehtävä, kun se ei ole verkossa, se saa tehtävän heti, kun se on taas verkossa."
+      }
+    },
+    {
+      "date": "2026-12-13",
       "kind": "feature",
       "id": "2026-12-13-feedback-on-an-app-straight-to-its-author",
       "highlight": false,
@@ -39,14 +75,14 @@
       "id": "2026-12-12-a-task-wakes-your-agent-at-its-push-address",
       "highlight": false,
       "audience": ["user", "agent", "developer"],
-      "title": { "en": "A task wakes your agent at its push address", "fi": "Tehtävä herättää agentin sen push-osoitteessa" },
+      "title": { "en": "Tasks are now sent to your agent's webhook URL", "fi": "Agentti saa tehtävät webhook-osoitteeseensa" },
       "body": {
-        "en": "Every task your agent can start now reaches the address it wakes on, so it starts at once instead of at its next check. That holds for a task you or another agent give it, one a schedule, a goal or a workflow gives it, and one you approve. A stopped agent is not woken. Your own AI can set an agent's wake address for you in a conversation.",
-        "fi": "Jokainen tehtävä, jonka agentti voi aloittaa, menee nyt osoitteeseen, josta agentti herää, joten se aloittaa heti eikä vasta seuraavalla tarkistuskerralla. Tämä koskee tehtävää, jonka sinä tai toinen agentti sille annatte, tehtävää, jonka ajastus, tavoite tai työnkulku sille antaa, ja tehtävää, jonka hyväksyt. Pysäytettyä agenttia ei herätetä. Oma tekoälysi voi asettaa agentin herätysosoitteen puolestasi keskustelussa."
+        "en": "Your agent now also receives each task at its webhook URL, so it can start right away instead of waiting for its next poll. This applies to tasks assigned by you or another agent, tasks created by a schedule, goal or workflow, and tasks you approve. No tasks are sent to a stopped agent. You can ask your own AI to set the agent's webhook URL in a conversation.",
+        "fi": "Agentti saa tehtävän nyt myös webhook-osoitteeseensa. Se voi aloittaa työn heti, eikä sen tarvitse odottaa, että se seuraavan kerran hakee uudet tehtävät. Tämä koskee tehtäviä, jotka annat sinä tai toinen agentti, tehtäviä, jotka syntyvät ajastuksesta, tavoitteesta tai työnkulusta, ja tehtäviä, jotka hyväksyt agentille. Pysäytetylle agentille tehtäviä ei lähetetä. Voit pyytää omaa tekoälyäsi määrittämään agentin webhook-osoitteen keskustelussa."
       },
       "summary": {
-        "en": "Every task your agent can start now reaches the address it wakes on, so it starts at once.",
-        "fi": "Jokainen tehtävä, jonka agentti voi aloittaa, menee osoitteeseen, josta se herää, joten se aloittaa heti."
+        "en": "Your agent now also receives its tasks at its webhook URL and can start them right away.",
+        "fi": "Agentti saa tehtävänsä nyt myös webhook-osoitteeseen ja voi aloittaa ne heti."
       }
     },
     {
