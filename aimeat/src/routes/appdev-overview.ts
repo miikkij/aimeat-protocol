@@ -9,6 +9,8 @@
  * @structure appdevOverviewRouter(config, storage) → Router
  * @usage app.use(appdevOverviewRouter(config, storage)) from the routes loader.
  * @version-history
+ *   2026-12-14 — POST /v1/appdev/proofs attaches a self-reported acceleration proof through
+ *     attachContributionProof(), the node MCP tool's function, for the CLI and connector tool.
  *   2026-11-27 — PATCH /v1/appdev/templates/:id { recipe | null } replaces or removes a template's
  *     recipe, under the guards POST and DELETE have; POST takes `recipe`; GET /v1/appdev/templates/:id answers `how_to_start`, the
  *     text aimeat_app_template_get answers (wish-omistaja-tekee-omia-sovelluspohjia-ja-aloittaa-seuraavan-app).
@@ -55,9 +57,12 @@ import { templateSourceApp } from '../services/appdev/template-source.js';
 import { templateHowToStart } from '../services/appdev/template-start.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { TemplateRecipeSchema } from '../models/template-recipe.js';
+import { attachContributionProof } from '../services/contribution-proofs.js';
 
 /** The body POST /v1/appdev/templates takes: the MCP tool's input, from its catalog entry. */
 const ProposeTemplateBody = z.object(zodShapeFor('aimeat_app_template_propose'));
+/** The body POST /v1/appdev/proofs takes: the MCP tool's input, from its catalog entry. */
+const ProofAttachBody = z.object(zodShapeFor('aimeat_appdev_proof_attach')).strict();
 /** The body PATCH /v1/appdev/templates/:id takes: the recipe the catalog entry validates, or null to remove it. */
 const SetRecipeBody = z.object({ recipe: TemplateRecipeSchema.nullable() }).strict();
 
@@ -113,6 +118,31 @@ export function appdevOverviewRouter(config: AimeatConfig, storage: Storage): Ro
       return;
     }
     res.json(success(config.nodeId, { id: result.manifest.id, updated: result.updated, key: `template.catalog.${result.manifest.id}.manifest` }));
+  });
+
+  // POST /v1/appdev/proofs — attach one self-reported acceleration proof to a community library pack
+  // the caller owns or to one of its template proposals: attachContributionProof(), the node MCP
+  // tool's own function, with the catalog's schema. The CLI and connector tool wrote the ledger over
+  // /v1/memory and checked neither that the pack exists nor who owns it.
+  router.post('/v1/appdev/proofs', requireAuth(), requireScope('memory:write'), rateLimit({ windowMs: 60_000, max: 30 }), async (req, res) => {
+    const parsed = ProofAttachBody.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', parsed.error.issues.map(i => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ')));
+      return;
+    }
+    const b = parsed.data;
+    const attached = await attachContributionProof({ storage, config }, callerOf(req, config.nodeId, storage).principalView, {
+      subjectType: b.subject_type, subjectId: b.subject_id, model: b.model, verdict: b.verdict, evidence: b.evidence,
+      testSet: b.test_set, tokens: b.tokens, pipeline: 'rest.appdev_proofs',
+    });
+    if (!attached.ok) {
+      res.status(attached.status).json(error(config.nodeId, attached.code, attached.message));
+      return;
+    }
+    res.status(201).json(success(config.nodeId, {
+      attached: true, subject_type: b.subject_type, subject_id: attached.subjectId,
+      proofs_total: attached.proofsTotal, self_reported: true,
+    }));
   });
 
   // GET /v1/appdev/templates/:id — one proposal + the source app's live state.

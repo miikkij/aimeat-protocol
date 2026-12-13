@@ -16,6 +16,8 @@
  *   entry that no longer differs.
  * @usage pnpm test -- tool-route-scopes
  * @version-history
+ *   2026-12-14 — aimeat_workspace_object_delete leaves KNOWN: its dispatch calls the batched delete route
+ *     (memory:delete, the tool's own word) and no longer lists the keys first.
  *   v1.4.0 — 2026-12-06 — aimeat_company_update leaves KNOWN: its first dispatch call is the AI Act
  *     reminder, whose route asks the tool's own word, so the LOOKUP reason no longer applied.
  *     aimeat_mandate is listed: each action asks its own word, prepare the route's agent:write.
@@ -140,7 +142,6 @@ function pairs(): { tool: string; route: string; tool_words: string[]; route_wor
  * nobody has made yet. Triage replaces UNREVIEWED with the answer, or fixes the entry and deletes it.
  */
 const KNOWN: Record<string, string> = {
-  aimeat_workspace_object_delete: 'LOOKUP: lists the memory keys of the object before it deletes them.',
   aimeat_offer_price_set: 'LOOKUP: reads the agent\'s offers before it sets the price.',
   // 2026-10-18 (plan doc-mvcn6c7e4e5q, V3.10): `access` alone changes the page's config record.
   aimeat_portfolio_publish: 'TWO ROUTES, DECIDED: the page itself is a stored file (PUT /v1/portfolio/upload, storage:write, the '

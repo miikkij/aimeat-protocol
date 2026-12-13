@@ -23155,6 +23155,50 @@ paths:
         '429':
           description: More than 30 proposals in a minute.
 
+  /v1/appdev/proofs:
+    post:
+      operationId: appdevProofAttach
+      summary: Attach a self-reported acceleration proof to your community library pack or template proposal
+      description: >
+        Appends one run record (model, pass or fail, evidence) to the proof ledger of a community library
+        pack you own, or to the proofs of one of your app-template proposals. The ledger is append-only: a
+        repeat of the same model, test set and date answers 409 DUPLICATE_PROOF. Every proof is marked
+        self_reported. The same function as the MCP tool `aimeat_appdev_proof_attach`; the CLI and
+        connector tool call this route. The record is your account's, whichever of your agents attaches it.
+      tags: [Discovery]
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [subject_type, subject_id, model, verdict, evidence]
+              properties:
+                subject_type: { type: string, enum: [library_pack, app_template] }
+                subject_id: { type: string, description: Community pack id (cortex name) or template proposal id. }
+                model: { type: string, description: The model that ran (self-identified). }
+                verdict: { type: string, enum: [pass, fail] }
+                evidence: { type: string, description: A URL or a node storage or memory reference to the run's evidence. }
+                test_set: { type: string, description: Repeatable test-set id, when one was used. }
+                tokens: { type: number, description: Output tokens the run used, when known. }
+      responses:
+        '201':
+          description: data.attached, data.subject_type, data.subject_id (a community pack as owner/name), data.proofs_total and data.self_reported.
+        '400':
+          description: INVALID_INPUT — a missing or unknown field, or a value out of its enum.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: SCOPE_DENIED without memory:write; ACCESS_DENIED when the pack is another owner's.
+        '404':
+          description: NOT_FOUND — no active public community pack, or no template proposal, by that id.
+        '409':
+          description: DUPLICATE_PROOF, or VERSION_CONFLICT when other proofs kept landing at the same moment.
+        '429':
+          description: More than 30 proofs in a minute.
+
   /v1/appdev/templates/{id}:
     get:
       operationId: getAppdevTemplateProposal
@@ -41484,6 +41528,36 @@ paths:
         '400': { $ref: '#/components/responses/AimeatError' }
         '401': { $ref: '#/components/responses/AimeatError' }
         '403': { $ref: '#/components/responses/AimeatError' }
+
+  /v1/commerce/app-tools/{app_id}:
+    put:
+      operationId: commerceAppToolsPublish
+      summary: Publish (replace) the sellable tool manifest of one of your apps
+      description: >
+        Validates the manifest (every tool's name, schema, action and prices; 400 INVALID_TOOL_MANIFEST
+        otherwise), stores each tool's pacing in its current field, raises the manifest's version and
+        writes it as your public record apps.{app}.tools, which reconciles your EXCHANGE listings. The
+        answer names each tool's sku, whether it is priced, its pacing, and what the reconcile listed,
+        delisted or skipped. The same function as the MCP tool `aimeat_app_tools_publish`; the CLI and
+        connector tool call this route. Your own session, or one of your agents holding commerce:sell
+        and memory:write; the manifest is always your account's.
+      tags: [Commerce]
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - { name: app_id, in: path, required: true, schema: { type: string }, description: "The app's filename, with or without .html." }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [tools], properties: {
+          tools: { type: array, items: { type: object }, description: "The whole tool list: [{ name, description?, inputSchema?, action_id?, agent?, priceMoney?, tollMorsels? }]." },
+          odps: { type: object, description: "ODPS product block published with the manifest." },
+          provenance: { type: object, description: "How the manifest was produced." } } } } }
+      responses:
+        '200': { $ref: '#/components/responses/AimeatSuccess' }
+        '400': { $ref: '#/components/responses/AimeatError' }
+        '401': { $ref: '#/components/responses/AimeatError' }
+        '403': { $ref: '#/components/responses/AimeatError' }
+        '409': { $ref: '#/components/responses/AimeatError' }
+        '413': { $ref: '#/components/responses/AimeatError' }
 
   /v1/commerce/payout/stripe:
     put:

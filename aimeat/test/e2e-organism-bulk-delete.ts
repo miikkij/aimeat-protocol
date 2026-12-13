@@ -6,6 +6,10 @@
  *   security invariant (Rule 10) — CROSS-OWNER protection: a member cannot bulk-delete another member's
  *   records (their rows are skipped, not deleted).
  * @version-history
+ *   2026-12-14 — The CLI and connector tool aimeat_workspace_object_delete, run as its handler: an agent
+ *     deletes its owner's record and the owner no longer reads it, a second delete is NOT_FOUND, the
+ *     append-only space refuses the owner and the agent, a revoked member's agent is refused
+ *     (incident-cli-aimeat-workspace-object-delete-answers-not-found-to-an-a-mxmciae1).
  *   v1.1.0 — 2026-11-15 — M073: contributor B deletes its own records over aimeat_workspace_object_delete
  *     and this route; once the creator revokes the role, both refuse B with CONSENT_REQUIRED and the
  *     records stay (both deleted them before the fix, E2E audit M073).
@@ -36,6 +40,8 @@ async function json(path: string, opts: RequestInit = {}) {
 
 import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent, mcpRpc, openSession, toolJson, type McpSession } from './helpers/mcp-session.js';
+import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
+import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 async function setupOwner(label: string) {
     const name = `bd${label}${Date.now()}`;
     const reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: name, display_name: 'BD', password: 'BulkDel12' }) });
@@ -162,6 +168,50 @@ await test('M073 attack: revoked B is refused the batch delete (403 CONSENT_REQU
     const r = await json(delUrl(), { method: 'POST', headers: authB(), body: JSON.stringify({ ws: WS, namespace: 'shared.notes', ids: ['b5'] }) });
     assert(r.status === 403 && r.body.error?.code === 'CONSENT_REQUIRED', `revoked B batch delete must be 403 CONSENT_REQUIRED, got ${r.status}: ${JSON.stringify(r.body)}`);
     assert(await aSees('b5'), 'A still reads b5');
+});
+
+// ── The CLI and connector tool (the handler behind /local/call/aimeat_workspace_object_delete) ──
+// It listed the keys with GET /v1/memory and deleted them one by one. An agent's listing does not show
+// its owner's rows, so it answered NOT_FOUND for a record that existed, and the guards the MCP tool asks
+// were not asked (incident-cli-aimeat-workspace-object-delete-answers-not-found-to-an-a-mxmciae1).
+const cliDelete = async (token: string, namespace: string, id: string) => {
+    const tool = CONNECT_CLI_TOOLS.find((t) => t.name === 'aimeat_workspace_object_delete');
+    assert(!!tool, 'aimeat_workspace_object_delete is not in the CLI dispatch table');
+    return await tool!.handler({ client: new AimeatClient(BASE, token), config: {} as never, agentPath: 'e2e' },
+        { organism_id: orgId, ws: WS, namespace, id }) as any;
+};
+let cliAgentA = '';
+let cliAgentB = '';
+
+await test('CLI: A\'s agent deletes a record its owner wrote; A no longer reads it; a second delete is NOT_FOUND', async () => {
+    const words = ['memory:read', 'memory:write', 'memory:delete', 'organism:read'];
+    cliAgentA = (await makeAgent(BASE, A, words)).token;
+    cliAgentB = (await makeAgent(BASE, B, words)).token;
+    const w = await json('/v1/memory', { method: 'POST', headers: authA(), body: JSON.stringify({ key: `${root()}.shared.notes.c1`, value: { id: 'c1', body: 'owner wrote this' }, visibility: 'private' }) });
+    assert(w.status === 201 || w.status === 200, `A write ${w.status}`);
+    assert(await aSees('c1'), 'A does not read c1 before the delete');
+    const r = await cliDelete(cliAgentA, 'shared.notes', 'c1');
+    assert(r.ok === true && r.data?.keys >= 1 && r.data?.deleted === `${root()}.shared.notes.c1`, `CLI delete: ${JSON.stringify(r).slice(0, 300)}`);
+    assert(!(await aSees('c1')), 'A still reads c1 after the CLI delete');
+    const gone = await json(`/v1/memory?prefix=${encodeURIComponent(`${root()}.shared.notes.c1`)}`, { headers: authA() });
+    assert((gone.body.data.items || []).length === 0, `rows left: ${JSON.stringify(gone.body.data.items)}`);
+    const again = await cliDelete(cliAgentA, 'shared.notes', 'c1');
+    assert(again.ok === false && again.error?.code === 'NOT_FOUND', `second delete: ${JSON.stringify(again).slice(0, 200)}`);
+});
+
+await test('CLI: a record in the append-only space is refused (WRITE_CONFLICT), as the owner too, and stays', async () => {
+    const asOwner = await cliDelete(A.token, 'shared.log', 'l1');
+    assert(asOwner.ok === false && asOwner.error?.code === 'WRITE_CONFLICT', `owner: ${JSON.stringify(asOwner).slice(0, 200)}`);
+    const asAgent = await cliDelete(cliAgentA, 'shared.log', 'l1');
+    assert(asAgent.ok === false && asAgent.error?.code === 'WRITE_CONFLICT', `agent: ${JSON.stringify(asAgent).slice(0, 200)}`);
+    const still = await json(`/v1/memory/${encodeURIComponent(`${root()}.shared.log.l1`)}`, { headers: authA() });
+    assert(still.status === 200, 'the append-only record is gone');
+});
+
+await test('CLI: B\'s agent, whose owner\'s contributor role was revoked, is refused (CONSENT_REQUIRED); A still reads b4', async () => {
+    const r = await cliDelete(cliAgentB, 'shared.notes', 'b4');
+    assert(r.ok === false && r.error?.code === 'CONSENT_REQUIRED', `revoked B's agent: ${JSON.stringify(r).slice(0, 200)}`);
+    assert(await aSees('b4'), 'A no longer reads b4');
 });
 
 await test('Cleanup owners', async () => {

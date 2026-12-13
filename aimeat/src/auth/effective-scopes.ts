@@ -12,6 +12,9 @@
  *   callAuthority(auth) → both, for the remote MCP chokepoint
  * @usage req.auth = await withCurrentScopes(storage, verified);
  * @version-history
+ *   2026-12-14 -- withCurrentScopes notes the words an agent's record holds and its token does not carry
+ *     (utils/request-context.ts noteHeldNotOnToken), so a scope refusal tells the agent to renew its
+ *     token. After its person pressed Allow, the same token was refused with the same allow address.
  *   2026-12-13 -- agentHoldsWordNow(): whether an agent holds a word now, for a credential the node
  *     verifies itself (a presigned upload URL; f-portionm2-presign-after-revoke).
  *   2026-12-05 -- withCurrentScopes holds an agent an organisation's identity provider connected
@@ -45,7 +48,8 @@
  */
 import type { Storage } from '../storage/interface.js';
 import type { VerifiedToken } from './jwt.js';
-import { scopeIsCovered, SCOPES_OUTSIDE_WILDCARD } from '../utils/scope-coverage.js';
+import { scopeIsCovered, SCOPES_OUTSIDE_WILDCARD, uncoveredScopes } from '../utils/scope-coverage.js';
+import { noteHeldNotOnToken } from '../utils/request-context.js';
 import { logger } from '../utils/logger.js';
 import { isForeignPrincipal, isOwnerInPerson } from '../utils/gaii.js';
 import { memoGetAgent, memoGetOwner } from '../services/request/memo.js';
@@ -137,6 +141,14 @@ export async function withCurrentScopes(storage: Storage | null, v: VerifiedToke
   if (!agent) return v;
 
   const current = agent.defaultScopes ?? [];
+  // What the record holds and this token does not carry: a refusal for one of these words tells the
+  // agent to renew its token rather than send its person to allow it again (services/permission-ask.ts).
+  // Not for an agent an organisation's identity provider connected: its token is narrower on purpose
+  // and is renewed with a new assertion, not POST /v1/auth/refresh.
+  if (!agent.managedBy) {
+    const notOnToken = uncoveredScopes(v.scopes, current);
+    if (notOnToken.length > 0) noteHeldNotOnToken({ principal: v.sub, words: notOnToken, renewable: v.via !== 'pat' });
+  }
   let effective = intersectScopes(v.scopes, current);
   // An operator service's agent: the private read an entry gave counts only while the present setting
   // grants it (services/operator-services/private-read.ts, S5). Asked only when the word is held.

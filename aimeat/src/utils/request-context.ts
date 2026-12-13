@@ -7,9 +7,11 @@
  *   module, so the logger (utils/logger.ts) and the envelope (middleware/envelope.ts) read it
  *   without a cycle, and a test that replaces the logger module still has it.
  * @structure RequestContext · RequestScope · CredentialIds · requestContext · currentRequestId() ·
- *   onRequestPath() · currentCredentialIds()
+ *   onRequestPath() · currentCredentialIds() · noteHeldNotOnToken() · heldNotOnTokenFor()
  * @usage const id = currentRequestId(); // undefined outside an HTTP request
  * @version-history
+ *   2026-12-14 — RequestContext.heldNotOnToken: the permissions the request's agent holds and its token
+ *     does not carry, so a refusal tells the agent to renew its token (services/permission-ask.ts).
  *   2026-12-13 — RequestContext.credentialIds and currentCredentialIds(): the session, app grant and
  *     personal access token ids of the request's credential, so a presigned upload URL minted in the
  *     request ends with that credential (services/upload/token.ts; f-portionm2-presign-after-revoke).
@@ -68,6 +70,31 @@ export interface RequestContext {
    * Absent outside an HTTP request, and undefined while the request carries no credential.
    */
   readonly credentialIds?: CredentialIds;
+  /**
+   * The permissions the request's agent holds on its record now and its token does not carry: what its
+   * person allowed after the token was issued, or what a token made narrower on purpose leaves out.
+   * auth/effective-scopes.ts notes it; services/permission-ask.ts reads it, so a refusal tells the
+   * agent to renew its token instead of sending its person to allow a permission already allowed.
+   * `renewable` is false for a token made from a personal access token, which POST /v1/auth/refresh
+   * does not renew. Absent outside an HTTP request and when the token carries everything.
+   */
+  heldNotOnToken?: HeldNotOnToken;
+}
+
+/** See RequestContext.heldNotOnToken. */
+export interface HeldNotOnToken { principal: string; words: string[]; renewable: boolean }
+
+/** Note, for the request this code runs for, the permissions its agent holds and its token does not carry. */
+export function noteHeldNotOnToken(entry: HeldNotOnToken): void {
+  const store = requestContext.getStore();
+  if (store?.scope?.open) store.heldNotOnToken = entry;
+}
+
+/** What noteHeldNotOnToken() noted for `principal` in the request being answered, else null. */
+export function heldNotOnTokenFor(principal: string): HeldNotOnToken | null {
+  const store = requestContext.getStore();
+  const entry = store?.scope?.open ? store.heldNotOnToken : undefined;
+  return entry && entry.principal === principal ? entry : null;
 }
 
 /**

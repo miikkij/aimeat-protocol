@@ -16,8 +16,12 @@
  *     whose action the tool calls, the published app, the aggregate that registers the action)
  *   - Phase 2: the happy path (publish without the extension, the catalogue read, the call)
  *   - Phase 3: the other doors and the refusals (REST, an id that names no app, another owner)
+ *   - Phase 4: the CLI and connector tool, through its handler: refused, published, read back, called
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-tools-key
  * @version-history
+ *   2026-12-14 — Phase 4: the CLI and connector tool refuses an invalid manifest and keeps the stored
+ *     one, publishes with the next version and the pacing field, reads it back as the agent, and the
+ *     tool it published is called (incident-cli-aimeat-app-tools-publish-stores-a-manifest-the-mcp-tool--mxmcifji).
  *   v1.1.1 — 2026-11-22 — Comment only: the old catalogue at /app-catalog.html is removed; appcat is
  *     the one reader. The assertions are unchanged.
  *   v1.1.0 — 2026-11-20 — Test 8 asserted that an invoke by the name without `.html` is refused; that
@@ -37,6 +41,8 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
+import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -281,6 +287,48 @@ await test('9. Another owner writing the same name lands in their own namespace,
     const r = await json(`/v1/memory/${encodeURIComponent(`apps.${FILE}.tools`)}`, { headers: authed(seller.token) });
     const names = ((r.body.data.value ?? r.body.data.record?.value)?.tools ?? []).map((t: { name: string }) => t.name);
     assert(!names.includes('hijack'), `the seller's manifest is untouched: ${JSON.stringify(names)}`);
+});
+
+console.log('\nPhase 4 — the CLI and connector tool (PUT /v1/commerce/app-tools/:app_id, 2026-12-14)');
+
+// The handler behind /local/call/aimeat_app_tools_publish wrote the record over POST /v1/memory: it
+// stored a manifest the MCP tool refuses and answered ok, always wrote version 1 and skipped the pacing
+// fields; its read twin looked under the agent's own identity and found nothing
+// (incident-cli-aimeat-app-tools-publish-stores-a-manifest-the-mcp-tool--mxmcifji).
+const cli = async (name: string, input: Record<string, unknown>) => {
+    const tool = CONNECT_CLI_TOOLS.find((t) => t.name === name);
+    assert(!!tool, `${name} is not in the CLI dispatch table`);
+    return await tool!.handler({ client: new AimeatClient(BASE, sellerAgent), config: {} as never, agentPath: 'e2e' }, input) as any;
+};
+const stored = async () => (await json(`/v1/memory/${encodeURIComponent(`apps.${FILE}.tools`)}`, { headers: authed(seller.token) })).body.data;
+
+await test('10. CLI: an invalid manifest is refused (INVALID_TOOL_MANIFEST) and the stored one is unchanged', async () => {
+    const before = await stored();
+    const r = await cli('aimeat_app_tools_publish', { app_id: APP, tools: [{ description: 'no name', price: 'abc' }] });
+    assert(r.ok === false && r.error?.code === 'INVALID_TOOL_MANIFEST', `not refused: ${JSON.stringify(r).slice(0, 300)}`);
+    const after = await stored();
+    assert(after.version === before.version && JSON.stringify(after.value) === JSON.stringify(before.value), 'the stored manifest changed');
+});
+
+await test('11. CLI: a valid manifest lands under the filename with the next version, and the agent reads it back', async () => {
+    const before = await stored();
+    const r = await cli('aimeat_app_tools_publish', { app_id: APP, tools: [TOOL] });
+    assert(r.ok === true && r.data?.app === `${seller.owner}/${FILE}` && r.data?.tools?.[0]?.toll_morsels === 5, `publish: ${JSON.stringify(r).slice(0, 300)}`);
+    const after = await stored();
+    assert(after.value.version === (before.value.version ?? 0) + 1 && r.data.version === after.value.version,
+        `the version did not go up by one: ${before.value.version} → ${after.value.version} (answered ${r.data.version})`);
+    assert(after.value.tools.length === 1 && after.value.tools[0].tollMorsels === 5, `stored: ${JSON.stringify(after.value).slice(0, 300)}`);
+    const back = await cli('aimeat_app_tools_get', { app_id: APP });
+    assert(back.ok === true && back.data?.value?.tools?.[0]?.name === 'audit', `the agent's own read: ${JSON.stringify(back).slice(0, 300)}`);
+    const one = await cli('aimeat_app_tools_get', { app_id: APP, tool: 'audit' });
+    assert(one.ok === true && one.data?.tool?.name === 'audit', `one tool: ${JSON.stringify(one).slice(0, 300)}`);
+});
+
+await test('12. …a visitor reads it by the owner\'s GHII, and the tool published over the CLI is called', async () => {
+    const pub = await json(`/v1/memory/${encodeURIComponent(`${seller.owner}@${NODE_ID}`)}/${encodeURIComponent(`apps.${FILE}.tools`)}`, { headers: authed(other.token) });
+    assert(pub.status === 200 && (pub.body.data.value ?? pub.body.data.record?.value)?.tools?.[0]?.name === 'audit', `public read ${pub.status}`);
+    const out = await callTool(session, 'aimeat_app_tool_invoke', { owner: seller.owner, app: FILE, tool: 'audit', input: { q: 'cli' } });
+    assert(!out.isError && out.text.includes('cli'), `invoke: ${out.text.slice(0, 300)}`);
 });
 
 console.log(`\n${passed} passed, ${failed} failed out of ${passed + failed}`);

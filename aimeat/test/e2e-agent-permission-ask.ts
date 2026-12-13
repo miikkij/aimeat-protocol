@@ -18,6 +18,9 @@
  *     6. The page reads the request; Allow adds the permission and only it; a second press adds nothing.
  *     7. The token issued before the Allow answers 401 invalid_token; the refreshed one sends the
  *        message in the same MCP session.
+ *     7b. A token the agent signed in for with its key, issued before the Allow, is told on REST and
+ *        on MCP to renew it at POST /v1/auth/refresh, with no allow address; the renewed token sends
+ *        the message and the recipient reads it (2026-12-14).
  *     8. A refused permission one press does not give (AI use) reaches the owner's bell once, with the
  *        agent's page and no Allow button, and reaches nobody else (2026-10-18).
  *     9. Removing an agent answers its open question as outdated and takes its buttons away; another
@@ -27,6 +30,8 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=agent-permission-ask
  * @version-history
+ *   2026-12-14 — Phase 4b: a key-signed agent's token issued before the Allow is told to renew, and the
+ *     renewed token delivers (incident-after-the-owner-presses-allow-an-agent-s-own-token-is-still--mxmcipim).
  *   v1.4.0 — 2026-11-29 — Phase 9: a removed agent's question leaves the bell
  *     (wish-agentin-poisto-merkitsee-sen-avoimet-lupakysymykset-vastatui).
  *   v1.3.0 — 2026-10-28 — Phase 5: the page notice carries Don't allow for the word it asks for.
@@ -253,6 +258,50 @@ await test('The refreshed token sends the message in the same MCP session', asyn
     const r = await mcp(t.body.access_token, session, 'tools/call', SEND);
     const text: string = r.msg?.result?.content?.[0]?.text ?? '';
     assert(r.status === 200 && r.msg?.result?.isError !== true && /delivered|pending|message_id/.test(text), `not sent: ${r.status} ${text.slice(0, 200)}`);
+});
+
+console.log('\nPhase 4b: an agent signed in with its key goes on after the Allow (2026-12-14)');
+
+// The token claim 7 retries with is an MCP OAuth token, the one kind the node tells to refresh. An
+// agent signed in with its key holds a token issued before the Allow as well, and that token was
+// refused again with the same allow address, on REST and on MCP, so its person was sent to a page
+// with nothing left to allow (incident-after-the-owner-presses-allow-an-agent-s-own-token-is-still--mxmcipim).
+await test('A key-signed token issued before the Allow is told to renew, with no allow address (REST)', async () => {
+    const r = await json('/v1/messages', auth(agentRestToken, { method: 'POST', body: JSON.stringify({ to: strangerGhii, subject: 'Avain', body: 'Ennen uusimista' }) }));
+    const e = r.body?.error ?? {};
+    assert(r.status === 403 && e.code === 'SCOPE_DENIED', `expected SCOPE_DENIED, got ${r.status} ${JSON.stringify(e)}`);
+    assert(e.details?.token_predates_permission === true && e.details?.allow_url === undefined, `still sends the person to allow: ${JSON.stringify(e.details)}`);
+    assert(/already allowed/.test(e.message) && (r.body?.hints?.next_actions ?? []).some((a: any) => a.method === 'POST' && a.url === '/v1/auth/refresh'),
+        `no renew step: ${JSON.stringify(r.body)}`);
+});
+
+await test('The same token on MCP is told to renew, with no allow address', async () => {
+    const init = await mcp(agentRestToken, null, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'key-agent', version: '1' } });
+    assert(init.status === 200 && !!init.session, `initialize ${init.status}`);
+    await mcp(agentRestToken, init.session, 'notifications/initialized', {});
+    const r = await mcp(agentRestToken, init.session, 'tools/call', SEND);
+    const text: string = r.msg?.result?.content?.[0]?.text ?? '';
+    assert(r.msg?.result?.isError === true && text.startsWith('SCOPE_DENIED: '), `not refused: ${r.status} ${text.slice(0, 200)}`);
+    assert(/already allowed/.test(text) && text.includes('/v1/auth/refresh') && !text.includes('/v1/allow?'), `wrong answer: ${text}`);
+});
+
+await test('The renewed token sends the message, and the recipient reads it', async () => {
+    const t = await json('/v1/auth/refresh', auth(agentRestToken, { method: 'POST', body: '{}' }));
+    const renewed: string = t.body?.data?.token ?? '';
+    assert(t.status === 200 && !!renewed, `refresh ${t.status} ${JSON.stringify(t.body?.error)}`);
+    const subject = `Uusittu ${Date.now() % 100000}`;
+    const s = await json('/v1/messages', auth(renewed, { method: 'POST', body: JSON.stringify({ to: strangerGhii, subject, body: 'Uusitulla tunnuksella' }) }));
+    assert(s.status === 200 || s.status === 201, `send ${s.status} ${JSON.stringify(s.body?.error)}`);
+    // A first message from an agent waits as a request; the recipient accepts it and reads the inbox.
+    const reqs = await json('/v1/messages/requests', auth(strangerToken));
+    const pending = (reqs.body?.data?.requests ?? []).find((r: any) => r.contactId === agentGaii);
+    if (pending) {
+        const acc = await json(`/v1/messages/requests/${encodeURIComponent(agentGaii)}/accept`, auth(strangerToken, { method: 'POST' }));
+        assert(acc.status === 200, `accept ${acc.status} ${JSON.stringify(acc.body?.error)}`);
+    }
+    const box = await json('/v1/messages/inbox', auth(strangerToken));
+    const got = (box.body?.data?.messages ?? []).find((m: any) => m.senderGhii === agentGaii && JSON.stringify(m).includes(subject));
+    assert(!!got, `the recipient does not read the message sent with the renewed token: ${JSON.stringify(reqs.body?.data).slice(0, 200)}`);
 });
 
 console.log('\nPhase 5: a permission one press does not give still reaches the person (2026-10-18)');

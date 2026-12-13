@@ -18,6 +18,8 @@
  *   ontologyFor · overviewFor · listFactsFor · riskItemsFor · acceptFor · unacceptFor · releaseFor · RESERVED_WORD
  * @usage const out = await inspectFor(deps, caller, { source: { kind: 'file', key: 'a.pdf' } });
  * @version-history
+ *   2026-12-14 — requireWord tells an agent whose person already allowed the word, and whose token
+ *     predates it, to renew the token, with no allow address (services/permission-ask.ts heldNotOnToken).
  *   v1.6.0 — 2026-11-21 — heldFor became riskItemsFor (every marked item the caller decides, by status);
  *     acceptFor and unacceptFor, on memory:write-reserved like releaseFor
  *     (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
@@ -46,7 +48,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { readsAsOwner, visibleToSameOwnerReader } from '../owner/scope-read.js';
-import { allowAddressFor } from '../permission-ask.js';
+import { allowAddressFor, heldNotOnToken, renewTokenText } from '../permission-ask.js';
 import { noteAgentRefusal } from '../agent/refusals.js';
 import { inspectSource, stagesToRun, ContentError, type InspectResult } from './pipeline.js';
 import { startScan, getScan, runningScanOf, type ScanOptions, type ScanState } from './scan.js';
@@ -104,6 +106,12 @@ function requireWord(deps: Deps, caller: CallerContext, word: string, why: strin
   const message = `${why} needs the permission ${word}.`;
   if (caller.kind !== 'agent') refuse('SCOPE_DENIED', 403, message);
   noteAgentRefusal(caller.auth, [word], false, `content: ${why}`);
+  // Already allowed, and only the token predates it: renew the token, no address (permission-ask.ts).
+  const held = heldNotOnToken(caller.principal, [word]);
+  if (held) {
+    throw new ContentError('SCOPE_DENIED', 403, `${message} ${renewTokenText({ renewable: held.renewable })}`,
+      { needed: [word], token_predates_permission: true, renewable: held.renewable });
+  }
   const ask = allowAddressFor(deps.config.baseUrl, caller.principal, [word]);
   throw new ContentError('SCOPE_DENIED', 403, message, ask ? { needed: [word], ...ask } : undefined);
 }

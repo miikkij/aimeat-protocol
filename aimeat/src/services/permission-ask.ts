@@ -23,10 +23,14 @@
  *   is a decision the person makes on its own tick on the agent's page, so for those the AI hands the
  *   agent's page instead; the operator's words never reach a person's page at all.
  * @structure OPERATOR_WORDS · isOneClickWord · oneClickWords · allowUrl · agentPageUrl · allowAddressFor ·
- *   allowElicitation · plainPermission · scopesBehindRecord · serviceAsk · permissionAskText
+ *   allowElicitation · plainPermission · scopesBehindRecord · serviceAsk · permissionAskText ·
+ *   RENEW_TOKEN_PATH · heldNotOnToken · renewTokenText
  * @usage
  *   const text = permissionAskText({ baseUrl: config.baseUrl, agentGaii, tool: 'aimeat_dm_send', words: ['messages:send'] });
  * @version-history
+ *   2026-12-14 — When the agent already holds the words and only the request's token lacks them
+ *     (heldNotOnToken), permissionAskText and serviceAsk tell it to renew the token at
+ *     POST /v1/auth/refresh, and allowAddressFor gives no address: the person has nothing left to allow.
  *   2026-12-13 — serviceAsk: the sentence and the address for a refusal a service writes (a provenance
  *     declaration, a write with owner_scope), so those refusals hand the allow page too
  *     (wish-yhden-painalluksen-lupalinkki-oikeuksille-provenance-write-j).
@@ -45,8 +49,9 @@
  *   v1.0.0 — 2026-10-17 — Initial (wish-puuttuva-lupa-ai-neuvoo-ihmist-yhdell-salli-painikkeella-eik).
  */
 import type { Storage } from '../storage/interface.js';
+import { heldNotOnTokenFor } from '../utils/request-context.js';
 import {
-  isOutsideWildcard, uncoveredScopes, OPERATOR_ADMIN_SCOPE, OPERATOR_ORGANISM_REPAIR_SCOPE, COMPLIANCE_READ_SCOPE,
+  isOutsideWildcard, scopeIsCovered, uncoveredScopes, OPERATOR_ADMIN_SCOPE, OPERATOR_ORGANISM_REPAIR_SCOPE, COMPLIANCE_READ_SCOPE,
   COMPLIANCE_WRITE_SCOPE, SURFACE_LAYOUT_WRITE_SCOPE, THEME_WRITE_SCOPE, OPERATOR_SERVICE_PROVISION_SCOPE,
 } from '../utils/scope-coverage.js';
 import { logger } from '../utils/logger.js';
@@ -92,14 +97,51 @@ export function agentPageUrl(baseUrl: string, agentName: string): string {
   return `${trimBase(baseUrl)}/v1/profile?${q.toString()}`;
 }
 
+/** Where an agent renews its token, sending the token it holds as the bearer (routes/auth.ts). */
+export const RENEW_TOKEN_PATH = '/v1/auth/refresh';
+
+/**
+ * Whether agent `principal` already holds `words` and only the token of the request being answered
+ * does not carry them (auth/effective-scopes.ts notes it): every word, or with `anyOf` one of them.
+ * Null when the person still has to allow something, and outside a request.
+ *
+ * WHY. A token keeps the permissions it was issued with (auth/effective-scopes.ts: the token is the
+ * ceiling, a word can only be taken away). An agent whose person pressed Allow and that repeated the
+ * call with the same token was refused again with the same allow address, on REST and on MCP, and
+ * its person was sent to a page with nothing left to allow (incident ...-mxmcipim, 2026-12-13).
+ */
+export function heldNotOnToken(principal: string, words: readonly string[], anyOf = false): { renewable: boolean } | null {
+  const held = heldNotOnTokenFor(principal);
+  if (!held || words.length === 0) return null;
+  const covered = (w: string) => scopeIsCovered(held.words, w);
+  return (anyOf ? words.some(covered) : words.every(covered)) ? { renewable: held.renewable } : null;
+}
+
+/**
+ * The sentence an AI reads when its person already allowed the permission and its token predates it.
+ * English, because the model reads it. Without `tool` the AI is told to repeat the same call.
+ */
+export function renewTokenText(opts: { tool?: string; renewable: boolean }): string {
+  const again = opts.tool ? `call ${opts.tool} again` : 'repeat the same call';
+  if (!opts.renewable) {
+    return 'Your person has already allowed this, but the access token you use was made with a fixed set of permissions and does not carry it. '
+      + 'Tell your person, in their own language and without naming any permission, that the access token you were given has to be made again to include this. Do not send them to allow it again.';
+  }
+  return 'Your person has already allowed this. The token you sent was issued before that, and a token keeps the permissions it was issued with. '
+    + `Get a new token: POST ${RENEW_TOKEN_PATH} with the token you hold as the bearer. Then ${again} with the new token; `
+    + 'a connection that was set up with a fixed token is set up again with the new one. Do not send your person to allow it again.';
+}
+
 /**
  * Where an agent's person allows `words`, for a refusal that a service writes rather than a route's
  * requireScope (auth/deny.ts builds the same for that one): the one-press page when every word may be
- * given that way, otherwise the agent's page. Null when the principal is not an agent.
+ * given that way, otherwise the agent's page. Null when the principal is not an agent, and when the
+ * agent already holds every word and only its token lacks them (heldNotOnToken): there is nothing
+ * left for the person to allow.
  */
 export function allowAddressFor(baseUrl: string, principal: string, words: readonly string[]): { allow_url: string; one_press: boolean } | null {
   const agentName = parseGaiiLoose(principal).agent;
-  if (!agentName || words.length === 0) return null;
+  if (!agentName || words.length === 0 || heldNotOnToken(principal, words)) return null;
   const onePress = oneClickWords(words);
   return { allow_url: onePress ? allowUrl(baseUrl, agentName, words) : agentPageUrl(baseUrl, agentName), one_press: onePress };
 }
@@ -162,8 +204,11 @@ export async function scopesBehindRecord(storage: Storage, gaii: string, tokenSc
  * owner in person, an app, an ecosystem app), whose refusal stays as it was. `baseUrl` falls back to
  * the node the code runs as, for a service that is not handed the config.
  */
-export function serviceAsk(principal: string, words: readonly string[], baseUrl?: string): { text: string; allow_url: string } | null {
+export function serviceAsk(principal: string, words: readonly string[], baseUrl?: string): { text: string; allow_url?: string } | null {
   if (principal.startsWith('eco:')) return null;
+  // Already allowed, and only the token predates it: the sentence says to renew the token, with no address.
+  const held = heldNotOnToken(principal, words);
+  if (held) return { text: renewTokenText({ renewable: held.renewable }) };
   const base = baseUrl ?? sessionConfig()?.baseUrl;
   const address = base ? allowAddressFor(base, principal, words) : null;
   if (!base || !address) return null;
@@ -178,6 +223,8 @@ export function serviceAsk(principal: string, words: readonly string[], baseUrl?
 export function permissionAskText(opts: {
   baseUrl: string; agentGaii: string; tool?: string; words: readonly string[];
 }): string {
+  const held = heldNotOnToken(opts.agentGaii, opts.words);
+  if (held) return renewTokenText({ tool: opts.tool, renewable: held.renewable });
   const again = opts.tool ? `call ${opts.tool} again` : 'repeat the same call';
   const agentName = parseGaiiLoose(opts.agentGaii).agent;
   const plain = opts.words.map((w) => plainPermission(w)).filter((s): s is string => !!s);

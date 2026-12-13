@@ -12,6 +12,10 @@
  * @structure commerceCliTools[] — the handler table, spread by tool-call.ts
  * @usage import { commerceCliTools } from './tool-call-defs-commerce.js';
  * @version-history
+ *   2026-12-14 — aimeat_app_tools_publish calls PUT /v1/commerce/app-tools/:app_id, the node MCP tool's
+ *     function. It wrote the record over POST /v1/memory: an invalid manifest was stored and answered
+ *     ok, the version was always 1 and the pacing fields were not normalised. aimeat_app_tools_get reads
+ *     your own manifest with owner_scope: an agent looked under its own identity and found nothing.
  *   2026-11-28 — aimeat_checkout_delete proxies DELETE /v1/commerce/checkout-sessions/:id (secaudit2026nov26).
  *   2026-11-21 — aimeat_app_tools_get takes `tool` and answers that one tool's entry, and drops a
  *     `user:` prefix from owner, as the node MCP tool does.
@@ -83,8 +87,9 @@ export const commerceCliTools: ConnectCliToolDefinition[] = [
         handler: ({ client }) => client.delete('/v1/commerce/payout/stripe'),
     },
     {
-        // Publish the sellable tool manifest of an app. No dedicated REST route (server MCP validates +
-        // writes apps.{app_id}.tools), so the shell proxy writes that public owner record via POST /v1/memory.
+        // Publish the sellable tool manifest of an app. → PUT /v1/commerce/app-tools/:app_id, which runs
+        // the node MCP tool's function (services/app-tools/publish.ts): the schema, the pacing fields,
+        // the version and the owner's namespace are decided there.
         name: 'aimeat_app_tools_publish',
         description: 'Publish/replace the sellable TOOL MANIFEST of one of your apps (apps.{app_id}.tools). Replaces the whole manifest.',
         input: {
@@ -94,23 +99,12 @@ export const commerceCliTools: ConnectCliToolDefinition[] = [
             provenance: { type: 'object', description: 'How the manifest was produced.' },
         },
         handler: ({ client }, input) => {
-            const value: JsonObject = { version: 1, updatedAt: new Date().toISOString(), tools: requiredArray(input, 'tools') };
+            const body: JsonObject = { tools: requiredArray(input, 'tools') };
             const odps = optionalRecord(input, 'odps');
             const provenance = optionalRecord(input, 'provenance');
-            if (odps) value.odps = odps;
-            if (provenance) value.provenance = provenance;
-            // `owner_scope: true` — the manifest belongs to the OWNER whichever principal publishes
-            // it. Without it an agent's write lands under the agent's GAII while every reader looks
-            // under the owner's, so the publish returns 200 and the tool is invisible to everyone.
-            // The same line is missing on this surface and the connector MCP; the node's own MCP
-            // already scoped it. Three surfaces, one rule.
-            return client.post('/v1/memory', {
-                key: `apps.${requiredString(input, 'app_id')}.tools`,
-                value,
-                visibility: 'public',
-                tags: ['commerce', 'app-tools'],
-                owner_scope: true,
-            });
+            if (odps) body.odps = odps;
+            if (provenance) body.provenance = provenance;
+            return client.put(`/v1/commerce/app-tools/${encodeURIComponent(requiredString(input, 'app_id'))}`, body);
         },
     },
     {
@@ -137,11 +131,14 @@ export const commerceCliTools: ConnectCliToolDefinition[] = [
             }
             // `shop` names the manifest of `shop.html`: each name the app can be stored under is read
             // in the node's order (services/app/app-ref.ts), and the first one there answers.
+            // Your own manifest is your OWNER's record, whichever principal published it
+            // (services/app-tools/publish.ts), so an agent reads it with owner_scope; without it the
+            // read looked under the agent's own identity and found nothing.
             const read = (id: string) => {
                 const key = `apps.${id}.tools`;
                 return owner
                     ? client.get(`/v1/memory/${encodeURIComponent(owner)}/${encodeURIComponent(key)}`)
-                    : client.get(`/v1/memory/${encodeURIComponent(key)}`);
+                    : client.get(`/v1/memory/${encodeURIComponent(key)}?owner_scope=true`);
             };
             const [first, ...rest] = appFilenameCandidates(splitAppRef(requiredString(input, 'app_id')).name);
             let resp = await read(first);

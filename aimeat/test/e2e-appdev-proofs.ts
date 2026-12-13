@@ -8,6 +8,9 @@
  * @usage registered in test/run-e2e-ci.ts; run via the e2e harness
  *   (cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=appdev-proofs).
  * @version-history
+ *   2026-12-14 -- The CLI and connector tool, through POST /v1/appdev/proofs: a pack that does not exist
+ *     and another owner's agent are refused with nothing written; the owner's agent appends a third
+ *     proof that /v1/library-packs shows; a repeat is DUPLICATE_PROOF (incident ...-mxmcijkf).
  *   v1.1.0 -- 2026-08-11 -- Reads the pack's proofs record back: one key, version 2 after two
  *     attaches, both proofs present and still public. Pins the append-and-version behaviour now
  *     that the write goes through the shared memory write (August 2026 audit step 8).
@@ -49,6 +52,9 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { makeAgent } from './helpers/mcp-session.js';
+import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
+import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 async function signMsg(privateKeyB64: string, message: string): Promise<string> {
@@ -155,10 +161,11 @@ const extName = `${ownerA}-proofs-lib`;
 let A: McpSession;
 let B: McpSession;
 let tokenA = '';
+let tokenB = '';
 
 await test('Setup: owners + agents; A publishes a public community cortex lib', async () => {
     ({ session: A, ownerToken: tokenA } = await setupOwnerAgentSession(ownerA, 'pfragenta'));
-    ({ session: B } = await setupOwnerAgentSession(ownerB, 'pfragentb'));
+    ({ session: B, ownerToken: tokenB } = await setupOwnerAgentSession(ownerB, 'pfragentb'));
     const manifest = [
         'apiVersion: cortex.aimeat.org/v1', 'kind: Extension', 'metadata:', `  name: ${extName}`,
         `  namespace: ${ownerA}`, '  description: "Proof-carrying community lib"', '  author: e2e',
@@ -289,6 +296,52 @@ await test('unknown subjects error cleanly', async () => {
         model: 'claude-haiku-4.5', verdict: 'pass', evidence: 'x://y',
     });
     assert(tpl.result?.isError === true, 'unknown template accepted');
+});
+
+// The CLI and connector tool (the handler behind /local/call/aimeat_appdev_proof_attach), run with an
+// agent signed in with its key, as a fleet daemon holds. It copied the ledger append over /v1/memory
+// and checked neither that the pack exists nor whose it is, so it attached a public proof to any name
+// (incident-cli-aimeat-appdev-proof-attach-attaches-a-public-proof-to-a--mxmcijkf, 2026-12-14).
+console.log('\nCLI and connector tool: POST /v1/appdev/proofs');
+
+const cliProof = async (token: string, input: Record<string, unknown>) => {
+    const tool = CONNECT_CLI_TOOLS.find((t) => t.name === 'aimeat_appdev_proof_attach');
+    assert(!!tool, 'aimeat_appdev_proof_attach is not in the CLI dispatch table');
+    return await tool!.handler({ client: new AimeatClient(BASE, token), config: {} as never, agentPath: 'e2e' }, input) as any;
+};
+const ledger = async (token: string, packId: string) => (await json(
+    `/v1/memory/${encodeURIComponent(`libpack.proofs.${packId}`)}?owner_scope=true&soft=1`, { headers: { Authorization: `Bearer ${token}` } })).body?.data;
+let cliA = '';
+let cliB = '';
+
+await test('CLI: each owner has an agent signed in with its key', async () => {
+    cliA = (await makeAgent(BASE, { name: ownerA, token: tokenA }, ['memory:read', 'memory:write'], 'pfrclia')).token;
+    cliB = (await makeAgent(BASE, { name: ownerB, token: tokenB }, ['memory:read', 'memory:write'], 'pfrclib')).token;
+    assert(!!cliA && !!cliB, 'no agent tokens');
+});
+
+await test('CLI: a proof for a pack that does not exist is refused, and no ledger is written', async () => {
+    const r = await cliProof(cliA, { subject_type: 'library_pack', subject_id: `no-such-pack-${stamp}`, model: 'cli-model', verdict: 'pass', evidence: 'x://y' });
+    assert(r.ok === false && r.error?.code === 'NOT_FOUND', `not refused: ${JSON.stringify(r).slice(0, 300)}`);
+    const l = await ledger(cliA, `no-such-pack-${stamp}`);
+    assert(l?.exists === false, `a ledger was written: ${JSON.stringify(l).slice(0, 200)}`);
+});
+
+await test('CLI: another owner\'s agent cannot attach to the pack, and the ledger keeps its two proofs', async () => {
+    const r = await cliProof(cliB, { subject_type: 'library_pack', subject_id: extName, model: 'cli-model', verdict: 'pass', evidence: 'x://spoof' });
+    assert(r.ok === false && r.error?.code === 'ACCESS_DENIED', `not refused: ${JSON.stringify(r).slice(0, 300)}`);
+    const l = await ledger(cliA, extName);
+    assert(l?.value?.proofs?.length === 2, `the ledger changed: ${JSON.stringify(l?.value).slice(0, 200)}`);
+});
+
+await test('CLI: the pack owner\'s agent attaches a third proof, and /v1/library-packs shows it', async () => {
+    const r = await cliProof(cliA, { subject_type: 'library_pack', subject_id: extName, model: 'cli-model', verdict: 'pass', evidence: 'https://example.com/cli-run', test_set: 'cli-1', tokens: 1200 });
+    assert(r.ok === true && r.data?.attached === true && r.data?.proofs_total === 3, `attach: ${JSON.stringify(r).slice(0, 300)}`);
+    const { body } = await json(`/v1/library-packs?scope=community`);
+    const entry = (body.data?.packs ?? []).find((p: any) => p.id === extName);
+    assert(entry?.proofs?.length === 3 && entry.proven_models.includes('cli-model'), `not on the index: ${JSON.stringify(entry?.proofs).slice(0, 300)}`);
+    const again = await cliProof(cliA, { subject_type: 'library_pack', subject_id: extName, model: 'cli-model', verdict: 'pass', evidence: 'https://example.com/cli-run', test_set: 'cli-1' });
+    assert(again.ok === false && again.error?.code === 'DUPLICATE_PROOF', `repeat not refused: ${JSON.stringify(again).slice(0, 200)}`);
 });
 
 console.log('\n' + '─'.repeat(40));

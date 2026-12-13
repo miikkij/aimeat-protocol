@@ -22,6 +22,9 @@
  * @usage
  *   import { deny401, deny403 } from './deny.js';
  * @version-history
+ *   2026-12-14 — denyScope403 tells an agent whose person already allowed the permission, and whose
+ *     token predates it, to renew the token at POST /v1/auth/refresh, with no allow address: the same
+ *     token was refused with the same one-press address after the person pressed Allow.
  *   v1.7.0 — 2026-10-31 — deny401 sends a browser's own top-level navigation to the sign-in page
  *     (/v1/profile) instead of the JSON 401; every other caller keeps the 401 (v31 K52).
  *   v1.6.0 — 2026-10-17 — denyScope403 hands an agent `details.allow_url` and a next action: the
@@ -50,7 +53,7 @@ import { sessionConfig } from './node-auth.js';
 import { noteAgentRefusal } from '../services/agent/refusals.js';
 import { error } from '../middleware/envelope.js';
 import { currentNodeId, parseGaiiLoose, isOwnerInPerson } from '../utils/gaii.js';
-import { allowUrl, agentPageUrl, oneClickWords } from '../services/permission-ask.js';
+import { allowUrl, agentPageUrl, oneClickWords, heldNotOnToken, renewTokenText, RENEW_TOKEN_PATH } from '../services/permission-ask.js';
 
 /**
  * What the refusal log needs, lifted off the request.
@@ -207,7 +210,7 @@ export function denyScope403(
   ];
   if (resourceMetadataUrl) parts.push(`resource_metadata="${resourceMetadataUrl}"`);
   res.setHeader('WWW-Authenticate', parts.join(', '));
-  res.status(403).json(scopeEnvelope(req, needed, message));
+  res.status(403).json(scopeEnvelope(req, needed, message, anyOf));
 }
 
 /**
@@ -215,7 +218,7 @@ export function denyScope403(
  * (services/permission-ask.ts): with one press when every word may be given that way, otherwise on
  * the agent's page. Anything that is not an agent gets the envelope it always got.
  */
-function scopeEnvelope(req: Request, needed: string[], message: string) {
+function scopeEnvelope(req: Request, needed: string[], message: string, anyOf: boolean) {
   const config = sessionConfig();
   const auth = req.auth;
   // An agent's token names the agent (`name#owner@node`); an owner, an app grant, an ecosystem app
@@ -223,6 +226,14 @@ function scopeEnvelope(req: Request, needed: string[], message: string) {
   const agentName = auth && !auth.anonymous && !isOwnerInPerson(auth) && !auth.eco_app && !auth.app_grant
     && !auth.sub.startsWith('eco:') ? parseGaiiLoose(auth.sub).agent : '';
   if (!config || !agentName) return errorEnvelope('SCOPE_DENIED', message);
+  // The person already allowed it and only this token predates it: renew the token, and no address,
+  // since the allow page would have nothing left to allow (services/permission-ask.ts heldNotOnToken).
+  const held = heldNotOnToken(auth!.sub, needed, anyOf);
+  if (held) {
+    return error(currentNodeId() ?? '', 'SCOPE_DENIED', `${message.replace(/\.?$/, '.')} ${renewTokenText({ renewable: held.renewable })}`, undefined,
+      { token_predates_permission: true, renewable: held.renewable },
+      held.renewable ? [{ description: 'Get a new token with the token you hold as the bearer, then repeat this call with it.', method: 'POST', url: RENEW_TOKEN_PATH }] : []);
+  }
   const oneClick = oneClickWords(needed);
   const url = oneClick ? allowUrl(config.baseUrl, agentName, needed) : agentPageUrl(config.baseUrl, agentName);
   return error(currentNodeId() ?? '', 'SCOPE_DENIED', message, undefined, { allow_url: url, one_press: oneClick }, [

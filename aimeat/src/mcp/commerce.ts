@@ -20,6 +20,9 @@
  *   import { registerCommerceTools } from './commerce.js';
  *   registerCommerceTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-14 — aimeat_app_tools_publish calls services/app-tools/publish.ts, the function
+ *     PUT /v1/commerce/app-tools/:app_id runs for the CLI and connector tool. The version is now
+ *     written on the version read.
  *   2026-12-07 — aimeat_app_tools_get reads another owner's manifest at the signed-in level on a
  *     closed node, where a public write is stored at that level.
  *   2026-11-28 — aimeat_checkout_delete removes an unfinished checkout session through removeSession,
@@ -112,11 +115,11 @@ import { pspSecretHint } from '../commerce/psp-secrets.js';
 import { setInvoiceAcceptImmediate } from '../commerce/psp-record.js';
 import type { Storage } from '../storage/interface.js';
 import { localAccountName } from '../utils/gaii.js';
-import { canonicalAppToolsId } from '../services/app/tools-key.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor, shapeResponse } from '../tool-catalog/shape.js';
 import { toolsManifestHiddenFrom } from '../services/app/tools-manifest-reach.js';
-import { AppToolsDocSchema, appToolsKey, isToolPriced, legacyToolPriceRefusal, normalizeToolPacing, toolTollMorsels } from '../models/app-tool-schemas.js';
+import { appToolsKey } from '../models/app-tool-schemas.js';
+import { publishAppTools } from '../services/app-tools/publish.js';
 import { loadAgentOffers, publishAgentOffers } from '../services/agent/offers-write.js';
 import { normalizeOfferPacing, presentOfferPacing, TOLL_MORSELS_MAX } from '../models/offer-schemas.js';
 import { legacyMorselFieldsLive, MORSEL_PRICE_DEPRECATION, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
@@ -131,7 +134,6 @@ import { quoteBeneficiaryPayout, settleBeneficiaryPayout } from '../commerce/ben
 import { listOpenPayoutHoldsOnNode, markPayoutHoldArrived, possiblePayoutView } from '../commerce/beneficiary-payout-hold.js';
 import type { X402PaymentPayload } from '../commerce/x402-facilitator.js';
 import { issueJWT } from '../auth/jwt.js';
-import { writeMemoryRecord } from '../services/memory/write.js';
 import { exchangeOutcome, type ReconcileReport } from '../services/exchange/projection.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { resolveOperatorAgentName } from '../services/operator/principal.js';
@@ -168,7 +170,7 @@ export function registerCommerceTools(
     /** The session's own scopes, for the beneficiary tools' operator and word checks. */
     sessionScopes: string[] = [],
     /** The session's caller (services/caller-context.ts): the agent and its scopes, for the shared
-     *  memory write behind putOwnerRecord(), the offers write and the checkout's spend gate. */
+     *  memory write behind the tool manifest publish, the offers write and the checkout's spend gate. */
     caller: () => CallerContext,
 ): void {
     // The operator kill switch, honoured here too. routes/commerce.ts:139-146 turns the WHOLE
@@ -182,44 +184,6 @@ export function registerCommerceTools(
     const agentGaii = getAgentGaii();
     const owner = localAccountName(agentGaii);
     const ownerGhii = `${owner}@${config.nodeId}`;
-
-    /**
-     * Upsert one memory record under the caller's OWNER GHII (the seller identity resolvers read).
-     *
-     * It goes through the shared write, because a seller's PSP configuration and an app's tool
-     * manifest are memory records and answer to memory's rules. Writing them straight to storage
-     * meant no archive guard, no value-size ceiling, no key count and no byte quota or overage
-     * charge — the manifest in particular is up to 200 entries of unbounded records, so the only
-     * thing that would ever have bounded it was the ceiling that was missing.
-     *
-     * The authorising permission is a commerce word and not memory:write: that is what the owner
-     * granted for exactly this, and demanding a memory permission nobody was asked for would refuse
-     * a seller who is properly configured. WHICH commerce word is the caller's to say, because the
-     * two records do not share one: the PSP credentials ride `commerce:psp` and the app-tool
-     * manifest rides `commerce:sell`, exactly as the registration filter has them
-     * (tool-catalog/scopes.ts). Naming one for both meant an agent granted only `commerce:psp` had
-     * psp_set registered and then had its write refused.
-     *
-     * Answers the refusal text, or null and the EXCHANGE projection's report when the key is a
-     * listing source (the app-tool manifest is; the PSP record is not).
-     */
-    async function putOwnerRecord(
-        key: string, value: Record<string, unknown>, visibility: 'private' | 'public', tags: string[],
-        authorisingScope: string,
-    ): Promise<{ refusal: string } | { refusal: null; exchange: ReconcileReport | null }> {
-        const written = await writeMemoryRecord({ storage, config }, {
-            ...caller().principalView, targetGaii: ownerGhii,
-        }, {
-            key, value, visibility, tags,
-            pipeline: 'mcp.commerce',
-            ownerScoped: true,
-            authorisingScope,
-        });
-        if (written.ok) return { refusal: null, exchange: written.exchange ?? null };
-        // The refusal's details travel with its text: an ODPS_FIELD_TOO_LONG names each field, its length,
-        // the cap and the room left there, and a tool call has no other channel to hand them back on.
-        return { refusal: `${written.code}: ${written.message}${written.details ? `\n${JSON.stringify(written.details)}` : ''}` };
-    }
 
     // ── Seller: PSP credentials (secret in, masked status out — NEVER the secret) ──
 
@@ -306,42 +270,15 @@ export function registerCommerceTools(
             annotations: annotationsFor('aimeat_app_tools_publish'),
         },
         async ({ app_id: named, tools, odps, provenance }) => {
-            const parsed = AppToolsDocSchema.safeParse({ tools, ...(odps ? { odps } : {}), ...(provenance ? { provenance } : {}) });
-            if (!parsed.success) return fail(`INVALID_TOOL_MANIFEST: ${parsed.error.message}`);
-            // An old morsel `price` is pacing: refused from 4.0.0, and until then stored as `tollMorsels`.
-            const legacyRefusal = legacyToolPriceRefusal(parsed.data);
-            if (legacyRefusal) return fail(`${legacyRefusal.code}: ${legacyRefusal.message}`);
-            // The app's filename, when the caller named the app without it (services/app/tools-key.ts):
-            // the shared write stores it there anyway, and the answer has to name where it went.
-            const app_id = await canonicalAppToolsId(storage, ownerGhii, named);
-            const key = appToolsKey(app_id);
-            const existing = await storage.getMemory(ownerGhii, key);
-            const doc = {
-                version: ((existing?.value as { version?: number } | undefined)?.version ?? 0) + 1,
-                updatedAt: new Date().toISOString(),
-                ...(parsed.data.odps ? { odps: parsed.data.odps } : {}),
-                ...(parsed.data.provenance ? { provenance: parsed.data.provenance } : {}),
-                tools: parsed.data.tools.map(t => normalizeToolPacing(t)),
-            };
-            const written = await putOwnerRecord(key, doc, 'public', ['commerce', 'app-tools'], 'commerce:sell');
-            if (written.refusal !== null) return { content: [{ type: 'text' as const, text: written.refusal }], isError: true };
-            // TARGET-050: the manifest is the source of truth for the EXCHANGE listing. The
-            // projection is not called here any more — the shared write reconciles it, and calling
-            // it again did the same work twice. What it did comes back on the write and is said
-            // here: `priced` alone could not tell a listed tool from one skipped for a missing schema.
-            return ok({
-                app: `${owner}/${app_id}`,
-                version: doc.version,
-                tools: parsed.data.tools.map((t) => ({
-                    sku: `app-tool:${owner}/${app_id}:${t.name}`,
-                    name: t.name,
-                    fulfillment: t.action_id ? 'call' : 'task',
-                    priced: isToolPriced(t),
-                    toll_morsels: toolTollMorsels(t),
-                })),
-                exchange: exchangeOutcome(written.exchange,
-                    `POST /v1/exchange/reconcile with {"dry_run": true, "app_id": "${app_id}"}`),
-            });
+            // services/app-tools/publish.ts, which PUT /v1/commerce/app-tools/:app_id runs too.
+            const published = await publishAppTools({ storage, config }, { ...caller().principalView, owner, ownerGhii },
+                { appId: named, tools, odps, provenance, pipeline: 'mcp.commerce' });
+            if (!published.ok) {
+                // The refusal's details travel with its text: an ODPS_FIELD_TOO_LONG names each field, its
+                // length, the cap and the room left there, and a tool call has no other channel for them.
+                return fail(`${published.code}: ${published.message}${published.details ? `\n${JSON.stringify(published.details)}` : ''}`);
+            }
+            return ok(published.data);
         },
     );
 

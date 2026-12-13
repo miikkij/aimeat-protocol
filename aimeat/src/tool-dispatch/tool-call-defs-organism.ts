@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Public-memory, organism, workspace and schedule connect-call tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-14 — aimeat_workspace_object_delete calls POST /v1/organisms/:id/workspace/records/delete
+ *     with one id, the route that runs the node MCP tool's guards. It listed and deleted keys over
+ *     /v1/memory, so an agent got NOT_FOUND for its owner's record and an owner skipped every guard.
  *   2026-12-13 — aimeat_workspace_suggestions forwards revision on action 'decide' (F-2d7eca441f).
  *   2026-12-08 — aimeat_workspace_update forwards workflow_agent_model, the rule for the workspace workflows' agents.
  *   2026-12-07 — aimeat_workspace_publish forwards note, the note to the person who approves.
@@ -56,7 +59,6 @@
 import { randomUUID } from 'node:crypto';
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
 import { query, requiredString, optionalString, optionalNumber, optionalArray, optionalBoolean, optionalRecord, requiredArray, coerceObject, wsRoot } from './tool-call-helpers.js';
-import { unfileThroughDoor, sectionsFromRead } from './workspace-section-filing.js';
 import { shareBodyFromToolInput } from '../services/workspace/share-input.js';
 
 /** location, max_members and member_visibility, under the names POST and PUT /v1/organisms read. */
@@ -592,27 +594,18 @@ export const organismTools: ConnectCliToolDefinition[] = [
             const namespace = requiredString(input, 'namespace');
             const id = requiredString(input, 'id');
             const base = `${wsRoot(orgId, ws)}.${namespace}.${id}`;
-            // Prefix `${base}` (no trailing dot) catches the bare un-suffixed key too — workspace_read
-            // surfaces it as the current value, so it must be deletable. Per-row guard excludes sibling
-            // ids (`${base}0`). limit=200 is the REST cap; for a huge version history, re-run (idempotent).
-            const listed = await client.get(`/v1/memory${query({ prefix: base, limit: 200 })}`);
-            if (!listed.ok) return listed;
-            const items = (listed.data as { items?: { key: string }[] } | undefined)?.items ?? [];
-            let deleted = 0;
-            for (const it of items) {
-                if (it.key !== base && !it.key.startsWith(base + '.')) continue;  // exclude sibling ids
-                const role = it.key === base ? '' : it.key.slice(base.length + 1);
-                if (role === '' || role === 'draft' || role === 'latest' || /^version\.\d+$/.test(role)) {
-                    const dr = await client.delete(`/v1/memory/${encodeURIComponent(it.key)}`);
-                    if (dr.ok) deleted++;
-                }
-            }
-            if (deleted === 0) return { ok: false, error: { code: 'NOT_FOUND', message: `Nothing to delete at ${base} (no record/draft/latest/version).` } };
-            // Take the id out of the document space's section index through the node's section door.
-            const wsResp = await client.get(`/v1/organisms/${encodeURIComponent(orgId)}/workspace${query({ ws })}`);
-            const ot = ((wsResp.data as { manifest?: { objectTypes?: { name: string; namespace?: string }[] } } | undefined)?.manifest?.objectTypes ?? []).find(o => o.namespace === namespace);
-            const unfiled = ot ? await unfileThroughDoor(client, { orgId, ws, space: ot.name, doc: id }, sectionsFromRead(wsResp.data)) : null;
-            return { ok: true, data: { deleted: base, keys: deleted, ...(unfiled ? { section_unfiling: unfiled as unknown as JsonObject } : {}) } };
+            // The batched delete route with one id: services/workspace/records-delete-op.ts, which asks
+            // what the node MCP tool asks (membership, the workflow space, the fenced space, the
+            // workspace write rule, the append-only guard, the team gate) and removes the section
+            // index entry. This handler listed the keys with GET /v1/memory and deleted them one by
+            // one: an agent's listing does not show its owner's rows, so it answered NOT_FOUND for a
+            // record that existed, and an owner's delete skipped every guard above.
+            const r = await client.post(`/v1/organisms/${encodeURIComponent(orgId)}/workspace/records/delete`, { ws, namespace, ids: [id] });
+            if (!r.ok) return r;
+            const data = r.data as { deleted?: { id: string; keys: number }[]; failed?: { id: string; reason: string }[] } | undefined;
+            const done = data?.deleted?.find(d => d.id === id);
+            if (!done) return { ok: false, error: { code: 'NOT_FOUND', message: `Nothing to delete at ${base} (no record/draft/latest/version).` } };
+            return { ok: true, data: { deleted: base, keys: done.keys } };
         },
     },
     {

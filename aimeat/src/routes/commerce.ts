@@ -17,7 +17,10 @@
  *   - PUT/DELETE /v1/commerce/payout/x402              the seller's stablecoin address
  *   - PUT/DELETE /v1/commerce/payout/stripe            the seller's OWN Stripe secret
  *   - PUT    /v1/commerce/payout/invoice               invoice credit for items delivered at once
+ *   - PUT    /v1/commerce/app-tools/:app_id            an app's sellable tool manifest
  * @version-history
+ *   2026-12-14 — PUT /v1/commerce/app-tools/:app_id publishes an app's tool manifest through
+ *     services/app-tools/publish.ts, the node MCP tool's function, for the CLI and connector tool.
  *   v1.11.0 — 2026-11-28 — DELETE /v1/commerce/checkout-sessions/:id removes the buyer's unfinished session;
  *     a completed or completing one answers 409 with the reason. Creating and changing a session answer
  *     413 QUOTA_EXCEEDED past the memory limits and 429 RATE_LIMITED past the opening pace
@@ -98,6 +101,7 @@ import { pspSecretHint } from '../commerce/psp-secrets.js';
 import { readPsp, writePsp, setInvoiceAcceptImmediate, type PspRecord } from '../commerce/psp-record.js';
 import { getEncryptionKey } from '../services/encryption.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
+import { publishAppTools } from '../services/app-tools/publish.js';
 import { openStripeCheckout, STRIPE_CHECKOUT_HANDLER_ID } from '../commerce/stripe-checkout.js';
 import { rememberCardPage } from '../commerce/session-claim.js';
 import { listSubscriptions, cancelSubscription } from '../commerce/subscriptions.js';
@@ -412,6 +416,25 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
     const ownerGhii = callerOf(req, config.nodeId, storage).ownerGhii;
     const accept = await setInvoiceAcceptImmediate(storage, config, ownerGhii, raw.accept_immediate);
     return res.json(success(config.nodeId, { accept_immediate: accept }));
+  });
+
+  /**
+   * PUT /v1/commerce/app-tools/:app_id — publish (replace) the sellable tool manifest of one of the
+   * owner's apps: services/app-tools/publish.ts, the function the node MCP tool aimeat_app_tools_publish
+   * runs, with the words that tool declares (commerce:sell and memory:write). Body { tools, odps?,
+   * provenance? }. The manifest is the OWNER's, whoever publishes. The CLI and connector tool wrote the
+   * record over POST /v1/memory, which stored a manifest the MCP tool refuses and answered ok.
+   */
+  router.put('/v1/commerce/app-tools/:app_id', requireAuth(), requireRole('agent'), requireScope('commerce:sell'), requireScope('memory:write'), async (req, res) => {
+    const body = (req.body ?? {}) as { tools?: unknown; odps?: unknown; provenance?: unknown };
+    const who = callerOf(req, config.nodeId, storage);
+    const published = await publishAppTools({ storage, config }, { ...who.principalView, ownerGhii: who.ownerGhii },
+      { appId: req.params.app_id as string, tools: body.tools, odps: body.odps, provenance: body.provenance, pipeline: 'rest.commerce.app_tools' });
+    if (!published.ok) {
+      return res.status(published.status).json(error(config.nodeId, published.code, published.message, published.status,
+        published.details as Record<string, unknown> | undefined));
+    }
+    return res.json(success(config.nodeId, published.data));
   });
 
   // commerce:buy, or contract:spend: an app grant cannot hold commerce:buy, and the card page and the

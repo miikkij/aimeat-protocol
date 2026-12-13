@@ -14,6 +14,8 @@
  *
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-tools-owner-scope.test.ts
  * @version-history
+ *   2026-12-14 — The publish goes to PUT /v1/commerce/app-tools/:app_id and writes no memory record
+ *     itself; the owner's own read asks with owner_scope (incident ...-mxmcifji).
  *   2026-11-21 — The CLI read takes `tool` and an owner written `user:<owner@node>`.
  *   v1.0.0 — 2026-09-03 — Initial.
  */
@@ -49,18 +51,27 @@ async function run(name: string, input: JsonObject): Promise<Sent[]> {
 }
 
 describe('publishing an app tool manifest', () => {
-    it('writes it into the OWNER\'s namespace, not the caller\'s', async () => {
+    it('sends it to the route that writes it into the OWNER\'s namespace, not the caller\'s', async () => {
+        // The CLI writes no memory record itself any more: PUT /v1/commerce/app-tools/:app_id runs the
+        // node MCP tool's function (services/app-tools/publish.ts), which stores the manifest under the
+        // owner's GHII whoever publishes. Asserting a raw POST /v1/memory with owner_scope here pinned
+        // the handler that stored manifests the MCP tool refuses (incident ...-mxmcifji, 2026-12-14);
+        // e2e-app-tools-key tests 11 and 12 prove the owner's namespace against a real node.
         const sent = await run('aimeat_app_tools_publish', {
             app_id: 's6demo.html',
             tools: [{ name: 'echo', description: 'echoes' }],
         });
-        const write = sent.find(s => s.method === 'POST' && s.path === '/v1/memory');
-        expect(write, 'the manifest should be written to /v1/memory').toBeDefined();
-        const body = write!.body as Record<string, unknown>;
-        expect(body.key).toBe('apps.s6demo.html.tools');
-        // The line whose absence made every published manifest invisible.
-        expect(body.owner_scope).toBe(true);
-        expect(body.visibility).toBe('public');
+        expect(sent.some(s => s.path.startsWith('/v1/memory')), 'the handler should not write memory itself').toBe(false);
+        const write = sent.find(s => s.method === 'PUT' && s.path === '/v1/commerce/app-tools/s6demo.html');
+        expect(write, 'the manifest should go to PUT /v1/commerce/app-tools/:app_id').toBeDefined();
+        expect((write!.body as { tools?: unknown[] }).tools).toEqual([{ name: 'echo', description: 'echoes' }]);
+    });
+
+    it('and reading your own asks with owner_scope, so an agent reads its owner\'s manifest', async () => {
+        const sent = await run('aimeat_app_tools_get', { app_id: 's6demo.html' });
+        const read = sent.find(s => s.method === 'GET');
+        expect(read!.path).toContain('apps.s6demo.html.tools');
+        expect(read!.path).toContain('owner_scope=true');
     });
 
     it('and reading one asks for a specific owner rather than the caller', async () => {
