@@ -3382,6 +3382,21 @@
       },
       "why": "Reviewed 2026-10-18 (plan doc-mvcn6c7e4e5q, V4), the node's own read: the approved file's metadata (no bytes) is read only to compare its created_at, size and visibility with the request before making it public; nothing is returned to anyone."
     },
+    "src/services/publish-requests/apply-public-update.ts": {
+      "reads": {
+        "getMemory": 2,
+        "getStorageFileMeta": 1,
+        "getStorageFile": 1
+      },
+      "why": "Reviewed 2026-12-13 (f-portionm2-public-bytes-replace), the node's own read: on the owner's approval of a grouped public-update request, the held change (under the node's system identity) and the owner's public record or file are read to compare the version the change was made against and to write the held content into the same record or file; nothing is returned to anyone."
+    },
+    "src/services/publish-requests/public-update-content.ts": {
+      "reads": {
+        "listMemory": 2,
+        "getMemory": 1
+      },
+      "why": "Reviewed 2026-12-13 (f-portionm2-public-bytes-replace), the node's own read: the held changes of a grouped public-update request (records under the node's system identity) and the owner's publish request records are listed and read to remove held content when a request is settled, expires or its owner is erased; nothing is returned to anyone."
+    },
     "src/services/publish-requests/apply-knowledge.ts": {
       "reads": {
         "getMemory": 3
@@ -3648,9 +3663,10 @@
     },
     "src/services/stored-files/publish.ts": {
       "reads": {
-        "getStorageFileMeta": 4
+        "getStorageFileMeta": 5,
+        "getStorageFile": 1
       },
-      "why": "Reviewed 2026-10-18 (plan doc-mvcn6c7e4e5q, V4 and V1.6), the node's own read: a file's metadata (no bytes) is read to know whether a write raises it to public, which level it keeps, and on a node closed to strangers whether it is public already (closedFileLevel); nothing is returned to anyone. Reviewed 2026-10-18 (plan doc-mvdipuyqraas, L3.2): fileCapRefusal reads the level and the workspace binding the file has now, for the audience cap."
+      "why": "Reviewed 2026-10-18 (plan doc-mvcn6c7e4e5q, V4 and V1.6), the node's own read: a file's metadata (no bytes) is read to know whether a write raises it to public, which level it keeps, and on a node closed to strangers whether it is public already (closedFileLevel); nothing is returned to anyone. Reviewed 2026-10-18 (plan doc-mvdipuyqraas, L3.2): fileCapRefusal reads the level and the workspace binding the file has now, for the audience cap. Reviewed 2026-12-13 (f-portionm2-public-bytes-replace): publicUpdateHold reads the writer's own public file's metadata, and its bytes only when size and type match, to tell whether a write by a caller that must ask changes a public file; nothing is returned to anyone."
     },
     "src/services/stored-files/write.ts": {
       "reads": {

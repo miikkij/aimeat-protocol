@@ -48,8 +48,8 @@ import type { VerifiedUploadToken } from './token.js';
 import { isGEAI, localAccountOf } from '../../utils/gaii.js';
 import { madeAfter, ownerRefuses, tokenIssuedAt, type IssuedAt } from '../../auth/credential-age.js';
 import { credentialIdsRevoked } from '../../auth/credential-revoked.js';
-import { withCurrentScopes } from '../../auth/effective-scopes.js';
-import { scopeIsCovered, OPERATOR_ADMIN_SCOPE } from '../../utils/scope-coverage.js';
+import { agentHoldsWordNow } from '../../auth/effective-scopes.js';
+import { OPERATOR_ADMIN_SCOPE } from '../../utils/scope-coverage.js';
 
 /** The answer a refused upload carries: what happened and what to do, in plain words. */
 const GONE = 'The agent or app this upload URL was made for no longer exists, or was replaced. Nothing was stored.';
@@ -104,19 +104,6 @@ async function accountGone(storage: Storage, identity: string, issued: IssuedAt 
 }
 
 /**
- * Does the agent `gaii` still hold one of `words`? Its record's list as every agent request reads it
- * now (withCurrentScopes: the record, an operator service's private read, an organisation's ceiling).
- */
-async function agentHoldsWord(storage: Storage, gaii: string, words: readonly string[]): Promise<boolean> {
-    const agent = await storage.getAgent(gaii);
-    if (!agent) return false;
-    const now = await withCurrentScopes(storage, {
-        sub: gaii, owner: agent.owner, node: '', roles: ['agent'], exp: 0, scopes: agent.defaultScopes ?? [],
-    });
-    return words.some((w) => scopeIsCovered(now.scopes, w));
-}
-
-/**
  * Null when the upload may go on; otherwise the sentence to refuse it with (401). Uncached, for the
  * reason the bearer checks are: an owner pressing Delete, Sign out or Revoke means now.
  */
@@ -131,6 +118,6 @@ export async function uploadPrincipalRefusal(
     if (localAccountOf(verified.sub) !== localAccountOf(actor) && await accountGone(storage, verified.sub, issued)) return ACCOUNT;
     if (verified.credential && await credentialIdsRevoked(verified.credential)) return SIGNED_OUT;
     const words = UPLOAD_WORDS[verified.utype];
-    if (verified.actorIsAgent && words && !(await agentHoldsWord(storage, actor, words))) return wordGone(words);
+    if (verified.actorIsAgent && words && !(await agentHoldsWordNow(storage, actor, words))) return wordGone(words);
     return null;
 }

@@ -12,6 +12,8 @@
  *   callAuthority(auth) → both, for the remote MCP chokepoint
  * @usage req.auth = await withCurrentScopes(storage, verified);
  * @version-history
+ *   2026-12-13 -- agentHoldsWordNow(): whether an agent holds a word now, for a credential the node
+ *     verifies itself (a presigned upload URL; f-portionm2-presign-after-revoke).
  *   2026-12-05 -- withCurrentScopes holds an agent an organisation's identity provider connected
  *     (AgentRecord.managedBy) to what the SSO connection's groups give it now (services/sso/ema/scopes.ts).
  *   2026-11-26 -- withCurrentScopes drops memory:read-as-owner from an operator service's agent while the
@@ -206,4 +208,19 @@ export function callAuthority(
   auth: { roles: string[]; scopes?: string[]; federated?: boolean },
 ): { ownerInPerson: boolean; scopes: string[] } {
   return { ownerInPerson: isOwnerInPerson(auth), scopes: heldScopes(auth) };
+}
+
+/**
+ * Does the agent `gaii` hold one of `words` now? Its record's list as every agent request reads it
+ * (withCurrentScopes: the record, an operator service's private read, an organisation's ceiling), for
+ * a credential the node verifies itself, such as a presigned upload URL (services/upload/principal.ts).
+ * False when no agent record exists.
+ */
+export async function agentHoldsWordNow(storage: Storage, gaii: string, words: readonly string[]): Promise<boolean> {
+  const agent = await storage.getAgent(gaii);
+  if (!agent) return false;
+  const now = await withCurrentScopes(storage, {
+    sub: gaii, owner: agent.owner, node: '', roles: ['agent'], exp: 0, scopes: agent.defaultScopes ?? [],
+  });
+  return words.some((w) => scopeIsCovered(now.scopes, w));
 }

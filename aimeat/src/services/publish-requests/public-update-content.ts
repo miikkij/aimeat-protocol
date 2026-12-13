@@ -99,7 +99,7 @@ export async function dropHeldContentOfOwner(ctx: Ctx, ownerGhii: string, reques
  * asked). Answers how many held files it removed.
  */
 export async function sweepHeldPublicUpdates(
-  ctx: Ctx, requestKey: (id: string) => string,
+  ctx: Ctx, publishRequestKey: (id: string) => string,
   settleExpired: (ownerGhii: string, requestId: string) => Promise<void>,
 ): Promise<number> {
   const ns = systemNamespace(ctx.config.nodeId);
@@ -114,7 +114,7 @@ export async function sweepHeldPublicUpdates(
       const owner = f.tags?.find(t => t.startsWith(HELD_OWNER_TAG))?.slice(HELD_OWNER_TAG.length) ?? '';
       let waiting = seen.get(requestId);
       if (waiting === undefined) {
-        const r = owner ? groupedRequestOf((await ctx.storage.getMemory(owner, requestKey(requestId)))?.value) : null;
+        const r = owner ? groupedRequestOf((await ctx.storage.getMemory(owner, publishRequestKey(requestId)))?.value) : null;
         waiting = !!r && r.state === 'awaiting_owner' && Date.parse(r.expires_at) > now;
         if (r && r.state === 'awaiting_owner' && !waiting) await settleExpired(owner, requestId);
         seen.set(requestId, waiting);

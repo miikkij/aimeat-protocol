@@ -199,6 +199,12 @@ await test('Decline drops the held content, and the public items stay as they we
     const id = w.body.data.publish_request.request_id as string;
     assert(id !== groupId, 'a decided request takes no more items: a new one opened');
     assert((await heldCount(nodeId, id)).memory === 1, 'the value is held under the node\'s own identity');
+    // Another owner, and another owner's agent, decide nothing on A's request, and the held value stays.
+    for (const token of [E.token, eAgent.token]) {
+        const stranger = await decide(id, 'approve', token);
+        assert(stranger.status === 403 || stranger.status === 404, `another account approves A's request: ${stranger.status} ${short(stranger.body)}`);
+    }
+    assert((await heldCount(nodeId, id)).memory === 1 && (await anonRecord(A.ghii, k('four'))).body.data.value.v === 'original', 'a stranger\'s decision changed something');
     const d = await decide(id, 'decline');
     assert(d.status === 200 && d.body.data.request.state === 'declined', `decline: ${d.status} ${short(d.body)}`);
     assert((await anonRecord(A.ghii, k('four'))).body.data.value.v === 'original', 'the public record keeps its value');
