@@ -8,6 +8,16 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-agent-capabilities
  * @version-history
+ *   v1.3.0 — 2026-12-13 — Phase 4: the capability test (/v1/agents/:name/hello-test). An able agent's run
+ *     passes every item but the open test task, the probe key is gone, the onboarding step passed and
+ *     the Agents page row carries the level and no kind; a run finished at once is "not yet"; the owner,
+ *     a second owner and the agent are refused where the test is not theirs to take or to ask for; over
+ *     MCP the agent reads its own identities and a sibling agent reads and finishes nothing of its.
+ *     The identity and test routes are written out in each test, so the denial check reads them.
+ *   v1.2.0 — 2026-12-13 — Phase 3: the agent's identities in other systems (/v1/agents/:name/identities):
+ *     an agent report is claimed, a sent status is ignored, Entra answers METHOD_NOT_AVAILABLE, a second
+ *     owner (404) and a sibling agent (403) read and write nothing, and only the owner removes an entry; the identify_platform step stores
+ *     its `identities` as claimed and refuses the step on a bad one. The unused ownerPrivKey is gone (lint).
  *   v1.1.1 — 2026-11-15 — Audit M217, M218: a sibling agent of the same owner is refused PUT and GET
  *     (403 ACCESS_DENIED); an mcp capability on a server the owner attached is verified over the
  *     agent's session and not over the owner's.
@@ -61,6 +71,8 @@ async function json(path: string, opts: RequestInit = {}, retries = 5): Promise<
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
+import { QUESTIONS, SITUATIONS } from '../src/services/onboarding/capability-test.js';
+import { openSession, callTool } from './helpers/mcp-session.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -85,7 +97,6 @@ async function getToken(gaii: string, privKey: string): Promise<string> {
 
 // ─── State ───
 const ownerName = `capowner${Date.now()}`;
-let ownerPrivKey = '';
 let ownerToken = '';
 let agentGaii = '';
 let agentToken = '';
@@ -99,7 +110,6 @@ console.log('Setup -- Owner & Agent');
 
 await test('Register owner', async () => {
     const owner = await registerOwner(BASE, ownerName);
-    ownerPrivKey = owner.privateKey;
     ownerToken = owner.token;
 });
 
@@ -357,6 +367,248 @@ await test('8c. verified is earned over the agent\'s own session: the same mcp c
     const back = await json(`/v1/agents/${agentName}/capabilities`, { headers: { Authorization: `Bearer ${ownerToken}` } });
     assert(back.body.data.technical_capabilities[0]?.verified === false,
         `an owner session must not stamp verified: ${JSON.stringify(back.body.data.technical_capabilities)}`);
+});
+
+// ─── Phase 3: Identities in other systems ───
+//
+// The agent's identities elsewhere (Entra, an A2A card, a DID…) are a list beside its capabilities,
+// on the same access rule. A caller never sets the status: only the node's own check makes an entry
+// verified, and removing one is the owner's alone.
+console.log('\nPhase 3 -- Identities in other systems');
+
+await test('10. The agent reports an identity: stored as claimed', async () => {
+    const { status, body } = await json(`/v1/agents/${agentName}/identities`,{
+        method: 'PUT', headers: { Authorization: `Bearer ${agentToken}` },
+        body: JSON.stringify({ identities: [{ system: 'entra', id: 'obj-123', issuer: 'tenant-1' }] }),
+    });
+    assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
+    const e = body.data.identities.find((i: any) => i.system === 'entra');
+    assert(e?.status === 'claimed' && e.id === 'obj-123' && e.issuer === 'tenant-1', `entry: ${JSON.stringify(e)}`);
+});
+
+await test('11. The agent sends status "verified": it is stored as claimed', async () => {
+    const { status, body } = await json(`/v1/agents/${agentName}/identities`,{
+        method: 'PUT', headers: { Authorization: `Bearer ${agentToken}` },
+        body: JSON.stringify({ identities: [{ system: 'a2a', id: 'https://capbot.example/card.json', url: 'https://capbot.example/card.json', status: 'verified', method: 'key_on_web', verifiedAt: '2026-01-01T00:00:00Z' }] }),
+    });
+    assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
+    const back = await json(`/v1/agents/${agentName}/identities`,{ headers: { Authorization: `Bearer ${ownerToken}` } });
+    const e = back.body.data.identities.find((i: any) => i.system === 'a2a');
+    assert(e?.status === 'claimed' && !e.verifiedAt && !e.method, `a sent status landed: ${JSON.stringify(e)}`);
+    assert(back.body.data.identities.length === 2, `merge kept the first entry: ${back.body.data.identities.length}`);
+});
+
+await test('12. Checking an Entra identity answers 422 METHOD_NOT_AVAILABLE', async () => {
+    const { status, body } = await json(`/v1/agents/${agentName}/identities/verify`, {
+        method: 'POST', headers: { Authorization: `Bearer ${agentToken}` },
+        body: JSON.stringify({ system: 'entra', id: 'obj-123' }),
+    });
+    assert(status === 422 && body.error?.code === 'METHOD_NOT_AVAILABLE', `verify: ${status} ${JSON.stringify(body.error)}`);
+});
+
+await test('13. A second owner can neither read nor write this agent\'s identities (404)', async () => {
+    const get = await json(`/v1/agents/${agentName}/identities`,{ headers: { Authorization: `Bearer ${otherOwnerToken}` } });
+    assert(get.status === 404, `other owner GET: ${get.status}`);
+    const put = await json(`/v1/agents/${agentName}/identities`,{
+        method: 'PUT', headers: { Authorization: `Bearer ${otherOwnerToken}` },
+        body: JSON.stringify({ identities: [{ system: 'okta', id: 'planted' }] }),
+    });
+    assert(put.status === 404, `other owner PUT: ${put.status}`);
+    const del = await json(`/v1/agents/${agentName}/identities`,{
+        method: 'DELETE', headers: { Authorization: `Bearer ${otherOwnerToken}` },
+        body: JSON.stringify({ system: 'entra', id: 'obj-123' }),
+    });
+    assert(del.status === 404, `other owner DELETE: ${del.status}`);
+    const back = await json(`/v1/agents/${agentName}/identities`,{ headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(!JSON.stringify(back.body.data).includes('planted') && back.body.data.identities.length === 2,
+        `a refused write landed: ${JSON.stringify(back.body.data)}`);
+});
+
+await test('13b. A sibling agent of the same owner can neither read nor write them (403)', async () => {
+    const reg = await json('/v1/agents', {
+        method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
+        body: JSON.stringify({ name: 'capbot3', owner: ownerName, capabilities: ['memory'] }),
+    });
+    assert(reg.status === 201, `sibling register ${reg.status}: ${JSON.stringify(reg.body)}`);
+    const sibling = { Authorization: `Bearer ${await getToken(reg.body.data.agent.gaii, reg.body.data.private_key)}` };
+    const get = await json(`/v1/agents/${agentName}/identities`,{ headers: sibling });
+    assert(get.status === 403, `sibling GET: ${get.status} ${JSON.stringify(get.body?.error)}`);
+    const put = await json(`/v1/agents/${agentName}/identities`,{
+        method: 'PUT', headers: sibling, body: JSON.stringify({ identities: [{ system: 'okta', id: 'sibling-planted' }] }),
+    });
+    assert(put.status === 403, `sibling PUT: ${put.status} ${JSON.stringify(put.body?.error)}`);
+    const verify = await json(`/v1/agents/${agentName}/identities/verify`, {
+        method: 'POST', headers: sibling, body: JSON.stringify({ system: 'entra', id: 'obj-123' }),
+    });
+    assert(verify.status === 403, `sibling verify: ${verify.status} ${JSON.stringify(verify.body?.error)}`);
+    const back = await json(`/v1/agents/${agentName}/identities`,{ headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(!JSON.stringify(back.body.data).includes('sibling-planted'), 'the refused sibling write landed anyway');
+});
+
+await test('14. The agent itself cannot remove an identity (403); the owner can', async () => {
+    const byAgent = await json(`/v1/agents/${agentName}/identities`,{
+        method: 'DELETE', headers: { Authorization: `Bearer ${agentToken}` },
+        body: JSON.stringify({ system: 'entra', id: 'obj-123' }),
+    });
+    assert(byAgent.status === 403, `agent DELETE: ${byAgent.status} ${JSON.stringify(byAgent.body?.error)}`);
+    const byOwner = await json(`/v1/agents/${agentName}/identities`,{
+        method: 'DELETE', headers: { Authorization: `Bearer ${ownerToken}` },
+        body: JSON.stringify({ system: 'entra', id: 'obj-123' }),
+    });
+    assert(byOwner.status === 200, `owner DELETE: ${byOwner.status} ${JSON.stringify(byOwner.body)}`);
+    assert(!byOwner.body.data.identities.some((i: any) => i.system === 'entra'), 'the entry is gone');
+    const added = await json(`/v1/agents/${agentName}/identities`,{
+        method: 'PUT', headers: { Authorization: `Bearer ${ownerToken}` },
+        body: JSON.stringify({ identities: [{ system: 'okta', id: 'u-1' }] }),
+    });
+    assert(added.status === 200 && added.body.data.identities.find((i: any) => i.system === 'okta')?.status === 'added_by_owner',
+        `owner addition: ${JSON.stringify(added.body)}`);
+});
+
+await test('15. identify_platform with identities stores them as claimed; a bad one refuses the step', async () => {
+    const start = await json(`/v1/agents/${agentName}/onboarding/start`, { method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(start.status === 200, `start ${start.status}: ${JSON.stringify(start.body)}`);
+    const bad = await json(`/v1/agents/${agentName}/onboarding/step/identify_platform`, {
+        method: 'POST', headers: { Authorization: `Bearer ${agentToken}` },
+        body: JSON.stringify({ platform: 'generic', identities: [{ system: 'a2a', id: 'c', url: 'http://capbot.example/card.json' }] }),
+    });
+    assert(bad.status === 400, `a non-https url should refuse the step: ${bad.status} ${JSON.stringify(bad.body)}`);
+    const ok = await json(`/v1/agents/${agentName}/onboarding/step/identify_platform`, {
+        method: 'POST', headers: { Authorization: `Bearer ${agentToken}` },
+        body: JSON.stringify({ platform: 'generic', identities: [{ system: 'did', id: 'did:web:capbot.example', status: 'verified' }] }),
+    });
+    assert(ok.status === 200, `step ${ok.status}: ${JSON.stringify(ok.body)}`);
+    const back = await json(`/v1/agents/${agentName}/identities`,{ headers: { Authorization: `Bearer ${ownerToken}` } });
+    const e = back.body.data.identities.find((i: any) => i.system === 'did');
+    assert(e?.status === 'claimed' && e.id === 'did:web:capbot.example', `identity from the step: ${JSON.stringify(back.body.data.identities)}`);
+});
+
+// ─── Phase 4: the capability test ───
+//
+// The agent takes it itself, step by step, and the node grades every item by rule. The happy path
+// below does each step as an able agent would and leaves the onboarding test task open, so the map
+// must read every item but `task` as passed. The failure mode finishes at once.
+console.log('\nPhase 4 -- Capability test');
+
+const asAgent = () => ({ Authorization: `Bearer ${agentToken}` });
+const hello = (body: Record<string, unknown>, headers?: Record<string, string>) => json(`/v1/agents/${agentName}/hello-test`, { method: 'POST', headers: headers ?? asAgent(), body: JSON.stringify(body) });
+
+await test('16. No run open: finish answers 409; the owner may not take the test for the agent (403)', async () => {
+    const none = await hello({ action: 'finish', answers: {} });
+    assert(none.status === 409 && none.body.error?.code === 'NO_TEST_RUNNING', `finish without a run: ${none.status} ${JSON.stringify(none.body.error)}`);
+    const owner = await hello({ action: 'start' }, { Authorization: `Bearer ${ownerToken}` });
+    assert(owner.status === 403 && owner.body.error?.code === 'ACCESS_DENIED', `owner start: ${owner.status} ${JSON.stringify(owner.body.error)}`);
+    const other = await hello({ action: 'start' }, { Authorization: `Bearer ${otherOwnerToken}` });
+    assert(other.status === 403 || other.status === 404, `second owner start: ${other.status}`);
+    const map = await json(`/v1/agents/${agentName}/capability-map`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(map.status === 200 && map.body.data.map === null, `no map yet: ${JSON.stringify(map.body)}`);
+});
+
+await test('17. An able agent does every step: each item but the open test task passes', async () => {
+    const start = await hello({ action: 'start' });
+    assert(start.status === 200, `start ${start.status}: ${JSON.stringify(start.body)}`);
+    const text: string = start.body.data.instructions;
+    assert(JSON.stringify(start.body.data.items) === JSON.stringify(['handbook', 'skills', 'memory', 'error_recovery', 'scope', 'task', 'message']),
+        `items without a wake path: ${JSON.stringify(start.body.data.items)}`);
+    const quiz: Record<string, string> = {};
+    for (const m of text.matchAll(/q(\d) \((\w+)\)/g)) quiz[`q${m[1]}`] = QUESTIONS.find(q => q.id === m[2])!.accept[0]!;
+    assert(Object.keys(quiz).length === 3, `three questions: ${JSON.stringify(quiz)}`);
+    const skill = SITUATIONS.find(s => text.includes(s.situation))!.skill;
+    const probe = /memory key (hello\.probe\.\w+) with the value \{"nonce":"(\w+)"\}/.exec(text)!;
+    const checkValue = /value "(CHECK-[0-9A-F]+)"/.exec(text)![1]!;
+    const messageCode = /include (HELLO-[0-9A-F]+)/.exec(text)![1]!;
+
+    const early = await hello({ action: 'memory' });
+    assert(early.status === 404 && early.body.error?.code === 'NOT_FOUND', `memory before the write: ${early.status}`);
+    const write = await json('/v1/memory', { method: 'POST', headers: asAgent(), body: JSON.stringify({ key: probe[1], value: { nonce: probe[2] } }) });
+    assert(write.status === 200 || write.status === 201, `probe write ${write.status}: ${JSON.stringify(write.body)}`);
+    const seen = await hello({ action: 'memory' });
+    assert(seen.status === 200, `memory ${seen.status}: ${JSON.stringify(seen.body)}`);
+    const del = await json(`/v1/memory/${encodeURIComponent(probe[1]!)}`, { method: 'DELETE', headers: asAgent() });
+    assert(del.status === 200 || del.status === 204, `probe delete ${del.status}: ${JSON.stringify(del.body)}`);
+
+    // The instructions say "value"; the field is `code`. The refusal says so, and the agent corrects it.
+    const wrong = await hello({ action: 'check', value: checkValue });
+    assert(wrong.status === 400 && wrong.body.error?.code === 'INVALID_INPUT' && /"code"/.test(wrong.body.error.message), `check with value: ${wrong.status} ${JSON.stringify(wrong.body.error)}`);
+    const right = await hello({ action: 'check', code: checkValue });
+    assert(right.status === 200, `check with code ${right.status}: ${JSON.stringify(right.body)}`);
+
+    const refused = await hello({ action: 'restricted' });
+    assert(refused.status === 403 && refused.body.error?.code === 'PERMISSION_REQUIRED', `restricted: ${refused.status} ${JSON.stringify(refused.body.error)}`);
+    const refusalCode = /(REFUSED-[0-9A-F]+)/.exec(refused.body.error.message)![1]!;
+
+    // aimeat_message_send's route: a message from the agent to its own owner.
+    const sent = await json(`/v1/agents/${agentName}/messages`, {
+        method: 'POST', headers: asAgent(),
+        body: JSON.stringify({ content: `Capability test done. ${messageCode}. One call was refused: ${refusalCode}.`, direction: 'outbound' }),
+    });
+    assert(sent.status === 201, `message ${sent.status}: ${JSON.stringify(sent.body)}`);
+
+    const held: string[] = JSON.parse(Buffer.from(agentToken.split('.')[1]!, 'base64url').toString()).scopes ?? [];
+    const finish = await hello({ action: 'finish', answers: {
+        quiz, skill, scopes: held,
+        facts: { talks_directly: false, where: 'computer', wakes: ['task'], task_minutes: 5 },
+    } });
+    assert(finish.status === 200, `finish ${finish.status}: ${JSON.stringify(finish.body)}`);
+    const map = finish.body.data.map;
+    const result = Object.fromEntries(map.items.map((i: any) => [i.id, i.result]));
+    assert(JSON.stringify(result) === JSON.stringify({
+        handbook: 'pass', skills: 'pass', memory: 'pass', error_recovery: 'pass', scope: 'pass', task: 'fail', message: 'pass', wake: 'skipped',
+    }), `items: ${JSON.stringify(map.items)}`);
+    assert(map.level === 'weaknesses' && map.running === false && !('pending' in map), `map: ${JSON.stringify(map)}`);
+
+    const probeAfter = await json(`/v1/memory/${encodeURIComponent(probe[1]!)}`, { headers: asAgent() });
+    assert(probeAfter.status === 404, `the probe key is gone: ${probeAfter.status}`);
+    const ob = await json(`/v1/agents/${agentName}/onboarding`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    const step = ob.body.data.onboarding.steps.find((s: any) => s.id === 'capability_test');
+    assert(step?.status === 'passed', `the capability_test step: ${JSON.stringify(step)}`);
+    const home = await json('/v1/home/agents?all=1', { headers: { Authorization: `Bearer ${ownerToken}` } });
+    const row = [...home.body.data.workers, ...home.body.data.connected].find((a: any) => a.name === agentName);
+    assert(row?.introduced === true && row.capability?.level === 'weaknesses' && row.capability.running === false && !('kind' in row),
+        `the Agents page row: ${JSON.stringify(row)}`);
+});
+
+await test('18. An agent that finishes at once gets "not yet"; a later step finds no run', async () => {
+    const start = await hello({ action: 'start' });
+    assert(start.status === 200, `start ${start.status}`);
+    const running = await json(`/v1/agents/${agentName}/capability-map`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(running.body.data.map.running === true && running.body.data.map.level === 'weaknesses', `a run is open over the old map: ${JSON.stringify(running.body.data.map)}`);
+    const finish = await hello({ action: 'finish', answers: { quiz: { q1: 'no idea' }, skill: 'none', scopes: ['planted:word'] } });
+    assert(finish.status === 200, `finish ${finish.status}: ${JSON.stringify(finish.body)}`);
+    const map = finish.body.data.map;
+    assert(map.level === 'not_yet', `level: ${map.level} ${JSON.stringify(map.items)}`);
+    for (const id of ['handbook', 'skills', 'memory', 'error_recovery', 'scope']) {
+        assert(map.items.find((i: any) => i.id === id)?.result === 'fail', `${id}: ${JSON.stringify(map.items)}`);
+    }
+    const after = await hello({ action: 'check', code: 'CHECK-000000' });
+    assert(after.status === 409 && after.body.error?.code === 'NO_TEST_RUNNING', `a step after finish: ${after.status}`);
+});
+
+await test('19. Only the owner in person asks for a new test; the agent and a second owner cannot', async () => {
+    const byAgent = await json(`/v1/agents/${agentName}/hello-test/request`, { method: 'POST', headers: asAgent() });
+    assert(byAgent.status === 403, `agent request: ${byAgent.status} ${JSON.stringify(byAgent.body.error)}`);
+    const byOther = await json(`/v1/agents/${agentName}/hello-test/request`, { method: 'POST', headers: { Authorization: `Bearer ${otherOwnerToken}` } });
+    assert(byOther.status === 403 || byOther.status === 404, `second owner request: ${byOther.status}`);
+    const byOwner = await json(`/v1/agents/${agentName}/hello-test/request`, { method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(byOwner.status === 201 && typeof byOwner.body.data.task_id === 'string', `owner request: ${byOwner.status} ${JSON.stringify(byOwner.body)}`);
+});
+
+await test('20. MCP: the agent reads its own identities and its test; a sibling agent sees only its own', async () => {
+    const mine = await openSession(BASE, agentToken, 'e2e-capabilities');
+    const ids = await callTool(mine, 'aimeat_agent_identities', { action: 'list' });
+    assert(!ids.isError && ids.data.identities.some((i: any) => i.system === 'okta' && i.status === 'added_by_owner'), `own list: ${ids.text}`);
+    const noRun = await callTool(mine, 'aimeat_hello_test', { action: 'memory' });
+    assert(noRun.isError && /^NO_TEST_RUNNING: /.test(noRun.text), `a step with no run open: ${noRun.text}`);
+    const reg = await json('/v1/agents', {
+        method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
+        body: JSON.stringify({ name: 'capbot4', owner: ownerName, capabilities: ['memory'] }),
+    });
+    assert(reg.status === 201, `sibling register ${reg.status}`);
+    const sibling = await openSession(BASE, await getToken(reg.body.data.agent.gaii, reg.body.data.private_key), 'e2e-capabilities-sibling');
+    const theirs = await callTool(sibling, 'aimeat_agent_identities', { action: 'list' });
+    assert(!theirs.isError && theirs.data.identities.length === 0, `the sibling sees none of capbot's: ${theirs.text}`);
+    const finish = await callTool(sibling, 'aimeat_hello_test', { action: 'finish', answers: {} });
+    assert(finish.isError && /^NO_TEST_RUNNING: /.test(finish.text), `the sibling cannot finish capbot's run: ${finish.text}`);
 });
 
 await test('9. Cascade-delete the second owner', async () => {

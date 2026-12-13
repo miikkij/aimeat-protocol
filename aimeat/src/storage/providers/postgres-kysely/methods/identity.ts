@@ -7,6 +7,7 @@
  *   RevokedToken tables. These are the methods the server's anonymous-identity bootstrap and the
  *   register→token→request path exercise. Mappers are module-local (row → *Record).
  * @version-history
+ *   2026-12-13 — identities, helloFacts and capabilityMap on create, update and read, JSONB (migration 0161).
  *   2026-12-13 — deleteAgent clears the agent's Agent v2 tasks, turns and push targets
  *     (methods/agent-v2-erasure.ts).
  *   2026-12-05 — managedBy and managedGroups on create, update and read; the groups are a JSON list in TEXT (migration 0150).
@@ -83,6 +84,9 @@ function toAgentRecord(r: Selectable<Agent>): AgentRecord {
     activityStats: (r.activityStats ?? undefined) as AgentRecord['activityStats'],
     modulesLoaded: (r.modulesLoaded ?? undefined) as AgentRecord['modulesLoaded'],
     agentLimitations: (r.agentLimitations ?? undefined) as AgentRecord['agentLimitations'],
+    ...(r.identities ? { identities: r.identities as unknown as AgentRecord['identities'] } : {}),
+    ...(r.helloFacts ? { helloFacts: r.helloFacts as unknown as AgentRecord['helloFacts'] } : {}),
+    ...(r.capabilityMap ? { capabilityMap: r.capabilityMap as unknown as AgentRecord['capabilityMap'] } : {}),
     ...(r.semantic ? { semantic: r.semantic as AgentRecord['semantic'] } : {}),
     webhookUrl: r.webhookUrl ?? undefined, webhookSecret: r.webhookSecret ?? undefined, webhookEnabled: r.webhookEnabled ?? false,
     webhookLastSuccess: isoOpt(r.webhookLastSuccess), webhookLastFailure: isoOpt(r.webhookLastFailure), webhookFailCount: r.webhookFailCount ?? 0,
@@ -211,6 +215,7 @@ export const identityMethods = {
       technicalCapabilities: jsonb(a.technicalCapabilities ?? null), domainCapabilities: jsonb(a.domainCapabilities ?? null),
       activityStats: jsonb(a.activityStats ?? null), modulesLoaded: jsonb(a.modulesLoaded ?? null),
       agentLimitations: jsonb(a.agentLimitations ?? null), languages: jsonb(a.languages ?? null),
+      identities: jsonb(a.identities ?? null), helloFacts: jsonb(a.helloFacts ?? null), capabilityMap: jsonb(a.capabilityMap ?? null),
       semantic: jsonb(a.semantic ?? null),
       mode: a.mode ?? 'interactive', maxConcurrentTasks: a.maxConcurrentTasks ?? 1, dailySpendLimit: a.dailySpendLimit ?? null,
       scheduleConstraintDefaults: jsonb(a.scheduleConstraintDefaults ?? null), webhookUrl: a.webhookUrl ?? null,
@@ -273,7 +278,7 @@ export const identityMethods = {
   async updateAgent(this: PostgresKyselyStorage, gaii: string, updates: Partial<AgentRecord>): Promise<AgentRecord | null> {
     // Json columns must be wrapped with jsonb(); Date columns need Date coercion. Everything else passes
     // through. Build the SET map from only the keys present so a partial update touches nothing extra.
-    const jsonCols = new Set(['technicalCapabilities', 'domainCapabilities', 'activityStats', 'modulesLoaded', 'agentLimitations', 'languages', 'scheduleConstraintDefaults', 'runtimeSource']);
+    const jsonCols = new Set(['technicalCapabilities', 'domainCapabilities', 'activityStats', 'modulesLoaded', 'agentLimitations', 'languages', 'scheduleConstraintDefaults', 'runtimeSource', 'identities', 'helloFacts', 'capabilityMap']);
     const dateCols = new Set(['createdAt', 'lastSeen', 'webhookLastSuccess', 'webhookLastFailure']);
     const data: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(updates)) {

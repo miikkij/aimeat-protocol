@@ -10,6 +10,7 @@
  * @structure applyAgentRuntimeColumns(safeAddColumn)
  * @usage applyAgentRuntimeColumns(safeAddColumn) from sqlite/schema.ts initializeSchema.
  * @version-history
+ *   v1.8.0 — 2026-12-13 — agents.identities, helloFacts and capabilityMap (migration 0161).
  *   v1.7.0 — 2026-12-05 — agents.managedBy and managedGroups (migration 0150).
  *   v1.6.0 — 2026-12-03 — agents.pqPublicKey and pqPinnedAt (migration 0142).
  *   v1.5.0 — 2026-11-19 — agents.taskStartAppWaits (migration 0134).
@@ -88,6 +89,11 @@ export function applyAgentRuntimeColumns(safeAddColumn: SafeAddColumn): void {
   // last accepted assertion as a JSON list; NULL on every other agent (migration 0150).
   safeAddColumn('agents', 'managedBy', 'TEXT');
   safeAddColumn('agents', 'managedGroups', 'TEXT');
+  // The agent's identities in other systems, what it said in the introduction, and the node's
+  // grading of its capability test, each JSON in TEXT; NULL until reported or tested (migration 0161).
+  safeAddColumn('agents', 'identities', 'TEXT');
+  safeAddColumn('agents', 'helloFacts', 'TEXT');
+  safeAddColumn('agents', 'capabilityMap', 'TEXT');
 
   // The other principal kind beside agents: an outside (ecosystem) app. Which capabilities of other
   // accounts the owner allowed to run one of its actions, and the requests waiting for an answer.

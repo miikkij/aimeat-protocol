@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Onboarding, agent, message, DM and task connect-call tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 -- aimeat_hello_test (POST /v1/agents/:name/hello-test): the capability test of the introduction.
+ *   2026-12-13 -- aimeat_agent_identities (GET/PUT /v1/agents/:name/identities, POST .../verify), and
+ *     aimeat_onboarding_identify_platform forwards `identities`.
  *   2026-12-10 -- aimeat_onboarding_confirm_skill_installed's description: an agent connected over MCP confirms with version "local".
  *   2026-12-08 -- aimeat_task_complete forwards cost_usd, what the agent reports the work cost (landing L4b).
  *   2026-12-08 -- aimeat_task_complete forwards model and provider, the model the agent reports it ran on.
@@ -122,11 +125,13 @@ export const agentTools: ConnectCliToolDefinition[] = [
             platform: { type: 'string', required: true, description: 'Runtime/platform name, for example hermes, claude, vscode, or generic.' },
             platform_version: { type: 'string', description: 'Runtime/platform version if known.' },
             model: { type: 'string', description: 'Primary LLM model driving the agent (e.g. claude-haiku-4.5). Self-reported, indicative only.' },
+            identities: { type: 'array', description: 'Optional identities in other systems, each { system, id, issuer?, url? }. Stored as claimed; they give no right.' },
         },
         handler: ({ client, agentPath }, input) => client.post(`/v1/agents/${agentPath}/onboarding/step/identify_platform`, {
             platform: requiredString(input, 'platform'),
             ...(optionalString(input, 'platform_version') ? { platform_version: optionalString(input, 'platform_version') } : {}),
             ...(optionalString(input, 'model') ? { model: optionalString(input, 'model') } : {}),
+            ...(optionalArray(input, 'identities') ? { identities: optionalArray(input, 'identities') } : {}),
         }),
     },
     {
@@ -173,6 +178,42 @@ export const agentTools: ConnectCliToolDefinition[] = [
             ...(optionalArray(input, 'languages') ? { languages: optionalArray(input, 'languages') } : {}),
             ...(optionalArray(input, 'modules_loaded') ? { modules_loaded: optionalArray(input, 'modules_loaded') } : {}),
             ...(optionalArray(input, 'limitations') ? { limitations: optionalArray(input, 'limitations') } : {}),
+        }),
+    },
+    {
+        // The REST routes decide everything (who, the status, the check); this forwards one action.
+        name: 'aimeat_agent_identities',
+        description: "The agent's own identities in other systems: list, report (stored as claimed), or verify one (key on web).",
+        input: {
+            action: { type: 'string', required: true, enum: ['list', 'report', 'verify'], description: 'list | report | verify.' },
+            identities: { type: 'array', description: 'action report: each { system, id, issuer?, url? }.' },
+            system: { type: 'string', description: 'action verify: the system of the entry to check.' },
+            id: { type: 'string', description: 'action verify: the id of the entry to check.' },
+        },
+        handler: ({ client, agentPath }, input) => {
+            const action = requiredString(input, 'action');
+            if (action === 'report') return client.put(`/v1/agents/${agentPath}/identities`, { identities: requiredArray(input, 'identities') });
+            if (action === 'verify') {
+                return client.post(`/v1/agents/${agentPath}/identities/verify`, {
+                    system: requiredString(input, 'system'),
+                    id: requiredString(input, 'id'),
+                });
+            }
+            return client.get(`/v1/agents/${agentPath}/identities`);
+        },
+    },
+    {
+        name: 'aimeat_hello_test',
+        description: 'Your capability test: start, memory, check, restricted, finish (POST /v1/agents/:name/hello-test).',
+        input: {
+            action: { type: 'string', required: true, enum: ['start', 'memory', 'check', 'restricted', 'finish'], description: 'start | memory | check | restricted | finish.' },
+            code: { type: 'string', description: 'action check: the code the start steps gave.' },
+            answers: { type: 'object', description: 'action finish: { quiz, skill, scopes, facts }.' },
+        },
+        handler: ({ client, agentPath }, input) => client.post(`/v1/agents/${agentPath}/hello-test`, {
+            action: requiredString(input, 'action'),
+            ...(optionalString(input, 'code') ? { code: optionalString(input, 'code') } : {}),
+            ...(input.answers && typeof input.answers === 'object' ? { answers: input.answers } : {}),
         }),
     },
     {

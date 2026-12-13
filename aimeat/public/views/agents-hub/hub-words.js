@@ -9,9 +9,13 @@
  *   ONE WORD FOR ONE STATE (canvas L3, 2026-12-12): Working, Waits for you, Cannot start (always with
  *   its reason), Failed, Done, Stopped, and Queued for work an available agent has not picked up yet.
  *   "Stuck", "stalled" and "waiting" are not shown.
- * @structure tr · w · taskWord · originWord · whereLine · stateLine · cadenceWords · initialsOf
+ * @structure tr · w · trailLine · taskWord · originWord · whereLine · stateLine · cadenceWords · initialsOf
  * @usage import { w, whereLine, stateLine } from '/views/agents-hub/hub-words.js';
  * @version-history
+ *   v2.2.0 — 2026-12-13 — trailLine: a line of an AI's trail in the person's language, built from the
+ *     entry's route or tool, because the server's `action` phrase is English.
+ *   v2.1.0 — 2026-12-13 — capabilityWord: how well it uses AIMEAT, for the head. The page kinds are
+ *     gone: an AI you talk to is told by `client`, an app's key by `used_by_app`.
  *   v2.0.0 — 2026-12-12 — The list is one list (decision-agentit-sivulla-yksi-lista-ilman-lajiryhmi-rutiinit-ovat-age):
  *     the group labels go; whereLine says where an agent works, stateLine its state with the problem
  *     first, cadenceWords a routine's timetable. The task words follow canvas L3.
@@ -25,6 +29,28 @@ import { machineName } from '/views/home/agents-band.js';
 export const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fallback; };
 /** A string of this page. */
 export const w = (key, fallback) => tr('agentsHub.' + key, fallback);
+
+/** The route segments a trail line names in the person's language; any other segment is shown as it is. */
+const TRAIL_THINGS = ['memory', 'agents', 'tasks', 'messages', 'apps', 'organisms', 'workspaces', 'storage', 'knowledge'];
+
+/**
+ * One line of what an AI did on this service, from a trail entry (GET /v1/build-with-you/trail). The
+ * server's `action` is an English phrase, so the line is built from `code`: the REST method and the
+ * route's first segment, or the MCP tool's title. A route's own sentence (`detail`) wins.
+ */
+export function trailLine(e) {
+  if (e.detail) return e.detail;
+  const [method, path = ''] = String(e.code || '').split(' ');
+  if (!path.startsWith('/')) {
+    const m = /^used "(.+)"$/.exec(e.action || '');
+    return w('trail.used', 'Used {tool}').replace('{tool}', m ? m[1] : String(e.code || ''));
+  }
+  const seg = path.replace(/^\/v1\//, '').split('/')[0] || '';
+  const thing = TRAIL_THINGS.includes(seg) ? w(`trail.thing.${seg}`, seg) : seg.replace(/-/g, ' ');
+  if (method === 'POST') return w('trail.wrote', 'Wrote to {thing}').replace('{thing}', thing);
+  if (method === 'DELETE') return w('trail.removed', 'Removed from {thing}').replace('{thing}', thing);
+  return w('trail.changed', 'Changed {thing}').replace('{thing}', thing);
+}
 
 /** A task's state as a person reads it (canvas L3). */
 export function taskWord(status) {
@@ -48,7 +74,19 @@ export function originWord(origin) {
 }
 
 /** Whether a row is an AI the person talks to in its own program (GET /v1/home/agents `connected`). */
-export const isTalkAi = (item) => item.kind === 'ai' || item.client !== undefined;
+export const isTalkAi = (item) => item.client !== undefined;
+
+/**
+ * How well it uses AIMEAT, in a few words for the head (GET /v1/home/agents `capability`): its
+ * capability test's level, "no test yet", or, for an agent that never introduced itself, that.
+ */
+export function capabilityWord(item) {
+  const c = item.capability;
+  if (c?.running) return w('cap.short.running', 'taking the capability test');
+  if (c?.level) return `${w(`cap.level.${c.level}`, c.level)}${c.stale ? ` (${w('cap.short.stale', 'old test')})` : ''}`;
+  if (item.introduced === false) return w('cap.short.notIntroduced', 'has not introduced itself yet');
+  return w('cap.short.none', 'no capability test yet');
+}
 
 /** Where the agent works, in one line under its name. */
 export function whereLine(item) {
@@ -58,7 +96,7 @@ export function whereLine(item) {
       ? w('where.aiIn', 'You talk to it in {app}').replace('{app}', app)
       : w('where.ai', 'You talk to it in its own program');
   }
-  if (item.kind === 'app') return w('where.app', 'An app uses it');
+  if (item.used_by_app) return w('where.app', 'An app uses it');
   if (item.connector) return machineName(item.connector);
   return w('where.none', 'No computer yet');
 }

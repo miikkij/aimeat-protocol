@@ -25,6 +25,9 @@
  *   - confirmOnboardingStep() — validate one step's payload, apply its side effects, persist
  * @usage const { onboarding, completed } = await refreshOnboarding(storage, agentGaii, record);
  * @version-history
+ *   v1.4.0 — 2026-12-13 — identify_platform takes `identities`, the agent's identities in other systems:
+ *     checked before any write and stored as claimed through services/agent/identities.ts, also when
+ *     the step had passed before.
  *   v1.3.0 — 2026-12-03 — Both writers re-read the record before writing and merge each step at its
  *     furthest state, so a refresh no longer reverts a step confirmed while it ran.
  *   v1.2.0 — 2026-08-11 — identify_platform can now change the agent's mode (a workstation agent
@@ -42,6 +45,9 @@ import { checkAutoSteps, validateStep } from './validator.js';
 import { calculateReadiness } from '../readiness-scorer.js';
 import { emitChange } from '../event-bus.js';
 import { recordSelfReportedPlatform } from '../agent/profile-write.js';
+import { reportIdentities } from '../agent/identities.js';
+import { AgentIdentityListSchema } from '../../models/agent-identity-schemas.js';
+import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { ONBOARDING_STEP_IDS, STEP_SCHEMAS, deriveStepsForMode, type OnboardingStepId } from '../../models/agent-onboarding-schemas.js';
 
 /** How far a step has come. A step never goes back to a lower rank except through a re-run. */
@@ -228,12 +234,39 @@ export async function confirmOnboardingStep(
         return { ok: false, code: 'STEP_NOT_IN_FLOW', message: `Onboarding step not found: ${stepId}` };
     }
 
-    if (step.status === 'passed') return { ok: true, alreadyPassed: true, step };
+    // identify_platform may carry the agent's identities in other systems (services/agent/identities.ts).
+    // They are checked here, before anything is written, and stored whether or not the step passed
+    // before: an agent repeating the step with its identities gets them recorded.
+    const identities = stepId === 'identify_platform' && body?.identities !== undefined ? body.identities : undefined;
+    if (identities !== undefined) {
+        if (isAnonymousPrincipal({ sub: agentGaii })) {
+            return { ok: false, code: 'VALIDATION_ERROR', message: 'The shared anonymous access of this server holds no identities.' };
+        }
+        const checked = AgentIdentityListSchema.safeParse(identities);
+        if (!checked.success) return { ok: false, code: 'VALIDATION_ERROR', message: `identities: ${checked.error.issues[0]?.message ?? 'invalid'}` };
+    }
+    const storeIdentities = async (): Promise<string | null> => {
+        if (identities === undefined) return null;
+        const out = await reportIdentities({ storage }, agentGaii, identities, 'agent');
+        return out.ok ? null : out.message;
+    };
+
+    if (step.status === 'passed') {
+        const refused = await storeIdentities();
+        if (refused) return { ok: false, code: 'VALIDATION_ERROR', message: refused };
+        return { ok: true, alreadyPassed: true, step };
+    }
 
     const schema = STEP_SCHEMAS[stepId as OnboardingStepId];
     if (schema) {
         const parsed = schema.safeParse(body);
         if (!parsed.success) return { ok: false, code: 'VALIDATION_ERROR', message: parsed.error.message };
+    }
+    {
+        // After the step's own schema, so a refused step writes nothing; the merge can still refuse
+        // (the 20-identity cap counts the entries already stored).
+        const refused = await storeIdentities();
+        if (refused) return { ok: false, code: 'VALIDATION_ERROR', message: refused };
     }
 
     const payload = body ?? {};

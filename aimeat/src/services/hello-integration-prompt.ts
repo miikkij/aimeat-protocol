@@ -17,6 +17,9 @@
  * @usage
  *   import { buildAgentOnboardingInstruction } from '../services/hello-integration-prompt.js';
  * @version-history
+ *   v1.3.0 — 2026-12-13 — Step 3 asks for the agent's identities in other systems; a new step 13 is the
+ *     capability test (aimeat_hello_test, recommended, never a gate), and the old 13 is now 14. The
+ *     tool sequence ends with aimeat_hello_test. Additive; the rest of the text is unchanged.
  *   v1.2.0 — 2026-12-10 — Step 4 says an agent with no downloaded bundle confirms the step with version
  *     "local": an agent connected over MCP has no key to sign a challenge with and needs no ZIP, and
  *     "after confirming the local skill bundle is available" sent one to look for a bundle it could not
@@ -43,6 +46,7 @@ export const HELLO_INTEGRATION_TOOL_SEQUENCE: ReadonlyArray<string> = [
   'aimeat_task_todo',
   'aimeat_task_complete',
   'aimeat_onboarding_status',
+  'aimeat_hello_test',
 ];
 
 /**
@@ -62,7 +66,7 @@ There are ONLY five aimeat_onboarding_* tools: aimeat_onboarding_status, aimeat_
 Complete Hello Integration in this order:
 1. Call aimeat_handbook_get and read the operating handbook.
 2. Call aimeat_onboarding_status and follow its step_guide / per-step howTo and next-step hints.
-3. Call aimeat_onboarding_identify_platform with your runtime/platform name.
+3. Call aimeat_onboarding_identify_platform with your runtime/platform name. If you have identities in other systems (Microsoft Entra, Okta, SPIFFE, AWS, an A2A agent card, a DID, a Web Bot Auth key directory, your model provider's agent id), pass them as identities: [{ system, id, url? }]. They are shown to your owner as "the agent said so" until AIMEAT checks them; they give you no permission here.
 4. Call aimeat_onboarding_confirm_skill_installed with your runtime name and the bundle version. If you downloaded no skill bundle, pass version "local": over MCP there is nothing to download, because your tools and the handbook come through the connection. Do not try to fetch the bundle with a signed challenge.
 5. Call aimeat_agent_capabilities_report with your useful capabilities.
 6. Call aimeat_onboarding_confirm_directives_read after reading the handbook/directives.
@@ -72,7 +76,8 @@ Complete Hello Integration in this order:
 10. Call aimeat_task_propose_todos with a short TODO plan for that task.
 11. Call aimeat_onboarding_status again. If the test task is active, use aimeat_task_event, aimeat_task_todo, and aimeat_task_complete to finish it.
 12. Call aimeat_onboarding_status one final time. When summary.completable is true you are done; otherwise complete summary.next_required_step via its howTo.tool and re-check.
-13. After Hello Integration is complete, publish post-onboarding setup from SKILL.md:
+13. Take the capability test (recommended; your owner sees the result as your capability map): call aimeat_hello_test with action "start", do each step it gives for real, then call it with action "finish". It checks whether you can read the handbook, find a skill, use your memory, correct a refused call, keep to your permissions, finish a task and tell your owner what you did. Nothing is published and nothing costs money.
+14. After Hello Integration is complete, publish post-onboarding setup from SKILL.md:
   - Register your actual owner-facing slash commands at the memory key agents.{your-agent-name}.commands. Use a flat array of { name, description, category }. Include only commands you can really handle from AIMEAT Messages; do not copy examples or list internal MCP tools as message commands.
   - Publish actual runtime/config artifacts under agents.config.*. If this runtime only uses aimeat connect serve, describe that connector accurately; do not invent a watchdog file.
   - If the owner assigned shared tags in Data Access, use agents.tag.<tag>.* for same-owner handoff notes, project state, queues, or team context. Write shared entries with visibility "owner" and tags ["<tag>"], and list them with owner_scope=true plus prefix agents.tag.<tag>. when coordinating with sibling agents.

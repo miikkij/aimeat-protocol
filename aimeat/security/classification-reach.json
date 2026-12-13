@@ -2445,12 +2445,6 @@
       },
       "why": "Reviewed 2026-11-14 (Ask someone who knows), the node's own read: the reports and the unmatched-topic counts under system@<node> (help.report.*, help.unmatched.*), which the node itself wrote; no person's content is read here."
     },
-    "src/services/home/agent-kinds.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-12-12, the node's own read: the owner's grouping of their own agents (home.agents.kinds), read for the owner's own Agents page; no content is shown from it."
-    },
     "src/services/home/feed.ts": {
       "reads": {
         "listMemoryForOwners": 1
@@ -2876,6 +2870,12 @@
         "getMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Signal values pass presentMemory/presentMemories as the caller; the offer spec is read for a key only."
+    },
+    "src/services/onboarding/capability-test.ts": {
+      "reads": {
+        "getMemory": 3
+      },
+      "why": "Reviewed 2026-12-13, the node's own read: the capability test's probe key (hello.probe.<run>) in the agent's own memory, read only to learn whether it holds the run's nonce, whether it was deleted, and whether an expired run left it behind to remove; no value is returned to anyone."
     },
     "src/services/onboarding/funnel.ts": {
       "reads": {

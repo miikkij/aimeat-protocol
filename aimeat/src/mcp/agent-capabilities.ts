@@ -5,12 +5,16 @@
  * @description MCP tools for agent capability reporting and activity history viewing.
  *   Tool 1 lets an agent self-report its technical/domain capabilities.
  *   Tool 2 lets an agent view its own activity stats and history.
+ *   Tool 3 (aimeat_agent_identities) lists, reports and has the node check the agent's identities in other systems.
  * @structure
  *   - registerAgentCapabilityTools() -- registers capability + activity tools on an McpServer instance
  * @usage
  *   import { registerAgentCapabilityTools } from './agent-capabilities.js';
  *   registerAgentCapabilityTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, caller);
  * @version-history
+ *   2026-12-13 — aimeat_hello_test: the capability test of the introduction (services/onboarding/capability-test.ts).
+ *   2026-12-13 — aimeat_agent_identities: the agent's own identities in other systems (list, report,
+ *     verify), through services/agent/identities.ts, which the REST routes call too.
  *   2026-11-26 — aimeat_agent_activity answers recorded_by_node: the node's own record of the agent's
  *     calls over 24 hours, beside what the agent reported.
  *   2026-11-13 — aimeat_agent_activity reads through services/agent/activity-read.ts, the gate and reads
@@ -43,6 +47,10 @@ import { isAnonymousPrincipal, ANONYMOUS_PRINCIPAL_REFUSAL } from '../auth/anony
 import { toolError } from './tool-error.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { agentActivityFor } from '../services/agent/activity-read.js';
+import { listIdentities, reportIdentities, verifyIdentity } from '../services/agent/identities.js';
+import {
+    startCapabilityTest, memoryProbe, checkCode, restrictedCall, finishCapabilityTest, wakeTaskGiver,
+} from '../services/onboarding/capability-test.js';
 
 export function registerAgentCapabilityTools(
     mcp: McpServer,
@@ -91,6 +99,63 @@ export function registerAgentCapabilityTools(
                     }),
                 }],
             };
+        },
+    );
+
+    // ── Tool 3: aimeat_agent_identities ──
+    // The agent's own identities in other systems. The work is services/agent/identities.ts, which
+    // GET/PUT /v1/agents/:name/identities and POST .../verify call; the session is the agent itself,
+    // so what it reports is stored as claimed, and removing an entry is not offered here (owner only).
+    mcp.registerTool(
+        'aimeat_agent_identities',
+        {
+            description: descriptionFor('aimeat_agent_identities'),
+            inputSchema: zodShapeFor('aimeat_agent_identities'),
+            annotations: annotationsFor('aimeat_agent_identities'),
+        },
+        async ({ action, identities, system, id }) => {
+            const deps = { storage };
+            // One result shape for both branches: the answer as compact JSON, or `CODE: message`.
+            const answer = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }], isError: false });
+            const refuse = (code: string, message: string) => ({ ...toolError(code === 'AGENT_NOT_FOUND' ? 'NOT_FOUND' : code, message) });
+            if (action === 'list') {
+                const out = await listIdentities(deps, agentGaii);
+                return out.ok ? answer({ identities: out.identities }) : refuse(out.code, out.message);
+            }
+            // A write: the shared anonymous agent holds no identities, as PUT .../identities refuses it.
+            if (isAnonymousPrincipal({ sub: agentGaii })) return refuse('AUTH_REQUIRED', ANONYMOUS_PRINCIPAL_REFUSAL);
+            if (action === 'report') {
+                if (!Array.isArray(identities)) return refuse('INVALID_INPUT', 'action "report" takes identities: [{ system, id, issuer?, url? }].');
+                const out = await reportIdentities(deps, agentGaii, identities, 'agent');
+                return out.ok ? answer({ identities: out.identities }) : refuse(out.code, out.message);
+            }
+            if (typeof system !== 'string' || !system || typeof id !== 'string' || !id) {
+                return refuse('INVALID_INPUT', 'action "verify" takes system and id of one of your identities.');
+            }
+            const out = await verifyIdentity(deps, agentGaii, system.trim().toLowerCase(), id.trim());
+            return out.ok ? answer({ verified: out.verified, identity: out.identity }) : refuse(out.code, out.message);
+        },
+    );
+
+    // ── aimeat_hello_test: the capability test of the introduction ──
+    // The same service as POST /v1/agents/:name/hello-test; the session is the agent itself.
+    mcp.registerTool(
+        'aimeat_hello_test',
+        {
+            description: descriptionFor('aimeat_hello_test'),
+            inputSchema: zodShapeFor('aimeat_hello_test'),
+            annotations: annotationsFor('aimeat_hello_test'),
+        },
+        async ({ action, code, answers }) => {
+            if (isAnonymousPrincipal({ sub: agentGaii })) return { ...toolError('AUTH_REQUIRED', ANONYMOUS_PRINCIPAL_REFUSAL) };
+            const deps = { storage };
+            const out = action === 'start' ? await startCapabilityTest(deps, agentGaii, wakeTaskGiver({ storage, config }, agentGaii))
+                : action === 'memory' ? await memoryProbe(deps, agentGaii)
+                    : action === 'check' ? await checkCode(deps, agentGaii, { code })
+                        : action === 'restricted' ? await restrictedCall(deps, agentGaii)
+                            : await finishCapabilityTest(deps, agentGaii, (answers ?? {}) as Parameters<typeof finishCapabilityTest>[2]);
+            if (!out.ok) return { ...toolError(out.code === 'AGENT_NOT_FOUND' ? 'NOT_FOUND' : out.code, out.message) };
+            return { content: [{ type: 'text' as const, text: JSON.stringify(out) }], isError: false };
         },
     );
 

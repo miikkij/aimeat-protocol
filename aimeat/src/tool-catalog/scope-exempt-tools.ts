@@ -7,6 +7,7 @@
  *   reading it from there.
  * @structure SCOPE_EXEMPT_TOOLS
  * @version-history
+ *   2026-12-13 — aimeat_agent_identities: the agent's own identities in other systems, from the session closure.
  *   2026-12-05 — aimeat_compliance_report: its reports are reads, and its approvals export asks the operator
  *     account with compliance:write in the handler; the tool says it changes state since it can queue one.
  *   2026-11-07 — aimeat_csm: reads with no word, writes with csm:write per action, checked in the handler.
@@ -60,6 +61,14 @@ export const SCOPE_EXEMPT_TOOLS = new Set<string>([
     // operator role; no scope word narrows an operator". The role was the ACCOUNT's, so every agent
     // an operator connected was handed all of it (security audit A8-1). They are in TOOL_SCOPES now.
     'aimeat_agent_capabilities_report',              // Identity is resolved once from the session at agent-capabilities
+    // The agent's OWN identities in other systems, keyed to `agentGaii` from the session closure
+    // (mcp/agent-identities.ts). The REST twin admits the agent itself without a word too
+    // (requireScopeUnlessSelf in routes/agents/identities.ts); the list grants no right.
+    'aimeat_agent_identities',
+    // The agent's OWN capability test, keyed to `agentGaii` from the session closure
+    // (mcp/agent-capabilities.ts); its REST twin admits only the agent itself (routes/agents/hello-test.ts).
+    // It writes nothing outside the agent's own probe key and its own capability map.
+    'aimeat_hello_test',
     // An agent's OWN tags need no word, a sibling's need agent:write, and the handler checks which
     // (mcp/agent-management.ts, the rule in auth/self-or-scope.ts). In TOOL_SCOPES it hid the tool
     // from every agent without agent:write, which is how a crew runtime's tags call on every start

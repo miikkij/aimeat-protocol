@@ -7,6 +7,8 @@
  *   progress tracking, DELETE cancellation, role enforcement, full 11-step
  *   completion flow, readiness score verification, and auto-check on GET.
  * @version-history
+ *   v1.7.0 -- 2026-12-13 -- capability_test, an optional step in every flow: 18 steps in the full flow,
+ *     9 for a task-runner, 6 for a workstation; optional_total 6.
  *   v1.6.0 -- 2026-11-15 -- Audit M177, M178, L012: a sibling agent's step confirmation is refused (33b),
  *     health components and the score are pinned to values (29, 30), the over-long model is a 400 on
  *     the pending step (4c, moved before 4).
@@ -158,7 +160,7 @@ console.log('\nPhase 2 -- Start Onboarding');
 
 let testTaskId = '';
 
-await test('2. POST start returns in_progress with 17 steps', async () => {
+await test('2. POST start returns in_progress with 18 steps', async () => {
     const { status, body } = await json(`/v1/agents/${agentName}/onboarding/start`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${ownerToken}` },
@@ -166,7 +168,7 @@ await test('2. POST start returns in_progress with 17 steps', async () => {
     assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
     const ob = body.data.onboarding;
     assert(ob.status === 'in_progress', `expected in_progress, got ${ob.status}`);
-    assert(ob.steps.length === 17, `expected 17 steps, got ${ob.steps.length}`);
+    assert(ob.steps.length === 18, `expected 18 steps, got ${ob.steps.length}`);
 
     // First step (authenticate) should already be passed
     const authStep = ob.steps[0];
@@ -285,7 +287,7 @@ await test('3b. GET enriches steps with descriptionText + howTo and returns step
 
     // summary reachability: gates only on the 12 required steps.
     assert(data.summary.required_total === 12, `required_total ${data.summary.required_total} != 12`);
-    assert(data.summary.optional_total === 5, `optional_total ${data.summary.optional_total} != 5`);
+    assert(data.summary.optional_total === 6, `optional_total ${data.summary.optional_total} != 6`);
     assert(data.summary.completable === false, 'should not be completable yet (required steps pending)');
     assert(typeof data.summary.next_required_step === 'string', 'next_required_step should be a not-passed required id');
     assert(data.hints.next_step === data.summary.next_required_step, 'hints.next_step should mirror summary.next_required_step');
@@ -514,7 +516,7 @@ await test('14. POST start to get a fresh onboarding with test task', async () =
     assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
     const ob = body.data.onboarding;
     assert(ob.status === 'in_progress', `expected in_progress, got ${ob.status}`);
-    assert(ob.steps.length === 17, `expected 17 steps, got ${ob.steps.length}`);
+    assert(ob.steps.length === 18, `expected 18 steps, got ${ob.steps.length}`);
 
     // Extract the test task ID from step 9 (accept_test_task)
     const taskStep = ob.steps.find((s: any) => s.id === 'accept_test_task');
@@ -834,9 +836,9 @@ await test('26. GET onboarding shows completed status after all steps', async ()
     const ob = body.data.onboarding;
     assert(ob.status === 'completed', `expected completed, got ${ob.status}`);
 
-    // 16 of the 17 steps should be passed: 12 required + optional declare_services (test 24) + the
+    // 16 of the 18 steps should be passed: 12 required + optional declare_services (test 24) + the
     // three offers-ladder steps (test 7b published a level-3 offer for this agent, which persists).
-    // The optional set_avatar step was never done here, so it is skipped at completion.
+    // The optional set_avatar and capability_test steps were never done here, so they are skipped.
     const passedSteps = ob.steps.filter((s: any) => s.status === 'passed');
     assert(passedSteps.length === 16, `expected 16 passed steps, got ${passedSteps.length}`);
 
@@ -1277,16 +1279,16 @@ await test('39. Task-runner mode is persisted across reads', async () => {
     assert(runner.mode === 'task-runner', `expected mode=task-runner, got ${runner.mode}`);
 });
 
-await test('40. Task-runner onboarding has exactly 8 steps (reduced flow with test-task pair, and the optional avatar)', async () => {
+await test('40. Task-runner onboarding has exactly 9 steps (reduced flow with test-task pair, the optional avatar and capability test)', async () => {
     const { status, body } = await json(`/v1/agents/${runnerName}/onboarding/start`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${ownerToken}` },
     });
     assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
     const steps = body.data.onboarding.steps;
-    assert(steps.length === 8, `expected 8 steps, got ${steps.length} (${steps.map((s: any) => s.id).join(',')})`);
+    assert(steps.length === 9, `expected 9 steps, got ${steps.length} (${steps.map((s: any) => s.id).join(',')})`);
 
-    const expectedIds = ['authenticate', 'identify_platform', 'install_skill', 'report_capabilities', 'accept_test_task', 'complete_test_task', 'publish_config', 'set_avatar'];
+    const expectedIds = ['authenticate', 'identify_platform', 'install_skill', 'report_capabilities', 'accept_test_task', 'complete_test_task', 'publish_config', 'set_avatar', 'capability_test'];
     for (const id of expectedIds) {
         assert(steps.find((s: any) => s.id === id), `missing expected step: ${id}`);
     }
@@ -1499,9 +1501,9 @@ await test('44. Workstation onboarding has exactly 5 steps (node-resident steps 
     });
     assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
     const steps = body.data.onboarding.steps;
-    assert(steps.length === 5, `expected 5 steps, got ${steps.length} (${steps.map((s: any) => s.id).join(',')})`);
+    assert(steps.length === 6, `expected 6 steps, got ${steps.length} (${steps.map((s: any) => s.id).join(',')})`);
 
-    const expectedIds = ['authenticate', 'identify_platform', 'report_capabilities', 'read_directives', 'set_avatar'];
+    const expectedIds = ['authenticate', 'identify_platform', 'report_capabilities', 'read_directives', 'set_avatar', 'capability_test'];
     for (const id of expectedIds) {
         assert(steps.find((s: any) => s.id === id), `missing expected step: ${id}`);
     }
@@ -1616,7 +1618,7 @@ await test('48. Reporting a workstation platform switches the mode and drops the
     });
     assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
     assert(body.data.mode_set_to === 'workstation', `expected mode_set_to=workstation, got ${body.data.mode_set_to}`);
-    assert(body.data.total === 5, `expected the 5-step workstation flow, got total=${body.data.total}`);
+    assert(body.data.total === 6, `expected the 6-step workstation flow, got total=${body.data.total}`);
     assert(typeof body.data.mode_note === 'string' && body.data.mode_note.length > 0,
         'a mode change must be explained, not just applied');
 
@@ -1730,14 +1732,14 @@ await test('Self-tag rejects an invalid tag (failure mode)', async () => {
 // aimeat_onboarding_* tool names. These guards fail CI if a rename drifts the contract.
 console.log('\nPhase 11 -- Contract Freeze');
 
-await test('CF1. ONBOARDING_STEP_IDS is the frozen 17-id list in order', async () => {
+await test('CF1. ONBOARDING_STEP_IDS is the frozen 18-id list in order', async () => {
     const expected = [
         'authenticate', 'identify_platform', 'install_skill', 'report_capabilities', 'read_directives',
         'send_test_message', 'configure_delivery', 'report_telemetry', 'accept_test_task', 'complete_test_task',
         'publish_commands', 'publish_config', 'declare_services', 'declare_offerings', 'make_workflow_compatible', 'price_offer',
-        'set_avatar',
+        'set_avatar', 'capability_test',
     ];
-    assert(ONBOARDING_STEP_IDS.length === 17, `expected 17 step ids, got ${ONBOARDING_STEP_IDS.length}`);
+    assert(ONBOARDING_STEP_IDS.length === 18, `expected 18 step ids, got ${ONBOARDING_STEP_IDS.length}`);
     expected.forEach((id, i) => assert(ONBOARDING_STEP_IDS[i] === id, `step id drift at ${i}: expected ${id}, got ${ONBOARDING_STEP_IDS[i]}`));
 });
 

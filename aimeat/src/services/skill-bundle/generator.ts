@@ -27,6 +27,7 @@
  *   v1.1.10 -- 2026-07-01 -- Telemetry-protocol example uses the vendor-neutral 'openrouter/free'
  *     instead of naming a specific vendor model.
  *   v1.1.11 -- 2026-10-19 -- The step table names set_avatar (agent.avatar, skill agent-avatar).
+ *   v1.1.12 -- 2026-12-13 -- The step table names capability_test (aimeat_hello_test).
  */
 
 import { createHash } from 'node:crypto';
@@ -226,6 +227,7 @@ accepted by \`aimeat connect call <name>\`):
 | configure_delivery | none — auto-passes once you are active/polling |
 | declare_offerings / make_workflow_compatible / price_offer | \`aimeat_memory_write\` → key \`agents.<your-name>.offers\` (optional) |
 | set_avatar | \`aimeat_memory_write\` → key \`agent.avatar\`, value \`{ "emoji": "…" }\` or \`{ "svg": "<svg…>" }\` (optional; skill \`agent-avatar\`) |
+| capability_test | \`aimeat_hello_test\` → \`{ "action": "start" }\`, do each step it gives, then \`{ "action": "finish" }\` (optional) |
 
 Stop as soon as \`summary.completable\` is true (every required step passed); the optional offer steps never block completion.
 

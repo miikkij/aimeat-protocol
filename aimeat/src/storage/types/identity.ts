@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Identity + principal record types (owners, agents, ecosystem apps, GHII, sessions, personal nodes, agent activity). Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.17.0 — 2026-12-13 — AgentRecord.identities, helloFacts and capabilityMap: the agent's identities
+ *     in other systems, what it said in the introduction, and the node's grading of its capability
+ *     test (migration 0161).
  *   v1.16.0 — 2026-12-05 — AgentRecord.managedBy and managedGroups: an agent the organisation's
  *     identity provider connected, and the groups that bound its permissions (migration 0150).
  *   v1.15.0 — 2026-11-19 — AgentRecord.taskStartAppWaits: the owner makes an app's start of a task
@@ -130,6 +133,12 @@ export interface AgentRecord {
   activityStats?: AgentActivityStats;
   modulesLoaded?: string[];
   agentLimitations?: string[];
+  /** The agent's identities in other systems (Entra, an A2A card, a DID…); never a source of rights. */
+  identities?: AgentIdentity[];
+  /** What the agent said about how it works in the introduction (services/onboarding/hello-facts.ts). */
+  helloFacts?: AgentHelloFacts;
+  /** The latest capability test the node graded (services/onboarding/capability-test.ts). */
+  capabilityMap?: AgentCapabilityMap;
   // Webhook delivery (Phase A push layer)
   webhookUrl?: string;
   webhookSecret?: string;
@@ -716,6 +725,63 @@ export interface AgentTechnicalCapability {
   name: string;
   type: 'mcp' | 'skill' | 'tool';
   verified: boolean;
+}
+
+/**
+ * One identity of an agent in another system. `system` is a free word (entra, okta, spiffe, aws,
+ * a2a, did, webbotauth, erc8004, xai, ee-agent…), so a new system needs no code. `status` says who
+ * stands behind it: the agent said so, the owner added it, or the node checked it with `method`.
+ */
+export interface AgentIdentity {
+  system: string;
+  id: string;
+  /** The issuer or trust domain (an Entra tenant, a SPIFFE trust domain, a card's host). */
+  issuer?: string;
+  /** Where the node fetches what it checks: an A2A card, a DID document, a key directory. */
+  url?: string;
+  status: 'claimed' | 'added_by_owner' | 'verified';
+  method?: 'key_on_web' | 'oidc' | 'certificate' | 'chain';
+  verifiedAt?: string;
+  /** Why the last check failed, in the node's words; cleared when a check passes. */
+  checkError?: string;
+  addedAt: string;
+}
+
+/** How the agent said it works, in the introduction. Fills the existing fields; it is no kind. */
+export interface AgentHelloFacts {
+  /** A person talks to it directly (a suggestion for the mode; the owner decides the mode). */
+  talksDirectly?: boolean;
+  where?: 'computer' | 'this_node' | 'another_service';
+  wakes?: Array<'task' | 'routine' | 'message' | 'record' | 'push'>;
+  /** About how long one task takes, in minutes. */
+  taskMinutes?: number;
+  /** The skills it took into use from the handbook's list. */
+  skills?: string[];
+  at: string;
+}
+
+/** One graded item of the capability test. */
+export interface AgentCapabilityItem {
+  id: 'handbook' | 'skills' | 'memory' | 'error_recovery' | 'scope' | 'task' | 'message' | 'wake';
+  result: 'pass' | 'partial' | 'fail' | 'skipped';
+  /** What the node saw, in plain words (shown on the agent's page). */
+  note: string;
+}
+
+/** The node's grading of one capability test run. */
+export interface AgentCapabilityMap {
+  runId: string;
+  startedAt: string;
+  finishedAt?: string;
+  /** The model and the platform version the test ran on; another one makes the map stale. */
+  model?: string;
+  platform?: string;
+  platformVersion?: string;
+  items: AgentCapabilityItem[];
+  level?: 'good' | 'weaknesses' | 'not_yet';
+  suggestions?: string[];
+  /** The test's own data while it runs (the drawn questions and the expected answers); never shown. */
+  pending?: Record<string, unknown>;
 }
 
 export interface AgentActivityStats {

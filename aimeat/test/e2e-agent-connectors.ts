@@ -22,6 +22,8 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-connectors
  * @version-history
+ *   v1.4.0 — 2026-12-13 — The kinds are gone (decision on the agent's identities and capability test,
+ *     ruling 2): every worker carries run_mode, used_by_app, introduced and capability, and no kind.
  *   v1.3.0 — 2026-12-12 — The Agents page's read (GET /v1/home/agents?all=1): every worker with its
  *     kind, the owner's own grouping (home.agents.kinds) over the kind the node tells, `recent` and
  *     `failing`; and the same read refused to an agent carrying the owner's name.
@@ -548,16 +550,16 @@ async function run() {
         assert(bare?.when === 'ask' && JSON.stringify(bare?.watches) === '[]', `no space named, so it works when asked, got ${JSON.stringify({ when: bare?.when, watches: bare?.watches })}`);
     });
 
-    await test('the Agents page reads every worker with its kind, and the owner\'s own grouping wins', async () => {
-        const kindOf = async (auth: Record<string, string>) => ((await homeAgents(auth, '?all=1')).body.data.workers as any[]).find(w => w.name === 'late-watcher')?.kind;
+    await test('the Agents page reads every worker with its facts and no kind', async () => {
+        const watcherOf = async (auth: Record<string, string>) => ((await homeAgents(auth, '?all=1')).body.data.workers as any[]).find(w => w.name === 'late-watcher');
         const r = await homeAgents(authA, '?all=1');
         const workers = (r.body.data?.workers ?? []) as any[];
-        assert(r.status === 200 && workers.length === r.body.data.worker_total && workers.every(w => ['agent', 'routine', 'app'].includes(w.kind)) && await kindOf(authA) === 'agent',
-            `every worker with a kind, a task runner with no schedule an agent: ${r.status} ${JSON.stringify(workers.map(w => [w.name, w.kind]))} of ${r.body.data?.worker_total}`);
+        const facts = (w: any) => !('kind' in w) && (w.run_mode === null || typeof w.run_mode === 'string') && typeof w.used_by_app === 'boolean' && typeof w.introduced === 'boolean' && w.capability === null;
+        assert(r.status === 200 && workers.length === r.body.data.worker_total && workers.every(facts),
+            `every worker with its facts: ${r.status} ${JSON.stringify(workers.map(w => [w.name, w.kind, w.run_mode, w.used_by_app, w.introduced]))} of ${r.body.data?.worker_total}`);
+        const watcher = await watcherOf(authA); assert(watcher?.used_by_app === false && watcher.connector !== null, `a computer runs late-watcher, so no app uses it: ${JSON.stringify(watcher)}`);
         assert(Array.isArray(r.body.data.failing) && ((await homeAgents(authA)).body.data.recent as any[]).length === 0, 'failing comes with all, and recent work only with all');
-        assert((await json('/v1/memory', { method: 'POST', headers: authA, body: JSON.stringify({ key: 'home.agents.kinds', value: { kinds: { 'late-watcher': 'routine' } } }) })).status === 201
-            && await kindOf(authA) === 'routine', 'the grouping is written, and the owner\'s grouping wins over the node\'s');
-        assert(await kindOf(authB) === undefined && (await homeAgents({ Authorization: `Bearer ${seatServer.token}` }, '?all=1')).status === 403, 'no other owner, nor an agent, reads the whole list');
+        assert(await watcherOf(authB) === undefined && (await homeAgents({ Authorization: `Bearer ${seatServer.token}` }, '?all=1')).status === 403, 'no other owner, nor an agent, reads the whole list');
     });
 
     await test('the home\'s agents are the owner\'s in person, and never another account\'s', async () => {

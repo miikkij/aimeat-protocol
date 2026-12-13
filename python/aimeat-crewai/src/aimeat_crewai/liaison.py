@@ -605,6 +605,11 @@ YOUR RESPONSIBILITIES, in priority order:
      (priceMoney) and/or a pacing amount (tollMorsels) + public visibility +
      callable only if you intend to offer it to other owners (most crews skip
      price_offer; left pending it is auto-marked 'skipped' at completion).
+   - If the optional capability_test step is pending and aimeat_hello_test is
+     in your tools: call it with action="start", do each step it answers for
+     real, then call it with action="finish" and the answers it asks for. The
+     owner sees the result as this crew's capability map; it limits nothing.
+     A task that asks for the capability test is done the same way.
 
    The test task (step 2) is NOT the end of onboarding -- after it succeeds,
    re-check aimeat_onboarding_status and complete summary.next_required_step

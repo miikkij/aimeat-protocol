@@ -26,6 +26,8 @@ Typical use:
 See the package README and `examples/` for full recipes.
 
 Changelog:
+  0.44.0 -- 2026-12-13 -- The daemon's liaison loads `aimeat_hello_test` when the node offers it, and
+    takes the optional capability test during onboarding and when a task asks for it.
   0.43.0 -- 2026-12-12 -- `build_offer` takes `buyers_without_account` and `per_buyer_daily_limit`:
     whether an agent with no account on the node may buy the work, and its paid purchases a day.
   0.42.0 -- 2026-12-09 -- The liaison fills `model` on `aimeat_task_complete` with the model its LLM
@@ -290,7 +292,7 @@ from .workflow_spec import (
 
 # Kept in step with pyproject BY HAND, which is why it was wrong: 0.20.0 shipped announcing
 # itself as 0.19.0, and the first crew to install it reported the mismatch before we saw it.
-__version__ = "0.43.0"
+__version__ = "0.44.0"
 
 __all__ = [  # noqa: RUF022 -- grouped by topic with the version each group arrived in; alphabetical order would scatter those comments away from what they name
     "__version__",

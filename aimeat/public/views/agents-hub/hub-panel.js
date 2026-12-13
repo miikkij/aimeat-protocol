@@ -19,6 +19,10 @@
  * @structure ResultsPart({ item, tasks, onChanged }) · LinksPart({ item, record }) · SettingsPart({ item, record, connectors, onChanged })
  * @usage html`<${ResultsPart} item=${item} tasks=${work.tasks} onChanged=${reload} />`
  * @version-history
+ *   v3.2.0 — 2026-12-13 — Settings shows its identities in other systems (hub-identities.js) and how
+ *     its computer starts it; Connections shows how well it uses AIMEAT (hub-capability.js). An app's
+ *     key is told by `used_by_app`, the page kinds being gone. Settings also shows where to wake it
+ *     (hub-wake.js, wish-agentit-sivu-agentin-her-tysosoite-push-osoite-n-kyy-ja-aset).
  *   v3.1.0 — 2026-12-12 — Its identity, whether it starts by itself and where its results are saved
  *     explain themselves (concept.agent_identity, agent.self_start, agent.results_place).
  *   v3.0.0 — 2026-12-12 — The narrow panel beside the conversation goes: its parts are tabs of the
@@ -49,6 +53,9 @@ import { machineName } from '/views/home/agents-band.js';
 import { placeWords, WorkplaceEditor } from '/views/home/agent-ties-parts.js';
 import { HowItWorks } from '/views/agents-hub/hub-howto.js';
 import { w, isTalkAi } from '/views/agents-hub/hub-words.js';
+import { HubIdentities } from '/views/agents-hub/hub-identities.js';
+import { HubWake } from '/views/agents-hub/hub-wake.js';
+import { HubCapability } from '/views/agents-hub/hub-capability.js';
 
 /** The computer the agent works on, with the way to move it to another one in place. */
 function ComputerPart({ item, connectors, onChanged }) {
@@ -73,7 +80,10 @@ function ComputerPart({ item, connectors, onChanged }) {
       state: pc ? (pc.online ? 'fine' : 'attention') : 'attention',
       sub: pc ? (pc.online ? w('panel.on', 'On now') : (seen ? w('panel.offSeen', 'Not on · last connected {when}').replace('{when}', ago(seen)) : w('panel.off', 'Not on'))) : undefined,
       action: !moving && others.length > 0 ? html`<${Action} small onClick=${() => setMoving(true)}>${w('panel.move', 'Change')}<//>` : undefined,
-    }]} />
+    }, item.run_mode && {
+      k: w('panel.runMode', 'How it starts'),
+      v: item.run_mode === 'resident' ? w('panel.resident', 'Always on: the computer keeps it running') : w('panel.spawn', 'The computer starts it when work arrives'),
+    }].filter(Boolean)} />
     ${moving ? html`
       <${Choice} boxed cols=${2} ariaLabel=${w('problem.moveTo', 'Move it to')} value=${target} onChange=${setTarget}
         options=${others.map((c) => ({ value: c.id, label: machineName(c), hint: c.online ? w('problem.pcOn', 'On now') : w('problem.pcOff', 'Not on') }))} />
@@ -131,10 +141,11 @@ export function LinksPart({ item, record }) {
         { k: 'AIMEAT', v: w('links.aimeat', 'Reads and writes your memory, workspaces and tasks'), sub: w('links.always', 'Always on') },
         ...(item.watches ?? []).map((s) => ({ k: w('links.space', 'Workspace space'), v: s.space, sub: w('links.watchesSub', 'A new record there gives it work') })),
         ...(item.apps ?? []).map((a) => ({ k: w('links.app', 'App'), v: a.name || a.filename, sub: w('links.appSub', 'Shows its work') })),
-        item.kind === 'app' && { k: w('links.appKey', 'Used by an app'), v: w('links.appKeyText', 'An app uses this agent to do one job. You see here what it may do.') },
+        item.used_by_app && { k: w('links.appKey', 'Used by an app'), v: w('links.appKeyText', 'An app uses this agent to do one job. You see here what it may do.') },
         { k: w('links.rights', 'What it may do'), v: areaLine(scopes, t),
           sub: (record?.invites_people ?? invitesPeople(scopes)) ? invitesSentence(t) : undefined },
       ].filter(Boolean)} />
+      <${HubCapability} item=${item} />
     <//>`;
 }
 
@@ -154,6 +165,8 @@ export function SettingsPart({ item, record, connectors, onChanged }) {
         { k: html`<${HelpLabel} term="concept.agent_identity">${w('links.id', 'Its identifier (GAII)')}<//>`, v: html`<${Code}>${record?.gaii || item.name}<//>` },
         record?.credential?.state && { k: w('links.signin', 'Sign-in'), v: record.credential.state === 'ok' ? w('links.signinOk', 'In order') : w('links.signinAttention', 'Needs a look') },
       ].filter(Boolean)} />
+      <${HubWake} item=${item} record=${record} />
+      <${HubIdentities} item=${item} />
       <${Actions}><${Action} href=${settings}>${w('links.all', 'All its settings in Settings & Controls →')}<//><//>
     <//>`;
 }

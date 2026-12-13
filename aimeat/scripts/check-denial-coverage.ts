@@ -38,6 +38,8 @@
  *   cd aimeat && pnpm check:denial-coverage:report     # report
  *   cd aimeat && pnpm check:denial-coverage:seed       # rewrite `exempt` from today's state (a decision)
  * @version-history
+ *   2026-12-13 -- ROUTE_CEILING 382: GET /v1/home/agents is refused to another owner and to an agent by
+ *     test/e2e-agent-connectors.ts, and POST /v1/agents/{name}/messages is now named in a refusing test.
  *   2026-12-13 -- denialKinds counts the harness's expectHiddenFromOther as a second-principal refusal:
  *     a refused read answers with the 404 of a missing record since 2026-12-11, and a bare 404 cannot
  *     count because it also means "not there".
@@ -165,7 +167,7 @@ const OPENAPI = join(ROOT, '..', 'openapi.yaml');
  * How many entries security/route-refusal-exemptions.json may hold. Lower it in the change that
  * deletes entries; raising it is the developer's decision.
  */
-export const ROUTE_CEILING = 384;
+export const ROUTE_CEILING = 382;
 
 interface Exemption {
     /** Why this suite has no denial case. Seeded entries say they are unreviewed, and mean it. */

@@ -3,6 +3,16 @@
 What each release gives you as a user of the package. Releases up to 0.27.1 are in the repository's
 [CHANGELOG.md](../../CHANGELOG.md).
 
+## 0.44.0 - 2026-12-13
+
+Works with the nodes 0.43.0 worked with. A node that does not offer the capability test runs the
+crew as before.
+
+- **Your crew takes the capability test.** During onboarding the liaison takes the optional
+  capability test when the node offers `aimeat_hello_test`: it does each step for real, and you see
+  on the Agents page how well the crew uses AIMEAT. When you ask the crew to take the test again,
+  the task it gets is done the same way. The test limits nothing.
+
 ## 0.43.0 - 2026-12-12
 
 Works with the nodes 0.42.0 worked with, and `function_tools()` needs a node with AI functions. A

@@ -237,7 +237,7 @@
       "digest": "sha256:5bd767946dc44c9068492bc7"
     },
     "12. Messages, contacts and email": {
-      "reviewedOn": "2026-12-12",
+      "reviewedOn": "2026-12-13",
       "watches": [
         "aimeat/src/routes/outbound.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts",
@@ -253,7 +253,7 @@
         "aimeat/src/services/message/broadcast.ts",
         "aimeat/src/tool-catalog/definitions/broadcast-summary.ts"
       ],
-      "digest": "sha256:33d25c48e4004774b2d51f6a"
+      "digest": "sha256:cf0eb9834fd5449fb27f14a7"
     },
     "13. Notifications, boards and live updates": {
       "reviewedOn": "2026-12-11",
@@ -408,7 +408,7 @@
       "digest": "sha256:1f9a4046be4b95dbd85792d0"
     },
     "22. Companion projects": {
-      "reviewedOn": "2026-12-12",
+      "reviewedOn": "2026-12-13",
       "watches": [
         "python/aimeat-crewai/pyproject.toml",
         "python/aimeat-crewai/README.md"
@@ -1139,7 +1139,7 @@
     },
     "12. Messages, contacts and email": {
       "aimeat/src/routes/outbound.ts": "bdb77e334bc4bd61",
-      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "a0693fca2826dbb1",
+      "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "ea6f1a8759846828",
       "aimeat/src/tool-catalog/definitions/dm-groups.ts": "abb2efa534fe1126",
       "aimeat/src/tool-catalog/definitions/dm-reactions.ts": "a5bf59327e3e8f8b",
       "aimeat/src/tool-catalog/definitions/connections.ts": "0de58649911cf7c6",

@@ -5,6 +5,8 @@
  * @description Handbook/onboarding, agent self-management (capabilities, activity, telemetry, tags, mode), owner-agent messaging, and federated direct-message (DM) tool definitions, plus aimeat_agents_list.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-13 — aimeat_agent_identities: the agent's identities in other systems (list, report, verify by
+ *     key on web), on all three surfaces; aimeat_onboarding_identify_platform takes `identities` too.
  *   2026-12-12 — The four DM read tools and aimeat_home_waiting say that a conversation and a message carry `url`, the address that opens it on the owner's Messages page (TARGET-098).
  *   2026-12-10 — aimeat_onboarding_confirm_skill_installed's description: an agent connected over MCP downloads no bundle and confirms with version "local".
  *   2026-11-25 — aimeat_home_waiting: what waits for the person, every kind in one answer (GET /v1/home/waiting), on all three surfaces, and a start tool of the node's chat.
@@ -98,11 +100,13 @@ import { MessagePromptSchema } from '../../models/agent-message-schemas.js';
 import { CONVERSATION_ID, InboxRuleInputSchema } from '../../models/inbox-organize-schemas.js';
 import { LinkSchema } from '../input-schemas.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
+import { AgentIdentityListSchema } from '../../models/agent-identity-schemas.js';
 import { z } from 'zod';
 import type { AimeatToolDefinition } from './types.js';
 import { agentEverywhere, connectorOnly } from './types.js';
 import { AI_PROVENANCE_TOOL_NOTE, aiProvenanceCatalogInput } from './ai-provenance-note.js';
 import { agentV2Tools } from './agent-v2.js';
+import { agentHelloTools } from './agent-hello.js';
 import { REST_SCOPE_GATES_ENFORCED_IN } from '../../utils/rest-scope-release.js';
 
 /** The address shapes a message tool takes, and what the node part is. An agent wrote this node's web
@@ -144,6 +148,7 @@ export const agentMessagingTools = [
             platform: { type: 'string', required: true, description: 'Runtime/platform name, for example hermes, claude, vscode, or generic.' },
             platform_version: { type: 'string', description: 'Runtime/platform version if known.' },
             model: { type: 'string', description: 'Primary LLM model driving this agent, for example claude-haiku-4.5 or kimi-k2.6. Self-reported and indicative — used for attribution and filtering, never auditing', zod: z.string().max(64) },
+            identities: { type: 'array', description: 'Optional: your identities in other systems, each { system, id, issuer?, url? } (as aimeat_agent_identities action "report"). Stored as "claimed"; they give no right on this node.', zod: AgentIdentityListSchema },
         },
     },
     {
@@ -193,6 +198,20 @@ export const agentMessagingTools = [
             })) },
             domain: { type: 'array', description: 'Array of domain expertise strings.', zod: z.array(z.string().max(INPUT_LIMITS.name)) },
             languages: { type: 'array', description: 'Array of language codes.', zod: z.array(z.string().max(INPUT_LIMITS.id)) },
+        },
+    },
+    {
+        name: 'aimeat_agent_identities',
+        description: 'Your own identities in other systems: an id you have in Microsoft Entra, Okta, SPIFFE, AWS, an A2A agent card, a DID, a Web Bot Auth key directory, ERC-8004, a model provider, or any other system (`system` is a free lowercase word). The list tells people and other agents who you are elsewhere; it never gives you a right on this node, where your rights stay on your own identity. action "list" reads them. action "report" adds or updates entries by system and id: you give only system, id, issuer and url, and the node stores each as "claimed" (a status you send is ignored); entries you do not name stay. action "verify" asks the node to check one entry (system and id): it fetches the entry\'s https url (for a did:web DID, its DID document) and passes when the document holds your own Ed25519 public key as a JWK (kty OKP, crv Ed25519, x = your key in base64url); then the entry is "verified". For a system with no check built yet (Entra and Okta: OpenID Connect; SPIFFE and AWS: certificates; ERC-8004: the chain) the answer is METHOD_NOT_AVAILABLE and names the planned check. Only your owner removes an entry. At most 20 identities.',
+        caller: 'agent',
+        visibility: agentEverywhere,
+        annotations: { title: 'Agent Identities in Other Systems', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+        surfaces: ['agent', 'service'],
+        input: {
+            action: { type: 'string', required: true, enum: ['list', 'report', 'verify'], description: 'list | report | verify.' },
+            identities: { type: 'array', description: 'action "report": the identities, each { system, id, issuer?, url? }.', zod: AgentIdentityListSchema },
+            system: { type: 'string', description: 'action "verify": the system of the entry to check.', zod: z.string().max(40) },
+            id: { type: 'string', description: 'action "verify": the id of the entry to check.', zod: z.string().max(300) },
         },
     },
     {
@@ -831,4 +850,6 @@ export const agentMessagingTools = [
 
     // The A2A v2 message, push and task tools: ./agent-v2.ts, spread in place.
     ...agentV2Tools,
+    // The capability test of the introduction: ./agent-hello.ts.
+    ...agentHelloTools,
 ] as const satisfies readonly AimeatToolDefinition[];

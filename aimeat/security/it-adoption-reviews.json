@@ -48,7 +48,8 @@
         "aimeat/src/config/visibility.ts",
         "aimeat/src/services/packages/catalogue/default-repository.ts",
         "aimeat/src/services/job-seeding.ts",
-        "aimeat/src/services/packages/catalogue/place-buy.ts"
+        "aimeat/src/services/packages/catalogue/place-buy.ts",
+        "aimeat/src/services/agent/identities.ts"
       ],
       "digest": "sha256:e5c9772a0bc40a56869e69a8"
     },
@@ -402,7 +403,8 @@
       "aimeat/src/config/visibility.ts": "43c069405c3d7a85",
       "aimeat/src/services/packages/catalogue/default-repository.ts": "14c4881b38687511",
       "aimeat/src/services/job-seeding.ts": "c25bb6253e8bb032",
-      "aimeat/src/services/packages/catalogue/place-buy.ts": "da5fbb7d0af90207"
+      "aimeat/src/services/packages/catalogue/place-buy.ts": "da5fbb7d0af90207",
+      "aimeat/src/services/agent/identities.ts": "ac6f22fa0ec51abf"
     },
     "03-shared-responsibility.md": {
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",

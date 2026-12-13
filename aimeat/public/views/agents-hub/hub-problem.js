@@ -18,6 +18,7 @@
  * @usage const problem = problemOf(item, record, work.tasks, failing, hub.connectors);
  *   html`<${HubProblem} item=${item} record=${record} problem=${problem} connectors=${hub.connectors} onChanged=${reload} />`
  * @version-history
+ *   v1.2.0 — 2026-12-13 — An app's key is told by `used_by_app` (the page kinds are gone).
  *   v1.1.0 — 2026-12-12 — A computer that is off is a matter of bringing it back (canvas M2): three
  *     steps and a line that waits for the computer, which the live stream clears; moving the agent
  *     and cancelling the task are under "Other ways". An agent with no computer offers "Add a
@@ -75,7 +76,7 @@ export function problemOf(item, record, tasks, failing, connectors) {
     short: w('problem.signin.shortEnded', 'Cannot start: its sign-in has ended'),
     title: w('problem.signin.titleEnded', '{name} cannot sign in').replace('{name}', name),
     text: w('problem.signin.text', 'An agent renews its sign-in itself while it works. When the sign-in has already ended, connect the agent again the same way you connected it the first time: from the computer it works on, or from your own AI.') } : null;
-  if (isTalkAi(item) || item.kind === 'app') return signin;
+  if (isTalkAi(item) || item.used_by_app) return signin;
   // A computer that is off comes first: the agent can renew nothing while it is off.
   if (item.connector && !item.connector.online && waiting > 0) {
     const pc = (connectors ?? []).find((c) => c.id === item.connector.id);

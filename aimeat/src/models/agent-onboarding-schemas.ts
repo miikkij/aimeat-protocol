@@ -9,6 +9,8 @@
  *   - Step-specific confirmation schemas (IdentifyPlatformSchema, etc.)
  *   - createDefaultSteps() -- factory for fresh onboarding step list
  * @version-history
+ *   2026-12-13 — capability_test, an optional step in every flow (order 18): one finished run of
+ *     aimeat_hello_test. The full flow has 18 steps, task-runner 9, workstation 6.
  *   2026-11-13 — VALID_MODES moved here unchanged from routes/agents/constants.ts, beside AgentMode, so
  *     the agent profile service no longer imports a route file (structure programme 2026-11, unit 4).
  *   Avatar — 2026-10-19 — set_avatar, an optional step in every flow: the agent writes its own picture
@@ -61,6 +63,7 @@ export const ONBOARDING_STEP_IDS = [
   'make_workflow_compatible',
   'price_offer',
   'set_avatar',
+  'capability_test',
 ] as const;
 
 export type OnboardingStepId = typeof ONBOARDING_STEP_IDS[number];
@@ -94,6 +97,7 @@ const STEP_DESCRIPTIONS: Record<string, string> = {
   make_workflow_compatible: 'agentOnboarding.stepDescriptions.make_workflow_compatible',
   price_offer: 'agentOnboarding.stepDescriptions.price_offer',
   set_avatar: 'agentOnboarding.stepDescriptions.set_avatar',
+  capability_test: 'agentOnboarding.stepDescriptions.capability_test',
 };
 
 const STEP_DEFINITIONS: StepDefinition[] = [
@@ -119,6 +123,9 @@ const STEP_DEFINITIONS: StepDefinition[] = [
   // The agent's own picture at agent.avatar (services/agent/avatar.ts). Optional and in every flow,
   // because a workstation Claude or Codex is exactly the agent a person most wants to recognise.
   { id: 'set_avatar', order: 17, title: 'Set Your Avatar', description: STEP_DESCRIPTIONS.set_avatar, required: false, validationMethod: 'automatic' },
+  // The capability test (services/onboarding/capability-test.ts): a recommendation, never a gate,
+  // in every flow. It passes when the agent has finished one run of aimeat_hello_test.
+  { id: 'capability_test', order: 18, title: 'Take the Capability Test', description: STEP_DESCRIPTIONS.capability_test, required: false, validationMethod: 'automatic' },
 ];
 
 export type StepActor = 'agent' | 'server';
@@ -276,6 +283,13 @@ export const STEP_HOWTO: Readonly<Record<OnboardingStepId, StepHowTo>> = Object.
     // The built-in skill agent-avatar has templates and the rules.
     args: { key: 'agent.avatar', value: { emoji: '🦊' } },
   },
+  capability_test: {
+    actor: 'agent', automatic: true, gatesCompletion: false, validationMethod: 'automatic',
+    tool: 'aimeat_hello_test',
+    restEndpoint: { method: 'POST', path: '/v1/agents/{name}/hello-test' },
+    // start answers the questions, the situation and the next calls; finish grades all eight items.
+    args: { action: 'start' },
+  },
 });
 
 export function getStepHowTo(stepId: string): StepHowTo | undefined {
@@ -303,6 +317,7 @@ const TASK_RUNNER_STEP_IDS: ReadonlyArray<OnboardingStepId> = [
   'complete_test_task',
   'publish_config',
   'set_avatar',
+  'capability_test',
 ];
 
 /**
@@ -323,6 +338,7 @@ const WORKSTATION_STEP_IDS: ReadonlyArray<OnboardingStepId> = [
   'report_capabilities',
   'read_directives',
   'set_avatar',
+  'capability_test',
 ];
 
 export type AgentMode = 'autonomous' | 'interactive' | 'task-runner' | 'coordinator' | 'workstation';

@@ -17,6 +17,7 @@
  * @structure HubArea({ item, record, work, problem, connectors, tab, onTab, onChanged, onAddComputer })
  * @usage html`<${HubArea} item=${item} record=${rec} work=${work} problem=${p} connectors=${list} tab=${t} onTab=${setTab} onChanged=${reload} onAddComputer=${addPc} />`
  * @version-history
+ *   v1.2.0 — 2026-12-13 — The subject ends with how well it uses AIMEAT (capabilityWord).
  *   v1.1.0 — 2026-12-12 — The head's mark is one short word (needs you, working now, stopped) and
  *     the state line leads the subject, so a phone shows the agent's whole name.
  *   v1.0.0 — 2026-12-12 — Initial (canvas M1 and M2, decision-agentit-sivulla-yksi-lista-ilman-lajiryhmi-rutiinit-ovat-age).
@@ -33,7 +34,7 @@ import { ConversationBody, ConversationComposer } from '/views/agents-hub/hub-ag
 import { HubRoutines } from '/views/agents-hub/hub-routines.js';
 import { ResultsPart, LinksPart, SettingsPart } from '/views/agents-hub/hub-panel.js';
 import { howItWorks } from '/views/agents-hub/hub-howto.js';
-import { w, whereLine, stateLine } from '/views/agents-hub/hub-words.js';
+import { w, whereLine, stateLine, capabilityWord } from '/views/agents-hub/hub-words.js';
 
 /** The tabs of one agent, in their order. */
 export const AREA_TABS = ['talk', 'routines', 'results', 'links', 'settings'];
@@ -60,7 +61,7 @@ export function HubArea({ item, record, work, problem, connectors, tab, onTab, o
     : item.stopped ? w('state.stopped', 'Stopped')
       : item.active > 0 ? w('state.working', 'Working now') : '';
   const subject = [problem ? '' : stateLine(item, null), item.description,
-    whereLine({ ...item, client: record?.mcp_client || item.client }), startWord(item, record)]
+    whereLine({ ...item, client: record?.mcp_client || item.client }), startWord(item, record), capabilityWord(item)]
     .filter(Boolean).join(' · ');
   const label = (t) => w(`tab.${t}`, { talk: 'Conversation', routines: 'Routines', results: 'Results', links: 'Connections', settings: 'Settings' }[t]);
   return html`

@@ -12,6 +12,7 @@
  * @usage
  *   import { RUNBOOK_SKILL_ENTRIES } from './builtin-skills.runbooks.js';
  * @version-history
+ *   2026-12-13 -- manage-my-agents: an agent's identities in other systems and its capability map.
  *   2026-12-13 -- manage-my-agents: a change to a public record or file waits in one grouped request (public-update).
  *   2026-12-06 -- node-operations: the inventory's import, invite and ask actions and the approved-programs settings; manage-my-agents: stop with reach and dry_run, a managed agent's scopes_now and left-out refusals, and agent mandates (aimeat_mandate, mandate on aimeat_dm_send).
  *   2026-12-05 -- manage-my-agents: an agent the owner's organisation manages (managed_by).
@@ -407,6 +408,14 @@ Ask what the agent should do, then name the kind, where it runs and who pays:
   gives the agent nothing on this node, and it names only permissions the agent already holds. The
   agent shows it by passing its id as \`mandate\` to \`aimeat_dm_send\` or \`aimeat_mcp_call\`.
   \`MANDATES_OFF\` means the operator has not switched mandates on (\`agents.mandates\`, off by default).
+- **Who an agent is elsewhere, and how well it uses AIMEAT.** An agent can name its identities in
+  other systems (Entra, Okta, an A2A card, a DID and others); \`GET /v1/agents/<name>/identities\` lists
+  them, and each is "the agent said so" until AIMEAT checks it. None of them gives the agent a
+  permission here. Its capability map (\`GET /v1/agents/<name>/capability-map\`) says how well it did
+  eight things in a short test: say the level and the items it did not pass, in plain words. When the
+  owner wants a new test, give the agent a task that asks it to take the test (\`aimeat_task_create\`),
+  or they press the button on the agent's Connections tab; the agent takes the test itself with
+  \`aimeat_hello_test\`. The level limits nothing by itself.
 
 Where agents run, for the owner:
 

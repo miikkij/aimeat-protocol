@@ -8,6 +8,7 @@
  * @structure identityMethods
  * @usage Object.assign(SqliteStorage.prototype, identityMethods) in ../index.ts
  * @version-history
+ *   v1.16.0 — 2026-12-13 — identities, helloFacts and capabilityMap on update and read, JSON in TEXT (migration 0161).
  *   2026-12-13 — deleteAgent clears the agent's Agent v2 tasks, turns and push targets
  *     (repos/agent-v2-erasure.ts).
  *   v1.15.0 — 2026-12-05 — managedBy and managedGroups on create, update and read; the groups are a JSON list in TEXT (migration 0150).
@@ -391,7 +392,7 @@ export const identityMethods = {
        runMode = ?, runtimeSource = ?, identityVersion = ?, cardJws = ?, cardIssuedAt = ?, enrolledAt = ?,
        mcpClient = ?, mcpLastSeen = ?, taskStart = ?, stoppedAt = ?, stoppedBy = ?, clearance = ?, taskStartFloor = ?,
        credentialsValidAfter = ?, taskStartAppWaits = ?, pqPublicKey = ?, pqPinnedAt = ?,
-       managedBy = ?, managedGroups = ?
+       managedBy = ?, managedGroups = ?, identities = ?, helloFacts = ?, capabilityMap = ?
        WHERE gaii = ?`
     ).run(
       updated.name, updated.owner,
@@ -443,6 +444,9 @@ export const identityMethods = {
       updated.pqPinnedAt ?? null,
       updated.managedBy ?? null,
       updated.managedBy ? JSON.stringify(updated.managedGroups ?? []) : null,
+      updated.identities ? JSON.stringify(updated.identities) : null,
+      updated.helloFacts ? JSON.stringify(updated.helloFacts) : null,
+      updated.capabilityMap ? JSON.stringify(updated.capabilityMap) : null,
       gaii,
     );
     return updated;
@@ -527,6 +531,9 @@ export const identityMethods = {
     if (row.activityStats) record.activityStats = JSON.parse(row.activityStats as string);
     if (row.modulesLoaded) record.modulesLoaded = JSON.parse(row.modulesLoaded as string);
     if (row.agentLimitations) record.agentLimitations = JSON.parse(row.agentLimitations as string);
+    if (row.identities) record.identities = JSON.parse(row.identities as string);
+    if (row.helloFacts) record.helloFacts = JSON.parse(row.helloFacts as string);
+    if (row.capabilityMap) record.capabilityMap = JSON.parse(row.capabilityMap as string);
     if (row.languages) record.languages = JSON.parse(row.languages as string);
     if (row.webhookUrl) record.webhookUrl = row.webhookUrl as string;
     if (row.webhookSecret) record.webhookSecret = row.webhookSecret as string;

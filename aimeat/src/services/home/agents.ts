@@ -23,14 +23,23 @@
  *   `ask`. The crew definition is read only for the agents that are listed, because it is one memory
  *   read each.
  *
- *   THE WHOLE LIST (`all`). The Agents page (canvas K1, 2026-12-12) lists every agent in four groups
- *   (services/home/agent-kinds.ts), so `all` lists every worker and every connected agent, reads
- *   each worker's definition to tell a routine from an agent, and adds the person's recent work
- *   across all agents and the agents whose last two tasks failed (services/home/agent-work-feed.ts).
+ *   THE WHOLE LIST (`all`). The Agents page (canvas K1, 2026-12-12) lists every agent, so `all` lists
+ *   every worker and every connected agent, reads each worker's definition, and adds the person's
+ *   recent work across all agents and the agents whose last two tasks failed
+ *   (services/home/agent-work-feed.ts).
+ *
+ *   WHAT AN AGENT IS, in the fields the record already has, never in a kind of its own (decision
+ *   decision-agentin-tunnukset-ja-hello-integraation-kyvykkyyskoe-viisi-l, ruling 2, 2026-12-13):
+ *   `run_mode` (resident or spawn), `when`, the computer, `used_by_app` (nothing on this node runs
+ *   it), `introduced` (it named its platform in the hello integration) and `capability` (the level
+ *   of its last capability test).
  * @structure HomeWorker · WatchedSpace · HomeAgentsView · readHomeAgents(deps, owner, limit, only?, opts?)
  * @usage const view = await readHomeAgents({ config, storage }, owner, 5);
  *        const page = await readHomeAgents({ config, storage }, owner, 0, undefined, { all: true });
  * @version-history
+ *   v1.8.0 — 2026-12-13 — `kind` and the person's grouping record are gone: the page shows the
+ *     agent's existing facts. `run_mode`, `used_by_app`, `introduced` and `capability` on a worker;
+ *     `introduced` and `capability` on a connected agent.
  *   v1.7.0 — 2026-12-12 — `kind` on every worker and connected agent, the person's own grouping
  *     (`home.agents.kinds`), and with `all`: every agent, `recent` and `failing`
  *     (wish-agentit-sivu-kanvaksen-mukaan-lista-keskustelu-paneeli-verkk).
@@ -61,7 +70,7 @@ import { logger } from '../../utils/logger.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { stoppedView } from '../agent/stop-rules.js';
-import { kindOfWorker, readKindOverrides, type AgentKind } from './agent-kinds.js';
+import { publicCapabilityMap } from '../onboarding/capability-test.js';
 import { readRecentWork, failingAgents, type WorkItem } from './agent-work-feed.js';
 
 /** How many of the person's newest tasks the whole list reads for `recent` and `failing`. */
@@ -72,11 +81,30 @@ export type WorksWhen = 'ask' | 'clock' | 'talk' | 'always' | 'records';
 /** One workspace space a crew definition names in `record_spaces`; `space` is the namespace. */
 export interface WatchedSpace { organism_id: string; ws: string; space: string }
 
+/** The last capability test in brief: its level, whether the model changed since, whether one runs. */
+export interface CapabilityBrief {
+  level: 'good' | 'weaknesses' | 'not_yet' | null;
+  finished_at: string | null;
+  stale: boolean;
+  running: boolean;
+}
+
+function capabilityBrief(a: AgentRecord): CapabilityBrief | null {
+  const map = publicCapabilityMap(a);
+  return map ? { level: map.level ?? null, finished_at: map.finishedAt ?? null, stale: map.stale, running: map.running } : null;
+}
+
 export interface HomeWorker {
   name: string;
   display_name: string;
-  /** Its group on the Agents page: agent, routine or app (or the person's own choice). */
-  kind: AgentKind;
+  /** How its computer runs it: `resident` (always on) or `spawn` (started when work arrives); null when unset. */
+  run_mode: string | null;
+  /** Nothing on this node runs it (no run mode, schedule, crew definition or computer): a key an app uses. */
+  used_by_app: boolean;
+  /** It named its platform in the hello integration. */
+  introduced: boolean;
+  /** Its last capability test; null when it has taken none. */
+  capability: CapabilityBrief | null;
   /** The agent's picture (services/agent/avatar.ts), null when it has none. */
   avatar: AvatarView | null;
   description: string;
@@ -128,7 +156,7 @@ export interface HomeAgentsView {
    * first, as many as `limit`. The home's agent page does not show them; `href` is their card in
    * Settings & Controls.
    */
-  connected: Array<{ name: string; display_name: string; client: string | null; last_seen: string | null; href: string; kind: AgentKind }>;
+  connected: Array<{ name: string; display_name: string; client: string | null; last_seen: string | null; href: string; introduced: boolean; capability: CapabilityBrief | null }>;
   /** How many such agents the person has in all. */
   connected_total: number;
   /** With `all`: the person's newest tasks across all agents, newest change first; else empty. */
@@ -197,7 +225,7 @@ async function readHomeAgentsNow(
 ): Promise<HomeAgentsView> {
   const { config, storage } = deps;
   const ownerGhii = `${owner}@${config.nodeId}`;
-  const [agents, proposals, connectors, wanted, counts, jobs, ties, overrides] = await Promise.all([
+  const [agents, proposals, connectors, wanted, counts, jobs, ties] = await Promise.all([
     loadOwnerAgents(storage, owner),
     listProposals(deps, owner),
     listConnectors(deps, owner),
@@ -205,7 +233,6 @@ async function readHomeAgentsNow(
     storage.countTasksByOwner(ownerGhii),
     storage.listScheduledJobs({ ownerScope: ownerGhii }),
     readAgentTies(deps, owner),
-    readKindOverrides(storage, ownerGhii),
   ]);
   const limit = everything ? Number.MAX_SAFE_INTEGER : limitAsked;
 
@@ -237,7 +264,7 @@ async function readHomeAgentsNow(
     // on it; the page of one agent reads it always, to know whether a message would be heard.
     let hears: boolean | null = null;
     let watches: WatchedSpace[] | null = null;
-    // The whole list reads every definition: a routine is told from an agent by what it hears.
+    // The whole list reads every definition, to tell what wakes each agent.
     let doc: Record<string, unknown> | undefined;
     if (only || everything || (a.runMode !== 'resident' && !job)) {
       doc = (await readCrewState(storage, a)).published?.doc;
@@ -245,10 +272,9 @@ async function readHomeAgentsNow(
       watches = doc ? watchedSpaces(doc) : null;
     }
     const connector = connectorOf(a.name);
-    const kind = overrides[a.name] ?? kindOfWorker({
-      runMode: a.runMode, hasJob: !!job, hears, watches: watches?.length ?? 0,
-      hasDefinition: !!doc, hasConnector: !!connector,
-    });
+    // Only the whole list and the page of one agent read every definition, so only they can say
+    // that nothing on this node runs it.
+    const usedByApp = !!(only || everything) && !a.runMode && !job && !doc && !connector;
     if (a.runMode === 'resident') when = 'always';
     else if (job) when = 'clock';
     else if (watches?.length) when = 'records';
@@ -257,7 +283,10 @@ async function readHomeAgentsNow(
     workers.push({
       name: a.name,
       display_name: a.displayName ?? a.name,
-      kind,
+      run_mode: a.runMode ?? null,
+      used_by_app: usedByApp,
+      introduced: !!a.platform,
+      capability: capabilityBrief(a),
       avatar: avatars.get(a.gaii) ?? null,
       description: a.description ?? '',
       when,
@@ -293,7 +322,8 @@ async function readHomeAgentsNow(
       .slice(0, only ? undefined : limit)
       .map(a => ({
         name: a.name, display_name: a.displayName ?? a.name, client: a.mcpClient ?? a.platform ?? null,
-        last_seen: a.lastSeen || null, href: agentPageHref(a), kind: overrides[a.name] ?? 'ai',
+        last_seen: a.lastSeen || null, href: agentPageHref(a),
+        introduced: !!a.platform, capability: capabilityBrief(a),
       })),
     connected_total: others.length,
     recent,

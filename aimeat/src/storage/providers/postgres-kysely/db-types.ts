@@ -48,6 +48,9 @@ export interface Action {
 export interface Agent {
   activityStats: Json | null;
   agentLimitations: Json | null;
+  identities: Json | null;
+  helloFacts: Json | null;
+  capabilityMap: Json | null;
   allowedOrigins: string[] | null;
   capabilities: string[] | null;
   createdAt: Generated<Timestamp>;

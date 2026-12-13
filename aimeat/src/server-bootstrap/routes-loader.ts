@@ -9,6 +9,8 @@
  *   - mountRoutes(): async entrypoint that registers routers + middleware in the correct order
  *
  * @version-history
+ *   2026-12-13 — agentHelloTestRouter (routes/agents/hello-test.ts): the capability test of the introduction and the capability map.
+ *   2026-12-13 — agentIdentitiesRouter (routes/agents/identities.ts): an agent's identities in other systems, beside the capabilities routes.
  *   2026-12-12 — commerceWebhooksRouter takes the peers: a refunded place purchase is revoked at the repository.
  *   2026-12-11 — packageCatalogueRouter takes the peers: the catalogue names the nodes that sell a package on sale.
  *   2026-12-08 — appOrganismRouter (routes/apps/organism.ts): an organism's app, beside the transfer routes.
@@ -310,6 +312,8 @@ import { adminAgentIntegrationRouter } from '../routes/admin/agent-integration.j
 import { adminSharingGroupsRouter } from '../routes/admin/sharing-groups.js';
 import { adminOrganismsRouter } from '../routes/admin/organisms.js';
 import { agentCapabilitiesRouter } from '../routes/agent-capabilities.js';
+import { agentIdentitiesRouter } from '../routes/agents/identities.js';
+import { agentHelloTestRouter } from '../routes/agents/hello-test.js';
 import { agentActivityRouter } from '../routes/agent-activity.js';
 import { agentMessagesRouter } from '../routes/agent-messages.js';
 import { messagesRouter } from '../routes/messages.js';
@@ -550,6 +554,8 @@ export async function mountRoutes(
   app.use(mailTemplatesRouter(config, storage));
   app.use(agentDirectivesRouter(config, storage, webhookDispatcher));
   app.use(agentCapabilitiesRouter(config, storage));
+  app.use(agentIdentitiesRouter(config, storage));
+  app.use(agentHelloTestRouter(config, storage));
   app.use(agentActivityRouter(config, storage));
   app.use(agentMessagesRouter(config, storage, webhookDispatcher));
   app.use(messagesRouter(config, storage, peers), messagesOrganizeRouter(config, storage));   // + the owner's archive and list rules

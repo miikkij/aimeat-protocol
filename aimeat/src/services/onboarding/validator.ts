@@ -16,6 +16,7 @@
  *   v1.2.0 -- 2026-10-11 -- price_offer passes on a money price or a pacing amount (tollMorsels), not
  *                            only the old morsel `price` (decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa).
  *   v1.3.0 -- 2026-10-19 -- set_avatar (optional, automatic): passes when agent.avatar can be shown.
+ *   v1.4.0 -- 2026-12-13 -- capability_test (optional, automatic): passes when a hello test run has finished.
  */
 
 import type { Storage, AgentOnboardingRecord, AgentOnboardingStep } from '../../storage/interface.js';
@@ -74,6 +75,8 @@ export async function validateStep(
       return validatePriceOffer(agentGaii, storage);
     case 'set_avatar':
       return validateSetAvatar(agentGaii, storage);
+    case 'capability_test':
+      return validateCapabilityTest(agentGaii, storage);
     default:
       return { passed: false, validationMethod: 'automatic', failureReason: `Unknown step: ${stepId}` };
   }
@@ -372,6 +375,19 @@ async function validatePriceOffer(agentGaii: string, storage: Storage): Promise<
  * the node can show (services/agent/avatar.ts). A record that is there and cannot be shown fails with
  * the reason, so the agent learns what to fix rather than that it is missing.
  */
+/** capability_test passes once the agent has finished one run of aimeat_hello_test (a map with finishedAt). */
+async function validateCapabilityTest(agentGaii: string, storage: Storage): Promise<StepValidationResult> {
+  const map = (await storage.getAgent(agentGaii))?.capabilityMap;
+  const ok = !!map?.finishedAt;
+  return {
+    passed: ok,
+    validationMethod: 'automatic',
+    details: ok ? { runId: map!.runId, level: map!.level ?? null, finishedAt: map!.finishedAt } : undefined,
+    failureReason: ok ? undefined
+      : 'Call aimeat_hello_test { action: "start" } and follow its answer to the end. Optional: the test shows your owner what you can do here.',
+  };
+}
+
 async function validateSetAvatar(agentGaii: string, storage: Storage): Promise<StepValidationResult> {
   const { record, parsed } = await readAvatar(storage, agentGaii);
   const ok = !!parsed && parsed.ok;
@@ -413,6 +429,8 @@ export async function checkAutoSteps(
     'declare_offerings', 'make_workflow_compatible', 'price_offer',
     // The agent's picture: ticks the moment agent.avatar holds something that can be shown.
     'set_avatar',
+    // The capability test: ticks once a run of aimeat_hello_test has finished.
+    'capability_test',
   ];
 
   const updatedSteps = [...onboarding.steps];

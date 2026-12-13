@@ -7,6 +7,8 @@
  *   max-file-lines. The Hello Integration instruction is NOT here: the Agents tab fetches it
  *   from GET /v1/prompts/hello-integration, which serves the CLI's own text.
  * @version-history
+ *   v1.4.0 — 2026-12-13 — buildAgentPrompt step 5 names the agent's other identities, and a new step 6 is
+ *     the capability test (POST /v1/agents/{name}/hello-test). The task-runner flow has 9 steps. Additive.
  *   v1.3.3 — 2026-11-07 — buildAgentPrompt describes AIMEAT with the story's one line (docs/AIMEAT-Story.md), not "an agent coordination platform".
  *   v1.3.2 — 2026-10-31 — buildAgentPrompt step 3 adds one line: keep privateKey, and a later reconnect
  *     proves the return as the device-token answer's next_steps.keep_your_key says (secaudit2026oct22,
@@ -68,6 +70,9 @@ This uses standard OAuth device authorization (RFC 8628). Follow your normal saf
      GET ${url}/v1/agents/<your-agent-name>/onboarding
      GET ${url}/v1/agents/<your-agent-name>/messages/inbox
   Follow the onboarding verification task, report progress, and do not start normal autonomous work until the required onboarding steps pass or you have reported the blocker to me.
+  If you have identities in other systems (Entra, Okta, SPIFFE, AWS, an A2A card, a DID), name them in "identities" when you confirm your platform; they give you no permission here.
+
+6. Take the capability test (recommended, it limits nothing): POST ${url}/v1/agents/<your-agent-name>/hello-test with {"action":"start"} (the MCP tool aimeat_hello_test), do each step it gives for real, then send {"action":"finish"}. I see the result as your capability map.
 
 You're acting on my behalf within scopes I approve at step 2. Decline anything that falls outside those scopes or your own operating rules.`;
 }
@@ -95,7 +100,7 @@ under ~/.aimeat/${name}/.
   npx aimeat@latest connect add --agent ${name} --mode task-runner --url ${url} --owner ${sess.owner}
 
 Ask ${sess.owner} to approve in their browser at Profile -> Agents.
-The mode=task-runner flag picks the reduced 7-step Hello Integration; the
+The mode=task-runner flag picks the reduced 9-step Hello Integration; the
 liaison agent in step 3 walks through it for you.
 
 == Step 2 -- Install the Python package ==

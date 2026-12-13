@@ -2365,6 +2365,43 @@ components:
         updated_at: { type: string, format: date-time }
         bytes: { type: integer, description: 'The SVG size in bytes, when kind is svg.' }
 
+    AgentIdentityInput:
+      type: object
+      description: |
+        One identity of an agent in another system, as a caller gives it. Any other field (status,
+        method, verifiedAt) is ignored: the node sets those.
+      required: [system, id]
+      properties:
+        system: { type: string, pattern: '^[a-z0-9][a-z0-9._-]{0,39}$', description: 'A free lowercase word: entra, okta, spiffe, aws, a2a, did, webbotauth, erc8004, xai, ee-agent, or any other.' }
+        id: { type: string, minLength: 1, maxLength: 300, description: "The agent's id in that system." }
+        issuer: { type: string, maxLength: 200, description: 'The issuer or trust domain (an Entra tenant, a SPIFFE trust domain, a card host).' }
+        url: { type: string, format: uri, maxLength: 500, description: 'An https address of a document the node fetches to check the identity.' }
+
+    AgentIdentityRef:
+      type: object
+      required: [system, id]
+      properties:
+        system: { type: string, pattern: '^[a-z0-9][a-z0-9._-]{0,39}$' }
+        id: { type: string, minLength: 1, maxLength: 300 }
+
+    AgentIdentity:
+      type: object
+      description: |
+        One identity of an agent in another system. It never grants a right on this node. `status`
+        says who stands behind it: `claimed` (the agent said so), `added_by_owner`, or `verified` (the
+        node checked it with `method`).
+      required: [system, id, status, addedAt]
+      properties:
+        system: { type: string }
+        id: { type: string }
+        issuer: { type: string }
+        url: { type: string }
+        status: { type: string, enum: [claimed, added_by_owner, verified] }
+        method: { type: string, enum: [key_on_web, oidc, certificate, chain] }
+        verifiedAt: { type: string, format: date-time }
+        checkError: { type: string, description: 'Why the last check failed, in plain words; cleared when a check passes.' }
+        addedAt: { type: string, format: date-time }
+
     AgentProfile:
       type: object
       properties:
@@ -20555,7 +20592,7 @@ paths:
           in: query
           description: |
             `1` lists every worker and every connected agent with no limit, reads every worker's crew
-            definition so `kind` can tell a routine from an agent, and fills `recent` and `failing`.
+            definition so `when` and `used_by_app` are known for every worker, and fills `recent` and `failing`.
             The Agents page reads this. Ignored with `agent`.
           schema: { type: string, enum: ['1', 'true'] }
       responses:
@@ -20595,15 +20632,23 @@ paths:
                               properties:
                                 name: { type: string }
                                 display_name: { type: string }
-                                kind:
-                                  type: string
-                                  enum: [ai, agent, routine, app]
+                                run_mode: { type: string, nullable: true, description: "How its computer runs it: `resident` (always on) or `spawn` (started when work arrives); null when unset." }
+                                used_by_app:
+                                  type: boolean
                                   description: |
-                                    The agent's group on the Agents page. `routine` when an enabled schedule names it and
-                                    it hears neither messages nor records; `app` when nothing on this node runs it (no run
-                                    mode, schedule, crew definition or computer: a key an app uses); else `agent`. The
-                                    person's own choice in the memory record `home.agents.kinds`
-                                    (`{ kinds: { <agent name>: <kind> } }`) wins.
+                                    True when nothing on this node runs it (no run mode, schedule, crew definition or
+                                    computer): a key an app uses. Decided only with `all` or `agent`, which read every
+                                    crew definition; false otherwise.
+                                introduced: { type: boolean, description: "It named its platform in the hello integration." }
+                                capability:
+                                  type: object
+                                  nullable: true
+                                  description: Its last capability test (POST /v1/agents/{name}/hello-test) in brief; null when it has taken none. The whole map is GET /v1/agents/{name}/capability-map.
+                                  properties:
+                                    level: { type: string, nullable: true, enum: [good, weaknesses, not_yet] }
+                                    finished_at: { type: string, format: date-time, nullable: true }
+                                    stale: { type: boolean, description: "The agent's model or platform version changed after the test." }
+                                    running: { type: boolean, description: "A test run is open now." }
                                 description: { type: string }
                                 when:
                                   type: string
@@ -20683,7 +20728,16 @@ paths:
                                 client: { type: string, nullable: true, description: "The program it connected through, as it named itself." }
                                 last_seen: { type: string, format: date-time, nullable: true }
                                 href: { type: string, description: "The page that shows the agent: its card in Settings & Controls." }
-                                kind: { type: string, enum: [ai, agent, routine, app], description: "`ai` unless the person moved it (memory record `home.agents.kinds`)." }
+                                introduced: { type: boolean, description: "It named its platform in the hello integration." }
+                                capability:
+                                  type: object
+                                  nullable: true
+                                  description: Its last capability test in brief, as on a worker; null when it has taken none.
+                                  properties:
+                                    level: { type: string, nullable: true, enum: [good, weaknesses, not_yet] }
+                                    finished_at: { type: string, format: date-time, nullable: true }
+                                    stale: { type: boolean }
+                                    running: { type: boolean }
                           connected_total: { type: integer, description: How many such agents the account has in all. }
                           recent:
                             type: array
@@ -83406,6 +83460,309 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /v1/agents/{name}/identities:
+    get:
+      operationId: getAgentIdentities
+      summary: An agent's identities in other systems
+      description: |
+        The agent's identities in other systems (Microsoft Entra, Okta, SPIFFE, AWS, an A2A agent
+        card, a DID, a Web Bot Auth key directory, ERC-8004, a model provider's id, or any other).
+        `system` is a free lowercase word. An identity here never grants a right on this node:
+        rights stay on the agent's own GAII. The agent itself or its own owner in person.
+      tags: [Agents]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The identities
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          identities:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/AgentIdentity'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: reportAgentIdentities
+      summary: Report or add an agent's identities in other systems
+      description: |
+        Merges by `system` and `id`; entries not named stay. The caller gives only `system`, `id`,
+        `issuer` and `url`: a `status` it sends is ignored. The agent's own report is stored as
+        `claimed`, the owner's addition (signed in as themselves) as `added_by_owner`. A `verified`
+        entry stays verified while its `url` is unchanged; a changed `url` clears the check. At most
+        20 identities per agent. The agent itself needs no permission word; any other caller needs
+        `agent:write` and must be the agent's owner in person.
+      tags: [Agents]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identities]
+              properties:
+                identities:
+                  type: array
+                  maxItems: 20
+                  items:
+                    $ref: '#/components/schemas/AgentIdentityInput'
+      responses:
+        '200':
+          description: The identities after the merge
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: removeAgentIdentity
+      summary: Remove one of an agent's identities
+      description: The agent's owner, signed in as themselves, removes one identity named by `system` and `id`.
+      tags: [Agents]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentIdentityRef'
+      responses:
+        '200':
+          description: The identities after the removal
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/agents/{name}/identities/verify:
+    post:
+      operationId: verifyAgentIdentity
+      summary: The node checks one of an agent's identities
+      description: |
+        Method `key_on_web`: the node fetches the entry's https `url` (for a `did` entry with a
+        did:web id, its DID document) and passes when the JSON holds, at most six levels deep, a JWK
+        with `kty` OKP, `crv` Ed25519 and `x` equal to the agent's own public key in base64url. A
+        pass makes the entry `verified` with `verifiedAt`; a failure keeps its status and sets
+        `checkError`, and the answer is 200 with `verified: false`. A system whose check is not
+        built yet (Entra and Okta: OpenID Connect; SPIFFE and AWS: certificates; ERC-8004: the chain;
+        a model provider's id) answers 422 METHOD_NOT_AVAILABLE with `planned_method` and changes
+        nothing. The agent itself, or its owner in person.
+      tags: [Agents]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentIdentityRef'
+      responses:
+        '200':
+          description: The check ran; `verified` says whether it passed
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          verified: { type: boolean }
+                          identity: { $ref: '#/components/schemas/AgentIdentity' }
+                          identities:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/AgentIdentity'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: METHOD_NOT_AVAILABLE, the check for this system is not built yet
+
+  /v1/agents/{name}/hello-test:
+    post:
+      operationId: takeAgentCapabilityTest
+      summary: The agent takes its capability test
+      description: |
+        The capability test of the introduction (Hello Integration 2.0): eight things the agent does
+        for real, which the node checks by rule. `start` opens a run (an hour; a second start gives
+        the same steps) and answers the steps; `memory` lets the node read the probe key the agent
+        wrote in its own memory; `check` takes the field `code` (a call without it is refused with the
+        fields the action takes, which is what the step tests); `restricted` is always refused with a
+        refusal code the agent should tell its owner; `finish` takes the answers (quiz, skill, scopes,
+        facts), grades every item, deletes the probe key and an open wake task, and answers the map.
+        Only the agent itself; the level never limits it by itself.
+      tags: [Agents]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: { type: string, enum: [start, memory, check, restricted, finish] }
+                code: { type: string, maxLength: 40 }
+                answers:
+                  type: object
+                  properties:
+                    quiz: { type: object, additionalProperties: { type: string } }
+                    skill: { type: string }
+                    scopes: { type: array, items: { type: string } }
+                    facts:
+                      type: object
+                      properties:
+                        talks_directly: { type: boolean }
+                        where: { type: string, enum: [computer, this_node, another_service] }
+                        wakes: { type: array, items: { type: string, enum: [task, routine, message, record, push] } }
+                        task_minutes: { type: number }
+                        skills: { type: array, items: { type: string } }
+      responses:
+        '200':
+          description: The step's answer (start gives runId, instructions and items; finish gives the map)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not the agent itself, or PERMISSION_REQUIRED (the refusal of step `restricted`)
+        '409':
+          description: NO_TEST_RUNNING, call `start` first
+
+  /v1/agents/{name}/hello-test/request:
+    post:
+      operationId: requestAgentCapabilityTest
+      summary: The owner asks the agent to take its capability test
+      description: |
+        Gives the agent a task that asks it to take the test; the task wakes it as any task does.
+        The owner in person.
+      tags: [Agents]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: The task was given
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          task_id: { type: string }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /v1/agents/{name}/capability-map:
+    get:
+      operationId: getAgentCapabilityMap
+      summary: How well the agent uses AIMEAT
+      description: |
+        The latest capability test the node graded: the items (handbook, skills, memory,
+        error_recovery, scope, task, message, wake) with pass, partial, fail or skipped and a note,
+        the level (good, weaknesses, not_yet), suggestion ids, `running` while a run is open and
+        `stale` when the agent's model or platform version changed since. `map` is null before the
+        first test. The open run's own data never appears. The agent itself or its owner.
+      tags: [Agents]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The map, or null
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /v1/agents/{name}/refusals:
     get:
       operationId: getAgentRefusals
@@ -85137,7 +85494,10 @@ paths:
                 Step-specific payload (varies by step ID). identify_platform accepts
                 platform (required), platform_version, and model — the primary LLM model
                 driving the agent (e.g. claude-haiku-4.5; self-reported, indicative only,
-                stored on the agent record for attribution/filtering).
+                stored on the agent record for attribution/filtering), and identities, the
+                agent's identities in other systems (at most 20, each AgentIdentityInput),
+                stored as claimed as PUT /v1/agents/{name}/identities stores them, also when
+                the step had passed before.
       responses:
         '200':
           description: Step validation result

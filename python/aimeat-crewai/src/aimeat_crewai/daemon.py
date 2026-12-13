@@ -1562,6 +1562,9 @@ DAEMON_DEFAULT_TOOL_FILTER: tuple[str, ...] = (
     "aimeat_onboarding_confirm_skill_installed",
     "aimeat_onboarding_confirm_directives_read",
     "aimeat_onboarding_declare_services",
+    # The capability test (0.44.0): the optional onboarding step, and the task the owner gives when
+    # they ask the crew to take it again. Loaded when offered, see DAEMON_TOOLS_IF_OFFERED.
+    "aimeat_hello_test",
     # Capabilities + identity (what this crew can do, who it is)
     "aimeat_agent_capabilities_report",
     "aimeat_agents_list",
@@ -1623,7 +1626,7 @@ DAEMON_DEFAULT_TOOL_FILTER: tuple[str, ...] = (
 # The names in the default list that the liaison loads when the MCP server
 # offers them and runs without when it does not. A filter normally refuses to
 # start on a tool the server did not expose (liaison.select_liaison_tools), and
-# these eight can be missing for a reason that is not an error:
+# these nine can be missing for a reason that is not an error:
 #   - a connector started with `--surface agent` offers `aimeat_discover` and
 #     not `aimeat_invoke` or the three `aimeat_mcp_*` tools (they are on the
 #     `primitives`, `chat` and `full` surfaces);
@@ -1632,7 +1635,7 @@ DAEMON_DEFAULT_TOOL_FILTER: tuple[str, ...] = (
 #     and `aimeat_knowledge_create` only to one that holds `memory:write`;
 #   - a connector or a node older than a tool does not have it (the two
 #     `aimeat_goal_*` tools arrived after node 4.1.2, `aimeat_knowledge_create`
-#     after 4.3.1).
+#     after 4.3.1, `aimeat_hello_test` after 4.6.0).
 # The 25 names above them stay required: without one of those the daemon's
 # own loop cannot work, so a missing one still stops the start with its name.
 DAEMON_TOOLS_IF_OFFERED: tuple[str, ...] = (
@@ -1644,6 +1647,7 @@ DAEMON_TOOLS_IF_OFFERED: tuple[str, ...] = (
     "aimeat_goal_get",
     "aimeat_goal_work",
     "aimeat_knowledge_create",
+    "aimeat_hello_test",
 )
 
 

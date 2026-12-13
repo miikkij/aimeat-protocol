@@ -134,8 +134,7 @@
    "ownHarness": 1
   },
   "test/e2e-agent-capabilities.ts": {
-   "ownHarness": 1,
-   "lintErrors": 1
+   "ownHarness": 1
   },
   "test/e2e-agent-checkout.ts": {
    "ownHarness": 1

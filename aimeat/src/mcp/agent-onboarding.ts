@@ -13,6 +13,8 @@
  *   import { registerAgentOnboardingTools } from './agent-onboarding.js';
  *   registerAgentOnboardingTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, caller);
  * @version-history
+ *   2026-12-13 — aimeat_onboarding_identify_platform passes `identities` to the step, which stores them
+ *     as claimed (services/onboarding/progress.ts).
  *   2026-11-13 — aimeat_onboarding_status reads through services/agent/onboarding-read.ts, the gate and
  *     reads GET /v1/agents/:name/onboarding calls; the group takes the session's caller for it
  *     (structure programme 2026-11, unit 2b).
@@ -192,8 +194,8 @@ export function registerAgentOnboardingTools(
         return asText(status);
     });
 
-    mcp.registerTool('aimeat_onboarding_identify_platform', { description: descriptionFor('aimeat_onboarding_identify_platform'), inputSchema: zodShapeFor('aimeat_onboarding_identify_platform'), annotations: annotationsFor('aimeat_onboarding_identify_platform') }, async ({ platform, platform_version, model }) =>
-        confirmStepAsText(agentGaii, 'identify_platform', { platform, platform_version, model }, storage, emitResourceUpdated));
+    mcp.registerTool('aimeat_onboarding_identify_platform', { description: descriptionFor('aimeat_onboarding_identify_platform'), inputSchema: zodShapeFor('aimeat_onboarding_identify_platform'), annotations: annotationsFor('aimeat_onboarding_identify_platform') }, async ({ platform, platform_version, model, identities }) =>
+        confirmStepAsText(agentGaii, 'identify_platform', { platform, platform_version, model, ...(identities !== undefined ? { identities } : {}) }, storage, emitResourceUpdated));
 
     mcp.registerTool('aimeat_onboarding_confirm_skill_installed', { description: descriptionFor('aimeat_onboarding_confirm_skill_installed'), inputSchema: zodShapeFor('aimeat_onboarding_confirm_skill_installed'), annotations: annotationsFor('aimeat_onboarding_confirm_skill_installed') }, async ({ platform, version }) =>
         confirmStepAsText(agentGaii, 'install_skill', { platform, version }, storage, emitResourceUpdated));

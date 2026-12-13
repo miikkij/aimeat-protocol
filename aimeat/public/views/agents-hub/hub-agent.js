@@ -19,6 +19,8 @@
  * @usage html`<${PaneScroll}><${ConversationBody} item=${item} work=${work} problem=${p} /><//>
  *          <${ConversationComposer} item=${item} work=${work} onChanged=${reload} />`
  * @version-history
+ *   v3.2.0 — 2026-12-13 — An AI's trail lines are in the person's language (hub-words.js trailLine),
+ *     not the server's English phrase.
  *   v3.1.0 — 2026-12-12 — The conversation opens at its newest turn and follows a new one, as
  *     Messages does; an agent with a problem keeps its problem card in view instead.
  *   v3.0.0 — 2026-12-12 — Split into the thread and the field, which the working area (hub-area.js)
@@ -41,7 +43,7 @@ import { Note } from '/components/Note.js';
 import { LineList } from '/components/LineList.js';
 import { createTask } from '/js/services/agent-tasks.js';
 import { sendMessage } from '/js/services/agent-messages.js';
-import { w, isTalkAi, taskWord, originWord } from '/views/agents-hub/hub-words.js';
+import { w, isTalkAi, taskWord, originWord, trailLine } from '/views/agents-hub/hub-words.js';
 
 const when = (iso) => (iso ? `${dateTime(iso, { dateStyle: 'short', timeStyle: 'short' })} · ${ago(iso)}` : '');
 
@@ -115,7 +117,7 @@ export function ConversationBody({ item, work, problem, active = true }) {
       ${trail === null ? null : trail.length === 0
         ? html`<${Note} kind="quiet">${w('ai.none', 'It has changed nothing here in the last 24 hours.')}<//>`
         : html`<${LineList} rows=${trail.slice(0, 30).map((e, i) => ({
-            id: `${e.at}-${i}`, name: e.detail || e.action, text: `${e.target ? e.target + ' · ' : ''}${ago(e.at)}`,
+            id: `${e.at}-${i}`, name: trailLine(e), text: `${e.target ? e.target + ' · ' : ''}${ago(e.at)}`,
           }))} />`}`;
   }
   const tasks = work.tasks;
