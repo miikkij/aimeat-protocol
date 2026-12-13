@@ -10,6 +10,7 @@
  *   One probe run cannot exercise every branch, so they are listed there as conditional and measured here.
  * @usage cd aimeat && pnpm exec vitest run test/unit/federation-network-dispatch.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-13 — distribution: a PUT of the group (federation phase 3).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 1, network membership).
  */
 import { describe, it, expect } from 'vitest';
@@ -68,6 +69,11 @@ describe('aimeat_federation_network reaches the network routes from /local/call'
     it('revoke is a DELETE with the node id path-encoded', async () => {
         expect(await run({ action: 'revoke', network: 'acme', node_id: 'node b' })).toEqual([{
             method: 'DELETE', path: '/v1/federation/networks/acme/members/node%20b', body: undefined,
+        }]);
+    });
+    it('distribution is a PUT of the group', async () => {
+        expect(await run({ action: 'distribution', network: 'acme', group: 'new' })).toEqual([{
+            method: 'PUT', path: '/v1/federation/networks/acme/distribution', body: { group: 'new' },
         }]);
     });
     it('join posts the hub address and the code', async () => {

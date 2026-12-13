@@ -7,6 +7,8 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   v1.118.0 -- 2026-12-13 -- Teams on other servers: the forwarded tools, `node`, other_servers and the one-press
+ *     consent (federation phase 3).
  *   v1.117.0 -- 2026-12-13 -- Your other identities and your capability test: aimeat_agent_identities, aimeat_hello_test, the capability_test step.
  *     The paragraphs about the agent itself (offers, avatar, identities) moved unchanged to handbooks/agent-self.ts (800-line limit).
  *   v1.116.1 -- 2026-12-12 -- The direct messages, feedback, group chat and reaction paragraphs moved unchanged to
@@ -655,6 +657,16 @@ provider to the organism, a group may follow a group of its directory: link one 
 at once; the creator's or an admin's read of \`aimeat_organism_groups\` shows the directory groups and the
 suggestions. A workspace workflow's \`owner\` (the publisher when left out) is told when a step waits for
 a doer, and may publish the next version.
+
+**Teams on other servers.** When your person has a member account on another AIMEAT server, you reach
+their organisms, workspaces and apps there through this server: call the same tools as here
+(\`aimeat_workspace_read\`, \`aimeat_organism_members\`, \`aimeat_app_tool_invoke\` and the other read, write,
+search and member tools). An organism of theirs there is found by its \`organism_id\` alone; otherwise
+pass \`node\`, the other server's id, which \`aimeat_discover\` names on every result under
+\`other_servers\`. The answer is \`{ node, result }\`. The first call to a server answers
+\`CONSENT_REQUIRED\` with an address: give it to your person, who allows it with one press, then call again.
+The other server decides what you may do there, never more than you may do here. Account, agent, wallet
+and operator tools always work on this server only.
 
 ${AGENT_SELF_MD}
 

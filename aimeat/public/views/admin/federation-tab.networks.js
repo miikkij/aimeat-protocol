@@ -9,9 +9,12 @@
  *   node's operator pastes to their AI), withdrawing a member, and syncing now.
  *
  *   The parts draw library components and pass them data; they write no class.
- * @structure Networks() · HubNetwork() · MemberNetwork() · CodeShown()
+ * @structure Networks() · HubNetwork() · memberLine() · MemberNetwork() · CodeShown()
  * @usage Imported by views/admin/federation-tab.js.
  * @version-history
+ *   v1.1.0 — 2026-12-13 — A hub's member row says its version, the rules it holds and when it last synced,
+ *     with a mark when it is behind or not healthy, and the network says how many are behind and which
+ *     AIMEAT group it is tied to (federation phase 3, V8 and V9).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 1, network membership).
  */
 import { h } from 'preact';
@@ -50,23 +53,40 @@ function CodeShown({ shown, roleName, onClose }) {
     <//>`;
 }
 
+/** How a member stands, as the hub sees it (member_status): its version, the rules it holds, and marks. */
+function memberLine(net, m) {
+  const s = (net.member_status ?? []).find(x => x.node_id === m.node_id);
+  const meta = S('memberMeta', {
+    url: m.node_url, version: s?.software_version ?? S('unknown'),
+    rules: s?.rules_version ?? S('unknown'), synced: s?.last_sync_at ? dt(s.last_sync_at) : S('never'),
+  });
+  const marks = [];
+  if (s?.rules_behind) marks.push(html`<${Mark} key="r" tone="coral">${S('rulesBehind')}<//>`);
+  if ((s?.versions_behind ?? 0) > 0) marks.push(html`<${Mark} key="v" tone="coral">${S('versionsBehind', { n: s.versions_behind })}<//>`);
+  if (s?.health && s.health !== 'active') marks.push(html`<${Mark} key="h" tone="dim">${S('health_' + s.health)}<//>`);
+  return { meta, marks };
+}
+
 function HubNetwork({ net, busy, onInvite, onWithdraw, onPublish, shown, onCloseCode }) {
   const [role, setRole] = useState(net.roles[0]?.id ?? '');
+  const behind = net.behind ?? [];
   return html`
     <${Space} above="large">
       <${SubHeading}>${net.name} <${Mark} tone="sun">${S('hub')}<//><//>
       <${Note} kind="meta">${S('hubFacts', { id: net.id, version: net.rules_version, members: net.members.length, withdrawn: net.withdrawn })}<//>
+      <${Note} kind="meta">${behind.length ? S('behindCount', { n: behind.length }) : S('allCurrent')}
+        ${' · '}${net.distribution_group ? S('groupFacts', { group: net.distribution_group }) : S('noGroup')}<//>
       <${List} cols="name-code-desc-doors" labels empty=${S('noMembers')}
         head=${[S('colNode'), S('colRole'), S('colUntil'), '']}>
-        ${net.members.map(m => html`
+        ${net.members.map(m => { const line = memberLine(net, m); return html`
           <${ListRow} key=${m.node_id}>
-            <${Name} asKey meta=${m.node_url}>${m.node_id}<//>
+            <${Name} asKey meta=${line.meta} marks=${line.marks}>${m.node_id}<//>
             <${Cell} meta>${net.roles.find(r => r.id === m.role)?.name ?? m.role}<//>
             <${Desc}>${dt(m.expires_at)}<//>
             <${Doors}>
               <${Action} small tone="danger" disabled=${busy} onClick=${() => onWithdraw(net.id, m.node_id)}>${S('withdraw')}<//>
             <//>
-          <//>`)}
+          <//>`; })}
       <//>
       <${Space} above="medium">
         <${Line} gap="small">

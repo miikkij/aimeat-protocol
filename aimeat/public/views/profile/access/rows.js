@@ -12,6 +12,7 @@
  * @structure keyRow · keyOpen · secretRow · sessionsBlock · federationBlock
  * @usage import { keyRow, secretRow, sessionsBlock, federationBlock } from './rows.js';
  * @version-history
+ *   v1.21.0 -- 2026-12-13 -- actBlock: the servers this one may act on for the person (federation phase 3).
  *   v1.20.1 -- 2026-10-21 -- The Set column says each fact once: the date set, "Last replaced" only
  *     when the value was replaced, and when it was last used or that it was not used yet.
  *   v1.20.0 -- 2026-10-21 --Browser check: a secret's row names the extensions that declare it before
@@ -230,4 +231,17 @@ export function federationBlock(ctx) {
       actions=${html`
         <${Action} small disabled=${fed.all || ctx.busy === 'fed' || !ctx.fedInput.trim()} onClick=${() => ctx.addFedNode()}>${x('fed.add')}<//>
         <${Note} inline>${fed.all ? x('fed.allHint') : x('fed.listHint')}<//>`} />`;
+}
+
+/* ── 01: the servers this one may act on for the person (federation phase 3) ────────────────── */
+
+export function actBlock(ctx) {
+  return html`
+    <${List} cols="name-desc-doors" keepCols dense under>${ctx.fed.act.map((c) => html`
+      <${Row} key=${c.id}>
+        <${Name} asKey>${c.recipient.replace('node:', '')}<//>
+        <${Desc}>${dateWord(c.granted_at)}<//>
+        <${Doors}><${Action} small row soft disabled=${ctx.busy === c.id} onClick=${() => ctx.removeActNode(c)}>${x('fed.remove')}<//><//>
+      <//>`)}<//>
+    <${Note}>${x('act.hint')}<//>`;
 }

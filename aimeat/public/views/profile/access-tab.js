@@ -23,6 +23,8 @@
  * @structure AccessTab() — state + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'access'
  * @version-history
+ *   v3.1.0 — 2026-12-13 — The consents that let this server act for the person on another server
+ *     (`_act`) are their own list, not sign-in consents, with removeActNode (federation phase 3).
  *   v3.0.0 — 2026-12-05 — The token form reads its presets and its permissions from the node
  *     (ov.token_presets, ov.token_scopes); one choice (`choose`) picks a preset, "choose yourself",
  *     "everything you can" or the operator level, and a preset names the token and sets its lifetime.
@@ -232,8 +234,12 @@ export default function AccessTab({ session, showToast }) {
   const basePackage = ov?.base_package || [];
   const baseHolders = useMemo(() => rows.filter((r) => r.kind === 'app' && r.base).length, [rows]);
   const fed = useMemo(() => {
-    const auth = (ov?.consent?.consents || []).filter((c) => c.scope === 'auth' && c.status === 'active');
-    return { all: auth.some((c) => c.recipient === '*'), wildcard: auth.find((c) => c.recipient === '*') || null, nodes: auth.filter((c) => c.recipient !== '*') };
+    const active = (ov?.consent?.consents || []).filter((c) => c.scope === 'auth' && c.status === 'active');
+    // `_act`: this server may act for the person on another server (federation phase 3). It is not a
+    // sign-in consent, and it is listed on its own row.
+    const auth = active.filter((c) => c.data_pattern !== '_act');
+    const act = active.filter((c) => c.data_pattern === '_act' && String(c.recipient).startsWith('node:'));
+    return { all: auth.some((c) => c.recipient === '*'), wildcard: auth.find((c) => c.recipient === '*') || null, nodes: auth.filter((c) => c.recipient !== '*'), act };
   }, [ov]);
 
   /* ── Handlers ──────────────────────────────────────────────────────────────────────────────── */
@@ -372,6 +378,17 @@ export default function AccessTab({ session, showToast }) {
       const r = await apiDelete('/v1/consent/' + encodeURIComponent(c.id));
       if (r?.ok === false) throw r;
       toast(x('fed.removed', { node: c.recipient.replace('node:', '') }));
+      await load();
+    } catch (e) { toast(errText(e, x('fed.failed')), true); }
+    setBusy(false);
+  };
+  // This server stops acting for the person on another server (federation phase 3).
+  const removeActNode = async (c) => {
+    setBusy(c.id);
+    try {
+      const r = await apiDelete('/v1/consent/' + encodeURIComponent(c.id));
+      if (r?.ok === false) throw r;
+      toast(x('act.removed', { node: c.recipient.replace('node:', '') }));
       await load();
     } catch (e) { toast(errText(e, x('fed.failed')), true); }
     setBusy(false);
@@ -529,7 +546,7 @@ export default function AccessTab({ session, showToast }) {
     folds, openFold, toggleFold: (id) => setFolds((f) => ({ ...f, [id]: !f[id] })),
     isOperator, nodeUrl, nodeId, ghii, ownerKey, passkeysSupported: passkeySupported(), showToast: toast, ConfirmUI,
     load, setFilter, toggleKey, showMoreKeys, setSpendDraft, revokeKey, takeAway, setSpendCap, revokeUnused, signOutOthers, addPasskeyNow,
-    toggleFedAll, addFedNode, removeFedNode, setFedInput, setKeyShown, setForm, toggleForm, toggleScope, choose, clearCreated, createToken,
+    toggleFedAll, addFedNode, removeFedNode, removeActNode, setFedInput, setKeyShown, setForm, toggleForm, toggleScope, choose, clearCreated, createToken,
   };
   return renderPage(ctx);
 }

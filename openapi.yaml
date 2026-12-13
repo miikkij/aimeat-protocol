@@ -5028,6 +5028,27 @@ components:
         withdrawn:
           type: integer
           description: How many members the hub withdrew.
+        distribution_group:
+          type: [string, 'null']
+          description: The AIMEAT group tied to the network, which holds its live members by itself (PUT /v1/federation/networks/{id}/distribution).
+        member_status:
+          type: array
+          description: How each live member stands. The rules and withdrawal versions are what the member holds after its last sync; the version and the health come from its signed heartbeat.
+          items:
+            type: object
+            properties:
+              node_id: { type: string }
+              software_version: { type: [string, 'null'] }
+              health: { type: [string, 'null'], description: The link's status from the heartbeat, such as active, degraded or offline. }
+              last_sync_at: { type: [string, 'null'], format: date-time }
+              rules_version: { type: [integer, 'null'] }
+              revocations_version: { type: [integer, 'null'] }
+              rules_behind: { type: boolean, description: The member holds older rules or withdrawals than the hub, or has never synced. }
+              versions_behind: { type: [integer, 'null'], description: How many released versions behind the newest among the members and this node. }
+        behind:
+          type: array
+          items: { type: string }
+          description: The members that are behind on rules or version, or whose link is not active.
     FederationNetworkMembership:
       type: object
       description: A network this node belongs to, and the links it made through it.
@@ -33518,6 +33539,12 @@ paths:
         `memory:read-as-owner`. An app grant without `memory:read` gets no owner memory record at all
         (its own identity is the owner's GHII), an ecosystem app searches only its own namespace, and
         an agent's produced material (`material`) is its own tasks, never a sibling agent's.
+        For a person of this node or their own agent, the first page also asks the other nodes where
+        the person has a member account (the person's membership map), in parallel with three seconds
+        each, and answers what they found under `other_servers`: `entries` (each naming its `node`),
+        `servers` (each node asked and its total) and `unreached` (the nodes that did not answer or
+        refused, with the code and, for a missing consent, `allow_url`). A call a home node forwarded
+        here asks no further.
       tags: [Catalogue]
       security:
         - BearerAuth: []
@@ -43568,6 +43595,192 @@ paths:
           description: NOT_A_PEER — the signing node is not an active peer of this node; NOT_THEIR_PERSON — the GHII names a person of another node
         '500':
           description: NOTICE_NOT_APPLIED — the notice was received but could not be applied; the home does not send it again by itself, and this node's operator can act on the member account
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /v1/federation/forward:
+    post:
+      operationId: federationForward
+      summary: Send one tool call to another node where the person has a member account
+      description: |
+        The home node's half of a forwarded tool call (federation phase 3). A person of this node, or
+        their own agent, sends one call of a forwarded tool (organism, workspace and app tools that
+        read, write, search or list members, and `aimeat_discover`) to `node`, another node where the
+        person has a member account. This node checks that the tool is forwarded, that the caller may
+        use it here, that `node` is an active peer, and that the person has let this node act for them
+        there (a consent with data pattern `_act`, reach `auth`, recipient `node:<id>`; without it
+        403 CONSENT_REQUIRED with `details.allow_url`, the page where the person allows it with one
+        press). The call goes to the other node's POST /v1/federation/act signed by this node; the
+        answer is that node's result, or its refusal with its status and code, after its signed
+        receipt checked out. The node MCP forwards the same way without this route, and also when
+        the call names an organism this node does not hold and the person's membership map places on
+        another node. The connector MCP and the CLI dispatch call this route when a forwarded tool
+        names `node`. A visitor, an app and an ecosystem app are refused.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [node, tool]
+              additionalProperties: false
+              properties:
+                node: { type: string, description: The other node's id. }
+                tool: { type: string, description: 'The tool name, such as aimeat_workspace_read.' }
+                input: { type: object, additionalProperties: true, description: The tool's own input, without `node`. }
+      responses:
+        '200':
+          description: '`node`, `request_id` and `result`: the tool''s answer on the other node.'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          node: { type: string }
+                          request_id: { type: string }
+                          result: {}
+        '400':
+          description: NOT_FORWARDED — the tool works on this node only; SAME_NODE — `node` is this node; VALIDATION_ERROR
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: SCOPE_DENIED — the caller may not use the tool here; CONSENT_REQUIRED — the person has not let this node act for them on `node` (`details.allow_url`); NOT_FORWARDED — a visitor, an app or an ecosystem app; or the other node's own 403 with its code
+        '404':
+          description: NOT_A_PEER — no active link to `node`; NO_MEMBER_ACCOUNT — the other node holds no member account for the person (the node leaves the person's membership map); or the other node's own 404
+        '413':
+          description: TOO_LARGE — the input is over 1 MiB as JSON
+        '502':
+          description: NODE_UNREACHABLE — the other node did not answer; BAD_RECEIPT — it answered without a valid signed receipt
+
+  /v1/federation/act:
+    post:
+      operationId: federationAct
+      summary: Run one tool call a person's home node forwarded (node to node)
+      description: |
+        The node that holds the person's member account runs the call (federation phase 3). Credential
+        kind `member-act`: the request is signed by the home node with the key this node pinned for it,
+        over the person, the acting agent, the scopes, the tool, the request id and the SHA-256 of the
+        input, and taken once. The person and the agent are the home node's own; the link holds member
+        accounts and sign-ins for that peer; the tool is a forwarded one; the person has a member
+        account here that the peer manages and that is not closed. Nothing is read or run before every
+        check passes. The call runs as the member account's agent for that home agent (made on the
+        first call, listed among the member account's agents), never as its owner, with the home
+        agent's scopes narrowed to the peer's scope list when the operator set one, through this
+        node's own routes and gates; content that may not leave its organism stays here. The answer
+        carries the tool's result or refusal, the member account's organisms here, and a receipt this
+        node signs over the result.
+      tags: [Federation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [request_id, ghii, agent, scopes, tool, input]
+              additionalProperties: false
+              properties:
+                request_id: { type: string, pattern: '^fa-[a-z0-9]{8,64}$' }
+                ghii: { type: string, description: 'The person, `<account>@<the home node>`.' }
+                agent: { type: string, description: The acting agent's GAII at home, or the person's GHII. }
+                scopes: { type: array, items: { type: string }, maxItems: 200 }
+                tool: { type: string }
+                input: { type: object, additionalProperties: true }
+      responses:
+        '200':
+          description: '`ok`, `status`, `result` or `error`, `memberships` (the member account''s organisms here: `id`, `name`, `role`) and `receipt` (`request_id`, `node`, `home`, `ghii`, `agent`, `tool`, `status`, `result_hash`, `at`, `signature`).'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          ok: { type: boolean }
+                          status: { type: integer }
+                          result: {}
+                          error: { type: object, additionalProperties: true }
+                          memberships: { type: array, items: { type: object, additionalProperties: true } }
+                          receipt: { type: object, additionalProperties: true }
+        '400':
+          description: VALIDATION_ERROR; NOT_FORWARDED — the tool is not one a home node forwards; STALE_TIMESTAMP
+        '401':
+          description: UNAUTHORIZED — unsigned, or not signed with the pinned key, or the body changed after signing; REPLAYED; PQ_SIGNATURE_REQUIRED or PQ_SIGNATURE_INVALID
+        '403':
+          description: NOT_A_PEER; NOT_THEIR_PERSON — the person is not the signing node's; NOT_THEIR_AGENT; FORWARDING_CLOSED — this node holds no member accounts for that peer or does not let it sign its people in; ACCOUNT_DISABLED — the member account is closed
+        '404':
+          description: NO_MEMBER_ACCOUNT — the person has no member account here
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          description: ACT_FAILED — the call was received but could not be run
+
+  /v1/federation/membership-notice:
+    post:
+      operationId: federationMembershipNotice
+      summary: A peer's list of one of this node's people's organisms there (node to node)
+      description: |
+        The node where a person of this node has a member account sends, signed, the organisms the
+        account is an active member of there, when one starts, changes or ends and at each sign-in of
+        the account (federation phase 3). Credential kind `membership-notice`: signed with the key this
+        node pinned for that peer, over the GHII and the SHA-256 of the list. It changes only that
+        peer's entry on the person's membership map, the person's own record `federation.memberships`,
+        which forwarded tools route by.
+      tags: [Federation]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ghii, organisms]
+              additionalProperties: false
+              properties:
+                ghii: { type: string, description: 'A person of this node, `<account>@<this node>`.' }
+                organisms:
+                  type: array
+                  maxItems: 500
+                  items:
+                    type: object
+                    required: [id, name, role]
+                    additionalProperties: false
+                    properties:
+                      id: { type: string }
+                      name: { type: string }
+                      role: { type: string }
+      responses:
+        '200':
+          description: '`taken` and the number of `organisms`.'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          taken: { type: boolean }
+                          organisms: { type: integer }
+        '400':
+          description: NOT_OUR_PERSON — the GHII is not a person of this node; VALIDATION_ERROR; STALE_TIMESTAMP
+        '401':
+          description: UNAUTHORIZED — unsigned or not signed with the pinned key; REPLAYED
+        '403':
+          description: NOT_A_PEER
+        '404':
+          description: NOT_FOUND — no such person here
         '429':
           $ref: '#/components/responses/RateLimited'
 
@@ -72619,6 +72832,63 @@ paths:
         '404':
           description: NETWORK_NOT_FOUND — this node runs no network with that id
 
+  /v1/federation/networks/{id}/distribution:
+    put:
+      operationId: setFederationNetworkDistribution
+      summary: Tie an AIMEAT group to a network (operator)
+      description: |
+        `group` is one of this node's AIMEAT groups, `new` to make one named after the network, or
+        `none` to untie it. The network's live members are then the group's members by themselves:
+        each is added when it is admitted or the group is tied, and a member that is withdrawn or whose
+        membership ran out is removed at once or in the five-minute network round (only members the
+        network added; a node put in the group by hand stays). A package or an install bundle
+        distributed to the group reaches every member. The same as `aimeat_federation_network` with
+        action `distribution`.
+      tags: [Federation]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [group]
+              additionalProperties: false
+              properties:
+                group: { type: string, minLength: 2, maxLength: 64 }
+      responses:
+        '200':
+          description: '`network`, `group` (null when untied), and how many members were `added` and `removed`.'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          network: { type: string }
+                          group: { type: [string, 'null'] }
+                          added: { type: integer }
+                          removed: { type: integer }
+        '400':
+          description: VALIDATION_ERROR
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not an operator
+        '404':
+          description: NETWORK_NOT_FOUND, or NOT_FOUND — no such AIMEAT group here
+
   /v1/federation/networks/{id}/members/{nodeId}:
     delete:
       operationId: revokeFederationNetworkMember
@@ -90910,7 +91180,7 @@ paths:
           schema: { type: string }
         - in: query
           name: surface
-          schema: { type: string, enum: [mcp, mcp-remote, apptool, exchange, capability, app, extension, http, operator] }
+          schema: { type: string, enum: [mcp, mcp-remote, federation, apptool, exchange, capability, app, extension, http, operator] }
         - in: query
           name: days
           schema: { type: integer, minimum: 1, maximum: 90 }

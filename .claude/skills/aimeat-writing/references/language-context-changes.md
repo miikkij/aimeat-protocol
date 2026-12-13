@@ -407,3 +407,4 @@ newest at the top.
   data replaces "in whose name". A question as a row's name read as a riddle to the developer.
 - **2026-12-13**: a sold AI function gets its row: sold function, myyty funktio, función a la venta, and its price said per run (ajolta, por ejecución).
 - **2026-12-13**: the operator's erase of a deactivated account gets its row: Erase for good, Poista pysyvästi, Eliminar para siempre, kept apart from deactivating (Poista käytöstä) by the word pysyvästi.
+- **2026-12-13**: the person's leave for their own AIMEAT to work for them on another server gets its row: act for you on {server}, toimia puolestasi palvelimella {server}, actuar por ti en {server}, and its Access tab row Your AI on other AIMEAT servers (federation phase 3).

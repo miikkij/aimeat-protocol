@@ -13,6 +13,8 @@
  * @structure default export AgentAllow() — signed out: sign in; gone; ready: the question; done
  * @usage routed at /v1/allow?agent=<name>&need=<words> by spa.html (and a spaRoute in routes/portal.ts)
  * @version-history
+ *   v1.4.0 — 2026-12-13 — /v1/allow?act_node=<node> asks the other question: may the home server act for
+ *     the person on another server (./agent-allow-node.js, federation phase 3).
  *   v1.3.0 — 2026-12-13 — Saving under the person's name (memory:write-as-owner) and saying how a text
  *     was made (provenance:write) are described with the MCP consent page's sentences (consent.asYou.*),
  *     now that a refusal of either hands this page (wish-yhden-painalluksen-lupalinkki-oikeuksille-provenance-write-j).
@@ -39,10 +41,20 @@ import { Note } from '/components/Note.js';
 import { leadProps } from '/components/AgentAvatar.js';
 import { onLiveUpdate } from '/lib/live-updates.js';
 import { date as fmtDate, time as fmtTime } from '/js/format.js';
+import ActNodeAllow from './agent-allow-node.js';
 
 const html = htm.bind(h);
 
 export default function AgentAllow() {
+  const q = new URLSearchParams(window.location.search);
+  // The other kind of question this address asks: may the home server act for the person on another
+  // server (./agent-allow-node.js).
+  const actNode = q.get('act_node');
+  if (actNode !== null) return html`<${ActNodeAllow} node=${actNode} />`;
+  return html`<${AgentAllowQuestion} />`;
+}
+
+function AgentAllowQuestion() {
   const q = new URLSearchParams(window.location.search);
   const agentName = q.get('agent') || '';
   const need = q.get('need') || '';

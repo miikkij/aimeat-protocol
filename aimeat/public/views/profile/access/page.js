@@ -27,6 +27,8 @@
  *   tokenFold · secAccounts · secMcp · secSecrets · hostAskSwitch · secretFold · secGroups · secAddresses · secRoads
  * @usage import { renderPage } from './access/page.js';
  * @version-history
+ *   v1.41.0 -- 2026-12-13 -- The row "Your AI on other AIMEAT servers": the servers this one may act on for
+ *     the person, each with Remove; shown only when there is one (federation phase 3).
  *   v1.40.0 -- 2026-12-05 -- The token form asks one question first, what the token is for (the node's
  *     presets, choose yourself, everything you can, running the server); "choose yourself" lists every
  *     permission the node allows, by family; one line above the button and one beside the made token
@@ -134,7 +136,7 @@ import { McpServersSection } from '../access-tab/mcp-servers.js';
 import { SharingGroupsSection } from '../access-tab/sharing-groups.js';
 import { SharesIncomingSection } from '../access-tab/shares-incoming.js';
 import { x, n, dateWord, crumb, pageLinks, FILTERS, filterRows, scopeSentence, familyHeading, levelOf, rightsLine } from './frame.js';
-import { keyRow, secretRow, sessionsBlock, federationBlock } from './rows.js';
+import { keyRow, secretRow, sessionsBlock, federationBlock, actBlock } from './rows.js';
 
 /** The line a form says after it acted ({ text, error } or nothing). */
 const msg = (m) => (m ? html`<${Note} kind="message" error=${m.error}>${m.text}<//>` : null);
@@ -308,6 +310,8 @@ function secSignIn(ctx) {
         ${customerNode() ? null : row('federation', x('row.federation'), ctx.fed.all ? x('row.federationAll') : ctx.fed.nodes.length ? x('row.federationList', { n: ctx.fed.nodes.length }) : x('row.federationNone'),
           html`<${Mark}>${ctx.fed.all ? x('fed.allChip') : x('fed.listChip', { n: ctx.fed.nodes.length })}<//><${Action} small disabled=${ctx.busy === 'fed'} onClick=${() => ctx.toggleFedAll()}>${ctx.fed.all ? x('fed.restrict') : x('fed.allowAll')}<//>`,
           federationBlock(ctx))}
+        ${customerNode() || !ctx.fed.act.length ? null : row('act', x('row.act'), x('row.actList', { n: ctx.fed.act.length }),
+          html`<${Mark}>${x('act.chip', { n: ctx.fed.act.length })}<//>`, actBlock(ctx))}
         ${customerNode() ? null : row('recovery', x('row.recovery'), ctx.ownerKey ? x('row.recoveryHere') : x('row.recoveryNotHere'),
           ctx.ownerKey
             ? html`<${Action} small soft onClick=${() => ctx.setKeyShown(!ctx.keyShown)}>${ctx.keyShown ? x('hide') : x('show')}<//><${Action} small copy=${ctx.ownerKey} onCopied=${() => ctx.showToast(x('keyCopied'))}>${x('copy')}<//>`
