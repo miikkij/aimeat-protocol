@@ -108,6 +108,8 @@
  *   v1.18.2 — 2026-12-13 — listOrganismWorkspaceEntries lists from the registry copy that counts,
  *     archived copies included, and updateWorkspaceMeta asks the registration's creator, with its
  *     fallback to the registry copy's owner (coherence review 2026-12-13, C2 and C4).
+ *   v1.18.3 — 2026-12-13 — writeWorkspaceMetaRecord makes a first write on version 0 only while the
+ *     record is still missing (createMemoryIfAbsent): two first section indexes at once lost one.
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
@@ -389,8 +391,15 @@ export async function writeWorkspaceMetaRecord(
     visibility: prev?.visibility ?? 'private', tags: prev?.tags ?? [], ttlHours: prev?.ttlHours ?? null,
     version: (prev?.version ?? 0) + 1, createdAt: prev?.createdAt ?? now, updatedAt: now,
   } as MemoryRecord;
-  // No stored copy yet and the caller read none (version 0): nothing to compare against.
-  if (ifVersion === undefined || (!prev && ifVersion === 0)) { await storage.setMemory(record); return; }
+  if (ifVersion === undefined) { await storage.setMemory(record); return; }
+  // No stored copy yet and the caller read none (version 0): the first write is made only while the
+  // record is still missing, so two first writes at once cannot both land and lose one (change-prover,
+  // security review portion 5); the loser gets the conflict and reads again.
+  if (!prev && ifVersion === 0) {
+    if (await storage.createMemoryIfAbsent(record)) return;
+    const now2 = await storage.getMemory(record.ownerGaii, key);
+    throw manifestVersionConflict(0, now2?.version ?? 1);
+  }
   // Somebody wrote it between the read and this write: refused, as the check before any write is.
   if (!prev || !(await storage.setMemoryIfVersion(record, ifVersion))) {
     throw manifestVersionConflict(ifVersion, prev?.version ?? 0);
