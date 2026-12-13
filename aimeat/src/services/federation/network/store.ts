@@ -60,6 +60,8 @@ export interface HubNetwork {
   createdBy: string;
   /** The organism whose workspace holds the roles (decision P6), when one is bound. */
   organismId?: string;
+  /** The workspace of that organism whose row space holds the roles (roles-organism.ts). */
+  rolesWorkspace?: string;
   roles: NetworkRole[];
   rulesVersion: number;
   rules: SignedDocument;
@@ -131,7 +133,7 @@ const revocationsDoc = (config: Pick<AimeatConfig, 'nodeId'>, id: string, versio
 /** Create a network this node runs, with the template roles unless `roles` is given. */
 export async function createNetwork(
   storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'baseUrl'>,
-  input: { id: string; name: string; createdBy: string; roles?: NetworkRole[]; organismId?: string },
+  input: { id: string; name: string; createdBy: string; roles?: NetworkRole[]; organismId?: string; rolesWorkspace?: string },
 ): Promise<HubNetwork> {
   const roles = input.roles?.length ? input.roles : defaultRoles();
   const base = { id: input.id, name: input.name, roles };
@@ -140,6 +142,7 @@ export async function createNetwork(
   const created: HubNetwork = {
     ...base, createdAt: now(), createdBy: input.createdBy,
     ...(input.organismId ? { organismId: input.organismId } : {}),
+    ...(input.rolesWorkspace ? { rolesWorkspace: input.rolesWorkspace } : {}),
     rulesVersion: 1, rules, revocationsVersion: 1, revocations, members: [],
   };
   let existed = false;

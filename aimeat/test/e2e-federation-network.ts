@@ -85,6 +85,28 @@ try {
         expectRefusal(again, 409, 'NETWORK_EXISTS');
     });
 
+    await test('The roles live as rows of the network\'s own organism: an edit there reaches the rules only when published', async () => {
+        const net = (await status(K)).hub[0];
+        assert(net.organism_id && net.roles_workspace, `the network names its organism: ${JSON.stringify({ o: net.organism_id, w: net.roles_workspace })}`);
+        const rowsPath = `/v1/organisms/${net.organism_id}/workspace/rows/network-role?ws=${net.roles_workspace}`;
+        const listed = await K.json(rowsPath, { headers: auth(K.ownerToken) });
+        assert(listed.status === 200 && (listed.body.data.rows ?? []).length === net.roles.length, `one row per role: ${listed.status} ${JSON.stringify(listed.body).slice(0, 300)}`);
+        const sisainen = net.roles.find((r: any) => r.id === 'sisainen');
+        const edit = await K.json(rowsPath, { method: 'POST', headers: auth(K.ownerToken), body: JSON.stringify({ row_id: 'sisainen', body: { name: 'Internal staff', tier: sisainen.tier, ttl_days: 20, connects_to: sisainen.connects_to, flags: sisainen.flags } }) });
+        assert(edit.status === 201 || edit.status === 200, `edit the role row: ${edit.status} ${JSON.stringify(edit.body)}`);
+        assert((await status(K)).hub[0].rules_version === 1, 'an edit alone does not publish');
+        const pub = await K.json(`/v1/federation/networks/${NET}/publish`, { method: 'POST', headers: auth(K.ownerToken) });
+        assert(pub.status === 200 && pub.body.data.network.rules_version === 2, `publish: ${pub.status} ${JSON.stringify(pub.body)}`);
+        const after = pub.body.data.network.roles.find((r: any) => r.id === 'sisainen');
+        assert(after.name === 'Internal staff' && after.ttl_days === 20, `the published role is the row: ${JSON.stringify(after)}`);
+        const bad = await K.json(rowsPath, { method: 'POST', headers: auth(K.ownerToken), body: JSON.stringify({ row_id: 'broken', body: { name: 'Broken', tier: 'member', ttl_days: 5, connects_to: ['no-such-role'], flags: {} } }) });
+        assert(bad.status === 201 || bad.status === 200, `a row naming an unknown role is stored: ${bad.status}`);
+        const refused = await K.json(`/v1/federation/networks/${NET}/publish`, { method: 'POST', headers: auth(K.ownerToken) });
+        expectRefusal(refused, 400, 'VALIDATION_ERROR');
+        assert((await status(K)).hub[0].rules_version === 2, 'a refused publish signs nothing');
+        await K.json(`/v1/organisms/${net.organism_id}/workspace/rows/network-role/broken?ws=${net.roles_workspace}`, { method: 'DELETE', headers: auth(K.ownerToken) });
+    });
+
     await test('A person who is not K\'s operator cannot create a network or make a code; a bad id and an unknown role are refused', async () => {
         const person = await registerOwner(K.baseUrl, `kperson${stamp}`);
         expectRefusal(await K.json('/v1/federation/networks', { method: 'POST', headers: auth(person.token), body: JSON.stringify({ id: 'other-net', name: 'X' }) }), 403);
@@ -117,9 +139,12 @@ try {
     await test('A code whose role is removed before use is refused, and stays unused', async () => {
         const temp = await invite('lahettilas');
         assert(temp.status === 201, `invite: ${temp.status}`);
-        const roles = (await status(K)).hub[0].roles.filter((r: any) => r.id !== 'lahettilas');
+        const before = (await status(K)).hub[0];
+        const roles = before.roles.filter((r: any) => r.id !== 'lahettilas');
         const put = await K.json(`/v1/federation/networks/${NET}/roles`, { method: 'PUT', headers: auth(K.ownerToken), body: JSON.stringify({ roles }) });
-        assert(put.status === 200 && put.body.data.network.rules_version === 2, `publish roles: ${put.status} ${JSON.stringify(put.body)}`);
+        assert(put.status === 200 && put.body.data.network.rules_version === before.rules_version + 1, `publish roles: ${put.status} ${JSON.stringify(put.body)}`);
+        const rows = await K.json(`/v1/organisms/${before.organism_id}/workspace/rows/network-role?ws=${before.roles_workspace}`, { headers: auth(K.ownerToken) });
+        assert(!(rows.body.data.rows ?? []).some((r: any) => (r.row_id ?? r.rowId) === 'lahettilas'), 'the organism\'s rows follow the roles sent here');
         const j = await join(B, temp.body.data.code);
         assert(j.status === 409 && j.body.error?.code === 'NETWORK_ROLE_GONE', `role gone: ${j.status} ${JSON.stringify(j.body)}`);
         const invites = await K.json('/v1/federation/link-invites', { headers: auth(K.ownerToken) });
@@ -160,7 +185,8 @@ try {
         const sync = await A.json('/v1/federation/network/sync', { method: 'POST', headers: auth(A.ownerToken) });
         assert(sync.status === 200, `A sync: ${sync.status} ${JSON.stringify(sync.body)}`);
         const mine = sync.body.data.member.find((m: any) => m.id === NET);
-        assert(mine.rules_version === 2, `A fetched the new rules: ${mine.rules_version}`);
+        const hubVersion = (await status(K)).hub[0].rules_version;
+        assert(mine.rules_version === hubVersion, `A fetched the newest rules: ${mine.rules_version} of ${hubVersion}`);
         assert(mine.connections.some((c: any) => c.node_id === B_ID && c.dropped === 'revoked'), `A marks B withdrawn: ${JSON.stringify(mine.connections)}`);
         assert((await peerOf(A, B_ID))?.status === 'suspended', 'A parks the link the network made to B');
         const headers = await signNodeRequest(B.storage, B.config, K_ID, { network: NET });

@@ -29,7 +29,7 @@ import { validateBody } from '../../models/schemas.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
 import {
-  connectOp, createNetworkOp, inviteOp, joinOp, networkStatus, publishRolesOp, revokeOp, syncOp, type NetworkDeps,
+  connectOp, createNetworkOp, inviteOp, joinOp, networkStatus, publishRolesOp, publishRulesOp, revokeOp, syncOp, type NetworkDeps,
 } from '../../services/federation/network/operations.js';
 import { acceptConnection } from '../../services/federation/network/member.js';
 import { renewCredential, NetworkStoreError } from '../../services/federation/network/store.js';
@@ -78,6 +78,11 @@ export function registerNetworkRoutes(router: Router, config: AimeatConfig, stor
 
   router.put('/v1/federation/networks/:id/roles', requireAuth(), requireOperator(storage), validateBody(RolesBody, config.nodeId), async (req, res) => {
     answer(res, await publishRolesOp(deps, { network: String(req.params.id), roles: (req.body as z.infer<typeof RolesBody>).roles as NetworkRole[] }));
+  });
+
+  // The roles the network's organism holds now become the next rules version (decision P6).
+  router.post('/v1/federation/networks/:id/publish', requireAuth(), requireOperator(storage), async (req, res) => {
+    answer(res, await publishRulesOp(deps, { network: String(req.params.id) }));
   });
 
   router.post('/v1/federation/networks/:id/invites', requireAuth(), requireOperator(storage), validateBody(InviteBody, config.nodeId), async (req, res) => {

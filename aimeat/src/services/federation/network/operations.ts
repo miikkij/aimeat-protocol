@@ -9,7 +9,7 @@
  *   status · create · roles (publish the next rules) · invite (one-time code with a role) · revoke ·
  *   join · connect. The hub's revoke also parks the hub's own link to that member, so a withdrawn
  *   member loses the hub at once and the other members at their next sync round.
- * @structure NetworkDeps · networkStatus() · createNetworkOp() · publishRolesOp() · inviteOp() ·
+ * @structure NetworkDeps · networkStatus() · createNetworkOp() · publishRolesOp() · publishRulesOp() · inviteOp() ·
  *   revokeOp() · joinOp() · connectOp() · syncOp() · rolesProblem()
  * @usage
  *   const out = await inviteOp(deps, { network: 'acme', role: 'sisainen', createdBy: 'alice' });
@@ -22,7 +22,8 @@ import type { PeerInfo } from '../../federation.js';
 import { emitChange } from '../../event-bus.js';
 import { mintLinkInvite } from '../../link-invites.js';
 import { coerceTier } from '../tiers.js';
-import { ROLE_FLAG_NAMES, networkIdProblem, roleIdProblem, type NetworkRole, type RoleFlags } from './documents.js';
+import { ROLE_FLAG_NAMES, defaultRoles, networkIdProblem, roleIdProblem, type NetworkRole, type RoleFlags } from './documents.js';
+import { provisionNetworkOrganism, readRoleRows, writeRoleRows } from './roles-organism.js';
 import {
   createNetwork, getHubNetwork, listHubNetworks, listMemberships, publishRoles, revokeMember, NetworkStoreError,
   type HubNetwork, type Membership,
@@ -44,6 +45,7 @@ const fromStore = (err: unknown): Refusal => {
 
 const hubSummary = (n: HubNetwork) => ({
   id: n.id, name: n.name, created_at: n.createdAt, rules_version: n.rulesVersion, revocations_version: n.revocationsVersion,
+  organism_id: n.organismId ?? null, roles_workspace: n.rolesWorkspace ?? null,
   roles: n.roles,
   members: n.members.filter(m => !m.revokedAt).map(m => ({ node_id: m.nodeId, node_url: m.nodeUrl, role: m.role, tags: m.tags, expires_at: m.expiresAt })),
   withdrawn: n.members.filter(m => m.revokedAt).length,
@@ -106,10 +108,36 @@ export async function createNetworkOp(
     const p = rolesProblem(input.roles);
     if (p) return refuse(400, 'VALIDATION_ERROR', p);
   }
+  if (await getHubNetwork(deps.storage, input.id)) return refuse(409, 'NETWORK_EXISTS', `This node already runs a network "${input.id}".`);
+  const roles = input.roles ? cleanRoles(input.roles) : defaultRoles();
+  // The network's organism first (decision P6), so the record names it from its first version.
+  const made = await provisionNetworkOrganism(deps, { networkId: input.id, name: input.name.trim(), owner: input.createdBy, roles });
   try {
-    const net = await createNetwork(deps.storage, deps.config, { ...input, name: input.name.trim(), ...(input.roles ? { roles: cleanRoles(input.roles) } : {}) });
+    const net = await createNetwork(deps.storage, deps.config, {
+      id: input.id, name: input.name.trim(), createdBy: input.createdBy, roles, organismId: made.organismId, rolesWorkspace: made.wsId,
+    });
     emitChange('federation');
     return { ok: true, network: hubSummary(net) };
+  } catch (err) { return fromStore(err); }
+}
+
+/**
+ * Publish the roles the network's organism holds now as the next rules version: read the rows,
+ * check them as a role list sent here is checked, sign.
+ */
+export async function publishRulesOp(
+  deps: NetworkDeps, input: { network: string },
+): Promise<{ ok: true; network: ReturnType<typeof hubSummary> } | Refusal> {
+  const net = await getHubNetwork(deps.storage, input.network);
+  if (!net) return refuse(404, 'NETWORK_NOT_FOUND', `This node runs no network "${input.network}".`);
+  if (!net.organismId || !net.rolesWorkspace) return refuse(409, 'NO_ROLES_ORGANISM', 'This network keeps its roles in its own record only; publish them with the roles action.');
+  const rows = await readRoleRows(deps.storage, net.organismId, net.rolesWorkspace);
+  const p = rolesProblem(rows);
+  if (p) return refuse(400, 'VALIDATION_ERROR', `The roles in the network's workspace are not ready to publish: ${p}`);
+  try {
+    const published = await publishRoles(deps.storage, deps.config, net.id, cleanRoles(rows));
+    emitChange('federation');
+    return { ok: true, network: hubSummary(published) };
   } catch (err) { return fromStore(err); }
 }
 
@@ -118,7 +146,13 @@ export async function publishRolesOp(
 ): Promise<{ ok: true; network: ReturnType<typeof hubSummary> } | Refusal> {
   const p = rolesProblem(input.roles);
   if (p) return refuse(400, 'VALIDATION_ERROR', p);
+  const current = await getHubNetwork(deps.storage, input.network);
+  if (!current) return refuse(404, 'NETWORK_NOT_FOUND', `This node runs no network "${input.network}".`);
   try {
+    // The organism's rows say the same as the rules, so the next publish_rules does not undo this.
+    if (current.organismId && current.rolesWorkspace) {
+      await writeRoleRows(deps, { organismId: current.organismId, wsId: current.rolesWorkspace, owner: current.createdBy, roles: cleanRoles(input.roles) });
+    }
     const net = await publishRoles(deps.storage, deps.config, input.network, cleanRoles(input.roles));
     emitChange('federation');
     return { ok: true, network: hubSummary(net) };
