@@ -17,7 +17,6 @@
     "test/e2e-federation-relay-claim.ts",
     "test/e2e-federation-visiting.ts",
     "test/e2e-install-set-grants.ts",
-    "test/e2e-install-sets.ts",
     "test/e2e-memory-full.ts",
     "test/e2e-money-audit.ts",
     "test/e2e-money-path-races.ts",

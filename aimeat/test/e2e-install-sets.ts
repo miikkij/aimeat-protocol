@@ -29,7 +29,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-install-sets
  * @version-history
  *   2026-12-13 — Phase 7: once D is marked sold, GET /v1/site/header-nav names the place its start-up set
- *     made, by its name after a rename, and to an account only when the node is signed-in only.
+ *     made, by its name after a rename, and to an account only when the node is signed-in only. The
+ *     nodes boot through test/helpers/boot-node.ts (off security/boot-node-baseline.json).
  *   2026-12-01 — openInBrowser comes from helpers/open-sign-in-link.ts and presses Sign in after the GET, which no longer spends the link.
  *   2026-11-15 — Phase 7: a key that is not an Ed25519 key, or is small-order, is refused 400
  *     INVALID_PEER_KEY as a new install-set repository, a sale repository, a granted node and a
@@ -67,10 +68,8 @@ import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.
 import { writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { createServer } from '../src/server.js';
 import { createServer as createHttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { loadConfig } from '../src/config.js';
 import { sign, generateKeyPair } from '../src/auth/keypair.js';
 import type { AimeatConfig } from '../src/config.js';
 import type { Server } from 'node:http';
@@ -80,7 +79,7 @@ import { publishSkill } from '../src/services/skills.js';
 import { signedPackageHeaders } from '../src/services/packages/peer/package-node-auth.js';
 import { refreshInstalledPackages, UPDATES_ENDED_SENTENCE } from '../src/services/packages/peer/package-upstream-refresh.js';
 import type { Storage } from '../src/storage/interface.js';
-import { ownNodeDb } from './helpers/own-node-db.js';
+import { bootNode as bootNodeIn } from './helpers/boot-node.js';
 import { ownerToken, setupOperator } from './helpers/owner-login.js';
 import { openInBrowser } from './helpers/open-sign-in-link.js';
 
@@ -110,31 +109,10 @@ function makeJson(baseUrl: string) {
 }
 
 async function bootNode(port: number, nodeId: string, repository: boolean, extra: Partial<AimeatConfig> = {}): Promise<NodeState> {
-    const adminPw = randomBytes(16).toString('base64url');
-    process.env.AIMEAT_PORT = String(port);
-    process.env.AIMEAT_DEV_MODE = 'true';
-    process.env.AIMEAT_TEST_MODE = 'true';
-    process.env.AIMEAT_ADMIN_PASSWORD = adminPw;
-    process.env.AIMEAT_NODE_ID = nodeId;
-    process.env.AIMEAT_BASE_URL = `http://127.0.0.1:${port}`;
-
-    const { config } = loadConfig({});
-    config.port = port;
-    config.nodeId = nodeId;
-    config.baseUrl = `http://127.0.0.1:${port}`;
-    config.devMode = true;
-    config.testMode = true;
-    config.adminPassword = adminPw;
-    Object.assign(config, (await ownNodeDb(String(port), { memory: true })).config);
-    config.packagesEnabled = true;
-    config.packageFederationEnabled = true;
-    config.packageCreateRole = 'owner';
-    config.packageRepository = repository;
-    Object.assign(config, extra);
-
-    const { app, storage } = await createServer(config);
-    const server = await new Promise<Server>((resolve) => { const s = app.listen(port, '127.0.0.1', () => resolve(s)); });
-    return { server, config, storage, baseUrl: `http://127.0.0.1:${port}`, nodeId, adminPw, json: makeJson(`http://127.0.0.1:${port}`) };
+    const n = await bootNodeIn({ port, nodeId, configure: (config) => {
+        Object.assign(config, { packagesEnabled: true, packageFederationEnabled: true, packageCreateRole: 'owner', packageRepository: repository }, extra);
+    } });
+    return { ...n, json: makeJson(n.baseUrl) };
 }
 
 /** A token for an account this test registered: the password sign-in. */
@@ -665,8 +643,7 @@ await test('A new node started with an install set links the repository, waits f
 });
 
 await test('The front page of a node the store sold names the place by its current name, to a stranger only on an open node', async () => {
-    // The front page showed the server's address to a person the buyer had invited, though the place
-    // had been renamed after the sale (walk of 2026-12-13). GET /v1/site/header-nav place_name.
+    // The front page showed the server's address, though the place had been renamed (walk of 2026-12-13).
     const nav = async (headers: Record<string, string> = {}) => (await D!.json('/v1/site/header-nav', { headers })).body.data;
     assert(!('place_name' in await nav()), 'a node the store did not sell names no place');
     const site = D!.config.siteLinks, access = D!.config.contentAccess;
@@ -676,8 +653,7 @@ await test('The front page of a node the store sold names the place by its curre
         const sets = (await D!.json('/v1/install-sets', { headers: auth(dOperatorToken) })).body.data.install_sets;
         await D!.storage.updateOrganism(sets[0].organisms.team.id, { name: 'Carol and Dave\'s family' });
         assert((await nav()).place_name === 'Carol and Dave\'s family', 'the name after a rename');
-        // A node that shows its content to its own accounts only names the place to them alone.
-        D!.config.contentAccess = 'signed-in';
+        D!.config.contentAccess = 'signed-in';   // a signed-in-only node names the place to its accounts alone
         assert(!('place_name' in await nav()), 'a stranger on a signed-in-only node gets no name');
         assert((await nav(auth(dOperatorToken))).place_name === 'Carol and Dave\'s family', 'an account on a signed-in-only node gets the name');
     } finally {
