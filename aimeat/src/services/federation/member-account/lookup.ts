@@ -1,0 +1,43 @@
+/**
+ * @file src/services/federation/member-account/lookup.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description How a member account is found and named: by the person's home GHII, under the
+ *   external-identity provider `federation`, with a local name `fx-<hash>` that names nobody
+ *   (account.ts says why). Kept apart from account.ts, which makes and closes accounts, so a
+ *   service that only looks one up (invitations.ts, the notice handler, the Owners list) imports no
+ *   account lifecycle and closes no import cycle.
+ * @structure FEDERATION_PROVIDER · FEDERATION_SINCE_KEY · FEDERATION_FORMER_KEY · memberAccountName() ·
+ *   findMemberAccount()
+ * @usage
+ *   const account = await findMemberAccount(storage, 'alice@home-node');
+ * @version-history
+ *   v1.0.0 — 2026-12-13 — Extracted from account.ts (import cycles through provisioning and lifecycle).
+ */
+import { createHash } from 'node:crypto';
+import type { Storage } from '../../../storage/interface.js';
+import type { GHIIRecord } from '../../../storage/types/identity.js';
+
+/** The external-identity provider a member account is found by. */
+export const FEDERATION_PROVIDER = 'federation';
+/**
+ * The externalIdentities key that holds when the person's home account was made. Evidence only: no
+ * sign-in looks an account up by it (like `scimadopted:` in services/sso/adoption-notice.ts).
+ */
+export const FEDERATION_SINCE_KEY = 'federation_since';
+/** The key a closed member account keeps its former home GHII under, once a newcomer took the name. */
+export const FEDERATION_FORMER_KEY = 'federation_former';
+
+/**
+ * The local name of the member account for `homeGhii`: `fx-` and the start of the hash of the home
+ * GHII in base 36, a valid owner name that names nobody. `extra` lengthens it on the rare clash.
+ */
+export function memberAccountName(homeGhii: string, extra = 0): string {
+  const hash = BigInt('0x' + createHash('sha256').update(homeGhii).digest('hex')).toString(36);
+  return `fx-${hash.slice(0, 10 + extra)}`;
+}
+
+/** The member account of `homeGhii`, or null. */
+export async function findMemberAccount(storage: Pick<Storage, 'getGHIIByExternalId'>, homeGhii: string): Promise<GHIIRecord | null> {
+  return storage.getGHIIByExternalId(FEDERATION_PROVIDER, homeGhii);
+}

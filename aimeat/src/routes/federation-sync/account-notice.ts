@@ -27,7 +27,8 @@ import { acceptCredential, credentialOf } from '../../auth/credential-strategies
 import { z } from 'zod';
 import { validateBody } from '../../models/schemas.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
-import { applyAccountNotice, ACCOUNT_NOTICE_ACTIONS } from '../../services/federation/member-account/notice.js';
+import { ACCOUNT_NOTICE_ACTIONS } from '../../services/federation/member-account/notice.js';
+import { applyAccountNotice } from '../../services/federation/member-account/apply-notice.js';
 
 /** `{ghii, action}`: the person's home GHII and what happened to their account there. */
 const NoticeBody = z.object({ ghii: z.string().min(3).max(320), action: z.enum(ACCOUNT_NOTICE_ACTIONS) }).strict();

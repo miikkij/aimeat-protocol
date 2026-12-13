@@ -110,7 +110,7 @@ import { takeInviteEmailOnNode } from './account/limits.js';
 import { sendMail, type ThirdPartyCount } from './mail-gate.js';
 import { promotePendingLead } from './team/leads.js';
 import { readTeamRecord, teamDisplayName } from './team/record.js';
-import { findMemberAccount } from './federation/member-account/account.js';
+import { findMemberAccount } from './federation/member-account/lookup.js';
 
 export const INVITE_DEFAULT_EXPIRY_DAYS = 7;
 export const INVITE_MAX_EXPIRY_DAYS = 30;

@@ -33,28 +33,25 @@
  *     const account = await ensureMemberAccount(storage, config, peer, { ghii, display_name, since });
  *   }
  * @version-history
+ *   v1.2.0 — 2026-12-13 — The names and the lookup moved to lookup.ts, re-exported here: a service
+ *     that only finds an account no longer imports provisioning and the lifecycle (import cycles).
  *   v1.1.0 — 2026-12-13 — The home account's creation time: a new person under a freed name gets a
  *     new account, and the old one is closed (change-prover run, question Q2).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 2, member accounts).
  */
-import { createHash } from 'node:crypto';
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { GHIIRecord, OwnerRecord } from '../../../storage/types/identity.js';
 import type { PeerInfo } from '../../federation.js';
 import { coerceTier, tierRank } from '../tiers.js';
 import { provisionOwner } from '../../owner/provisioning.js';
+import { deactivateOwner } from '../../owner/lifecycle.js';
 import { logger } from '../../../utils/logger.js';
+import {
+  FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, FEDERATION_FORMER_KEY, memberAccountName, findMemberAccount,
+} from './lookup.js';
 
-/** The external-identity provider a member account is found by. */
-export const FEDERATION_PROVIDER = 'federation';
-/**
- * The externalIdentities key that holds when the person's home account was made. Evidence only: no
- * sign-in looks an account up by it (like `scimadopted:` in services/sso/adoption-notice.ts).
- */
-export const FEDERATION_SINCE_KEY = 'federation_since';
-/** The key a closed member account keeps its former home GHII under, once a newcomer took the name. */
-export const FEDERATION_FORMER_KEY = 'federation_former';
+export { FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, FEDERATION_FORMER_KEY, memberAccountName, findMemberAccount };
 
 /** Whether two ISO texts, which may be written differently, name the same instant; null when either is missing or unreadable. */
 function sameTime(a: string | undefined, b: string | undefined): boolean | null {
@@ -77,8 +74,6 @@ async function retireFormerAccount(storage: Storage, account: GHIIRecord, homeGh
   const ids: Record<string, string> = { ...(current.externalIdentities ?? {}), [FEDERATION_FORMER_KEY]: homeGhii };
   delete ids[FEDERATION_PROVIDER];
   await storage.updateGHII(current.ghii, { externalIdentities: ids });
-  // Loaded when used: owner/lifecycle.ts tells peers through notice.ts, which reads this file.
-  const { deactivateOwner } = await import('../../owner/lifecycle.js');
   await deactivateOwner(storage, current.ownerName, `federation:${homeNode}`);
   logger.warn('A member account was closed: its home GHII now belongs to a person whose home account is newer', {
     home: homeGhii, account: current.ownerName,
@@ -88,20 +83,6 @@ async function retireFormerAccount(storage: Storage, account: GHIIRecord, homeGh
 /** Whether a person whose home is `peer` gets a member account here (else a visitor session). */
 export function memberAccountsAllowed(config: Pick<AimeatConfig, 'federationMemberAccounts'>, peer: Pick<PeerInfo, 'status' | 'tier'>): boolean {
   return config.federationMemberAccounts === true && peer.status === 'active' && tierRank(coerceTier(peer.tier)) >= tierRank('member');
-}
-
-/**
- * The local name of the member account for `homeGhii`: `fx-` and the start of the hash of the home
- * GHII in base 36, a valid owner name that names nobody. `extra` lengthens it on the rare clash.
- */
-export function memberAccountName(homeGhii: string, extra = 0): string {
-  const hash = BigInt('0x' + createHash('sha256').update(homeGhii).digest('hex')).toString(36);
-  return `fx-${hash.slice(0, 10 + extra)}`;
-}
-
-/** The member account of `homeGhii`, or null. */
-export async function findMemberAccount(storage: Pick<Storage, 'getGHIIByExternalId'>, homeGhii: string): Promise<GHIIRecord | null> {
-  return storage.getGHIIByExternalId(FEDERATION_PROVIDER, homeGhii);
 }
 
 /**

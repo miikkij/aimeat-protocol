@@ -79,7 +79,7 @@
  *   v1.2.0 — 2026-07-16 — GET /v1/admin/owners rosters via getAgentsByOwners (one IN, was per-owner)
  */
 import { Router } from 'express';
-import { FEDERATION_PROVIDER } from '../services/federation/member-account/account.js';
+import { FEDERATION_PROVIDER } from '../services/federation/member-account/lookup.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { TransactionTypeSum } from '../storage/repositories/wallet.repository.js';

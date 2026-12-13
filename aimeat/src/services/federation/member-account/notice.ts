@@ -16,17 +16,18 @@
  *   another node's person is never announced from here: only the person's home speaks for them.
  *
  *   RECEIVING (accountNoticeRefusal, the verifier of the 'account-notice' credential, then
- *   applyAccountNotice). The request is signed by an active peer with the key this node pinned for it,
+ *   applyAccountNotice in apply-notice.ts). The request is signed by an active peer with the key this node pinned for it,
  *   the GHII it names is a person of that very node, and only the member account that names that node
  *   as its manager (`managedBy: federation:<node>`) is touched: erased with the same eraseOwner every
  *   account here goes through, deactivated or reactivated with the same lifecycle calls.
  * @structure ACCOUNT_NOTICE_ACTIONS · registerAccountNoticePeers() · tellPeersAboutAccount() ·
- *   accountNoticeRefusal() · applyAccountNotice()
+ *   accountNoticeRefusal()
  * @usage
  *   void tellPeersAboutAccount(nodeId, 'alice', 'erased');                  // services/owner/erasure.ts
  *   const checked = await accountNoticeRefusal(config, peers, req.headers, req.body);
- *   const applied = await applyAccountNotice(storage, config, checked.notice);
  * @version-history
+ *   v1.1.0 — 2026-12-13 — applyAccountNotice moved to apply-notice.ts: the erasure and the lifecycle
+ *     import this file, and it no longer imports them back (import cycles).
  *   v1.0.0 — 2026-12-13 — Initial (federation phase 2, member accounts).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -37,7 +38,6 @@ import { checkNodeRequest, signNodeRequest } from '../../signed-node-request.js'
 import { peerFetch } from '../../../utils/peer-fetch.js';
 import { isValidGHII } from '../../../utils/gaii.js';
 import { logger } from '../../../utils/logger.js';
-import { findMemberAccount } from './account.js';
 
 export const ACCOUNT_NOTICE_ACTIONS = ['erased', 'deactivated', 'reactivated'] as const;
 export type AccountNoticeAction = typeof ACCOUNT_NOTICE_ACTIONS[number];
@@ -107,31 +107,4 @@ export async function accountNoticeRefusal(
   });
   if (!checked.ok) return checked;
   return { ok: true, notice: { ghii, action, homeNode } };
-}
-
-/**
- * Do what the notice says to the member account of the person it names, if this node holds one that
- * its home manages. Answers what was done; `none` when there is no such account.
- */
-export async function applyAccountNotice(
-  storage: Storage, config: AimeatConfig, notice: { ghii: string; action: AccountNoticeAction; homeNode: string },
-): Promise<{ done: AccountNoticeAction | 'none'; account?: string }> {
-  const found = await findMemberAccount(storage, notice.ghii);
-  if (!found) return { done: 'none' };
-  const owner = await storage.getOwner(found.ownerName);
-  if (!owner || owner.managedBy !== `federation:${notice.homeNode}`) return { done: 'none' };
-  if (notice.action === 'erased') {
-    const { eraseOwner } = await import('../../owner/erasure.js');
-    await eraseOwner(storage, config.nodeId, owner.name, config);
-  } else if (notice.action === 'deactivated') {
-    const { deactivateOwner } = await import('../../owner/lifecycle.js');
-    if (!owner.disabledAt) await deactivateOwner(storage, owner.name, `federation:${notice.homeNode}`);
-  } else {
-    const { reactivateOwner } = await import('../../owner/lifecycle.js');
-    // Only a closing the home made is lifted by the home; one this node's operator made stays.
-    if (owner.disabledBy === `federation:${notice.homeNode}`) await reactivateOwner(storage, owner.name);
-    else return { done: 'none', account: owner.name };
-  }
-  logger.info('A member account followed its home\'s account notice', { home: notice.ghii, account: owner.name, action: notice.action });
-  return { done: notice.action, account: owner.name };
 }
