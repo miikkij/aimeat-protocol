@@ -29,6 +29,8 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-13 — The memory change event names the written key (event-bus.ts emitRecordChangeAt;
+ *     decision 7 of 2026-12-13).
  *   2026-12-13 — A refused provenance declaration answers an agent `details.allow_url`, where its person
  *     allows provenance:write with one press (services/ai/provenance.ts ProvenanceScopeError).
  *   2026-12-13 — A knowledge package manifest's record is not raised past what the operator's standing
@@ -191,7 +193,7 @@ import { provenanceForWrite, provenanceDeclarationRefusal, storeHeldProvenance }
 import { mediaKindOfValue } from '../../models/ai-provenance-schemas.js';
 import { memoryContentBytes } from '../../utils/memory-content.js';
 import { isAnonymousGaii } from '../../utils/visibility-words.js';
-import { emitChange, emitRecordChange } from '../event-bus.js';
+import { emitChange, emitRecordChangeAt } from '../event-bus.js';
 import { WELCOME_KEY } from '../home/welcome.js';
 import { enqueueMemoryReplication } from './replication.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../resource-events.js';
@@ -652,7 +654,8 @@ export async function writeMemoryRecord(
     //    app watching its owner's memory saw the agent's work only after a reload. A record only
     //    its owner reads is told to that owner's streams; one other people read, or one that was
     //    theirs to read until this write, is told to everybody (event-bus.ts emitRecordChange).
-    emitRecordChange('memory', caller.targetGaii, input.visibility, ...(existing ? [existing.visibility] : []));
+    //    It names the key, so the package scans stay cached unless it is under packages/ (decision 7).
+    emitRecordChangeAt([input.key], 'memory', caller.targetGaii, input.visibility, ...(existing ? [existing.visibility] : []));
 
     // 5a. A key that keeps history keeps only its newest HISTORY_KEEP earlier versions.
     if (existing && keepsHistory(input.key)) {

@@ -38,6 +38,7 @@
  *   const prev = await findWorkspaceRecord(storage, key);
  *   await writeWorkspaceRecord({ storage, config }, { key, value, owner: ownerGhii, prev });
  * @version-history
+ *   2026-12-13 — The memory change event names the written key (decision 7 of 2026-12-13).
  *   2026-12-13 — The compare-and-swap is decided on the copy the read found, whoever holds it:
  *     `ifVersion: null` is refused while another member's copy exists, and a version is compared with
  *     that copy (F-750542a4c1). deleteWorkspaceInstance reads every key of the instance with the
@@ -222,7 +223,7 @@ export async function writeWorkspaceRecord(
     // tool call did neither, so a Tracked Response watching the key stayed quiet, an event-triggered
     // workflow never started, a subscribed ecosystem app was never told, and the record waited for
     // the next scheduled federation sync. Same act, same consequences, whichever door it came in.
-    emitChange('memory');
+    emitChange('memory', undefined, [input.key]);
     // Write-time classification (TARGET-082 V3): scheduled, never awaited, nothing while it is off.
     classifyAfterWrite(deps, input.owner, input.key, input.value);
     // The value's size, so the value signals tell a correction from a publish as it was

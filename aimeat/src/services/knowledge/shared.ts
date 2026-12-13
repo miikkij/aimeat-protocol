@@ -11,11 +11,13 @@
  *
  *   ONE CACHED SCAN. The node's knowledge manifests that are not public are found by one value-free key
  *   scan over `packages/`, then read in bulk, and kept when their audience is members or an organism.
- *   Cached for the catalogue TTL and dropped on any memory or catalogue change, as the public scan of
- *   GET /v1/catalogue/knowledge is.
+ *   Cached for the catalogue TTL and dropped on a catalogue change or a memory change under
+ *   `packages/` (MEMORY_PACKAGES_TAG), as the public scan of GET /v1/catalogue/knowledge is.
  * @structure SharedKnowledgeManifest · sharedKnowledgeManifests · sharedKnowledgeFor
  * @usage const rows = await sharedKnowledgeFor({ storage, config }, req.auth, ownerName);
  * @version-history
+ *   2026-12-13 — The cached scan is dropped only by a memory change under `packages/` or one that names
+ *     no keys, not by every memory write on the node (decision 7 of 2026-12-13).
  *   2026-12-13 — A manifest is listed only when it is the first copy of its key on this node, so another
  *     account's younger record at a package's key is not listed as the package (decision 2 of
  *     2026-12-13). The cache key names the node.
@@ -26,7 +28,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
-import { cached, MEMORY_ANY_LEVEL_TAG, TTL } from '../cache.js';
+import { cached, MEMORY_PACKAGES_TAG, TTL } from '../cache.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { firstPackageCopies } from './package-copy.js';
 import { packageAudienceOf, knowledgeAudienceAllows } from './audience.js';
@@ -62,8 +64,9 @@ export async function sharedKnowledgeManifests(storage: Storage, nodeId: string)
             if (audience === 'members' || audience.startsWith('organism:')) out.push({ ...rec, audience });
         }
         return out;
-        // Manifests below public are read whatever their level, so every memory change drops this.
-    }, ['domain:memory', MEMORY_ANY_LEVEL_TAG, 'domain:catalogue']);
+        // Manifests of every level are read, all under packages/, so a memory change drops this when it
+        // names a key there or names no keys (services/cache-invalidation.ts; decision 7 of 2026-12-13).
+    }, [MEMORY_PACKAGES_TAG, 'domain:catalogue']);
 }
 
 /**

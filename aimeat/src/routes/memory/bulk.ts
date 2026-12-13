@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Bulk + cross-user memory routes: export, import, bulk-delete, bundle (ZIP), discover, copy. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — A batch write and an import name their keys in the memory change event (decision 7 of
+ *     2026-12-13).
  *   2026-12-13 — POST /v1/memory/import restores a workspace record's whole version history again: the
  *     history-number limit of a single direct write does not apply to an import (change-prover).
  *   2026-12-13 — POST /v1/memory/bulk and /import fail an entry that raises a knowledge package
@@ -142,7 +144,7 @@ import { recordMemoryTouch } from '../../services/data-map/write-tally-buffer.js
 import { tallyWriterOf } from '../../services/data-map/tally-writer.js';
 import { validateMemoryWrite } from '../../services/schema-validator.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../../services/resource-events.js';
-import { emitMemoryWritten, emitRecordChange, emitRecordChangePriorUnknown } from '../../services/event-bus.js';
+import { emitMemoryWritten, emitRecordChange, emitRecordChangePriorUnknownAt } from '../../services/event-bus.js';
 import { isServiceOwnedKey, isOwnerRemovableServiceKey, serverWrittenKeyRefusal } from '../../utils/reserved-keys.js';
 import { SESSION_KEY_PREFIX, sessionRemovalRefusal, prepareSessionRemoval } from '../../commerce/session-record.js';
 import { presentMemories, presentMemory } from '../../services/classification/present-memory.js';
@@ -352,7 +354,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
     // reads is told to that owner's streams. A batch does not read what each key held before, so a
     // record it moved from public to private is not announced to those who could read it until now.
     // For the same reason the read cache drops as for any change (event-bus.ts emitRecordChangePriorUnknown).
-    if (result.created + result.updated > 0) emitRecordChangePriorUnknown('memory', gaii, ...items.map(i => i.visibility));
+    if (result.created + result.updated > 0) emitRecordChangePriorUnknownAt(items.map(i => i.key), 'memory', gaii, ...items.map(i => i.visibility));
     stats?.increment('memory_writes');
 
     const failed = [...preFailed.map(f => ({ key: f.key, reason: f.reason })),
@@ -590,7 +592,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
 
     emitResourceListChanged(gaii);
     // An import does not read what each key held before either (event-bus.ts emitRecordChangePriorUnknown).
-    emitRecordChangePriorUnknown('memory', gaii, ...items.map(i => i.visibility));
+    emitRecordChangePriorUnknownAt(items.map(i => i.key), 'memory', gaii, ...items.map(i => i.visibility));
     // 202 when an entry was stored below public and waits for the owner (batch-guards.ts batchPublishAnswer).
     const published = batchPublishAnswer(result);
     res.status(published.status).json(success(config.nodeId, {

@@ -31,6 +31,8 @@
  *   answered its own caller, but is not stored, and the next reader computes afresh. A run that fails
  *   fails its own caller only: each waiting reader then computes for itself, as before.
  * @version-history
+ *   2026-12-13 — MEMORY_PACKAGES_TAG for the entries computed from `packages/` records only (decision 7
+ *     of 2026-12-13).
  *   v1.1.0 — 2026-11-04 — Single flight for concurrent misses of one key; MEMORY_ANY_LEVEL_TAG for
  *     entries that read memory records of any level across owners (codebase analysis 2026-11-03,
  *     item C4).
@@ -57,6 +59,14 @@ export const TTL = {
  * (`owner:<name>:memory`) instead.
  */
 export const MEMORY_ANY_LEVEL_TAG = 'domain:memory:any-level';
+
+/**
+ * The tag of an entry computed only from memory records under `packages/`, of any level across owners
+ * (the knowledge package scans). A memory change drops it when it names no keys or names one under
+ * `packages/` (ChangeEvent.keys, services/cache-invalidation.ts), so a write elsewhere no longer makes
+ * the next library read scan every package on the node again (decision 7 of 2026-12-13).
+ */
+export const MEMORY_PACKAGES_TAG = 'domain:memory:packages';
 
 /** Hard ceiling on entries: entries are tiny + TTL-bounded, but key cardinality (one per owner on a
  *  big node) could otherwise grow the map without bound. Oldest-inserted entries evict past this. */

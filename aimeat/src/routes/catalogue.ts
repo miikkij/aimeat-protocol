@@ -9,6 +9,8 @@
  * @structure catalogueRouter(config, storage, directoryService?) — GET /v1/catalogue,
  *   /v1/catalogue/{actions,agents,boards,hash,directory,directory/stats,knowledge,:actionId}, POST /v1/catalogue.
  * @version-history
+ *   2026-12-13 — The cached knowledge list drops only on a memory change under `packages/` or one that
+ *     names no keys (MEMORY_PACKAGES_TAG; decision 7 of 2026-12-13).
  *   2026-12-13 — GET /v1/catalogue/knowledge lists a knowledge package only when the first copy of its
  *     key, of any visibility, is the public row (publicKnowledgeRowsOnNode), and its cached list drops on
  *     any memory change (decision 2 of 2026-12-13).
@@ -60,7 +62,7 @@ import { success, error } from '../middleware/envelope.js';
 import { emitChange } from '../services/event-bus.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { DEFAULT_CONTEXT } from '../utils/onto-context.js';
-import { cached, TTL, MEMORY_ANY_LEVEL_TAG } from '../services/cache.js';
+import { cached, TTL, MEMORY_PACKAGES_TAG } from '../services/cache.js';
 import type { DirectoryService } from '../services/directory.js';
 import { actionPricingFromRequest, presentActionPricing } from '../services/action-pacing.js';
 import { legacyMorselFieldsLive, MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
@@ -337,10 +339,11 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
         // so another account's public record at the key does not replace the package's row
         // (routes/catalogue-library.ts publicKnowledgeRows; secaudit2026nov26 F6), and a key whose first
         // copy of any visibility is not that public row lists nothing (decision 2 of 2026-12-13). That
-        // read takes records of every level, so any memory change drops the cached list.
+        // read takes records of every level under packages/, so a memory change there, or one that
+        // names no keys, drops the cached list (services/cache-invalidation.ts).
         return publicKnowledgeRowsOnNode(storage, config.nodeId, items);
       },
-      ['domain:memory', MEMORY_ANY_LEVEL_TAG, 'domain:catalogue'],
+      [MEMORY_PACKAGES_TAG, 'domain:catalogue'],
     );
     // Copy before per-request filter/sort so an in-place sort never mutates the shared cached array.
     let manifests = [...allManifests];

@@ -66,6 +66,10 @@
  *     changed, told only to the streams that read that part, by the same rule (app space phase 5).
  *   2026-12-11 — ChangeEvent.publishedKey: a workspace change that wrote or deleted a published record
  *     or page names its key, so a stream following the workspace's public share hears it (routes/sse.ts).
+ *   2026-12-13 — ChangeEvent.keys: a memory change names the keys it wrote or deleted (at most
+ *     CHANGE_KEYS_MAX), so the read cache drops the package scans only when a key under `packages/`
+ *     changed (emitChange's third argument, emitRecordChangeAt, emitRecordChangePriorUnknownAt;
+ *     decision 7 of 2026-12-13).
  */
 import { EventEmitter } from 'node:events';
 import { workspaceDocOfKey } from './content/shared-profile-key.js';
@@ -162,10 +166,27 @@ export interface ChangeEvent {
    * The key never leaves the node: a stream frame carries domain names only.
    */
   publishedKey?: string;
+  /**
+   * The memory keys this change wrote or deleted, when the writer named every one of them. The read
+   * cache (services/cache-invalidation.ts) keeps an entry computed from one key prefix when no named
+   * key is under it. Absent means the change may touch any key, and every such entry is dropped. A
+   * change of more than CHANGE_KEYS_MAX keys names none, so an event stays small on the relay to the
+   * node's other processes. The keys never leave the node: a stream frame carries domain names only.
+   */
+  keys?: readonly string[];
 }
 
-export function emitChange(domain: string, ownerGaii?: string): void {
-  fire('change', { domain, timestamp: Date.now(), ...(ownerGaii ? { ownerGaii } : {}) } satisfies ChangeEvent);
+/** The most keys one change event names; a larger change names none (ChangeEvent.keys). */
+export const CHANGE_KEYS_MAX = 50;
+
+/** `keys` as ChangeEvent.keys carries it: absent when unknown, empty or over CHANGE_KEYS_MAX. */
+function namedKeys(keys: readonly string[] | undefined): { keys?: readonly string[] } {
+  return keys && keys.length > 0 && keys.length <= CHANGE_KEYS_MAX ? { keys: [...keys] } : {};
+}
+
+/** A change in `domain`; `keys` names the memory keys it wrote or deleted, when the writer knows every one. */
+export function emitChange(domain: string, ownerGaii?: string, keys?: readonly string[]): void {
+  fire('change', { domain, timestamp: Date.now(), ...(ownerGaii ? { ownerGaii } : {}), ...namedKeys(keys) } satisfies ChangeEvent);
 }
 
 /** Every workspace domain starts with this; the rest is `<organismId>/<workspaceId>`. */
@@ -273,13 +294,23 @@ export function emitRecordChange(
   ownerGaii: string | null | undefined,
   ...visibilities: Array<string | null | undefined>
 ): void {
+  emitRecordChangeAt(undefined, domain, ownerGaii, ...visibilities);
+}
+
+/** emitRecordChange naming the memory keys the change wrote or deleted (ChangeEvent.keys). */
+export function emitRecordChangeAt(
+  keys: readonly string[] | undefined,
+  domain: 'memory' | 'files',
+  ownerGaii: string | null | undefined,
+  ...visibilities: Array<string | null | undefined>
+): void {
   if (isOwnerOnlyChange(ownerGaii, ...visibilities)) {
     // The writer named every visibility the change involved, so the read cache may keep what it
     // computed from records other people read (ChangeEvent.ownerOnly).
-    fire('change', { domain, timestamp: Date.now(), ownerGaii: ownerGaii as string, ownerOnly: true } satisfies ChangeEvent);
+    fire('change', { domain, timestamp: Date.now(), ownerGaii: ownerGaii as string, ownerOnly: true, ...namedKeys(keys) } satisfies ChangeEvent);
     return;
   }
-  emitChange(domain);
+  emitChange(domain, undefined, keys);
 }
 
 /**
@@ -293,7 +324,17 @@ export function emitRecordChangePriorUnknown(
   ownerGaii: string | null | undefined,
   ...visibilities: Array<string | null | undefined>
 ): void {
-  emitChange(domain, isOwnerOnlyChange(ownerGaii, ...visibilities) ? ownerGaii as string : undefined);
+  emitRecordChangePriorUnknownAt(undefined, domain, ownerGaii, ...visibilities);
+}
+
+/** emitRecordChangePriorUnknown naming the memory keys the change wrote or deleted (ChangeEvent.keys). */
+export function emitRecordChangePriorUnknownAt(
+  keys: readonly string[] | undefined,
+  domain: 'memory' | 'files',
+  ownerGaii: string | null | undefined,
+  ...visibilities: Array<string | null | undefined>
+): void {
+  emitChange(domain, isOwnerOnlyChange(ownerGaii, ...visibilities) ? ownerGaii as string : undefined, keys);
 }
 
 export function onChangeEvent(handler: (evt: ChangeEvent) => void): void {

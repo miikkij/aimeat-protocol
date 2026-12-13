@@ -23,6 +23,7 @@
  * @usage
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
+ *   2026-12-13 — The memory change event names the merged key (decision 7 of 2026-12-13).
  *   2026-12-13 — A merge that raises a knowledge package manifest's record past what the operator's
  *     standing review allows is refused, 403 OPERATOR_REVIEW_LIMIT (security review 2026-12-13, F-13edda7f8b).
  *   2026-12-13 — A merge into a public record whose writer already has a change of it waiting merges onto
@@ -76,7 +77,7 @@ import { validateMemoryWrite } from '../schema-validator.js';
 import { emitResourceUpdated, emitResourceListChanged } from '../resource-events.js';
 import { enqueueMemoryReplication } from '../memory/replication.js';
 import { logger } from '../../utils/logger.js';
-import { emitChange, emitMemoryWritten, emitRecordChange } from '../event-bus.js';
+import { emitChange, emitMemoryWritten, emitRecordChangeAt } from '../event-bus.js';
 import { reconcileAfterSourceWrite } from '../exchange/projection.js';
 import { nodeContext } from '../node/context.js';
 import { emitEcosystemMemoryWrite } from '../ecosystem/events.js';
@@ -491,7 +492,7 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         updated_at: record.updatedAt,
     };
 
-    emitRecordChange('memory', record.ownerGaii, record.visibility, ...(priorVisibility ? [priorVisibility] : []));
+    emitRecordChangeAt([record.key], 'memory', record.ownerGaii, record.visibility, ...(priorVisibility ? [priorVisibility] : []));
     if (key.startsWith('organism.')) emitChange('organisms');
     nodeContext().workflow?.onMemoryWrite(gaii, key)
         .catch(e => logger.error('workflow event trigger (memory.patch) failed', { key, error: String(e) }));
