@@ -27,6 +27,7 @@
  *   - diffSections(from, to) — the steps from one index to another
  *   - applySectionOps(current, ops) — those steps on top of another index
  *   - normalizeSectionTree(sections) — missing parents cleared, cycles broken, documents deduped
+ *   - storedSectionsBoundError(value) — a stored index value checked against the size bounds
  *   - validateSectionOps(raw) — stored steps checked again before they are applied
  *   - summarizeSectionOps(ops) — the change in counts, for a person deciding on it
  * @usage
@@ -34,6 +35,10 @@
  *   const ops = diffSections(stored, v.sections);
  *   const merged = applySectionOps(storedNow, ops);
  * @version-history
+ *   2026-12-13 — normalizeSectionTree repairs cycles in one pass, so reading a stored index takes time
+ *     in proportion to its size; it walked every parent chain once per cycle, and one stored index of
+ *     a long chain and many small cycles stopped the node. storedSectionsBoundError() holds a stored
+ *     index to the size bounds a request is held to (security audit 2026-12-13, F-8f628ee7ce).
  *   v1.0.0 — 2026-09-25 — Initial: the member change doors (workspace actions for plain members).
  */
 
@@ -237,13 +242,50 @@ export function normalizeSectionTree(sections: Section[]): Section[] {
         parentId: s.parentId && s.parentId !== s.id && ids.has(s.parentId) ? s.parentId : null,
         documents: [...new Set(s.documents)],
     }));
-    for (let guard = 0; guard < out.length; guard++) {
-        const cyc = hasCycle(out);
-        if (!cyc) break;
-        const s = out.find(x => x.id === cyc);
-        if (s) s.parentId = null;
+    // One pass over the parent links, so the cost grows with the size of the index and no more. Each
+    // section is walked up its parents once: a section met again on the same walk closes a cycle, and
+    // the link that closed it is cleared; a section met on an earlier walk ends the walk. The old repair
+    // ran hasCycle once per cycle and walked every chain each time, so a stored index of a long chain
+    // and many small cycles held the event loop for minutes (security audit 2026-12-13, F-8f628ee7ce).
+    const byId = new Map(out.map(s => [s.id, s]));
+    const ON_WALK = 1, DONE = 2;
+    const state = new Map<string, number>();
+    for (const start of out) {
+        if (state.has(start.id)) continue;
+        const walk: Section[] = [];
+        let cur: Section | undefined = start;
+        while (cur && !state.has(cur.id)) {
+            state.set(cur.id, ON_WALK);
+            walk.push(cur);
+            const parent: Section | undefined = cur.parentId ? byId.get(cur.parentId) : undefined;
+            if (parent && state.get(parent.id) === ON_WALK) { cur.parentId = null; break; }
+            cur = parent;
+        }
+        for (const s of walk) state.set(s.id, DONE);
     }
     return out;
+}
+
+/**
+ * Whether a stored index value is within the bounds validateSections holds a request to: at most
+ * MAX_SECTIONS sections and MAX_DOCS_PER_SECTION documents in one. For a writer that stores an index
+ * it did not build from a request, such as a workspace restore, which otherwise wrote the archive's
+ * index at any size (security audit 2026-12-13, F-8f628ee7ce). Answers the reason in validateSections'
+ * words, or null when the value fits. Only the size is asked: an older index with a missing parent or
+ * a cycle is still read, and readStoredSections repairs it.
+ */
+export function storedSectionsBoundError(value: unknown): string | null {
+    const list = (value && typeof value === 'object' && !Array.isArray(value)) ? (value as { sections?: unknown }).sections : undefined;
+    if (!Array.isArray(list)) return null;
+    if (list.length > MAX_SECTIONS) return `A document space holds at most ${MAX_SECTIONS} sections; this list has ${list.length}.`;
+    for (const item of list) {
+        const docs = item && typeof item === 'object' ? (item as { documents?: unknown }).documents : undefined;
+        if (Array.isArray(docs) && docs.length > MAX_DOCS_PER_SECTION) {
+            const id = typeof (item as { id?: unknown }).id === 'string' ? (item as { id: string }).id : '?';
+            return `The documents of section "${id}" must be a list of document ids (at most ${MAX_DOCS_PER_SECTION}).`;
+        }
+    }
+    return null;
 }
 
 /**

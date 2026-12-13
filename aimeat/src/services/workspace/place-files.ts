@@ -36,9 +36,13 @@
  *   reuse: the next holder of the name could put a file behind it. At an erasure, an address of the
  *   erased account whose file did not move is rewritten to the erasure's pseudonym for the same
  *   reason, so it points at nobody.
- * @structure rewriteRow(storage, rec, patch) · keepPlaceFiles(deps, who, orgId, { ownRowKeys, pseudonym })
+ * @structure rewriteRow(storage, rec, patch) · rewriteRowOnVersion(storage, rec, patchOf) ·
+ *   keepPlaceFiles(deps, who, orgId, { ownRowKeys, pseudonym })
  * @usage await keepPlaceFiles({ storage, config }, who, orgId, { ownRowKeys, pseudonym });   // from place-held.ts, after the rows moved
  * @version-history
+ *   2026-12-13 — keepPlaceFiles rewrites each record's addresses on the version it read, and again on
+ *     the record as it is when another write came first (rewriteRowOnVersion); it wrote back the value
+ *     read before the file move, over a member's edit made meanwhile (coherence review 2026-12-13, C6).
  *   v1.0.0 — 2026-12-05 — Initial (a workspace and its content stay when the writer's account is
  *     erased or the writer leaves).
  */
@@ -53,6 +57,7 @@ import { organismNamespace, isOrganismNamespace } from '../organism/own-namespac
 import { bindFileToWorkspace } from '../record-files.js';
 import { fileTarget } from '../classification/labels.js';
 import { nodeTarget } from '../file-store/file-store-resolver.js';
+import { CAS_ATTEMPTS } from '../record-cas.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 interface Who { name: string; ghii: string; identities: string[] }
@@ -84,6 +89,32 @@ function mapStrings(value: unknown, fn: (s: string, path: string[]) => string, p
 export async function rewriteRow(storage: Storage, rec: MemoryRecord, patch: { value?: unknown; tags?: string[] }): Promise<void> {
   await storage.setMemory({ ...rec, ...patch });
   if (rec.trackable) await storage.deleteMemoryHistoryVersion(rec.ownerGaii, rec.key, rec.version);
+}
+
+/**
+ * rewriteRow on the version the row was read at. `patchOf` makes the change from the row as it is
+ * (null: nothing to change); when another write lands between the read and this write, the row is
+ * read again and `patchOf` runs on it, so that write is kept and the change is made on top of it.
+ * keepPlaceFiles reads every record before it moves the files, which can take a while, and wrote the
+ * value it had read back over a member's edit made meanwhile (coherence review 2026-12-13, C6).
+ * Answers whether the row was rewritten; false when it is gone, needs no change, or other writes
+ * came first every time.
+ */
+export async function rewriteRowOnVersion(
+  storage: Storage, rec: MemoryRecord, patchOf: (cur: MemoryRecord) => { value?: unknown; tags?: string[] } | null,
+): Promise<boolean> {
+  let cur: MemoryRecord | null = rec;
+  for (let attempt = 0; attempt < CAS_ATTEMPTS && cur; attempt++) {
+    const patch = patchOf(cur);
+    if (!patch) return false;
+    if (await storage.setMemoryIfVersion({ ...cur, ...patch }, cur.version)) {
+      if (cur.trackable) await storage.deleteMemoryHistoryVersion(cur.ownerGaii, cur.key, cur.version);
+      return true;
+    }
+    cur = await storage.getMemory(rec.ownerGaii, rec.key);
+  }
+  if (cur) logger.warn('place-files: other writes overtook every rewrite of a record; its addresses were left as they are', { key: rec.key });
+  return false;
 }
 
 /** A key the organism does not hold yet: the same key, else the key with a short random part before its extension. */
@@ -208,9 +239,11 @@ export async function keepPlaceFiles(
 
   // 3. Every reference is rewritten to where the file is now. At an erasure, an address of the
   //    account whose file did not move points at the pseudonym, so no later account can fill it.
+  //    Each record is written on the version read here, and made again on the record as it is when
+  //    another write came first (rewriteRowOnVersion).
   for (const rec of touched) {
     const isOwn = opts.ownRowKeys.has(rec.key) && isOrganismNamespace(rec.ownerGaii, orgId);
-    const next = mapStrings(rec.value, (s, path) => {
+    const remap = (value: unknown): unknown => mapStrings(value, (s, path) => {
       if (path.length === 2 && path[0] === 'files' && !s.includes('/v1/')) {
         // A bare key in the person's own page: the file's address under the organism, which the page
         // host reads whoever holds the page later.
@@ -229,7 +262,10 @@ export async function keepPlaceFiles(
         return opts.pseudonym !== undefined ? pubAddress(opts.pseudonym, key) : whole;
       });
     });
-    if (JSON.stringify(next) !== JSON.stringify(rec.value)) await rewriteRow(storage, rec, { value: next });
+    await rewriteRowOnVersion(storage, rec, (cur) => {
+      const next = remap(cur.value);
+      return JSON.stringify(next) !== JSON.stringify(cur.value) ? { value: next } : null;
+    });
   }
   if (moved.size) logger.info('place-files: an organism took over the files its records reference', { organism: orgId, files: moved.size });
   return moved.size;

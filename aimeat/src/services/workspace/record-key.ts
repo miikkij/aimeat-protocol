@@ -10,6 +10,8 @@
  * @usage const named = instanceFromKey(`organism.${org}.w.${ws}`, ['shared.notes'], key);
  *   const row = spaceRowAt(r.key, `${root}.notes.`, spacePrefixesOf(root, manifest.objectTypes));
  * @version-history
+ *   2026-12-13 — NODE_META_PARTS names `contentrisk`, the workspace's content risk marks, which arrived
+ *     on 2026-11-21 and were left out of the list (coherence review 2026-12-13, C3).
  *   2026-11-08 — isNodeReservedPart() and isNodeReservedWorkspaceKey(): the parts of a workspace the
  *     node keeps for itself (share, access requests, intake forms, fingerprints, skills, the manifest
  *     and its siblings). spaceRowAt reads no row there, so a manifest that declares a space over such a
@@ -107,12 +109,12 @@ export function declaredNamespaceOf(parsed: string, declared: readonly string[])
  * The parts under `meta.` of a workspace (or of an organism's own root) that the node writes for
  * itself: the manifest, readme, section index, share record, pinned apps, member-change rule, opened
  * marks, sources and config, intake form configs, comments, the shared fingerprints and their setting,
- * and on the organism root the workspace registry, its structure snapshot and its colours. Any other
+ * the content risk marks (`meta.contentrisk`, services/content/risk-keys.ts), and on the organism root the workspace registry, its structure snapshot and its colours. Any other
  * `meta.<x>` is free for a space: the project shape declares meta.goals, meta.plans and meta.decisions.
  */
 export const NODE_META_PARTS: ReadonlySet<string> = new Set([
     'manifest', 'readme', 'sections', 'share', 'apps', 'rules', 'opened', 'sources', 'config',
-    'intake', 'comments', 'fingerprint', 'contentclass', 'workspaces', 'structure', 'colors',
+    'intake', 'comments', 'fingerprint', 'contentclass', 'contentrisk', 'workspaces', 'structure', 'colors',
 ]);
 
 /**

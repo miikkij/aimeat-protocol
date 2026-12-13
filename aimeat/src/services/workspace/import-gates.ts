@@ -27,11 +27,13 @@
  *   itself goes through services/stored-files/write.ts, which carries the key fence, the app-owned
  *   key refusal and the file ceilings.
  * @structure ImportCaller · RestoreClamp · importCallerContext() · restoredLevel() ·
- *   outsideWorkspaceRoot()
+ *   RestoreRefused · outsideWorkspaceRoot()
  * @usage
  *   const level = await restoredLevel({ storage, config }, caller, { key, target }, o.visibility, 'workspace import');
  *   if (level.clamp) clamped.push(level.clamp);
  * @version-history
+ *   2026-12-13 — RestoreRefused: a restore refused before anything is written carries the status and
+ *     code a direct write of the same item answers (security audit 2026-12-13, F-8c0ad3864f).
  *   v1.0.0 — 2026-10-20 — Initial (secaudit 2026-10, workspace-import:restore-skips-write-gates).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -101,6 +103,19 @@ export function importCallerContext(
         roles: [...caller.roles], scopes: [...caller.scopes],
         ...(caller.federated !== undefined ? { federated: caller.federated } : {}),
     }, ctx.config.nodeId, ctx.storage);
+}
+
+/**
+ * A restore refused before anything was written, with the status and code a direct write of the same
+ * item answers (413 QUOTA_EXCEEDED for a memory ceiling, 400 INVALID_INPUT for a section index past
+ * its bounds). The import route sends them as they are; the organism bundle import skips the
+ * workspace, as it skips one that fails to restore for any other reason.
+ */
+export class RestoreRefused extends Error {
+    constructor(readonly status: number, readonly code: string, message: string) {
+        super(message);
+        this.name = 'RestoreRefused';
+    }
 }
 
 /** True when a remapped key fell outside the workspace the restore is building. */

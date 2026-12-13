@@ -10,9 +10,17 @@
  *   The generic workspace operations do none of that, so each of them refuses a record of this
  *   space and names the workflow route and tool that do the same act whole. The workflow service
  *   passes `viaWorkflows` on its own calls.
- * @structure WORKFLOWS_NAMESPACE · workflowSpaceRefusal(namespace, act, id?)
+ *
+ *   THE KEY DECIDES, NOT THE NAMESPACE STRING. A record id may hold dots, so namespace `shared` with
+ *   id `workflows.x` builds the key of workflow `x`. The refusal reads the namespace and the id
+ *   together, and a batch asks it with the key of every record (workflowKeyRefusal).
+ * @structure WORKFLOWS_NAMESPACE · inWorkflowSpace(namespace, id?) · workflowSpaceRefusal(namespace, act, id?) ·
+ *   workflowKeyRefusal(key, act, id?)
  * @usage const held = workflowSpaceRefusal(namespace, 'publish', id); if (held) return held;
  * @version-history
+ *   2026-12-13 -- The refusal decides on the namespace and the id together, and workflowKeyRefusal on a
+ *     whole key: a namespace above the workflow space with a dotted id published or deleted a workflow
+ *     record past the workflow service (security audit 2026-12-13, F-ea534ebb98).
  *   v1.0.0 -- 2026-12-05 -- Initial: a generic publish of a workflow draft published the record and started nothing.
  */
 import { refuse, type WorkspaceOpRefusal } from './ops-caller.js';
@@ -27,10 +35,31 @@ const HOW: Record<'publish' | 'delete' | 'reopen', string> = {
 };
 
 /**
+ * True when the record `id` of `namespace` (or the namespace alone, without an id) lies in the
+ * workflow space: the two joined are the space's namespace or continue it.
+ */
+export function inWorkflowSpace(namespace: string, id?: string): boolean {
+  const whole = id ? `${namespace}.${id}` : namespace;
+  return whole === WORKFLOWS_NAMESPACE || whole.startsWith(`${WORKFLOWS_NAMESPACE}.`);
+}
+
+const refusalFor = (act: 'publish' | 'delete' | 'reopen', id?: string): WorkspaceOpRefusal =>
+  refuse(409, 'WORKFLOW_SPACE', `${id ? `"${id}"` : 'This record'} is a workspace workflow, and this operation would leave what runs out of step with it. ${HOW[act]}`);
+
+/**
  * The refusal a generic workspace operation answers for a record of the workflow space, or null for
  * any other space. 409: the request is well formed, and the record's kind is what stops it.
  */
 export function workflowSpaceRefusal(namespace: string, act: 'publish' | 'delete' | 'reopen', id?: string): WorkspaceOpRefusal | null {
-  if (namespace !== WORKFLOWS_NAMESPACE) return null;
-  return refuse(409, 'WORKFLOW_SPACE', `${id ? `"${id}"` : 'This record'} is a workspace workflow, and this operation would leave what runs out of step with it. ${HOW[act]}`);
+  return inWorkflowSpace(namespace, id) ? refusalFor(act, id) : null;
+}
+
+/**
+ * The same refusal for a whole memory key (`organism.<org>.w.<ws>.<rest>`), read after the workspace
+ * root, so a ws or a namespace with dots in it cannot move the key out of the test. Null for a key
+ * outside any workspace.
+ */
+export function workflowKeyRefusal(key: string, act: 'publish' | 'delete' | 'reopen', id?: string): WorkspaceOpRefusal | null {
+  const rest = /^organism\.[^.]+\.w\.[^.]+\.(.+)$/.exec(key)?.[1];
+  return rest && inWorkflowSpace(rest) ? refusalFor(act, id) : null;
 }

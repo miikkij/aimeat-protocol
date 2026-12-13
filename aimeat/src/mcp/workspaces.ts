@@ -18,6 +18,9 @@
  *   - _access (request/list/decide) + _member_grant / _member_revoke / _members (creator-managed roles)
  * @usage import { registerWorkspaceTools } from './workspaces.js';
  * @version-history
+ *   2026-12-13 — aimeat_workspace_object_delete runs afterRecordsGone (services/workspace/records-delete-op.ts)
+ *     after the rows go, the function the batch delete runs too: the document's marks and its section
+ *     filing are removed by one function on both paths (coherence review 2026-12-13, C7).
  *   2026-12-11 — aimeat_workspace_object_delete tells the workspace's live domain, as the batched REST
  *     delete does (deleteWorkspaceInstance emits it): an open page of the workspace did not hear the
  *     delete. A deleted published copy names its key, so a stream following the public share hears it.
@@ -250,7 +253,7 @@ import { workspaceCallerOf, readWorkspaceOp, writeWorkspaceDraftsOp, publishWork
 import { grantWorkspaceRole, revokeWorkspaceRole as revokeWsRoleSvc, type WsRole } from '../services/workspace/roles.js';
 import { registerWorkspaceMemberTools } from './workspace-members.js';
 import { registerWorkspaceMemberChangeTools } from './workspace-member-changes.js';
-import { unfileDeletedDocument } from '../services/workspace/member-changes.js';
+import { afterRecordsGone } from '../services/workspace/records-delete-op.js';
 import { registerWorkspaceTransferTool } from './workspace-transfer.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { logger } from '../utils/logger.js';
@@ -682,12 +685,12 @@ export function registerWorkspaceTools(
                 base, callerGhii: ownerGhii, manager: placeManager,
             });
             if (deleted === 0) return fail(`Nothing to delete at ${base} (no record/draft/latest/version).`);
-            // Take the id out of the document space's section index: services/workspace/member-changes.ts,
-            // which writes the index that counts and keeps its owner. This wrote the index under the
-            // caller and deleted the creator's, so a member's delete took the tree away from the creator.
-            // Only when no copy of the document is left under anyone.
-            await unfileDeletedDocument({ storage, config }, caller().principalView,
-                { orgId: organism_id, ws, namespace, docId: id });
+            // What the delete takes with it, the one function the batch delete runs too
+            // (services/workspace/records-delete-op.ts afterRecordsGone): the document's shared
+            // fingerprint and risk marks once no published copy is left, and its id in the section
+            // index, written into the index that counts, once no copy of it is left under anyone.
+            await afterRecordsGone({ storage, config }, caller().principalView,
+                { orgId: organism_id, ws, namespace, ids: [id] });
             emitChange('organisms');
             // The structure history records creates and publishes; without this it silently skipped an
             // agent's deletes, so a shrinking workspace had no recorded cause.

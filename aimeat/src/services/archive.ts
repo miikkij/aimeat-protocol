@@ -19,6 +19,9 @@
  *   archiveRoleOf (the creator-or-admin rule); archiveRecordsBatchOp (many records of one space)
  * @usage import { archiveTarget, unarchiveTarget, isKeyArchived } from '../services/archive.js';
  * @version-history
+ *   2026-12-13 — setRegistryWorkspaceArchived writes the registry on the version it read, and reads it
+ *     again when another write came first, so a workspace registered meanwhile keeps its entry
+ *     (coherence review 2026-12-13, C5).
  *   2026-11-08 — liveOwnersUnder, and archiveRecordsBatchOp takes the config and asks the archived-key
  *     ceiling (memoryMaxArchivedKeysPerAgent) of the archiving account around the whole batch
  *     (secaudit2026nov08b round 15b, storage/memory-totals:postgres-archived-rows-count-no-bytes).
@@ -37,6 +40,7 @@ import type { Storage, MemoryRecord } from '../storage/interface.js';
 import type { AimeatConfig } from '../config.js';
 import { archiveWithinCeiling } from './memory/ceilings.js';
 import { isSameOwner } from '../utils/gaii.js';
+import { CAS_ATTEMPTS } from './record-cas.js';
 
 /** What level a target sits at. The level fixes the key prefix archived and the `archivedRoot` stamp. */
 export type ArchiveLevel = 'organism' | 'workspace' | 'space' | 'record';
@@ -83,20 +87,27 @@ export async function setRegistryWorkspaceArchived(
 ): Promise<boolean> {
   const regKey = `organism.${orgId}.meta.workspaces`;
   const regItems = (await storage.listAllMemory({ prefix: regKey, limit: 1000, archived: 'include' })).items.filter(r => r.key === regKey);
-  for (const rec of regItems) {
-    const list = ((rec.value as { workspaces?: Array<Record<string, unknown>> } | null)?.workspaces) ?? [];
-    const idx = list.findIndex(w => w.id === ws);
-    if (idx === -1) continue;
-    const entry = list[idx];
-    list[idx] = archived
-      ? { ...entry, archived: true, archivedAt: at, archivedBy: actor }
-      : { ...entry, archived: false, archivedAt: undefined, archivedBy: undefined };
-    await storage.setMemory({
-      key: regKey, ownerGaii: rec.ownerGaii, value: { ...(rec.value as object), workspaces: list },
-      visibility: rec.visibility, tags: rec.tags, ttlHours: rec.ttlHours,
-      version: rec.version + 1, createdAt: rec.createdAt, updatedAt: at,
-    });
-    return true;
+  for (const first of regItems) {
+    // Written on the version read, and read again when another write landed first: written from the
+    // copy listed above, a workspace registered meanwhile under the same holder lost its entry
+    // (coherence review 2026-12-13, C5).
+    let rec: MemoryRecord | null = first;
+    for (let attempt = 0; rec && attempt < CAS_ATTEMPTS; attempt++) {
+      const list = [...(((rec.value as { workspaces?: Array<Record<string, unknown>> } | null)?.workspaces) ?? [])];
+      const idx = list.findIndex(w => w.id === ws);
+      if (idx === -1) break;
+      const entry = list[idx];
+      list[idx] = archived
+        ? { ...entry, archived: true, archivedAt: at, archivedBy: actor }
+        : { ...entry, archived: false, archivedAt: undefined, archivedBy: undefined };
+      const written = await storage.setMemoryIfVersion({
+        key: regKey, ownerGaii: rec.ownerGaii, value: { ...(rec.value as object), workspaces: list },
+        visibility: rec.visibility, tags: rec.tags, ttlHours: rec.ttlHours,
+        version: rec.version + 1, createdAt: rec.createdAt, updatedAt: at,
+      }, rec.version);
+      if (written) return true;
+      rec = await storage.getMemory(rec.ownerGaii, regKey);
+    }
   }
   return false;
 }

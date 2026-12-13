@@ -441,7 +441,7 @@
     "src/routes/knowledge/helpers.ts": {
       "reads": {
         "getMemory": 1,
-        "listMemoryForOwners": 2
+        "listMemoryForOwners": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Read-to-update for the sharing routes; GET /:id checks its result with presentMemory in packages-core. Reviewed 2026-10-15 (feature-list audit 207): findReadableManifest reads a public manifest across owners and agents, or the caller's own, and returns it only through presentMemory; GET /v1/knowledge/:id and the reputation read both take it from there. Reviewed 2026-10-17 (plan doc-mvcn6c7e4e5q V3.6): findSharedManifest reads a members- or organism-audience manifest only for a node account that audience.ts admits, and findReadableManifest returns it through presentMemory like the others; the export moved here from sharing.ts and reads through the same function."
     },
@@ -461,10 +461,9 @@
     },
     "src/routes/knowledge/sharing.ts": {
       "reads": {
-        "listMemoryForOwners": 1,
         "getMemory": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Clone passes reader.show and export passes show and leave; the other read is read-to-update. 2026-10-17: the export's manifest lookup now goes through helpers.ts findReadableManifest, so two reads left this file."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Clone passes reader.show and export passes show and leave; the other read is read-to-update. 2026-10-17: the export's manifest lookup now goes through helpers.ts findReadableManifest, so two reads left this file. 2026-12-13: the clone's source lookup is services/knowledge/package-copy.ts findPackageCopy."
     },
     "src/routes/library-packs.ts": {
       "reads": {
@@ -1273,9 +1272,9 @@
       "reads": {
         "listAllMemory": 2,
         "listAllMemoryMeta": 1,
-        "getMemory": 1
+        "getMemory": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The workspace registry index and a record's archived flag. 2026-11-08 (secaudit2026nov08 round 14): archivedOwnersUnder reads value-free meta rows of archived records only for their ownerGaii, so an unarchive can ask each holder's memory limits; no value or content leaves the function."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The workspace registry index and a record's archived flag. 2026-12-13 (coherence review C5): setRegistryWorkspaceArchived reads the registry record again after a lost compare-and-swap, to write its entry on the version now stored. 2026-11-08 (secaudit2026nov08 round 14): archivedOwnersUnder reads value-free meta rows of archived records only for their ownerGaii, so an unarchive can ask each holder's memory limits; no value or content leaves the function."
     },
     "src/services/attachment-duplication.ts": {
       "reads": {
@@ -2595,9 +2594,10 @@
     },
     "src/services/knowledge/package-copy.ts": {
       "reads": {
-        "listMemoryForOwners": 1
+        "listMemoryForOwners": 1,
+        "getMemoryByKeysAnyOwner": 1
       },
-      "why": "Written 2026-12-13 (security review M4), the node's own read: finds the copies of one package manifest key in every namespace that can hold a package, to choose the one an operator action or a reader applies to (the oldest-copy rule). Nothing is returned from here; a reader's manifest passes presentMemory in routes/knowledge/helpers.ts."
+      "why": "Written 2026-12-13 (security review M4), the node's own read: finds the copies of one package manifest key in every namespace that can hold a package, to choose the one an operator action or a reader applies to (the oldest-copy rule). Nothing is returned from here; a reader's manifest passes presentMemory in routes/knowledge/helpers.ts. 2026-12-13 (decisions 1 and 2): readablePackageCopy and ownPackageCopy read the copies of one key by that key and return the one the caller may read, unchecked; every caller (helpers.ts findReadableManifest, package-links.ts, mcp/knowledge.ts) passes it through presentMemory with the caller's reader."
     },
     "src/services/knowledge/package-entry.ts": {
       "reads": {
@@ -2608,7 +2608,7 @@
     },
     "src/services/knowledge/package-links.ts": {
       "reads": {
-        "getMemoryByKeysAnyOwner": 2
+        "getMemoryByKeysAnyOwner": 1
       },
       "why": "Written 2026-11-14 (structure programme 2026-11, unit 2b, B15), passes the reader at the point of use: packageLinksFor reads the copies of one package manifest key by that key, chooses the one the caller may read (its own account, a public copy, or an audience that admits it) and returns it only through presentMemory with the caller's classification reader, as GET /v1/knowledge/:id/links and aimeat_knowledge_links answer it. 2026-12-13 (security review M4): a second read of the source packages' manifests decides whether the reader may read each incoming row's source; a row whose source it may not read loses the source id and the linker, and no manifest content is returned."
     },
@@ -2629,6 +2629,12 @@
         "getMemoryByKeysAnyOwner": 1
       },
       "why": "Reviewed 2026-10-27 (secaudit2026oct26), the node's own read: the copies of one package manifest key are read only for their holders and creation times, to decide whose package the operator's reviews are; no value is shown to anyone."
+    },
+    "src/services/knowledge/restrict-audience-keep.ts": {
+      "reads": {
+        "listAllMemoryMeta": 1
+      },
+      "why": "Written 2026-12-13 (decision 10), the node's own read: the once-only start step scans the knowledge manifest keys (value-free) to find the packages whose standing operator review is a restrict, and narrows their audience on the stored version. Nothing is returned to a caller."
     },
     "src/services/knowledge/shared.ts": {
       "reads": {
@@ -4042,9 +4048,9 @@
       "reads": {
         "listAllMemoryPages": 1,
         "listStorageFiles": 1,
-        "getStorageFile": 1
+        "getStorageFile": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping. 2026-10-16 (QA audit F06c-01): the records are read to the end with listAllMemoryPages and pass the same reader."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping. 2026-10-16 (QA audit F06c-01): the records are read to the end with listAllMemoryPages and pass the same reader. 2026-12-13 (security audit F-5491f50984): the second getStorageFile reads the metadata of a file a document names, to ask authorizeRead whether the caller may read it; a file that passes still goes through the same reader before it is exported."
     },
     "src/services/workspace/import.ts": {
       "reads": {
@@ -4076,9 +4082,10 @@
       "reads": {
         "listStorageFiles": 1,
         "listAllMemory": 1,
-        "getStorageFileMeta": 1
+        "getStorageFileMeta": 1,
+        "getMemory": 1
       },
-      "why": "Written 2026-12-06 (NextGen 2026-12, shared work stays), the node's own read at a leave or an erasure: the departing account's own files, and the records of one organism's workspaces for their file references, so a referenced file stays with the organism. Nothing is shown or sent."
+      "why": "Written 2026-12-06 (NextGen 2026-12, shared work stays), the node's own read at a leave or an erasure: the departing account's own files, and the records of one organism's workspaces for their file references, so a referenced file stays with the organism. Nothing is shown or sent. 2026-12-13 (coherence review C6): getMemory reads a record again when another write came first, to rewrite its addresses on the version it holds."
     },
     "src/services/workspace/place-held.ts": {
       "reads": {
@@ -4101,6 +4108,12 @@
         "listAllMemoryByKeyShape": 1
       },
       "why": "A classification loader (TARGET-082 V1): it loads and passes the reader it takes; every caller hands it one. Moved from src/routes/organisms/shared-public.ts unchanged on 2026-10-16. Since 2026-11-26 it reads a space's published rows by key shape, one call for both collectors."
+    },
+    "src/services/workspace/records-publish-op.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Reviewed 2026-12-13 (coherence review 2026-12-13, C2), the node's own read: the namespace's published records, to measure a batch of direct values against the memory ceilings of whoever holds each key (holder, size, an unchanged value). No value reaches the caller."
     },
     "src/services/workspace/records-delete-op.ts": {
       "reads": {
@@ -4159,10 +4172,10 @@
     },
     "src/services/workspace/write.ts": {
       "reads": {
-        "listAllMemory": 3,
-        "listMemoryKeysByPrefix": 1
+        "listAllMemory": 2,
+        "listMemoryKeysByPrefix": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Write and edit paths only, and a delete scan. 2026-11-03: the third reads the workspace's shared fingerprint rows after a document's delete, to remove the one whose document is gone; it shows and sends nothing. 2026-12-06: workspaceInstanceHasRows reads keys only (no value) to know a delete has something to remove before the team approval gate."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Write and edit paths only, and a delete scan. 2026-11-03: the second reads the workspace's shared fingerprint rows after a document's delete, to remove the one whose document is gone; it shows and sends nothing. 2026-12-06: workspaceInstanceHasRows reads keys only (no value) to know a delete has something to remove before the team approval gate. 2026-12-13 (F-73eae25fb9): deleteWorkspaceInstance reads the instance's keys only (no value), every one of them, where a 5000-row value read missed rows."
     },
     "src/services/write-guards.ts": {
       "reads": {

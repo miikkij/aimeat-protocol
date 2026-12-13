@@ -9,6 +9,8 @@
  *   that shows and lets out everything.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workspace-export-rows.test.ts
  * @version-history
+ *   2026-12-13 — The config carries the node's default memory limits, which the restore now asks
+ *     (security audit 2026-12-13, F-8c0ad3864f); no assertion changed.
  *   2026-10-16 — A workspace past one read page (10 050 records, the manifest at the end of key order) is exported whole (QA audit F06c-01).
  *   2026-10-15 — Initial (feature-list audit #68).
  */
@@ -26,7 +28,8 @@ const ORG = 'org-rows';
 const WS = 'ws-src';
 const ROOT = `organism.${ORG}.w.${WS}`;
 const at = new Date().toISOString();
-const baseConfig = { nodeId: NODE, classificationMode: 'off', wsRowsMaxPerWorkspace: 50000, wsRowsQuotaMb: 100, wsRowsMaxRowKb: 64 } as unknown as AimeatConfig;
+// The node's default memory limits (config.ts), which the restore asks since 2026-12-13 as every memory write does.
+const baseConfig = { nodeId: NODE, classificationMode: 'off', wsRowsMaxPerWorkspace: 50000, wsRowsQuotaMb: 100, wsRowsMaxRowKb: 64, memoryMaxValueSizeKb: 1024, memoryMaxKeysPerAgent: 1000, memoryQuotaMb: 10 } as unknown as AimeatConfig;
 const MANIFEST = {
   manifestVersion: '1', name: 'Mail', kind: 'project',
   objectTypes: [

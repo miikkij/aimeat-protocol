@@ -29,6 +29,10 @@
  *   const refs = await listVersionRefs(storage, base);
  *   const n = maxVersionOf(refs) + 1;
  * @version-history
+ *   2026-12-13 — versionRefsToPrune keeps the newest `window` version numbers that exist instead of
+ *     every number above the newest minus the window: one forged row of a far higher number pruned
+ *     every member's history; now it costs one snapshot at most. An unbroken history prunes exactly
+ *     as before (security audit 2026-12-13, F-ec24187954).
  *   2026-12-11 — compactWorkspaceVersions reads the manifest copy that counts when the key has more
  *     than one copy (workspaceMetaReader), not the first one the store returned.
  *   2026-11-04 — No value scan or per-key delete for a storage without listMemoryKeysByPrefix or
@@ -130,12 +134,19 @@ export function effectiveMaxVersions(config: Pick<AimeatConfig, 'workspaceMaxVer
   return config.workspaceMaxVersions > 0 ? Math.floor(config.workspaceMaxVersions) : 0;
 }
 
-/** The refs that fall OUTSIDE the window once version `publishedN` exists: keep
- *  `publishedN-window+1 … publishedN` (the window includes the just-published snapshot), prune the
- *  rest. Empty when window <= 0 (keep all). */
+/** The refs that fall OUTSIDE the window once version `publishedN` exists: keep the newest `window`
+ *  version NUMBERS that exist (the just-published one included), prune the rest. On an unbroken
+ *  history that is `publishedN-window+1 … publishedN`, as before. Counting the numbers that exist,
+ *  rather than subtracting the window from the newest one, means one row with a far higher number
+ *  puts one number on top and pushes out one snapshot at most: a row stored before the write guard
+ *  bounded the number, or one in a part of the workspace that is not a space, can no longer prune a
+ *  whole history (security audit 2026-12-13, F-ec24187954). Empty when window <= 0 (keep all). */
 export function versionRefsToPrune(refs: VersionRef[], publishedN: number, window: number): VersionRef[] {
   if (window <= 0) return [];
-  return refs.filter(r => r.n <= publishedN - window);
+  const numbers = [...new Set([publishedN, ...refs.map(r => r.n)])].sort((a, b) => b - a);
+  if (numbers.length <= window) return [];
+  const oldestKept = numbers[window - 1];
+  return refs.filter(r => r.n < oldestKept);
 }
 
 /**

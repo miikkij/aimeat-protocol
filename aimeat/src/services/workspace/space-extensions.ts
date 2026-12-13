@@ -41,11 +41,13 @@
  * @structure
  *   - MAX_ENTRIES_PER_CALL
  *   - NameExtensionsCaller / NameExtensionsResult
- *   - nameSpaceExtensions() — the whole operation
+ *   - nameSpaceExtensions() — the whole operation; nameOnce() — one read and versioned write of it
  * @usage
  *   const r = await nameSpaceExtensions({ storage, config }, caller, { orgId, ws, space, add });
  *   if (isRefusal(r)) return res.status(r.status).json(error(config.nodeId, r.code, r.message, r.status, r.details));
  * @version-history
+ *   2026-12-13 — The manifest is written on the version read, and read again when another change landed
+ *     first, so a manifest change made meanwhile is kept (security audit 2026-12-13, F-5673bcb5ad).
  *   v1.1.0 — 2026-10-25 — An entry `<account>/<name>` names the account's own extension, stored as
  *     `<account>/<name>` since names live in the owner's namespace (secaudit2026oct22).
  *   v1.0.0 — 2026-10-13 — Initial.
@@ -59,7 +61,9 @@ import { findExtension } from '../component/address.js';
 import { archivedRefusal } from './write-guards.js';
 import {
     findWorkspaceRegistration, readWorkspaceMetaRecord, writeWorkspaceMetaRecord, isMemoryBackedSpace, isRowBackedSpace,
+    WorkspaceMetaError,
 } from './meta.js';
+import { CAS_ATTEMPTS } from '../record-cas.js';
 import { callerIsFenced, extensionMarker, fenceOf, DIRECT_WRITE_SCOPE } from '../fenced-space.js';
 import { refusal, type ChangeDeps, type ChangeRefusal } from './change-core.js';
 
@@ -142,6 +146,27 @@ export async function nameSpaceExtensions(
     const archived = await archivedRefusal(storage, `organism.${orgId}.w.${ws}.`);
     if (archived) return refusal(409, 'ARCHIVED', archived);
 
+    // The manifest is written on the version read here, and when another change lands between the
+    // read and the write the entries are added again to the manifest as it is then. Written without
+    // its version, a change made meanwhile (a space a member added, another list, a fence) was
+    // overwritten with the older manifest (security audit 2026-12-13, F-5673bcb5ad).
+    for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+        const done = await nameOnce(deps, caller, { orgId, ws, space, entries });
+        if (done !== RACED) return done;
+    }
+    return refusal(409, 'VERSION_CONFLICT', 'The workspace manifest was changed by others every time this call tried to save it. Nothing was changed; send it again.');
+}
+
+/** A manifest write that another write beat: read again and retry. */
+const RACED = Symbol('raced');
+
+/** One read, check and versioned write of the manifest, or RACED when another write came first. */
+async function nameOnce(
+    deps: ChangeDeps, caller: NameExtensionsCaller,
+    args: { orgId: string; ws: string; space: string; entries: string[] },
+): Promise<NameExtensionsResult | ChangeRefusal | typeof RACED> {
+    const { storage, config } = deps;
+    const { orgId, ws, space, entries } = args;
     // The space, from the manifest that counts.
     const man = await readWorkspaceMetaRecord(storage, orgId, ws, 'meta.manifest', config.nodeId);
     const value = man?.value && typeof man.value === 'object' && !Array.isArray(man.value) ? man.value as Record<string, unknown> : null;
@@ -209,7 +234,12 @@ export async function nameSpaceExtensions(
     if (!valid.valid) {
         return refusal(400, 'INVALID_INPUT', 'The workspace manifest would not be valid with these entries: ' + JSON.stringify(valid.errors), { violations: valid.errors });
     }
-    await writeWorkspaceMetaRecord(storage, `${root}.meta.manifest`, man.ownerGaii, manifestValue, man);
+    try {
+        await writeWorkspaceMetaRecord(storage, `${root}.meta.manifest`, man.ownerGaii, manifestValue, man, man.version);
+    } catch (e) {
+        if (e instanceof WorkspaceMetaError && e.code === 'VERSION_CONFLICT') return RACED;
+        throw e;
+    }
     emitChange('organisms');
     void updateOrganismStructure(storage, config, orgId, { event: 'workspace updated', actor: caller.principal })
         .catch(err => { logger.warn('nameSpaceExtensions: the timeline is best-effort', { error: String(err) }); });

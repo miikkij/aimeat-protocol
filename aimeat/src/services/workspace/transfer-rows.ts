@@ -23,6 +23,9 @@
  *   const { rows, leftOut, truncated } = await collectRowSpaces(deps, { orgId, ws, manifest, reader });
  *   const plan = await prepareRowRestore(deps, { orgId, ws: newWs, manifest, rows, importerIdentity });
  * @version-history
+ *   2026-12-13 — The import refuses a row larger than the limit for one row (wsRowsMaxRowKb) with
+ *     413 ROW_TOO_LARGE before anything is written, as every append does (security audit 2026-12-13,
+ *     F-9cd5b98e1e).
  *   2026-10-27 — A row's classification label is read at its rowId, where it is set; the surrogate id
  *     found none, so a row label never kept a row out of the export (secaudit2026oct26).
  *   2026-10-15 — Initial (feature-list audit #68).
@@ -34,7 +37,7 @@ import type { ContentReader } from '../classification/reader.js';
 import { rowTarget } from '../classification/labels.js';
 import { leftOutOf, type LeftOut } from '../classification-exits.js';
 import { isRowBackedSpace } from './meta-read.js';
-import { resolveRowSpace, columnsForBody, type RowObjectType } from '../workspace-rows/row-space.js';
+import { resolveRowSpace, columnsForBody, WorkspaceRowError, type RowObjectType } from '../workspace-rows/row-space.js';
 import { enforceQuota } from '../workspace-rows/row-service.js';
 
 /** One row as a workspace export carries it. */
@@ -113,6 +116,7 @@ export async function prepareRowRestore(
     return [s.namespace, s] as const;
   }));
   const now = new Date().toISOString();
+  const maxRowBytes = deps.config.wsRowsMaxRowKb * 1024;
   const records: WorkspaceRowRecord[] = [];
   const skipped: Array<{ namespace: string; id: string; role: string }> = [];
   for (const r of list) {
@@ -121,11 +125,18 @@ export async function prepareRowRestore(
     const space = byNamespace.get(namespace);
     const body = r?.body && typeof r.body === 'object' && !Array.isArray(r.body) ? r.body : null;
     if (!space || !body) { skipped.push({ namespace, id: rowId, role: 'row' }); continue; }
+    const bytes = Buffer.byteLength(JSON.stringify(body), 'utf8');
+    // The limit for one row that every append answers to (row-service.ts appendRows), with its code,
+    // before anything is written (security audit 2026-12-13, F-9cd5b98e1e).
+    if (bytes > maxRowBytes) {
+      throw new WorkspaceRowError('ROW_TOO_LARGE', 413,
+        `The row ${rowId} of ${namespace} in this archive is ${bytes} bytes and the limit for one row is ${maxRowBytes}. A row is a row: something this size is a document, and it belongs in a memory record or the file store with the row pointing at it. Nothing was restored.`);
+    }
     const occurred = typeof r.occurredAt === 'string' && !Number.isNaN(Date.parse(r.occurredAt)) ? new Date(r.occurredAt).toISOString() : now;
     records.push({
       id: randomUUID(), organismId: opts.orgId, wsId: opts.ws, namespace, rowId,
       ...columnsForBody(space, body), occurredAt: occurred, createdAt: now, updatedAt: now,
-      createdBy: opts.importerIdentity, body, bytes: Buffer.byteLength(JSON.stringify(body), 'utf8'),
+      createdBy: opts.importerIdentity, body, bytes,
     });
   }
   // One row id once per space: the last copy wins, as an append does.

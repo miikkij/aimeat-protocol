@@ -16,9 +16,16 @@
  *   getNamespacePolicy()      — read the workspace manifest's objectType guard flags
  *   checkWriteGuard()         — the write-side decision, ValidationResult-shaped
  *   checkDeleteGuard()        — the delete-side decision for append-only spaces
+ *   historyNumberRefusal()    — a direct `.version.N` write past the number the next publish takes
  * @usage Called from validateMemoryWrite (every write surface funnels through it) and from the
  *   external delete routes. The publish path passes { viaPublish, expectedVersion }.
  * @version-history
+ *   2026-12-13 — A direct write of a `.version.N` history row in a declared workspace space, or of an
+ *     organism-level record, may take at most the number the next publish would take (the record's
+ *     highest version plus one), in every space and not only a guarded one. A key with any number was
+ *     stored, and the next publish took that number and pruned every member's real history below it
+ *     (security audit 2026-12-13, F-ec24187954). Rewriting an existing number and adding the next one
+ *     keep working, so an import and a seeded history keep writing.
  *   2026-11-01 — getNamespacePolicy reads the guard of the declared space a key is in: the asked
  *     namespace, or the longest declared namespace it continues. A record whose id holds a dot was
  *     parsed into a namespace no manifest declares, and an append-only or versioned space's guard let
@@ -163,6 +170,11 @@ export async function checkWriteGuard(
   key: string, value: unknown, storage: Storage, ctx?: WriteGuardCtx,
 ): Promise<ValidationResult> {
   const parts = parseWorkspaceRecordKey(key);
+  // Before the byte-identical pass below: a history row with an identical value still sets the number.
+  if (!ctx?.viaPublish) {
+    const jump = await historyNumberRefusal(key, parts, storage);
+    if (jump) return jump;
+  }
   if (!parts || parts.role === 'draft') return { valid: true };
   const policy = await getNamespacePolicy(storage, parts.organismId, parts.ws, parts.namespace);
   if (!policy) return { valid: true };
@@ -208,6 +220,54 @@ export async function checkWriteGuard(
     }
   }
   return { valid: true };
+}
+
+/** An organism-level record's history row: `organism.{id}.{namespace}.{id}.version.N`, outside `.w.`. */
+const ORG_RECORD_VERSION_RE = /^organism\.[0-9a-fA-F-]{8,}\.(?!w\.)[^.]+\.[^.].*\.version\.\d+$/;
+
+/** Is the workspace key in a space some copy of the manifest declares? Any copy counts, as for the
+ *  guard flags above: a declaration can only make the rule apply, never lift it. */
+async function inDeclaredSpace(storage: Storage, parts: WorkspaceRecordKeyParts): Promise<boolean> {
+  const mkey = `organism.${parts.organismId}.w.${parts.ws}.meta.manifest`;
+  const { items } = await storage.listAllMemory({ prefix: mkey, limit: 50 });
+  const declared = items.filter(r => r.key === mkey).flatMap(r =>
+    ((r.value as { objectTypes?: Array<{ namespace?: unknown }> } | undefined)?.objectTypes ?? [])
+      .flatMap(o => (typeof o?.namespace === 'string' && o.namespace ? [o.namespace] : [])));
+  return declaredNamespaceOf(parts.namespace, declared) !== null;
+}
+
+/**
+ * A direct write of a record's `.version.N` history row may take at most the number the next publish
+ * would take: the highest version any member's row holds, plus one. The publish path takes its next
+ * number from those key names and prunes the history below that number minus the space's window,
+ * whoever wrote it, so a row of version 999999999 written by any member who may write the workspace
+ * made the next publish delete every member's real history (security audit 2026-12-13,
+ * F-ec24187954). The rule holds in every declared workspace space and for an organism-level record,
+ * the two places a publish writes history. Rewriting an existing number and adding the next one stay
+ * open: a memory import puts history rows back, and a seeded history is written one number at a time.
+ * The parts the node keeps for itself (`meta.*`, `skills.*`, `access.*`) are not spaces and are left
+ * as they are. Null when the write may go ahead.
+ */
+async function historyNumberRefusal(
+  key: string, parts: WorkspaceRecordKeyParts | null, storage: Storage,
+): Promise<ValidationResult | null> {
+  if (parts) {
+    if (parts.role !== 'version' || !(await inDeclaredSpace(storage, parts))) return null;
+  } else if (!ORG_RECORD_VERSION_RE.test(key)) {
+    return null;
+  }
+  const at = key.lastIndexOf('.version.');
+  const base = key.slice(0, at);
+  const asked = Number(key.slice(at + '.version.'.length));
+  let highest = 0;
+  for (const a of await storage.listMemoryKeysByPrefix(`${base}.version.`)) {
+    const s = a.key.slice(base.length + '.version.'.length);
+    if (/^\d+$/.test(s)) highest = Math.max(highest, Number(s));
+  }
+  if (asked <= highest + 1) return null;
+  return guardError('write_guard_history_number',
+    `version ${key.slice(at + '.version.'.length)} skips ahead of the record's history: its newest version is ${highest}, so a direct write may take version ${highest + 1} at most. Nothing was written. A publish adds the next version: write the draft and publish it (aimeat_workspace_publish, or POST /v1/organisms/{id}/publish).`,
+    { key, asked_version: key.slice(at + '.version.'.length), current_version: highest, next_version: highest + 1 });
 }
 
 /** The delete-side guard: an append-only (create_only) namespace refuses .latest/.version deletes. */

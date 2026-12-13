@@ -6,10 +6,18 @@
  *   and ctx.workspace.deleteRecords (services/extension/workspace.ts). Moved unchanged out of
  *   services/workspace/tool-ops.ts when that file reached the line ceiling; it re-exports every name,
  *   so no importer changes.
- * @structure BATCH_DELETE_MAX · DeleteRecordsBatchArgs · DeleteRecordsBatchData · deleteRecordsBatchOp()
+ * @structure BATCH_DELETE_MAX · DeleteRecordsBatchArgs · DeleteRecordsBatchData · deleteRecordsBatchOp() ·
+ *   afterRecordsGone()
  * @usage
  *   const r = await deleteRecordsBatchOp(deps, caller, { organismId, ws, namespace, ids });
+ *   await afterRecordsGone(deps, caller.principalView, { orgId, ws, namespace, ids: [id] });
  * @version-history
+ *   2026-12-13 — afterRecordsGone(): what a record's delete takes with it, one function for this batch and
+ *     aimeat_workspace_object_delete: the document's shared fingerprint and content risk marks once no
+ *     published copy is left, and its id in the space's section index. The batch delete left all three
+ *     (coherence review 2026-12-13, C7). The workflow space is refused by each record's key, so a dotted
+ *     ws or id cannot reach it (F-ea534ebb98). A key outside any workspace asks the organism namespace
+ *     rule too, as DELETE /v1/memory/:key asks it (F-66d82399a6).
  *   2026-12-11 — A deleted published copy names its key in the workspace event, so a stream that
  *     follows the workspace's public share hears that a record it could read is gone.
  *   2026-12-06 — An organism owner or admin, or the workspace's creator, also removes the copies the
@@ -30,7 +38,10 @@
  *   v1.0.0 — 2026-10-16 — Moved from services/workspace-tool-ops.ts (max-file-lines), no behaviour change.
  */
 import { checkDeleteGuard } from '../write-guards.js';
-import { workflowSpaceRefusal } from './workflow-space.js';
+import { workflowSpaceRefusal, workflowKeyRefusal } from './workflow-space.js';
+import { dropDeletedDocumentMarks } from './write.js';
+import { unfileDeletedDocument } from './member-changes.js';
+import { resolveDocumentSpace, isRefusal, type ChangeCaller } from './change-core.js';
 import { isSameOwner } from '../../utils/gaii.js';
 import { emitChange, emitWorkspaceChange, workspaceOfKey } from '../event-bus.js';
 import { updateOrganismStructure } from '../structure/snapshot.js';
@@ -88,6 +99,12 @@ export async function deleteRecordsBatchOp(
     const callerId = caller.principal;
     const ids = args.ids.filter((x: unknown): x is string => typeof x === 'string' && !!x);
     if (ids.length === 0) return refuse(400, 'INVALID_INPUT', 'ids must hold at least one non-empty string');
+    // The same, asked with each record's key: a ws or an id with dots builds a key in the workflow
+    // space under another namespace string.
+    if (!args.viaWorkflows) for (const x of ids) {
+        const held = workflowKeyRefusal(`${root}.${namespace}.${x}`, 'delete', x);
+        if (held) return held;
+    }
 
     // A record space that names extensions takes a delete from a caller that is not a person only
     // through one of them (services/fenced-space.ts). The family a caller owns includes the rows
@@ -98,9 +115,12 @@ export async function deleteRecordsBatchOp(
     // keys (secaudit2026oct26, mcp-workspace:delete-fence-ws-from-input). Each key is read, since an
     // id may carry dots too.
     const byWs = new Map<string, string[]>();
+    // The keys outside any workspace: the organism's own records, under no ws.
+    const flat: string[] = [];
     for (const key of ids.map(x => `${root}.${namespace}.${x}`)) {
         const inWs = workspaceOfKey(key)?.ws;
         if (inWs) byWs.set(inWs, [...(byWs.get(inWs) ?? []), key]);
+        else flat.push(key);
     }
     for (const [fenceWs, keys] of byWs) {
         const fenced = await fencedOpRefusal(deps, caller, organismId, fenceWs, { keys });
@@ -118,6 +138,15 @@ export async function deleteRecordsBatchOp(
                 ? 'You do not hold the contributor role in this workspace, so you cannot delete its records. Request it with aimeat_workspace_access(action:"request") and wait for the workspace\'s creator to approve.'
                 : denied.message, denied.details);
         }
+    }
+    // An organism record outside any workspace is decided by the same rule, per key, because the rule
+    // reads the key there (the meta and member namespaces, the member's own contribution consent).
+    // Until 2026-12-13 nothing past membership was asked for these keys, so a caller the rule refuses
+    // removed its family's rows where DELETE /v1/memory/:key refused it (F-66d82399a6).
+    for (const key of flat) {
+        const denied = await checkOrganismNamespaceAccess({ storage, config },
+            { principal: caller.principal, owner: caller.ownerName, roles: caller.roles, scopes: caller.scopes, extension: caller.extension }, key, 'write');
+        if (denied) return refuse(denied.status, denied.code, denied.message, denied.details);
     }
 
     // Append-only guard ONCE (per-namespace policy): a create_only namespace refuses record deletion
@@ -167,6 +196,9 @@ export async function deleteRecordsBatchOp(
         removed = await storage.bulkBinMemory(refs, callerId);
     }
     if (removed > 0) {
+        // What each record's delete takes with it, as the single delete does (afterRecordsGone).
+        await afterRecordsGone(deps, { principal: caller.principal, owner: caller.ownerName, roles: caller.roles, scopes: caller.scopes },
+            { orgId: organismId, ws, namespace, ids: deleted.map(d => d.id) });
         emitChange('organisms');
         if (ws) {
             // A published copy that went names its key, so a stream following the workspace's public
@@ -179,4 +211,31 @@ export async function deleteRecordsBatchOp(
             .catch(err => { logger.warn('deleteRecordsBatchOp: timeline best-effort', { error: String(err) }); });
     }
     return { ok: true, data: { deleted, failed, rows_removed: removed } };
+}
+
+/**
+ * What a workspace record's delete takes with it, once its rows are gone: the shared fingerprint and
+ * the content risk marks of a document whose last published copy went (services/workspace/write.ts
+ * dropDeletedDocumentMarks; "a deleted item takes its marks with it", services/content/risk-keys.ts),
+ * and the document's id in its space's section index when no copy of it is left under anyone
+ * (services/workspace/member-changes.ts unfileDeletedDocument). One function for the batch delete and
+ * aimeat_workspace_object_delete: the batch delete removed the rows and left all three, so the
+ * workspace's lead kept seeing a marked item that no longer existed (coherence review 2026-12-13, C7).
+ * Housekeeping after a delete that already happened: never throws.
+ */
+export async function afterRecordsGone(
+    deps: WorkspaceOpsDeps, caller: ChangeCaller,
+    args: { orgId: string; ws: string | undefined; namespace: string; ids: string[] },
+): Promise<void> {
+    const { orgId, ws, namespace, ids } = args;
+    if (!ws || ids.length === 0) return;
+    try {
+        await dropDeletedDocumentMarks(deps.storage, deps.config.nodeId, ids.map(id => `${rootOf(orgId, ws)}.${namespace}.${id}`));
+        // Only a document space has a section index; a records space is left at once.
+        const doc = await resolveDocumentSpace({ storage: deps.storage, config: deps.config }, orgId, ws, namespace);
+        if (isRefusal(doc)) return;
+        for (const docId of ids) await unfileDeletedDocument({ storage: deps.storage, config: deps.config }, caller, { orgId, ws, namespace, docId });
+    } catch (err) {
+        logger.warn('afterRecordsGone: the delete stands, a mark or an index entry may stay', { error: String(err) });
+    }
 }

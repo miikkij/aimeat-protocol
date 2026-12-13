@@ -17,6 +17,12 @@
  * @structure importWorkspace(storage, config, { orgId, importerGaii, importerOwner, caller, zip }) -> result
  * @usage import { importWorkspace } from './import.js';
  * @version-history
+ *   2026-12-13 -- Everything a restore writes is planned first and held to the limits a direct write
+ *     answers to, before the first write: the memory ceilings over every record (413 QUOTA_EXCEEDED),
+ *     the size bounds of a section index (400 INVALID_INPUT), and a schema lock only for a namespace
+ *     the archive's manifest declares as a space, named in `skipped` otherwise (security audit
+ *     2026-12-13, F-8c0ad3864f, F-8f628ee7ce and F-91a6098ed6). A refusal is a RestoreRefused with
+ *     its status and code.
  *   2026-12-07 -- The importer holds the restored workspace again, as the maker holds a new one
  *     (services/workspace/provision.ts v1.9.0); a departure or an erasure moves it to the organism.
  *   2026-12-05 -- A restored workspace is held by the organism's own namespace, as a new one is: its
@@ -55,11 +61,15 @@ import { fileTarget } from '../classification/labels.js';
 import { setWorkspaceShareOp } from './share.js';
 import { contentRiskAfterWrite, contentRiskTextOf } from '../content/risk-intake.js';
 import {
-  importCallerContext, outsideWorkspaceRoot, restoredLevel,
+  importCallerContext, outsideWorkspaceRoot, restoredLevel, RestoreRefused,
   type ImportCaller, type RestoreClamp, type RestoreSkip,
 } from './import-gates.js';
+import { memoryCeilings } from '../memory/ceilings.js';
+import { storedSectionsBoundError } from './sections.js';
+import { MAX_SCHEMA_CHARS } from './change-core.js';
 
 export type { ImportCaller } from './import-gates.js';
+export { RestoreRefused } from './import-gates.js';
 
 /** An organism's workspace registry record, as stored. */
 const registryOf = (v: unknown): { workspaces: unknown[] } => ({ workspaces: ((v as { workspaces?: unknown[] } | undefined)?.workspaces) ?? [] });
@@ -154,23 +164,39 @@ export async function restoreWorkspace(
   const writeMem = (key: string, value: unknown, visibility: StoredVisibility = 'private') => writeAs(importerGaii, key, value, visibility);
   const writeMeta = (key: string, value: unknown) => writeAs(holder, key, value, 'private');
 
-  // 1) Re-lock the schemas.
-  let schemas = 0;
-  for (const [ns, sc] of Object.entries(data.schemas || {})) {
-    if (!sc || !sc.schema) continue;
-    await storage.setSchema({
-      keyPattern: `${newRoot}.${ns}`, applyTo: 'prefix', schemaJson: sc.schema as Record<string, unknown>,
-      schemaMode: (sc.mode === 'open' ? 'open' : 'strict'), lockedBy: holder, setAt: now, updatedAt: now,
-    });
-    schemas++;
+  // 0b) A section index is held to the size bounds a request to PUT .../workspace/sections is held to,
+  // in the same words: an index of any size was stored, and every read of the workspace then repaired
+  // it (security audit 2026-12-13, F-8f628ee7ce).
+  for (const [type, secs] of Object.entries(data.sections || {})) {
+    const tooLarge = storedSectionsBoundError(secs);
+    if (tooLarge) throw new RestoreRefused(400, 'INVALID_INPUT', `The section index of "${type}" in this archive is too large: ${tooLarge} Nothing was restored.`);
   }
 
-  // 2) Images: re-create the binaries (deduped) + build old-key → new-URL map for markdown rewrite.
+  // 1a) The schema locks, decided before anything is written. A lock is set only for a namespace the
+  // archive's own manifest declares as a space, as a record is written only into one; a lock for any
+  // other namespace protects no space and is one more lock every memory write on the node compares
+  // against (security audit 2026-12-13, F-91a6098ed6). A schema larger than adding a space allows is
+  // not locked either. Each one left out is named in `skipped`.
+  const bundleTypes = ((data.manifest as { objectTypes?: WriteObjectType[] }).objectTypes ?? []);
+  const declaredNs = new Set(bundleTypes.map(o => o?.namespace).filter((n): n is string => typeof n === 'string' && !!n));
+  const schemaPlan: Array<{ ns: string; schema: Record<string, unknown>; mode: 'open' | 'strict' }> = [];
+  for (const [ns, sc] of Object.entries(data.schemas || {})) {
+    if (!sc || !sc.schema || typeof sc.schema !== 'object' || Array.isArray(sc.schema)) continue;
+    if (!declaredNs.has(ns) || ns.includes('*')) {
+      skipped.push({ key: `${newRoot}.${ns}`, reason: 'The archive locks a schema for a namespace its own manifest does not declare as a space, so no lock was set.' });
+      continue;
+    }
+    if (JSON.stringify(sc.schema).length > MAX_SCHEMA_CHARS) {
+      skipped.push({ key: `${newRoot}.${ns}`, reason: `The archive's schema for "${ns}" is larger than ${MAX_SCHEMA_CHARS} characters, so no lock was set.` });
+      continue;
+    }
+    schemaPlan.push({ ns, schema: sc.schema as Record<string, unknown>, mode: sc.mode === 'open' ? 'open' : 'strict' });
+  }
+
+  // 2a) Images, planned: the old-key → new-URL map for the markdown rewrite, and the level of each.
   // The remapped key is CONFINED to the new workspace root: the archive names the key, and one that
   // falls outside is a write into some other part of the importer's namespace, which is how an
-  // app-owned key (`apps/icons/…`) was reachable through a restore (secaudit 2026-10). The bytes go
-  // through services/stored-files/write.ts, so the key fence, the app-owned-key refusal and the per-
-  // file and account ceilings hold here as they do on POST /v1/storage.
+  // app-owned key (`apps/icons/…`) was reachable through a restore (secaudit 2026-10).
   const remapKey = (key: string): string => {
     if (key.startsWith(`${oldRoot}.`)) return `${newRoot}.${key.slice(oldRoot.length + 1)}`;
     const legacy = `organism.${data.source.organismId}.img.`;
@@ -178,7 +204,7 @@ export async function restoreWorkspace(
     return key;
   };
   const urlByOldKey = new Map<string, string>();
-  let imagesCreated = 0, imagesDeduped = 0;
+  const imagePlan: Array<{ img: ExportImage; newKey: string; visibility: StoredVisibility }> = [];
   for (const img of (data.images || []) as ExportImage[]) {
     const newKey = remapKey(img.key);
     if (outsideWorkspaceRoot(newRoot, newKey)) {
@@ -190,38 +216,29 @@ export async function restoreWorkspace(
     if (level.clamp) clamped.push(level.clamp);
     const isPublic = level.visibility === 'public';
     urlByOldKey.set(img.key, isPublic ? `/v1/pub/${importerGaii}/${newKey}` : `/v1/storage/${encodeURIComponent(newKey)}`);
-    const bin = imageFiles.get(img.file);
-    if (!bin) continue;
-    const existing = await storage.getStorageFile(importerGaii, newKey).catch(err => { logger.warn('remapKey: continuing after a suppressed failure', { error: String(err) }); return null; });
-    if (existing) { imagesDeduped++; continue; }   // already present — reuse, don't duplicate
-    const stored = await writeStorageFile({ storage, config }, importerGaii, {
-      key: newKey, data: bin, mimeType: img.mimeType || 'application/octet-stream',
-      visibility: level.visibility,
-    });
-    if (!stored.ok) { skipped.push({ key: newKey, reason: stored.message }); continue; }
-    imagesCreated++;
+    imagePlan.push({ img, newKey, visibility: level.visibility });
   }
   const rewrite = (md: unknown): unknown => typeof md === 'string'
     ? md.replace(STORAGE_URL_RE, (whole, keyEnc) => urlByOldKey.get(decodeURIComponent(keyEnc)) || whole)
     : md;
 
-  // 3) Manifest (id → target org), readme, config, sections, sources. All private: these are the
-  // workspace's own meta records, and who reads the workspace is decided by its access rules.
-  await writeMeta(`${newRoot}.meta.manifest`, { ...(data.manifest as Record<string, unknown>), id: orgId });
-  if (data.readme != null) await writeMeta(`${newRoot}.meta.readme`, data.readme);
-  if (data.config != null) await writeMeta(`${newRoot}.meta.config`, data.config);
-  for (const [type, secs] of Object.entries(data.sections || {})) await writeMeta(`${newRoot}.meta.sections.${type}`, secs);
-  if (data.sources != null) await writeMeta(`${newRoot}.meta.sources`, data.sources);
+  // 3a) The meta records: manifest (id → target org), readme, config, sections, sources. All private:
+  // these are the workspace's own meta records, and who reads the workspace is decided by its access rules.
+  const metaPlan: Array<{ key: string; value: unknown }> = [{ key: `${newRoot}.meta.manifest`, value: { ...(data.manifest as Record<string, unknown>), id: orgId } }];
+  if (data.readme != null) metaPlan.push({ key: `${newRoot}.meta.readme`, value: data.readme });
+  if (data.config != null) metaPlan.push({ key: `${newRoot}.meta.config`, value: data.config });
+  for (const [type, secs] of Object.entries(data.sections || {})) metaPlan.push({ key: `${newRoot}.meta.sections.${type}`, value: secs });
+  if (data.sources != null) metaPlan.push({ key: `${newRoot}.meta.sources`, value: data.sources });
 
-  // 4) Objects (records + documents) — preserve ids, rewrite image URLs in markdown.
+  // 4a) Objects (records + documents), planned — preserve ids, rewrite image URLs in markdown.
   // A record in a space the bundle's own manifest does not declare is not written: the refusal every
   // write door applies (undeclaredSpaceRefusal) decides it here too. The import is not refused for it,
   // because that would make a backup of a workspace holding one stray record unrestorable; the skipped
   // records are named in the result instead.
-  const bundleTypes = ((data.manifest as { objectTypes?: WriteObjectType[] }).objectTypes ?? []);
   const skippedUndeclared: Array<{ namespace: string; id: string; role: string }> = [];
   let objects = 0, documents = 0;
   let shareValue: unknown = undefined;
+  const objectPlan: Array<{ o: ExportObject; key: string; value: unknown }> = [];
   for (const o of (data.objects || []) as ExportObject[]) {
     // The share is a decision about who may read this workspace, not content: it is restored
     // through setWorkspaceShareOp below, which asks the label cap and the publish gate.
@@ -240,6 +257,57 @@ export async function restoreWorkspace(
     } else {
       objects++;
     }
+    objectPlan.push({ o, key, value });
+  }
+
+  // 0c) The memory ceilings every memory write answers to (services/memory/ceilings.ts): the size of
+  // one value, the keys one principal may hold and the byte quota, over every record this restore
+  // writes, as stored, BEFORE the first write. The restore wrote them raw, so one archive put values
+  // past the per-value limit and any number of keys under the importer (security audit 2026-12-13,
+  // F-8c0ad3864f). Every key is under the new workspace root, so none exists yet; a key the archive
+  // names twice is one write, as it is stored.
+  const plannedWrites = new Map<string, unknown>();
+  for (const m of metaPlan) plannedWrites.set(m.key, m.value);
+  for (const p of objectPlan) plannedWrites.set(p.key, p.value);
+  const planned = [...plannedWrites].map(([key, value]) => ({ key, value }));
+  const fits = await memoryCeilings({ storage, config }, importerGaii, planned, new Map(planned.map(p => [p.key, null])));
+  if (!fits.ok) {
+    const at = fits.refusal.index !== undefined ? `${planned[fits.refusal.index]!.key.slice(newRoot.length + 1)}: ` : '';
+    const said = fits.refusal.message.trim();
+    throw new RestoreRefused(fits.refusal.status, fits.refusal.code, `${at}${said}${said.endsWith('.') ? '' : '.'} Nothing was restored.`);
+  }
+
+  // 1) Re-lock the schemas.
+  let schemas = 0;
+  for (const { ns, schema, mode } of schemaPlan) {
+    await storage.setSchema({
+      keyPattern: `${newRoot}.${ns}`, applyTo: 'prefix', schemaJson: schema,
+      schemaMode: mode, lockedBy: holder, setAt: now, updatedAt: now,
+    });
+    schemas++;
+  }
+
+  // 2b) Images: re-create the binaries (deduped). The bytes go through
+  // services/stored-files/write.ts, so the key fence, the app-owned-key refusal and the per-file and
+  // account ceilings hold here as they do on POST /v1/storage.
+  let imagesCreated = 0, imagesDeduped = 0;
+  for (const { img, newKey, visibility } of imagePlan) {
+    const bin = imageFiles.get(img.file);
+    if (!bin) continue;
+    const existing = await storage.getStorageFile(importerGaii, newKey).catch(err => { logger.warn('remapKey: continuing after a suppressed failure', { error: String(err) }); return null; });
+    if (existing) { imagesDeduped++; continue; }   // already present — reuse, don't duplicate
+    const stored = await writeStorageFile({ storage, config }, importerGaii, {
+      key: newKey, data: bin, mimeType: img.mimeType || 'application/octet-stream', visibility,
+    });
+    if (!stored.ok) { skipped.push({ key: newKey, reason: stored.message }); continue; }
+    imagesCreated++;
+  }
+
+  // 3b) The meta records, as planned.
+  for (const m of metaPlan) await writeMeta(m.key, m.value);
+
+  // 4b) The objects, as planned, each at the level this caller may set here.
+  for (const { o, key, value } of objectPlan) {
     const level = await restoredLevel({ storage, config }, caller,
       { key, target: memoryTarget(importerGaii, key) }, o.visibility, WHERE);
     if (level.clamp) clamped.push(level.clamp);
@@ -248,7 +316,7 @@ export async function restoreWorkspace(
     if (o.role === 'latest') contentRiskAfterWrite({ storage, config }, { kind: 'memory', owner: importerGaii, key }, { point: 'intake' });
   }
 
-  // 4b) The rows of the row spaces, as prepared above. A row of a space the bundle's manifest does
+  // 4c) The rows of the row spaces, as prepared above. A row of a space the bundle's manifest does
   // not declare as a row space is named with the skipped records.
   const rows = await writeRestoredRows(storage, rowPlan.records);
   skippedUndeclared.push(...rowPlan.skipped);

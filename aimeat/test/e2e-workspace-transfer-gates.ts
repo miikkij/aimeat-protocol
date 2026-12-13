@@ -24,8 +24,12 @@
  *   - Phase 3 a hostile archive: the foreign organism, the app-owned key and the public level
  *   - Phase 4 the ecosystem app exports the organism its data area covers and no other
  *   - Phase 5 the share leaves with has_password and no hash, and restores closed
+ *   - Phase 6 a restore answers to the limits a direct write answers to: the memory ceilings, the
+ *     limit for one row, the size of a section index, and a schema lock only for a declared space
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-workspace-transfer-gates
  * @version-history
+ *   2026-12-13 — Phase 6 (security audit 2026-12-13: F-8c0ad3864f, F-91a6098ed6, F-9cd5b98e1e and the
+ *     import half of F-8f628ee7ce), each refusal red on the tree before the fix, with a use-kept case.
  *   2026-10-20 — Initial (secaudit 2026-10: workspace-import:restore-skips-write-gates,
  *     organism-export:owner-identity-drops-geai-data-area-gate,
  *     collectWorkspace:share-password-hash-unmasked).
@@ -469,6 +473,94 @@ await test('restoring that bundle gives a share no password opens, and says so',
     assert(r.status === 200, `restored share read ${r.status}: ${short(r.body)}`);
     assert(r.body.data.share?.has_password === false, `the restored share claims a password: ${short(r.body.data.share)}`);
     assert(r.body.data.share?.access !== 'open', `the restored share opened to anyone: ${short(r.body.data.share)}`);
+});
+
+console.log('\nPhase 6 — a restore answers to the limits a direct write answers to (security audit 2026-12-13)');
+
+const NOTE_NS = 'shared.notes';
+const LOG_NS = 'shared.log';
+/** An archive the test shapes: a records space, a document space and a row space, and whatever `extra` adds. */
+const limitsJson = (extra: Record<string, unknown>) => JSON.stringify({
+    aimeatWorkspaceExport: '1.0',
+    exportedAt: new Date().toISOString(),
+    source: { organismId: srcOrg, ws: srcWs, nodeId: NODE_ID },
+    name: 'Limits',
+    manifest: {
+        manifestVersion: '1.0', id: srcOrg, name: 'Limits', kind: 'project', status: 'active',
+        objectTypes: [
+            ...manifestFor(srcOrg, 'Limits').objectTypes,
+            { name: 'note', schemaRef: 'schema:note@1', namespace: NOTE_NS, backing: 'memory', writeRole: 'member', mode: 'document' },
+            { name: 'log', namespace: LOG_NS, backing: 'rows', writeRole: 'member' },
+        ],
+    },
+    readme: null, config: null, schemas: {}, sections: {}, sources: null, objects: [], images: [], leftOut: [], rows: [],
+    ...extra,
+});
+const importLimits = async (extra: Record<string, unknown>) => {
+    const res = await fetch(`${BASE}/v1/organisms/${orgA}/workspace/import`, {
+        method: 'POST', headers: { ...bearer(ownerToken), 'Content-Type': 'application/zip' },
+        body: await zipOf([{ name: 'workspace.json', data: limitsJson(extra) }]),
+    });
+    return { status: res.status, body: await res.json() as any };
+};
+const registered = async (): Promise<number> => {
+    const r = await json(`/v1/memory/${encodeURIComponent(`organism.${orgA}.meta.workspaces`)}`, { headers: bearer(ownerToken) });
+    return (r.body?.data?.value?.workspaces ?? []).length;
+};
+/** Text of `size` characters that does not compress, so the ZIP's ratio check passes and the limit under test decides. */
+const filler = (size: number): string => randomBytes(Math.ceil(size * 3 / 4) + 3).toString('base64').slice(0, size);
+const objectOf = (id: string, value: unknown) => ({ namespace: ITEM_NS, id, role: 'latest', value, visibility: 'private', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), version: 1 });
+
+await test('F-8c0ad3864f refused: a record over the per-value limit is refused 413 QUOTA_EXCEEDED, and nothing is restored', async () => {
+    const before = await registered();
+    const r = await importLimits({ objects: [objectOf('small', { title: 'fits' }), objectOf('huge', { title: 'too big', body: filler(1100 * 1024) })] });
+    assert(r.status === 413 && r.body.error?.code === 'QUOTA_EXCEEDED', `a record a direct write refuses was restored: ${r.status} ${short(r.body)}`);
+    assert(/huge/.test(r.body.error?.message ?? ''), `the refusal names the record: ${short(r.body)}`);
+    assert(await registered() === before, 'a workspace was registered by a refused restore');
+});
+
+await test('F-91a6098ed6 refused: a schema for a namespace the archive\'s manifest does not declare is not locked, and is named', async () => {
+    const schema = { type: 'object', properties: { title: { type: 'string' } } };
+    const junk = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`junk.n${i}`, { schema, mode: 'strict' }]));
+    const r = await importLimits({ schemas: { ...junk, 'any.*': { schema, mode: 'strict' }, [ITEM_NS]: { schema, mode: 'strict' } } });
+    assert(r.status === 201, `import ${r.status}: ${short(r.body)}`);
+    assert(r.body.data.schemas === 1, `locked ${r.body.data.schemas} schemas, the manifest declares one of them: ${short(r.body.data)}`);
+    const skipped: Array<{ key: string }> = r.body.data.skipped ?? [];
+    assert(skipped.filter(s => /\.junk\.n\d+$/.test(s.key)).length === 30, `the undeclared ones are not named: ${short(skipped)}`);
+});
+
+await test('F-9cd5b98e1e refused: a row over the limit for one row is refused 413 ROW_TOO_LARGE, and nothing is restored', async () => {
+    const before = await registered();
+    const row = (rowId: string, size: number) => ({ namespace: LOG_NS, rowId, occurredAt: new Date().toISOString(), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), createdBy: 'x', body: { text: filler(size) } });
+    const r = await importLimits({ rows: [row('r1', 10), row('r2', 300 * 1024)] });
+    assert(r.status === 413 && r.body.error?.code === 'ROW_TOO_LARGE', `a row an append refuses was restored: ${r.status} ${short(r.body)}`);
+    assert(await registered() === before, 'a workspace was registered by a refused restore');
+});
+
+await test('F-8f628ee7ce refused: a section index past 500 sections is refused 400 INVALID_INPUT, and nothing is restored', async () => {
+    const before = await registered();
+    const sections = Array.from({ length: 501 }, (_, i) => ({ id: `s${i}`, name: `S${i}`, parentId: null, documents: [] }));
+    const r = await importLimits({ sections: { note: { sections } } });
+    assert(r.status === 400 && r.body.error?.code === 'INVALID_INPUT', `an index a request may not send was restored: ${r.status} ${short(r.body)}`);
+    assert(/at most 500 sections/.test(r.body.error?.message ?? ''), `the refusal does not say the bound: ${short(r.body)}`);
+    assert(await registered() === before, 'a workspace was registered by a refused restore');
+});
+
+await test('use kept: an archive within every limit restores its records, rows, schema lock and section index', async () => {
+    const schema = { type: 'object', properties: { title: { type: 'string' } } };
+    const r = await importLimits({
+        schemas: { [ITEM_NS]: { schema, mode: 'strict' } },
+        objects: [objectOf('kept', { title: 'kept' })],
+        rows: [{ namespace: LOG_NS, rowId: 'r1', occurredAt: new Date().toISOString(), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), createdBy: 'x', body: { text: 'fits' } }],
+        sections: { note: { sections: [{ id: 'sec-a', name: 'A', parentId: null, documents: ['d1'] }, { id: 'sec-b', name: 'B', parentId: 'sec-a', documents: [] }] } },
+    });
+    assert(r.status === 201, `import ${r.status}: ${short(r.body)}`);
+    assert(r.body.data.schemas === 1 && r.body.data.rows === 1 && r.body.data.objects >= 1, `restored: ${short(r.body.data)}`);
+    const ws = r.body.data.ws as string;
+    const read = await json(`/v1/organisms/${orgA}/workspace?ws=${ws}`, { headers: bearer(ownerToken) });
+    assert(read.status === 200, `read ${read.status}: ${short(read.body)}`);
+    const secs: Array<{ id: string; parentId: string | null }> = read.body.data.sections?.note ?? [];
+    assert(secs.length === 2 && secs.find(s => s.id === 'sec-b')?.parentId === 'sec-a', `the section index came back: ${short(read.body.data.sections)}`);
 });
 
 await test('Cleanup', async () => {

@@ -41,6 +41,10 @@
  *   await placeKeepsRemovedAgentContent({ storage, config }, agent.gaii);   // before an agent is deleted
  *   await placeKeepsDemotedMeta({ storage, config }, organism.id, account, 'member');   // before a role is lowered
  * @version-history
+ *   2026-12-13 — The move's writer-tag rewrite and scrubPlaceWriter write each row on the version they
+ *     read, and again on the row as it is when another write came first (place-files.ts
+ *     rewriteRowOnVersion); both wrote the value they had read over a member's edit made meanwhile
+ *     (security review 2026-12-13, portion 6). scrubPlaceWriter counts a row it rewrote.
  *   v1.3.0 — 2026-12-11 — placeKeepsDemotedMeta: an owner made an admin, or an admin made a member,
  *     hands the organism-level meta records whose counting copy they hold to the organism, so a role
  *     change does not lose the team, the README or the gates. Which organism-level copy counts is read
@@ -76,7 +80,7 @@ import {
 } from './meta-read.js';
 import { isNodeReservedPart } from './record-key.js';
 import { wsPattern, wsRoleOf } from './roles.js';
-import { keepPlaceFiles, rewriteRow } from './place-files.js';
+import { keepPlaceFiles, rewriteRowOnVersion } from './place-files.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -346,10 +350,12 @@ async function moveInOrganism(
     if (!tagged && pseudonym === undefined) continue;
     const rec = await storage.getMemory(ns, key);
     if (!rec) continue;
-    await rewriteRow(storage, rec, {
-      tags: tagged ? [...withoutWriterTag(rec.tags), writtenByTag(pseudonym ?? identity)] : rec.tags,
-      value: pseudonym === undefined ? rec.value : scrubIdentities(rec.value, who, pseudonym),
-    });
+    // On the version read here, and made again on the row as it is when another write came first:
+    // a member's edit between the read and the write was overwritten.
+    await rewriteRowOnVersion(storage, rec, cur => ({
+      tags: tagged ? [...withoutWriterTag(cur.tags), writtenByTag(pseudonym ?? identity)] : cur.tags,
+      value: pseudonym === undefined ? cur.value : scrubIdentities(cur.value, who, pseudonym),
+    }));
     // The archived earlier values of a trackable key moved with the row: at an erasure their
     // identity fields, and the actor each one records, take the pseudonym too.
     if (pseudonym !== undefined && rec.trackable) {
@@ -471,11 +477,12 @@ export async function scrubPlaceWriter(deps: Deps, who: Departing, pseudonym: st
       if (!isAnOrganismNamespace(m.ownerGaii)) continue;
       const rec = await storage.getMemory(m.ownerGaii, m.key);
       if (!rec) continue;
-      await rewriteRow(storage, rec, {
-        tags: [...withoutWriterTag(rec.tags), writtenByTag(pseudonym)],
-        value: scrubIdentities(rec.value, who, pseudonym),
-      });
-      changed++;
+      // On the version read here, as in the move above.
+      const done = await rewriteRowOnVersion(storage, rec, cur => ({
+        tags: [...withoutWriterTag(cur.tags), writtenByTag(pseudonym)],
+        value: scrubIdentities(cur.value, who, pseudonym),
+      }));
+      if (done) changed++;
     }
     if (page.length < SCRUB_PAGE) break;
     after = page[page.length - 1];

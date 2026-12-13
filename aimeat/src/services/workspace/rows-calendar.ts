@@ -18,6 +18,9 @@
  * @structure SharedRowSpace · sharedRowSpace · rowSpaceIcs
  * @usage const open = await sharedRowSpace(deps, orgId, ws, space, share); if (open) … rowSpaceIcs(deps, orgId, ws, open, reader, name)
  * @version-history
+ *   2026-12-13 — The space opens only for the share's own entry of that name, set to true: a space named
+ *     after a key every object inherits (`constructor`) was served with no entry (security audit
+ *     2026-12-13, F-2a3ddeb8d8).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -35,7 +38,9 @@ export interface SharedRowSpace { name: string; namespace: string }
 export async function sharedRowSpace(
   deps: { storage: Storage; config: AimeatConfig }, orgId: string, ws: string, space: string, share: ResolvedShare,
 ): Promise<SharedRowSpace | null> {
-  if (!(space in share.spaces) || !isDocPublicAt(share, space, '')) return null;
+  // The share's own entry for the space, set to true: `in` also finds what every object inherits, so
+  // a row space named `constructor` or `toString` was open with no entry in the share (F-2a3ddeb8d8).
+  if (!Object.hasOwn(share.spaces, space) || share.spaces[space] !== true || !isDocPublicAt(share, space, '')) return null;
   const manifest = await readWorkspaceManifest(deps.storage, orgId, ws, deps.config.nodeId);
   const types = (manifest?.objectTypes ?? []) as Array<{ name?: unknown; namespace?: unknown; backing?: unknown }>;
   const type = types.find(t => t.name === space && isRowBackedSpace(t));

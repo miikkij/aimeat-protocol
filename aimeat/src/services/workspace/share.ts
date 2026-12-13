@@ -25,6 +25,8 @@
  *   const share = await readShareMetaOf(storage, config, orgId, ws);
  *   if (!isDocPublicAt(share, 'docs', docId)) …
  * @version-history
+ *   v1.10.1 — 2026-12-13 — isDocPublicAt reads only the share's own entries: a space named after a
+ *     key every object inherits (constructor) read as shared with no entry (F-2a3ddeb8d8).
  *   v1.10.0 — 2026-12-13 — A share names at most SHARE_MAX_DOCS pages and SHARE_MAX_SPACES spaces, and
  *     the record answers to the per-value ceiling; only a call that grows the share past them is
  *     refused, so a share at the limit is still changed and closed. The HTML default reads the
@@ -122,8 +124,10 @@ const ended = shareEndPassed;
  */
 export function isDocPublicAt(share: ResolvedShare, typeName: string, docId: string, nowMs: number = Date.now()): boolean {
     const docKey = `${typeName}/${docId}`;
-    if (docKey in share.docs) return !!share.docs[docKey] && !ended(share.until[docKey], nowMs);
-    if (typeName in share.spaces) return !!share.spaces[typeName] && !ended(share.until[`space:${typeName}`], nowMs);
+    // The share's own entries only: `in` also finds what every object inherits, so a space named
+    // `constructor` read as shared with no entry in the share (F-2a3ddeb8d8, the calendar's twin).
+    if (Object.hasOwn(share.docs, docKey)) return !!share.docs[docKey] && !ended(share.until[docKey], nowMs);
+    if (Object.hasOwn(share.spaces, typeName)) return !!share.spaces[typeName] && !ended(share.until[`space:${typeName}`], nowMs);
     return !!share.public && !ended(share.until['*'], nowMs);
 }
 

@@ -33,10 +33,18 @@
  *   - findWorkspaceRecord() — the freshest record at an exact key, whichever identity owns it
  *   - writeWorkspaceRecord() — the one-owner-per-key write, the fork collapse, and the fan-out
  *   - deleteWorkspaceInstance() — one instance's whole family (bare / .draft / .latest / .version.N)
+ *   - dropDeletedDocumentMarks() — a deleted document's shared fingerprint and content risk marks
  * @usage
  *   const prev = await findWorkspaceRecord(storage, key);
  *   await writeWorkspaceRecord({ storage, config }, { key, value, owner: ownerGhii, prev });
  * @version-history
+ *   2026-12-13 — The compare-and-swap is decided on the copy the read found, whoever holds it:
+ *     `ifVersion: null` is refused while another member's copy exists, and a version is compared with
+ *     that copy (F-750542a4c1). deleteWorkspaceInstance reads every key of the instance with the
+ *     value-free key read, where a 5000-row value read met sibling ids first (F-73eae25fb9). The
+ *     fingerprint and risk-mark drop is dropDeletedDocumentMarks(), run by the callers of both deletes
+ *     with this node's id from the configuration (records-delete-op.ts afterRecordsGone, C7), where it
+ *     took the id from the text after the caller's last '@'.
  *   2026-12-11 — deleteWorkspaceInstance tells the workspace's live domain (emitWorkspaceChange), naming
  *     the published copy when it went: aimeat_workspace_object_delete told no open page of the workspace.
  *   2026-12-06 — deleteWorkspaceInstance and workspaceInstanceHasRows take `manager`: an organism owner
@@ -180,9 +188,26 @@ export async function writeWorkspaceRecord(
         // The guarded path. `null` is "only if still absent", which is the FIRST write of a key,
         // where there is no version to compare against — without it two sessions starting the same
         // draft at the same moment would each believe they created it.
-        const swapped = input.ifVersion === null
-            ? await storage.createMemoryIfAbsent(record)
-            : await storage.setMemoryIfVersion(record, input.ifVersion);
+        //
+        // The record is read across owners (prev), so the swap is decided on that copy too. A swap on
+        // the writer's own row alone inserted "only if absent" beside another member's copy and then
+        // collapsed it away, and refused a matching version on every retry because the writer held
+        // no row (security audit 2026-12-13, F-750542a4c1). Another owner's copy at the expected
+        // version is claimed first, by writing the new value over it on that version, so a second
+        // writer at the same version loses; the value then moves to the writer and the copy is
+        // collapsed below, as every workspace write does.
+        let swapped: unknown;
+        if (input.ifVersion === null) {
+            swapped = prev ? null : await storage.createMemoryIfAbsent(record);
+        } else if (prev && prev.ownerGaii !== input.owner) {
+            const expected = input.ifVersion;
+            swapped = prev.version !== expected ? null : await storage.transaction(async () => {
+                if (!await storage.setMemoryIfVersion({ ...record, ownerGaii: prev.ownerGaii }, expected)) return null;
+                return storage.setMemory(record);
+            });
+        } else {
+            swapped = await storage.setMemoryIfVersion(record, input.ifVersion);
+        }
         if (!swapped) return { written: false, version: prev?.version ?? 0 };
     } else {
         await storage.setMemory(record);
@@ -215,6 +240,14 @@ export async function writeWorkspaceRecord(
  * owned by the caller or by one of their own agents go; another owner's do not — a member deletes
  * their own work and nobody else's.
  *
+ * The keys are read with the value-free key read, every one of them, the read workspaceInstanceHasRows
+ * makes. A value read of at most 5000 rows of the prefix met the sibling ids first (`${base}-1` sorts
+ * before `${base}.latest`), so with enough siblings, or a long kept history, part of the instance
+ * stayed while the delete answered success (security audit 2026-12-13, F-73eae25fb9).
+ *
+ * What a delete takes with it besides the rows (the document's marks and its section filing) is the
+ * caller's to run once the rows are gone: services/workspace/records-delete-op.ts afterRecordsGone.
+ *
  * Returns how many keys were removed.
  */
 export async function deleteWorkspaceInstance(
@@ -222,17 +255,16 @@ export async function deleteWorkspaceInstance(
     args: { base: string; callerGhii: string; manager?: boolean },
 ): Promise<number> {
     const { base, callerGhii } = args;
-    const { items } = await storage.listAllMemory({ prefix: base, limit: 5000 });
+    const rows = await storage.listMemoryKeysByPrefix(base);
     let deleted = 0;
     let publishedGone = false;
-    for (const r of items) {
+    for (const r of rows) {
         if (isInstanceRowOf(base, callerGhii, r, args.manager === true) && await storage.deleteMemory(r.ownerGaii, r.key)) {
             deleted++;
             if (r.key === `${base}.latest`) publishedGone = true;
         }
     }
     if (deleted) {
-        await dropSharedFingerprint(storage, callerGhii.slice(callerGhii.lastIndexOf('@') + 1), base);
         // The workspace's open pages re-read: its members', and, when the published copy went, a
         // stream that follows the workspace's public share (ChangeEvent.publishedKey).
         const inWs = workspaceOfKey(base);
@@ -265,19 +297,30 @@ export async function workspaceInstanceHasRows(storage: Storage, args: { base: s
 
 /**
  * The shared fingerprint of a document goes when no copy of its published version is left
- * (services/content/shared-profile.ts). Keyed by namespace and id, which the base alone cannot
- * split, so the fingerprints of the workspace are read and matched on the document key they name.
+ * (services/content/shared-profile.ts), and its content risk marks with it (content/risk-keys.ts).
+ * Keyed by namespace and id, which the base alone cannot split, so the fingerprints of the workspace
+ * are read once per workspace and matched on the document key they name. `nodeId` is this node's own
+ * id, whose system identity holds both records. Called after a delete, for the instances it removed
+ * rows of (services/workspace/records-delete-op.ts afterRecordsGone).
  */
-async function dropSharedFingerprint(storage: Storage, nodeId: string, base: string): Promise<void> {
-    const latest = `${base}.latest`;
-    const at = workspaceDocOfKey(latest);
-    if (!at || await findWorkspaceRecord(storage, latest)) return;
+export async function dropDeletedDocumentMarks(storage: Storage, nodeId: string, bases: string[]): Promise<void> {
     const owner = systemOwnerOf(nodeId);
-    const { items } = await storage.listAllMemory({ prefix: sharedProfilePrefixOf(at.organismId, at.ws), limit: 5000 });
-    for (const r of items) {
-        const doc = (r.value as { doc?: { key?: unknown } } | null)?.doc;
-        if (r.ownerGaii === owner && doc?.key === latest) await storage.deleteMemory(owner, r.key);
+    const goneByWs = new Map<string, { organismId: string; ws: string; latest: Set<string> }>();
+    for (const base of bases) {
+        const latest = `${base}.latest`;
+        const at = workspaceDocOfKey(latest);
+        if (!at || await findWorkspaceRecord(storage, latest)) continue;
+        const k = `${at.organismId}\0${at.ws}`;
+        const entry = goneByWs.get(k) ?? { organismId: at.organismId, ws: at.ws, latest: new Set<string>() };
+        entry.latest.add(latest);
+        goneByWs.set(k, entry);
     }
-    // The document's content risk marks go with its last published copy too (content/risk-keys.ts).
-    await dropWorkspaceRiskEntry(storage, nodeId, at.organismId, at.ws, `memory:${latest}`);
+    for (const { organismId, ws, latest } of goneByWs.values()) {
+        const { items } = await storage.listAllMemory({ prefix: sharedProfilePrefixOf(organismId, ws), limit: 5000 });
+        for (const r of items) {
+            const doc = (r.value as { doc?: { key?: unknown } } | null)?.doc;
+            if (r.ownerGaii === owner && typeof doc?.key === 'string' && latest.has(doc.key)) await storage.deleteMemory(owner, r.key);
+        }
+        for (const key of latest) await dropWorkspaceRiskEntry(storage, nodeId, organismId, ws, `memory:${key}`);
+    }
 }

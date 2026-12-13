@@ -34,6 +34,10 @@
  *   const res = await appendToDocument({ storage, config }, caller,
  *     { organismId, wsId, space: 'notes', id: 'doc-x', markdown: '## Found\n\n…' });
  * @version-history
+ *   2026-12-13 — The memory ceilings are measured for the identity the draft is stored under, not for
+ *     the editor (security audit 2026-12-13, F-4b1d9dd599). The agent policy reads the act from the key,
+ *     as the draft write does, so an edit of a document under `meta.` waits where that write waits
+ *     (coherence review 2026-12-13, C8).
  *   v1.6.0 — 2026-12-03 — An edit meets the workspace's agent policy as a write
  *     (services/organism/agent-policy.ts).
  *   v1.5.1 — 2026-12-01 — An edit that fits raises the memory bands (80% and 95%), as /v1/memory does.
@@ -254,9 +258,12 @@ async function editDocument(
     const latestKey = `${base}.latest`;
 
     // 2. May this caller write here? The one rule the HTTP memory door answers to, asked with the
-    //    key that is actually about to be written rather than with a stand-in.
+    //    key that is actually about to be written rather than with a stand-in. The agent policy reads
+    //    the act from the key, as the draft write asks it ('auto'): a document space under `meta.` is
+    //    a structure write there, and an edit named 'write' passed where the draft write waited for
+    //    approval (coherence review 2026-12-13, C8).
     const refusal = await checkOrganismNamespaceAccess(deps,
-        { principal: caller.principal, owner: caller.owner, roles: caller.roles, scopes: caller.scopes }, draftKey, 'write', undefined, { act: 'write' });
+        { principal: caller.principal, owner: caller.owner, roles: caller.roles, scopes: caller.scopes }, draftKey, 'write', undefined, { act: 'auto' });
     if (refusal) throw new WorkspaceDocError(refusal.code, refusal.status, refusal.message, refusal.details);
 
     // 3. Archived is read-only, and it means it on every surface.
@@ -311,12 +318,16 @@ async function editDocument(
                 'The edited document does not match the schema locked on this space: ' + JSON.stringify(valid.errors),
                 { key: draftKey, violations: valid.errors });
         }
-        const ceiling = await memoryCeilings(deps, ownerGhii, [{ key: draftKey, value: next }]);
+        // Measured for the identity the draft stays under (step 7): the bytes land in its namespace. It
+        // was measured for the editor, so an edit of a draft another member holds grew that member's
+        // total past its ceiling and counted a key for the editor it never got (F-4b1d9dd599).
+        const holder = draft?.ownerGaii ?? ownerGhii;
+        const ceiling = await memoryCeilings(deps, holder, [{ key: draftKey, value: next }], new Map([[draftKey, draft ?? null]]));
         if (!ceiling.ok) {
             throw new WorkspaceDocError(ceiling.refusal.code, ceiling.refusal.status, ceiling.refusal.message);
         }
         // The memory bands from what the check measured, as on every other write (services/quota-alarm.ts).
-        void checkMemoryQuotaAlarm(deps.config, deps.storage, ownerGhii, ceiling.measured);
+        void checkMemoryQuotaAlarm(deps.config, deps.storage, holder, ceiling.measured);
 
         // Provenance is stamped against the bytes that end up stored, the way PATCH /v1/memory does
         // it: the merged document is what a reader gets, and a statement about only the added block

@@ -11,6 +11,9 @@
  *   import { registerOrganismWorkspaceTransferRoutes } from './organisms/workspace-transfer.js';
  *   registerOrganismWorkspaceTransferRoutes(router, config, storage, H);
  * @version-history
+ *   2026-12-13 -- POST .../workspace/import answers a limit the restore refused with its own status and
+ *     code (413 QUOTA_EXCEEDED, 413 ROW_TOO_LARGE, 400 INVALID_INPUT), as a direct write of the same
+ *     item does, instead of 400 IMPORT_FAILED (security audit 2026-12-13).
  *   2026-12-06 -- Both exports are named through attachmentDisposition: an organism or workspace name
  *     with a letter outside Latin-1 answered 500.
  *   2026-11-15 -- POST /v1/organisms/import takes `people` (none | invite), `team` and `preview`
@@ -41,7 +44,8 @@ import { resolveIdentity } from '../../utils/gaii.js';
 import { emitChange } from '../../services/event-bus.js';
 import { exportWorkspace } from '../../services/workspace/export.js';
 import { readerFor } from '../../services/classification/reader.js';
-import { importWorkspace } from '../../services/workspace/import.js';
+import { importWorkspace, RestoreRefused } from '../../services/workspace/import.js';
+import { WorkspaceRowError } from '../../services/workspace-rows/row-space.js';
 import { exportOrganism } from '../../services/organism/export.js';
 import { importOrganism, previewOrganismImport } from '../../services/organism/import.js';
 import { parseTransferOptions } from '../../services/team/transfer.js';
@@ -130,6 +134,11 @@ export function registerOrganismWorkspaceTransferRoutes(router: Router, config: 
         res.status(422).json(error(config.nodeId, 'ZIP_REJECTED', `Upload rejected by safety checks (${e.code}) and quarantined for review (incident ${inc.id}).`));
         return;
       }
+      // A limit the restore refused before anything was written answers with the status and code a
+      // direct write of the same item gets: a memory ceiling, a section index past its bounds, a row
+      // over the limit for one row or past the row quotas (security audit 2026-12-13, F-8c0ad3864f).
+      if (e instanceof RestoreRefused) { res.status(e.status).json(error(config.nodeId, e.code, e.message)); return; }
+      if (e instanceof WorkspaceRowError) { res.status(e.statusCode).json(error(config.nodeId, e.code, e.message)); return; }
       res.status(400).json(error(config.nodeId, 'IMPORT_FAILED', (e as Error).message || 'Could not import the workspace'));
     }
   });

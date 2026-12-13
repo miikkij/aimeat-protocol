@@ -30,6 +30,11 @@
  *   const standing = await workspaceStanding(deps, caller, orgId, ws);
  *   if (isRefusal(standing)) return standing;
  * @version-history
+ *   2026-12-13 — applySpaces locks a schema only after the manifest write has landed, and only for the
+ *     namespaces that write added; a schema for a space whose namespace lies inside a declared space,
+ *     or holds one, is refused, because it would decide that space's records (security audit
+ *     2026-12-13, F-507363d759, F-0603899583 and F-9282ec28e8). newSpacesOf names the request entries
+ *     the union took, by name and namespace together.
  *   2026-12-13 — applySpaces and writeSections write on the version they read, and make the change
  *     again on the record as it is when another change came first; writeSections takes the change as
  *     a function of the index it reads and answers the index written (coherence review 2026-12-13, C5).
@@ -156,7 +161,7 @@ export function refuseUnlessMayChange(standing: WorkspaceStanding): ChangeRefusa
 
 /** How many spaces one change may add, and how large a schema one of them may lock. */
 export const MAX_SPACES_PER_CHANGE = 20;
-const MAX_SCHEMA_CHARS = 100_000;
+export const MAX_SCHEMA_CHARS = 100_000;
 const NAMESPACE = /^[A-Za-z0-9_-]{1,60}(\.[A-Za-z0-9_-]{1,60}){0,4}$/;
 /** Fields the node writes on a space it adds for a member; a caller cannot send them. */
 const STAMP_FIELDS = ['addedBy', 'addedAt', 'approvedBy', 'suggestion'];
@@ -204,6 +209,45 @@ export function validateSpaceRequest(rawSpaces: unknown, rawSchemas: unknown): S
     return { spaces, schemas };
 }
 
+/** A space as one string, name and namespace together, to match a request entry with a manifest entry. */
+const spaceId = (s: Record<string, unknown>): string => `${String(s.name)}\u0000${String(s.namespace)}`;
+
+/**
+ * The manifest entries a union added: unionObjectTypes copies the current entries and appends the ones
+ * it takes, so they are the ones past the current list's length. Read from the union rather than from
+ * the request, because a request entry whose name matches an added space may carry another namespace.
+ */
+function addedSpacesOf(current: unknown[] | undefined, union: { objectTypes: Array<Record<string, unknown>> }): Array<Record<string, unknown>> {
+    return union.objectTypes.slice((current ?? []).length);
+}
+
+/**
+ * A schema is locked only for a space whose records are its own. A namespace that continues a
+ * declared one (`notes.doc-1` beside `notes`), or that a declared one continues (`notes` beside
+ * `notes.old`), shares its key prefix with that space, and the longest-prefix lock decides every
+ * record under it: a schema sent with it would govern records the other space already holds, which is
+ * what "a schema goes only with a space added in the same change" is there to prevent (security audit
+ * 2026-12-13, F-9282ec28e8). The space itself is still added when it comes without a schema.
+ */
+function nestedSchemaRefusal(
+    current: Array<Record<string, unknown>> | undefined,
+    union: { objectTypes: Array<Record<string, unknown>> },
+    request: SpaceRequest,
+): ChangeRefusal | null {
+    const declared = (current ?? []).map(o => o?.namespace).filter((n): n is string => typeof n === 'string' && !!n);
+    for (const ot of addedSpacesOf(current, union)) {
+        const ns = String(ot.namespace);
+        if (!request.schemas[ns]) continue;
+        const other = declared.find(d => d !== ns && (ns.startsWith(`${d}.`) || d.startsWith(`${ns}.`)));
+        if (other) {
+            return refusal(400, 'INVALID_SPACE',
+                `A schema goes only with a space whose records are its own, and "${ns}" shares its records' keys with the space "${other}" this workspace already has, so its schema would decide that space's records too. Add the space without a schema, or choose a namespace outside "${other}".`,
+                { namespace: ns, overlaps: other });
+        }
+    }
+    return null;
+}
+
 /**
  * Which of the requested spaces the manifest that counts does not have yet: the part of a request
  * that would change anything. Read-only; the write is applySpaces().
@@ -218,7 +262,10 @@ export async function newSpacesOf(
     }
     try {
         const union = unionObjectTypes(value, request.spaces);
-        return { fresh: request.spaces.filter(s => union.added.includes(String(s.name))), skipped: union.skipped };
+        const nested = nestedSchemaRefusal(value.objectTypes as Array<Record<string, unknown>>, union, request);
+        if (nested) return nested;
+        const added = new Set(addedSpacesOf(value.objectTypes as unknown[], union).map(spaceId));
+        return { fresh: request.spaces.filter(s => added.has(spaceId(s))), skipped: union.skipped };
     } catch (e) {
         if (e instanceof WorkspaceMetaError) return refusal(400, 'INVALID_SPACE', e.message);
         throw e;
@@ -262,22 +309,28 @@ export async function applySpaces(
             throw e;
         }
         if (!union.added.length) return { added: [], skipped: union.skipped };
+        const nested = nestedSchemaRefusal(value.objectTypes as Array<Record<string, unknown>>, union, request);
+        if (nested) return nested;
         const manifestValue: Record<string, unknown> = { ...value, objectTypes: union.objectTypes, id: orgId, status: (value.status as string) || 'active' };
         // Before the schema locks and the write below, so a refused change writes nothing.
         const changed = fenceChangeRefusal(value, manifestValue, { principal: caller.principal, roles: caller.roles, scopes: caller.scopes });
         if (changed) return refusal(changed.status, changed.code, changed.message, changed.details);
         const valid = await validateMemoryWrite(`${root}.meta.manifest`, manifestValue, storage);
         if (!valid.valid) return refusal(422, 'INVALID_SPACE', 'The workspace structure would not be valid with this space: ' + JSON.stringify(valid.errors), { violations: valid.errors });
+        if (!await writtenOnVersion(() => writeWorkspaceMetaRecord(storage, `${root}.meta.manifest`, man.ownerGaii, manifestValue, man, man.version))) continue;
+        // The schema locks come after the manifest write has landed, and only for the namespaces that
+        // write added: the entries the union took, not every request entry that shares a name with one
+        // (security audit 2026-12-13, F-507363d759 and F-0603899583). Locked before the write, a change
+        // that lost every attempt, or whose space another change added first, left a lock in the
+        // creator's name on a namespace it never added; matched by name, a request that repeated a
+        // space's name carried an existing namespace through and locked a space other members write.
         const now = nowOf(deps).toISOString();
-        const addedNs = request.spaces.filter(s => union.added.includes(String(s.name))).map(s => s.namespace as string);
-        for (const ns of addedNs) {
+        for (const ns of addedSpacesOf(value.objectTypes as unknown[], union).map(o => String(o.namespace))) {
             const schema = request.schemas[ns];
             if (!schema || await storage.getSchema(`${root}.${ns}`, 'prefix')) continue;
             await storage.setSchema({ keyPattern: `${root}.${ns}`, applyTo: 'prefix', schemaJson: schema, schemaMode: 'strict', lockedBy: workspaceHolder(standing.registrarGaii, standing.creator, config.nodeId), setAt: now, updatedAt: now });
         }
-        if (await writtenOnVersion(() => writeWorkspaceMetaRecord(storage, `${root}.meta.manifest`, man.ownerGaii, manifestValue, man, man.version))) {
-            return { added: union.added, skipped: union.skipped };
-        }
+        return { added: union.added, skipped: union.skipped };
     }
     return raced('structure');
 }

@@ -55597,6 +55597,14 @@ paths:
         A consent is filed under the identity that made it, and it covers that
         identity's own records: an agent's consent covers the agent's data.
 
+        Recipient `organism.<id>` is the active members of that organism. The node
+        records in `metadata.givenAsMember` whether the giver's account was an active
+        member when it was given (a request's own value is dropped). A consent given
+        as a member stops opening reads when that membership ends, and opens them
+        again if the account rejoins; one given by a person outside the organism
+        keeps opening what it names. A knowledge package (`packages/`) opens only
+        while its giver is an active member, either way.
+
         Recipient `*` means everyone, the anonymous reader included, so on a node
         whose publish gate is on it meets the same gate a raise to public meets.
         The account holder in person, and an agent or app holding
@@ -62233,6 +62241,20 @@ paths:
         N means it must be at version N (code VERSION_CONFLICT); null names no expectation. An id given
         twice is refused the second time (code DUPLICATE_ID).
 
+        A record's `visibility` meets the rules every memory write applies. On a node that shows its
+        content to signed-in accounts only, public is stored as `members` (the item's
+        `stored_visibility` and `warning` say so). A content label that caps the record's audience fails
+        that record alone (LABEL_CAPS_AUDIENCE). When the node's publish gate asks the owner about this
+        caller (an agent without `publish:public`, an app grant where the gate covers apps), the record is
+        stored at the level it had (private for a new one) and the item carries `publish_request`, the
+        owner's one-press request to make it public; a caller with no owner on this node to ask fails
+        that record alone (PUBLISH_NOT_ALLOWED). With the gate off, the default, a public record is
+        stored public as before. Direct values meet the memory ceilings (value size, key count, byte
+        budget) of the identities that will hold their keys, before anything is written: a batch over
+        them is refused whole, 413 QUOTA_EXCEEDED, naming the record. A record of the workspace's
+        workflow space (`shared.workflows`), named through the namespace or an id with dots, is refused
+        409 WORKFLOW_SPACE.
+
         Extensions run the same operation as `ctx.workspace.publishRecords` (one host call).
       tags: [Organisms]
       security: [{ BearerAuth: [] }]
@@ -62291,7 +62313,7 @@ paths:
                   description: Decide every record and write nothing. The answer has the same shape plus `dry_run`.
       responses:
         '200':
-          description: 'Result: { published, skipped, failed, results: [{ instance, ok, version?, skipped?, code?: NO_DRAFT | INVALID | EXISTS | VERSION_CONFLICT | DUPLICATE_ID, violations?: [{ path, message, schema_rule, params }] }], dry_run? }. A violation message names the property it is about. On a dry run, `published` counts the records that would be published.'
+          description: 'Result: { published, skipped, failed, results: [{ instance, ok, version?, skipped?, code?: NO_DRAFT | INVALID | EXISTS | VERSION_CONFLICT | DUPLICATE_ID | LABEL_CAPS_AUDIENCE | PUBLISH_NOT_ALLOWED, violations?: [{ path, message, schema_rule, params }], stored_visibility?, warning?: { code, message }, publish_request? }], dry_run? }. A violation message names the property it is about. On a dry run, `published` counts the records that would be published, and no request is filed.'
           content:
             application/json:
               schema:
@@ -62305,7 +62327,9 @@ paths:
         '404':
           description: organism not found
         '409':
-          description: the organism/workspace is archived, or the publish review gate is enabled
+          description: the organism/workspace is archived, the publish review gate is enabled, or a record is in the workspace's workflow space (WORKFLOW_SPACE)
+        '413':
+          description: (records) the direct values would take an identity that holds their keys past a memory ceiling (QUOTA_EXCEEDED); nothing was written
         '422':
           $ref: '#/components/responses/UndeclaredSpace'
 
@@ -62320,7 +62344,9 @@ paths:
         (bare / `.draft` / `.latest` / `.version.N`) that is owned by the CALLER'S OWN identity family
         into the deleted-memory bin, in one batch — cross-owner rows are never touched (a member can
         only delete their own records). An append-only (create_only) namespace refuses the whole batch
-        (409). Active member of the organism.
+        (409). Active member of the organism. As the single delete (`aimeat_workspace_object_delete`),
+        a deleted document takes its content risk marks and shared fingerprint with it once no published
+        copy is left, and leaves its space's section index once no copy of it is left under anyone.
 
         Needs `memory:delete` since 2026-10-12: each key stays restorable with POST
         /v1/memory/{key}/restore (`aimeat_memory_restore`) for the node's grace period, the undoable
@@ -62358,11 +62384,11 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: not an active member of the organism
+          description: not an active member of the organism, or the organism namespace rule refuses the caller for a key (CONSENT_REQUIRED, ACCESS_DENIED); a key outside any workspace is asked per key, as DELETE /v1/memory/{key} asks it
         '404':
           description: organism not found
         '409':
-          description: the namespace is append-only (create_only) — records cannot be deleted
+          description: the namespace is append-only (create_only) — records cannot be deleted; or a record is in the workspace's workflow space, named through the namespace, a ws or an id with dots (WORKFLOW_SPACE)
 
   /v1/organisms/{id}/workspace/import:
     post:
@@ -62373,8 +62399,13 @@ paths:
         organism/workspace ids (record + document ids are preserved so links/references stay valid),
         re-locks schemas, re-creates images (deduped if already present) and rewrites their URLs, and
         restores the rows of the row spaces (row ids, bodies and `occurredAt` kept; written now, by
-        the importer). The rows are held to the workspace and organism row quotas before anything is
-        written, so a bundle that does not fit is refused (400 IMPORT_FAILED) with nothing restored.
+        the importer). Before anything is written, the restore is held to the limits a direct write
+        of the same items answers to, and refused with that write's status and code, with nothing
+        restored: the memory ceilings over every record (value size, keys per principal, byte quota;
+        413 QUOTA_EXCEEDED), the limit for one row (413 ROW_TOO_LARGE), the workspace and organism
+        row quotas (413 QUOTA_EXCEEDED), and the size of a section index (at most 500 sections and
+        5000 documents in one; 400 INVALID_INPUT). A schema lock is restored only for a namespace the
+        archive's own manifest declares as a space; any other is named in `skipped`.
         The importer becomes the new workspace's creator. Body is the raw ZIP (Content-Type:
         application/zip) or JSON `{ zip_base64 }`. Member of the target organism.
       tags: [Organisms]
@@ -62436,8 +62467,9 @@ paths:
                             type: array
                             description: >-
                               What the restore did not write at all: a storage key the archive named
-                              outside the new workspace root, or one a write endpoint refuses. Absent
-                              when there were none.
+                              outside the new workspace root, or one a write endpoint refuses, and a
+                              schema lock for a namespace the archive's manifest does not declare as a
+                              space. Absent when there were none.
                             items:
                               type: object
                               required: [key, reason]
@@ -62463,6 +62495,11 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '413':
+          description: >-
+            The archive does not fit a limit a direct write of the same items answers to: a memory
+            ceiling (QUOTA_EXCEEDED), the limit for one row (ROW_TOO_LARGE) or the row quotas
+            (QUOTA_EXCEEDED). Nothing was restored.
 
   /v1/organisms/{id}/workspace/share:
     get:
@@ -69357,7 +69394,14 @@ paths:
         Retrieve a knowledge package by ID. A public package to anyone; your own in any audience; one
         whose sharing.audience is members to any account of this node, and organism:<id> to that
         organism's active members. Anyone else, the anonymous identity and a visitor from another node
-        get 404. GET /v1/knowledge/{id}/links and /export answer on the same terms.
+        get 404. GET /v1/knowledge/{id}/links, /export and /reputation, and the MCP tools
+        aimeat_knowledge_get and aimeat_knowledge_links, answer on the same terms.
+
+        "Your own" is the account's: the owner in person reads every copy, and an agent of the owner
+        reads a package kept at the `owner`, `members` or `public` level (every level with
+        `memory:read-as-owner`). The package is the first copy of its key on this node; a record
+        another account wrote later at the same key is never answered as the package to anybody but
+        that account.
 
         When the package declared a `synthesis.level` other than `original` at import, the response
         includes its AI provenance record on `meta.provenance` (`{ id, record, recordUrl }`) and the
@@ -71924,7 +71968,8 @@ paths:
         `group`/`workspace` their members, `organism:<organism id>` the active members of that
         organism and the agents it admits (decided whether or not the consent layer is on), and a
         private file only with a matching consent grant; `organism.{id}` grants resolve for active
-        organism members. Denied reads are written to the consent audit log. A caller without
+        organism members, and a grant its giver made as a member of that organism ends when that
+        membership ends. Denied reads are written to the consent audit log. A caller without
         access, signed in or not, gets 404 NOT_FOUND, exactly as for a key that does not exist, so
         the answer never says whether an account holds a private file under a key.
         A non-public file needs the `storage:read` scope from a signed-in caller that is not the

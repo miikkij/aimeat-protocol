@@ -14,6 +14,13 @@
  *   - exportWorkspace(storage, config, { orgId, ws, exporterGaii, callerSub, exportedAt }) -> { buffer, filename }
  * @usage import { exportWorkspace } from './export.js';
  * @version-history
+ *   2026-12-13 -- A file a document names leaves with the export only when it is the workspace's own
+ *     (under its root, the organism's image prefix, or bound to the workspace) or the caller may read
+ *     it by authorizeRead; any file of the exporter's that a page named was embedded, so an agent
+ *     exporting over MCP got its owner's private files (security audit 2026-12-13, F-5491f50984). The
+     workspace's content risk marks (`meta.contentrisk`) leave only with an export by the workspace's
+     creator or an organism manager, who are the ones the product shows them to; every member's
+     organism bundle carried them (coherence review 2026-12-13, C3).
  *   2026-11-03 -- The shared fingerprints (`meta.fingerprint.*`) and their setting (`meta.contentclass`)
  *     are not exported: the node's own rows, derived from the documents.
  *   2026-10-20 -- `callerSub`, the CALLER's resolved principal, which is not always the identity the
@@ -62,7 +69,7 @@ import { authorizeRead } from '../access-guard.js';
 import { localAccountName, localAccountOf, isGEAI } from '../../utils/gaii.js';
 import { ecoMayReadKey } from '../ecosystem/access.js';
 import { shownMemoryValue } from '../secret/records.js';
-import { workspaceMetaReader } from './meta.js';
+import { workspaceMetaReader, findWorkspaceRegistration } from './meta.js';
 import { decideWorkspaceRead } from './access.js';
 import { memoryTarget, fileTarget } from '../classification/labels.js';
 import type { ContentReader } from '../classification/reader.js';
@@ -208,6 +215,8 @@ export async function collectWorkspace(
   if (recordTotal > items.length) out.truncated!.push({ what: 'records', exported: items.length, total: recordTotal });
   const namespaces = new Set<string>();
   const imageKeys = new Set<string>();
+  /** Keys a document's markdown names, which may be any file of the exporter's: asked separately below. */
+  const namedKeys = new Set<string>();
 
   const countedValue = async (rel: string) => (await metaReader.pick(ws, rel, readable))?.value ?? null;
   out.manifest = await countedValue('meta.manifest');
@@ -217,6 +226,17 @@ export async function collectWorkspace(
   out.sources = await countedValue('meta.sources');
   out.config = await countedValue('meta.config');
   const single = new Set(['meta.manifest', 'meta.readme', 'meta.sources', 'meta.config']);
+  /** Whether the caller's account sees this workspace's content risk marks: its creator, or a creator or admin of the organism. */
+  let riskMarksShown: boolean | null = null;
+  const seesRiskMarks = async (): Promise<boolean> => {
+    if (riskMarksShown !== null) return riskMarksShown;
+    if (opts.isOrgManager === true) return (riskMarksShown = true);
+    const name = localAccountOf(callerSub);
+    const m = name ? await storage.getMembership(orgId, name) : null;
+    if (!name || !m || m.status !== 'active') return (riskMarksShown = false);
+    if (m.role === 'creator' || m.role === 'admin') return (riskMarksShown = true);
+    return (riskMarksShown = (await findWorkspaceRegistration(storage, orgId, ws, { nodeId: config.nodeId }))?.creator === name);
+  };
 
   for (const r of readable) {
     const rel = r.key.slice(root.length + 1);   // after "root."
@@ -226,6 +246,11 @@ export async function collectWorkspace(
     // The shared fingerprints and their setting are the node's own, derived from the documents
     // (services/content/shared-profile.ts); the node an export lands on makes its own.
     if (rel.startsWith('meta.fingerprint.') || rel === 'meta.contentclass') continue;
+    // The content risk marks name each marked item and who wrote it. The product shows them to the
+    // workspace's creator and the organism's managers only (services/content/risk-hold.ts), and the
+    // organism bundle runs for any active member, so the export asks the same (coherence review
+    // 2026-12-13, C3).
+    if (rel === 'meta.contentrisk' && !(await seesRiskMarks())) continue;
 
     // An object instance: <namespace…>.<id>[.draft|.latest|.version.N]
     const parts = rel.split('.');
@@ -241,7 +266,7 @@ export async function collectWorkspace(
     namespaces.add(namespace);
     out.objects.push({ namespace, id, role, value: r.value, visibility: r.visibility, createdAt: r.createdAt, updatedAt: r.updatedAt, version: r.version });
     const md = (r.value && typeof r.value === 'object') ? (r.value as { markdown?: unknown }).markdown : undefined;
-    if (typeof md === 'string') for (const m of md.matchAll(STORAGE_URL_RE)) imageKeys.add(decodeURIComponent(m[1]));
+    if (typeof md === 'string') for (const m of md.matchAll(STORAGE_URL_RE)) namedKeys.add(decodeURIComponent(m[1]));
   }
 
   // The row spaces live in their own table, so the memory scan above never meets them: their rows
@@ -259,10 +284,32 @@ export async function collectWorkspace(
 
   // Storage files under the workspace prefix (images the exporter owns), in case some aren't
   // referenced in markdown yet.
+  const ownPlace = (key: string) => key.startsWith(`${root}.`) || key.startsWith(`organism.${orgId}.img.`);
   try {
     const files = await storage.listStorageFiles(exporterGaii);
-    for (const f of files) if (f.key.startsWith(`${root}.`) || f.key.startsWith(`organism.${orgId}.img.`)) imageKeys.add(f.key);
+    for (const f of files) if (ownPlace(f.key)) imageKeys.add(f.key);
   } catch (err) { logger.warn('md: listing is best-effort', { error: String(err) }); }
+
+  // A key a document names leaves with the export when the file is the workspace's own (under its
+  // root, or bound to it), or when the CALLER may read it by the rule GET /v1/pub/{gaii}/{key} asks
+  // (authorizeRead). A document names any key its writer chose, and the file is read from the
+  // exporter's whole storage; over MCP the exporter is the agent's owner, so an agent that wrote
+  // `/v1/storage/<key>` into a page got its owner's private file in the ZIP, past the visibility and
+  // consent checks that hold for an agent reading its owner's data (security audit 2026-12-13,
+  // F-5491f50984). The owner exporting in person reads their own files, so their export is unchanged.
+  const boundHere = (ref: string | undefined) => (ref ?? '').split(/\s+/).includes(`${orgId}/${ws}`);
+  for (const key of namedKeys) {
+    if (imageKeys.has(key) || ownPlace(key)) { imageKeys.add(key); continue; }
+    const file = await storage.getStorageFile(exporterGaii, key).catch(err => { logger.warn('md: continuing after a suppressed failure', { error: String(err) }); return null; });
+    if (!file) continue;
+    if (boundHere(file.workspaceRef)) { imageKeys.add(key); continue; }
+    const d = await authorizeRead(storage, config, {
+      ownerGaii: exporterGaii, accessorGaii: callerSub, resourceKey: `storage:${key}`,
+      visibility: file.visibility, groupId: file.groupId, workspaceRef: file.workspaceRef,
+      accessorSub: callerSub, accessorOwner: localAccountOf(callerSub) ?? undefined, action: 'read',
+    });
+    if (d.allowed) imageKeys.add(key);
+  }
 
   const images = new Map<string, Buffer>();
   let imgN = 0;

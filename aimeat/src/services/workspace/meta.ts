@@ -110,6 +110,9 @@
  *     fallback to the registry copy's owner (coherence review 2026-12-13, C2 and C4).
  *   v1.18.3 — 2026-12-13 — writeWorkspaceMetaRecord makes a first write on version 0 only while the
  *     record is still missing (createMemoryIfAbsent): two first section indexes at once lost one.
+ *   v1.18.4 — 2026-12-13 — A rename changes only its own entry of the organism's workspace registry, on
+ *     the registry's version (updateRecord): written whole from the copy read at the start, it dropped
+ *     a workspace registered meanwhile (coherence review 2026-12-13, C5).
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
@@ -121,6 +124,7 @@ import {
 import { fenceChangeRefusal, type FenceCaller } from '../fenced-space.js';
 import { parseAgentPolicyInput, applyAgentPolicyInput, agentPolicyChangeHold } from '../organism/agent-policy-set.js';
 import { isNodeReservedPart } from './record-key.js';
+import { updateRecord, UNCHANGED } from '../record-cas.js';
 
 // The read half (who registered a workspace, which copy of a meta record counts, the one reader)
 // is ./workspace-meta-read.ts since 2026-10-13. Every name is re-exported, so importers of this
@@ -603,9 +607,14 @@ export async function updateWorkspaceMeta(
     await writeWorkspaceMetaRecord(storage, key, ownerGaii, value, manRec, expectedVersion);
     manifestVersion = (manRec?.version ?? 0) + 1;
   };
+  // The registry is the organism's list of workspaces, so only this entry's name changes, on the
+  // registry's version: written from the copy read at the start, a workspace created or imported under
+  // the same holder meanwhile lost its entry, and with it its creator (coherence review 2026-12-13, C5).
   const syncRegistryName = async (newName: string) => {
-    const list = (((regRec!.value as { workspaces?: Array<Record<string, unknown>> }).workspaces) ?? []).map(w => (w.id === ws ? { ...w, name: newName } : w));
-    await write(regKey, regRec!.ownerGaii, { workspaces: list }, regRec);
+    await updateRecord(storage, regRec.ownerGaii, regKey,
+      (v) => ({ workspaces: (((v as { workspaces?: Array<Record<string, unknown>> } | undefined)?.workspaces) ?? []) }),
+      (reg) => (reg.workspaces.some(w => w.id === ws) ? { workspaces: reg.workspaces.map(w => (w.id === ws ? { ...w, name: newName } : w)) } : UNCHANGED),
+      { tag: 'workspaces', tags: (prev) => prev?.tags ?? [], visibility: (prev) => prev?.visibility ?? 'private' });
     updated.push('registry');
   };
 
