@@ -12,6 +12,9 @@
  * @structure tr · w · signInWords · trailLine · taskWord · originWord · whereLine · stateLine · cadenceWords · initialsOf
  * @usage import { w, whereLine, stateLine } from '/views/agents-hub/hub-words.js';
  * @version-history
+ *   v2.3.0 — 2026-12-13 — whereLine names the host of an agent's webhook URL when no computer runs it
+ *     and the webhook is on, before "An app uses it"
+ *     (wish-agentit-sivu-agentin-her-tysosoite-push-osoite-n-kyy-ja-aset).
  *   v2.2.0 — 2026-12-13 — trailLine: a line of an AI's trail in the person's language, built from the
  *     entry's route or tool, because the server's `action` phrase is English. signInWords: the
  *     sign-in's state and what to do, in place of one "Needs a look" for four states.
@@ -123,8 +126,9 @@ export function whereLine(item) {
       ? w('where.aiIn', 'You talk to it in {app}').replace('{app}', app)
       : w('where.ai', 'You talk to it in its own program');
   }
-  if (item.used_by_app) return w('where.app', 'An app uses it');
   if (item.connector) return machineName(item.connector);
+  if (item.webhook && item.webhook.state !== 'off') return w('where.webhook', 'Gets its work at {host}').replace('{host}', item.webhook.host);
+  if (item.used_by_app) return w('where.app', 'An app uses it');
   return w('where.none', 'No computer yet');
 }
 

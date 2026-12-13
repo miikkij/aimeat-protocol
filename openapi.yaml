@@ -20716,6 +20716,15 @@ paths:
                                     workspace_id: { type: string }
                                     workspace_name: { type: string }
                                     since: { type: string, format: date-time }
+                                webhook:
+                                  type: object
+                                  nullable: true
+                                  description: "The agent's webhook URLs (v2 push targets, GET /v1/agents/v2/push-config), in one line. Null when it has none. A target bound to one A2A task is not counted. The URL and every credential stay out."
+                                  properties:
+                                    host: { type: string, description: The host of its first webhook URL. }
+                                    count: { type: integer }
+                                    state: { type: string, enum: [fine, new, failing, off], description: "`fine`: the last call was answered; `new`: nothing sent yet; `failing`: calls fail and the node still tries; `off`: every target failed ten times in a row and the node stopped calling." }
+                                    last_success_at: { type: string, format: date-time, nullable: true }
                           worker_total: { type: integer }
                           connected:
                             type: array
@@ -20738,6 +20747,15 @@ paths:
                                     finished_at: { type: string, format: date-time, nullable: true }
                                     stale: { type: boolean }
                                     running: { type: boolean }
+                                webhook:
+                                  type: object
+                                  nullable: true
+                                  description: The agent's webhook URLs in one line, as on a worker.
+                                  properties:
+                                    host: { type: string }
+                                    count: { type: integer }
+                                    state: { type: string, enum: [fine, new, failing, off] }
+                                    last_success_at: { type: string, format: date-time, nullable: true }
                           connected_total: { type: integer, description: How many such agents the account has in all. }
                           recent:
                             type: array

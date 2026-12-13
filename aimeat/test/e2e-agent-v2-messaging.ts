@@ -451,6 +451,18 @@ async function run(): Promise<void> {
         assert(r.body.data.push_config.principal === editor.gaii, 'and it belongs to the agent that was named');
     });
 
+    await test('the Agents page list names the agent\'s webhook URL by its host, and no credential', async () => {
+        const home = await json('/v1/home/agents?all=1', { headers: authA });
+        assert(home.status === 200, `expected 200, got ${home.status}`);
+        const rows = [...(home.body.data.workers as any[]), ...(home.body.data.connected as any[])];
+        const row = rows.find(x => x.name === 'editor');
+        assert(row?.webhook?.host === new URL(hook.url).host, `the host of its webhook URL, got ${JSON.stringify(row?.webhook)}`);
+        assert(row.webhook.state === 'new' && row.webhook.count === 1, `one target, nothing sent yet, got ${JSON.stringify(row.webhook)}`);
+        assert(!JSON.stringify(row.webhook).includes(hook.url), 'the URL itself stays out of the list');
+        const plain = rows.find(x => x.name === 'reader');
+        assert(plain && plain.webhook === null, `an agent with no target has none, got ${JSON.stringify(plain?.webhook)}`);
+    });
+
     await test('an agent sees only its own targets; the account holder sees the account\'s', async () => {
         const mine = await json('/v1/agents/v2/push-config', { headers: authWorker });
         const ids = (mine.body.data.push_configs as any[]).map(c => c.principal);

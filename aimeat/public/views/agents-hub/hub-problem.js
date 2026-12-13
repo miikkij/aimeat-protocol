@@ -18,6 +18,9 @@
  * @usage const problem = problemOf(item, record, work.tasks, failing, hub.connectors);
  *   html`<${HubProblem} item=${item} record=${record} problem=${problem} connectors=${hub.connectors} onChanged=${reload} />`
  * @version-history
+ *   v1.3.0 — 2026-12-13 — An agent with no computer whose webhook URL is on is not told it needs a
+ *     computer: the program behind the webhook gets its work
+ *     (wish-agentit-sivu-agentin-her-tysosoite-push-osoite-n-kyy-ja-aset).
  *   v1.2.0 — 2026-12-13 — An app's key is told by `used_by_app` (the page kinds are gone). The ended
  *     sign-in says what to do from signInWords; it no longer claims every agent renews its sign-in.
  *   v1.1.0 — 2026-12-12 — A computer that is off is a matter of bringing it back (canvas M2): three
@@ -88,7 +91,9 @@ export function problemOf(item, record, tasks, failing, connectors) {
         + (pc?.last_seen ? ' ' + w('problem.computer.seen', 'It was last connected {when}.').replace('{when}', ago(pc.last_seen)) : '')
         + ' ' + w('problem.waiting', '{n} tasks wait.').replace('{n}', String(waiting)) };
   }
-  if (!item.connector && waiting > 0) {
+  // An agent its webhook URL wakes needs no computer: the outside program that runs it gets the work.
+  const wokenByWebhook = item.webhook && item.webhook.state !== 'off';
+  if (!item.connector && waiting > 0 && !wokenByWebhook) {
     return { kind: 'nocomputer', task,
       short: w('problem.nocomputer.short', 'Cannot start: no computer runs it'),
       title: w('problem.nocomputer.title', '{name} needs a computer').replace('{name}', name),

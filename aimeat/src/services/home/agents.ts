@@ -33,10 +33,13 @@
  *   `run_mode` (resident or spawn), `when`, the computer, `used_by_app` (nothing on this node runs
  *   it), `introduced` (it named its platform in the hello integration) and `capability` (the level
  *   of its last capability test).
- * @structure HomeWorker · WatchedSpace · HomeAgentsView · readHomeAgents(deps, owner, limit, only?, opts?)
+ * @structure HomeWorker · WatchedSpace · WebhookView · HomeAgentsView · webhooksByPrincipal(configs) · readHomeAgents(deps, owner, limit, only?, opts?)
  * @usage const view = await readHomeAgents({ config, storage }, owner, 5);
  *        const page = await readHomeAgents({ config, storage }, owner, 0, undefined, { all: true });
  * @version-history
+ *   v1.9.0 — 2026-12-13 — `webhook` on every worker and connected agent: the host of its webhook URL
+ *     (v2 push target), how many it has and whether the node reaches them, from one read of the
+ *     account's targets (wish-agentit-sivu-agentin-her-tysosoite-push-osoite-n-kyy-ja-aset).
  *   v1.8.0 — 2026-12-13 — `kind` and the person's grouping record are gone: the page shows the
  *     agent's existing facts. `run_mode`, `used_by_app`, `introduced` and `capability` on a worker;
  *     `introduced` and `capability` on a connected agent.
@@ -58,7 +61,7 @@
  *   v1.0.0 — 2026-10-10 — Initial (wish-agentit-home-ruudusta-kuvaile-tilaa-ja-valitse-kone).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, AgentRecord } from '../../storage/interface.js';
+import type { Storage, AgentRecord, AgentV2PushConfigRecord } from '../../storage/interface.js';
 import { listProposals } from '../agent/proposals.js';
 import { listConnectors, wantedInstalls } from '../connector/registry.js';
 import { readCrewState } from '../crews/def-store.js';
@@ -140,6 +143,22 @@ export interface HomeWorker {
   apps: AgentApp[];
   /** The workspace its finished work is shared with; null while the work stays in its own memory. */
   work_goes_to: AgentWorkplace | null;
+  /** Its webhook URL (v2 push target), when it has one: the node wakes it there. */
+  webhook: WebhookView | null;
+}
+
+/**
+ * An agent's webhook URLs (its v2 push targets), in one line: the host of the first, how many there
+ * are, and whether the node reaches them. `fine`: the last call got an answer; `new`: nothing was
+ * sent yet; `failing`: calls fail and the node still tries; `off`: every target failed ten times in
+ * a row and the node stopped calling. The URL itself and every credential stay out: the page reads
+ * the targets with GET /v1/agents/v2/push-config when the person opens them.
+ */
+export interface WebhookView {
+  host: string;
+  count: number;
+  state: 'fine' | 'new' | 'failing' | 'off';
+  last_success_at: string | null;
 }
 
 export interface HomeAgentsView {
@@ -156,7 +175,7 @@ export interface HomeAgentsView {
    * first, as many as `limit`. The home's agent page does not show them; `href` is their card in
    * Settings & Controls.
    */
-  connected: Array<{ name: string; display_name: string; client: string | null; last_seen: string | null; href: string; introduced: boolean; capability: CapabilityBrief | null }>;
+  connected: Array<{ name: string; display_name: string; client: string | null; last_seen: string | null; href: string; introduced: boolean; capability: CapabilityBrief | null; webhook: WebhookView | null }>;
   /** How many such agents the person has in all. */
   connected_total: number;
   /** With `all`: the person's newest tasks across all agents, newest change first; else empty. */
@@ -167,6 +186,33 @@ export interface HomeAgentsView {
     id: string; name: string | null; online: boolean; last_seen: string;
     run_modes: string[] | null; features: string[] | null; agents: number; waiting: number;
   }>;
+}
+
+/**
+ * The webhook line of each principal, from the account's push targets. A target the A2A route bound
+ * to one task is that task's callback, not the agent's wake address, so it is left out.
+ */
+export function webhooksByPrincipal(configs: AgentV2PushConfigRecord[]): Map<string, WebhookView> {
+  const groups = new Map<string, AgentV2PushConfigRecord[]>();
+  for (const c of configs) {
+    if (c.taskId) continue;
+    const list = groups.get(c.principal) ?? [];
+    list.push(c);
+    groups.set(c.principal, list);
+  }
+  const out = new Map<string, WebhookView>();
+  for (const [principal, list] of groups) {
+    list.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    const live = list.filter(c => !c.disabledAt);
+    const success = list.map(c => c.lastSuccessAt).filter((x): x is string => !!x).sort().pop() ?? null;
+    const first = list[0].url;
+    const host = URL.canParse(first) ? new URL(first).host : first;
+    const state: WebhookView['state'] = live.length === 0 ? 'off'
+      : live.some(c => c.failCount > 0) ? 'failing'
+        : live.some(c => c.lastSuccessAt) ? 'fine' : 'new';
+    out.set(principal, { host, count: list.length, state, last_success_at: success });
+  }
+  return out;
 }
 
 /** Whether the home's agent page shows this agent: one the node made and a connector runs. */
@@ -225,7 +271,7 @@ async function readHomeAgentsNow(
 ): Promise<HomeAgentsView> {
   const { config, storage } = deps;
   const ownerGhii = `${owner}@${config.nodeId}`;
-  const [agents, proposals, connectors, wanted, counts, jobs, ties] = await Promise.all([
+  const [agents, proposals, connectors, wanted, counts, jobs, ties, pushTargets] = await Promise.all([
     loadOwnerAgents(storage, owner),
     listProposals(deps, owner),
     listConnectors(deps, owner),
@@ -233,7 +279,9 @@ async function readHomeAgentsNow(
     storage.countTasksByOwner(ownerGhii),
     storage.listScheduledJobs({ ownerScope: ownerGhii }),
     readAgentTies(deps, owner),
+    storage.listAgentV2PushConfigs(owner),
   ]);
+  const webhooks = webhooksByPrincipal(pushTargets);
   const limit = everything ? Number.MAX_SAFE_INTEGER : limitAsked;
 
   const homeOf = new Map<string, string>();
@@ -304,6 +352,7 @@ async function readHomeAgentsNow(
       last_failed_at: c?.lastFailedAt ?? null,
       apps: ties.apps[a.name] ?? [],
       work_goes_to: ties.workplaces[a.name] ?? null,
+      webhook: webhooks.get(a.gaii) ?? null,
     });
   }
 
@@ -324,6 +373,7 @@ async function readHomeAgentsNow(
         name: a.name, display_name: a.displayName ?? a.name, client: a.mcpClient ?? a.platform ?? null,
         last_seen: a.lastSeen || null, href: agentPageHref(a),
         introduced: !!a.platform, capability: capabilityBrief(a),
+        webhook: webhooks.get(a.gaii) ?? null,
       })),
     connected_total: others.length,
     recent,

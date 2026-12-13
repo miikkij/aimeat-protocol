@@ -19,6 +19,8 @@
  * @structure ResultsPart({ item, tasks, onChanged }) · LinksPart({ item, record }) · SettingsPart({ item, record, connectors, onChanged })
  * @usage html`<${ResultsPart} item=${item} tasks=${work.tasks} onChanged=${reload} />`
  * @version-history
+ *   v3.3.0 — 2026-12-13 — "When it starts work" names the agent's webhook URL when one is on, for an
+ *     AI you talk to as well (wish-agentit-sivu-agentin-her-tysosoite-push-osoite-n-kyy-ja-aset).
  *   v3.2.0 — 2026-12-13 — Settings shows its identities in other systems (hub-identities.js) and how
  *     its computer starts it; Connections shows how well it uses AIMEAT (hub-capability.js). An app's
  *     key is told by `used_by_app`, the page kinds being gone. Settings also shows where to wake it
@@ -97,8 +99,12 @@ function ComputerPart({ item, connectors, onChanged }) {
 
 /** The ways this agent starts work that hold now, one sentence each. */
 function startsOf(item) {
-  if (isTalkAi(item)) return [w('starts.talk', 'When you talk to it in its own program, and when it reads a task you gave it here.')];
+  const hook = item.webhook && item.webhook.state !== 'off'
+    ? w('starts.webhook', 'When this service sends a task or a message to its webhook URL ({host})').replace('{host}', item.webhook.host)
+    : null;
+  if (isTalkAi(item)) return [w('starts.talk', 'When you talk to it in its own program, and when it reads a task you gave it here.'), hook].filter(Boolean);
   const out = [w('starts.task', 'When you, your AI, another agent or an app gives it a task')];
+  if (hook) out.push(hook);
   if (item.schedule) out.push(w('starts.routine', 'At the time of its routines'));
   if (item.hears_messages) out.push(w('starts.message', 'When you write to it'));
   for (const s of item.watches ?? []) out.push(w('starts.record', 'When a new record comes to {space}').replace('{space}', s.space));
