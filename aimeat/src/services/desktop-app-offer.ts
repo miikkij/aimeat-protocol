@@ -22,6 +22,8 @@
  * @structure desktopAppOffer(lang) -> DesktopAppOffer
  * @usage import { desktopAppOffer } from './desktop-app-offer.js';
  * @version-history
+ *   v1.1.0 — 2026-12-13 — Spanish, beside English and Finnish: a Spanish page showed the offer in
+ *     English. The words of each language sit in one table (WORDS).
  *   v1.0.0 — 2026-09-29 — Initial: Windows, Apple-silicon Mac and Linux downloads.
  */
 
@@ -46,16 +48,33 @@ export interface DesktopAppOffer {
 const RELEASE = 'https://github.com/miikkij/aimeat-protocol/releases';
 const FIXED = `${RELEASE}/download/desktop-latest`;
 
-export function desktopAppOffer(lang: 'en' | 'fi'): DesktopAppOffer {
-    const fi = lang === 'fi';
+/** The offer's words in each language the setup table answers in (tool-setup.ts lang()). */
+const WORDS = {
+    en: {
+        label: 'Let the AIMEAT app do it',
+        note: 'The desktop app finds the AI tools on your computer and connects them with one click, with no terminal and no settings file. It is not code-signed yet, so your system asks you to allow it the first time.',
+        mac: 'Mac (Apple silicon)',
+    },
+    fi: {
+        label: 'Anna AIMEAT-sovelluksen tehdä se',
+        note: 'Työpöytäsovellus löytää koneesi tekoälyohjelmat ja kytkee ne yhdellä napsautuksella, ilman terminaalia ja ilman asetustiedostoa. Sitä ei ole vielä allekirjoitettu, joten järjestelmäsi pyytää sinua sallimaan sen ensimmäisellä kerralla.',
+        mac: 'Mac (Apple-siru)',
+    },
+    es: {
+        label: 'Deja que la aplicación de AIMEAT lo haga',
+        note: 'La aplicación de escritorio encuentra las herramientas de IA de tu computadora y las conecta con un clic, sin terminal y sin archivo de configuración. Todavía no tiene firma de código, así que tu sistema te pide que la permitas la primera vez.',
+        mac: 'Mac (chip de Apple)',
+    },
+} as const;
+
+export function desktopAppOffer(lang: 'en' | 'fi' | 'es'): DesktopAppOffer {
+    const w = WORDS[lang] ?? WORDS.en;
     return {
-        label: fi ? 'Anna AIMEAT-sovelluksen tehdä se' : 'Let the AIMEAT app do it',
-        note: fi
-            ? 'Työpöytäsovellus löytää koneesi tekoälyohjelmat ja kytkee ne yhdellä napsautuksella, ilman terminaalia ja ilman asetustiedostoa. Sitä ei ole vielä allekirjoitettu, joten järjestelmäsi pyytää sinua sallimaan sen ensimmäisellä kerralla.'
-            : 'The desktop app finds the AI tools on your computer and connects them with one click, with no terminal and no settings file. It is not code-signed yet, so your system asks you to allow it the first time.',
+        label: w.label,
+        note: w.note,
         downloads: [
             { os: 'windows', label: 'Windows', url: `${FIXED}/AIMEAT-Personal-Node-setup.exe` },
-            { os: 'mac', label: fi ? 'Mac (Apple-siru)' : 'Mac (Apple silicon)', url: `${FIXED}/AIMEAT-Personal-Node.dmg` },
+            { os: 'mac', label: w.mac, url: `${FIXED}/AIMEAT-Personal-Node.dmg` },
             { os: 'linux', label: 'Linux (AppImage)', url: `${FIXED}/AIMEAT-Personal-Node.AppImage` },
         ],
         page: `${RELEASE}/tag/desktop-latest`,

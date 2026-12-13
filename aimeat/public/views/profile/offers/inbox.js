@@ -42,6 +42,7 @@ import { useState } from 'preact/hooks';
 import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
+import { taskTitle, taskExpects } from '../task-words.js';
 import { DeliverableBody } from '/components/ImageDeliverable.js';
 import { Section } from '/components/Section.js';
 import { More } from '/components/List.js';
@@ -104,8 +105,9 @@ export function renderDeliverable(ctx, d) {
   const it = d.offer_id ? m.items.find(x => x.offer.id === d.offer_id && x.agent === d.agent) : null;
   const others = m.latest.filter(x => x.agent === d.agent && x.task_id !== d.task_id).slice(0, 5);
   const at = new Date(d.updated_at || 0);
+  const name = taskTitle(d.title) || d.task_id;
   return renderPage(ctx, {
-    id: 'deliverable', crumbs: [{ label: c('inbox'), go: () => ctx.pickView({ kind: 'page', id: 'inbox' }) }, d.title || d.task_id], title: d.title || d.task_id,
+    id: 'deliverable', crumbs: [{ label: c('inbox'), go: () => ctx.pickView({ kind: 'page', id: 'inbox' }) }, name], title: name,
     marks: [
       { label: d.agent, tone: 'sun' },
       { label: statusWord(d.status), kind: 'status', tone: statusTone(d.status) },
@@ -113,14 +115,14 @@ export function renderDeliverable(ctx, d) {
       it ? { label: it.offer.title } : null,
     ],
     actions: it ? html`<${Action} small onClick=${() => ctx.pickView({ kind: 'offer', key: it.key })}>${c('askAgain')}<//>` : null,
-    rail: others.length ? [{ label: c('railSameAgent', { a: d.agent }), items: others.map(x => ({ key: x.task_id, mark: '→', label: x.title || x.task_id, count: rel(x.updated_at), onClick: () => ctx.pickView({ kind: 'deliverable', taskId: x.task_id }) })) }] : null,
+    rail: others.length ? [{ label: c('railSameAgent', { a: d.agent }), items: others.map(x => ({ key: x.task_id, mark: '→', label: taskTitle(x.title) || x.task_id, count: rel(x.updated_at), onClick: () => ctx.pickView({ kind: 'deliverable', taskId: x.task_id }) })) }] : null,
     children: html`
       <${Section} id="op-content" num="01" title=${c('secContent')} first=${true}>
-        ${d.verification ? html`<${Note}>${t('profile.offers.expected')}: ${d.verification}<//>` : null}
+        ${d.verification ? html`<${Note}>${t('profile.offers.expected')}: ${taskExpects(d.verification)}<//>` : null}
         ${d.status === 'failed' ? html`<${Note} kind="aside" size="small">${t('profile.offers.failedMsg')}<//>`
           : content === undefined || content === 'loading' ? html`<${Note} kind="quiet">…<//>`
           : content === null ? html`<${Note} kind="quiet">${t('profile.offers.noDeliverableYet')}<//>`
-          : html`<${Box}><${DeliverableBody} value=${content} alt=${d.title || d.task_id} /><//>`}
+          : html`<${Box}><${DeliverableBody} value=${content} alt=${name} /><//>`}
         <${Note}>${t('profile.offers.provenance')}: <b>${d.agent}</b> · ${t('profile.offers.task')} ${d.task_id} · ${statusWord(d.status)} · ${dayLabel(at)} ${hhmm(at)}<//>
       <//>
       ${d.status === 'done' ? html`<${Section} id="op-rating" num="02" title=${c('secRate')}>

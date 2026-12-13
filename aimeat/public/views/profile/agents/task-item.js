@@ -68,6 +68,7 @@ import { useConfirm } from '/components/Modal.js';
 import { Markdown } from '/components/Markdown.js';
 import { DeliverableBody } from '/components/ImageDeliverable.js';
 import RateModal from './rate-modal.js';
+import { taskTitle, taskDescription, taskEventLine } from '../task-words.js';
 import { swallowed } from '/js/swallowed.js';
 import { date as fmtDate, time as fmtTime } from '/js/format.js';
 import {
@@ -101,7 +102,7 @@ const eventDot = (type = '') => (/fail|error|denied/.test(type) ? 'trouble' : /m
  *  details; every other event is its type and the message its writer gave it. */
 const eventText = (ev) => (ev.type === 'scope_denied' && Array.isArray(ev.details?.needed)
   ? t('profile.agents.refusals.taskEvent', { permission: permissionWords(ev.details.needed, ev.details.any_of === true) })
-  : [ev.type, ev.message].filter(Boolean).join(': '));
+  : taskEventLine(ev) || [ev.type, ev.message].filter(Boolean).join(': '));
 
 export function TaskItem({ task, agentName, showToast, onRefresh, autoOpen = 0 }) {
   const [expanded, setExpanded] = useState(false);
@@ -417,14 +418,14 @@ export function TaskItem({ task, agentName, showToast, onRefresh, autoOpen = 0 }
       <${Name} nameRef=${taskRef} blurred=${blurred} attention=${expanded}
         desc=${declinedLine || undefined}
         before=${html`<${Icon} small pressed=${blurred} onClick=${handleToggleBlur}
-          label=${blurred ? t('profile.agents.tasks.unblurTitle') : t('profile.agents.tasks.blurTitle')}><${EyeIcon} hidden=${blurred} /><//>`}>${task.title || task.id}<//>
+          label=${blurred ? t('profile.agents.tasks.unblurTitle') : t('profile.agents.tasks.blurTitle')}><${EyeIcon} hidden=${blurred} /><//>`}>${taskTitle(task.title) || task.id}<//>
       <${Cell}><${Mark} kind="count" tone="tally">${progress || ''}<//><//>
       <${When}>${task.createdAt ? timeAgo(task.createdAt) : ''}<//>
       <${Cell}>${statusChip()}<//>
 
       ${expanded && html`
-        <${Panel} title=${task.title || task.id} mark=${statusChip()}>
-          ${task.description && html`<${Markdown} text=${task.description} small />`}
+        <${Panel} title=${taskTitle(task.title) || task.id} mark=${statusChip()}>
+          ${task.description && html`<${Markdown} text=${taskDescription(task.description)} small />`}
           ${stamps && html`<div><${Mark} kind="time">${stamps}<//></div>`}
 
           ${hasTodos && part(

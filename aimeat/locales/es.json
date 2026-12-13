@@ -1,6 +1,11 @@
 {
   "profile.tabs.contexts": "Contextos",
   "profile.tabs.reports": "Informes",
+  "profile.systemTask.onboarding.title": "Verificación de la incorporación",
+  "profile.systemTask.onboarding.description": "Una tarea de prueba de la primera conexión del agente: propone pasos, espera tu aprobación, los hace y completa la tarea.",
+  "profile.systemTask.onboarding.expects": "El agente completa la tarea de prueba de la incorporación",
+  "profile.systemTask.event.onboardingStarted": "Empezó sola: la tarea de prueba de la incorporación no necesita tu aprobación.",
+  "profile.systemTask.event.stalled": "Se detuvo: ningún evento en {n} minutos.",
   "reports.desc": "Informes que AIMEAT te envía al ritmo que elegiste: qué hizo la IA, cuánto de ello quedó como estaba y qué datos pasaron. Tu IA los crea y los cambia; aquí los pausas y los quitas.",
   "reports.col.name": "Informe",
   "reports.col.when": "Programación y destinatarios",

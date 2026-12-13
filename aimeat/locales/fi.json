@@ -1,6 +1,11 @@
 {
   "profile.tabs.contexts": "Kontekstit",
   "profile.tabs.reports": "Raportit",
+  "profile.systemTask.onboarding.title": "Käyttöönoton tarkistus",
+  "profile.systemTask.onboarding.description": "Agentin ensimmäisen yhteyden testitehtävä: agentti ehdottaa vaiheet, odottaa hyväksyntääsi, tekee ne ja merkitsee tehtävän valmiiksi.",
+  "profile.systemTask.onboarding.expects": "Agentti suorittaa käyttöönoton testitehtävän",
+  "profile.systemTask.event.onboardingStarted": "Käynnistyi itsestään: käyttöönoton testitehtävä ei tarvitse hyväksyntääsi.",
+  "profile.systemTask.event.stalled": "Pysähtyi: ei tapahtumia {n} minuuttiin.",
   "reports.desc": "Raportit, jotka AIMEAT lähettää sinulle valitsemaasi tahtiin: mitä tekoäly teki, kuinka paljon siitä jäi ennalleen ja mitä dataa kulki läpi. Tekoälysi tekee ja muuttaa ne. Täällä keskeytät ja poistat ne.",
   "reports.col.name": "Raportti",
   "reports.col.when": "Aikataulu ja vastaanottajat",

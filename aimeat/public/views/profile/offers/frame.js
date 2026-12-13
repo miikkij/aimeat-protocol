@@ -49,6 +49,7 @@ import { h } from 'preact';
 import htm from 'htm';
 const html = htm.bind(h);
 import { t } from '/js/i18n.js';
+import { taskTitle, taskExpects } from '../task-words.js';
 import { date as fmtDate } from '/js/format.js';
 import { formatRelativeTime } from '/views/profile/memory-tab/helpers.js';
 import { SettingsPage } from '/components/SettingsPage.js';
@@ -90,7 +91,7 @@ export function deliveryRows(ctx, list, { head = false } = {}) {
       const at = new Date(d.updated_at);
       return html`<${Row} key=${d.task_id}>
         <${Cell}><${Figure} small n=${hhmm(at)} sub=${dayLabel(at)} /><//>
-        <${Name} clip onOpen=${open(d)} meta=${d.verification || null}>${d.title || d.task_id}<//>
+        <${Name} clip onOpen=${open(d)} meta=${taskExpects(d.verification) || null}>${taskTitle(d.title) || d.task_id}<//>
         <${Who} clip>${d.agent}<//>
         <${Desc} clip><${Mark} kind="status" tone=${statusTone(d.status)}>${statusWord(d.status)}<//>${d.rating ? html`<${Stars} row value=${d.rating.stars || 0} />` : ''}<//>
         <${Doors}><${Action} small row onClick=${open(d)}>${c('open')}<//><//>

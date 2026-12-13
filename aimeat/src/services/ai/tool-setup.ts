@@ -44,6 +44,8 @@
  *   (aliases, resolveAiClient, decideBranch, the question options) is in ai-tool-branch.ts.
  * @usage import { buildAiToolSetup } from './tool-setup.js';
  * @version-history
+ *   v1.12.0 — 2026-12-13 — Spanish (?lang=es): a Spanish page showed the agent card's connect panel
+ *     in English. The Spanish words are in tool-setup.es.ts, keyed by the English text.
  *   v1.11.3 — 2026-12-02 — Claude's plan line says to use Pro or higher, not that a free account is
  *     enough (a paid AI is needed: Solo walk C13).
  *   v1.11.2 — 2026-11-15 — The ChatGPT step says where you can also start, not "the way in".
@@ -110,6 +112,7 @@ import type { AimeatConfig } from '../../config.js';
 import { MODEL_RECOMMENDATION as MODEL } from '../model-recommendation.js';
 import { MCP_INSTALL_SCRIPT_OS, mcpConfigFile, mcpInstallLink, mcpInstallScript, type McpInstallClientId } from '../mcp/install.js';
 import { desktopAppOffer, type DesktopAppOffer } from '../desktop-app-offer.js';
+import { TOOL_SETUP_ES } from './tool-setup.es.js';
 
 export interface AiToolParam {
     /** The field label as the tool's own UI spells it. */
@@ -185,10 +188,16 @@ export interface AiTool {
     };
 }
 
-export type Lang = 'en' | 'fi';
-export const lang = (v?: string): Lang => (v === 'fi' ? 'fi' : 'en');
-/** Pick one of the two languages. Written as a helper so every string below reads as a pair. */
-export const s = (l: Lang, en: string, fi: string) => (l === 'fi' ? fi : en);
+export type Lang = 'en' | 'fi' | 'es';
+export const lang = (v?: string): Lang => (v === 'fi' ? 'fi' : v === 'es' ? 'es' : 'en');
+/**
+ * Pick the reader's language. Written as a helper so every string below reads as a pair. Spanish is
+ * the third argument where the English is built from values (a template), and otherwise comes from
+ * tool-setup.es.ts by the English text; a string missing there is said in English, and
+ * test/unit/ai-tool-setup-es.test.ts fails on it.
+ */
+export const s = (l: Lang, en: string, fi: string, es?: string) =>
+    (l === 'fi' ? fi : l === 'es' ? (es ?? TOOL_SETUP_ES[en] ?? en) : en);
 
 export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } = {}): AiTool[] {
     const l = lang(opts.lang);
@@ -242,7 +251,8 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
             // The three clients this helper serves are exactly the three the desktop app writes.
             app: desktopAppOffer(l),
             file: {
-                label: s(l, `Download ${filename}`, `Lataa ${filename}`),
+                label: s(l, `Download ${filename}`, `Lataa ${filename}`,
+                    `Descargar ${filename}`),
                 url: `${node}/v1/connect/mcp.json?client=${id}`,
                 filename,
                 where,
@@ -281,7 +291,8 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                 plans: s(l, 'Pro, Max, Team and Enterprise. A free account can hold one custom connector, but its limits run out in real work, so use Pro or a higher plan. On Team and Enterprise an owner adds it under Organization settings > Connectors > Add > Custom > Web, and until they do, you cannot. This server must be reachable from the public internet.',
                     'Pro, Max, Team ja Enterprise. Ilmaisella tilillä voi olla yksi oma konnektori, mutta sen käyttörajat loppuvat oikeassa työssä, joten käytä Pro-tasoa tai ylempää. Team- ja Enterprise-tileillä omistaja lisää sen kohdassa Organization settings > Connectors > Add > Custom > Web, ja ennen sitä sinä et voi. Tämän palvelimen pitää olla saavutettavissa julkisesta internetistä.'),
                 note: s(l, `Pick ${MODEL.claude} or better in the model menu, with thinking on (on the newest models it is always on). The connection steps and the first conversations go right the first time on a strong model.`,
-                    `Valitse mallivalikosta ${MODEL.claude} tai parempi, ajattelu päällä (uusimmissa malleissa se on aina päällä). Vahvalla mallilla kytkentä ja ensimmäiset keskustelut menevät kerralla oikein.`),
+                    `Valitse mallivalikosta ${MODEL.claude} tai parempi, ajattelu päällä (uusimmissa malleissa se on aina päällä). Vahvalla mallilla kytkentä ja ensimmäiset keskustelut menevät kerralla oikein.`,
+                    `Elige ${MODEL.claude} o uno mejor en el menú de modelos, con el razonamiento activado (en los modelos más nuevos siempre está activado). Con un modelo potente, la conexión y las primeras conversaciones salen bien al primer intento.`),
             },
             instructions: {
                 where: s(l, 'Settings > Your Claude > Instructions (Account > Instructions for Claude in the older settings). Applies to every new conversation on the account.',
@@ -309,7 +320,8 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                 plans: s(l, 'Pro, Max, Team and Enterprise. A free account can hold exactly one custom connector, but its limits run out in real work, so use Pro or a higher plan.',
                     'Pro, Max, Team ja Enterprise. Ilmaisella tilillä voi olla tasan yksi oma konnektori, mutta sen käyttörajat loppuvat oikeassa työssä, joten käytä Pro-tasoa tai ylempää.'),
                 note: s(l, `Pick ${MODEL.claude} or better in the model menu, with thinking on (on the newest models it is always on). The connection steps and the first conversations go right the first time on a strong model.`,
-                    `Valitse mallivalikosta ${MODEL.claude} tai parempi, ajattelu päällä (uusimmissa malleissa se on aina päällä). Vahvalla mallilla kytkentä ja ensimmäiset keskustelut menevät kerralla oikein.`),
+                    `Valitse mallivalikosta ${MODEL.claude} tai parempi, ajattelu päällä (uusimmissa malleissa se on aina päällä). Vahvalla mallilla kytkentä ja ensimmäiset keskustelut menevät kerralla oikein.`,
+                    `Elige ${MODEL.claude} o uno mejor en el menú de modelos, con el razonamiento activado (en los modelos más nuevos siempre está activado). Con un modelo potente, la conexión y las primeras conversaciones salen bien al primer intento.`),
             },
             instructions: {
                 where: s(l, 'Settings > Your Claude > Instructions (Account > Instructions for Claude in the older settings). Applies to every new conversation on the account.',
@@ -391,7 +403,8 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                 warn: s(l, 'OpenAI marks a custom MCP server as being for people who understand the risk: a server can carry tools that write as well as read. Their own warning is worth reading before you confirm it.',
                     'OpenAI merkitsee oman MCP-palvelimen niille, jotka ymmärtävät riskin: palvelimella voi olla myös kirjoittavia työkaluja. Heidän oma varoituksensa kannattaa lukea ennen kuin vahvistat sen.'),
                 note: s(l, `Use ${MODEL.chatgpt} at the High thinking level or above. A strong model makes the setup and the first conversations go right the first time.`,
-                    `Käytä mallia ${MODEL.chatgpt} ajattelutasolla High tai korkeammalla. Vahva malli vie kytkennän ja ensimmäiset keskustelut kerralla oikein.`),
+                    `Käytä mallia ${MODEL.chatgpt} ajattelutasolla High tai korkeammalla. Vahva malli vie kytkennän ja ensimmäiset keskustelut kerralla oikein.`,
+                    `Usa ${MODEL.chatgpt} con el nivel de razonamiento High o superior. Con un modelo potente, la configuración y las primeras conversaciones salen bien al primer intento.`),
             },
             instructions: {
                 where: s(l, 'Settings > Personalization > Custom instructions, in the field for what ChatGPT should know about you.',
@@ -417,7 +430,8 @@ export function buildAiToolSetup(config: AimeatConfig, opts: { lang?: string } =
                     s(l, 'Codex runs on another machine than your browser: run codex mcp login aimeat --no-browser, open the address it prints, approve, and paste the address your browser ends on back into the terminal.',
                         'Codex toimii eri koneella kuin selaimesi: aja codex mcp login aimeat --no-browser, avaa sen tulostama osoite, hyväksy ja liitä lopuksi selaimen osoiterivin osoite takaisin terminaaliin.'),
                     s(l, `The browser shows invalid_target: your Codex is an older one that sends no resource. Update Codex, or set oauth_resource = "${mcpUrl}" under [mcp_servers.aimeat] in the config file.`,
-                        `Selain näyttää virheen invalid_target: Codexisi on vanha eikä lähetä resurssia. Päivitä Codex tai aseta oauth_resource = "${mcpUrl}" kohtaan [mcp_servers.aimeat] konfiguraatiotiedostossa.`),
+                        `Selain näyttää virheen invalid_target: Codexisi on vanha eikä lähetä resurssia. Päivitä Codex tai aseta oauth_resource = "${mcpUrl}" kohtaan [mcp_servers.aimeat] konfiguraatiotiedostossa.`,
+                    `El navegador muestra invalid_target: tu Codex es una versión antigua que no envía el recurso. Actualiza Codex o define oauth_resource = "${mcpUrl}" en [mcp_servers.aimeat] dentro del archivo de configuración.`),
                 ],
                 command: `codex mcp add aimeat --url ${mcpUrl}`,
                 params: [

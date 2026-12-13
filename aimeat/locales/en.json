@@ -1,6 +1,11 @@
 {
   "profile.tabs.contexts": "Contexts",
   "profile.tabs.reports": "Reports",
+  "profile.systemTask.onboarding.title": "Onboarding check",
+  "profile.systemTask.onboarding.description": "A test task from the agent's first connection: it proposes steps, waits for your approval, does them and completes the task.",
+  "profile.systemTask.onboarding.expects": "The agent completes the onboarding test task",
+  "profile.systemTask.event.onboardingStarted": "Started by itself: the onboarding test task needs no approval from you.",
+  "profile.systemTask.event.stalled": "Stopped: no events for {n} minutes.",
   "reports.desc": "Reports AIMEAT sends you on the rhythm you chose: what AI made, how much of it stayed as it was, and what data passed through. Your AI makes and changes them; here you pause and remove them.",
   "reports.col.name": "Report",
   "reports.col.when": "Schedule and recipients",

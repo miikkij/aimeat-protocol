@@ -461,7 +461,7 @@ export function promptsRouter(config: AimeatConfig, storage: Storage): Router {
   // in each client because the clients cannot share code: the SPA and the Experience Center are
   // separate origins, and a copy in each would drift. Drifting setup instructions are worse than
   // none, since the reader follows them, fails, and blames the product. Public: setup guidance.
-  // ?lang=en|fi. URLs come back already resolved against this node, so a self-hosted node shows
+  // ?lang=en|fi|es. URLs come back already resolved against this node, so a self-hosted node shows
   // its own address and never aimeat.io.
   router.get('/v1/ai-tools', (req, res) => {
     const lang = typeof req.query.lang === 'string' ? req.query.lang : 'en';

@@ -20567,7 +20567,7 @@ paths:
       parameters:
         - name: lang
           in: query
-          schema: { type: string, enum: [en, fi] }
+          schema: { type: string, enum: [en, fi, es] }
           description: Language of the steps, notes and placement lines (default en)
       responses:
         '200':

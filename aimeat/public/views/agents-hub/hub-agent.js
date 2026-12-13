@@ -42,6 +42,7 @@ import { MessageComposer } from '/components/MessageComposer.js';
 import { Note } from '/components/Note.js';
 import { LineList } from '/components/LineList.js';
 import { createTask } from '/js/services/agent-tasks.js';
+import { taskTitle, taskDescription } from '../profile/task-words.js';
 import { sendMessage } from '/js/services/agent-messages.js';
 import { w, isTalkAi, taskWord, originWord, trailLine } from '/views/agents-hub/hub-words.js';
 
@@ -64,7 +65,7 @@ function turnsOf(tasks, messages, problem) {
   for (const t of tasks) {
     // What the task asks, then its state. The title is often the agent's own name (a routine or a
     // proposal named it so), so the description is shown when there is one.
-    const asks = t.description && t.description !== t.title ? t.description : (t.title || t.id);
+    const asks = t.description && t.description !== t.title ? taskDescription(t.description) : (taskTitle(t.title) || t.id);
     const open = t.status === 'queued' || t.status === 'stalled';
     const state = waitsForPc && open ? w('task.waitsPc', 'Waits for its computer') : taskWord(t.status);
     const result = t.status === 'done' && t.completionMessage ? `\n\n${t.completionMessage}` : '';

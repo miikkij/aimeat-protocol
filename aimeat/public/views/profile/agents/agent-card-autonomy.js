@@ -58,6 +58,7 @@ import { Fields } from '/components/Field.js';
 import { Action, Actions, Loud } from '/components/Action.js';
 import { Stack } from '/components/Layout.js';
 import { agentFacts, placeOf } from './agent-facts.js';
+import { taskTitle } from '../task-words.js';
 
 const f = (key, vars) => t('profile.agents.facts.' + key, vars);
 
@@ -97,8 +98,8 @@ export function LastTaskLine({ agent }) {
   return html`
     <${CardLine} label=${f('lastLabel')}>
       <span>${!task ? f('lastNone')
-        : who ? f('lastTask', { title: task.title, who, when: timeAgo(task.updatedAt) })
-        : f('lastTaskNoWho', { title: task.title, when: timeAgo(task.updatedAt) })}</span>
+        : who ? f('lastTask', { title: taskTitle(task.title), who, when: timeAgo(task.updatedAt) })
+        : f('lastTaskNoWho', { title: taskTitle(task.title), when: timeAgo(task.updatedAt) })}</span>
     <//>
   `;
 }
