@@ -30,7 +30,7 @@ export interface TraceRun {
   at: string;
   /** The identity that called (the caller's account or agent), as the owner sees it. */
   caller: string;
-  payer: 'caller' | 'owner' | 'node';
+  payer: 'caller' | 'owner' | 'node' | 'buyer';
   version: string;
   /** The body kind, or the provider kind of a prompt's model call. */
   body: string;

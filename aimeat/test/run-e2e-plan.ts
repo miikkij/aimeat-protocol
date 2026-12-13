@@ -27,6 +27,7 @@
  *   planLanesBalanced() · parseShard()
  * @usage Imported by test/run-e2e-ci.ts. Not a suite.
  * @version-history
+ *   2026-12-13 -- e2e-ai-functions-sale joins RUNNER_NODE_FREE: it starts its own node with a fake AI provider.
  *   2026-12-12 -- e2e-ai-functions-share leaves RUNNER_NODE_FREE: it imports helpers/purpose-kit.js, which READS_RUNNER counts as reading the runner's node (it passes its own BASE, so the runner's node only waits idle).
  *   2026-12-12 -- e2e-ai-functions-pack joins RUNNER_NODE_FREE: it starts its own node with a fake AI provider.
  *   2026-12-12 -- e2e-ai-functions-guard joins RUNNER_NODE_FREE: it starts its own node with a fake AI provider.
@@ -55,6 +56,7 @@ export const RUNNER_NODE_FREE: readonly string[] = [
     'e2e-ai-functions-compose',
     'e2e-ai-functions-guard',
     'e2e-ai-functions-pack',
+    'e2e-ai-functions-sale',
     'e2e-ai-gen-rules',
     'e2e-ai-input-reach',
     'e2e-ai-jobs',

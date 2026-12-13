@@ -17,6 +17,7 @@
  * @structure FunctionCapabilityInput · createFunctionCapability · updateFunctionCapability ·
  *   deleteFunctionCapability · functionDetailFor · loadFunctionForRow
  * @version-history
+ *   v1.4.0 — 2026-12-13 — Phase 5: a sold function's exchange listing is made again after it is made, changed, shown, hidden or removed (relist).
  *   v1.3.0 — 2026-12-12 — Phase 4: a breaking version needs a new major, a high-risk purpose is marked before sharing, the card shows the
  *     declared map and, to the owner, the computed one with its findings; a delete takes the trace.
  *   v1.2.0 — 2026-12-12 — Phase 3: the contract, the reach and the payer's detail; a delete takes the quota records (change-prover).
@@ -96,7 +97,9 @@ export async function createFunctionCapability(
   if (!created) return exists((await readFunction(deps.storage, ownerGhii, def.name))?.current ?? '?');
   const row = rowFor(ownerName, ownerGhii, def, { visibility: input.visibility ?? 'private', status, now: new Date().toISOString() });
   try {
-    return { ok: true, value: await deps.storage.createCapability(row) };
+    const made = await deps.storage.createCapability(row);
+    if (def.sale) await relist(deps, ownerGhii, def.name);
+    return { ok: true, value: made };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     if (!message.includes('UNIQUE') && !message.includes('duplicate')) throw err;
@@ -162,13 +165,23 @@ export async function updateFunctionCapability(
       await startUpdatePlans(deps, { principal: writer.gaii, ownerGhii: rec.ownerGhii, aiAllowed: writer.aiAllowed === true }, functionRef(ownerName, rec.name), def.version)
         .catch(err => logger.warn('ai-function: the update plans did not start', { function: rec.name, error: String(err) }));
     }
+    // Its exchange listing follows its price: a new price, the start of a sale, or its end (sale.ts).
+    if (currentDef.sale || prev?.sale) await relist(deps, rec.ownerGhii, rec.name);
     return { ok: true, value: await patchLifecycle(deps.storage, written, patch) };
   }
   const current = rec.versions.find(v => v.version === rec.current)?.def;
   const highRisk = current ? sharingRefusal(withDefaults(current), visibility) : null;
   if (highRisk) return highRisk;
   const updated = await deps.storage.updateCapability(cap.id, { visibility, status, updatedAt: now });
+  // A sold function is listed while everyone may find it, and delisted when it is hidden.
+  if (current?.sale) await relist(deps, rec.ownerGhii, rec.name);
   return { ok: true, value: await patchLifecycle(deps.storage, updated ?? cap, patch) };
+}
+
+/** A sold function's exchange listing, made again from the function (services/exchange/projection-ai-function.ts). */
+async function relist(deps: Deps, ownerGhii: string, name: string): Promise<void> {
+  const { reconcileAfterFunctionWrite } = await import('../exchange/projection.js');
+  await reconcileAfterFunctionWrite(deps.storage, ownerGhii, name);
 }
 
 async function patchLifecycle(storage: Storage, cap: CapabilityRecord, patch: Record<string, unknown>): Promise<CapabilityRecord> {
@@ -183,6 +196,7 @@ async function patchLifecycle(storage: Storage, cap: CapabilityRecord, patch: Re
 export async function deleteFunctionCapability(deps: Deps, writer: Writer, cap: CapabilityRecord): Promise<Result<true>> {
   if (!mayChange(cap, writer)) return refuse(403, 'FORBIDDEN', 'Not the owner');
   const parsed = parseFunctionRef(cap.source.ref);
+  const wasSold = parsed ? !!(await readFunction(deps.storage, cap.ownerGhii, parsed.name))?.versions.some(v => v.def.sale) : false;
   if (parsed) {
     await removeFunction(deps.storage, cap.ownerGhii, parsed.name);
     // Its update plans and the plans that named it as a dependency go with it (change-prover phase 2).
@@ -194,6 +208,8 @@ export async function deleteFunctionCapability(deps: Deps, writer: Writer, cap: 
     await removeRunsOf(deps.storage, cap.ownerGhii, parsed.name);
   }
   await deps.storage.deleteCapability(cap.id);
+  // A removed sold function leaves no listing a buyer could still accept (its contracts end with it).
+  if (parsed && wasSold) await relist(deps, cap.ownerGhii, parsed.name);
   return { ok: true, value: true };
 }
 
@@ -228,6 +244,8 @@ export async function functionDetailFor(storage: Storage, cap: CapabilityRecord,
         body: showsPrompt ? def.body : { kind: def.body.kind },
         payers: def.payers, runAs: def.runAs,
         ...(def.quota ? { quota: def.quota } : {}),
+        // A sold function's price per run shows to every reader of the card: a buyer reads it before accepting.
+        ...(def.sale ? { sale: def.sale } : {}),
         ...(def.floor ? { floor: { ...def.floor, madeByAi: true } } : {}),
         ...(ownersSide ? { visibility: def.visibility } : {}),
         // What it says about its data and purpose shows to every reader of the card (phase 4).

@@ -77199,7 +77199,13 @@ paths:
                     holds once it is visible to others (`disabled` refuses owner and public,
                     `self_only` refuses public); a private function is allowed under every policy word.
                     Who pays, in whose name it runs, the openness level, the floor, grants, bindings and
-                    the quota are its contract (below); a buyer payer is 400 NOT_YET_SUPPORTED. A new
+                    the quota are its contract (below). A sold function has payers { allowed: [buyer] } and
+                    `sale` { price, currency: EUR | USD }, the price of one run in major units; it is
+                    Adjustable or Closed, takes no quota, and is listed on the exchange (offering kind
+                    `ai-function`, coordinate `aifn:<owner>/<name>` + `run`) while it is public and active.
+                    A buyer accepts the offering (POST /v1/exchange/entitlements); each run is charged to
+                    that contract before it runs and refunded when it fails, and a caller with no contract
+                    gets 402 NO_CONTRACT. A new
                     version that breaks its callers (a new required input, an input field gone from a
                     closed input, an output field gone, retyped or no longer required) needs a new
                     major number (409 VERSION_BREAKING).

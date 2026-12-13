@@ -39,6 +39,8 @@
  *   await reconcileOwnerOfferings(storage, ownerGhii, { appId: 'prh.html' });
  *   res.json({ ..., exchange: exchangeOutcome(await reconcileAfterSourceWrite(storage, gaii, key), ask) });
  * @version-history
+ *   v1.11.0 — 2026-12-13 — The fifth source: a sold AI function (projection-ai-function.ts), scoped by
+ *     `functionName` and reconciled after each write of the function (reconcileAfterFunctionWrite).
  *   v1.10.0 — 2026-11-01 — A datapackage listing carries its freshness, and the hourly freshness check
  *     reconciles a listing whose freshness state changed (onFreshnessSwept) (plan D6).
  *   v1.9.0 — 2026-11-01 — A fourth source, data packages (services/exchange-projection-datapackage.ts),
@@ -92,6 +94,7 @@ import { logger } from '../../utils/logger.js';
 import { findExtension } from '../component/address.js';
 import { dataListingRefusal } from '../data-intermediation/gate.js';
 import { desiredFromDataPackages } from './projection-datapackage.js';
+import { desiredFromAiFunctions } from './projection-ai-function.js';
 import { proposeDeliversData } from './datapackage.js';
 import { onLatestWritten } from '../datapackage/version-audience.js';
 import { onFreshnessSwept } from '../datapackage/freshness-sweep.js';
@@ -342,7 +345,7 @@ async function desiredFromAgentOffers(
  */
 export async function reconcileOwnerOfferings(
   storage: Storage, principal: string,
-  opts?: { dryRun?: boolean; appId?: string; extName?: string; agentName?: string; packageName?: string },
+  opts?: { dryRun?: boolean; appId?: string; extName?: string; agentName?: string; packageName?: string; functionName?: string },
 ): Promise<ReconcileReport> {
   const dryRun = opts?.dryRun === true;
   /* Normalise HERE, not at the call sites. Sources live in the OWNER's namespace, so a GAII reaching
@@ -351,7 +354,7 @@ export async function reconcileOwnerOfferings(
      normalised; the browse path did not, and one asymmetry was enough. */
   const ownerGhii = ownerGhiiOf(principal);
   const ownerName = localAccountName(ownerGhii);
-  const scoped = !!(opts?.appId || opts?.extName || opts?.agentName || opts?.packageName);
+  const scoped = !!(opts?.appId || opts?.extName || opts?.agentName || opts?.packageName || opts?.functionName);
   const changes: ReconcileChange[] = [];
 
   const sourced: DesiredListing[] = [
@@ -359,6 +362,7 @@ export async function reconcileOwnerOfferings(
     ...(!scoped || opts?.extName ? await desiredFromExtActions(storage, ownerName, opts?.extName, changes) : []),
     ...(!scoped || opts?.agentName ? await desiredFromAgentOffers(storage, ownerName, opts?.agentName, changes) : []),
     ...(!scoped || opts?.packageName ? await desiredFromDataPackages(storage, ownerGhii, ownerName, opts?.packageName, changes, dryRun) : []),
+    ...(!scoped || opts?.functionName ? await desiredFromAiFunctions(storage, ownerGhii, ownerName, opts?.functionName, changes) : []),
   ];
 
   /* Two sources can now want the SAME listing: an unbound app-tool projects onto (agent, toolName),
@@ -614,10 +618,11 @@ const labelOf = (d: Pick<DesiredListing, 'surface' | 'ext' | 'action'>): string 
   d.surface?.kind === 'app-tool' ? `${d.surface.appId}/${d.surface.tool}`
     : d.surface?.kind === 'agent-work' ? `${d.surface.agentName}:${d.surface.taskType}`
       : d.surface?.kind === 'datapackage' ? `datapkg/${d.surface.packageName}`
-        : `${d.ext}/${d.action}`;
+        : d.surface?.kind === 'ai-function' ? `aifn/${d.surface.name}`
+          : `${d.ext}/${d.action}`;
 
 /** Does a projected offering belong to the source this scoped reconcile is about? */
-function inScope(o: Offering, opts?: { appId?: string; extName?: string; agentName?: string; packageName?: string }): boolean {
+function inScope(o: Offering, opts?: { appId?: string; extName?: string; agentName?: string; packageName?: string; functionName?: string }): boolean {
   // An app manifest sources BOTH kinds: a bound tool lists as app-tool, an unbound one as agent-work.
   // Matching only the first left a task-shape listing that its own manifest could never retire.
   if (opts?.appId) {
@@ -628,6 +633,7 @@ function inScope(o: Offering, opts?: { appId?: string; extName?: string; agentNa
   if (opts?.extName) return o.kind === 'ext-action' && o.ext === opts.extName;
   if (opts?.agentName) return o.kind === 'agent-work' && o.surface?.kind === 'agent-work' && o.surface.agentName === opts.agentName;
   if (opts?.packageName) return o.kind === 'datapackage' && o.surface?.kind === 'datapackage' && o.surface.packageName === opts.packageName;
+  if (opts?.functionName) return o.kind === 'ai-function' && o.surface?.kind === 'ai-function' && o.surface.name === opts.functionName;
   return true;
 }
 
@@ -735,6 +741,16 @@ export async function reconcileAfterPackageWrite(storage: Storage, ownerGhii: st
   lastReconcile.delete(ownerGhii);
   try { return await reconcileOwnerOfferings(storage, ownerGhii, { packageName }); }
   catch (err) { logger.warn('reconcileAfterPackageWrite: projection is best-effort', { error: String(err) }); return null; }
+}
+
+/**
+ * Same, for an AI function after it is made, changed, shown, hidden or removed: a sold function's
+ * listing follows its price and its row, and a function no longer sold is delisted. Null on failure.
+ */
+export async function reconcileAfterFunctionWrite(storage: Storage, ownerGhii: string, functionName: string): Promise<ReconcileReport | null> {
+  lastReconcile.delete(ownerGhii);
+  try { return await reconcileOwnerOfferings(storage, ownerGhii, { functionName }); }
+  catch (err) { logger.warn('reconcileAfterFunctionWrite: projection is best-effort', { error: String(err) }); return null; }
 }
 
 // Every new pointer of a package on sale (a new version, a changed audience) reconciles its listing.

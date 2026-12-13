@@ -31,6 +31,7 @@
  *   const outcome = await authoriseMeteredCall({ config, storage, caller, product });
  *   if (outcome.kind === 'settled') { try { …invoke… } catch { await outcome.refund(); } }
  * @version-history
+ *   v1.5.0 — 2026-12-13 — A sold AI function's coordinate `aifn:<owner>/<name>` names its seller and counts as an exchange sale.
  *   v1.4.2 — 2026-11-04 — The actor kind is usageActorOfRoles (services/caller-facts.ts), the same
  *     answers for every role list (codebase analysis 2026-11-03, item B1).
  *   v1.4.1 — 2026-11-04 — The usage record names an ecosystem app's call as the app's (actor kind
@@ -145,6 +146,8 @@ export type MeteredOutcome =
 function surfaceOfCoordinate(coordExt: string): UsageSurface {
   if (coordExt.startsWith('apptool:')) return 'apptool';
   if (coordExt.startsWith('agentwork:')) return 'exchange';
+  // A sold AI function (services/ai-functions/sale.ts) is an exchange sale like agent work.
+  if (coordExt.startsWith('aifn:')) return 'exchange';
   return 'extension';
 }
 
@@ -205,7 +208,7 @@ function recordMeteredDecision(args: {
  * `agentwork:alice/bot` both name their seller; a bare extension name does not, so that door supplies it.
  */
 export function providerOwnerOfCoordinate(coordExt: string): string | null {
-  for (const prefix of ['apptool:', 'agentwork:']) {
+  for (const prefix of ['apptool:', 'agentwork:', 'aifn:']) {
     if (coordExt.startsWith(prefix)) {
       const rest = coordExt.slice(prefix.length);
       const slash = rest.indexOf('/');

@@ -28,6 +28,7 @@
  *   const checked = checkDefinition(body.function, { name: body.name, summary: body.summary, ... });
  *   if (!checked.ok) return refuse(400, checked.code, checked.message);
  * @version-history
+ *   v1.4.0 — 2026-12-13 — Phase 5: `sale`, the price of a sold function (payers buyer; contract.ts).
  *   v1.3.0 — 2026-12-12 — Phase 4: dataMap, aiAct and externalContent (compliance.ts); no field waits for a later phase but a buyer payer.
  *   v1.2.0 — 2026-12-12 — Phase 3: payers, runAs, openness levels, floor, grants, bindings and quota
  *     (contract.ts), and a pinned provider and model in `ai`.
@@ -40,7 +41,7 @@ import { validateSchemaItself, exceedsMaxDepth } from '../schema-validator.js';
 import { logger } from '../../utils/logger.js';
 import {
   checkContract, contractDefaults,
-  type FunctionFloor, type FunctionOpenness, type FunctionPayers, type FunctionQuota, type FunctionRunAs, type FunctionVisibility,
+  type FunctionFloor, type FunctionOpenness, type FunctionPayers, type FunctionQuota, type FunctionRunAs, type FunctionSale, type FunctionVisibility,
 } from './contract.js';
 import { checkCompliance, type FunctionAiAct, type FunctionDataMap } from './compliance.js';
 
@@ -144,6 +145,8 @@ export interface AiFunctionDefinition {
   floor?: FunctionFloor;
   visibility: FunctionVisibility;
   quota?: FunctionQuota;
+  /** A sold function's price per run (payers buyer; sale.ts and the exchange listing). */
+  sale?: FunctionSale;
   /** What it says about its data and purpose, and whether it reads outside content (compliance.ts, phase 4). */
   dataMap?: FunctionDataMap;
   aiAct?: FunctionAiAct;

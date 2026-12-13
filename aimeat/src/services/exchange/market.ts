@@ -130,7 +130,7 @@ export interface Offering {
   offeringId: string;
   providerGhii: string;
   providerOwner: string;
-  kind: 'ext-action' | 'app-tool' | 'agent-work' | 'datapackage';
+  kind: 'ext-action' | 'app-tool' | 'agent-work' | 'datapackage' | 'ai-function';
   ext: string;
   action: string;
   surface: SellableSurface | null;   // app-tool (pinned interface), agent-work (task type) or datapackage (pinned schemas); null for ext-action
@@ -335,13 +335,14 @@ export async function resolveOfferingPricing(
       capabilityLabel: `${o.surface.packageName} v${o.surface.ifaceVersion}`, surface: o.surface, tollMorsels: o.tollMorsels ?? null,
     };
   }
-  // app-tool + agent-work both price from the offering's own listing (the provider authored it).
-  if ((o.kind === 'app-tool' || o.kind === 'agent-work') && o.surface) {
+  // app-tool, agent-work and a sold AI function price from the offering's own listing (the provider authored it).
+  if ((o.kind === 'app-tool' || o.kind === 'agent-work' || o.kind === 'ai-function') && o.surface) {
     const priced = resolveActionPricing(offeringToCommercial(o), planId);
     if (!priced.ok) return { ok: false, status: 400, code: priced.code, message: priced.message };
     const label = o.surface.kind === 'app-tool'
       ? `${o.surface.appId}/${o.surface.tool} v${o.surface.ifaceVersion}`
-      : o.surface.kind === 'agent-work' ? `${o.surface.agentName}:${o.surface.taskType}` : `${o.ext}/${o.action}`;
+      : o.surface.kind === 'agent-work' ? `${o.surface.agentName}:${o.surface.taskType}`
+        : o.surface.kind === 'ai-function' ? `aifn:${o.surface.ownerName}/${o.surface.name}` : `${o.ext}/${o.action}`;
     return {
       ok: true, unit: priced.unit, pricePerCall: priced.pricePerCall, currency: priced.currency, pricing: priced.pricing,
       providerGhii: o.providerGhii, ext: o.ext, action: o.action, capabilityLabel: label, surface: o.surface,

@@ -25,6 +25,7 @@
  * @usage
  *   const key = await canonicalAppToolsKey(storage, ownerGhii, 'apps.nuotta.tools'); // 'apps.nuotta.html.tools'
  * @version-history
+ *   2026-12-13 — The live-listing check reads an app id only on an app-tool or agent-work surface (a sold AI function has none).
  *   2026-11-20 — canonicalAppToolsId asks the shared app reference rule (services/app/app-ref.ts)
  *     instead of its own copy: one read without the payload, and a draft-only app counts.
  *   2026-11-04 — No plain setMemory for a storage without createMemoryIfAbsent: it is required on
@@ -134,7 +135,7 @@ async function carryManifests(
             const toKey = appToolsKey(canonical);
             if (await storage.getMemory(ownerGhii, toKey)) { taken(label); continue; }
             listed ??= (await listAllOfferings(storage)).filter(o => o.state === 'listed');
-            if (listed.some(o => o.providerOwner === owner.name && o.surface?.kind !== 'datapackage' && o.surface?.appId === appId)) {
+            if (listed.some(o => o.providerOwner === owner.name && (o.surface?.kind === 'app-tool' || o.surface?.kind === 'agent-work') && o.surface.appId === appId)) {
                 left.push(`${label} (it has a live EXCHANGE listing)`);
                 continue;
             }

@@ -29,6 +29,8 @@
  * @usage
  *   const out = await runAiFunction({ storage, config }, { session, ai, aiAllowed }, record, input, { version });
  * @version-history
+ *   v3.2.0 — 2026-12-13 — Phase 5: a sold function (payers buyer) is charged to its caller's contract
+ *     before its body runs, refunded when the run fails and booked when it delivers (sale.ts).
  *   v3.1.0 — 2026-12-12 — Phase 4: outside content goes through the content check first (guard.ts), and every run leaves its trace (trace.ts).
  *   v3.0.0 — 2026-12-12 — Phase 3: the payer and the data owner's policy (pay.ts), the quota (quota.ts), running in the owner's name; the bodies load when they run.
  *   v2.0.0 — 2026-12-12 — Phase 2: bodies workflow and extension (body-workflow.ts, body-extension.ts),
@@ -56,6 +58,7 @@ import { principalKindOf } from '../caller-facts.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { recordRun, placeOfAnswer, type TraceRun } from './trace.js';
 import { contentVerdict, holdForContent } from './guard.js';
+import { chargeSoldRun, type SoldRun } from './sale.js';
 
 export { FunctionRunError };
 
@@ -370,6 +373,8 @@ export async function runAiFunction(
   // names, the cost. A dry run and an update plan's test are no runs of the function and leave none.
   const traceRun = (part: Partial<TraceRun> & { body: string; place: string }) => (chain.dryRun || chain.override ? Promise.resolve()
     : recordRun(storage, rec.ownerGhii, rec.name, { at: new Date().toISOString(), caller: session.principal, payer: payerKind, version: def.version, fields: entry.fieldsSent ?? [], costUsd: 0, ...part }));
+  // A sold function's charge for this run (sale.ts): taken before the body, refunded when the run fails.
+  let sold: SoldRun | null = null;
   try {
     // Outside content goes through the content check before the cache and before any model (guard.ts):
     // a marked input runs nothing and writes nothing, and the person whose content it is gets an item.
@@ -417,6 +422,11 @@ export async function runAiFunction(
       if (!turn.ok) payNow = { ...pay, payer: session.payer.payer, ...(session.payer.agent ? { agent: session.payer.agent } : { agent: undefined }), ai: caller.ai, ...(caller.appId ? { appId: caller.appId } : { appId: undefined }) };
     }
 
+    // A sold function is charged to its caller's contract before its body runs; the owner's side, a dry
+    // run and an update plan's test are no purchases (sale.ts). A cache hit above answered free.
+    if (payerKind === 'buyer' && !ownersSide && !chain.dryRun && !chain.override) {
+      sold = await chargeSoldRun(deps, { ref, ownerName: localName(rec.ownerGhii), name: rec.name, title: def.title, caller: session.principal });
+    }
     const inner = bodyChainOf(chain, ref, def);
     // In the owner's name: the owner's account, narrowed to the words the owner gave the function.
     const who = asOwner
@@ -451,6 +461,8 @@ export async function runAiFunction(
       await writeCached(storage, session.ownerGhii, cacheKey, { hash, version: versionKey, fingerprint, ttlSeconds: def.cache.ttlSeconds, model: shownModel(out.model), result: out.output })
         .catch(err => logger.warn('ai-function cache write failed; the result is answered uncached', { ref, error: String(err) }));
     }
+    // Delivered: the sale is booked (anyone the author owes a share of it, from the author's cut).
+    if (sold) await sold.accrue();
     return {
       output: out.output, function: ref, version: def.version, model: shownModel(out.model), cached: false, modelCalls: out.modelCalls, costUsd, tokens: out.tokens,
       ...('keySource' in out && out.keySource ? { keySource: out.keySource } : {}),
@@ -461,6 +473,10 @@ export async function runAiFunction(
   } catch (err) {
     entry.error = err instanceof FunctionRunError ? err.code : 'FAILED';
     entry.costUsd = chain.spent.usd - spentBefore;
+    // A sold run that did not deliver gives its charge back; money never leaves without the work.
+    if (sold) {
+      await sold.refund().catch(e => logger.error('ai-function sale refund failed', { ref, error: String(e) }));
+    }
     if (err instanceof FunctionRunError) throw err;
     if (err instanceof AiCompletionError) throw new FunctionRunError(err.code, err.status, err.message, err.details);
     throw err;

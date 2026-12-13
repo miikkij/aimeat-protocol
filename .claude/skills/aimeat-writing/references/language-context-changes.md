@@ -399,3 +399,4 @@ newest at the top.
 - **2026-12-12**: the AI function rows of the Capabilities page are named for people: who pays
   becomes the row Cost, where the data goes the row Data handling, and a new row Access to your
   data replaces "in whose name". A question as a row's name read as a riddle to the developer.
+- **2026-12-13**: a sold AI function gets its row: sold function, myyty funktio, función a la venta, and its price said per run (ajolta, por ejecución).

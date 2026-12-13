@@ -27,6 +27,7 @@
  * @structure IntermediationFacts · gatherFacts · buildFindings · ITEM_CAP
  * @usage const facts = await gatherFacts(deps, { owner }); const findings = buildFindings(facts);
  * @version-history
+ *   2026-12-13 — An app sells tools when an app-tool or agent-work listing names it (a sold AI function names no app).
  *   2026-11-04 — getMemoryByKeysAnyOwner called without a presence check: it is required on Storage
  *     (codebase analysis 2026-11-03, item D-e).
  *   v1.1.0 — 2026-11-01 — Finding (d) counts the apps whose party signup is open and that sell (plan D4.5).
@@ -159,7 +160,7 @@ export async function gatherFacts(deps: { storage: Storage; config: AimeatConfig
             const v = parseAppPartiesValue(r.value);
             if (!signupOpen(config, v.registration) || !v.appId) continue;
             const filename = v.appId.slice(v.appId.indexOf('/') + 1);
-            const sells = listed.some(o => o.providerOwner === account && o.surface?.kind !== 'datapackage' && o.surface?.appId === filename)
+            const sells = listed.some(o => o.providerOwner === account && (o.surface?.kind === 'app-tool' || o.surface?.kind === 'agent-work') && o.surface.appId === filename)
                 || await appSellsTools(storage, r.ownerGaii, filename);
             if (sells) appsOpenRegistration.push({ app: `${account}/${filename}`, owner: account });
         }

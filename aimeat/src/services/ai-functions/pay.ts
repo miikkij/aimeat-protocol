@@ -20,6 +20,8 @@
  *   would choose cannot be checked before the call.
  * @structure PayContext · PayChoice · payContextFor · assertDataOwnerPolicy
  * @version-history
+ *   v1.1.0 — 2026-12-13 — A sold function (payers buyer) runs on its author's AI, as owner and node do,
+ *     and refuses pay "me" from outside the owner's side with FUNCTION_SOLD (phase 5).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 3).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -65,6 +67,11 @@ export function payContextFor(
     if (level === 'adjustable' && !ownersSide && !(def.openness.models ?? []).includes(choice.model)) {
       throw new FunctionRunError('MODEL_NOT_OFFERED', 400, `${ref} lets a caller pick from ${(def.openness.models ?? []).join(', ') || 'no model'}; ${choice.model} is not one of them.`);
     }
+  }
+  // A sold function's price is for the work its author made, not for the model call: paying on one's
+  // own AI does not take the place of the purchase.
+  if (choice.payMyself && def.payers.default === 'buyer' && !ownersSide) {
+    throw new FunctionRunError('FUNCTION_SOLD', 403, `${ref} is sold per run: it runs on its author's AI under your contract, and pay "me" is not offered for it.`);
   }
   const payerKind: Payer = choice.payMyself ? 'caller' : def.payers.default;
   // On someone else's AI a caller picks only a model its author offered (adjustable, above); at Open

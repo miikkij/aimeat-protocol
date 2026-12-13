@@ -167,8 +167,20 @@ export interface DatapackageSurface {
   model: 'per_month' | 'per_read';
 }
 
+/**
+ * The sellable surface for a sold AI FUNCTION (services/ai-functions/sale.ts): one run per call, on the
+ * author's AI. The coordinate is `aifn:{owner}/{name}` + `run`; `version` is the one listed, while a run
+ * takes the function's current version, as a caller with no pin does.
+ */
+export interface AiFunctionSurface {
+  kind: 'ai-function';
+  ownerName: string;
+  name: string;
+  version: string;
+}
+
 /** The sellable surface a contract binds to when it is not a raw ext-action. */
-export type SellableSurface = AppToolSurface | AgentWorkSurface | DatapackageSurface;
+export type SellableSurface = AppToolSurface | AgentWorkSurface | DatapackageSurface | AiFunctionSurface;
 
 /**
  * What makes an entitlement a GRANT rather than a purchase: the provider decided this consumer may

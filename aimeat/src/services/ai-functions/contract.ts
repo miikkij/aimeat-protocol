@@ -15,14 +15,19 @@
  *   model's name), to which countries, whether it trains a model, how long it is kept, and which
  *   categories of personal data the input may hold. "Made by AI" is never a field: every answer says
  *   it. Without the floor a closed function would break data ownership.
- * @structure Payer · FunctionPayers · FunctionRunAs · FunctionOpenness · FunctionFloor ·
+ * @structure Payer · FunctionPayers · FunctionSale · FunctionRunAs · FunctionOpenness · FunctionFloor ·
  *   FunctionVisibility · FunctionQuota · FunctionContract · checkContract(raw) · contractDefaults
  * @version-history
+ *   v1.1.0 — 2026-12-13 — The payer buyer and `sale` { price, currency }: a sold function, paid per run
+ *     through a contract, on the author's AI; alone among payers, Adjustable or Closed, no quota (phase 5).
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 3).
  */
 
-export type Payer = 'caller' | 'owner' | 'node';
+/** `buyer`: a sold function. The buyer pays its price per run through a contract, and the author's AI runs it (sale.ts). */
+export type Payer = 'caller' | 'owner' | 'node' | 'buyer';
 export interface FunctionPayers { allowed: Payer[]; default: Payer }
+/** The price of one run of a sold function, in major units (0.02 is two cents), and its currency. */
+export interface FunctionSale { price: number; currency: 'EUR' | 'USD' }
 export type RunAs = 'caller' | 'owner';
 export interface FunctionRunAs { allowed: RunAs[]; default: RunAs; ownerScopes: string[] }
 export type OpennessLevel = 'open' | 'adjustable' | 'closed';
@@ -61,6 +66,7 @@ export interface FunctionContract {
   floor?: FunctionFloor;
   visibility: FunctionVisibility;
   quota?: FunctionQuota;
+  sale?: FunctionSale;
 }
 
 type Checked<T> = { ok: true; value: T } | { ok: false; status: number; code: string; message: string };
@@ -93,9 +99,10 @@ function strList(v: unknown, field: string, max: number, re: RegExp, words: stri
 
 function checkPayers(v: unknown): Checked<FunctionPayers> {
   if (v === undefined) return { ok: true, value: contractDefaults().payers };
-  if (!isObj(v) || !Array.isArray(v.allowed) || v.allowed.length === 0) return bad('function.payers is { allowed: [caller | owner | node], default }.');
-  if (v.allowed.some(x => x === 'buyer')) return bad('function.payers: buyer (a sold function) arrives in phase 5.', 'NOT_YET_SUPPORTED');
-  if (v.allowed.some(x => x !== 'caller' && x !== 'owner' && x !== 'node')) return bad('function.payers.allowed takes caller, owner and node.');
+  if (!isObj(v) || !Array.isArray(v.allowed) || v.allowed.length === 0) return bad('function.payers is { allowed: [caller | owner | node | buyer], default }.');
+  if (v.allowed.some(x => x !== 'caller' && x !== 'owner' && x !== 'node' && x !== 'buyer')) return bad('function.payers.allowed takes caller, owner, node and buyer.');
+  // A sold function has one payer: a second one would be a way round its price.
+  if (v.allowed.includes('buyer') && v.allowed.some(x => x !== 'buyer')) return bad('function.payers: a sold function (buyer) has no other payer; payers is { allowed: [buyer] }.');
   const allowed = [...new Set(v.allowed as Payer[])];
   const def = (v.default ?? allowed[0]) as Payer;
   if (!allowed.includes(def)) return bad('function.payers.default is one of payers.allowed.');
@@ -176,7 +183,28 @@ function checkQuota(v: unknown, payers: FunctionPayers): Checked<FunctionQuota |
   const overflow = v.overflow ?? 'refuse';
   if (overflow !== 'refuse' && overflow !== 'caller-pays') return bad('function.quota.overflow is refuse or caller-pays.');
   if (payers.allowed.every(p => p === 'caller')) return bad('function.quota counts calls someone else pays for; with only the caller paying there is nothing to count.');
+  if (payers.default === 'buyer') return bad('function.quota: a sold function is paid per run by its buyer, whose contract caps the spend; it takes no quota.');
   return { ok: true, value: { perCaller: n, period, overflow } };
+}
+
+/**
+ * The price of a sold function. It goes with the payer buyer, both ways, and a sold function is not
+ * Open: at Open anyone who may call it reads its instructions, which is what the buyer pays for.
+ */
+function checkSale(v: unknown, payers: FunctionPayers, level: OpennessLevel): Checked<FunctionSale | undefined> {
+  const sold = payers.default === 'buyer';
+  if (v === undefined) return sold ? bad('function.sale { price, currency } is the price of one run of a sold function (payers buyer).') : { ok: true, value: undefined };
+  if (!sold) return bad('function.sale prices a sold function: set payers { allowed: [buyer] } with it.');
+  if (!isObj(v)) return bad('function.sale is { price, currency: EUR | USD }.');
+  const price = v.price;
+  // Six decimals at most, read with a tolerance: 0.07 * 1e6 is 70000.00000000001 in floating point.
+  if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0 || price > 10_000 || Math.abs(price * 1_000_000 - Math.round(price * 1_000_000)) > 1e-6) {
+    return bad('function.sale.price is the price of one run in major units, above 0 and at most 10 000, with at most six decimals (0.02 is two cents).');
+  }
+  const currency = v.currency ?? 'EUR';
+  if (currency !== 'EUR' && currency !== 'USD') return bad('function.sale.currency is EUR or USD.');
+  if (level === 'open') return bad('function.openness: a sold function is Adjustable or Closed; at Open anyone who may call it reads its instructions.');
+  return { ok: true, value: { price, currency } };
 }
 
 /** The who-parts of a definition, or the field that is wrong. */
@@ -196,11 +224,14 @@ export function checkContract(raw: Record<string, unknown>): Checked<FunctionCon
   }
   const quota = checkQuota(raw.quota, payers.value);
   if (!quota.ok) return quota;
+  const sale = checkSale(raw.sale, payers.value, openness.value.level);
+  if (!sale.ok) return sale;
   return {
     ok: true,
     value: {
       payers: payers.value, runAs: runAs.value, openness: openness.value, visibility: visibility.value,
       ...(floor.value ? { floor: floor.value } : {}), ...(quota.value ? { quota: quota.value } : {}),
+      ...(sale.value ? { sale: sale.value } : {}),
     },
   };
 }

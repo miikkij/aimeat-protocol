@@ -15,6 +15,7 @@
  * @structure dataTable(ctx, g) · functionFlow(g, detail)
  * @usage import { dataTable, functionFlow } from './how-it-works.js';
  * @version-history
+ *   v1.4.0 — 2026-12-13 — A sold function's AI lane says it runs on the author's AI account and the buyer pays per run.
  *   v1.3.0 — 2026-12-12 — A step that calls an AI function is a link that opens that function on this
  *     page in a new tab (itemUrl, js/open-item.js).
  *   v1.2.0 — 2026-12-12 — A function a workflow does draws that workflow's own steps, each in the lane
@@ -153,7 +154,7 @@ export function functionFlow(g, detail) {
   const body = def.body;
   const prompt = !body || body.kind === 'prompt';
   const payer = def.payers?.default || 'caller';
-  const payerWord = payer === 'owner' ? x('flow.paysOwner') : payer === 'node' ? x('flow.paysNode') : x('flow.paysCaller');
+  const payerWord = payer === 'buyer' ? x('flow.paysBuyer') : payer === 'owner' ? x('flow.paysOwner') : payer === 'node' ? x('flow.paysNode') : x('flow.paysCaller');
   // A workflow the owner's side may read is drawn step by step; anyone else sees one step.
   const wf = body?.kind === 'workflow' && detail.workflow?.steps?.length ? stepGraph(detail.workflow) : null;
   const usesAi = prompt || (wf && wf.nodes.some((n) => n.lane === 'ai'));

@@ -11,6 +11,7 @@
  * @structure functionFacts(g, detail)
  * @usage import { functionFacts } from './function-facts.js';
  * @version-history
+ *   v1.4.0 — 2026-12-13 — A sold function's cost row says its price per run and who pays it (phase 5).
  *   v1.3.0 — 2026-12-12 — Cost is said to the reader ("You pay for your runs"); the access row says
  *     what the function can reach of the user's data (a prompt function: nothing but its input); the
  *     runs row is drawn only when there were runs, and a finding is a row "To fix" of its own.
@@ -21,6 +22,7 @@
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 3).
  */
 import { tOr } from '/js/i18n.js';
+import { money } from '/js/format.js';
 import { x, ownerName } from './frame.js';
 
 const list = (xs) => (Array.isArray(xs) && xs.length ? xs.join(', ') : '');
@@ -28,6 +30,11 @@ const list = (xs) => (Array.isArray(xs) && xs.length ? xs.join(', ') : '');
 /** Who pays, in the page's words, and the runs per person when someone else pays. */
 function payerFacts(def, g) {
   const payer = def.payers?.default || 'caller';
+  // A sold function: its price per run, taken from the buyer's contract; the runs use its author's AI.
+  if (payer === 'buyer' && def.sale) {
+    const price = money(def.sale.price, def.sale.currency || 'EUR');
+    return { k: x('fn.payer.k'), v: g.own ? x('fn.payer.soldOwn', { price }) : x('fn.payer.sold', { price, owner: ownerName(g.ownerGhii) }), sub: x('fn.payer.failedFree') };
+  }
   const v = payer === 'owner' ? (g.own ? x('fn.payer.you') : x('fn.payer.owner', { owner: ownerName(g.ownerGhii) }))
     // The caller pays: said to the reader as their own cost, and to the owner as every user's.
     : payer === 'node' ? x('fn.payer.node') : g.own ? x('fn.payer.caller') : x('fn.payer.callerYou');

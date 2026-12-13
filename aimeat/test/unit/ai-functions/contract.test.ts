@@ -6,6 +6,7 @@
  *   floor, grants, bindings, quota) and the payment decision (who pays, which model, what a closed
  *   function lets a caller change).
  * @version-history
+ *   v1.1.0 — 2026-12-13 — A sold function (phase 5): the sale field, its refusals, and pay "me" refused.
  *   v1.0.0 — 2026-12-12 — Initial (AI functions phase 3).
  */
 import { describe, it, expect } from 'vitest';
@@ -55,6 +56,30 @@ describe('the contract fields', () => {
     if (!r.ok) expect(r.message).toContain(words);
   });
 
+  it('takes a sold function: the buyer alone pays, its price in major units with up to six decimals', () => {
+    const d = def({ payers: { allowed: ['buyer'] }, sale: { price: 0.07 }, openness: { level: 'adjustable' } });
+    expect(d.payers).toEqual({ allowed: ['buyer'], default: 'buyer' });
+    expect(d.sale).toEqual({ price: 0.07, currency: 'EUR' });
+    expect(def({ payers: { allowed: ['buyer'] }, sale: { price: 1.234567, currency: 'USD' }, openness: { level: 'closed' }, floor: FLOOR }).sale)
+      .toEqual({ price: 1.234567, currency: 'USD' });
+  });
+
+  it.each([
+    [{ payers: { allowed: ['buyer'] }, openness: { level: 'adjustable' } }, 'function.sale'],
+    [{ sale: { price: 0.02 } }, 'set payers { allowed: [buyer] }'],
+    [{ payers: { allowed: ['buyer', 'caller'] }, sale: { price: 0.02 } }, 'no other payer'],
+    [{ payers: { allowed: ['buyer'] }, sale: { price: 0.02 } }, 'Adjustable or Closed'],
+    [{ payers: { allowed: ['buyer'] }, sale: { price: 0 }, openness: { level: 'adjustable' } }, 'above 0'],
+    [{ payers: { allowed: ['buyer'] }, sale: { price: 0.0000001 }, openness: { level: 'adjustable' } }, 'six decimals'],
+    [{ payers: { allowed: ['buyer'] }, sale: { price: 20000 }, openness: { level: 'adjustable' } }, 'at most 10 000'],
+    [{ payers: { allowed: ['buyer'] }, sale: { price: 1, currency: 'SEK' }, openness: { level: 'adjustable' } }, 'EUR or USD'],
+    [{ payers: { allowed: ['buyer'] }, sale: { price: 1 }, openness: { level: 'adjustable' }, quota: { perCaller: 3 } }, 'takes no quota'],
+  ])('refuses the sale %j, naming %s', (over, words) => {
+    const r = checkDefinition({ ...base, ...over });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toContain(words);
+  });
+
   it('a closed function the author lets anyone call directly says so', () => {
     expect(def({ openness: { level: 'closed', directCall: true }, floor: FLOOR, visibility: { bindings: [{ app: 'alice/desk.html' }] } }).openness.directCall).toBe(true);
   });
@@ -85,6 +110,15 @@ describe('who pays and which model', () => {
     const adj = def({ openness: { level: 'adjustable', models: ['m1', 'm2'] } });
     expect(payContextFor(adj, 'f', { ownerGhii: 'alice@n' }, callerPay, { model: 'm2' }, false).pay.model).toBe('m2');
     expect(codeOf(() => payContextFor(adj, 'f', { ownerGhii: 'alice@n' }, callerPay, { model: 'm9' }, false))).toBe('MODEL_NOT_OFFERED');
+  });
+
+  it('a sold function runs on its author\'s key, and pay "me" is refused from outside the owner\'s side', () => {
+    // Adjustable, where a caller may otherwise pay for a run itself.
+    const sold = def({ payers: { allowed: ['buyer'] }, sale: { price: 0.02 }, openness: { level: 'adjustable' } });
+    const r = payContextFor(sold, 'aifn:alice/rate-offer', { ownerGhii: 'alice@n' }, callerPay, {}, false);
+    expect(r.payerKind).toBe('buyer');
+    expect(r.pay).toMatchObject({ payer: 'alice@n', ai: { caller: 'owner' } });
+    expect(codeOf(() => payContextFor(sold, 'f', { ownerGhii: 'alice@n' }, callerPay, { payMyself: true }, false))).toBe('FUNCTION_SOLD');
   });
 
   it('a quota period is the UTC day or month', () => {
