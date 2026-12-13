@@ -6,6 +6,8 @@
  *   PUBLISHED docs the share meta marks public are served, that drafts never leak, that per-doc
  *   overrides win over the space flag, and that the share write is creator/admin-gated.
  * @version-history
+ *   2026-12-14 — 21c (portion 5 C6): a share to the organism's members refuses an agent on the
+ *     organism's agent list whose owner is not a member, and admits the member's own agent.
  *   2026-12-13 — 23, 24 (F-2fb3bb847e): a share names at most 5 000 pages and 500 spaces; a call past
  *     that is refused and stores nothing, and a call that adds no entry is stored at the limit.
  *   2026-10-25 — 14c: the search index holds no word of the share password hash, and the record is
@@ -54,6 +56,7 @@ async function raw(path: string, opts: RequestInit = {}) {
 }
 
 import { ownerSignIn } from './helpers/owner-login.js';
+import { connectAgentByDevice } from './helpers/agent-device.js';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { createStorage, type StorageProvider } from '../src/storage/storage-factory.js';
 
@@ -349,6 +352,36 @@ await test('21b. organism mode: anonymous → 401, a signed-in outsider → 403 
     const member = await json(`/v1/organisms/${orgId}/workspace/public/documents?ws=${WS}`, { headers: { Authorization: `Bearer ${B.ownerToken}` } });
     assert(member.status === 200, `member: ${member.status}`);
     await json(`/v1/owners/${outsider.ownerName}`, { method: 'DELETE', headers: { Authorization: `Bearer ${outsider.ownerToken}` } });
+});
+
+await test('21c. organism mode: an agent on the organism\'s agent list whose owner is not a member → 403; the member\'s own agent → 200', async () => {
+    // Portion 5 C6 (security review 2026-12, decided 2026-12-14): a share to the organism's members
+    // admits an agent only when its owner is an active member, the rule of the organism's audience
+    // (services/audience.ts isOrganismMember). The list entry is planted in storage: attaching it
+    // needs the owner's membership, and a departure takes the owner's agents off the list.
+    const outsider = await setupOwner('d');
+    const stray = await connectAgentByDevice(BASE, { owner: outsider.ownerName, ownerToken: outsider.ownerToken, name: 'stray', scopes: ['memory:read'] });
+    const memberAgent = await connectAgentByDevice(BASE, { owner: B.ownerName, ownerToken: B.ownerToken, name: 'helper', scopes: ['memory:read'] });
+    const provider = (process.env.AIMEAT_DB ?? '') as StorageProvider;
+    const storage = await createStorage({ provider, sqlitePath: pinnedSqlitePath(), dbUrl: serverDbUrl() });
+    const org = await storage.getOrganism(orgId);
+    assert(!!org, 'the organism is read');
+    const strayGaii = String(stray.answer.gaii ?? '');
+    assert(strayGaii.startsWith('stray#'), `the device answer names the agent: ${strayGaii}`);
+    const listed = await storage.updateOrganism(orgId, { agentGaiis: [...org!.agentGaiis, strayGaii] });
+    assert(!!listed?.agentGaiis.includes(strayGaii), `the stray agent is listed: ${strayGaii}`);
+    try {
+        const put = await json(`/v1/organisms/${orgId}/workspace/share?ws=${WS}`, { method: 'PUT', headers: AH(), body: JSON.stringify({ access: 'organism' }) });
+        assert(put.status === 200, `put ${put.status}`);
+        const s = await json(`/v1/organisms/${orgId}/workspace/public/documents?ws=${WS}`, { headers: { Authorization: `Bearer ${stray.token}` } });
+        assert(s.status === 403 && s.body.error?.code === 'SHARE_MEMBERS_ONLY', `listed agent of a non-member: ${s.status} ${JSON.stringify(s.body.error)}`);
+        const m = await json(`/v1/organisms/${orgId}/workspace/public/documents?ws=${WS}`, { headers: { Authorization: `Bearer ${memberAgent.token}` } });
+        assert(m.status === 200, `the member's agent: ${m.status} ${JSON.stringify(m.body.error)}`);
+    } finally {
+        const now = await storage.getOrganism(orgId);
+        if (now) await storage.updateOrganism(orgId, { agentGaiis: now.agentGaiis.filter(g => g !== strayGaii) });
+        await json(`/v1/owners/${outsider.ownerName}`, { method: 'DELETE', headers: { Authorization: `Bearer ${outsider.ownerToken}` } });
+    }
 });
 
 await test('22. back to open + password cleared: anonymous reads work again, has_password=false', async () => {

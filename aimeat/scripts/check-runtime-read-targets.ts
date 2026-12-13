@@ -83,6 +83,13 @@ const ALLOWED: Record<string, string> = {
         'The Postgres twin of the erasure\'s receiver-principal search: the table comes from the fixed '
         + 'RECEIVER_PRINCIPAL_COLUMNS list through sql.table() and the column through sql.ref(), never '
         + 'input; deleted rows are included as in SQLite. Written 2026-11-08 (secaudit2026nov08b round 15).',
+    'src/storage/providers/sqlite/repos/usage.ts:ownerUsageRows':
+        'An account\'s data export reads every usage call and AI usage event the erasure deletes, hot '
+        + 'and archived, one (ts, id) page at a time. The table comes only from the fixed '
+        + 'OWNER_USAGE_TABLES map (usage_calls, agent_usage_event and their archives), keyed by a closed '
+        + 'type, never input; the owner and the page cursor are bound parameters. No NAMED_OPEN filter '
+        + 'on purpose: the export hands the person every row held about them. Written 2026-12-14 (M4 '
+        + 'security review decision 4).',
 };
 
 export function main(): boolean {

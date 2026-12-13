@@ -11,6 +11,10 @@
  * @structure createOrganismGate(config, storage) · OrganismGate · BatchPublishItemResult
  * @usage const H = createOrganismGate(config, storage); await H.writeDecision(organismId, by, summary, refs);
  * @version-history
+ *   2026-12-14 — shareGateDenied decides "a member of the organism" (the 'organism' access, and a
+ *     member's pass through a password share) by services/audience.ts isOrganismMember: an agent on
+ *     the agent list whose owner is not an active member no longer reads what is shared with the
+ *     members (security review portion 5, C6, decided 2026-12-14).
  *   2026-12-13 — canReadWsManifest passes the node id to grantOwnerOf, which reads the grants where
  *     they are filed (coherence review 2026-12-13, C1).
  *   2026-12-13 — ensureConsent is services/consent/write.ts ensureConsentGranted: a workspace
@@ -147,7 +151,7 @@ import { normalizeDocValueImages, scopeDocImagesToWorkspace } from '../doc-image
 import { scopeRecordFilesToWorkspace } from '../record-files.js';
 import { isGEAI, localAccountName } from '../../utils/gaii.js';
 import { readsAsWorkspaceCreator } from '../workspace/meta-read.js';
-import { isNodeAccount } from '../audience.js';
+import { isNodeAccount, isOrganismMember } from '../audience.js';
 import { authorizeRead, grantOwnerOf } from '../access-guard.js';
 import { ecoMayReadKey } from '../ecosystem/access.js';
 import { validateMemoryWrite, validateValueAgainstSchema, effectiveSchemaOf, explainStrictClose } from '../schema-validator.js';
@@ -801,11 +805,14 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     if (share.access === 'account') {
       return authed ? null : { code: 'SHARE_ACCOUNT_REQUIRED', message: 'Sign in to view these shared documents' };
     }
-    // The members of this workspace's own organism (plan doc-mvcn6c7e4e5q V3.4): the same membership
-    // the workspace read asks, through memberRole.
+    // The members of this workspace's own organism (plan doc-mvcn6c7e4e5q V3.4), by the rule of the
+    // organism audience (services/audience.ts isOrganismMember): a person by their own membership, an
+    // agent by its owner's and only when the organism admits the agent. An agent on the organism's
+    // agent list whose owner is not an active member is not a member here (security review portion 5,
+    // C6, decided 2026-12-14); memberRole still counts it for the organism's own operations.
     if (share.access === 'organism') {
       if (!authed) return { code: 'SHARE_ACCOUNT_REQUIRED', message: 'Sign in to view these shared documents' };
-      return await memberRole(req, organism, id) ? null : { code: 'SHARE_MEMBERS_ONLY', message: 'These documents are shared with the members of this organisation only' };
+      return await isOrganismMember(storage, id, req.auth) ? null : { code: 'SHARE_MEMBERS_ONLY', message: 'These documents are shared with the members of this organisation only' };
     }
     // access === 'password': a valid share token for THIS org+ws, or an authenticated org member.
     const rawToken = req.headers['x-share-token'];
@@ -818,7 +825,8 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       // eslint-disable-next-line aimeat/no-silent-catch -- invalid/expired token falls through to the 401
       } catch { /* invalid/expired token falls through to the 401 */ }
     }
-    if (authed && await memberRole(req, organism, id)) return null;
+    // A member passes without the password, by the same rule as the 'organism' access above.
+    if (authed && await isOrganismMember(storage, id, req.auth)) return null;
     return { code: 'SHARE_PASSWORD_REQUIRED', message: 'This share is password-protected' };
   };
 
