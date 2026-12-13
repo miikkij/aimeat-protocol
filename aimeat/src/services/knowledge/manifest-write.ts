@@ -32,6 +32,10 @@
  *   as plain memory is refused the same way by knowledgeManifestAudienceRefusal. An organism the stored
  *   manifest already named is not asked again, so a member who left can still edit their own package
  *   (secaudit2026nov26 F5).
+ *
+ *   WHAT THE OPERATOR DECIDED. An operator's delist or restrict of the writer's package holds over the
+ *   write: knowledgeManifestAudienceRefusal answers 403 OPERATOR_REVIEW_LIMIT, with the review's reason,
+ *   for an audience wider than the review allows (services/knowledge/review-reach.ts).
  * @structure isPackageManifestKey(key) · isKnowledgeManifestWrite(key, value, tags) ·
  *   knowledgeManifestWriteRefusal(key, value, tags, stored, storedTags) ·
  *   knowledgeManifestAudienceRefusal(storage, key, value, tags, writer, stored, storedTags)
@@ -39,6 +43,10 @@
  *   const refused = knowledgeManifestWriteRefusal(input.key, input.value, input.tags ?? existing?.tags, existing?.value, existing?.tags);
  *   if (refused) return refused;
  * @version-history
+ *   2026-12-13 — knowledgeManifestAudienceRefusal also refuses an audience wider than the operator's
+ *     standing delist or restrict of the writer's package allows, 403 OPERATOR_REVIEW_LIMIT (security
+ *     review 2026-12-13, F-13edda7f8b). It takes the record's visibility (`level`), so under a restrict a
+ *     write that raises the manifest record past private is refused the same way.
  *   v1.1.0 — 2026-11-28 — The stored-value exemption holds only for a stored knowledge package manifest
  *     (F9); knowledgeManifestAudienceRefusal asks the writer's membership of every organism the manifest
  *     newly names (F5) (secaudit2026nov26).
@@ -47,8 +55,9 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AudienceAuth } from '../audience.js';
 import { checkAudienceWrite } from '../audience-write.js';
-import { KNOWLEDGE_PACKAGE_LEVELS, KNOWLEDGE_PACKAGE_SPELLING, KNOWLEDGE_ENTRY_LEVELS } from './audience.js';
+import { KNOWLEDGE_PACKAGE_LEVELS, KNOWLEDGE_PACKAGE_SPELLING, KNOWLEDGE_ENTRY_LEVELS, packageAudienceOf } from './audience.js';
 import { validateManifest } from './manifest-validator.js';
+import { reviewLimitRefusal, type ManifestRecordLevel } from './review-reach.js';
 
 const MANIFEST_KEY = /^packages\/[^/]+\/manifest$/;
 const TAG = 'knowledge-package';
@@ -63,8 +72,8 @@ export interface KnowledgeManifestWriteRefusal {
 
 export interface KnowledgeManifestAudienceRefusal {
     ok: false;
-    status: 400;
-    code: 'INVALID_INPUT' | 'NOT_ORGANISM_MEMBER';
+    status: 400 | 403;
+    code: 'INVALID_INPUT' | 'NOT_ORGANISM_MEMBER' | 'OPERATOR_REVIEW_LIMIT';
     message: string;
 }
 
@@ -133,6 +142,8 @@ export function manifestOrganismAudiences(value: unknown): { pkg: string[]; entr
 export async function knowledgeManifestAudienceRefusal(
     storage: Storage, key: string, value: unknown, tags: readonly string[] | undefined,
     writer: AudienceAuth, stored: unknown, storedTags?: readonly string[],
+    /** The record's visibility as the write leaves it and as it is stored, for the operator's restrict. */
+    level?: ManifestRecordLevel,
 ): Promise<KnowledgeManifestAudienceRefusal | null> {
     if (!isKnowledgeManifestWrite(key, value, tags)) return null;
     const named = manifestOrganismAudiences(value);
@@ -146,5 +157,8 @@ export async function knowledgeManifestAudienceRefusal(
         const checked = await checkAudienceWrite(storage, audience, writer, levels, KNOWLEDGE_PACKAGE_SPELLING);
         if (!checked.ok) return { ok: false, status: checked.status, code: checked.code, message: checked.message };
     }
-    return null;
+    // An operator's delist or restrict of the writer's package holds over this write: the sharing PATCH,
+    // an approved publish request and every memory write of the manifest reach here (services/knowledge/
+    // review-reach.ts; security review 2026-12-13, F-13edda7f8b). The writer is the namespace's account.
+    return reviewLimitRefusal(storage, key, packageAudienceOf(value), writer.federated ? '' : String(writer.owner ?? ''), level);
 }

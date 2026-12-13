@@ -10,6 +10,8 @@
  *   import { registerPromptsTools } from './prompts.js';
  *   registerPromptsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-13 — The handbook's context lines ask the read rule for the agent by its identity and its
+ *     memory:read-as-owner word, as the instructions do (security review 2026-12-13, C7).
  *   2026-12-10 — The handbook carries a new account's welcome while it is open: what to tell the
  *     person, then the `home.welcome` record that ends it (services/home/welcome.ts).
  *   2026-11-19 — tier "build-app" and "build-app/<id>" answer with the Atelier part or platform
@@ -82,6 +84,7 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { handbookForRole } from '../services/handbooks/index.js';
 import { proactiveGuidance } from '../services/proactive-mode.js';
 import { contextIndexLine } from '../services/context/index-line.js';
+import { readsAsOwner } from '../services/owner/scope-read.js';
 import { teamIndexLine } from '../services/team/index-line.js';
 import { skillsBySituation } from '../services/skills-by-situation.js';
 import { journeyHandbookFor } from '../services/journey-state.js';
@@ -165,7 +168,10 @@ export function registerPromptsTools(
                 // cut the instructions before them. Only to a session that can open them.
                 const session = caller?.();
                 const contexts = session && session.has('memory:read')
-                    ? await contextIndexLine(storage, config, ownerName, parseGaiiLoose(getAgentGaii()).agent !== '', Date.now(),
+                    ? await contextIndexLine(storage, config, ownerName,
+                        // An agent by its identity, so the lines name what its memory read admits (C7).
+                        parseGaiiLoose(getAgentGaii()).agent !== '' ? { principal: getAgentGaii(), readsAll: readsAsOwner(session) } : false,
+                        Date.now(),
                         readerForAgent({ storage, config }, getAgentGaii(), session.scopes))
                     : null;
                 // The teams the person is in, the same lines the handshake carried.

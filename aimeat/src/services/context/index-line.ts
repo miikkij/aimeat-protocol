@@ -23,6 +23,10 @@
  * @usage
  *   const line = await contextIndexLine(storage, config, ownerName);
  * @version-history
+ *   2026-12-13 — An agent is told of a context exactly when aimeat_memory_read lets it read it
+ *     (services/owner/scope-read.ts sameOwnerReaderView): a `group` context or one its organism bars
+ *     the agent from is no longer named to it, and a private one is named to an agent holding
+ *     memory:read-as-owner (security review 2026-12-13, C7).
  *   v1.4.0 — 2026-11-09 — Each line names the context's tags after its key (at most six, each cut
  *     short), so the AI can group and find the person's contexts without a call.
  *   v1.3.0 — 2026-11-08 — Opt-in: with no context yet, the line tells the AI to start one only when
@@ -41,6 +45,7 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { presentMemories } from '../classification/present-memory.js';
 import type { ContentReader } from '../classification/reader.js';
+import { sameOwnerReaderView, type SameOwnerReader } from '../owner/scope-read.js';
 
 export const CONTEXT_PREFIX = 'context.';
 export const CONTEXT_TYPE = 'aimeat.context/v1';
@@ -99,20 +104,18 @@ function tagsOf(tags: unknown[]): string {
 }
 
 /**
- * The lines for one person, or null when their store cannot be read. `agentSession`: the reader is
- * one of the person's agents, which reads a context only when its visibility lets every agent of
- * the owner read it, so a context kept `private` is not named to it either. The owner's own session
- * sees every context.
+ * The lines for one person, or null when their store cannot be read. `agentSession`: who reads
+ * (SameOwnerReader). One of the person's agents is told of a context exactly when aimeat_memory_read
+ * lets it read that context (sameOwnerReaderView); the owner's own session (`false`) sees every one.
  */
-export async function contextIndexLine(storage: Storage, config: AimeatConfig, owner: string | undefined, agentSession = true, now = Date.now(), reader?: ContentReader): Promise<string | null> {
+export async function contextIndexLine(storage: Storage, config: AimeatConfig, owner: string | undefined, agentSession: SameOwnerReader = true, now = Date.now(), reader?: ContentReader): Promise<string | null> {
     if (!owner) return null;
     try {
         const listed = await storage.listMemory(`${owner}@${config.nodeId}`, { prefix: CONTEXT_PREFIX, limit: 200 });
         // The connecting AI's classification reader decides what it may see, as for any memory read:
         // a context the person classified away from AI is not named to it either.
         const rows = reader ? await presentMemories(reader, listed) : listed;
-        const contexts = rows
-            .filter(r => !agentSession || r.visibility !== 'private')
+        const contexts = (await sameOwnerReaderView(storage, rows, agentSession))
             .map(r => ({ key: r.key, value: (r.value ?? {}) as ContextValue, tags: Array.isArray(r.tags) ? r.tags : [] }))
             .filter(r => r.value && typeof r.value === 'object' && r.value.type === CONTEXT_TYPE)
             // Archived by the person (skill aimeat-context, Ageing): readable by key, not listed.

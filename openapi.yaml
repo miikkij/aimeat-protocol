@@ -34432,7 +34432,8 @@ paths:
           description: >
             The key is under `apps/icons/` or `apps/screenshots/`, which only an app's own icon and
             screenshot endpoints write, because they check that the bytes are a picture; an anonymous
-            principal wrote outside `anonymous/*`; the key is `company/{id}/index.html`, the page a
+            principal wrote outside `anonymous/*` (with `mode: presigned` too, before any URL is
+            given); the key is `company/{id}/index.html`, the page a
             company of the account serves, and the caller is not the owner in person, does not hold
             `company:write` and was not allowed by the owner (FORBIDDEN, the message names the request
             that asks the owner, kind `company-page-write`, and `PUT /v1/companies/{id}/portfolio`); or
@@ -44225,7 +44226,14 @@ paths:
             `apps/icons/` or `apps/screenshots/`, which only an app's own icon and screenshot endpoints
             write, or the key is `company/{id}/index.html`, the page a company of the account serves,
             and the caller is not the owner in person, does not hold `company:write` and was not
-            allowed by the owner (the message names the request that asks the owner).
+            allowed by the owner (the message names the request that asks the owner). Also
+            PUBLISH_NOT_ALLOWED: a `public` file from a caller the node's publish gate has nobody to
+            ask about (a visitor, the anonymous identity), refused before any chunk with the code
+            complete gives.
+        '409':
+          description: >
+            LABEL_CAPS_AUDIENCE: the file's label caps its audience below the visibility asked for,
+            refused before any chunk with the code complete gives.
         '413':
           description: QUOTA_EXCEEDED — the declared chunks make a file larger than one file on this node may be.
         '429':
@@ -69249,7 +69257,10 @@ paths:
       x-aimeat-scope: { word: 'memory:write', enforcedIn: '4.0.0' }
       operationId: linkKnowledgeEntry
       summary: Link knowledge entries
-      description: Create a link between knowledge entries within a package.
+      description: >
+        Create a link from the caller's package to another record. The link is added to the package's
+        manifest through the memory writer first, so the value ceiling and the byte budget apply (413
+        QUOTA_EXCEEDED, and the manifest schema's 422); a refused link writes no link row.
       tags: [Knowledge]
       security:
         - BearerAuth: []
@@ -69299,8 +69310,11 @@ paths:
         The links of a package the caller may read, on the terms of GET /v1/knowledge/{id}. A package
         the caller may not read answers 404 like a missing one. Outgoing links are those of the account
         that holds the package (the caller's own package first); incoming links are every account's
-        links to it. `linked_by` is the contributor's full identity (`name@node`); rows written before
-        2026-10-22 may contain the bare account name.
+        links to it. An incoming link from a package the caller may not read (by the same rule) is
+        listed with its relation, description and time, without `source` and `linked_by`, and with
+        `source_hidden: true`; a clone's derived-from link is listed whole. `linked_by` is the
+        contributor's full identity (`name@node`); rows written before 2026-10-22 may contain the
+        bare account name.
       tags: [Knowledge]
       parameters:
         - name: id
@@ -69347,7 +69361,11 @@ paths:
         node), organism:<id> (the active members of that organism) or public (the catalogue, the same as
         catalog_listed true). The package, its links and its export are then read by exactly that
         audience. An organism the writer is not an active member of is 400 NOT_ORGANISM_MEMBER, and
-        nothing is written.
+        nothing is written. While the node's operator has delisted the package, its audience goes no
+        wider than members; while the operator has restricted it, it stays with its owner; a later
+        approve lifts both. A wider audience is 403 OPERATOR_REVIEW_LIMIT, with the review's reason and
+        how to ask for a new review, and nothing is written. Every other write of the package's manifest
+        is refused the same way.
       tags: [Knowledge]
       security:
         - BearerAuth: []
@@ -69376,6 +69394,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /v1/knowledge/{id}/entries/{entryKey}/visibility:
     patch:
@@ -69428,6 +69448,9 @@ paths:
       summary: Clone a knowledge package
       description: >-
         Copy a public, cloneable package's public entries into a new package of the caller's. The
+        package is found wherever it is stored, under a person's own account or an agent's. Each
+        record an entry line names is copied only when the caller may read it on the ordinary memory
+        read rule, and a short line key names the record under the package. The
         manifest and the copies are written through the memory writer after one measure of the memory
         ceilings (413 QUOTA_EXCEEDED, nothing stored). The copies are public, so the node's publish
         gate is asked once: an agent it asks about stores them private and gets 202 with
@@ -69605,6 +69628,10 @@ paths:
     get:
       operationId: getPackageReputation
       summary: Get package reputation score
+      description: >
+        Quality signals of a package the caller may read. `clone_count` counts the clones made with
+        POST /v1/knowledge/{id}/clone; a derived-from link another package adds with POST /link does
+        not count.
       tags: [Knowledge]
       parameters:
         - name: id
@@ -69621,6 +69648,10 @@ paths:
       x-aimeat-scope: { word: 'memory:read', enforcedIn: '4.0.0' }
       operationId: getPackageReviews
       summary: Get package reviews
+      description: >
+        The operator's reviews of a package. The operator reads them all. Another caller reads them when
+        its account holds the package, and then only the reviews made on its own account's package: a
+        review stays with the package it was made for, also after that package is deleted.
       tags: [Knowledge]
       security:
         - BearerAuth: []
@@ -69868,6 +69899,13 @@ paths:
     post:
       operationId: adminReviewKnowledge
       summary: Admin review knowledge package
+      description: >
+        Records a review and applies its action to the package: the first copy at the package's key, in
+        any namespace (a package imported in person included). approve clears the flag count and lifts
+        a delist or restrict; flag adds five; delist takes the package out of the catalogue, and its owner
+        then shares it no wider than members; restrict makes it the owner's alone (visibility private,
+        audience owner). The manifest is written on its version, so a change its owner makes meanwhile
+        is kept.
       tags: [Admin, Knowledge]
       security:
         - BearerAuth: []

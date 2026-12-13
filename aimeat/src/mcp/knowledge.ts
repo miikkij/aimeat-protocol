@@ -11,6 +11,9 @@
  *   import { registerKnowledgeTools } from './knowledge.js';
  *   registerKnowledgeTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-13 — aimeat_knowledge_links answers an incoming link from a package the agent may not read
+ *     with `source_hidden: true` in place of its source, as GET /v1/knowledge/:id/links does (security
+ *     review 2026-12-13, F-827956277e).
  *   2026-11-25 — aimeat_knowledge_create: creates a knowledge package through the service POST
  *     /v1/knowledge/import calls (services/knowledge/package-import.ts). An agent could add to a
  *     package over MCP and could not create one.
@@ -386,8 +389,10 @@ export function registerKnowledgeTools(
                     type: 'text' as const,
                     text: JSON.stringify({
                         package_id,
+                        // An incoming link from a package this agent may not read comes without its
+                        // source, as on the route (F-827956277e).
                         links: links.map(l => ({
-                            source: l.source,
+                            ...('source_hidden' in l ? { source_hidden: true } : { source: l.source }),
                             target: l.target,
                             relation: l.relation,
                             description: l.description,

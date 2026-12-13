@@ -8,6 +8,8 @@
  * @structure registerCopyRoute(router, ctx)
  * @usage registerCopyRoute(router, ctx)   // from registerBulkRoutes, at the position the route had
  * @version-history
+ *   2026-12-13 — A copy that raises a knowledge package manifest's record past what the operator's
+ *     standing review allows is refused, 403 OPERATOR_REVIEW_LIMIT (security review 2026-12-13, F-13edda7f8b).
  *   2026-12-13 — A copy onto a record of the caller's that is public already, by a caller the publish gate
  *     asks the owner about, is held in its grouped request and answers 202 with `publish_request`; the
  *     public record stays as it is (services/publish-requests/public-update.ts).
@@ -175,7 +177,9 @@ export function registerCopyRoute(router: Router, ctx: MemoryRouteCtx): void {
     const badManifest = knowledgeManifestWriteRefusal(key, sourceRecord.value, sourceRecord.tags, existing?.value, existing?.tags);
     if (badManifest) { res.status(badManifest.status).json(error(config.nodeId, badManifest.code, badManifest.message, badManifest.status, badManifest.details)); return; }
     // A copied manifest names only an organism the copier is in (secaudit2026nov26 F5).
-    const badAudience = await knowledgeManifestAudienceRefusal(storage, key, sourceRecord.value, sourceRecord.tags, req.auth!, existing?.value, existing?.tags);
+    // The copy's own level counts too, which an operator's restrict holds (security review 2026-12-13, F-13edda7f8b).
+    const badAudience = await knowledgeManifestAudienceRefusal(storage, key, sourceRecord.value, sourceRecord.tags, req.auth!, existing?.value, existing?.tags,
+      { after: targetVis || 'private', before: existing?.visibility });
     if (badAudience) { res.status(badAudience.status).json(error(config.nodeId, badAudience.code, badAudience.message)); return; }
     const decisionTool = await decisionToolRefusal(storage, callerGaii, key, sourceRecord.value);
     if (decisionTool) { res.status(decisionTool.status).json(error(config.nodeId, decisionTool.code, decisionTool.message, decisionTool.status, decisionTool.details)); return; }

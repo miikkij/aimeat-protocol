@@ -6,6 +6,11 @@
  *   list packages shared with an organism, and read a package's reputation/quality signals.
  *   Extracted from src/routes/knowledge.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — The reputation's clone_count counts the derived-from rows the clone route wrote, not a
+ *     derived-from link any package adds (security review 2026-12-13, F-b46ff1cfaf).
+ *   2026-12-13 — The reputation read's last review is one made on the caller's own account's package
+ *     (reviewsOfOwnPackage): a review of a deleted package no longer passes to whoever holds its key
+ *     later (security review 2026-12-13, F-cb6e888508).
  *   2026-12-13 — POST /v1/knowledge/:id/contribute grants through ensureConsentGranted: a second
  *     contribute of the same package writes no second share, and a new share leaves its grant row in the
  *     trail and its event in the person's feed (coherence review C1, C2). GET /v1/knowledge/organism/:id
@@ -49,7 +54,8 @@ import { classificationWarningOf } from '../../services/classification/present-m
 import { memoryTarget } from '../../services/classification/labels.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { presentKnowledgeManifest } from '../../services/toll-morsels-names.js';
-import { holdsOldestPackageCopy } from '../../services/knowledge/review-reach.js';
+import { reviewsOfOwnPackage } from '../../services/knowledge/review-reach.js';
+import { linkSourceCopies, isCloneRow } from '../../services/knowledge/package-links.js';
 import { ensureConsentGranted } from '../../services/consent/write.js';
 
 export function registerOrganismRoutes(
@@ -202,8 +208,11 @@ export function registerOrganismRoutes(
     const value = manifest.value as KnowledgeManifest;
 
     // Count clones (derived-from links pointing to this package)
+    // Only the rows the clone route wrote count (isCloneRow): any account's POST /link with the
+    // relation derived-from raised the count (F-b46ff1cfaf, security review 2026-12-13).
     const incomingLinks = await storage.listLinks(manifestKey, { direction: 'incoming', relation: 'derived-from' });
-    const cloneCount = incomingLinks.length;
+    const linkSources = await linkSourceCopies(storage, config, incomingLinks);
+    const cloneCount = incomingLinks.filter(l => isCloneRow(l, linkSources.get(l), manifestKey)).length;
 
     // Citation quality
     const refs = value.references || [];
@@ -216,9 +225,10 @@ export function registerOrganismRoutes(
     // Reviews
     // The moderation record is the package owner's: the account that holds the oldest copy of the key,
     // as GET /v1/knowledge/:id/reviews decides it (services/knowledge/review-reach.ts, secaudit2026oct26).
-    const ownsPackage = !!readable?.own && !!req.auth && await holdsOldestPackageCopy(storage, manifestKey,
-      [`${req.auth.owner}@${config.nodeId}`, ...(await storage.getAgentsByOwner(req.auth.owner)).map(a => a.gaii)]);
-    const reviews = ownsPackage ? await storage.listReviews(manifestKey) : [];
+    // Of those, the reviews made on that account's own package: a review stays with the package it was
+    // made for once that package is deleted (security review 2026-12-13, F-cb6e888508).
+    const reviews = !!readable?.own && !!req.auth ? (await reviewsOfOwnPackage(storage, manifestKey,
+      [`${req.auth.owner}@${config.nodeId}`, ...(await storage.getAgentsByOwner(req.auth.owner)).map(a => a.gaii)])) ?? [] : [];
     const lastReview = reviews.length > 0 ? reviews[reviews.length - 1] : null;
 
     res.json(success(config.nodeId, {

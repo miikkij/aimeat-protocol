@@ -23,11 +23,14 @@
  *   agent is not consulted on this code path, because doing so costs storage reads per record on
  *   listings of thousands; the owner who wants the agent to read those grants the word.
  * @structure readsAsOwner(caller) · visibleToSameOwnerReader(record, principal) · ownerScopeView(records, principal, all) ·
- *   ownerScopeViewAdmitting(storage, records, principal, all, visitor) · hiddenRecordRelabel(record, principal, all, visibility)
+ *   ownerScopeViewAdmitting(storage, records, principal, all, visitor) · sameOwnerReaderView(storage, records, reader) ·
+ *   hiddenRecordRelabel(record, principal, all, visibility)
  * @usage
  *   const all = readsAsOwner(callerOf(req, config.nodeId, storage));
  *   const shown = ownerScopeView(records, caller.principal, all);
  * @version-history
+ *   2026-12-13 — sameOwnerReaderView: the context index and the situation paragraph name to an agent
+ *     the records ownerScopeViewAdmitting lets it read (security review 2026-12-13, C7).
  *   2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   2026-11-09 — ownerScopeViewAdmitting: an agent reading its owner's memory also sees a record kept at
  *     organism:<id> when that organism admits it (the owner an active member, the agent not barred).
@@ -94,6 +97,29 @@ export async function ownerScopeViewAdmitting<T extends { ownerGaii: string; vis
     if (ok) out.push(r);
   }
   return out;
+}
+
+/**
+ * Who reads an owner's records where only the reader's kind was known: `false` the owner in person,
+ * `true` one of the owner's agents named by nothing more, or the agent itself (its principal and
+ * whether it reads as the owner, readsAsOwner).
+ */
+export type SameOwnerReader = boolean | { principal: string; readsAll: boolean };
+
+/**
+ * The records `reader` may read of its owner's, by the rule aimeat_memory_read applies
+ * (ownerScopeViewAdmitting). The owner reads them all; an agent known only as an agent gets the tiers
+ * every agent of the owner reads (`owner`, `members`, `public`). The context index and the situation
+ * paragraph decided by hand (everything but `private`), so they named a `group` context the agent's
+ * read refused and kept a private one from an agent holding memory:read-as-owner (C7, security review
+ * 2026-12-13). Order is kept.
+ */
+export async function sameOwnerReaderView<T extends { ownerGaii: string; visibility: string }>(
+  storage: Storage, records: readonly T[], reader: SameOwnerReader,
+): Promise<T[]> {
+  if (reader === false) return [...records];
+  if (reader === true) return ownerScopeView(records, '', false);
+  return ownerScopeViewAdmitting(storage, records, reader.principal, reader.readsAll);
 }
 
 /**

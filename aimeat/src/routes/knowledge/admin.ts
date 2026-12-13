@@ -6,6 +6,15 @@
  *   system knowledge, delete a package, submit an operator review, plus the per-package reviews
  *   list. Extracted from src/routes/knowledge.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — The operator's delete and review find the package in every namespace by the rule the
+ *     public read uses (findPackageCopy), so a package imported in person is in reach and a younger
+ *     record of an agent at its key takes no action (F-21dd9ee1de). A review names the namespace of the
+ *     copy it was made on (subjectGaii), and GET /v1/knowledge/:id/reviews gives a caller only the
+ *     reviews of its own account's package (reviewsOfOwnPackage, F-cb6e888508). restrict sets the
+ *     package's audience to its owner as well, so a package shared with members or an organism is hidden
+ *     from them too (C4). The review writes the manifest on the version it changes (setMemoryIfVersion,
+ *     reviewedManifest), so an owner's change landing meanwhile is kept (C10) (security review
+ *     2026-12-13).
  *   v1.8.0 — 2026-11-28 — POST /v1/admin/knowledge/import writes the manifest and entries through
  *     writeMemoryRecord after one measure of the memory ceilings over the package
  *     (services/knowledge/package-write.ts); an entry over the value ceiling is 413 QUOTA_EXCEEDED and
@@ -50,17 +59,50 @@ import type { Storage, KnowledgeManifest, MemoryRecord, OperatorReviewRecord, Op
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { emitChange } from '../../services/event-bus.js';
-import { firstPackageCopy, type KnowledgeHelpers } from './helpers.js';
+import type { KnowledgeHelpers } from './helpers.js';
+import { findPackageCopy } from '../../services/knowledge/package-copy.js';
+import { CAS_ATTEMPTS } from '../../services/record-cas.js';
 import { validateManifest } from '../../services/knowledge/manifest-validator.js';
 import { buildKnowledgeOverview, DEFAULT_PER_PAGE } from '../../services/knowledge/overview.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { isOperatorCaller } from '../../services/operator/override.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
-import { holdsOldestPackageCopy } from '../../services/knowledge/review-reach.js';
+import { reviewsOfOwnPackage } from '../../services/knowledge/review-reach.js';
 import { writePackageRecords } from '../../services/knowledge/package-write.js';
 import { callerOf } from '../../middleware/caller.js';
 import { isForeignPrincipal } from '../../utils/gaii.js';
 import { OPERATOR_ADMIN_SCOPE } from '../../utils/scope-coverage.js';
+
+/** The manifest record as the operator's review action leaves it, one version on from `current`. */
+function reviewedManifest(current: MemoryRecord, action: OperatorReviewAction, now: string): MemoryRecord {
+  const next: MemoryRecord = { ...current, updatedAt: now, version: current.version + 1 };
+  const value = { ...(current.value as KnowledgeManifest) };
+  value.sharing = { ...value.sharing };
+  switch (action) {
+    case 'approve':
+      next.flagCount = 0;
+      break;
+    case 'flag':
+      next.flagCount = (current.flagCount ?? 0) + 5;
+      break;
+    case 'delist':
+      value.sharing.catalog_listed = false;
+      next.value = value;
+      break;
+    case 'restrict':
+      // The audience too: the readers of a package shared with members or an organism admit by the
+      // manifest's sharing.audience, not by the record's visibility, so a restricted package stayed
+      // open to them (security review 2026-12-13, coherence C4).
+      next.visibility = 'private';
+      value.sharing.catalog_listed = false;
+      value.sharing.audience = 'owner';
+      next.value = value;
+      break;
+    case 'note':
+      break;
+  }
+  return next;
+}
 
 export function registerAdminRoutes(
   router: Router,
@@ -205,15 +247,12 @@ export function registerAdminRoutes(
     const packageId = req.params.id as string;
     const manifestKey = `packages/${packageId}/manifest`;
 
-    // Across every agent AND the operator's own namespace, in one IN query. It was agents alone,
-    // so a package the operator created through /v1/admin/knowledge/import — which stores it under
-    // the OPERATOR's gaii — could not be found by its own node: the list showed it and this door
-    // answered 404. The list route always read both; these two never did.
-    const allAgents = await storage.listAgents();
-    const searchOwners = [...allAgents.map(a => a.gaii), resolve(req)];
-    // The copy the package's importer wrote, not whichever copy the store lists first (secaudit2026oct26).
-    const hit = firstPackageCopy(await storage.listMemoryForOwners(searchOwners, { prefix: manifestKey }), manifestKey) ?? null;
-    let found = false;
+    // Every namespace a package can be stored in (each account's own, each agent's, the operator's
+    // among them), and of the records at the key the copy the package's importer wrote: the rule the
+    // public read uses (services/knowledge/package-copy.ts). This read agents and the operator alone, so
+    // a package imported in person answered 404 while it was served to everyone, and a younger record of
+    // an agent at its key was deleted instead (security review 2026-12-13, F-21dd9ee1de).
+    const hit = await findPackageCopy(storage, config.nodeId, manifestKey);
 
     if (hit) {
       // Delete manifest and all entries under the owning identity
@@ -221,23 +260,9 @@ export function registerAdminRoutes(
       for (const entry of allEntries) {
         await storage.deleteMemory(hit.ownerGaii, entry.key);
       }
-      found = true;
     }
 
-    // Also try operator's own GAII for system packages
-    if (!found) {
-      const operatorGaii = resolve(req);
-      const mem = await storage.getMemory(operatorGaii, manifestKey);
-      if (mem) {
-        const allEntries = await storage.listMemory(operatorGaii, { prefix: `packages/${packageId}/` });
-        for (const entry of allEntries) {
-          await storage.deleteMemory(operatorGaii, entry.key);
-        }
-        found = true;
-      }
-    }
-
-    if (!found) {
+    if (!hit) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Package not found'));
       return;
     }
@@ -266,13 +291,8 @@ export function registerAdminRoutes(
 
     const manifestKey = `packages/${packageId}/manifest`;
 
-    // Across every agent AND the operator's own namespace, in one IN query. It was agents alone,
-    // so a package the operator created through /v1/admin/knowledge/import — which stores it under
-    // the OPERATOR's gaii — could not be found by its own node: the list showed it and this door
-    // answered 404. The list route always read both; these two never did.
-    const allAgents = await storage.listAgents();
-    const searchOwners = [...allAgents.map(a => a.gaii), resolve(req)];
-    const manifest: MemoryRecord | null = firstPackageCopy(await storage.listMemoryForOwners(searchOwners, { prefix: manifestKey }), manifestKey) ?? null;
+    // The package by the rule the public read uses, in every namespace (as the delete above).
+    const manifest: MemoryRecord | null = await findPackageCopy(storage, config.nodeId, manifestKey);
 
     if (!manifest) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Package not found'));
@@ -281,10 +301,13 @@ export function registerAdminRoutes(
 
     const now = new Date().toISOString();
 
-    // Create review record
+    // Create review record. It names the namespace of the copy it was made on, so it stays with that
+    // package and never passes to whoever holds the key after the package is deleted
+    // (services/knowledge/review-reach.ts, security review 2026-12-13, F-cb6e888508).
     const review: OperatorReviewRecord = {
       id: uuidv4(),
       packageId: manifestKey,
+      subjectGaii: manifest.ownerGaii,
       operatorGaii,
       reason: reason as OperatorReviewRecord['reason'],
       customText: custom_text,
@@ -305,31 +328,15 @@ export function registerAdminRoutes(
       allowed: true,
     });
 
-    // Apply action to the package
-    const manifestValue = manifest.value as KnowledgeManifest;
-    switch (reviewAction) {
-      case 'approve':
-        manifest.flagCount = 0;
-        break;
-      case 'flag':
-        manifest.flagCount = (manifest.flagCount ?? 0) + 5;
-        break;
-      case 'delist':
-        manifestValue.sharing.catalog_listed = false;
-        manifest.value = manifestValue;
-        break;
-      case 'restrict':
-        manifest.visibility = 'private';
-        manifestValue.sharing.catalog_listed = false;
-        manifest.value = manifestValue;
-        break;
-      case 'note':
-        break;
+    // Apply the action to the package, on the version of the manifest it is applied to: the read above
+    // was a bulk read, and an owner's change of the manifest that landed before this write was lost to
+    // it (security review 2026-12-13, coherence C10). On a conflict the action runs again on a fresh read.
+    for (let attempt = 0; ; attempt++) {
+      const current = await storage.getMemory(manifest.ownerGaii, manifestKey);
+      if (!current) break;
+      if (await storage.setMemoryIfVersion(reviewedManifest(current, reviewAction as OperatorReviewAction, now), current.version)) break;
+      if (attempt + 1 >= CAS_ATTEMPTS) throw new Error(`${manifestKey} changed under every one of ${CAS_ATTEMPTS} attempts; try again`);
     }
-
-    manifest.updatedAt = now;
-    manifest.version += 1;
-    await storage.setMemory(manifest);
 
     res.json(success(config.nodeId, {
       review_id: review.id,
@@ -357,18 +364,23 @@ export function registerAdminRoutes(
     const packageId = req.params.id as string;
     const manifestKey = `packages/${packageId}/manifest`;
 
-    if (!(await isOperatorCaller(storage, req.auth))) {
+    let reviews: OperatorReviewRecord[];
+    if (await isOperatorCaller(storage, req.auth)) {
+      reviews = await storage.listReviews(manifestKey);
+    } else {
       const owner = req.auth!.owner;
       const identities = [`${owner}@${config.nodeId}`, ...(await storage.getAgentsByOwner(owner)).map(a => a.gaii)];
       // The package is the copy its import made first; a record another account writes at the same
-      // key is younger and reads no review (services/knowledge/review-reach.ts, secaudit2026oct26).
-      if (!(await holdsOldestPackageCopy(storage, manifestKey, identities))) {
+      // key is younger and reads no review (secaudit2026oct26). Of the reviews, the caller reads those
+      // made on its own account's package: a review stays with the package it was made for once that
+      // package is deleted (services/knowledge/review-reach.ts, security review 2026-12-13, F-cb6e888508).
+      const own = await reviewsOfOwnPackage(storage, manifestKey, identities);
+      if (!own) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such package.'));
         return;
       }
+      reviews = own;
     }
-
-    const reviews = await storage.listReviews(manifestKey);
 
     res.json(success(config.nodeId, {
       reviews: reviews.map(r => ({

@@ -12,6 +12,8 @@
  *   block 1), or upgrades crash with "no such column" before the ALTER runs.
  * @usage initializeSchema(db) from sqlite/index.ts constructor.
  * @version-history
+ *   2026-12-13 — knowledge_reviews.subjectGaii, with the stored reviews bound to their package once
+ *     (schema-knowledge-reviews.ts, migration 0164).
  *   2026-12-13 — app_grants.approvedByPat and oauth_refresh_tokens.approvedByPat (migration 0163); agents and ecosystem_apps get theirs in
  *     schema-columns-agents.ts.
  *   2026-12-13 — personal_access_tokens.parentId (migration 0162).
@@ -112,6 +114,7 @@ import { applySchemaTables4 } from './schema-tables-4.js';
 import { splitPushSubscriptionsPerDevice, relaxPushLastUsedAt, relaxInvitationsOrganismId } from './schema-rebuilds.js';
 import { moveActionsAndWorkToFullIdentity } from './schema-identity-backfill.js';
 import { settleOncePerTrackingCode } from './schema-settlement-once.js';
+import { bindKnowledgeReviewsToSubject } from './schema-knowledge-reviews.js';
 import { backfillMemorySearchValues } from './schema-memory-search.js';
 import { applySchedulerColumns } from './schema-columns-scheduler.js';
 import { applyExtensionColumns } from './schema-columns-extensions.js';
@@ -875,5 +878,7 @@ export function initializeSchema(db: Database.Database): void {
   // then one ledger row per federation settlement (Postgres 0122), after the move has renamed rows.
   moveActionsAndWorkToFullIdentity(db);
   settleOncePerTrackingCode(db);
+  // knowledge_reviews.subjectGaii, and the stored reviews bound to their package once (Postgres 0164).
+  bindKnowledgeReviewsToSubject(db);
 }
 

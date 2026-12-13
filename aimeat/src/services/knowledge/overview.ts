@@ -34,6 +34,10 @@
  * @usage
  *   import { buildKnowledgeOverview } from './overview.js';
  * @version-history
+ *   2026-12-13 — The list reads every namespace a package can be stored in, the accounts' own included,
+ *     so a package imported in person is on the page (F-1ac7f790f3), and keeps one row per key: the copy
+ *     the package's importer wrote, the one the operator's delete and review act on (C6) (security
+ *     review 2026-12-13).
  *   v1.2.0 — 2026-09-29 — TARGET-082 V4: takes the operator's classification reader. Every manifest
  *     passes it (presentMemories) before it is counted or listed, so a package the operator may not
  *     see is in neither the page nor the facets, and one shown to an AI under a warning label
@@ -45,7 +49,8 @@
  *   v1.0.0 — 2026-09-12 — Initial, with the Knowledge page's rebuild.
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, KnowledgeManifest, OperatorReviewRecord } from '../../storage/interface.js';
+import type { Storage, KnowledgeManifest, MemoryRecord, OperatorReviewRecord } from '../../storage/interface.js';
+import { firstPackageCopy, packageNamespaces } from './package-copy.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import type { ContentReader } from '../classification/reader.js';
@@ -107,12 +112,13 @@ function tally<T>(rows: T[], of: (r: T) => string): Array<{ name: string; packag
 }
 
 /**
- * Gather every knowledge manifest on the node that this reader may see: the agents' and the
- * operator's own. The classification check runs on the manifests only, after the key and type
- * filter, so the label lookups are bounded by the packages and not by every `packages/` record.
+ * Gather every knowledge package on the node that this reader may see: in every namespace a package
+ * can be stored in (each account's own, each agent's, the operator's), one row per manifest key, and
+ * for a key held in more than one namespace the copy the package's importer wrote (firstPackageCopy),
+ * the copy the operator's delete and review act on. The classification check runs on those manifests
+ * only, so the label lookups are bounded by the packages and not by every `packages/` record.
  */
-async function allManifests(storage: Storage, operatorGaii: string, reader: ContentReader): Promise<Row[]> {
-  const seen = new Set<string>();
+async function allManifests(storage: Storage, nodeId: string, operatorGaii: string, reader: ContentReader): Promise<Row[]> {
   const out: Row[] = [];
   const isManifest = (m: { key: string; value: unknown }) =>
     m.key.endsWith('/manifest') && (m.value as { type?: string })?.type === 'knowledge-package';
@@ -120,8 +126,6 @@ async function allManifests(storage: Storage, operatorGaii: string, reader: Cont
     key: string; value: unknown; ownerGaii: string; visibility: string;
     flagCount?: number; createdAt: string; updatedAt: string; tags?: string[];
   }, forceSystem: boolean) => {
-    if (seen.has(m.key)) return;
-    seen.add(m.key);
     out.push({
       key: m.key,
       value: m.value as KnowledgeManifest,
@@ -135,16 +139,17 @@ async function allManifests(storage: Storage, operatorGaii: string, reader: Cont
     });
   };
 
-  const agents = await storage.listAgents();
-  const fromAgents = await storage.listMemoryForOwners(agents.map(a => a.gaii), {
-    prefix: 'packages/', tags: ['knowledge-package'],
-  });
-  for (const m of await presentMemories(reader, fromAgents.filter(isManifest))) take(m, false);
-
-  const fromOperator = await storage.listMemory(operatorGaii, {
-    prefix: 'packages/', tags: ['knowledge-package'],
-  });
-  for (const m of await presentMemories(reader, fromOperator.filter(isManifest))) take(m, true);
+  // The accounts' own namespaces were left out, so a package imported in person was served to everyone
+  // and never on this page (F-1ac7f790f3); and one row per key kept whichever copy the store returned
+  // first, so a younger record of another account at a package's key stood in for the package here
+  // while the review acted on the package (C6) (security review 2026-12-13).
+  const namespaces = new Set([...(await packageNamespaces(storage, nodeId)), operatorGaii]);
+  const rows = (await storage.listMemoryForOwners([...namespaces], { prefix: 'packages/', tags: ['knowledge-package'] }))
+    .filter(isManifest);
+  const byKey = new Map<string, MemoryRecord[]>();
+  for (const r of rows) byKey.set(r.key, [...(byKey.get(r.key) ?? []), r]);
+  const packages = [...byKey].map(([key, copies]) => firstPackageCopy(copies, key)!);
+  for (const m of await presentMemories(reader, packages)) take(m, m.ownerGaii === operatorGaii);
 
   return out;
 }
@@ -167,8 +172,7 @@ export async function buildKnowledgeOverview(
   reader: ContentReader,
   filters: KnowledgeFilters = {},
 ): Promise<KnowledgeOverview> {
-  void config;
-  const all = await allManifests(storage, operatorGaii, reader);
+  const all = await allManifests(storage, config.nodeId, operatorGaii, reader);
 
   // ── Filters ──
   //

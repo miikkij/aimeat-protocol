@@ -11,6 +11,9 @@
  * @usage
  *   import { mcpRouter, emitResourceUpdated, emitResourceListChanged } from '../mcp/index.js';
  * @version-history
+ *   2026-12-13 — The build reader carries whether the agent holds memory:read-as-owner, so the context
+ *     index and the situation paragraph name what the agent's memory read admits (security review
+ *     2026-12-13, C7).
  *   2026-12-05 — The jwt-bearer grant of the token endpoint registers before the OAuth routes (mcp/oauth-jwt-bearer.ts).
  *   2026-11-29 — answerScopeDeniedTools gets storage, for the person's language in a URL-mode
  *     elicitation of the allow address (mcp/scope-denied-answer.ts).
@@ -203,7 +206,7 @@ import { verifyJWT, type VerifiedToken } from '../auth/jwt.js';
 import { credentialRevoked } from '../auth/middleware.js';
 import { withCurrentScopes } from '../auth/effective-scopes.js';
 import { verifiedJwtOf } from '../auth/verified-on-request.js';
-import { scopeIsCovered, isOutsideWildcard } from '../utils/scope-coverage.js';
+import { scopeIsCovered, isOutsideWildcard, READ_AS_OWNER_SCOPE } from '../utils/scope-coverage.js';
 import { parseGaiiLoose } from '../utils/gaii.js';
 import { getSoftwareVersion } from '../utils/version.js';
 import { mcpRequestAuthority, withRequestPermission } from './request-authority.js';
@@ -304,6 +307,8 @@ export function mcpRouter(config: AimeatConfig, storage: Storage, peers: Map<str
             readsMemory: !config.mcpEnforceScopes || scopeAllowsTool(scopes, 'aimeat_memory_read'),
             agentSession: isAgent,
             identity: agentGaii,
+            // The index lines name what aimeat_memory_read lets this agent read (C7).
+            readsAll: scopeIsCovered(scopes, READ_AS_OWNER_SCOPE),
             content: readerForAgent({ storage, config }, agentGaii, scopes),
         };
         const { guidance, supportAnsweredBy, contexts } = await readBuildInputs(storage, config, owner, stateless, Date.now(), reader);

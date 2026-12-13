@@ -6,6 +6,10 @@
  *   (create/list/delete/broken-links). Extracted from src/routes/knowledge.ts to satisfy
  *   max-file-lines.
  * @version-history
+ *   2026-12-13 — POST /v1/knowledge/:id/link writes the manifest's new link through the shared memory
+ *     writer on the manifest's version before it writes the link row: the value ceiling, the byte budget
+ *     and the manifest schema apply, and a refusal (413 and the rest) leaves no row behind (security
+ *     review 2026-12-13, F-19dee82539).
  *   2026-11-25 — POST /v1/knowledge/:id/entries adds or updates one entry through
  *     services/knowledge/package-entry.ts, the service aimeat_knowledge_contribute calls, so the
  *     connector and the shell reach the capability (wish-tietopaketin-manifesti-tarkistetaan-muistin-kirjoituksessa-j).
@@ -71,21 +75,21 @@
  */
 import type { Router } from 'express';
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, KnowledgeManifest, MemoryLinkRecord } from '../../storage/interface.js';
+import type { Storage, KnowledgeManifest, MemoryLinkRecord, MemoryRecord } from '../../storage/interface.js';
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { refuseAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { success, error } from '../../middleware/envelope.js';
 import { emitChange } from '../../services/event-bus.js';
 import type { KnowledgeHelpers } from './helpers.js';
 import { loadServedProvenance, envelopeMeta, setProvenanceHeaders } from '../../services/ai/provenance-marks.js';
-import { localAccountName } from '../../utils/gaii.js';
+import { localAccountName, isForeignPrincipal } from '../../utils/gaii.js';
 import { classificationWarningOf } from '../../services/classification/present-memory.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { presentKnowledgeManifest } from '../../services/toll-morsels-names.js';
 import { callerOf } from '../../middleware/caller.js';
 import { packageLinksFor } from '../../services/knowledge/package-links.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
-import { updateMemoryRecord, UNCHANGED } from '../../services/record-cas.js';
+import { writeMemoryRecord } from '../../services/memory/write.js';
 import { importKnowledgePackage } from '../../services/knowledge/package-import.js';
 import { addKnowledgePackageEntry } from '../../services/knowledge/package-entry.js';
 import { toDeclaredProvenance } from '../../services/ai/provenance-input.js';
@@ -95,6 +99,9 @@ import { z } from 'zod';
 
 /** POST /v1/knowledge/:id/entries reads the input of aimeat_knowledge_contribute, its MCP form. */
 const EntryBody = z.object(zodShapeFor('aimeat_knowledge_contribute'));
+
+/** How often POST /link reads the manifest again after a version conflict before it answers 409. */
+const LINK_WRITE_ATTEMPTS = 5;
 
 export function registerPackagesCoreRoutes(
   router: Router,
@@ -222,20 +229,45 @@ export function registerPackagesCoreRoutes(
       linked_by: ghii,
     };
 
-    // A row of the namespace that holds the manifest found above: another account's row with the same
-    // source and target is a different row and stays (secaudit 2026-10, v78).
-    await storage.createLink(link, ownerGaii);
-
-    // Also update the manifest's links array: on the stored manifest's version (record-cas.ts), so a
-    // link added at the same moment stays.
-    await updateMemoryRecord(storage, ownerGaii, manifestKey, (rec) => {
-      if (!rec) return UNCHANGED;
-      const manifestValue = structuredClone(rec.value) as KnowledgeManifest;
+    // The manifest's links array first, through the shared memory writer (services/memory/write.ts) on
+    // the stored manifest's version, so a link added at the same moment stays: the value ceiling, the
+    // owner's byte budget and the manifest schema apply, and a refused write leaves no row behind. The
+    // manifest was rewritten with storage.setMemoryIfVersion past every ceiling, and the row was
+    // written before it, so repeated calls grew one manifest and the link table without bound
+    // (F-19dee82539, security review 2026-12-13). The manifest bounds the rows too: a row is a link
+    // the manifest lists.
+    const who = callerOf(req, config.nodeId, storage);
+    const writer = { ...who.principalView, targetGaii: ownerGaii, federated: isForeignPrincipal(req.auth), ...(req.auth?.app ? { app: req.auth.app } : {}) };
+    let current: MemoryRecord | null = existing;
+    let written = false;
+    for (let attempt = 0; attempt < LINK_WRITE_ATTEMPTS && current; attempt++) {
+      const manifestValue = structuredClone(current.value) as KnowledgeManifest;
       manifestValue.links = manifestValue.links ?? [];
       manifestValue.links.push({ target, relation, description, linked_at: now });
       manifestValue.updated = now;
-      return { value: manifestValue };
-    });
+      const out = await writeMemoryRecord({ storage, config }, writer, {
+        key: manifestKey, value: manifestValue, visibility: current.visibility, tags: current.tags, ttlHours: current.ttlHours,
+        ...(current.groupId ? { groupId: current.groupId } : {}),
+        ...(current.workspaceRef ? { workspaceRef: current.workspaceRef } : {}),
+        // A link added is not new writing in the package: its record of how it was made stays.
+        ...(current.aiProvenanceId ? { declaredProvenanceId: current.aiProvenanceId } : {}),
+        expectedVersion: current.version, pipeline: 'rest.knowledge_link', ownerScoped: true,
+      });
+      if (out.ok) { written = true; break; }
+      if (out.code !== 'VERSION_CONFLICT') {
+        res.status(out.status).json(error(config.nodeId, out.code, out.message));
+        return;
+      }
+      current = await storage.getMemory(ownerGaii, manifestKey);
+    }
+    if (!written) {
+      res.status(409).json(error(config.nodeId, 'VERSION_CONFLICT', 'The package changed while the link was added. Nothing was saved; add the link again.'));
+      return;
+    }
+
+    // A row of the namespace that holds the manifest found above: another account's row with the same
+    // source and target is a different row and stays (secaudit 2026-10, v78).
+    await storage.createLink(link, ownerGaii);
 
     res.status(201).json(success(config.nodeId, { link }, [
       { description: 'List package links', method: 'GET', url: `/v1/knowledge/${packageId}/links` },

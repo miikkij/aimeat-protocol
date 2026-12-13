@@ -6,6 +6,9 @@
  *   owner-scope memory lookup (GHII + all agents). Extracted from src/routes/knowledge.ts so the
  *   split route-group modules can share them. Extracted to satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — firstPackageCopy moved to services/knowledge/package-copy.ts and is re-exported here;
+ *     findReadableManifest takes its namespaces from packageNamespaces there, the list the operator's
+ *     delete, review and list now read too (security review 2026-12-13, F-21dd9ee1de).
  *   v1.4.0 — 2026-11-28 — findReadableManifest picks with firstPackageCopy among every copy the caller
  *     may read (public, its own, one whose audience admits it), not among the public copies first, so
  *     another account's later public record no longer answers for a package shared with members or an
@@ -38,18 +41,11 @@ import { isNodeAccount } from '../../services/audience.js';
 import { packageAudienceOf, knowledgeAudienceAllows } from '../../services/knowledge/audience.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { presentMemory } from '../../services/classification/present-memory.js';
+import { firstPackageCopy, packageNamespaces } from '../../services/knowledge/package-copy.js';
 
-/**
- * The copy of a package's manifest that names the package: of the records exactly at `manifestKey`,
- * the one written first. A package id is a server-made uuid, so the import writes its manifest before
- * anybody can know the key, and any other account's record at that key is later. The store returns
- * rows in no set order, and a copy picked by scan order let a decoy answer for another account's
- * package and absorb its moderation (secaudit2026oct26).
- */
-export function firstPackageCopy<T extends Pick<MemoryRecord, 'key' | 'createdAt' | 'ownerGaii'>>(rows: readonly T[], manifestKey: string): T | undefined {
-  return rows.filter(r => r.key === manifestKey)
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.ownerGaii.localeCompare(b.ownerGaii))[0];
-}
+// The first-copy rule lives in services/knowledge/package-copy.ts, where the operator's list reads it
+// too; the routes keep importing it from here.
+export { firstPackageCopy };
 
 export type KnowledgeHelpers = {
   resolve: (req: Express.Request) => string;
@@ -115,10 +111,7 @@ export function makeKnowledgeHelpers(config: AimeatConfig, storage: Storage): Kn
       // a package shared with members or an organism answered for that package (secaudit2026nov26 F6).
       // A visitor from another node and the anonymous identity are never a node account, so no audience
       // admits them.
-      const allOwners = await storage.listOwners();
-      const allAgents = await storage.listAgents();
-      const rows = (await storage.listMemoryForOwners(
-        [...allOwners.map(o => `${o.name}@${config.nodeId}`), ...allAgents.map(a => a.gaii)], { prefix: manifestKey }))
+      const rows = (await storage.listMemoryForOwners(await packageNamespaces(storage, config.nodeId), { prefix: manifestKey }))
         .filter(r => r.key === manifestKey);
       const readable: MemoryRecord[] = ownCopy ? [ownCopy.record] : [];
       for (const r of rows) {

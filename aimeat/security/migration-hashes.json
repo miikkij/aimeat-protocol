@@ -164,6 +164,7 @@
     "0160_session_skipped_token.sql": "88059484679aa509a677aaaf0b8897e3723fe8e970a599a27e0cd0759b7d7508",
     "0161_agent_identities_capability_map.sql": "3ce4154548afa3eb80fe8501ff373fc2a095850a31bdbecef4da2da4acd47822",
     "0162_pat_parent.sql": "9753943984c515d22ec3df959459341fe37470e0c815405c885c00782067a741",
-    "0163_pat_approvals.sql": "efb9fc84f459d2fd8753c1f5bce8924e0d3deb0767f250287d3c912fd04a25a2"
+    "0163_pat_approvals.sql": "efb9fc84f459d2fd8753c1f5bce8924e0d3deb0767f250287d3c912fd04a25a2",
+    "0164_knowledge_review_subject.sql": "0057d9513af4efff74e42b36015a33c4f60f27408d12d6ea0197b4da6067ef44"
   }
 }

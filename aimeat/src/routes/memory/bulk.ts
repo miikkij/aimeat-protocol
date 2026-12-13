@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Bulk + cross-user memory routes: export, import, bulk-delete, bundle (ZIP), discover, copy. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — POST /v1/memory/bulk and /import fail an entry that raises a knowledge package
+ *     manifest's record past what the operator's standing review allows (OPERATOR_REVIEW_LIMIT; security
+ *     review 2026-12-13, F-13edda7f8b).
  *   2026-12-13 — GET /v1/memory/discover takes 60 calls a minute per caller (429 past it): each call reads
  *     every live public row of the node (review in portions, unit M1; f-portionm1-discover-reads-every-public-row).
  *   2026-12-12 — POST /v1/memory/import counts the identity's memory quota (quota.memory_mb) as
@@ -189,11 +192,14 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
   // A knowledge package manifest the schema refuses, as the single write refuses it
   // (services/knowledge/manifest-write.ts). The stored record is read only for a manifest key.
   // One that newly names an organism its writer is not in is refused too (secaudit2026nov26 F5).
-  const manifestRefusal = async (gaii: string, key: string, value: unknown, tags: string[] | undefined, writer: AudienceAuth): Promise<string | null> => {
+  // `visibility` is the level the entry is written at; an operator's restrict holds the record's own
+  // visibility too (security review 2026-12-13, F-13edda7f8b).
+  const manifestRefusal = async (gaii: string, key: string, value: unknown, tags: string[] | undefined, writer: AudienceAuth, visibility: string): Promise<string | null> => {
     if (!isPackageManifestKey(key)) return null;
     const stored = await storage.getMemory(gaii, key);
     const refused = knowledgeManifestWriteRefusal(key, value, tags ?? stored?.tags, stored?.value, stored?.tags)
-      ?? await knowledgeManifestAudienceRefusal(storage, key, value, tags ?? stored?.tags, writer, stored?.value, stored?.tags);
+      ?? await knowledgeManifestAudienceRefusal(storage, key, value, tags ?? stored?.tags, writer, stored?.value, stored?.tags,
+        { after: visibility, before: stored?.visibility });
     return refused ? `${refused.code}: ${refused.message}` : null;
   };
 
@@ -267,7 +273,7 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       }
       const legacyPacing = legacyPacingWriteRefusal(key, e.value);
       if (legacyPacing) { preFailed.push({ key, status: 'failed', reason: `${legacyPacing.code}: ${legacyPacing.message}` }); continue; }
-      const manifest = await manifestRefusal(gaii, key, e.value, (e as { tags?: string[] }).tags, req.auth!);
+      const manifest = await manifestRefusal(gaii, key, e.value, (e as { tags?: string[] }).tags, req.auth!, String(e.visibility ?? memoryVisibilityDefault(config)));
       if (manifest) { preFailed.push({ key, status: 'failed', reason: manifest }); continue; }
       const decisionTool = await decisionToolRefusal(storage, gaii, key, e.value);
       if (decisionTool) { preFailed.push({ key, status: 'failed', reason: `${decisionTool.code}: ${decisionTool.message}` }); continue; }
@@ -488,7 +494,8 @@ export function registerBulkRoutes(router: Router, ctx: MemoryRouteCtx): void {
       }
       const legacyPacing = legacyPacingWriteRefusal(key, (entry as { value?: unknown }).value);
       if (legacyPacing) { failed.push({ key, reason: `${legacyPacing.code}: ${legacyPacing.message}` }); continue; }
-      const manifest = await manifestRefusal(gaii, key, (entry as { value?: unknown }).value, (entry as { tags?: string[] }).tags, req.auth!);
+      const manifest = await manifestRefusal(gaii, key, (entry as { value?: unknown }).value, (entry as { tags?: string[] }).tags, req.auth!,
+        String(entry.visibility === undefined ? memoryVisibilityDefault(config) : entry.visibility));
       if (manifest) { failed.push({ key, reason: manifest }); continue; }
       const decisionTool = await decisionToolRefusal(storage, gaii, key, (entry as { value?: unknown }).value);
       if (decisionTool) { failed.push({ key, reason: `${decisionTool.code}: ${decisionTool.message}` }); continue; }

@@ -8,6 +8,9 @@
  * @structure knowledgeMethods
  * @usage Object.assign(SqliteStorage.prototype, knowledgeMethods) in ../index.ts
  * @version-history
+ *   2026-12-13 — createReview stores subjectGaii, the namespace of the package copy the review was made
+ *     on; listReviews orders by id after the timestamp, as Postgres does (security review 2026-12-13,
+ *     F-cb6e888508).
  *   v1.1.0 — 2026-10-22 — A link row carries `ownerGaii`, the namespace that holds its source
  *     manifest, and is keyed on (ownerGaii, source, target). createLink, deleteLink and the outgoing
  *     rows of listLinks act on one namespace's rows only: a manifest key is unique within one
@@ -117,14 +120,15 @@ export const knowledgeMethods = {
 
   async createReview(this: SqliteStorage, record: OperatorReviewRecord): Promise<OperatorReviewRecord> {
     this.db.prepare(`
-      INSERT INTO knowledge_reviews (id, packageId, operatorGaii, reason, customText, action, timestamp)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(record.id, record.packageId, record.operatorGaii, record.reason, record.customText ?? null, record.action, record.timestamp);
+      INSERT INTO knowledge_reviews (id, packageId, subjectGaii, operatorGaii, reason, customText, action, timestamp)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(record.id, record.packageId, record.subjectGaii ?? null, record.operatorGaii, record.reason, record.customText ?? null, record.action, record.timestamp);
     return record;
   },
 
   async listReviews(this: SqliteStorage, packageId: string): Promise<OperatorReviewRecord[]> {
-    return this.db.prepare('SELECT * FROM knowledge_reviews WHERE packageId = ? ORDER BY timestamp ASC').all(packageId) as OperatorReviewRecord[];
+    // In timestamp order, then by id, as on Postgres: two reviews in one millisecond keep one order.
+    return this.db.prepare('SELECT * FROM knowledge_reviews WHERE packageId = ? ORDER BY timestamp ASC, id ASC').all(packageId) as OperatorReviewRecord[];
   },
 
   async deleteReviewsByOperator(this: SqliteStorage, gaii: string): Promise<number> {

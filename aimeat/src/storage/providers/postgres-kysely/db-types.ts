@@ -2101,6 +2101,7 @@ export interface KnowledgeReview {
   operatorGaii: string;
   packageId: string;
   reason: string;
+  subjectGaii: string | null;
   timestamp: Generated<Timestamp>;
 }
 

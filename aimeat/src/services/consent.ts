@@ -19,6 +19,10 @@
  * @usage
  *   import { checkConsentForRead, auditDataAccess } from '../services/consent.js';
  * @version-history
+ *   2026-12-13 — An organism consent opens a record under packages/ only while the account that gave it
+ *     is an active member of that organism, as the organism list and the package audience decide; a
+ *     member who left no longer shares a contributed package through the memory read. Other organism
+ *     consents are unchanged (security review 2026-12-13, C5).
  *   2026-12-13 — recipientMeansEveryone: `domain:*` and `domain:**` match every node, so they are a
  *     consent to everyone too, and no longer open a knowledge package record that is not public to
  *     every signed-in principal of every node (security review F-3ffedad7ec).
@@ -48,6 +52,7 @@ import { parseGaiiLoose, localAccountName, localAccountOf } from '../utils/gaii.
 import { bufferConsentAudit } from './consent/audit-buffer.js';
 import { logger } from '../utils/logger.js';
 import { barredAgentFor } from './organism/agent-access.js';
+import { authorIsActiveMember } from './knowledge/audience.js';
 import { notifyDirectoryChange } from './directory.js';
 
 /** The key space of knowledge packages: a manifest and its entries, each record with its own visibility. */
@@ -185,6 +190,12 @@ export async function checkConsentForRead(
         if (activeOrgIds.has(orgId)) {
           // An organism that admits only listed agents: its other agents are not members here either.
           if (await barredAgentFor(storage, orgId, accessorGaii)) continue;
+          // A knowledge package shared with an organism is the organism's to read while its author's
+          // account is an active member, the rule the organism list and the package audience ask
+          // (services/knowledge/audience.ts, secaudit2026nov26 F5). This read honoured the grant after
+          // the author left (C5, security review 2026-12-13). Other organism consents keep their rule.
+          if (memoryKey.startsWith(KNOWLEDGE_PACKAGE_PREFIX)
+            && !(await authorIsActiveMember(storage, orgId, localAccountOf(ownerGaii) ?? ''))) continue;
           return { allowed: true, consentId: c.id, reason: 'organism_member_consent' };
         }
       }

@@ -6,6 +6,15 @@
  *   clone public entries, and export as portable JSON. Extracted from src/routes/knowledge.ts to
  *   satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — The clone finds a public package in every namespace a package is stored in, so one a
+ *     person imported in person can be cloned (C3); it copies a record a line names only when the
+ *     record's own read rule admits the cloner, as the export reads it (F-26de6ea364); the clone and the
+ *     export read a line's short key under the package, not the root record of that name (C9) (security
+ *     review 2026-12-13).
+ *   2026-12-13 — PATCH /v1/knowledge/:id/sharing refuses an audience wider than the operator's standing
+ *     delist or restrict of the package allows, 403 OPERATOR_REVIEW_LIMIT with the review's reason, before
+ *     anything is written or a publish request is filed; a change within the review is unchanged
+ *     (security review 2026-12-13, F-13edda7f8b).
  *   v1.9.1 — 2026-12-06 — The export download is named through attachmentDisposition.
  *   v1.9.0 — 2026-11-28 — The export reads each record a line names on the ordinary read rule
  *     (services/memory/record-read.ts), keeping the organism members' read of an entry of this package
@@ -69,6 +78,7 @@ import { attachmentDisposition } from '../../utils/file-download-headers.js';
 import { refuseClassified } from '../../middleware/refusals.js';
 import { emitChange } from '../../services/event-bus.js';
 import { firstPackageCopy, type KnowledgeHelpers } from './helpers.js';
+import { packageNamespaces } from '../../services/knowledge/package-copy.js';
 import { presentKnowledgeManifest } from '../../services/toll-morsels-names.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { memoryTarget } from '../../services/classification/labels.js';
@@ -90,6 +100,7 @@ import { knowledgePublishAsk, fileKnowledgeAsk } from '../../services/knowledge/
 import { closedNodeLevel, closedNodeWarnings } from '../../services/closed-node-level.js';
 import { isRaiseToPublic } from '../../services/publish-gate.js';
 import { callerOf } from '../../middleware/caller.js';
+import { reviewLimitRefusal } from '../../services/knowledge/review-reach.js';
 
 /** The classification address of a package record (manifest or entry). */
 const targetOfRecord = (r: MemoryRecord) => memoryTarget(r.ownerGaii, r.key);
@@ -150,6 +161,13 @@ export function registerSharingRoutes(
     // A closed node keeps the package unlisted at the audience 'members' and says so (plan V1.6),
     // before the gate, so the lowered change asks nothing.
     const closed = closedNodeLevel(config, wantsPublic ? 'public' : undefined, 'members' as const, { from: audienceNow });
+    // An operator's delist or restrict of this package holds: an audience wider than the review allows
+    // is refused with the review's reason before anything is written or a publish request is filed. The
+    // shared memory writer asks the same of every manifest write (services/knowledge/review-reach.ts;
+    // security review 2026-12-13, F-13edda7f8b).
+    const audienceAfter = closed.warning ? closed.level : (audience ?? (catalog_listed === true ? 'public' : undefined));
+    const limited = audienceAfter ? await reviewLimitRefusal(storage, manifestKey, audienceAfter, localAccountName(ownerGaii)) : null;
+    if (limited) { res.status(limited.status).json(error(config.nodeId, limited.code, limited.message)); return; }
     const ask = knowledgePublishAsk({ storage, config }, callerOf(req, config.nodeId, storage), req.auth?.app,
       wantsPublic && audienceNow !== 'public' && !closed.warning);
     if (ask.kind === 'refused') {
@@ -262,9 +280,11 @@ export function registerSharingRoutes(
 
     const sourceManifestKey = `packages/${sourcePackageId}/manifest`;
 
-    // Find the source manifest across all agents in ONE IN query (was getMemory per agent).
-    const allAgents = await storage.listAgents();
-    const rows = await storage.listMemoryForOwners(allAgents.map(a => a.gaii), { prefix: sourceManifestKey, visibility: 'public' });
+    // The source manifest: the first public copy at the key, in every namespace a package of this node
+    // is stored in (services/knowledge/package-copy.ts), so a package a person imported in person is
+    // cloned as one an agent imported is. The clone read the agents' namespaces only (C3, security
+    // review 2026-12-13).
+    const rows = await storage.listMemoryForOwners(await packageNamespaces(storage, config.nodeId), { prefix: sourceManifestKey, visibility: 'public' });
     const found: MemoryRecord | null = firstPackageCopy(rows, sourceManifestKey) ?? null;
     // A clone copies another owner's content to the requester: only what the requester may see is
     // copied (the classification reader, TARGET-082). A hidden manifest answers like a missing one.
@@ -293,14 +313,24 @@ export function registerSharingRoutes(
     const now = new Date().toISOString();
     const newPackageId = randomUUID();
 
-    // Each stored entry passes the reader on its own label; one the requester may not see is not
-    // copied and is left out of the cloned manifest's entry list too.
-    const stored: Array<{ entry: (typeof requested)[number]; record: MemoryRecord }> = [];
+    // Each record a line names is read on the ordinary read rule, as the export of the same package
+    // reads it (services/memory/record-read.ts: the stored visibility, the access guard, then what the
+    // classification reader shows). The line's word "public" alone copied any record of the source
+    // namespace the line named, a private one too (F-26de6ea364). A short key names the record under
+    // the package (knowledgeEntryKey), as every other reader of a line places it (C9; security review
+    // 2026-12-13). One the requester may not read is not copied and is left out of the cloned
+    // manifest's entry list too.
+    const cloner = {
+      auth: req.auth, accessorGaii: requesterGaii,
+      hasReadWord: () => callerOf(req, config.nodeId, storage).has('memory:read'),
+    };
+    const readable: Array<{ entry: (typeof requested)[number]; record: MemoryRecord }> = [];
     for (const entry of requested) {
-      const record = await storage.getMemory(sourceOwnerGaii, entry.key);
-      if (record) stored.push({ entry, record });
+      const record = await storage.getMemory(sourceOwnerGaii, knowledgeEntryKey(sourcePackageId, entry.key));
+      if (!record) continue;
+      const decided = await readStoredRecord({ storage, config }, cloner, record);
+      if (decided.ok) readable.push({ entry, record: decided.record });
     }
-    const readable = await reader.show(stored, s => targetOfRecord(s.record));
     if (readable.length === 0) {
       res.status(400).json(error(config.nodeId, 'NOTHING_TO_CLONE', 'This package has no public entry you may copy, so a clone would be empty. Nothing was saved.'));
       return;
@@ -479,10 +509,13 @@ export function registerSharingRoutes(
     const shown: Array<{ entry: (typeof requested)[number]; record: MemoryRecord }> = [];
     const stored: Array<{ entry: (typeof requested)[number] }> = [];
     for (const entry of requested) {
-      const mem = await storage.getMemory(sourceOwnerGaii, entry.key);
+      // A short key names the record under the package, as every other reader of a line places it
+      // (knowledgeEntryKey; C9, security review 2026-12-13). It read the root record of that name.
+      const entryKey = knowledgeEntryKey(packageId, entry.key);
+      const mem = await storage.getMemory(sourceOwnerGaii, entryKey);
       if (!mem) continue;
       stored.push({ entry });
-      const organismLine = entry.visibility.startsWith('organism:') && entry.key.startsWith(entryPrefix) && mem.visibility === 'owner';
+      const organismLine = entry.visibility.startsWith('organism:') && entryKey.startsWith(entryPrefix) && mem.visibility === 'owner';
       if (organismLine) {
         const record = await presentMemory(reader, mem);
         if (record) shown.push({ entry, record });

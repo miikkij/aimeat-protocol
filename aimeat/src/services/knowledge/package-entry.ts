@@ -36,6 +36,10 @@
  *   const out = await addKnowledgePackageEntry({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-13 — An agent finds the package to add to as aimeat_knowledge_list shows it: its own, else
+ *     its owner's as the visibility rule shows it. With memory:write-as-owner the entry lands in the
+ *     owner's package; without it the answer is 403 SCOPE_DENIED naming that permission, not "Package
+ *     not found"; a sibling agent's package is 403 naming the holder (security review 2026-12-13, C2).
  *   v1.0.0 — 2026-08-11 — Initial (August 2026 audit step 8, unit: knowledge). The entry build, the
  *     reserved-package guard and the manifest index line move out of src/mcp/knowledge.ts, and the
  *     manifest write joins the entry write inside services/memory-write.ts.
@@ -49,6 +53,10 @@ import { writeMemoryRecord, type MemoryWriteCaller, type MemoryWriteFanout } fro
 import type { DeclaredProvenance } from '../ai/provenance.js';
 import { PITFALL_PACKAGE_ID } from '../appdev/kb.js';
 import { CAS_ATTEMPTS } from '../record-cas.js';
+import { ownerScopeView } from '../owner/scope-read.js';
+import { hasWriteAsOwner } from '../write-target.js';
+import { scopeIsCovered, READ_AS_OWNER_SCOPE, WRITE_AS_OWNER_SCOPE } from '../../utils/scope-coverage.js';
+import { localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 
 /** An entry reference stored in a knowledge-package manifest's `entries` list. */
 export interface KnowledgeEntryRef {
@@ -103,6 +111,49 @@ export type KnowledgePackageEntryResult =
     }
     | { ok: false; status: number; code: string; message: string };
 
+type EntryRefusal = { ok: false; status: number; code: string; message: string };
+
+/**
+ * The package's manifest and the namespace that holds it, or null when this caller has no such
+ * package. The caller's own namespace first. An agent whose own namespace has none then finds it as
+ * aimeat_knowledge_list and aimeat_knowledge_get found it (services/appdev/kb.ts listOwnerScopeMemory):
+ * its owner's copy before a sibling agent's, as the visibility rule shows it (ownerScopeView; a private
+ * one only with memory:read-as-owner). A package the list showed answered "Package not found" here (C2,
+ * security review 2026-12-13). Writing into the owner's package writes into the owner's records, which
+ * asks memory:write-as-owner as every write into the owner's namespace does (services/write-target.ts);
+ * without it the answer names that permission. A sibling agent's package is that agent's to add to.
+ */
+async function packageForEntry(
+    deps: MemoryWriteFanout, caller: MemoryWriteCaller, manifestKey: string,
+): Promise<{ ok: true; manifest: MemoryRecord; holder: string } | EntryRefusal | null> {
+    const { storage } = deps;
+    const own = await storage.getMemory(caller.targetGaii, manifestKey);
+    if (own) return { ok: true, manifest: own, holder: caller.targetGaii };
+    // Only an agent of this node writing into its own namespace looks further.
+    const owner = localAccountOf(caller.principal);
+    if (!owner || caller.federated || !caller.roles.includes('agent') || caller.targetGaii !== caller.principal || !caller.principal.includes('#')) return null;
+    const ownerGhii = ownerGhiiOf(caller.principal);
+    const order = [ownerGhii, ...(await storage.getAgentsByOwner(owner)).map(a => a.gaii).filter(g => g !== caller.principal)];
+    const rows = (await storage.listMemoryForOwners(order, { prefix: manifestKey })).filter(r => r.key === manifestKey);
+    const shown = ownerScopeView(rows, caller.principal, scopeIsCovered(caller.scopes, READ_AS_OWNER_SCOPE));
+    const copy = order.map(g => shown.find(r => r.ownerGaii === g)).find((r): r is MemoryRecord => !!r);
+    if (!copy) return null;
+    if (copy.ownerGaii !== ownerGhii) {
+        return {
+            ok: false, status: 403, code: 'FORBIDDEN',
+            message: `This package is held by another of your owner's agents (${copy.ownerGaii}). That agent, or your owner in person, adds entries to it.`,
+        };
+    }
+    if (!hasWriteAsOwner(caller.scopes)) {
+        return {
+            ok: false, status: 403, code: 'SCOPE_DENIED',
+            message: `This package is your owner's own. Adding an entry to it writes into your owner's records, which needs the "${WRITE_AS_OWNER_SCOPE}" permission. `
+                + 'Your owner grants it per agent in Settings & Controls > Agents > the agent > permissions.',
+        };
+    }
+    return { ok: true, manifest: copy, holder: ownerGhii };
+}
+
 /**
  * Add one entry to a knowledge package: store the record, then make sure the manifest indexes it.
  *
@@ -128,14 +179,18 @@ export async function addKnowledgePackageEntry(
     }
 
     const manifestKey = `packages/${input.packageId}/manifest`;
-    const readManifest = (): Promise<MemoryRecord | null> => storage.getMemory(caller.targetGaii, manifestKey);
-    const manifest = await readManifest();
-    if (!manifest) {
+    const located = await packageForEntry(deps, caller, manifestKey);
+    if (!located) {
         return {
             ok: false, status: 404, code: 'NOT_FOUND',
             message: `Package not found: ${input.packageId}`,
         };
     }
+    if (!located.ok) return located;
+    const { manifest } = located;
+    // The namespace the package is held in: the caller's own, or its owner's (packageForEntry).
+    const writer: MemoryWriteCaller = { ...caller, targetGaii: located.holder };
+    const readManifest = (): Promise<MemoryRecord | null> => storage.getMemory(writer.targetGaii, manifestKey);
 
     const fullEntryKey = input.entryKey.startsWith(`packages/${input.packageId}/`)
         ? input.entryKey
@@ -148,7 +203,7 @@ export async function addKnowledgePackageEntry(
 
     // An entry that already exists keeps its tags and its visibility: contributing new text to an
     // entry someone published is an edit, not a re-classification.
-    const existing = await storage.getMemory(caller.targetGaii, fullEntryKey);
+    const existing = await storage.getMemory(writer.targetGaii, fullEntryKey);
     const normModel = input.model?.trim().toLowerCase();
     const baseTags = existing?.tags ?? ['knowledge-entry'];
     const tags = normModel
@@ -156,7 +211,7 @@ export async function addKnowledgePackageEntry(
         : baseTags;
     const visibility = existing?.visibility ?? 'owner';
 
-    const written = await writeMemoryRecord(deps, caller, {
+    const written = await writeMemoryRecord(deps, writer, {
         key: fullEntryKey,
         value,
         visibility,
@@ -189,7 +244,7 @@ export async function addKnowledgePackageEntry(
         manifestValue.entries = manifestEntries;
         manifestValue.updated = new Date().toISOString();
 
-        const indexed = await writeMemoryRecord(deps, caller, {
+        const indexed = await writeMemoryRecord(deps, writer, {
             key: manifestKey,
             value: manifestValue,
             visibility: current.visibility,

@@ -17,6 +17,9 @@
  *   means the instructions say what they always said.
  * @structure readBuildInputs(storage, config, owner, cached) · BUILD_INPUTS_TTL_MS · clearBuildInputs()
  * @version-history
+ *   2026-12-13 — The reader carries whether the agent reads as the owner (`readsAll`), and the context
+ *     index and the situation paragraph ask the read rule for the agent by its identity (security
+ *     review 2026-12-13, C7).
  *   v1.3.0 — 2026-11-27 — A person who has a situation picture gets its paragraph before the
  *     contexts (services/situation/index-line.ts), in the same cached value.
  *   v1.2.0 — 2026-11-14 — The teams the owner is in follow the contexts (services/team/index-line.ts),
@@ -35,6 +38,7 @@ import { contextIndexLine } from '../context/index-line.js';
 import { teamIndexLine } from '../team/index-line.js';
 import { situationIndexLine } from '../situation/index-line.js';
 import type { ContentReader } from '../classification/reader.js';
+import type { SameOwnerReader } from '../owner/scope-read.js';
 
 export interface BuildInputs { guidance: string | null; supportAnsweredBy: string | null; contexts: string | null }
 
@@ -50,6 +54,14 @@ export interface BuildReader {
     identity?: string;
     /** That principal's classification reader (services/classification/reader.ts). */
     content?: ContentReader;
+    /** An agent that reads its owner's memory as the owner does (memory:read-as-owner, readsAsOwner). */
+    readsAll?: boolean;
+}
+
+/** The reader the two index lines ask the visibility rule for (services/owner/scope-read.ts sameOwnerReaderView). */
+function sameOwnerReaderOf(reader: BuildReader): SameOwnerReader {
+    if (!reader.agentSession) return false;
+    return reader.identity ? { principal: reader.identity, readsAll: reader.readsAll === true } : true;
 }
 
 // process-local: a second process builds its own index for a connecting session, from the same
@@ -59,8 +71,8 @@ const contextsByReader = new Map<string, { at: number; value: string | null }>()
 /** The owner's contexts, then the teams they are in: one block of the instructions. */
 async function contextAndTeamLines(storage: Storage, config: AimeatConfig, owner: string, reader: BuildReader, now: number): Promise<string | null> {
     const [situation, contexts, teams] = await Promise.all([
-        situationIndexLine(storage, config, owner, reader.agentSession, reader.content),
-        contextIndexLine(storage, config, owner, reader.agentSession, now, reader.content),
+        situationIndexLine(storage, config, owner, sameOwnerReaderOf(reader), reader.content),
+        contextIndexLine(storage, config, owner, sameOwnerReaderOf(reader), now, reader.content),
         teamIndexLine(storage, owner),
     ]);
     // The picture first: it is one short paragraph, and a client that cuts the instructions keeps it.
@@ -71,7 +83,7 @@ async function readContexts(storage: Storage, config: AimeatConfig, owner: strin
     if (!owner || !reader.readsMemory) return null;
     if (!cached) return contextAndTeamLines(storage, config, owner, reader, now);
     // Per principal, because each has its own classification reader and its own scopes.
-    const k = `${owner}\u0000${reader.identity ?? ''}\u0000${reader.agentSession ? 'a' : 'o'}`;
+    const k = `${owner}\u0000${reader.identity ?? ''}\u0000${reader.agentSession ? 'a' : 'o'}${reader.readsAll ? '+' : ''}`;
     const hit = contextsByReader.get(k);
     if (hit && now - hit.at < BUILD_INPUTS_TTL_MS) return hit.value;
     const value = await contextAndTeamLines(storage, config, owner, reader, now);

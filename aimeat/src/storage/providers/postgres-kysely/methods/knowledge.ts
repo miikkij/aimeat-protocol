@@ -6,6 +6,8 @@
  *   package reviews (KnowledgeReview). Translated 1:1 from the Prisma implementation. findBrokenLinks
  *   walks one namespace's links and checks both endpoints via getMemory.
  * @version-history
+ *   2026-12-13 — createReview and listReviews carry "subjectGaii", the namespace of the package copy the
+ *     review was made on (migration 0164; security review 2026-12-13, F-cb6e888508).
  *   2026-10-22 — A link row carries "ownerGaii", the namespace that holds its source manifest, unique
  *     on (ownerGaii, source, target) (migration 0114). createLink upserts on that key as SQLite does:
  *     it was a plain insert, so a second account's row for the same source and target made the
@@ -28,7 +30,7 @@ function toLink(r: Selectable<KnowledgeLink>): MemoryLinkRecord {
   return { source: r.source, target: r.target, relation: r.relation as MemoryLinkRecord['relation'], description: r.description, linked_at: iso(r.linkedAt), linked_by: r.linkedBy };
 }
 function toReview(r: Selectable<KnowledgeReview>): OperatorReviewRecord {
-  return { id: r.id, packageId: r.packageId, operatorGaii: r.operatorGaii, reason: r.reason as OperatorReviewRecord['reason'], customText: r.customText ?? undefined, action: r.action as OperatorReviewRecord['action'], timestamp: iso(r.timestamp) };
+  return { id: r.id, packageId: r.packageId, subjectGaii: r.subjectGaii ?? null, operatorGaii: r.operatorGaii, reason: r.reason as OperatorReviewRecord['reason'], customText: r.customText ?? undefined, action: r.action as OperatorReviewRecord['action'], timestamp: iso(r.timestamp) };
 }
 
 export const knowledgeMethods = {
@@ -94,7 +96,7 @@ export const knowledgeMethods = {
   },
 
   async createReview(this: PostgresKyselyStorage, r: OperatorReviewRecord): Promise<OperatorReviewRecord> {
-    await this.db.insertInto('KnowledgeReview').values({ id: r.id, packageId: r.packageId, operatorGaii: r.operatorGaii, reason: r.reason, customText: r.customText ?? null, action: r.action, timestamp: new Date(r.timestamp) }).execute();
+    await this.db.insertInto('KnowledgeReview').values({ id: r.id, packageId: r.packageId, subjectGaii: r.subjectGaii ?? null, operatorGaii: r.operatorGaii, reason: r.reason, customText: r.customText ?? null, action: r.action, timestamp: new Date(r.timestamp) }).execute();
     return r;
   },
   async listReviews(this: PostgresKyselyStorage, packageId: string): Promise<OperatorReviewRecord[]> {

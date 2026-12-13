@@ -23,6 +23,8 @@
  * @usage
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
+ *   2026-12-13 — A merge that raises a knowledge package manifest's record past what the operator's
+ *     standing review allows is refused, 403 OPERATOR_REVIEW_LIMIT (security review 2026-12-13, F-13edda7f8b).
  *   2026-12-13 — A merge into a public record whose writer already has a change of it waiting merges onto
  *     that held change (two patches in a row lost the first one's fields), and holds only while that
  *     held change is still the one waiting; a lost race reads again within the merge attempts.
@@ -350,7 +352,9 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         if (badManifest) return fail(badManifest.status, badManifest.code, badManifest.message, badManifest.details);
         // A merged manifest names only an organism its writer is in (secaudit2026nov26 F5).
         const badAudience = await knowledgeManifestAudienceRefusal(storage, key, merged, tagsAfter,
-            { sub: writer, owner: localAccountName(writer), federated: isForeignPrincipal(auth) }, existing?.value, existing?.tags);
+            { sub: writer, owner: localAccountName(writer), federated: isForeignPrincipal(auth) }, existing?.value, existing?.tags,
+            // The record's own visibility, which an operator's restrict holds too (security review 2026-12-13, F-13edda7f8b).
+            { after: levelAfter, before: existing?.visibility });
         if (badAudience) return fail(badAudience.status, badAudience.code, badAudience.message);
         const decisionTool = await decisionToolRefusal(storage, gaii, key, merged);
         if (decisionTool) return fail(decisionTool.status, decisionTool.code, decisionTool.message, decisionTool.details);

@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Organism, federation/peering, notification, extension, scheduler, cortex, and knowledge record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-13 — OperatorReviewRecord.subjectGaii: the namespace of the package copy a review was made on
+ *     (migration 0164; security review 2026-12-13, F-cb6e888508).
  *   2026-12-12 — ScheduledJobRecord.type and ExecutionLogEntry.type take `function` (AI functions phase 2).
  *   2026-11-29 — OrganismRecord.joinApps: the apps that may bring their signed-in person into the
  *     organism (migration 0139; services/organism/app-join.ts).
@@ -799,6 +801,12 @@ export type OperatorReviewAction = 'approve' | 'flag' | 'delist' | 'restrict' | 
 export interface OperatorReviewRecord {
   id: string;                 // UUID
   packageId: string;          // The packages/{uuid}/manifest key
+  /**
+   * The namespace of the manifest copy the review was made on, so the review stays with that package
+   * (services/knowledge/review-reach.ts). Null on a review stored before 2026-12-13 whose package was
+   * gone at the upgrade; such a review is the operator's alone.
+   */
+  subjectGaii?: string | null;
   operatorGaii: string;       // Operator who reviewed
   reason: OperatorReviewReason;
   customText?: string;        // For 'custom' reason

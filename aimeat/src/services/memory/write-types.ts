@@ -10,6 +10,8 @@
  *   MemoryWriteWarning · AfterMemoryWriteReport · MemoryWriteResult
  * @usage import type { MemoryWriteCaller, MemoryWriteResult } from './write.js';
  * @version-history
+ *   2026-12-13 — The refusal code OPERATOR_REVIEW_LIMIT: a knowledge package manifest wider than the
+ *     operator's delist or restrict allows (security review 2026-12-13, F-13edda7f8b).
  *   2026-12-13 — `held` on a write whose new content for a public record waits for the owner, and the
  *     refusal codes TOO_MANY_REQUESTS and TOO_MANY_ITEMS (services/publish-requests/public-update.ts).
  *   2026-11-26 — The refusal code OPERATOR_SERVICE_PREFIX (services/operator-services/write-fence.ts).
@@ -189,6 +191,9 @@ export type MemoryWriteResult =
             // A write of an agent's live crew definition that changes its browser site list, not by
             // the owner in person (QA audit F07b-02).
             | 'OWNER_APPROVES_SITES'
+            // A knowledge package manifest whose audience is wider than the operator's standing delist
+            // or restrict of the package allows (services/knowledge/review-reach.ts).
+            | 'OPERATOR_REVIEW_LIMIT'
             // An agent's write the organism's or the workspace's agent policy holds for a person
             // (services/organism/agent-policy.ts), or one a person declined today.
             | 'AGENT_APPROVAL_REQUIRED' | 'AGENT_APPROVAL_DECLINED' | 'PLACE_AGENTS_STOPPED'

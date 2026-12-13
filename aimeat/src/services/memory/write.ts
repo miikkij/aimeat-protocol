@@ -29,6 +29,9 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-13 — A knowledge package manifest's record is not raised past what the operator's standing
+ *     review allows: the manifest check gets the record's visibility before and after the write (security
+ *     review 2026-12-13, F-13edda7f8b).
  *   2026-12-13 — Step 5b: new content for a record that is public already, by a caller the publish gate
  *     asks the owner about, is held in the writer's grouped request and the record stays as it is; the
  *     result carries `publishRequest` and `held` (services/publish-requests/public-update.ts; finding
@@ -479,7 +482,9 @@ export async function writeMemoryRecord(
     // The writer is the one step 1b' reads.
     const manifestWriter = writesForOwner ? caller.targetGaii : caller.principal;
     const badAudience = await knowledgeManifestAudienceRefusal(storage, input.key, input.value, input.tags ?? existing?.tags,
-        { sub: manifestWriter, owner: localAccountName(manifestWriter), federated: isForeignPrincipal(caller) }, existing?.value, existing?.tags);
+        { sub: manifestWriter, owner: localAccountName(manifestWriter), federated: isForeignPrincipal(caller) }, existing?.value, existing?.tags,
+        // The record's own visibility, which an operator's restrict holds too (security review 2026-12-13, F-13edda7f8b).
+        { after: input.visibility, before: existing?.visibility });
     if (badAudience) return badAudience;
     // An app tool manifest that binds an action its extension marks as the person's own decision
     // (services/app-tools/decision-binding.ts). Any other key answers null without a read.
