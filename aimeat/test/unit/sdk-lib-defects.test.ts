@@ -13,6 +13,7 @@
  *   (the stream and the visitor ticket at the node's address) and aimeat-tunnel (version).
  * @usage pnpm exec vitest run test/unit/sdk-lib-defects.test.ts
  * @version-history
+ *   v1.0.1 - 2026-12-14 - waitFor at cancelled asserts no millisecond bound; its rejection text names the path.
  *   v1.0.0 - 2026-12-14 - Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -124,9 +125,9 @@ describe('aimeat-work', () => {
     const { AIMEAT } = load('aimeat-work.js', {
       session: () => ({ ok: true, data: { tracking_code: 'wk-1', status: 'cancelled', output: null } }),
     });
-    const started = Date.now();
+    // A wait that ran to its timeout rejects with "Work timed out", so the message is the proof; no
+    // millisecond bound (check:unit-clock-bounds: one measures the machine's load in the parallel run).
     await expect(AIMEAT.work.waitFor('wk-1', { interval: 5, timeout: 400 })).rejects.toThrow(/Work cancelled/);
-    expect(Date.now() - started).toBeLessThan(300);
   });
 });
 

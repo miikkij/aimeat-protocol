@@ -9,6 +9,8 @@
  *   policy on a long base64-like value in well under a second, and skips a rule whose label was
  *   retired.
  * @version-history
+ *   v1.1.3 — 2026-12-14 — The slow-rule case writes until the scope is deferred instead of exactly thirty
+ *     times: on a fast machine thirty writes left budget, and the next write used the remainder.
  *   v1.1.2 — 2026-12-14 — The time bounds read the thread's CPU time (test/helpers/thread-cpu.ts), not the
  *     wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.1.1 — 2026-10-21 — The two control patterns get a 1000 ms budget; at 20 ms they timed out under
@@ -19,7 +21,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { unsafeRegexReason, testWithin } from '../../src/services/classification/regex-safety.js';
-import { matchRules, REGEX_TEXT, resetRegexBudgets } from '../../src/services/classification/detect.js';
+import { matchRules, runRules, REGEX_TEXT, resetRegexBudgets } from '../../src/services/classification/detect.js';
 import { defaultPolicy } from '../../src/services/classification/defaults.js';
 import { memoryTarget } from '../../src/services/classification/labels.js';
 import { threadCpuMs } from '../helpers/thread-cpu.js';
@@ -88,8 +90,12 @@ describe('matchRules with regex rules', () => {
     // for a core while other unit files ran beside it.
     const t0 = threadCpuMs();
     // Each write costs this pattern 150 to 500 ms, so thirty would block the node 5 to 15 seconds;
-    // the scope's budget is three seconds a minute.
-    for (let i = 0; i < 30; i++) matchRules(slow, attacker, text);
+    // the scope's budget is three seconds a minute. The writes go on until the scope is deferred, not
+    // a fixed thirty: on a fast machine thirty writes left part of the budget, and the next write ran
+    // the rule for that remainder (94 ms against the 50 below, 2026-12-14).
+    let writes = 0;
+    while (!runRules(slow, attacker, text).deferred && writes < 100) writes++;
+    expect(writes).toBeLessThan(100);
     expect(threadCpuMs() - t0).toBeLessThan(4500);
     // Past its budget the scope's writes cost nothing.
     const t1 = threadCpuMs();
