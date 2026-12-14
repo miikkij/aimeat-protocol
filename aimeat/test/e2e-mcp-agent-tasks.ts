@@ -23,6 +23,7 @@
  *   block above it says why a second node is the only way to reach that state.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-agent-tasks
  * @version-history
+ *   2026-12-14 — The first plan is read back on aimeat_task_get in its own test: two todos, in order.
  *   2026-12-14 — aimeat_task_propose_todos refused to another owner's agent before the first plan, and the task
  *     reads plan-less after it (the plan's read-back is the test after).
  *   2026-10-20 — The feed case reads the deliverable's key in the entry and asserts the task title is
@@ -461,6 +462,9 @@ async function run() {
             ],
         });
         assert(!r.isError, `first plan refused: ${r.text.slice(0, 300)}`);
+        const read = await callTool(runner.session, 'aimeat_task_get', { task_id: runnerTaskId });
+        const todos: Array<{ title: string }> = (JSON.parse(read.text).task ?? JSON.parse(read.text)).todos ?? [];
+        assert(todos.length === 2 && todos[0]?.title === 'Read the brief' && todos[1]?.title === 'Do the work', `the task reads the plan: ${JSON.stringify(todos).slice(0, 300)}`);
     });
 
     // An event reports what THIS step cost, so the task total is the running sum — which is what the

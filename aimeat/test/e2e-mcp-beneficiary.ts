@@ -10,6 +10,9 @@
  *   declares a split against somebody else's revenue.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-beneficiary
  * @version-history
+ *   2026-12-14 — aimeat_admin_possible_payouts runs to its result: a payout whose settlement did not answer is
+ *     held, the operator's agent lists it and marks it arrived, the beneficiary reads the share paid, and the
+ *     provider's and the beneficiary's agents mark nothing.
  *   2026-12-14 — aimeat_commerce_beneficiary_release read back on the beneficiary's released total and the provider's
  *     book; the narrow agent and the beneficiary's own agent are refused and nothing moves.
  *   2026-12-14 — aimeat_commerce_beneficiary_payout quotes and settles over MCP on the x402 test facilitator; the
@@ -496,6 +499,61 @@ await test('MCP: the operator lists the possible payouts; marking an unknown one
   assert(!list.isError && Array.isArray(list.data.possible_payouts), `operator list: ${list.text}`);
   const unknown = await opAgent.session.call('aimeat_admin_possible_payouts', { provider: provider.ghii, nonce: '0xnone', reference: 'r' });
   assert(unknown.isError && /NOT_FOUND/.test(unknown.text), `expected NOT_FOUND, got ${unknown.text}`);
+});
+
+// Rule 2b (2026-12-14): aimeat_admin_possible_payouts runs to its result over MCP. The runner's x402 test
+// facilitator settles a nonce that starts with X402_TEST_UNANSWERED_NONCE_PREFIX and then throws, as a
+// /settle whose answer never came back (commerce/x402-facilitator.ts), so the payout is held as possible.
+await test('MCP: a payout whose settlement did not answer is held; the operator\'s agent lists it and marks it arrived, and the beneficiary reads it paid; other agents are refused', async () => {
+  const split = await provAgent.session.call('aimeat_commerce_beneficiary_split_set', {
+    ext: EXT, action: 'lookup', pool_percent: 50, dynamic: true, capability: 'MCP beneficiary e2e',
+  });
+  assert(!split.isError, `the split again: ${split.text.slice(0, 200)}`);
+  const call = await json(`/v1/ext/${EXT}/lookup`, { method: 'POST', headers: auth(consumer.token), body: JSON.stringify({ pay_to: benef.ghii }) });
+  assert(call.status === 200, `call ${call.status}: ${JSON.stringify(call.body?.error)}`);
+  const book = await provAgent.session.call('aimeat_commerce_beneficiary_earnings', { role: 'provider' });
+  const share = (book.data?.entries ?? []).find((e: any) => e.beneficiaryGhii === benef.ghii && e.status === 'accrued');
+  assert(!book.isError && !!share?.trackingCode, `a new accrued share: ${book.text.slice(0, 300)}`);
+  const rel = await provAgent.session.call('aimeat_commerce_beneficiary_release', { tracking_code: share.trackingCode, beneficiary: benef.ghii });
+  assert(!rel.isError, `release: ${rel.text.slice(0, 200)}`);
+  const quote = await provAgent.session.call('aimeat_commerce_beneficiary_payout', { beneficiary: benef.ghii });
+  assert(!quote.isError && quote.data.payable === true, `quote: ${quote.text.slice(0, 300)}`);
+  const reqs = quote.data.accepts[0];
+  const nonce = '0xdead5e771e' + Date.now().toString(16).padStart(54, '0');
+  const held = await provAgent.session.call('aimeat_commerce_beneficiary_payout', {
+    beneficiary: benef.ghii,
+    payment: {
+      x402Version: 1, scheme: 'exact', network: reqs.network,
+      payload: {
+        signature: '0x' + 'ab'.repeat(65),
+        authorization: {
+          from: '0x2222222222222222222222222222222222222222', to: reqs.payTo, value: reqs.maxAmountRequired,
+          validAfter: '0', validBefore: String(Math.floor(Date.now() / 1000) + 3600), nonce,
+        },
+      },
+    },
+  });
+  assert(held.isError && /X402_SETTLE_UNKNOWN/.test(held.text), `an unanswered settle is held: ${held.text.slice(0, 200)}`);
+
+  const list = await opAgent.session.call('aimeat_admin_possible_payouts', {});
+  const open = (list.data?.possible_payouts ?? []).find((p: any) => p.nonce === nonce);
+  assert(!list.isError && open?.provider === provider.ghii && open?.beneficiary === benef.ghii, `the operator's agent lists it: ${list.text.slice(0, 300)}`);
+  for (const [who, agent] of [['the provider\'s agent', provAgent], ['the beneficiary\'s agent', benefAgent]] as const) {
+    const no = await agent.session.call('aimeat_admin_possible_payouts', { provider: provider.ghii, nonce, reference: '0xfeed' });
+    assert(no.isError, `${who} marked it arrived: ${no.text.slice(0, 200)}`);
+  }
+  const still = await opAgent.session.call('aimeat_admin_possible_payouts', {});
+  assert((still.data?.possible_payouts ?? []).some((p: any) => p.nonce === nonce), 'the refused marks closed nothing');
+
+  const mark = await opAgent.session.call('aimeat_admin_possible_payouts', { provider: provider.ghii, nonce, reference: '0xfeed' });
+  assert(!mark.isError && mark.data.arrived === true && mark.data.entries_paid === 1, `marked arrived: ${mark.text.slice(0, 300)}`);
+  const earned = await benefAgent.session.call('aimeat_commerce_beneficiary_earnings', {});
+  const paid = (earned.data?.entries ?? []).find((x: any) => (x.payout_reference ?? x.payoutReference) === '0xfeed');
+  assert(paid?.status === 'paid', `the beneficiary reads the share paid with the reference: ${JSON.stringify(paid ?? earned.text.slice(0, 300))}`);
+  const closed = await opAgent.session.call('aimeat_admin_possible_payouts', {});
+  assert(!(closed.data?.possible_payouts ?? []).some((p: any) => p.nonce === nonce), 'the possible payout closed');
+  const again = await opAgent.session.call('aimeat_admin_possible_payouts', { provider: provider.ghii, nonce, reference: '0xother' });
+  assert(again.isError && /CONFLICT/.test(again.text), `a second mark changes nothing: ${again.text.slice(0, 200)}`);
 });
 
 console.log(`\n=== MCP BENEFICIARY E2E: ${passed} passed, ${failed} failed ===\n`);

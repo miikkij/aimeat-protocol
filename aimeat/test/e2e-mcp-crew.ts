@@ -8,6 +8,9 @@
  *   from the chat principal) is refused with the pointer to the right tool.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-crew
  * @version-history
+ *   v1.2.0 — 2026-12-14 — The runtime stand-in records each trial's prompt: 6 reads that the runtime ran the
+ *     trial once, and 6b refuses another owner's agent a trial on this agent, with nothing reaching the
+ *     runtime and the crew unchanged.
  *   v1.1.0 — 2026-12-14 — 6: after aimeat_crew_try the published crew is unchanged and no draft is left; the kept
  *     result is read again by try_id when the answer names one.
  *   v1.0.0 — 2026-08-28 — Initial.
@@ -16,7 +19,8 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { TunnelClient } from './helpers/tunnel-harness.js';
-import { ownerSignIn } from './helpers/owner-login.js';
+import { ownerSignIn, registerOwner } from './helpers/owner-login.js';
+import { callTool as callShared, makeAgent, openSession } from './helpers/mcp-session.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -76,6 +80,8 @@ async function callTool(s: Session, name: string, args: Record<string, unknown>)
     return { isError: body?.result?.isError === true || body?.error !== undefined, text, data };
 }
 
+/** Every prompt a trial brought to the runtime stand-in: what reached the agent's runtime. */
+const trials: string[] = [];
 /** The runtime stand-in: validate by looking at the doc, try by echoing the prompt. */
 const BAD_ERRORS = ["agents[0] (r): unknown tool 'taikasauva' (known: app_build, article_fetch, web)"];
 function runtimeReply(f: any): { ok: boolean; result: unknown } {
@@ -84,7 +90,10 @@ function runtimeReply(f: any): { ok: boolean; result: unknown } {
         const bad = (doc.agents ?? []).some((a: any) => (a.tools ?? []).includes('taikasauva'));
         return { ok: true, result: { errors: bad ? BAD_ERRORS : [] } };
     }
-    if (f.capability === 'crew.try') return { ok: true, result: { output: `ran once with: ${f.input?.prompt}`, duration_ms: 7 } };
+    if (f.capability === 'crew.try') {
+        trials.push(String(f.input?.prompt ?? ''));
+        return { ok: true, result: { output: `ran once with: ${f.input?.prompt}`, duration_ms: 7 } };
+    }
     return { ok: false, result: { code: 'UNSUPPORTED', message: `no ${f.capability}` } };
 }
 
@@ -178,6 +187,17 @@ await test('6. aimeat_crew_try runs once and returns the output in one call', as
         const again = await callTool(session, 'aimeat_crew_try', { target_agent_name: agentName, try_id: r.data.try_id });
         assert(!again.isError && again.data.result?.output === 'ran once with: kissoista', `the kept result by try_id: ${again.text.slice(0, 300)}`);
     }
+    assert(trials.filter(p => p === 'kissoista').length === 1, `the runtime ran the trial once: ${JSON.stringify(trials)}`);
+});
+await test('6b. Another owner\'s agent is refused aimeat_crew_try on this agent, and the runtime gets no trial', async () => {
+    const other = await registerOwner(BASE, `mcrewx${stamp}`);
+    const otherAgent = await makeAgent(BASE, other, ['*'], `crewx${stamp.toString(36).slice(-5)}`);
+    const s = await openSession(BASE, otherAgent.token, 'e2e-mcp-crew-other');
+    const r = await callShared(s, 'aimeat_crew_try', { target_agent_name: agentName, doc: goodDoc, prompt: 'vieras', wait_seconds: 5 });
+    assert(r.isError, `another owner's agent ran a trial on ${agentName}: ${r.text.slice(0, 300)}`);
+    assert(!trials.includes('vieras'), `the refused trial reached the runtime: ${JSON.stringify(trials)}`);
+    const get = await callTool(session, 'aimeat_crew_get', { target_agent_name: agentName });
+    assert(!get.isError && get.data.published?.revision === 1 && !get.data.draft, `the crew after the refused trial: ${get.text.slice(0, 300)}`);
 });
 await test('7. aimeat_crew_draft saves, shows in get, and is discarded by omitting doc', async () => {
     const save = await callTool(session, 'aimeat_crew_draft', { target_agent_name: agentName, doc: { ...goodDoc, tags: ['draft'] } });

@@ -11,6 +11,8 @@
  *   Its own node on 28442, whose fixed provider types point at the fake provider.
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-embed.ts
  * @version-history
+ *   v1.0.1 — 2026-12-14 — Test 6 reads the provider stand-in: the agent's embed reached it once, the
+ *     refused call not at all.
  *   v1.0.0 — 2026-09-28 — Initial (V5 of the System 2 plan).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -193,12 +195,15 @@ async function mcpCall(token: string, name: string, args: Record<string, unknown
 
     await test('6. an agent embeds through aimeat_ai_embed; an agent without ai:use is refused', async () => {
       const agent = await connectAgent(a, 'embedder', ['ai:use']);
+      const before = stub.requestsFor('embeddings').length;
       const out = await mcpCall(agent, 'aimeat_ai_embed', { input: ['from the agent'] });
       const text = String(out?.result?.content?.[0]?.text ?? '');
       assert(!out?.result?.isError && JSON.parse(text).embeddings?.length === 1, `tool: ${text.slice(0, 200)}`);
+      assert(stub.requestsFor('embeddings').length === before + 1, 'the provider got the agent\'s one request');
       const reader = await connectAgent(a, 'reader', ['memory:read']);
       const refused = await embed(reader, { input: ['x'] });
       assert(refused.status === 403, `without ai:use: ${refused.status} ${JSON.stringify(refused.body?.error)}`);
+      assert(stub.requestsFor('embeddings').length === before + 1, 'the refused call reached no provider');
     });
   } finally {
     await stopServer(server);

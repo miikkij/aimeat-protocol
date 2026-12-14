@@ -15,6 +15,9 @@
  *   aimeat_app_space_adopt.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-space-adopt
  * @version-history
+ *   v1.1.0 — 2026-12-14 — The MCP tool runs copy and release on a second app, not only the plan: a
+ *     signed-out reader reads the copy, the original is gone after the release, and an agent without
+ *     app:write copies nothing.
  *   v1.0.0 — 2026-12-09 — Initial (app space phase 5).
  */
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
@@ -162,6 +165,44 @@ const enc = encodeURIComponent;
     assert(Array.isArray(d.sources) && d.sources.length === 0, `nothing is left outside the space: ${a.text.slice(0, 300)}`);
     const bad = await callTool(s, 'aimeat_app_space_adopt', { app_id: appId, action: 'move' });
     assert(bad.isError && /action/.test(bad.text), `a wrong action: ${bad.text.slice(0, 200)}`);
+  });
+
+  await test('over MCP the agent copies a second app\'s data into its space and releases the original once the draft is published; an agent without app:write copies nothing', async () => {
+    const slug = `moon${stamp}`;
+    const file = `${slug}.html`;
+    const dataBase = `/v1/pub/${enc(agent.gaii)}/${slug}/data/`;
+    const up = await store(agent.token, `${slug}/data/moon.json`, '{"phase":"full"}');
+    assert(up.status === 201 || up.status === 200, `agent upload: ${up.status} ${JSON.stringify(up.body?.error)}`);
+    const html = ['<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">', `<meta name="aimeat-app" content="${file}">`,
+      `<meta name="demo-data-base" content="${dataBase}">`, '<title>Moon</title></head><body><p>moon</p></body></html>'].join('\n');
+    const pub = await json('/v1/apps', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ filename: file, mime_type: 'text/html', content: b64(html), name: 'Moon', description: 'A second app built the old way.' }) });
+    assert(pub.status === 201 || pub.status === 200, `publish: ${pub.status} ${JSON.stringify(pub.body?.error)}`);
+    const served = await (await fetch(`${BASE}/v1/apps/${enc(owner.name)}/${enc(file)}?mode=inline`)).text();
+    const m = /<script[^>]*id="aimeat-app-ref"[^>]*>([\s\S]*?)<\/script>/.exec(served);
+    const id = m ? (JSON.parse(m[1]!) as { stable_id?: string }).stable_id ?? '' : '';
+    assert(/^app_/.test(id), `stable id: ${id}`);
+    const copied = `${BASE}/v1/apps/${id}/space/files/data/moon.json`;
+
+    const ro = await openSession(BASE, readOnlyAgent.token, 'e2e-adopt-ro');
+    const refused = await callTool(ro, 'aimeat_app_space_adopt', { app_id: id, action: 'copy' });
+    assert(refused.isError, `an agent without app:write copied: ${refused.text.slice(0, 200)}`);
+    const none = await json(`/v1/apps/${id}/space/files`, { headers: auth(owner.token) });
+    assert(none.status === 200 && none.body.data.items.length === 0, `the refused copy wrote nothing: ${JSON.stringify(none.body?.data?.items)}`);
+
+    const s = await openSession(BASE, agent.token, 'e2e-adopt-copy');
+    const copy = await callTool(s, 'aimeat_app_space_adopt', { app_id: id, action: 'copy' });
+    assert(!copy.isError && JSON.parse(copy.text).copied === 1, `copy: ${copy.text.slice(0, 300)}`);
+    const read = await fetch(copied);
+    assert(read.status === 200 && (await read.text()).includes('full'), `a signed-out reader reads the copy: ${read.status}`);
+    const early = await callTool(s, 'aimeat_app_space_adopt', { app_id: id, action: 'release' });
+    assert(early.isError && early.text.includes('STILL_NAMED'), `the release waits for the published page: ${early.text.slice(0, 200)}`);
+    assert((await fetch(`${BASE}${dataBase}moon.json`)).status === 200, 'the refused release deleted nothing');
+    const draft = await json(`/v1/apps/${enc(owner.name)}/${enc(file)}/publish-draft`, { method: 'POST', headers: auth(owner.token), body: '{}' });
+    assert(draft.status === 200 || draft.status === 201, `publish the draft the copy wrote: ${draft.status} ${JSON.stringify(draft.body?.error)}`);
+    const rel = await callTool(s, 'aimeat_app_space_adopt', { app_id: id, action: 'release' });
+    assert(!rel.isError && JSON.parse(rel.text).deleted === 1, `release: ${rel.text.slice(0, 300)}`);
+    assert((await fetch(`${BASE}${dataBase}moon.json`)).status === 404, 'the original is gone');
+    assert((await fetch(copied)).status === 200, 'the copy stays');
   });
 
   finish();

@@ -28,6 +28,8 @@
  *   - Phase 5: clean-up (detach through REST)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-proxy-tools
  * @version-history
+ *   2026-12-14 — The far side records what its echo tool got: 3a reads that the call reached it once,
+ *     3b that the two refused calls did not reach it.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   v1.1.0 — 2026-10-17 — 2b, 3b, 4b: aimeat_mcp_list, aimeat_mcp_call and aimeat_mcp_grant_list miss
  *     only a one-press word (mcp:read, mcp:use), so they are listed (permission ask) and a call is
@@ -74,6 +76,8 @@ async function json(path: string, token: string, opts: RequestInit = {}): Promis
 const UPSTREAM_PORT = Number(new URL(BASE).port || '40251') + 150;
 const UPSTREAM_URL = `http://127.0.0.1:${UPSTREAM_PORT}/mcp`;
 const upstreamTransports = new Map<string, NodeStreamableHTTPServerTransport>();
+/** Every text the far side's echo tool was called with: what reached it, read beside what came back. */
+const echoed: string[] = [];
 const upstream = http.createServer(async (req, res) => {
     const sid = req.headers['mcp-session-id'] as string | undefined;
     if (sid && !upstreamTransports.has(sid)) {
@@ -84,7 +88,10 @@ const upstream = http.createServer(async (req, res) => {
     let transport = sid ? upstreamTransports.get(sid) : undefined;
     if (!transport) {
         const srv = new McpServer({ name: 'e2e-proxy-tools-upstream', version: '1.0.0' });
-        srv.registerTool('echo', { description: 'Repeats its input.', inputSchema: z.object({ text: z.string() }), annotations: { readOnlyHint: true } }, async ({ text }) => ({ content: [{ type: 'text', text: `echo:${text}` }] }));
+        srv.registerTool('echo', { description: 'Repeats its input.', inputSchema: z.object({ text: z.string() }), annotations: { readOnlyHint: true } }, async ({ text }) => {
+            echoed.push(text);
+            return { content: [{ type: 'text', text: `echo:${text}` }] };
+        });
         const created = new NodeStreamableHTTPServerTransport({
             sessionIdGenerator: () => randomUUID(),
             onsessioninitialized: (id: string) => upstreamTransports.set(id, created),
@@ -186,6 +193,7 @@ const SERVER = `ptools${Date.now().toString(36).slice(-5)}`;
         const r = await callTool(sManager, 'aimeat_mcp_call', { server: SERVER, tool: 'echo', arguments: { text: 'hello-proxy' } });
         assert(!r.isError, `call refused: ${r.text}`);
         assert(r.text.includes('echo:hello-proxy'), `the far side's answer did not come back: ${r.text}`);
+        assert(echoed.filter(t => t === 'hello-proxy').length === 1, `the far side was called once with the input: ${JSON.stringify(echoed)}`);
     });
     await test('3b. aimeat_mcp_call is refused with the allow address without mcp:use, and another owner\'s agent is refused the server', async () => {
         // Listed since 2026-10-17 (permission ask): a one-press permission keeps the tool on the list and the call is refused with the allow address.
@@ -193,6 +201,7 @@ const SERVER = `ptools${Date.now().toString(36).slice(-5)}`;
         assert(r.isError && r.offered && /^SCOPE_DENIED/.test(r.text) && r.text.includes('/v1/allow?') && !r.text.includes('echo:x'), `the reader called a tool: ${r.text}`);
         const other = await callTool(sStranger, 'aimeat_mcp_call', { server: SERVER, tool: 'echo', arguments: { text: 'stolen' } });
         assert(other.isError && other.offered, `the stranger called alice's server: ${other.text}`);
+        assert(!echoed.includes('x') && !echoed.includes('stolen'), `a refused call reached the far side: ${JSON.stringify(echoed)}`);
         assert(!other.text.includes('echo:stolen'), 'the far side answered the stranger');
     });
 

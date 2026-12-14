@@ -40,6 +40,8 @@
  *   - The account's own tools: secrets, access, usage report, agent statistics
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-admin-tools
  * @version-history
+ *   v1.5.1 — 2026-12-14 — aimeat_admin_sso_update read back on aimeat_admin_sso_get: the name and the
+ *     login visibility are stored, not only answered.
  *   v1.5.0 — 2026-12-14 — aimeat_admin_sso_idp_metadata read back on aimeat_admin_sso_get; aimeat_secret_host_set
  *     read back on the owner's REST vault and the list tool, with the refused addresses absent.
  *   v1.4.0 — 2026-12-13 — aimeat_admin_owner_delete: refused to the ordinary owner's agent, for an active
@@ -170,6 +172,9 @@ await test("aimeat_admin_sso_update: refused to the ordinary owner's agent, the 
     assert(mid.data.connection?.name === 'MCP Org', `the refused rename landed: ${short(mid.data.connection)}`);
     const r = await callTool(opAdmin, 'aimeat_admin_sso_update', { id: SSO_ID, name: 'MCP Org Renamed', login_visibility: 'hidden' });
     assert(!r.isError && r.data.connection?.name === 'MCP Org Renamed', `operator sso_update: ${r.text.slice(0, 300)}`);
+    const after = await callTool(opAdmin, 'aimeat_admin_sso_get', { id: SSO_ID });
+    assert(after.data.connection?.name === 'MCP Org Renamed' && after.data.connection?.login_visibility === 'hidden',
+        `the operator reads the rename stored: ${short(after.data.connection)}`);
     const bad = await callTool(opAdmin, 'aimeat_admin_sso_update', { id: SSO_ID, login_visibility: 'everywhere' });
     // Refused by the catalog schema (an enum) before the handler; either way nothing is stored.
     assert(bad.isError && /listed|hidden/.test(bad.text), `bad visibility: ${bad.text.slice(0, 200)}`);

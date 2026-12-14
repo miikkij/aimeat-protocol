@@ -16,11 +16,14 @@
  *   directory members, while one put to the emptied group waits with reason group-empty.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=organism-directory-groups
  * @version-history
+ *   v1.1.0 -- 2026-12-14 -- aimeat_organism_groups_settings over MCP on the bound organism: the creator's
+ *     agent sets suggest and the creator reads it, a plain member's agent is ACCESS_DENIED and the mode stays.
  *   v1.0.0 -- 2026-12-05 -- Initial, with the feature.
  */
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
 import { requireCleanSsoState } from './helpers/sso-state.js';
 import { BASE, assert, finish, json, test } from './helpers/harness.js';
+import { callTool, makeAgent, openSession } from './helpers/mcp-session.js';
 
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
 const STAMP = Date.now().toString(36).slice(-6);
@@ -259,6 +262,22 @@ await test('auto: every directory group gets a linked group, a hand-made group i
     const unlinked = await saveGroup(A, 'support', { name: 'Support', directory_group: null });
     assert(unlinked.status === 200 && !unlinked.body.data.group.directory && sorted(unlinked.body.data.group.members) === sorted([users[0]!, users[1]!]),
         `unlinking keeps the members by hand: ${unlinked.status} ${short(unlinked.body)}`);
+});
+
+await test('over MCP the creator\'s agent sets the mode and the creator reads it; a plain member\'s agent changes nothing', async () => {
+    const modeNow = async () => (await groupsOf(A)).body.data.directory?.mode;
+    const memberAgent = await makeAgent(BASE, P, ['organism:read', 'organism:write']);
+    const ms = await openSession(BASE, memberAgent.token, 'e2e-directory-groups-member');
+    const refused = await callTool(ms, 'aimeat_organism_groups_settings', { organism_id: org, directory_mode: 'suggest' });
+    assert(refused.isError === true && refused.text.startsWith('ACCESS_DENIED: '), `a plain member's agent changed the mode: ${refused.text.slice(0, 200)}`);
+    assert(await modeNow() === 'manual', 'the refused change left the mode manual');
+    const agent = await makeAgent(BASE, A, ['organism:read', 'organism:write']);
+    const s = await openSession(BASE, agent.token, 'e2e-directory-groups-creator');
+    const set = await callTool(s, 'aimeat_organism_groups_settings', { organism_id: org, directory_mode: 'suggest' });
+    assert(set.isError === false && set.data.directory?.mode === 'suggest', `the creator's agent sets suggest: ${set.text.slice(0, 300)}`);
+    assert(await modeNow() === 'suggest', 'the creator reads the mode the agent set');
+    const back = await callTool(s, 'aimeat_organism_groups_settings', { organism_id: org, directory_mode: 'manual' });
+    assert(back.isError === false && await modeNow() === 'manual', `back to manual: ${back.text.slice(0, 200)}`);
 });
 
 await test('a directory delete leaves the linked group in place, empty, and says so', async () => {
