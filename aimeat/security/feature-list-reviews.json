@@ -225,7 +225,7 @@
       "digest": "sha256:23301da1d3e36835ad7ea58a"
     },
     "11. Served libraries and the Design Book": {
-      "reviewedOn": "2026-12-13",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/src/data/library-packs",
         "aimeat/src/tool-catalog/definitions/designbook.ts",
@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:554c17962c0f41cceeaeec15"
+      "digest": "sha256:a577bf243922d453059f3047"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-13",
@@ -1113,24 +1113,24 @@
       "aimeat/src/services/app/rollback-ops.ts": "28a9a08c2d3dd15b"
     },
     "11. Served libraries and the Design Book": {
-      "aimeat/src/data/library-packs/cortex.ts": "c5ee5eda59077be9",
-      "aimeat/src/data/library-packs/sdk-ai.ts": "53b29a5434d9df18",
-      "aimeat/src/data/library-packs/sdk-app-space.ts": "4ccb6359c711478d",
-      "aimeat/src/data/library-packs/sdk-calendar-print.ts": "7ce80495af762d55",
-      "aimeat/src/data/library-packs/sdk-datapackage.ts": "7a3d4cea84ada9e1",
-      "aimeat/src/data/library-packs/sdk-decide.ts": "98c1a25253bc5eb2",
-      "aimeat/src/data/library-packs/sdk-intake-connect.ts": "b546d3f81dc36480",
-      "aimeat/src/data/library-packs/sdk-labels.ts": "9f31f95039f0f126",
-      "aimeat/src/data/library-packs/sdk-living.ts": "92600357aae8cb3a",
-      "aimeat/src/data/library-packs/sdk-offline.ts": "96f969b7cf75889b",
-      "aimeat/src/data/library-packs/sdk-parties.ts": "d2838f150aa66604",
+      "aimeat/src/data/library-packs/cortex.ts": "901da7ef79579901",
+      "aimeat/src/data/library-packs/sdk-ai.ts": "0d94376d1f26ccba",
+      "aimeat/src/data/library-packs/sdk-app-space.ts": "619e3ad555e0bbdd",
+      "aimeat/src/data/library-packs/sdk-calendar-print.ts": "81a1dcf9e263ffe6",
+      "aimeat/src/data/library-packs/sdk-datapackage.ts": "8745980bcb990116",
+      "aimeat/src/data/library-packs/sdk-decide.ts": "9ec6d0ab969e6504",
+      "aimeat/src/data/library-packs/sdk-intake-connect.ts": "127422083d4b6a43",
+      "aimeat/src/data/library-packs/sdk-labels.ts": "c4017637f8bf1d5e",
+      "aimeat/src/data/library-packs/sdk-living.ts": "5f2f8349bc116812",
+      "aimeat/src/data/library-packs/sdk-offline.ts": "760a82cccc306020",
+      "aimeat/src/data/library-packs/sdk-parties.ts": "44523bd4cfd1cf45",
       "aimeat/src/data/library-packs/sdk-prompt.ts": "206aa7682b3c2ba0",
-      "aimeat/src/data/library-packs/sdk-refinery.ts": "021747beff86728b",
+      "aimeat/src/data/library-packs/sdk-refinery.ts": "d9e47fb5c06d3cf9",
       "aimeat/src/data/library-packs/sdk-ui.ts": "976a67398d8fd897",
-      "aimeat/src/data/library-packs/sdk-validate.ts": "f5d19d902b3f8c86",
-      "aimeat/src/data/library-packs/sdk-webhook.ts": "e8cd8123c3d9d65a",
-      "aimeat/src/data/library-packs/sdk-workflows.ts": "dc115c7a8cb4c58a",
-      "aimeat/src/data/library-packs/sdk.ts": "4c61bc8b2b70e9d6",
+      "aimeat/src/data/library-packs/sdk-validate.ts": "5b1f09c2b0a30ce5",
+      "aimeat/src/data/library-packs/sdk-webhook.ts": "a4b5e7309e65bfc3",
+      "aimeat/src/data/library-packs/sdk-workflows.ts": "d2b2659f1aa91ae2",
+      "aimeat/src/data/library-packs/sdk.ts": "ce910ba3ed74c679",
       "aimeat/src/data/library-packs/translations.ts": "ae680fa0f16d1aae",
       "aimeat/src/data/library-packs/types.ts": "e9a3a4616aabd40e",
       "aimeat/src/data/library-packs/vendored-creative.ts": "66c1d5ccec36808f",
