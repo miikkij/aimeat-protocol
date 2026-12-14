@@ -672,14 +672,14 @@
       "note": "The repo copy is the source of node:aimeat-design-language; security/design-language-publish.json and pnpm check:design-language-publish say whether the node holds this text."
     },
     "project:aimeat-frontend-verify": {
-      "reviewedOn": "2026-12-12",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/scripts/sandbox.ts",
         "aimeat/scripts/sandbox-machines.ts",
         "aimeat/scripts/ui-compare.ts",
         "aimeat/src/services/builder/app-prompt.ts"
       ],
-      "digest": "sha256:21955e4b3a581874464fd449",
+      "digest": "sha256:676811c63bb5b91596fda8a8",
       "note": "It sends the check to the sandbox node and to ui:compare; its measuring gate is served to app builders in build-app-prompt.ts and the two are kept in step."
     },
     "project:aimeat-imagery": {
@@ -760,20 +760,20 @@
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
-      "reviewedOn": "2026-12-09",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/scripts/sandbox.ts"
       ],
-      "digest": "sha256:47899da5aff9d5064844f448",
+      "digest": "sha256:5bbab6c6e634df0e7094f70a",
       "note": "It checks pages on the session's sandbox node; its viewports follow skill aimeat-frontend-verify."
     },
     "agent:change-prover": {
-      "reviewedOn": "2026-12-11",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/scripts/sandbox.ts",
         "aimeat/test/unit/publish-history-retention.test.ts"
       ],
-      "digest": "sha256:a492ed2be9b9a70fb8b15b38",
+      "digest": "sha256:3e9cd7f81ed48a6a4378b0df",
       "note": "It restarts the session's sandbox with --stop and a plain run, reads .sandbox.json, and names the retention test as the way a unit test reaches both backends."
     },
     "agent:gatekeeper": {
@@ -804,20 +804,20 @@
       "note": "It writes to the node and to docs/pitfalls.md by the homes CLAUDE.md names. It restates the pitfalls header's rule for a new section, and the workspace ids and decision_record call that aimeat-organism-records also states."
     },
     "agent:ui-conformance": {
-      "reviewedOn": "2026-12-09",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/scripts/sandbox.ts"
       ],
-      "digest": "sha256:47899da5aff9d5064844f448",
+      "digest": "sha256:5bbab6c6e634df0e7094f70a",
       "note": "It checks pages on the session's sandbox node against the decisions the lead points it at."
     },
     "agent:ui-design-review": {
-      "reviewedOn": "2026-12-12",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/scripts/sandbox.ts",
         ".claude/rules/page-guidance.md"
       ],
-      "digest": "sha256:708da4860ccceec03b2dd646",
+      "digest": "sha256:6514ddf50a4c701bd08ecf3d",
       "note": "It looks at pages on the session's sandbox node and judges them by the page-guidance rule and skill aimeat-design-language."
     }
   },
@@ -987,9 +987,9 @@
       "aimeat/src/services/themes/selkea.ts": "a3b114f330b702df"
     },
     "project:aimeat-frontend-verify": {
-      "aimeat/scripts/sandbox.ts": "4a9dcd85e9615499",
+      "aimeat/scripts/sandbox.ts": "248dea228bf82418",
       "aimeat/scripts/sandbox-machines.ts": "11ee6d5409f9fb26",
-      "aimeat/scripts/ui-compare.ts": "5db1f174d56d40f5",
+      "aimeat/scripts/ui-compare.ts": "9ed3d0f9992a610d",
       "aimeat/src/services/builder/app-prompt.ts": "b9514b8e1ecf1f13"
     },
     "project:aimeat-imagery": {
@@ -1193,7 +1193,7 @@
       "aimeat/test/run-e2e-ci.ts": "a3200db9518507ee"
     },
     "agent:browser-verifier": {
-      "aimeat/scripts/sandbox.ts": "4a9dcd85e9615499"
+      "aimeat/scripts/sandbox.ts": "248dea228bf82418"
     },
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "bfab8a02cb686f71",
@@ -1208,10 +1208,10 @@
       ".claude/skills/aimeat-organism-records/SKILL.md": "13283f127034ab15"
     },
     "agent:ui-conformance": {
-      "aimeat/scripts/sandbox.ts": "4a9dcd85e9615499"
+      "aimeat/scripts/sandbox.ts": "248dea228bf82418"
     },
     "agent:ui-design-review": {
-      "aimeat/scripts/sandbox.ts": "4a9dcd85e9615499",
+      "aimeat/scripts/sandbox.ts": "248dea228bf82418",
       ".claude/rules/page-guidance.md": "84a20d7272a43768"
     },
     "node:aimeat-goal-recipes": {
@@ -1283,7 +1283,7 @@
       "aimeat/src/static/sdk-libs/app-space/index.js": "4e67604a6dbe9626"
     },
     "agent:change-prover": {
-      "aimeat/scripts/sandbox.ts": "4a9dcd85e9615499",
+      "aimeat/scripts/sandbox.ts": "248dea228bf82418",
       "aimeat/test/unit/publish-history-retention.test.ts": "180987fed9a6b3c7"
     },
     "project:aimeat-coherence-review": {
