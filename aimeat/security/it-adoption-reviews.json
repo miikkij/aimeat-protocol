@@ -110,7 +110,7 @@
         "aimeat/src/services/federation/network/agreement-member.ts",
         "aimeat/src/services/federation/network/agreement-handover.ts"
       ],
-      "digest": "sha256:43234ba78b63868a11b0fa56"
+      "digest": "sha256:36e3655e075aea4fa810e2d5"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-14",
@@ -470,7 +470,7 @@
       "aimeat/src/routes/scim/scim-agents.ts": "76da6b3a4b952b21",
       "aimeat/src/services/sso/scim-agents.ts": "2f807974bdb00125",
       "aimeat/src/services/agent/stop-all.ts": "cd6e0573b6425083",
-      "aimeat/src/routes/federation-peer/agreements.ts": "8a95f228bcbcca81",
+      "aimeat/src/routes/federation-peer/agreements.ts": "9e789afb85ab1de9",
       "aimeat/src/services/federation/network/agreement-hub.ts": "b4cfdaac17c9dd1e",
       "aimeat/src/services/federation/network/agreement-member.ts": "4046fe988ccb6a92",
       "aimeat/src/services/federation/network/agreement-handover.ts": "a1b65f57dcc27b7d"
