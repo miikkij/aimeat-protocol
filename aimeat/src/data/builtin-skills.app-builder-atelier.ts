@@ -13,6 +13,8 @@
  * @structure APP_BUILDER_ATELIER_SKILL_ENTRY
  * @usage import { APP_BUILDER_ATELIER_SKILL_ENTRY } from './builtin-skills.app-builder-atelier.js';
  * @version-history
+ *   2026-12-14 — ADDITIVE, step 7: both languages, and a broken header in the builder's own
+ *     screenshot stops the build. Both stood only in AGENTS.md until it was cut to a standalone file.
  *   2026-12-11 — ADDITIVE: a field that adds a person is personPicker (kit 0.74.0), never a bare
  *     account-name input.
  *   2026-12-09 — ADDITIVE, step 1: the app's own content goes in the app's own space, a team's data
@@ -559,10 +561,11 @@ changed after you fetched it says so.
 6. **Imagery** — generate at most ONE hero and ONE empty-state image without asking
    (\`aimeat_image_generate\` → storage URL; the spec contains the style-word tables). Check the
    \`atelier.img.*\` cache first; never inline a data: URI. Zero images still looks finished.
-7. **Verify** — ${ATELIER_SIZE_MATRIX}, both themes, and the phone and the
+7. **Verify** — ${ATELIER_SIZE_MATRIX}, both themes and both languages, and the phone and the
    desktop each as the layout the specification's part \`screens\` asks for (the desktop is never
    the phone column stretched), no horizontal scroll, every state
-   reachable, no console errors. Read the console with the browser's own warnings as well, for
+   reachable, no console errors. A broken header in your own screenshot is a reason to stop and
+   fix it, whatever else passed. Read the console with the browser's own warnings as well, for
    several seconds while the app works, and run an app that computes every frame once with the
    JavaScript compiler off (\`--js-flags=--jitless\`): the specification's "Finishing" says how
    and what passes. The checklist to go through is the platform section \`verify\`

@@ -17,12 +17,14 @@
  *   - REPLACED RULES STAYED. On 2026-11-25 AGENTS.md still said `pnpm ready` ran on GitHub on a
  *     ready/<session> branch and that the full sweep waited for approval, and three guides still
  *     named `pnpm gate` as the last step, ten days after CLAUDE.md replaced both.
- * @structure liveCountProblems(text, file) · missingAgentsRules(text) ·
+ * @structure liveCountProblems(text, file) · agentsSizeProblems(bytes) · missingAgentsRules(text) ·
  *   supersededProblems(text, file) · instructionPathProblems(text, file, exists)
  * @version-history
  *   v1.0.0 -- 2026-11-15 -- Initial (instruction review 2026-11-14, TP8.1 and TP8.5).
  *   v1.1.0 -- 2026-11-26 -- AGENTS.md must carry the merge rule, and supersededProblems() refuses a
  *     line that states a rule CLAUDE.md has replaced (wish-same-repo-tooling-for-codex-and-claude-code-agents-md-held-t).
+ *   v1.2.0 -- 2026-12-14 -- agentsSizeProblems(): AGENTS.md has a size ceiling of its own
+ *     (wish-agents-md-karsitaan-toimii-yksin-kovat-rajat-tarkat-komennot).
  */
 
 /**
@@ -88,6 +90,25 @@ export function supersededProblems(text, file) {
         }
     });
     return out;
+}
+
+/**
+ * The size AGENTS.md may reach. Codex and the other agents read the whole file on every task. On
+ * 2026-12-14 it was 14,893 bytes and sent them on to read all of CLAUDE.md (36 kB), and about a
+ * third of it was app-building guidance the node skill already held. It was cut to a standalone
+ * file of about 7.6 kB: hard limits, exact commands, when to stop, and where to read more. The
+ * ceiling keeps it there; raising it is a decision to make out loud, with the reason here.
+ */
+export const AGENTS_CEILING_BYTES = 8_000;
+
+/**
+ * AGENTS.md over its ceiling.
+ * @param {number} bytes
+ * @returns {string[]}
+ */
+export function agentsSizeProblems(bytes) {
+    if (bytes <= AGENTS_CEILING_BYTES) return [];
+    return [`AGENTS.md is ${bytes} bytes, over the ${AGENTS_CEILING_BYTES} ceiling. Move what holds only for some work to the file the "Where to read more" table names, or raise AGENTS_CEILING_BYTES in scripts/lib/instruction-rules.mjs with the reason in the same change.`];
 }
 
 /**

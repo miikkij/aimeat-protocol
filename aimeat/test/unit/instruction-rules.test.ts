@@ -6,9 +6,10 @@
  *   sentences the instruction review of 2026-11-14 found and on the ones that must pass.
  * @version-history
  *   v1.0.0 -- 2026-11-15 -- Initial.
+ *   v1.1.0 -- 2026-12-14 -- The size ceiling of AGENTS.md (agentsSizeProblems).
  */
 import { describe, expect, it } from 'vitest';
-import { instructionPathProblems, liveCountProblems, missingAgentsRules, supersededProblems } from '../../scripts/lib/instruction-rules.mjs';
+import { AGENTS_CEILING_BYTES, agentsSizeProblems, instructionPathProblems, liveCountProblems, missingAgentsRules, supersededProblems } from '../../scripts/lib/instruction-rules.mjs';
 
 describe('a live count in CLAUDE.md', () => {
     it('refuses the counts that went stale', () => {
@@ -37,6 +38,19 @@ describe('what AGENTS.md has to carry', () => {
         const text = '## This repository is public\nNothing names an organisation node.\nAsk first: release tags and CI builds.\n'
             + 'Finished work reaches `main` through `pnpm ready`, and nobody is asked.';
         expect(missingAgentsRules(text)).toEqual([]);
+    });
+});
+
+describe('the size of AGENTS.md', () => {
+    it('refuses a file over the ceiling and names the ceiling', () => {
+        const problems = agentsSizeProblems(AGENTS_CEILING_BYTES + 1);
+        expect(problems).toHaveLength(1);
+        expect(problems[0]).toContain(String(AGENTS_CEILING_BYTES));
+    });
+
+    it('passes a file at the ceiling or under it', () => {
+        expect(agentsSizeProblems(AGENTS_CEILING_BYTES)).toEqual([]);
+        expect(agentsSizeProblems(0)).toEqual([]);
     });
 });
 

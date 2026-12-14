@@ -46,11 +46,13 @@
  *     rule CLAUDE.md has replaced (supersededProblems).
  *   v1.4.0 -- 2026-12-11 -- The em-dash ban also reads the rule files in .claude/rules/, rewritten
  *     free of them in the documentation audit of 2026-12-11 (fourteen had drifted in unchecked).
+ *   v1.5.0 -- 2026-12-14 -- AGENTS.md has a size ceiling of its own (agentsSizeProblems), after it
+ *     was cut to a standalone file.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, matchesGlob } from 'node:path';
-import { instructionPathProblems, liveCountProblems, missingAgentsRules, supersededProblems } from './lib/instruction-rules.mjs';
+import { AGENTS_CEILING_BYTES, agentsSizeProblems, instructionPathProblems, liveCountProblems, missingAgentsRules, supersededProblems } from './lib/instruction-rules.mjs';
 
 const REPO = join(process.cwd(), '..');
 const CLAUDE_MD = join(REPO, 'CLAUDE.md');
@@ -232,6 +234,12 @@ function main(): void {
     for (const file of [...agents, ...agentsMd]) problems.push(...instructionPathProblems(readFileSync(file, 'utf-8'), rel(file), exists));
     // 5. AGENTS.md carries the rules that bite before an agent would find them in CLAUDE.md.
     if (agentsMd.length) problems.push(...missingAgentsRules(readFileSync(AGENTS_MD, 'utf-8')));
+    //    And it stays short: Codex and the other agents read all of it on every task.
+    if (agentsMd.length) {
+        const agentsBytes = readFileSync(AGENTS_MD).length;
+        console.log(`  AGENTS.md: ${agentsBytes} bytes, ceiling ${AGENTS_CEILING_BYTES}`);
+        problems.push(...agentsSizeProblems(agentsBytes));
+    }
     // 6. No live count that grows by design in the files every session or agent reads first.
     for (const file of [CLAUDE_MD, ...agentsMd]) problems.push(...liveCountProblems(readFileSync(file, 'utf-8'), rel(file)));
     // 7. No rule CLAUDE.md has replaced, in the files an agent reads instead of it or beside it:
