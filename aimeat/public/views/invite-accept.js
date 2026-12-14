@@ -18,6 +18,9 @@
  *   accept-as-me (email-matched) OR wrong-account panel (sign out / switch account).
  * @usage routed at /v1/invite?token=<token> by spa.html
  * @version-history
+ *   v1.7.0 — 2026-12-14 — The node's sign-in providers ("Continue with Microsoft") stand under the
+ *     invitation's summary and above the fields, with "or" under them (AskPageFirst). Under "or" at the
+ *     foot, the provider an organisation node uses was the last thing on the page.
  *   v1.0.0 — 2026-07-04 — Initial (email invitations for unregistered users).
  *   v1.0.1 — 2026-07-04 — React to the auth 'logout' event too, so an in-page logout flips back to
  *     the register form instead of leaving the stale accept-as-me button.
@@ -57,7 +60,7 @@ import { api } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { showLoginModal, logout } from '/js/services/auth.js';
 import { useSession } from '/js/use-session.js';
-import { AskPage } from '/components/AskPage.js';
+import { AskPage, AskPageFirst } from '/components/AskPage.js';
 import { Action, Loud } from '/components/Action.js';
 import { Box } from '/components/Box.js';
 import { Fields } from '/components/Field.js';
@@ -371,14 +374,17 @@ export default function InviteAccept() {
       or=${tr('invite.or', 'OR')}
       ways=${html`
         ${codeSent ? html`<${Action} onClick=${requestCode} disabled=${submitting}>${tr('invite.confirmResend', 'Send a new code')}<//>` : null}
-        ${providers.map((p) => html`
-          <${Action} key=${p.id} onClick=${() => socialSignIn(p)}>
-            ${fill(tr('invite.continueWith', 'Continue with {label}'), { label: p.label || p.id })}
-          <//>`)}
         <${Action} onClick=${signInInstead}>
           ${tr('invite.signInInstead', 'Already have an account? Sign in')}
         <//>`}>
       ${summary}
+      ${providers.length ? html`
+        <${AskPageFirst} or=${tr('invite.or', 'OR')}>
+          ${providers.map((p) => html`
+            <${Action} key=${p.id} onClick=${() => socialSignIn(p)}>
+              ${fill(tr('invite.continueWith', 'Continue with {label}'), { label: p.label || p.id })}
+            <//>`)}
+        <//>` : null}
       <${Fields}>
         <${TextField} label=${tr('invite.emailLabel', 'Your email')} type="email" value=${inv.email || ''} readOnly />
         <${TextField} label=${tr('invite.usernameLabel', 'Choose a username')} autoFocus=${!codeSent} value=${form.username}

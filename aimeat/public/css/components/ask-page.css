@@ -6,6 +6,7 @@
  *   middle of the window, the question in the Object box (box.css, poster.css), who asks at its top,
  *   the ways to answer at its foot. Colours from the style; no corner, frame or shadow of its own.
  * @version-history
+ *   v1.1.0 — 2026-12-14 — .ask-page-first: ways in before the form (AskPageFirst).
  *   v1.0.0 — 2026-09-27 — Initial: the column and the parts of the app-grant consent page
  *     (css/views/app-grant.css .agr-*) and of the invitation page (css/views/invite-accept.css
  *     .inv-*), one look for both (page group G9).
@@ -91,6 +92,11 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 0.6rem;
+}
+
+/* Ways in before the form (AskPageFirst): under what the person needs to know, the "or" under them. */
+.ask-page-first {
+  margin-top: 1rem;
 }
 
 /* It often opens in a small popup: keep the answer reachable on a short window. */

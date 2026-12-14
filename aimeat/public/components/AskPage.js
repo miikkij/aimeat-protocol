@@ -10,11 +10,13 @@
  *   other ways in. While there is nothing to ask yet, one quiet sentence stands in the box's place.
  *   A page passes the words, the parts and what each way does; it never writes a class. Its look is
  *   css/components/ask-page.css, the Object box of Box.js and the Avatar of Avatar.js.
- * @structure AskPage({ message, who, tag, title, doors, or, ways, children })
+ * @structure AskPage({ message, who, tag, title, doors, or, ways, children }) · AskPageFirst({ or, children })
  * @usage html`<${AskPage} title=${t('x.title')}
  *     who=${{ name, meta: origin, text: 'A', mark: html`<${Mark} kind="status" tone="fine">…<//>` }}
  *     doors=${html`<${Action} onClick=${no}>…<//><${Loud} onClick=${yes}>…<//>`}>…<//>`
  * @version-history
+ *   v1.1.0 — 2026-12-14 — AskPageFirst: ways in that stand before the form, with the "or" word under
+ *     them (the invitation page's sign-in providers).
  *   v1.0.0 — 2026-09-27 — Initial: the app-grant consent card (views/app-grant.js, .agr-*) and the
  *     invitation card (views/invite-accept.js, .inv-*) as one component (page group G9).
  */
@@ -58,6 +60,18 @@ export function AskPage({ message, who, tag, title, doors, or, ways, children })
           <div class="ask-page-ways">${ways}</div>` : null}
       <//>
     </div>`;
+}
+
+/**
+ * Ways in that come before the form, with the "or" word under them: a node's sign-in providers on a
+ * page whose form makes an account, where the provider is the sign-in the node's people are meant to
+ * use. A page puts it in AskPage's children, after what the person needs to know and before the
+ * fields. `or`: the word under the ways.
+ */
+export function AskPageFirst({ or, children }) {
+  return html`
+    <div class="ask-page-ways ask-page-first">${children}</div>
+    ${or ? html`<div class="ask-page-or">${or}</div>` : null}`;
 }
 
 export default AskPage;
