@@ -16,9 +16,10 @@
  *   here copies its bytes into the owner's bucket under the icon key.
  *
  *   The stored file is read through services/file-refs.ts resolveFileRef (the read guard and the
- *   caller's classification reader, as GET /v1/storage/{key} reads), always in the caller's own
- *   namespace, and it must be allowed to leave, because the icon is served to anybody: a file the
- *   caller may not see answers as absent, and a file whose label keeps it in its organism is refused.
+ *   caller's classification reader, as GET /v1/storage/{key} reads), in the caller's own namespace
+ *   or, named `<owner@node>/<key>`, in another namespace of the caller's own account, and it must be
+ *   allowed to leave, because the icon is served to anybody: a file the caller may not see answers
+ *   as absent, and a file whose label keeps it in its organism is refused.
  *
  *   Authorisation stays with the caller, as in screenshot-store.ts: the route passes its gate,
  *   which runs after the app lookup and before the input check; the MCP handler resolves the
@@ -30,13 +31,16 @@
  * @version-history
  *   v1.0.0 — 2026-11-15 — Extracted from POST /v1/apps/:owner/:filename/icon (routes/apps/icon.ts),
  *     with `storageKey` added (wish-kirjautumista-vaativa-sovellus-asentuu-puhelimeen-ja-agentti).
+ *   v1.1.0 — 2026-12-14 — `storageKey` may name a file of the caller's own account by reference
+ *     (`<owner@node>/<key>`), read with the guard aimeat_storage_download uses, so an agent sets an
+ *     icon from a picture its owner's extension made (wish-icon-upload-omistajan-agentti-asettaa-ikonin-omistajan-tiedo).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AppRecord } from '../../storage/types/apps.js';
 import type { ContentReader } from '../classification/reader.js';
 import { fileTarget } from '../classification/labels.js';
-import { resolveFileRef, fileRefFor } from '../file-refs.js';
+import { resolveFileRef, fileRefFor, parseFileRef } from '../file-refs.js';
 import { emitChange } from '../event-bus.js';
 import { decodeStrictBase64 } from '../../utils/base64.js';
 import { localAccountName } from '../../utils/gaii.js';
@@ -83,26 +87,40 @@ function isPng(data: Buffer): boolean {
 }
 
 /**
- * The bytes of a file the caller stored, read from the caller's own namespace through its reader,
- * and allowed to leave as a public picture. A file the caller may not see is absent.
+ * The bytes of a file the caller stored, or of a file of the caller's own account named by reference
+ * (`<owner@node>/<key>`), read through the caller's reader and allowed to leave as a public picture.
+ * A file the caller may not see is absent.
  */
 async function callerStoredBytes(
   deps: { storage: Storage; config: AimeatConfig }, reader: ContentReader, key: string, appRef: string,
 ): Promise<{ ok: true; data: Buffer } | AppIconRefusal> {
-  const owner = reader.identity;
-  const missing = refuse(404, 'NOT_FOUND', `You have no stored file "${key}". Upload the PNG with aimeat_storage_upload first, then name its key here.`);
-  if (!owner) return missing;
-  // The reference is built here with the caller's own identity, so a key shaped like another
-  // person's reference ("bob@node/x.png") is a key in the caller's namespace, never a foreign read.
-  const resolved = await resolveFileRef(deps.storage, deps.config, fileRefFor(owner, key), {
-    gaii: owner, sub: reader.auth?.sub, owner: reader.auth?.owner, reader,
+  const caller = reader.identity;
+  const missing = refuse(404, 'NOT_FOUND', `You have no stored file "${key}". Upload the PNG with aimeat_storage_upload first, then name its key here; a file of your owner is named "<owner@node>/<key>".`);
+  if (!caller) return missing;
+  // A reference to ANOTHER namespace is followed only inside the caller's own account: the owner,
+  // or an agent of the same owner, as aimeat_storage_download reads it. An agent's pictures are in
+  // its owner's storage when the owner's app or extension made them, and until 2026-12-14 the
+  // agent could hand none of them over (an app's tool made the owner's icon options, and the
+  // agent's icon_upload answered NOT_FOUND). The read is the same guard as that download: the file
+  // must be one the caller may read (an owner's file the owner made readable to their own agents,
+  // visibility 'owner'), so an icon reaches no file the caller could not already download. A
+  // reference into another account stays a key in the caller's namespace, never a foreign read.
+  const named = parseFileRef(key, caller);
+  const own = !named.gaii.startsWith('ext:') && localAccountName(named.gaii) === localAccountName(caller);
+  const ref = own ? fileRefFor(named.gaii, named.key) : fileRefFor(caller, key);
+  const resolved = await resolveFileRef(deps.storage, deps.config, ref, {
+    gaii: caller, sub: reader.auth?.sub, owner: reader.auth?.owner, reader,
   });
-  if (resolved.access !== 'granted' || !resolved.file || resolved.ownerGaii !== owner) return missing;
+  if (own && named.gaii !== caller && resolved.access === 'denied') {
+    return refuse(403, 'ACCESS_DENIED', `You may not read ${resolved.ref} (${resolved.reason}). Its owner makes it readable to their own agents by storing it with visibility 'owner'.`);
+  }
+  const allowed = own ? resolved.ownerGaii === named.gaii : resolved.ownerGaii === caller;
+  if (resolved.access !== 'granted' || !resolved.file || !allowed) return missing;
   const file = resolved.file;
   if (file.size > MAX_ICON_SIZE) {
     return refuse(413, 'TOO_LARGE', `The file "${key}" is ${file.size} bytes; an icon is at most 1 MB.`);
   }
-  const { left } = await reader.leave([key], (k) => fileTarget(owner, k, file.workspaceRef), { kind: 'external', to: `app-icon:${appRef}` });
+  const { left } = await reader.leave([resolved.key], (k) => fileTarget(resolved.ownerGaii, k, file.workspaceRef), { kind: 'external', to: `app-icon:${appRef}` });
   if (left.length) {
     return refuse(403, 'CLASSIFIED', `"${key}" is ${left[0]!.reason}, so it cannot become an icon that anybody can see.`);
   }

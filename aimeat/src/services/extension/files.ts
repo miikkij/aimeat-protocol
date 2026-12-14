@@ -48,6 +48,9 @@
  *     readerGaii: installer.gaii, readerOwner: installer.owner,
  *     readerRoles: installer.roles, readerScopes: installer.scopes });
  * @version-history
+ *   v1.10.0 — 2026-12-14 — write() takes `visibility: 'owner'`: the file opens to the owner's own
+ *     agents and apps, so an agent can name a picture the extension made in an icon_upload
+ *     (wish-icon-upload-omistajan-agentti-asettaa-ikonin-omistajan-tiedo).
  *   v1.9.0 — 2026-11-15 — `writeScopeAsk`: write() is refused with SCOPE_DENIED and the permission ask
  *     (services/permission-ask.ts) before any byte is stored when the caller does not hold
  *     storage:write, the word POST /v1/storage asks (E2E audit M253).
@@ -311,10 +314,14 @@ export function makeExtensionFiles(deps: {
             const quota = await checkStorageQuota(config, storage, callerGaii, data.length);
             if (!quota.allowed) throw new Error(quota.reason ?? 'storage quota exceeded');
 
-            const asked = opts?.visibility === 'public' ? 'public' : 'private';
+            // 'owner' opens the file to the owner's own agents and apps, as an upload with that level
+            // does, and to nobody else: an agent then names it `<owner@node>/<key>` (a picture an
+            // extension made, handed to icon_upload). It goes past no gate, because it stays inside
+            // the account; every other value is private, as before.
+            const asked = opts?.visibility === 'public' ? 'public' : opts?.visibility === 'owner' ? 'owner' : 'private';
             // A public write meets what an upload meets (services/stored-files/write.ts): the closed
             // node's level, the label's audience cap and the publish gate, asked about `publishers`.
-            const level: WriteLevel = deps.publishers
+            const level: WriteLevel = deps.publishers && asked !== 'owner'
                 ? await publicFileLevel({ storage, config }, callerGaii, full, asked, deps.publishers)
                 : { visibility: asked, groupId: undefined, workspaceRef: undefined, requester: null, warning: null };
             const file = await storage.createStorageFile({

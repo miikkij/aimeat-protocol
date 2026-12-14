@@ -21,6 +21,7 @@
  *   const checked = checkAppManageInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-14 — icon_upload's storage_key may name a PNG of the owner, `<owner@node>/<key>`, for the owner's own agent.
  *   2026-12-12 — marks takes `feedback`: the app's feedback channel, off, on or hidden.
  *   2026-12-12 — The icon field says the picture is the installed icon on every device and the tab's
  *     icon, and that Android crops it to a circle, so its subject stays inside the middle 80 %.
@@ -182,7 +183,7 @@ export const APP_MANAGE_FIELDS: Record<string, ToolInputField> = {
     screenshot_mime_type: { type: 'string', description: 'For screenshot_upload: image/png, image/jpeg or image/webp. Default image/png.' },
     // icon_upload
     icon: { type: 'string', description: 'For icon_upload: the PNG as base64, at most 1 MB, square, 512 x 512 is best. It becomes the installed icon on a phone and a computer and the browser tab\'s icon; Android crops it to a circle, so keep the subject inside the middle 80 %. Over about 1 KB, upload it with aimeat_storage_upload and give storage_key instead.', zod: z.string().max(1_400_000) },
-    storage_key: { type: 'string', description: 'For icon_upload: the key of a PNG you stored with aimeat_storage_upload, in your own storage. Its bytes are copied to the app owner\'s icon; your file stays where it is.', zod: z.string().max(INPUT_LIMITS.name) },
+    storage_key: { type: 'string', description: 'For icon_upload: the key of a PNG you stored with aimeat_storage_upload, in your own storage, or a PNG of your owner named "<owner@node>/<key>" that your owner made readable to their own agents (visibility owner, as aimeat_storage_download reads it). Its bytes are copied to the app owner\'s icon; the file stays where it is.', zod: z.string().max(INPUT_LIMITS.name) },
     // subdomains
     subdomain: { type: 'string', description: 'For subdomain_set and subdomain_delete: the subdomain label (e.g. "shop").' },
     target: { type: 'string', description: 'For subdomain_set: what it serves, "owner/filename" for an app or an absolute URL for a redirect.' },
