@@ -33,6 +33,9 @@
  *   cd aimeat && pnpm check:federation-signatures            # report
  *   cd aimeat && pnpm check:federation-signatures --strict   # the hook/CI gate
  * @version-history
+ *   2026-12-14 — 'member-act' and 'membership-notice' are signature strategies (checkNodeRequest against
+ *     the pinned key of the active peer, before the handler); POST /v1/federation/forward is listed: a
+ *     person's own call going out, refused per tool and per node in the handler (federation phase 3).
  *   2026-12-13 — 'account-notice' is a signature strategy: it calls checkNodeRequest with the pinned
  *     key of the active peer the request names, and refuses a peer that speaks for another node's
  *     person (services/federation/member-account/notice.ts accountNoticeRefusal), with no option to
@@ -94,6 +97,11 @@ const SIGNATURE_STRATEGIES = [
     // verifies it with checkNodeRequest against the pinned key of the peer that sent it, before the
     // handler runs (credential-strategies-node.ts accountNotice; services/federation/member-account/notice.ts).
     'account-notice',
+    // A person's home forwarding one tool call of theirs, and a node telling a person's home which
+    // organisms their member account is in: memberActRefusal and membershipNoticeRefusal verify each
+    // with checkNodeRequest against the pinned key of the active peer that sent it, before the handler
+    // runs (credential-strategies-node.ts memberAct, membershipNotice; services/federation/member-act/).
+    'member-act', 'membership-notice',
 ];
 
 /** Whether a route call declares one of SIGNATURE_STRATEGIES on its chain. */
@@ -116,6 +124,15 @@ const ALLOWED: Record<string, string> = {
         + 'routing-permitted peer, over a single-use claim bound to POST and this exact path. The '
         + 'signature check is global middleware rather than a call in the handler, so it is not on '
         + 'the chain this script reads. e2e-federation-relay-claim asserts the 401 with neither.',
+    'src/routes/federation-sync/member-act.ts:POST:/v1/federation/forward':
+        'A person of this node or their own agent sending one of their own tool calls out, not a peer '
+        + 'writing here: requireAuth, then the handler refuses a visitor, the anonymous principal, an app '
+        + 'and an ecosystem app (NOT_FORWARDED), and forwardToolCall refuses a tool the caller\'s scopes do '
+        + 'not cover (scopeAllowsTool, the MCP surface\'s own test) and a node the person has not let this '
+        + 'node act on (consent `_act`). The scope is per tool, so no single requireScope fits the chain. '
+        + 'Nothing is written here but the caller\'s own usage row and their own membership map; the '
+        + 'other node checks everything again (FED-36). e2e-federation-member-act asserts SCOPE_DENIED '
+        + 'and CONSENT_REQUIRED.',
     // POST /v1/federation/genesis-memory-read was here on 2026-09-04, listed as an open question:
     // requireAuth alone, so any principal carrying the account name could make this node fan out one
     // request per active genesis peer whatever it had been granted. It carries requireScope('memory:read')
