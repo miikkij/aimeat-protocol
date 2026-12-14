@@ -26,10 +26,13 @@
  *   only tightened (links.ts applyRelation). An operator's own link, made by no network, stays theirs:
  *   the callers do not bring such a row under the networks.
  * @structure hubKeysOf() · memberDocuments() · NetworkPart · networkRelations() · applyNetworkRelations()
- *   · networkMadeRow()
+ *   · networkMadeRow() · recordApplied()
  * @usage
  *   const out = await applyNetworkRelations(deps, nodeId, { add: { ref: m, role: theirs.role } });
  * @version-history
+ *   v1.0.1 — 2026-12-14 — A row a network makes records what it applied at once, and a row phase 1 made
+ *     takes its prior from the network that made it: a second network's connect no longer undoes an
+ *     operator's change by hand (change-prover run).
  *   v1.0.0 — 2026-12-14 — Initial (finding L4 of federation phase 4).
  */
 import type { AimeatConfig } from '../../../config.js';
@@ -123,6 +126,26 @@ async function readApplied(storage: Storage, nodeId: string): Promise<AppliedLin
 }
 
 /**
+ * What the network that made the row with `nodeId` applied to it, for a row no record holds yet (a
+ * row phase 1 made): the relation a network recorded on its connection, or the link to its hub. A
+ * second network that connects the pair must see an operator's change to that row as a change
+ * (change-prover run on phase 4, 2026-12-14).
+ */
+async function madeByApplied(storage: Storage, nodeId: string): Promise<AppliedLink | undefined> {
+  for (const m of await listMemberships(storage)) {
+    const conn = (m.connections ?? []).find(c => c.nodeId === nodeId && !c.droppedAt && c.madeByNetwork && c.applied);
+    if (conn?.applied) return conn.applied;
+    if (m.hub === nodeId && m.hubLinkMadeByNetwork && m.hubLinkApplied) return m.hubLinkApplied;
+  }
+  return undefined;
+}
+
+/** Record what the networks applied to the row with `nodeId`, for a row a network just made. */
+export async function recordApplied(storage: Storage, nodeId: string, applied: AppliedLink): Promise<void> {
+  await updateRecord(storage, NETWORK_GAII, appliedKey(nodeId), v => v, () => applied, { tag: 'federation-network' });
+}
+
+/**
  * Whether the row with `nodeId` is one the networks made: some network gives it a part now, or the
  * networks applied a relation to it before. A row neither holds is an operator's own link.
  */
@@ -142,7 +165,7 @@ export async function applyNetworkRelations(
 ): Promise<{ outcome: 'parked' | 'updated' | 'unchanged' | 'no-link'; applied?: AppliedLink; parts: NetworkPart[] }> {
   const parts = await networkRelations(deps.storage, deps.config, nodeId, opts);
   const sum = sumOf(parts.map(p => p.relation));
-  const prior = (await readApplied(deps.storage, nodeId)) ?? opts.prior;
+  const prior = (await readApplied(deps.storage, nodeId)) ?? opts.prior ?? await madeByApplied(deps.storage, nodeId);
   const out = await applyRelation(deps, nodeId, prior, sum);
   if (out.outcome === 'parked' || !sum) {
     if (await deps.storage.getMemory(NETWORK_GAII, appliedKey(nodeId))) await deps.storage.deleteMemory(NETWORK_GAII, appliedKey(nodeId));

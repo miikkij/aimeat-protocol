@@ -61,7 +61,7 @@ import {
   NetworkStoreError, type MemberConnection, type Membership, type MembershipRef,
 } from './store.js';
 import { appliedOf, type AppliedLink } from './links.js';
-import { applyNetworkRelations, hubKeysOf, memberDocuments, networkMadeRow } from './relations.js';
+import { applyNetworkRelations, hubKeysOf, memberDocuments, networkMadeRow, recordApplied } from './relations.js';
 import { coerceTier, type TierFlags } from '../tiers.js';
 
 export interface MemberDeps {
@@ -138,6 +138,9 @@ async function linkPeer(
   } as PeerInfo;
   deps.peers.set(peer.nodeId, row);
   await deps.storage.saveFederationPeer(row);
+  // What the network applied is recorded with the row at once, so a later change by another network
+  // tells an operator's change by hand from the network's own (relations.ts).
+  await recordApplied(deps.storage, peer.nodeId, appliedOf(relation));
   emitChange('federation');
   return { ok: true, madeByNetwork: true, applied: appliedOf(relation) };
 }

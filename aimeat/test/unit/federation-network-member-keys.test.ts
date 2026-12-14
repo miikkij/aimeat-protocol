@@ -3,8 +3,8 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A member's network records keyed by hub and network (finding L1 of federation phase 4,
- *   services/federation/network/store.ts): a record phase 1 wrote under the network id alone is moved
- *   to its new key on its first read, only when it names that hub; two networks of one id are two
+ *   services/federation/network/store.ts): a record phase 1 wrote under the network id alone is read
+ *   and written where it is, only when it names that hub, and never moved; two networks of one id are two
  *   records, and asking without the hub is refused NETWORK_AMBIGUOUS.
  * @usage cd aimeat && pnpm exec vitest run test/unit/federation-network-member-keys.test.ts
  * @version-history
@@ -21,7 +21,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { updateRecord } from '../../src/services/record-cas.js';
 import {
-  NETWORK_GAII, getMembership, listMemberships, recordConnection, saveMembership, NetworkStoreError, type Membership,
+  NETWORK_GAII, dropMembership, getMembership, listMemberships, recordConnection, saveMembership, NetworkStoreError, type Membership,
 } from '../../src/services/federation/network/store.js';
 
 const SQLITE_PATH = `./test/.federation-network-member-keys-${process.pid}.db`;
@@ -44,14 +44,18 @@ afterAll(async () => {
 });
 
 describe('a member\'s network records', () => {
-  it('moves a phase 1 record to its key by hub on the first read that names its hub', async () => {
+  it('reads and writes a phase 1 record where it is when it names the hub, and a leave deletes it', async () => {
     await updateRecord(storage, NETWORK_GAII, 'network.member.old', v => v, () => membership('old', 'aimeat-hub-a'), { tag: 'federation-network' });
     expect(await getMembership(storage, 'old', 'aimeat-hub-b')).toBeNull();
-    expect(await storage.getMemory(NETWORK_GAII, 'network.member.old')).not.toBeNull();
-    const moved = await getMembership(storage, 'old', 'aimeat-hub-a');
-    expect(moved?.hub).toBe('aimeat-hub-a');
+    expect((await getMembership(storage, 'old', 'aimeat-hub-a'))?.hub).toBe('aimeat-hub-a');
+    await recordConnection(storage, { network: 'old', hub: 'aimeat-hub-a' }, {
+      nodeId: 'aimeat-dave', role: 'sisainen', serial: 'sd', expiresAt: new Date(Date.now() + 86_400_000).toISOString(), at: new Date().toISOString(), madeByNetwork: true,
+    });
+    expect(((await storage.getMemory(NETWORK_GAII, 'network.member.old'))?.value as Membership).connections?.map(c => c.nodeId)).toEqual(['aimeat-dave']);
+    expect(await storage.getMemory(NETWORK_GAII, 'network.member.aimeat-hub-a.old')).toBeNull();
+    expect(await dropMembership(storage, { network: 'old', hub: 'aimeat-hub-a' })).toBe(true);
     expect(await storage.getMemory(NETWORK_GAII, 'network.member.old')).toBeNull();
-    expect(await storage.getMemory(NETWORK_GAII, 'network.member.aimeat-hub-a.old')).not.toBeNull();
+    expect(await getMembership(storage, 'old', 'aimeat-hub-a')).toBeNull();
   });
 
   it('keeps two networks of one id apart, and refuses a read without the hub', async () => {
