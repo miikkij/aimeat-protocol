@@ -9,6 +9,7 @@
  *   while each new log extends it, and a fork is refused; an erasure forgets the home log.
  * @usage cd aimeat && pnpm exec vitest run test/unit/person-log.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-14 — The people are real accounts: a home makes a log only for an account it holds.
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.1).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -21,6 +22,8 @@ vi.mock('../../src/utils/logger.js', () => ({
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { generateKeyPair, sign } from '../../src/auth/keypair.js';
+import { loadConfig } from '../../src/config.js';
+import { provisionOwner } from '../../src/services/owner/provisioning.js';
 import {
   PERSON_LOG_KIND, entryHash, personIdOf, verifyPersonLog, type PersonLog, type PersonLogEntry,
 } from '../../src/services/identity/person-log.js';
@@ -37,6 +40,8 @@ beforeAll(async () => {
   storage = await createStorage({ provider: 'sqlite', sqlitePath: SQLITE_PATH });
   nodeKey = await generateKeyPair();
   await storage.setNodeKey(nodeKey.publicKey, nodeKey.privateKey);
+  const full = { ...loadConfig({}).config, ...config };
+  for (const name of ['alice', 'bob', 'carol', 'dave']) await provisionOwner(storage, full, { via: 'provisioning', username: name, displayName: name, noWelcomeBonus: true });
 }, 60_000);
 
 afterAll(async () => {

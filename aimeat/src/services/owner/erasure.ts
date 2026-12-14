@@ -256,7 +256,7 @@ import { eraseOwnerFileStores } from '../file-store/owner-file-store.js';
 import { dropHeldContentOfOwner } from '../publish-requests/public-update-content.js';
 import { PUBLISH_REQUEST_PREFIX } from '../publish-requests/store.js';
 import { tellPeersAboutAccount } from '../federation/member-account/notice.js';
-import { forgetHomeLog } from '../identity/person-store.js';
+import { forgetHomeLog, forgetRemoteLog } from '../identity/person-store.js';
 
 export interface OwnerErasureResult {
   agentsDeleted: number;
@@ -408,7 +408,12 @@ export async function eraseOwner(
     }, deletionLog, storage);
     // The person's persistent identifier and its log (federation phase 4): a new person under the freed
     // name gets a new identifier, so the former person's member accounts elsewhere never open for them.
-    await step('person_log', async () => ((await forgetHomeLog(storage, ghii)) ? 'person_log' : null), deletionLog, storage);
+    await step('person_log', async () => {
+      // A member account keeps a copy of its person's log, a local account its own home log.
+      const copyId = (await storage.getGHII(ghii))?.externalIdentities?.person;
+      const copy = copyId ? await forgetRemoteLog(storage, copyId) : false;
+      return (await forgetHomeLog(storage, ghii)) || copy ? 'person_log' : null;
+    }, deletionLog, storage);
     // The person's classification exceptions are records of system@<node>, keyed by their GHII.
     await step('classification_exceptions', async () => {
       await purgeExceptions(storage, nodeId, { owner: ghii });

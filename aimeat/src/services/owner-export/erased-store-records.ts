@@ -33,7 +33,7 @@
  *     the erasure deletes as the person's own).
  */
 import type { AimeatConfig } from '../../config.js';
-import { storedHomeLog } from '../identity/person-store.js';
+import { remoteLogOf, storedHomeLog } from '../identity/person-store.js';
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { appDesignSpecRecordsOf } from '../app/design-spec.js';
 import { appRoadmapRecordsOf } from '../app/roadmap.js';
@@ -152,7 +152,8 @@ export async function* recordSections(
   yield ['classification_exceptions', await exceptionsOfOwner(storage, config.nodeId, who.ghii)];
   yield ['publish_pending_content', await heldContentOfOwner(deps, who.ghii, PUBLISH_REQUEST_PREFIX)];
   // The person's persistent identifier and its signed log (federation phase 4): the erasure forgets it.
-  yield ['person_log', await storedHomeLog(storage, who.ghii)];
+  const copyId = (await storage.getGHII(who.ghii))?.externalIdentities?.person;
+  yield ['person_log', { home: await storedHomeLog(storage, who.ghii), copy: copyId ? await remoteLogOf(storage, copyId) : null }];
 }
 
 /**

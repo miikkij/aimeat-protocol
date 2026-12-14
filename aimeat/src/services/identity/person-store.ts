@@ -14,12 +14,14 @@
  *
  *   The move key's private half is never stored (W2): the node makes the pair when the person asks,
  *   signs the entry with it once, and answers the private half to the person once.
- * @structure PERSON_GAII · homeLogOf() · personOfId() · forgetHomeLog() · createMoveKey() · appendSignedEntry() ·
+ * @structure PERSON_GAII · homeLogOf() · personOfId() · forgetHomeLog() · forgetRemoteLog() · createMoveKey() · appendSignedEntry() ·
  *   keepRemoteLog() · remoteLogOf()
  * @usage
  *   const log = await homeLogOf(storage, config, 'alice@home');
  *   const kept = await keepRemoteLog(storage, incoming);
  * @version-history
+ *   v1.0.1 — 2026-12-14 — A log made while its person was erased is forgotten again; forgetRemoteLog for a
+ *     member account's erasure (change-prover run).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.1).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -71,6 +73,12 @@ export async function homeLogOf(storage: Storage, config: Pick<AimeatConfig, 'no
   const stored = await updateRecord(storage, PERSON_GAII, key, parseHome, cur => (cur ? UNCHANGED : { log: made }), { tag: TAG });
   const log = (stored as HomeRecord).log;
   await updateRecord(storage, PERSON_GAII, ID_PREFIX + log.id, v => v as { ghii: string } | null, cur => (cur ? UNCHANGED : { ghii }), { tag: TAG });
+  // The person may have been erased while this log was made: then the log is the erased person's, and
+  // whoever takes the name next must get a new one (change-prover run on phase 4.1, 2026-12-14).
+  if (!(await storage.getGHII(ghii))) {
+    await forgetHomeLog(storage, ghii);
+    throw new PersonStoreError(404, 'NOT_FOUND', `No account ${ghii} on this node.`);
+  }
   return log;
 }
 
@@ -162,6 +170,16 @@ export async function keepRemoteLog(storage: Storage, incoming: unknown): Promis
   const kept = await remoteLogOf(storage, log.id);
   const now = kept ? await verifyPersonLog(kept) : read;
   return now.ok ? { ok: true, state: now.state, changed } : now;
+}
+
+/**
+ * Forget this node's copy of the log of `id`, at the erasure of the member account it was kept for.
+ * Answers whether there was one.
+ */
+export async function forgetRemoteLog(storage: Storage, id: string): Promise<boolean> {
+  if (!(await storage.getMemory(PERSON_GAII, REMOTE_PREFIX + id))) return false;
+  await storage.deleteMemory(PERSON_GAII, REMOTE_PREFIX + id);
+  return true;
 }
 
 /** This node's copy of the log of `id`, or null. */
