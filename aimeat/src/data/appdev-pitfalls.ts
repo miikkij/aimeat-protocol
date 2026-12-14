@@ -12,6 +12,8 @@
  *   getAppdevPitfalls() / getAppdevPitfallIndex() / getAppdevPitfallFacets() — accessors.
  * @usage import { getAppdevPitfalls, getAppdevPitfallIndex } from '../data/appdev-pitfalls.js';
  * @version-history
+ *   2026-12-14 — apps-localhost-cross-site names the fix: a node at aimeat.localhost with apps at
+ *     apps.aimeat.localhost, as pnpm sandbox now runs, where an app signs itself in.
  *   2026-12-08 — +inline-assets-and-data, warned by services/app/inline-data.ts.
  *   2026-12-08 — +game-without-phaser-base, warned by services/app/game-frame.ts.
  *   2026-12-03 — +app-name-is-its-address, enforced by the refusal (services/app/new-app-name.ts).
@@ -444,14 +446,15 @@ export const APPDEV_PITFALLS: AppdevPitfallEntry[] = [
   }),
   E({
     id: 'apps-localhost-cross-site',
-    title: '*.apps.localhost is cross-site with localhost — silent SSO fails locally',
-    symptom: 'App-origin auto-login fails on local dev (no apex cookie reaches the SSO iframe) while the same app logs in fine on prod (*.apps.aimeat.io is same-site with aimeat.io).',
-    fix: 'For local app-origin verification sign in with AIMEAT.auth.loginWithPassword(...) evaluated ON the app origin, and do not reload (app-origin login() is bridge-only by design). Do not "fix" the app for this — it is a local-environment artifact.',
+    title: '*.apps.localhost is another site than localhost: an app does not sign itself in there',
+    symptom: 'On a node whose base address is bare localhost, the owner signs in on the node, opens the app on <name>.apps.localhost, and the app stays signed out: its silent sign-in answers login_required, because a browser takes localhost and apps.localhost for two sites and does not send the node\'s cookie to the sign-in frame. The same app signs itself in on aimeat.io (*.apps.aimeat.io is the same site as aimeat.io).',
+    fix: 'Do not change the app for this: it is the local address, not the app. Check the app on a node whose apps share its site: a sandbox (pnpm sandbox) runs at aimeat.localhost with apps at apps.aimeat.localhost, where the app signs itself in as on aimeat.io; any local node gets the same with AIMEAT_BASE_URL=http://aimeat.localhost:<port> and AIMEAT_APP_HOST=apps.aimeat.localhost. A browser opens that address; a Node script on Windows does not resolve *.localhost (fetch failed), so it calls localhost or 127.0.0.1 on the same port. On a node at bare localhost, sign in with the sign-in window, or with AIMEAT.auth.loginWithPassword(...) evaluated ON the app origin, and do not reload (an app-origin login() goes through the sign-in frame only).',
     appliesTo: ['auth'],
     severity: 'info',
     source: 'curated',
-    updatedAt: '2026-07-19',
-    ...RECHECKED,
+    updatedAt: '2026-12-14',
+    verifiedAt: '2026-12-14',
+    verifiedVersion: '4.7.0',
   }),
 
   // ---- extensions & cortex ---------------------------------------------
