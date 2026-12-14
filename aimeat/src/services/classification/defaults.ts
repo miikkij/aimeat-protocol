@@ -13,6 +13,8 @@
  *   DEFAULT_LIMITS · defaultPolicy() · labelById()
  * @usage import { defaultPolicy } from './defaults.js';
  * @version-history
+ *   v1.9.0 — 2026-12-14 — A rule says which agent or app added it (addedBy), so that rule has its own
+ *     rule time budget (secaudit 2026-12, F-eddbbc17b6).
  *   v1.8.0 — 2026-10-23 — A label's externalAi (plan doc-mvlftkh9zmc9, C3.4, decision 10.5). No default
  *     label refuses; the TL and NATO packs do (data/classification-packs.ts).
  *   v1.7.0 — 2026-10-18 — DEFAULT_LABEL_CAPS, the default labels' audience caps of decision 10.1 (plan
@@ -113,6 +115,12 @@ export interface ClassificationRule {
   minLabel: string;
   enabled: boolean;
   appliesTo?: RuleScope | null;
+  /**
+   * Set by the node, never by the caller (rule-authors.ts): the agent or app that added the rule or
+   * last changed its pattern. Absent for the node's rules and for a rule a person set or approved
+   * signed in themselves. Such a rule spends a rule time budget of its own.
+   */
+  addedBy?: string;
 }
 
 /**

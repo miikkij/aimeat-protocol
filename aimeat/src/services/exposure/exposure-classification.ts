@@ -28,6 +28,8 @@
  *   const cls = await classifyExposure(ctx, ownerGhii, found);
  *   const c = cls.items.get(item);   // undefined: classification is off where the item lives
  * @version-history
+ *   v1.0.2 — 2026-12-14 — An item whose label's cap is narrower than the one its exception was made
+ *     under is a conflict again, not excepted (audience-cap.ts, coherence review 2026-12, C3).
  *   v1.0.1 — 2026-11-01 — An item at the level `named` (an outside party) is held to no cap (plan
  *     doc-mvwxcas3dom3, D3).
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvdipuyqraas, L4.1).
@@ -139,11 +141,11 @@ export async function classifyExposure(ctx: ExposureContext, ownerGhii: string, 
       if (f.level !== 'named' && !capAllows(cap, storedLevel(ctx.config, f.level))) over.push({ f, c });
     }
     if (!over.length) continue;
-    const rankOf = (id: string) => labelById(policy, id)?.rank ?? -1;
+    const labelOf = (id: string) => labelById(policy, id);
     const exceptions = await activeExceptionsFor(deps, scope, over.map(o => o.f.content));
     for (const { f, c } of over) {
       const label = labelById(policy, c.label)!;
-      const covered = (exceptions.get(`${f.content.kind}\u0000${f.content.key}`) ?? []).some(x => audienceExceptionCovers(x, label, rankOf));
+      const covered = (exceptions.get(`${f.content.kind}\u0000${f.content.key}`) ?? []).some(x => audienceExceptionCovers(x, label, labelOf));
       if (covered) {
         c.excepted = true;
         out.excepted++;

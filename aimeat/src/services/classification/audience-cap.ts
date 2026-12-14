@@ -22,7 +22,8 @@
  *
  *   THE OVERRIDE (L3.3). The owner, signed in themselves, makes an exception with action 'audience'
  *   and a written reason for one item (exception-admin.ts makeException). While it is in force and the
- *   item's label is no higher than the one it was made for, the cap does not refuse that item, and the
+ *   item's label is no higher than the one it was made for and its cap no narrower than that label's
+ *   (audienceExceptionCovers), the cap does not refuse that item, and the
  *   use is written to the audit log. An agent, an app grant or an ecosystem app cannot make one
  *   (PERSON_REQUIRED), and nothing else passes the cap: not a publish request, not an agent holding
  *   publish:public.
@@ -34,6 +35,10 @@
  *   const cap = await audienceCapOf({ storage, config }, memoryTarget(owner, key), 'public', { from: 'private' });
  *   if (cap.kind === 'refused') return { ok: false, status: cap.status, code: cap.code, message: cap.message };
  * @version-history
+ *   v1.2.0 — 2026-12-14 — An audience exception also lapses when the item's new label has a narrower
+ *     cap than the label the exception was made for, as the reader's stillCovers already decides. A
+ *     lower-ranked label with a narrower cap no longer let the item be shown wider than its cap
+ *     (coherence review 2026-12, C3). audienceExceptionCovers takes the policy's label lookup.
  *   v1.1.0 — 2026-10-18 — audienceExceptionCovers is exported: the exposure report marks an item an
  *     exception covers as excepted, not as a conflict, with this same test (plan doc-mvdipuyqraas, L4.1).
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvdipuyqraas, L3.2, L3.3, L3.5).
@@ -91,9 +96,25 @@ export function capMessage(label: ClassificationLabel, from: string, cap: Audien
     + 'with a written reason: an exception with action "audience" (POST /v1/classification/exceptions, or Make an exception in the Data Wallet).';
 }
 
-/** Does this exception still cover the item: made for a label no lower than the one it carries now? */
-export function audienceExceptionCovers(e: ClassificationException, label: ClassificationLabel, rankOf: (id: string) => number): boolean {
-  return e.action === 'audience' && (!e.label || e.label === label.id || rankOf(e.label) >= label.rank);
+/**
+ * Does this exception still cover the item? Only while the label the item carries now ranks no
+ * higher than the one the exception was made for AND its cap is no narrower than that label's: a
+ * policy label's rank and its cap are set apart, so a lower-ranked label can hold a narrower cap.
+ * The reader's stillCovers (reader.ts) lapses an exception the same way (decided 2026-12-14,
+ * coherence review 2026-12, C3). A label the policy no longer has lapses it too.
+ */
+export function audienceExceptionCovers(
+  e: ClassificationException, label: ClassificationLabel, labelOf: (id: string) => ClassificationLabel | undefined,
+): boolean {
+  if (e.action !== 'audience') return false;
+  if (!e.label || e.label === label.id) return true;
+  const was = labelOf(e.label);
+  if (!was || was.rank < label.rank) return false;
+  const wasCap = was.maxAudience ?? null;
+  const cap = label.maxAudience ?? null;
+  // No cap admits everything, so any cap is narrower than none.
+  const narrower = !!cap && (!wasCap || isWiderAudience(wasCap, cap));
+  return !narrower;
 }
 
 /**
@@ -115,9 +136,8 @@ export async function audienceCapOf(ctx: CapCtx, subject: CapSubject, to: Audien
   if (!label || capAllows(cap, level)) return { kind: 'allowed' };
   const by = opts.by ?? { principal: `system@${config.nodeId}`, kind: 'system' as const };
   if (hasAddress(subject)) {
-    const rankOf = (id: string) => labelById(policy, id)?.rank ?? -1;
     const found = (await activeExceptionsFor({ storage, config }, subject.scope, [subject])).get(`${subject.kind}\u0000${subject.key}`) ?? [];
-    const exception = found.find(e => audienceExceptionCovers(e, label, rankOf));
+    const exception = found.find(e => audienceExceptionCovers(e, label, id => labelById(policy, id)));
     if (exception) {
       recordExceptionUse(exception, by.principal, by.kind, `audience ${level}${opts.where ? ` at ${opts.where}` : ''}`);
       return { kind: 'allowed', exception };

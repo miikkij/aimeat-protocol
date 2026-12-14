@@ -24,6 +24,9 @@
  * @usage
  *   const out = await writePolicy(deps, actor, 'owner', null, { enabled: true });
  * @version-history
+ *   v1.9.0 — 2026-12-14 — A stored rule says which agent or app added it (addedBy, set here and never
+ *     taken from the input), so such a rule runs on a time budget of its own; a rule a person adds or
+ *     approves in their own session carries no mark (secaudit 2026-12, F-eddbbc17b6).
  *   v1.8.0 — 2026-12-14 — A level is written on the version it was read at (setMemoryIfVersion, or
  *     createMemoryIfAbsent for the first write); when another write landed in between, the change is
  *     decided again on what is stored now. An AI's proposal written from an older read no longer
@@ -61,6 +64,7 @@ import type { ClassificationPolicy } from './defaults.js';
 import { appNameOf, ClassificationError, isAppActor, type ClassificationDeps, type LabelActor } from './labels.js';
 import { ownerScopeLabelView, READ_AS_OWNER_NOTE } from './owner-scope-labels.js';
 import { levelScope, recordAutoException } from './exceptions.js';
+import { ruleAuthorOf, withRuleAuthors } from './rule-authors.js';
 import { loosenings, mergePolicy, PolicyError, validateLayer, validateNodePolicy, type PolicyLayer } from './levels.js';
 import {
   policyHome, readLevel, readNodePolicy, type PolicyChange, type PolicyLevel, type StoredLevel,
@@ -227,7 +231,10 @@ export async function writePolicy(
   // Decided and written on one version of the level: a write landing in between makes it decide
   // again on what is stored now, so neither a person's change nor an AI's proposal is lost.
   const done = await onVersion(deps.storage, home.owner, home.key, async (base): Promise<{ proposed: boolean; loosens: string[] } | null> => {
-    const { rec, next, loosens } = await prepare(deps, level, subject, input);
+    const prepared = await prepare(deps, level, subject, input);
+    const { rec, loosens } = prepared;
+    // Each rule says whether an agent or app added it, set here and never taken from the input.
+    const next = withRuleAuthors(level, rec.policy, prepared.next, ruleAuthorOf(actor));
     const at = (deps.now ?? (() => new Date().toISOString()))();
     if (actor.kind === 'ai' && loosens.length) {
       const history = [...rec.history, { at, by: actor.principal, source, action: 'propose' as const, humanSaid, loosens }].slice(-HISTORY);
@@ -340,7 +347,11 @@ export async function reviewPolicy(
     // Validated again, and what it gives away measured against the level as it stands now: the
     // node's policy may have changed since the AI proposed this. A person's own change in between
     // has already removed the proposal (writePolicy).
-    const { next, loosens } = await prepare(deps, level, subject, rec.proposal.policy);
+    const prepared = await prepare(deps, level, subject, rec.proposal.policy);
+    const { loosens } = prepared;
+    // A rule the proposal adds or rewrites is the person's once they accept it in their own session;
+    // an app's accept marks it as the app's (rule-authors.ts).
+    const next = withRuleAuthors(level, rec.policy, prepared.next, ruleAuthorOf(actor));
     const history = [...rec.history, { at, by: actor.principal, source: 'human' as const, action: 'accept' as const, humanSaid: rec.proposal.humanSaid, loosens }].slice(-HISTORY);
     return await store(deps.storage, level, home.owner, home.key, { policy: next, history, proposal: null }, at, base)
       ? { loosens, by: rec.proposal.by } : null;

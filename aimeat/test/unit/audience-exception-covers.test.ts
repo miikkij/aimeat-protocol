@@ -4,15 +4,16 @@
  * SPDX-License-Identifier: MIT
  * @description Whether the owner's 'audience' exception still covers an item after its label changed
  *   (services/classification/audience-cap.ts audienceExceptionCovers; coherence review 2026-12, C3),
- *   against SqliteStorage(':memory:'). The cap decides by rank alone, while the reader's stillCovers
- *   (reader.ts) also lapses an exception when the new label is stricter on any field: an exception
- *   made for Confidential (cap: the organism) keeps letting an item be shown to everyone after the
- *   owner moved it to a lower-ranked label of their own whose cap is private. The second case is
- *   marked `it.fails`: it records the question for the owner and turns red if the rule changes. The
- *   designed use, an exception letting the item be shown wider under the label it was made for,
- *   stays green.
+ *   against SqliteStorage(':memory:'). An exception made for Confidential (cap: the organism) lapses
+ *   once the item carries a lower-ranked label whose cap is narrower (private), as the reader's
+ *   stillCovers (reader.ts) decides (decided 2026-12-14). Red on the old code, which decided by rank
+ *   alone and kept letting the item be shown to everyone. The designed use stays: the exception
+ *   covers the item under the label it was made for, and under a lower-ranked label whose cap is the
+ *   same or wider.
  * @usage cd aimeat && pnpm exec vitest run test/unit/audience-exception-covers.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-14 — The case is a normal test (it was `it.fails`): the decision of 2026-12-14
+ *     lapses the exception under a narrower cap. Two use-kept cases: the same cap, a wider cap.
  *   v1.0.0 — 2026-12-14 — Initial (coherence review 2026-12, C3; proven, the owner decides).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -43,7 +44,11 @@ describe('an audience exception after the item\'s label changed (C3)', () => {
   beforeEach(async () => {
     storage = new SqliteStorage(':memory:');
     resetClassificationAudit();
-    const labels = DEFAULT_LABELS.map(l => ({ ...l, name: { ...l.name }, maxAudience: DEFAULT_LABEL_CAPS[l.id] ?? null }));
+    const labels = [
+      ...DEFAULT_LABELS.map(l => ({ ...l, name: { ...l.name }, maxAudience: DEFAULT_LABEL_CAPS[l.id] ?? null })),
+      // A node label ranked below Confidential with the same cap, the organism.
+      { ...DEFAULT_LABELS[2]!, id: 'tiimi', rank: 14, name: { fi: 'Tiimi', en: 'Team', es: 'Equipo' }, maxAudience: 'organism' },
+    ];
     await storage.setMemory({
       key: NODE_POLICY_KEY, ownerGaii: `system@${N}`, value: { policy: { labels }, history: [], proposal: null },
       visibility: 'private', tags: ['classification-policy'], ttlHours: null, version: 1, createdAt: at, updatedAt: at,
@@ -62,8 +67,21 @@ describe('an audience exception after the item\'s label changed (C3)', () => {
     expect((await audienceCapOf({ storage, config }, T, 'public', { from: 'private' })).kind).toBe('allowed');
   });
 
-  it.fails('no longer covers it once the item carries a lower-ranked label whose cap is narrower', async () => {
+  it('no longer covers it once the item carries a lower-ranked label whose cap is narrower', async () => {
     await label('tiukka');
     expect((await audienceCapOf({ storage, config }, T, 'public', { from: 'private' })).kind).toBe('refused');
+  });
+
+  it('still covers it under a lower-ranked label with the same cap', async () => {
+    await label('tiimi');
+    const answer = await audienceCapOf({ storage, config }, T, 'public', { from: 'private' });
+    expect(answer).toMatchObject({ kind: 'allowed', exception: { label: 'luottamuksellinen' } });
+  });
+
+  it('still covers it under a lower-ranked label with a wider cap', async () => {
+    // Internal: rank 10, at most everyone signed in, so showing it to anyone still needs the exception.
+    await label('sisainen');
+    const answer = await audienceCapOf({ storage, config }, T, 'public', { from: 'private' });
+    expect(answer).toMatchObject({ kind: 'allowed', exception: { label: 'luottamuksellinen' } });
   });
 });

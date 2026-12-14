@@ -44,6 +44,9 @@
  * @structure LoweredItem · settleAudienceAfterRise() · registerAudienceSettle()
  * @usage registerAudienceSettle(storage, config);   // once, at boot (server-bootstrap/routes-loader.ts)
  * @version-history
+ *   v1.2.5 — 2026-12-14 — An exception made for a label with a wider cap than the item's new label no
+ *     longer keeps the item over its cap: the cap's test now also compares the caps (coherence review
+ *     2026-12, C3).
  *   v1.2.4 — 2026-12-14 — Whether an owner's audience exception still covers an item is asked of the
  *     cap's own test (audience-cap.ts audienceExceptionCovers) instead of a copy written here; the
  *     answer is the same (coherence review 2026-12, C3).
@@ -333,14 +336,14 @@ export async function settleAudienceAfterRise(ctx: Ctx, raise: LabelRaise): Prom
     const policy = await policyFor(storage, config, scope);
     const eff = await effectiveLabels(storage, policy, list.map(c => c.target));
     const excepted = await activeExceptionsFor({ storage, config }, scope, list.map(c => c.target));
-    const rankOf = (id: string) => labelById(policy, id)?.rank ?? -1;
+    const labelOf = (id: string) => labelById(policy, id);
     for (const c of list) {
       const label = labelById(policy, eff.get(targetId(c.target))?.label ?? policy.defaultLabel);
       const cap = label?.maxAudience;
       if (!label || !cap || capAllows(cap, storedLevel(config, c.level))) continue;
       // The cap's own test (audience-cap.ts), so the cap and this step decide an exception alike.
       const covered = (excepted.get(`${c.target.kind}\u0000${c.target.key}`) ?? [])
-        .some(e => audienceExceptionCovers(e, label, rankOf));
+        .some(e => audienceExceptionCovers(e, label, labelOf));
       if (covered) continue;
       try {
         const to = await c.lower(cap);

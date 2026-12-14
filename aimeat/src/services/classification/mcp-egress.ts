@@ -47,16 +47,26 @@
  *   the minute, by load alone. A node that is busy would have stopped its agents' tools. A failure of
  *   the check itself (a policy or an agent that cannot be read) is different: it refuses the call with
  *   CLASSIFICATION_BUSY, because a failed read must not open what a label closes.
+ *   THE CALLER CANNOT SPEND THAT BUDGET ITSELF (decided 2026-12-14, secaudit 2026-12, F-eddbbc17b6).
+ *   An agent may add a rule to its owner's policy at once, since adding only tightens; a slow rule of
+ *   its own and calls of filler text used up the account's minute, and a call holding a password
+ *   then left unchecked. Rules an agent or app added now spend a budget of their own
+ *   (rule-authors.ts): spending it skips only those rules, and the node's and the person's rules
+ *   still run and decide. When the node itself is busy, the call is still sent and marked.
  *
  *   COST. With classification on: the node policy and the owner's layer (two reads), and the rules
  *   over at most eleven windows of text. The agent's record is read only when a rule matched. The rule
- *   time is the account's own budget, shared with the classification of what the account writes. On
+ *   time is the account's own budget, shared with the classification of what the account writes;
+ *   the rules an agent or app added spend the account's second budget for such rules. On
  *   an idle machine one pass is well under a millisecond; the measurement above is the loaded case.
  * @structure MCP_EGRESS_TEXT · McpEgressInput · McpEgressVerdict · argumentText() · leaveToMcpServer()
  * @usage
  *   const verdict = await leaveToMcpServer({ storage, config }, { caller, ownerInPerson, scopes, server: 'jira', tool: 'create_issue', args });
  *   if (verdict.stopped) return { ok: false, code: verdict.code, message: verdict.message };
  * @version-history
+ *   v1.2.0 — 2026-12-14 — Rules an agent or app added run on a time budget of their own, so the
+ *     calling agent can no longer spend the budget of the node's and the person's rules and send a
+ *     call unchecked (secaudit 2026-12, F-eddbbc17b6).
  *   v1.1.0 — 2026-12-05 — The verdict carries the label's name in three languages, the rules' names
  *     and which rule of the classification kept the content (`because`), so a page says a stopped
  *     call in the reader's language without a second read.
@@ -67,8 +77,9 @@ import type { AimeatConfig } from '../../config.js';
 import { isGEAI, isValidGAII, ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { labelById } from './defaults.js';
-import { REGEX_TEXT, runRules, type RuleHit } from './detect.js';
+import { REGEX_TEXT, type RuleHit } from './detect.js';
 import { activePolicies, readerFor, readerForAgent, EXCEPTION_HINT, type ContentReader } from './reader.js';
+import { higherHit, runRulesByAuthor } from './rule-authors.js';
 
 /** The most text of one call's arguments the rules read. The same ceiling a keyword rule has for a stored item. */
 export const MCP_EGRESS_TEXT = 200_000;
@@ -162,13 +173,6 @@ function readerOf(deps: Deps, input: McpEgressInput): ContentReader | null {
   });
 }
 
-/** The more sensitive of two hits; the same rank keeps both rule lists. */
-function higher(a: RuleHit | null, b: RuleHit | null): RuleHit | null {
-  if (!a || !b) return a ?? b;
-  if (a.rank !== b.rank) return a.rank > b.rank ? a : b;
-  return { ...a, rules: [...new Set([...a.rules, ...b.rules])] };
-}
-
 /**
  * Which of leave()'s rules kept the content, read from the reason it gave (reader.ts leave(): the
  * clearance, the outside model and the label hidden from AI each have their own sentence; what is
@@ -204,9 +208,11 @@ export async function leaveToMcpServer(deps: Deps, input: McpEgressInput): Promi
     let hit: RuleHit | null = null;
     let deferred = false;
     for (let at = 0; at < text.length; at += REGEX_TEXT - WINDOW_OVERLAP) {
-      const run = runRules(policy, target, text.slice(at, at + REGEX_TEXT), { budgetKey: scope });
+      // Rules an agent or app added spend a budget of their own (rule-authors.ts), so the caller
+      // cannot spend the budget the node's and the person's rules run on.
+      const run = runRulesByAuthor(policy, target, text.slice(at, at + REGEX_TEXT), { budgetKey: scope });
       deferred ||= run.deferred;
-      hit = higher(hit, run.hit);
+      hit = higherHit(hit, run.hit);
       // Nothing ranks above the most sensitive label, so the rest of the text cannot change the decision.
       if (hit && hit.rank >= top) break;
     }

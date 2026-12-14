@@ -44,6 +44,9 @@
  *   firstJsonObject()
  * @usage const out = await classifyText(deps, target, text);
  * @version-history
+ *   v2.2.0 — 2026-12-14 — Rules an agent or app added run on a time budget of their own, so an agent
+ *     that writes filler text can no longer use up the budget the node's and the person's rules run on
+ *     (secaudit 2026-12, F-eddbbc17b6).
  *   v2.1.1 — 2026-11-04 — Moved unchanged from services/classification/, which it imports through
  *     that family's index: the classifier calls the AI, and the AI path reads labels, so it sits
  *     outside the family the index covers (codebase analysis 2026-11-03, item D-g).
@@ -73,7 +76,7 @@ import { completeForOwner } from '../ai/completion.js';
 import { createScrubber } from '../decide/scrub.js';
 import { organismOwners } from '../organism/ownership.js';
 import {
-  ClassificationError, activePolicies, ownerOfScope, readSystem, runRules, scopeOrganism, setLabel, systemReader,
+  ClassificationError, activePolicies, ownerOfScope, readSystem, runRulesByAuthor, scopeOrganism, setLabel, systemReader,
   UNCHANGED, updateSystem,
   type ClassificationLabel, type ClassificationPolicy, type LabelActor, type SetLabelResult,
 } from '../classification/index.js';
@@ -362,7 +365,9 @@ export async function classifyText(
   if (!policy) return { by: 'none', skipped: 'OFF' };
   const out: ClassifyOutcome = { by: 'none' };
 
-  const { hit, deferred } = runRules(policy, target, text, { budgetKey: await budgetAccountOf(deps, target.scope) });
+  // Rules an agent or app added spend a budget of their own (rule-authors.ts): written filler cannot
+  // spend the account's budget, which the node's and the person's rules share with MCP egress.
+  const { hit, deferred } = runRulesByAuthor(policy, target, text, { budgetKey: await budgetAccountOf(deps, target.scope) });
   // A budget skipped a rule: the item waits in the queue for a rule pass in a later minute instead of
   // keeping its old label (secaudit2026oct22). From the queue it is matched again, by rules alone
   // unless the policy sends this kind to the model on writes.

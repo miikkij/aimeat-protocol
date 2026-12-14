@@ -18,10 +18,11 @@
  *   a module outside the family that imports the family at run time. `pnpm check:family-index`
  *   refuses the change that breaks it and prints the path. A new file that needs such a module
  *   goes to services/classification-run/ and imports the family from here.
- * @structure export * from each of the family's 32 files
+ * @structure export * from each of the family's 33 files
  * @usage
  *   import { ClassificationError, systemReader, type ClassificationLabel } from '../classification/index.js';
  * @version-history
+ *   v1.2.0 — 2026-12-14 — rule-authors.ts: who added a detection rule, and its own rule time budget.
  *   v1.1.0 — 2026-12-05 — mcp-egress.ts: the check of a call to an attached MCP server.
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, item D-g).
  */
@@ -56,4 +57,5 @@ export * from './present-memory.js';
 export * from './reader-kind.js';
 export * from './reader.js';
 export * from './regex-safety.js';
+export * from './rule-authors.js';
 export * from './system-record.js';

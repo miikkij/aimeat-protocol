@@ -28,6 +28,8 @@
  *   const effective = mergePolicy(node, layer);
  *   const given = loosenings(before, after);         // [] when the change only tightens
  * @version-history
+ *   v1.5.2 — 2026-12-14 — A rule keeps the node's mark of the agent or app that added it (addedBy)
+ *     when a stored level is read back (secaudit 2026-12, F-eddbbc17b6).
  *   v1.5.1 — 2026-12-14 — A rule that applied everywhere and is given a scope counts as narrowed (a
  *     loosening, and for a node rule a dilution); dropping a rule's scope no longer does. The test was
  *     the wrong way round, so an AI narrowed a rule to nothing without a person's approval (secaudit
@@ -190,9 +192,13 @@ function readRule(v: unknown, i: number, problems: string[]): ClassificationRule
   if (!minLabel) problems.push(`${where} (${id}).minLabel names a label.`);
   const enabled = v.enabled ?? true;
   if (typeof enabled !== 'boolean') problems.push(`${where} (${id}).enabled is true or false.`);
+  // The mark of the agent or app that added the rule is read back from the stored level; what a
+  // caller sends in it is replaced when the level is written (policy-admin.ts, rule-authors.ts).
+  const addedBy = str(v.addedBy, 300);
   return {
     id, name: str(v.name, 120) ?? id, kind, pattern, flags, minLabel, enabled: enabled === true,
     appliesTo: readScope(v.appliesTo, `${where} (${id})`, problems),
+    ...(addedBy ? { addedBy } : {}),
   };
 }
 
