@@ -801,6 +801,9 @@ const ALL_SUITES = [
     // the bin. This surface had no test at all until 2026-09-12, and it is the one an operator
     // deletes anybody's data through.
     'test/e2e-admin-memory-page.ts',
+    'test/e2e-refusals-admin.ts',
+    'test/e2e-refusals-admin-2.ts',
+    'test/e2e-refusals-admin-3.ts',
     'test/e2e-agent-activity.ts',
     'test/e2e-agent-capabilities.ts',
     'test/e2e-anonymous.ts',
