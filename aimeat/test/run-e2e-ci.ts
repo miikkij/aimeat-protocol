@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-14 -- e2e-webmcp-probe-browser.ts joins the list (not the guard tier): the WebMCP bridge on an
+ *     app page of a signed-in-only node asks its listing once, with the session, in Chromium.
  *   2026-12-14 -- e2e-federation-key-move.ts joins the list (not the guard tier): a move with the move key, the old home stopped (federation phase 4, 4.3).
  *   2026-12-14 -- e2e-federation-home-move.ts joins the list (not the guard tier): a home move between four
  *     node processes (federation phase 4, 4.2).
@@ -912,6 +914,8 @@ const ALL_SUITES = [
     'test/e2e-content-access-browser.ts',
     // Boots its own node (block 31400) and drives Chromium: the menu navigation rule.
     'test/e2e-settings-menu-browser.ts',
+    // Boots its own signed-in-only node with app origins (block 30700) and drives Chromium: the WebMCP probe.
+    'test/e2e-webmcp-probe-browser.ts',
     // Self-spawns its own signed-in-only node: one app and its forms opened to the internet, watched.
     'test/e2e-app-internet-opening.ts',
     // Self-spawns its own node (block 32600) with the DNS stand-in: an app on its own domain.

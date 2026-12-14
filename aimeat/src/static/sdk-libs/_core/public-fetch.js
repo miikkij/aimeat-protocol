@@ -10,9 +10,10 @@
  *   2026-10-19). publicFetch() sends the read as before; when the node answers SIGN_IN_REQUIRED and
  *   the page has a session, it sends it again with the session, and from then on it sends the
  *   session first. On an open node nothing changes: the first answer is never that refusal.
- * @structure publicFetch(url, init)
+ * @structure publicFetch(url, init) · knownSignedInOnly()
  * @usage import { publicFetch } from '../_core/public-fetch.js'; const r = await publicFetch(NODE_URL + '/v1/commerce/feed');
  * @version-history
+ *   v1.3.1 — 2026-12-14 — knownSignedInOnly() is exported: the WebMCP lib asks it before it asks again.
  *   v1.3.0 — 2026-12-14 — The node says it in the served prelude (`signedInOnly`), and a read that is
  *     known to need a session and has none is answered here with the node's refusal instead of being
  *     sent. An app origin drops the `access=` mark with its first answer, so on a sold place every
@@ -41,7 +42,7 @@ const SHARED_FLAG = '__aimeatSignedInOnly';
  * an app grant. The prelude is the one that holds on an app origin: that origin moves `access=` into
  * a cookie with its first answer, so the page never sees the mark there.
  */
-function knownSignedInOnly() {
+export function knownSignedInOnly() {
   if (signedInOnly) return true;
   const w = typeof window !== 'undefined' ? window : null;
   if (!w) return false;

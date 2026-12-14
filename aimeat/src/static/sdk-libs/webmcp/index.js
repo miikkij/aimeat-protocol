@@ -13,6 +13,9 @@
  * @usage <script src="/v1/libs/aimeat-webmcp.js"></script>
  *   await AIMEAT.webmcp.exposeAppTools({ owner: 'alice', appId: 'shop.html' });
  * @version-history
+ *   v1.2.2 — 2026-12-14 — `?expose=app` asks again at the sign-in only on a signed-in-only node: on an
+ *     open node the answer does not change with a sign-in, and the second ask drew a second 404 in the
+ *     console of an app with no public listing (fifth package walk, 2026-12-14).
  *   v1.2.1 — 2026-10-19 — The listing and the product feed go through _core/public-fetch.js (signed-in-only node),
  *     and `?expose=app` lists the app's tools again when the page signs in after a refused first try.
  *   v1.2.0 — 2026-10-11 — A tool's description tags its money price ([PAID], every currency) and its
@@ -27,7 +30,7 @@
  *   v1.0.0 — 2026-07-19 — Migrated from src/routes/lib-webmcp.ts (SDK-libs migration Phase 2).
  */
 import { APEX_URL } from '../_core/config.js';
-import { publicFetch } from '../_core/public-fetch.js';
+import { publicFetch, knownSignedInOnly } from '../_core/public-fetch.js';
 import { attach } from '../_core/namespace.js';
 
 const NODE_URL = APEX_URL;
@@ -264,8 +267,10 @@ try {
     // must still render. The page keeps working with no tools registered.
     // On a node that shows its content to its own accounts only the listing answers a signed-in
     // caller only, and this runs before the app has signed in, so it is asked again at the sign-in.
+    // On an open node a sign-in does not change the listing's answer, so it is not asked again.
     if (ref) setTimeout(function () {
       webmcp.exposeAppTools(ref).catch(function () {
+        if (!knownSignedInOnly()) return;
         const auth = /** @type {any} */ (window).AIMEAT && /** @type {any} */ (window).AIMEAT.auth;
         if (!auth || typeof auth.on !== 'function') return;
         const again = function () {

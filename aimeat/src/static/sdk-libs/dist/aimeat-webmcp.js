@@ -313,6 +313,7 @@
       const ref = appRefFromPage(el);
       if (ref) setTimeout(function() {
         webmcp.exposeAppTools(ref).catch(function() {
+          if (!knownSignedInOnly()) return;
           const auth = (
             /** @type {any} */
             window.AIMEAT && /** @type {any} */

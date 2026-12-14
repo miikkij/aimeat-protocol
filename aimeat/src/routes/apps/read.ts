@@ -9,6 +9,7 @@
  *   - registerReadRoutes() — versions, forks, lineage, screenshot GET/POST/DELETE, app download
  * @usage registerReadRoutes(router, config, storage, canonicalOwner); // from appsRouter
  * @version-history
+ *   2026-12-14 — An app whose tool listing answers 404 to everyone is served without the WebMCP bridge.
  *   2026-12-12 — The inline version carries the feedback mark when the owner set feedback `on`.
  *   2026-12-08 — A licence is read under the app's former names too, when it moved to another owner.
  *   2026-12-08 — The served app's #aimeat-app-ref carries `stable_id` (utils/app-id.ts).
@@ -148,7 +149,7 @@ import { isSameAccount } from '../../utils/same-account.js';
 import { applyServeMarks } from '../../services/app/serve-marks.js';
 import { servedBadgeOn, appReviewedBy } from '../../services/app/marks.js';
 import { appToolNames } from '../../services/app/tool-names.js';
-import { appAiUse } from '../../services/app/ai-use.js';
+import { appAiUse, appHiddenFromPublicSurfaces } from '../../services/app/ai-use.js';
 import { appInfoMarkFor } from '../../services/app/news.js';
 import { feedbackMarkFor } from '../../services/app/feedback-notice.js';
 import { internetOpenMarkFor } from '../../services/internet-opening/opening-mark.js';
@@ -748,7 +749,7 @@ export function registerReadRoutes(
                     appName: app.manifest?.name ?? null, description: app.manifest?.description ?? null,
                     baseUrl: config.baseUrl,
                     toolNames: await appToolNames(storage, app.ownerGaii, app.filename, config),
-                    webmcp: wantsWebmcpBridge(app.data),
+                    webmcp: wantsWebmcpBridge(app.data) && !appHiddenFromPublicSurfaces(config, app),
                     // The owner's switch for the guided tour's invitation (atelier/tour.js reads it).
                     tourInvite: app.manifest?.tourInviteOff ? false : undefined,
                 },

@@ -15,6 +15,9 @@
  *            The operator CRUD lives in subdomain-admin.ts.
  * @usage app.use(subdomainServeRouter(config, storage)); // BEFORE bootstrapRouter
  * @version-history
+ *   v1.46.1 — 2026-12-14 — An app whose tool listing answers 404 to everyone (an access code, an
+ *     operator hide, a pacing amount) is served without the WebMCP bridge, which could only draw that
+ *     404 in its console (fifth package walk).
  *   v1.46.0 — 2026-12-12 — The served app carries the feedback mark when its owner set feedback `on`.
  *   v1.45.0 — 2026-12-08 — The served app's #aimeat-app-ref carries `stable_id` (utils/app-id.ts).
  *   v1.44.0 — 2026-12-05 — A company origin answers /llms.txt and /.well-known/agent-card.json from the
@@ -205,7 +208,7 @@ import { legalLinksFor } from '../services/app/legal.js';
 import { appCsp } from '../utils/app-csp.js';
 import { appContentType } from '../utils/app-content-type.js';
 import { appToolNames } from '../services/app/tool-names.js';
-import { appAiUse } from '../services/app/ai-use.js';
+import { appAiUse, appHiddenFromPublicSurfaces } from '../services/app/ai-use.js';
 import { appInfoMarkFor } from '../services/app/news.js';
 import { feedbackMarkFor } from '../services/app/feedback-notice.js';
 import { internetOpenMarkFor } from '../services/internet-opening/opening-mark.js';
@@ -362,7 +365,8 @@ async function serveApp(res: Response, storage: Storage, app: AppRecord, csp: st
             stableId: await stableIdOfApp(storage, app.ownerGaii, app.filename),
             appName: app.manifest?.name ?? null, description: app.manifest?.description ?? null,
             baseUrl: discover.baseUrl, toolNames: discover.toolNames,
-            webmcp: wantsWebmcpBridge(relaxed),
+            // No bridge where the listing it asks answers 404 to everyone (routes/webmcp.ts isRestricted).
+            webmcp: wantsWebmcpBridge(relaxed) && !appHiddenFromPublicSurfaces(protect.config, app),
             // The owner's switch for the guided tour's invitation (atelier/tour.js reads it).
             tourInvite: app.manifest?.tourInviteOff ? false : undefined,
           }
