@@ -2751,6 +2751,13 @@
       },
       "why": "Reviewed 2026-12-14 (federation phase 4, 4.2): the person's own memory and their own agents' memory, listed to carry it to their own account at their new home after they confirmed the move in person (as the account export carries it to them), and listed again to remove what moved. No other principal's record is read."
     },
+    "src/services/identity/move-files.ts": {
+      "reads": {
+        "readStorageFileRange": 1,
+        "getStorageFileMeta": 1
+      },
+      "why": "Reviewed 2026-12-14 (federation phase 4, 4.2): the person's own stored files and their own agents', read to carry them to their own account at their new home after they confirmed the move in person (as the account export carries them to them). No other principal's file is read."
+    },
     "src/services/identity/move-store.ts": {
       "reads": {
         "getMemory": 3,

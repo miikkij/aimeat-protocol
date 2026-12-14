@@ -2079,6 +2079,7 @@
     "src/routes/identity/person-move.ts:GET:/v1/identity/move": ["memory:read"],
     "src/routes/identity/person-move.ts:POST:/v1/federation/person/move-confirmed": [],
     "src/routes/identity/person-move.ts:POST:/v1/federation/person/move-done": [],
+    "src/routes/identity/person-move.ts:POST:/v1/federation/person/move-files": [],
     "src/routes/identity/person-move.ts:POST:/v1/federation/person/move-records": [],
     "src/routes/identity/person-move.ts:POST:/v1/federation/person/move-request": [],
     "src/routes/identity/person-move.ts:POST:/v1/federation/person/moved": [],

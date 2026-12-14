@@ -180,10 +180,14 @@ try {
     const rest = await H.json('/v1/identity/move/confirm', { method: 'POST', headers: auth(agent.token), body: '{}' });
     assert(rest.status === 403, `REST refuses the agent: ${rest.status} ${JSON.stringify(rest.body?.error)}`);
     // Every other act of a move and the move key are the person's in person too.
-    for (const path of ['/v1/identity/move/cancel', '/v1/identity/move-key', '/v1/identity/move', '/v1/identity/move/arrived']) {
-      const r = await H.json(path, { method: 'POST', headers: auth(agent.token), body: '{}' });
-      assert(r.status === 403, `REST refuses the agent on ${path}: ${r.status} ${JSON.stringify(r.body?.error)}`);
-    }
+    const refusedCancel = await H.json('/v1/identity/move/cancel', { method: 'POST', headers: auth(agent.token), body: '{}' });
+    assert(refusedCancel.status === 403, `REST refuses the agent a cancel: ${refusedCancel.status}`);
+    const refusedKey = await H.json('/v1/identity/move-key', { method: 'POST', headers: auth(agent.token), body: '{}' });
+    assert(refusedKey.status === 403, `REST refuses the agent a move key: ${refusedKey.status}`);
+    const refusedStart = await H.json('/v1/identity/move', { method: 'POST', headers: auth(agent.token), body: '{}' });
+    assert(refusedStart.status === 403, `REST refuses the agent a start: ${refusedStart.status}`);
+    const refusedArrived = await H.json('/v1/identity/move/arrived', { method: 'POST', headers: auth(agent.token), body: '{}' });
+    assert(refusedArrived.status === 403, `REST refuses the agent an arrival: ${refusedArrived.status}`);
     // Reading the move takes memory:read: an agent without it is refused.
     const narrow = await makeAgent(H.baseUrl, alice, ['organism:read'], `hmnarrow${stamp}`.slice(0, 30));
     const read = await H.json('/v1/identity/move', { headers: auth(narrow.token) });
