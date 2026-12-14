@@ -432,10 +432,11 @@ export function commerceRouter(config: AimeatConfig, storage: Storage): Router {
    */
   router.put('/v1/commerce/app-tools/:app_id', requireAuth(), requireRole('agent'), requireScope('commerce:sell'), requireScope('memory:write'),
     validateBody(AppToolsPublishBody, config.nodeId), async (req, res) => {
-    const body = (req as typeof req & { validated: z.infer<typeof AppToolsPublishBody> }).validated as { tools?: unknown; odps?: unknown; provenance?: unknown };
+    // validateBody refused anything the strict schema does not hold, so the body read here is the one it checked.
+    const { tools, odps, provenance } = req.body as { tools?: unknown; odps?: unknown; provenance?: unknown };
     const who = callerOf(req, config.nodeId, storage);
     const published = await publishAppTools({ storage, config }, { ...who.principalView, ownerGhii: who.ownerGhii },
-      { appId: req.params.app_id as string, tools: body.tools, odps: body.odps, provenance: body.provenance, pipeline: 'rest.commerce.app_tools' });
+      { appId: req.params.app_id as string, tools, odps, provenance, pipeline: 'rest.commerce.app_tools' });
     if (!published.ok) {
       return res.status(published.status).json(error(config.nodeId, published.code, published.message, published.status,
         published.details as Record<string, unknown> | undefined));
