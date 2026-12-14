@@ -102,6 +102,16 @@ The test must fail on the code before the fix. Run it once on the old source (co
 aside, `git checkout HEAD -- src`, run the suite, copy them back) and name in the report which step
 failed. A test that passes on both is not evidence.
 
+**For MCP and CLI tools, points 1 and 2 are a gate.** `pnpm check:mcp-test-calls` (in `check:fast`)
+asks of every catalog tool that some E2E test runs it to a successful result, and of every tool not
+annotated read-only that a later read in the same test confirms the result: another call, a read
+inside an assertion, or the state an outside stand-in recorded. The tool's own answer, or the same
+tool asked again, is not that read. How a suite is read, and what it cannot see, is in the header
+of `aimeat/scripts/lib/tool-result-coverage.ts`. A tool that cannot reach its level on the test node
+is listed in `aimeat/security/tool-result-exemptions.json` with its reason; the list only shrinks
+(2026-12-14, after a coverage report found 26 tools no suite ran to success and 68 write tools no
+suite read back).
+
 ### Rule 3: Test Before Claiming Done
 
 Never claim a feature is "done" or "working" without running the relevant suites. Evidence before assertions.

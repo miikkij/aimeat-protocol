@@ -1,0 +1,7 @@
+{
+  "note": "Catalog tools that no E2E test runs to a successful result, or write tools whose result no later read in the same test confirms, as scripts/lib/tool-result-coverage.ts reads the suites (pnpm check:mcp-test-calls, the second question). Each entry is an ANSWER: why the tool cannot reach its level on the test node, or where its result is read instead. The list only shrinks: an entry whose tool now reaches its level fails the gate until it is deleted, and RESULT_CEILING in scripts/check-mcp-test-calls.ts is lowered in the same change. A new entry or a higher ceiling is the developer's decision. Started 2026-12-14 from the tool coverage round (Platform Development Notes doc-mxn6c4i71pr1).",
+  "exempt": {
+    "aimeat_organism_leave": "Read back in the next test of the same suite: test/e2e-mcp-organisms.ts test 13 leaves over MCP and test 13b reads the organism's agent list and the workspace roles as the creator, so the leave is read in another test block than the call.",
+    "aimeat_seo_announce": "Without `plan` the tool sends the addresses to the IndexNow search engine endpoints, whose address the node does not take from a setting, so an E2E run on the test node would notify the real search engines. test/e2e-mcp-operator-site-tools.ts runs it with plan: true (the list of addresses, nothing sent) and refuses it to an ordinary owner's agent."
+  }
+}
