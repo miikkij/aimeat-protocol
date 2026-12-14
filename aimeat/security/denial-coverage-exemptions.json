@@ -100,8 +100,8 @@
       "sha": "4dfc26e8173f28fb"
     },
     "test/e2e-commerce-own-tools.ts": {
-      "reason": "Seeded 2026-10-16 from the QA audit (P3-08). NOT YET REVIEWED: the only refusal this suite asserts is an anonymous 401, which proves the sign-in check and nothing about whether another signed-in principal is kept out. Add a cross-owner or cross-scope refusal (a 403 or a refused MCP call), or replace this line with why the surface has no second principal to refuse.",
-      "sha": "69a05224d5619e15"
+      "reason": "Reviewed 2026-12-14 (cc-jouni-owntools, when the suite gained the 601-tool case). GET /v1/commerce/tools?include=own refuses a second principal by leaving its entries out, never by a status: the own half is read only under the caller's own owner (ownPublicManifests reads the records stored under that GHII), and another owner's read answers 200 without them. The SECURITY test asserts that absence both ways: A's agent and A in person never get B's unpriced tool, and B's own entries are B's tool only. The listed invoke URL is not a second-principal surface either: an unpriced tool with no pacing is open to every signed-in caller by design (paceFreeToolUse), so its only refusal is the anonymous 401 the suite asserts. A missing entry is no 403 and no isError, which is all this detector reads.",
+      "sha": "8a24bf0b0541c25a"
     },
     "test/e2e-app-tool-money-prices.ts": {
       "reason": "Seeded 2026-10-16 from the QA audit (P3-08). NOT YET REVIEWED: the only refusal this suite asserts is an anonymous 401, which proves the sign-in check and nothing about whether another signed-in principal is kept out. Add a cross-owner or cross-scope refusal (a 403 or a refused MCP call), or replace this line with why the surface has no second principal to refuse.",
