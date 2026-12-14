@@ -8373,8 +8373,8 @@
       "descriptorSub": "datapackage.json, Frictionless; la dirección permanente de esta versión",
       "odps": "ODPS",
       "odpsSub": "odps.yaml, calculado al leerlo",
-      "openPrivate": "Estas direcciones piden iniciar sesión. Tú las lees con tu propia cuenta; la persona con quien compartes las lee con la clave de su acceso.",
-      "openPublic": "Cualquiera puede leer estas direcciones sin iniciar sesión.",
+      "openPrivate": "Estas direcciones piden iniciar sesión. Tú las lees con tu propia cuenta; la persona con quien compartes las lee con la clave de su acceso. En un programa de hoja de cálculo, abre la fuente OData y no una dirección CSV: el programa puede ejecutar como fórmula una celda del CSV que empiece por =, +, - o @.",
+      "openPublic": "Cualquiera puede leer estas direcciones sin iniciar sesión. En un programa de hoja de cálculo, abre la fuente OData y no una dirección CSV: el programa puede ejecutar como fórmula una celda del CSV que empiece por =, +, - o @.",
       "toolLabel": "Programa",
       "tool": {
         "excel": "Excel",
@@ -8387,7 +8387,7 @@
         "mcp": "Tu propia IA (MCP)"
       },
       "user": "Tu nombre de usuario",
-      "openYours": "Estas direcciones piden tu nombre y tu clave. Excel y Power BI te los piden; DuckDB y pandas usan un token que obtienes con ellos.",
+      "openYours": "Estas direcciones piden tu nombre y tu clave. Excel y Power BI te los piden; DuckDB y pandas usan un token que obtienes con ellos. En un programa de hoja de cálculo, abre la fuente OData y no una dirección CSV: el programa puede ejecutar como fórmula una celda del CSV que empiece por =, +, - o @.",
       "basicYours": "Elige Básico: el usuario es {user} y la contraseña es tu clave",
       "anonymous": "Elige Anónimo: no hace falta iniciar sesión",
       "duckdbOpen": "Lee la dirección CSV directamente: no hace falta iniciar sesión",

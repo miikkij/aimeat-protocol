@@ -35,6 +35,8 @@
  *                         and parseTable() added so an app does not rebuild paste handling.
  *   v1.2.0 — 2026-08-16 — versions(): a package's history, each entry with the explanation it was
  *                         published with, so an app can show a chain rather than a hash.
+ *   2026-12-14 — urlFor()'s comment sends a spreadsheet program to the OData feed, not the CSV
+ *                (decision 3 of 2026-12-14). No code change.
  */
 import { makeSession } from '../_core/session.js';
 const { authFetch } = makeSession('aimeat-datapackage.js');
@@ -282,8 +284,10 @@ const datapackage = {
   },
 
   /**
-   * The permanent, session-free address of one resource's CSV — what you hand to DuckDB, pandas,
-   * Google Sheets IMPORTDATA or a person with a download button.
+   * The permanent, session-free address of one resource's CSV — what you hand to DuckDB, pandas or
+   * a person with a download button. A spreadsheet program opens the OData feed instead
+   * (/v1/odata/{owner}/{name}): the CSV keeps every value as published, so a spreadsheet may run a
+   * cell that starts with =, +, - or @ as a formula.
    *
    * Derived from the descriptor rather than assembled from parts, because the descriptor's
    * `resources[].path` is the authority on where a resource lives and a hand-built URL would be a

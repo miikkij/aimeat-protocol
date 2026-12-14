@@ -25,12 +25,17 @@
  *   only from the namespace of the account its package id names and at the key the service derives
  *   from that id (writtenByService), and takes the audience and the withdrawal from the service's
  *   audience record (./audience-record.ts recordedAudiencesOf), never from the manifest's sharing block.
- * @structure catalogueKeyRoot · DatasetFacts · datasetFactsOf · allDatasetFacts · invalidateDatasetFacts · datasetLinks ·
+ * @structure catalogueKeyRoot · DatasetFacts · datasetFactsOf · allDatasetFacts · manifestFactsOf · invalidateDatasetFacts · datasetLinks ·
  *   csvUrlOf · isDataPackageManifest · publicDatasetFacts · catalogueEntryShownToAnyone · publicDatasetPages ·
  *   datapackageListing · DATASET_FACTS_CACHE_KEY
  * @usage
  *   const facts = (await allDatasetFacts(storage)).filter(f => f.audience === 'public');
  * @version-history
+ *   2026-12-14 — No listing takes an address from the manifest any more: an older record gets the
+ *     address and the tables from the once-only start step ./catalogue-address-keep.ts, and a record
+ *     without them leaves its package out of the listing; the manifest fallback is removed
+ *     (decision 5 of 2026-12-14). manifestFactsOf: the scan allDatasetFacts makes, without the records,
+ *     which the start step reads too.
  *   2026-12-14 — The version, the descriptor and CSV addresses and the table sizes come from the
  *     service's audience record, not the manifest a memory write can change; a manifest of an older
  *     record counts only when it names the recorded version at the service's address (F-2dbd677541).
@@ -236,24 +241,7 @@ const READ_CHUNK = 500;
  */
 export async function allDatasetFacts(storage: Storage): Promise<DatasetFacts[]> {
   return cached(DATASET_FACTS_CACHE_KEY, TTL.catalogue, async () => {
-    const found: Array<{ ownerGaii: string; key: string }> = [];
-    for (let offset = 0; ; offset += SCAN_PAGE) {
-      const page = await storage.listAllMemoryMeta({ prefix: 'packages/', limit: SCAN_PAGE, offset, excludeVersionRows: true });
-      for (const row of page.items) if (isDataPackageManifest(row)) found.push({ ownerGaii: row.ownerGaii, key: row.key });
-      if (page.items.length < SCAN_PAGE) break;
-    }
-    const records: MemoryRecord[] = [];
-    const keys = [...new Set(found.map(f => f.key))];
-    for (let i = 0; i < keys.length; i += READ_CHUNK) {
-      records.push(...await storage.getMemoryByKeysAnyOwner(keys.slice(i, i + READ_CHUNK)));
-    }
-    const wanted = new Set(found.map(f => `${f.ownerGaii}|${f.key}`));
-    const listed: DatasetFacts[] = [];
-    for (const rec of records) {
-      if (!wanted.has(`${rec.ownerGaii}|${rec.key}`)) continue;
-      const facts = datasetFactsOf(rec);
-      if (facts) listed.push(facts);
-    }
+    const listed = await manifestFactsOf(storage);
     // The audience and the withdrawal are the service's record (./audience-record.ts), not the
     // manifest's sharing block, which a principal with memory:write in the owner's namespace rewrites.
     const nodeId = currentNodeId() ?? listed[0]?.ownerGhii.slice(listed[0].ownerGhii.lastIndexOf('@') + 1);
@@ -273,28 +261,54 @@ export async function allDatasetFacts(storage: Storage): Promise<DatasetFacts[]>
 }
 
 /**
+ * The facts of every service-written manifest of the node, any audience, as the manifests state them:
+ * one value-free key scan over `packages/`, then the manifests it found in bulk reads. Not cached and
+ * not decided on the service's records: allDatasetFacts adds those, and the once-only start step
+ * ./catalogue-address-keep.ts reads the manifests as they are at the update.
+ */
+export async function manifestFactsOf(storage: Storage): Promise<DatasetFacts[]> {
+  const found: Array<{ ownerGaii: string; key: string }> = [];
+  for (let offset = 0; ; offset += SCAN_PAGE) {
+    const page = await storage.listAllMemoryMeta({ prefix: 'packages/', limit: SCAN_PAGE, offset, excludeVersionRows: true });
+    for (const row of page.items) if (isDataPackageManifest(row)) found.push({ ownerGaii: row.ownerGaii, key: row.key });
+    if (page.items.length < SCAN_PAGE) break;
+  }
+  const records: MemoryRecord[] = [];
+  const keys = [...new Set(found.map(f => f.key))];
+  for (let i = 0; i < keys.length; i += READ_CHUNK) {
+    records.push(...await storage.getMemoryByKeysAnyOwner(keys.slice(i, i + READ_CHUNK)));
+  }
+  const wanted = new Set(found.map(f => `${f.ownerGaii}|${f.key}`));
+  const listed: DatasetFacts[] = [];
+  for (const rec of records) {
+    if (!wanted.has(`${rec.ownerGaii}|${rec.key}`)) continue;
+    const facts = datasetFactsOf(rec);
+    if (facts) listed.push(facts);
+  }
+  return listed;
+}
+
+/**
  * The version, the addresses and the table sizes a listing hands out, from the service's audience
  * record and not from the manifest, which any principal of the owner with memory:write rewrites
  * (F-2dbd677541). The title, the description, the keywords and the licence stay the manifest's: they
  * are the owner's own words about the package. A record written since 2026-12-14 carries the
- * descriptor address and the tables of the version it points at; for an older record the manifest is
- * kept only when it names the recorded version at the address the service writes for it, and dropped
- * otherwise (null).
+ * descriptor address and the tables of the version it points at, and the once-only start step
+ * ./catalogue-address-keep.ts copied them onto every older record whose manifest named the recorded
+ * version at the service's address. A record without them is left out of the listing (null): no read
+ * takes an address from the manifest (decision 5 of 2026-12-14).
  */
 function addressesFromRecord(f: DatasetFacts, r: RecordedAudience): DatasetFacts | null {
   if (!r.current) return f;
-  if (r.descriptorUrl && r.resources) {
-    return {
-      ...f, contentHash: r.current, descriptorUrl: r.descriptorUrl,
-      resources: r.resources.map(x => ({
-        name: x.name, rowCount: x.rowCount, fields: x.fields,
-        ...(x.bytes !== undefined ? { bytes: x.bytes } : {}), ...(x.title ? { title: x.title } : {}),
-        csvUrl: csvUrlOf(r.descriptorUrl!, x.name),
-      })),
-    };
-  }
-  const path = `/v1/pub/${encodeURIComponent(f.ownerGhii)}/datapkg/${encodeURIComponent(f.name)}/${bare(r.current)}/datapackage.json`;
-  return bare(f.contentHash) === bare(r.current) && f.descriptorUrl.endsWith(path) ? f : null;
+  if (!r.descriptorUrl || !r.resources) return null;
+  return {
+    ...f, contentHash: r.current, descriptorUrl: r.descriptorUrl,
+    resources: r.resources.map(x => ({
+      name: x.name, rowCount: x.rowCount, fields: x.fields,
+      ...(x.bytes !== undefined ? { bytes: x.bytes } : {}), ...(x.title ? { title: x.title } : {}),
+      csvUrl: csvUrlOf(r.descriptorUrl!, x.name),
+    })),
+  };
 }
 
 /** Drop the cached scan: a catalogue entry was written or removed. */

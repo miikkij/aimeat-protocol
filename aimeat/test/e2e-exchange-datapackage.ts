@@ -25,6 +25,11 @@
  *     its promised run has passed (the pointer's time set back).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=exchange-datapackage
  * @version-history
+ *   2026-12-14 -- D5.3 on every read surface: a contract holder's agent reads the package over MCP
+ *     (aimeat_datapackage_export and the aimeat://datapackage resource) and at /v1/pub, each data read
+ *     charged once; REST, OData and the CLI handler as before; a reader without a contract is refused on
+ *     all of them and nothing is charged; a version outside the contract is refused; the owner reads as
+ *     before (decision 2 of 2026-12-14, coherence review C3).
  *   2026-12-03 -- The offering detail's money_mode: test on the seller's Stripe test key, live on a live
  *     key, and the key itself never in the answer (last in the file, since it stores a key for A).
  *   2026-11-08 -- D5.4: a deactivated provider's package is neither opened nor completed for a buyer
@@ -40,7 +45,9 @@
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D5).
  */
 import { registerOwner, setupOperator, ownerToken } from './helpers/owner-login.js';
-import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { makeAgent, openSession, callTool, mcpRpc } from './helpers/mcp-session.js';
+import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
+import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
@@ -196,6 +203,122 @@ await test('D5.1 flag off delists, the contract still reads; flag on revives the
     assert(read.status === 200, `the contract keeps working: ${show(read)}`);
     const on = await sell(PKG, { model: 'per_read', prices_money: [{ amount: 20_000, currency: 'EUR' }], usage_terms: terms });
     assert(on.status === 200 && on.body.data.listing.listed[0].offeringId === offering, `on again: ${show(on)}`);
+});
+
+console.log('\nD5.3 the contract on every read surface (REST, OData, MCP, /v1/pub, the CLI handler)');
+
+// One package of its own, sold per read; B holds the contract, C holds none. Each step reads B's meter
+// back: a data read is one charge, a descriptor is none, and a refusal is none.
+const SURF = `xds${stamp}`;
+let surfV1 = '', surfOffering = '';
+const agents: Record<string, { token: string }> = {};
+const surfCalls = async (): Promise<number> => (await contractOf(B.token, SURF))?.budget.calls as number;
+const pathOf = (url: string) => new URL(url).pathname;
+async function cli(tool: string, token: string, input: Record<string, unknown>): Promise<Body> {
+    const t = CONNECT_CLI_TOOLS.find((x) => x.name === tool);
+    assert(!!t, `${tool} is not in the CLI dispatch table`);
+    return t!.handler({ client: new AimeatClient(BASE, token), config: {} as never, agentPath: 'e2e' }, input as never) as Promise<Body>;
+}
+const readResource = async (token: string, name: string): Promise<string> => {
+    const s = await openSession(BASE, token, 'xds-res');
+    const r = await mcpRpc(s, 'resources/read', { uri: `aimeat://datapackage/${A.name}/${name}` });
+    return r?.result?.contents?.[0]?.text ?? JSON.stringify(r);
+};
+
+await test('Setup: A sells a private package per read; B accepts; an agent each for A, B and C', async () => {
+    const p = await publish(SURF, [{ id: 1, label: 'one' }, { id: 2, label: 'two' }], 'first');
+    assert(p.status === 201, `publish: ${show(p)}`);
+    surfV1 = p.body.data.content_hash;
+    const s = await sell(SURF, { model: 'per_read', prices_money: [{ amount: 10_000, currency: 'EUR' }], usage_terms: terms });
+    assert(s.status === 200, `sell: ${show(s)}`);
+    surfOffering = s.body.data.listing.listed[0].offeringId;
+    assert((await call('/v1/exchange/entitlements', { token: B.token, body: { offering_id: surfOffering } })).status === 201, 'B accepts');
+    for (const [k, o] of [['A', A], ['B', B], ['C', C]] as const) agents[k] = await makeAgent(BASE, o, ['storage:read']);
+    assert(await surfCalls() === 0, 'nothing charged yet');
+});
+
+await test('D5.3 MCP aimeat_datapackage_export: B\'s agent reads the rows its contract bought, charged once', async () => {
+    const s = await openSession(BASE, agents.B.token, 'xds-export');
+    const out = await callTool(s, 'aimeat_datapackage_export', { ref: `pkg:${A.name}/${SURF}`, resource: 'items', format: 'json' });
+    assert(!out.isError && out.data.rows?.length === 2 && out.data.rows[0].label === 'one', `export rows: ${out.text.slice(0, 300)}`);
+    assert(await surfCalls() === 1, `one data read charged: ${await surfCalls()}`);
+});
+
+await test('D5.3 /v1/pub: the CSV address the export gives opens to B\'s agent, charged once; the descriptor is not charged', async () => {
+    const s = await openSession(BASE, agents.B.token, 'xds-url');
+    const out = await callTool(s, 'aimeat_datapackage_export', { ref: `pkg:${A.name}/${SURF}`, resource: 'items', format: 'url' });
+    assert(!out.isError && typeof out.data.url === 'string' && out.data.rows === 2, `export url: ${out.text.slice(0, 300)}`);
+    assert(await surfCalls() === 1, 'the address answer was charged');
+    const d = await call(pathOf(out.data.descriptor_url), { token: agents.B.token });
+    assert(d.status === 200 && d.body.name === SURF, `descriptor at /v1/pub: ${show(d)}`);
+    assert(await surfCalls() === 1, 'the descriptor was charged');
+    const csv = await call(pathOf(out.data.url), { token: agents.B.token });
+    assert(csv.status === 200 && csv.text.includes('one') && csv.text.includes('two'), `CSV at /v1/pub: ${show(csv)}`);
+    assert(await surfCalls() === 2, `the CSV charged once: ${await surfCalls()}`);
+});
+
+await test('D5.3 the MCP resource aimeat://datapackage/{owner}/{name}: B\'s agent gets the descriptor and the sample rows, charged once', async () => {
+    const text = await readResource(agents.B.token, SURF);
+    let body: Body = {};
+    try { body = JSON.parse(text) as Body; } catch { /* "Not found" stays text */ }
+    assert(body.descriptor?.name === SURF && body.rows?.items?.rows?.length === 2, `resource: ${text.slice(0, 300)}`);
+    assert(await surfCalls() === 3, `the sample charged once: ${await surfCalls()}`);
+});
+
+await test('Kept: REST rows, the OData set and the CLI handler read on the contract and each is charged once, as before', async () => {
+    const rows = await call(`/v1/datapackages/${A.name}/${SURF}/rows/items`, { token: B.token });
+    assert(rows.status === 200 && rows.body.data.rows.length === 2, `REST rows: ${show(rows)}`);
+    const es = await call(`/v1/odata/${A.name}/${SURF}/items`, { token: agents.B.token });
+    assert(es.status === 200 && es.body.value?.length === 2, `OData: ${show(es)}`);
+    const viaCli = await cli('aimeat_datapackage_export', agents.B.token, { ref: `pkg:${A.name}/${SURF}`, resource: 'items', format: 'json' });
+    assert(viaCli?.data?.rows?.length === 2, `CLI handler: ${JSON.stringify(viaCli).slice(0, 300)}`);
+    assert(await surfCalls() === 6, `three reads, three charges: ${await surfCalls()}`);
+});
+
+await test('Refused: C, with no contract, reads nothing on REST, OData, MCP, the resource or /v1/pub; nothing is charged', async () => {
+    const rows = await call(`/v1/datapackages/${A.name}/${SURF}/rows/items`, { token: C.token });
+    assert(rows.status === 404, `REST: ${show(rows)}`);
+    const es = await call(`/v1/odata/${A.name}/${SURF}/items`, { token: agents.C.token });
+    assert(es.status === 404, `OData: ${show(es)}`);
+    const s = await openSession(BASE, agents.C.token, 'xds-c');
+    const out = await callTool(s, 'aimeat_datapackage_export', { ref: `pkg:${A.name}/${SURF}`, resource: 'items', format: 'json' });
+    assert(out.isError && out.text.includes('NOT_FOUND') && !out.text.includes('"rows"'), `MCP: ${out.text.slice(0, 300)}`);
+    assert(await readResource(agents.C.token, SURF) === 'Not found', 'the resource opened to C');
+    const csv = await call(`/v1/pub/${encodeURIComponent(`${A.name}@${process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev'}`)}/datapkg/${SURF}/${surfV1.replace(/^sha256:/, '')}/data/items.csv`, { token: agents.C.token });
+    // A caller the file's rules do not admit gets the 404 of a missing file (GET /v1/pub).
+    assert(csv.status === 404, `/v1/pub: ${show(csv)}`);
+    assert(!csv.text.includes('id,label'), `the CSV bytes reached C: ${show(csv)}`);
+    assert(!(await contractOf(C.token, SURF)), 'C holds a contract');
+    assert(await surfCalls() === 6, `a refusal charged B's contract: ${await surfCalls()}`);
+});
+
+await test('D5.3 a version outside the contract is refused on MCP and /v1/pub, uncharged; the contract\'s version still reads', async () => {
+    const p = await publish(SURF, [{ id: 1, label: 'one', extra: 'x' }, { id: 2, label: 'two', extra: 'y' }, { id: 3, label: 'three', extra: 'z' }], 'a new column');
+    assert(p.status === 201, `v2: ${show(p)}`);
+    const v2 = p.body.data.content_hash as string;
+    const s = await openSession(BASE, agents.B.token, 'xds-ver');
+    const pinned = await callTool(s, 'aimeat_datapackage_export', { ref: `pkg:${A.name}/${SURF}@${v2}`, resource: 'items', format: 'json' });
+    assert(pinned.isError && pinned.text.includes('VERSION_NOT_IN_CONTRACT'), `MCP v2: ${pinned.text.slice(0, 300)}`);
+    const ownerGhii = `${A.name}@${process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev'}`;
+    const pubV2 = await call(`/v1/pub/${encodeURIComponent(ownerGhii)}/datapkg/${SURF}/${v2.replace(/^sha256:/, '')}/data/items.csv`, { token: agents.B.token });
+    assert(pubV2.status === 403 && codeOf(pubV2) === 'VERSION_NOT_IN_CONTRACT' && !pubV2.text.includes('id,label'), `/v1/pub v2: ${show(pubV2)}`);
+    assert(await surfCalls() === 6, `a refused version was charged: ${await surfCalls()}`);
+    const old = await callTool(s, 'aimeat_datapackage_export', { ref: `pkg:${A.name}/${SURF}`, resource: 'items', format: 'json' });
+    assert(!old.isError && old.data.rows?.length === 2 && !('extra' in old.data.rows[0]), `the contract's version: ${old.text.slice(0, 300)}`);
+    assert(await surfCalls() === 7, `the contract's version charged once: ${await surfCalls()}`);
+});
+
+await test('Kept: the owner reads on REST, MCP, the resource and /v1/pub as before, and B\'s contract is not charged', async () => {
+    const rows = await call(`/v1/datapackages/${A.name}/${SURF}/rows/items`, { token: A.token });
+    assert(rows.status === 200 && rows.body.data.rows.length === 3, `REST: ${show(rows)}`);
+    const s = await openSession(BASE, agents.A.token, 'xds-owner');
+    const out = await callTool(s, 'aimeat_datapackage_export', { ref: `pkg:${A.name}/${SURF}`, resource: 'items', format: 'url' });
+    assert(!out.isError && out.data.rows === 3, `MCP: ${out.text.slice(0, 300)}`);
+    const csv = await call(pathOf(out.data.url), { token: A.token });
+    assert(csv.status === 200 && csv.text.includes('three'), `/v1/pub: ${show(csv)}`);
+    const text = await readResource(agents.A.token, SURF);
+    assert(text.includes('"descriptor"') && text.includes('three'), `resource: ${text.slice(0, 200)}`);
+    assert(await surfCalls() === 7, `the owner's reads charged B: ${await surfCalls()}`);
 });
 
 console.log('\nD5.4 a buyer with no account');

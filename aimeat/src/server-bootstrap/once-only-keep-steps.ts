@@ -21,6 +21,9 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-14 -- recordCatalogueAddressesOnce, right after the data package pointer state step: every
+ *     package published before 2026-12-14 gets its catalogue address and tables on its audience record,
+ *     so the catalogue listing reads none from a manifest (decision 5 of 2026-12-14).
  *   2026-12-13 -- narrowRestrictedAudiencesOnce and stampOrganismConsentsOnce, after the knowledge entry
  *     values step: a package restricted before 2026-12-13 gets its owner as its audience (decision 10),
  *     and every older organism consent records whether its giver gave it as a member (decision 9).
@@ -142,6 +145,7 @@ import { narrowRestrictedAudiencesOnce } from '../services/knowledge/restrict-au
 import { stampOrganismConsentsOnce } from '../services/consent/organism-member-stamp.js';
 import { recordDatapackageAudiencesOnce } from '../services/datapackage/audience-record.js';
 import { recordPointerStateOnce } from '../services/datapackage/sale-terms-record.js';
+import { recordCatalogueAddressesOnce } from '../services/datapackage/catalogue-address-keep.js';
 import { markExistingPortfolioPagesOnce } from '../services/portfolio/read-hold-keep.js';
 import { moveEcosystemSubscriptionsByOwnerOnce } from '../services/ecosystem/subscriptions-by-owner.js';
 import { keepTaskContentForAppGrantsOnce } from '../services/account/event-task-keep.js';
@@ -190,6 +194,12 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // stays withdrawn when the reads stop taking the pointer's word. Waits for the audience records above.
   await recordPointerStateOnce(storage, config)
     .catch(err => logger.error('Failed to record the sale terms and withdrawals of the existing data packages; the next boot tries again', { error: String(err) }));
+  // The catalogue address and tables of every package published before 2026-12-14 go onto its audience
+  // record, so the catalogue listing reads no address from a manifest a memory write can change
+  // (services/datapackage/catalogue-address-keep.ts). Waits for the audience records above; awaited, so
+  // no listing meets an older package without its address.
+  await recordCatalogueAddressesOnce(storage, config)
+    .catch(err => logger.error('Failed to record the catalogue address of the older data packages; the next boot tries again', { error: String(err) }));
   // Every welcome page that exists at the update is recorded as allowed to read its owner's memory, so
   // a page with no record is afterwards one written since (services/portfolio/read-hold-keep.ts).
   // Awaited, so no read meets a missing record first; until it has run, a missing record is adopted.

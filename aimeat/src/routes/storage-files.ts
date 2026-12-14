@@ -11,6 +11,10 @@
  *   import { storageFilesRouter } from '../routes/storage-files.js';
  *   app.use(storageFilesRouter(config, storage));
  * @version-history
+ *   2026-12-14 -- GET /v1/pub serves the files of a data package to the holder of an EXCHANGE contract on
+ *     it, at the versions the contract covers, and charges a resource CSV once (services/datapackage/
+ *     contract-read.ts contractReadOfFile); a version outside the contract answers 403
+ *     VERSION_NOT_IN_CONTRACT. Every other reader is answered as before (decision 2 of 2026-12-14).
  *   2026-12-14 -- GET /v1/pub serves a data package's own file at the public tier only to a reader the
  *     package's and the version's audience admit: an earlier public version of a package that was narrowed
  *     or withdrawn answers 404 to anyone else, as the API does (secaudit m11, F-fb89fd1c88).
@@ -223,6 +227,7 @@ import { generateDownloadToken } from '../services/download-token.js';
 import { storageDownloadRouter } from './storage-files-download.js';
 import { odpsRedirectFor } from '../services/datapackage/odps-read.js';
 import { packageFileVerdict } from '../services/datapackage/file-read.js';
+import { contractReadOfFile } from '../services/datapackage/contract-read.js';
 import { storedFileShownTo } from '../services/datapackage/source-labels.js';
 import { withdrawnMessage } from '../services/datapackage/withdraw.js';
 import { pubEmbedUrl, pubEmbedMarkdown } from '../services/doc-images.js';
@@ -576,9 +581,18 @@ export function storageFilesRouter(config: AimeatConfig, storage: Storage): Rout
         // An outside party reads the files of a package shared with it, and nothing else (routes/pub-party-read.ts).
         const party = await partyPubReader(req, res, { storage, config }, gaii, key);
         if (party === null) return;
-        const pkg = await packageFileVerdict(storage, gaii, key, party === 'none' ? req.auth : party.reader);
-        if (party !== 'none' && pkg.kind !== 'open') { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Public file not found')); return; }
+        // An account holding an EXCHANGE contract on the package reads the files of the versions the
+        // contract covers, as on REST, OData and MCP: the service decides it and meters a CSV read
+        // (services/datapackage/contract-read.ts). A reader the audience admits gets no contract answer.
+        const contract = party === 'none' ? await contractReadOfFile({ storage, config }, req.auth, gaii, key) : null;
+        if (contract && !contract.ok) { res.status(contract.status).json(error(config.nodeId, contract.code, contract.message)); return; }
+        const pkg = await packageFileVerdict(storage, gaii, key, party !== 'none' ? party.reader : contract ? contract.reader : req.auth);
+        if ((party !== 'none' || contract) && pkg.kind !== 'open') { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Public file not found')); return; }
         if (party !== 'none') { if (!(await party.charge())) return; party.served(); }
+        if (contract) {
+            const paid = await contract.charge();
+            if (!paid.ok) { res.status(paid.status).json(error(config.nodeId, paid.code, paid.message)); return; }
+        }
         if (pkg.kind === 'withdrawn') { res.status(410).json(error(config.nodeId, 'GONE', withdrawnMessage(key.split('/')[1], pkg.withdrawnAt))); return; }
         // A package's own file whose package or version audience refuses this reader is not served by
         // the public tier it was stored at: an earlier version stays at 'public' after the package is

@@ -19,6 +19,9 @@
  * @structure PackageReadOpts · PackageReader · packageReaderFor
  * @usage const who = await packageReaderFor(req, res, deps, { owner, name, what }); if (!who) return;
  * @version-history
+ *   2026-12-14 — Path 2 asks contractReadOf (services/datapackage/contract-read.ts), which now holds the
+ *     session facts and the meter this file built; the MCP surfaces and GET /v1/pub ask the same function
+ *     (decision 2 of 2026-12-14). The answers are unchanged.
  *   v1.1.1 — 2026-11-01 — Path 1b decides a visitor's read on trustedAudienceOf, not the pointer's
  *     visibility (check:datapackage-pointer-reads).
  *   v1.1.0 — 2026-11-01 — Path 1b: a visitor from another AIMEAT node reads by a named share to their
@@ -29,13 +32,13 @@ import type { Request, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { DatapackageReader } from '../services/datapackage/audience.js';
-import { contractReaderFor, meterPackageRead } from '../services/datapackage/contract-read.js';
+import { contractReadOf } from '../services/datapackage/contract-read.js';
 import { resolveIdentity, isForeignPrincipal } from '../utils/gaii.js';
 import { visitorReadVerdict } from '../services/parties/visitor-read.js';
 import { readPointer } from '../services/datapackage/version-audience.js';
 import { datapackageReadable } from '../services/datapackage/audience.js';
 import { trustedAudienceOf } from '../services/datapackage/audience-record.js';
-import { partyReaderFor, renderMeteredRead, sendReadRefusal, type PartyReadOpts } from './party-read.js';
+import { partyReaderFor, sendReadRefusal, type PartyReadOpts } from './party-read.js';
 
 export type PackageReadOpts = PartyReadOpts;
 
@@ -83,18 +86,21 @@ export async function packageReaderFor(
             return null;
         }
     }
-    const c = await contractReaderFor(deps, auth, { owner: opts.owner, name: opts.name, ...(opts.version ? { version: opts.version } : {}) });
+    // The contract decision and its meter are the service's (services/datapackage/contract-read.ts), which
+    // the MCP surfaces and GET /v1/pub ask as well.
+    const c = await contractReadOf(deps, auth, { owner: opts.owner, name: opts.name, ...(opts.version ? { version: opts.version } : {}) });
     if (c && !c.ok) { sendReadRefusal(res, deps.config.nodeId, opts.odata, c.status, c.code, c.message); return null; }
-    if (c && c.ok && auth) {
+    if (c && c.ok) {
         // A response decided for this caller is never a shared cache's to keep.
         res.setHeader('Cache-Control', 'private, no-store');
         res.vary('Authorization');
-        const caller = resolveIdentity(auth, deps.config.nodeId);
-        const session = { roles: [...auth.roles], scopes: [...(auth.scopes ?? [])], appGrantId: auth.app_grant ?? null };
         return {
             reader: c.reader, ref: refOf(opts.owner, opts.name, c.version), admitted: true, party: false, served: () => {},
-            charge: async () => renderMeteredRead(res, deps.config, opts.odata,
-                await meterPackageRead(deps, { caller, owner: opts.owner, name: opts.name, session }), `pkg:${opts.owner}/${opts.name}`),
+            charge: async () => {
+                const paid = await c.charge();
+                if (!paid.ok) sendReadRefusal(res, deps.config.nodeId, opts.odata, paid.status, paid.code, paid.message);
+                return paid.ok;
+            },
         };
     }
     return { reader: auth as DatapackageReader | undefined, ref: refOf(opts.owner, opts.name, opts.version), admitted: false, party: false, served: () => {}, charge: async () => true };

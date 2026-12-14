@@ -32,6 +32,15 @@
  *   import { registerCoreDataPackageTools } from './core-datapackage.js';
  *   registerCoreDataPackageTools(mcp, storage, config, getAgentGaii, caller);
  * @version-history
+ *   2026-12-14 — aimeat_datapackage_export format url answers `odata_url`, and its spreadsheet recipe
+ *     opens the OData feed in place of the CSV (the Google Sheets IMPORTDATA formula is gone), and
+ *     aimeat_datapackage_publish's note names the feed for a spreadsheet: the CSV keeps a cell that
+ *     starts with a formula character as it is (decision 3 of 2026-12-14).
+ *   2026-12-14 — aimeat_datapackage_export admits the holder of an EXCHANGE contract on the package, at
+ *     the versions the contract covers, as REST and OData do: it asks contractReadOfRef
+ *     (services/datapackage/contract-read.ts) and charges a read of rows once, after the rows were read;
+ *     the address answer is not charged, and the CSV address charges at GET /v1/pub (decision 2 of
+ *     2026-12-14, coherence review C3).
  *   2026-12-14 — aimeat_datapackage_export format url and aimeat_datapackage_publish say "no
  *     authentication" only for a package anyone opens; for a members, organism or private package they
  *     say the address answers only a reader its audience admits, with that reader's credential, and
@@ -83,6 +92,7 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { publishPackage, openPackage, readRows, parseRef } from '../services/datapackage/store.js';
 import { lacksPackageReadScope, ownerAuthOf, DATAPACKAGE_READ_SCOPE, type DatapackageReader } from '../services/datapackage/audience.js';
 import { withdrawPackage, withdrawalOfRef, withdrawnMessage, DATAPACKAGE_WITHDRAW_SCOPE } from '../services/datapackage/withdraw.js';
+import { contractReadOfRef } from '../services/datapackage/contract-read.js';
 import { scopeDeniedText } from './scope-denied-answer.js';
 import { setPackageExchange, EXCHANGE_WRITE_SCOPE } from '../services/exchange/datapackage.js';
 import { exchangeOutcome, reconcileAfterPackageWrite } from '../services/exchange/projection.js';
@@ -105,7 +115,7 @@ const MAX_ROWS_BYTES = 8 * 1024 * 1024;
 /** What an agent is told about the addresses of a package that is not public: GET /v1/pub answers them
  *  only to a reader the package's audience admits, so a program with no credential gets 404. */
 const NOT_PUBLIC_ADDRESS_NOTE = 'The address is permanent and answers byte ranges, but this package is not public: '
-    + 'it answers only a reader the package\'s audience admits, with that reader\'s own credential '
+    + 'it answers only a reader the package\'s audience or an EXCHANGE contract on it admits, with that reader\'s own credential '
     + '(Authorization: Bearer), and a program with no credential gets 404. To hand the rows to such a program, '
     + 'read them with format csv or json, or publish the package public.';
 
@@ -260,7 +270,8 @@ export function registerCoreDataPackageTools(
                     ? 'Identical content was already published — this is NOT a new version. Say "no change", not "updated".'
                     : await openPackage(store, `pkg:${localAccountName(ownerGhii)}/${name}@${out.contentHash}`, config.nodeId, null)
                         ? 'Published. descriptor_url is permanent, needs no authentication and answers byte ranges: give it to '
-                            + 'DuckDB, pandas, frictionless-py, Excel or a person. Do not re-download the rows to pass them on.'
+                            + 'DuckDB, pandas, frictionless-py or a person. Do not re-download the rows to pass them on. A spreadsheet '
+                            + `program opens the OData feed instead: ${config.baseUrl.replace(/\/+$/, '')}/v1/odata/${encodeURIComponent(localAccountName(ownerGhii))}/${encodeURIComponent(name)}.`
                         : `Published. ${NOT_PUBLIC_ADDRESS_NOTE}`,
             });
         },
@@ -278,9 +289,20 @@ export function registerCoreDataPackageTools(
             // This session as a reader, with its roles and its current scopes: an agent of the owner
             // reads a private package of its owner only with storage:read, and every other package
             // on its audience (secaudit 2026-10 v41).
-            const reader = caller().auth;
-            const opened = await openPackage(store, ref, config.nodeId, reader);
-            if (!opened) return (await scopeRefusal(ref, reader)) ?? errContent({ code: 'NOT_FOUND', message: `No such data package: ${ref}` });
+            const session = caller().auth;
+            // An EXCHANGE contract admits its holder here as it does on REST, OData and GET /v1/pub: the
+            // service decides it and meters the data read (services/datapackage/contract-read.ts). A
+            // reader the package's audience already admits gets no contract answer and reads as before.
+            const parsed = parseRef(ref, config.nodeId);
+            const contract = parsed ? await contractReadOfRef(store, session, parsed) : null;
+            if (contract && !contract.ok) return toolError(contract.code, contract.message);
+            const reader = contract ? contract.reader : session;
+            const readRef = contract && parsed ? `pkg:${localAccountName(parsed.ownerGhii)}/${parsed.name}@${contract.version}` : ref;
+            const opened = await openPackage(store, readRef, config.nodeId, reader);
+            if (!opened) {
+                if (contract) return errContent({ code: 'NOT_FOUND', message: `No such data package: ${ref}` });
+                return (await scopeRefusal(ref, reader)) ?? errContent({ code: 'NOT_FOUND', message: `No such data package: ${ref}` });
+            }
             const res = opened.descriptor.resources.find(r => r.name === resource);
             if (!res) {
                 return errContent({
@@ -292,10 +314,17 @@ export function registerCoreDataPackageTools(
             const csvUrl = opened.descriptorUrl.replace(/datapackage\.json$/, '') + res.path.split('/').map(encodeURIComponent).join('/');
 
             if (format === 'url') {
+                // The OData feed is what a spreadsheet program opens: the CSV keeps every value as it was
+                // published, so a cell that starts with =, +, - or @ may run as a formula in a spreadsheet
+                // (services/datapackage/table.ts cell(); decision 3 of 2026-12-14). A pinned read pins the feed.
+                const pinned = /@(sha256:[a-f0-9]{64})$/.exec(readRef)?.[1];
+                const odataUrl = `${config.baseUrl.replace(/\/+$/, '')}/v1/odata/${encodeURIComponent(localAccountName(parsed?.ownerGhii ?? ''))}/${encodeURIComponent(parsed?.name ?? '')}`
+                    + (pinned ? `?version=${encodeURIComponent(pinned)}` : '');
                 return jsonContent({
                     format: 'url',
                     url: csvUrl,
                     descriptor_url: opened.descriptorUrl,
+                    odata_url: odataUrl,
                     content_hash: opened.descriptor.aimeat.contentHash,
                     rows: res.rowCount,
                     bytes: res.bytes,
@@ -310,8 +339,9 @@ export function registerCoreDataPackageTools(
                         // The Table Schema is the authority — pass it, and the readers agree.
                         pandas: `pandas.read_csv('${csvUrl}', dtype=${JSON.stringify(pandasDtypes(res.schema))})`,
                         pandas_note: 'Pass dtype. Without it pandas re-sniffs and turns a zero-padded identifier into a number.',
-                        sheets: `=IMPORTDATA("${csvUrl}")`,
                         frictionless: `frictionless.Package('${opened.descriptorUrl}')`,
+                        spreadsheet: `A spreadsheet program opens the OData feed, not the CSV: in Excel or Power BI, Get Data › OData feed › ${odataUrl}. `
+                            + 'The CSV keeps every value as it was published, so a spreadsheet that opens it may run a cell that starts with =, +, - or @ as a formula.',
                     },
                     // GET /v1/pub serves a package's files on the package's audience: only a public
                     // package's address works with no credential (services/datapackage/audience.ts).
@@ -322,10 +352,19 @@ export function registerCoreDataPackageTools(
                 });
             }
 
-            const page = await readRows(store, ref, config.nodeId, resource, {
+            const page = await readRows(store, readRef, config.nodeId, resource, {
                 offset: offset ?? 0, limit: limit ?? 500, ...(select?.length ? { select } : {}),
             }, reader);
-            if (!page) return (await scopeRefusal(ref, reader)) ?? errContent({ code: 'NOT_FOUND', message: `Could not read ${resource} of ${ref}` });
+            if (!page) {
+                if (contract) return errContent({ code: 'NOT_FOUND', message: `Could not read ${resource} of ${ref}` });
+                return (await scopeRefusal(ref, reader)) ?? errContent({ code: 'NOT_FOUND', message: `Could not read ${resource} of ${ref}` });
+            }
+            // A contract's data read is charged after the rows were read and before they are sent, as REST
+            // charges a row window; a refused charge sends no rows.
+            if (contract) {
+                const paid = await contract.charge();
+                if (!paid.ok) return toolError(paid.code, paid.message);
+            }
             const truncated = page.total > page.rows.length + (offset ?? 0);
             const body = format === 'csv'
                 ? { format: 'csv', csv: toCsv(page.rows, page.schema).toString('utf8') }

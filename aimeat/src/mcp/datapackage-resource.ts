@@ -8,13 +8,18 @@
  *
  *   It reads as this session (the caller's roles and scopes) through the same service the descriptor
  *   route and aimeat_datapackage_export read through (services/datapackage/store.ts openPackage and
- *   readRows), so a package the session may not read answers "Not found", and a withdrawn one too. The
+ *   readRows), so a package the session may not read answers "Not found", and a withdrawn one too. An
+ *   EXCHANGE contract the session holds admits it as it does on every read surface (contract-read.ts). The
  *   permission is aimeat_datapackage_export's (mcp/resource-gate.ts). The list names the packages of the
  *   session's account and the members and organism packages it may read; a public package of another
  *   account is read by its address and not listed, because a node's public packages can be thousands.
  * @structure registerDatapackageResource(mcp, storage, config, caller) · DATAPACKAGE_RESOURCE_ROWS
  * @usage registerDatapackageResource(mcp, storage, config, caller);   // from registerCoreDataPackageTools
  * @version-history
+ *   2026-12-14 — A read admits the holder of an EXCHANGE contract on the package at the newest version the
+ *     contract covers (services/datapackage/contract-read.ts contractReadOfRef), and charges the sample
+ *     rows once; a refused charge answers the descriptor without rows and `rows_refused` (decision 2 of
+ *     2026-12-14, coherence review C3). The note sends a spreadsheet program to odata_url (decision 3).
  *   2026-12-14 — The list is visiblePackages' own and shared reaches (services/datapackage/visible.ts), so
  *     a package whose catalogue entry a label keeps from this session is not listed, as the library and
  *     discovery leave it out (coherence review m11, C2).
@@ -24,7 +29,8 @@ import { McpServer, ResourceTemplate } from '@modelcontextprotocol/server';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { CallerContext } from '../services/caller-context.js';
-import { openPackage, readRows } from '../services/datapackage/store.js';
+import { openPackage, readRows, parseRef } from '../services/datapackage/store.js';
+import { contractReadOfRef } from '../services/datapackage/contract-read.js';
 import { datasetLinks } from '../services/datapackage/catalogue-facts.js';
 import { visiblePackages, viewerOf } from '../services/datapackage/visible.js';
 
@@ -63,14 +69,27 @@ export function registerDatapackageResource(
         async (uri, variables) => {
             const owner = decodeURIComponent(String(variables.owner ?? ''));
             const name = decodeURIComponent(String(variables.name ?? ''));
-            const ref = `pkg:${owner}/${name}`;
-            const reader = caller().auth;
+            const session = caller().auth;
+            // An EXCHANGE contract admits its holder as REST, OData, aimeat_datapackage_export and GET
+            // /v1/pub do (services/datapackage/contract-read.ts), at the newest version it covers.
+            const parsed = parseRef(`pkg:${owner}/${name}`, config.nodeId);
+            const contract = parsed ? await contractReadOfRef(store, session, parsed) : null;
+            if (contract && !contract.ok) return { contents: [{ uri: uri.toString(), text: `${contract.code}: ${contract.message}` }] };
+            const ref = contract ? `pkg:${owner}/${name}@${contract.version}` : `pkg:${owner}/${name}`;
+            const reader = contract ? contract.reader : session;
             const opened = await openPackage(store, ref, config.nodeId, reader);
             if (!opened) return { contents: [{ uri: uri.toString(), text: 'Not found' }] };
-            const samples: Record<string, unknown> = {};
+            let samples: Record<string, unknown> = {};
             for (const r of opened.descriptor.resources) {
                 const page = await readRows(store, ref, config.nodeId, r.name, { limit: DATAPACKAGE_RESOURCE_ROWS }, reader);
                 if (page) samples[r.name] = { rows: page.rows, total: page.total, returned: page.rows.length };
+            }
+            // The sample rows are a data read: a contract is charged once for them, after they were read,
+            // and a refused charge sends the descriptor without them and says why.
+            let refused: { code: string; message: string } | undefined;
+            if (contract && Object.keys(samples).length) {
+                const paid = await contract.charge();
+                if (!paid.ok) { refused = { code: paid.code, message: paid.message }; samples = {}; }
             }
             const links = datasetLinks(config.baseUrl, {
                 owner, name, catalogueId: '', descriptorUrl: opened.descriptorUrl, audience: '',
@@ -86,7 +105,8 @@ export function registerDatapackageResource(
                         odps_url: links.odps,
                         ...(opened.latest ? { latest: opened.latest } : {}),
                         rows: samples,
-                        note: `The first ${DATAPACKAGE_RESOURCE_ROWS} rows of each resource. The whole table is at its CSV address; aimeat_datapackage_export with format "url" gives it.`,
+                        ...(refused ? { rows_refused: refused } : {}),
+                        note: `The first ${DATAPACKAGE_RESOURCE_ROWS} rows of each resource. The whole table is at its CSV address; aimeat_datapackage_export with format "url" gives it. A spreadsheet program opens odata_url instead, since the CSV keeps a cell that starts with =, +, - or @ as it is.`,
                     }),
                 }],
             };

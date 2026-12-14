@@ -5,6 +5,8 @@
  * @description Catalogue/discovery, action execution, work inbox, wallet balance, storage, admin read, and notification-board tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-14 — aimeat_datapackage_export sends a spreadsheet program to the OData feed and names `odata_url`,
+ *     since the CSV keeps a cell that starts with a formula character as it is (decision 3 of 2026-12-14).
  *   2026-12-14 — aimeat_datapackage_export: the CSV address is session-free only for a public package (security audit 2026-12).
  *   2026-12-14 — aimeat_work_deliver's `metadata` says it is stored and read by the requester (16 kB at most).
  *   2026-12-13 — aimeat_admin_owner_delete: the operator erases an account already deactivated.
@@ -338,7 +340,7 @@ export const discoveryWorkBoardsTools = [
     },
     {
         name: 'aimeat_datapackage_export',
-        description: 'Get one resource of a data package in the shape the target program expects. DEFAULT AND USUALLY RIGHT is format "url": the permanent CSV address (session-free for a public package; for a members, organism or private one it answers only a reader the audience admits, with that reader\'s credential, and `open_to_anyone` says which) plus the Table Schema and ready-made DuckDB / pandas / Google Sheets / frictionless recipes — pass that address on rather than pulling rows through your context. format "csv" or "json" returns a WINDOW of rows inline, for a small table you have to reason over yourself; the answer says so when it truncated. `ref` is pkg:owner/name for the newest version or pkg:owner/name@sha256:... to pin one that can never change under you. The Table Schema names every column and its type, so you never have to be told the columns.' + DATA_PACKAGE_KIND,
+        description: 'Get one resource of a data package in the shape the target program expects. DEFAULT AND USUALLY RIGHT is format "url": the permanent CSV address (session-free for a public package; for a members, organism or private one it answers only a reader the audience or an EXCHANGE contract on the package admits, with that reader\'s credential, and `open_to_anyone` says which) plus the Table Schema and ready-made DuckDB / pandas / frictionless recipes — pass that address on rather than pulling rows through your context. For a spreadsheet program (Excel, Power BI), give the OData feed instead, /v1/odata/{owner}/{name}, which the answer names as `odata_url`: the CSV keeps every value as it was published, so a spreadsheet that opens it may run a cell that starts with =, +, - or @ as a formula. format "csv" or "json" returns a WINDOW of rows inline, for a small table you have to reason over yourself; the answer says so when it truncated. `ref` is pkg:owner/name for the newest version or pkg:owner/name@sha256:... to pin one that can never change under you. The Table Schema names every column and its type, so you never have to be told the columns.' + DATA_PACKAGE_KIND,
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Export Data Package', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

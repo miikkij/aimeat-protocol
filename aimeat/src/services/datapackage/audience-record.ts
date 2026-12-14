@@ -47,7 +47,7 @@
  *   a share, a sale, a data product source or the Dataspace catalogue decides on the record without
  *   reading the pointer itself; the pointer it hands back is for display fields only.
  * @structure AUDIENCE_RECORD_PREFIX · DATAPACKAGE_AUDIENCE_STEP_KEY · audienceRecordKey ·
- *   recordPackageAudience · recordPackageWithdrawal · recordPublicConfirmation · PublicConfirmation ·
+ *   recordPackageAudience · recordVersionFactsOnce · recordPackageWithdrawal · recordPublicConfirmation · PublicConfirmation ·
  *   publicConfirmationOf · DATAPACKAGE_POINTER_STATE_STEP_KEY · pointerStateInForce · TrustedAudience ·
  *   trustedAudienceOf · trustedPackageOf · RecordedAudience · recordedAudiencesOf · packageNamespaces ·
  *   recordDatapackageAudiencesOnce
@@ -55,6 +55,8 @@
  *   const trusted = await trustedAudienceOf(storage, nodeId, ownerGhii, name, pointer);
  *   if (!(await datapackageReadable(storage, ownerGhii, trusted.visibility, reader))) return null;
  * @version-history
+ *   2026-12-14 — recordVersionFactsOnce: the once-only start step ./catalogue-address-keep.ts writes the
+ *     address and the tables onto a record written before 2026-12-14 (decision 5 of 2026-12-14).
  *   2026-12-14 — recordPackageAudience asks the withdrawal inside its compare-and-swap (`restore`) and
  *     writes nothing for a publish that may not restore a package withdrawn meanwhile (change-prover,
  *     secaudit m11).
@@ -208,6 +210,24 @@ export async function recordPublicConfirmation(storage: Storage, ownerGhii: stri
         if (!cur || cur.personalPublicConfirmed) return UNCHANGED;
         wrote = true;
         return { ...cur, personalPublicConfirmed: confirmed };
+    }, { tag: 'datapackage-audience', ttlHours: null });
+    return wrote;
+}
+
+/**
+ * Record the address and the tables of the version a record written before 2026-12-14 points at (the
+ * once-only start step ./catalogue-address-keep.ts). Writes only when the record exists, still points
+ * at `contentHash` and carries no address, so a publish since the scan and a record that has one keep
+ * their own. Answers whether this call wrote them.
+ */
+export async function recordVersionFactsOnce(
+    storage: Storage, ownerGhii: string, name: string, contentHash: string, facts: RecordedVersionFacts,
+): Promise<boolean> {
+    let wrote = false;
+    await updateRecord(storage, ownerGhii, audienceRecordKey(name), parseRecord, cur => {
+        if (!cur || cur.descriptorUrl || bare(cur.current) !== bare(contentHash)) return UNCHANGED;
+        wrote = true;
+        return { ...cur, descriptorUrl: facts.descriptorUrl, resources: facts.resources };
     }, { tag: 'datapackage-audience', ttlHours: null });
     return wrote;
 }

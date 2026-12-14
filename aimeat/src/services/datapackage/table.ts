@@ -27,6 +27,8 @@
  *   const issues = validateRows(rows, schema);
  *   const bytes = toCsv(rows, schema);
  * @version-history
+ *   2026-12-14 -- cell() records why a cell that starts with a formula character is written unchanged,
+ *     and where a spreadsheet reader is sent instead (decision 3 of 2026-12-14). No code change.
  *   v1.0.0 -- 2026-08-15 -- Initial (TARGET-063 vaihe 1, A4/B1).
  */
 import type { FieldType, SchemaField, TableSchema } from './contract.js';
@@ -184,7 +186,16 @@ function preview(v: unknown): string {
     return s.length > 40 ? `"${s.slice(0, 40)}…"` : `"${s}"`;
 }
 
-/** One cell, in the canonical text form its declared type gets. */
+/**
+ * One cell, in the canonical text form its declared type gets.
+ *
+ * A text cell that starts with =, +, - or @ is written as it is, although a spreadsheet program that
+ * opens the CSV may run it as a formula (CWE-1236, finding F-4bb9ed7ba1). The bytes stay as they are
+ * on purpose: the CSV is the version's canonical content, its hash is the version's identity, and
+ * pandas and DuckDB read the value right; a prefix added here would change the value for every one of
+ * them. Where the CSV is offered to a person or an agent, the text says that a spreadsheet program
+ * opens the OData feed (/v1/odata/{owner}/{name}) instead (Jouni, 2026-12-14).
+ */
 function cell(value: unknown, type: FieldType): string {
     if (value === null || value === undefined) return '';
     if (value instanceof Date) return type === 'date' ? value.toISOString().slice(0, 10) : value.toISOString();

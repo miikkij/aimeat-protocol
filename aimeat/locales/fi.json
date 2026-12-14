@@ -8376,8 +8376,8 @@
       "descriptorSub": "datapackage.json, Frictionless; tämän version pysyvä osoite",
       "odps": "ODPS",
       "odpsSub": "odps.yaml, lasketaan lukuhetkellä",
-      "openPrivate": "Osoitteet vaativat kirjautumisen. Sinä luet ne omalla tililläsi. Se, jolle jaat, lukee ne oman jakonsa avaimella.",
-      "openPublic": "Kuka tahansa voi lukea osoitteet kirjautumatta.",
+      "openPrivate": "Osoitteet vaativat kirjautumisen. Sinä luet ne omalla tililläsi. Se, jolle jaat, lukee ne oman jakonsa avaimella. Avaa taulukkolaskentaohjelmassa OData-syöte, älä CSV-osoitetta. Ohjelma voi tulkita kaavaksi CSV-solun, joka alkaa merkillä =, +, - tai @.",
+      "openPublic": "Kuka tahansa voi lukea osoitteet kirjautumatta. Avaa taulukkolaskentaohjelmassa OData-syöte, älä CSV-osoitetta. Ohjelma voi tulkita kaavaksi CSV-solun, joka alkaa merkillä =, +, - tai @.",
       "toolLabel": "Ohjelma",
       "tool": {
         "excel": "Excel",
@@ -8390,7 +8390,7 @@
         "mcp": "Oma tekoäly (MCP)"
       },
       "user": "Käyttäjänimesi",
-      "openYours": "Osoitteet vaativat nimesi ja avaimesi. Excel ja Power BI kysyvät ne. DuckDB ja pandas käyttävät tokenia, jonka saat niillä.",
+      "openYours": "Osoitteet vaativat nimesi ja avaimesi. Excel ja Power BI kysyvät ne. DuckDB ja pandas käyttävät tokenia, jonka saat niillä. Avaa taulukkolaskentaohjelmassa OData-syöte, älä CSV-osoitetta. Ohjelma voi tulkita kaavaksi CSV-solun, joka alkaa merkillä =, +, - tai @.",
       "basicYours": "Valitse Perus: käyttäjä on {user}, salasana on avaimesi",
       "anonymous": "Valitse Anonyymi: kirjautumista ei tarvita",
       "duckdbOpen": "Lue CSV-osoite suoraan. Kirjautumista ei tarvita.",

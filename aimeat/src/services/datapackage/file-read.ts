@@ -22,11 +22,14 @@
  *   would admit everyone the audience refuses (an earlier public version of a package narrowed or
  *   withdrawn since, F-fb89fd1c88). A withdrawn package's file is 'withdrawn' for a reader the audience
  *   admits, and /v1/pub answers it 410 (./withdraw.ts).
- * @structure PackageFileVerdict · packageFileVerdict
+ * @structure PackageFileVerdict · PACKAGE_FILE_RE · packageFileVerdict
  * @usage
  *   const verdict = await packageFileVerdict(storage, gaii, key, req.auth);
  *   if (verdict.kind === 'open' && file.visibility !== 'public') { ...serve... }
  * @version-history
+ *   2026-12-14 — PACKAGE_FILE_RE is exported, so the contract read of a package file at GET /v1/pub
+ *     (./contract-read.ts contractReadOfFile) names the same files as this verdict (decision 2 of
+ *     2026-12-14). The verdict is unchanged.
  *   2026-12-14 — The header says what GET /v1/pub does with a 'closed' file at the public tier: it is
  *     absent (routes/storage-files.ts; secaudit m11, F-fb89fd1c88). The verdict itself is unchanged.
  *   v1.3.1 — 2026-11-01 — The withdrawal is the record's (trustedAudienceOf withdrawnAt), so a pointer
@@ -54,8 +57,8 @@ export type PackageFileVerdict =
     | { kind: 'closed' }
     | { kind: 'withdrawn'; withdrawnAt: string };
 
-/** `datapkg/{name}/latest.json` or `datapkg/{name}/{hash}/{rest}`. */
-const PACKAGE_FILE_RE = /^datapkg\/([a-z0-9][a-z0-9-]{0,62}[a-z0-9])\/(?:latest\.json|([a-f0-9]{64})\/(.+))$/;
+/** `datapkg/{name}/latest.json` or `datapkg/{name}/{hash}/{rest}`; ./contract-read.ts reads the same keys. */
+export const PACKAGE_FILE_RE = /^datapkg\/([a-z0-9][a-z0-9-]{0,62}[a-z0-9])\/(?:latest\.json|([a-f0-9]{64})\/(.+))$/;
 
 function parseJson<T>(data: Buffer, what: string): T | null {
     try {

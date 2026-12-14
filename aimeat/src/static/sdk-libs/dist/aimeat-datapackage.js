@@ -261,8 +261,10 @@
       return call("/v1/datapackages/" + encodeURIComponent(p.owner) + "/" + encodeURIComponent(p.name) + "/rows/" + encodeURIComponent(resource) + q, { method: "GET" });
     },
     /**
-     * The permanent, session-free address of one resource's CSV — what you hand to DuckDB, pandas,
-     * Google Sheets IMPORTDATA or a person with a download button.
+     * The permanent, session-free address of one resource's CSV — what you hand to DuckDB, pandas or
+     * a person with a download button. A spreadsheet program opens the OData feed instead
+     * (/v1/odata/{owner}/{name}): the CSV keeps every value as published, so a spreadsheet may run a
+     * cell that starts with =, +, - or @ as a formula.
      *
      * Derived from the descriptor rather than assembled from parts, because the descriptor's
      * `resources[].path` is the authority on where a resource lives and a hand-built URL would be a
