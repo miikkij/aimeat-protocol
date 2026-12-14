@@ -16,6 +16,8 @@
  *   newPickupCode · newDepositToken · secretHmac · hmacEquals · hmacMatches · normalizeTerms · normalizeContent ·
  *   ShareRefusal · refuse
  * @version-history
+ *   v1.0.2 — 2026-12-14 — The pickup code's size is stated as it is, about 31 bits, not 46; the code
+ *     itself is unchanged (security review M10, F-0235b393a2).
  *   v1.0.1 — 2026-11-26 — A file's base64 is checked with isBase64Text (utils/base64.ts), not one regular
  *     expression over the whole text, which threw past 4 MiB characters.
  *   v1.0.0 — 2026-11-14 — Initial (wish-holvi-salaisuuksien-talletus-jako-ja-nouto-ihmisille-ja-agen).
@@ -69,8 +71,11 @@ export function newEventId(): string { return `sev_${base32(randomBytes(20), 20)
 
 /**
  * Three words and four digits, e.g. KARHU-7215-SUMU-VALO: said over the phone without spelling.
- * About 46 bits with this word list. The pickup route counts failures per share and per address
- * (service.ts), which is what keeps guessing from paying off.
+ * About 31 bits with this word list: 64 words in each of three places and 10 000 numbers, 2.6 billion
+ * codes (test/unit/secret-shares-guards.test.ts measures it from this generator). The size alone does
+ * not stop guessing: pickup.ts verifyShareCode counts wrong codes per caller (10 in 15 minutes, then
+ * 429) and slows the checks of a share past 10 wrong codes, and those limits are what keep guessing
+ * from paying off.
  */
 const CODE_WORDS = [
   'KARHU', 'SUMU', 'VALO', 'KIVI', 'TUULI', 'LUMI', 'META', 'PILVI', 'RANTA', 'SAARI', 'TAIVAS', 'KUU',

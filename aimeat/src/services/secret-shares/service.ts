@@ -15,6 +15,9 @@
  * @structure ShareDeps · ShareResult · shareMaxBytes · createShare · verifyDepositToken · depositShare ·
  *   sweepExpired · listShares · getShare · revokeShare · shareCard · depositCard
  * @version-history
+ *   v1.1.0 — 2026-12-14 — The answer that made a share or a request says `notices_held` when the
+ *     maker's notices for the day were used up and some named people were not told (security review
+ *     M10, F-ee8adb0c93).
  *   v1.0.0 — 2026-11-14 — Initial (wish-holvi-salaisuuksien-talletus-jako-ja-nouto-ihmisille-ja-agen).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -84,7 +87,8 @@ async function sealContent(config: AimeatConfig, key: Buffer, name: string, cont
   return { ciphertext, check };
 }
 
-export interface CreatedShare { share: ShareView; code?: string; deposit_token?: string; deposit_url?: string; pickup_url: string }
+/** `notices_held`: people the share names who were not notified, because the maker used the day's notices. */
+export interface CreatedShare { share: ShareView; code?: string; deposit_token?: string; deposit_url?: string; pickup_url: string; notices_held?: number }
 
 /**
  * Make a share (with content) or a request (kind 'request', no content; `depositors` names who is
@@ -189,8 +193,11 @@ export async function createShare(deps: ShareDeps, caller: CallerContext, body: 
   const base = deps.config.baseUrl.replace(/\/$/, '');
   const pickupUrl = `${base}/v1/secret-pickup?share=${id}`;
   const depositUrl = depositToken ? `${base}/v1/secret-deposit?share=${id}#t=${depositToken}` : undefined;
-  if (kind === 'share') await tellRecipients(deps, share, people.ghiis, pickupUrl);
-  else await tellDepositors(deps, share, depositors.ghiis, `${base}/v1/secret-deposit?share=${id}`);
+  // Past the maker's notices for the day the share is still made and listed; the answer says how
+  // many people were not told (notices.ts NOTICES_PER_DAY).
+  const held = kind === 'share'
+    ? await tellRecipients(deps, share, people.ghiis, pickupUrl)
+    : await tellDepositors(deps, share, depositors.ghiis, `${base}/v1/secret-deposit?share=${id}`);
   emitChange('secret-shares', maker);
   for (const g of [...people.ghiis, ...depositors.ghiis]) if (g !== maker) emitChange('secret-shares', g);
   return {
@@ -199,6 +206,7 @@ export async function createShare(deps: ShareDeps, caller: CallerContext, body: 
       share: shareView(share, { manage: true, pickup: people.ghiis.includes(maker), deposit: false }, null),
       ...(code ? { code } : {}), ...(depositToken ? { deposit_token: depositToken, deposit_url: depositUrl } : {}),
       pickup_url: pickupUrl,
+      ...(held > 0 ? { notices_held: held } : {}),
     },
   };
 }

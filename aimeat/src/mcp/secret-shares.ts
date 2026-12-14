@@ -12,11 +12,14 @@
  *   field lists (tool-catalog/definitions/secret-shares.ts), so the end-to-end fields and a deposit
  *   token, which these tools do not take, cannot reach the service from an MCP session.
  *
- *   A pickup over MCP has no client address, so a wrong code is counted per share only; the REST
- *   route counts it per address as well.
+ *   A pickup over MCP has no client address, so a wrong code is counted per share and per the
+ *   caller's owner account (services/secret-shares/pickup.ts verifyShareCode); the REST route counts
+ *   it per share and per address.
  * @structure registerSecretShareTools(mcp, storage, config, caller)
  * @usage registerSecretShareTools(mcp, storage, config, caller);   // mcp/register-all.ts
  * @version-history
+ *   2026-12-14 — The comment on wrong codes says what pickup.ts now counts: per share and per
+ *     account, since an MCP call has no address (security review M10, F-0235b393a2).
  *   v1.0.0 — 2026-11-14 — Initial (wish-holvi-salaisuuksien-talletus-jako-ja-nouto-ihmisille-ja-agen).
  */
 import type { McpServer } from '@modelcontextprotocol/server';

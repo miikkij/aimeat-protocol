@@ -16,6 +16,7 @@
  *   crumb · pageLinks · LIMITS
  * @usage import { x, api, whoWords, errWords } from './frame.js';
  * @version-history
+ *   v1.0.1 — 2026-12-14 — actorWords reads `link`, which a deposit made with the link now records.
  *   v1.0.0 — 2026-11-14 — Initial (wish-holvi-salaisuuksien-talletus-jako-ja-nouto-ihmisille-ja-agen).
  */
 import { t } from '/js/i18n.js';
@@ -102,6 +103,8 @@ export function statusTone(status) {
 export function actorWords(e, ownerGhii, nodeId) {
   const a = String(e.actor || '');
   if (a === 'node') return x('actor.node');
+  if (a === 'link') return x('actor.link');
+  // An event stored before 2026-12-14 recorded a deposit with the link as made with the code.
   if (a === 'code') return e.kind === 'deposited' ? x('actor.link') : x('actor.code');
   const hash = a.indexOf('#');
   if (hash > 0) {

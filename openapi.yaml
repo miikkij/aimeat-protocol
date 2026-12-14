@@ -9347,6 +9347,12 @@ components:
         deposit_token: { type: string, description: "A request only. The token in the deposit link, returned this once." }
         deposit_url: { type: string, description: "A request only. The deposit page with the token in its fragment (`#t=`)." }
         pickup_url: { type: string, description: "The pickup page. It has no credential." }
+        notices_held:
+          type: integer
+          description: >-
+            Present only when some people the share names were not told, because the maker's shares
+            and requests already told 200 other people in 24 hours. The share is made and they find
+            it in their list.
 
     SecretShareLists:
       type: object
@@ -9376,7 +9382,7 @@ components:
         code: { type: string, description: "The pickup code, for a code holder." }
         code_verifier: { type: string, description: '`e2e` with a code: the verifier the browser made from the code, read when `code` is absent.' }
         name: { type: string, pattern: '^[A-Za-z0-9_-]{1,64}$', description: 'to: vault. The vault name; defaults to the share name with other characters turned to underscores.' }
-        host: { type: string, description: 'to: vault. The one host the vault secret may be sent to, such as api.elevenlabs.io: no scheme, no path. Left out, its first use binds it.' }
+        host: { type: string, description: 'to: vault. The one host the vault secret may be sent to, such as api.elevenlabs.io: no scheme, no path. Left out, its first use binds it. A caller without secrets:manage (an agent holding only secrets:share) may give only the host of the service the node checked the share for; any other host is 403 HOST_NEEDS_MANAGE.' }
 
     SecretSharePickupResult:
       type: object
@@ -57418,6 +57424,10 @@ paths:
         for anyone else to fill it with no account. The maker sets every term (recipients,
         protection, retention) and a depositor sets none.
 
+        One maker's shares and requests tell at most 200 other people in 24 hours. Past that the
+        share is still made and still listed for the people it names, the notice is not sent, and
+        the answer says how many were not told in `notices_held`.
+
         Under `open` and `sealed` with `recipients.code` the node makes the pickup code and returns it
         in `code`, this once; it is stored only as an HMAC. Under `e2e` the browser makes the code
         and sends `code_verifier`, and an `e2e` request cannot have a code (E2E_REQUEST_NO_CODE).
@@ -57636,8 +57646,16 @@ paths:
         larger is TOO_LARGE_FOR_VAULT. The maker is told of every pickup. When the pickup was the
         last one the retention allows, the share ends and its content is removed.
 
-        Wrong codes count per share and per address: after 10 in 15 minutes the answer is 429 until
-        the window ends.
+        A vault copy follows the vault's own rule (PUT /v1/secrets/{name} needs secrets:manage). A
+        caller without secrets:manage, such as an agent holding only secrets:share, copies into a
+        name the vault does not hold yet (409 VAULT_NAME_TAKEN otherwise) and gives no host, or only
+        the host of the service the node checked the share for (403 HOST_NEEDS_MANAGE otherwise);
+        the secret's first use then asks the owner where it may go. The owner in person and a
+        secrets:manage holder replace a secret and set its host as before.
+
+        Wrong codes count per share and per caller (the address, an IPv6 address as its /64): after
+        10 from one caller in 15 minutes the answer to that caller is 429 until the window ends. A
+        share keeps at most 20 refused-code events a year.
       tags: [Secret shares]
       security:
         - BearerAuth: []
@@ -57655,9 +57673,9 @@ paths:
               schema: { $ref: '#/components/schemas/SecretSharePickupEnvelope' }
         '400': { description: 'E2E_NO_VAULT, TOO_LARGE_FOR_VAULT, INVALID_SECRET_NAME (the vault name) or INVALID_SECRET_HOST' }
         '401': { description: 'CODE_REQUIRED: the share opens with its pickup code, and none was sent' }
-        '403': { description: 'SCOPE_DENIED, WRONG_CODE, AGENTS_NOT_ALLOWED (a named person''s agent, and the maker did not allow agents), NOT_A_RECIPIENT (the maker or an organism admin who is not named to pick it up), SEALED (an agent asked for the content of a sealed share) or E2E_PERSON_ONLY' }
+        '403': { description: 'SCOPE_DENIED, WRONG_CODE, AGENTS_NOT_ALLOWED (a named person''s agent, and the maker did not allow agents), NOT_A_RECIPIENT (the maker or an organism admin who is not named to pick it up), SEALED (an agent asked for the content of a sealed share), E2E_PERSON_ONLY or HOST_NEEDS_MANAGE (a host for the vault copy from a caller without secrets:manage)' }
         '404': { description: 'NOT_FOUND: no such share, or it is not yours to pick up' }
-        '409': { description: 'NO_DEVICE_KEY: the `e2e` share was not sealed for any of your registered browsers' }
+        '409': { description: 'NO_DEVICE_KEY: the `e2e` share was not sealed for any of your registered browsers; VAULT_NAME_TAKEN: the vault already holds that name, and the caller lacks secrets:manage' }
         '410': { description: 'NOT_AVAILABLE: revoked, ended (pickups or time ran out), or a request not yet filled' }
         '429': { description: 'TOO_MANY_TRIES: too many wrong codes; wait 15 minutes' }
         '503': { description: SECRET_STORE_UNAVAILABLE }
@@ -57674,8 +57692,9 @@ paths:
         `sealed` the node gives the content, which the maker chose by choosing a code alone.
         A signed-in agent with the code is still bound by the protection. Otherwise the same rules
         and answers as POST /v1/secret-shares/{id}/pickup.
-        Wrong codes are counted per address and per share, 10 in 15 minutes each. Past the address's
-        10 that address gets 429 TOO_MANY_TRIES until the window ends. Past the share's 10 each check
+        Wrong codes are counted per address and per share, 10 in 15 minutes each; an IPv6 address
+        is counted as its /64 network. Past the address's 10 that address gets 429 TOO_MANY_TRIES
+        until the window ends. Past the share's 10 each check
         on the share waits before the comparison (2 seconds at most) and the right code still opens
         it, so wrong codes from someone else never keep the recipient out.
       tags: [Secret shares]
@@ -57697,10 +57716,11 @@ paths:
               schema: { $ref: '#/components/schemas/SecretSharePickupEnvelope' }
         '400': { description: 'E2E_NO_VAULT, TOO_LARGE_FOR_VAULT, INVALID_SECRET_NAME or INVALID_SECRET_HOST' }
         '401': { description: SIGN_IN_REQUIRED }
-        '403': { description: 'WRONG_CODE, SCOPE_DENIED, SEALED or E2E_PERSON_ONLY' }
+        '403': { description: 'WRONG_CODE, SCOPE_DENIED, SEALED, E2E_PERSON_ONLY or HOST_NEEDS_MANAGE' }
         '404': { description: 'NOT_FOUND: no such share, it does not open with a code, or no code was sent' }
+        '409': { description: 'VAULT_NAME_TAKEN: the vault already holds that name, and the caller lacks secrets:manage' }
         '410': { description: NOT_AVAILABLE }
-        '429': { description: 'TOO_MANY_TRIES: ten wrong codes from this address in 15 minutes' }
+        '429': { description: 'TOO_MANY_TRIES: ten wrong codes from this address (an IPv6 address: its /64) in 15 minutes' }
         '503': { description: SECRET_STORE_UNAVAILABLE }
 
   /v1/secret-shares/{id}/revoke:

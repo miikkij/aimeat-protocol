@@ -14,8 +14,10 @@
  *
  *   Only text secrets under open or sealed protection are checked: the node cannot read an e2e one.
  *   A failed or slow check never blocks the deposit; it is recorded as not ok.
- * @structure RECIPES · recipeFor · runCheck · accountTag
+ * @structure RECIPES · recipeFor · recipeHost · runCheck · accountTag
  * @version-history
+ *   v1.1.0 — 2026-12-14 — recipeHost: the fixed host of a known service, which an agent may bind a
+ *     vault copy to without secrets:manage (security review M10, F-572d226cf9).
  *   v1.0.0 — 2026-11-14 — Initial (wish-holvi-salaisuuksien-talletus-jako-ja-nouto-ihmisille-ja-agen).
  */
 import { createHash } from 'node:crypto';
@@ -97,6 +99,15 @@ export function recipeFor(opts: { service?: string | null; name: string; secret:
   return RECIPES.find(r => r.nameHint.test(upper))
     ?? RECIPES.find(r => !!r.keyHint && r.keyHint.test(opts.secret.trim()))
     ?? null;
+}
+
+/**
+ * The host of a service's recipe, or null for a service this file does not know. The host is fixed in
+ * this file, never chosen by a caller, so a vault copy may be bound to it (pickup.ts).
+ */
+export function recipeHost(service: string | null | undefined): string | null {
+  const recipe = service ? RECIPES.find(r => r.service === service) : undefined;
+  return recipe ? new URL(recipe.url).host : null;
 }
 
 /** The last 4 hex characters of SHA-256 of the service's account id, as `…a3f9`. */

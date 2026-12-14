@@ -19,13 +19,28 @@
  *   compared, before claimSecretSharePickup spends a pickup; a pickup is spent only on a call that
  *   then succeeds.
  *
- *   GUESSING A CODE DOES NOT PAY. Wrong codes are counted per share and per address, 10 in 15
- *   minutes each. Past the address's 10 the route answers 429 to that address until the window
- *   ends. Past the share's 10 every check on the share waits before the comparison (utils/guess-delay.ts,
- *   2 s at most) and the right code still opens it: the share's count slows guessing and never locks
- *   its recipient out.
- * @structure PickupResult · verifyShareCode · pickupShare
+ *   GUESSING A CODE DOES NOT PAY. Wrong codes are counted per share and per caller, 10 in 15
+ *   minutes each. The caller is its network address, an IPv6 address counted as its /64 network as
+ *   every rate limit of the node counts it (middleware/rate-limit.ts ipRateKey), and, for a signed-in
+ *   call with no address (an MCP tool), its owner's account. Past the caller's 10 the answer is 429
+ *   to that caller until the window ends. Past the share's 10 every check on the share waits before
+ *   the comparison (utils/guess-delay.ts, 2 s at most) and the right code still opens it: the share's
+ *   count slows guessing and never locks its recipient out. The share keeps at most
+ *   WRONG_CODE_EVENTS refused-code events a year; the last one says that later wrong codes are not
+ *   recorded.
+ *
+ *   A VAULT COPY FOLLOWS THE VAULT'S RULE. Writing the vault is secrets:manage (routes/secrets.ts).
+ *   A caller without it (an agent holding only secrets:share) puts a share into its owner's vault
+ *   under a name the vault does not hold yet, and binds it to no address, or only to the fixed host
+ *   of the service the node checked the share for (check.ts recipeHost). Its first use then asks the
+ *   owner where it may go (services/owner/secrets.ts, ruling 6). The owner in person and a
+ *   secrets:manage holder replace a secret and set its address as the vault route lets them.
+ * @structure PickupResult · WRONG_CODE_EVENTS · verifyShareCode · pickupShare
  * @version-history
+ *   v1.2.0 — 2026-12-14 — A vault copy by a caller without secrets:manage takes a new name and no
+ *     address of its own choosing (F-572d226cf9). Wrong codes are counted per IPv6 /64, and per
+ *     account when the call has no address (F-0235b393a2). A share keeps at most 20 refused-code
+ *     events a year (F-daf5484399). Security review M10.
  *   v1.1.0 — 2026-12-12 — The share's wrong-code count slows its checks instead of refusing them, so
  *     the right code is accepted whatever the count (unit review 2026-12-10, X-407c1294ba; decision of
  *     2026-12-11). The address's limit is unchanged.
@@ -37,9 +52,12 @@ import { decrypt, getEncryptionKey } from '../encryption.js';
 import { emitChange } from '../event-bus.js';
 import { windowCounter } from '../ephemeral-claims.js';
 import { waitOutGuesses } from '../../utils/guess-delay.js';
+import { ipRateKey } from '../../middleware/rate-limit.js';
+import { SECRETS_MANAGE_SCOPE } from '../../utils/scope-coverage.js';
 import { normalizeSecretHost, putOwnerSecret, SECRET_MAX_BYTES, SECRET_NAME_RE, type SecretSummary } from '../owner/secrets.js';
 import { hmacMatches, normalizeCode, refuse, SHARE_ID_RE, type ShareRefusal } from './rules.js';
 import { scopeRefusal, shareRolesOf } from './access.js';
+import { recipeHost } from './check.js';
 import { record } from './events.js';
 import { tellMaker } from './notices.js';
 import { shareView, publicCard, type ShareView, type ShareCard } from './view.js';
@@ -48,6 +66,10 @@ import type { ShareDeps, ShareResult } from './rules.js';
 const CODE_WINDOW_MS = 15 * 60 * 1000;
 const CODE_TRIES = 10;
 const codeTries = windowCounter('secret-share-code');
+/** The most refused-code events one share keeps in WRONG_CODE_EVENTS_WINDOW_MS. */
+export const WRONG_CODE_EVENTS = 20;
+const WRONG_CODE_EVENTS_WINDOW_MS = 366 * 24 * 60 * 60 * 1000;
+const wrongCodeEvents = windowCounter('secret-share-code-events');
 
 export interface PickupResult {
   share: ShareView | ShareCard;
@@ -67,7 +89,10 @@ const gone = (s: SecretShareRecord): ShareRefusal => refuse(410, 'NOT_AVAILABLE'
 
 /**
  * The one verifier of a pickup code: the route's credential strategy (auth/credential-strategies.ts
- * 'secret-share-code') and pickupShare both call it. Counts a wrong code per share and per address.
+ * 'secret-share-code') and pickupShare both call it. Counts a wrong code per share and per caller:
+ * the address as its rate-limit key (an IPv6 /64), or the owner's account when a signed-in call has
+ * no address (an MCP tool), so neither new addresses of one network nor new agents of one account
+ * buy new tries.
  */
 export async function verifyShareCode(
   deps: ShareDeps, id: string, offered: string, address: string, caller: CallerContext | null,
@@ -77,17 +102,24 @@ export async function verifyShareCode(
   const key = getEncryptionKey(deps.config);
   if (!share || !key || !share.recipients.code || !share.codeHash) return notFound();
   const now = Date.now();
-  const perAddress = address ? await codeTries.read(`addr:${address}`) : null;
+  const callerKey = address ? `addr:${ipRateKey(address)}` : caller ? `acct:${caller.ownerGhii}` : null;
+  const perCaller = callerKey ? await codeTries.read(callerKey) : null;
   const over = (c: { count: number; expiresAt: number } | null) => !!c && c.expiresAt > now && c.count >= CODE_TRIES;
-  if (over(perAddress)) return refuse(429, 'TOO_MANY_TRIES', 'Too many wrong codes. Wait 15 minutes and try again.');
+  if (over(perCaller)) return refuse(429, 'TOO_MANY_TRIES', 'Too many wrong codes. Wait 15 minutes and try again.');
   // The share's own count slows every check on it and refuses none: someone who knows only the link
   // could otherwise keep its rightful recipient out with ten wrong codes a quarter (X-407c1294ba).
   await waitOutGuesses(await codeTries.read(`share:${id}`), CODE_TRIES, now);
   const value = share.protectionLevel === 'e2e' ? offered.toLowerCase() : normalizeCode(offered);
   if (!hmacMatches(key, 'code', id, value, share.codeHash)) {
     await codeTries.bump(`share:${id}`, { windowMs: CODE_WINDOW_MS });
-    if (address) await codeTries.bump(`addr:${address}`, { windowMs: CODE_WINDOW_MS });
-    await record(deps.storage, id, 'refused', caller, { reason: 'wrong_code' });
+    if (callerKey) await codeTries.bump(callerKey, { windowMs: CODE_WINDOW_MS });
+    // One row per wrong code up to WRONG_CODE_EVENTS a year; the last says later ones are not
+    // recorded, so the maker sees the guessing without the table growing with it.
+    const kept = await wrongCodeEvents.bump(id, { windowMs: WRONG_CODE_EVENTS_WINDOW_MS });
+    if (kept.count <= WRONG_CODE_EVENTS) {
+      await record(deps.storage, id, 'refused', caller,
+        kept.count === WRONG_CODE_EVENTS ? { reason: 'wrong_code', further: 'not_recorded' } : { reason: 'wrong_code' });
+    }
     return refuse(403, 'WRONG_CODE', 'That code does not open this share.');
   }
   return { ok: true, share };
@@ -156,6 +188,20 @@ export async function pickupShare(
     if (body.host !== undefined && body.host !== null && body.host !== '') {
       vaultHost = normalizeSecretHost(body.host);
       if (!vaultHost) return refuse(400, 'INVALID_SECRET_HOST', 'host is the address the secret may be sent to, such as api.elevenlabs.io: no https://, no path.');
+    }
+    // The vault's own rule (routes/secrets.ts): replacing a secret or choosing its address is
+    // secrets:manage, which the owner in person always has.
+    if (!caller.has(SECRETS_MANAGE_SCOPE)) {
+      const serviceHost = recipeHost(share.check?.service);
+      if (vaultHost && vaultHost !== serviceHost) {
+        return refuse(403, 'HOST_NEEDS_MANAGE', `Choosing the address a vault secret may be sent to needs the permission ${SECRETS_MANAGE_SCOPE}. `
+          + 'Leave host out: the secret is stored without an address, and its first use asks your owner, with one press, where it may go. '
+          + `${serviceHost ? `The address of the service this share was checked for, ${serviceHost}, may be given. ` : ''}Nothing was picked up.`);
+      }
+      if (await deps.storage.getSecret(caller.ownerGhii, vaultName)) {
+        return refuse(409, 'VAULT_NAME_TAKEN', `Your owner's vault already holds a secret called ${vaultName}. Give another name (name), `
+          + `or ask your owner to replace it: replacing a vault secret needs the permission ${SECRETS_MANAGE_SCOPE}. Nothing was picked up.`);
+      }
     }
   } else if (share.protectionLevel === 'sealed' && isAgent) {
     return refuse(403, 'SEALED', 'This share is sealed: an agent may put it into its owner\'s vault (to: vault) and use it from there, but never receive its content. Its person can reveal it signed in.');
