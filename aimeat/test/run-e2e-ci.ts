@@ -1840,6 +1840,11 @@ const ALL_SUITES = [
     'test/e2e-refusals-ai.ts',
     'test/e2e-refusals-ai-2.ts',
     'test/e2e-refusals-ai-3.ts',
+    // The refusal of the federation operator routes, the organism, the account and the agent checkout routes no suite refused yet.
+    'test/e2e-refusals-account.ts',
+    'test/e2e-refusals-checkout.ts',
+    'test/e2e-refusals-federation.ts',
+    'test/e2e-refusals-organisms.ts',
     'test/e2e-company-verification.ts',
     'test/e2e-outbound.ts',
     'test/e2e-signals.ts',
