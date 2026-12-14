@@ -16,6 +16,9 @@
  * @structure GUIDED_JOURNEY_SKILL_ENTRY
  * @usage import { GUIDED_JOURNEY_SKILL_ENTRY } from './builtin-skills.guided-journey.js';
  * @version-history
+ *   v2.2.1 — 2026-12-14 — Stage 5 says to work in the workspaces the create names, and to give no shape
+ *     when a package or an app makes its own workspace (as aimeat_organism_create and the skill
+ *     aimeat-organisms say; third walk, 14.12).
  *   v2.2.0 — 2026-12-03 — Two options in stage 2: the free road is gone, and a paid AI is needed
  *     (Jouni, 2026-12-03); `road` is subscription or prompt.
  *   v2.1.1 — 2026-11-15 — Stage 2 names three options, not three roads; the profile field stays `road`.
@@ -210,7 +213,11 @@ than one person, or more than one AI, works on the same material. For their own 
 
 Load the skill \`aimeat-organisms\`: ask what it is for and who else will use it, propose a name and
 a starting shape (own work, team, company, family, club, project), and on their yes create it in one
-call, \`aimeat_organism_create { name, shape, lang }\`, which makes the workspaces too. Each workspace
+call, \`aimeat_organism_create { name, shape, lang }\`, which makes the workspaces too. The answer
+names each workspace it made, with its \`ws\` id, \`kind\`, \`name\` and \`spaces\`: work in those, and do
+not make another for the same purpose. When the organism is for a package or an app that makes its
+own workspace (its skill says so), give no shape: a shape's workspace would stay beside the
+package's own, unused. Use the workspaces the install's answer names (\`places\`). Each workspace
 starts with a readme that says what it is for and what is current. That readme is how the place ages
 well: when something stops mattering, it says so there, or the material is archived. Experience
 Center: layer L2, Organisms & workspaces.

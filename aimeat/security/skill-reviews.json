@@ -182,14 +182,15 @@
       "note": "The order an AI follows (find, show, ask), the AI level the node enforces on an answer, the close with thanks and keep, the owner's choices an AI may only lower, and the operator's report tools are decided in these five files."
     },
     "node:aimeat-guided-journey": {
-      "reviewedOn": "2026-12-02",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/src/services/journey-state.ts",
         "aimeat/public/views/home/journey-roads.js",
-        "aimeat/public/views/home/journey-prompts.js"
+        "aimeat/public/views/home/journey-prompts.js",
+        "aimeat/src/services/organism/shape-apply.ts"
       ],
-      "digest": "sha256:84b42f7faf29e2a428569b10",
-      "note": "The stages, the roads and the record journey.state are defined in journey-state.ts; the home's road question and the first note's key are in the two home files."
+      "digest": "sha256:55bb22274de7debdb2091e57",
+      "note": "The stages, the roads and the record journey.state are defined in journey-state.ts; the home's road question and the first note's key are in the two home files; the workspaces a shaped organism create names (ws, kind, name, spaces) in shape-apply.ts."
     },
     "node:aimeat-organisms": {
       "reviewedOn": "2026-12-14",
@@ -1052,7 +1053,8 @@
     "node:aimeat-guided-journey": {
       "aimeat/src/services/journey-state.ts": "c28751945d885f84",
       "aimeat/public/views/home/journey-roads.js": "7a103bc41214e163",
-      "aimeat/public/views/home/journey-prompts.js": "45c0115656dff6c3"
+      "aimeat/public/views/home/journey-prompts.js": "45c0115656dff6c3",
+      "aimeat/src/services/organism/shape-apply.ts": "6fd58d122f145bd4"
     },
     "node:aimeat-organisms": {
       "aimeat/src/data/organism-shapes.ts": "d78ae356b66efad4",
