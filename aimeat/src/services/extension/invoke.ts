@@ -27,6 +27,9 @@
  *   const out = await invokeExtensionAction({ config, storage, enforcePaywall, extRef, actionId, input, caller, paywall: { res } });
  *   if (out.kind === 'ok') ... else if (out.kind === 'refused') ... // 'paywall': the responder already holds the answer
  * @version-history
+ *   2026-12-14 — ctx.datapackage of an extension owned by another account reads the caller's data
+ *     packages with the caller's own credential and scopes, not as the caller's owner in person; the
+ *     caller's own extension reads as before (services/datapackage/ext-capability.ts callerPackageReader).
  *   2026-12-14 — `expectAction`: a caller that checked the action before calling has the run use the
  *     definition it resolves only when that definition still passes the check; else 409 ACTION_CHANGED
  *     and nothing runs. An approved decision checked one definition and the run resolved the extension
@@ -97,7 +100,7 @@ import type { enforcePaywall as EnforcePaywall } from '../extension-access/paywa
 import { executeExtensionAction } from './runtime.js';
 import { emitChange } from '../event-bus.js';
 import { makeExtensionFiles } from './files.js';
-import { makeExtensionDataPackage } from '../datapackage/ext-capability.js';
+import { makeExtensionDataPackage, callerPackageReader } from '../datapackage/ext-capability.js';
 import { makeLabelTrail } from '../datapackage/label-trail.js';
 import { invokingActor } from '../publish-actors.js';
 import { logger } from '../../utils/logger.js';
@@ -471,6 +474,9 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
         producedBy: { gaii: caller.gaii, kind: producerKindOf(account.kind), ref: `${ext.name}/${action.id}`, extension: ext.name },
         publishers: [invokingActor(storage, config.nodeId, account)],
         trail,
+        // Another account's extension reads the caller's packages as the caller's own credential may;
+        // the caller's own extension reads as the owner in person, as before (ext-capability.ts).
+        ...callerPackageReader(ext.installedBy, caller),
       }),
       // Background model calls are billed to the INSTALLER, read from the record, never the caller.
       ai: withFunctionCall(maybeExtensionAi({

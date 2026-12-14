@@ -32,11 +32,27 @@
  *   THE VERSION KEEPS THE LABELS OF WHAT THE RUN READ. The rows cross by value, so the node cannot
  *   tell which read they came from; the run's label trail (./label-trail.ts) is recorded as the
  *   version's label source, as a data product records its sources' (./source-labels.ts).
- * @structure makeExtensionDataPackage — the ctx.datapackage factory
+ *
+ *   WHO open() AND rows() READ AS. The ruling of 2026-10-20 (secaudit 2026-10 v41) had every attended
+ *   run read as the owner in person, whoever wrote the extension. That ruling still holds for the
+ *   caller's own extension (the one its own account installed, `installedBy`): the owner's agents and
+ *   apps act for the owner, so their extension reads every package of the owner, as before. It no
+ *   longer holds for an extension of another account: such code reads the caller's packages only as
+ *   the caller's own credential may, with the scopes that credential holds (callerPackageReader), so
+ *   an agent without storage:read cannot hand the owner's private packages to another account's code
+ *   by calling it. Changed by the owner's decision (Jouni, 2026-12-14). An unattended run calls only
+ *   its owner's own extension (services/extension/system-run.ts), so it is not affected.
+ * @structure makeExtensionDataPackage — the ctx.datapackage factory · callerPackageReader — whose rights
+ *   an attended run reads with
  * @usage
- *   const datapackage = makeExtensionDataPackage({ storage, config, ownerGhii, producedBy, publishers });
+ *   const datapackage = makeExtensionDataPackage({ storage, config, ownerGhii, producedBy, publishers,
+ *     ...callerPackageReader(ext.installedBy, caller) });
  *   const ctx = buildExtensionCtx({ …, datapackage });
  * @version-history
+ *   v1.5.0 -- 2026-12-14 -- callerPackageReader: an extension of another account reads the caller's
+ *     packages with the caller's own credential and scopes, not as the owner in person; the caller's
+ *     own extension reads as before (the owner's decision of 2026-12-14, replacing the 2026-10-20
+ *     ruling for another account's code).
  *   v1.4.1 -- 2026-11-15 -- The payload-size error says "a code path", not "a road".
  *   v1.4.0 -- 2026-11-08 -- `trail`: publish() records the labels of what the run read through ctx as
  *     the version's label source, so a reader those labels keep out reads no row of it; rows() adds the
@@ -89,6 +105,37 @@ export interface ExtensionDataPackage {
     fail(name: string, message: string): Promise<void>;
 }
 
+/** The calling principal of an attended run, as services/extension/invoke.ts holds it. */
+export interface PackageReadCaller {
+    /** The resolved principal (the owner's GHII for the owner in person and an app grant, else the agent's GAII). */
+    gaii: string;
+    /** The bare account name the principal acts for. */
+    owner: string;
+    roles: readonly string[];
+    /** The scopes the calling credential holds: what the caller lets the code it calls do. */
+    scopes: readonly string[];
+}
+
+/**
+ * Whose rights ctx.datapackage reads with on an attended run (see the file header). The caller's own
+ * extension (`extensionOwner` is the caller's account): nothing, so open() and rows() read as the
+ * owner in person, as before. An extension of another account: the caller's own credential, its
+ * principal, roles and scopes, the reader the REST routes take for the same token, with the note the
+ * refusal carries so the person knows what to change.
+ */
+export function callerPackageReader(
+    extensionOwner: string, caller: PackageReadCaller,
+): { reader?: DatapackageReader; narrowedNote?: string } {
+    if (extensionOwner === caller.owner) return {};
+    return {
+        reader: { sub: caller.gaii, owner: caller.owner, roles: [...caller.roles], scopes: [...caller.scopes] },
+        narrowedNote: `This extension belongs to another account (${extensionOwner}), so it reads your data packages only as the `
+            + 'agent or app that called it may: a private package needs the storage:read permission on that agent or app. '
+            + 'Give it that permission in Settings & Controls > Agents (an app: its permissions on the app\'s page), '
+            + 'or call the extension signed in yourself.',
+    };
+}
+
 /** Refuse an oversized payload at the boundary, naming what to do instead. */
 function guardSize(what: string, value: unknown): void {
     const bytes = Buffer.byteLength(JSON.stringify(value ?? null), 'utf8');
@@ -119,8 +166,9 @@ export function makeExtensionDataPackage(deps: {
     publishers?: readonly PublishActor[];
     /**
      * Who open() and rows() read AS, when narrower than the owner in person: an unattended run the
-     * owner set to read as the principal that wrote the code (extension-system-run.ts). Absent, they
-     * read as the owner in person, as they always have. Writes never use it.
+     * owner set to read as the principal that wrote the code (extension-system-run.ts), or an
+     * attended run of another account's extension, which reads as its caller (callerPackageReader).
+     * Absent, they read as the owner in person, as they always have. Writes never use it.
      */
     reader?: DatapackageReader;
     /** Said in the refusal when `reader` is what kept a package out, so the owner can change it. */
@@ -211,8 +259,9 @@ export function makeExtensionDataPackage(deps: {
         },
 
         async open(ref) {
-            // An extension reads as its owner: their own packages, public ones, and those whose
-            // audience admits the owner (./audience.ts). A run the owner narrowed reads as `reader`.
+            // The caller's own extension reads as its owner: their own packages, public ones, and those
+            // whose audience admits the owner (./audience.ts). A run the owner narrowed, and an
+            // extension of another account (callerPackageReader), read as `reader`.
             const opened = await openPackage(store, String(ref || ''), config.nodeId, readAs);
             if (!opened) await refuseIfNarrowed(String(ref || ''));
             return opened ? { ...opened.descriptor, descriptorUrl: opened.descriptorUrl } : null;

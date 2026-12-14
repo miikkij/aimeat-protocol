@@ -19,6 +19,8 @@
  *   an earlier version answers on its own audience, so an organism member and a node account keep the
  *   earlier organism and members versions after the newest goes public, and a private one stays closed.
  * @version-history
+ *   v1.4.0 — 2026-12-14 — D16 to D19: another owner's extension reads the caller's data packages with
+ *     the caller's own rights; the caller's own extension reads as before (decision of 2026-12-14).
  *   v1.3.0 — 2026-12-14 — D13b: the MCP export's url answer says "no authentication" only for a public package (security audit 2026-12).
  *   v1.2.0 — 2026-10-21 — D12 to D15: the uses that worked before (capability-loss review of v41 and v42).
  *   v1.1.0 — 2026-10-20 — D5 to D11: the owner's own principals on a private data package (secaudit 2026-10 v41).
@@ -482,7 +484,87 @@ await test('D15. A version re-published at members (same bytes) answers on membe
     assert(own.status === 200 && JSON.stringify(own.body.data.rows).includes('SECRET'), `the owner on the private version 1: ${show(own)}`);
 });
 
+// ── Another owner's extension: the caller's own rights (decision of 2026-12-14) ─────────────────
+// An extension whose owner is another account reads the caller's data packages as the caller's own
+// credential may (its scopes and its reach), never as the caller's owner in person. The caller's own
+// extension keeps reading as the owner in person, as D11 shows.
+console.log('\nData packages: another owner\'s extension reads with the caller\'s rights');
+
+const XREAD = `audxread${stamp}`, OWNREAD = `audownread${stamp}`;
+const readManifest = (name: string) => JSON.stringify({
+    metadata: { name, version: '1.0.0', description: 'reads a data package for its caller', author: 'e2e' },
+    actions: [{ id: 'read', method: 'POST', path: '/read', script: 'read' }],
+    limits: { timeout_ms: 10000, max_api_calls: 8 },
+});
+const readScripts = { read: `export default async function(ctx, input){
+    var out = { opened: false, total: -1, labels: [], error: null };
+    try { var d = await ctx.datapackage.open(input.ref); out.opened = !!d; } catch (e) { out.error = String(e && e.message || e); }
+    try { var r = await ctx.datapackage.rows(input.ref, 'items'); if (r) { out.total = r.total; out.labels = r.rows.map(function(x){ return x.label; }); } }
+    catch (e) { out.error = String(e && e.message || e); }
+    return out;
+}` };
+let xNarrow: Awaited<ReturnType<typeof makeAgent>>;
+let xReader: Awaited<ReturnType<typeof makeAgent>>;
+const ref = (name: string) => `pkg:${A.name}/${name}`;
+const invokeRead = (token: string, ext: string, name: string) =>
+    json(`/v1/ext/${ext}/read`, { method: 'POST', headers: auth(token), body: JSON.stringify({ ref: ref(name) }) });
+/** The same action over the node MCP, as the agent's session. */
+async function invokeReadMcp(token: string, ext: string, name: string): Promise<{ isError: boolean; out: any; text: string }> {
+    const s = await openSession(BASE, token);
+    const m = await callTool(s, 'aimeat_extension_invoke', { extension_name: ext, action_id: 'read', input: { ref: ref(name) } });
+    return { isError: m.isError, out: m.data?.result ?? m.data, text: m.text };
+}
+async function installRead(token: string, name: string): Promise<void> {
+    const inst = await json('/v1/extensions', { method: 'POST', headers: auth(token), body: JSON.stringify({ manifest: readManifest(name), scripts: readScripts }) });
+    assert(inst.status === 201, `install ${name}: ${show(inst)}`);
+    const act = await json(`/v1/extensions/${name}/activate`, { method: 'POST', headers: auth(token) });
+    assert(act.status === 200, `activate ${name}: ${show(act)}`);
+}
+
+await test('D16. Setup: B installs an extension that reads a data package, A installs the same of its own, and A has two agents with ext:invoke (one without storage:read, one with it)', async () => {
+    await installRead(B.token, XREAD);
+    await installRead(A.token, OWNREAD);
+    xNarrow = await makeAgent(BASE, A, ['memory:write', 'ext:invoke']);
+    xReader = await makeAgent(BASE, A, ['storage:read', 'ext:invoke']);
+    const theirs = await json(`/v1/extensions/${XREAD}`);
+    assert(theirs.status === 200 && theirs.body.data?.extension?.owner === B.name, `B's extension is B's: ${show(theirs)}`);
+});
+
+await test('D17. B\'s extension called by A\'s agent without storage:read reads no row of A\'s private package (REST and MCP), the refusal names storage:read, and the package is unchanged', async () => {
+    const r = await invokeRead(xNarrow.token, XREAD, dPriv);
+    assert(r.status === 200, `invoke: ${show(r)}`);
+    assert(r.body.data?.opened === false && r.body.data?.total === -1, `B's extension read A's private package beyond the agent's grant: ${show(r)}`);
+    assert(String(r.body.data?.error ?? '').includes('storage:read'), `the refusal does not name storage:read: ${show(r)}`);
+    assert(!JSON.stringify(r.body).includes('"one"'), 'a private row leaked');
+    const m = await invokeReadMcp(xNarrow.token, XREAD, dPriv);
+    assert(!m.isError && m.out?.opened === false && m.out?.total === -1, `MCP: ${m.text.slice(0, 300)}`);
+    assert(!m.text.includes('"one"'), 'a private row leaked over MCP');
+    const own = await json(`/v1/datapackages/${A.name}/${dPriv}/rows/items`, { headers: auth(A.token) });
+    assert(own.status === 200 && own.body.data.total === 2, `the package after the refusal: ${show(own)}`);
+});
+
+await test('D18. Use kept: A\'s own extension called by the same agent reads A\'s private package as before', async () => {
+    const r = await invokeRead(xNarrow.token, OWNREAD, dPriv);
+    assert(r.status === 200 && r.body.data?.opened === true && r.body.data?.total === 2, `own extension: ${show(r)}`);
+    assert(JSON.stringify(r.body.data.labels) === '["one","two"]', `rows: ${show(r)}`);
+});
+
+await test('D19. Use kept: B\'s extension reads what its caller may read: A\'s storage:read agent (REST and MCP) and A in person read the private package; the agent without storage:read reads the public and members packages', async () => {
+    for (const [who, token] of [['storage:read agent', xReader.token], ['A in person', A.token]] as const) {
+        const r = await invokeRead(token, XREAD, dPriv);
+        assert(r.status === 200 && r.body.data?.opened === true && r.body.data?.total === 2, `${who}: ${show(r)}`);
+        assert(JSON.stringify(r.body.data.labels) === '["one","two"]', `${who} rows: ${show(r)}`);
+    }
+    const m = await invokeReadMcp(xReader.token, XREAD, dPriv);
+    assert(!m.isError && m.out?.opened === true && m.out?.total === 2, `MCP storage:read agent: ${m.text.slice(0, 300)}`);
+    for (const name of [dPub, dMembers]) {
+        const r = await invokeRead(xNarrow.token, XREAD, name);
+        assert(r.status === 200 && r.body.data?.opened === true && r.body.data?.total === 2, `${name} for the agent without storage:read: ${show(r)}`);
+    }
+});
+
 await test('Cleanup', async () => {
+    for (const x of [[XREAD, B.token], [OWNREAD, A.token]] as const) await json(`/v1/extensions/${x[0]}`, { method: 'DELETE', headers: auth(x[1]) });
     for (const g of [pMembers, pOrg]) if (g) await json(`/v1/packages/${encodeURIComponent(g)}`, { method: 'DELETE', headers: auth(A.token) });
     if (otherOrgId) await json(`/v1/organisms/${otherOrgId}`, { method: 'DELETE', headers: auth(C.token) });
     if (orgId) await json(`/v1/organisms/${orgId}`, { method: 'DELETE', headers: auth(A.token) });
