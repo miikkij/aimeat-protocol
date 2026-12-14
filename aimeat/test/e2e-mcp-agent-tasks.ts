@@ -23,6 +23,8 @@
  *   block above it says why a second node is the only way to reach that state.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-agent-tasks
  * @version-history
+ *   2026-12-14 — aimeat_task_propose_todos refused to another owner's agent before the first plan, and the task
+ *     reads plan-less after it (the plan's read-back is the test after).
  *   2026-10-20 — The feed case reads the deliverable's key in the entry and asserts the task title is
  *     absent from it: the summary used to copy the title, which is private text (secaudit 2026-10).
  *   2026-10-16 — The node(s) this suite starts follow the run's backend (test/helpers/own-node-db.ts); they were SQLite on both runs (QA audit P1-02).
@@ -446,6 +448,11 @@ async function run() {
     // (crewfive, 2026-10-03) until a refused null on an optional field read as left out
     // (src/mcp/null-as-absent.ts).
     await test('the first plan is accepted on the active task, with the nulls CrewAI sends for left-out fields', async () => {
+        // Refusal (Rule 2b, 2026-12-14): another owner's agent plans nothing on this task, and it stays plan-less.
+        const theirs = await callTool(interactive.session, 'aimeat_task_propose_todos', { task_id: runnerTaskId, todos: [{ title: 'Not my task', order: 1 }] });
+        assert(theirs.isError, `another owner's agent planned the task: ${theirs.text.slice(0, 200)}`);
+        const still = await callTool(runner.session, 'aimeat_task_get', { task_id: runnerTaskId });
+        assert(((JSON.parse(still.text).task ?? JSON.parse(still.text)).todos ?? []).length === 0, `the refused plan landed: ${still.text.slice(0, 300)}`);
         const r = await callTool(runner.session, 'aimeat_task_propose_todos', {
             task_id: runnerTaskId,
             todos: [

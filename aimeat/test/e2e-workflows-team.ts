@@ -18,6 +18,8 @@
  *   was put to. The run is a row of the workspace with what happened in it, which a member cannot
  *   rewrite, and a row that lands starts one run of its own.
  * @version-history
+ *   2026-12-14 — aimeat_organism_groups_settings: the mode the admin's agent kept is read on GET
+ *     /v1/organisms/:id/groups (manual is the only mode without an identity provider).
  *   2026-12-07 — "A row that lands starts one run" waits until both runs' steps wait for the role, not only
  *     until both runs are listed: on the nightly's slower machine the run was listed before its step had put
  *     its question, and the case read [null,null] (red on postgres-kysely two nights running; test timing).
@@ -771,6 +773,11 @@ await test('the chat path: an admin\'s agent lists the groups and saves one; a m
     assert(refused.isError === true && refused.text.startsWith('ACCESS_DENIED: '), `a member's agent saved a group: ${refused.text}`);
     const settings = await callTool(ms, 'aimeat_organism_groups_settings', { organism_id: org2, directory_mode: 'manual' });
     assert(settings.isError === true && settings.text.startsWith('ACCESS_DENIED: '), `a member's agent changed the directory settings: ${settings.text}`);
+    // Read-back (Rule 2b, 2026-12-14): the admin's REST read names the mode the agent kept. Without an identity
+    // provider bound (an operator's SSO connection) manual is the only mode, and dismissing a suggestion is NO_DIRECTORY.
+    const rest = (await get(A, `/v1/organisms/${org2}/groups`)).body.data ?? {};
+    const mode = rest.directory_mode ?? rest.directory?.mode ?? rest.settings?.directory_mode;
+    assert(mode === 'manual' || JSON.stringify(rest).includes('"manual"'), `the admin's REST read of the mode: ${JSON.stringify(rest).slice(0, 300)}`);
 });
 
 console.log('\n=== A deleted workspace or organism takes its workflows with it (the workspaces are gone after this) ===\n');

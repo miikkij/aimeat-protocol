@@ -28,6 +28,7 @@
  *   - Operator repair: admin_organism_ownership, admin_organism_owner_add
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-organism-admin-tools
  * @version-history
+ *   v1.2.0 — 2026-12-14 — aimeat_organism_owner_remove read back as M's own agent: its owner action is refused.
  *   v1.1.0 — 2026-10-17 — aimeat_organism_invitations misses only organism:read, a one-press word, so
  *     it is listed for an agent without it (permission ask, mcp/permission-ask-gate.ts) and the call
  *     is refused SCOPE_DENIED with the allow address.
@@ -266,6 +267,10 @@ await test('aimeat_organism_owner_remove: the creator\'s agent removes M as an o
     assert(!r.isError, `owner remove: ${r.text}`);
     const owners = await ownersOf();
     assert(!has(owners, M.name) && has(owners, A.name), `owners read back: ${JSON.stringify(owners)}`);
+    // Read-back as M's own agent (Rule 2b, 2026-12-14): the owner right is gone where it is used, so an owner action is refused.
+    const after = await callTool(mS, 'aimeat_organism_owner_add', { organism_id: orgId, ghii: M.name });
+    assert(after.isError && /Only an owner can add an owner/.test(after.text), `the removed owner's agent still acts as an owner: ${after.text}`);
+    assert(!has(await ownersOf(), M.name), 'the refused add made M an owner again');
 });
 
 await test('aimeat_organism_member_remove: the creator\'s agent removes N', async () => {

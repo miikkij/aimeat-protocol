@@ -15,6 +15,8 @@
  *   The designed use itself (ask, approve, the app opens) is test/e2e-purpose-access-request.ts.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-access-request
  * @version-history
+ *   v1.2.0 — 2026-12-14 — 12: the review over MCP read back on the owner's REST member list and the join-request
+ *     list (the request no longer waits).
  *   v1.1.0 — 2026-11-19 — An e-mail invitation to the person's verified address is told (`invited`
  *     with `invite_url`), not to another address, and not after a cancel; accepting it opens the app.
  *   v1.0.0 — 2026-11-12 — Initial.
@@ -226,6 +228,11 @@ await h.test('12. over MCP: the outsider\'s agent checks and asks, the owner\'s 
     const decided = await callTool(ownerAgent, 'aimeat_organism_join_request_review', { organism_id: orgId, request_id: mine.id, decision: 'approved' });
     assert(!decided.isError && decided.data?.decision === 'approved' && decided.data.member === late.name, `owner agent review: ${decided.text}`);
     assert((await openApp(late.token)).status === 200, 'the app does not open after the agent approved');
+    // Read-back (Rule 2b, 2026-12-14): the owner's REST member list holds the person, and the request left the agent's list.
+    const members = await json(`/v1/organisms/${orgId}/members`, { headers: auth(owner.token) });
+    assert(members.status === 200 && JSON.stringify(members.body.data).includes(late.name), `the owner's REST member list: ${members.status} ${JSON.stringify(members.body.data ?? members.body.error).slice(0, 300)}`);
+    const after = await callTool(ownerAgent, 'aimeat_organism_join_requests', { organism_id: orgId });
+    assert(!after.isError && !(after.data?.join_requests ?? []).some((r: any) => r.id === mine.id && r.status === 'pending'), `the decided request still waits: ${after.text.slice(0, 300)}`);
 });
 
 await h.test('13. joining by the organism\'s id keeps one open request per person too (approval_required)', async () => {

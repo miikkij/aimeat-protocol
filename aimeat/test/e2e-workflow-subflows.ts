@@ -19,6 +19,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-workflow-subflows
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-workflow-subflows
  * @version-history
+ *   v1.1.0 — 2026-12-14 — aimeat_workflow_fork read back on A's REST read of the copy (the forked version's steps);
+ *     B's agent naming A's workflow is refused and no copy appears under A or B.
  *   v1.0.0 — 2026-12-09 — Initial (workflow pipelines plan, landing L5).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -202,6 +204,17 @@ await test('fork copies a version into a new workflow of the caller, a parent bi
     assert(!mcp.isError && JSON.parse(mcp.text).forked_from.version === 2, `fork over MCP: ${mcp.text}`);
     const taken = await callTool(s, 'aimeat_workflow_fork', { id: WRITER, new_id: copy });
     assert(taken.isError === true && taken.text.startsWith('ID_TAKEN:'), `a taken id over MCP: ${taken.text}`);
+    // Read-back (Rule 2b, 2026-12-14): A reads the MCP copy on REST, holding the version 2 it was forked from.
+    const mcpCopy = await get(A, `/v1/workflows/${copy}-2`);
+    const writerV2 = (await get(A, `/v1/workflows/${WRITER}`)).body.data;
+    assert(mcpCopy.status === 200 && mcpCopy.body.data.version === 1 && JSON.stringify(mcpCopy.body.data.steps) === JSON.stringify(writerV2.steps),
+        `A's REST read of the MCP copy: ${mcpCopy.status} ${short(mcpCopy.body.data?.steps ?? mcpCopy.body.error)}`);
+    // Refusal: B's agent names A's workflow; A's workflows are not in B's keyspace, and no copy appears under A.
+    const bAgent = await makeAgent(BASE, B, ['workflow:read', 'workflow:write'], `sfforkb${STAMP}`);
+    const theirs = await callTool(await openSession(BASE, bAgent.token, 'e2e-workflow-subflows-b'), 'aimeat_workflow_fork', { id: WRITER, new_id: `${copy}-3` });
+    assert(theirs.isError === true, `B's agent forked A's workflow: ${theirs.text.slice(0, 200)}`);
+    assert((await get(A, `/v1/workflows/${copy}-3`)).status === 404, 'a copy appeared under A after B\'s refused fork');
+    assert((await get(B, `/v1/workflows/${copy}-3`)).status === 404, 'B holds a copy of A\'s workflow');
 });
 
 await test('a cycle A → B → A and a sixth level of sub-workflows are refused at save', async () => {

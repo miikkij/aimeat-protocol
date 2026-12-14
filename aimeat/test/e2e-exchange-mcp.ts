@@ -15,6 +15,8 @@
  *                                      consumer debited) · and a STALE session token (named error, no charge)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/e2e-exchange-mcp.ts
  * @version-history
+ *   2026-12-14 — aimeat_exchange_proposal_decide read back: both parties read the proposal accepted and the
+ *     consumer's live contract carries the new price.
  *   2026-11-15 — Audit M066: aimeat_exchange_work, aimeat_exchange_proposals and aimeat_app_tool_invoke
  *     run over a real /v1/mcp session for the consumer's agent, and an agent without the exchange
  *     words is refused aimeat_exchange_work there.
@@ -269,6 +271,15 @@ await test('aimeat_exchange_proposals + _proposal_decide — accept a renegotiat
     // Counterparty accepts → supersede at the new price.
     const dec = parse(await C()['aimeat_exchange_proposal_decide']({ proposal_id: pid, decision: 'accept' }));
     assert(dec.data?.status === 'accepted' && dec.data.entitlement?.price_per_call === 7, `superseded to 7: ${JSON.stringify(dec)}`);
+    // Read-back (Rule 2b, 2026-12-14): both parties read the proposal accepted, and the consumer's live contract carries 7.
+    const after = parse(await C()['aimeat_exchange_proposals']({}));
+    assert(after.data?.proposals?.some((p: any) => p.proposal_id === pid && p.status === 'accepted'), `consumer reads it accepted: ${JSON.stringify(after.data?.proposals)}`);
+    const prov = await json('/v1/exchange/proposals', { headers: auth(provider.token) });
+    const theirs = (prov.body.data?.proposals ?? []).find((p: any) => p.proposal_id === pid);
+    assert(prov.status === 200 && theirs?.status === 'accepted', `the provider reads it: ${JSON.stringify(theirs ?? prov.body.error)}`);
+    const ent = await json('/v1/exchange/entitlements', { headers: auth(consumer.token) });
+    const live = (ent.body.data?.entitlements ?? []).filter((x: any) => x.action === 'summarize' && x.state === 'active');
+    assert(live.length === 1 && live[0].toll_morsels === 7,`the consumer's live contract: ${JSON.stringify(live)}`);
 });
 
 await test('aimeat_app_tool_invoke — no contract for the app-tool → NO_CONTRACT (failure mode)', async () => {

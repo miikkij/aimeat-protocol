@@ -23,6 +23,8 @@
  *   suites of one lane run one after another)
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-file-store-named.ts
  * @version-history
+ *   v1.3.0 — 2026-12-14 — aimeat_admin_file_store_remove read back on the operator's REST list and tool and by a
+ *     refused upload; an owner's agent is refused a remove and the store stays.
  *   v1.2.0 — 2026-11-08 — A store says which files it is for: the store `media` keeps the default rule
  *     (a small text stays in the database, a small sound and a large file go to the store), the
  *     operator changes the rule over REST and MCP, and a rule that is not one is refused. The other
@@ -382,11 +384,24 @@ async function main() {
             assert(notEmpty.isError && notEmpty.text.includes('FILES_IN_STORE'), notEmpty.text.slice(0, 300));
             const mv = await callTool(o, 'aimeat_admin_file_store_move', { from: 'node:twin', to: 'node:s3', limit: 100 });
             assert(!mv.isError && mv.text.includes('"remaining":0'), mv.text.slice(0, 300));
+            // Refusal (Rule 2b, 2026-12-14): an owner's agent removes no node store, and twin stays listed.
+            const ownRemover = await openSession(BASE, (await makeAgent(BASE, A, ['storage:read', 'storage:write'])).token);
+            const ownRemove = await callTool(ownRemover, 'aimeat_admin_file_store_remove', { name: 'twin' });
+            assert(ownRemove.isError, 'an owner\'s agent removed a node store');
+            assert(((await call('/v1/admin/file-store', { token: op.token })).body.data.stores as Body[]).some(x => x.name === 'twin'), 'the refused remove took twin');
             const rm = await callTool(o, 'aimeat_admin_file_store_remove', { name: 'twin' });
             assert(!rm.isError && rm.text.includes('"removed":true'), rm.text.slice(0, 300));
             const ownAgent = await makeAgent(BASE, A, ['storage:read']);
             const denied = await callTool(await openSession(BASE, ownAgent.token), 'aimeat_admin_file_store_set', { name: 'x', selectable: true });
             assert(denied.isError, 'an owner\'s agent changed a node store');
+            // Read-back (Rule 2b, 2026-12-14): the operator's REST list and the operator's tool no longer hold the
+            // store, and an upload naming it is refused as unknown.
+            const stores = ((await call('/v1/admin/file-store', { token: op.token })).body.data.stores as Body[]).map(x => x.name);
+            assert(!stores.includes('twin'), `the operator's REST list still holds the removed store: ${JSON.stringify(stores)}`);
+            const opList = await callTool(o, 'aimeat_admin_file_store', {});
+            assert(!opList.isError && !opList.text.includes('"name":"twin"'), `the operator's tool still lists it: ${opList.text.slice(0, 300)}`);
+            const after = await callTool(s, 'aimeat_storage_upload', { key: 'b/mcp4.txt', data_base64: Buffer.from('x').toString('base64'), store: 'node:twin' });
+            assert(after.isError && after.text.includes('UNKNOWN_STORE'), `an upload to the removed store: ${after.text.slice(0, 300)}`);
         });
 
         // The store says which files it is for (storage/blob/store-takes.ts). `media` keeps the default

@@ -4,6 +4,7 @@
  *   Tests board creation, listing, posting, reactions, replies, subscriptions,
  *   member management, deletion, and the board posts resource.
  * @version-history
+ *   2026-12-14 — 10: the subscription made over aimeat_board_subscribe is read back on the agent's GET /v1/boards/subscriptions.
  *   2026-12-14 — 8: the reply made over aimeat_board_reply is read back by the owner on GET
  *     /v1/boards/:b/posts/:p/replies, with its body and the agent as its author (Rule 2b, stub scan round 2 B5).
  *   v1.3.1 — 2026-11-15 — Audit M100: 4h, another owner's agent holding social:members cannot add
@@ -620,6 +621,14 @@ await test('10. Subscribe to board', async () => {
     const result = JSON.parse(body.result.content[0].text);
     assert(result.board_id === boardId, `board_id: ${result.board_id}`);
     assert(typeof result.subscription_id === 'string', `has subscription_id: ${result.subscription_id}`);
+    // Read-back (Rule 2b, 2026-12-14): the subscriber's own REST list holds the subscription to this board.
+    // The MCP token is not taken on REST, so the same agent signs for a REST token with its key.
+    const ts = new Date().toISOString();
+    const agTok = await json('/v1/auth/token', { method: 'POST', body: JSON.stringify({ gaii: agentGaii, timestamp: ts, signature: await signMsg(agentPrivKey, agentGaii + ts) }) });
+    assert(agTok.status === 200, `agent token: ${agTok.status}`);
+    const subs = await json('/v1/boards/subscriptions', { headers: { Authorization: `Bearer ${agTok.body.data.token}` } });
+    assert(subs.status === 200 && JSON.stringify(subs.body.data).includes(result.subscription_id) && JSON.stringify(subs.body.data).includes(boardId),
+        `the subscriber's REST list: ${subs.status} ${JSON.stringify(subs.body.data ?? subs.body.error).slice(0, 300)}`);
 });
 
 await test('11. Double subscribe fails', async () => {

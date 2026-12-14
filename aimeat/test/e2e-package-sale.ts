@@ -28,6 +28,9 @@
  *   - Phase 10: an unused packages-only peer is removed after 30 days; a seller is kept (finding F)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-sale
  * @version-history
+ *   2026-12-14 — Phase 11: aimeat_package_sale grant and revoke by S's operator's agent read back on R's
+ *     entitlements, a non-operator's agent refused; aimeat_package_sellers remove and add by the author's agent
+ *     read back on R's REST list and S's read of the terms, a stranger's agent removes nothing.
  *   2026-12-14 — Phase 8: B's operator's agent redeems the claim code an approved request minted over
  *     aimeat_package_claim, R reads the grant to B, the same code again is CLAIM_NOT_FOUND, and an agent
  *     without operator:admin is refused (Rule 2b, stub scan round 2 B16).
@@ -749,6 +752,52 @@ await test('When B holds no grant any more, R\'s daily cleanup removes it after 
     assert(later.includes(B.nodeId) && !later.includes(S.nodeId), `B removed, S kept: ${JSON.stringify(later)}`);
     const left = (await R.storage.listFederationPeers()).map(p => p.nodeId);
     assert(!left.includes(B.nodeId) && left.includes(S.nodeId), `stored peers: ${JSON.stringify(left)}`);
+});
+
+console.log('\nPhase 11 — The seller\'s and the author\'s tools over MCP (Rule 2b, 2026-12-14)');
+
+await test('S\'s operator\'s agent grants and revokes a customer node over aimeat_package_sale; R reads both; a non-operator\'s agent grants nothing', async () => {
+    const n5 = await fakeNode('n5');
+    const has5 = async () => (await grantsOn(desk)).some(x => x.nodeId === n5.node_id);
+    const plain = await makeAgent(S.baseUrl, { name: buyer, token: buyerToken }, ['operator:admin']);
+    const refused = await callTool(await openSession(S.baseUrl, plain.token, 'sale-plain'), 'aimeat_package_sale',
+        { action: 'grant', repository: R.nodeId, group_id: desk, node_id: n5.node_id, node: { url: n5.url, public_key: n5.public_key } });
+    assert(refused.isError, `a non-operator's agent granted: ${refused.text.slice(0, 200)}`);
+    assert(!(await has5()), 'the refused grant reached R');
+    const agent = await makeAgent(S.baseUrl, { name: ops, token: opsToken }, ['operator:admin']);
+    const s = await openSession(S.baseUrl, agent.token, 'sale-ops');
+    const granted = await callTool(s, 'aimeat_package_sale',
+        { action: 'grant', repository: R.nodeId, group_id: desk, node_id: n5.node_id, node: { url: n5.url, public_key: n5.public_key }, note: 'mcp-order' });
+    assert(!granted.isError, `the operator's agent's grant: ${granted.text.slice(0, 300)}`);
+    const e = (await grantsOn(desk)).find(x => x.nodeId === n5.node_id);
+    assert(!!e && e.soldBy === S.nodeId, `R reads the grant S made over MCP: ${JSON.stringify(e)}`);
+    const revoked = await callTool(s, 'aimeat_package_sale', { action: 'revoke', repository: R.nodeId, group_id: desk, node_id: n5.node_id });
+    assert(!revoked.isError, `the operator's agent's revoke: ${revoked.text.slice(0, 300)}`);
+    assert(!(await has5()), `R still serves the node S revoked over MCP: ${JSON.stringify(await grantsOn(desk))}`);
+});
+
+await test('The author\'s agent removes S as a seller and adds it back over aimeat_package_sellers; R\'s REST list and S\'s read follow; a stranger\'s agent removes nothing', async () => {
+    const sellers = async () => JSON.stringify((await R.json('/v1/package-sellers', { headers: auth(vendorToken) })).body.data ?? {});
+    const offerOnS = () => S.json(`/v1/package-sales/author-offer?repository=${encodeURIComponent(R.nodeId)}&group_id=${encodeURIComponent(kit)}`, { headers: auth(opsToken) });
+    assert((await sellers()).includes(S.nodeId), 'S is a seller before the test');
+    const strangerAgent = await makeAgent(R.baseUrl, { name: `stranger${ts}`, token: strangerToken }, ['packages:write']);
+    const other = await callTool(await openSession(R.baseUrl, strangerAgent.token, 'sellers-stranger'), 'aimeat_package_sellers', { action: 'remove', node_id: S.nodeId });
+    assert(other.isError || !(other.text.includes(`"removed":"${S.nodeId}"`)), `a stranger's agent removed the author's seller: ${other.text.slice(0, 200)}`);
+    assert((await sellers()).includes(S.nodeId), 'the stranger\'s call removed S');
+    const agent = await makeAgent(R.baseUrl, { name: vendor, token: vendorToken }, ['packages:write']);
+    const s = await openSession(R.baseUrl, agent.token, 'sellers-author');
+    const removed = await callTool(s, 'aimeat_package_sellers', { action: 'remove', node_id: S.nodeId });
+    assert(!removed.isError, `remove: ${removed.text.slice(0, 300)}`);
+    assert(!(await sellers()).includes(S.nodeId), `R still lists S: ${await sellers()}`);
+    const listed = await callTool(s, 'aimeat_package_sellers', { action: 'list' });
+    assert(!listed.isError && !listed.text.includes(S.nodeId), `the list tool still names S: ${listed.text.slice(0, 300)}`);
+    const shut = await offerOnS();
+    assert(shut.status !== 200, `S still reads the author's terms after the removal: ${shut.status}`);
+    const added = await callTool(s, 'aimeat_package_sellers', { action: 'add', node_id: S.nodeId });
+    assert(!added.isError, `add: ${added.text.slice(0, 300)}`);
+    assert((await sellers()).includes(S.nodeId), 'R does not list S after the add');
+    const open = await offerOnS();
+    assert(open.status === 200, `S reads the author's terms again: ${open.status} ${JSON.stringify(open.body?.error)}`);
 });
 
 console.log('\nCleanup');

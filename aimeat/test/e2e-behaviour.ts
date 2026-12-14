@@ -14,6 +14,8 @@
  *   refused on REST and has no such tool on MCP; no token is 401; a beacon for an unknown app, for
  *   another node's owner or of the wrong shape counts nothing.
  * @version-history
+ *   2026-12-14 — 7: aimeat_visibility_behaviour_set refused to an agent without signals:write (the fix route still
+ *     FIXER_OFF), and the switch read back on the owner's REST report.
  *   2026-10-23 — Tests 2 and 3 read the report once the beacons are counted (behaviourOnce): the
  *     beacon answers 204 before it counts, and the nightly Postgres sweep read before it had.
  *   2026-10-15 — 6b: a run on request reads the fixer switch (409 FIXER_OFF) and asks app:write; the
@@ -301,8 +303,17 @@ await test('7. an agent with signals:read and signals:write reads the same repor
   const rest = await behaviour(S.token, `?app=${encodeURIComponent(filename)}`);
   const mcp = await callTool(writerAgent, 'aimeat_visibility_behaviour', { app: filename });
   assert(!mcp.isError && JSON.stringify(mcp.data.apps) === JSON.stringify(rest.apps), `same apps on MCP: ${mcp.text.slice(0, 200)}`);
+  // Refusal (Rule 2b, 2026-12-14): an agent without signals:write switches nothing; the fix route still answers FIXER_OFF.
+  const readOnly = await makeAgent(S, ['signals:read']);
+  const narrowSet = await callTool(readOnly, 'aimeat_visibility_behaviour_set', { fixer: true });
+  assert(narrowSet.isError, `an agent without signals:write switched the fixer: ${narrowSet.text.slice(0, 200)}`);
+  const offStill = await json('/v1/visibility/behaviour/fix', { method: 'POST', headers: authed(S.token), body: JSON.stringify({ app: filename }) });
+  assert(offStill.status === 409 && offStill.body?.error?.code === 'FIXER_OFF', `after the refused switch: ${offStill.status} ${JSON.stringify(offStill.body?.error)}`);
   const set = await callTool(writerAgent, 'aimeat_visibility_behaviour_set', { fixer: true });
   assert(!set.isError && set.data.fixer === true, `fixer on: ${set.text.slice(0, 200)}`);
+  // Read-back: the owner's REST report says the fixer is on.
+  const after = await behaviour(S.token, `?app=${encodeURIComponent(filename)}`);
+  assert(JSON.stringify(after).includes('"fixer":true'), `the owner's REST read after the MCP switch: ${JSON.stringify(after).slice(0, 300)}`);
 });
 
 console.log('\nPhase 3 — the fixing agent writes a draft and never publishes');

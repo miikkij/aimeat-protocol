@@ -3,6 +3,7 @@
  * @description Real node, owner/app grants and local protocol peer: stream, speech, scope isolation,
  *   app attribution and concurrent accounting. No external provider calls or paid AI settings.
  * @version-history
+ *   2026-12-14 - The reply over aimeat_voice_reply is counted on the owner's GET /v1/ai/usage/history.
  *   2026-11-15 - The voice library's default speech body has no voice either (aimeat-voice 1.2.0): the
  *     provider is asked for the voice set on the owner's speech provider, and with no voice on the
  *     provider and none on the node the route answers 400 NO_TTS_VOICE before any provider call.
@@ -166,8 +167,14 @@ try {
     const spoken = await invoke('aimeat_voice_speak', speech);
     assert(spoken.result && !spoken.result.isError, JSON.stringify(spoken));
     await checkPrivateAudio(JSON.parse(spoken.result.content[0].text), token);
+    const callsNow = async () => Number(((await call('/v1/ai/usage/history?days=1', undefined, alice.token, 'GET')).data?.data?.days ?? [])
+      .reduce((n: number, d: any) => n + Number(d.total_calls ?? 0), 0));
+    const callsBefore = await callsNow();
     const answered = await invoke('aimeat_voice_reply', request);
     assert(answered.result && !answered.result.isError && JSON.parse(answered.result.content[0].text).text.includes('Ensimmäinen'), JSON.stringify(answered));
+    // Read-back (Rule 2b, 2026-12-14): the reply is on the owner's budget, so the owner's usage history counts it.
+    const callsAfter = await callsNow();
+    assert(callsAfter > callsBefore, `the owner's usage history did not count the MCP reply: ${callsBefore} -> ${callsAfter}`);
   });
   await test('Agent without ai:use is refused by REST and MCP before provider access', async () => {
     const token = await agent(alice, ['memory:read']); const before = providerCalls;

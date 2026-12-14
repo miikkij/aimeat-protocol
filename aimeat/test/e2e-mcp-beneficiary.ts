@@ -10,6 +10,8 @@
  *   declares a split against somebody else's revenue.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-beneficiary
  * @version-history
+ *   2026-12-14 — aimeat_commerce_beneficiary_release read back on the beneficiary's released total and the provider's
+ *     book; the narrow agent and the beneficiary's own agent are refused and nothing moves.
  *   2026-12-14 — aimeat_commerce_beneficiary_payout quotes and settles over MCP on the x402 test facilitator; the
  *     beneficiary reads the share paid; the provider's agent without the word and another owner's agent are
  *     refused and nothing is marked paid (Rule 2b, stub scan batch A).
@@ -353,6 +355,19 @@ await test('The OPERATOR verifies, and the release then settles over MCP', async
     assert(ap.data.approval.state === 'verified' && ap.data.approval.method === 'manual-operator', `approval: ${JSON.stringify(ap.data.approval)}`);
 
     const morselsBefore = Number((await json('/v1/wallet', { headers: auth(benef.token) })).body.data.balance);
+    // Refusal (Rule 2b, 2026-12-14): the provider's agent without the word and the beneficiary's own agent release
+    // nothing; the beneficiary reads nothing released.
+    const releasedNow = async () => {
+        const e = await benefAgent.session.call('aimeat_commerce_beneficiary_earnings', {});
+        assert(!e.isError, `earnings: ${e.text.slice(0, 200)}`);
+        return Number(e.data.totals?.EUR?.released ?? 0);
+    };
+    const releasedBefore = await releasedNow();
+    for (const [who, agent] of [['the narrow agent', narrowAgent], ['the beneficiary\'s agent', benefAgent]] as const) {
+        const no = await agent.session.call('aimeat_commerce_beneficiary_release', { tracking_code: trackingCode, beneficiary: benef.ghii });
+        assert(no.isError, `${who} released the share: ${no.text.slice(0, 200)}`);
+    }
+    assert(await releasedNow() === releasedBefore, 'a refused release moved the share');
     const rel = await provAgent.session.call('aimeat_commerce_beneficiary_release', {
         tracking_code: trackingCode, beneficiary: benef.ghii,
     });
@@ -363,6 +378,11 @@ await test('The OPERATOR verifies, and the release then settles over MCP', async
     // touches the pacing meter, which is a different quantity entirely.
     const morselsAfter = Number((await json('/v1/wallet', { headers: auth(benef.token) })).body.data.balance);
     assert(morselsAfter === morselsBefore, `no morsels move on a money release: ${morselsBefore} -> ${morselsAfter}`);
+    // Read-back (Rule 2b, 2026-12-14): the beneficiary reads the amount released, and the provider's book says the same.
+    assert(await releasedNow() === releasedBefore + Number(rel.data.amount), `the beneficiary's released total: ${await releasedNow()} after ${releasedBefore} + ${rel.data.amount}`);
+    const book = await provAgent.session.call('aimeat_commerce_beneficiary_earnings', { role: 'provider' });
+    const row = (book.data?.entries ?? []).find((x: any) => (x.tracking_code ?? x.trackingCode) === trackingCode);
+    assert(!book.isError && row && row.status === 'released', `the provider's book after the release: ${JSON.stringify(row ?? book.text.slice(0, 200))}`);
 });
 
 await test('The same share cannot be released twice over MCP', async () => {

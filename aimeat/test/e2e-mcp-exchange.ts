@@ -27,6 +27,8 @@
  *   - Phase 5: the provider side (consumers) and the refusals
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-exchange
  * @version-history
+ *   2026-12-14 — 17-18: aimeat_exchange_contract_off refused to the provider's agent with the contract unchanged, and the
+ *     revoke read back on REST and on aimeat_exchange_contracts.
  *   2026-11-21 — Phase 7 (31-34): a bound skill's call with a refused field is named at publish; the
  *     refusal of an app tool's input lists the accepted fields, names the bound skill and the one-tool
  *     read, and carries the correct-the-input step; aimeat_app_tools_get takes `tool`; `user:<owner>`.
@@ -504,11 +506,25 @@ await test('17. aimeat_exchange_contract_off pauses a contract, and REST reads i
     const list = await json('/v1/exchange/entitlements', { headers: authed(consumerAgent) });
     const e = (list.body.data.entitlements ?? []).find((x: any) => x.action === 'legacy');
     assert(e && e.state !== 'active', `the paused contract must not read active over REST: ${JSON.stringify(e?.state)}`);
+
+    // Refusal (Rule 2b, 2026-12-14): the provider's agent names the consumer's contract and switches nothing off.
+    const other = await callTool(providerSession, 'aimeat_exchange_contract_off', { ext: EXT, action: 'legacy', mode: 'revoke' });
+    assert(other.isError, `another principal revoked the consumer's contract: ${other.text.slice(0, 200)}`);
+    const after = await json('/v1/exchange/entitlements', { headers: authed(consumerAgent) });
+    const same = (after.body.data.entitlements ?? []).find((x: any) => x.action === 'legacy');
+    assert(same && same.state === e.state, `the refused revoke changed the contract: ${JSON.stringify(same?.state)} was ${JSON.stringify(e.state)}`);
 });
 
 await test('18. …revoke is the other mode, and a capability the caller never contracted is NOT_FOUND', async () => {
     const rev = await callTool(consumerSession, 'aimeat_exchange_contract_off', { ext: EXT, action: 'legacy', mode: 'revoke' });
     assert(!rev.isError && rev.data.mode === 'revoke' && rev.data.applied === true, `revoke: ${rev.text.slice(0, 200)}`);
+    // Read-back (Rule 2b, 2026-12-14): REST and the contracts tool no longer read the revoked contract as paused or active.
+    const restAfter = await json('/v1/exchange/entitlements', { headers: authed(consumerAgent) });
+    const revoked = (restAfter.body.data.entitlements ?? []).find((x: any) => x.action === 'legacy');
+    assert(!revoked || (revoked.state !== 'active' && revoked.state !== 'paused'), `the revoked contract reads ${JSON.stringify(revoked?.state)} over REST`);
+    const toolAfter = await callTool(consumerSession, 'aimeat_exchange_contracts', {});
+    const viaTool = (toolAfter.data?.entitlements ?? []).find((x: any) => x.action === 'legacy');
+    assert(!toolAfter.isError && (!viaTool || (viaTool.state !== 'active' && viaTool.state !== 'paused')), `the contracts tool reads it ${JSON.stringify(viaTool?.state)}`);
 
     const stranger = await callTool(consumerSession, 'aimeat_exchange_contract_off', { ext: EXT, action: 'bidme', mode: 'pause' });
     assert(stranger.isError && stranger.text.includes('NOT_FOUND'),

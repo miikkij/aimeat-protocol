@@ -34,6 +34,9 @@
  *     test/run-e2e-ci.ts --test=mcp-proxy
  *
  * @version-history
+ *   2026-12-14 — aimeat_mcp_sign_out over MCP read back on the owner's listing (signed out) and a refused call;
+ *     aimeat_mcp_detach read back on the REST list, the list tool and the stored row, and refused to another
+ *     owner's agent with the server still listed.
  *   2026-11-03 — Phase 5f: an agent holding operator:admin cannot remove the saved value of a setting it
  *     may only make stricter (DELETE /v1/admin/config/:path, PERSON_REQUIRED); the operator in person can.
  *   2026-11-03 — Phase 5f: the node setting mcp.capability_use_approval reads operators by default; the
@@ -2431,6 +2434,13 @@ await test('over MCP: an agent starts its owner\'s own sign-in, and aimeat_mcp_s
   assert(again.isError && again.text.startsWith('NOT_SIGNED_IN'), `second sign out over MCP: ${again.text}`);
   const notPersonal = await mcpTool(session, 'aimeat_mcp_sign_out', { server: 'housewide' });
   assert(notPersonal.isError && notPersonal.text.startsWith('NOT_PERSONAL'), `housewide over MCP: ${notPersonal.text}`);
+  // Read-back (Rule 2b, 2026-12-14): the owner's listing says signed out, and the owner's call is refused again.
+  // No refusal case: sign-out acts only on the caller's owner's own sign-in.
+  const listedOut = await json('/v1/mcp-servers', { headers: plainAuth() });
+  const outEntry = (listedOut.body.data.servers as any[]).find((s) => s.slug === 'teamjira');
+  assert(outEntry?.personalSignIn?.signedIn === false, `the listing after the MCP sign-out: ${JSON.stringify(outEntry?.personalSignIn)}`);
+  const callOut = await json('/v1/mcp-servers/teamjira/call', { method: 'POST', headers: plainAuth(), body: JSON.stringify({ tool: 'whoami', arguments: {} }) });
+  assert(callOut.status === 403 && callOut.body.error?.code === 'SIGN_IN_REQUIRED', `a call after the MCP sign-out: ${callOut.status} ${JSON.stringify(callOut.body.error)}`);
   // Signed in again in the browser, for the REST arm below.
   const { finished } = await personalSignIn('teamjira', plain.token);
   assert(finished === 200, `signing in again: ${finished}`);
@@ -2492,8 +2502,20 @@ await test('an unknown template is refused on REST and over MCP; aimeat_mcp_atta
   const made = await mcpTool(session, 'aimeat_mcp_attach', { template: 'atlassian' });
   assert(!made.isError && JSON.parse(made.text).server.slug === 'atlassian', `attach over MCP: ${made.text}`);
   assert(JSON.parse(made.text).next.includes('aimeat_mcp_authorize'), `next: ${made.text}`);
+  // Refusal (Rule 2b, 2026-12-14): another owner's agent holding mcp:manage names the server and detaches nothing.
+  const strangerAgent = await agentWithScopes({ name: strangerName, token: strangerToken }, 'mcpdetachother', ['mcp:read', 'mcp:manage']);
+  const other = await mcpTool(await openMcpSession(strangerAgent.token), 'aimeat_mcp_detach', { server: 'atlassian' });
+  assert(other.isError, `another owner's agent detached the server: ${other.text}`);
+  const kept = await json('/v1/mcp-servers', { headers: plainAuth() });
+  assert((kept.body.data.servers as any[]).some((s) => s.slug === 'atlassian'), 'the refused detach removed the server');
   const gone = await mcpTool(session, 'aimeat_mcp_detach', { server: 'atlassian' });
   assert(!gone.isError, `detach: ${gone.text}`);
+  // Read-back: the owner's REST list and the agent's list tool no longer hold it, and the stored row is gone.
+  const listedAfter = await json('/v1/mcp-servers', { headers: plainAuth() });
+  assert(!(listedAfter.body.data.servers as any[]).some((s) => s.slug === 'atlassian'), `the REST list after detach: ${JSON.stringify((listedAfter.body.data.servers as any[]).map((s) => s.slug))}`);
+  const listTool = await mcpTool(session, 'aimeat_mcp_list', {});
+  assert(!listTool.isError && !listTool.text.includes('"atlassian"'), `the list tool after detach: ${listTool.text.slice(0, 300)}`);
+  assert(!(await readRawRow('mcp_servers', 'McpServer', JSON.parse(made.text).server.id)), 'the stored row is still there after detach');
 });
 
 // ─── Phase 6: a local process, which this node does not run ───

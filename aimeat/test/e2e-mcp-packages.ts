@@ -20,6 +20,9 @@
  *   that builds the wrong body cannot be hidden by an install that never needed it.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-packages
  * @version-history
+ *   v1.3.0 — 2026-12-14 — 1: the published version read back on REST with its component; 1b: aimeat_package_publish
+ *     (connector-only) through the CLI dispatch with an agent's token read back on REST, and refused to an agent
+ *     without packages:publish with no package left.
  *   v1.2.0 — 2026-10-17 — 5: an agent without packages:write is offered aimeat_package_install
  *     (permission ask, mcp/permission-ask-gate.ts), and its call is refused SCOPE_DENIED with the
  *     allow address.
@@ -237,6 +240,31 @@ await test('1. aimeat_package_publish sends the body the route reads', async () 
     assert(groupId && version, `no group id or version in ${JSON.stringify(out.data).slice(0, 200)}`);
     assert(Array.isArray(out.data.components) && out.data.components.length === 1,
         'the component the tool sent must be the component the package holds');
+    // Read-back (Rule 2b, 2026-12-14): the owner's REST read of the version holds the component and its content.
+    const back = await json(`/v1/packages/${encodeURIComponent(groupId)}/versions/${version}`, { headers: authed(owner.token) });
+    assert(back.status === 200 && JSON.stringify(back.body.data.components ?? []).includes('E2E PACKAGE APP'),
+        `the owner's REST read of what the tool published: ${back.status} ${JSON.stringify(back.body.data ?? back.body.error).slice(0, 300)}`);
+});
+
+// aimeat_package_publish is connector-only (catalog visibility connectorOnly): the node MCP does not serve it,
+// so the CLI dispatch is its surface here.
+await test('1b. the CLI dispatch run with an agent\'s token: one without packages:publish publishes nothing; the owner reads the agent\'s package on REST', async () => {
+    const name = `${PKG_NAME}-agent`;
+    const args = {
+        name, description: 'Published by an agent through the CLI dispatch', category: 'tool',
+        components: [{ id: 'agent-app.html', type: 'app', label: 'Agent', content: '<!doctype html><html><head><title>t</title></head><body><h1>AGENT PACKAGE APP</h1></body></html>' }],
+    };
+    const refused = await cliCall(narrowToken, 'aimeat_package_publish', args);
+    assert(refused?.ok !== true, `an agent without packages:publish published: ${JSON.stringify(refused).slice(0, 200)}`);
+    const none = await json(`/v1/packages/${encodeURIComponent(`${name}::${owner.owner}`)}`, { headers: authed(owner.token) });
+    assert(none.status === 404, `the refused publish left a package: ${none.status}`);
+    const publisher = await makeAgent(owner, ['packages:publish', 'packages:write']);
+    const out = await cliCall(publisher, 'aimeat_package_publish', args);
+    assert(out?.ok === true, `the agent's publish: ${JSON.stringify(out?.error ?? out).slice(0, 300)}`);
+    const gid = out.data.packageGroupId as string;
+    const ver = await json(`/v1/packages/${encodeURIComponent(gid)}/versions/${out.data.version}`, { headers: authed(owner.token) });
+    assert(ver.status === 200 && ver.body.data.name === name && JSON.stringify(ver.body.data.components ?? []).includes('AGENT PACKAGE APP'),
+        `the owner's REST read of the agent's package: ${ver.status} ${JSON.stringify(ver.body.data ?? ver.body.error).slice(0, 300)}`);
 });
 
 await test('2. a publish with no components is refused rather than half-built', async () => {

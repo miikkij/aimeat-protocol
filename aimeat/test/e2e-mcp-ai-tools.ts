@@ -29,6 +29,7 @@
  *   - Phase 4: the decision model
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-ai-tools
  * @version-history
+ *   2026-12-14 — 3a: aimeat_ai_transcribe read back on the owner's GET /v1/ai/usage/history (the transcription it paid for).
  *   2026-12-14 — 4j: aimeat_decision_review by another agent of the owner, read back by the owner on
  *     GET /v1/ai/decisions/:id and on aimeat_decision_list; another owner's agent and the deciding agent are
  *     refused and no review is recorded (Rule 2b, stub scan batch A).
@@ -313,8 +314,13 @@ const NOUL = { type: 'noul', instructions: 'The sender needs an answer today.' }
                 method: 'POST', body: JSON.stringify({ key: AUDIO_KEY, mime_type: 'audio/webm', visibility: 'private', data: AUDIO.toString('base64') }),
             });
             assert(up.status === 201, `upload ${up.status}: ${JSON.stringify(up.body?.error)}`);
+            const usageText = async () => JSON.stringify((await json('/v1/ai/usage/history?days=1', alice.token)).body?.data ?? {});
+            const usedBefore = await usageText();
             const r = await callTool(sAi, 'aimeat_ai_transcribe', { storage_key: AUDIO_KEY, language: 'en' });
             assert(!r.isError, `transcribe refused: ${r.text}`);
+            // Read-back (Rule 2b, 2026-12-14): the owner's AI usage history now names the transcription it paid for.
+            const usedAfter = await usageText();
+            assert(!/transcri/i.test(usedBefore) && /transcri/i.test(usedAfter), `the owner's usage history after the transcription: ${usedAfter.slice(0, 400)}`);
             assert(r.data.text === TRANSCRIPT, `transcript: ${r.text.slice(0, 300)}`);
             const form = stub.lastRequest('transcriptions')!;
             assert(form.bytes.includes(AUDIO), 'the stored audio is not what the provider received');

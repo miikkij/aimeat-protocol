@@ -17,6 +17,7 @@
  *   The wake on Start is held by e2e-connect-tunnel-delivery (test 8).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=task-start
  * @version-history
+ *   v1.4.0 — 2026-12-14 — 5a: the start over aimeat_task_start read back active by the owner and the worker on REST.
  *   v1.3.1 — 2026-11-24 — 4b waits for the held notice as 2a does: the node writes it after the
  *     answer, and the test read it once, so it was red in two of three runs alone on PostgreSQL.
  *   v1.3.0 — 2026-10-28 — Section 8: the node never narrows a ready `*` agent by itself; it keeps `*`,
@@ -370,6 +371,12 @@ await test('5a. The chat AI sets the worker to confirm, gives it a task, and is 
   assert(p.body.data.task.status === 'queued', `after the plan ${p.body.data.task.status}`);
   const go = await callTool(chatMcp, 'aimeat_task_start', { task_id: out.task_id });
   assert(!go.isError && JSON.parse(go.text).status === 'active', `start ${go.text}`);
+  // Read-back (Rule 2b, 2026-12-14): the owner's REST read and the worker's own read say active.
+  const ownerRead = await json(`/v1/agents/worker/tasks/${out.task_id}`, { headers: auth(owner.token) });
+  const ownerTask = ownerRead.body.data?.task ?? ownerRead.body.data;
+  assert(ownerRead.status === 200 && ownerTask?.status === 'active', `the owner's REST read after the MCP start: ${ownerRead.status} ${JSON.stringify(ownerTask?.status ?? ownerRead.body.error)}`);
+  const workerRead = await json(`/v1/agents/worker/tasks/${out.task_id}`, { headers: auth(worker.token) });
+  assert((workerRead.body.data?.task ?? workerRead.body.data)?.status === 'active', `the worker's read: ${workerRead.status}`);
 });
 
 await test('5b. Over MCP the chat AI cannot start a task the floor holds', async () => {

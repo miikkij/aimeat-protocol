@@ -8,6 +8,8 @@
  *   from the chat principal) is refused with the pointer to the right tool.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-crew
  * @version-history
+ *   v1.1.0 — 2026-12-14 — 6: after aimeat_crew_try the published crew is unchanged and no draft is left; the kept
+ *     result is read again by try_id when the answer names one.
  *   v1.0.0 — 2026-08-28 — Initial.
  */
 import * as ed from '@noble/ed25519';
@@ -168,6 +170,14 @@ await test('6. aimeat_crew_try runs once and returns the output in one call', as
     const r = await callTool(session, 'aimeat_crew_try', { target_agent_name: agentName, doc: goodDoc, prompt: 'kissoista', wait_seconds: 20 });
     assert(!r.isError, `try: ${r.text}`);
     assert(r.data.status === 'done' && r.data.result?.output === 'ran once with: kissoista', `output: ${r.text}`);
+    // Read-back (Rule 2b, 2026-12-14): the trial "leaves nothing behind" (catalog text), so the read is that the
+    // agent's published crew is still revision 1 and no draft was written by the trial.
+    const get = await callTool(session, 'aimeat_crew_get', { target_agent_name: agentName });
+    assert(!get.isError && get.data.published?.revision === 1 && !get.data.draft, `the crew after the trial: ${get.text.slice(0, 300)}`);
+    if (typeof r.data.try_id === 'string') {
+        const again = await callTool(session, 'aimeat_crew_try', { target_agent_name: agentName, try_id: r.data.try_id });
+        assert(!again.isError && again.data.result?.output === 'ran once with: kissoista', `the kept result by try_id: ${again.text.slice(0, 300)}`);
+    }
 });
 await test('7. aimeat_crew_draft saves, shows in get, and is discarded by omitting doc', async () => {
     const save = await callTool(session, 'aimeat_crew_draft', { target_agent_name: agentName, doc: { ...goodDoc, tags: ['draft'] } });

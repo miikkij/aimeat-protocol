@@ -4,6 +4,7 @@
  *   Tests organism listing, detail retrieval, joining, leaving, member listing,
  *   and the organism details resource.
  * @version-history
+ *   2026-12-14 — 7: the join over aimeat_organism_join read back on the creator's GET /v1/organisms/:id/members.
  *   2026-10-15 — 16b/16c: an agent is refused accepting a named invitation for its owner over MCP and
  *     REST, and the owner in person accepts it (feature-list audit #57).
  *   v1.1.0 — 2026-10-12 — 13a/13b: leaving over MCP takes the leaver's agents off the organism and
@@ -447,6 +448,10 @@ await test('7. User 2 joins open organism immediately', async () => {
     const result = JSON.parse(body.result.content[0].text);
     assert(result.status === 'joined', `status: ${result.status}`);
     assert(result.organism_id === organismId, `organism_id: ${result.organism_id}`);
+    // Read-back (Rule 2b, 2026-12-14): the organism's creator reads user 2 on the member list. No refusal case here:
+    // a join acts on the caller's own membership, and the open organism admits anyone (test 9 covers approval).
+    const members = await json(`/v1/organisms/${organismId}/members`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(members.status === 200 && JSON.stringify(members.body.data).includes(owner2Name), `the creator's member list: ${members.status} ${JSON.stringify(members.body.data ?? members.body.error).slice(0, 300)}`);
 });
 
 await test('8. Joining again fails (already member)', async () => {

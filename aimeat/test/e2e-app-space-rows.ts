@@ -18,6 +18,8 @@
  *   account removes every row they wrote; deleting the app removes the rest.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-space-rows
  * @version-history
+ *   v1.1.0 — 2026-12-14 — aimeat_app_space_rows_delete read back as gone for the owner, another reader and
+ *     the agent's own read; refused to another person's agent and to one without memory:write, the row stays.
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 2).
  */
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
@@ -213,9 +215,35 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
     assert(!r.isError && r.data?.rows?.[0]?.rank === 80 && r.data.rows[0].mine === true, `read: ${r.text}`);
     const d = await callTool(s, 'aimeat_app_space_rows_delete', { app_id: appId, space: 'scores', row_id: r.data.rows[0].row_id });
     assert(!d.isError && d.data?.removed === true, `delete: ${d.text}`);
+    // Read-back (Rule 2b, 2026-12-14): the row is gone for the owner, for another reader and for the agent's own read.
+    const goneId = r.data.rows[0].row_id as string;
+    const ownerView = await read(owner, 'scores');
+    assert(ownerView.status === 200 && !(ownerView.body.data.rows as Array<{ row_id: string }>).some(x => x.row_id === goneId), `the owner still reads the removed row: ${JSON.stringify(ownerView.body.data.rows)}`);
+    const benView = await read(ben, 'scores');
+    assert(!(benView.body.data.rows as Array<{ row_id: string }>).some(x => x.row_id === goneId), 'another reader still reads the removed row');
+    const mineAfter = await callTool(s, 'aimeat_app_space_rows_read', { app_id: appId, space: 'scores', mine: true });
+    assert(!mineAfter.isError && (mineAfter.data?.rows ?? []).length === 0, `the agent still reads its removed row: ${mineAfter.text}`);
     const noWord = await openSession(BASE, (await makeAgent(BASE, ann, ['memory:read'])).token);
     const refused = await callTool(noWord, 'aimeat_app_space_rows_append', { app_id: appId, space: 'scores', rows: [{ body: { best: 1 } }] });
     assert(refused.isError && /SCOPE_DENIED/.test(refused.text), `append without memory:write: ${refused.text}`);
+  });
+
+  await test('another person\'s agent cannot remove a row through the row tool, and the row stays on the board', async () => {
+    const annS = await openSession(BASE, (await makeAgent(BASE, ann, ['memory:read', 'memory:write'])).token);
+    const benS = await openSession(BASE, (await makeAgent(BASE, ben, ['memory:read', 'memory:write'])).token);
+    const w = await callTool(annS, 'aimeat_app_space_rows_append', { app_id: appId, space: 'scores', rows: [{ body: { best: 81, name: 'Ann' } }] });
+    assert(!w.isError && w.data?.written === 1, `append: ${w.text}`);
+    const mine = await callTool(annS, 'aimeat_app_space_rows_read', { app_id: appId, space: 'scores', mine: true });
+    const rowId = mine.data?.rows?.[0]?.row_id as string;
+    assert(!!rowId, `ann's row: ${mine.text}`);
+    const refused = await callTool(benS, 'aimeat_app_space_rows_delete', { app_id: appId, space: 'scores', row_id: rowId });
+    assert(refused.isError, `another person's agent removed the row: ${refused.text}`);
+    const board = await read(owner, 'scores');
+    assert((board.body.data.rows as Array<{ row_id: string }>).some(x => x.row_id === rowId), 'the refused removal took the row away');
+    const noWord = await openSession(BASE, (await makeAgent(BASE, ann, ['memory:read'])).token);
+    const noScope = await callTool(noWord, 'aimeat_app_space_rows_delete', { app_id: appId, space: 'scores', row_id: rowId });
+    assert(noScope.isError && /SCOPE_DENIED/.test(noScope.text), `remove without memory:write: ${noScope.text}`);
+    assert((await read(owner, 'scores')).body.data.rows.some((x: { row_id: string }) => x.row_id === rowId), 'the row left after a refusal');
   });
 
   await test('erasing a person\'s account removes every row they wrote; deleting the app removes the rest', async () => {

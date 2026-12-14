@@ -12,6 +12,8 @@
  *        one, which dismisses the flag; another owner's agent may neither list nor decide it.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=moderation-mcp
  * @version-history
+ *   v1.1.0 — 2026-12-14 — 2a-2b: aimeat_flag_appeal read back on the operator's GET /v1/appeals (pending, its reason);
+ *     the refused appeal is not listed.
  *   v1.0.1 — 2026-11-19 — On the shared harness (test/helpers/harness.ts); every test as it was.
  *   v1.0.0 — 2026-11-19 — Initial (feature audit 2026-11-19, 4.4 item 3).
  */
@@ -109,12 +111,18 @@ await test('2a. The agent appeals the flag on content it made, and a second appe
   assert(again.isError && /^ALREADY_APPEALED: /.test(again.text), `second: ${again.text.slice(0, 200)}`);
   const empty = await callTool(s, 'aimeat_flag_appeal', { flag_id: flagOnAgentContent, reason: '' });
   assert(empty.isError, `an empty reason is refused: ${empty.text.slice(0, 200)}`);
+  // Read-back (Rule 2b, 2026-12-14): the operator, who reviews appeals, reads it pending with its reason.
+  const ops = await json('/v1/appeals?status=pending', { token: operator.token });
+  const row = ((ops.body.data?.appeals ?? ops.body.data ?? []) as any[]).find((x: any) => x.id === agentAppeal);
+  assert(ops.status === 200 && row?.status === 'pending' && row?.reason === 'The note is a quote from a public report.', `the operator's REST read: ${ops.status} ${short(ops.body.data ?? ops.body.error)}`);
 });
 
 await test('2b. Another owner\'s agent cannot appeal it', async () => {
   const s = await openSession(BASE, otherAgent.token, 'e2e-moderation-appeal-other');
   const r = await callTool(s, 'aimeat_flag_appeal', { flag_id: flagOnOrgContent, reason: 'not mine' });
   assert(r.isError && /^ACCESS_DENIED: /.test(r.text), `other owner: ${r.text.slice(0, 200)}`);
+  const ops = await json('/v1/appeals?status=pending', { token: operator.token });
+  assert(!JSON.stringify(ops.body.data ?? {}).includes('not mine'), 'the refused appeal is on the operator\'s list');
 });
 
 console.log('\n3. The organism creator\'s agent decides an appeal');

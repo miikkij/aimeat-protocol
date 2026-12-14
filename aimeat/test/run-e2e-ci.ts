@@ -12,6 +12,8 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-14 -- e2e-tool-coverage-skills.ts and e2e-tool-coverage-agents.ts join the list (not the guard tier):
+ *     aimeat_skill_unlink and aimeat_agent_mode_set run to their result and read back (stub scan batch B).
  *   2026-12-14 -- e2e-tool-coverage-admin.ts joins the list (not the guard tier): operator tools run to their
  *     result and read back (stub scan batch A).
  *   2026-12-14 -- e2e-federation-network-handover.ts joins the list (not the guard tier): one network handed over to its partner (federation phase 4, 4.5).
@@ -1690,6 +1692,10 @@ const ALL_SUITES = [
     'test/e2e-mcp-scopes.ts',
     // Operator tools run to their result and read back: mint, two-step reset, search status (stub scan 2026-12-14).
     'test/e2e-tool-coverage-admin.ts',
+    // Skill link tools run to their result and read back on the links route and the library (stub scan 2026-12-14).
+    'test/e2e-tool-coverage-skills.ts',
+    // Agent tools run to their result and read back on the agent read and list (stub scan 2026-12-14).
+    'test/e2e-tool-coverage-agents.ts',
     // Owns its server on 28447 and boots it three times on one database: the operator:admin
     // migration runs at boot and records that it ran, so only a restart proves it runs once.
     'test/e2e-operator-admin-migration.ts',

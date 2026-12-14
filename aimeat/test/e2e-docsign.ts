@@ -29,6 +29,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=docsign
  * @version-history
+ *   2026-12-14 -- aimeat_docsign_delete read back: gone from the owner's read, the agent's list, and a party's read
+ *     and list; another person's agent is refused and the request stays open.
  *   2026-12-14 -- A request made over aimeat_docsign_request_create that names bob is read by bob on GET
  *     /v1/docsign/requests/:id and in his waiting list, carol reads nothing, and bob signs it (Rule 2b, stub
  *     scan round 2 B23).
@@ -686,6 +688,29 @@ async function main() {
         const viaTool = await post('/v1/docsign/requests', agent.token, { title: 'Agentin luonnos', document: { sha256: sha, name: 'x.txt', size: 1 }, parties: [agent.gaii] });
         const toolOut = toolText(await mcpCall(agent.token, 'aimeat_docsign_delete', { id: viaTool.body.data.request.id }));
         assert(toolOut.includes('"files_removed"'), `delete tool: ${toolOut.slice(0, 160)}`);
+        // Read-back (Rule 2b, 2026-12-14): the agent's request is gone from its owner's read and from the agent's list.
+        const toolId = viaTool.body.data.request.id as string;
+        const toolGone = await json(`/v1/docsign/requests/${toolId}`, { headers: auth(alice.token) });
+        assert(toolGone.status === 404, `the request deleted over MCP still reads: ${toolGone.status}`);
+        const agentList = await json('/v1/docsign/requests', { headers: auth(agent.token) });
+        assert(!agentList.body.data.requests.some((q: any) => q.id === toolId), 'the request deleted over MCP is still on the agent\'s list');
+    });
+
+    await test('over MCP another person\'s agent cannot delete a request it did not make, and the request stays', async () => {
+        const made = await post('/v1/docsign/requests', agent.token, { title: 'Ei sinun', document: { sha256: sha, name: 'x.txt', size: 1 }, parties: [agent.gaii, ghii(names.bob)] });
+        const id = made.body.data.request.id as string;
+        assert(/^ds-/.test(id ?? ''), `create: ${made.status} ${JSON.stringify(made.body.error)}`);
+        const bobBot = await agentOf(names.bob, bob.token, `dsbob${stamp}`);
+        const refused = toolText(await mcpCall(bobBot.token, 'aimeat_docsign_delete', { id }));
+        assert(!refused.includes('"files_removed"'), `a party's agent deleted the request: ${refused.slice(0, 160)}`);
+        const still = await json(`/v1/docsign/requests/${id}`, { headers: auth(bob.token) });
+        assert(still.status === 200 && still.body.data.request.state === 'open', `after the refused delete: ${still.status}`);
+        const ok = toolText(await mcpCall(agent.token, 'aimeat_docsign_delete', { id }));
+        assert(ok.includes('"files_removed"'), `the creator's delete: ${ok.slice(0, 160)}`);
+        const gone = await json(`/v1/docsign/requests/${id}`, { headers: auth(bob.token) });
+        assert(gone.status === 404, `bob still reads the deleted request: ${gone.status}`);
+        const bobList = await json('/v1/docsign/requests', { headers: auth(bob.token) });
+        assert(!bobList.body.data.requests.some((q: any) => q.id === id), 'the deleted request is still on bob\'s list');
     });
 
     console.log(`\n${passed} passed, ${failed} failed\n`);

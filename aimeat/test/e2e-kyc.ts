@@ -12,6 +12,8 @@
  *
  *   Each refusal is the one a second principal gets (security.md: cross-owner and cross-scope 403).
  * @version-history
+ *   v1.2.0 — 2026-12-14 — aimeat_kyc_suspicion_mark read back by the officer in person (the list and the observation);
+ *     the refused mark is not listed.
  *   v1.1.0 — 2026-11-19 — The risk assessment draft and its record, the DPIA draft (services/kyc/assessment.ts).
  *   v1.0.0 — 2026-11-19 — Initial (wish-kyc-aml-aimeatiin-suunnitelma-ja-design).
  */
@@ -192,6 +194,15 @@ await test('MCP: the agent opens a card and reads it as of a day through aimeat_
   assert(!marked.isError && marked.data?.received === true && !('observation' in (marked.data ?? {})), `mark over MCP: ${marked.text.slice(0, 200)}`);
   const markRefused = await callTool(os, 'aimeat_kyc_suspicion_mark', { organism: org, observation: 'Something odd happened here.' });
   assert(markRefused.isError && /KYC_NOT_STAFF/.test(markRefused.text), `another owner's agent marks: ${markRefused.text.slice(0, 200)}`);
+  // Read-back (Rule 2b, 2026-12-14): the officer in person reads the mark the agent made, with its observation, and
+  // the refused mark is not on the list.
+  const officer = await call(K('/suspicions'), A.token);
+  const rows = (officer.body.data ?? []) as Body[];
+  const row = rows.find(r => r.customer_id === opened.data.id || r.customerId === opened.data.id);
+  assert(officer.status === 200 && !!row && row.status === 'marked', `the officer's list after the MCP mark: ${show(officer)}`);
+  const one = await call(K(`/suspicions/${row!.id}`), A.token);
+  assert(one.status === 200 && JSON.stringify(one.body.data).includes('cash in three parts'), `the officer reads the observation: ${show(one)}`);
+  assert(!JSON.stringify(rows).includes('Something odd happened here.'), 'the refused mark is on the officer\'s list');
 });
 
 console.log('\nsuspicions');

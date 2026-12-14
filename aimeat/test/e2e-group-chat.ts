@@ -14,6 +14,8 @@
 // messages:send-as-owner (9), and a support thread's members are not chosen by hand (10).
 //
 // Version history:
+//   2026-12-14 — 9: aimeat_dm_group_leave read back: Bob's view no longer names the agent or has it as manager,
+//     the agent's own group read is refused, and a second leave is refused.
 //   2026-12-14 — 9c: an agent holding messages:send-as-owner accepts its owner's group invitation over
 //     aimeat_dm_group_answer with as_owner, and the owner reads and writes in the thread; without the word
 //     the answer is refused and the invitation stays open (Rule 2b, stub scan round 2 B12).
@@ -274,6 +276,15 @@ await test('9. MCP: an agent opens a group as itself, and in its owner\'s name o
     assert(!noInvite.ok && /NOT_INVITED/.test(noInvite.text), `an answer with no invitation ${noInvite.text}`);
     const left = await plainCall('aimeat_dm_group_leave', { conversation_id: own.data.conversation_id });
     assert(left.ok && left.data.left === true, `leave ${left.text}`);
+    // Read-back (Rule 2b, 2026-12-14): Bob, who stays, reads the group without the agent and with a new manager;
+    // the agent that left reads nothing. No refusal case: leave acts only on the caller's own membership.
+    const bobView = await get(`/v1/messages/groups/${own.data.conversation_id}`, bob.token);
+    assert(bobView.status === 200 && !(bobView.body.data.participants as string[]).includes(plain.gaii) && bobView.body.data.manager !== plain.gaii,
+        `Bob's view after the agent left: ${JSON.stringify(bobView.body.data ?? bobView.body.error)}`);
+    const after = await plainCall('aimeat_dm_group_get', { conversation_id: own.data.conversation_id });
+    assert(!after.ok, `the agent that left still reads the group: ${after.text}`);
+    const again = await plainCall('aimeat_dm_group_leave', { conversation_id: own.data.conversation_id });
+    assert(!again.ok, `leaving twice answered ok: ${again.text}`);
 });
 
 await test('9c. MCP: an agent holding messages:send-as-owner accepts its owner\'s invitation with as_owner, and the owner reads the thread; without the word it is refused and the invitation stays open', async () => {

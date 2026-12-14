@@ -23,6 +23,8 @@
  *   - Phase 4: the mode branch — a workstation platform shortens the flow, and it completes
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-onboarding
  * @version-history
+ *   v1.1.0 — 2026-12-14 — 6: install_skill read back passed on the owner's REST read; 9: the declared service name
+ *     is readable by the owner. No refusal added: both tools act on the calling agent's own flow.
  *   v1.0.0 — 2026-09-08 — Initial: the five tools of src/mcp/agent-onboarding.ts, the already-passed
  *     branch and the mode_set_to branch, against the REST twin at
  *     POST /v1/agents/:name/onboarding/step/:id.
@@ -284,6 +286,10 @@ await test('6. aimeat_onboarding_confirm_skill_installed passes install_skill', 
     assert(!out.isError, `confirm_skill_installed refused: ${out.text.slice(0, 300)}`);
     assert(out.data.step?.id === 'install_skill' && out.data.step.status === 'passed',
         `install_skill: ${JSON.stringify(out.data.step)}`);
+    // Read-back (Rule 2b, 2026-12-14): the owner's REST read of the flow has the step passed.
+    const rest = await json(`/v1/agents/${walker.name}/onboarding`, { headers: authed(owner.token) });
+    const step = rest.body.data.onboarding.steps.find((s: any) => s.id === 'install_skill');
+    assert(step?.status === 'passed', `the owner's REST read of install_skill: ${JSON.stringify(step)}`);
 });
 
 await test('7. Confirming the SAME step twice says already passed, and counts nothing twice', async () => {
@@ -329,6 +335,11 @@ await test('9. aimeat_onboarding_declare_services stores what the agent says it 
     const rest = await json(`/v1/agents/${walker.name}/onboarding`, { headers: authed(owner.token) });
     const step = rest.body.data.onboarding.steps.find((s: any) => s.id === 'declare_services');
     assert(step?.status === 'passed', `REST must see it too: ${JSON.stringify(step?.status)}`);
+    // Read-back of what was declared (Rule 2b, 2026-12-14): the owner reads the service name on the step or the agent.
+    const agents = await json('/v1/agents', { headers: authed(owner.token) });
+    const row = ((agents.body.data?.agents ?? []) as any[]).find(a => a.name === walker.name);
+    assert(JSON.stringify(step).includes('summarise') || JSON.stringify(row ?? {}).includes('summarise'),
+        `the declared service is not readable by the owner: ${JSON.stringify(step).slice(0, 200)} ${JSON.stringify(row ?? {}).slice(0, 200)}`);
 });
 
 await test('10. The second aimeat_onboarding_status shows the flow moved, and where it is now', async () => {

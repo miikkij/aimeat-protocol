@@ -20,6 +20,9 @@
  * @structure main() — own node on block 30500, fake S3 on block 30900
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-file-store.ts
  * @version-history
+ *   v1.2.0 — 2026-12-14 — aimeat_admin_file_store_decide read back: on an operator node C asks, an owner's
+ *     agent's approve is refused with C still waiting, and after the decline C reads it with its note and the
+ *     operator's waiting list no longer names C.
  *   v1.1.0 — 2026-11-08 — file_store.min_mb and file_store.kinds: a small text stays in the database,
  *     and a value that is not one is refused. The stores of the suite take every file (min_mb 0),
  *     because it stores small text files: its setup no longer matched the designed default
@@ -373,6 +376,26 @@ async function main() {
             const ownAgent = await makeAgent(BASE, A, ['storage:read']);
             const denied = await callTool(await openSession(BASE, ownAgent.token), 'aimeat_admin_file_store_decide', { owner: C.name, decision: 'approve' });
             assert(denied.isError, 'an owner\'s agent decided');
+            // Read-back (Rule 2b, 2026-12-14): C reads the decline and its note, the operator's list has C off the
+            // waiting list, and the refused approve above left it declined.
+            // The decline above names an owner with nothing waiting (the node is on self). Here C asks on an
+            // operator node, an owner's agent is refused, and the operator's agent declines what waits.
+            const waitingOf = async () => ((await call('/v1/admin/file-store', { token: op.token })).body.data.owner_stores?.waiting ?? []) as Body[];
+            assert((await setConfig('file_store.owner_stores', 'operator')).status === 200, 'rule operator');
+            try {
+                const ask = await call('/v1/file-store', { token: C.token, method: 'PUT', body: { ...ownStore, reason: 'second drive' } });
+                assert(ask.status === 202, `C asks: ${ask.status} ${JSON.stringify(ask.body?.error)}`);
+                const own2 = await callTool(await openSession(BASE, ownAgent.token), 'aimeat_admin_file_store_decide', { owner: C.name, decision: 'approve' });
+                assert(own2.isError && (await waitingOf()).some(w => w.owner === C.name), 'the refused approve took C off the waiting list');
+                const dec2 = await callTool(o, 'aimeat_admin_file_store_decide', { owner: C.name, decision: 'decline', note: 'not this one either' });
+                assert(!dec2.isError, dec2.text.slice(0, 300));
+                assert(!(await waitingOf()).some(w => w.owner === C.name), 'C still waits on the operator\'s list');
+                const cView = JSON.stringify((await call('/v1/file-store', { token: C.token })).body.data ?? {});
+                assert(cView.includes('declined') && cView.includes('not this one either'), `C's read after the MCP decline: ${cView.slice(0, 400)}`);
+            } finally {
+                await call('/v1/file-store', { token: C.token, method: 'DELETE' });
+                await setConfig('file_store.owner_stores', 'self');
+            }
         });
 
         await test('every request the node sent carried a signature S3 accepts, except the wrong key\'s', async () => {

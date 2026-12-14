@@ -21,6 +21,8 @@
  *     reads the descriptor and then the CSV at the path the descriptor names; C and the anonymous
  *     caller are refused.
  * @version-history
+ *   v1.1.0 — 2026-12-14 — aimeat_datapackage_withdraw read back on the owner's list and the member's CSV; D0.3h:
+ *     another owner's agent with storage:write is refused and the package stays readable.
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D0.1, D0.3, D0.4).
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=datapackage-audience-fixes
@@ -290,6 +292,25 @@ await test('D0.3g aimeat_datapackage_withdraw withdraws as the route does; an ag
     assert(b.status === 410, `after the tool: ${show(b)}`);
     const exp = await callTool(session, 'aimeat_datapackage_export', { ref: `pkg:${A.name}/${P.mcp}`, resource: 'items', format: 'json' });
     assert(exp.isError && /GONE|withdrawn/i.test(exp.text), `export of a withdrawn package: ${exp.text.slice(0, 300)}`);
+    // Read-back (Rule 2b, 2026-12-14): the owner's list says withdrawn and the member's /v1/pub reads are gone too.
+    const mine = await call('/v1/datapackages', { token: A.token });
+    const entry = (mine.body.data.packages as Body[]).find(p => p.name === P.mcp);
+    assert(entry?.status === 'withdrawn' && entry.withdrawnAt, `the owner's list after the tool: ${JSON.stringify(entry)}`);
+    const csv = await call(pathOf(descriptorUrls[P.mcp]).replace(/datapackage\.json$/, 'data/items.csv'), { token: B.token });
+    assert(csv.status === 410 && !csv.text.includes(',one'), `the member's CSV after the tool: ${show(csv)}`);
+});
+
+await test('D0.3h aimeat_datapackage_withdraw: another owner\'s agent with storage:write is refused, and the package stays readable', async () => {
+    const r = await publishData(A.token, P.mcp, `organism:${orgId}`, 'back');
+    assert(r.status === 201, `republish: ${show(r)}`);
+    const other = await openSession(BASE, (await makeAgent(BASE, C, ['storage:read', 'storage:write'])).token, 'e2e-dfx-other');
+    const refused = await callTool(other, 'aimeat_datapackage_withdraw', { ref: `pkg:${A.name}/${P.mcp}` });
+    assert(refused.isError, `another owner's agent withdrew A's package: ${refused.text.slice(0, 300)}`);
+    const still = await call(`/v1/datapackages/${A.name}/${P.mcp}`, { token: B.token });
+    assert(still.status === 200, `the refused call touched the package: ${show(still)}`);
+    const mine = await call('/v1/datapackages', { token: A.token });
+    const entry = (mine.body.data.packages as Body[]).find(p => p.name === P.mcp);
+    assert(entry && entry.status !== 'withdrawn', `the owner's list after the refusal: ${JSON.stringify(entry)}`);
 });
 
 await test('Cleanup', async () => {

@@ -26,6 +26,9 @@
  *   - Phase 6: extension config (extension_config_set)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-package-tools
  * @version-history
+ *   2026-12-14 — 8b: aimeat_package_entitlements grant and revoke read back on GET /v1/packages/:g/entitlements, a
+ *     stranger's revoke changes nothing; 13: the withdrawal's reason read back on the version reads; 13b:
+ *     aimeat_package_compose_set without dry_run read back on REST.
  *   2026-12-14 — 7: the offer set over aimeat_package_offer is read back on GET /v1/packages/:g/offer by the
  *     author in person (on_sale, grant automatic), and a stranger's read is 404 NO_OFFER (Rule 2b, stub scan
  *     round 2 B20).
@@ -35,6 +38,7 @@
  *   v1.0.0 — 2026-10-16 — Initial (QA audit W27).
  */
 
+import { generateKeyPairSync } from 'node:crypto';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { callTool, makeAgent, openSession, type McpAgent, type McpSession } from './helpers/mcp-session.js';
 
@@ -184,6 +188,39 @@ await test('8. aimeat_package_entitlements lists the author\'s own package, and 
     assert(noNode.isError && noNode.text.includes('INVALID_INPUT'), `a grant without node_id: ${noNode.text.slice(0, 300)}`);
 });
 
+// Rule 2b, 2026-12-14: a grant and a revoke over the tool, read back on GET /v1/packages/:g/entitlements by the
+// author in person. The customer node does not answer, so the grant is made with peer_pending (catalog text).
+await test('8b. aimeat_package_entitlements grants and revokes a customer node; REST reads both; a stranger\'s revoke changes nothing', async () => {
+    const nodeId = `aimeat-e2e-cust-${STAMP}`;
+    const ents = async () => {
+        const r = await json(`/v1/packages/${encodeURIComponent(groupId)}/entitlements`, { headers: authed(author.token) });
+        assert(r.status === 200, `REST entitlements: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        return (r.body.data.entitlements as any[]).filter((e) => (e.node_id ?? e.nodeId) === nodeId);
+    };
+    const live = (rows: any[]) => rows.filter((e) => !(e.revoked_at ?? e.revokedAt) && (e.state ?? 'active') !== 'revoked');
+    // A grant registers a new node only on a node in the repository role; the operator turns it on for this test.
+    const setRole = (value: boolean) => json('/v1/admin/config', { method: 'PUT', headers: authed(operator.token), body: JSON.stringify({ changes: [{ path: 'federation.package_repository', value }] }) });
+    const on = await setRole(true);
+    assert(on.status === 200, `repository role on: ${on.status} ${JSON.stringify(on.body?.error)}`);
+    try {
+    const granted = await callTool(authorPkg, 'aimeat_package_entitlements', {
+        group_id: groupId, action: 'grant', node_id: nodeId, node: { url: 'http://127.0.0.1:9/', public_key: (generateKeyPairSync('ed25519').publicKey.export({ format: 'der', type: 'spki' }) as Buffer).subarray(-32).toString('base64') },
+    });
+    assert(!granted.isError, `grant refused the author: ${granted.text.slice(0, 300)}`);
+    assert(live(await ents()).length === 1, `the grant is not on the author's REST list: ${JSON.stringify(await ents())}`);
+    const theirs = await callTool(strangerPkg, 'aimeat_package_entitlements', { group_id: groupId, action: 'revoke', node_id: nodeId });
+    assert(theirs.isError, `a stranger revoked the author's grant: ${theirs.text.slice(0, 300)}`);
+    assert(live(await ents()).length === 1, 'the refused revoke took the grant away');
+    const revoked = await callTool(authorPkg, 'aimeat_package_entitlements', { group_id: groupId, action: 'revoke', node_id: nodeId });
+    assert(!revoked.isError, `revoke refused the author: ${revoked.text.slice(0, 300)}`);
+    assert(live(await ents()).length === 0, `the revoked grant is still live on REST: ${JSON.stringify(await ents())}`);
+    const viaTool = await callTool(authorPkg, 'aimeat_package_entitlements', { group_id: groupId, action: 'list' });
+    assert(!viaTool.isError && live((viaTool.data.entitlements as any[]).filter((e) => (e.node_id ?? e.nodeId) === nodeId)).length === 0, `the list tool still serves it: ${viaTool.text.slice(0, 300)}`);
+    } finally {
+        await setRole(false);
+    }
+});
+
 await test('9. aimeat_package_sellers lists the author\'s sellers, and refuses an add with no node', async () => {
     const list = await callTool(authorPkg, 'aimeat_package_sellers', { action: 'list' });
     assert(!list.isError && Array.isArray(list.data.sellers) && list.data.sellers.length === 0, `sellers: ${list.text.slice(0, 300)}`);
@@ -237,6 +274,23 @@ await test('13. aimeat_package_withdraw takes a bad version back, with the reaso
     const out = await callTool(authorPkg, 'aimeat_package_withdraw', { group_id: groupId, version, reason: 'The second version breaks the front page.' });
     assert(!out.isError, `withdraw refused: ${out.text.slice(0, 300)}`);
     assert(out.data.withdrawal, `the answer carries the withdrawal: ${out.text.slice(0, 300)}`);
+    // Read-back (Rule 2b, 2026-12-14): the version read and the version list say withdrawn.
+    const one = await json(`/v1/packages/${encodeURIComponent(groupId)}/versions/${version}`, { headers: authed(author.token) });
+    assert(one.status === 200 && one.body.data.status === 'withdrawn', `the version read after the tool: ${one.status} ${JSON.stringify(one.body?.data?.status ?? one.body?.error)}`);
+    const all = await json(`/v1/packages/${encodeURIComponent(groupId)}/versions`, { headers: authed(author.token) });
+    const listed = JSON.stringify(all.body?.data ?? {});
+    assert(all.status === 200 && listed.includes(version) && new RegExp(`"version":"${version}"[^}]*"status":"withdrawn"|"status":"withdrawn"[^}]*"version":"${version}"`).test(listed),
+        `the version list after the tool: ${listed.slice(0, 400)}`);
+});
+
+await test('13b. aimeat_package_compose_set without dry_run stores the set; REST reads it with the app; a stranger reads nothing', async () => {
+    const out = await callTool(authorPkg, 'aimeat_package_compose_set', { name: `${PKG_NAME}-set`, apps: [APP_FILE] });
+    assert(!out.isError, `compose_set refused: ${out.text.slice(0, 300)}`);
+    const setId = (out.data.group_id ?? out.data.package?.group_id ?? `${PKG_NAME}-set::${author.name}`) as string;
+    const rest = await json(`/v1/packages/${encodeURIComponent(setId)}`, { headers: authed(author.token) });
+    assert(rest.status === 200 && JSON.stringify(rest.body.data).includes(APP_FILE), `the author's REST read of the set: ${rest.status} ${JSON.stringify(rest.body?.data ?? rest.body?.error).slice(0, 300)}`);
+    const peek = await json(`/v1/packages/${encodeURIComponent(setId)}`, { headers: authed(stranger.token) });
+    assert(peek.status === 404 || peek.status === 403, `a stranger reads the private set: ${peek.status}`);
 });
 
 await test('14. aimeat_package_check_updates and aimeat_package_repository answer a node that exchanges no packages', async () => {

@@ -11,6 +11,7 @@
  *   Moved out of e2e-workflows.ts, which was past its length, with no change to what it asserts.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-workflows-mcp-tools
  * @version-history
+ *   2026-12-14 -- aimeat_workflow_delete read back on the owner's GET /v1/workflows list and the versions tool.
  *   2026-12-14 -- aimeat_workflow_rerun continues a run that ended partial (an input check on a missing key);
  *     the owner reads the same run open again with the rerun on its log; a workflow:read agent is refused and
  *     the run stays partial (Rule 2b, stub scan batch A).
@@ -117,6 +118,11 @@ await test('over MCP: versions, one run, preflight, cancel, rerun, restore, hist
         assert(gone.status === 404, `the workflow is gone: ${gone.status}`);
         const runGone = await json(`/v1/memory/workflows.run.${id}.${runId}`, { headers: auth });
         assert(runGone.status === 404, `its run went with it: ${runGone.status}`);
+        // The owner's workflow list and the agent's version read no longer hold it (Rule 2b, 2026-12-14).
+        const listed = await json('/v1/workflows', { headers: auth });
+        assert(listed.status === 200 && !JSON.stringify(listed.body.data).includes(`"${id}"`), `the owner's list still holds the deleted workflow: ${JSON.stringify(listed.body.data).slice(0, 300)}`);
+        const vsGone = await call('aimeat_workflow_versions', { id });
+        assert(vsGone.isError, `the versions of the deleted workflow still answer: ${vsGone.raw.slice(0, 200)}`);
         const del2 = await call('aimeat_workflow_delete', { id });
         assert(del2.isError && del2.raw.startsWith('NOT_FOUND'), `a second delete: ${del2.raw}`);
     } finally {

@@ -14,6 +14,8 @@
  *     3. an agent without ai:use is not offered the tool and REST refuses it.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=living-author-mcp
  * @version-history
+ *   v1.1.0 — 2026-12-14 — 1a: the call over aimeat_living_author read back on the owner's GET /v1/ai/usage/history
+ *     (living:author, under the agent's name).
  *   v1.0.1 — 2026-11-19 — On the shared harness (test/helpers/harness.ts); every test as it was.
  *   v1.0.0 — 2026-11-19 — Initial (feature audit 2026-11-19, 4.4 item 5).
  */
@@ -61,9 +63,14 @@ await test('Setup: an owner whose AI is the loopback provider, and three agents'
 console.log('\n1. The owner\'s agent designs a template');
 await test('1a. Over MCP: the template comes back from the owner\'s AI, and nothing is stored', async () => {
   const before = provider.requestsFor('chat').length;
+  const usage = async () => JSON.stringify((await json('/v1/ai/usage/history?days=1', { token: owner.token })).body?.data ?? {});
+  const usedBefore = await usage();
   const s = await openSession(BASE, writer.token, 'e2e-living-author');
   const r = await callTool(s, 'aimeat_living_author', { need: 'A weekly page of what the harbour project decided.' });
   assert(!r.isError, `author: ${r.text.slice(0, 300)}`);
+  // Read-back (Rule 2b, 2026-12-14): nothing is stored but the spend, which the owner reads in the usage history.
+  const usedAfter = await usage();
+  assert(!usedBefore.includes('living:author') && usedAfter.includes('"living:author"') && usedAfter.includes(writer.name),`the owner's usage history after the call: ${usedAfter.slice(0, 300)}`);
   assert(r.data.template?.title === TEMPLATE.title && r.data.template.template[0].section === 'Decisions', `template: ${short(r.data)}`);
   assert(provider.requestsFor('chat').length === before + 1, 'one call reached the provider');
   assert(String(provider.lastRequest('chat')?.body).includes('harbour project decided'), 'the need was in the prompt');

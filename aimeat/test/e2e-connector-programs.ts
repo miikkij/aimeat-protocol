@@ -17,6 +17,8 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=connector-programs
  * @version-history
+ *   v1.1.0 — 2026-12-14 — aimeat_connector_program_set read back declined on the owner's REST read and the list
+ *     tool, after the refused allow.
  *   v1.0.0 — 2026-10-31 — Initial.
  */
 import { WebSocket } from 'ws';
@@ -242,6 +244,12 @@ async function run() {
         const readerCall = await mcpSession(reader.token);
         const refused = await readerCall('aimeat_connector_program_set', { connector: HOME_ID, hash: H1, decision: 'allow' });
         assert(refused.isError, `an agent without agent:write is refused over MCP too: ${refused.text}`);
+        // Read-back (Rule 2b, 2026-12-14): the owner's REST read and the list tool say declined, after the refused allow too.
+        const row = (await home(authA)).programs.find((p: any) => p.hash === H1 || p.agent === 'news-seat');
+        assert(row?.status === 'declined', `the owner's REST read after the MCP deny: ${JSON.stringify(row)}`);
+        const again = await call('aimeat_connector_list', {});
+        const listed = ((again.data?.connectors as any[] ?? []).find(x => x.id === HOME_ID)?.programs ?? []).find((p: any) => p.hash === H1 || p.agent === 'news-seat');
+        assert(listed?.status === 'declined', `the list tool after the MCP deny: ${JSON.stringify(listed)}`);
     });
 
     await test('"don\'t allow" on the question records the program as not allowed', async () => {

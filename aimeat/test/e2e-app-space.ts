@@ -20,6 +20,9 @@
  *   A file answers byte ranges, HEAD and revalidation, as /v1/pub does.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-space
  * @version-history
+ *   v1.3.0 — 2026-12-14 — aimeat_app_space_delete read back: the live key is gone on REST, the read and
+ *     list tools while the draft keeps its copy, a deleted file is gone from read and list, and the key
+ *     another person's agent was refused to delete still reads.
  *   v1.2.0 — 2026-12-14 — A file answers a byte range (206), HEAD, ETag revalidation (304) and a range
  *     past the end (416), keeps the sandbox policy on a range, and a builders part refuses a stranger's
  *     range; before, the route answered 200 with the whole file to every Range.
@@ -311,7 +314,23 @@ const putTo = async (uploadUrl: string, bytes: Buffer, type = 'image/png') => {
     assert(!u.isError && typeof u.data?.usage?.keys === 'number', `usage: ${u.text}`);
     const d = await callTool(s, 'aimeat_app_space_delete', { app_id: appId, key: 'levels.mcp' });
     assert(!d.isError && d.data?.deleted === true, `delete: ${d.text}`);
+    // Read-back (Rule 2b, 2026-12-14): the live key is gone on REST, the read tool and the list tool; the draft side keeps its copy.
+    const liveGone = await get(owner, key('levels.mcp'));
+    assert(liveGone.status === 404, `the owner still reads the deleted live key: ${liveGone.status} ${JSON.stringify(liveGone.body)}`);
+    const readGone = await callTool(s, 'aimeat_app_space_read', { app_id: appId, key: 'levels.mcp' });
+    assert(readGone.isError, `the read tool still answers the deleted key: ${readGone.text}`);
+    const listGone = await callTool(s, 'aimeat_app_space_list', { app_id: appId, kind: 'keys', prefix: 'levels.mcp' });
+    assert(!listGone.isError && listGone.data?.items?.length === 0, `the list tool still lists it: ${listGone.text}`);
+    assert((await get(owner, key('levels.mcp', 'draft'))).status === 200, 'deleting the live side took the draft side too');
+    const fd = await callTool(s, 'aimeat_app_space_delete', { app_id: appId, path: 'art/notes.txt' });
+    assert(!fd.isError, `file delete: ${fd.text}`);
+    const fileGone = await callTool(s, 'aimeat_app_space_read', { app_id: appId, path: 'art/notes.txt' });
+    assert(fileGone.isError, `the deleted file still reads: ${fileGone.text}`);
+    const filesLeft = await callTool(s, 'aimeat_app_space_list', { app_id: appId, kind: 'files', prefix: 'art/' });
+    assert(!filesLeft.isError && !JSON.stringify(filesLeft.data).includes('notes.txt'), `the file is still listed: ${filesLeft.text}`);
 
+    const keptBefore = await get(owner, key('levels.one'));
+    assert(keptBefore.status === 200, `levels.one before the refusals: ${keptBefore.status}`);
     const stranger = await openSession(BASE, (await makeAgent(BASE, reader, ['memory:read', 'app:write'])).token);
     for (const [tool, args] of [
       ['aimeat_app_space_write', { key: 'levels.one', value: 0 }],
@@ -325,6 +344,9 @@ const putTo = async (uploadUrl: string, bytes: Buffer, type = 'image/png') => {
       const a = await callTool(stranger, tool, { app_id: appId, ...args });
       assert(a.isError && /FORBIDDEN/.test(a.text), `${tool} for another person's agent: ${a.text}`);
     }
+    const kept = await get(owner, key('levels.one'));
+    assert(kept.status === 200 && kept.body?.data?.version === keptBefore.body?.data?.version && JSON.stringify(kept.body?.data?.value) === JSON.stringify(keptBefore.body?.data?.value),
+      `the refused delete or write changed levels.one: ${kept.status} ${JSON.stringify(kept.body?.data)}`);
     const noWord = await openSession(BASE, (await makeAgent(BASE, owner, ['memory:read'])).token);
     const refused = await callTool(noWord, 'aimeat_app_space_write', { app_id: appId, key: 'levels.one', value: 0 });
     assert(refused.isError && /SCOPE_DENIED/.test(refused.text), `write without app:write: ${refused.text}`);

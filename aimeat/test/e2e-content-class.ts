@@ -37,6 +37,8 @@
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-content-class.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/e2e-content-class.ts
  * @version-history
+ *   2026-12-14 — aimeat_content_correct read back on GET /v1/content/facts; aimeat_content_settings changed by an
+ *     agent holding memory:write-reserved and read back on the owner's REST settings (the refusal without the word stays).
  *   2026-11-13 — Test 12c: the person's AI makes the fingerprint of the person's context by its key
  *     alone, the person's own read sees it, a private record needs memory:read-as-owner, and another
  *     person's agent reaches nothing. Before the fix every AI connected over MCP got NOT_FOUND.
@@ -469,6 +471,15 @@ async function factsOnArrival(owner: Owner, key: string, kind = 'file'): Promise
       && /\/v1\/(allow\?|profile\?tab=agents)/.test(toolText(change)), `no allow address over MCP ${toolText(change).slice(0, 400)}`);
     const approve = await mcpCall(agent, 'aimeat_content_classes', { action: 'approve', id: 'prop-none' });
     assert(approve?.result?.isError === true && toolText(approve).includes('memory:write-reserved'), `approve over MCP ${toolText(approve).slice(0, 200)}`);
+    // Rule 2b, 2026-12-14: an agent holding memory:write-reserved changes a stage over MCP; the owner reads it on REST.
+    const stageOf = async () => (await json('/v1/content/settings', { headers: auth(A.token) })).body.data?.settings?.stages?.describe;
+    const was = await stageOf();
+    assert(typeof was === 'boolean', `the owner's REST settings name the describe stage: ${JSON.stringify(was)}`);
+    const reserved = await connectAgent(A, `ccmcpset${Date.now()}`, ['*', 'memory:write-reserved']);
+    const flip = await mcpCall(reserved, 'aimeat_content_settings', { patch: { stages: { describe: !was } } });
+    assert(!flip?.result?.isError, `settings change by an agent with the word ${toolText(flip).slice(0, 200)}`);
+    assert(await stageOf() === !was, 'the owner does not read the stage the agent set');
+    await json('/v1/content/settings', { method: 'PUT', headers: auth(A.token), body: JSON.stringify({ stages: { describe: was } }) });
   });
 
   await test('9b. a correction whose fields are refused changes nothing: the classes stay and the model\'s decision is not reviewed', async () => {
@@ -530,6 +541,10 @@ async function factsOnArrival(owner: Owner, key: string, kind = 'file'): Promise
     await mcpCall(agent, 'aimeat_content_inspect', { kind: 'file', key: 'mcp/corr.pdf' });
     const mine = await mcpCall(agent, 'aimeat_content_correct', { kind: 'file', key: 'mcp/corr.pdf', classes: ['contract'], fields: { contract: { subject: 'Lease' } } });
     assert(!mine?.result?.isError && toolText(mine).includes('cc:contract.subject'), `correct over MCP ${toolText(mine).slice(0, 300)}`);
+    // Read-back (Rule 2b, 2026-12-14): the item's facts on REST carry the corrected class and field.
+    const corrected = await json('/v1/content/facts?kind=file&key=mcp%2Fcorr.pdf', { headers: auth(agent) });
+    const cText = JSON.stringify(corrected.body.data ?? {});
+    assert(corrected.status === 200 && cText.includes('contract') && cText.includes('Lease'), `the facts after the MCP correction ${corrected.status} ${cText.slice(0, 300)}`);
     await json('/v1/content/settings', { method: 'PUT', headers: auth(A.token), body: JSON.stringify({ stages: { extract: false } }) });
   });
 

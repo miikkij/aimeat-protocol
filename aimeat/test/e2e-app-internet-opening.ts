@@ -19,6 +19,8 @@
  *   Self-spawns its own node (the shared runner keeps the node open), with the app origin provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-internet-opening
  * @version-history
+ *   2026-12-14 — aimeat_app_internet_close over MCP read back as closed on the owner's REST and MCP reads and the
+ *     operators' list; another owner's agent is refused and the request still waits.
  *   2026-12-14 — aimeat_admin_internet_openings read by the operator's agent over MCP: the request the owner's agent
  *     made is on the list with its kind and reason (Rule 2b, stub scan batch A).
  *   v1.1.0 — 2026-10-27 — Another owner's fork carries none of the source owner's forms and its
@@ -346,6 +348,33 @@ async function main() {
                 `the request is on the operators' list with its reason: ${JSON.stringify(asked ?? opRead.data.counts)}`);
             const c = await callTool(session, 'aimeat_app_internet_close', { app: file, reason: 'Withdrawn' });
             assert(!c.isError, c.text.slice(0, 300));
+        });
+
+        await test('over MCP the owner\'s agent withdraws a waiting request: the owner and the operators read it closed; another owner\'s agent is refused', async () => {
+            const session = await openSession(BASE, (await makeAgent(BASE, A, ['app:write', 'memory:read'])).token);
+            const other = await openSession(BASE, (await makeAgent(BASE, B, ['app:write', 'memory:read'])).token);
+            const opSession = await openSession(BASE, (await makeAgent(BASE, op, ['operator:admin'])).token);
+            const o = await callTool(session, 'aimeat_app_internet_open', { app: file, reason: 'Asked again, to be withdrawn' });
+            assert(!o.isError && o.text.includes('"outcome":"requested"'), o.text.slice(0, 300));
+            // Refusal: B's agent names A's app; the request still waits for the operator.
+            const refused = await callTool(other, 'aimeat_app_internet_close', { app: file, owner: A.name, reason: 'Not mine' });
+            assert(refused.isError && /FORBIDDEN/.test(refused.text), refused.text.slice(0, 200));
+            const still = await opening(A.token);
+            assert(still.body.data.opening?.state === 'requested', `after the refused close: ${JSON.stringify(still.body.data.opening)}`);
+            const c = await callTool(session, 'aimeat_app_internet_close', { app: file, reason: 'Withdrawn by the agent' });
+            assert(!c.isError, c.text.slice(0, 300));
+            // Read-back: the owner's REST read, the owner's MCP read, and the operators' list.
+            const r = await opening(A.token);
+            assert(r.status === 200 && r.body.data.opening?.state === 'closed' && r.body.data.opening?.close_reason === 'Withdrawn by the agent',
+                `the owner reads: ${JSON.stringify(r.body.data.opening)}`);
+            const g = await callTool(session, 'aimeat_app_internet_opening_get', { app: file });
+            assert(!g.isError && g.text.includes('"state":"closed"'), g.text.slice(0, 300));
+            const list = await callTool(opSession, 'aimeat_admin_internet_openings', {});
+            const row = (list.data.openings as Body[]).find((x: Body) => x.app === file && x.owner === A.name);
+            assert(!list.isError && (!row || (row.state === 'closed' && !row.request)), `the operators still see a waiting request: ${JSON.stringify(row)}`);
+            assert((await origin()).status === 302, 'served after the close');
+            const again = await callTool(session, 'aimeat_app_internet_close', { app: file });
+            assert(again.isError && /NOT_OPEN/.test(again.text), `closing twice: ${again.text.slice(0, 200)}`);
         });
 
         await test('FAILURE: an app with an access code is refused 409 APP_HAS_ACCESS_CODE', async () => {

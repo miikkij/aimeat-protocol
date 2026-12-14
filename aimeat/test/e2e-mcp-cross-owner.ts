@@ -27,6 +27,8 @@
  *   rather than only that it passes.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-cross-owner
  * @version-history
+ *   2026-12-14 — aimeat_extension_delete and aimeat_cortex_delete by owner A's agent, read back gone on REST, on the
+ *     agent's list, on the schedules (extension) and at the lib's served address (cortex).
  *   2026-12-14 — aimeat_cortex_deactivate by owner A's agent, read back inactive on GET /v1/cortex/:name and on
  *     aimeat_cortex_list (Rule 2b, stub scan batch A).
  *   v1.1.1 — 2026-11-15 — Audit M063: the private-capability and draft tests require the create to
@@ -243,6 +245,23 @@ async function run() {
             `refused, but not as "not found" — which is the wording that keeps the id unconfirmed: ${theirs.text.slice(0, 200)}`);
     });
 
+    // Rule 2b, 2026-12-14: aimeat_extension_delete runs to its result for the installer's agent and is read
+    // back gone from GET /v1/extensions/:name, from the agent's list and from the schedule A put on it.
+    // B's refused delete above is the refused caller.
+    await test('owner A CAN delete their own extension over MCP: gone on REST, the list and the schedules', async () => {
+        const auth = { Authorization: `Bearer ${A.ownerToken}` };
+        const before = await json('/v1/schedules', { headers: auth });
+        assert(JSON.stringify(before.body?.data ?? {}).includes(extName), 'the schedule on the extension is listed before the delete');
+        const r = await callTool(A.session, 'aimeat_extension_delete', { name: extName });
+        assert(!r.isError, `the installer's own agent was refused: ${r.text.slice(0, 200)}`);
+        const after = await json(`/v1/extensions/${extName}`, { headers: auth });
+        assert(after.status === 404, `the extension still reads: ${after.status}`);
+        const list = await callTool(A.session, 'aimeat_extension_list', {});
+        assert(!list.isError && !list.text.includes(`"${extName}"`), `the agent's list still names it: ${list.text.slice(0, 200)}`);
+        const sched = await json('/v1/schedules', { headers: auth });
+        assert(sched.status === 200 && !JSON.stringify(sched.body?.data ?? {}).includes(extName), `a schedule on the deleted extension is left: ${JSON.stringify(sched.body?.data).slice(0, 300)}`);
+    });
+
     // ── Owner A's CORTEX, and the same three verbs ──────────────────────────────────────────
     //
     // This file's header claimed the cortex trio was covered here. It was not: the body contained
@@ -318,6 +337,19 @@ spec:
         const one = await callTool(A.session, 'aimeat_cortex_list', { name: cortexName });
         const statusOf = /"status":"(\w+)"/.exec(one.text)?.[1];
         assert(!one.isError && statusOf === 'inactive', `A's agent reads it inactive: status ${statusOf} ${one.text.slice(0, 120)}`);
+    });
+
+    // Rule 2b, 2026-12-14: aimeat_cortex_delete run by owner A's agent, read back gone on REST, on the list
+    // and at the lib's served address. B's refused delete above is the refused caller.
+    await test('owner A CAN delete their own cortex over MCP: gone on REST, the list and the lib address', async () => {
+        const r = await callTool(A.session, 'aimeat_cortex_delete', { name: cortexName });
+        assert(!r.isError, `the installer's own agent was refused: ${r.text.slice(0, 200)}`);
+        const after = await json(`/v1/cortex/${cortexEnc}`, { headers: { Authorization: `Bearer ${A.ownerToken}` } });
+        assert(after.status === 404, `the cortex still reads: ${after.status}`);
+        const list = await callTool(A.session, 'aimeat_cortex_list', {});
+        assert(!list.isError && !list.text.includes(`"${cortexName}"`), `the agent's list still names it: ${list.text.slice(0, 200)}`);
+        const lib = await fetch(`${BASE}/v1/cortex/${cortexEnc}/libs/probe.js`);
+        assert(lib.status === 404, `the deleted cortex's lib is still served: ${lib.status}`);
     });
 
     // ── A private capability ────────────────────────────────────────────────────────────────

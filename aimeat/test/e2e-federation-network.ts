@@ -26,6 +26,8 @@
  *   The three nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-network
  * @version-history
+ *   v1.2.0 — 2026-12-14 — aimeat_federation_network create and roles over MCP, read back on K's REST list and the
+ *     status action; a person's agent is refused the create and no network is left.
  *   v1.1.1 — 2026-12-14 — A's membership is read with getMembership: the record is keyed by hub and
  *     network since federation phase 4 (finding L1); the test's setup no longer matched the node.
  *   v1.1.0 — 2026-12-13 — The members behind, and the network's AIMEAT group (federation phase 3).
@@ -309,6 +311,32 @@ try {
         assert(!(await status(K)).hub[0].members.some((x: any) => x.node_id === A_ID), 'K no longer lists A');
         assert((await peerOf(K, A_ID))?.status === 'suspended', 'K parks its link to A');
         expectRefusal(await A.json('/v1/federation/network/leave', { method: 'POST', headers: auth(A.ownerToken), body: JSON.stringify({ network: NET }) }), 404, 'NOT_A_MEMBER');
+    });
+
+    // Rule 2b, 2026-12-14: the tool's writes run to their result over MCP and are read back by the hub's
+    // REST list and by the node the code admits. Kept last: status(K).hub[0] above is the first network.
+    await test('Over MCP the operator\'s agent creates a network and sets its roles; K lists both; a person\'s agent is refused', async () => {
+        const NET2 = `net2-${stamp}`.slice(0, 48);
+        const person = await registerOwner(K.baseUrl, `kp3${stamp}`);
+        const ps = await openSession(K.baseUrl, (await makeAgent(K.baseUrl, person, ['memory:read'])).token, 'not the operator 2');
+        const refused = await callTool(ps, 'aimeat_federation_network', { action: 'create', network: NET2, name: 'Refused' });
+        assert(refused.isError || !refused.offered, `a person's agent created a network: ${refused.text.slice(0, 200)}`);
+        assert(!(await status(K)).hub.some((n: any) => n.id === NET2), 'the refused create left a network');
+        const opAgent = await makeAgent(K.baseUrl, { name: K.ownerName, token: K.ownerToken }, ['operator:admin'], `kmcp${stamp}`.slice(0, 30));
+        const op = await openSession(K.baseUrl, opAgent.token, 'hub operator 2');
+        const made = await callTool(op, 'aimeat_federation_network', { action: 'create', network: NET2, name: 'Second network' });
+        assert(!made.isError, `create over MCP: ${made.text.slice(0, 300)}`);
+        const listed = (await status(K)).hub.find((n: any) => n.id === NET2);
+        assert(listed && listed.name === 'Second network', `K's REST list after the create: ${JSON.stringify(listed)}`);
+        const viaTool = await callTool(op, 'aimeat_federation_network', { action: 'status' });
+        assert(!viaTool.isError && viaTool.data?.hub?.some((n: any) => n.id === NET2), `the status action after the create: ${viaTool.text.slice(0, 300)}`);
+        // The roles action rewrites the role list; K's REST list reads the new name. (A and B are K's peers
+        // already, so no node here can take a new invite code; the invite path is the join tests above.)
+        const roles = (listed.roles as any[]).map((r: any, i: number) => (i === 0 ? { ...r, name: 'Renamed over MCP' } : r));
+        const set = await callTool(op, 'aimeat_federation_network', { action: 'roles', network: NET2, roles });
+        assert(!set.isError, `roles over MCP: ${set.text.slice(0, 300)}`);
+        const after = (await status(K)).hub.find((n: any) => n.id === NET2);
+        assert(after.roles.some((r: any) => r.id === roles[0].id && r.name === 'Renamed over MCP'), `K's REST roles after the tool: ${JSON.stringify(after.roles.map((r: any) => r.name))}`);
     });
 } finally {
     for (const s of servers) s.close();

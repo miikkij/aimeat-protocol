@@ -25,6 +25,8 @@
  *     MCP: aimeat_receiver list and propose, aimeat_admin_receivers list.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=receivers
  * @version-history
+ *   v1.2.0 — 2026-12-14 — aimeat_admin_receivers stop and start over MCP, read back on the owner's REST read and
+ *     by the program's write (403 STOPPED, then 200); another owner's wildcard agent stops nothing.
  *   v1.1.0 — 2026-11-08 — A receiver whose owner is a member writes at organism:<id> (the membership is
  *     the owner's, not the receiver principal's); one writing for an organism its owner is not in is
  *     still refused with NOT_ORGANISM_MEMBER and stores nothing.
@@ -721,6 +723,26 @@ await test('MCP: aimeat_receiver list and propose (receivers:read); aimeat_admin
     const bs = await openSession(BASE, bAgent.token, 'receivers-mcp-b');
     const refused = await callTool(bs, 'aimeat_admin_receivers', { action: 'list' });
     assert(refused.isError, `a non-operator: ${refused.text?.slice(0, 300)}`);
+});
+
+// Rule 2b, 2026-12-14: the operator's stop and start run over MCP and are read back by the owner's REST read and
+// by the outside program's write; another owner's wildcard agent stops nothing.
+await test('MCP: aimeat_admin_receivers stop and start; the owner reads the state, the program\'s write follows it; a non-operator stops nothing', async () => {
+    const stateOf = async () => (await call('/v1/receivers/home', { token: A.token })).body.data?.receiver?.state ?? (await call('/v1/receivers/home', { token: A.token })).body.data?.state;
+    const bs = await openSession(BASE, (await makeAgent(BASE, B, ['*'])).token, 'receivers-mcp-b-stop');
+    const no = await callTool(bs, 'aimeat_admin_receivers', { action: 'stop', owner: A.name, name: 'home', reason: 'not mine to stop' });
+    assert(no.isError, `a non-operator stopped A's receiver: ${no.text?.slice(0, 200)}`);
+    assert(await stateOf() === 'active', 'the refused stop changed the state');
+    const ops = await openSession(BASE, (await makeAgent(BASE, OP, ['*', 'operator:admin'])).token, 'receivers-mcp-op-stop');
+    const stop = await callTool(ops, 'aimeat_admin_receivers', { action: 'stop', owner: A.name, name: 'home', reason: 'paused over MCP' });
+    assert(!stop.isError, `stop: ${stop.text?.slice(0, 300)}`);
+    assert(await stateOf() === 'stopped', 'the owner does not read it stopped');
+    const w = await send(A.name, 'home', homeKey, { while: 'stopped over MCP' });
+    assert(w.status === 403 && codeOf(w) === 'STOPPED', `the program's write while stopped: ${show(w)}`);
+    const start = await callTool(ops, 'aimeat_admin_receivers', { action: 'start', owner: A.name, name: 'home' });
+    assert(!start.isError, `start: ${start.text?.slice(0, 300)}`);
+    assert(await stateOf() === 'active', 'the owner does not read it active again');
+    assert((await send(A.name, 'home', homeKey, { after: 'started over MCP' })).status === 200, 'the program writes again');
 });
 
 // ── Every route refuses ──────────────────────────────────────────────────────

@@ -15,6 +15,8 @@
  *   sends an answer when its owner chose drafts.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=help
  * @version-history
+ *   2026-12-14 — 12: aimeat_help_report_data answers the figures REST made; aimeat_help_report_write read back on the
+ *     operator's REST read, and refused to a member's agent with nothing written.
  *   2026-12-14 — 14: aimeat_help_ask, aimeat_help_respond and aimeat_help_close run over MCP to their result: bob reads the
  *     question in his inbox, alice reads bob's answer, then reads the question solved; a wildcard agent and another
  *     owner's agent are refused and the question is read unchanged (Rule 2b, stub scan batch A).
@@ -207,10 +209,19 @@ await h.test('12. the operator makes the report\'s figures; a member is refused;
     const session = await openSession(BASE, opAgent.token, 'help-op');
     const data = await callTool(session, 'aimeat_help_report_data', { id });
     assert(!data.isError && data.data.report.id === id, `report data over MCP ${JSON.stringify(data.data).slice(0, 200)}`);
+    // Content check (Rule 2b, 2026-12-14): the tool answers the same figures the operator's REST read made.
+    assert(JSON.stringify(data.data.report.figures) === JSON.stringify(r.body.data.report.figures), `the tool's figures differ from REST: ${JSON.stringify(data.data.report.figures).slice(0, 200)}`);
+    // Refusal: alice's agent, no operator, writes no report text, and the report holds none afterwards.
+    const notOp = await callTool(await openSession(BASE, aliceAgent.token, 'help-alice-report'), 'aimeat_help_report_write', { id, text: '# Not mine' });
+    assert(notOp.isError, `a member's agent wrote the report: ${JSON.stringify(notOp.data).slice(0, 200)}`);
+    assert(!JSON.stringify((await get(op.token, '/v1/admin/help/reports')).body.data).includes('Not mine'), 'the refused write landed');
     const dry = await callTool(session, 'aimeat_help_report_write', { id, text: '# Report\n\nSummary.', suggestions: [{ title: 'Add a checklist', why: 'Repeats.' }], dry_run: true });
     assert(!dry.isError && dry.data.stored === false, `dry run ${JSON.stringify(dry.data).slice(0, 200)}`);
     const stored = await callTool(session, 'aimeat_help_report_write', { id, text: '# Report\n\nSummary.', suggestions: [{ title: 'Add a checklist', why: 'Repeats.' }] });
     assert(!stored.isError && stored.data.stored === true, `stored ${JSON.stringify(stored.data).slice(0, 200)}`);
+    // Read-back (Rule 2b, 2026-12-14): the operator's REST read holds the text and the suggestion the AI wrote.
+    const back = JSON.stringify((await get(op.token, '/v1/admin/help/reports')).body.data ?? {});
+    assert(back.includes('Summary.') && back.includes('Add a checklist'), `the operator's REST read after the write: ${back.slice(0, 300)}`);
     const reject = await post(op.token, `/v1/admin/help/reports/${id}`, { decisions: [{ n: 1, decision: 'reject' }] });
     assert(reject.status === 200 && reject.body.data.report.suggestions[0].status === 'rejected', `rejected ${err(reject)}`);
 });

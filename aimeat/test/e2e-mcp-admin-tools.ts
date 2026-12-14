@@ -40,6 +40,8 @@
  *   - The account's own tools: secrets, access, usage report, agent statistics
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-admin-tools
  * @version-history
+ *   v1.5.0 — 2026-12-14 — aimeat_admin_sso_idp_metadata read back on aimeat_admin_sso_get; aimeat_secret_host_set
+ *     read back on the owner's REST vault and the list tool, with the refused addresses absent.
  *   v1.4.0 — 2026-12-13 — aimeat_admin_owner_delete: refused to the ordinary owner's agent, for an active
  *     account and for the operator's own; the operator's agent erases a deactivated account, NOT_FOUND after.
  *   v1.3.0 — 2026-11-15 — aimeat_admin_disputes and aimeat_admin_dispute_rule: refused to the ordinary
@@ -181,6 +183,9 @@ await test("aimeat_admin_sso_idp_metadata: refused to the ordinary owner's agent
     assert(JSON.stringify(r.data.connection).includes(FAKE_IDP.entityId), `the IdP entity id is not on the connection: ${short(r.data.connection)}`);
     const bad = await callTool(opAdmin, 'aimeat_admin_sso_idp_metadata', { id: SSO_ID, xml: '<nope/>' });
     assert(bad.isError && /INVALID_INPUT/.test(bad.text), `a non-document: ${bad.text.slice(0, 200)}`);
+    // Read-back (Rule 2b, 2026-12-14): the stored connection carries the IdP after the refused non-document.
+    const got = await callTool(opAdmin, 'aimeat_admin_sso_get', { id: SSO_ID });
+    assert(!got.isError && JSON.stringify(got.data.connection).includes(FAKE_IDP.entityId), `the stored connection: ${short(got.data.connection)}`);
 });
 
 await test("aimeat_admin_sso_scim_token: refused to the ordinary owner's agent; the operator's agent gets a token once", async () => {
@@ -430,6 +435,14 @@ await test('aimeat_secret_host_set / _approval_withdraw: an agent gives only a f
     assert(bad.isError && /INVALID_SECRET_HOST/.test(bad.text), `a bad host: ${bad.text.slice(0, 200)}`);
     const theirs = await callTool(memSecrets, 'aimeat_secret_host_set', { name: SECRET, host: 'evil.test' });
     assert(theirs.isError && /SECRET_NOT_FOUND/.test(theirs.text), `another owner set the host: ${theirs.text.slice(0, 200)}`);
+    // Read-back (Rule 2b, 2026-12-14): the owner's REST vault and the list tool carry the address the agent gave,
+    // and neither the bad address nor the other owner's address landed.
+    const vault = await json('/v1/secrets', { headers: { Authorization: `Bearer ${op.token}` } });
+    const row = ((vault.body.data?.secrets ?? []) as any[]).find(s => s.name === SECRET);
+    assert(vault.status === 200 && JSON.stringify(row?.hosts ?? []) === JSON.stringify(['api2.example.test']), `the owner's REST vault: ${JSON.stringify(row)}`);
+    const listed = await callTool(opSecrets, 'aimeat_secret_list', {});
+    const lrow = (listed.data?.secrets ?? []).find((s: any) => s.name === SECRET);
+    assert(!listed.isError && JSON.stringify(lrow?.hosts ?? []) === JSON.stringify(['api2.example.test']), `the list tool: ${JSON.stringify(lrow)}`);
     const none = await callTool(opSecrets, 'aimeat_secret_approval_withdraw', { name: SECRET, extension: 'nope', installer: 'nobody', host: 'x.test' });
     assert(none.isError && /APPROVAL_NOT_FOUND/.test(none.text), `withdraw of nothing: ${none.text.slice(0, 200)}`);
     for (const tool of ['aimeat_secret_host_set', 'aimeat_secret_approval_withdraw']) {

@@ -21,6 +21,8 @@
  * @usage
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-account-sale
  * @version-history
+ *   v1.2.0 — 2026-12-14 — Test 11c: aimeat_package_sales refund over MCP, read back by the buyer (purchases, the
+ *     package read) and on the author's REST sales; another buyer's purchase stays.
  *   v1.1.0 — 2026-11-27 — Test 14: the next holder of an erased buyer's or author's name is neither
  *     (secaudit2026nov26).
  *   v1.0.0 — 2026-10-31 — Initial.
@@ -294,6 +296,25 @@ await test('11b. The author\'s agent prices and reads the sales over MCP; B\'s a
     assert(l.isError && /FORBIDDEN/.test(l.text), `B's agent reads A's sales: ${l.text.slice(0, 300)}`);
     const r = await callTool(o, 'aimeat_package_sales', { group_id: second, action: 'refund', order: 'cs_none' });
     assert(r.isError && /FORBIDDEN/.test(r.text), `B's agent refunds on A's: ${r.text.slice(0, 300)}`);
+});
+
+// Rule 2b, 2026-12-14: aimeat_package_sales refund runs to its result over MCP and is read back by the buyer
+// (purchases, the package read) and by the author's REST sales list. B's agent's refusal is in 11b.
+await test('11c. The author\'s agent refunds C\'s purchase over MCP; C reads it refunded and the listing only; the author\'s REST sales say refunded', async () => {
+    const bought = await checkout(C.token, second);
+    assert(bought.done.status === 200, `C buys: ${show(bought.done)}`);
+    const cOrder = bought.done.body.data.session.id as string;
+    assert((await purchases(C.token)).some((p: any) => p.group_id === second && p.entitled === true), 'C is entitled before the refund');
+    const s = await openSession(BASE, (await makeAgent(BASE, A, ['commerce:sell', 'packages:write'])).token);
+    const refund = await callTool(s, 'aimeat_package_sales', { group_id: second, action: 'refund', order: cOrder });
+    assert(!refund.isError, `MCP refund: ${refund.text.slice(0, 300)}`);
+    assert(!(await purchases(C.token)).some((p: any) => p.group_id === second && p.entitled === true), 'C is still entitled after the refund');
+    const g = await json(`/v1/packages/${encodeURIComponent(second)}`, { headers: auth(C.token) });
+    assert(g.body.data?.entitled !== true && (g.body.data?.listing_only === true || g.status === 404), `C reads the content after the refund: ${show(g)}`);
+    const sales = await json(`/v1/packages/${encodeURIComponent(second)}/sales`, { headers: auth(A.token) });
+    const row = JSON.stringify(sales.body.data ?? {});
+    assert(sales.status === 200 && new RegExp(`"buyer":"${C.name}"[^}]*"state":"refunded"|"state":"refunded"[^}]*"buyer":"${C.name}"`).test(row), `the author's REST sales: ${row.slice(0, 400)}`);
+    assert((await purchases(B.token)).some((p: any) => p.group_id === second && p.entitled === true), 'refunding C took B\'s purchase too');
 });
 
 await test('12. A refunds B: B is told, reads only the listing again, cannot export, update or migrate the copy; a second refund is ALREADY_REFUNDED', async () => {

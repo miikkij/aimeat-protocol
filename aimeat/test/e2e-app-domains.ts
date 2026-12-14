@@ -22,6 +22,7 @@
  *   Self-spawns its own node, with the app origin provisioned and the DNS stand-in set.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-domains
  * @version-history
+ *   v1.2.0 — 2026-12-14 — aimeat_app_domain_remove read back: gone from the owner's list, the status tool and the operator's list; another owner's agent is refused.
  *   v1.1.0 — 2026-12-01 — On the shared harness; every route's refusal named; unserved domains answer 404.
  *   v1.0.0 — 2026-12-01 — Initial.
  */
@@ -301,6 +302,31 @@ try {
         assert(!declined.isError && declined.data.domain.state === 'declined', declined.text.slice(0, 300));
         const removed = await callTool(own, 'aimeat_app_domain_remove', { app: 'calendar', domain: `mcp${stamp}.test` });
         assert(!removed.isError && removed.data.removed === `mcp${stamp}.test`, removed.text.slice(0, 300));
+    });
+
+    await test('over MCP a removed domain is gone from the owner\'s list, the status tool and the operator\'s list; another owner\'s agent cannot remove it', async () => {
+        const GONE = `gone${stamp}.test`;
+        const own = await openSession(NODE, (await makeAgent(NODE, A, ['app:write', 'memory:read'])).token);
+        const other = await openSession(NODE, (await makeAgent(NODE, B, ['app:write', 'memory:read'])).token);
+        const added = await callTool(own, 'aimeat_app_domain_add', { app: 'calendar', domain: GONE, reason: 'To be removed by the owner\'s AI' });
+        assert(!added.isError, added.text.slice(0, 300));
+        // Refusal: B's agent names B's own app and A's domain, and then A's app; both are not found, and A keeps the domain.
+        const viaShop = await callTool(other, 'aimeat_app_domain_remove', { app: 'shop', domain: GONE });
+        assert(viaShop.isError && /NOT_FOUND/.test(viaShop.text), viaShop.text.slice(0, 200));
+        const viaCal = await callTool(other, 'aimeat_app_domain_remove', { app: 'calendar', domain: GONE });
+        assert(viaCal.isError, viaCal.text.slice(0, 200));
+        assert((await domainsOf(A.token)).body.data.domains.some((d: Body) => d.domain === GONE), 'the refused remove took A\'s domain away');
+        const removed = await callTool(own, 'aimeat_app_domain_remove', { app: 'calendar', domain: GONE });
+        assert(!removed.isError && removed.data.removed === GONE, removed.text.slice(0, 300));
+        // Read-back on the three places the domain was listed.
+        const rest = await domainsOf(A.token);
+        assert(rest.status === 200 && !rest.body.data.domains.some((d: Body) => d.domain === GONE), `owner's list: ${JSON.stringify(rest.body.data.domains.map((d: Body) => d.domain))}`);
+        const status = await callTool(own, 'aimeat_app_domain_status', { app: 'calendar' });
+        assert(!status.isError && !status.data.domains.some((d: Body) => d.domain === GONE), status.text.slice(0, 300));
+        const admin = await call('/v1/admin/app-domains', { token: op.token });
+        assert(admin.status === 200 && !admin.body.data.domains.some((d: Body) => d.domain === GONE), JSON.stringify(admin.body.data.domains.map((d: Body) => d.domain)));
+        const again = await callTool(own, 'aimeat_app_domain_remove', { app: 'calendar', domain: GONE });
+        assert(again.isError && /NOT_FOUND/.test(again.text), `a second remove: ${again.text.slice(0, 200)}`);
     });
 
     await test('the owner removes a domain: it answers 404 at once and the task is told to delete its certificate', async () => {

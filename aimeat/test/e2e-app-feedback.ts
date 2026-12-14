@@ -8,6 +8,8 @@
  *   the node MCP and the CLI dispatch. Each who-may rule is asserted from the refused side too.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-feedback
  * @version-history
+ *   2026-12-14 — aimeat_app_feedback_withdraw read back on the owner's and the giver's lists (CLI handler and
+ *     node MCP), and refused to another account's agent with the item still listed.
  *   2026-12-14 — The giver reads the reply line of an item answered over aimeat_app_feedback_update (node
  *     MCP) and through the CLI handler run with its own client against the node (Rule 2b, stub scan round 2 B19).
  *   v1.0.0 — 2026-12-12 — Initial (wish-sovelluksen-palautekanava-k-ytt-j-tai-agentti-antaa-palautet).
@@ -302,6 +304,32 @@ await test('CLI dispatch: the handlers reach the real REST endpoints with every 
     assert((list.data?.items as any[]).some(i => i.id === id), 'listed');
     const gone = await run('aimeat_app_feedback_withdraw', owner.token, { app: APP, id });
     assert(gone.data?.removed === id, `withdraw ${JSON.stringify(gone).slice(0, 300)}`);
+    // Read-back: the owner's list and the giver's own list no longer hold the item (Rule 2b, 2026-12-14).
+    const after = await read(owner.token);
+    assert(!(after.body.data.items as any[]).some(i => i.id === id), `the owner still reads the withdrawn item: ${show(after)}`);
+    const giverView = await read(builder.token);
+    assert(!(giverView.body.data.items as any[]).some(i => i.id === id), 'the giver still reads the withdrawn item');
+});
+
+await test('node MCP: the giver\'s agent withdraws its own item; another account\'s agent is refused and the item stays', async () => {
+    const sAgent = await makeAgent(BASE, stranger, ['social:write']);
+    const gAgent = await makeAgent(BASE, giver, ['social:write']);
+    const oAgent = await makeAgent(BASE, owner, ['app:write']);
+    const s = await openSession(BASE, sAgent.token, 'fb-withdraw');
+    const g = await openSession(BASE, gAgent.token, 'fb-withdraw-other');
+    const o = await openSession(BASE, oAgent.token, 'fb-withdraw-owner');
+    const sent = await callTool(s, 'aimeat_app_feedback_send', { app: `${owner.name}/feedback-demo`, kind: 'wish', text: 'Sent by my AI, to be taken back.' });
+    assert(!sent.isError, `send ${sent.text.slice(0, 300)}`);
+    const id = sent.data.feedback.id as string;
+    const other = await callTool(g, 'aimeat_app_feedback_withdraw', { app: `${owner.name}/feedback-demo`, id });
+    assert(other.isError, `another account's agent withdrew the item: ${other.text.slice(0, 200)}`);
+    assert((await read(owner.token)).body.data.items.some((i: any) => i.id === id), 'the refused withdraw removed the item');
+    const yes = await callTool(s, 'aimeat_app_feedback_withdraw', { app: `${owner.name}/feedback-demo`, id });
+    assert(!yes.isError && yes.data.removed === id, `withdraw ${yes.text.slice(0, 300)}`);
+    assert(!(await read(owner.token)).body.data.items.some((i: any) => i.id === id), 'the owner still reads the withdrawn item');
+    assert(!(await read(stranger.token)).body.data.items.some((i: any) => i.id === id), 'the giver still reads the withdrawn item');
+    const listed = await callTool(o, 'aimeat_app_feedback_list', { app: 'feedback-demo', status: 'all' });
+    assert(!listed.isError && !JSON.stringify(listed.data).includes(id), `the owner's agent still lists it: ${listed.text.slice(0, 300)}`);
 });
 
 await test('a giver who erases their account takes their feedback with them', async () => {

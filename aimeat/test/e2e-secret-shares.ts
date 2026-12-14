@@ -19,6 +19,8 @@
  *   uses the second loopback address when the node answers on both, to tell the two counts apart.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=secret-shares
  * @version-history
+ *   v1.2.0 — 2026-12-14 — 10b: the MCP request read back on bob's REST list; carol's agent can neither fill it nor
+ *     pick it up (alice's read still waiting, carol's vault empty); the MCP revoke read back on alice's REST read.
  *   v1.1.1 — 2026-12-14 — 3: the code a new share answers has four words and four digits (F-0235b393a2).
  *   v1.1.0 — 2026-12-12 — 3b: the right code from another address opens a share after ten wrong codes.
  *     The old assertion (429 from any address) asserted the hole of X-407c1294ba, which the decision of
@@ -308,6 +310,14 @@ await h.test('10b. MCP: create a request, bob\'s agent deposits, alice\'s agent 
     assert(!req.isError && req.data?.share?.kind === 'request' && req.data.share.status === 'waiting' && typeof req.data.deposit_token === 'string', `create a request: ${req.text.slice(0, 300)}`);
     const id = req.data.share.id as string;
     assert(req.data.share.created_by === sharer.gaii && req.data.share.maker === alice.ghii, `maker and creator: ${JSON.stringify({ maker: req.data.share.maker, created_by: req.data.share.created_by })}`);
+    // Read-back (Rule 2b, 2026-12-14): bob, the depositor, finds the request on his REST list; carol's agent cannot fill it.
+    const bobList = await get(bob.token, S);
+    assert(bobList.status === 200 && JSON.stringify(bobList.body.data).includes(id), `bob's REST list lacks the request: ${err(bobList)}`);
+    const carolAi = await openSession(BASE, (await makeAgent(BASE, carol, ['secrets:share'], `sscarolde${STAMP}`)).token, 'e2e-secret-shares-carol-dep');
+    const carolDep = await callTool(carolAi, 'aimeat_secret_share_deposit', { id, content: 'not-mine' });
+    assert(carolDep.isError, `carol's agent filled bob's request: ${carolDep.text.slice(0, 200)}`);
+    const stillWaiting = await get(alice.token, `${S}/${id}`);
+    assert(stillWaiting.status === 200 && JSON.stringify(stillWaiting.body.data).includes('"status":"waiting"'), `after carol's refused deposit ${err(stillWaiting)}`);
 
     const dep = await callTool(bobAi, 'aimeat_secret_share_deposit', { id, content: VALUE });
     assert(!dep.isError && dep.data?.share?.status === 'ready' && dep.data.share.id === id, `bob's agent deposits: ${dep.text.slice(0, 300)}`);
@@ -328,6 +338,11 @@ await h.test('10b. MCP: create a request, bob\'s agent deposits, alice\'s agent 
     assert(!toVault.text.includes(VALUE), 'the vault pickup gave the agent the value');
     const vault = await get(alice.token, '/v1/secrets');
     assert((vault.body.data?.secrets ?? []).some((s: any) => s.name === vaultName) && !JSON.stringify(vault.body).includes(VALUE), `alice's vault after the MCP pickup ${err(vault)}`);
+    // Refusal (Rule 2b, 2026-12-14): carol's agent, no recipient, picks up nothing, and alice's vault holds one copy.
+    const carolPick = await callTool(carolAi, 'aimeat_secret_share_pickup', { id, to: 'vault', name: `${vaultName}_CAROL` });
+    assert(carolPick.isError, `carol's agent picked up alice's share: ${carolPick.text.slice(0, 200)}`);
+    const carolVault = await get(carol.token, '/v1/secrets');
+    assert(!JSON.stringify(carolVault.body).includes(`${vaultName}_CAROL`), `carol's vault after the refused pickup ${err(carolVault)}`);
 
     const sealed = await callTool(aliceAi, 'aimeat_secret_share_create', {
         name: `SS_MCP_SEALED_${STAMP}`, content: `${VALUE}-sealed`, recipients: { people: [alice.name], agents: true }, protection: 'sealed', retention: 'keep',
@@ -344,6 +359,9 @@ await h.test('10b. MCP: create a request, bob\'s agent deposits, alice\'s agent 
     assert(!rev.isError && rev.data?.status === 'revoked' && rev.data.revoked_by === sharer.gaii, `alice's agent revokes: ${rev.text.slice(0, 300)}`);
     const after = await post(bob.token, `${S}/${third.data.share.id}/pickup`, {});
     assert(after.status === 410, `bob picks up after the MCP revoke ${err(after)}`);
+    // Read-back (Rule 2b, 2026-12-14): alice's REST read names the share revoked and who revoked it.
+    const read = await get(alice.token, `${S}/${third.data.share.id}`);
+    assert(read.status === 200 && JSON.stringify(read.body.data).includes('"status":"revoked"') && JSON.stringify(read.body.data).includes(sharer.gaii), `alice's REST read after the MCP revoke ${err(read)}`);
 });
 
 // ── 3b, last: the lockout counts per address too, so nothing that sends a code may run after it ──────

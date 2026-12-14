@@ -15,6 +15,8 @@
  *   itself. The last part checks return_url on aimeat_organism_invite_email.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=organism-agent-access
  * @version-history
+ *   2026-12-14 — aimeat_organism_agent_attach read back on the owner's organism read; a plain member's agent is
+ *     refused over MCP and the organism reads unchanged.
  *   2026-12-14 — An email invitation made over aimeat_organism_invite_email that names a workspace is accepted
  *     by a new account, which reads that workspace, and the agent reads the new member (Rule 2b, stub scan
  *     round 2 B14).
@@ -507,6 +509,17 @@ async function run() {
         assert(again.isError && again.text.startsWith('NOT_FOUND'), `a second detach found the agent: ${again.text.slice(0, 300)}`);
         const on = await callTool(A, 'aimeat_organism_agent_attach', { organism_id: orgId, agent_gaii: A.agent.gaii });
         assert(!on.isError && JSON.parse(on.text).attached === A.agent.gaii, `attach failed under "all": ${on.text.slice(0, 300)}`);
+        // Read-back (Rule 2b, 2026-12-14): the organism owner's read of the organism lists the agent again.
+        const listed = JSON.stringify((await json(`/v1/organisms/${orgId}`, { headers: bearer(A.ownerToken) })).body.data ?? {});
+        assert(listed.includes(A.agent.gaii), `the owner's organism read lacks the attached agent: ${listed.slice(0, 300)}`);
+    });
+
+    await test('over MCP a plain member\'s agent cannot put an agent on the list, and the list is unchanged', async () => {
+        const before = JSON.stringify((await json(`/v1/organisms/${orgId}`, { headers: bearer(A.ownerToken) })).body.data ?? {});
+        const mine = await callTool(B, 'aimeat_organism_agent_attach', { organism_id: orgId, agent_gaii: A.agent.gaii });
+        assert(mine.isError, `a plain member's agent attached an agent: ${mine.text.slice(0, 300)}`);
+        const after = JSON.stringify((await json(`/v1/organisms/${orgId}`, { headers: bearer(A.ownerToken) })).body.data ?? {});
+        assert(before === after, 'the refused attach changed the organism');
     });
 
     await test('aimeat_organism_invite_email keeps a return_url on this node and drops a foreign one', async () => {
