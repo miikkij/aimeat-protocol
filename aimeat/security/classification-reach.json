@@ -2722,7 +2722,7 @@
     },
     "src/services/identity/person-store.ts": {
       "reads": {
-        "getMemory": 6
+        "getMemory": 7
       },
       "why": "Reviewed 2026-12-14 (federation phase 4, 4.1), the node's own read: person logs under the system identity __person_identity__ (a home log, the identifier index, another node's copy). Signed entries naming an address, a home node and its key; no content of the account."
     },
