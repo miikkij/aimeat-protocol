@@ -20,6 +20,8 @@
  *   origins provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-content-access-gate
  * @version-history
+ *   2026-12-14 — The network agreement and merging routes join the open list: the hub-to-hub and member-to-hub
+ *     ones take only a signed message, the decider ones sit behind requireAuth (routes/federation-peer/agreements.ts).
  *   2026-12-14 — The six home-move routes join the open list: each takes only a peer-signed
  *     'person-move' message (routes/identity/person-move.ts), as the other federation POSTs do.
  *   2026-12-14 — The node's own cortex libraries (aimeat-viewport, aimeat-input) load without a session
@@ -175,6 +177,14 @@ const OPEN_CODE_ROUTES = new Set<string>([
     'POST /v1/federation/network/connect', 'POST /v1/federation/network/connect-to', 'POST /v1/federation/network/join', 'POST /v1/federation/network/leave',
     'POST /v1/federation/network/sync', 'POST /v1/federation/networks', 'POST /v1/federation/networks/{}/invites', 'POST /v1/federation/networks/{}/leave',
     'POST /v1/federation/networks/{}/publish', 'POST /v1/federation/networks/{}/renew',
+    // Network agreements and merging two networks (routes/federation-peer/agreements.ts). Hub to hub and
+    // member to hub, each takes only a message the sending node signed (credentials 'network-agreement',
+    // 'network-handover', 'network-member'); the decider routes sit behind requireAuth and the decider
+    // check, open in the gate as every federation POST is.
+    'POST /v1/federation/agreements/proposal', 'POST /v1/federation/agreements/answer', 'POST /v1/federation/agreements/end', 'POST /v1/federation/agreements/handover',
+    'POST /v1/federation/agreements/{}/approve', 'POST /v1/federation/agreements/{}/refuse', 'POST /v1/federation/agreements/{}/end',
+    'POST /v1/federation/agreements/{}/hand-over', 'POST /v1/federation/agreements/{}/retire', 'POST /v1/federation/networks/{}/agreements',
+    'POST /v1/federation/networks/{}/handover-join', 'POST /v1/federation/networks/{}/moved',
     'POST /v1/federation/package-place/auto-renew', 'POST /v1/federation/package-place/offers', 'POST /v1/federation/package-place/purchases', 'POST /v1/federation/package-place/purchases/{}/complete',
     'POST /v1/federation/peer/activate', 'POST /v1/federation/peer/introduce', 'POST /v1/federation/peer/request', 'POST /v1/federation/peers', 'POST /v1/federation/peers/{}/promote',
     'POST /v1/federation/ping', 'POST /v1/federation/presence', 'POST /v1/federation/replicate', 'POST /v1/federation/retract', 'POST /v1/federation/route', 'POST /v1/federation/settle',
