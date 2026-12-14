@@ -169,7 +169,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:90d83aa4e40a867a36cd8573"
+      "digest": "sha256:1584e7f085e6284776047f99"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-14",
@@ -1058,7 +1058,7 @@
       "aimeat/src/tool-catalog/definitions/extensions-cortex.ts": "f0cbe143717e655a",
       "aimeat/src/routes/schedules.ts": "2219548f97b90d42",
       "aimeat/src/routes/workflows.ts": "5d560995d34d2817",
-      "aimeat/src/routes/cortex.ts": "05d7830ff08fc276",
+      "aimeat/src/routes/cortex.ts": "d13b179571b5f7e9",
       "aimeat/src/tool-catalog/definitions/install-sets.ts": "871411aeb42fe872",
       "aimeat/src/tool-catalog/definitions/packages.ts": "c1e95877ce054649",
       "aimeat/src/routes/tracked-responses.ts": "c909e26202eb2db3",

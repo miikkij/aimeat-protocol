@@ -142,7 +142,7 @@
       "digest": "sha256:b1c309b17ee2099c6590c48a"
     },
     "07-security.md": {
-      "reviewedOn": "2026-12-13",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/src/config/posture.ts",
         "aimeat/src/middleware/cors.ts",
@@ -154,7 +154,7 @@
         "aimeat/src/services/eudiw.ts",
         "aimeat/src/services/skill/publish-gate.ts"
       ],
-      "digest": "sha256:006ae13f671c245b402705ab"
+      "digest": "sha256:8fe4366fdba0595702d7205f"
     },
     "08-threat-model.md": {
       "reviewedOn": "2026-12-13",
@@ -503,7 +503,7 @@
       "aimeat/src/services/mcp-client/capability-use-setting.ts": "5422586b25382fec",
       "aimeat/src/services/sd-jwt.ts": "7c866bc79ebd9e48",
       "aimeat/src/services/eudiw.ts": "b6f5af6030b3bcd3",
-      "aimeat/src/services/skill/publish-gate.ts": "cfe2a1e169bd6166"
+      "aimeat/src/services/skill/publish-gate.ts": "4a133b9ae052b36a"
     },
     "08-threat-model.md": {
       "docs/security/threat-model.md": "10cf3cf1952417f9",
