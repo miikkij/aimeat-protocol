@@ -10,6 +10,7 @@
  *   something other than `)`. A Corp setup chat failed on a guide that named calls with no arguments.
  * @usage pnpm exec vitest run test/unit/library-pack-guides.test.ts
  * @version-history
+ *   v1.1.0 - 2026-12-14 - aimeat-phaser and aimeat-game are checked too; only atelier stays out.
  *   v1.0.0 - 2026-12-14 - Initial: every SDK and cortex pack's exports and main calls.
  */
 import { describe, it, expect } from 'vitest';
@@ -24,8 +25,6 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 /** UI kits whose guide points to a fuller reference; their exports are not all named in the aiDoc. */
 const KIT_PACKS: Record<string, string> = {
   'aimeat-atelier': 'about 200 components; the aiDoc teaches the model and AIMEAT.atelier.describe() answers per component',
-  'aimeat-phaser': 'a game kit; skill aimeat-phaser carries the module guide',
-  'aimeat-game': 'a gamification UI kit of small DOM helpers',
   'aimeat-header': 'mounts itself and attaches nothing to window.AIMEAT',
 };
 
@@ -79,6 +78,8 @@ const MAIN_CALLS: Record<string, string[]> = {
   'aimeat-print': ['preview', 'prepare', 'registerTemplate'],
   'aimeat-living': ['mount', 'validate', 'describe', 'chain', 'read'],
   'aimeat-prompt': ['card', 'extractJson'],
+  'aimeat-phaser': ['game', 'theme', 'pack', 'preloadPack', 'fromLibrary', 'juice', 'mobile', 'levelEditor', 'parseMap', 'saves', 'controls', 'platformer', 'actor', 'brain', 'boss'],
+  'aimeat-game': ['menu', 'screen', 'modal', 'toast', 'confirm', 'meter', 'scoreBreakdown', 'leaderboard', 'money', 'morsels', 'isMoneyCurrency', 'el', 'append', '$', '$$', 'clear', 'uid', 'busy', 'whileBusy', 'guardButtons'],
   'aimeat-ui-viewers': ['DataTable', 'Grid', 'List', 'Gallery', 'Carousel', 'Timeline'],
   'aimeat-ui-forms': ['FormGroup', 'Input', 'Select', 'Checkbox', 'Radio', 'Textarea'],
   'aimeat-ui-layout': ['MainDetail', 'Split', 'DashboardGrid', 'Stacked', 'HolyGrail', 'Header', 'Footer', 'Portrait', 'Landscape', 'Fibonacci'],
