@@ -194,6 +194,7 @@
     "check:suite-ports": "tsx scripts/check-suite-ports.ts",
     "check:unit-ports": "tsx scripts/check-unit-ports.ts",
     "check:unit-clock-bounds": "tsx scripts/check-unit-clock-bounds.ts",
+    "check:load-dependent-timing": "tsx scripts/check-load-dependent-timing.ts",
     "check:unbounded-lists": "tsx scripts/check-unbounded-lists.ts",
     "check:process-local": "tsx scripts/check-process-local.ts",
     "check:pooler-safe": "tsx scripts/check-pooler-safe.ts",

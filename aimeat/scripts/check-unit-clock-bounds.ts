@@ -26,15 +26,19 @@
  *   HOW TO FIX ONE. Count the work instead (the code's own counter, a spy's call count), drive the
  *   clock with vi.useFakeTimers() or an injected `now`, or await the event instead of racing a sleep.
  *   A property that truly is about speed on real hardware belongs in a benchmark, not the unit run.
+ *   Which expressions are a span of real time is decided in lib/clock-span.ts, which
+ *   check:load-dependent-timing reads too.
  * @structure clockBoundFindings(file, source) · compareWithAllowed(findings, allowed) · ALLOWED · main()
  * @usage cd aimeat && pnpm check:unit-clock-bounds
  * @version-history
  *   v1.0.0 -- 2026-12-14 -- Initial (wish-ep-vakaiden-testien-juurisyy-kelloon-sidotut-aikarajat-pois-).
+ *   v1.0.1 -- 2026-12-14 -- The span reading moved unchanged to lib/clock-span.ts (wish-tarkistus-luokalle-load-dependent-timing).
  */
 import ts from 'typescript';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { clockNames, isSpan } from './lib/clock-span.js';
 
 export interface Finding { file: string; line: number; text: string }
 
@@ -45,114 +49,6 @@ export interface Finding { file: string; line: number; text: string }
 export const ALLOWED: Record<string, string> = {};
 
 const UPPER = new Set(['toBeLessThan', 'toBeLessThanOrEqual']);
-
-/**
- * Whether an expression's VALUE is a span of real time: `Date.now() - x`, `performance.now() - x`,
- * `process.hrtime(x)` or `process.hrtime.bigint() - x`, through parentheses, `await`, a type
- * assertion, `Number()`/`Math.round()`-style wrappers and arithmetic on it (`(Date.now() - t) / 1000`).
- * A clock difference passed as an argument (`score({ lastSeen: Date.now() - 1000 })`) is not one.
- */
-function isSpan(e: ts.Expression, vars: Set<string>, fns: Set<string>): boolean {
-    while (ts.isParenthesizedExpression(e) || ts.isAwaitExpression(e) || ts.isAsExpression(e) || ts.isNonNullExpression(e) || ts.isTypeAssertionExpression(e)) e = e.expression;
-    if (ts.isIdentifier(e)) return vars.has(e.text);
-    if (ts.isBinaryExpression(e)) {
-        const k = e.operatorToken.kind;
-        if (k === ts.SyntaxKind.MinusToken && (isNowCall(e.left) || isSpan(e.left, vars, fns))) return true;
-        if (k === ts.SyntaxKind.MinusToken || k === ts.SyntaxKind.PlusToken || k === ts.SyntaxKind.SlashToken || k === ts.SyntaxKind.AsteriskToken) {
-            return isSpan(e.left, vars, fns) || isSpan(e.right, vars, fns);
-        }
-        return false;
-    }
-    if (ts.isPropertyAccessExpression(e)) return isSpan(e.expression, vars, fns);
-    if (ts.isElementAccessExpression(e)) return isSpan(e.expression, vars, fns);
-    if (ts.isCallExpression(e)) {
-        const c = e.expression;
-        if (ts.isIdentifier(c)) {
-            if (fns.has(c.text)) return true;
-            if (c.text === 'Number' || c.text === 'BigInt') return !!e.arguments[0] && isSpan(e.arguments[0], vars, fns);
-            return false;
-        }
-        if (ts.isPropertyAccessExpression(c)) {
-            const owner = c.expression.getText();
-            if (owner === 'process' && c.name.text === 'hrtime' && e.arguments.length > 0) return true;
-            if (owner === 'Math' && e.arguments[0]) return e.arguments.some(a => isSpan(a, vars, fns));
-            // `span.toFixed(1)` and the like are still the span.
-            return isSpan(c.expression, vars, fns);
-        }
-    }
-    return false;
-}
-
-/** `Date.now()`, `performance.now()` (also `globalThis.performance.now()`) or `process.hrtime.bigint()`. */
-function isNowCall(n: ts.Expression): boolean {
-    if (!ts.isCallExpression(n) || !ts.isPropertyAccessExpression(n.expression)) return false;
-    const text = n.expression.getText();
-    if (text === 'process.hrtime.bigint') return true;
-    if (n.expression.name.text !== 'now') return false;
-    const target = n.expression.expression;
-    const name = ts.isIdentifier(target) ? target.text : ts.isPropertyAccessExpression(target) ? target.name.text : '';
-    return name === 'Date' || name === 'performance';
-}
-
-const isFn = (e: ts.Expression | undefined): e is ts.ArrowFunction | ts.FunctionExpression => !!e && (ts.isArrowFunction(e) || ts.isFunctionExpression(e));
-
-/**
- * The names in a file that carry a span of real time: functions that return one, and variables (or
- * destructured fields) set to one. Repeated until nothing new joins, so a chain of helpers is followed.
- * Names are per file, not per scope: a test file that reuses `ms` for a span and for something else
- * is rare, and ALLOWED takes the false reading.
- */
-function clockNames(sf: ts.SourceFile): { fns: Set<string>; vars: Set<string> } {
-    const fns = new Set<string>();
-    const vars = new Set<string>();
-    let grew = true;
-    while (grew) {
-        grew = false;
-        const visit = (n: ts.Node): void => {
-            const fnName = ts.isFunctionDeclaration(n) && n.name ? n.name.text
-                : ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && isFn(n.initializer) ? n.name.text : null;
-            const body = ts.isFunctionDeclaration(n) ? n.body : ts.isVariableDeclaration(n) && isFn(n.initializer) ? n.initializer.body : undefined;
-            if (fnName && body && !fns.has(fnName) && returnsSpan(body, vars, fns)) { fns.add(fnName); grew = true; }
-            if (ts.isVariableDeclaration(n) && n.initializer && !isFn(n.initializer) && isSpan(n.initializer, vars, fns)) {
-                for (const id of boundNames(n.name)) if (!vars.has(id)) { vars.add(id); grew = true; }
-            }
-            if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(n.left) && !vars.has(n.left.text) && isSpan(n.right, vars, fns)) {
-                vars.add(n.left.text); grew = true;
-            }
-            ts.forEachChild(n, visit);
-        };
-        visit(sf);
-    }
-    return { fns, vars };
-}
-
-/** Every identifier a binding pattern declares. */
-function boundNames(name: ts.BindingName): string[] {
-    if (ts.isIdentifier(name)) return [name.text];
-    return name.elements.flatMap(e => (ts.isOmittedExpression(e) ? [] : boundNames(e.name)));
-}
-
-/** Whether a function body returns a span (an expression body, or a `return` in a block, an object holding one included). */
-function returnsSpan(body: ts.ConciseBody, vars: Set<string>, fns: Set<string>): boolean {
-    const local = new Set(vars);
-    const holds = (e: ts.Expression): boolean => {
-        while (ts.isParenthesizedExpression(e)) e = e.expression;
-        if (ts.isObjectLiteralExpression(e)) {
-            return e.properties.some(p => (ts.isPropertyAssignment(p) && isSpan(p.initializer, local, fns)) || (ts.isShorthandPropertyAssignment(p) && local.has(p.name.text)));
-        }
-        return isSpan(e, local, fns);
-    };
-    if (!ts.isBlock(body)) return holds(body);
-    let hit = false;
-    const visit = (n: ts.Node): void => {
-        if (hit || (n !== body && (ts.isFunctionDeclaration(n) || ts.isArrowFunction(n) || ts.isFunctionExpression(n)))) return;
-        if (ts.isVariableDeclaration(n) && n.initializer && isSpan(n.initializer, local, fns)) for (const id of boundNames(n.name)) local.add(id);
-        if (ts.isReturnStatement(n) && n.expression && holds(n.expression)) hit = true;
-        ts.forEachChild(n, visit);
-    };
-    visit(body);
-    return hit;
-}
 
 /** Every upper bound on elapsed real time in one unit test file. Pure: a source string in, a list out. */
 export function clockBoundFindings(file: string, source: string): Finding[] {

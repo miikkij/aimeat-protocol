@@ -2,6 +2,7 @@
  * @file check-registry.mjs
  * @description Canonical read-only checks for check:fast, audit reports and SARIF.
  * @version-history
+ *  - 2026-12-14: check:load-dependent-timing, no production code under src/ inflates in 16 KB steps, reads a ZIP entry through yauzl's own inflate, charges a work budget with the wall clock, or runs a synchronous loop until a wall-clock deadline.
  *  - 2026-12-14: check:unit-clock-bounds, no unit test asserts an upper bound on real elapsed time (a work counter, thread CPU time or fake timers instead).
  *  - 2026-12-14: check:atomic-writes-lists (slow), a record taken from a list read and written back without its version (security/atomic-write-list-baseline.json).
  *  - 2026-11-27: check:ui-library is no longer `slow`, so the plain check:fast runs it (about 30 s). A view that starts to use a catalogued class makes facts.generated.ts stale; the plain run stayed green and `pnpm ready` refused the work 12 minutes later (Jouni, 2026-11-27).
@@ -132,6 +133,9 @@ export const FAST_CHECKS = [
     // Wish wish-ep-vakaiden-testien-juurisyy-kelloon-sidotut-aikarajat-pois- (2026-12-14): millisecond
     // bounds on the wall clock went red only in the parallel unit run, and were the largest flaky class.
     { script: 'check:unit-clock-bounds', label: 'No unit test asserts an upper bound on real elapsed time' },
+    // Wish wish-tarkistus-luokalle-load-dependent-timing (2026-12-14): the PDF and ZIP readers' 16 KB
+    // inflate and the classification budget on the wall clock passed alone and failed under load.
+    { script: 'check:load-dependent-timing', label: 'No production code lets its result or budget depend on how busy the machine is: inflate steps, ZIP entry reads, work budgets and work loops' },
     // Wish wish-sy-tteiden-validointi-pituusrajat-ja-roskan-torjunta-palveli (2026-10-27): about 370
     // Zod strings had no length limit, and 46 of about 790 writing routes checked their body by schema.
     { script: 'check:string-bounds', label: 'Every Zod string under src/ has a length limit from models/input-limits.ts' },
