@@ -607,11 +607,11 @@
       "digest": "sha256:398eb989f46272d97aa5f718"
     },
     "node:use-app-bound-skills": {
-      "reviewedOn": "2026-12-06",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/src/routes/skills.ts"
       ],
-      "digest": "sha256:64bcb25edfe3c6762ad023d2"
+      "digest": "sha256:96dc8f1eda8466364ad05631"
     },
     "node:install-skills-locally": {
       "reviewedOn": "2026-11-15",
@@ -948,7 +948,7 @@
       "aimeat/src/services/ai/routing.ts": "2afc4763d5e75031"
     },
     "node:use-app-bound-skills": {
-      "aimeat/src/routes/skills.ts": "26f78b6be895a531"
+      "aimeat/src/routes/skills.ts": "c226aa9d287a0761"
     },
     "node:install-skills-locally": {
       "aimeat/src/cli/skill-install.ts": "767dd5a3aaf6fdb5"
