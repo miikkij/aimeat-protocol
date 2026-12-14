@@ -24,6 +24,8 @@
  *   aimeat_package_distribution.
  * @usage import { registerPackageTools } from './packages.js';
  * @version-history
+ *   2026-12-14 — aimeat_package_check_updates counts the default repository as a source with federation off,
+ *     as the daily package-upstream-check does; it refused a node whose only source was that repository.
  *   2026-12-12 — aimeat_package_buy: catalogue_buy and catalogue_renew take auto_renew, and catalogue_auto_renew
  *     stops the automatic renewal or turns it on again (catalogue-buy.ts autoRenewFromCatalogue).
  *   2026-12-11 — aimeat_package_buy: catalogue_buy, catalogue_renew and catalogue_complete buy a Get apps package for
@@ -134,7 +136,7 @@ import { toolError } from './tool-error.js';
 import { setPackageVersionStatus } from '../services/packages/compose/package-create.js';
 import { composeWithPublishGate, composeSetWithPublishGate } from '../services/packages/compose/package-publish-ask.js';
 import { pullPackage, listRepositoryPackages } from '../services/packages/peer/package-pull.js';
-import { catalogueFor, catalogueLine } from '../services/packages/catalogue/default-repository.js';
+import { catalogueFor, catalogueLine, defaultRepository } from '../services/packages/catalogue/default-repository.js';
 import { buyFromCatalogue, finishCatalogueBuy, autoRenewFromCatalogue } from '../services/packages/catalogue/catalogue-buy.js';
 import type { PeerInfo } from '../services/federation.js';
 import { nodeContext } from '../services/node/context.js';
@@ -637,8 +639,9 @@ export function registerPackageTools(
     // What POST /v1/instances/check-updates does, for this owner's installs.
     mcp.registerTool('aimeat_package_check_updates', { description: descriptionFor('aimeat_package_check_updates'), inputSchema: zodShapeFor('aimeat_package_check_updates'),
         annotations: annotationsFor('aimeat_package_check_updates') }, async () => {
-            // With federation off, the repository an install set named is still a source (install-set-trust.ts).
-            if (!config.packageFederationEnabled && (await installSetRepositories(storage)).size === 0) {
+            // With federation off, the default repository and the repository an install set named are
+            // still sources (install-set-trust.ts), the same test the daily package-upstream-check makes.
+            if (!config.packageFederationEnabled && !defaultRepository(config) && (await installSetRepositories(storage)).size === 0) {
                 return { ...toolError('PACKAGE_FEDERATION_DISABLED', 'This node does not exchange packages with other nodes, so there is no source to check.') };
             }
             const outcomes = await refreshInstalledPackages({ storage, config, peers }, { owner: ownerOf() }, { notify: false });

@@ -11,6 +11,8 @@
  *   import { registerMemoryExtendedTools } from './memory-extended.js';
  *   registerMemoryExtendedTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-14 — aimeat_memory_search with neither a query nor a single type answers INVALID_INPUT, as
+ *     GET /v1/memory/search does, instead of a success holding an error.
  *   2026-12-14 — aimeat_memory_read_public makes the read GET /v1/memory/:gaii/:key makes
  *     (services/memory/record-read.ts readStoredRecord) and answers from its decision: the classification
  *     reader runs only for a reader admitted, so a probe of a private key no longer leaves a refusal row
@@ -114,16 +116,11 @@ export function registerMemoryExtendedTools(
             // indexed like any other scalar in the value; matchesType then makes the answer exact.
             const effectiveQuery = (query ?? '').trim() || (wantedTypes.length === 1 ? wantedTypes[0] : '');
             if (!effectiveQuery) {
-                return {
-                    content: [{
-                        type: 'text' as const,
-                        text: JSON.stringify({
-                            error: wantedTypes.length > 1
-                                ? 'Give a query as well: searching several types at once needs something to search for.'
-                                : 'Give a query, or a single type to list.',
-                        }),
-                    }],
-                };
+                // A refusal, as GET /v1/memory/search answers it (INVALID_INPUT); it was a success whose
+                // text held an error (CLI ↔ MCP parity run, 2026-12-14).
+                return { ...toolError('INVALID_INPUT', wantedTypes.length > 1
+                    ? 'Give a query as well: searching several types at once needs something to search for.'
+                    : 'Give a query, or a single type to list.') };
             }
             // Pull a bounded candidate set from storage (safety net over a pathological store), then drop
             // version history in-tool and cap to `cap` non-version hits.

@@ -10,6 +10,10 @@
  *   import { registerPromptsTools } from './prompts.js';
  *   registerPromptsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-14 — aimeat_handbook_get takes `module` and answers that module's text
+ *     (services/prompts/handbook-module.ts). The catalog published the field and the CLI honoured it,
+ *     while this schema dropped it and answered the whole surface handbook. A
+ *     tier given with `surface` is served, in the CLI's order (tier, module, surface).
  *   2026-12-13 — The handbook's context lines ask the read rule for the agent by its identity and its
  *     memory:read-as-owner word, as the instructions do (security review 2026-12-13, C7).
  *   2026-12-10 — The handbook carries a new account's welcome while it is open: what to tell the
@@ -107,6 +111,7 @@ import { settingsExplainPiece, settingsExplainPieceIds } from '../services/setti
 import { placesPiece, placesPieceIds } from '../services/places.js';
 import { pageTourPiece, pageTourPieceIds } from '../services/handbooks/page-tours.js';
 import { activeSystemPrompt } from '../services/prompts/prompt-read.js';
+import { readHandbookModule } from '../services/prompts/handbook-module.js';
 
 /**
  * The input of aimeat_handbook_get: one object for the process, not one per server, so tools/list
@@ -116,6 +121,7 @@ import { activeSystemPrompt } from '../services/prompts/prompt-read.js';
 const HANDBOOK_GET_INPUT = z.object({
     tier: z.string().max(INPUT_LIMITS.id).optional().describe('A REST-style tier handbook or a managed prompt by id (e.g. "tier1", "tier2", or a custom prompt ID), for an agent that works over HTTP. Leave it out over MCP: the handbook for your own surface comes back. Two values are for every builder. "build-app-atelier" returns the first part of the ATELIER build specification, the track an app is built on unless there is a reason not to, and "build-app-atelier/<id>" one of the parts it lists. "build-app" and "build-app/<id>" do the same for the Classic specification. "features" lists what this node can do, by area, and "features/<id>" is one area: read it once you know what the person needs, to offer the one thing that fits. "places" says where each page of Settings & Controls is, with the sections inside it and a link to each, and "places/admin" does the same for the admin pages: read it when the person asks where to find something on the pages of this AIMEAT. "tours" lists the pages of this AIMEAT that have a guided tour, each with the link that opens the page and starts its tour, and "tours/<id>" is one tour\'s steps in English, Finnish and Spanish: read it when the person asks what is on a page or wants to be shown around it. "settings" lists, first, the words this system uses (organism, agent, morsel and others), each in plain language, then the settings the pages explain behind a question mark, by area. "settings/<term>" is one of them in English, Finnish and Spanish. "settings/concept.<id>" is a word, for example "settings/concept.organism": read it before you use the word with the person or when they ask what it is, and give the word that meaning, which every page and tool uses too. Any other term is a setting: read it when the person asks what it means or which value to pick.'),
     surface: z.enum(V2_ROLES as unknown as [SurfaceRole, ...SurfaceRole[]]).optional().describe('Read another interface\'s handbook than your own. Leave it out to get the one for the interface you are connected to.'),
+    module: z.string().max(INPUT_LIMITS.id).optional().describe('Optional handbook module name, such as tasks or messages.'),
 });
 
 export function registerPromptsTools(
@@ -139,14 +145,22 @@ export function registerPromptsTools(
             inputSchema: HANDBOOK_GET_INPUT,
             annotations: annotationsFor('aimeat_handbook_get'),
         },
-        async ({ tier, surface }) => {
+        async ({ tier, surface, module }) => {
+            // One module, in the order the CLI dispatch reads the fields: a tier first, then a
+            // module, then a surface. The text is the one GET /v1/agents/me/handbook/:module serves.
+            if (module && !tier) {
+                const read = await readHandbookModule({ storage, config }, getAgentGaii(), module);
+                if (!read.ok) return toolError(read.code, read.message);
+                return { content: [{ type: 'text' as const, text: JSON.stringify({ tier: '1', module: read.module, content: read.content }) }] };
+            }
             // The handbook an MCP agent gets when it asks for "the handbook", which is what the
             // server instructions tell it to do first: the one for the surface it is on, and the
             // whole-node one on /v1/mcp. Until 2026-09-18 a call with no arguments returned the
             // REST tier-1 handbook with its {{variables}} unfilled: a boot sequence of HTTP calls
             // and a cron watchdog, naming no MCP tool, which is what five of nine cold-agent
             // baseline tasks opened with. A tier is still served when it is asked for by name.
-            if (surface || !tier) {
+            // A tier asked for by name wins over `surface`, as in the CLI dispatch.
+            if (!tier) {
                 const which: SurfaceRole = surface ?? (role === 'all' ? 'full' : role);
                 const ownerName = localAccountName(getAgentGaii()) || undefined;
                 // The same guidance the handshake carried, for the agent that treats the handbook

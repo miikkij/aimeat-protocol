@@ -1,0 +1,18 @@
+{
+  "note": "Differences test/e2e-cli-mcp-parity.ts finds between a CLI dispatch tool (the handler behind /local/call/<tool>) and the node MCP tool of the same name, given the same input: one surface does the call and the other refuses it. Each entry is an ANSWER: why the difference is intended. A defect is fixed on the lagging surface, never listed. The suite fails on an entry whose difference no longer happens, so the list only shrinks; a new entry is a decision for the developer.",
+  "exempt": {
+    "aimeat_agent_statistics": "Connector-only by design: listed in V2_EXCLUDED (src/tool-catalog/surfaces.ts), so the node MCP has no tool of that name.",
+    "aimeat_package_versions": "Connector-only by design: listed in V2_EXCLUDED (src/tool-catalog/surfaces.ts); pruning a package's history is maintenance done at a keyboard.",
+    "aimeat_admin_statistics": "The node MCP offers the tool only to a session holding operator:admin and answers SCOPE_DENIED otherwise; the CLI handler reads the node's public counters, which any caller may read.",
+    "aimeat_admin_service_access": "The node MCP registers the operator tool only for a session with operator rights; the CLI handler reads the member's own view of the operator services, which REST gives every member.",
+    "aimeat_ai_policy_set": "With no fields the CLI handler reads the current policy, which the agent may read; the node MCP tool needs its setting permission for every call. A change is refused on both surfaces.",
+    "aimeat_ai_routing_set": "With no fields the CLI handler reads the current routing, which the agent may read; the node MCP tool needs its setting permission for every call. A change is refused on both surfaces.",
+    "aimeat_operator_ai_config": "With no fields the CLI handler reads the AI configuration, which the agent may read; the node MCP tool is the operator's and refuses a session without operator rights. A change is refused on both surfaces.",
+    "aimeat_operator_agent_configure": "With no fields the CLI handler reads the agent configuration, which the agent may read; the node MCP tool is the operator's and refuses a session without operator rights. A change is refused on both surfaces.",
+    "aimeat_app_publish": "Without inline content the node MCP answers a presigned upload address (the two-step upload, docs/coding-guidelines/mcp-uploads.md); the CLI handler takes the HTML inline (content, content_base64 or @file:path) and refuses a call with none.",
+    "aimeat_skill_publish": "Without inline content the node MCP answers a presigned upload address (the two-step upload, docs/coding-guidelines/mcp-uploads.md); the CLI handler needs skill_md inline and says so, because a skill ZIP upload needs the node MCP endpoint.",
+    "aimeat_board_read": "A board that does not exist: REST, which the CLI handler calls, answers an empty page and the node MCP answers NOT_FOUND. Neither tells the caller anything about another owner's boards.",
+    "aimeat_commerce_beneficiary_payout": "With the required fields only, the CLI handler asks REST for a payout quote, while the node MCP tool settles and refuses when there is nothing to pay.",
+    "aimeat_package_check_updates": "With no package source (federation off, no default repository, no install set naming a repository) the node MCP refuses with PACKAGE_FEDERATION_DISABLED, which test/e2e-mcp-package-tools.ts test 14 holds; POST /v1/instances/check-updates, which the CLI handler calls, runs the check and answers what it found."
+  }
+}

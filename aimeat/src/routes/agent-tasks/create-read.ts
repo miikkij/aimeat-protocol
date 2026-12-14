@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent-task create + read routes (POST create, GET list, GET detail). Extracted from agent-tasks.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-14 — GET /v1/agents/:name/tasks answers 404 NOT_FOUND to a sibling agent that does not exist,
+ *     as aimeat_task_list does; it answered an empty list.
  *   v1.10.0 — 2026-11-21 — POST /v1/agents/:name/tasks answers `ignored_fields`: the body's fields a
  *     task does not take, which the parse dropped without a word.
  *   v1.9.2 — 2026-11-14 — A sibling agent's read of the list is fenced by ownerCoordinate(), the
@@ -225,6 +227,13 @@ export function registerTaskCreateReadRoutes(
     // owner-scoped list, which its owner GHII already fences.
     if (isOwnerSession && !mayActOnAgent(req.auth, agentGaii, config.nodeId)) {
       res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'see the work of', listUrl: '/v1/agents' }));
+      return;
+    }
+    // A sibling that does not exist is named, as aimeat_task_list names it (services/agents/sibling-tasks.ts),
+    // rather than answered with an empty list the caller reads as "no work".
+    if (isSiblingReading && !await storage.getAgent(agentGaii)) {
+      const notFound = agentNotFoundResponse(req, agentName, agentGaii, { nodeId: config.nodeId, baseUrl: config.baseUrl });
+      res.status(notFound.status).json(error(config.nodeId, notFound.code, notFound.message));
       return;
     }
 

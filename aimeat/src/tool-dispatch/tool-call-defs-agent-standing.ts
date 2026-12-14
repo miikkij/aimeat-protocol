@@ -12,6 +12,8 @@
  * @structure agentStandingCliTools[] — the handler table, spread by tool-call-defs-agent.ts
  * @usage import { agentStandingCliTools } from './tool-call-defs-agent-standing.js';
  * @version-history
+ *   2026-12-14 — aimeat_agent_stop refuses target_agent_name and reach together, as the node MCP tool
+ *     does; given both, it stopped every agent the reach names (CLI ↔ MCP parity run).
  *   v1.1.0 — 2026-11-12 — aimeat_agent_delete → DELETE /v1/agents/:name and aimeat_task_delete →
  *     DELETE /v1/agents/:name/tasks/:id (wish-the-owner-s-ai-can-remove-an-agent-end-its-task-and-delete-a).
  *   v1.0.0 — 2026-10-11 — Extracted from tool-call-defs-agent.ts (max-file-lines), with
@@ -35,6 +37,11 @@ export const agentStandingCliTools: ConnectCliToolDefinition[] = [
         // route this tool is the twin of.
         handler: ({ client }, input) => {
             const reach = optionalString(input, 'reach');
+            // As the node MCP tool: one agent or more than one, never both. Given both, this handler
+            // read the reach and stopped every agent it names, the one asked for among them.
+            if (reach && optionalString(input, 'target_agent_name')) {
+                return Promise.resolve({ ok: false as const, error: { code: 'INVALID_INPUT', message: 'Give target_agent_name for one agent, or reach for more than one, not both.' } });
+            }
             if (reach) {
                 return client.post('/v1/agent-stop', {
                     reach, organism_id: optionalString(input, 'organism_id'),

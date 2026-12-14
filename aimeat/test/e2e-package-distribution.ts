@@ -18,6 +18,7 @@
  *     install fetches the core from the repository, installs it once, and the app calls its copy
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-distribution
  * @version-history
+ *   2026-12-14 — C1's agent runs aimeat_package_check_updates over the node MCP with federation off.
  *   v1.1.0 — 2026-12-05 — Phase 7, a distributed package that names a core package (package-dependencies.ts).
  *   v1.0.0 — 2026-12-04 — Initial.
  */
@@ -214,6 +215,19 @@ await test('R publishes v2; C1\'s update check takes it', async () => {
     const r = await call(C1, 'POST', '/v1/instances/check-updates', C1.token, {});
     const o = (r.body.data.outcomes as any[]).find(x => x.instance_id === inst1);
     assert(o?.result === 'updated', `outcome: ${JSON.stringify(o)}`);
+});
+
+await test('C1\'s own AI runs the same check over the node MCP: the default repository is a source with federation off', async () => {
+    // aimeat_package_check_updates refused PACKAGE_FEDERATION_DISABLED here, on a node whose only
+    // source is its default repository, while REST and the daily check reached it (CLI/MCP parity
+    // suite, 2026-12-14).
+    const ai = await openSession(C1.baseUrl, (await makeAgent(C1.baseUrl, { name: C1.owner, token: C1.token }, ['packages:write'], `dcheck${ts % 100000}`)).token);
+    const r = await callTool(ai, 'aimeat_package_check_updates', {});
+    assert(!r.isError, `the check runs: ${r.text.slice(0, 300)}`);
+    const o = (r.data?.outcomes as any[] | undefined)?.find(x => x.instance_id === inst1);
+    assert(o?.result === 'current' && o.latest === v2, `the install was compared with R and is on v2: ${JSON.stringify(o)}`);
+    const inst = await call(C1, 'GET', `/v1/instances/${inst1}`, C1.token);
+    assert(inst.status === 200 && inst.body.data.status === 'installed', `the install stays: ${JSON.stringify(inst.body.data).slice(0, 200)}`);
 });
 
 console.log('\nPhase 5 — C1 removed from the group');

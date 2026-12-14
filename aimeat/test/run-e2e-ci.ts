@@ -2253,6 +2253,7 @@ const ALL_SUITES = [
     'test/e2e-connect-serve-loopback.ts',
     'test/e2e-cli-dispatch-reads.ts',        // the CLI handlers run as themselves against the node; each write read back by the owner
     'test/e2e-cli-tool-parity.ts',           // seven CLI tools that lost a field now do what their node MCP tool does
+    'test/e2e-cli-mcp-parity.ts',            // every CLI tool against its node MCP twin: both do it or both refuse it
     // The real daemon says why an agent left it: deleted on the node is recorded and survives a
     // restart, a deactivated account is not, and a recreated agent is not reported.
     'test/e2e-connect-departed.ts',

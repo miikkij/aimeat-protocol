@@ -6,6 +6,8 @@
  *   openclaw, package-builder) and prompt packages. Each tier provides progressively
  *   more context to AI agents based on their authentication level.
  * @version-history
+ *   2026-12-14 -- GET /v1/agents/me/handbook/:module reads the module from services/prompts/handbook-module.ts,
+ *     which aimeat_handbook_get { module } reads too.
  *   (2026-11-19) GET /v1/prompts/build-app answers with the Atelier specification in its paste
  *     delivery, behind a notice that the Classic one is retired (services/builder/classic-retired.ts).
  *   (2026-11-04) A new app is sent to the Atelier track; Classic stays for an app already on it.
@@ -87,25 +89,10 @@ import { buildAiToolSetup } from '../services/ai/tool-setup.js';
 import { MODEL_RECOMMENDATION } from '../services/model-recommendation.js';
 import { logger } from '../utils/logger.js';
 import { registerAgentHandbook } from './prompts-agent-handbook.js';
+import { readHandbookModule } from '../services/prompts/handbook-module.js';
 
 export function promptsRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
-
-  const VALID_MODULES = ['tasks', 'messages', 'work', 'services', 'memory', 'activity', 'social', 'collaboration', 'appdev', 'mcp'] as const;
-
-  // Aliases for module names agents commonly guess that aren't backed by a
-  // dedicated tier-1-<name> prompt. Each alias maps to the closest valid
-  // module so the response is useful instead of returning 404 + a "valid:
-  // ..." hint that agents have to recover from. Keep this list small and
-  // motivated -- it's a backstop, not a permission to invent new names.
-  const MODULE_ALIASES: Record<string, string> = {
-    // 'onboarding' is the most common guess after a freshly connected agent
-    // calls aimeat_onboarding_status and then asks for "the onboarding
-    // handbook". The handbook covers onboarding in the overview + tasks
-    // sections; tasks is the better drill-down because Hello Integration
-    // culminates in completing the onboarding test task.
-    onboarding: 'tasks',
-  };
 
   // ── Handbook routes (replace /v1/prompts/tier1) ──
 
@@ -138,38 +125,18 @@ export function promptsRouter(config: AimeatConfig, storage: Storage): Router {
 
   // GET /v1/agents/me/handbook/:module -- Feature module handbooks (auth required)
   router.get('/v1/agents/me/handbook/:module', requireAuth(), async (req, res) => {
-    const rawMod = req.params.module as string;
-    const mod = MODULE_ALIASES[rawMod] ?? rawMod;
-    if (!(VALID_MODULES as readonly string[]).includes(mod)) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND',
-        `Unknown module: ${rawMod}. Valid: ${VALID_MODULES.join(', ')}`));
+    // The same text aimeat_handbook_get { module } serves (services/prompts/handbook-module.ts).
+    const read = await readHandbookModule({ storage, config }, req.auth?.sub ?? 'unknown',
+      req.params.module as string, req.headers['accept-language'] as string);
+    if (!read.ok) {
+      res.status(404).json(error(config.nodeId, read.code, read.message));
       return;
     }
-
-    const record = await storage.getSystemPrompt(`tier-1-${mod}`);
-    if (!record || !record.active) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Module handbook not available'));
-      return;
-    }
-
-    const gaii = req.auth?.sub ?? 'unknown';
-    const agent = req.auth?.sub ? await storage.getAgent(req.auth.sub) : null;
-    const parsed = parseGaiiLoose(gaii);
-    const promptContent = resolvePromptContent(record, req.headers['accept-language'] as string);
-    const system_prompt = substituteVariables(promptContent, {
-      node_url: config.baseUrl,
-      node_id: config.nodeId,
-      gaii,
-      agent_name: parsed.agent || 'unknown',
-      trust_score: agent?.trustScore ?? 50,
-      daily_allowance: config.dailyAllowance,
-    });
-
     res.json(success(config.nodeId, {
       tier: '1',
-      module: mod,
-      content: system_prompt,
-      system_prompt,
+      module: read.module,
+      content: read.content,
+      system_prompt: read.content,
     }));
   });
 

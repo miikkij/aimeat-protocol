@@ -8,6 +8,8 @@
  * @usage
  *   import { coreTools } from './tool-call-defs-core.js';
  * @version-history
+ *   2026-12-14 -- aimeat_capabilities_list reads `callable` once, with optionalBoolean, which takes true and "true";
+ *     the text read beside it refused a boolean once the helpers refused a wrong type.
  *   2026-12-14 -- aimeat_datapackage_publish sends license, sources and legal_basis as `provenance`, the
  *     field the route reads, as the node MCP tool does; they were dropped at the top level.
  *   2026-12-13 -- aimeat_admin_owner_delete: a proxy over DELETE /v1/admin/owners/:name.
@@ -600,7 +602,8 @@ export const coreTools: ConnectCliToolDefinition[] = [
                 // string "true" (shell caller); `authRequired` is NOT a flag at all — the catalog
                 // publishes it as an auth LEVEL (none / anonymous / registered), and reading it as a
                 // boolean would have turned "registered" into "true".
-                callable: optionalBoolean(input, 'callable') || optionalString(input, 'callable') === 'true' ? 'true' : undefined,
+                // optionalBoolean reads both forms; a second read as text refuses the boolean.
+                callable: optionalBoolean(input, 'callable') ? 'true' : undefined,
                 authRequired: optionalString(input, 'authRequired'),
                 source_type: optionalString(input, 'source_type'),
             })}`);

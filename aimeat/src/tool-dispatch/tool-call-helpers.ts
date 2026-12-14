@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Shared types + input-coercion helpers for the connect-call REST tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-14 -- optionalString, optionalNumber, optionalBoolean, optionalRecord and optionalArray refuse
+ *     a given value of the wrong type (INVALID_INPUT) instead of reading it as left out, as the node
+ *     MCP tools' schemas do (CLI ↔ MCP parity run).
  *   v1.2.0 -- 2026-10-08 -- withProvenanceFields(): ai_provenance and ai_provenance_id onto a write
  *     body, for the routes that record them (aiprov D5).
  *   v1.1.0 -- 2026-10-02 -- taskTodoPayload carries each todo's `effects` (spend, send_as_owner,
@@ -51,18 +54,33 @@ export function requiredString(input: JsonObject, key: string): string {
     return value;
 }
 
+/**
+ * A value that is given (not undefined, not null) and has the wrong type is refused, never read as
+ * left out: until 2026-12-14 the optional readers below answered `undefined` for it, so a call with
+ * `owner_scope: "yes"` ran as if the field was absent and did less than it was asked, while the node
+ * MCP tool refused the same input (the CLI ↔ MCP parity run, test/e2e-cli-mcp-parity.ts).
+ */
+function wrongType(key: string, expected: string, value: unknown): never {
+    throw new Error(`INVALID_INPUT: ${key} must be ${expected}, not ${Array.isArray(value) ? 'an array' : typeof value}`);
+}
+const given = (value: unknown): boolean => value !== undefined && value !== null;
+
 export function optionalString(input: JsonObject, key: string): string | undefined {
     const value = input[key];
-    return typeof value === 'string' && value.trim() !== '' ? value : undefined;
+    if (typeof value === 'string') return value.trim() !== '' ? value : undefined;
+    if (given(value)) wrongType(key, 'text', value);
+    return undefined;
 }
 
 export function optionalNumber(input: JsonObject, key: string): number | undefined {
     const value = input[key];
     if (typeof value === 'number' && Number.isFinite(value)) return value;
-    if (typeof value === 'string' && value.trim() !== '') {
+    if (typeof value === 'string') {
+        if (value.trim() === '') return undefined;
         const parsed = Number(value);
         if (Number.isFinite(parsed)) return parsed;
     }
+    if (given(value)) wrongType(key, 'a number', value);
     return undefined;
 }
 
@@ -73,7 +91,9 @@ export function optionalBoolean(input: JsonObject, key: string): boolean | undef
         const normalized = value.trim().toLowerCase();
         if (normalized === 'true') return true;
         if (normalized === 'false') return false;
+        if (normalized === '') return undefined;
     }
+    if (given(value)) wrongType(key, 'true or false', value);
     return undefined;
 }
 
@@ -84,7 +104,9 @@ export function requiredValue(input: JsonObject, key: string): unknown {
 
 export function optionalRecord(input: JsonObject, key: string): JsonObject | undefined {
     const value = input[key];
-    return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as JsonObject : undefined;
+    if (typeof value === 'object' && value !== null && !Array.isArray(value)) return value as JsonObject;
+    if (given(value)) wrongType(key, 'an object', value);
+    return undefined;
 }
 
 export function requiredRecord(input: JsonObject, key: string): JsonObject {
@@ -99,7 +121,9 @@ export function requiredRecord(input: JsonObject, key: string): JsonObject {
 
 export function optionalArray(input: JsonObject, key: string): unknown[] | undefined {
     const value = input[key];
-    return Array.isArray(value) ? value : undefined;
+    if (Array.isArray(value)) return value;
+    if (given(value)) wrongType(key, 'a list', value);
+    return undefined;
 }
 
 export function requiredArray(input: JsonObject, key: string): unknown[] {

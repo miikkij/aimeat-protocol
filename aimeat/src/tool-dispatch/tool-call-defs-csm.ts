@@ -7,10 +7,13 @@
  *   and the in-use refusal are the node's answer here too. Nothing in this file decides anything.
  * @structure csmCliTools
  * @version-history
+ *   2026-12-14 — aimeat_csm runs checkCsmInput, the node MCP tool's check, before any request: a field
+ *     the action does not take is refused instead of ignored (CLI ↔ MCP parity run).
  *   v1.0.0 — 2026-11-07 — Initial (CSM owner prefix, visibility, versions, csm:write, draft; Jouni, 2026-11-07).
  */
 import type { ConnectCliToolDefinition, JsonObject } from './tool-call-helpers.js';
 import { requiredString, query } from './tool-call-helpers.js';
+import { checkCsmInput } from '../tool-catalog/definitions/csm.js';
 
 /** The fields of input that go into the body under their own names, when present. */
 const pick = (input: JsonObject, keys: readonly string[]): JsonObject =>
@@ -22,6 +25,10 @@ export const csmCliTools: ConnectCliToolDefinition[] = [
         //   POST /v1/csm/draft, POST /v1/csm
         name: 'aimeat_csm',
         handler: ({ client }, input) => {
+            // The node MCP tool's own check: an unknown action, every missing field and every field the
+            // action does not take, named at once. This handler skipped it and ignored such fields.
+            const checked = checkCsmInput(input);
+            if (!checked.ok) return Promise.resolve({ ok: false as const, error: { code: 'INVALID_INPUT', message: checked.message } });
             const action = requiredString(input, 'action');
             // The name, path-encoded; read only by the actions that take one.
             const n = () => encodeURIComponent(requiredString(input, 'name'));

@@ -11,6 +11,8 @@
  *   import { registerAgentTelemetryTools } from './agent-telemetry.js';
  *   registerAgentTelemetryTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, caller);
  * @version-history
+ *   2026-12-14 — aimeat_usage_report refuses a `from` or `to` that is not YYYY-MM-DD with INVALID_INPUT,
+ *     as GET /v1/usage/summary does; it read the report anyway.
  *   2026-11-20 — aimeat_usage_report answers report=value with the value report (services/value/reports.ts).
  *   2026-11-13 — aimeat_agent_telemetry_report calls services/agent/telemetry-append.ts, the gate, the
  *     agent read and the append POST /v1/agents/:name/telemetry runs (structure programme 2026-11, unit 2b).
@@ -43,6 +45,9 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { UnknownReportError } from '../services/usage/usage-read.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
+import { toolError } from './tool-error.js';
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export function registerAgentTelemetryTools(
     mcp: McpServer,
@@ -76,6 +81,11 @@ export function registerAgentTelemetryTools(
         // The human behind this session, whichever principal is speaking. An agent asking about
         // usage is asking about its owner's account, which is the only account it has.
         const ownerGhii = ownerGhiiOf(agentGaii);
+        // The check GET /v1/usage/summary makes: a day that is not YYYY-MM-DD is refused, not read
+        // as a window the caller did not ask for.
+        if ((from !== undefined && !ISO_DAY.test(from)) || (to !== undefined && !ISO_DAY.test(to))) {
+            return toolError('INVALID_INPUT', 'from and to must be YYYY-MM-DD');
+        }
         try {
             const data = await readOwnerReport({ storage, config }, {
                 report, scope: 'owner', ownerGhii, from, to, grain, limit, series: true,
