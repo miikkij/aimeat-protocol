@@ -42624,6 +42624,7 @@ paths:
     get:
       operationId: getPeeringStatus
       summary: Check peering request status
+      description: The operator's own outbound peering request, read by the operator, as the POST that made it is.
       tags: [Federation]
       security:
         - BearerAuth: []
@@ -42636,6 +42637,10 @@ paths:
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
+        '403':
+          description: Operator role required.
+        '404':
+          description: Peering request not found.
 
   /v1/federation/test:
     post:

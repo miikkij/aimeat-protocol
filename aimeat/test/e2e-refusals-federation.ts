@@ -5,12 +5,15 @@
  * @description The refusal of the node operator's federation routes that no suite refused yet
  *   (check:denial-coverage): the genesis peers (request, list, approve, suspend, subscriptions,
  *   remove), the one-time link invites (list, revoke), the policy book rebuild, a peer's
- *   activation and the readiness test of another node. Each route asks for the node operator
+ *   activation, the readiness test of another node and the status of an outbound peering request. Each route asks for the node operator
  *   (requireOperator), so the second principal is a signed-in owner who is not the operator: it
  *   gets 403 ACCESS_DENIED, and the operator's same call passes the gate. A refused write changes
  *   nothing: the genesis peer keeps its status and its subscriptions, and the invite stays open.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-federation
  * @version-history
+ *   v1.1.0 — 2026-12-15 — 7: the status of the operator's outbound peering request is refused to bob
+ *     (403) and to an anonymous caller (401); the operator reads it. Red before the route asked
+ *     requireOperator: bob read the request's addresses and state with 200.
  *   v1.0.0 — 2026-12-15 — Initial
  */
 import * as ed from '@noble/ed25519';
@@ -149,6 +152,25 @@ await test('6. a peer\'s activation and the readiness test of another node: bob 
     assert(probe.status === 403 && probe.code === 'ACCESS_DENIED', `bob tests another node: ${show(probe)}`);
     const ownProbe = await call('POST', '/v1/federation/test', op.token, { target_url: BASE });
     assert(ownProbe.status === 200, `the operator tests a node: ${show(ownProbe)}`);
+});
+
+await test('7. an outbound peering request\'s status: bob is refused and reads nothing of it; the operator reads it', async () => {
+    const made = await call('POST', '/v1/federation/peer/request', op.token, {
+        target_url: 'http://127.0.0.1:9', target_node_id: `aimeat-refusal-peer-${stamp}`, message: 'refusal test',
+    });
+    assert(made.status === 201 && /^peer-req-/.test(String(made.body.data?.request_id)), `the operator requests peering: ${show(made)}`);
+    const id = made.body.data.request_id as string;
+
+    const asBob = await call('GET', `/v1/federation/peer/request/${id}/status`, bob.token);
+    assert(asBob.status === 403 && asBob.code === 'ACCESS_DENIED', `bob reads the operator's peering request: ${show(asBob)}`);
+    assert(!JSON.stringify(asBob.body).includes('127.0.0.1:9') && !JSON.stringify(asBob.body).includes(`aimeat-refusal-peer-${stamp}`),
+        `the refusal carries the request: ${JSON.stringify(asBob.body).slice(0, 300)}`);
+    const anon = await fetch(`${BASE}/v1/federation/peer/request/${id}/status`);
+    assert(anon.status === 401, `an anonymous caller reads the status: ${anon.status}`);
+
+    const own = await call('GET', `/v1/federation/peer/request/${id}/status`, op.token);
+    assert(own.status === 200 && own.body.data.id === id && own.body.data.status === 'pending'
+        && own.body.data.to_node_id === `aimeat-refusal-peer-${stamp}`, `the operator reads the status: ${show(own)} ${JSON.stringify(own.body.data)}`);
 });
 
 finish();

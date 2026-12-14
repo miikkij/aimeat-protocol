@@ -5,6 +5,8 @@
  * @description Federation peer directory + node-to-node introduction/handshake routes (directory,
  *   service-summary, signed introduce, peering-request CRUD, readiness test). Extracted from federation-peer.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-15 — GET /v1/federation/peer/request/:id/status asks requireOperator, as the POST that makes
+ *     the request does: a signed-in owner who is not the operator read the request's addresses and state.
  *   2026-12-14 — A node admitted to a network gets the sum of what every network that links the two
  *     gives (services/federation/network/relations.ts, finding L4 of federation phase 4).
  *   2026-12-13 — A node admitted to a network with an AIMEAT group joins the group at once
@@ -632,8 +634,9 @@ export function registerIntroduceRoutes(router: Router, config: AimeatConfig, st
         emitChange('federation');
     });
 
-    // GET /v1/federation/peer/request/:id/status — check peering request status
-    router.get('/v1/federation/peer/request/:id/status', requireAuth(), async (req, res) => {
+    // GET /v1/federation/peer/request/:id/status — check peering request status. The request is the
+    // operator's own, made by the operator-only POST above, so it is read by the operator alone.
+    router.get('/v1/federation/peer/request/:id/status', requireAuth(), requireOperator(storage), async (req, res) => {
         const id = req.params.id as string;
         const request = await storage.getPeeringRequest(id);
         if (!request) {
