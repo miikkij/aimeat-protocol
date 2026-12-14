@@ -38,6 +38,11 @@
  *   cd aimeat && pnpm check:denial-coverage:report     # report
  *   cd aimeat && pnpm check:denial-coverage:seed       # rewrite `exempt` from today's state (a decision)
  * @version-history
+ *   2026-12-15 -- ROUTE_CEILING 6: the test/e2e-refusals-*.ts suites refuse a second principal on 372
+ *     of the 378 listed routes (an owner who is not the operator, another owner, an agent without the
+ *     scope, a plain member), each with a positive control and, for a write, a read showing nothing
+ *     changed. One of them, GET /v1/federation/peer/request/{id}/status, did not refuse and asks
+ *     requireOperator in the same change. The six left carry their answer.
  *   2026-12-14 -- ROUTE_CEILING 378: POST /v1/ai/decide/rule-proposals/{id}/decline is refused to the
  *     proposing agent and to another owner by test/e2e-ai-decide-decline.ts, so its line left the list.
  *   2026-12-13 -- ROUTE_CEILING 380: a regex `.test(` call no longer cuts a test block
@@ -172,7 +177,7 @@ const OPENAPI = join(ROOT, '..', 'openapi.yaml');
  * How many entries security/route-refusal-exemptions.json may hold. Lower it in the change that
  * deletes entries; raising it is the developer's decision.
  */
-export const ROUTE_CEILING = 378;
+export const ROUTE_CEILING = 6;
 
 interface Exemption {
     /** Why this suite has no denial case. Seeded entries say they are unreviewed, and mean it. */

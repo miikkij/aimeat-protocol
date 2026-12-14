@@ -7,6 +7,7 @@
  *   control, an anonymous 401 is not a refusal of a second principal, a route is tied to the block
  *   that refuses it, and a tool name in a membership test is not a call.
  * @version-history
+ *   v1.0.2 — 2026-12-15 — A path under /acp and /ucp is read as a route.
  *   v1.0.1 — 2026-12-13 — A regex .test( call inside a block does not cut it.
  *   v1.0.0 — 2026-10-16 — Initial (QA audit P3-08, W27, W29).
  */
@@ -66,6 +67,11 @@ describe('route refusals', () => {
     });
     it('a method given before the path, as a helper argument, is read', () => {
         expect([...namedRoutes("await api('POST', '/v1/admin/maintenance', {});", matchers)]).toEqual(['POST /v1/admin/maintenance']);
+    });
+    it('the agent checkout protocols under /acp and /ucp are read as routes', () => {
+        const checkout = routeMatchers(['POST /acp/v1/checkout_sessions', 'PATCH /ucp/v1/checkout-sessions/{id}']);
+        expect([...namedRoutes("await json('/acp/v1/checkout_sessions', { method: 'POST' });", checkout)]).toEqual(['POST /acp/v1/checkout_sessions']);
+        expect([...namedRoutes("await json(`/ucp/v1/checkout-sessions/${id}`, { method: 'PATCH' });", checkout)]).toEqual(['PATCH /ucp/v1/checkout-sessions/{id}']);
     });
     it('a negated status refuses nothing', () => {
         expect(refusalIn("assert(r.status !== 403, 'should pass');")).toEqual({ s401: false, s403: false });
