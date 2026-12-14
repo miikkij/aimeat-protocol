@@ -55,7 +55,7 @@
         "aimeat/src/services/federation/network/agreement-member.ts",
         "aimeat/src/services/federation/network/agreement-handover.ts"
       ],
-      "digest": "sha256:14c689084bdc9e172f4f2811"
+      "digest": "sha256:473da0b9464ed90339f16a1f"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-03",
@@ -110,7 +110,7 @@
         "aimeat/src/services/federation/network/agreement-member.ts",
         "aimeat/src/services/federation/network/agreement-handover.ts"
       ],
-      "digest": "sha256:f7418dcded3dc77513e5b299"
+      "digest": "sha256:43234ba78b63868a11b0fa56"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-14",
@@ -421,7 +421,7 @@
       "aimeat/src/services/agent/identities.ts": "ac6f22fa0ec51abf",
       "aimeat/src/services/federation/network/agreement-hub.ts": "b4cfdaac17c9dd1e",
       "aimeat/src/services/federation/network/agreement-member.ts": "4046fe988ccb6a92",
-      "aimeat/src/services/federation/network/agreement-handover.ts": "54d25f82733e51d2"
+      "aimeat/src/services/federation/network/agreement-handover.ts": "a1b65f57dcc27b7d"
     },
     "03-shared-responsibility.md": {
       "aimeat/src/config/posture.ts": "3d8a72310411e7ad",
@@ -473,7 +473,7 @@
       "aimeat/src/routes/federation-peer/agreements.ts": "8a95f228bcbcca81",
       "aimeat/src/services/federation/network/agreement-hub.ts": "b4cfdaac17c9dd1e",
       "aimeat/src/services/federation/network/agreement-member.ts": "4046fe988ccb6a92",
-      "aimeat/src/services/federation/network/agreement-handover.ts": "54d25f82733e51d2"
+      "aimeat/src/services/federation/network/agreement-handover.ts": "a1b65f57dcc27b7d"
     },
     "05-data-protection.md": {
       "aimeat/src/services/classification/defaults.ts": "a97fe9f8e3f0a15a",
