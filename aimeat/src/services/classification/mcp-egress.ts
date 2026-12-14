@@ -52,18 +52,28 @@
  *   its own and calls of filler text used up the account's minute, and a call holding a password
  *   then left unchecked. Rules an agent or app added now spend a budget of their own
  *   (rule-authors.ts): spending it skips only those rules, and the node's and the person's rules
- *   still run and decide. When the node itself is busy, the call is still sent and marked.
+ *   still run and decide.
+ *   THE NODE'S AND THE PERSON'S RULES RUN OUTSIDE THE MINUTE (decided 2026-12-14). On a loaded
+ *   machine filler text alone spent the account's minute, and a later call left without those rules.
+ *   For a call that leaves they now run whatever the account's and the node's minute has left
+ *   (detect.ts `outsideMinute`); the limit of each rule and of each window of text still holds, so a
+ *   call costs at most eleven windows' limit. Only a rule an agent or app added, or a window's limit,
+ *   can leave a call unchecked now, and such a call is still sent and marked.
  *
  *   COST. With classification on: the node policy and the owner's layer (two reads), and the rules
- *   over at most eleven windows of text. The agent's record is read only when a rule matched. The rule
- *   time is the account's own budget, shared with the classification of what the account writes;
- *   the rules an agent or app added spend the account's second budget for such rules. On
- *   an idle machine one pass is well under a millisecond; the measurement above is the loaded case.
+ *   over at most eleven windows of text. The agent's record is read only when a rule matched. The
+ *   rule time is charged to the account, so its written items wait when the calls spent its minute;
+ *   it is not charged to the node's minute. The rules an agent or app added spend the account's
+ *   second budget for such rules. On an idle machine one pass is well under a millisecond; the
+ *   measurement above is the loaded case.
  * @structure MCP_EGRESS_TEXT · McpEgressInput · McpEgressVerdict · argumentText() · leaveToMcpServer()
  * @usage
  *   const verdict = await leaveToMcpServer({ storage, config }, { caller, ownerInPerson, scopes, server: 'jira', tool: 'create_issue', args });
  *   if (verdict.stopped) return { ok: false, code: verdict.code, message: verdict.message };
  * @version-history
+ *   v1.3.0 — 2026-12-14 — The node's and the person's rules run outside the minute budget for a call
+ *     that leaves, so filler on a loaded machine or a busy node no longer sends a call unchecked past
+ *     them (F-eddbbc17b6, decided 2026-12-14).
  *   v1.2.0 — 2026-12-14 — Rules an agent or app added run on a time budget of their own, so the
  *     calling agent can no longer spend the budget of the node's and the person's rules and send a
  *     call unchecked (secaudit 2026-12, F-eddbbc17b6).
@@ -208,15 +218,16 @@ export async function leaveToMcpServer(deps: Deps, input: McpEgressInput): Promi
     let hit: RuleHit | null = null;
     let deferred = false;
     for (let at = 0; at < text.length; at += REGEX_TEXT - WINDOW_OVERLAP) {
-      // Rules an agent or app added spend a budget of their own (rule-authors.ts), so the caller
-      // cannot spend the budget the node's and the person's rules run on.
-      const run = runRulesByAuthor(policy, target, text.slice(at, at + REGEX_TEXT), { budgetKey: scope });
+      // The node's and the person's rules run outside the minute budget; rules an agent or app added
+      // keep a budget of their own (rule-authors.ts), so the caller cannot use its own rules to hold the node.
+      const run = runRulesByAuthor(policy, target, text.slice(at, at + REGEX_TEXT), { budgetKey: scope, outsideMinute: true });
       deferred ||= run.deferred;
       hit = higherHit(hit, run.hit);
       // Nothing ranks above the most sensitive label, so the rest of the text cannot change the decision.
       if (hit && hit.rank >= top) break;
     }
-    // A rule the budget skipped was not asked: the call goes, and the verdict says so.
+    // A rule a limit skipped (an added rule's minute, or the item's limit) was not asked: the call
+    // goes, and the verdict says so.
     const unchecked = deferred ? { unchecked: true as const } : {};
     if (!hit) return { stopped: false, ...unchecked };
 

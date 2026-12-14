@@ -21,12 +21,16 @@
  *   budget of their own (`rules-added:<account>`), after the node's and the person's rules: spending
  *   it skips only those rules, and the node's and the person's rules still run on the account's
  *   budget. The node's own minute is shared by both groups, so a node that is busy still skips rules,
- *   and the caller answers that as before (a call is sent and marked, a written item waits in a queue).
+ *   and the caller answers that (a written item waits in a queue). A call to an attached MCP server
+ *   runs the node's and the person's rules outside the minute (decided 2026-12-14), so only the
+ *   added rules can be skipped there, and the call is then sent and marked.
  * @structure isAddedRule() · higherHit() · addedRulesBudgetKey() · runRulesByAuthor() · ruleAuthorOf() · withRuleAuthors()
  * @usage
  *   const { hit, deferred } = runRulesByAuthor(policy, target, text, { budgetKey });
  *   const next = withRuleAuthors(level, stored, validated, ruleAuthorOf(actor));
  * @version-history
+ *   v1.1.0 — 2026-12-14 — runRulesByAuthor passes `outsideMinute` to the node's and the person's
+ *     rules only (F-eddbbc17b6, decided 2026-12-14).
  *   v1.0.0 — 2026-12-14 — Initial: rules an agent or app added spend a rule time budget of their own
  *     (secaudit 2026-12, F-eddbbc17b6).
  */
@@ -62,14 +66,16 @@ export function addedRulesBudgetKey(scope: string, account?: string): string {
 /**
  * Run the rules over one item: the node's and the person's rules on the account's budget, then the
  * rules an agent or app added on their own budget. With no added rule this is one runRules call,
- * exactly as before.
+ * exactly as before. `outsideMinute` reaches the node's and the person's rules only: the added
+ * rules keep their minute, so an agent's own slow rule still cannot hold the node.
  */
 export function runRulesByAuthor(
-  policy: ClassificationPolicy, target: ContentLabelTarget, text: string, opts: { budgetKey?: string } = {},
+  policy: ClassificationPolicy, target: ContentLabelTarget, text: string, opts: { budgetKey?: string; outsideMinute?: boolean } = {},
 ): RuleRun {
   const added = policy.rules.filter(isAddedRule);
   if (!added.length) return runRules(policy, target, text, opts);
   const own = runRules({ ...policy, rules: policy.rules.filter(r => !isAddedRule(r)) }, target, text, opts);
+  // `outsideMinute` is not passed on: the added rules stay on their own minute.
   const theirs = runRules({ ...policy, rules: added }, target, text, { budgetKey: addedRulesBudgetKey(target.scope, opts.budgetKey) });
   return { hit: higherHit(own.hit, theirs.hit), deferred: own.deferred || theirs.deferred };
 }

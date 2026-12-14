@@ -9,11 +9,15 @@
  *   it only tightens, sends calls of filler text that use up the account's minute, and a call holding
  *   a password then went out unchecked. Since the decision of 2026-12-14 the rules an agent or app
  *   added run on a budget of their own (rule-authors.ts): the agent spends only that one, its own rule
- *   is what goes unchecked, and the node's rule still stops the password. Red on the old code. The
- *   designed uses beside it stay: the password is stopped, and a call made while the node itself is
- *   busy is still sent and marked unchecked.
+ *   is what goes unchecked, and the node's rule still stops the password. Red on the old code.
+ *   A second decision of 2026-12-14 runs the node's and the person's rules outside the minute budget
+ *   for a call that leaves: filler on a loaded machine, or a node that is busy, no longer sends the
+ *   password unchecked (both cases red on v1.2.0 of mcp-egress.ts). The time still counts for the
+ *   account, so its written items wait as before.
  * @usage cd aimeat && pnpm exec vitest run test/unit/mcp-egress-budget-drain.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-14 — The busy-node case expects the password stopped (it was sent and marked);
+ *     a case for filler on a loaded machine; a case that written items still wait.
  *   v1.1.1 — 2026-12-14 — The busy-node case spends the thread CPU clock too, which the rule budgets
  *     count since detect.ts charges CPU time.
  *   v1.1.0 — 2026-12-14 — The case is a normal test (it was `it.fails`), with a read that the agent's
@@ -82,18 +86,47 @@ describe('the MCP egress check and a rule time budget its caller spends (F-eddbb
     expect((view.stored as { rules: Array<{ addedBy?: string }> }).rules[0]!.addedBy).toBe(BOT);
   }, 60_000);
 
-  it('sends the call marked unchecked when the node itself is busy, as before', async () => {
-    // Other accounts used up the node's minute of rule time. Each rule pass counts a second here, on
-    // the wall clock and on the thread CPU clock the budgets are charged with (detect.ts threadCpuMs).
+  /**
+   * Each rule costs `ms`, on the wall clock and on the thread CPU clock the budgets are charged with
+   * (detect.ts threadCpuMs reads the CPU clock twice per rule, so each reading moves it by `ms`).
+   */
+  function everyRuleCosts(ms: number): void {
     let clock = 0;
-    vi.spyOn(performance, 'now').mockImplementation(() => (clock += 1000));
+    vi.spyOn(performance, 'now').mockImplementation(() => (clock += ms));
     let cpuMicros = 0;
-    vi.spyOn(process, 'threadCpuUsage').mockImplementation(() => ({ user: (cpuMicros += 1_000_000), system: 0 }));
+    vi.spyOn(process, 'threadCpuUsage').mockImplementation(() => ({ user: (cpuMicros += ms * 1000), system: 0 }));
+  }
+  const everyPassCostsASecond = (): void => everyRuleCosts(1000);
+
+  it('stops it when the node itself is busy: the node\'s and the person\'s rules run outside the minute budget', async () => {
+    // Other accounts used up the node's minute of rule time. Until the decision of 2026-12-14 the
+    // call then went out marked unchecked; a call that leaves now runs those rules all the same.
+    everyPassCostsASecond();
     for (let i = 0; i < 20; i++) {
       const who = `user${i}@${N}`;
       runRules(defaultPolicy(), memoryTarget(who, 'notes'), 'text', { budgetKey: who });
     }
     vi.restoreAllMocks();
-    expect(await ask({ body: PASSWORD })).toEqual({ stopped: false, unchecked: true });
+    expect(await ask({ body: PASSWORD })).toMatchObject({ stopped: true, code: 'CLASSIFIED' });
+  });
+
+  it('stops it after filler calls on a loaded machine spent the account\'s minute', async () => {
+    // A loaded machine: each rule costs 100 ms, under the item's limit, and ten filler calls spend
+    // the account's 3 seconds of the minute.
+    everyRuleCosts(100);
+    for (let i = 0; i < 10; i++) await ask({ filler: 'plain words '.repeat(100) });
+    expect(runRules(defaultPolicy(), memoryTarget(ALICE, 'notes'), 'text', { budgetKey: ALICE }).deferred).toBe(true);
+    const result = await ask({ body: PASSWORD });
+    vi.restoreAllMocks();
+    expect(result).toMatchObject({ stopped: true, code: 'CLASSIFIED' });
+  });
+
+  it('the egress time still counts for the account, so its written items wait as before', async () => {
+    everyRuleCosts(100);
+    for (let i = 0; i < 10; i++) await ask({ filler: 'plain words '.repeat(100) });
+    // The classifier of a written item keeps the budget: the account's minute is spent, the item waits.
+    const run = runRules(defaultPolicy(), memoryTarget(ALICE, 'notes'), PASSWORD, { budgetKey: ALICE });
+    vi.restoreAllMocks();
+    expect(run.deferred).toBe(true);
   });
 });

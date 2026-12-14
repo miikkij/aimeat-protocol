@@ -35,6 +35,8 @@
  * @structure RuleHit · RuleRun · REGEX_TEXT · ruleApplies() · matchRules() · runRules() · resetRegexBudgets()
  * @usage const { hit, deferred } = runRules(policy, target, text, { budgetKey }); if (hit) await setLabel(deps, ruleActor, target, { label: hit.label });
  * @version-history
+ *   v1.7.0 — 2026-12-14 — runRules takes `outsideMinute`: the rules run whatever the minute has left,
+ *     and their time is charged to the account alone (mcp-egress.ts; F-eddbbc17b6, decided 2026-12-14).
  *   v1.6.0 — 2026-12-14 — The item, account and node budgets are charged with the calling thread's
  *     CPU time (process.threadCpuUsage), not wall time: a paused process used an item's budget up and
  *     deferred it (doc-mxmqjs3ohnif). The per-minute window and the per-rule limit stay wall clock,
@@ -240,8 +242,16 @@ export function matchRules(policy: ClassificationPolicy, target: ContentLabelTar
  * keyword-rules-no-time-limit). A keyword rule is built from escaped words, so it cannot backtrack
  * and runs without the vm time limit; only its time is counted. `budgetKey` names the account an
  * organism belongs to; without it an organism is its own key, as before.
+ *
+ * `outsideMinute` runs the rules whatever the account's and the node's minute has left: a call to an
+ * attached MCP server cannot wait in a queue, so a spent minute would send it unchecked (decided
+ * 2026-12-14). The item's limit and each rule's limit still hold, and the time is charged to the
+ * account, so the account's written items wait when its minute is spent; the node's minute is not
+ * charged, so one account's calls do not hold back the classification of every other account.
  */
-export function runRules(policy: ClassificationPolicy, target: ContentLabelTarget, text: string, opts: { budgetKey?: string } = {}): RuleRun {
+export function runRules(
+  policy: ClassificationPolicy, target: ContentLabelTarget, text: string, opts: { budgetKey?: string; outsideMinute?: boolean } = {},
+): RuleRun {
   const body = text.length > MAX_TEXT ? text.slice(0, MAX_TEXT) : text;
   const regexBody = body.length > REGEX_TEXT ? body.slice(0, REGEX_TEXT) : body;
   const key = budgetKeyOf(target.scope, opts.budgetKey);
@@ -263,7 +273,7 @@ export function runRules(policy: ClassificationPolicy, target: ContentLabelTarge
     }
     // The wall clock decides only which minute a charge belongs to; the charge itself is CPU time.
     const now = performance.now();
-    const left = scopeLeft(key, now);
+    const left = opts.outsideMinute ? Infinity : scopeLeft(key, now);
     if (left <= 0) {
       sayOnce(`${key}\u0000budget`, 'was skipped: the rules of this account used up their time for this minute', { scope: target.scope, key: target.key });
       deferred = true;
@@ -284,7 +294,8 @@ export function runRules(policy: ClassificationPolicy, target: ContentLabelTarge
     // it would hold the thread for its limit again and again while the budget hardly moved.
     const took = hit === null ? Math.max(cpu, limit) : cpu;
     spent += took;
-    chargeScope(key, took, now);
+    if (opts.outsideMinute) charge(key, took, now);
+    else chargeScope(key, took, now);
     if (!hit) continue;
     if (!best || r > best.rank) best = { label: rule.minLabel, rank: r, rules: [rule.id] };
     else if (r === best.rank) best.rules.push(rule.id);

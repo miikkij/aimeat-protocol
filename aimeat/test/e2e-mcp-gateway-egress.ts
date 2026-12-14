@@ -177,10 +177,11 @@ try {
     assert(!middle!.includes(plain), 'the digest is not the plain SHA-256 of the arguments, which anyone could recompute');
   });
 
-  // The detection rules have a time budget per account per minute (classification/detect.ts), counted
-  // in wall clock, and a call the budget skipped goes unchecked. On a machine at 100% CPU one pass
-  // took up to 300 ms, so this suite lets only five calls of alice's agents reach the rules (1a, 2a,
-  // 2b, 2e, 3e); every other call is the owner's own or is refused before the rules run.
+  // The detection rules have a time budget per account per minute (classification/detect.ts). Since
+  // 2026-12-14 a call to an outside server runs the node's and the person's rules outside that budget,
+  // so a spent minute no longer sends these calls unchecked. The suite still lets only five calls of
+  // alice's agents reach the rules (1a, 2a, 2b, 2e, 3e); every other call is the owner's own or is
+  // refused before the rules run.
   console.log('\n2. Content the classification keeps on the node is stopped');
   await test('2a. An agent cleared for Internal sends a password: 403 CLASSIFIED with the label and the rule, no content, the far side never asked', async () => {
     const reached = upstreamCalls;
