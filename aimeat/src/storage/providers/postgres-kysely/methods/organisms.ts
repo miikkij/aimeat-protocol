@@ -7,6 +7,10 @@
  *   from the Prisma implementation against the same tables. deleteOrganism cascades to memberships /
  *   join-requests / reputation / board rows / all `organism.{id}.*` memory + versions + schema locks.
  * @version-history
+ *   2026-12-14 — addOrganismMemberName and removeOrganismMemberName: one name onto or off the member
+ *     list (and the admins list) in one statement, so two membership changes at once both stay.
+ *     addOrganismOwnerName and removeOrganismOwnerName do the same for the owner list; the removal's
+ *     condition refuses one that would leave no owner, also when two run at once.
  *   2026-12-13 — A membership change (create, update, delete, the organism's delete) is handed to
  *     storage/membership-change.ts after the write (federation phase 3, as the SQLite twin).
  *   2026-12-13 — listJoinRequestsOfAccount: the requests an account made, for its data export.
@@ -66,6 +70,10 @@ function toOrg(r: Selectable<Organism>): OrganismRecord {
     semantic: (r.semantic ?? undefined) as OrganismRecord['semantic'], archived: r.archived ? true : undefined,
     archivedAt: isoOpt(r.archivedAt), archivedBy: r.archivedBy ?? undefined, createdAt: iso(r.createdAt), updatedAt: iso(r.updatedAt),
   };
+}
+/** The owner list in SQL, with the fallback toOrg reads: an empty list counts `creatorGhii` as its one owner. */
+function ownersOf() {
+  return sql<string[]>`(CASE WHEN cardinality(coalesce(${sql.ref('owners')}, '{}'::text[])) > 0 THEN ${sql.ref('owners')} ELSE ARRAY[${sql.ref('creatorGhii')}]::text[] END)`;
 }
 function toMember(r: Selectable<OrganismMembership>): OrganismMembershipRecord {
   return {
@@ -163,6 +171,97 @@ export const organismMethods = {
         .where('id', '=', id).returning('admins').execute();
       return rows[0] ? (rows[0].admins ?? []) : null;
     } catch (err) { throw dbError('changeOrganismAdmins', err); }
+  },
+  /**
+   * One name onto the member list (and, with `admin`, onto the admins list) in ONE statement. Each
+   * writer of the member list wrote the whole list from the organism it had read earlier, so of two
+   * changes at the same moment the later one put back the list it had read and the other was lost.
+   * The statement reads the lists as they are when it runs. A name already there stays in place, and
+   * `updatedAt` moves only when a list changed. Null when there is no such organism.
+   */
+  async addOrganismMemberName(this: PostgresKyselyStorage, id: string, name: string, opts?: { admin?: boolean }): Promise<OrganismRecord | null> {
+    try {
+      const has = (col: 'members' | 'admins') => sql<boolean>`(${name}::text = ANY(coalesce(${sql.ref(col)}, '{}'::text[])))`;
+      const added = (col: 'members' | 'admins') =>
+        sql<string[]>`CASE WHEN ${has(col)} THEN ${sql.ref(col)} ELSE array_append(coalesce(${sql.ref(col)}, '{}'::text[]), ${name}::text) END`;
+      const changed = opts?.admin ? sql<boolean>`(NOT ${has('members')} OR NOT ${has('admins')})` : sql<boolean>`(NOT ${has('members')})`;
+      const set: Record<string, unknown> = {
+        members: added('members'),
+        updatedAt: sql`CASE WHEN ${changed} THEN ${new Date()} ELSE ${sql.ref('updatedAt')} END`,
+      };
+      if (opts?.admin) set.admins = added('admins');
+      const rows = await this.db.updateTable('Organism').set(set as never).where('id', '=', id).returningAll().execute();
+      return rows[0] ? toOrg(rows[0]) : null;
+    } catch (err) { throw dbError('addOrganismMemberName', err); }
+  },
+  /**
+   * One name off the member list and the admins list in ONE statement, for the reason
+   * addOrganismMemberName gives. A name on neither list changes nothing, `updatedAt` included.
+   * Null when there is no such organism.
+   */
+  async removeOrganismMemberName(this: PostgresKyselyStorage, id: string, name: string): Promise<OrganismRecord | null> {
+    try {
+      const has = (col: 'members' | 'admins') => sql<boolean>`(${name}::text = ANY(coalesce(${sql.ref(col)}, '{}'::text[])))`;
+      const rows = await this.db.updateTable('Organism').set({
+        members: sql<string[]>`array_remove(coalesce(${sql.ref('members')}, '{}'::text[]), ${name}::text)`,
+        admins: sql<string[]>`array_remove(coalesce(${sql.ref('admins')}, '{}'::text[]), ${name}::text)`,
+        updatedAt: sql`CASE WHEN ${has('members')} OR ${has('admins')} THEN ${new Date()} ELSE ${sql.ref('updatedAt')} END`,
+      } as never).where('id', '=', id).returningAll().execute();
+      return rows[0] ? toOrg(rows[0]) : null;
+    } catch (err) { throw dbError('removeOrganismMemberName', err); }
+  },
+  /**
+   * One name onto the owner list in ONE statement, onto the member list (unless `member` is false)
+   * and off the admins list in the same statement, for the reason addOrganismMemberName gives. An
+   * empty owner list counts `creatorGhii` as its one owner. `updatedAt` moves only when a list
+   * changed. Null when there is no such organism.
+   */
+  async addOrganismOwnerName(this: PostgresKyselyStorage, id: string, name: string, opts?: { member?: boolean }): Promise<OrganismRecord | null> {
+    try {
+      const seat = opts?.member !== false;
+      const owners = ownersOf();
+      const isOwner = sql<boolean>`(${name}::text = ANY(${owners}))`;
+      const isMember = sql<boolean>`(${name}::text = ANY(coalesce(${sql.ref('members')}, '{}'::text[])))`;
+      const isAdmin = sql<boolean>`(${name}::text = ANY(coalesce(${sql.ref('admins')}, '{}'::text[])))`;
+      const changed = seat ? sql<boolean>`(NOT ${isOwner} OR NOT ${isMember} OR ${isAdmin})` : sql<boolean>`(NOT ${isOwner} OR ${isAdmin})`;
+      const set: Record<string, unknown> = {
+        owners: sql<string[]>`CASE WHEN ${isOwner} THEN ${owners} ELSE array_append(${owners}, ${name}::text) END`,
+        admins: sql<string[]>`array_remove(coalesce(${sql.ref('admins')}, '{}'::text[]), ${name}::text)`,
+        updatedAt: sql`CASE WHEN ${changed} THEN ${new Date()} ELSE ${sql.ref('updatedAt')} END`,
+      };
+      if (seat) set.members = sql<string[]>`CASE WHEN ${isMember} THEN ${sql.ref('members')} ELSE array_append(coalesce(${sql.ref('members')}, '{}'::text[]), ${name}::text) END`;
+      const rows = await this.db.updateTable('Organism').set(set as never).where('id', '=', id).returningAll().execute();
+      return rows[0] ? toOrg(rows[0]) : null;
+    } catch (err) { throw dbError('addOrganismOwnerName', err); }
+  },
+  /**
+   * One name off the owner list in ONE statement whose condition holds the last-owner rule: the row
+   * changes only while the name is an owner and another owner remains. A second removal at the same
+   * moment waits for the first one's row lock and then reads the row the first one wrote, so of two
+   * removals that would together leave no owner, the second changes nothing. `creatorGhii` follows
+   * the first remaining owner; `keepAsAdmin` seats the name as an admin in the same statement. When
+   * nothing changed, the answer is the organism as it is. Null when there is no such organism.
+   */
+  async removeOrganismOwnerName(this: PostgresKyselyStorage, id: string, name: string, opts?: { keepAsAdmin?: boolean }): Promise<OrganismRecord | null> {
+    try {
+      const owners = ownersOf();
+      const rest = sql<string[]>`array_remove(${owners}, ${name}::text)`;
+      const set: Record<string, unknown> = {
+        owners: rest,
+        creatorGhii: sql<string>`(${rest})[1]`,
+        updatedAt: new Date(),
+      };
+      if (opts?.keepAsAdmin) {
+        set.admins = sql<string[]>`array_append(array_remove(coalesce(${sql.ref('admins')}, '{}'::text[]), ${name}::text), ${name}::text)`;
+      }
+      const rows = await this.db.updateTable('Organism').set(set as never).where('id', '=', id)
+        .where(sql<boolean>`${name}::text = ANY(${owners})`)
+        .where(sql<boolean>`cardinality(${rest}) > 0`)
+        .returningAll().execute();
+      if (rows[0]) return toOrg(rows[0]);
+      const row = await this.db.selectFrom('Organism').selectAll().where('id', '=', id).executeTakeFirst();
+      return row ? toOrg(row) : null;
+    } catch (err) { throw dbError('removeOrganismOwnerName', err); }
   },
   /**
    * The whole cascade in ONE transaction, with no step allowed to fail on its own, and true only when

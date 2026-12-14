@@ -13,6 +13,8 @@
  * @structure ensureSsoMembership(storage, conn, ownerName) — idempotent, best-effort for callers.
  * @usage await ensureSsoMembership(storage, conn, ghii.ownerName);
  * @version-history
+ *   v1.0.1 — 2026-12-14 — The person's name goes onto the organism's member list as the list is now
+ *     (storage addOrganismMemberName), so a member change made at the same moment is not lost.
  *   v1.0.0 — 2026-08-23 — Initial (BR-04 phases 2-3).
  */
 import { randomUUID } from 'node:crypto';
@@ -45,9 +47,9 @@ export async function ensureSsoMembership(storage: Storage, conn: SsoConnectionR
       joinedAt: now,
       invitedBy: `sso:${conn.id}`,
     });
-    if (!organism.members.includes(ownerName)) {
-      await storage.updateOrganism(conn.organismId, { members: [...organism.members, ownerName], updatedAt: now });
-    }
+    // One name onto the list as it is now: written from the organism read above, a member who left
+    // or was removed meanwhile came back onto the list.
+    await storage.addOrganismMemberName(conn.organismId, ownerName);
     emitChange('organisms');
   } catch (err) {
     // Best-effort by contract: a broken organism must not refuse a valid sign-in or provision.

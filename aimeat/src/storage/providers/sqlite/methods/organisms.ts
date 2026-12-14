@@ -8,6 +8,12 @@
  * @structure organismMethods
  * @usage Object.assign(SqliteStorage.prototype, organismMethods) in ../index.ts
  * @version-history
+ *   2026-12-14 — addOrganismMemberName and removeOrganismMemberName: one name onto or off the member
+ *     list (and the admins list) in one transaction, so two membership changes at once both stay.
+ *     addOrganismOwnerName and removeOrganismOwnerName do the same for the owner list; the removal
+ *     refuses one that would leave no owner, also when two run at once.
+ *     updateOrganism reads the row with nothing awaited before its write, so it no longer writes a
+ *     member list changed meanwhile back to the one it read.
  *   2026-12-13 — A membership change (create, update, delete, the organism's delete) is handed to
  *     storage/membership-change.ts after the write (federation phase 3, as the PostgreSQL twin).
  *   2026-12-13 — listJoinRequestsOfAccount: the requests an account made, for its data export.
@@ -128,8 +134,12 @@ export const organismMethods = {
   },
 
   async updateOrganism(this: SqliteStorage, id: string, updates: Partial<OrganismRecord>): Promise<OrganismRecord | null> {
-    const existing = await this.getOrganism(id);
-    if (!existing) return null;
+    // The row is read and written back with nothing awaited between: this writes every column, so a
+    // pause after the read let a member list change made by addOrganismMemberName or
+    // removeOrganismMemberName meanwhile be written over with the list read before it.
+    const row = this.db.prepare('SELECT * FROM organisms WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const existing = this.deserializeOrganism(row);
     const updated = { ...existing, ...updates, id: existing.id };
     this.db.prepare(
       `UPDATE organisms SET name = ?, description = ?, type = ?, location = ?, interests = ?,
@@ -172,6 +182,102 @@ export const organismMethods = {
       if (change.add !== undefined) list = [...list.filter(a => a !== change.add), change.add];
       this.db.prepare('UPDATE organisms SET admins = ?, updatedAt = ? WHERE id = ?').run(JSON.stringify(list), new Date().toISOString(), id);
       return list;
+    });
+    return txn();
+  },
+
+  /**
+   * One name onto the member list (and, with `admin`, onto the admins list). The read and the write
+   * run in one synchronous transaction with nothing awaited between them, so a membership change
+   * made at the same moment stays, as the PostgreSQL twin's single statement does. A name already
+   * there stays in place, and `updatedAt` moves only when a list changed.
+   */
+  async addOrganismMemberName(this: SqliteStorage, id: string, name: string, opts?: { admin?: boolean }): Promise<OrganismRecord | null> {
+    const txn = this.db.transaction((): OrganismRecord | null => {
+      const row = this.db.prepare('SELECT members, admins FROM organisms WHERE id = ?').get(id) as { members: string | null; admins: string | null } | undefined;
+      if (!row) return null;
+      const members = JSON.parse(row.members || '[]') as string[];
+      const admins = JSON.parse(row.admins || '[]') as string[];
+      const addMember = !members.includes(name);
+      const addAdmin = !!opts?.admin && !admins.includes(name);
+      if (addMember || addAdmin) {
+        this.db.prepare('UPDATE organisms SET members = ?, admins = ?, updatedAt = ? WHERE id = ?').run(
+          JSON.stringify(addMember ? [...members, name] : members), JSON.stringify(addAdmin ? [...admins, name] : admins),
+          new Date().toISOString(), id,
+        );
+      }
+      return this.deserializeOrganism(this.db.prepare('SELECT * FROM organisms WHERE id = ?').get(id) as Record<string, unknown>);
+    });
+    return txn();
+  },
+
+  /** One name off the member list and the admins list, in one synchronous transaction as above. */
+  async removeOrganismMemberName(this: SqliteStorage, id: string, name: string): Promise<OrganismRecord | null> {
+    const txn = this.db.transaction((): OrganismRecord | null => {
+      const row = this.db.prepare('SELECT members, admins FROM organisms WHERE id = ?').get(id) as { members: string | null; admins: string | null } | undefined;
+      if (!row) return null;
+      const members = JSON.parse(row.members || '[]') as string[];
+      const admins = JSON.parse(row.admins || '[]') as string[];
+      if (members.includes(name) || admins.includes(name)) {
+        this.db.prepare('UPDATE organisms SET members = ?, admins = ?, updatedAt = ? WHERE id = ?').run(
+          JSON.stringify(members.filter(m => m !== name)), JSON.stringify(admins.filter(a => a !== name)),
+          new Date().toISOString(), id,
+        );
+      }
+      return this.deserializeOrganism(this.db.prepare('SELECT * FROM organisms WHERE id = ?').get(id) as Record<string, unknown>);
+    });
+    return txn();
+  },
+
+  /**
+   * One name onto the owner list, onto the member list (unless `member` is false) and off the admins
+   * list, in one synchronous transaction as above. An empty owner list counts `creatorGhii` as its
+   * one owner (parseOwners). `updatedAt` moves only when a list changed.
+   */
+  async addOrganismOwnerName(this: SqliteStorage, id: string, name: string, opts?: { member?: boolean }): Promise<OrganismRecord | null> {
+    const txn = this.db.transaction((): OrganismRecord | null => {
+      const row = this.db.prepare('SELECT owners, creatorGhii, members, admins FROM organisms WHERE id = ?').get(id) as
+        { owners: string | null; creatorGhii: string; members: string | null; admins: string | null } | undefined;
+      if (!row) return null;
+      const owners = parseOwners(row.owners, row.creatorGhii);
+      const members = JSON.parse(row.members || '[]') as string[];
+      const admins = JSON.parse(row.admins || '[]') as string[];
+      const addOwner = !owners.includes(name);
+      const addMember = opts?.member !== false && !members.includes(name);
+      const dropAdmin = admins.includes(name);
+      if (addOwner || addMember || dropAdmin) {
+        const nextOwners = addOwner ? [...owners, name] : owners;
+        this.db.prepare('UPDATE organisms SET owners = ?, creatorGhii = ?, members = ?, admins = ?, updatedAt = ? WHERE id = ?').run(
+          JSON.stringify(nextOwners), nextOwners[0], JSON.stringify(addMember ? [...members, name] : members),
+          JSON.stringify(admins.filter(a => a !== name)), new Date().toISOString(), id,
+        );
+      }
+      return this.deserializeOrganism(this.db.prepare('SELECT * FROM organisms WHERE id = ?').get(id) as Record<string, unknown>);
+    });
+    return txn();
+  },
+
+  /**
+   * One name off the owner list while another owner remains, in one synchronous transaction: the
+   * check and the write run with nothing awaited between them, so of two removals that would
+   * together leave no owner, the second changes nothing, as the PostgreSQL twin's condition does.
+   * `creatorGhii` follows the first remaining owner; `keepAsAdmin` seats the name as an admin.
+   */
+  async removeOrganismOwnerName(this: SqliteStorage, id: string, name: string, opts?: { keepAsAdmin?: boolean }): Promise<OrganismRecord | null> {
+    const txn = this.db.transaction((): OrganismRecord | null => {
+      const row = this.db.prepare('SELECT owners, creatorGhii, admins FROM organisms WHERE id = ?').get(id) as
+        { owners: string | null; creatorGhii: string; admins: string | null } | undefined;
+      if (!row) return null;
+      const owners = parseOwners(row.owners, row.creatorGhii);
+      const rest = owners.filter(o => o !== name);
+      if (owners.includes(name) && rest.length > 0) {
+        const admins = JSON.parse(row.admins || '[]') as string[];
+        this.db.prepare('UPDATE organisms SET owners = ?, creatorGhii = ?, admins = ?, updatedAt = ? WHERE id = ?').run(
+          JSON.stringify(rest), rest[0], JSON.stringify(opts?.keepAsAdmin ? [...admins.filter(a => a !== name), name] : admins),
+          new Date().toISOString(), id,
+        );
+      }
+      return this.deserializeOrganism(this.db.prepare('SELECT * FROM organisms WHERE id = ?').get(id) as Record<string, unknown>);
     });
     return txn();
   },

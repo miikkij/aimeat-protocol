@@ -32,6 +32,8 @@
  *   const r = await requestAccess({ storage, config }, req.auth, { access, ownerName, via }, message);
  *   const d = await reviewJoinRequest({ storage, config }, organism, requestId, 'approved', { owner, principal });
  * @version-history
+ *   2026-12-14 — An approval puts the requester's name onto the member list as the list is when the
+ *     write runs (storage addOrganismMemberName), so a writer outside the lock loses nothing either.
  *   2026-12-14 — reviewJoinRequest decides and writes inside one review lock per organism, and reads the
  *     request, the membership, the member count and the member list inside it: a second decision of the
  *     same request is 409 ALREADY_REVIEWED, two approvals cannot pass the member limit together, and a
@@ -312,9 +314,9 @@ export async function reviewJoinRequest(
           id: uuidv4(), organismId: organism.id, ghii: request.ghii, role: 'member', status: 'active', joinedAt: now,
         });
       }
-      if (!current.members.includes(request.ghii)) {
-        await storage.updateOrganism(organism.id, { members: [...current.members, request.ghii], updatedAt: now });
-      }
+      // One name onto the list as it is when the write runs, so a writer that takes no lock (an
+      // invitation accepted, a single sign-on join) loses nothing either.
+      await storage.addOrganismMemberName(organism.id, request.ghii);
     });
     return { ok: true, request, now };
   });

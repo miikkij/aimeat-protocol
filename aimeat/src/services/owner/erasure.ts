@@ -23,6 +23,10 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-14 — Taking the erased account off an organism changes its owner, member and admin lists
+ *     one name at a time, as they are when each change runs (storage removeOrganismOwnerName,
+ *     addOrganismOwnerName, removeOrganismMemberName), so an owner added or a member change made at
+ *     the same moment stays. The successor of a sole owner is chosen from the lists as they are then.
  *   2026-12-14 — The person's persistent identifier and its log are forgotten (step person_log, federation
  *     phase 4): a new person under the freed name gets a new identifier.
  *   2026-12-13 — At the end, the peers that may hold the person's member account are told to erase it
@@ -309,27 +313,26 @@ async function removeAccountFromOrganism(
   const heldIt = owners.some(o => erased.has(o));
   if (!heldIt && !admins.some(a => erased.has(a)) && !members.some(m => erased.has(m))) return 'none';
 
+  // Every list changes one name at a time, as it is when each change runs (organism.repository.ts),
+  // so an owner added or a member who joined or left meanwhile is neither lost nor put back: written
+  // whole from the organism read above, an owner added during the erasure was lost. Both spellings of
+  // the erased account go. The storage removal of an owner refuses to leave no owner and then still
+  // lists the name: that is the sole owner, and the successor, chosen from the lists as they are now,
+  // holds it first. The successor is seated as a member and taken off the admins list in the same
+  // change; the pseudonym is not a member, because it is nobody.
   let outcome: OrganismOutcome = 'removed';
-  let nextOwners = owners.filter(o => !erased.has(o));
-  if (heldIt && nextOwners.length === 0) {
-    const successor = [...admins, ...members].find(c => !erased.has(c) && !c.startsWith(ERASED_PARTY_PREFIX));
-    nextOwners = [successor ?? erasedPartyPseudonym()];
+  let successor: string | undefined;
+  for (const spelling of erased) {
+    const after = await storage.removeOrganismOwnerName(organism.id, spelling);
+    if (!after || !(after.owners?.length ? after.owners : [after.creatorGhii]).includes(spelling)) continue;
+    successor = [...after.admins, ...after.members].find(c => !erased.has(c) && !c.startsWith(ERASED_PARTY_PREFIX));
     outcome = successor ? 'handed-on' : 'orphaned';
+    await storage.addOrganismOwnerName(organism.id, successor ?? erasedPartyPseudonym(), { member: !!successor });
+    await storage.removeOrganismOwnerName(organism.id, spelling);
   }
-
-  const kept = (xs: string[]) => xs.filter(x => !erased.has(x));
-  // An owner is not also an admin, and every owner is a member: the two rules ownershipFields()
-  // keeps. The pseudonym is not a member, because it is nobody.
-  const seated = nextOwners.filter(o => !o.startsWith(ERASED_PARTY_PREFIX));
-  await storage.updateOrganism(organism.id, {
-    owners: nextOwners,
-    creatorGhii: nextOwners[0],
-    admins: kept(admins).filter(a => !nextOwners.includes(a)),
-    members: [...new Set([...kept(members), ...seated])],
-    updatedAt: new Date().toISOString(),
-  });
-  if (outcome === 'handed-on') {
-    const membership = await storage.getMembership(organism.id, nextOwners[0]);
+  for (const spelling of erased) await storage.removeOrganismMemberName(organism.id, spelling);
+  if (successor) {
+    const membership = await storage.getMembership(organism.id, successor);
     if (membership) await storage.updateMembership(membership.id, { role: 'creator', status: 'active' });
   }
   return outcome;

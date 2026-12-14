@@ -32,6 +32,9 @@
  *   const r = await createOrganismRecord({ storage, config }, ownerName, { name, visibility });
  *   if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
  * @version-history
+ *   2026-12-14 — Joining an open organism and leaving one change its member list by that one name, as
+ *     the list is now (storage addOrganismMemberName, removeOrganismMemberName), so a member change
+ *     made at the same moment is not lost.
  *   2026-12-12 — A member list raised to anyone asks what the organism's own level asks, on create as
  *     on update: the label's cap (409 LABEL_CAPS_AUDIENCE) and the publish gate. Held back, the list
  *     keeps its level and the request asks for it, with the organism's own request when both are held
@@ -603,10 +606,7 @@ export async function joinOrganism(
       status: 'active',
       joinedAt: now,
     });
-    await storage.updateOrganism(id, {
-      members: [...organism.members, joinerOwner],
-      updatedAt: now,
-    });
+    await storage.addOrganismMemberName(id, joinerOwner);
     emitChange('organisms');
     // Two feeds, because two people had something happen. The joiner joined; the creator gained a
     // member, which is news on THEIR account and would otherwise reach them only if they went and
@@ -666,14 +666,9 @@ export async function leaveOrganism(
   await placeKeepsDepartedContent(deps, id, leaverOwner);
   await storage.deleteMembership(membership.id);
 
-  const updates: Partial<OrganismRecord> = {
-    members: organism.members.filter(m => m !== leaverOwner),
-    updatedAt: new Date().toISOString(),
-  };
-  if (organism.admins.includes(leaverOwner)) {
-    updates.admins = organism.admins.filter(a => a !== leaverOwner);
-  }
-  await storage.updateOrganism(id, updates);
+  // The leaver's name off the lists as they are now, never the lists read before: written from the
+  // organism the caller read, a member who joined meanwhile was dropped (organism.repository.ts).
+  await storage.removeOrganismMemberName(id, leaverOwner);
   // Two grants outlive the membership row and both behave like membership: the leaver's agents stay
   // listed on the organism, where every membership gate reads them as members in their own right,
   // and the workspace-role consents granted to the leaver are owned by each workspace's creator.

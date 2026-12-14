@@ -2,22 +2,28 @@
  * @file src/services/organism/member-list-lock.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description One organism's member list changes one at a time. The organism record holds its member
- *   list as an array, and a writer reads the organism, changes the list and writes it whole, so two
- *   writers at once lose one change: a join request approved while a member was removed wrote the
- *   removed member back into the list (secaudit 2026-12, portion 9, F-8af25e9954 and the change-prover
- *   of its fix). The writers that take this lock read the organism again inside it.
+ * @description One organism's membership decisions run one at a time. A writer used to read the
+ *   organism, change its member list and write the list whole, so two writers at once lost one change:
+ *   a join request approved while a member was removed wrote the removed member back into the list
+ *   (secaudit 2026-12, portion 9, F-8af25e9954 and the change-prover of its fix). Since 2026-12-14
+ *   every writer changes the owner, member and admin lists one name at a time in storage
+ *   (addOrganismOwnerName, removeOrganismOwnerName, addOrganismMemberName, removeOrganismMemberName,
+ *   changeOrganismAdmins), which needs no lock; the owner removal holds the last-owner rule in its
+ *   own condition. This lock guards what is decided from a read around such a change: the request's
+ *   status and the member count of a join request review, and the membership row of a removal. The
+ *   writers that take it read again inside it.
  *
  *   The lock is the run lock of services/workflow/engine-lock.ts: in this process the changes of one
  *   organism wait in order, and across processes the holder also holds the lease
- *   `lease.wf-run.member-list.<organismId>`.
+ *   `lease.wf-run.member-list.<organismId>`. It is not re-entrant: code inside it must not take it again.
  *
  *   Taken by: the join request review (services/organism-join-requests/requests.ts) and the member
- *   removal (member-remove.ts). The other writers of the list (an accepted invitation, a direct add,
- *   single sign-on, ownership changes, erasure) do not take it yet.
+ *   removal (member-remove.ts).
  * @structure inMemberListOrder
  * @usage const out = await inMemberListOrder(storage, config, organismId, async () => { ... });
  * @version-history
+ *   v1.1.0 -- 2026-12-14 -- The owner, member and admin lists change by name in storage; the lock now
+ *     guards only the decisions around them in the join request review and the member removal.
  *   v1.0.0 -- 2026-12-14 -- Initial: moved from the join request review's own lock, and taken by the
  *     member removal too (secaudit 2026-12, portion 9).
  */

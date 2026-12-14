@@ -11,6 +11,10 @@
  *   - PendingApproval methods: create/get/list/update plus listOverduePendingApprovals
  *
  * @version-history
+ *   2026-12-14 — addOrganismMemberName and removeOrganismMemberName: one name onto or off the member
+ *     list atomically, so two membership changes at the same moment both stay. addOrganismOwnerName
+ *     and removeOrganismOwnerName do the same for the owner list, and the removal never leaves an
+ *     organism without an owner.
  *   2026-12-13 — listJoinRequestsOfAccount: the requests an account made, for its data export (the
  *     rows eraseJoinRequestsOfAccount deletes).
  *   2026-12-11 — changeOrganismAdmins: one name in or out of the admins list atomically (secaudit
@@ -37,6 +41,36 @@ export interface OrganismRepository {
   updateOrganism(id: string, updates: Partial<OrganismRecord>): Promise<OrganismRecord | null>;
   /** One name in (`add`) or out (`remove`) of the admins list, atomically; the list after it, or null. */
   changeOrganismAdmins(id: string, change: { add?: string; remove?: string }): Promise<string[] | null>;
+  /**
+   * One name onto the organism's member list (and, with `admin`, onto its admins list), in one
+   * atomic change, so a membership change made at the same moment stays. A name already on a list
+   * stays where it is. Answers the organism after the change, null when there is no such organism.
+   * Every writer of the member list uses this or removeOrganismMemberName, never a whole list from
+   * a copy it read earlier.
+   */
+  addOrganismMemberName(id: string, name: string, opts?: { admin?: boolean }): Promise<OrganismRecord | null>;
+  /**
+   * One name off the organism's member list and off its admins list, in one atomic change. A name
+   * on neither list changes nothing. Answers the organism after the change, null when there is no
+   * such organism.
+   */
+  removeOrganismMemberName(id: string, name: string): Promise<OrganismRecord | null>;
+  /**
+   * One name onto the organism's owner list, in one atomic change: the name also goes onto the member
+   * list (unless `member` is false, for the erasure pseudonym, which is nobody) and off the admins
+   * list, because an owner is a member and not an admin. A name already an owner stays where it is.
+   * A record whose owner list is empty counts its `creatorGhii` as its one owner, as organismOwners()
+   * does. Answers the organism after the change, null when there is no such organism.
+   */
+  addOrganismOwnerName(id: string, name: string, opts?: { member?: boolean }): Promise<OrganismRecord | null>;
+  /**
+   * One name off the organism's owner list, in one atomic change, and only while another owner
+   * remains: a removal that would leave no owner changes nothing, also when two removals run at
+   * once, so the answer still lists the name. `creatorGhii` follows the first remaining owner. With
+   * `keepAsAdmin` the name goes onto the admins list in the same change. Answers the organism after
+   * the change, null when there is no such organism.
+   */
+  removeOrganismOwnerName(id: string, name: string, opts?: { keepAsAdmin?: boolean }): Promise<OrganismRecord | null>;
   deleteOrganism(id: string): Promise<boolean>;
   createMembership(record: OrganismMembershipRecord): Promise<OrganismMembershipRecord>;
   getMembership(organismId: string, ghii: string): Promise<OrganismMembershipRecord | null>;

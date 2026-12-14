@@ -21,6 +21,9 @@
  *   const membership = await createNameInvitation(storage, config, { organism, inviterGhii, inviteeRaw, role, workspaces });
  *   await revokeDepartedMemberAccess(storage, config, { organism, departing });
  * @version-history
+ *   2026-12-14 — Accepting a named invitation and a direct add put the person's name onto the
+ *     organism's member list as the list is now (storage addOrganismMemberName), not the list the
+ *     caller read, so a member change made at the same moment is not lost.
  *   2026-12-13 — A name invitation by a home GHII of another node goes to that person's member account
  *     here (federation phase 2); one with no member account yet is refused with NO_MEMBER_ACCOUNT on a
  *     node that gives member accounts, and with the old 400 INVALID_INPUT on a node that does not.
@@ -699,11 +702,9 @@ export async function acceptNameInvitation(
   const invitee = membership.ghii;
   const now = new Date().toISOString();
   await storage.updateMembership(membership.id, { status: 'active', joinedAt: now, invitedWorkspaces: [] });
-  await storage.updateOrganism(organism.id, {
-    members: [...new Set([...organism.members, invitee])],
-    admins: membership.role === 'admin' ? [...new Set([...organism.admins, invitee])] : organism.admins,
-    updatedAt: now,
-  });
+  // One name onto the lists as they are now: written from the organism the caller read, a member
+  // removed meanwhile came back onto the list (organism.repository.ts addOrganismMemberName).
+  await storage.addOrganismMemberName(organism.id, invitee, { admin: membership.role === 'admin' });
   const granted = await applyInvitationWorkspaceGrants(storage, config, {
     orgId: organism.id, grants: membership.invitedWorkspaces ?? [],
     grantee: invitee, invitedBy: membership.invitedBy ?? invitee,
@@ -793,11 +794,7 @@ export async function addOrganismMember(
       role, status: 'active', invitedBy: input.inviterGhii, joinedAt: now,
     });
   }
-  await storage.updateOrganism(input.organism.id, {
-    members: [...new Set([...input.organism.members, invitee])],
-    admins: role === 'admin' ? [...new Set([...input.organism.admins, invitee])] : input.organism.admins,
-    updatedAt: now,
-  });
+  await storage.addOrganismMemberName(input.organism.id, invitee, { admin: role === 'admin' });
   const grantedWorkspaces = await applyInvitationWorkspaceGrants(storage, config, {
     orgId: input.organism.id, grants, grantee: invitee, invitedBy: input.inviterGhii,
   });

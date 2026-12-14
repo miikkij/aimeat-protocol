@@ -6,6 +6,9 @@
  *   email invitations, provisioned-code ("key") invitations, and the PUBLIC invitation token flow.
  *   Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-14 — A key's account joining and a cancelled key's account leaving change the organism's
+ *     member list by that one name, as the list is now (storage addOrganismMemberName,
+ *     removeOrganismMemberName), so a member change made at the same moment is not lost.
  *   2026-12-13 — GET /:id/workspace-access (one workspace and ?all=1) and POST /:id/workspace-access/decision
  *     ask mayManageAccessRequests (services/organism-read/workspace-access-requests.ts), the rule
  *     aimeat_workspace_access asks too, instead of writing it out; the answers are the same (coherence
@@ -714,11 +717,7 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     // Join the organism (mirrors the accept handler: membership row + roster arrays in sync).
     const nowIso = new Date().toISOString();
     await storage.createMembership({ id: uuidv4(), organismId: id, ghii: uname, role: orgRole, status: 'active', invitedBy: inviter, joinedAt: nowIso });
-    await storage.updateOrganism(id, {
-      members: [...new Set([...organism.members, uname])],
-      admins: orgRole === 'admin' ? [...new Set([...organism.admins, uname])] : organism.admins,
-      updatedAt: nowIso,
-    });
+    await storage.addOrganismMemberName(id, uname, { admin: orgRole === 'admin' });
 
     // Grant the selected workspaces (creator-owned viewer/contributor consents — shared core). The
     // grants were authorized against the minter at the top of this handler.
@@ -827,11 +826,7 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
       }
       const m = await storage.getMembership(id, inv.provisionedOwner);
       if (m) await storage.deleteMembership(m.id);
-      await storage.updateOrganism(id, {
-        members: gate.organism.members.filter(x => x !== inv.provisionedOwner),
-        admins: gate.organism.admins.filter(x => x !== inv.provisionedOwner),
-        updatedAt: new Date().toISOString(),
-      });
+      await storage.removeOrganismMemberName(id, inv.provisionedOwner);
       // The one way an account is deleted (services/owner/erasure.ts): its memory, consents, sessions,
       // grants and audit rows go with it, which the storage cascade alone does not reach (secaudit
       // 2026-10, C7).

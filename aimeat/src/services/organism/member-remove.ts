@@ -22,6 +22,8 @@
  * @usage
  *   const out = await removeOrganismMember(storage, config, { organism, callerOwner, targetRaw, ban });
  * @version-history
+ *   v1.4.0 -- 2026-12-14 -- The member list loses the removed name in storage, as the list is when the
+ *     change runs (storage removeOrganismMemberName), so every other writer's change stays.
  *   v1.3.0 -- 2026-12-14 -- The membership and the member list change in the organism's member-list
  *     lock, from the list read inside it (member-list-lock.ts; secaudit 2026-12, portion 9).
  *   v1.2.0 -- 2026-12-08 -- The apps the removed member answered for stay the organism's, in custody
@@ -99,23 +101,17 @@ export async function removeOrganismMember(
   // What the member wrote into the organism's workspaces stays the organism's, before the
   // membership goes (services/workspace/place-held.ts).
   await placeKeepsDepartedContent({ storage, config }, organism.id, target);
-  const now = new Date().toISOString();
-  // The membership and the organism's member list change in the organism's member-list lock, from the
-  // list as it is inside it: written from the copy read before, a join approval that landed meanwhile
-  // was lost, and the approval wrote a member removed meanwhile back into the list (secaudit 2026-12,
-  // portion 9).
+  // The membership and the organism's member list change in the organism's member-list lock, which the
+  // join request review takes too, and the list loses this one name as it is when the change runs:
+  // written from the copy read before, a join that landed meanwhile was lost, and an approval wrote a
+  // member removed meanwhile back into the list (secaudit 2026-12, portion 9).
   await inMemberListOrder(storage, config, organism.id, async () => {
     if (ban) {
       await storage.updateMembership(membership.id, { status: 'banned', role: 'member' });
     } else {
       await storage.deleteMembership(membership.id);
     }
-    const current = (await storage.getOrganism(organism.id)) ?? organism;
-    await storage.updateOrganism(organism.id, {
-      members: current.members.filter(m => m !== target),
-      admins: current.admins.filter(a => a !== target),
-      updatedAt: now,
-    });
+    await storage.removeOrganismMemberName(organism.id, target);
   });
   // The agents and the workspace grants, which the roster arrays above do not reach.
   await revokeDepartedMemberAccess(storage, config, { organism, departing: target });

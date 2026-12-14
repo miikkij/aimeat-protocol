@@ -25,6 +25,8 @@
  * @structure inviteAcceptRouter(config, storage, deps): the two public routes
  * @usage app.use(inviteAcceptRouter(config, storage, { findWsEntry }));
  * @version-history
+ *   2026-12-14 — Joining the organism adds the accepter's name to its member list as the list is now
+ *     (storage addOrganismMemberName), so a member change made at the same moment is not lost.
  *   2026-12-10 — The rate limit reads its setting (rate_limits.invite_accept; config/usage-limits.ts), so the operator can change it; the default is unchanged.
  *   2026-12-02 — The accept takes `request_code: true`, which mails a code to the invited address and makes
  *     nothing, and then `code` in place of a password: the account is made with the address verified and
@@ -488,9 +490,8 @@ export function inviteAcceptRouter(config: AimeatConfig, storage: Storage, deps:
         role: inv.orgRole, status: 'active', invitedBy: inv.invitedBy, joinedAt: nowIso,
       });
     }
-    const nextMembers = [...new Set([...organism.members, ownerName])];
-    const nextAdmins = inv.orgRole === 'admin' ? [...new Set([...organism.admins, ownerName])] : organism.admins;
-    await storage.updateOrganism(organismId, { members: nextMembers, admins: nextAdmins, updatedAt: nowIso });
+    // One name onto the lists as they are now, never the lists read before (organism.repository.ts).
+    await storage.addOrganismMemberName(organismId, ownerName, { admin: inv.orgRole === 'admin' });
 
     // Apply the workspace grants (resolve each workspace's creator = the consent owner — shared core).
     const grantedWs = await applyInvitationWorkspaceGrants(storage, config, { orgId: organismId, grants: inv.workspaces, grantee: ownerName, invitedBy: inv.invitedBy });

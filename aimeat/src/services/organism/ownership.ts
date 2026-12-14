@@ -30,6 +30,11 @@
  *   if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
  *
  * @version-history
+ *   v2.3.0 — 2026-12-14 — An owner change adds or removes one name on the owner, member and admin
+ *     lists as they are when the change runs (storage addOrganismOwnerName, removeOrganismOwnerName),
+ *     instead of writing the three lists whole from the organism the caller read, so two owner or
+ *     member changes at once both stay. The storage removal refuses one that would leave no owner,
+ *     also when two run at once, and the caller answers LAST_OWNER.
  *   v2.2.0 — 2026-12-11 — removeOrganismOwner hands the organism-level meta records the owner's copy
  *     decides (the team record, the README, the gates) to the organism before the role changes, so an
  *     owner change keeps them (services/workspace/place-held.ts placeKeepsDemotedMeta).
@@ -85,18 +90,6 @@ export interface AddOwnerOptions {
   performedBy?: string;
 }
 
-/** The organism fields that follow from an owner list. `creatorGhii` is the mirror, nothing else. */
-function ownershipFields(owners: string[], admins: string[], members: string[]) {
-  return {
-    owners,
-    creatorGhii: owners[0],
-    // An owner is not also an admin: holding both is the state that made the two lists disagree.
-    admins: admins.filter(a => !owners.includes(a)),
-    members: [...new Set([...members, ...owners])],
-    updatedAt: new Date().toISOString(),
-  };
-}
-
 /**
  * Add `target` to the organism's owners. Additive: every existing owner keeps everything, which is
  * the whole point — bringing in a second pair of hands should not cost the first pair anything.
@@ -131,10 +124,9 @@ export async function addOrganismOwner(
     return { ok: false, status: 404, code: 'NOT_MEMBER', message: 'Target must be an active member of this organism' };
   }
 
-  const next = [...owners, name];
   let membershipCreated = false;
   const now = new Date().toISOString();
-  await storage.transaction(async () => {
+  const after = await storage.transaction(async () => {
     if (membership) {
       await storage.updateMembership(membership.id, { role: 'creator', status: 'active' });
     } else {
@@ -144,8 +136,14 @@ export async function addOrganismOwner(
       });
       membershipCreated = true;
     }
-    await storage.updateOrganism(organism.id, ownershipFields(next, organism.admins, organism.members));
+    // One name onto the owner and member lists and off the admins list, as they are when the change
+    // runs (organism.repository.ts addOrganismOwnerName): written whole from the organism the caller
+    // read, an owner added or a member changed meanwhile was lost or put back.
+    return storage.addOrganismOwnerName(organism.id, name);
   });
+  if (!after) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Organism not found' };
+  const next = organismOwners(after);
+  const before = next.filter(o => o !== name);
 
   await notify(storage, `${name}@${config.nodeId}`, {
     type: 'organism_ownership_transferred',
@@ -154,7 +152,7 @@ export async function addOrganismOwner(
     i18n: { key: 'organism_owner_added_you', orgVars: { org: organism.id } },
   });
   // Everyone who already held it is told, because gaining a co-owner is not a private event.
-  for (const existing of owners) {
+  for (const existing of before) {
     await notify(storage, `${existing}@${config.nodeId}`, {
       type: 'organism_ownership_transferred',
       title: `${name} is now an owner of "${organism.name}"${opts.performedBy ? ` (${opts.performedBy})` : ''}`,
@@ -190,20 +188,28 @@ export async function removeOrganismOwner(
     };
   }
 
-  const next = owners.filter(o => o !== name);
   const membership = await storage.getMembership(organism.id, name);
   // What this owner's copy decides for the organism (the team record first of all, which only an
   // owner's copy decides) stays the organism's, before the role changes (place-held.ts).
   await placeKeepsDemotedMeta({ storage, config }, organism.id, name, 'admin');
-  await storage.transaction(async () => {
-    if (membership) await storage.updateMembership(membership.id, { role: 'admin' });
-    await storage.updateOrganism(organism.id, {
-      ...ownershipFields(next, organism.admins, organism.members),
-      // The departing owner keeps a seat as admin, so they are re-added to the list the previous
-      // line just filtered them out of.
-      admins: [...new Set([...organism.admins.filter(a => !next.includes(a)), name])],
-    });
+  // One name off the owner list as it is when the change runs, and only while another owner remains
+  // (organism.repository.ts removeOrganismOwnerName); the departing owner keeps a seat as admin in the
+  // same change. Of two owners removed at once from the list read before, the later write put back the
+  // owner the other change had removed; now the storage condition refuses the one that would leave no
+  // owner, and the answer still names the owner, which is LAST_OWNER here.
+  const after = await storage.transaction(async () => {
+    const out = await storage.removeOrganismOwnerName(organism.id, name, { keepAsAdmin: true });
+    if (out && !organismOwners(out).includes(name) && membership) await storage.updateMembership(membership.id, { role: 'admin' });
+    return out;
   });
+  if (!after) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Organism not found' };
+  if (organismOwners(after).includes(name)) {
+    return {
+      ok: false, status: 400, code: 'LAST_OWNER',
+      message: 'An organism always has an owner. Add another one first, or delete the organism.',
+    };
+  }
+  const next = organismOwners(after);
 
   await notify(storage, `${name}@${config.nodeId}`, {
     type: 'organism_ownership_transferred',
