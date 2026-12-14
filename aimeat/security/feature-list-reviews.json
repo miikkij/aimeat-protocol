@@ -172,7 +172,7 @@
       "digest": "sha256:6c4708e8a1080e88b1d91392"
     },
     "9. AI on the node": {
-      "reviewedOn": "2026-12-12",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/src/tool-catalog/definitions/living.ts",
         "aimeat/src/tool-catalog/definitions/calibrator.ts",
@@ -198,7 +198,7 @@
         "aimeat/src/tool-catalog/definitions/ai-models.ts",
         "aimeat/src/tool-catalog/definitions/decide.ts"
       ],
-      "digest": "sha256:eb86eb69b88f115a511d340f"
+      "digest": "sha256:bb7fef49d6df5eb12b6d4d11"
     },
     "10. Apps": {
       "reviewedOn": "2026-12-14",
@@ -293,7 +293,7 @@
         "aimeat/src/routes/agents/purchase-limit.ts",
         "aimeat/src/commerce/session-record.ts"
       ],
-      "digest": "sha256:cd11d4ae1b2feae52d0619e2"
+      "digest": "sha256:daf0199569b0553b8c792555"
     },
     "15. Bookkeeping and business": {
       "reviewedOn": "2026-12-14",
@@ -1081,7 +1081,7 @@
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
       "aimeat/src/services/ai/transcription.ts": "994b10f23a26e665",
       "aimeat/src/services/ai/voice.ts": "a205419e75269b84",
-      "aimeat/src/routes/ai.ts": "438589fb1ceceffa",
+      "aimeat/src/routes/ai.ts": "355408dad5038284",
       "aimeat/src/routes/llm-proxy.ts": "920497d2312922fc",
       "aimeat/src/routes/ai-providers.ts": "223c9be9d18fb28c",
       "aimeat/src/routes/ai-decide.ts": "a24ebb94effd126a",
@@ -1203,7 +1203,7 @@
       "aimeat/src/tool-catalog/definitions/exchange.ts": "c3c1c9721aefc495",
       "aimeat/src/routes/commerce-webhooks.ts": "eb7d6fb62c9695f2",
       "aimeat/src/services/morsel.ts": "3d5e33c362495127",
-      "aimeat/src/routes/commerce.ts": "959473c8376ca127",
+      "aimeat/src/routes/commerce.ts": "791a01136974132c",
       "aimeat/src/routes/exchange.ts": "24b56cee74596649",
       "aimeat/src/routes/commerce-beneficiaries.ts": "275433a2ba59d0c5",
       "aimeat/src/routes/disputes.ts": "3c507796d3ddbacb",

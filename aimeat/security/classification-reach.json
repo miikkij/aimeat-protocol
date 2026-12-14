@@ -182,9 +182,9 @@
     },
     "src/mcp/commerce.ts": {
       "reads": {
-        "getMemory": 2
+        "getMemory": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Payment settings (the secret is never returned), app-id key names, and a tool manifest returned only when it is the caller's own or public. The manifest read-to-update moved to src/services/app-tools/publish.ts on 2026-12-14."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Payment settings (the secret is never returned). The manifest reads moved to src/services/app-tools/publish.ts and src/services/app-tools/read.ts on 2026-12-14."
     },
     "src/mcp/core-resources.ts": {
       "reads": {
@@ -206,12 +206,6 @@
         "getMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V1): the reads that hand content to a caller pass the classification reader; the other reads here serve a write or the node's own bookkeeping."
-    },
-    "src/mcp/operator-config.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The owner's AI settings record, read to update it."
     },
     "src/routes/admin.ts": {
       "reads": {
@@ -903,6 +897,12 @@
       },
       "why": "A classification loader (TARGET-082 V1): it loads and passes the reader it takes; every caller hands it one. Since 2026-10-22 (secaudit 2026-10, r49) a record hidden from the viewer is replaced by the viewer's own record at the same key, which goes on through the same reader. 2026-11-08 (secaudit2026nov08b round 15b): readAiFile asks through storedFileShownTo, which adds the labels a data package version keeps for a package file, when its caller passes the config (every caller in src/ does)."
     },
+    "src/services/ai/operator-ai-config.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Moved 2026-12-14 from src/mcp/operator-config.ts (reviewed there 2026-09-29, TARGET-082 V4), the node's own read: the owner's AI settings record, read to show its safe fields and to update it."
+    },
     "src/services/ai/policy-store.ts": {
       "reads": {
         "getMemory": 2
@@ -1050,6 +1050,12 @@
         "getMemory": 1
       },
       "why": "Moved 2026-12-14 from src/mcp/commerce.ts (reviewed there 2026-09-29, TARGET-082 V4), the node's own read: the owner's own tool manifest, read only for its version number before the publish writes the next one. No content reaches a model or a caller."
+    },
+    "src/services/app-tools/read.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Moved 2026-12-14 from src/mcp/commerce.ts (reviewed there 2026-09-29, TARGET-082 V4), the node's own read: a tool manifest returned only when it is the caller's own or public, and not from an app the operator hid."
     },
     "src/services/app-ui/service.ts": {
       "reads": {

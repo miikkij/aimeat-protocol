@@ -341,6 +341,9 @@ await test('11b. CLI: another owner reads the public manifest by a bare owner na
     assert(user.ok === true && user.data?.app === `${seller.owner}/${FILE}`, `user:owner: ${JSON.stringify(user).slice(0, 300)}`);
     const missing = await asOther({ app_id: `${seller.owner}/no-such-app-${STAMP}` });
     assert(missing.ok === false && missing.error?.code === 'APP_TOOLS_NOT_FOUND', `unknown app: ${JSON.stringify(missing).slice(0, 300)}`);
+    // The route behind it refuses a caller with no session.
+    const anon = await json(`/v1/commerce/app-tools/${encodeURIComponent(`${seller.owner}/${APP}`)}`);
+    assert(anon.status === 401, `GET /v1/commerce/app-tools/:app_id with no session: ${anon.status}`);
 });
 
 await test('12. …a visitor reads it by the owner\'s GHII, and the tool published over the CLI is called', async () => {

@@ -897,12 +897,7 @@
         "why": "The site sync route (siteLbEnabled), which test/api-full.ts holds to 404 while LB mode is off, and the FTN client (ftnEnabled), which builds an OIDC client and mounts no router."
       }
     },
-    "app-record-key": {
-      "src/tool-dispatch/tool-call-defs-commerce.ts": {
-        "count": 1,
-        "why": "The CLI dispatch of aimeat_app_tools_get builds the key it sends to the REST memory route, and tries each name the app can be stored under (appFilenameCandidates). The publish builds no key since 2026-12-14: PUT /v1/commerce/app-tools/:app_id decides it."
-      }
-    },
+    "app-record-key": {},
     "child-env": {
       "src/services/content/extract-video.ts": {
         "count": 1,

@@ -102,7 +102,6 @@ const EXEMPT = new Set([
   'src/mcp/memory-extended.ts',
   'src/mcp/oauth.ts',
   'src/mcp/oauth-token-revoke.ts',     // extraction out of oauth.ts (max-file-lines): the token revocation endpoint
-  'src/mcp/operator-config.ts',
   'src/mcp/skills.ts',
   'src/mcp/wallet-extended.ts',
 ]);
