@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:70a924cc9e7dbf16dae7659e"
+      "digest": "sha256:f5c09ad46e09d72314af93e1"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-13",
@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:992ead33789ea55064af5b07"
+      "digest": "sha256:f2e4a6be14a81006b9079fd8"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-13",
@@ -425,7 +425,7 @@
       "digest": "sha256:e5e051b90b29888d43b64f05"
     },
     "24. Data classification": {
-      "reviewedOn": "2026-12-03",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/src/services/classification/defaults.ts",
         "aimeat/src/services/classification/levels.ts",
@@ -436,7 +436,7 @@
         "aimeat/src/tool-catalog/definitions/classification.ts",
         "aimeat/src/services/classify-on-write.ts"
       ],
-      "digest": "sha256:ac973c1c693e74d23a9019a4"
+      "digest": "sha256:42b63299b0a6c557f3344a5b"
     }
   },
   "promises": [
@@ -999,13 +999,13 @@
       "aimeat/src/services/knowledge/restrict-audience-keep.ts": "a02ed75567223728",
       "aimeat/src/services/knowledge/review-reach.ts": "9f91f2540d55f3a9",
       "aimeat/src/services/knowledge/shared.ts": "0b3433f142b984b4",
-      "aimeat/src/services/knowledge/sharing.ts": "272f248c13c730f4",
+      "aimeat/src/services/knowledge/sharing.ts": "7da4c82be42b3ebb",
       "aimeat/src/services/living/author-prompt.ts": "bff6c29be56cd5fc",
       "aimeat/src/services/living/author.ts": "5b762b1d6a7c7009",
       "aimeat/src/services/living/config-publish.ts": "b4d529f25f59438c",
       "aimeat/src/services/living/pulse-spend.ts": "781fcc66e70d149f",
       "aimeat/src/services/living/pulse.ts": "7d8b4523bc0a245f",
-      "aimeat/src/services/living/source-labels.ts": "b2022864fb46dc7d",
+      "aimeat/src/services/living/source-labels.ts": "b5fa90a75dfebb17",
       "aimeat/src/services/organism/app-join.ts": "255c948804c3ad67"
     },
     "7. The agent fleet": {
@@ -1120,7 +1120,7 @@
       "aimeat/src/data/library-packs/sdk-datapackage.ts": "8745980bcb990116",
       "aimeat/src/data/library-packs/sdk-decide.ts": "9ec6d0ab969e6504",
       "aimeat/src/data/library-packs/sdk-intake-connect.ts": "ae9a3d20b28b0610",
-      "aimeat/src/data/library-packs/sdk-labels.ts": "d39a9e6c25c4e52a",
+      "aimeat/src/data/library-packs/sdk-labels.ts": "22c1a15ec66425fa",
       "aimeat/src/data/library-packs/sdk-living.ts": "5f2f8349bc116812",
       "aimeat/src/data/library-packs/sdk-offline.ts": "760a82cccc306020",
       "aimeat/src/data/library-packs/sdk-parties.ts": "44523bd4cfd1cf45",
@@ -1374,10 +1374,10 @@
     },
     "24. Data classification": {
       "aimeat/src/services/classification/defaults.ts": "851cf51b1f331380",
-      "aimeat/src/services/classification/levels.ts": "fdec7ded5eb8b0a5",
+      "aimeat/src/services/classification/levels.ts": "575cf17adc9ccf79",
       "aimeat/src/services/classification/external-ai.ts": "6ce3e98eb475a54e",
       "aimeat/src/data/classification-packs.ts": "867f50da2922eb61",
-      "aimeat/src/services/classification-run/audience-settle.ts": "4d48f95d6b426f0d",
+      "aimeat/src/services/classification-run/audience-settle.ts": "4b5ad27ed804386f",
       "aimeat/src/services/classification-run/classifier.ts": "3671d4a417649d32",
       "aimeat/src/services/classification-run/scan.ts": "4a1961275529658a",
       "aimeat/src/services/classification-run/switch.ts": "a2b6b4c5d5c7ecfa",
