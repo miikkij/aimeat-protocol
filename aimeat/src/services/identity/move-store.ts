@@ -19,7 +19,8 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { updateRecord } from '../record-cas.js';
-import { PERSON_GAII } from './person-store.js';
+import { PERSON_GAII, storedHomeLog } from './person-store.js';
+import { verifyPersonLog } from './person-log.js';
 import { FEDERATION_ADDRESSES_KEY, FEDERATION_PROVIDER } from '../federation/member-account/lookup.js';
 
 /** An unconfirmed request is dropped after this many days. */
@@ -42,6 +43,8 @@ export interface MoveIn {
   /** The old home and the person's address there. */
   from: { node_id: string; url: string; ghii: string };
   state: 'asked' | 'moving' | 'done' | 'failed';
+  /** Moved with the person's move key, without the old home (move-key.ts). */
+  by_key?: boolean;
   asked_at: string;
   confirmed_at?: string;
   done_at?: string;
@@ -51,6 +54,11 @@ export interface MoveIn {
   peers?: PeerTold[];
   error?: string;
 }
+
+/** A record or file the new home did not take (its limits, or a key it held already): the old home keeps it. */
+export interface KeptBack { owner: string; key: string; kind: 'record' | 'file' }
+/** At most this many are named; past it the old home keeps nothing back by name, and the page says how many were refused. */
+export const KEPT_BACK_MAX = 10_000;
 
 /** What one peer of the old home answered to the person's new log. */
 export interface PeerTold { node: string; outcome: 'followed' | 'no_account' | 'unreachable' | 'refused'; at: string }
@@ -63,6 +71,8 @@ export interface MoveOut {
   ghii: string;
   to: { node_id: string; url: string; key: string; ghii: string };
   state: 'waiting' | 'confirmed' | 'done' | 'cancelled';
+  /** The person moved with their move key, without this node (moved-notice.ts leftByKey). */
+  by_key?: boolean;
   asked_at: string;
   confirmed_at?: string;
   done_at?: string;
@@ -76,6 +86,8 @@ export interface MoveOut {
   agents?: { from: string; to: string }[];
   /** What each peer answered to the new log (move-home.ts tellPeers). */
   peers?: PeerTold[];
+  /** What the new home did not take, kept here when the moved data is removed. */
+  kept_back?: KeptBack[];
   counts?: { records: number; files?: number; agents: number; morsels: number; refused?: number };
 }
 
@@ -89,6 +101,11 @@ export async function getMoveIn(storage: Storage, personId: string): Promise<Mov
 /** Write the new home's record with `mutate` on the stored one (null when none). */
 export async function putMoveIn(storage: Storage, personId: string, mutate: (cur: MoveIn | null) => MoveIn): Promise<MoveIn> {
   return updateRecord(storage, PERSON_GAII, IN_PREFIX + personId, parseIn, cur => mutate(cur), { tag: TAG }) as Promise<MoveIn>;
+}
+
+/** Every move into this node, for the round (a few per person at most). */
+export async function listMoveIns(storage: Storage): Promise<MoveIn[]> {
+  return (await storage.listMemory(PERSON_GAII, { prefix: IN_PREFIX })).map(r => parseIn(r.value)).filter((x): x is MoveIn => !!x);
 }
 
 export async function getMoveOut(storage: Storage, ghii: string): Promise<MoveOut | null> {
@@ -115,8 +132,15 @@ export async function listMoveOuts(storage: Storage): Promise<MoveOut[]> {
  */
 export async function movedAgent(storage: Storage, ghii: string, gaii: string): Promise<string | null> {
   const out = await getMoveOut(storage, ghii);
-  if (!out || (out.state !== 'confirmed' && out.state !== 'done')) return null;
-  return out.agents?.find(a => a.from === gaii)?.to ?? null;
+  const listed = out && (out.state === 'confirmed' || out.state === 'done') ? out.agents?.find(a => a.from === gaii)?.to : undefined;
+  if (listed) return listed;
+  // After the move record's 90 days: the person's log kept here names every move of their agents.
+  const log = await storedHomeLog(storage, ghii);
+  const read = log ? await verifyPersonLog(log) : null;
+  if (!read?.ok) return null;
+  let to: string | null = null;
+  for (const m of read.state.agentMoves) if (m.from === (to ?? gaii)) to = m.to;
+  return to;
 }
 
 /**

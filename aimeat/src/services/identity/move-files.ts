@@ -23,7 +23,7 @@ import type { PeerInfo } from '../federation.js';
 import { logger } from '../../utils/logger.js';
 import { writeStorageFile } from '../stored-files/write.js';
 import type { MoveDeps } from './move-home.js';
-import type { MoveIn, MoveOut } from './move-store.js';
+import type { KeptBack, MoveIn, MoveOut } from './move-store.js';
 import { sendMove } from './move-wire.js';
 
 /** One page's bytes, under the move answer cap (move-wire.ts MOVE_ANSWER_MAX_BYTES) once in base64. */
@@ -87,23 +87,24 @@ const levelHere = (v: string): StorageFileRecord['visibility'] => (v === 'public
 /** The new home: take every page of files and write each file once it is whole. */
 export async function pullFiles(
   deps: MoveDeps, peer: PeerInfo, move: MoveIn, ownerOf: ReadonlyMap<string, string>,
-): Promise<{ files: number; refused: number }> {
+): Promise<{ files: number; refused: number; keptBack: KeptBack[] }> {
   let cursor: FileCursor | null = { source: 0, after: null, key: null, offset: 0 };
   let files = 0;
   let refused = 0;
+  const keptBack: KeptBack[] = [];
   let open: { owner: string; key: string; size: number; parts: Buffer[]; got: number; slice: FileSlice } | null = null;
   const finish = async (): Promise<void> => {
     if (!open) return;
     const f = open;
     open = null;
     const owner = ownerOf.get(f.owner);
-    if (!owner || f.got !== f.size) { refused++; return; }
+    if (!owner || f.got !== f.size) { refused++; keptBack.push({ owner: f.owner, key: f.key, kind: 'file' }); return; }
     const written = await writeStorageFile({ storage: deps.storage, config: deps.config }, owner, {
       key: f.key, data: Buffer.concat(f.parts), mimeType: f.slice.mime_type || 'application/octet-stream',
       visibility: levelHere(f.slice.visibility), tags: f.slice.tags.filter(t => typeof t === 'string').slice(0, 50),
     });
     if (written.ok) files++;
-    else { refused++; logger.warn('A moved file was not taken here', { person: move.ghii, key: f.key, code: written.code }); }
+    else { refused++; keptBack.push({ owner: f.owner, key: f.key, kind: 'file' }); logger.warn('A moved file was not taken here', { person: move.ghii, key: f.key, code: written.code }); }
   };
   while (cursor) {
     const page = await sendMove(deps, peer, 'move-files', { request_id: move.request_id, person_id: move.person_id, ...cursor });
@@ -125,16 +126,16 @@ export async function pullFiles(
     cursor = (page.data.next as FileCursor | null) ?? null;
   }
   await finish();
-  return { files, refused };
+  return { files, refused, keptBack };
 }
 
 /** The old home: remove the files that moved, as they were at the confirmation. */
-export async function purgeMovedFiles(deps: Pick<MoveDeps, 'storage'>, owners: readonly string[], until: number): Promise<void> {
+export async function purgeMovedFiles(deps: Pick<MoveDeps, 'storage'>, owners: readonly string[], until: number, keep: ReadonlySet<string> = new Set()): Promise<void> {
   for (const owner of owners) {
     let after: string | undefined;
     for (;;) {
       const list = await deps.storage.listStorageFilesPage(owner, { limit: LIST_PAGE * 4, ...(after ? { after } : {}) });
-      for (const f of list) if (Date.parse(f.createdAt) <= until) await deps.storage.deleteStorageFile(owner, f.key);
+      for (const f of list) if (Date.parse(f.createdAt) <= until && !keep.has(`file ${owner} ${f.key}`)) await deps.storage.deleteStorageFile(owner, f.key);
       if (list.length < LIST_PAGE * 4) break;
       after = list[list.length - 1]!.key;
     }

@@ -79,6 +79,7 @@ const MoveFilesBody = z.object({
 }).strict();
 const MoveDoneBody = z.object({
   kind: z.literal('move-done'), request_id: Id, person_id: Id, counts: Loose.nullable().optional(), purge: z.boolean().optional(),
+  kept_back: z.array(z.object({ owner: z.string().max(300), key: z.string().max(512), kind: z.enum(['record', 'file']) }).strict()).max(10_000).optional(),
 }).strict();
 const PersonMovedBody = z.object({ kind: z.literal('person-moved'), request_id: Id, log: LogBody }).strict();
 

@@ -38,7 +38,7 @@ import { loadOwnerAgents } from '../db/owner-identity.js';
 import { FEDERATION_ADDRESSES_KEY, FEDERATION_PROVIDER, PERSON_PROVIDER } from '../federation/member-account/lookup.js';
 import { PERSON_LOG_KIND, verifyPersonLog, type PersonLogEntry, type SignedLogEntry } from './person-log.js';
 import { appendSignedEntry, homeLogOf, personOfId } from './person-store.js';
-import { daysFrom, dropMoveOut, getMoveOut, listMoveOuts, putMoveOut, MOVE_FORWARD_DAYS, MOVE_PURGE_DAYS, MOVE_REQUEST_DAYS, type MoveOut, type PeerTold } from './move-store.js';
+import { daysFrom, dropMoveOut, getMoveOut, listMoveOuts, putMoveOut, MOVE_FORWARD_DAYS, MOVE_PURGE_DAYS, MOVE_REQUEST_DAYS, type KeptBack, type MoveOut, type PeerTold } from './move-store.js';
 import { sendMove, type MoveMessage } from './move-wire.js';
 import { filesPage, purgeMovedFiles } from './move-files.js';
 
@@ -54,7 +54,7 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const NODE_RE = /^[a-z0-9][a-z0-9-]*[a-z0-9]$/;
 
 /** 1. The new home asks to move one of this node's people there. */
-export async function receiveMoveRequest(deps: MoveDeps, msg: MoveMessage): Promise<{ ok: true; state: MoveOut['state'] } | Refusal> {
+export async function receiveMoveRequest(deps: MoveDeps, msg: MoveMessage): Promise<{ ok: true; state: MoveOut['state']; request_id: string } | Refusal> {
   const b = msg.body;
   const to = (b.to ?? {}) as Record<string, unknown>;
   const ghii = str(b.ghii).toLowerCase();
@@ -74,14 +74,17 @@ export async function receiveMoveRequest(deps: MoveDeps, msg: MoveMessage): Prom
   const held = await getMoveOut(deps.storage, ghii);
   if (held && held.state === 'confirmed') return refuse(409, 'MOVE_CONFIRMED', 'This person\'s move is confirmed already.');
   const at = new Date().toISOString();
-  const out = await putMoveOut(deps.storage, ghii, () => ({
-    request_id: requestId, person_id: personId, ghii,
-    to: { node_id: msg.node, url: peer.url, key: peer.publicKey!, ghii: newGhii },
-    state: 'waiting', asked_at: at,
-  }));
+  // A second request from the same new home while one waits (the person asked twice, or their page
+  // and their AI at once) keeps the one held, and the new home is told its id; decided inside the
+  // record's write, so two requests at the same moment agree on one.
+  const out = await putMoveOut(deps.storage, ghii, cur => (
+    cur && cur.state === 'waiting' && cur.to.node_id === msg.node && Date.parse(daysFrom(cur.asked_at, MOVE_REQUEST_DAYS)) >= Date.now()
+      ? cur
+      : { request_id: requestId, person_id: personId, ghii, to: { node_id: msg.node, url: peer.url, key: peer.publicKey!, ghii: newGhii }, state: 'waiting', asked_at: at }
+  ));
   emitChange('identity');
   logger.info('A home move waits for its person', { person: ghii, to: msg.node });
-  return { ok: true, state: out.state };
+  return { ok: true, state: out.state, request_id: out.request_id };
 }
 
 /** The person cancels a move that waits for them. */
@@ -179,7 +182,8 @@ async function tellNewHome(deps: MoveDeps, move: MoveOut, log: unknown): Promise
 }
 
 /** Every active peer gets the person's new log, so their member accounts follow the person. */
-async function tellPeers(deps: MoveDeps, ghii: string, log: unknown, except: string, only?: ReadonlySet<string>): Promise<void> {
+/** Send the person's new log to every active peer but `except` (or to `only`), and say what each answered. */
+export async function announceMove(deps: MoveDeps, log: unknown, except: string, only?: ReadonlySet<string>): Promise<PeerTold[]> {
   const told: PeerTold[] = [];
   for (const peer of deps.peers.values()) {
     if (peer.status !== 'active' || peer.nodeId === except || peer.nodeId === deps.config.nodeId) continue;
@@ -190,6 +194,11 @@ async function tellPeers(deps: MoveDeps, ghii: string, log: unknown, except: str
     if (outcome === 'refused' || outcome === 'unreachable') logger.warn('A peer did not take the person\'s new log', { peer: peer.nodeId, code: out.ok ? '' : out.code });
     told.push({ node: peer.nodeId, outcome, at: new Date().toISOString() });
   }
+  return told;
+}
+
+async function tellPeers(deps: MoveDeps, ghii: string, log: unknown, except: string, only?: ReadonlySet<string>): Promise<void> {
+  const told = await announceMove(deps, log, except, only);
   // Which servers took the new log, for the person's report at the new home (moveDone answers it).
   await putMoveOut(deps.storage, ghii, cur => ({ ...(cur as MoveOut), peers: [...(cur?.peers ?? []).filter(p => !told.some(t => t.node === p.node)), ...told] }));
 }
@@ -247,13 +256,14 @@ export async function moveDone(deps: MoveDeps, msg: MoveMessage): Promise<{ ok: 
   const m = found.move;
   const counts = (msg.body.counts ?? {}) as MoveOut['counts'];
   if (m.state === 'confirmed') {
-    // The morsels are at the new home now, and the agents act from there.
+    // The morsels are at the new home now, and the agents act from there (routes/auth.ts refuses
+    // them a token here); their rows go with the moved data, in purgeMoved.
     await deps.storage.updateGHII(m.ghii, { morselBalance: 0 });
-    for (const a of m.agents ?? []) await deps.storage.deleteAgent(a.from);
-    await putMoveOut(deps.storage, m.ghii, cur => ({ ...(cur ?? m), state: 'done', done_at: new Date().toISOString(), ...(counts ? { counts } : {}) }));
+    const keptBack = Array.isArray(msg.body.kept_back) ? (msg.body.kept_back as KeptBack[]) : [];
+    await putMoveOut(deps.storage, m.ghii, cur => ({ ...(cur ?? m), state: 'done', done_at: new Date().toISOString(), ...(counts ? { counts } : {}), kept_back: keptBack }));
   }
   const purge = msg.body.purge === true;
-  if (purge) await purgeMoved(deps, m);
+  if (purge) await purgeMoved(deps, (await getMoveOut(deps.storage, m.ghii)) ?? m);
   emitChange('identity');
   return { ok: true, purged: purge, peers: (await getMoveOut(deps.storage, m.ghii))?.peers ?? [] };
 }
@@ -264,18 +274,27 @@ export async function moveDone(deps: MoveDeps, msg: MoveMessage): Promise<{ ok: 
  * home) is not one that moved, and stays.
  */
 async function purgeMoved(deps: MoveDeps, m: MoveOut): Promise<void> {
-  if (m.purged_at || !m.confirmed_at) return;
+  // Only what the new home said it has: a move it never finished, or one made with the move key
+  // (which took nothing from here), keeps everything here, in the member account.
+  if (m.purged_at || !m.confirmed_at || !m.done_at || m.by_key) return;
   const until = Date.parse(m.confirmed_at);
+  const keep = new Set((m.kept_back ?? []).map(k => `${k.kind} ${k.owner} ${k.key}`));
   for (const owner of [m.ghii, ...(m.agents ?? []).map(a => a.from)]) {
     let after: string | undefined;
     for (;;) {
       const rows = await deps.storage.listMemory(owner, { limit: PAGE, ...(after ? { after } : {}) });
-      for (const r of rows) if (Date.parse(r.updatedAt) <= until) await deps.storage.deleteMemory(owner, r.key);
+      for (const r of rows) if (Date.parse(r.updatedAt) <= until && !keep.has(`record ${owner} ${r.key}`)) await deps.storage.deleteMemory(owner, r.key);
       if (rows.length < PAGE) break;
       after = rows[rows.length - 1]!.key;
     }
   }
-  await purgeMovedFiles(deps, [m.ghii, ...(m.agents ?? []).map(a => a.from)], until);
+  await purgeMovedFiles(deps, [m.ghii, ...(m.agents ?? []).map(a => a.from)], until, keep);
+  // A moved agent's row goes once it holds nothing here; one with records kept back stays, its
+  // owner sees it, and it gets no token here (routes/auth.ts).
+  for (const a of m.agents ?? []) {
+    const holds = (await deps.storage.getMemoryTotals(a.from)).keys > 0 || (await deps.storage.listStorageFilesPage(a.from, { limit: 1 })).length > 0;
+    if (!holds) await deps.storage.deleteAgent(a.from);
+  }
   await putMoveOut(deps.storage, m.ghii, cur => ({ ...(cur ?? m), purged_at: new Date().toISOString() }));
   logger.info('The moved records of a person were removed from their old home', { person: m.ghii, to: m.to.node_id });
 }

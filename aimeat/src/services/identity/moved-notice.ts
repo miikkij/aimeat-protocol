@@ -18,12 +18,16 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { followMemberAccount } from '../federation/member-account/account.js';
-import { findMemberAccountByPerson } from '../federation/member-account/lookup.js';
+import { FEDERATION_ADDRESSES_KEY, FEDERATION_PROVIDER, PERSON_PROVIDER, findMemberAccountByPerson } from '../federation/member-account/lookup.js';
 import { noticeDepsOf, sendMembershipNotice } from '../federation/member-act/memberships.js';
-import { verifyPersonLog, type PersonLog } from './person-log.js';
-import { keepRemoteLog } from './person-store.js';
+import { verifyPersonLog, type PersonLog, type PersonState } from './person-log.js';
+import { adoptHomeLog, keepRemoteLog, personOfId, storedHomeLog } from './person-store.js';
+import { daysFrom, putMoveOut, MOVE_FORWARD_DAYS } from './move-store.js';
+import { revokeOwnerCredentials } from '../owner/lifecycle.js';
+import { logger } from '../../utils/logger.js';
+import { emitChange } from '../event-bus.js';
 import type { MoveMessage } from './move-wire.js';
-import { buildGAII } from '../../utils/gaii.js';
+import { buildGAII, localAccountName } from '../../utils/gaii.js';
 import { ensureRelayAgent, relayAgentName } from '../federation/member-act/relay-agent.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
@@ -49,6 +53,38 @@ export async function followRelayAgents(
   }
 }
 
+/**
+ * The old home hears that its person moved with their move key: it keeps the longer log, makes the
+ * account a member account of the new home in the same row, ends every credential of it, and keeps
+ * a move record, so messages are forwarded for 90 days and the moved agents are refused a token here.
+ * Nothing moved from here, so nothing is removed: the data stays in the member account. False when no account here holds the identifier.
+ */
+async function leftByKey(
+  deps: { storage: Storage; config: { nodeId: string } }, log: PersonLog, s: PersonState, agents: { from: string; to: string }[],
+): Promise<boolean> {
+  const ghii = await personOfId(deps.storage, s.id);
+  if (!ghii || !(await storedHomeLog(deps.storage, ghii))) return false;
+  await adoptHomeLog(deps.storage, ghii, log);
+  const record = await deps.storage.getGHII(ghii);
+  await deps.storage.updateGHII(ghii, {
+    externalIdentities: { ...(record?.externalIdentities ?? {}), [FEDERATION_PROVIDER]: s.ghii, [PERSON_PROVIDER]: s.id, [FEDERATION_ADDRESSES_KEY]: s.addresses.join(',') },
+  });
+  const ownerName = localAccountName(ghii);
+  await deps.storage.updateOwner(ownerName, { managedBy: `federation:${s.home.node_id}` });
+  const revoked = await revokeOwnerCredentials(deps.storage, ownerName);
+  if (revoked.incomplete.length) logger.warn('A person who moved with their key kept some credentials here', { person: ghii, steps: revoked.incomplete });
+  const at = new Date().toISOString();
+  await putMoveOut(deps.storage, ghii, () => ({
+    request_id: `mk-${s.head.slice(0, 16)}`, person_id: s.id, ghii,
+    to: { node_id: s.home.node_id, url: s.home.url ?? '', key: s.home.key, ghii: s.ghii },
+    state: 'done', by_key: true, asked_at: at, confirmed_at: at, done_at: at, agents,
+    forward_until: daysFrom(at, MOVE_FORWARD_DAYS),
+  }));
+  emitChange('identity');
+  logger.info('A person moved their home away with their move key', { person: ghii, to: s.home.node_id });
+  return true;
+}
+
 export async function receivePersonMoved(
   deps: { storage: Storage; config: { nodeId: string } }, msg: MoveMessage,
 ): Promise<{ ok: true; followed: boolean } | Refusal> {
@@ -56,10 +92,19 @@ export async function receivePersonMoved(
   const read = await verifyPersonLog(log);
   if (!read.ok) return read;
   const last = log.entries.length - 1;
-  // The home before the last entry must be the sender, and the last entry a move away from it.
+  // Who may tell: the home the person left, about a move away from it; or, for a move the person's
+  // move key signed (move-key.ts), the new home it names.
   const before = last >= 1 ? await verifyPersonLog({ id: log.id, entries: log.entries.slice(0, last) }) : null;
-  if (!before?.ok || before.state.home.node_id !== msg.node || read.state.home.node_id === msg.node) {
-    return refuse(403, 'NOT_THEIR_PERSON', 'A move notice comes from the home the person left.');
+  const fromOldHome = !!before?.ok && before.state.home.node_id === msg.node && read.state.home.node_id !== msg.node;
+  const byKey = last >= 1 && log.entries[last]!.signer === 'move' && read.state.home.node_id === msg.node;
+  if (!before?.ok || !(fromOldHome || byKey)) {
+    return refuse(403, 'NOT_THEIR_PERSON', 'A move notice comes from the home the person left, or from the new home of a move their move key signed.');
+  }
+  // This node is the home the person left with their move key: its account becomes a member account
+  // of the new home, as a confirmed move makes it (move-home.ts confirmMoveOut).
+  if (byKey && before.state.home.node_id === deps.config.nodeId) {
+    const left = await leftByKey(deps, log, read.state, read.state.agentMoves.slice(before.state.agentMoves.length));
+    return left ? { ok: true, followed: true } : refuse(404, 'NO_MEMBER_ACCOUNT', `No account of ${read.state.id} on ${deps.config.nodeId}.`);
   }
   const account = await findMemberAccountByPerson(deps.storage, read.state.id);
   if (!account) return refuse(404, 'NO_MEMBER_ACCOUNT', `No member account of ${read.state.id} on ${deps.config.nodeId}.`);

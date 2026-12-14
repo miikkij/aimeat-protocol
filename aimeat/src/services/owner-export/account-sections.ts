@@ -23,6 +23,8 @@
  * @usage
  *   for await (const [key, value] of ownerExportSections(deps, { name, owner, reader, memories: true, provenance: true })) …
  * @version-history
+ *   v1.3.1 — 2026-12-14 — An agent entry carries its public key, so a move with the move key makes the agent
+ *     again with the same key (federation phase 4, 4.3).
  *   v1.3.0 — 2026-12-13 — Every store the account erasure deletes as the person's own is in the export
  *     (erased-store-records.ts, erased-store-tables.ts; erasure-map.ts names each erasure step's section
  *     or why it stays out), and `quotes`, which export-records.ts read and no section gave. An agent's
@@ -245,6 +247,8 @@ export async function* ownerExportSections(deps: SectionDeps, input: SectionInpu
     const subscriptions = await storage.listSubscriptionsByAgent(agent.gaii);
     return {
       gaii: agent.gaii, display_name: agent.displayName, description: agent.description,
+      // The agent's public key: a move with the person's move key makes the agent again with it (federation phase 4).
+      public_key: agent.publicKey,
       capabilities: agent.capabilities, default_scopes: agent.defaultScopes, trust,
       // The morsel balance lives on the owner GHII (agent balances are always 0 in the morsel economy).
       morsel_balance: ghiiRecord?.morselBalance ?? 0,

@@ -36,7 +36,7 @@ import { newAgentClearance } from '../agent/clearance.js';
 import { FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, PERSON_PROVIDER } from '../federation/member-account/lookup.js';
 import { verifyPersonLog, type PersonLog } from './person-log.js';
 import { adoptHomeLog } from './person-store.js';
-import { getMoveIn, putMoveIn, getMoveOut, type MoveIn, type PeerTold } from './move-store.js';
+import { getMoveIn, putMoveIn, getMoveOut, KEPT_BACK_MAX, type KeptBack, type MoveIn, type PeerTold } from './move-store.js';
 import { sendMove, type MoveMessage } from './move-wire.js';
 import type { MoveDeps } from './move-home.js';
 import { pullFiles } from './move-files.js';
@@ -67,8 +67,10 @@ export async function startMoveIn(deps: MoveDeps, ghii: string): Promise<{ ok: t
     to: { node_id: deps.config.nodeId, url: deps.config.baseUrl, key: nodeKey.publicKey, ghii },
   });
   if (!sent.ok) return sent;
+  // The old home answers the request it holds: ours, or one asked a moment before that it kept.
+  const held = typeof sent.data.request_id === 'string' && /^mv-[A-Za-z0-9_-]{8,64}$/.test(sent.data.request_id) ? sent.data.request_id : requestId;
   const move = await putMoveIn(deps.storage, personId, () => ({
-    request_id: requestId, person_id: personId, ghii, from: { node_id: home, url: peer.url, ghii: address }, state: 'asked', asked_at: new Date().toISOString(),
+    request_id: held, person_id: personId, ghii, from: { node_id: home, url: peer.url, ghii: address }, state: 'asked', asked_at: new Date().toISOString(),
   }));
   emitChange('identity');
   return { ok: true, move, confirm_at: `${peer.url.replace(/\/+$/, '')}/v1/profile?tab=access#ac-signin` };
@@ -88,6 +90,16 @@ export async function receiveMoveConfirmed(deps: MoveDeps, msg: MoveMessage): Pr
   if (s.id !== personId || s.home.node_id !== deps.config.nodeId || s.home.key !== nodeKey?.publicKey || s.ghii !== move.ghii || !s.addresses.includes(move.from.ghii)) {
     return refuse(409, 'LOG_MISMATCH', 'The log does not move this person here, to their account here.');
   }
+  if (move.state === 'moving') {
+    // The old home sent the confirmed move again (its round, while this node had not said done):
+    // the account, morsels, agents and consents were taken the first time. Only a copy that
+    // stopped starts again.
+    if (move.error) {
+      await putMoveIn(deps.storage, personId, cur => ({ ...(cur ?? move), error: undefined }));
+      void pullRecords(deps, move, s.agentMoves, s.agentMoves.length).catch(err => copyFailed(deps, move, err));
+    }
+    return { ok: true, accepted: true };
+  }
   await adoptHomeLog(deps.storage, move.ghii, log);
   // The member account becomes the person's home account, in the same row (W4).
   const record = await deps.storage.getGHII(move.ghii);
@@ -101,12 +113,12 @@ export async function receiveMoveConfirmed(deps: MoveDeps, msg: MoveMessage): Pr
   await carryConsents(deps, move, msg.body.consents);
   await putMoveIn(deps.storage, personId, cur => ({ ...(cur ?? move), state: 'moving', confirmed_at: new Date().toISOString() }));
   emitChange('identity');
-  void pullRecords(deps, { ...move, state: 'moving' }, s.agentMoves, agents).catch(err => logger.warn('Taking the moved records failed', { person: move.ghii, error: (err as Error).message }));
+  void pullRecords(deps, { ...move, state: 'moving' }, s.agentMoves, agents).catch(err => copyFailed(deps, move, err));
   return { ok: true, accepted: true };
 }
 
 /** The person's agents, made here with the keys they hold. An agent of the same name here stays as it is. */
-async function makeAgents(deps: MoveDeps, ownerName: string, list: unknown): Promise<number> {
+export async function makeAgents(deps: MoveDeps, ownerName: string, list: unknown): Promise<number> {
   let made = 0;
   for (const a of Array.isArray(list) ? list : []) {
     const name = str((a as Record<string, unknown>).name);
@@ -157,6 +169,12 @@ async function carryConsents(deps: MoveDeps, move: MoveIn, list: unknown): Promi
   }
 }
 
+/** A copy that stopped: said on the person's record, so the next confirmed move from the old home starts it again. */
+async function copyFailed(deps: MoveDeps, move: MoveIn, err: unknown): Promise<void> {
+  logger.warn('Taking the moved records failed', { person: move.ghii, error: (err as Error).message });
+  await putMoveIn(deps.storage, move.person_id, cur => ({ ...(cur ?? move), error: (err as Error).message }));
+}
+
 /** Take the person's memory records, and their agents', from the old home; then tell it. */
 async function pullRecords(deps: MoveDeps, move: MoveIn, agentMoves: { from: string; to: string }[], agents: number): Promise<void> {
   const peer = deps.peers.get(move.from.node_id);
@@ -165,6 +183,7 @@ async function pullRecords(deps: MoveDeps, move: MoveIn, agentMoves: { from: str
   let cursor: { source: number; after: string | null } | null = { source: 0, after: null };
   let records = 0;
   let refused = 0;
+  const keptBack: KeptBack[] = [];
   while (cursor) {
     const page = await sendMove(deps, peer, 'move-records', { request_id: move.request_id, person_id: move.person_id, source: cursor.source, after: cursor.after });
     if (!page.ok) throw new Error(`${page.code}: ${page.message}`);
@@ -175,7 +194,7 @@ async function pullRecords(deps: MoveDeps, move: MoveIn, agentMoves: { from: str
       // This node's own limits hold for a moved record as for any write: the value size, the keys
       // per principal and the owner's byte budget (services/memory/ceilings.ts).
       const fits = await memoryCeilings({ storage: deps.storage, config: deps.config }, owner, [{ key, value: r.value }]);
-      if (!fits.ok) { refused++; continue; }
+      if (!fits.ok) { refused++; keptBack.push({ owner: str(r.owner), key, kind: 'record' }); continue; }
       const now = new Date().toISOString();
       const made = await deps.storage.createMemoryIfAbsent({
         ownerGaii: owner, key, value: r.value, visibility: (str(r.visibility) || 'private') as MemoryRecord['visibility'],
@@ -183,13 +202,16 @@ async function pullRecords(deps: MoveDeps, move: MoveIn, agentMoves: { from: str
         version: 1, createdAt: str(r.created_at) || now, updatedAt: now,
       } as MemoryRecord);
       if (made) records++;
+      // A record of that key here already: the one at the old home stays there.
+      else keptBack.push({ owner: str(r.owner), key, kind: 'record' });
     }
     cursor = (page.data.next as { source: number; after: string | null } | null) ?? null;
   }
   const moved = await pullFiles(deps, peer, move, ownerOf);
   const morsels = (await deps.storage.getGHII(move.ghii))?.morselBalance ?? 0;
   const counts = { records, files: moved.files, agents, morsels, refused: refused + moved.refused };
-  const done = await sendMove(deps, peer, 'move-done', { request_id: move.request_id, person_id: move.person_id, counts });
+  const kept_back = [...keptBack, ...moved.keptBack].slice(0, KEPT_BACK_MAX);
+  const done = await sendMove(deps, peer, 'move-done', { request_id: move.request_id, person_id: move.person_id, counts, kept_back });
   await putMoveIn(deps.storage, move.person_id, cur => ({ ...(cur ?? move), state: done.ok ? 'done' : 'moving', counts, ...(done.ok && Array.isArray(done.data.peers) ? { peers: done.data.peers as PeerTold[] } : {}), ...(done.ok ? { done_at: new Date().toISOString() } : { error: done.message }) }));
   emitChange('identity');
   logger.info('A person moved their home here', { person: move.ghii, from: move.from.node_id, records, files: moved.files, agents, refused: counts.refused });

@@ -44269,6 +44269,11 @@ paths:
                 person_id: { type: string }
                 counts: { type: object }
                 purge: { type: boolean }
+                kept_back:
+                  type: array
+                  maxItems: 10000
+                  description: What the new home did not take (its limits, or a key it held already); the old home keeps these when it removes the moved data
+                  items: { type: object, properties: { owner: { type: string }, key: { type: string }, kind: { type: string, enum: [record, file] } } }
       responses:
         '200':
           description: '`purged`.'

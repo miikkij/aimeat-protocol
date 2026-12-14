@@ -478,7 +478,7 @@ let knowledge age, and you should offer them, not wait to be asked:
   limits; their apps and the groups they made stay on the old server, where the account becomes a member account they reach through
   the new one. Every token and session of the account on the old server ends. When they say on the
   new server that everything arrived, the old one removes its copy, and otherwise 30 days after the
-  confirmation. A move key (only they hold it) makes a move need the key as well. Their AI reads the
+  confirmation; what the new server did not take stays on the old one. A move key (only they hold it) makes a move need the key as well. Their AI reads the
   state with \`aimeat_account_move\` action \`status\` and gives them the page for the rest; it
   starts, confirms and refuses nothing itself.
 - **The node.** First the account export (section 1), the apps backup, and an export of each organism

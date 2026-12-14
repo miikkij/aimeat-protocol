@@ -12333,7 +12333,7 @@
   "accesspage.home.into.moving": "Your data is coming here from {node}.",
   "accesspage.home.into.done": "You moved here from {node} on {when}: records {records}, files {files}, agents {agents}, morsels {morsels}. Check your data, then tell {node} that everything arrived. {node} then deletes its copy.",
   "accesspage.home.into.failed": "The move from {node} stopped: {error}. You can ask again.",
-  "accesspage.home.notTaken": "{refused} records or files did not fit this server's limits and did not arrive. They stay on {node} until you say everything arrived, at most 30 days; after that they are gone.",
+  "accesspage.home.notTaken": "{refused} records or files did not fit this server's limits, or had a record of the same name here already, and did not arrive. They stay on {node}, in your account there.",
   "accesspage.home.leaving": "What moves: records {records}, files {files}, agents {agents}, morsels {morsels}. Your apps and the shared places you made stay here.",
   "accesspage.home.told": "Servers where you have an account: {list}.",
   "accesspage.home.toldOutcome.followed": "your account there follows you",
