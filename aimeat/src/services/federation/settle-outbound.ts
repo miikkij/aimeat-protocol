@@ -15,6 +15,8 @@
  *   refused and this side returned is spent.
  * @structure sendOutboundSettlement() · OUT_TYPE · RETURNED_TYPE
  * @version-history
+ *   v1.1.0 — 2026-12-14 — The debit row is written first and is unique per payer and code (migration
+ *     0166), so two copies sent at once debit once.
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 5.0, M2): the body of POST /v1/federation/settle/outbound moved here, with the debit, the ledger rows and the return.
  */
 import { randomBytes } from 'node:crypto';
@@ -25,6 +27,7 @@ import { sign } from '../../auth/keypair.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
 import { logger } from '../../utils/logger.js';
+import { isUniqueViolation } from '../agent-tasks/commission-dedupe.js';
 
 /** The ledger row of morsels sent to a peer, and of morsels that came back when the peer refused. */
 export const OUT_TYPE = 'federation_settlement_out';
@@ -66,21 +69,24 @@ export async function sendOutboundSettlement(
     if (await storage.findTransactionByTrackingCode(s.payer, returnCode(s.trackingCode), RETURNED_TYPE)) {
         return { ok: false, status: 409, code: 'CONFLICT', message: `The peer refused tracking code ${s.trackingCode} and its morsels came back; send the settlement with a new tracking code.` };
     }
-    // Refuse before you write: the debit and its row are one transaction, and a code already debited is not debited again.
+    // Refuse before you write: the row and the debit are one transaction, the row first. The database
+    // holds one row per payer and code (Postgres 0166, SQLite settleOutOncePerTrackingCode), so a copy
+    // sent at the same moment, by this process or another, fails on the row and debits nothing.
     let debited = false;
     if (!await storage.findTransactionByTrackingCode(s.payer, outCode(s.trackingCode), OUT_TYPE)) {
         try {
             await storage.transaction(async () => {
-                if (!await storage.debitBalance(s.payer, s.amount)) throw new Insufficient();
                 await storage.addTransaction({
                     id: `txn-${randomBytes(8).toString('hex')}`, gaii: s.payer, type: OUT_TYPE, amount: -s.amount,
                     counterpartyGaii: `${s.gaii} (${s.targetNode})`, trackingCode: outCode(s.trackingCode), timestamp: new Date().toISOString(),
                 });
+                if (!await storage.debitBalance(s.payer, s.amount)) throw new Insufficient();
             });
             debited = true;
         } catch (err) {
             if (err instanceof Insufficient) return { ok: false, status: 402, code: 'INSUFFICIENT_MORSELS', message: `${s.payer} has fewer than ${s.amount} morsels to send.` };
-            throw err;
+            if (!isUniqueViolation(err)) throw err;
+            // Another copy wrote the row first: that copy debited, and this one only sends.
         }
     }
 

@@ -11,9 +11,10 @@
  *   the oldest of each key, so a new copy is still refused. It runs on every open and does nothing once
  *   the index exists. schema.ts calls it after the once-only identity move, which rewrites the names
  *   ledger rows are filed under.
- * @structure SETTLEMENT_ONCE_INDEX · settleOncePerTrackingCode(db)
+ * @structure SETTLEMENT_ONCE_INDEX · settleOncePerTrackingCode(db) · SETTLEMENT_OUT_ONCE_INDEX · settleOutOncePerTrackingCode(db)
  * @usage settleOncePerTrackingCode(db);   // schema.ts, after moveActionsAndWorkToFullIdentity
  * @version-history
+ *   v1.1.0 — 2026-12-14 — settleOutOncePerTrackingCode: the same for the outbound debit rows (federation phase 5, M2).
  *   v1.0.0 — 2026-10-29 — Initial (secaudit2026oct26 round 8c, federation-01).
  */
 import type Database from 'better-sqlite3';
@@ -39,4 +40,15 @@ export function settleOncePerTrackingCode(db: Database.Database): void {
   }
   const outside = repeated.length ? ` AND id NOT IN (${repeated.map(literal).join(', ')})` : '';
   db.exec(`CREATE UNIQUE INDEX ${SETTLEMENT_ONCE_INDEX} ON wallet_transactions(gaii, trackingCode) WHERE type = 'federation_settlement'${outside}`);
+}
+
+export const SETTLEMENT_OUT_ONCE_INDEX = 'ux_wallet_transactions_settlement_out_once';
+
+/**
+ * One outbound settlement is debited once: a unique index on the federation_settlement_out rows, so a
+ * second copy of the same request refuses its row and debits nothing (federation phase 5, M2). The
+ * rows are new on 2026-12-14, so none repeats a key. Mirrors Postgres 0166_settlement_out_once.sql.
+ */
+export function settleOutOncePerTrackingCode(db: Database.Database): void {
+  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS ${SETTLEMENT_OUT_ONCE_INDEX} ON wallet_transactions(gaii, trackingCode) WHERE type = 'federation_settlement_out'`);
 }

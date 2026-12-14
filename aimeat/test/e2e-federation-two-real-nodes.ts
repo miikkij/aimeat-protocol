@@ -182,6 +182,21 @@ try {
         assert(await walletOf(A, A.ownerToken) === aBefore, 'the replay debited A again');
     });
 
+    await test('two copies of one settlement sent at the same moment debit A once and credit B once', async () => {
+        const aBefore = await walletOf(A, A.ownerToken);
+        const bBefore = await walletOf(B, B.ownerToken);
+        const send = () => A.json('/v1/federation/settle/outbound', {
+            method: 'POST', headers: auth(A.ownerToken),
+            body: JSON.stringify({ target_node: B_ID, gaii: B.ownerGhii, amount: 2, tracking_code: `${TC}-twice` }),
+        });
+        const [r1, r2] = await Promise.all([send(), send()]);
+        assert(r1.status === 200 && r2.status === 200, `both answer: ${r1.status} ${r2.status} ${JSON.stringify(r2.body)}`);
+        assert(await walletOf(A, A.ownerToken) === aBefore - 2, 'A was debited twice for one tracking code');
+        assert(await walletOf(B, B.ownerToken) === bBefore + 2, 'B was credited twice for one tracking code');
+        const outRows = (await linesOf(A, A.ownerToken, 'federation_settlement_out')).filter(t => t.tracking_code === `settle-out:${TC}-twice`);
+        assert(outRows.length === 1, `A's debit rows for the code: ${outRows.length}`);
+    });
+
     await test('a settlement B refuses comes back to A\'s operator, and its tracking code is spent', async () => {
         const aBefore = await walletOf(A, A.ownerToken);
         const code = `${TC}-nobody`;
