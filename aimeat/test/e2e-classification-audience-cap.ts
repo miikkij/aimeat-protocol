@@ -22,6 +22,11 @@
  *   on for every owner, and turns it off and restores the policy at the end.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=classification-audience-cap
  * @version-history
+ *   2026-12-14 — A consent to everyone (recipient "*") is held to the label cap of each record it opens:
+ *     POST /v1/consent by the owner, aimeat_consent_grant by an agent and an approved consent request
+ *     answer 409 LABEL_CAPS_AUDIENCE and store nothing; kept: a "*" consent on a record whose label
+ *     allows it, a named reader's consent on a capped record, and the owner's audience exception. Red
+ *     on the code before the change: both grants answered 201 and the approval opened the record.
  *   2026-11-15 — An audience exception made over REST for a board lands with its board (the route
  *     had dropped board_id and app).
  *   2026-11-01 — A page or a space whose share end has passed and whose label rose since is held to
@@ -421,6 +426,103 @@ await test('RISE on an app: the public files the app keeps in its own namespace 
         await new Promise(r => setTimeout(r, 200));
     }
     assert(rows.some(r => r.kind === 'file' && r.key === key && String(r.purpose).startsWith('audience public')), `the audit row: ${JSON.stringify(rows.map(r => [r.kind, r.key, r.purpose]))}`);
+});
+
+// ─── 6. A consent to everyone ───
+console.log('\nA consent to everyone is held to the cap of each record it opens');
+
+let reader!: RegisteredOwner;
+let consenter!: McpAgent, consenterMcp!: McpSession;
+/** Whether `who` reads `owner`'s record `key`: the read a consent to everyone opens. */
+const reads = async (who: RegisteredOwner, owner: string, key: string): Promise<boolean> =>
+    (await call('GET', `/v1/memory/${encodeURIComponent(owner)}/${encodeURIComponent(key)}`, who.token)).status === 200;
+/** The active consents `token` holds to `recipient` on `pattern`. */
+const consentsOn = async (token: string, pattern: string, recipient: string): Promise<Body[]> => {
+    const r = await call('GET', `/v1/consent?${q({ status: 'active' })}`, token);
+    assert(r.status === 200, `consent list: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    return (r.body.data.consents as Body[]).filter(c => c.data_pattern === pattern && c.recipient === recipient);
+};
+const grant = (token: string, pattern: string, recipient: string) =>
+    call('POST', '/v1/consent', token, { recipient, data_pattern: pattern, purpose: `cap test ${stamp}`, scope: 'local' });
+
+await test('CONSENT setup: a second owner reads, and alice\'s agent holds consent:manage', async () => {
+    reader = await registerOwner(BASE, `cacreader${stamp}`);
+    consenter = await makeAgent(BASE, alice, ['memory:read', 'memory:write', 'consent:manage'], `caccons${stamp % 100000}`);
+    consenterMcp = await openSession(BASE, consenter.token, 'classification audience cap consent');
+    const list = await call('GET', '/v1/consent', consenter.token);
+    assert(list.status === 200, `the agent's token does not carry consent:manage: ${list.status} ${JSON.stringify(list.body?.error)}`);
+});
+
+const cKey = `cac.consent.${stamp}`;
+await test('CONSENT by REST: a "*" consent on a Confidential record is refused (409 LABEL_CAPS_AUDIENCE); nothing is stored and the record stays closed', async () => {
+    assert((await write(alice.token, cKey, 'private')).status === 201, 'write');
+    const l = await setLabel(alice.token, { kind: 'memory', key: cKey }, CONF);
+    assert(l.status === 200 && l.body.data.applied === true, `label: ${l.status} ${JSON.stringify(l.body?.error ?? l.body?.data)}`);
+    const out = await grant(alice.token, cKey, '*');
+    capped(out, 'POST /v1/consent "*"');
+    assert(String(out.body.error.message).includes(cKey), `the refusal names the record: ${out.body.error.message}`);
+    assert((await consentsOn(alice.token, cKey, '*')).length === 0, 'a "*" consent was stored');
+    assert(!(await reads(reader, alice.ghii, cKey)), 'the second owner reads the record');
+});
+
+const aKey = `cac.consent.agent.${stamp}`;
+await test('CONSENT by MCP: aimeat_consent_grant "*" on the agent\'s Confidential record is refused with LABEL_CAPS_AUDIENCE; nothing is stored', async () => {
+    assert((await write(consenter.token, aKey, 'private')).status === 201, 'write');
+    const l = await setLabel(alice.token, { kind: 'memory', key: aKey, owner: consenter.gaii }, CONF);
+    assert(l.status === 200 && l.body.data.applied === true, `label: ${l.status} ${JSON.stringify(l.body?.error ?? l.body?.data)}`);
+    const r = await callTool(consenterMcp, 'aimeat_consent_grant', { target_gaii: '*', data_pattern: aKey, purpose: `cap test ${stamp}`, scope: 'local' });
+    assert(r.isError && r.text.includes('LABEL_CAPS_AUDIENCE'), `MCP grant: ${r.text.slice(0, 300)}`);
+    assert((await consentsOn(consenter.token, aKey, '*')).length === 0, 'a "*" consent was stored');
+    assert(!(await reads(reader, consenter.gaii, aKey)), 'the second owner reads the agent\'s record');
+});
+
+await test('CONSENT by approval: a "*" consent request approved after the label rose answers 409 LABEL_CAPS_AUDIENCE; nothing is stored', async () => {
+    const g = await setGate('agents-and-apps');
+    assert(g.status === 200, `gate: ${g.status} ${JSON.stringify(g.body?.error)}`);
+    try {
+        const key = `cac.consent.asked.${stamp}`;
+        assert((await write(consenter.token, key, 'private')).status === 201, 'write');
+        const asked = await grant(consenter.token, key, '*');
+        assert(asked.status === 403 && asked.body?.error?.code === 'PUBLISH_REQUESTED' && asked.body.publish_request?.request_id,
+            `ask: ${asked.status} ${JSON.stringify(asked.body?.error ?? asked.body?.data)}`);
+        const id = asked.body.publish_request.request_id as string;
+        const l = await setLabel(alice.token, { kind: 'memory', key, owner: consenter.gaii }, CONF);
+        assert(l.status === 200 && l.body.data.applied === true, `label: ${l.status} ${JSON.stringify(l.body?.error ?? l.body?.data)}`);
+        capped(await call('POST', `/v1/publish-requests/${id}/decision`, alice.token, { decision: 'approve' }), 'approve');
+        assert((await consentsOn(consenter.token, key, '*')).length === 0, 'the approval stored a "*" consent');
+        assert(!(await reads(reader, consenter.gaii, key)), 'the second owner reads the record');
+    } finally {
+        await setGate('off');
+    }
+});
+
+await test('CONSENT kept: a "*" consent on a record whose label allows everyone is stored, and another owner reads the record', async () => {
+    const key = `cac.consent.open.${stamp}`;
+    assert((await write(alice.token, key, 'private')).status === 201, 'write');
+    assert(!(await reads(reader, alice.ghii, key)), 'the record is readable before the consent');
+    const out = await grant(alice.token, key, '*');
+    assert(out.status === 201 && out.body.data.recipient === '*', `grant: ${out.status} ${JSON.stringify(out.body?.error ?? out.body?.data)}`);
+    assert((await consentsOn(alice.token, key, '*')).length === 1, 'the consent is not in the list');
+    assert(await reads(reader, alice.ghii, key), 'the second owner does not read the record');
+});
+
+await test('CONSENT kept: a consent to one named person on the Confidential record is stored, and that person reads it', async () => {
+    const out = await grant(alice.token, cKey, `ghii:${reader.ghii}`);
+    assert(out.status === 201, `grant: ${out.status} ${JSON.stringify(out.body?.error ?? out.body?.data)}`);
+    assert(await reads(reader, alice.ghii, cKey), 'the named person does not read the record');
+});
+
+await test('CONSENT kept: with the owner\'s audience exception, a "*" consent on a Confidential record is stored and opens it', async () => {
+    const key = `cac.consent.except.${stamp}`;
+    assert((await write(alice.token, key, 'private')).status === 201, 'write');
+    const l = await setLabel(alice.token, { kind: 'memory', key }, CONF);
+    assert(l.status === 200 && l.body.data.applied === true, `label: ${l.status} ${JSON.stringify(l.body?.error ?? l.body?.data)}`);
+    capped(await grant(alice.token, key, '*'), 'before the exception');
+    const made = await call('POST', '/v1/classification/exceptions', alice.token, { kind: 'memory', key, action: 'audience', reason: `open data ${stamp}` });
+    assert(made.status === 201, `exception: ${made.status} ${JSON.stringify(made.body?.error ?? made.body?.data)}`);
+    const out = await grant(alice.token, key, '*');
+    assert(out.status === 201, `grant with the exception: ${out.status} ${JSON.stringify(out.body?.error ?? out.body?.data)}`);
+    assert(await reads(reader, alice.ghii, key), 'the second owner does not read the record');
 });
 
 await test('Cleanup: the operator turns classification off and restores the node policy', async () => {

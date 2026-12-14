@@ -68,7 +68,7 @@
       "digest": "sha256:92625c6378b90c4b216306af"
     },
     "4. Access, consent and sharing": {
-      "reviewedOn": "2026-12-13",
+      "reviewedOn": "2026-12-14",
       "watches": [
         "aimeat/src/services/access-guard.ts",
         "aimeat/src/services/consent.ts",
@@ -87,7 +87,7 @@
         "aimeat/src/routes/account-events.ts",
         "aimeat/src/routes/permissions.ts"
       ],
-      "digest": "sha256:345fb78fc83a14fa540d81e1"
+      "digest": "sha256:7b7c2d3f4146bab94a028515"
     },
     "5. Memory, files and search": {
       "reviewedOn": "2026-12-12",
@@ -436,7 +436,7 @@
         "aimeat/src/tool-catalog/definitions/classification.ts",
         "aimeat/src/services/classify-on-write.ts"
       ],
-      "digest": "sha256:42b63299b0a6c557f3344a5b"
+      "digest": "sha256:f7dcbe556ab28f26f71976ab"
     }
   },
   "promises": [
@@ -918,7 +918,7 @@
       "aimeat/src/services/consent/consent-read.ts": "8a079a718fdd191b",
       "aimeat/src/services/consent/organism-member-stamp.ts": "0510583a2f94bd82",
       "aimeat/src/services/consent/organism-member.ts": "fe4af1ef7a155cdb",
-      "aimeat/src/services/consent/write.ts": "855863ba35e34430",
+      "aimeat/src/services/consent/write.ts": "05bc06685a08f864",
       "aimeat/src/routes/consent.ts": "70e28e2387a4ad34",
       "aimeat/src/routes/app-grants.ts": "e3c5729206a4dbb7",
       "aimeat/src/tool-catalog/definitions/exposure.ts": "95757219276e7f53",
@@ -1375,12 +1375,12 @@
       "aimeat/src/services/deprecation.ts": "8ff8f23db768c19d"
     },
     "24. Data classification": {
-      "aimeat/src/services/classification/defaults.ts": "851cf51b1f331380",
-      "aimeat/src/services/classification/levels.ts": "575cf17adc9ccf79",
+      "aimeat/src/services/classification/defaults.ts": "a97fe9f8e3f0a15a",
+      "aimeat/src/services/classification/levels.ts": "e4301d13c62873bf",
       "aimeat/src/services/classification/external-ai.ts": "6ce3e98eb475a54e",
       "aimeat/src/data/classification-packs.ts": "867f50da2922eb61",
-      "aimeat/src/services/classification-run/audience-settle.ts": "4b5ad27ed804386f",
-      "aimeat/src/services/classification-run/classifier.ts": "3671d4a417649d32",
+      "aimeat/src/services/classification-run/audience-settle.ts": "24a96f7f9bd921f3",
+      "aimeat/src/services/classification-run/classifier.ts": "1d2e0b5658102d79",
       "aimeat/src/services/classification-run/scan.ts": "4a1961275529658a",
       "aimeat/src/services/classification-run/switch.ts": "a2b6b4c5d5c7ecfa",
       "aimeat/src/routes/classification.ts": "2eea7b2555cbcb2c",

@@ -59,7 +59,9 @@ message names the label and the cap; a change that keeps or narrows the audience
 The effective label of a workspace or an organism caps everything in it. The owner in person can make
 an `audience` exception with a written reason for one item; an agent or an app cannot
 (`aimeat/src/services/classification/audience-cap.ts`). On a node closed to visitors, `public` and
-`link` count as `signed-in`.
+`link` count as `signed-in`. A consent to everyone (recipient `*`) counts as making each record, file
+and board its pattern matches public, so it is refused the same way when one of them is capped; a
+consent to a named reader is not (`aimeat/src/services/consent/everyone-cap.ts`).
 
 The shipped levels have default caps: Public none, Internal `signed-in`, Confidential and Highly
 confidential `organism` (`DEFAULT_LABEL_CAPS` in `aimeat/src/services/classification/defaults.ts`). A

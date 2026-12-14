@@ -126,7 +126,7 @@
         "aimeat/src/services/packages/sale/package-place-purchase.ts",
         "aimeat/src/services/packages/sale/package-seller-profile.ts"
       ],
-      "digest": "sha256:ecf7c38e725e5bf1f48dd1dc"
+      "digest": "sha256:eb250056113e7193459da3d8"
     },
     "06-ai-and-models.md": {
       "reviewedOn": "2026-12-14",
@@ -220,6 +220,7 @@
         "aimeat/src/services/mcp-client/capability-consent.ts",
         "aimeat/src/services/mcp-client/capability-use-setting.ts",
         "aimeat/src/services/classification/mcp-egress.ts",
+        "aimeat/src/services/classification/rule-authors.ts",
         "aimeat/src/services/mcp-client/call-digest.ts",
         "aimeat/src/services/mcp-client/registry-only.ts",
         "aimeat/src/services/config/schema-mcp-gateway.ts",
@@ -235,7 +236,7 @@
         "aimeat/src/services/app/organism-binding/service.ts",
         "aimeat/src/utils/app-csp.ts"
       ],
-      "digest": "sha256:0af617516380702c5d93a9a6"
+      "digest": "sha256:7593369800d978dcd84e5541"
     },
     "14-compliance-mapping.md": {
       "reviewedOn": "2026-12-10",
@@ -461,9 +462,9 @@
       "aimeat/src/services/agent/stop-all.ts": "cd6e0573b6425083"
     },
     "05-data-protection.md": {
-      "aimeat/src/services/classification/defaults.ts": "851cf51b1f331380",
-      "aimeat/src/services/classification/levels.ts": "575cf17adc9ccf79",
-      "docs/data-classification.md": "d9ff2883c480809e",
+      "aimeat/src/services/classification/defaults.ts": "a97fe9f8e3f0a15a",
+      "aimeat/src/services/classification/levels.ts": "e4301d13c62873bf",
+      "docs/data-classification.md": "d794b50ca0443ff8",
       "aimeat/src/services/connections/drive-files.ts": "2b1c734af0fe2717",
       "aimeat/src/services/context/history-keys.ts": "80323e7765ecfc68",
       "aimeat/src/services/owner-export/export-records.ts": "763bb48153e8fc3a",
@@ -553,7 +554,8 @@
       "aimeat/src/services/mcp-client/personal-sign-in.ts": "fd79749d63cbfc91",
       "aimeat/src/services/mcp-client/capability-consent.ts": "4dd52ae7253d0974",
       "aimeat/src/services/mcp-client/capability-use-setting.ts": "5422586b25382fec",
-      "aimeat/src/services/classification/mcp-egress.ts": "941e8f8f31267cea",
+      "aimeat/src/services/classification/mcp-egress.ts": "3e205b916649ce66",
+      "aimeat/src/services/classification/rule-authors.ts": "19e13960ebf13303",
       "aimeat/src/services/mcp-client/call-digest.ts": "a4c87cfa6e15a6a5",
       "aimeat/src/services/mcp-client/registry-only.ts": "8be6e12949be3e43",
       "aimeat/src/services/config/schema-mcp-gateway.ts": "e76fc70a8ca779c9",

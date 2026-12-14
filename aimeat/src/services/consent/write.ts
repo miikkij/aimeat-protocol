@@ -30,6 +30,10 @@
  *   const out = await grantConsent({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-14 — A consent to everyone (recipient `*`) is held to the label cap of each record, file and
+ *     board it opens, before the publish gate and before anything is stored: past the cap it answers 409
+ *     LABEL_CAPS_AUDIENCE with the cap's message, and the owner's audience exception still lets it
+ *     through (services/consent/everyone-cap.ts; decision of 2026-12-14). A named reader is not asked.
  *   2026-12-13 — grantConsent and ensureConsentGranted stamp a consent to an organism with whether its
  *     giver is an active member (`givenAsMember`), so a consent given as a member ends with the
  *     membership (services/consent/organism-member.ts; decision 9 of 2026-12-13).
@@ -112,6 +116,7 @@ import { loadOwnerAgents, loadOwnerEcoApps } from '../db/owner-identity.js';
 import { organismNamespace, isOrganismNamespace, isAnOrganismNamespace } from '../organism/own-namespace.js';
 import { findWorkspaceRegistration } from '../workspace/meta-read.js';
 import { givenAsMemberStamp } from './organism-member.js';
+import { everyoneConsentCapRefusal } from './everyone-cap.js';
 
 /** Max consent records per owner. Shared so the two doors cannot disagree about the ceiling. */
 export const CONSENT_QUOTA = 100;
@@ -422,6 +427,17 @@ export async function grantConsent(
     // A role on a workspace the organism holds is filed under the organism, where the write check
     // reads it (consentWsRole names that holder only for the workspace's creator or an organism manager).
     if (wsRole.fileUnder) fileUnder = wsRole.fileUnder;
+
+    // Recipient `*` opens what it matches to everyone, so it is held to the label cap of each record,
+    // file and board it opens, as a write that widens one to public is (services/consent/everyone-cap.ts;
+    // decision of 2026-12-14). Asked before the publish gate, so a refused consent files no request,
+    // and here, because REST, the MCP tool and an approved consent request all reach this function.
+    if (input.recipient === EVERYONE) {
+        const scoped = caller.roles.includes('agent') || caller.roles.includes('ecosystem');
+        const capped = await everyoneConsentCapRefusal(deps, fileUnder, input.dataPattern,
+            { principal: caller.ownerGaii, kind: scoped ? 'ai' : 'human' }, 'consent to everyone');
+        if (capped) return capped;
+    }
 
     // Recipient `*` is the anonymous reader too, so it meets the publish gate before anything is
     // stored. Asked here and not at each door, because both doors reach this one function.

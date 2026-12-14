@@ -11,7 +11,8 @@
  *   WHICH KINDS. The ones whose target is classifiable content or a container: a memory record, a
  *   stored file, a board, an organism, an app, a workspace share, and the records of a knowledge
  *   package (its manifest and its entries are memory records, held to their own labels as PUT
- *   /v1/memory holds them; knowledgeCapRefusal, which the knowledge routes ask too). A package as a
+ *   /v1/memory holds them; knowledgeCapRefusal, which the knowledge routes ask too). A knowledge
+ *   package's records are held to their own labels' caps (decided 2026-12-14); the package as a
  *   container and a data package have no cap of their own yet (decision 10.4 of the plan); a skill, a
  *   cortex library, a personal welcome page and a company front page carry no classification. Those pass.
  *
@@ -23,6 +24,11 @@
  *   const capped = await requestCapRefusal(ctx, ownerGhii, request, { principal: by, kind: 'human' });
  *   if (capped) → settle outdated, answer 409 LABEL_CAPS_AUDIENCE
  * @version-history
+ *   2026-12-14 — A consent request (recipient `*`) is held to the label cap of each record, file and
+ *     board its pattern opens (consent/everyone-cap.ts): it fell to the default branch and opened a
+ *     capped record to everyone on approval (decision of 2026-12-14).
+ *   2026-12-14 — The header states the decision of 2026-12-14: a knowledge package's records are held
+ *     to their own labels' caps. No code change.
  *   2026-12-14 — A knowledge request holds its manifest and named entries to their labels' caps, and
  *     knowledgeCapRefusal is the one check the knowledge sharing routes ask too: an entry or a package
  *     went public past its label's cap through them while PUT /v1/memory refused the same record
@@ -46,6 +52,7 @@ import { knowledgeEntryKey } from '../knowledge/sharing.js';
 import { appAudienceOf } from '../app/publish-gate.js';
 import { readShareMetaOf } from '../workspace/share.js';
 import { shareCapRefusal } from '../workspace/share-gate.js';
+import { everyoneConsentCapRefusal } from '../consent/everyone-cap.js';
 import type { PublishRequest, PublishStoreCtx } from './store.js';
 import { logger } from '../../utils/logger.js';
 
@@ -179,6 +186,12 @@ export async function requestCapRefusal(
     case 'knowledge': {
       const k = await knowledgeRaises(ctx, request);
       return k ? knowledgeCapRefusal(ctx, by, k.ns, k.raises, where) : null;
+    }
+    case 'consent': {
+      // A consent to everyone: each record, file and board its pattern opens, as grantConsent asks it.
+      const ns = String(t.namespace ?? '');
+      const pattern = String(t.pattern ?? '');
+      return ns && pattern ? everyoneConsentCapRefusal(ctx, ns, pattern, by, where) : null;
     }
     default:
       return null;

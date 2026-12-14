@@ -56111,6 +56111,16 @@ paths:
         owner's list at /v1/publish-requests, where approving it grants the
         consent.
 
+        A consent to `*` is held to the label cap of each record, stored file
+        (`storage:<key>`) and board (`board:<id>`) of the caller that its
+        pattern matches, as a write that makes one public is: when classification
+        is on and an item's label caps its audience below everyone, the answer is
+        409 `LABEL_CAPS_AUDIENCE`, naming the item and the cap, and nothing is
+        stored or asked. This is asked before the publish gate, and again when an
+        approved request is applied. The owner's exception with action
+        `audience` for that item (POST /v1/classification/exceptions) lets it
+        through. A consent to a named reader is not held to the cap.
+
         A NAMED SHARE. Recipient `party:<owner>/<name>@<node>` is one of the
         caller's outside parties (/v1/parties), and `data_pattern`
         `datapkg:<package>` names one data package: the party reads that package
@@ -56198,6 +56208,25 @@ paths:
                           already_waiting: { type: boolean }
                           approve_url: { type: string }
                           next_step: { type: string }
+        '409':
+          description: |
+            LABEL_CAPS_AUDIENCE: the recipient is `*` and a record, file or
+            board the pattern matches carries a label whose cap is narrower
+            than everyone. The message names the item, the label and the cap.
+            Nothing was granted and no publish request was filed. Also 409
+            PARTY_STOPPED and PACKAGE_WITHDRAWN for a named share.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      error:
+                        type: object
+                        properties:
+                          code:
+                            example: LABEL_CAPS_AUDIENCE
         '422':
           description: Invalid consent grant
           content:

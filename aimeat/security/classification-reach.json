@@ -1584,6 +1584,13 @@
       },
       "why": "Reviewed 2026-10-10, the node's own read: the owner's connector record (agents.connectors.registry), which the registry reads to list, rename and forget connectors and holds no content anybody classified."
     },
+    "src/services/consent/everyone-cap.ts": {
+      "reads": {
+        "listMemoryMeta": 1,
+        "listStorageFiles": 1
+      },
+      "why": "Reviewed 2026-12-14, the node's own read: when a consent to everyone is given, the keys and visibilities (no values, no bytes) of the giver's own records and files that its pattern matches are listed only to ask each one's label cap; a refusal names the key of the first one over its cap to the giver, whose own key it is. Nothing else is returned to anyone."
+    },
     "src/services/contacts-together.ts": {
       "reads": {
         "listAllMemory": 1
