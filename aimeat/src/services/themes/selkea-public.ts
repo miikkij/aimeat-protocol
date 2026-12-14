@@ -28,6 +28,8 @@
  *     controls, the operator menu, the fleet page title and the shut card. The how-it-works map and
  *     the hero's product film need no rule here: they compose poster.css shapes, which read the tokens.
  *   v1.0.1 — 2026-12-13 — The front page's line under the headline is a sentence in ink, not a label.
+ *   v1.0.2 — 2026-12-14 — The admin menu and the folded contents rail are dark again: v1.0.0 had made
+ *     them light, against the decision that the rail stays dark.
  */
 
 /** The theme CSS for the public pages and the parts of the inner pages selkea.ts does not reach. */
@@ -181,23 +183,8 @@ html:root { --radius: 4px; --radius-md: 4px; --radius-lg: 4px; --radius-xl: 4px;
 
 /* ── Inside the app ── */
 
-/* The operator menu is a light rail like the Settings menu: group names in ink and sentence case, a
-   ground under the pointer, and the open page the one filled box on the sun. */
-:root :is(.operator-menu, .menu-find--operator) { --operator-menu-ground: var(--card-bg); --operator-menu-ink: var(--text); --operator-menu-dim: var(--text-dim); --operator-menu-hover: var(--bg-surface); }
-:root .operator-menu { border-right: 1px solid var(--border); }
-:root .operator-menu-group, :root .menu-find--operator .menu-find-title { color: var(--text); text-transform: none; letter-spacing: 0; font-size: .9rem; font-weight: 800; margin-top: 1.1rem; }
-:root .operator-menu-item, :root .menu-find--operator .menu-find-row, :root .menu-find--operator .menu-find-row.is-sel { box-sizing: border-box; width: calc(100% - 16px); margin: 0 8px; padding: 6px 10px; border-radius: var(--shape-corner-control); }
-:root .operator-menu-item:hover { background: var(--bg-surface); }
-:root .operator-menu-item--active, :root .operator-menu-item--active:hover { background: var(--sun); color: var(--on-sun); }
-:root .menu-find--operator :is(.menu-find-label, .menu-find-num) { color: var(--text); }
-:root .menu-find--operator .menu-find-box { border-bottom: 1px solid var(--border); }
-/* The contents folded into one row on a narrow screen is a light box like the menu. */
-:root .og-rail-fold { background: var(--card-bg); color: var(--text); border: var(--shape-frame) solid var(--card-border); box-shadow: none; }
-:root .og-rail-fold :is(.og-rail-label, .og-rail-link) { color: var(--text); }
-:root .og-rail-fold .og-rail-link { opacity: 1; }
-:root .og-rail-fold :is(.og-rail-fold-head em, .og-rail-link i, .og-rail-link em) { color: var(--accent); }
-:root .og-rail-fold-head::after { border-color: var(--text); }
-:root .og-rail-fold .og-rail hr { border-top-color: var(--border); }
+/* The admin menu and the contents rail (folded on a narrow screen too) keep their dark ground: it
+   tells a person they are on the admin and Settings side (Jouni, 2026-12-13). */
 /* A section's number keeps the words of the sun on the admin pages too: operator-frame.css paints it
    in the accent, 3:1 on the sun. */
 :root .operator-frame-page .og-sec-h h2.poster-section-title small.og-sec-num, :root .og-kp--public .og-sec h2.poster-section-title small.og-sec-num { color: var(--on-sun); }
